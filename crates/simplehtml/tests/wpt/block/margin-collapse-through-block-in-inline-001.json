@@ -1,0 +1,14 @@
+{
+ "width": 600,
+ "boxes": {},
+ "texts": [
+  {
+   "text": "Test passes if the green bar is 100px be",
+   "rects": [
+    [8, 8, 496, 16],
+    [8, 25, 482.89, 16],
+    [8, 42, 112, 16]
+   ]
+  }
+ ]
+}

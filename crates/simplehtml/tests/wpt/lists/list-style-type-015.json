@@ -1,0 +1,23 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [50, 16, 542, 48],
+  "wpt-3": [50, 80, 542, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is no character or ",
+   "rects": [
+    [50, 16, 416, 16],
+    [50, 32, 496, 16],
+    [50, 48, 416, 16]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [50, 80, 176, 16]
+   ]
+  }
+ ]
+}

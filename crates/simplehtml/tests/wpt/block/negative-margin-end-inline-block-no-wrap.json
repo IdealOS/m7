@@ -1,0 +1,12 @@
+{
+ "width": 600,
+ "boxes": {},
+ "texts": [
+  {
+   "text": "Two words",
+   "rects": [
+    [0, 0, 180, 20]
+   ]
+  }
+ ]
+}

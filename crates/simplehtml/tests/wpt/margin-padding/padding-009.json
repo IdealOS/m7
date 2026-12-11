@@ -1,0 +1,28 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 8, 584, 48],
+  "wpt-3": [16, 16, 568, 32],
+  "wpt-4": [16, 32, 192, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if this sentence has a",
+   "rects": [
+    [16, 16, 544, 16]
+   ]
+  },
+  {
+   "text": "green border",
+   "rects": [
+    [16, 32, 192, 16]
+   ]
+  },
+  {
+   "text": ".",
+   "rects": [
+    [208, 32, 16, 16]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<title>CSS Test: list-style-type - lower-greek</title>
+<link rel='author' title='Richard Ishida' href='http://rishida.net' />
+<link rel='reviewer' title='Elika J. Etemad' href='http://fantasai.inkedblade.net/contact' />
+<link rel='help' href='http://www.w3.org/TR/CSS21/generate.html#list-style' />
+<link rel='alternate' href='http://www.w3.org/International/tests/tests-html-css/tests-list-style-type/generate?test=9' />
+<meta name="assert" content="Setting list-style-type to lower-greek will cause list numbering to format numbers in the way described in the CSS3 Lists module." />
+<style type='text/css'>
+ol { list-style-type: lower-greek; }
+
+/* the CSS below is not part of the test */
+.test { font-size: 24px; font-family: sans-serif; }
+ol { margin: 0; padding-left: 8em; }
+.alt { color: #ff6633; margin-left: 40px;}
+
+</style>
+</head>
+<body id="wpt-1">
+<p id="wpt-2" class="instructions">Test passes if the numbering in the two columns is the same.</p>
+
+
+<div id="wpt-3" class="test">
+			<ol id="wpt-4" class="lower-greek">
+				<li id="wpt-5"> α</li>
+				<li id="wpt-6">β
+					<ol id="wpt-7" class="lower-greek">
+						<li id="wpt-8"> α</li>
+						<li id="wpt-9"> β</li>
+
+						<li id="wpt-10"> γ</li>
+					</ol>
+				</li>
+				<li id="wpt-11">γ</li>
+				<li id="wpt-12">δ</li>
+				<li id="wpt-13">ε</li>
+
+				<li id="wpt-14">ζ</li>
+				<li id="wpt-15">η</li>
+				<li id="wpt-16">θ</li>
+				<li id="wpt-17">ι</li>
+				<li id="wpt-18">κ</li>
+				<li id="wpt-19">λ</li>
+
+				<li id="wpt-20">μ</li>
+				<li id="wpt-21">ν</li>
+				<li id="wpt-22">ξ</li>
+				<li id="wpt-23">ο</li>
+				<li id="wpt-24">π</li>
+				<li id="wpt-25">ρ</li>
+
+				<li id="wpt-26">σ</li>
+				<li id="wpt-27">τ</li>
+				<li id="wpt-28">υ</li>
+				<li id="wpt-29">φ</li>
+				<li id="wpt-30">χ</li>
+				<li id="wpt-31">ψ</li>
+
+				<li id="wpt-32">ω</li>
+				<li id="wpt-33"> αα</li>
+				<li id="wpt-34"> αβ</li>
+				<li id="wpt-35"> αγ</li>
+				<li id="wpt-36"> αδ</li>
+
+			</ol>
+			<ol id="wpt-37" class="lower-greek" start="48">
+				<li id="wpt-38"> αω</li>
+				<li id="wpt-39">βα</li>
+				<li id="wpt-40">ββ</li>
+			</ol>
+			<ol id="wpt-41" class="lower-greek" start="599">
+
+				<li id="wpt-42"> ωψ</li>
+				<li id="wpt-43"> ωω</li>
+				<li id="wpt-44">ααα</li>
+				<li id="wpt-45">ααβ</li>
+				<li id="wpt-46">ααγ</li>
+
+			</ol>
+			<ol id="wpt-47" class="lower-greek" start="1400">
+				<li id="wpt-48">βκθ</li>
+				<li id="wpt-49">βκι</li>
+				<li id="wpt-50">βκκ</li>
+				<li id="wpt-51">βκλ</li>
+			</ol>
+
+			<ol id="wpt-52" class="lower-greek" start="15000">
+				<li id="wpt-53"> ααωω</li>
+				<li id="wpt-54">αβαα</li>
+				<li id="wpt-55">αβαβ</li>
+				<li id="wpt-56">αβαγ</li>
+			</ol>
+		</div>
+
+
+<!--p class="notes">Notes: <br /><a id="wpt-57" href="http://www.w3.org/TR/CSS21/generate.html#propdef-list-style-type">CSS2.1</a> CR specifies a <span id="wpt-58" class="kw">lower-greek</span> value for the list-style-type property, but does not specify in any detail the mechanism for implementing it. Expectations for behavior in these tests are based on the rules specified in the version of <a id="wpt-59" href="http://www.w3.org/TR/css3-lists/#lower-greek">CSS3 Lists module</a> current at the time this test was last updated.</p><p id="wpt-60" class="notes">The test uses the start attribute to reduce the size of the list.  This attribute is deprecated or unavailable in some formats, causing the test page not to validate, but appears to be supported in major browsers anyway (and will be reinstated in HTML5).</p-->
+</body>
+</html>

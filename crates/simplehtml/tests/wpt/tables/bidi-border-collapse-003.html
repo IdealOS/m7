@@ -1,0 +1,47 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <link rel="author" title="Eira Monstad, Opera Software ASA" href="mailto:public-testsuites@opera.com"/>
+    <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#collapsing-borders"/>
+    <meta name="assert" content="Collapsed borders should behave the same way in ltr and rtl contexts"/>
+    <title>CSS Test: border-collapse in bidi context - border-top</title>
+    <style type="text/css">
+      table {
+      border-collapse:collapse;
+      margin-bottom: 1em;
+      }
+      tr {
+      border-left: 5px solid fuchsia;
+      border-right: 5px solid purple;
+      }
+      td.right {
+      background-color: yellow;
+      border-top: 5px solid orange;
+      }
+      td.left {
+      background-color: aqua;
+      border-top: 5px solid teal;
+      }
+    </style>
+  </head>
+
+  <body id="wpt-1">
+
+    <p id="wpt-2">The two tables should be identical:</p>
+
+    <table id="wpt-3" dir="rtl">
+      <tr id="wpt-4">
+	<td id="wpt-5" class="right">XX XX XX</td>
+	<td id="wpt-6" class="left">XX</td>
+      </tr>
+    </table>
+
+    <table id="wpt-7" dir="ltr">
+      <tr id="wpt-8">
+	<td id="wpt-9" class="left">XX</td>
+	<td id="wpt-10" class="right">XX XX XX</td>
+      </tr>
+    </table>
+
+  </body>
+</html>

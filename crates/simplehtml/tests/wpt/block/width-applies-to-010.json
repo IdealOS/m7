@@ -1,0 +1,17 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "wpt-3": [40, 80, 96, 96]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is a filled black s",
+   "rects": [
+    [8, 16, 512, 16],
+    [8, 32, 560, 16],
+    [8, 48, 304, 16]
+   ]
+  }
+ ]
+}

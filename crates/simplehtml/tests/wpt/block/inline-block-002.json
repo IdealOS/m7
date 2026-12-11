@@ -1,0 +1,128 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 96],
+  "wpt-3": [8, 128, 584, 1032],
+  "wpt-4": [16, 136, 568, 70],
+  "wpt-5": [16, 222, 568, 70],
+  "wpt-6": [16, 308, 568, 70],
+  "wpt-7": [16, 394, 568, 70],
+  "wpt-8": [16, 480, 568, 70],
+  "wpt-9": [16, 566, 568, 70],
+  "wpt-10": [16, 652, 568, 70],
+  "wpt-11": [16, 738, 568, 70],
+  "wpt-12": [16, 824, 568, 70],
+  "wpt-13": [16, 910, 568, 70],
+  "wpt-14": [16, 996, 568, 70],
+  "wpt-15": [16, 1082, 568, 70]
+ },
+ "texts": [
+  {
+   "text": "Make your window an inch or two bigger t",
+   "rects": [
+    [8, 16, 496, 16],
+    [8, 32, 528, 16],
+    [8, 48, 496, 16],
+    [8, 64, 448, 16],
+    [8, 80, 560, 16],
+    [8, 96, 544, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 147, 544, 16],
+    [27, 163, 496, 16],
+    [27, 179, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 233, 544, 16],
+    [27, 249, 496, 16],
+    [27, 265, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 319, 544, 16],
+    [27, 335, 496, 16],
+    [27, 351, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 405, 544, 16],
+    [27, 421, 496, 16],
+    [27, 437, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 491, 544, 16],
+    [27, 507, 496, 16],
+    [27, 523, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 577, 544, 16],
+    [27, 593, 496, 16],
+    [27, 609, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 663, 544, 16],
+    [27, 679, 496, 16],
+    [27, 695, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 749, 544, 16],
+    [27, 765, 496, 16],
+    [27, 781, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 835, 544, 16],
+    [27, 851, 496, 16],
+    [27, 867, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 921, 544, 16],
+    [27, 937, 496, 16],
+    [27, 953, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 1007, 544, 16],
+    [27, 1023, 496, 16],
+    [27, 1039, 80, 16]
+   ]
+  },
+  {
+   "text": "this is an inline-block this is an inlin",
+   "rects": [
+    [27, 1093, 544, 16],
+    [27, 1109, 496, 16],
+    [27, 1125, 80, 16]
+   ]
+  }
+ ]
+}

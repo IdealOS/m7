@@ -1,0 +1,64 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Negative 'border-spacing' values are ignored</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#separated-borders" />
+        <meta name="flags" content="invalid" />
+        <meta name="assert" content="The 'border-spacing' property ignores a negative value. In which case, the default 'border-spacing' value as specified in the user agent stylesheet will apply." />
+        <style type="text/css">
+            #table1
+            {
+                background: blue;
+                border-spacing: -100px;
+            }
+            #table2
+            {
+                background: orange;
+            }
+            td
+            {
+                height: 50px;
+                width: 50px;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if the blue and orange squares have the same size.</p>
+        <table id="table1">
+            <tr id="wpt-3">
+                <td id="wpt-4"></td>
+                <td id="wpt-5"></td>
+                <td id="wpt-6"></td>
+            </tr>
+            <tr id="wpt-7">
+                <td id="wpt-8"></td>
+                <td id="wpt-9"></td>
+                <td id="wpt-10"></td>
+            </tr>
+            <tr id="wpt-11">
+                <td id="wpt-12"></td>
+                <td id="wpt-13"></td>
+                <td id="wpt-14"></td>
+            </tr>
+        </table>
+        <div id="wpt-15">&nbsp;</div>
+        <table id="table2">
+            <tr id="wpt-16">
+                <td id="wpt-17"></td>
+                <td id="wpt-18"></td>
+                <td id="wpt-19"></td>
+            </tr>
+            <tr id="wpt-20">
+                <td id="wpt-21"></td>
+                <td id="wpt-22"></td>
+                <td id="wpt-23"></td>
+            </tr>
+            <tr id="wpt-24">
+                <td id="wpt-25"></td>
+                <td id="wpt-26"></td>
+                <td id="wpt-27"></td>
+            </tr>
+        </table>
+    </body>
+</html>

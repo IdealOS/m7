@@ -1,0 +1,138 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 192],
+  "wpt-3": [8, 224, 584, 64],
+  "wpt-4": [8, 304, 584, 856],
+  "wpt-5": [16, 328, 568, 54],
+  "wpt-6": [16, 398, 568, 54],
+  "wpt-7": [16, 468, 568, 54],
+  "wpt-8": [16, 538, 568, 54],
+  "wpt-9": [16, 608, 568, 54],
+  "wpt-10": [16, 678, 568, 54],
+  "wpt-11": [16, 748, 568, 54],
+  "wpt-12": [16, 818, 568, 54],
+  "wpt-13": [16, 888, 568, 54],
+  "wpt-14": [16, 958, 568, 54],
+  "wpt-15": [16, 1028, 568, 54],
+  "wpt-16": [16, 1098, 568, 54]
+ },
+ "texts": [
+  {
+   "text": "Make your window slightly wider than the",
+   "rects": [
+    [8, 16, 576, 16],
+    [8, 32, 576, 16],
+    [8, 48, 448, 16],
+    [8, 64, 560, 16],
+    [8, 80, 544, 16],
+    [8, 96, 512, 16],
+    [8, 112, 560, 16],
+    [8, 128, 544, 16],
+    [8, 144, 496, 16],
+    [8, 160, 512, 16],
+    [8, 176, 464, 16],
+    [8, 192, 544, 16]
+   ]
+  },
+  {
+   "text": "There is filler text in the first line, ",
+   "rects": [
+    [8, 224, 528, 16],
+    [8, 240, 528, 16],
+    [8, 256, 464, 16],
+    [8, 272, 240, 16]
+   ]
+  },
+  {
+   "text": "(filler text)",
+   "rects": [
+    [8, 304, 208, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 339, 464, 16],
+    [27, 355, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 409, 464, 16],
+    [27, 425, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 479, 464, 16],
+    [27, 495, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 549, 464, 16],
+    [27, 565, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 619, 464, 16],
+    [27, 635, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 689, 464, 16],
+    [27, 705, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 759, 464, 16],
+    [27, 775, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 829, 464, 16],
+    [27, 845, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 899, 464, 16],
+    [27, 915, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 969, 464, 16],
+    [27, 985, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 1039, 464, 16],
+    [27, 1055, 192, 16]
+   ]
+  },
+  {
+   "text": "this is filler text inside an inline blo",
+   "rects": [
+    [27, 1109, 464, 16],
+    [27, 1125, 192, 16]
+   ]
+  }
+ ]
+}

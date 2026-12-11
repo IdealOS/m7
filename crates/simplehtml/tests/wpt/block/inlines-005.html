@@ -1,0 +1,58 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+ <head>
+  <title>CSS Test: CSS Inline Box Model: Wrapping Spaces Outside Inline Elements</title>
+  <link rel="author" title="Ian Hickson" href="mailto:ian@hixie.ch"/>
+  <link rel="reviewer" title="Gérard Talbot" href="http://www.gtalbot.org/BrowserBugsSection/css21testsuite/" /> <!-- 2012-10-20 -->
+  <link rel="alternate" href="http://www.hixie.ch/tests/adhoc/css/box/inline/005.xml" type="application/xhtml+xml"/>
+  <link rel="help" href="http://www.w3.org/TR/CSS21/visuren.html#inline-boxes" />
+  <meta name="flags" content="interact"/>
+  <style type="text/css">
+   p > span { padding: 5px 0; line-height: 2; letter-spacing: 3px; }
+   span span { border: solid blue; color: gray; }
+  </style>
+ </head>
+ <body id="wpt-1">
+
+  <p id="wpt-2">Resize your window slowly from a wide size to a narrow size. Each "X"
+  should be wrapped by a blue border. The boxed Xs below should always be
+  perfectly aligned in a grid.</p>
+
+  <p id="wpt-3"> <span id="wpt-4">
+   <span id="wpt-5">X</span> <span id="wpt-6">X</span> <span id="wpt-7">X</span> <span id="wpt-8">X</span>
+   <span id="wpt-9">X</span> <span id="wpt-10">X</span> <span id="wpt-11">X</span> <span id="wpt-12">X</span>
+   <span id="wpt-13">X</span> <span id="wpt-14">X</span> <span id="wpt-15">X</span> <span id="wpt-16">X</span>
+   <span id="wpt-17">X</span> <span id="wpt-18">X</span> <span id="wpt-19">X</span> <span id="wpt-20">X</span>
+   <span id="wpt-21">X</span> <span id="wpt-22">X</span> <span id="wpt-23">X</span> <span id="wpt-24">X</span>
+   <span id="wpt-25">X</span> <span id="wpt-26">X</span> <span id="wpt-27">X</span> <span id="wpt-28">X</span>
+   <span id="wpt-29">X</span> <span id="wpt-30">X</span> <span id="wpt-31">X</span> <span id="wpt-32">X</span>
+   <span id="wpt-33">X</span> <span id="wpt-34">X</span> <span id="wpt-35">X</span> <span id="wpt-36">X</span>
+   <span id="wpt-37">X</span> <span id="wpt-38">X</span> <span id="wpt-39">X</span> <span id="wpt-40">X</span>
+   <span id="wpt-41">X</span> <span id="wpt-42">X</span> <span id="wpt-43">X</span> <span id="wpt-44">X</span>
+   <span id="wpt-45">X</span> <span id="wpt-46">X</span> <span id="wpt-47">X</span> <span id="wpt-48">X</span>
+   <span id="wpt-49">X</span> <span id="wpt-50">X</span> <span id="wpt-51">X</span> <span id="wpt-52">X</span>
+   <span id="wpt-53">X</span> <span id="wpt-54">X</span> <span id="wpt-55">X</span> <span id="wpt-56">X</span>
+   <span id="wpt-57">X</span> <span id="wpt-58">X</span> <span id="wpt-59">X</span> <span id="wpt-60">X</span>
+   <span id="wpt-61">X</span> <span id="wpt-62">X</span> <span id="wpt-63">X</span> <span id="wpt-64">X</span>
+   <span id="wpt-65">X</span> <span id="wpt-66">X</span> <span id="wpt-67">X</span> <span id="wpt-68">X</span>
+   <span id="wpt-69">X</span> <span id="wpt-70">X</span> <span id="wpt-71">X</span> <span id="wpt-72">X</span>
+   <span id="wpt-73">X</span> <span id="wpt-74">X</span> <span id="wpt-75">X</span> <span id="wpt-76">X</span>
+   <span id="wpt-77">X</span> <span id="wpt-78">X</span> <span id="wpt-79">X</span> <span id="wpt-80">X</span>
+   <span id="wpt-81">X</span> <span id="wpt-82">X</span> <span id="wpt-83">X</span> <span id="wpt-84">X</span>
+   <span id="wpt-85">X</span> <span id="wpt-86">X</span> <span id="wpt-87">X</span> <span id="wpt-88">X</span>
+   <span id="wpt-89">X</span> <span id="wpt-90">X</span> <span id="wpt-91">X</span> <span id="wpt-92">X</span>
+   <span id="wpt-93">X</span> <span id="wpt-94">X</span> <span id="wpt-95">X</span> <span id="wpt-96">X</span>
+   <span id="wpt-97">X</span> <span id="wpt-98">X</span> <span id="wpt-99">X</span> <span id="wpt-100">X</span>
+   <span id="wpt-101">X</span> <span id="wpt-102">X</span> <span id="wpt-103">X</span> <span id="wpt-104">X</span>
+   <span id="wpt-105">X</span> <span id="wpt-106">X</span> <span id="wpt-107">X</span> <span id="wpt-108">X</span>
+   <span id="wpt-109">X</span> <span id="wpt-110">X</span> <span id="wpt-111">X</span> <span id="wpt-112">X</span>
+   <span id="wpt-113">X</span> <span id="wpt-114">X</span> <span id="wpt-115">X</span> <span id="wpt-116">X</span>
+   <span id="wpt-117">X</span> <span id="wpt-118">X</span> <span id="wpt-119">X</span> <span id="wpt-120">X</span>
+   <span id="wpt-121">X</span> <span id="wpt-122">X</span> <span id="wpt-123">X</span> <span id="wpt-124">X</span>
+   <span id="wpt-125">X</span> <span id="wpt-126">X</span> <span id="wpt-127">X</span> <span id="wpt-128">X</span>
+   <span id="wpt-129">X</span> <span id="wpt-130">X</span> <span id="wpt-131">X</span> <span id="wpt-132">X</span>
+   <span id="wpt-133">X</span> <span id="wpt-134">X</span> <span id="wpt-135">X</span> <span id="wpt-136">X</span>
+  </span> </p>
+
+ </body>
+</html>

@@ -1,0 +1,23 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "div1": [8, 64, 192, 32],
+  "wpt-3": [8, 80, 192, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if \"Filler Text\" is centered",
+   "rects": [
+    [8, 16, 496, 16],
+    [8, 32, 496, 16]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [16, 64, 176, 16]
+   ]
+  }
+ ]
+}

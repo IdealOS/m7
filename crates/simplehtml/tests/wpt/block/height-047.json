@@ -1,0 +1,15 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 16],
+  "wpt-3": [8, 48, 584, 3.77]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is a line.",
+   "rects": [
+    [8, 16, 496, 16]
+   ]
+  }
+ ]
+}

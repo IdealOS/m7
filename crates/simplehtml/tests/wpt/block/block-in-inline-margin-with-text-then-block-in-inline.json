@@ -1,0 +1,19 @@
+{
+ "width": 600,
+ "boxes": {},
+ "texts": [
+  {
+   "text": "Blue rectangle, 30px gap, 'XX', then gre",
+   "rects": [
+    [8, 9, 549.77, 16],
+    [8, 26, 256, 16]
+   ]
+  },
+  {
+   "text": "XX",
+   "rects": [
+    [8, 108, 40, 20]
+   ]
+  }
+ ]
+}

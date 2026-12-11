@@ -1,0 +1,38 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "wpt-3": [8, 64, 1814, 96],
+  "wpt-4": [10, 66, 1810, 92],
+  "big": [10, 66, 302, 92],
+  "bigger": [314, 66, 602, 92],
+  "biggest": [918, 66, 902, 92]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the bottom of \"Filler Tex",
+   "rects": [
+    [8, 16, 576, 16],
+    [8, 32, 368, 16]
+   ]
+  },
+  {
+   "text": "FillerText",
+   "rects": [
+    [11, 115, 300, 30]
+   ]
+  },
+  {
+   "text": "FillerText",
+   "rects": [
+    [315, 91, 600, 60]
+   ]
+  },
+  {
+   "text": "FillerText",
+   "rects": [
+    [919, 67, 900, 90]
+   ]
+  }
+ ]
+}

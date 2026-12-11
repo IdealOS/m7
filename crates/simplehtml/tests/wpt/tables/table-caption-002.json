@@ -1,0 +1,59 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 56, 584, 64],
+  "wpt-3": [8, 120, 584, 16],
+  "wpt-4": [8, 8, 584, 16],
+  "wpt-5": [8, 24, 584, 16],
+  "wpt-6": [8, 136, 584, 16],
+  "wpt-7": [8, 40, 584, 16],
+  "wpt-8": [8, 152, 584, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the numbers above are in ",
+   "rects": [
+    [8, 56, 576, 16],
+    [8, 72, 528, 16],
+    [8, 88, 528, 16],
+    [8, 104, 400, 16]
+   ]
+  },
+  {
+   "text": "4. This line should be green.",
+   "rects": [
+    [8, 120, 464, 16]
+   ]
+  },
+  {
+   "text": "1. This line should be green.",
+   "rects": [
+    [8, 8, 464, 16]
+   ]
+  },
+  {
+   "text": "2. This line should be green.",
+   "rects": [
+    [8, 24, 464, 16]
+   ]
+  },
+  {
+   "text": "5. This line should be green.",
+   "rects": [
+    [8, 136, 464, 16]
+   ]
+  },
+  {
+   "text": "3. This line should be green.",
+   "rects": [
+    [8, 40, 464, 16]
+   ]
+  },
+  {
+   "text": "6. This line should be green.",
+   "rects": [
+    [8, 152, 464, 16]
+   ]
+  }
+ ]
+}

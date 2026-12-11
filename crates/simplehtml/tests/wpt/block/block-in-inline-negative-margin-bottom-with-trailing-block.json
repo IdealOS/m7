@@ -1,0 +1,13 @@
+{
+ "width": 600,
+ "boxes": {},
+ "texts": [
+  {
+   "text": "A blue rectangle and a green rectangle o",
+   "rects": [
+    [8, 8, 448, 16],
+    [8, 24, 480, 16]
+   ]
+  }
+ ]
+}

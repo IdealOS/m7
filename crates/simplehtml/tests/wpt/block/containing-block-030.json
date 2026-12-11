@@ -1,0 +1,18 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "containing-block": [8, 80, 101, 96],
+  "sole-child-with-taller-content": [13, 80, 48, 192]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the orange rectangle is w",
+   "rects": [
+    [8, 16, 560, 16],
+    [8, 32, 512, 16],
+    [8, 48, 432, 16]
+   ]
+  }
+ ]
+}

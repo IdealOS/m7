@@ -1,0 +1,54 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Border Conflict Resolution (by border style): 'double' vs. 'dashed' - border with highest priority border style should dominate</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#border-conflict-resolution" />
+        <meta name="assert" content="The 'double' border is the dominant border when it is collapsed with a 'dashed' border of the same size." />
+        <style type="text/css">
+            #table1
+            {
+                margin-bottom: 20px;
+            }
+            table
+            {
+                border-collapse: collapse;
+            }
+            td
+            {
+                border: 5px double lime;
+                height: 3em;
+                width: 3em;
+            }
+            #center
+            {
+                border: 5px dashed red;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if the center box in the table below has a border similar to this:</p>
+        <table id="table1">
+            <tr id="wpt-3">
+                <td id="wpt-4"></td>
+            </tr>
+        </table>
+        <table id="wpt-5">
+            <tr id="wpt-6">
+                <td id="wpt-7">double</td>
+                <td id="wpt-8">double</td>
+                <td id="wpt-9">double</td>
+            </tr>
+            <tr id="wpt-10">
+                <td id="wpt-11">double</td>
+                <td id="center">dashed</td>
+                <td id="wpt-12">double</td>
+            </tr>
+            <tr id="wpt-13">
+                <td id="wpt-14">double</td>
+                <td id="wpt-15">double</td>
+                <td id="wpt-16">double</td>
+            </tr>
+        </table>
+    </body>
+</html>

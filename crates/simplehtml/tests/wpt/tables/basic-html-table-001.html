@@ -1,0 +1,50 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: HTML table with every table element</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#table-display" />
+        <link rel="help" href="http://www.w3.org/TR/REC-html40/struct/tables.html#h-11.2" />
+        <meta name="assert" content="HTML table elements are supported." />
+        <style type="text/css">
+            caption, td, th
+            {
+                background: black;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if there is a solid bar on top of a three-by-three grid of boxes below.</p>
+        <table id="wpt-3" border="1">
+            <caption id="wpt-4">X</caption>
+            <colgroup id="wpt-5">
+                <col id="wpt-6" />
+                <col id="wpt-7" />
+            </colgroup>
+            <colgroup id="wpt-8">
+                <col id="wpt-9" />
+            </colgroup>
+            <thead id="wpt-10">
+                <tr id="wpt-11">
+                    <th id="wpt-12">XXXXX</th>
+                    <th id="wpt-13">XXXXX</th>
+                    <th id="wpt-14">XXXXX</th>
+                </tr>
+            </thead>
+            <tfoot id="wpt-15">
+                <tr id="wpt-16">
+                    <td id="wpt-17">XXXXX</td>
+                    <td id="wpt-18">XXXXX</td>
+                    <td id="wpt-19">XXXXX</td>
+                </tr>
+            </tfoot>
+            <tbody id="wpt-20">
+                <tr id="wpt-21">
+                    <td id="wpt-22">XXXXX</td>
+                    <td id="wpt-23">XXXXX</td>
+                    <td id="wpt-24">XXXXX</td>
+                </tr>
+            </tbody>
+        </table>
+    </body>
+</html>

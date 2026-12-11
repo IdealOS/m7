@@ -1,0 +1,23 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "div1": [8, 64, 176, 71],
+  "wpt-3": [8, 64, 176, 21]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is space between th",
+   "rects": [
+    [8, 16, 464, 16],
+    [8, 32, 544, 16]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [8, 64, 176, 16]
+   ]
+  }
+ ]
+}

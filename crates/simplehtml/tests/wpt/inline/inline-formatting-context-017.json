@@ -1,0 +1,30 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "wpt-3": [8, 80, 320, 32],
+  "wpt-4": [8, 96, 256, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the rightmost orange stri",
+   "rects": [
+    [8, 16, 560, 16],
+    [8, 32, 544, 16],
+    [8, 48, 352, 16]
+   ]
+  },
+  {
+   "text": "XXXX XXXX XXXXXX",
+   "rects": [
+    [8, 80, 320, 16]
+   ]
+  },
+  {
+   "text": "XXXXX XXXXXX XXX",
+   "rects": [
+    [8, 96, 256, 16]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "wpt-3": [8, 64, 584, 209],
+  "block-formatting-context": [8, 64, 206, 206],
+  "wpt-4": [11, 67, 200, 50],
+  "wpt-5": [11, 117, 200, 50]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the upper-half of the squ",
+   "rects": [
+    [8, 16, 576, 16],
+    [8, 32, 240, 16]
+   ]
+  }
+ ]
+}

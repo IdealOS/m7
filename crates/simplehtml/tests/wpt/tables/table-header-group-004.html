@@ -1,0 +1,129 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Repeating table header groups in paged media</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#table-display" />
+        <meta name="flags" content="may paged" />
+        <meta name="assert" content="Print user agents may repeat header rows on each page spanned by a table (non-normative rule)." />
+        <style type="text/css">
+            .table
+            {
+                display: table;
+            }
+            #thead
+            {
+                background: orange;
+                display: table-header-group;
+            }
+            #tbody
+            {
+                display: table-row-group;
+            }
+            .tr
+            {
+                display: table-row;
+            }
+            .td
+            {
+                border: 1px solid black;
+                display: table-cell;
+                height: 4em;
+                width: 4em;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if the "Filler Text" below either repeats or doesn't repeat on the top of each page in paged media view.</p>
+        <div id="wpt-3" class="table">
+            <div id="thead">
+                <div id="wpt-4" class="tr">
+                     <div id="wpt-5" class="td">Filler Text</div>
+                </div>
+            </div>
+            <div id="tbody">
+                <div id="wpt-6" class="tr">
+                     <div id="wpt-7" class="td"></div>
+                </div>
+                <div id="wpt-8" class="tr">
+                     <div id="wpt-9" class="td"></div>
+                </div>
+                <div id="wpt-10" class="tr">
+                     <div id="wpt-11" class="td"></div>
+                </div>
+                <div id="wpt-12" class="tr">
+                     <div id="wpt-13" class="td"></div>
+                </div>
+                <div id="wpt-14" class="tr">
+                     <div id="wpt-15" class="td"></div>
+                </div>
+                <div id="wpt-16" class="tr">
+                     <div id="wpt-17" class="td"></div>
+                </div>
+                <div id="wpt-18" class="tr">
+                     <div id="wpt-19" class="td"></div>
+                </div>
+                <div id="wpt-20" class="tr">
+                     <div id="wpt-21" class="td"></div>
+                </div>
+                <div id="wpt-22" class="tr">
+                     <div id="wpt-23" class="td"></div>
+                </div>
+                <div id="wpt-24" class="tr">
+                     <div id="wpt-25" class="td"></div>
+                </div>
+                <div id="wpt-26" class="tr">
+                     <div id="wpt-27" class="td"></div>
+                </div>
+                <div id="wpt-28" class="tr">
+                     <div id="wpt-29" class="td"></div>
+                </div>
+                <div id="wpt-30" class="tr">
+                     <div id="wpt-31" class="td"></div>
+                </div>
+                <div id="wpt-32" class="tr">
+                     <div id="wpt-33" class="td"></div>
+                </div>
+                <div id="wpt-34" class="tr">
+                     <div id="wpt-35" class="td"></div>
+                </div>
+                <div id="wpt-36" class="tr">
+                     <div id="wpt-37" class="td"></div>
+                </div>
+                <div id="wpt-38" class="tr">
+                     <div id="wpt-39" class="td"></div>
+                </div>
+                <div id="wpt-40" class="tr">
+                     <div id="wpt-41" class="td"></div>
+                </div>
+                <div id="wpt-42" class="tr">
+                     <div id="wpt-43" class="td"></div>
+                </div>
+                <div id="wpt-44" class="tr">
+                     <div id="wpt-45" class="td"></div>
+                </div>
+                <div id="wpt-46" class="tr">
+                     <div id="wpt-47" class="td"></div>
+                </div>
+                <div id="wpt-48" class="tr">
+                     <div id="wpt-49" class="td"></div>
+                </div>
+                <div id="wpt-50" class="tr">
+                     <div id="wpt-51" class="td"></div>
+                </div>
+                <div id="wpt-52" class="tr">
+                     <div id="wpt-53" class="td"></div>
+                </div>
+                <div id="wpt-54" class="tr">
+                     <div id="wpt-55" class="td"></div>
+                </div>
+                <div id="wpt-56" class="tr">
+                     <div id="wpt-57" class="td"></div>
+                </div>
+                <div id="wpt-58" class="tr">
+                     <div id="wpt-59" class="td"></div>
+                </div>
+            </div>
+        </div>
+    </body>
+</html>

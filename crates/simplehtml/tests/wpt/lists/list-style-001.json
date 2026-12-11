@@ -1,0 +1,22 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [50, 50, 500, 32],
+  "wpt-3": [50, 98, 500, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the text below has a squa",
+   "rects": [
+    [50, 50, 464, 16],
+    [50, 66, 320, 16]
+   ]
+  },
+  {
+   "text": "Filler text",
+   "rects": [
+    [50, 98, 176, 16]
+   ]
+  }
+ ]
+}

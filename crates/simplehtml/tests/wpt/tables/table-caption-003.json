@@ -1,0 +1,37 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "wpt-3": [8, 64, 584, 48],
+  "wpt-4": [8, 80, 584, 16],
+  "wpt-5": [8, 64, 584, 16],
+  "wpt-6": [8, 96, 584, 16]
+ },
+ "texts": [
+  {
+   "text": "There should be two green lines below.",
+   "rects": [
+    [8, 16, 496, 16],
+    [8, 32, 96, 16]
+   ]
+  },
+  {
+   "text": "2. This line sho",
+   "rects": [
+    [8, 80, 256, 16]
+   ]
+  },
+  {
+   "text": "1. This line should be green.",
+   "rects": [
+    [8, 64, 464, 16]
+   ]
+  },
+  {
+   "text": "uld be green.",
+   "rects": [
+    [8, 96, 208, 16]
+   ]
+  }
+ ]
+}

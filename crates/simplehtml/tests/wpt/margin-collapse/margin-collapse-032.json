@@ -1,0 +1,29 @@
+{
+ "width": 600,
+ "boxes": {
+  "grand-parent-block-container": [8, 8, 584, 245.09],
+  "parent-block-container": [11, 11, 578, 239.09],
+  "child-block": [22.55, 122.55, 554.91, 16],
+  "wpt-2": [406.55, 122.55, 96, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is",
+   "rects": [
+    [22.55, 122.55, 368, 16]
+   ]
+  },
+  {
+   "text": "no red",
+   "rects": [
+    [406.55, 122.55, 96, 16]
+   ]
+  },
+  {
+   "text": ".",
+   "rects": [
+    [502.55, 122.55, 16, 16]
+   ]
+  }
+ ]
+}

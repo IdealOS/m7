@@ -1,0 +1,54 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+ <head>
+  <title>CSS Test: CSS Inline Box Model: Wrapping Spaces Outside Inline Elements</title>
+  <link rel="author" title="Ian Hickson" href="mailto:ian@hixie.ch"/>
+  <link rel="reviewer" title="Gérard Talbot" href="http://www.gtalbot.org/BrowserBugsSection/css21testsuite/" /> <!-- 2012-10-20 -->
+  <link rel="alternate" href="http://www.hixie.ch/tests/adhoc/css/box/inline/006.xml" type="application/xhtml+xml"/>
+  <link rel="help" href="http://www.w3.org/TR/CSS21/visuren.html#inline-boxes" />
+  <meta name="flags" content="interact"/>
+  <style type="text/css">
+   p > span { padding: 5px 0; line-height: 3; letter-spacing: 3px; }
+   span span { border: solid blue; color: gray; }
+  </style>
+ </head>
+ <body id="wpt-1">
+
+  <p id="wpt-2">Resize your window slowly from a wide size to a narrow size. Each
+  "XXXXXXXXXXXXXXX" should be wrapped by a blue border. The
+  XXXXXXXXXXXXXXX-filled boxes below should always be perfectly
+  aligned in a grid.</p>
+
+  <p id="wpt-3"> <span id="wpt-4">
+   <span id="wpt-5">XXXXXXXXXXXXXXX</span> <span id="wpt-6">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-7">XXXXXXXXXXXXXXX</span> <span id="wpt-8">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-9">XXXXXXXXXXXXXXX</span> <span id="wpt-10">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-11">XXXXXXXXXXXXXXX</span> <span id="wpt-12">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-13">XXXXXXXXXXXXXXX</span> <span id="wpt-14">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-15">XXXXXXXXXXXXXXX</span> <span id="wpt-16">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-17">XXXXXXXXXXXXXXX</span> <span id="wpt-18">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-19">XXXXXXXXXXXXXXX</span> <span id="wpt-20">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-21">XXXXXXXXXXXXXXX</span> <span id="wpt-22">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-23">XXXXXXXXXXXXXXX</span> <span id="wpt-24">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-25">XXXXXXXXXXXXXXX</span> <span id="wpt-26">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-27">XXXXXXXXXXXXXXX</span> <span id="wpt-28">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-29">XXXXXXXXXXXXXXX</span> <span id="wpt-30">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-31">XXXXXXXXXXXXXXX</span> <span id="wpt-32">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-33">XXXXXXXXXXXXXXX</span> <span id="wpt-34">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-35">XXXXXXXXXXXXXXX</span> <span id="wpt-36">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-37">XXXXXXXXXXXXXXX</span> <span id="wpt-38">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-39">XXXXXXXXXXXXXXX</span> <span id="wpt-40">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-41">XXXXXXXXXXXXXXX</span> <span id="wpt-42">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-43">XXXXXXXXXXXXXXX</span> <span id="wpt-44">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-45">XXXXXXXXXXXXXXX</span> <span id="wpt-46">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-47">XXXXXXXXXXXXXXX</span> <span id="wpt-48">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-49">XXXXXXXXXXXXXXX</span> <span id="wpt-50">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-51">XXXXXXXXXXXXXXX</span> <span id="wpt-52">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-53">XXXXXXXXXXXXXXX</span> <span id="wpt-54">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-55">XXXXXXXXXXXXXXX</span> <span id="wpt-56">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-57">XXXXXXXXXXXXXXX</span> <span id="wpt-58">XXXXXXXXXXXXXXX</span>
+   <span id="wpt-59">XXXXXXXXXXXXXXX</span> <span id="wpt-60">XXXXXXXXXXXXXXX</span>
+  </span> </p>
+
+ </body>
+</html>

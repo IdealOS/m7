@@ -1,0 +1,53 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Cell element background overlays backgrounds of all other table layers</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#table-layers" />
+        <meta name="assert" content="A background set on a cell element will overlay the backgrounds of all table elements below it." />
+        <style type="text/css">
+            table
+            {
+                background: red;
+                border-collapse: collapse;
+            }
+            colgroup, col, tbody, tr, td
+            {
+                background: red;
+            }
+            td
+            {
+                background: green;
+                height: 2em;
+                width: 2em;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if there is no red visible on the page.</p>
+        <table id="wpt-3">
+            <colgroup id="wpt-4">
+                <col id="wpt-5" />
+                <col id="wpt-6" />
+                <col id="wpt-7" />
+            </colgroup>
+            <tbody id="wpt-8">
+                <tr id="wpt-9">
+                    <td id="wpt-10"></td>
+                    <td id="wpt-11"></td>
+                    <td id="wpt-12"></td>
+                </tr>
+                <tr id="wpt-13">
+                    <td id="wpt-14"></td>
+                    <td id="wpt-15"></td>
+                    <td id="wpt-16"></td>
+                </tr>
+                <tr id="wpt-17">
+                    <td id="wpt-18"></td>
+                    <td id="wpt-19"></td>
+                    <td id="wpt-20"></td>
+                </tr>
+            </tbody>
+        </table>
+    </body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Table-header-group</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#table-display" />
+        <link rel="match" href="table-row-group-001-ref.xht" />
+        <meta name="assert" content="An element with 'display: table-header-group' is rendered as if it were a table header group." />
+        <style type="text/css">
+            .table
+            {
+                border: 2px solid black;
+                display: table;
+            }
+            .header
+            {
+                background: blue;
+                display: table-header-group;
+            }
+            .tr
+            {
+                display: table-row;
+            }
+            .td
+            {
+                display: table-cell;
+                height: 2em;
+                width: 2em;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if there is a square below, and the top half of the square is blue.</p>
+        <div id="wpt-3" class="table">
+            <div id="wpt-4" class="tr">
+                 <div id="wpt-5" class="td"></div>
+                 <div id="wpt-6" class="td"></div>
+                 <div id="wpt-7" class="td"></div>
+                 <div id="wpt-8" class="td"></div>
+            </div>
+            <div id="wpt-9" class="tr">
+                 <div id="wpt-10" class="td"></div>
+                 <div id="wpt-11" class="td"></div>
+                 <div id="wpt-12" class="td"></div>
+                 <div id="wpt-13" class="td"></div>
+            </div>
+            <div id="wpt-14" class="header">
+                <div id="wpt-15" class="tr">
+                     <div id="wpt-16" class="td"></div>
+                     <div id="wpt-17" class="td"></div>
+                     <div id="wpt-18" class="td"></div>
+                     <div id="wpt-19" class="td"></div>
+                </div>
+                <div id="wpt-20" class="tr">
+                     <div id="wpt-21" class="td"></div>
+                     <div id="wpt-22" class="td"></div>
+                     <div id="wpt-23" class="td"></div>
+                     <div id="wpt-24" class="td"></div>
+                </div>
+            </div>
+        </div>
+    </body>
+</html>

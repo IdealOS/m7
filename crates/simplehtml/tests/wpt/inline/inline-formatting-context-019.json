@@ -1,0 +1,33 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 64],
+  "wpt-3": [8, 96, 206, 70],
+  "wpt-4": [11, 131, 200, 32]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the width of spaces and/o",
+   "rects": [
+    [8, 16, 544, 16],
+    [8, 32, 560, 16],
+    [8, 48, 560, 16],
+    [8, 64, 464, 16]
+   ]
+  },
+  {
+   "text": "Filler Text Filler Text",
+   "rects": [
+    [11, 99, 200, 16],
+    [11, 115, 200, 16]
+   ]
+  },
+  {
+   "text": "Filler Text Filler Text",
+   "rects": [
+    [11, 131, 200, 16],
+    [11, 147, 176, 16]
+   ]
+  }
+ ]
+}

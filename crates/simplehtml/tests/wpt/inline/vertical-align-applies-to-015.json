@@ -1,0 +1,39 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "wpt-3": [72, 32, 272, 16],
+  "table": [8, 80, 96, 192],
+  "caption": [8, 80, 96, 96],
+  "row": [8, 176, 96, 96],
+  "cell": [8, 176, 96, 96]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the blue square is in the",
+   "rects": [
+    [8, 16, 576, 16],
+    [8, 32, 48, 16]
+   ]
+  },
+  {
+   "text": "upper-left corner",
+   "rects": [
+    [72, 32, 272, 16]
+   ]
+  },
+  {
+   "text": "of a bigger orange square.",
+   "rects": [
+    [360, 32, 176, 16],
+    [8, 48, 224, 16]
+   ]
+  },
+  {
+   "text": "X",
+   "rects": [
+    [8, 80, 20, 20]
+   ]
+  }
+ ]
+}

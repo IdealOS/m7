@@ -1,0 +1,16 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "wpt-3": [8, 64, 80, 80]
+ },
+ "texts": [
+  {
+   "text": "There should be a green block under this",
+   "rects": [
+    [8, 16, 560, 16],
+    [8, 32, 240, 16]
+   ]
+  }
+ ]
+}

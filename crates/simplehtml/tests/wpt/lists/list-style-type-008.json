@@ -1,0 +1,16 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [50, 16, 542, 34],
+  "wpt-3": [50, 66, 542, 17]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is a greek letter \"",
+   "rects": [
+    [50, 16, 496, 16],
+    [50, 33, 281.78, 16]
+   ]
+  }
+ ]
+}

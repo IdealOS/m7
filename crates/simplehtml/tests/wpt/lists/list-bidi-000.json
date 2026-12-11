@@ -1,0 +1,45 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 8, 584, 34],
+  "wpt-3": [72, 8, 456, 34],
+  "wpt-4": [8, 50, 584, 34],
+  "wpt-5": [72, 50, 456, 34],
+  "wpt-6": [127, 51, 400, 32],
+  "wpt-7": [8, 92, 584, 34],
+  "wpt-8": [72, 92, 456, 34],
+  "wpt-9": [8, 134, 584, 34],
+  "wpt-10": [72, 134, 456, 34],
+  "wpt-11": [127, 135, 400, 32]
+ },
+ "texts": [
+  {
+   "text": "There must be a circle to the left of th",
+   "rects": [
+    [73, 9, 400, 16],
+    [73, 25, 336, 16]
+   ]
+  },
+  {
+   "text": "There must be a circle to the right of t",
+   "rects": [
+    [127, 51, 400, 16],
+    [175, 67, 352, 16]
+   ]
+  },
+  {
+   "text": "There must be a circle to the left of th",
+   "rects": [
+    [73, 93, 400, 16],
+    [73, 109, 336, 16]
+   ]
+  },
+  {
+   "text": "There must be a circle to the right of t",
+   "rects": [
+    [127, 135, 400, 16],
+    [175, 151, 352, 16]
+   ]
+  }
+ ]
+}

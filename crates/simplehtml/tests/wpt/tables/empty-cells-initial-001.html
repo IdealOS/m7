@@ -1,0 +1,41 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Initial value of empty-cells</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#propdef-empty-cells" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#empty-cells" />
+        <meta name="assert" content="The initial value of empty-cells is 'show'." />
+        <style type="text/css">
+            td
+            {
+                color: white;
+            }
+            .empty
+            {
+                background: green;
+                border: 1px solid green;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if there are only three boxes below.</p>
+        <table id="wpt-3">
+            <tr id="wpt-4">
+                <td id="wpt-5" class="empty"></td>
+                <td id="wpt-6">XXXXX</td>
+                <td id="wpt-7">XXXXX</td>
+            </tr>
+            <tr id="wpt-8">
+                <td id="wpt-9">XXXXX</td>
+                <td id="wpt-10" class="empty"></td>
+                <td id="wpt-11">XXXXX</td>
+            </tr>
+            <tr id="wpt-12">
+                <td id="wpt-13">XXXXX</td>
+                <td id="wpt-14">XXXXX</td>
+                <td id="wpt-15" class="empty"></td>
+            </tr>
+        </table>
+    </body>
+</html>

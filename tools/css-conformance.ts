@@ -82,7 +82,7 @@ export function page(c: Case): string {
   );
 }
 
-function findChrome(): string {
+export function findChrome(): string {
   if (process.env.CHROME) return process.env.CHROME;
   const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   if (existsSync(mac)) return mac;
@@ -171,7 +171,7 @@ export function formatted(v: unknown): string {
   ) + "\n";
 }
 
-function measure(chrome: string, html: string): unknown {
+export function measure(chrome: string, html: string): unknown {
   const dir = mkdtempSync(join(tmpdir(), "css-layout-"));
   try {
     const file = join(dir, "page.html");

@@ -1,0 +1,40 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <title>CSS Test: Margin Collapsing: in flow (height)</title>
+  <link rel="author" title="Ian Hickson" href="mailto:ian@hixie.ch"/>
+  <link rel="alternate" href="http://www.hixie.ch/tests/adhoc/css/box/block/margin-collapse/017.html" type="text/html"/>
+  <link rel="help" href="http://www.w3.org/TR/CSS21/box.html#collapsing-margins"/>
+  <style type="text/css">
+   table { border-spacing: 0; font-size: 50px; border: solid; background: red; }
+   td { padding: 0; width: 1em; }
+   /* test */
+   .test .a { background: red; margin: 0; height: 1em; }
+   .test .aa { background: yellow; margin: 0 0 1em 0; height: 1em; }
+   .test .b { background: lime; margin: 0; height: 1em; }
+   /* control */
+   .control .a { border-top: 1em yellow solid; }
+   .control .b { border-top: 1em lime solid; }
+  </style>
+ </head>
+ <body id="wpt-1">
+  <p id="wpt-2">The following square should contain exactly two bands, one yellow, one lime, with no red visible.</p>
+  <table id="wpt-3">
+   <tr id="wpt-4">
+    <td id="wpt-5" class="test">
+     <div id="wpt-6" class="a">
+      <div id="wpt-7" class="aa"></div>
+     </div>
+     <div id="wpt-8" class="b"></div>
+    </td>
+    <td id="wpt-9" class="control">
+     <div id="wpt-10" class="a"></div>
+     <div id="wpt-11" class="b"></div>
+    </td>
+   </tr>
+  </table>
+  <p id="wpt-12">This test is meaningless if you don't pass <a id="wpt-13" href="margin-collapse-118">test 118</a>.</p>
+
+
+</body>
+</html>

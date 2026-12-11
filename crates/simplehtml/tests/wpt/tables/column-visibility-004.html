@@ -1,0 +1,59 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+ <head>
+
+  <title>CSS Test: Spanning cell that intersects a 'visibility: collapse' column</title>
+
+  <link rel="author" title="Gérard Talbot" href="http://www.gtalbot.org/BrowserBugsSection/css21testsuite/" />
+  <link rel="help" title="17.5.5 Dynamic row and column effects" href="http://www.w3.org/TR/CSS21/tables.html#dynamic-effects" />
+  <link rel="match" href="column-visibility-004-ref.xht" />
+
+  <meta name="flags" content="ahem" />
+  <meta name="assert" content="Contents of a spanned cell which intersect with a collapsed column are clipped." />
+
+  <link rel="stylesheet" type="text/css" href="/fonts/ahem.css" />
+  <style type="text/css">
+  table {font: 100px/1 Ahem;}
+
+  col#collapsed-column {visibility: collapse;}
+
+  td
+  {
+  color: green;
+  padding: 0;
+  width: 1em;
+  }
+
+  .column-intersection {color: red;}
+  </style>
+
+ </head>
+
+ <body id="wpt-1">
+
+  <p id="wpt-2">Test passes if there is a filled green square and <strong id="wpt-3">no red</strong>.</p>
+
+  <table id="wpt-4">
+   <col id="wpt-5"></col>
+   <col id="collapsed-column"></col>
+   <col id="wpt-6"></col>
+   <col id="wpt-7"></col>
+
+   <tr id="wpt-8">
+    <td id="wpt-9"></td>
+    <td id="wpt-10" colspan="2"><span id="wpt-11" class="column-intersection">F</span>P</td>
+    <td id="wpt-12"></td>
+   </tr>
+
+   <tr id="wpt-13">
+    <td id="wpt-14"></td>
+    <td id="wpt-15" class="column-intersection">F</td>
+    <td id="wpt-16"></td>
+    <td id="wpt-17"></td>
+   </tr>
+  </table>
+
+ </body>
+</html>

@@ -1,0 +1,16 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [50, 16, 542, 34],
+  "wpt-3": [50, 66, 542, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is a bullet (■) bel",
+   "rects": [
+    [50, 16, 512, 16],
+    [50, 34, 152.67, 16]
+   ]
+  }
+ ]
+}

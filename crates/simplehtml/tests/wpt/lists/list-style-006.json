@@ -1,0 +1,32 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [50, 50, 500, 64],
+  "wpt-3": [50, 130, 500, 64]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the first line of text ha",
+   "rects": [
+    [50, 50, 464, 16],
+    [50, 66, 496, 16],
+    [50, 82, 464, 16],
+    [50, 98, 400, 16]
+   ]
+  },
+  {
+   "text": "This is the first line of text.",
+   "rects": [
+    [71, 130, 400, 16],
+    [50, 146, 80, 16]
+   ]
+  },
+  {
+   "text": "This is the second line of text.",
+   "rects": [
+    [50, 162, 416, 16],
+    [50, 178, 80, 16]
+   ]
+  }
+ ]
+}

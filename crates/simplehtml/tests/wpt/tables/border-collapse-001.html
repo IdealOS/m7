@@ -1,0 +1,35 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Border-collapse set to 'collapse'</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#propdef-border-collapse" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#borders" />
+        <meta name="assert" content="A table with 'border-collapse' set to 'collapse' collapses the borders between its cells." />
+        <style type="text/css">
+            table
+            {
+                border-collapse: collapse;
+                border-spacing: 5px;
+            }
+            td
+            {
+                background: black;
+                border: 5px solid black;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if a single box appears below this line.</p>
+        <table id="wpt-3">
+            <tr id="wpt-4">
+                <td id="wpt-5">XXXXX</td>
+                <td id="wpt-6">XXXXX</td>
+            </tr>
+            <tr id="wpt-7">
+                <td id="wpt-8">XXXXX</td>
+                <td id="wpt-9">XXXXX</td>
+            </tr>
+        </table>
+    </body>
+</html>

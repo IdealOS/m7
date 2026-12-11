@@ -1,0 +1,17 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "table": [8, 64, 80, 0],
+  "col": [8, 64, 80, 0]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is no red visible o",
+   "rects": [
+    [8, 16, 480, 16],
+    [8, 32, 320, 16]
+   ]
+  }
+ ]
+}

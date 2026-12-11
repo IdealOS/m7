@@ -1,0 +1,16 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 16],
+  "wpt-3": [8, 8, 528, 32],
+  "wpt-4": [8, 8, 528, 32]
+ },
+ "texts": [
+  {
+   "text": "This should have a green border.",
+   "rects": [
+    [16, 16, 512, 16]
+   ]
+  }
+ ]
+}

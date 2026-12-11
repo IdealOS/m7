@@ -1,0 +1,16 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48]
+ },
+ "texts": [
+  {
+   "text": "Test passes regardless if this text wrap",
+   "rects": [
+    [8, 16, 560, 16],
+    [8, 32, 576, 16],
+    [8, 48, 448, 16]
+   ]
+  }
+ ]
+}
