@@ -803,3 +803,24 @@ each): move draw p50 20.4 ms, resize 26.5 ms, where `draw` is draw list + encode
 GPU. The bench's same parts through aliases are 14.0 and 14.9. The live desktop
 differs (its own background and grain, the top bar, Mail's real content), so that
 ~6 ms gap is the next thing to find, with a GPU time in the live drag line.
+
+### Live drags, with the GPU's part (#563)
+
+The live drag line now gives the GPU's part of each drawn frame. On the Pi's own
+session, 2026-12-11 (3440x1440, Mail 1180x788 with a thread open, the Pi's radial
+three-colour background, `osctl inspect drag`), six moves and four resizes each,
+p50 of the drags' p50s:
+
+| | Move draw | Move GPU | Move redrew | Resize draw | Resize GPU | Resize redrew |
+|---|---|---|---|---|---|---|
+| planes off, grain 1 | 21.8 | 17.4 | 30% | 28.5 | 22.3 | 44% |
+| planes off, grain 0 | 21.0 | 16.0 | 30% | 26.9 | 20.6 | 43% |
+| planes on, grain 1 | **1.0** | (4 of 123 drawn) | | 28.5 | 22.3 | 44% |
+
+So the gap to the bench is mostly area and background: a live move redraws 30% of
+the screen, not the bench's 25%, and a live resize (600x300 px of growth) 44%, not
+26%; the grain costs 1.4 to 1.7 ms. Per percent redrawn the live GPU is 0.51 to
+0.58 ms, against the bench's 0.43 with its plain gradient. With planes on, a move
+frame is a plane-only commit: draw p50 1.0 ms, 70% of frames one refresh apart
+(40% off), input to screen 10.8 ms (31.3 off); the drag's first frame still costs
+about 50 ms. Resizes don't change with planes: the window is drawn every frame.
