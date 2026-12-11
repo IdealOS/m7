@@ -2,9 +2,9 @@
 size 360x1646
 fill 0,0 360x1646 [34, 34, 34, 255]
 fill 0,0 600x1646 [34, 34, 34, 255]
-text 0,5 16px "\u{a0}"
+text 0,7 16px "\u{a0}"
 text 301,39 13px "H lupavu-vugulado radazuzu kifi nidid dozuzub."
-text 0,70 16px "\u{a0}"
+text 0,72 16px "\u{a0}"
 fill 0,70 600x1450 [255, 255, 255, 255]
 image 0,70 600x300 node 26
 text 24,411 18px "Tuni duw muv fuziborij, dicosu tuhin do, logavuj lete. Ziga"
@@ -82,9 +82,9 @@ link 0 414,822 8x15 421,822 8x15 429,822 45x15
 size 600x1646
 fill 0,0 600x1646 [34, 34, 34, 255]
 fill 0,0 600x1646 [34, 34, 34, 255]
-text 0,5 16px "\u{a0}"
+text 0,7 16px "\u{a0}"
 text 301,39 13px "H lupavu-vugulado radazuzu kifi nidid dozuzub."
-text 0,70 16px "\u{a0}"
+text 0,72 16px "\u{a0}"
 fill 0,70 600x1450 [255, 255, 255, 255]
 image 0,70 600x300 node 26
 text 24,411 18px "Tuni duw muv fuziborij, dicosu tuhin do, logavuj lete. Ziga"
@@ -162,9 +162,9 @@ link 0 414,822 8x15 421,822 8x15 429,822 45x15
 size 900x1646
 fill 0,0 900x1646 [34, 34, 34, 255]
 fill 0,0 900x1646 [34, 34, 34, 255]
-text 150,5 16px "\u{a0}"
+text 150,7 16px "\u{a0}"
 text 451,39 13px "H lupavu-vugulado radazuzu kifi nidid dozuzub."
-text 150,70 16px "\u{a0}"
+text 150,72 16px "\u{a0}"
 fill 150,70 600x1450 [255, 255, 255, 255]
 image 150,70 600x300 node 26
 text 174,411 18px "Tuni duw muv fuziborij, dicosu tuhin do, logavuj lete. Ziga"

@@ -2797,7 +2797,7 @@ impl<'a> Engine<'a> {
                 let laid = self.cell(slot, cw, opacity);
                 let to = self.sink.mark();
                 if slot.rowspan == 1 {
-                    row_h[ri] = row_h[ri].max(laid.height);
+                    row_h[ri] = row_h[ri].max(self.cell_height(slot, cw, &laid));
                 }
                 laid_cells.push((ri, slot, Held { under_at, under_n, from, to }, cw, laid));
             }
@@ -2811,12 +2811,13 @@ impl<'a> Engine<'a> {
         }
         row_h.truncate(nrows);
         // Cells over several rows stretch the last row they cover if need be.
-        for (ri, slot, .., laid) in &laid_cells {
+        for (ri, slot, _, cw, laid) in &laid_cells {
             if slot.rowspan > 1 {
                 let end = (ri + slot.rowspan).min(nrows);
                 let have: f32 = row_h[*ri..end].iter().sum::<f32>() + spacing * (end - ri - 1) as f32;
-                if laid.height > have {
-                    row_h[end - 1] += laid.height - have;
+                let need = self.cell_height(slot, *cw, laid);
+                if need > have {
+                    row_h[end - 1] += need - have;
                 }
             }
         }
@@ -2936,12 +2937,29 @@ impl<'a> Engine<'a> {
                 }
                 let mut laid =
                     self.content(n, &kids, link, b[3] + pad[3], b[0] + pad[0], cw, opacity * s.opacity);
+                // Its content's height: what `height` asks for (of its row)
+                // is in [`Self::cell_height`], as `vertical-align` needs this.
                 laid.height += b[0] + b[2] + pad[0] + pad[2];
-                if let Length::Px(h) = s.height {
-                    laid.height = laid.height.max(h);
-                }
                 laid
             }
+        }
+    }
+
+    /// The height a cell asks of its row: its content's, or its `height`
+    /// (of its content box, as in a browser) with its padding and border.
+    fn cell_height(&self, slot: &Slot, w: f32, laid: &Laid) -> f32 {
+        let Some(n) = slot.node else { return laid.height };
+        let s = self.style(n);
+        match s.height {
+            Length::Px(h) => {
+                // Collapsed borders are shared with the next cell's: half each.
+                let share = if s.border_collapse { 0.5 } else { 1.0 };
+                let edges = px(s.padding[0], w)
+                    + px(s.padding[2], w)
+                    + (s.border[0].used_width() + s.border[2].used_width()) * share;
+                laid.height.max(h + edges)
+            }
+            _ => laid.height,
         }
     }
 

@@ -1,115 +1,115 @@
 == 360px
-size 360x733
-fill 0,0 360x733 [255, 255, 255, 255]
+size 360x734
+fill 0,0 360x734 [255, 255, 255, 255]
 fill 0,0 360x51 [249, 248, 248, 255]
 border 0,0 360x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 360x8 [255, 255, 255, 255]
 text 128,34 16px "Bisevub Lozi"
-fill 0,51 505x556 [255, 255, 255, 255]
+fill 0,51 505x557 [255, 255, 255, 255]
 text 102,107 30px "Kod'fe dinaru komag!"
-fill 19,146 447x65 [255, 254, 234, 255]
-fill 19,146 99x65 [242, 255, 235, 255]
-border 19,146 99x65 [1.0, 1.0, 1.0, 1.0]
-image 36,147 12x23 node 32
-text 48,163 15px "\u{a0}"
-text 55,163 15px "Mege\u{a0}1"
-fill 118,146 99x65 [242, 255, 235, 255]
-border 118,146 99x65 [1.0, 1.0, 1.0, 1.0]
-image 135,147 12x23 node 37
-text 147,163 15px "\u{a0}"
-text 154,163 15px "Mege\u{a0}9"
-fill 217,146 113x65 [242, 255, 235, 255]
-border 217,146 113x65 [1.0, 1.0, 1.0, 1.0]
-image 237,147 12x23 node 42
-text 256,163 15px "\u{a0}"
-text 264,163 15px "Mege\u{a0}6"
-fill 329,146 137x65 [255, 253, 224, 255]
-border 329,146 137x65 [1.0, 1.0, 1.0, 1.0]
-text 374,163 16px "Mege\u{a0}4"
-text 366,186 16px "Miz Delu"
-text 49,262 17px "6 ja 4 wenum cezadeheh"
-text 51,294 14px "Kogeb sajum cadus hor rubo, runeheroter tupicusedi muce."
-text 51,316 14px "Welih faci hetija ruzu. Temaneka zuc votib bemid. Hajir"
-text 51,339 14px "du mowuku fef. Peme bida fudo, warivo cos vapoteris"
-text 51,361 14px "naponaka, cefagodep duno bida. Romumezufi pude sajum"
-text 51,383 14px "wisepo du kosufozi lazi tefedo ce mirecopa fodeviw"
-text 51,406 14px "fegehohe"
-fill 146,432 212x40 [65, 204, 0, 255]
-border 146,432 212x40 [1.0, 1.0, 1.0, 1.0]
-text 176,457 17px "Miz miba delu jovu"
-text 51,514 14px "Foneso no zuva,"
-image 51,531 88x22 node 73
-fill 0,607 360x63 [229, 229, 229, 255]
-border 0,607 360x63 [1.0, 0.0, 0.0, 0.0]
-text 5,643 14px "Vib du fimuk"
-text 96,643 14px "li kod hade mol gumujupol li wofihoja"
-fill 0,670 360x63 [229, 229, 229, 255]
-border 0,670 360x63 [1.0, 0.0, 0.0, 0.0]
-text 30,705 12px "Gunizal Mo\u{a0}\u{a0}|\u{a0}\u{a0}"
-text 126,705 12px "Rehacice\u{a0}\u{a0}|\u{a0}\u{a0} Darahih\u{a0}\u{a0}|\u{a0}\u{a0} Momujew"
+fill 19,146 447x66 [255, 254, 234, 255]
+fill 19,146 99x66 [242, 255, 235, 255]
+border 19,146 99x66 [1.0, 1.0, 1.0, 1.0]
+image 36,168 12x23 node 32
+text 48,184 15px "\u{a0}"
+text 55,184 15px "Mege\u{a0}1"
+fill 118,146 99x66 [242, 255, 235, 255]
+border 118,146 99x66 [1.0, 1.0, 1.0, 1.0]
+image 135,168 12x23 node 37
+text 147,184 15px "\u{a0}"
+text 154,184 15px "Mege\u{a0}9"
+fill 217,146 113x66 [242, 255, 235, 255]
+border 217,146 113x66 [1.0, 1.0, 1.0, 1.0]
+image 237,168 12x23 node 42
+text 256,184 15px "\u{a0}"
+text 264,184 15px "Mege\u{a0}6"
+fill 329,146 137x66 [255, 253, 224, 255]
+border 329,146 137x66 [1.0, 1.0, 1.0, 1.0]
+text 374,172 16px "Mege\u{a0}4"
+text 366,195 16px "Miz Delu"
+text 49,263 17px "6 ja 4 wenum cezadeheh"
+text 51,295 14px "Kogeb sajum cadus hor rubo, runeheroter tupicusedi muce."
+text 51,317 14px "Welih faci hetija ruzu. Temaneka zuc votib bemid. Hajir"
+text 51,340 14px "du mowuku fef. Peme bida fudo, warivo cos vapoteris"
+text 51,362 14px "naponaka, cefagodep duno bida. Romumezufi pude sajum"
+text 51,384 14px "wisepo du kosufozi lazi tefedo ce mirecopa fodeviw"
+text 51,407 14px "fegehohe"
+fill 146,433 212x40 [65, 204, 0, 255]
+border 146,433 212x40 [1.0, 1.0, 1.0, 1.0]
+text 176,458 17px "Miz miba delu jovu"
+text 51,515 14px "Foneso no zuva,"
+image 51,532 88x22 node 73
+fill 0,608 360x63 [229, 229, 229, 255]
+border 0,608 360x63 [1.0, 0.0, 0.0, 0.0]
+text 5,644 14px "Vib du fimuk"
+text 96,644 14px "li kod hade mol gumujupol li wofihoja"
+fill 0,671 360x63 [229, 229, 229, 255]
+border 0,671 360x63 [1.0, 0.0, 0.0, 0.0]
+text 30,706 12px "Gunizal Mo\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 126,706 12px "Rehacice\u{a0}\u{a0}|\u{a0}\u{a0} Darahih\u{a0}\u{a0}|\u{a0}\u{a0} Momujew"
 link 0 128,8 56x42 184,8 8x42 192,8 32x42 224,8 8x42
-link 0 176,433 26x38 202,433 8x38 210,433 34x38 244,433 8x38 252,433 34x38 286,433 8x38 295,433 34x38 146,432 212x40
-link 0 5,624 21x30 26,624 7x30 33,624 14x30 47,624 7x30 54,624 35x30
-link 0 30,687 42x30 72,687 6x30 78,687 12x30
-link 0 126,687 48x30
-link 0 210,687 42x30
-link 0 288,687 42x30
+link 0 176,434 26x38 202,434 8x38 210,434 34x38 244,434 8x38 252,434 34x38 286,434 8x38 295,434 34x38 146,433 212x40
+link 0 5,625 21x30 26,625 7x30 33,625 14x30 47,625 7x30 54,625 35x30
+link 0 30,688 42x30 72,688 6x30 78,688 12x30
+link 0 126,688 48x30
+link 0 210,688 42x30
+link 0 288,688 42x30
 == 600px
-size 600x733
-fill 0,0 600x733 [255, 255, 255, 255]
+size 600x734
+fill 0,0 600x734 [255, 255, 255, 255]
 fill 0,0 600x51 [249, 248, 248, 255]
 border 0,0 600x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 600x8 [255, 255, 255, 255]
 text 200,34 16px "Bisevub Lozi"
-fill 48,51 505x556 [255, 255, 255, 255]
+fill 48,51 505x557 [255, 255, 255, 255]
 text 150,107 30px "Kod'fe dinaru komag!"
-fill 66,146 447x65 [255, 254, 234, 255]
-fill 66,146 99x65 [242, 255, 235, 255]
-border 66,146 99x65 [1.0, 1.0, 1.0, 1.0]
-image 84,147 12x23 node 32
-text 95,163 15px "\u{a0}"
-text 103,163 15px "Mege\u{a0}1"
-fill 165,146 99x65 [242, 255, 235, 255]
-border 165,146 99x65 [1.0, 1.0, 1.0, 1.0]
-image 183,147 12x23 node 37
-text 194,163 15px "\u{a0}"
-text 202,163 15px "Mege\u{a0}9"
-fill 264,146 113x65 [242, 255, 235, 255]
-border 264,146 113x65 [1.0, 1.0, 1.0, 1.0]
-image 285,147 12x23 node 42
-text 304,163 15px "\u{a0}"
-text 311,163 15px "Mege\u{a0}6"
-fill 377,146 137x65 [255, 253, 224, 255]
-border 377,146 137x65 [1.0, 1.0, 1.0, 1.0]
-text 421,163 16px "Mege\u{a0}4"
-text 413,186 16px "Miz Delu"
-text 96,262 17px "6 ja 4 wenum cezadeheh"
-text 98,294 14px "Kogeb sajum cadus hor rubo, runeheroter tupicusedi muce."
-text 98,316 14px "Welih faci hetija ruzu. Temaneka zuc votib bemid. Hajir"
-text 98,339 14px "du mowuku fef. Peme bida fudo, warivo cos vapoteris"
-text 98,361 14px "naponaka, cefagodep duno bida. Romumezufi pude sajum"
-text 98,383 14px "wisepo du kosufozi lazi tefedo ce mirecopa fodeviw"
-text 98,406 14px "fegehohe"
-fill 194,432 212x40 [65, 204, 0, 255]
-border 194,432 212x40 [1.0, 1.0, 1.0, 1.0]
-text 224,457 17px "Miz miba delu jovu"
-text 98,514 14px "Foneso no zuva,"
-image 98,531 88x22 node 73
-fill 0,607 600x63 [229, 229, 229, 255]
-border 0,607 600x63 [1.0, 0.0, 0.0, 0.0]
-text 125,643 14px "Vib du fimuk"
-text 216,643 14px "li kod hade mol gumujupol li wofihoja"
-fill 0,670 600x63 [229, 229, 229, 255]
-border 0,670 600x63 [1.0, 0.0, 0.0, 0.0]
-text 150,705 12px "Gunizal Mo\u{a0}\u{a0}|\u{a0}\u{a0}"
-text 246,705 12px "Rehacice\u{a0}\u{a0}|\u{a0}\u{a0} Darahih\u{a0}\u{a0}|\u{a0}\u{a0} Momujew"
+fill 66,146 447x66 [255, 254, 234, 255]
+fill 66,146 99x66 [242, 255, 235, 255]
+border 66,146 99x66 [1.0, 1.0, 1.0, 1.0]
+image 84,168 12x23 node 32
+text 95,184 15px "\u{a0}"
+text 103,184 15px "Mege\u{a0}1"
+fill 165,146 99x66 [242, 255, 235, 255]
+border 165,146 99x66 [1.0, 1.0, 1.0, 1.0]
+image 183,168 12x23 node 37
+text 194,184 15px "\u{a0}"
+text 202,184 15px "Mege\u{a0}9"
+fill 264,146 113x66 [242, 255, 235, 255]
+border 264,146 113x66 [1.0, 1.0, 1.0, 1.0]
+image 285,168 12x23 node 42
+text 304,184 15px "\u{a0}"
+text 311,184 15px "Mege\u{a0}6"
+fill 377,146 137x66 [255, 253, 224, 255]
+border 377,146 137x66 [1.0, 1.0, 1.0, 1.0]
+text 421,172 16px "Mege\u{a0}4"
+text 413,195 16px "Miz Delu"
+text 96,263 17px "6 ja 4 wenum cezadeheh"
+text 98,295 14px "Kogeb sajum cadus hor rubo, runeheroter tupicusedi muce."
+text 98,317 14px "Welih faci hetija ruzu. Temaneka zuc votib bemid. Hajir"
+text 98,340 14px "du mowuku fef. Peme bida fudo, warivo cos vapoteris"
+text 98,362 14px "naponaka, cefagodep duno bida. Romumezufi pude sajum"
+text 98,384 14px "wisepo du kosufozi lazi tefedo ce mirecopa fodeviw"
+text 98,407 14px "fegehohe"
+fill 194,433 212x40 [65, 204, 0, 255]
+border 194,433 212x40 [1.0, 1.0, 1.0, 1.0]
+text 224,458 17px "Miz miba delu jovu"
+text 98,515 14px "Foneso no zuva,"
+image 98,532 88x22 node 73
+fill 0,608 600x63 [229, 229, 229, 255]
+border 0,608 600x63 [1.0, 0.0, 0.0, 0.0]
+text 125,644 14px "Vib du fimuk"
+text 216,644 14px "li kod hade mol gumujupol li wofihoja"
+fill 0,671 600x63 [229, 229, 229, 255]
+border 0,671 600x63 [1.0, 0.0, 0.0, 0.0]
+text 150,706 12px "Gunizal Mo\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 246,706 12px "Rehacice\u{a0}\u{a0}|\u{a0}\u{a0} Darahih\u{a0}\u{a0}|\u{a0}\u{a0} Momujew"
 link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
-link 0 224,433 26x38 249,433 8x38 258,433 34x38 292,433 8x38 300,433 34x38 334,433 8x38 342,433 34x38 194,432 212x40
-link 0 125,624 21x30 146,624 7x30 153,624 14x30 167,624 7x30 174,624 35x30
-link 0 150,687 42x30 192,687 6x30 198,687 12x30
-link 0 246,687 48x30
-link 0 330,687 42x30
-link 0 408,687 42x30
+link 0 224,434 26x38 249,434 8x38 258,434 34x38 292,434 8x38 300,434 34x38 334,434 8x38 342,434 34x38 194,433 212x40
+link 0 125,625 21x30 146,625 7x30 153,625 14x30 167,625 7x30 174,625 35x30
+link 0 150,688 42x30 192,688 6x30 198,688 12x30
+link 0 246,688 48x30
+link 0 330,688 42x30
+link 0 408,688 42x30
 == 900px
 size 900x900
 fill 0,0 900x900 [255, 255, 255, 255]
@@ -117,52 +117,52 @@ fill 0,0 900x51 [249, 248, 248, 255]
 border 0,0 900x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 900x8 [255, 255, 255, 255]
 text 200,34 16px "Bisevub Lozi"
-fill 198,51 505x556 [255, 255, 255, 255]
+fill 198,51 505x557 [255, 255, 255, 255]
 text 300,107 30px "Kod'fe dinaru komag!"
-fill 216,146 447x65 [255, 254, 234, 255]
-fill 216,146 99x65 [242, 255, 235, 255]
-border 216,146 99x65 [1.0, 1.0, 1.0, 1.0]
-image 234,147 12x23 node 32
-text 245,163 15px "\u{a0}"
-text 253,163 15px "Mege\u{a0}1"
-fill 315,146 99x65 [242, 255, 235, 255]
-border 315,146 99x65 [1.0, 1.0, 1.0, 1.0]
-image 333,147 12x23 node 37
-text 344,163 15px "\u{a0}"
-text 352,163 15px "Mege\u{a0}9"
-fill 414,146 113x65 [242, 255, 235, 255]
-border 414,146 113x65 [1.0, 1.0, 1.0, 1.0]
-image 435,147 12x23 node 42
-text 454,163 15px "\u{a0}"
-text 461,163 15px "Mege\u{a0}6"
-fill 527,146 137x65 [255, 253, 224, 255]
-border 527,146 137x65 [1.0, 1.0, 1.0, 1.0]
-text 571,163 16px "Mege\u{a0}4"
-text 563,186 16px "Miz Delu"
-text 246,262 17px "6 ja 4 wenum cezadeheh"
-text 248,294 14px "Kogeb sajum cadus hor rubo, runeheroter tupicusedi muce."
-text 248,316 14px "Welih faci hetija ruzu. Temaneka zuc votib bemid. Hajir"
-text 248,339 14px "du mowuku fef. Peme bida fudo, warivo cos vapoteris"
-text 248,361 14px "naponaka, cefagodep duno bida. Romumezufi pude sajum"
-text 248,383 14px "wisepo du kosufozi lazi tefedo ce mirecopa fodeviw"
-text 248,406 14px "fegehohe"
-fill 344,432 212x40 [65, 204, 0, 255]
-border 344,432 212x40 [1.0, 1.0, 1.0, 1.0]
-text 374,457 17px "Miz miba delu jovu"
-text 248,514 14px "Foneso no zuva,"
-image 248,531 88x22 node 73
-fill 0,607 900x63 [229, 229, 229, 255]
-border 0,607 900x63 [1.0, 0.0, 0.0, 0.0]
-text 275,643 14px "Vib du fimuk"
-text 366,643 14px "li kod hade mol gumujupol li wofihoja"
-fill 0,670 900x63 [229, 229, 229, 255]
-border 0,670 900x63 [1.0, 0.0, 0.0, 0.0]
-text 300,705 12px "Gunizal Mo\u{a0}\u{a0}|\u{a0}\u{a0}"
-text 396,705 12px "Rehacice\u{a0}\u{a0}|\u{a0}\u{a0} Darahih\u{a0}\u{a0}|\u{a0}\u{a0} Momujew"
+fill 216,146 447x66 [255, 254, 234, 255]
+fill 216,146 99x66 [242, 255, 235, 255]
+border 216,146 99x66 [1.0, 1.0, 1.0, 1.0]
+image 234,168 12x23 node 32
+text 245,184 15px "\u{a0}"
+text 253,184 15px "Mege\u{a0}1"
+fill 315,146 99x66 [242, 255, 235, 255]
+border 315,146 99x66 [1.0, 1.0, 1.0, 1.0]
+image 333,168 12x23 node 37
+text 344,184 15px "\u{a0}"
+text 352,184 15px "Mege\u{a0}9"
+fill 414,146 113x66 [242, 255, 235, 255]
+border 414,146 113x66 [1.0, 1.0, 1.0, 1.0]
+image 435,168 12x23 node 42
+text 454,184 15px "\u{a0}"
+text 461,184 15px "Mege\u{a0}6"
+fill 527,146 137x66 [255, 253, 224, 255]
+border 527,146 137x66 [1.0, 1.0, 1.0, 1.0]
+text 571,172 16px "Mege\u{a0}4"
+text 563,195 16px "Miz Delu"
+text 246,263 17px "6 ja 4 wenum cezadeheh"
+text 248,295 14px "Kogeb sajum cadus hor rubo, runeheroter tupicusedi muce."
+text 248,317 14px "Welih faci hetija ruzu. Temaneka zuc votib bemid. Hajir"
+text 248,340 14px "du mowuku fef. Peme bida fudo, warivo cos vapoteris"
+text 248,362 14px "naponaka, cefagodep duno bida. Romumezufi pude sajum"
+text 248,384 14px "wisepo du kosufozi lazi tefedo ce mirecopa fodeviw"
+text 248,407 14px "fegehohe"
+fill 344,433 212x40 [65, 204, 0, 255]
+border 344,433 212x40 [1.0, 1.0, 1.0, 1.0]
+text 374,458 17px "Miz miba delu jovu"
+text 248,515 14px "Foneso no zuva,"
+image 248,532 88x22 node 73
+fill 0,608 900x63 [229, 229, 229, 255]
+border 0,608 900x63 [1.0, 0.0, 0.0, 0.0]
+text 275,644 14px "Vib du fimuk"
+text 366,644 14px "li kod hade mol gumujupol li wofihoja"
+fill 0,671 900x63 [229, 229, 229, 255]
+border 0,671 900x63 [1.0, 0.0, 0.0, 0.0]
+text 300,706 12px "Gunizal Mo\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 396,706 12px "Rehacice\u{a0}\u{a0}|\u{a0}\u{a0} Darahih\u{a0}\u{a0}|\u{a0}\u{a0} Momujew"
 link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
-link 0 374,433 26x38 399,433 8x38 408,433 34x38 442,433 8x38 450,433 34x38 484,433 8x38 492,433 34x38 344,432 212x40
-link 0 275,624 21x30 296,624 7x30 303,624 14x30 317,624 7x30 324,624 35x30
-link 0 300,687 42x30 342,687 6x30 348,687 12x30
-link 0 396,687 48x30
-link 0 480,687 42x30
-link 0 558,687 42x30
+link 0 374,434 26x38 399,434 8x38 408,434 34x38 442,434 8x38 450,434 34x38 484,434 8x38 492,434 34x38 344,433 212x40
+link 0 275,625 21x30 296,625 7x30 303,625 14x30 317,625 7x30 324,625 35x30
+link 0 300,688 42x30 342,688 6x30 348,688 12x30
+link 0 396,688 48x30
+link 0 480,688 42x30
+link 0 558,688 42x30

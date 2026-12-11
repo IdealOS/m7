@@ -3,10 +3,10 @@ size 360x1282
 fill 0,0 360x1282 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
 image 300,15 0x0 node 6
-image 10,21 137x47 node 17
-image 464,21 44x47 node 20
-image 515,21 38x47 node 23
-image 560,21 40x47 node 26
+image 10,34 137x47 node 17
+image 464,34 44x47 node 20
+image 515,34 38x47 node 23
+image 560,34 40x47 node 26
 fill 0,101 600x614 [247, 247, 247, 255]
 text 60,185 32px "Wiz'ku visuwoga di hibatijeli!"
 text 142,219 14px "@TetaJan"
@@ -42,10 +42,10 @@ size 600x1282
 fill 0,0 600x1282 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
 image 300,15 0x0 node 6
-image 10,21 137x47 node 17
-image 464,21 44x47 node 20
-image 515,21 38x47 node 23
-image 560,21 40x47 node 26
+image 10,34 137x47 node 17
+image 464,34 44x47 node 20
+image 515,34 38x47 node 23
+image 560,34 40x47 node 26
 fill 0,101 600x614 [247, 247, 247, 255]
 text 60,185 32px "Wiz'ku visuwoga di hibatijeli!"
 text 142,219 14px "@TetaJan"
@@ -81,10 +81,10 @@ size 900x1282
 fill 0,0 900x1282 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
 image 450,15 0x0 node 6
-image 160,21 137x47 node 17
-image 614,21 44x47 node 20
-image 665,21 38x47 node 23
-image 710,21 40x47 node 26
+image 160,34 137x47 node 17
+image 614,34 44x47 node 20
+image 665,34 38x47 node 23
+image 710,34 40x47 node 26
 fill 0,101 900x614 [247, 247, 247, 255]
 text 210,185 32px "Wiz'ku visuwoga di hibatijeli!"
 text 292,219 14px "@TetaJan"

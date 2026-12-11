@@ -166,6 +166,34 @@ fn align_center_centres_a_table_but_not_the_text_in_it() {
 }
 
 #[test]
+fn a_cells_height_is_its_border_box_and_never_less_than_its_content() {
+    // CSS 2.1 17.5.3: a cell's height is a minimum for the row, with its padding
+    // and borders on top, and its content is centred in the row by valign.
+    let (doc, l) = lay(
+        "<body style='margin:0'><table cellspacing='0' cellpadding='0'><tr>\
+         <td style='height:40px;padding:10px;border:2px solid' valign='middle'>a</td>\
+         <td>b</td></tr></table></body>",
+        800.0,
+    );
+    let a = l.boxes[&node_with_text(&doc, "a")];
+    let b = l.boxes[&node_with_text(&doc, "b")];
+    assert_eq!(a.h, 64.0, "40 high, 10 padding and 2 border on each side: {a:?}");
+    assert_eq!(b.h, a.h, "cells in a row share its height");
+    let (_, y) = text_at(&l, "a");
+    // The 19.2 line is centred in the 40 of content; its baseline is 1.6 + 12.8 down it.
+    let baseline = a.y + 12.0 + (40.0 - 19.2) / 2.0 + 1.6 + 12.8;
+    assert!((y - baseline).abs() < 0.5, "a is centred: {y} in {a:?}");
+
+    let (doc, l) = lay(
+        "<body style='margin:0'><table cellspacing='0' cellpadding='0'><tr>\
+         <td style='height:10px'>b<br>c<br>d<br>e<br>f<br>g</td></tr></table></body>",
+        800.0,
+    );
+    let b = l.boxes[&node_with_text(&doc, "b")];
+    assert!(b.h > 100.0, "six lines don't fit 10px, so the cell grows: {b:?}");
+}
+
+#[test]
 fn centred_tables_and_auto_margins() {
     let (doc, l) = lay(
         "<body style='margin:0'><table width='100%'><tr><td align='center'>\

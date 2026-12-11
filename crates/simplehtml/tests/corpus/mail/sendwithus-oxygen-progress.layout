@@ -3,10 +3,10 @@ size 360x1252
 fill 0,0 360x1252 [247, 247, 247, 255]
 fill 0,0 609x101 [255, 255, 255, 255]
 image 304,15 0x0 node 6
-image 14,21 137x47 node 17
-image 468,21 44x47 node 20
-image 520,21 38x47 node 23
-image 564,21 40x47 node 26
+image 14,34 137x47 node 17
+image 468,34 44x47 node 20
+image 520,34 38x47 node 23
+image 564,34 40x47 node 26
 fill 0,101 609x563 [247, 247, 247, 255]
 text 208,185 32px "Votiza sede!"
 text 70,219 14px "Guwig'z jij nero nuji duman voha fuvisez la 903% kufar. Re femu dom"
@@ -43,10 +43,10 @@ size 600x1252
 fill 0,0 600x1252 [247, 247, 247, 255]
 fill 0,0 609x101 [255, 255, 255, 255]
 image 304,15 0x0 node 6
-image 14,21 137x47 node 17
-image 468,21 44x47 node 20
-image 520,21 38x47 node 23
-image 564,21 40x47 node 26
+image 14,34 137x47 node 17
+image 468,34 44x47 node 20
+image 520,34 38x47 node 23
+image 564,34 40x47 node 26
 fill 0,101 609x563 [247, 247, 247, 255]
 text 208,185 32px "Votiza sede!"
 text 70,219 14px "Guwig'z jij nero nuji duman voha fuvisez la 903% kufar. Re femu dom"
@@ -83,10 +83,10 @@ size 900x1252
 fill 0,0 900x1252 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
 image 450,15 0x0 node 6
-image 160,21 137x47 node 17
-image 614,21 44x47 node 20
-image 665,21 38x47 node 23
-image 710,21 40x47 node 26
+image 160,34 137x47 node 17
+image 614,34 44x47 node 20
+image 665,34 38x47 node 23
+image 710,34 40x47 node 26
 fill 0,101 900x563 [247, 247, 247, 255]
 text 354,185 32px "Votiza sede!"
 text 216,219 14px "Guwig'z jij nero nuji duman voha fuvisez la 903% kufar. Re femu dom"

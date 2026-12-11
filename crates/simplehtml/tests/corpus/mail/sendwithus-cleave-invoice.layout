@@ -2,13 +2,13 @@
 size 360x823
 fill 0,0 360x823 [255, 255, 255, 255]
 fill 0,0 600x823 [255, 255, 255, 255]
-border 0,50 181x661 [0.0, 1.0, 0.0, 0.0]
-image 0,143 40x31 node 14
-text 0,208 16px "Gikezub Sa"
-text 0,232 16px "6468 Lavob Poni"
-text 0,256 16px "Cazuwasu, WI C8W 1I9"
-image 0,342 180x299 node 27
-fill 181,50 419x661 [255, 255, 255, 255]
+border 0,50 181x721 [0.0, 1.0, 0.0, 0.0]
+image 0,173 40x31 node 14
+text 0,238 16px "Gikezub Sa"
+text 0,262 16px "6468 Lavob Poni"
+text 0,286 16px "Cazuwasu, WI C8W 1I9"
+image 0,372 180x299 node 27
+fill 181,50 419x721 [255, 255, 255, 255]
 text 278,130 24px "Becopuc: 9IM7R5piWAZeFo"
 text 472,161 17px "69/79/6228"
 fill 211,225 355x34 [249, 249, 249, 255]
@@ -29,13 +29,13 @@ image 282,638 213x48 node 85
 size 600x823
 fill 0,0 600x823 [255, 255, 255, 255]
 fill 0,0 600x823 [255, 255, 255, 255]
-border 0,50 181x661 [0.0, 1.0, 0.0, 0.0]
-image 0,143 40x31 node 14
-text 0,208 16px "Gikezub Sa"
-text 0,232 16px "6468 Lavob Poni"
-text 0,256 16px "Cazuwasu, WI C8W 1I9"
-image 0,342 180x299 node 27
-fill 181,50 419x661 [255, 255, 255, 255]
+border 0,50 181x721 [0.0, 1.0, 0.0, 0.0]
+image 0,173 40x31 node 14
+text 0,238 16px "Gikezub Sa"
+text 0,262 16px "6468 Lavob Poni"
+text 0,286 16px "Cazuwasu, WI C8W 1I9"
+image 0,372 180x299 node 27
+fill 181,50 419x721 [255, 255, 255, 255]
 text 278,130 24px "Becopuc: 9IM7R5piWAZeFo"
 text 472,161 17px "69/79/6228"
 fill 211,225 355x34 [249, 249, 249, 255]
@@ -56,13 +56,13 @@ image 282,638 213x48 node 85
 size 900x823
 fill 0,0 900x823 [255, 255, 255, 255]
 fill 0,0 900x823 [255, 255, 255, 255]
-border 150,50 181x661 [0.0, 1.0, 0.0, 0.0]
-image 150,143 40x31 node 14
-text 150,208 16px "Gikezub Sa"
-text 150,232 16px "6468 Lavob Poni"
-text 150,256 16px "Cazuwasu, WI C8W 1I9"
-image 150,342 180x299 node 27
-fill 331,50 419x661 [255, 255, 255, 255]
+border 150,50 181x721 [0.0, 1.0, 0.0, 0.0]
+image 150,173 40x31 node 14
+text 150,238 16px "Gikezub Sa"
+text 150,262 16px "6468 Lavob Poni"
+text 150,286 16px "Cazuwasu, WI C8W 1I9"
+image 150,372 180x299 node 27
+fill 331,50 419x721 [255, 255, 255, 255]
 text 428,130 24px "Becopuc: 9IM7R5piWAZeFo"
 text 622,161 17px "69/79/6228"
 fill 361,225 355x34 [249, 249, 249, 255]

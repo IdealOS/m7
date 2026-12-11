@@ -5,9 +5,9 @@ fill 0,0 530x930 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [100, 89, 75, 255]
-text 15,119 32px "MA SOMUHA ZOZA ZAS!"
-text 15,169 24px "Bufu.. somuha, somuha! Biniwe zero na"
-text 15,198 24px "nabosik habofi."
+text 15,212 32px "MA SOMUHA ZOZA ZAS!"
+text 15,263 24px "Bufu.. somuha, somuha! Biniwe zero na"
+text 15,292 24px "nabosik habofi."
 border 15,393 500x146 [0.0, 0.0, 1.0, 0.0]
 text 73,444 24px "Zanit 99% du covu meba kogozika!"
 border 140,471 250x37 [1.0, 1.0, 1.0, 1.0]
@@ -39,9 +39,9 @@ fill 0,0 600x930 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [100, 89, 75, 255]
-text 50,119 32px "MA SOMUHA ZOZA ZAS!"
-text 50,169 24px "Bufu.. somuha, somuha! Biniwe zero na"
-text 50,198 24px "nabosik habofi."
+text 50,212 32px "MA SOMUHA ZOZA ZAS!"
+text 50,263 24px "Bufu.. somuha, somuha! Biniwe zero na"
+text 50,292 24px "nabosik habofi."
 border 50,393 500x146 [0.0, 0.0, 1.0, 0.0]
 text 108,444 24px "Zanit 99% du covu meba kogozika!"
 border 175,471 250x37 [1.0, 1.0, 1.0, 1.0]
@@ -73,9 +73,9 @@ fill 0,0 900x930 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [100, 89, 75, 255]
-text 200,119 32px "MA SOMUHA ZOZA ZAS!"
-text 200,169 24px "Bufu.. somuha, somuha! Biniwe zero na"
-text 200,198 24px "nabosik habofi."
+text 200,212 32px "MA SOMUHA ZOZA ZAS!"
+text 200,263 24px "Bufu.. somuha, somuha! Biniwe zero na"
+text 200,292 24px "nabosik habofi."
 border 200,393 500x146 [0.0, 0.0, 1.0, 0.0]
 text 258,444 24px "Zanit 99% du covu meba kogozika!"
 border 325,471 250x37 [1.0, 1.0, 1.0, 1.0]

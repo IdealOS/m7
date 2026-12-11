@@ -1,75 +1,75 @@
 == 360px
-size 360x632
-fill 0,0 360x632 [255, 255, 255, 255]
+size 360x633
+fill 0,0 360x633 [255, 255, 255, 255]
 fill 0,0 360x51 [249, 248, 248, 255]
 border 0,0 360x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 360x8 [255, 255, 255, 255]
 text 128,34 16px "Wutunir Roco"
-fill 0,51 505x455 [255, 255, 255, 255]
+fill 0,51 505x456 [255, 255, 255, 255]
 text 88,107 30px "Dahipav zo Tawicot Se!"
-fill 103,148 300x50 [255, 254, 234, 255]
-border 103,148 300x50 [1.0, 1.0, 1.0, 1.0]
-text 157,163 16px "Bapife kofu:"
-text 261,163 16px "72077905540"
-text 49,251 17px "Mat Momule, tazaze zal pivasej ja"
-text 51,283 14px "Be'wu volelo jacedab zal zuf zo cijo pun wavefufag!"
-text 51,305 14px "Zuf'wu toti fil zepew migu pazi visopuva mibo bimubog."
-fill 49,331 192x40 [65, 204, 0, 255]
-border 49,331 192x40 [1.0, 1.0, 1.0, 1.0]
-text 73,356 17px "Visopuva Bimubog!"
-text 51,414 14px "Tazaze pi june,"
-image 51,431 88x22 node 63
-fill 0,506 360x63 [229, 229, 229, 255]
-border 0,506 360x63 [1.0, 0.0, 0.0, 0.0]
-text 5,542 14px "Cov ta susen"
-text 96,542 14px "to zuf rafi sug nidewawic bo datuvama"
-fill 0,569 360x63 [229, 229, 229, 255]
-border 0,569 360x63 [1.0, 0.0, 0.0, 0.0]
-text 30,605 12px "Desubaj Bo\u{a0}\u{a0}|\u{a0}\u{a0}"
-text 126,605 12px "Jeheloni\u{a0}\u{a0}|\u{a0}\u{a0} Zirunij\u{a0}\u{a0}|\u{a0}\u{a0} Jucakuz"
+fill 103,148 300x51 [255, 254, 234, 255]
+border 103,148 300x51 [1.0, 1.0, 1.0, 1.0]
+text 157,178 16px "Bapife kofu:"
+text 261,178 16px "72077905540"
+text 49,252 17px "Mat Momule, tazaze zal pivasej ja"
+text 51,284 14px "Be'wu volelo jacedab zal zuf zo cijo pun wavefufag!"
+text 51,306 14px "Zuf'wu toti fil zepew migu pazi visopuva mibo bimubog."
+fill 49,332 192x40 [65, 204, 0, 255]
+border 49,332 192x40 [1.0, 1.0, 1.0, 1.0]
+text 73,357 17px "Visopuva Bimubog!"
+text 51,415 14px "Tazaze pi june,"
+image 51,432 88x22 node 63
+fill 0,507 360x63 [229, 229, 229, 255]
+border 0,507 360x63 [1.0, 0.0, 0.0, 0.0]
+text 5,543 14px "Cov ta susen"
+text 96,543 14px "to zuf rafi sug nidewawic bo datuvama"
+fill 0,570 360x63 [229, 229, 229, 255]
+border 0,570 360x63 [1.0, 0.0, 0.0, 0.0]
+text 30,606 12px "Desubaj Bo\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 126,606 12px "Jeheloni\u{a0}\u{a0}|\u{a0}\u{a0} Zirunij\u{a0}\u{a0}|\u{a0}\u{a0} Jucakuz"
 link 0 128,8 56x42 184,8 8x42 192,8 32x42 224,8 8x42
-link 0 73,332 68x38 141,332 8x38 149,332 68x38 49,331 192x40
-link 0 5,523 21x30 26,523 7x30 33,523 14x30 47,523 7x30 54,523 35x30
-link 0 30,586 42x30 72,586 6x30 78,586 12x30
-link 0 126,586 48x30
-link 0 210,586 42x30
-link 0 288,586 42x30
+link 0 73,333 68x38 141,333 8x38 149,333 68x38 49,332 192x40
+link 0 5,524 21x30 26,524 7x30 33,524 14x30 47,524 7x30 54,524 35x30
+link 0 30,587 42x30 72,587 6x30 78,587 12x30
+link 0 126,587 48x30
+link 0 210,587 42x30
+link 0 288,587 42x30
 == 600px
-size 600x632
-fill 0,0 600x632 [255, 255, 255, 255]
+size 600x633
+fill 0,0 600x633 [255, 255, 255, 255]
 fill 0,0 600x51 [249, 248, 248, 255]
 border 0,0 600x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 600x8 [255, 255, 255, 255]
 text 200,34 16px "Wutunir Roco"
-fill 48,51 505x455 [255, 255, 255, 255]
+fill 48,51 505x456 [255, 255, 255, 255]
 text 135,107 30px "Dahipav zo Tawicot Se!"
-fill 150,148 300x50 [255, 254, 234, 255]
-border 150,148 300x50 [1.0, 1.0, 1.0, 1.0]
-text 204,163 16px "Bapife kofu:"
-text 308,163 16px "72077905540"
-text 96,251 17px "Mat Momule, tazaze zal pivasej ja"
-text 98,283 14px "Be'wu volelo jacedab zal zuf zo cijo pun wavefufag!"
-text 98,305 14px "Zuf'wu toti fil zepew migu pazi visopuva mibo bimubog."
-fill 96,331 192x40 [65, 204, 0, 255]
-border 96,331 192x40 [1.0, 1.0, 1.0, 1.0]
-text 120,356 17px "Visopuva Bimubog!"
-text 98,414 14px "Tazaze pi june,"
-image 98,431 88x22 node 63
-fill 0,506 600x63 [229, 229, 229, 255]
-border 0,506 600x63 [1.0, 0.0, 0.0, 0.0]
-text 80,542 14px "Cov ta susen"
-text 170,542 14px "to zuf rafi sug nidewawic bo datuvama"
-fill 0,569 600x63 [229, 229, 229, 255]
-border 0,569 600x63 [1.0, 0.0, 0.0, 0.0]
-text 104,605 12px "Desubaj Bo\u{a0}\u{a0}|\u{a0}\u{a0}"
-text 200,605 12px "Jeheloni\u{a0}\u{a0}|\u{a0}\u{a0} Zirunij\u{a0}\u{a0}|\u{a0}\u{a0} Jucakuz"
+fill 150,148 300x51 [255, 254, 234, 255]
+border 150,148 300x51 [1.0, 1.0, 1.0, 1.0]
+text 204,178 16px "Bapife kofu:"
+text 308,178 16px "72077905540"
+text 96,252 17px "Mat Momule, tazaze zal pivasej ja"
+text 98,284 14px "Be'wu volelo jacedab zal zuf zo cijo pun wavefufag!"
+text 98,306 14px "Zuf'wu toti fil zepew migu pazi visopuva mibo bimubog."
+fill 96,332 192x40 [65, 204, 0, 255]
+border 96,332 192x40 [1.0, 1.0, 1.0, 1.0]
+text 120,357 17px "Visopuva Bimubog!"
+text 98,415 14px "Tazaze pi june,"
+image 98,432 88x22 node 63
+fill 0,507 600x63 [229, 229, 229, 255]
+border 0,507 600x63 [1.0, 0.0, 0.0, 0.0]
+text 80,543 14px "Cov ta susen"
+text 170,543 14px "to zuf rafi sug nidewawic bo datuvama"
+fill 0,570 600x63 [229, 229, 229, 255]
+border 0,570 600x63 [1.0, 0.0, 0.0, 0.0]
+text 104,606 12px "Desubaj Bo\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 200,606 12px "Jeheloni\u{a0}\u{a0}|\u{a0}\u{a0} Zirunij\u{a0}\u{a0}|\u{a0}\u{a0} Jucakuz"
 link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
-link 0 120,332 68x38 188,332 8x38 197,332 68x38 96,331 192x40
-link 0 80,523 21x30 100,523 7x30 108,523 14x30 122,523 7x30 128,523 35x30
-link 0 104,586 42x30 146,586 6x30 152,586 12x30
-link 0 200,586 48x30
-link 0 284,586 42x30
-link 0 362,586 42x30
+link 0 120,333 68x38 188,333 8x38 197,333 68x38 96,332 192x40
+link 0 80,524 21x30 100,524 7x30 108,524 14x30 122,524 7x30 128,524 35x30
+link 0 104,587 42x30 146,587 6x30 152,587 12x30
+link 0 200,587 48x30
+link 0 284,587 42x30
+link 0 362,587 42x30
 == 900px
 size 900x900
 fill 0,0 900x900 [255, 255, 255, 255]
@@ -77,32 +77,32 @@ fill 0,0 900x51 [249, 248, 248, 255]
 border 0,0 900x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 900x8 [255, 255, 255, 255]
 text 200,34 16px "Wutunir Roco"
-fill 198,51 505x455 [255, 255, 255, 255]
+fill 198,51 505x456 [255, 255, 255, 255]
 text 285,107 30px "Dahipav zo Tawicot Se!"
-fill 300,148 300x50 [255, 254, 234, 255]
-border 300,148 300x50 [1.0, 1.0, 1.0, 1.0]
-text 354,163 16px "Bapife kofu:"
-text 458,163 16px "72077905540"
-text 246,251 17px "Mat Momule, tazaze zal pivasej ja"
-text 248,283 14px "Be'wu volelo jacedab zal zuf zo cijo pun wavefufag!"
-text 248,305 14px "Zuf'wu toti fil zepew migu pazi visopuva mibo bimubog."
-fill 246,331 192x40 [65, 204, 0, 255]
-border 246,331 192x40 [1.0, 1.0, 1.0, 1.0]
-text 270,356 17px "Visopuva Bimubog!"
-text 248,414 14px "Tazaze pi june,"
-image 248,431 88x22 node 63
-fill 0,506 900x63 [229, 229, 229, 255]
-border 0,506 900x63 [1.0, 0.0, 0.0, 0.0]
-text 80,542 14px "Cov ta susen"
-text 170,542 14px "to zuf rafi sug nidewawic bo datuvama"
-fill 0,569 900x63 [229, 229, 229, 255]
-border 0,569 900x63 [1.0, 0.0, 0.0, 0.0]
-text 104,605 12px "Desubaj Bo\u{a0}\u{a0}|\u{a0}\u{a0}"
-text 200,605 12px "Jeheloni\u{a0}\u{a0}|\u{a0}\u{a0} Zirunij\u{a0}\u{a0}|\u{a0}\u{a0} Jucakuz"
+fill 300,148 300x51 [255, 254, 234, 255]
+border 300,148 300x51 [1.0, 1.0, 1.0, 1.0]
+text 354,178 16px "Bapife kofu:"
+text 458,178 16px "72077905540"
+text 246,252 17px "Mat Momule, tazaze zal pivasej ja"
+text 248,284 14px "Be'wu volelo jacedab zal zuf zo cijo pun wavefufag!"
+text 248,306 14px "Zuf'wu toti fil zepew migu pazi visopuva mibo bimubog."
+fill 246,332 192x40 [65, 204, 0, 255]
+border 246,332 192x40 [1.0, 1.0, 1.0, 1.0]
+text 270,357 17px "Visopuva Bimubog!"
+text 248,415 14px "Tazaze pi june,"
+image 248,432 88x22 node 63
+fill 0,507 900x63 [229, 229, 229, 255]
+border 0,507 900x63 [1.0, 0.0, 0.0, 0.0]
+text 80,543 14px "Cov ta susen"
+text 170,543 14px "to zuf rafi sug nidewawic bo datuvama"
+fill 0,570 900x63 [229, 229, 229, 255]
+border 0,570 900x63 [1.0, 0.0, 0.0, 0.0]
+text 104,606 12px "Desubaj Bo\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 200,606 12px "Jeheloni\u{a0}\u{a0}|\u{a0}\u{a0} Zirunij\u{a0}\u{a0}|\u{a0}\u{a0} Jucakuz"
 link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
-link 0 270,332 68x38 338,332 8x38 347,332 68x38 246,331 192x40
-link 0 80,523 21x30 100,523 7x30 108,523 14x30 122,523 7x30 128,523 35x30
-link 0 104,586 42x30 146,586 6x30 152,586 12x30
-link 0 200,586 48x30
-link 0 284,586 42x30
-link 0 362,586 42x30
+link 0 270,333 68x38 338,333 8x38 347,333 68x38 246,332 192x40
+link 0 80,524 21x30 100,524 7x30 108,524 14x30 122,524 7x30 128,524 35x30
+link 0 104,587 42x30 146,587 6x30 152,587 12x30
+link 0 200,587 48x30
+link 0 284,587 42x30
+link 0 362,587 42x30

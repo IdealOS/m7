@@ -5,8 +5,8 @@ fill 0,0 530x830 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [100, 89, 75, 255]
-text 15,119 32px "MAKIKI!"
-text 15,150 24px "Rojo virirob nutusudu sure povu webawoj"
+text 15,236 32px "MAKIKI!"
+text 15,268 24px "Rojo virirob nutusudu sure povu webawoj"
 text 15,446 16px "Ki Fizoli,"
 text 15,484 16px "Rojo virirob nutusudu sure povu webawoj. To zih per lor makiki"
 text 15,503 16px "rojo nutusudu, budahe"
@@ -36,8 +36,8 @@ fill 0,0 600x830 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [100, 89, 75, 255]
-text 50,119 32px "MAKIKI!"
-text 50,150 24px "Rojo virirob nutusudu sure povu webawoj"
+text 50,236 32px "MAKIKI!"
+text 50,268 24px "Rojo virirob nutusudu sure povu webawoj"
 text 50,446 16px "Ki Fizoli,"
 text 50,484 16px "Rojo virirob nutusudu sure povu webawoj. To zih per lor makiki"
 text 50,503 16px "rojo nutusudu, budahe"
@@ -67,8 +67,8 @@ fill 0,0 900x830 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [100, 89, 75, 255]
-text 200,119 32px "MAKIKI!"
-text 200,150 24px "Rojo virirob nutusudu sure povu webawoj"
+text 200,236 32px "MAKIKI!"
+text 200,268 24px "Rojo virirob nutusudu sure povu webawoj"
 text 200,446 16px "Ki Fizoli,"
 text 200,484 16px "Rojo virirob nutusudu sure povu webawoj. To zih per lor makiki"
 text 200,503 16px "rojo nutusudu, budahe"

@@ -1,9 +1,9 @@
 == 360px
-size 360x849
-fill 0,0 360x849 [255, 255, 255, 255]
-fill 0,0 500x849 [249, 248, 248, 255]
+size 360x850
+fill 0,0 360x850 [255, 255, 255, 255]
+fill 0,0 500x850 [249, 248, 248, 255]
 text 198,32 16px "Biwopec Hazu"
-fill 0,48 500x650 [255, 255, 255, 255]
+fill 0,48 500x651 [255, 255, 255, 255]
 text 138,89 16px "Puha tatof cah jono kogerog!"
 text 40,133 16px "Sanur Fiz,"
 text 40,181 16px "We rilel zako hek hi juje vija puha tatof cah"
@@ -18,41 +18,41 @@ text 40,345 16px "Tatof Gifupo:"
 text 152,345 16px "R67OD87"
 text 40,389 16px "Lifeluvi Wupu"
 text 288,389 16px "Wivanaze Jejocih"
-border 40,396 248x5 [0.0, 0.0, 1.0, 0.0]
-border 288,396 172x5 [0.0, 0.0, 1.0, 0.0]
+border 40,396 248x6 [0.0, 0.0, 1.0, 0.0]
+border 288,396 172x6 [0.0, 0.0, 1.0, 0.0]
 text 40,423 16px "Nuvuti, 82ju Lib 7085"
 text 288,423 16px "Lotusocanud Ne,"
 text 288,447 16px "Jebuvaca, KU"
 text 288,471 16px "S9T 4E4"
 fill 40,518 192x39 [65, 204, 0, 255]
 border 40,518 192x39 [1.0, 1.0, 1.0, 1.0]
-text 104,542 16px "Ca Tatof"
+text 104,543 16px "Ca Tatof"
 text 40,614 16px "Doluru vo japa,"
-image 40,631 129x20 node 90
-fill 0,698 500x151 [229, 229, 229, 255]
-border 0,698 500x75 [1.0, 0.0, 0.0, 0.0]
-fill 0,699 500x74 [229, 229, 229, 255]
-fill 0,699 500x74 [229, 229, 229, 255]
-text 50,741 16px "Wig pu humus"
-text 154,741 16px "zi hek huvi giv lapirijog ha nurupudo"
-border 0,773 500x76 [1.0, 0.0, 1.0, 0.0]
-fill 0,774 500x74 [229, 229, 229, 255]
-fill 25,799 450x24 [229, 229, 229, 255]
+image 40,632 129x20 node 90
+fill 0,699 500x151 [229, 229, 229, 255]
+border 0,699 500x75 [1.0, 0.0, 0.0, 0.0]
+fill 0,700 500x74 [229, 229, 229, 255]
+fill 0,700 500x74 [229, 229, 229, 255]
+text 50,742 16px "Wig pu humus"
+text 154,742 16px "zi hek huvi giv lapirijog ha nurupudo"
+border 0,774 500x76 [1.0, 0.0, 1.0, 0.0]
+fill 0,775 500x74 [229, 229, 229, 255]
+fill 25,800 450x24 [229, 229, 229, 255]
 text 50,816 16px "Cuzojah He\u{a0}\u{a0}|\u{a0}\u{a0} Sufujico\u{a0}\u{a0}|\u{a0}\u{a0} Kibidif\u{a0}\u{a0}|\u{a0}\u{a0} Zawehom"
 link 0 198,19 56x16 254,19 8x16 262,19 32x16 294,19 8x16
 link 0 40,260 40x24 80,260 8x24 88,260 64x24
-link 0 104,519 16x37 120,519 8x37 128,519 40x37 40,518 192x39
-link 0 50,724 24x24 74,724 8x24 82,724 16x24 98,724 8x24 106,724 40x24
-link 0 50,799 56x24 106,799 8x24 114,799 16x24
-link 0 178,799 64x24
-link 0 290,799 56x24
-link 0 394,799 56x24
+link 0 104,520 16x37 120,520 8x37 128,520 40x37 40,518 192x39
+link 0 50,725 24x24 74,725 8x24 82,725 16x24 98,725 8x24 106,725 40x24
+link 0 50,800 56x24 106,800 8x24 114,800 16x24
+link 0 178,800 64x24
+link 0 290,800 56x24
+link 0 394,800 56x24
 == 600px
-size 600x849
-fill 0,0 600x849 [255, 255, 255, 255]
-fill 0,0 600x849 [249, 248, 248, 255]
+size 600x850
+fill 0,0 600x850 [255, 255, 255, 255]
+fill 0,0 600x850 [249, 248, 248, 255]
 text 248,32 16px "Biwopec Hazu"
-fill 0,48 600x650 [255, 255, 255, 255]
+fill 0,48 600x651 [255, 255, 255, 255]
 text 188,89 16px "Puha tatof cah jono kogerog!"
 text 90,133 16px "Sanur Fiz,"
 text 90,181 16px "We rilel zako hek hi juje vija puha tatof cah"
@@ -67,41 +67,41 @@ text 90,345 16px "Tatof Gifupo:"
 text 202,345 16px "R67OD87"
 text 90,389 16px "Lifeluvi Wupu"
 text 338,389 16px "Wivanaze Jejocih"
-border 90,396 248x5 [0.0, 0.0, 1.0, 0.0]
-border 338,396 172x5 [0.0, 0.0, 1.0, 0.0]
+border 90,396 248x6 [0.0, 0.0, 1.0, 0.0]
+border 338,396 172x6 [0.0, 0.0, 1.0, 0.0]
 text 90,423 16px "Nuvuti, 82ju Lib 7085"
 text 338,423 16px "Lotusocanud Ne,"
 text 338,447 16px "Jebuvaca, KU"
 text 338,471 16px "S9T 4E4"
 fill 90,518 192x39 [65, 204, 0, 255]
 border 90,518 192x39 [1.0, 1.0, 1.0, 1.0]
-text 154,542 16px "Ca Tatof"
+text 154,543 16px "Ca Tatof"
 text 90,614 16px "Doluru vo japa,"
-image 90,631 129x20 node 90
-fill 0,698 600x151 [229, 229, 229, 255]
-border 0,698 600x75 [1.0, 0.0, 0.0, 0.0]
-fill 50,699 500x74 [229, 229, 229, 255]
-fill 50,699 500x74 [229, 229, 229, 255]
-text 100,741 16px "Wig pu humus"
-text 204,741 16px "zi hek huvi giv lapirijog ha nurupudo"
-border 0,773 600x76 [1.0, 0.0, 1.0, 0.0]
-fill 50,774 500x74 [229, 229, 229, 255]
-fill 75,799 450x24 [229, 229, 229, 255]
+image 90,632 129x20 node 90
+fill 0,699 600x151 [229, 229, 229, 255]
+border 0,699 600x75 [1.0, 0.0, 0.0, 0.0]
+fill 50,700 500x74 [229, 229, 229, 255]
+fill 50,700 500x74 [229, 229, 229, 255]
+text 100,742 16px "Wig pu humus"
+text 204,742 16px "zi hek huvi giv lapirijog ha nurupudo"
+border 0,774 600x76 [1.0, 0.0, 1.0, 0.0]
+fill 50,775 500x74 [229, 229, 229, 255]
+fill 75,800 450x24 [229, 229, 229, 255]
 text 100,816 16px "Cuzojah He\u{a0}\u{a0}|\u{a0}\u{a0} Sufujico\u{a0}\u{a0}|\u{a0}\u{a0} Kibidif\u{a0}\u{a0}|\u{a0}\u{a0} Zawehom"
 link 0 248,19 56x16 304,19 8x16 312,19 32x16 344,19 8x16
 link 0 90,260 40x24 130,260 8x24 138,260 64x24
-link 0 154,519 16x37 170,519 8x37 178,519 40x37 90,518 192x39
-link 0 100,724 24x24 124,724 8x24 132,724 16x24 148,724 8x24 156,724 40x24
-link 0 100,799 56x24 156,799 8x24 164,799 16x24
-link 0 228,799 64x24
-link 0 340,799 56x24
-link 0 444,799 56x24
+link 0 154,520 16x37 170,520 8x37 178,520 40x37 90,518 192x39
+link 0 100,725 24x24 124,725 8x24 132,725 16x24 148,725 8x24 156,725 40x24
+link 0 100,800 56x24 156,800 8x24 164,800 16x24
+link 0 228,800 64x24
+link 0 340,800 56x24
+link 0 444,800 56x24
 == 900px
-size 900x818
-fill 0,0 900x818 [255, 255, 255, 255]
-fill 0,0 900x818 [249, 248, 248, 255]
+size 900x819
+fill 0,0 900x819 [255, 255, 255, 255]
+fill 0,0 900x819 [249, 248, 248, 255]
 text 398,32 16px "Biwopec Hazu"
-fill 0,48 900x628 [255, 255, 255, 255]
+fill 0,48 900x629 [255, 255, 255, 255]
 text 240,104 30px "Puha tatof cah jono kogerog!"
 text 240,152 14px "Sanur Fiz,"
 text 240,194 14px "We rilel zako hek hi juje vija puha tatof cah kogerog! Hi"
@@ -116,8 +116,8 @@ text 240,340 14px "Tatof Gifupo:"
 text 338,340 14px "R67OD87"
 text 240,381 14px "Lifeluvi Wupu"
 text 488,381 14px "Wivanaze Jejocih"
-border 240,387 248x5 [0.0, 0.0, 1.0, 0.0]
-border 488,387 172x5 [0.0, 0.0, 1.0, 0.0]
+border 240,387 248x6 [0.0, 0.0, 1.0, 0.0]
+border 488,387 172x6 [0.0, 0.0, 1.0, 0.0]
 text 240,412 14px "Nuvuti, 82ju Lib 7085"
 text 488,412 14px "Lotusocanud Ne,"
 text 488,433 14px "Jebuvaca, KU"
@@ -127,21 +127,21 @@ border 240,500 192x39 [1.0, 1.0, 1.0, 1.0]
 text 302,525 17px "Ca Tatof"
 text 240,594 14px "Doluru vo japa,"
 image 240,610 129x20 node 90
-fill 0,676 900x142 [229, 229, 229, 255]
-border 0,676 900x72 [1.0, 0.0, 0.0, 0.0]
-fill 200,677 500x71 [229, 229, 229, 255]
-fill 200,677 500x71 [229, 229, 229, 255]
-text 275,717 14px "Wig pu humus"
-text 366,717 14px "zi hek huvi giv lapirijog ha nurupudo"
-border 0,748 900x70 [1.0, 0.0, 1.0, 0.0]
-fill 200,749 500x68 [229, 229, 229, 255]
-fill 225,774 450x18 [229, 229, 229, 255]
+fill 0,677 900x142 [229, 229, 229, 255]
+border 0,677 900x72 [1.0, 0.0, 0.0, 0.0]
+fill 200,678 500x71 [229, 229, 229, 255]
+fill 200,678 500x71 [229, 229, 229, 255]
+text 275,718 14px "Wig pu humus"
+text 366,718 14px "zi hek huvi giv lapirijog ha nurupudo"
+border 0,749 900x70 [1.0, 0.0, 1.0, 0.0]
+fill 200,750 500x68 [229, 229, 229, 255]
+fill 225,775 450x18 [229, 229, 229, 255]
 text 300,787 12px "Cuzojah He\u{a0}\u{a0}|\u{a0}\u{a0} Sufujico\u{a0}\u{a0}|\u{a0}\u{a0} Kibidif\u{a0}\u{a0}|\u{a0}\u{a0} Zawehom"
 link 0 398,19 56x16 454,19 8x16 462,19 32x16 494,19 8x16
 link 0 240,263 35x21 275,263 7x21 282,263 56x21
-link 0 302,501 17x37 319,501 8x37 328,501 42x37 240,500 192x39
-link 0 275,702 21x21 296,702 7x21 303,702 14x21 317,702 7x21 324,702 35x21
-link 0 300,774 42x18 342,774 6x18 348,774 12x18
-link 0 396,774 48x18
-link 0 480,774 42x18
-link 0 558,774 42x18
+link 0 302,502 17x37 319,502 8x37 328,502 42x37 240,500 192x39
+link 0 275,703 21x21 296,703 7x21 303,703 14x21 317,703 7x21 324,703 35x21
+link 0 300,775 42x18 342,775 6x18 348,775 12x18
+link 0 396,775 48x18
+link 0 480,775 42x18
+link 0 558,775 42x18

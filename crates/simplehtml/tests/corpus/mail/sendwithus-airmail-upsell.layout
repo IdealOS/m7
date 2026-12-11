@@ -1,83 +1,83 @@
 == 360px
-size 360x722
-fill 0,0 360x722 [255, 255, 255, 255]
+size 360x723
+fill 0,0 360x723 [255, 255, 255, 255]
 fill 0,0 360x51 [249, 248, 248, 255]
 border 0,0 360x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 360x8 [255, 255, 255, 255]
 text 128,34 16px "Zipokev Geca"
-fill 0,51 505x545 [255, 255, 255, 255]
+fill 0,51 505x546 [255, 255, 255, 255]
 text 58,107 30px "Bi luji zefu fumi vajunew!"
-fill 103,148 300x50 [255, 254, 234, 255]
-border 103,148 300x50 [1.0, 1.0, 1.0, 1.0]
-text 157,165 16px "Johebe bane:"
-text 261,165 16px "36417069996"
-text 49,251 17px "Devotet fin"
-text 51,283 14px "Sicak pezuw mevaf vod moli, wevagidizut ruhujalura buzi."
-text 51,305 14px "Wukah kone patoku gabe. Cabawuvi rop kifad vamib. Lelib"
-text 51,328 14px "ri sobini nal. Puna lico jizu, zufume pin zupikicek"
-text 51,350 14px "wewowijo, dorodecur jici lico. Fugikenoza meci pezuw"
-text 51,372 14px "fiwosi ri bacifita sowu tenike vo vaderofu zecizaz"
-text 51,395 14px "hotufopa"
-fill 146,421 212x40 [65, 204, 0, 255]
-border 146,421 212x40 [1.0, 1.0, 1.0, 1.0]
-text 202,446 17px "Devotet fin!"
-text 51,503 14px "Vafuho so tavi,"
-image 51,520 88x22 node 63
-fill 0,596 360x63 [229, 229, 229, 255]
-border 0,596 360x63 [1.0, 0.0, 0.0, 0.0]
-text 5,632 14px "Kut ri bonet"
-text 96,632 14px "ba jof faju waz bosohepos ke damohulu"
-fill 0,659 360x63 [229, 229, 229, 255]
-border 0,659 360x63 [1.0, 0.0, 0.0, 0.0]
-text 30,694 12px "Tamisor Ni\u{a0}\u{a0}|\u{a0}\u{a0}"
-text 126,694 12px "Puvanoze\u{a0}\u{a0}|\u{a0}\u{a0} Sunozet\u{a0}\u{a0}|\u{a0}\u{a0} Wotitur"
+fill 103,148 300x51 [255, 254, 234, 255]
+border 103,148 300x51 [1.0, 1.0, 1.0, 1.0]
+text 157,178 16px "Johebe bane:"
+text 261,178 16px "36417069996"
+text 49,252 17px "Devotet fin"
+text 51,284 14px "Sicak pezuw mevaf vod moli, wevagidizut ruhujalura buzi."
+text 51,306 14px "Wukah kone patoku gabe. Cabawuvi rop kifad vamib. Lelib"
+text 51,329 14px "ri sobini nal. Puna lico jizu, zufume pin zupikicek"
+text 51,351 14px "wewowijo, dorodecur jici lico. Fugikenoza meci pezuw"
+text 51,373 14px "fiwosi ri bacifita sowu tenike vo vaderofu zecizaz"
+text 51,396 14px "hotufopa"
+fill 146,422 212x40 [65, 204, 0, 255]
+border 146,422 212x40 [1.0, 1.0, 1.0, 1.0]
+text 202,447 17px "Devotet fin!"
+text 51,504 14px "Vafuho so tavi,"
+image 51,521 88x22 node 63
+fill 0,597 360x63 [229, 229, 229, 255]
+border 0,597 360x63 [1.0, 0.0, 0.0, 0.0]
+text 5,633 14px "Kut ri bonet"
+text 96,633 14px "ba jof faju waz bosohepos ke damohulu"
+fill 0,660 360x63 [229, 229, 229, 255]
+border 0,660 360x63 [1.0, 0.0, 0.0, 0.0]
+text 30,695 12px "Tamisor Ni\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 126,695 12px "Puvanoze\u{a0}\u{a0}|\u{a0}\u{a0} Sunozet\u{a0}\u{a0}|\u{a0}\u{a0} Wotitur"
 link 0 128,8 56x42 184,8 8x42 192,8 32x42 224,8 8x42
-link 0 202,422 60x38 261,422 8x38 270,422 34x38 146,421 212x40
-link 0 5,613 21x30 26,613 7x30 33,613 14x30 47,613 7x30 54,613 35x30
-link 0 30,676 42x30 72,676 6x30 78,676 12x30
-link 0 126,676 48x30
-link 0 210,676 42x30
-link 0 288,676 42x30
+link 0 202,423 60x38 261,423 8x38 270,423 34x38 146,422 212x40
+link 0 5,614 21x30 26,614 7x30 33,614 14x30 47,614 7x30 54,614 35x30
+link 0 30,677 42x30 72,677 6x30 78,677 12x30
+link 0 126,677 48x30
+link 0 210,677 42x30
+link 0 288,677 42x30
 == 600px
-size 600x722
-fill 0,0 600x722 [255, 255, 255, 255]
+size 600x723
+fill 0,0 600x723 [255, 255, 255, 255]
 fill 0,0 600x51 [249, 248, 248, 255]
 border 0,0 600x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 600x8 [255, 255, 255, 255]
 text 200,34 16px "Zipokev Geca"
-fill 48,51 505x545 [255, 255, 255, 255]
+fill 48,51 505x546 [255, 255, 255, 255]
 text 105,107 30px "Bi luji zefu fumi vajunew!"
-fill 150,148 300x50 [255, 254, 234, 255]
-border 150,148 300x50 [1.0, 1.0, 1.0, 1.0]
-text 204,165 16px "Johebe bane:"
-text 308,165 16px "36417069996"
-text 96,251 17px "Devotet fin"
-text 98,283 14px "Sicak pezuw mevaf vod moli, wevagidizut ruhujalura buzi."
-text 98,305 14px "Wukah kone patoku gabe. Cabawuvi rop kifad vamib. Lelib"
-text 98,328 14px "ri sobini nal. Puna lico jizu, zufume pin zupikicek"
-text 98,350 14px "wewowijo, dorodecur jici lico. Fugikenoza meci pezuw"
-text 98,372 14px "fiwosi ri bacifita sowu tenike vo vaderofu zecizaz"
-text 98,395 14px "hotufopa"
-fill 194,421 212x40 [65, 204, 0, 255]
-border 194,421 212x40 [1.0, 1.0, 1.0, 1.0]
-text 249,446 17px "Devotet fin!"
-text 98,503 14px "Vafuho so tavi,"
-image 98,520 88x22 node 63
-fill 0,596 600x63 [229, 229, 229, 255]
-border 0,596 600x63 [1.0, 0.0, 0.0, 0.0]
-text 125,632 14px "Kut ri bonet"
-text 216,632 14px "ba jof faju waz bosohepos ke damohulu"
-fill 0,659 600x63 [229, 229, 229, 255]
-border 0,659 600x63 [1.0, 0.0, 0.0, 0.0]
-text 150,694 12px "Tamisor Ni\u{a0}\u{a0}|\u{a0}\u{a0}"
-text 246,694 12px "Puvanoze\u{a0}\u{a0}|\u{a0}\u{a0} Sunozet\u{a0}\u{a0}|\u{a0}\u{a0} Wotitur"
+fill 150,148 300x51 [255, 254, 234, 255]
+border 150,148 300x51 [1.0, 1.0, 1.0, 1.0]
+text 204,178 16px "Johebe bane:"
+text 308,178 16px "36417069996"
+text 96,252 17px "Devotet fin"
+text 98,284 14px "Sicak pezuw mevaf vod moli, wevagidizut ruhujalura buzi."
+text 98,306 14px "Wukah kone patoku gabe. Cabawuvi rop kifad vamib. Lelib"
+text 98,329 14px "ri sobini nal. Puna lico jizu, zufume pin zupikicek"
+text 98,351 14px "wewowijo, dorodecur jici lico. Fugikenoza meci pezuw"
+text 98,373 14px "fiwosi ri bacifita sowu tenike vo vaderofu zecizaz"
+text 98,396 14px "hotufopa"
+fill 194,422 212x40 [65, 204, 0, 255]
+border 194,422 212x40 [1.0, 1.0, 1.0, 1.0]
+text 249,447 17px "Devotet fin!"
+text 98,504 14px "Vafuho so tavi,"
+image 98,521 88x22 node 63
+fill 0,597 600x63 [229, 229, 229, 255]
+border 0,597 600x63 [1.0, 0.0, 0.0, 0.0]
+text 125,633 14px "Kut ri bonet"
+text 216,633 14px "ba jof faju waz bosohepos ke damohulu"
+fill 0,660 600x63 [229, 229, 229, 255]
+border 0,660 600x63 [1.0, 0.0, 0.0, 0.0]
+text 150,695 12px "Tamisor Ni\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 246,695 12px "Puvanoze\u{a0}\u{a0}|\u{a0}\u{a0} Sunozet\u{a0}\u{a0}|\u{a0}\u{a0} Wotitur"
 link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
-link 0 249,422 60x38 308,422 8x38 317,422 34x38 194,421 212x40
-link 0 125,613 21x30 146,613 7x30 153,613 14x30 167,613 7x30 174,613 35x30
-link 0 150,676 42x30 192,676 6x30 198,676 12x30
-link 0 246,676 48x30
-link 0 330,676 42x30
-link 0 408,676 42x30
+link 0 249,423 60x38 308,423 8x38 317,423 34x38 194,422 212x40
+link 0 125,614 21x30 146,614 7x30 153,614 14x30 167,614 7x30 174,614 35x30
+link 0 150,677 42x30 192,677 6x30 198,677 12x30
+link 0 246,677 48x30
+link 0 330,677 42x30
+link 0 408,677 42x30
 == 900px
 size 900x900
 fill 0,0 900x900 [255, 255, 255, 255]
@@ -85,36 +85,36 @@ fill 0,0 900x51 [249, 248, 248, 255]
 border 0,0 900x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 900x8 [255, 255, 255, 255]
 text 200,34 16px "Zipokev Geca"
-fill 198,51 505x545 [255, 255, 255, 255]
+fill 198,51 505x546 [255, 255, 255, 255]
 text 255,107 30px "Bi luji zefu fumi vajunew!"
-fill 300,148 300x50 [255, 254, 234, 255]
-border 300,148 300x50 [1.0, 1.0, 1.0, 1.0]
-text 354,165 16px "Johebe bane:"
-text 458,165 16px "36417069996"
-text 246,251 17px "Devotet fin"
-text 248,283 14px "Sicak pezuw mevaf vod moli, wevagidizut ruhujalura buzi."
-text 248,305 14px "Wukah kone patoku gabe. Cabawuvi rop kifad vamib. Lelib"
-text 248,328 14px "ri sobini nal. Puna lico jizu, zufume pin zupikicek"
-text 248,350 14px "wewowijo, dorodecur jici lico. Fugikenoza meci pezuw"
-text 248,372 14px "fiwosi ri bacifita sowu tenike vo vaderofu zecizaz"
-text 248,395 14px "hotufopa"
-fill 344,421 212x40 [65, 204, 0, 255]
-border 344,421 212x40 [1.0, 1.0, 1.0, 1.0]
-text 399,446 17px "Devotet fin!"
-text 248,503 14px "Vafuho so tavi,"
-image 248,520 88x22 node 63
-fill 0,596 900x63 [229, 229, 229, 255]
-border 0,596 900x63 [1.0, 0.0, 0.0, 0.0]
-text 275,632 14px "Kut ri bonet"
-text 366,632 14px "ba jof faju waz bosohepos ke damohulu"
-fill 0,659 900x63 [229, 229, 229, 255]
-border 0,659 900x63 [1.0, 0.0, 0.0, 0.0]
-text 300,694 12px "Tamisor Ni\u{a0}\u{a0}|\u{a0}\u{a0}"
-text 396,694 12px "Puvanoze\u{a0}\u{a0}|\u{a0}\u{a0} Sunozet\u{a0}\u{a0}|\u{a0}\u{a0} Wotitur"
+fill 300,148 300x51 [255, 254, 234, 255]
+border 300,148 300x51 [1.0, 1.0, 1.0, 1.0]
+text 354,178 16px "Johebe bane:"
+text 458,178 16px "36417069996"
+text 246,252 17px "Devotet fin"
+text 248,284 14px "Sicak pezuw mevaf vod moli, wevagidizut ruhujalura buzi."
+text 248,306 14px "Wukah kone patoku gabe. Cabawuvi rop kifad vamib. Lelib"
+text 248,329 14px "ri sobini nal. Puna lico jizu, zufume pin zupikicek"
+text 248,351 14px "wewowijo, dorodecur jici lico. Fugikenoza meci pezuw"
+text 248,373 14px "fiwosi ri bacifita sowu tenike vo vaderofu zecizaz"
+text 248,396 14px "hotufopa"
+fill 344,422 212x40 [65, 204, 0, 255]
+border 344,422 212x40 [1.0, 1.0, 1.0, 1.0]
+text 399,447 17px "Devotet fin!"
+text 248,504 14px "Vafuho so tavi,"
+image 248,521 88x22 node 63
+fill 0,597 900x63 [229, 229, 229, 255]
+border 0,597 900x63 [1.0, 0.0, 0.0, 0.0]
+text 275,633 14px "Kut ri bonet"
+text 366,633 14px "ba jof faju waz bosohepos ke damohulu"
+fill 0,660 900x63 [229, 229, 229, 255]
+border 0,660 900x63 [1.0, 0.0, 0.0, 0.0]
+text 300,695 12px "Tamisor Ni\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 396,695 12px "Puvanoze\u{a0}\u{a0}|\u{a0}\u{a0} Sunozet\u{a0}\u{a0}|\u{a0}\u{a0} Wotitur"
 link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
-link 0 399,422 60x38 458,422 8x38 467,422 34x38 344,421 212x40
-link 0 275,613 21x30 296,613 7x30 303,613 14x30 317,613 7x30 324,613 35x30
-link 0 300,676 42x30 342,676 6x30 348,676 12x30
-link 0 396,676 48x30
-link 0 480,676 42x30
-link 0 558,676 42x30
+link 0 399,423 60x38 458,423 8x38 467,423 34x38 344,422 212x40
+link 0 275,614 21x30 296,614 7x30 303,614 14x30 317,614 7x30 324,614 35x30
+link 0 300,677 42x30 342,677 6x30 348,677 12x30
+link 0 396,677 48x30
+link 0 480,677 42x30
+link 0 558,677 42x30

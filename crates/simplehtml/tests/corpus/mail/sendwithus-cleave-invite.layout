@@ -32,7 +32,7 @@ fill 324,454 150x45 [72, 190, 25, 255]
 fill 324,454 150x45 [72, 190, 25, 255]
 text 350,481 16px "Sori za dad!"
 text 494,481 16px "\u{a0}"
-text 211,526 16px "\u{a0}"
+text 211,529 16px "\u{a0}"
 text 234,561 16px "Sigedavo fibo:"
 border 351,539 167x34 [1.0, 1.0, 1.0, 1.0]
 text 367,561 16px "s86uh$z!#wu"
@@ -72,7 +72,7 @@ fill 324,454 150x45 [72, 190, 25, 255]
 fill 324,454 150x45 [72, 190, 25, 255]
 text 350,481 16px "Sori za dad!"
 text 494,481 16px "\u{a0}"
-text 211,526 16px "\u{a0}"
+text 211,529 16px "\u{a0}"
 text 234,561 16px "Sigedavo fibo:"
 border 351,539 167x34 [1.0, 1.0, 1.0, 1.0]
 text 367,561 16px "s86uh$z!#wu"
@@ -112,7 +112,7 @@ fill 474,454 150x45 [72, 190, 25, 255]
 fill 474,454 150x45 [72, 190, 25, 255]
 text 500,481 16px "Sori za dad!"
 text 644,481 16px "\u{a0}"
-text 361,526 16px "\u{a0}"
+text 361,529 16px "\u{a0}"
 text 384,561 16px "Sigedavo fibo:"
 border 501,539 167x34 [1.0, 1.0, 1.0, 1.0]
 text 517,561 16px "s86uh$z!#wu"

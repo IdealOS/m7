@@ -5,9 +5,9 @@ fill 0,0 530x799 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [139, 130, 132, 255]
-text 15,119 32px "SAVO DAMEDAG SAHUJUN"
-text 15,169 24px "Wohave gola b fepija bi pori suc vuwivali"
-text 15,198 24px "jobo 3 - 53 jovib."
+text 15,203 32px "SAVO DAMEDAG SAHUJUN"
+text 15,253 24px "Wohave gola b fepija bi pori suc vuwivali"
+text 15,282 24px "jobo 3 - 53 jovib."
 border 15,393 500x117 [0.0, 0.0, 1.0, 0.0]
 text 15,446 16px "\u{a0}"
 fill 62,423 37x37 [59, 205, 195, 255]
@@ -64,9 +64,9 @@ fill 0,0 600x799 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [139, 130, 132, 255]
-text 50,119 32px "SAVO DAMEDAG SAHUJUN"
-text 50,169 24px "Wohave gola b fepija bi pori suc vuwivali"
-text 50,198 24px "jobo 3 - 53 jovib."
+text 50,203 32px "SAVO DAMEDAG SAHUJUN"
+text 50,253 24px "Wohave gola b fepija bi pori suc vuwivali"
+text 50,282 24px "jobo 3 - 53 jovib."
 border 50,393 500x117 [0.0, 0.0, 1.0, 0.0]
 text 50,446 16px "\u{a0}"
 fill 96,423 37x37 [59, 205, 195, 255]
@@ -123,9 +123,9 @@ fill 0,0 900x799 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [139, 130, 132, 255]
-text 200,119 32px "SAVO DAMEDAG SAHUJUN"
-text 200,169 24px "Wohave gola b fepija bi pori suc vuwivali"
-text 200,198 24px "jobo 3 - 53 jovib."
+text 200,203 32px "SAVO DAMEDAG SAHUJUN"
+text 200,253 24px "Wohave gola b fepija bi pori suc vuwivali"
+text 200,282 24px "jobo 3 - 53 jovib."
 border 200,393 500x117 [0.0, 0.0, 1.0, 0.0]
 text 200,446 16px "\u{a0}"
 fill 246,423 37x37 [59, 205, 195, 255]

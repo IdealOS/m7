@@ -14,7 +14,7 @@ line-height-normal: fail: line-height normal is 1.2em, not the font's own (1em f
 lists: pass
 margin-collapse: pass
 media-query: pass
-table-align: fail: a cell's height attribute includes its padding, and valign=middle is ignored
+table-align: pass
 table-auto: pass
 table-collapse: fail: collapsed borders are placed as separate ones
 table-nested: pass
