@@ -1,0 +1,316 @@
+//! Sync between devices (#149; the protocol is `docs/sync-protocol.md`).
+//!
+//! The store's half of sync, with no network: what to send, and taking in what
+//! other devices sent. A service (syncd) carries [`Record`]s between devices,
+//! sealed, through the sync server.
+//!
+//! - **Which documents:** those of the synced types, a list this device keeps
+//!   ([`Store::set_sync_types`]). Every other type stays on the device.
+//! - **Outgoing:** [`Store::sync_outgoing`] gives each synced document changed
+//!   since the last call, with its Loro updates since the version last handed
+//!   over, and [`Store::sync_sent`] records that they're on their way. What a
+//!   device imported is counted as sent, so it never goes back.
+//! - **Incoming:** [`Store::sync_import`] merges a record into its document (or
+//!   makes it) as one change set by `origin`, rewriting the JSON copy, links and
+//!   search like any write, so live queries see it. Undo works on it as on any
+//!   change set: it writes a new change, which syncs in turn.
+//! - **Deletes** must reach devices that were away, so a synced document's delete
+//!   is also written into its Loro state: `sys.deleted`, beside the `data` map the
+//!   JSON copy is read from. A delete and an edit made apart both stay: the
+//!   document stays deleted with the edit in its history, and undoing the delete
+//!   on any device brings it back for all. A document deleted before its type
+//!   was synced has no mark, and doesn't sync.
+//! - **Links** to documents that haven't arrived yet are fine: `links` already
+//!   keeps a target's id whether or not it exists.
+
+use loro::{ExportMode, LoroDoc, LoroValue, VersionVector};
+use protocol::db::valid_type;
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+
+use crate::{
+    Before, Kind, Result, Store, change_set, checked_json, delete_row, invalid, load, log_change, log_state,
+    now_ms, record_version, restore_row, retention, write_tx, write_views,
+};
+
+/// The Loro root map for the store's own fields, apart from `data`.
+pub const SYS: &str = "sys";
+
+/// One document's changes, as they travel between devices.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Record {
+    pub id: String,
+    pub doc_type: String,
+    /// When it was made (ms), which a device that hasn't seen it needs.
+    pub created: i64,
+    /// Loro updates (or, for a document trimmed past the version last sent, a
+    /// snapshot): anything `LoroDoc::import` takes.
+    pub bytes: Vec<u8>,
+}
+
+/// What [`Store::sync_outgoing`] found: records to send, and how far it looked.
+#[derive(Debug, Clone, Default)]
+pub struct Outgoing {
+    pub records: Vec<Record>,
+    /// Each record's document's version, encoded, which [`Store::sync_sent`] keeps.
+    versions: Vec<Vec<u8>>,
+    /// The last `doc_versions.seq` looked at.
+    through: i64,
+}
+
+impl Store {
+    /// The types this device syncs.
+    pub fn sync_types(&self) -> Result<Vec<String>> {
+        read_types(&self.conn)
+    }
+
+    /// Sync these types, and only these. A type added is looked through from the
+    /// start, so documents it already has go out; what was sent stays sent.
+    pub fn set_sync_types(&mut self, types: &[&str]) -> Result<()> {
+        if let Some(bad) = types.iter().find(|t| !valid_type(t)) {
+            return invalid(format!("not a document type: {bad:?}"));
+        }
+        let mut new: Vec<String> = types.iter().map(|t| t.to_string()).collect();
+        new.sort();
+        new.dedup();
+        let tx = write_tx(&mut self.conn)?;
+        let old = read_types(&tx)?;
+        if new.iter().any(|t| !old.contains(t)) {
+            tx.execute("UPDATE meta SET value = -1 WHERE key = 'sync_seq'", [])?;
+        }
+        let json = serde_json::to_string(&new).map_err(|e| crate::Error::Invalid(e.to_string()))?;
+        tx.execute("UPDATE meta SET value = ?1 WHERE key = 'sync_types'", [json])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Up to `limit` synced documents changed since the last [`Store::sync_sent`],
+    /// oldest change first, each with what's new since it was last sent. Nothing
+    /// changes until `sync_sent`, so a failed upload is simply asked for again.
+    pub fn sync_outgoing(&self, limit: u32) -> Result<Outgoing> {
+        let tx = self.conn.unchecked_transaction()?;
+        let cursor: i64 = tx.query_row("SELECT value FROM meta WHERE key = 'sync_seq'", [], |r| r.get(0))?;
+        let types = serde_json::to_string(&read_types(&tx)?).unwrap_or_else(|_| "[]".into());
+        let mut stmt = tx.prepare(
+            "SELECT d.doc, d.id, d.type, d.created, d.deleted IS NOT NULL, max(v.seq) AS s
+             FROM doc_versions v JOIN documents d ON d.doc = v.doc
+             WHERE v.seq > ?1 AND d.type IN (SELECT value FROM json_each(?2))
+             GROUP BY d.doc ORDER BY s LIMIT ?3",
+        )?;
+        let rows = stmt
+            .query_map(params![cursor, types, limit], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, bool>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut out = Outgoing { through: cursor, ..Outgoing::default() };
+        for (row, id, doc_type, created, deleted, seq) in rows {
+            out.through = seq;
+            let doc = load(&tx, row, self.peer)?;
+            // Deleted before its type was synced: other devices never had it.
+            if deleted && !is_deleted(&doc) {
+                continue;
+            }
+            let sent = sent_version(&tx, row)?;
+            let now = doc.oplog_vv();
+            // A document made empty has no changes, but still has to go once.
+            if sent.includes_vv(&now) && (!now.is_empty() || was_sent(&tx, row)?) {
+                continue;
+            }
+            // A document trimmed past what was sent (see `reclaim`) can only send
+            // all it has.
+            let bytes =
+                doc.export(ExportMode::updates(&sent)).or_else(|_| doc.export(ExportMode::Snapshot))?;
+            out.records.push(Record { id, doc_type, created, bytes });
+            out.versions.push(now.encode());
+        }
+        Ok(out)
+    }
+
+    /// Record that `out`'s records are on their way, so they aren't sent again.
+    pub fn sync_sent(&mut self, out: &Outgoing) -> Result<()> {
+        let tx = write_tx(&mut self.conn)?;
+        for (record, version) in out.records.iter().zip(&out.versions) {
+            let Some(row) = row_of(&tx, &record.id)? else { continue };
+            let mut sent = sent_version(&tx, row)?;
+            sent.merge(&VersionVector::decode(version)?);
+            save_sent(&tx, row, &sent)?;
+        }
+        tx.execute("UPDATE meta SET value = max(value, ?1) WHERE key = 'sync_seq'", [out.through])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Merge a record from another device into its document, or make the
+    /// document, as one change set by `origin` (the device it came from). Returns
+    /// whether anything changed: a record already here changes nothing.
+    pub fn sync_import(&mut self, record: &Record, origin: &str) -> Result<bool> {
+        if !valid_type(&record.doc_type) {
+            return invalid(format!("not a document type: {:?}", record.doc_type));
+        }
+        if uuid::Uuid::parse_str(&record.id).is_err() {
+            return invalid(format!("not a document id: {:?}", record.id));
+        }
+        let meta = LoroDoc::decode_import_blob_meta(&record.bytes, true)?;
+        let peer = self.peer;
+        let tx = write_tx(&mut self.conn)?;
+        if !synced(&tx, &record.doc_type)? {
+            return invalid(format!("{} documents don't sync on this device", record.doc_type));
+        }
+        let found: Option<(i64, String, bool)> = tx
+            .query_row(
+                "SELECT doc, type, deleted IS NOT NULL FROM documents WHERE id = ?1",
+                [&record.id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let now = now_ms();
+        let (row, changed) = match found {
+            Some((_, doc_type, _)) if doc_type != record.doc_type => {
+                return invalid(format!("document {} is a {doc_type}, not a {}", record.id, record.doc_type));
+            }
+            Some((row, doc_type, was_deleted)) => {
+                let doc = load(&tx, row, peer)?;
+                let before = Before::of(&doc);
+                import(&doc, record)?;
+                if doc.oplog_vv() == before.vv {
+                    (row, false)
+                } else {
+                    let set = change_set(&tx, now, origin, None)?;
+                    match (was_deleted, is_deleted(&doc)) {
+                        (false, false) => log_change(&tx, row, &doc_type, &doc, &before, set, now)?,
+                        (false, true) => {
+                            log_state(&tx, row, &doc, &before.vv, set)?;
+                            delete_row(&tx, row, set, now, &doc.oplog_frontiers())?;
+                        }
+                        (true, false) => {
+                            log_state(&tx, row, &doc, &before.vv, set)?;
+                            restore_row(&tx, row, &doc_type, &doc, set, now)?;
+                        }
+                        // Edited while deleted: kept in its history, still deleted.
+                        (true, true) => {
+                            log_state(&tx, row, &doc, &before.vv, set)?;
+                            record_version(
+                                &tx,
+                                row,
+                                set,
+                                Kind::Update,
+                                &before.frontiers,
+                                &doc.oplog_frontiers(),
+                            )?;
+                        }
+                    }
+                    (row, true)
+                }
+            }
+            None => {
+                let doc = LoroDoc::new();
+                import(&doc, record)?;
+                doc.set_peer_id(peer)?;
+                let deleted = is_deleted(&doc);
+                tx.execute(
+                    "INSERT INTO documents (id, type, created, updated, creator, deleted)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![record.id, record.doc_type, record.created, now, origin, deleted.then_some(now)],
+                )?;
+                let row = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO doc_state (doc, snapshot) VALUES (?1, ?2)",
+                    params![row, doc.export(ExportMode::Snapshot)?],
+                )?;
+                let set = change_set(&tx, now, origin, None)?;
+                record_version(
+                    &tx,
+                    row,
+                    set,
+                    Kind::Create,
+                    &loro::Frontiers::default(),
+                    &doc.oplog_frontiers(),
+                )?;
+                if !deleted {
+                    write_views(&tx, row, &record.doc_type, &checked_json(&doc)?, false)?;
+                    retention::record_blobs(&tx, row, set)?;
+                }
+                (row, true)
+            }
+        };
+        // Whatever arrived is on the server already: don't send it back.
+        let mut sent = sent_version(&tx, row)?;
+        sent.merge(&meta.partial_end_vv);
+        save_sent(&tx, row, &sent)?;
+        tx.commit()?;
+        Ok(changed)
+    }
+}
+
+/// Mark document `row` deleted (or not) in its Loro state, as part of change set
+/// `set`, if its type syncs: the delete then travels with its changes.
+pub(crate) fn mark_deleted(
+    tx: &Transaction,
+    row: i64,
+    doc_type: &str,
+    doc: &LoroDoc,
+    deleted: bool,
+    set: i64,
+) -> Result<()> {
+    if !synced(tx, doc_type)? || is_deleted(doc) == deleted {
+        return Ok(());
+    }
+    let before = doc.oplog_vv();
+    doc.get_map(SYS).insert("deleted", deleted)?;
+    doc.commit();
+    log_state(tx, row, doc, &before, set)
+}
+
+/// Whether `doc` is marked deleted (see [`mark_deleted`]).
+pub(crate) fn is_deleted(doc: &LoroDoc) -> bool {
+    matches!(doc.get_map(SYS).get("deleted"), Some(loro::ValueOrContainer::Value(LoroValue::Bool(true))))
+}
+
+fn import(doc: &LoroDoc, record: &Record) -> Result<()> {
+    let status = doc.import(&record.bytes)?;
+    if status.pending.is_some() {
+        // Loro would hold them in memory only, and they'd be lost.
+        return invalid(format!("the record for {} needs earlier changes that aren't here yet", record.id));
+    }
+    Ok(())
+}
+
+fn read_types(conn: &Connection) -> Result<Vec<String>> {
+    let json: String = conn.query_row("SELECT value FROM meta WHERE key = 'sync_types'", [], |r| r.get(0))?;
+    serde_json::from_str(&json).map_err(|e| crate::Error::Invalid(format!("sync_types: {e}")))
+}
+
+fn synced(conn: &Connection, doc_type: &str) -> Result<bool> {
+    Ok(read_types(conn)?.iter().any(|t| t == doc_type))
+}
+
+fn row_of(conn: &Connection, id: &str) -> Result<Option<i64>> {
+    Ok(conn.query_row("SELECT doc FROM documents WHERE id = ?1", [id], |r| r.get(0)).optional()?)
+}
+
+fn sent_version(conn: &Connection, row: i64) -> Result<VersionVector> {
+    let bytes: Option<Vec<u8>> =
+        conn.query_row("SELECT version FROM sync_sent WHERE doc = ?1", [row], |r| r.get(0)).optional()?;
+    Ok(match bytes {
+        Some(b) => VersionVector::decode(&b)?,
+        None => VersionVector::default(),
+    })
+}
+
+fn was_sent(conn: &Connection, row: i64) -> Result<bool> {
+    Ok(conn.query_row("SELECT EXISTS (SELECT 1 FROM sync_sent WHERE doc = ?1)", [row], |r| r.get(0))?)
+}
+
+fn save_sent(tx: &Transaction, row: i64, sent: &VersionVector) -> Result<()> {
+    tx.execute(
+        "INSERT INTO sync_sent (doc, version) VALUES (?1, ?2) ON CONFLICT (doc) DO UPDATE SET version = excluded.version",
+        params![row, sent.encode()],
+    )?;
+    Ok(())
+}

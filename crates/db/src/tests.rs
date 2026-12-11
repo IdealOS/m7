@@ -1849,7 +1849,8 @@ fn creators_are_recorded_and_backfilled_by_the_migration() {
         // 7's change set indexes and version 8's cache).
         s.connection()
             .execute_batch(
-                "DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
+                "DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types');
+                 DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP INDEX documents_creator; ALTER TABLE documents DROP COLUMN creator;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
                  DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq';",
@@ -2099,10 +2100,11 @@ fn upgrading_records_the_blobs_of_existing_versions() {
         let rows = rows(&s);
         assert_eq!(rows.len(), 1 + 2 + 1 + 1, "create, update, update, delete");
         // Back to schema version 4, as a database from before compaction (and
-        // version 6's version order and version 7's change set indexes and version 8's cache).
+        // version 6's version order and version 7's change set indexes, version 8's cache and version 9's sync).
         s.conn
             .execute_batch(
-                "DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
+                "DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types');
+                 DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
                  DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq'; PRAGMA user_version = 4;",
             )
@@ -2556,4 +2558,181 @@ fn deleting_a_change_set_looks_up_what_refers_to_it_by_index() {
         assert!(opened.contains(&root(index)), "{index} isn't used: {opened:?}");
     }
     assert!(!opened.contains(&root("changes")), "it reads all of changes: {opened:?}");
+}
+
+// --- Sync (see `sync`) -------------------------------------------------------------
+
+fn synced_store() -> Store {
+    let mut s = Store::open_in_memory().unwrap();
+    s.set_sync_types(&["Todo", "Project"]).unwrap();
+    s
+}
+
+/// Hand everything each side has to the other, as through the sync server,
+/// until neither has anything left to send.
+fn exchange(a: &mut Store, b: &mut Store) {
+    for _ in 0..10 {
+        let (from_a, from_b) = (a.sync_outgoing(1000).unwrap(), b.sync_outgoing(1000).unwrap());
+        if from_a.records.is_empty() && from_b.records.is_empty() {
+            return;
+        }
+        for r in &from_a.records {
+            b.sync_import(r, "sync:a").unwrap();
+        }
+        a.sync_sent(&from_a).unwrap();
+        for r in &from_b.records {
+            a.sync_import(r, "sync:b").unwrap();
+        }
+        b.sync_sent(&from_b).unwrap();
+    }
+    panic!("sync never settled");
+}
+
+/// Every synced document either side knows, live (its data) or not (None).
+fn synced_state(stores: [&Store; 2], ids: &[String]) -> [Vec<Option<Map<String, Value>>>; 2] {
+    stores.map(|s| ids.iter().map(|id| s.get(id).ok().map(|d| d.data)).collect())
+}
+
+#[test]
+fn sync_carries_documents_and_merges_edits_made_apart() {
+    let (mut a, mut b) = (synced_store(), synced_store());
+    let todo = a.create("Todo", &obj(json!({"title": "Buy milk", "start": "inbox"})), "test").unwrap();
+    exchange(&mut a, &mut b);
+    let there = b.get(&todo.id).unwrap();
+    assert_eq!(there.data, todo.data);
+    assert_eq!(there.created, todo.created);
+    // What B imported is A's already: neither has anything to send.
+    assert!(a.sync_outgoing(10).unwrap().records.is_empty());
+    assert!(b.sync_outgoing(10).unwrap().records.is_empty());
+
+    // Apart: different fields both stay; the same field ends the same on both.
+    a.update(&todo.id, &obj(json!({"title": "Buy oat milk", "when": "2026-12-11"})), "test").unwrap();
+    b.update(&todo.id, &obj(json!({"title": "Buy soy milk", "notes": "the big one"})), "test").unwrap();
+    exchange(&mut a, &mut b);
+    let (x, y) = (a.get(&todo.id).unwrap().data, b.get(&todo.id).unwrap().data);
+    assert_eq!(x, y);
+    assert_eq!(x["when"], "2026-12-11");
+    assert_eq!(x["notes"], "the big one");
+    assert!(x["title"] == "Buy oat milk" || x["title"] == "Buy soy milk");
+    // An import is a change set from the other device, in history.
+    assert!(b.history(&todo.id).unwrap().iter().any(|v| v.origin == "sync:a"));
+}
+
+#[test]
+fn sync_keeps_unsynced_types_on_the_device() {
+    let (mut a, mut b) = (synced_store(), synced_store());
+    a.create("Diary", &obj(json!({"text": "hi"})), "test").unwrap();
+    assert!(a.sync_outgoing(10).unwrap().records.is_empty());
+
+    let note = a.create("Note", &obj(json!({"t": 1})), "test").unwrap();
+    a.set_sync_types(&["Todo", "Note"]).unwrap();
+    let out = a.sync_outgoing(10).unwrap();
+    assert_eq!(out.records.len(), 1);
+    // B doesn't sync notes, so it won't take one.
+    assert!(matches!(b.sync_import(&out.records[0], "sync:a"), Err(Error::Invalid(_))));
+    b.set_sync_types(&["Note"]).unwrap();
+    assert!(b.sync_import(&out.records[0], "sync:a").unwrap());
+    assert_eq!(b.get(&note.id).unwrap().data, note.data);
+    // The same record again changes nothing.
+    assert!(!b.sync_import(&out.records[0], "sync:a").unwrap());
+}
+
+#[test]
+fn sync_carries_deletes_and_their_undo() {
+    let (mut a, mut b) = (synced_store(), synced_store());
+    let todo = a.create("Todo", &obj(json!({"title": "Call Bob"})), "test").unwrap();
+    exchange(&mut a, &mut b);
+
+    // Deleted on A while B edits it: deleted on both, the edit in its history.
+    let deleted = a.delete(&todo.id, "test").unwrap();
+    b.update(&todo.id, &obj(json!({"notes": "after lunch"})), "test").unwrap();
+    exchange(&mut a, &mut b);
+    assert!(matches!(a.get(&todo.id), Err(Error::NotFound(_))));
+    assert!(matches!(b.get(&todo.id), Err(Error::NotFound(_))));
+    assert!(b.query(&Query::all("Todo")).unwrap().is_empty());
+
+    // Undoing the delete on A brings it back on B, with B's edit.
+    a.undo(deleted, "test").unwrap();
+    exchange(&mut a, &mut b);
+    let back = b.get(&todo.id).unwrap().data;
+    assert_eq!(back, obj(json!({"title": "Call Bob", "notes": "after lunch"})));
+    assert_eq!(a.get(&todo.id).unwrap().data, back);
+}
+
+#[test]
+fn sync_skips_documents_deleted_before_their_type_synced() {
+    let mut a = Store::open_in_memory().unwrap();
+    let gone = a.create("Todo", &obj(json!({"title": "old"})), "test").unwrap();
+    a.delete(&gone.id, "test").unwrap();
+    let kept = a.create("Todo", &obj(json!({"title": "new"})), "test").unwrap();
+    a.set_sync_types(&["Todo"]).unwrap();
+    let out = a.sync_outgoing(10).unwrap();
+    assert_eq!(out.records.iter().map(|r| r.id.clone()).collect::<Vec<_>>(), vec![kept.id]);
+}
+
+#[test]
+fn sync_outgoing_resumes_where_it_was_told_it_got_to() {
+    let mut a = synced_store();
+    let ids: Vec<String> =
+        (0..5).map(|i| a.create("Todo", &obj(json!({"n": i})), "test").unwrap().id).collect();
+    let first = a.sync_outgoing(2).unwrap();
+    assert_eq!(first.records.len(), 2);
+    // Not marked sent: asked again, the same.
+    assert_eq!(a.sync_outgoing(2).unwrap().records, first.records);
+    a.sync_sent(&first).unwrap();
+    let rest = a.sync_outgoing(10).unwrap();
+    assert_eq!(rest.records.iter().map(|r| r.id.clone()).collect::<Vec<_>>(), ids[2..].to_vec());
+}
+
+/// Two devices make random creates, edits and deletes, syncing now and then:
+/// once both have sent everything, they hold the same documents.
+/// `DB_FUZZ_SEEDS=n` runs more.
+#[test]
+fn sync_random_edits_on_two_devices_converge() {
+    let seeds: u64 = std::env::var("DB_FUZZ_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(20);
+    for seed in 0..seeds {
+        let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let (mut a, mut b) = (synced_store(), synced_store());
+        let mut ids: Vec<String> = Vec::new();
+        for step in 0..120 {
+            let s = if rng.below(2) == 0 { &mut a } else { &mut b };
+            let live: Vec<String> = ids.iter().filter(|id| s.get(id).is_ok()).cloned().collect();
+            match rng.below(10) {
+                0..=2 => ids.push(s.create("Todo", &random_doc(&mut rng), "test").unwrap().id),
+                3..=7 if !live.is_empty() => {
+                    let id = rng.pick(&live);
+                    s.update(&id, &random_doc(&mut rng), "test").unwrap();
+                }
+                8 if !live.is_empty() => {
+                    let id = rng.pick(&live);
+                    s.delete(&id, "test").unwrap();
+                }
+                _ => {}
+            }
+            if step % 17 == 16 {
+                exchange(&mut a, &mut b);
+            }
+        }
+        exchange(&mut a, &mut b);
+        let [x, y] = synced_state([&a, &b], &ids);
+        for (i, id) in ids.iter().enumerate() {
+            assert_eq!(x[i], y[i], "seed {seed}: document {id}");
+        }
+        assert_eq!(
+            a.count(&Query::all("Todo")).unwrap(),
+            b.count(&Query::all("Todo")).unwrap(),
+            "seed {seed}"
+        );
+    }
+}
+
+/// Found by the random test: a document made with no fields has no Loro changes,
+/// but other devices still need it.
+#[test]
+fn sync_carries_a_document_made_empty() {
+    let (mut a, mut b) = (synced_store(), synced_store());
+    let empty = a.create("Todo", &Map::new(), "test").unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!(b.get(&empty.id).unwrap().data, Map::new());
+    assert!(a.sync_outgoing(10).unwrap().records.is_empty());
 }
