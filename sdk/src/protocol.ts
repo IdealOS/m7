@@ -679,10 +679,14 @@ export type ConnectBlueskyParams = {
   /** The account's handle (`alice.bsky.social`, a leading `@` is fine) or email. */
   handle: string;
   /**
-   * An app password, such as `abcd-efgh-ijkl-mnop`. Not kept: sociald keeps
-   * only the session Bluesky gives for it.
+   * The account's password, or an app password (`abcd-efgh-ijkl-mnop`).
+   * Never kept. For the account's own password, sociald has Bluesky make
+   * an app password for IdealOS, signs in with that, and keeps only that
+   * session; the first one is ended.
    */
-  app_password: string;
+  password: string;
+  /** The sign-in code Bluesky emailed, when it asked for one (`code_needed`). */
+  code?: string | null;
   /**
    * The server to sign in through, for an account hosted elsewhere:
    * `BLUESKY_DEFAULT_SERVER` if absent. `https:` only.

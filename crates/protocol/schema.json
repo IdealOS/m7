@@ -1302,12 +1302,19 @@
     "ConnectBlueskyParams": {
       "description": "`connect_bluesky`'s params.",
       "properties": {
-        "app_password": {
-          "description": "An app password, such as `abcd-efgh-ijkl-mnop`. Not kept: sociald keeps\nonly the session Bluesky gives for it.",
-          "type": "string"
+        "code": {
+          "description": "The sign-in code Bluesky emailed, when it asked for one (`code_needed`).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "handle": {
           "description": "The account's handle (`alice.bsky.social`, a leading `@` is fine) or email.",
+          "type": "string"
+        },
+        "password": {
+          "description": "The account's password, or an app password (`abcd-efgh-ijkl-mnop`).\nNever kept. For the account's own password, sociald has Bluesky make\nan app password for IdealOS, signs in with that, and keeps only that\nsession; the first one is ended.",
           "type": "string"
         },
         "server": {
@@ -1320,7 +1327,7 @@
       },
       "required": [
         "handle",
-        "app_password"
+        "password"
       ],
       "type": "object"
     },

@@ -127,6 +127,9 @@ fn bluesky_error(e: bluesky::Error) -> BusError {
             error(code::SIGNED_OUT, "Bluesky signed this account out: connect it again")
         }
         bluesky::Error::Unavailable(why) => error(code::UNAVAILABLE, why),
+        bluesky::Error::CodeNeeded => {
+            error(code::CODE_NEEDED, "Bluesky emailed you a sign-in code: type it in")
+        }
     }
 }
 
@@ -183,16 +186,22 @@ impl<S: Secrets> Sociald<S> {
         if handle.is_empty() || handle.len() > MAX_HANDLE {
             return Err(error(bus_code::BAD_REQUEST, "a handle, such as alice.bsky.social"));
         }
-        let password = p.app_password.trim().to_string();
+        let password = p.password.trim().to_string();
         if password.is_empty() || password.len() > MAX_PASSWORD {
-            return Err(error(bus_code::BAD_REQUEST, "an app password, from Bluesky's settings"));
+            return Err(error(bus_code::BAD_REQUEST, "the account's password, or an app password"));
+        }
+        let auth_code = p.code.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+        if auth_code.as_ref().is_some_and(|c| c.len() > MAX_PASSWORD) {
+            return Err(error(bus_code::BAD_REQUEST, "a sign-in code, from Bluesky's email"));
         }
         let server = bluesky::server_url(p.server.as_deref().unwrap_or(BLUESKY_DEFAULT_SERVER))
             .map_err(|e| error(bus_code::BAD_REQUEST, e))?;
         let http = self.http.clone();
-        let session = blocking(move || bluesky::sign_in(&*http, &server, &handle, &password))
-            .await?
-            .map_err(bluesky_error)?;
+        let session = blocking(move || {
+            bluesky::connect(&*http, &server, &handle, &password, auth_code.as_deref(), &bluesky::now())
+        })
+        .await?
+        .map_err(bluesky_error)?;
         self.keep(&session).await?;
         log::info!("sociald: connected {}", session.handle);
         Ok(account_of(&session))
@@ -248,11 +257,11 @@ pub fn bluesky_too_long(text: &str) -> bool {
 }
 
 /// Serve on `bus`, which must already have claimed `social`, until it closes,
-/// keeping sessions in secretsd (or, `in_memory`, nowhere lasting). Call it
-/// inside a [`tokio::task::LocalSet`].
-pub async fn serve(bus: Client, http: Arc<dyn Http>, in_memory: bool) -> Result<(), String> {
-    if in_memory {
-        serve_with(bus.clone(), Sociald::new(http, MemorySecrets::default())).await
+/// keeping sessions in secretsd (or, `fake`, in memory, starting with
+/// [`fake::HANDLE`] connected). Call it inside a [`tokio::task::LocalSet`].
+pub async fn serve(bus: Client, http: Arc<dyn Http>, fake: bool) -> Result<(), String> {
+    if fake {
+        serve_with(bus.clone(), Sociald::new(http, fake::secrets())).await
     } else {
         serve_with(bus.clone(), Sociald::new(http, BusSecrets(bus))).await
     }
@@ -312,9 +321,9 @@ mod tests {
         let (_, s) = sociald(&[]);
         run(async {
             for bad in [
-                json!({"handle": "", "app_password": "x"}),
-                json!({"handle": "a.b", "app_password": "  "}),
-                json!({"handle": "a.b", "app_password": "x", "server": "http://pds.example"}),
+                json!({"handle": "", "password": "x"}),
+                json!({"handle": "a.b", "password": "  "}),
+                json!({"handle": "a.b", "password": "x", "server": "http://pds.example"}),
             ] {
                 let e = s.handle("connect_bluesky", bad).await.unwrap_err();
                 assert_eq!(e.code, bus_code::BAD_REQUEST);
@@ -335,9 +344,12 @@ mod tests {
             ("com.atproto.server.refreshSession", 200, session_json("a2")),
         ]);
         run(async {
-            s.handle("connect_bluesky", json!({"handle": "alice.bsky.social", "app_password": "p"}))
-                .await
-                .unwrap();
+            s.handle(
+                "connect_bluesky",
+                json!({"handle": "alice.bsky.social", "password": "abcd-efgh-ijkl-mnop"}),
+            )
+            .await
+            .unwrap();
             let posted =
                 s.handle("post", json!({"account": ALICE, "text": "Hello from IdealOS"})).await.unwrap();
             assert_eq!(posted["url"], "https://bsky.app/profile/alice.bsky.social/post/3kq");
@@ -354,9 +366,12 @@ mod tests {
             ("com.atproto.server.refreshSession", 400, expired),
         ]);
         run(async {
-            s.handle("connect_bluesky", json!({"handle": "alice.bsky.social", "app_password": "p"}))
-                .await
-                .unwrap();
+            s.handle(
+                "connect_bluesky",
+                json!({"handle": "alice.bsky.social", "password": "abcd-efgh-ijkl-mnop"}),
+            )
+            .await
+            .unwrap();
             let post = json!({"account": ALICE, "text": "hi"});
             assert_eq!(s.handle("post", post.clone()).await.unwrap_err().code, code::SIGNED_OUT);
             let all = s.handle("accounts", Value::Null).await.unwrap();
@@ -393,9 +408,12 @@ mod tests {
             ("com.atproto.server.deleteSession", 200, Value::Null),
         ]);
         run(async {
-            s.handle("connect_bluesky", json!({"handle": "alice.bsky.social", "app_password": "p"}))
-                .await
-                .unwrap();
+            s.handle(
+                "connect_bluesky",
+                json!({"handle": "alice.bsky.social", "password": "abcd-efgh-ijkl-mnop"}),
+            )
+            .await
+            .unwrap();
             s.handle("disconnect", json!({"account": ALICE})).await.unwrap();
             assert!(s.secrets.0.borrow().is_empty());
             assert_eq!(p.asked_for("deleteSession")[0].bearer.as_deref(), Some("r-a1"));

@@ -29,7 +29,7 @@ pub const BLUESKY_DEFAULT_SERVER: &str = "https://bsky.social";
 /// | method            | params                     | result |
 /// |-------------------|----------------------------|--------|
 /// | `accounts`        | none                       | [`AccountsResult`] |
-/// | `connect_bluesky` | [`ConnectBlueskyParams`]   | [`Account`] (`refused` if Bluesky says no) |
+/// | `connect_bluesky` | [`ConnectBlueskyParams`]   | [`Account`] (`refused` if Bluesky says no, `code_needed`) |
 /// | `disconnect`      | [`AccountParams`]          | null (`not_found` if there's no such account) |
 /// | `post`            | [`PostParams`]             | [`Posted`] (`signed_out`, `too_long`, `refused`, `unavailable`) |
 pub mod method {
@@ -41,8 +41,11 @@ pub mod method {
 
 /// sociald's error codes, beside the bus's own (`bad_request`, `not_found`).
 pub mod code {
-    /// The service said no: a wrong handle or app password, or a post it won't take.
+    /// The service said no: a wrong handle or password, or a post it won't take.
     pub const REFUSED: &str = "refused";
+    /// The account signs in with a code Bluesky emails: ask for it and
+    /// connect again with [`ConnectBlueskyParams::code`].
+    pub const CODE_NEEDED: &str = "code_needed";
     /// The account's sign-in ran out: connect it again.
     pub const SIGNED_OUT: &str = "signed_out";
     /// The post is longer than the service takes.
@@ -87,9 +90,15 @@ pub struct AccountsResult {
 pub struct ConnectBlueskyParams {
     /// The account's handle (`alice.bsky.social`, a leading `@` is fine) or email.
     pub handle: String,
-    /// An app password, such as `abcd-efgh-ijkl-mnop`. Not kept: sociald keeps
-    /// only the session Bluesky gives for it.
-    pub app_password: String,
+    /// The account's password, or an app password (`abcd-efgh-ijkl-mnop`).
+    /// Never kept. For the account's own password, sociald has Bluesky make
+    /// an app password for IdealOS, signs in with that, and keeps only that
+    /// session; the first one is ended.
+    #[serde(alias = "app_password")]
+    pub password: String,
+    /// The sign-in code Bluesky emailed, when it asked for one (`code_needed`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     /// The server to sign in through, for an account hosted elsewhere:
     /// [`BLUESKY_DEFAULT_SERVER`] if absent. `https:` only.
     #[serde(default, skip_serializing_if = "Option::is_none")]

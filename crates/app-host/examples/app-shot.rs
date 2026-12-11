@@ -404,6 +404,8 @@ async fn start_services(
         speechd::AudiodPlayer { bus: speech_bus.clone() },
     );
     tokio::task::spawn_local(speechd::serve(speech_bus, speech));
+    let social: std::sync::Arc<dyn sociald::http::Http> = std::sync::Arc::new(sociald::fake::Fake::default());
+    tokio::task::spawn_local(sociald::serve(claim(protocol::social::SERVICE).await?, social, true));
     let network = netd::Backend::Fake(Default::default());
     tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
     let bluetooth = btd::Backend::Fake(Default::default());
