@@ -9,42 +9,42 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #eeebeb, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Top}
-                    LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Presentation cell 1x1 TableCell {align Center, valign Top}
+                    LayoutTable Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
-                          Presentation cell 1x1 TableCell {valign Middle}
+                          Presentation cell 1x1 TableCell {align Center, valign Middle}
                             Link Inline {color #27aa90} -> #
                               img Remote("https://example.com/us00f020y8ccazhsgmefahnhjdhc3bdolcb31825obr3xps5ht.gif") alt="caradut budo" Some(311)xSome(83) {width Px(311.0)}
-                    LayoutTable Table {bg #3bcdb0, width Percent(100.0)}
+                    LayoutTable Table {bg #3bcdb0, align Start, width Percent(100.0)}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {bg #3bcdb0, valign Middle}
                             LayoutTable Table {width Percent(100.0)}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
-                                  Presentation cell 1x1 TableCell {color #ffffff, size 40, weight 600, valign Middle}
+                                  Presentation cell 1x1 TableCell {color #ffffff, size 40, weight 600, align Center, valign Middle}
                                     Generic Block
                                       "\u{a0}"
                                     " Coce samifef fo bubej "
                                     br
                                 Presentation TableRow
-                                  Presentation cell 1x1 TableCell {size 24, padding [Px(0.0), Px(75.0), Px(0.0), Px(75.0)], valign Middle}
+                                  Presentation cell 1x1 TableCell {size 24, align Center, padding [Px(0.0), Px(75.0), Px(0.0), Px(75.0)], valign Middle}
                                     " Dikibi ca leku seb coce viboholu! Wawoma gafoka coce samifef hinut. "
                             LayoutTable Table {width Percent(100.0)}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {valign Middle}
                                     img Remote("https://example.com/o3du18qxjue01lnokwr9d6a2zpz386q8cs4ie5xzj9evycos.gif") alt="" NonexNone
-                    LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                    LayoutTable Table {bg #ffffff, align Start, width Percent(100.0)}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
-                            Generic Block
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                            Generic Block {align Center}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {align Left, valign Middle}
@@ -67,7 +67,7 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
                                       " "
                                       br
                                       " 3293-60-10 "
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {valign Middle}
@@ -100,7 +100,7 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
                                           Presentation TableRow
                                             Presentation cell 1x1 TableCell {align Right, valign Middle}
                                               " $75.19 "
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {align Left, valign Middle}
@@ -120,7 +120,7 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
                             LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
-                                  Presentation cell 1x1 TableCell {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                  Presentation cell 1x1 TableCell {align Center, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
                                     br
                                     Generic Block
                                       Link InlineBlock {color #ffffff, bg #f5774e, width Px(180.0)} -> https://example.com/goqr
@@ -129,7 +129,7 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
                             LayoutTable Table {bg #363636, width Percent(100.0)}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
-                                  Presentation cell 1x1 TableCell {bg #363636, valign Middle}
+                                  Presentation cell 1x1 TableCell {bg #363636, align Center, valign Middle}
                                     br
                                     " "
                                     br
@@ -144,10 +144,10 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
                                     " "
                                     br
                                 Presentation TableRow
-                                  Presentation cell 1x1 TableCell {color #f0f0f0, size 14, padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], valign Middle}
+                                  Presentation cell 1x1 TableCell {color #f0f0f0, size 14, align Center, padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], valign Middle}
                                     " © 3293 Zon Nosava Rumutalo "
                                 Presentation TableRow
-                                  Presentation cell 1x1 TableCell {color #27aa90, size 14, valign Middle}
+                                  Presentation cell 1x1 TableCell {color #27aa90, size 14, align Center, valign Middle}
                                     Link Inline -> #
                                       "Weto su huwiviz"
                                     " | "

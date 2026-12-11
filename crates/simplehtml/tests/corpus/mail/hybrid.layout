@@ -3,7 +3,7 @@ size 360x1111
 fill 0,0 360x1111 [238, 242, 241, 255]
 fill 0,0 360x1111 [238, 242, 241, 255]
 fill 0,0 360x1111 [255, 255, 255, 255]
-text 102,42 24px "Weekend Walks"
+text 20,42 24px "Weekend Walks"
 image 12,81 336x336 node 17
 text 12,448 18px "The ridge loop"
 text 12,470 15px "Eleven kilometres, one steep climb, and the"
@@ -14,7 +14,7 @@ text 12,911 15px "Flat, shaded and dog-friendly. Bring a"
 text 12,929 15px "picnic."
 fill 88,973 184x43 [15, 118, 110, 255]
 text 108,999 16px "Book a guided walk"
-text 122,1061 12px "Weekend Walks, 4 Mill Lane"
+text 22,1061 12px "Weekend Walks, 4 Mill Lane"
 text 312,1095 12px "Unsubscribe"
 fill 312,1096 66x1 [102, 102, 102, 255]
 link 1 108,985 32x19 140,985 8x19 148,985 8x19 156,985 8x19 164,985 48x19 212,985 8x19 220,985 32x19 88,973 184x43
@@ -24,7 +24,7 @@ size 600x1520
 fill 0,0 600x1520 [238, 242, 241, 255]
 fill 0,0 600x1520 [238, 242, 241, 255]
 fill 0,0 600x1520 [255, 255, 255, 255]
-text 113,42 24px "Weekend Walks"
+text 20,42 24px "Weekend Walks"
 text 508,38 13px "View online"
 fill 508,40 26x1 [0, 0, 238, 255]
 fill 534,40 6x1 [0, 0, 238, 255]
@@ -37,7 +37,7 @@ text 12,1350 18px "Along the river"
 text 12,1373 15px "Flat, shaded and dog-friendly. Bring a picnic."
 fill 208,1417 184x43 [15, 118, 110, 255]
 text 228,1443 16px "Book a guided walk"
-text 72,1505 12px "Weekend Walks, 4 Mill Lane"
+text 22,1505 12px "Weekend Walks, 4 Mill Lane"
 text 512,1505 12px "Unsubscribe"
 fill 512,1506 66x1 [102, 102, 102, 255]
 link 0 508,27 26x16 534,27 6x16 541,27 39x16
@@ -48,7 +48,7 @@ size 900x1520
 fill 0,0 900x1520 [238, 242, 241, 255]
 fill 0,0 900x1520 [238, 242, 241, 255]
 fill 150,0 600x1520 [255, 255, 255, 255]
-text 263,42 24px "Weekend Walks"
+text 170,42 24px "Weekend Walks"
 text 658,38 13px "View online"
 fill 658,40 26x1 [0, 0, 238, 255]
 fill 684,40 6x1 [0, 0, 238, 255]
@@ -61,7 +61,7 @@ text 162,1350 18px "Along the river"
 text 162,1373 15px "Flat, shaded and dog-friendly. Bring a picnic."
 fill 358,1417 184x43 [15, 118, 110, 255]
 text 378,1443 16px "Book a guided walk"
-text 222,1505 12px "Weekend Walks, 4 Mill Lane"
+text 172,1505 12px "Weekend Walks, 4 Mill Lane"
 text 662,1505 12px "Unsubscribe"
 fill 662,1506 66x1 [102, 102, 102, 255]
 link 0 658,27 26x16 684,27 6x16 691,27 39x16

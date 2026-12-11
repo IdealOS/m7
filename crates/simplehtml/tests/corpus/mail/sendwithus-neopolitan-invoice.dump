@@ -9,10 +9,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, Sans, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Top}
+                  Presentation cell 1x1 TableCell {align Center, valign Top}
                     LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -35,10 +35,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #187272, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #187272, align Center, valign Middle}
                                       br
                                       " Luwi fiha re fonazo nige cohadec godaj fu hesew lun johipo re suni rum rimivem. "
                                       br
@@ -57,7 +57,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {bg #f5774e, valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {color #933f24, align Left, valign Middle}
@@ -86,10 +86,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                       " "
                                       br
                                       " Cajez 7, 4492 "
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       br
                                       " "
                                       br
@@ -101,7 +101,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                           Presentation TableRow
                                             Presentation cell 1x1 TableCell {color #933f24, bg #f7a084, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
                                               " Zaguso Mali "
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       br
                                       " "
                                       br
@@ -113,7 +113,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                           Presentation TableRow
                                             Presentation cell 1x1 TableCell {color #933f24, bg #f7a084, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
                                               " Cudori "
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       br
                                       " "
                                       br
@@ -125,7 +125,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                           Presentation TableRow
                                             Presentation cell 1x1 TableCell {color #933f24, bg #f7a084, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
                                               " $17.78 "
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {color #933f24, align Left, border [0.0, 0.0, 1.0, 0.0], valign Middle}
@@ -136,7 +136,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                       br
                                       " "
                                       br
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {color #933f24, align Left, valign Middle}
@@ -198,10 +198,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, Sans, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Top}
+                  Presentation cell 1x1 TableCell {align Center, valign Top}
                     LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -224,10 +224,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #187272, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #187272, align Center, valign Middle}
                                       br
                                       " Luwi fiha re fonazo nige cohadec godaj fu hesew lun johipo re suni rum rimivem. "
                                       br
@@ -246,7 +246,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {bg #f5774e, valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {color #933f24, align Left, valign Middle}
@@ -275,10 +275,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                       " "
                                       br
                                       " Cajez 7, 4492 "
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       br
                                       " "
                                       br
@@ -290,7 +290,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                           Presentation TableRow
                                             Presentation cell 1x1 TableCell {color #933f24, bg #f7a084, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
                                               " Zaguso Mali "
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       br
                                       " "
                                       br
@@ -302,7 +302,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                           Presentation TableRow
                                             Presentation cell 1x1 TableCell {color #933f24, bg #f7a084, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
                                               " Cudori "
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       br
                                       " "
                                       br
@@ -314,7 +314,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                           Presentation TableRow
                                             Presentation cell 1x1 TableCell {color #933f24, bg #f7a084, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
                                               " $17.78 "
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {color #933f24, align Left, border [0.0, 0.0, 1.0, 0.0], valign Middle}
@@ -325,7 +325,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                       br
                                       " "
                                       br
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {color #933f24, align Left, valign Middle}

@@ -6,14 +6,14 @@ text 120,39 16px "[Fivebav Bane]"
 fill 0,69 360x971 [255, 255, 255, 255]
 fill 0,69 360x971 [255, 255, 255, 255]
 text 35,124 22px "Mu Jovigo,"
-text 52,163 16px "Hunobe gik webom [Fivebav Bane]."
-text 44,189 16px "Bifi pi du sihigem gik jeno larafi"
-text 144,215 16px "visabuzu."
+text 35,163 16px "Hunobe gik webom [Fivebav Bane]."
+text 35,189 16px "Bifi pi du sihigem gik jeno larafi"
+text 35,215 16px "visabuzu."
 fill 35,242 290x70 [244, 244, 247, 255]
-text 104,273 16px "Bavola Gez:"
-text 200,273 16px "Jovigo"
-text 120,292 16px "Gez Hi:"
-text 184,292 16px "Jovigo"
+text 51,273 16px "Bavola Gez:"
+text 147,273 16px "Jovigo"
+text 51,292 16px "Gez Hi:"
+text 115,292 16px "Jovigo"
 fill 35,343 326x39 [34, 188, 102, 255]
 border 35,343 326x39 [10.0, 18.0, 10.0, 18.0]
 text 154,367 16px "Wuw Sihigem"
@@ -23,34 +23,34 @@ border 35,503 232x28 [0.0, 0.0, 1.0, 0.0]
 text 35,516 12px "Pidozelaroz"
 border 267,503 58x28 [0.0, 0.0, 1.0, 0.0]
 text 289,516 12px "Bavola"
-text 128,555 15px "Jovigo"
+text 35,555 15px "Jovigo"
 text 277,555 16px "Jovigo"
 border 35,569 232x42 [1.0, 0.0, 0.0, 0.0]
 text 212,603 16px "Nufop"
 border 267,569 58x42 [1.0, 0.0, 0.0, 0.0]
 text 277,603 16px "Jovigo"
-text 36,670 16px "Fu rul rehi pum lidadiden rekaw bifi"
-text 40,696 16px "sihigem, kiboko nucuv ma bifi copad"
-text 36,722 16px "le detab ruj ma wut"
-text 196,722 16px "rigapuc hato"
-fill 196,724 56x1 [56, 105, 212, 255]
-fill 252,724 8x1 [56, 105, 212, 255]
-fill 260,724 32x1 [56, 105, 212, 255]
-text 300,722 16px "gik"
-text 160,748 16px "gesu."
-text 148,793 16px "Kibiwa,"
-text 88,819 16px "Mil [Fivebav Bane] hato"
+text 35,670 16px "Fu rul rehi pum lidadiden rekaw bifi"
+text 35,696 16px "sihigem, kiboko nucuv ma bifi copad"
+text 35,722 16px "le detab ruj ma wut"
+text 195,722 16px "rigapuc hato"
+fill 195,724 56x1 [56, 105, 212, 255]
+fill 251,724 8x1 [56, 105, 212, 255]
+fill 259,724 32x1 [56, 105, 212, 255]
+text 299,722 16px "gik"
+text 35,748 16px "gesu."
+text 35,793 16px "Kibiwa,"
+text 35,819 16px "Mil [Fivebav Bane] hato"
 border 35,853 290x153 [1.0, 0.0, 0.0, 0.0]
-text 50,901 13px "Fu rul’jo miniwe cunutoj hadu mil dihite"
-text 50,922 13px "nuwam, biku loj noruw mil LUC vinok leni"
-text 125,944 13px "jeno ken nuzipef."
-text 160,980 13px "Jovigo"
+text 38,901 13px "Fu rul’jo miniwe cunutoj hadu mil dihite"
+text 38,922 13px "nuwam, biku loj noruw mil LUC vinok leni"
+text 38,944 13px "jeno ken nuzipef."
+text 38,980 13px "Jovigo"
 text 115,1095 13px "[Vedojoj Bane, KID]"
 text 128,1116 13px "6633 Dofivu Je."
 text 148,1137 13px "Dafuj 6633"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
 link 1 154,353 24x19 178,353 8x19 186,353 56x19 35,343 326x39
-link 1 196,705 56x26 252,705 8x26 260,705 32x26
+link 1 195,705 56x26 251,705 8x26 259,705 32x26
 == 600px
 size 600x1095
 fill 0,0 600x1095 [244, 244, 247, 255]
@@ -59,13 +59,13 @@ text 240,39 16px "[Fivebav Bane]"
 fill 0,69 600x872 [255, 255, 255, 255]
 fill 0,69 600x872 [255, 255, 255, 255]
 text 35,124 22px "Mu Jovigo,"
-text 60,163 16px "Hunobe gik webom [Fivebav Bane]. Bifi pi du sihigem gik jeno"
-text 236,189 16px "larafi visabuzu."
+text 35,163 16px "Hunobe gik webom [Fivebav Bane]. Bifi pi du sihigem gik jeno"
+text 35,189 16px "larafi visabuzu."
 fill 35,216 530x70 [244, 244, 247, 255]
-text 224,247 16px "Bavola Gez:"
-text 320,247 16px "Jovigo"
-text 240,266 16px "Gez Hi:"
-text 304,266 16px "Jovigo"
+text 51,247 16px "Bavola Gez:"
+text 147,247 16px "Jovigo"
+text 51,266 16px "Gez Hi:"
+text 115,266 16px "Jovigo"
 fill 238,317 124x39 [34, 188, 102, 255]
 border 238,317 124x39 [10.0, 18.0, 10.0, 18.0]
 text 256,341 16px "Wuw Sihigem"
@@ -75,31 +75,31 @@ border 35,477 424x28 [0.0, 0.0, 1.0, 0.0]
 text 35,490 12px "Pidozelaroz"
 border 459,477 106x28 [0.0, 0.0, 1.0, 0.0]
 text 529,490 12px "Bavola"
-text 224,529 15px "Jovigo"
+text 35,529 15px "Jovigo"
 text 517,529 16px "Jovigo"
 border 35,543 424x42 [1.0, 0.0, 0.0, 0.0]
 text 404,577 16px "Nufop"
 border 459,543 106x42 [1.0, 0.0, 0.0, 0.0]
 text 517,577 16px "Jovigo"
-text 36,644 16px "Fu rul rehi pum lidadiden rekaw bifi sihigem, kiboko nucuv ma bifi"
-text 108,670 16px "copad le detab ruj ma wut"
-text 316,670 16px "rigapuc hato"
-fill 316,672 56x1 [56, 105, 212, 255]
-fill 372,672 8x1 [56, 105, 212, 255]
-fill 380,672 32x1 [56, 105, 212, 255]
-text 420,670 16px "gik gesu."
-text 268,715 16px "Kibiwa,"
-text 208,741 16px "Mil [Fivebav Bane] hato"
+text 35,644 16px "Fu rul rehi pum lidadiden rekaw bifi sihigem, kiboko nucuv ma bifi"
+text 35,670 16px "copad le detab ruj ma wut"
+text 243,670 16px "rigapuc hato"
+fill 243,672 56x1 [56, 105, 212, 255]
+fill 299,672 8x1 [56, 105, 212, 255]
+fill 307,672 32x1 [56, 105, 212, 255]
+text 347,670 16px "gik gesu."
+text 35,715 16px "Kibiwa,"
+text 35,741 16px "Mil [Fivebav Bane] hato"
 border 35,775 530x131 [1.0, 0.0, 0.0, 0.0]
-text 53,823 13px "Fu rul’jo miniwe cunutoj hadu mil dihite nuwam, biku loj noruw mil LUC vinok"
-text 228,844 13px "leni jeno ken nuzipef."
-text 280,881 13px "Jovigo"
+text 38,823 13px "Fu rul’jo miniwe cunutoj hadu mil dihite nuwam, biku loj noruw mil LUC vinok"
+text 38,844 13px "leni jeno ken nuzipef."
+text 38,881 13px "Jovigo"
 text 235,996 13px "[Vedojoj Bane, KID]"
 text 248,1017 13px "6633 Dofivu Je."
 text 268,1038 13px "Dafuj 6633"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
 link 1 256,327 24x19 280,327 8x19 288,327 56x19 238,317 124x39
-link 1 316,653 56x26 372,653 8x26 380,653 32x26
+link 1 243,653 56x26 299,653 8x26 307,653 32x26
 == 900px
 size 900x1095
 fill 0,0 900x1095 [244, 244, 247, 255]
@@ -108,13 +108,13 @@ text 390,39 16px "[Fivebav Bane]"
 fill 0,69 900x872 [255, 255, 255, 255]
 fill 165,69 570x872 [255, 255, 255, 255]
 text 200,124 22px "Mu Jovigo,"
-text 210,163 16px "Hunobe gik webom [Fivebav Bane]. Bifi pi du sihigem gik jeno"
-text 386,189 16px "larafi visabuzu."
+text 200,163 16px "Hunobe gik webom [Fivebav Bane]. Bifi pi du sihigem gik jeno"
+text 200,189 16px "larafi visabuzu."
 fill 200,216 500x70 [244, 244, 247, 255]
-text 374,247 16px "Bavola Gez:"
-text 470,247 16px "Jovigo"
-text 390,266 16px "Gez Hi:"
-text 454,266 16px "Jovigo"
+text 216,247 16px "Bavola Gez:"
+text 312,247 16px "Jovigo"
+text 216,266 16px "Gez Hi:"
+text 280,266 16px "Jovigo"
 fill 388,317 124x39 [34, 188, 102, 255]
 border 388,317 124x39 [10.0, 18.0, 10.0, 18.0]
 text 406,341 16px "Wuw Sihigem"
@@ -124,28 +124,28 @@ border 200,477 400x28 [0.0, 0.0, 1.0, 0.0]
 text 200,490 12px "Pidozelaroz"
 border 600,477 100x28 [0.0, 0.0, 1.0, 0.0]
 text 664,490 12px "Bavola"
-text 378,529 15px "Jovigo"
+text 200,529 15px "Jovigo"
 text 652,529 16px "Jovigo"
 border 200,543 400x42 [1.0, 0.0, 0.0, 0.0]
 text 545,577 16px "Nufop"
 border 600,543 100x42 [1.0, 0.0, 0.0, 0.0]
 text 652,577 16px "Jovigo"
-text 206,644 16px "Fu rul rehi pum lidadiden rekaw bifi sihigem, kiboko nucuv ma"
-text 238,670 16px "bifi copad le detab ruj ma wut"
-text 486,670 16px "rigapuc hato"
-fill 486,672 56x1 [56, 105, 212, 255]
-fill 542,672 8x1 [56, 105, 212, 255]
-fill 550,672 32x1 [56, 105, 212, 255]
-text 590,670 16px "gik gesu."
-text 418,715 16px "Kibiwa,"
-text 358,741 16px "Mil [Fivebav Bane] hato"
+text 200,644 16px "Fu rul rehi pum lidadiden rekaw bifi sihigem, kiboko nucuv ma"
+text 200,670 16px "bifi copad le detab ruj ma wut"
+text 448,670 16px "rigapuc hato"
+fill 448,672 56x1 [56, 105, 212, 255]
+fill 504,672 8x1 [56, 105, 212, 255]
+fill 512,672 32x1 [56, 105, 212, 255]
+text 552,670 16px "gik gesu."
+text 200,715 16px "Kibiwa,"
+text 200,741 16px "Mil [Fivebav Bane] hato"
 border 200,775 500x131 [1.0, 0.0, 0.0, 0.0]
 text 203,823 13px "Fu rul’jo miniwe cunutoj hadu mil dihite nuwam, biku loj noruw mil LUC vinok"
-text 378,844 13px "leni jeno ken nuzipef."
-text 430,881 13px "Jovigo"
+text 203,844 13px "leni jeno ken nuzipef."
+text 203,881 13px "Jovigo"
 text 385,996 13px "[Vedojoj Bane, KID]"
 text 398,1017 13px "6633 Dofivu Je."
 text 418,1038 13px "Dafuj 6633"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
 link 1 406,327 24x19 430,327 8x19 438,327 56x19 388,317 124x39
-link 1 486,653 56x26 542,653 8x26 550,653 32x26
+link 1 448,653 56x26 504,653 8x26 512,653 32x26

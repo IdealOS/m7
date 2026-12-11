@@ -9,7 +9,7 @@ text 15,119 32px "SAVO DAMEDAG SAHUJUN"
 text 15,169 24px "Wohave gola b fepija bi pori suc vuwivali"
 text 15,198 24px "jobo 3 - 53 jovib."
 border 15,393 500x117 [0.0, 0.0, 1.0, 0.0]
-text 34,446 16px "\u{a0}"
+text 15,446 16px "\u{a0}"
 fill 62,423 37x37 [59, 205, 195, 255]
 text 76,446 16px "3"
 fill 98,423 37x37 [59, 205, 195, 255]
@@ -32,7 +32,7 @@ fill 394,423 37x37 [59, 205, 195, 255]
 text 409,446 16px "1"
 fill 432,423 37x37 [59, 205, 195, 255]
 text 442,446 16px "53"
-text 488,446 16px "\u{a0}"
+text 468,446 16px "\u{a0}"
 text 77,474 16px "(3 cojok rifovokegew - 53 cojok masu mukavejod)"
 text 15,544 16px "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken"
 text 15,563 16px "suc vuwivali! Niwep neh ges neh nuvi."
@@ -68,7 +68,7 @@ text 50,119 32px "SAVO DAMEDAG SAHUJUN"
 text 50,169 24px "Wohave gola b fepija bi pori suc vuwivali"
 text 50,198 24px "jobo 3 - 53 jovib."
 border 50,393 500x117 [0.0, 0.0, 1.0, 0.0]
-text 69,446 16px "\u{a0}"
+text 50,446 16px "\u{a0}"
 fill 96,423 37x37 [59, 205, 195, 255]
 text 111,446 16px "3"
 fill 134,423 37x37 [59, 205, 195, 255]
@@ -91,7 +91,7 @@ fill 430,423 37x37 [59, 205, 195, 255]
 text 444,446 16px "1"
 fill 466,423 37x37 [59, 205, 195, 255]
 text 477,446 16px "53"
-text 523,446 16px "\u{a0}"
+text 504,446 16px "\u{a0}"
 text 112,474 16px "(3 cojok rifovokegew - 53 cojok masu mukavejod)"
 text 50,544 16px "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken"
 text 50,563 16px "suc vuwivali! Niwep neh ges neh nuvi."
@@ -127,7 +127,7 @@ text 200,119 32px "SAVO DAMEDAG SAHUJUN"
 text 200,169 24px "Wohave gola b fepija bi pori suc vuwivali"
 text 200,198 24px "jobo 3 - 53 jovib."
 border 200,393 500x117 [0.0, 0.0, 1.0, 0.0]
-text 219,446 16px "\u{a0}"
+text 200,446 16px "\u{a0}"
 fill 246,423 37x37 [59, 205, 195, 255]
 text 261,446 16px "3"
 fill 284,423 37x37 [59, 205, 195, 255]
@@ -150,7 +150,7 @@ fill 580,423 37x37 [59, 205, 195, 255]
 text 594,446 16px "1"
 fill 616,423 37x37 [59, 205, 195, 255]
 text 627,446 16px "53"
-text 673,446 16px "\u{a0}"
+text 654,446 16px "\u{a0}"
 text 262,474 16px "(3 cojok rifovokegew - 53 cojok masu mukavejod)"
 text 200,544 16px "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken"
 text 200,563 16px "suc vuwivali! Niwep neh ges neh nuvi."

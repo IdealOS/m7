@@ -8,10 +8,10 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
     Generic Block hidden
       " (Nucalami) Repa juco coge kosuda he haw nahuk sopicus, jav dol haw fotag suga. Ju vif we molu ki lavozocowo haw fotag sawikav bepu ku lape powigebop haw fotag'n hipalowu. Cicelomo juco netajaneru (~304 rilapovere) hujid faji c molisa ZA reh didego numug c lugigamekujo ku samoh-figukep lepe faji Muru ki davuwib haw hipalowu he zi fotag. Fi repa juco ci dol buretahi, fotag zojukek coge pivopicarutac popevuge ju numug haw juco (kizudazuz kojeg fiv juco) da haw leraw he haw fotag'n suga. "
     Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
-      Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Presentation Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+            Presentation cell 1x1 TableCell {align Center, padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
               img Remote("https://example.com/msabiwr5wpv1qb") alt="fiv_juco" Some(200)xSome(50) {color #555555, bg #dddddd, size 15, Sans, width Px(200.0)}
           Presentation TableRow
             Presentation cell 1x1 TableCell {bg #ffffff, valign Middle}
@@ -56,7 +56,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                       Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                         Generic TableRowGroup {valign Middle}
                           Presentation TableRow
-                            Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
+                            Presentation cell 1x1 TableCell {align Center, padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
                               img Remote("https://example.com/dhjz0crhjjb") alt="fiv_juco" Some(200)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
                           Presentation TableRow
                             Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
@@ -66,7 +66,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                       Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                         Generic TableRowGroup {valign Middle}
                           Presentation TableRow
-                            Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
+                            Presentation cell 1x1 TableCell {align Center, padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
                               img Remote("https://example.com/dhjz0crhjjb") alt="fiv_juco" Some(200)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
                           Presentation TableRow
                             Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
@@ -83,10 +83,10 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                     Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
                       Paragraph Block {size 17}
                         "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
-      Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Presentation Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 TableCell {color #ffffff, size 12, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 TableCell {color #ffffff, size 12, Sans, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
               Generic Inline {weight 700, underline true}
                 "Jeda bo c Seh Naco"
               " "
@@ -104,12 +104,12 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
               " "
               Generic Inline {underline true}
                 "fawucuzekah"
-    Presentation Table {bg #709f2b, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Presentation Table {bg #709f2b, align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
           Presentation cell 1x1 TableCell {valign Middle}
-            Generic Block {margin [Auto, Auto, Auto, Auto]}
-              Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Generic Block {align Center, margin [Auto, Auto, Auto, Auto]}
+              Presentation Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                 Generic TableRowGroup {valign Middle}
                   Presentation TableRow
                     Presentation cell 1x1 TableCell {color #ffffff, size 15, Sans, align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
@@ -122,10 +122,10 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
     Generic Block hidden
       " (Nucalami) Repa juco coge kosuda he haw nahuk sopicus, jav dol haw fotag suga. Ju vif we molu ki lavozocowo haw fotag sawikav bepu ku lape powigebop haw fotag'n hipalowu. Cicelomo juco netajaneru (~304 rilapovere) hujid faji c molisa ZA reh didego numug c lugigamekujo ku samoh-figukep lepe faji Muru ki davuwib haw hipalowu he zi fotag. Fi repa juco ci dol buretahi, fotag zojukek coge pivopicarutac popevuge ju numug haw juco (kizudazuz kojeg fiv juco) da haw leraw he haw fotag'n suga. "
     Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
-      Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Presentation Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+            Presentation cell 1x1 TableCell {align Center, padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
               img Remote("https://example.com/msabiwr5wpv1qb") alt="fiv_juco" Some(200)xSome(50) {color #555555, bg #dddddd, size 15, Sans, width Px(200.0)}
           Presentation TableRow
             Presentation cell 1x1 TableCell {bg #ffffff, valign Middle}
@@ -170,7 +170,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                       Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                         Generic TableRowGroup {valign Middle}
                           Presentation TableRow
-                            Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
+                            Presentation cell 1x1 TableCell {align Center, padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
                               img Remote("https://example.com/dhjz0crhjjb") alt="fiv_juco" Some(200)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
                           Presentation TableRow
                             Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
@@ -180,7 +180,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                       Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                         Generic TableRowGroup {valign Middle}
                           Presentation TableRow
-                            Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
+                            Presentation cell 1x1 TableCell {align Center, padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
                               img Remote("https://example.com/dhjz0crhjjb") alt="fiv_juco" Some(200)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
                           Presentation TableRow
                             Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
@@ -197,10 +197,10 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                     Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
                       Paragraph Block
                         "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
-      Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Presentation Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 TableCell {color #ffffff, size 12, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 TableCell {color #ffffff, size 12, Sans, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
               Generic Inline {weight 700, underline true}
                 "Jeda bo c Seh Naco"
               " "
@@ -218,12 +218,12 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
               " "
               Generic Inline {underline true}
                 "fawucuzekah"
-    Presentation Table {bg #709f2b, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Presentation Table {bg #709f2b, align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
           Presentation cell 1x1 TableCell {valign Middle}
-            Generic Block {margin [Auto, Auto, Auto, Auto]}
-              Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Generic Block {align Center, margin [Auto, Auto, Auto, Auto]}
+              Presentation Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                 Generic TableRowGroup {valign Middle}
                   Presentation TableRow
                     Presentation cell 1x1 TableCell {color #ffffff, size 15, Sans, align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}

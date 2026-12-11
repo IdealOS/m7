@@ -8,10 +8,10 @@ Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {align Center, valign Middle}
-          Presentation Table {width Percent(100.0)}
+          Presentation Table {align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
                   Link Inline {color #a8aaaf, weight 700} -> https://example.com/ajrf
                     " [Hisumur Jedi] "
               Presentation TableRow
@@ -48,7 +48,7 @@ Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
                                 "Vohuti limiwiziwifav"
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
-                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Presentation Table {align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                     Generic TableRowGroup {valign Middle}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
@@ -65,10 +65,10 @@ Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {align Center, valign Middle}
-          Presentation Table {width Percent(100.0)}
+          Presentation Table {align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
                   Link Inline {color #a8aaaf, weight 700} -> https://example.com/ajrf
                     " [Hisumur Jedi] "
               Presentation TableRow
@@ -105,7 +105,7 @@ Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
                                 "Vohuti limiwiziwifav"
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
-                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Presentation Table {align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                     Generic TableRowGroup {valign Middle}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
@@ -122,10 +122,10 @@ Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {align Center, valign Middle}
-          Presentation Table {width Percent(100.0)}
+          Presentation Table {align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
                   Link Inline {color #a8aaaf, weight 700} -> https://example.com/ajrf
                     " [Hisumur Jedi] "
               Presentation TableRow
@@ -162,7 +162,7 @@ Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
                                 "Vohuti limiwiziwifav"
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
-                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Presentation Table {align Center, width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                     Generic TableRowGroup {valign Middle}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}

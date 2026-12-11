@@ -8,7 +8,7 @@ Document Block {bg #eeeeee}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {align Center, valign Middle}
-          LayoutTable Table {bg #ffffff, width Percent(100.0)}
+          LayoutTable Table {bg #ffffff, align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
@@ -32,7 +32,7 @@ Document Block {bg #eeeeee}
                 Presentation cell 1x1 Block {width Percent(100.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
                   "Right column"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {bg #e63946, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                Presentation cell 1x1 TableCell {bg #e63946, align Center, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
                   Link Inline {color #ffffff, weight 700} -> https://tram.example.com/timetable?utm_source=email
                     "See the timetable"
               Presentation TableRow
@@ -49,7 +49,7 @@ Document Block {bg #eeeeee}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {align Center, valign Middle}
-          LayoutTable Table {bg #ffffff, width Px(600.0)}
+          LayoutTable Table {bg #ffffff, align Start, width Px(600.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
@@ -73,7 +73,7 @@ Document Block {bg #eeeeee}
                 Presentation cell 1x1 TableCell {width Percent(50.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
                   "Right column"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {bg #e63946, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                Presentation cell 1x1 TableCell {bg #e63946, align Center, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
                   Link Inline {color #ffffff, weight 700} -> https://tram.example.com/timetable?utm_source=email
                     "See the timetable"
               Presentation TableRow

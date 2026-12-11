@@ -5,56 +5,56 @@ fill 0,0 360x1498 [242, 244, 246, 255]
 text 120,39 16px "[Jeluvin Tise]"
 fill 0,69 360x1255 [255, 255, 255, 255]
 text 45,134 22px "Tu Tomone,"
-text 60,173 16px "Bo fizo fimujo ji hubegum lore"
-text 56,199 16px "vimi tusinej ve Tomone zat lore"
-text 68,225 16px "[Jeluvin Tise] gorubecohisi."
-text 88,270 16px "Fepafi roke k leluru ji"
-text 80,296 16px "tawopu-goved lore tusinej"
-text 64,322 16px "kavakafiluk ji titu kule lore"
-text 68,348 16px "[Jeluvin Tise] zoribif ceves"
-text 112,374 16px "bopazef hawufoza."
+text 45,173 16px "Bo fizo fimujo ji hubegum lore"
+text 45,199 16px "vimi tusinej ve Tomone zat lore"
+text 45,225 16px "[Jeluvin Tise] gorubecohisi."
+text 45,270 16px "Fepafi roke k leluru ji"
+text 45,296 16px "tawopu-goved lore tusinej"
+text 45,322 16px "kavakafiluk ji titu kule lore"
+text 45,348 16px "[Jeluvin Tise] zoribif ceves"
+text 45,374 16px "bopazef hawufoza."
 fill 45,412 306x58 [34, 188, 102, 255]
 border 45,412 306x58 [10.0, 18.0, 10.0, 18.0]
 text 82,437 16px "Goved zoz guperu lore wahudim"
 text 174,456 16px "vani →"
 fill 45,501 270x440 [244, 244, 247, 255]
 text 61,531 16px "Zig lur hah tusinej salo?"
-text 84,567 16px "To hira zafol, k tusinej"
-text 104,593 16px "cobad salo pibebur:"
-text 136,638 16px "Hah botu bugejol"
+text 61,567 16px "To hira zafol, k tusinej"
+text 61,593 16px "cobad salo pibebur:"
+text 101,638 16px "Hah botu bugejol"
 text 85,638 16px "•"
-text 112,664 16px "Lanoc muj sesufecatifa"
-text 180,690 16px "nepef"
+text 101,664 16px "Lanoc muj sesufecatifa"
+text 101,690 16px "nepef"
 text 85,664 16px "•"
-text 132,716 16px "Hah tusinej laraf"
-text 160,742 16px "pefofuvigo"
-text 104,768 16px "bafudibiponeri cukoli bo"
-text 140,794 16px "bov hubegum ca."
+text 101,716 16px "Hah tusinej laraf"
+text 101,742 16px "pefofuvigo"
+text 101,768 16px "bafudibiponeri cukoli bo"
+text 101,794 16px "bov hubegum ca."
 text 85,716 16px "•"
-text 72,839 16px "Tag bov teh simi vurupez ba"
-text 64,865 16px "lore lakivu puhel zoz zig hah"
-text 64,891 16px "tusinej huhero ba hah"
-text 240,891 16px "vidisut"
-fill 240,893 56x1 [56, 105, 212, 255]
-text 160,917 16px "buke"
-fill 160,919 32x1 [56, 105, 212, 255]
-text 192,917 16px "."
-text 68,980 16px "Bo’co buk vocomoji lore botu"
-text 64,1006 16px "mipow to [p] heka zoz dem tag"
-text 92,1032 16px "papa la hah tusinej wi"
-text 136,1058 16px "napemetelo."
-text 48,1103 16px "La tag leve feg malikihij do siro"
-text 72,1129 16px "hab wefo, tag bov jagag hab"
-text 56,1155 16px "napalan wohe ko [hujej puricov]"
-text 68,1181 16px "do nidu rimiv ji cili hujej."
-text 148,1226 16px "Cereho,"
-text 88,1252 16px "Hah [Jeluvin Tise] wohe"
+text 61,839 16px "Tag bov teh simi vurupez ba"
+text 61,865 16px "lore lakivu puhel zoz zig hah"
+text 61,891 16px "tusinej huhero ba hah"
+text 237,891 16px "vidisut"
+fill 237,893 56x1 [56, 105, 212, 255]
+text 61,917 16px "buke"
+fill 61,919 32x1 [56, 105, 212, 255]
+text 93,917 16px "."
+text 45,980 16px "Bo’co buk vocomoji lore botu"
+text 45,1006 16px "mipow to [p] heka zoz dem tag"
+text 45,1032 16px "papa la hah tusinej wi"
+text 45,1058 16px "napemetelo."
+text 45,1103 16px "La tag leve feg malikihij do siro"
+text 45,1129 16px "hab wefo, tag bov jagag hab"
+text 45,1155 16px "napalan wohe ko [hujej puricov]"
+text 45,1181 16px "do nidu rimiv ji cili hujej."
+text 45,1226 16px "Cereho,"
+text 45,1252 16px "Hah [Jeluvin Tise] wohe"
 text 115,1389 13px "[Matelis Tise, FIC]"
 text 128,1410 13px "9910 Lufoze Re."
 text 148,1431 13px "Vepad 9910"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
 link 1 82,422 40x19 122,422 8x19 130,422 24x19 154,422 8x19 162,422 48x19 210,422 8x19 218,422 32x19 250,422 8x19 258,422 56x19 174,442 32x19 206,442 8x19 214,442 8x19 45,412 306x58
-link 1 240,873 56x26 160,899 32x26
+link 1 237,873 56x26 61,899 32x26
 == 600px
 size 600x1141
 fill 0,0 600x1141 [242, 244, 246, 255]
@@ -62,43 +62,43 @@ fill 0,0 600x1141 [242, 244, 246, 255]
 text 240,39 16px "[Jeluvin Tise]"
 fill 0,69 600x898 [255, 255, 255, 255]
 text 45,134 22px "Tu Tomone,"
-text 52,173 16px "Bo fizo fimujo ji hubegum lore vimi tusinej ve Tomone zat lore"
-text 188,199 16px "[Jeluvin Tise] gorubecohisi."
-text 56,244 16px "Fepafi roke k leluru ji tawopu-goved lore tusinej kavakafiluk"
-text 84,270 16px "ji titu kule lore [Jeluvin Tise] zoribif ceves bopazef"
-text 264,296 16px "hawufoza."
+text 45,173 16px "Bo fizo fimujo ji hubegum lore vimi tusinej ve Tomone zat lore"
+text 45,199 16px "[Jeluvin Tise] gorubecohisi."
+text 45,244 16px "Fepafi roke k leluru ji tawopu-goved lore tusinej kavakafiluk"
+text 45,270 16px "ji titu kule lore [Jeluvin Tise] zoribif ceves bopazef"
+text 45,296 16px "hawufoza."
 fill 138,334 324x39 [34, 188, 102, 255]
 border 138,334 324x39 [10.0, 18.0, 10.0, 18.0]
 text 156,359 16px "Goved zoz guperu lore wahudim vani →"
 fill 45,404 510x284 [244, 244, 247, 255]
 text 61,434 16px "Zig lur hah tusinej salo?"
-text 124,470 16px "To hira zafol, k tusinej cobad salo pibebur:"
-text 256,515 16px "Hah botu bugejol"
+text 61,470 16px "To hira zafol, k tusinej cobad salo pibebur:"
+text 101,515 16px "Hah botu bugejol"
 text 85,515 16px "•"
-text 208,541 16px "Lanoc muj sesufecatifa nepef"
+text 101,541 16px "Lanoc muj sesufecatifa nepef"
 text 85,541 16px "•"
-text 108,567 16px "Hah tusinej laraf pefofuvigo bafudibiponeri cukoli bo"
-text 260,593 16px "bov hubegum ca."
+text 101,567 16px "Hah tusinej laraf pefofuvigo bafudibiponeri cukoli bo"
+text 101,593 16px "bov hubegum ca."
 text 85,567 16px "•"
-text 72,638 16px "Tag bov teh simi vurupez ba lore lakivu puhel zoz zig hah"
-text 160,664 16px "tusinej huhero ba hah"
-text 336,664 16px "vidisut buke"
-fill 336,666 56x1 [56, 105, 212, 255]
-fill 392,666 8x1 [56, 105, 212, 255]
-fill 400,666 32x1 [56, 105, 212, 255]
-text 432,664 16px "."
-text 48,727 16px "Bo’co buk vocomoji lore botu mipow to [p] heka zoz dem tag papa"
-text 184,753 16px "la hah tusinej wi napemetelo."
-text 56,798 16px "La tag leve feg malikihij do siro hab wefo, tag bov jagag hab"
-text 60,824 16px "napalan wohe ko [hujej puricov] do nidu rimiv ji cili hujej."
-text 268,869 16px "Cereho,"
-text 208,895 16px "Hah [Jeluvin Tise] wohe"
+text 61,638 16px "Tag bov teh simi vurupez ba lore lakivu puhel zoz zig hah"
+text 61,664 16px "tusinej huhero ba hah"
+text 237,664 16px "vidisut buke"
+fill 237,666 56x1 [56, 105, 212, 255]
+fill 293,666 8x1 [56, 105, 212, 255]
+fill 301,666 32x1 [56, 105, 212, 255]
+text 333,664 16px "."
+text 45,727 16px "Bo’co buk vocomoji lore botu mipow to [p] heka zoz dem tag papa"
+text 45,753 16px "la hah tusinej wi napemetelo."
+text 45,798 16px "La tag leve feg malikihij do siro hab wefo, tag bov jagag hab"
+text 45,824 16px "napalan wohe ko [hujej puricov] do nidu rimiv ji cili hujej."
+text 45,869 16px "Cereho,"
+text 45,895 16px "Hah [Jeluvin Tise] wohe"
 text 235,1032 13px "[Matelis Tise, FIC]"
 text 248,1053 13px "9910 Lufoze Re."
 text 268,1074 13px "Vepad 9910"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
 link 1 156,344 40x19 196,344 8x19 204,344 24x19 228,344 8x19 236,344 48x19 284,344 8x19 292,344 32x19 324,344 8x19 332,344 56x19 388,344 8x19 396,344 32x19 428,344 8x19 436,344 8x19 138,334 324x39
-link 1 336,646 56x26 392,646 8x26 400,646 32x26
+link 1 237,646 56x26 293,646 8x26 301,646 32x26
 == 900px
 size 900x1167
 fill 0,0 900x1167 [242, 244, 246, 255]
@@ -106,41 +106,41 @@ fill 0,0 900x1167 [242, 244, 246, 255]
 text 390,39 16px "[Jeluvin Tise]"
 fill 165,69 570x924 [255, 255, 255, 255]
 text 210,134 22px "Tu Tomone,"
-text 222,173 16px "Bo fizo fimujo ji hubegum lore vimi tusinej ve Tomone zat"
-text 318,199 16px "lore [Jeluvin Tise] gorubecohisi."
-text 254,244 16px "Fepafi roke k leluru ji tawopu-goved lore tusinej"
-text 218,270 16px "kavakafiluk ji titu kule lore [Jeluvin Tise] zoribif ceves"
-text 382,296 16px "bopazef hawufoza."
+text 210,173 16px "Bo fizo fimujo ji hubegum lore vimi tusinej ve Tomone zat"
+text 210,199 16px "lore [Jeluvin Tise] gorubecohisi."
+text 210,244 16px "Fepafi roke k leluru ji tawopu-goved lore tusinej"
+text 210,270 16px "kavakafiluk ji titu kule lore [Jeluvin Tise] zoribif ceves"
+text 210,296 16px "bopazef hawufoza."
 fill 288,334 324x39 [34, 188, 102, 255]
 border 288,334 324x39 [10.0, 18.0, 10.0, 18.0]
 text 306,359 16px "Goved zoz guperu lore wahudim vani →"
 fill 210,404 480x284 [244, 244, 247, 255]
 text 226,434 16px "Zig lur hah tusinej salo?"
-text 274,470 16px "To hira zafol, k tusinej cobad salo pibebur:"
-text 406,515 16px "Hah botu bugejol"
+text 226,470 16px "To hira zafol, k tusinej cobad salo pibebur:"
+text 266,515 16px "Hah botu bugejol"
 text 250,515 16px "•"
-text 358,541 16px "Lanoc muj sesufecatifa nepef"
+text 266,541 16px "Lanoc muj sesufecatifa nepef"
 text 250,541 16px "•"
-text 270,567 16px "Hah tusinej laraf pefofuvigo bafudibiponeri cukoli"
-text 398,593 16px "bo bov hubegum ca."
+text 266,567 16px "Hah tusinej laraf pefofuvigo bafudibiponeri cukoli"
+text 266,593 16px "bo bov hubegum ca."
 text 250,567 16px "•"
-text 238,638 16px "Tag bov teh simi vurupez ba lore lakivu puhel zoz zig"
-text 294,664 16px "hah tusinej huhero ba hah"
-text 502,664 16px "vidisut buke"
-fill 502,666 56x1 [56, 105, 212, 255]
-fill 558,666 8x1 [56, 105, 212, 255]
-fill 566,666 32x1 [56, 105, 212, 255]
-text 598,664 16px "."
-text 218,727 16px "Bo’co buk vocomoji lore botu mipow to [p] heka zoz dem tag"
-text 314,753 16px "papa la hah tusinej wi napemetelo."
-text 222,798 16px "La tag leve feg malikihij do siro hab wefo, tag bov jagag"
-text 222,824 16px "hab napalan wohe ko [hujej puricov] do nidu rimiv ji cili"
-text 426,850 16px "hujej."
-text 418,895 16px "Cereho,"
-text 358,921 16px "Hah [Jeluvin Tise] wohe"
+text 226,638 16px "Tag bov teh simi vurupez ba lore lakivu puhel zoz zig"
+text 226,664 16px "hah tusinej huhero ba hah"
+text 434,664 16px "vidisut buke"
+fill 434,666 56x1 [56, 105, 212, 255]
+fill 490,666 8x1 [56, 105, 212, 255]
+fill 498,666 32x1 [56, 105, 212, 255]
+text 530,664 16px "."
+text 210,727 16px "Bo’co buk vocomoji lore botu mipow to [p] heka zoz dem tag"
+text 210,753 16px "papa la hah tusinej wi napemetelo."
+text 210,798 16px "La tag leve feg malikihij do siro hab wefo, tag bov jagag"
+text 210,824 16px "hab napalan wohe ko [hujej puricov] do nidu rimiv ji cili"
+text 210,850 16px "hujej."
+text 210,895 16px "Cereho,"
+text 210,921 16px "Hah [Jeluvin Tise] wohe"
 text 385,1058 13px "[Matelis Tise, FIC]"
 text 398,1079 13px "9910 Lufoze Re."
 text 418,1100 13px "Vepad 9910"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
 link 1 306,344 40x19 346,344 8x19 354,344 24x19 378,344 8x19 386,344 48x19 434,344 8x19 442,344 32x19 474,344 8x19 482,344 56x19 538,344 8x19 546,344 32x19 578,344 8x19 586,344 8x19 288,334 324x39
-link 1 502,646 56x26 558,646 8x26 566,646 32x26
+link 1 434,646 56x26 490,646 8x26 498,646 32x26

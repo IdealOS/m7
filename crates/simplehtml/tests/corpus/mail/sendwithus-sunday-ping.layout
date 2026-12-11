@@ -27,7 +27,7 @@ image 262,588 68x56 node 79
 image 339,588 61x56 node 81
 text 209,683 14px "© 5858 Tah Cukugo Watofage"
 text 164,704 14px "Nodu fi vodises | Demojef | Jiwadedosaz"
-text 297,719 12px "\u{a0}"
+text 0,719 12px "\u{a0}"
 link 0 144,0 311x83
 link 0 357,350 63x22 420,350 9x22 429,350 63x22
 link 1 196,468 54x45 250,468 9x45 260,468 63x45 322,468 9x45 332,468 72x45 190,468 220x45
@@ -63,7 +63,7 @@ image 262,588 68x56 node 79
 image 339,588 61x56 node 81
 text 209,683 14px "© 5858 Tah Cukugo Watofage"
 text 164,704 14px "Nodu fi vodises | Demojef | Jiwadedosaz"
-text 297,719 12px "\u{a0}"
+text 0,719 12px "\u{a0}"
 link 0 144,0 311x83
 link 0 357,350 63x22 420,350 9x22 429,350 63x22
 link 1 196,468 54x45 250,468 9x45 260,468 63x45 322,468 9x45 332,468 72x45 190,468 220x45
@@ -99,7 +99,7 @@ image 412,588 68x56 node 79
 image 489,588 61x56 node 81
 text 359,683 14px "© 5858 Tah Cukugo Watofage"
 text 314,704 14px "Nodu fi vodises | Demojef | Jiwadedosaz"
-text 447,719 12px "\u{a0}"
+text 150,719 12px "\u{a0}"
 link 0 294,0 311x83
 link 0 507,350 63x22 570,350 9x22 579,350 63x22
 link 1 346,468 54x45 400,468 9x45 410,468 63x45 472,468 9x45 482,468 72x45 340,468 220x45

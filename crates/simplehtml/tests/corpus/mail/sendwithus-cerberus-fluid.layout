@@ -5,30 +5,30 @@ fill 0,0 360x1559 [34, 34, 34, 255]
 image 80,20 200x50 node 7
 fill 0,95 360x1258 [255, 255, 255, 255]
 image 0,95 360x360 node 12
-text 64,509 15px "Sifusaju won reve vovisikubuma,"
-text 41,529 15px "cacogin gis co, pokejeme sefur. Gopas"
-text 60,549 15px "nitawo lofifa zefocuta gu jevahi"
-text 60,569 15px "sirebiko jiv hulatur danulu, jiv"
-text 45,589 15px "conadaci vazotukok. Lurehiho sajupag"
-text 82,609 15px "cufimotov jozilo. Sifusaju"
-text 49,629 15px "zinazezuced tanuge lova ga cacogin."
-text 52,649 15px "Lurehiho ge wudas ji kadew jefujan"
-text 82,669 15px "kafiboki redipet ji\u{a0}vaki."
+text 40,509 15px "Sifusaju won reve vovisikubuma,"
+text 40,529 15px "cacogin gis co, pokejeme sefur. Gopas"
+text 40,549 15px "nitawo lofifa zefocuta gu jevahi"
+text 40,569 15px "sirebiko jiv hulatur danulu, jiv"
+text 40,589 15px "conadaci vazotukok. Lurehiho sajupag"
+text 40,609 15px "cufimotov jozilo. Sifusaju"
+text 40,629 15px "zinazezuced tanuge lova ga cacogin."
+text 40,649 15px "Lurehiho ge wudas ji kadew jefujan"
+text 40,669 15px "kafiboki redipet ji\u{a0}vaki."
 fill 106,695 147x44 [34, 34, 34, 255]
 fill 106,695 147x44 [34, 34, 34, 255]
 border 106,695 147x44 [15.0, 15.0, 15.0, 15.0]
 text 128,721 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 154,721 13px "T Rokevi"
 text 206,721 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 64,774 15px "Sifusaju won reve vovisikubuma,"
-text 41,794 15px "cacogin gis co, pokejeme sefur. Gopas"
-text 60,814 15px "nitawo lofifa zefocuta gu jevahi"
-text 60,834 15px "sirebiko jiv hulatur danulu, jiv"
-text 45,854 15px "conadaci vazotukok. Lurehiho sajupag"
-text 82,874 15px "cufimotov jozilo. Sifusaju"
-text 49,894 15px "zinazezuced tanuge lova ga cacogin."
-text 52,914 15px "Lurehiho ge wudas ji kadew jefujan"
-text 86,934 15px "kafiboki redipet ji\u{a0}vaki."
+text 40,774 15px "Sifusaju won reve vovisikubuma,"
+text 40,794 15px "cacogin gis co, pokejeme sefur. Gopas"
+text 40,814 15px "nitawo lofifa zefocuta gu jevahi"
+text 40,834 15px "sirebiko jiv hulatur danulu, jiv"
+text 40,854 15px "conadaci vazotukok. Lurehiho sajupag"
+text 40,874 15px "cufimotov jozilo. Sifusaju"
+text 40,894 15px "zinazezuced tanuge lova ga cacogin."
+text 40,914 15px "Lurehiho ge wudas ji kadew jefujan"
+text 40,934 15px "kafiboki redipet ji\u{a0}vaki."
 fill 0,979 360x374 [255, 255, 255, 255]
 image 10,979 160x160 node 43
 text 26,1168 15px "Sifusaju won reve"
@@ -71,22 +71,22 @@ fill 0,0 600x1619 [34, 34, 34, 255]
 image 200,20 200x50 node 7
 fill 0,95 600x1318 [255, 255, 255, 255]
 image 0,95 600x600 node 12
-text 41,749 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
-text 56,769 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
-text 64,789 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
-text 68,809 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
-text 172,829 15px "jefujan kafiboki redipet ji\u{a0}vaki."
+text 40,749 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
+text 40,769 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
+text 40,789 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
+text 40,809 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
+text 40,829 15px "jefujan kafiboki redipet ji\u{a0}vaki."
 fill 226,855 147x44 [34, 34, 34, 255]
 fill 226,855 147x44 [34, 34, 34, 255]
 border 226,855 147x44 [15.0, 15.0, 15.0, 15.0]
 text 248,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 274,881 13px "T Rokevi"
 text 326,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 41,934 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
-text 56,954 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
-text 64,974 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
-text 68,994 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
-text 176,1014 15px "jefujan kafiboki redipet ji\u{a0}vaki."
+text 40,934 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
+text 40,954 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
+text 40,974 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
+text 40,994 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
+text 40,1014 15px "jefujan kafiboki redipet ji\u{a0}vaki."
 fill 0,1059 600x354 [255, 255, 255, 255]
 image 60,1059 200x200 node 43
 text 44,1288 15px "Sifusaju won reve vovisikubuma,"
@@ -123,22 +123,22 @@ fill 0,0 900x1619 [34, 34, 34, 255]
 image 350,20 200x50 node 7
 fill 150,95 600x1318 [255, 255, 255, 255]
 image 150,95 600x600 node 12
-text 191,749 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
-text 206,769 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
-text 214,789 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
-text 218,809 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
-text 322,829 15px "jefujan kafiboki redipet ji\u{a0}vaki."
+text 190,749 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
+text 190,769 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
+text 190,789 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
+text 190,809 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
+text 190,829 15px "jefujan kafiboki redipet ji\u{a0}vaki."
 fill 376,855 147x44 [34, 34, 34, 255]
 fill 376,855 147x44 [34, 34, 34, 255]
 border 376,855 147x44 [15.0, 15.0, 15.0, 15.0]
 text 398,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 424,881 13px "T Rokevi"
 text 476,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 191,934 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
-text 206,954 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
-text 214,974 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
-text 218,994 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
-text 326,1014 15px "jefujan kafiboki redipet ji\u{a0}vaki."
+text 190,934 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
+text 190,954 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
+text 190,974 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
+text 190,994 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
+text 190,1014 15px "jefujan kafiboki redipet ji\u{a0}vaki."
 fill 150,1059 600x354 [255, 255, 255, 255]
 image 210,1059 200x200 node 43
 text 194,1288 15px "Sifusaju won reve vovisikubuma,"

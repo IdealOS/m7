@@ -37,7 +37,7 @@ image 262,576 68x56 node 110
 image 339,576 61x56 node 112
 text 209,672 14px "© 6547 Wiv Dabuba Ledilere"
 text 164,692 14px "Sima zo vedulaf | Ratorut | Vevezamujem"
-text 297,707 12px "\u{a0}"
+text 0,707 12px "\u{a0}"
 link 0 144,0 311x83
 link 0 164,680 28x17 192,680 7x17 198,680 14x17 212,680 7x17 220,680 49x17
 link 0 290,680 49x17
@@ -81,7 +81,7 @@ image 262,576 68x56 node 110
 image 339,576 61x56 node 112
 text 209,672 14px "© 6547 Wiv Dabuba Ledilere"
 text 164,692 14px "Sima zo vedulaf | Ratorut | Vevezamujem"
-text 297,707 12px "\u{a0}"
+text 0,707 12px "\u{a0}"
 link 0 144,0 311x83
 link 0 164,680 28x17 192,680 7x17 198,680 14x17 212,680 7x17 220,680 49x17
 link 0 290,680 49x17
@@ -125,7 +125,7 @@ image 412,576 68x56 node 110
 image 489,576 61x56 node 112
 text 359,672 14px "© 6547 Wiv Dabuba Ledilere"
 text 314,692 14px "Sima zo vedulaf | Ratorut | Vevezamujem"
-text 447,707 12px "\u{a0}"
+text 150,707 12px "\u{a0}"
 link 0 294,0 311x83
 link 0 314,680 28x17 342,680 7x17 348,680 14x17 362,680 7x17 370,680 49x17
 link 0 440,680 49x17

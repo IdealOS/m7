@@ -20,8 +20,8 @@ text 15,649 16px "Ma reju zas tebu zero na nabosik habofi kip fasi heno lena."
 fill 15,673 150x33 [59, 205, 195, 255]
 fill 15,673 150x33 [59, 205, 195, 255]
 text 58,694 13px "Fasi koge!"
-text 336,695 16px "\u{a0}"
-text 261,746 16px "\u{a0}"
+text 165,695 16px "\u{a0}"
+text 40,746 16px "\u{a0}"
 fill 0,776 530x155 [194, 194, 194, 255]
 image 166,806 61x51 node 101
 image 234,806 61x51 node 104
@@ -54,8 +54,8 @@ text 50,649 16px "Ma reju zas tebu zero na nabosik habofi kip fasi heno lena."
 fill 50,673 150x33 [59, 205, 195, 255]
 fill 50,673 150x33 [59, 205, 195, 255]
 text 92,694 13px "Fasi koge!"
-text 371,695 16px "\u{a0}"
-text 296,746 16px "\u{a0}"
+text 200,695 16px "\u{a0}"
+text 75,746 16px "\u{a0}"
 fill 0,776 600x155 [194, 194, 194, 255]
 image 200,806 61x51 node 101
 image 270,806 61x51 node 104
@@ -88,8 +88,8 @@ text 200,649 16px "Ma reju zas tebu zero na nabosik habofi kip fasi heno lena."
 fill 200,673 150x33 [59, 205, 195, 255]
 fill 200,673 150x33 [59, 205, 195, 255]
 text 242,694 13px "Fasi koge!"
-text 521,695 16px "\u{a0}"
-text 446,746 16px "\u{a0}"
+text 350,695 16px "\u{a0}"
+text 225,746 16px "\u{a0}"
 fill 0,776 900x155 [194, 194, 194, 255]
 image 350,806 61x51 node 101
 image 420,806 61x51 node 104

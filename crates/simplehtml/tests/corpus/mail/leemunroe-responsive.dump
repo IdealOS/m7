@@ -23,7 +23,7 @@ Document Block {bg #f4f5f6, Sans}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {align Left, padding [Px(0.0), Px(0.0), Px(16.0), Px(0.0)], valign Top}
-                            Presentation Table {width Percent(100.0)}
+                            Presentation Table {align Start, width Percent(100.0)}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {bg #0867ec, align Center, valign Top}
@@ -75,7 +75,7 @@ Document Block {bg #f4f5f6, Sans}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {align Left, padding [Px(0.0), Px(0.0), Px(16.0), Px(0.0)], valign Top}
-                            Presentation Table
+                            Presentation Table {align Start}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {bg #0867ec, align Center, valign Top}

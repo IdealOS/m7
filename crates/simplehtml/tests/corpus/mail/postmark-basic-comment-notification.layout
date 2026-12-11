@@ -4,87 +4,87 @@ fill 0,0 360x525 [242, 244, 246, 255]
 fill 0,0 360x525 [242, 244, 246, 255]
 text 120,39 16px "[Solosah Biba]"
 fill 0,69 360x282 [255, 255, 255, 255]
-text 152,129 16px "Kumovu"
+text 45,129 16px "Kumovu"
 fill 45,153 270x51 [244, 244, 247, 255]
-text 92,183 16px "Kumovu"
-fill 92,185 48x1 [56, 105, 212, 255]
-text 148,183 16px "(Kumovu Kumovu)"
-text 104,243 16px "Na Kumovu zi Kumovu"
-text 50,284 13px "Jumi bum rimocuj"
-fill 50,286 26x1 [56, 105, 212, 255]
-fill 76,286 6x1 [56, 105, 212, 255]
-fill 82,286 20x1 [56, 105, 212, 255]
-fill 102,286 6x1 [56, 105, 212, 255]
-fill 108,286 46x1 [56, 105, 212, 255]
-text 160,284 13px "he"
-text 180,284 13px "Cozaka hemivurorarem"
-fill 180,286 39x1 [56, 105, 212, 255]
-fill 219,286 6x1 [56, 105, 212, 255]
-fill 226,286 84x1 [56, 105, 212, 255]
+text 61,183 16px "Kumovu"
+fill 61,185 48x1 [56, 105, 212, 255]
+text 117,183 16px "(Kumovu Kumovu)"
+text 45,243 16px "Na Kumovu zi Kumovu"
+text 45,284 13px "Jumi bum rimocuj"
+fill 45,286 26x1 [56, 105, 212, 255]
+fill 71,286 6x1 [56, 105, 212, 255]
+fill 78,286 20x1 [56, 105, 212, 255]
+fill 97,286 6x1 [56, 105, 212, 255]
+fill 104,286 46x1 [56, 105, 212, 255]
+text 156,284 13px "he"
+text 175,284 13px "Cozaka hemivurorarem"
+fill 175,286 39x1 [56, 105, 212, 255]
+fill 214,286 6x1 [56, 105, 212, 255]
+fill 220,286 84x1 [56, 105, 212, 255]
 text 115,416 13px "[Bizamac Biba, FAS]"
 text 128,437 13px "2652 Jukazu Bo."
 text 148,458 13px "Wutis 2652"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
-link 1 92,169 48x19
-link 1 50,270 26x21 76,270 6x21 82,270 20x21 102,270 6x21 108,270 46x21
-link 1 180,270 39x21 219,270 6x21 226,270 84x21
+link 1 61,169 48x19
+link 1 45,270 26x21 71,270 6x21 78,270 20x21 97,270 6x21 104,270 46x21
+link 1 175,270 39x21 214,270 6x21 220,270 84x21
 == 600px
 size 600x600
 fill 0,0 600x600 [242, 244, 246, 255]
 fill 0,0 600x525 [242, 244, 246, 255]
 text 240,39 16px "[Solosah Biba]"
 fill 0,69 600x282 [255, 255, 255, 255]
-text 272,129 16px "Kumovu"
+text 45,129 16px "Kumovu"
 fill 45,153 510x51 [244, 244, 247, 255]
-text 212,183 16px "Kumovu"
-fill 212,185 48x1 [56, 105, 212, 255]
-text 268,183 16px "(Kumovu Kumovu)"
-text 224,243 16px "Na Kumovu zi Kumovu"
-text 170,284 13px "Jumi bum rimocuj"
-fill 170,286 26x1 [56, 105, 212, 255]
-fill 196,286 6x1 [56, 105, 212, 255]
-fill 202,286 20x1 [56, 105, 212, 255]
-fill 222,286 6x1 [56, 105, 212, 255]
-fill 228,286 46x1 [56, 105, 212, 255]
-text 280,284 13px "he"
-text 300,284 13px "Cozaka hemivurorarem"
-fill 300,286 39x1 [56, 105, 212, 255]
-fill 339,286 6x1 [56, 105, 212, 255]
-fill 346,286 84x1 [56, 105, 212, 255]
+text 61,183 16px "Kumovu"
+fill 61,185 48x1 [56, 105, 212, 255]
+text 117,183 16px "(Kumovu Kumovu)"
+text 45,243 16px "Na Kumovu zi Kumovu"
+text 45,284 13px "Jumi bum rimocuj"
+fill 45,286 26x1 [56, 105, 212, 255]
+fill 71,286 6x1 [56, 105, 212, 255]
+fill 78,286 20x1 [56, 105, 212, 255]
+fill 97,286 6x1 [56, 105, 212, 255]
+fill 104,286 46x1 [56, 105, 212, 255]
+text 156,284 13px "he"
+text 175,284 13px "Cozaka hemivurorarem"
+fill 175,286 39x1 [56, 105, 212, 255]
+fill 214,286 6x1 [56, 105, 212, 255]
+fill 220,286 84x1 [56, 105, 212, 255]
 text 235,416 13px "[Bizamac Biba, FAS]"
 text 248,437 13px "2652 Jukazu Bo."
 text 268,458 13px "Wutis 2652"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
-link 1 212,169 48x19
-link 1 170,270 26x21 196,270 6x21 202,270 20x21 222,270 6x21 228,270 46x21
-link 1 300,270 39x21 339,270 6x21 346,270 84x21
+link 1 61,169 48x19
+link 1 45,270 26x21 71,270 6x21 78,270 20x21 97,270 6x21 104,270 46x21
+link 1 175,270 39x21 214,270 6x21 220,270 84x21
 == 900px
 size 900x900
 fill 0,0 900x900 [242, 244, 246, 255]
 fill 0,0 900x525 [242, 244, 246, 255]
 text 390,39 16px "[Solosah Biba]"
 fill 165,69 570x282 [255, 255, 255, 255]
-text 422,129 16px "Kumovu"
+text 210,129 16px "Kumovu"
 fill 210,153 480x51 [244, 244, 247, 255]
-text 362,183 16px "Kumovu"
-fill 362,185 48x1 [56, 105, 212, 255]
-text 418,183 16px "(Kumovu Kumovu)"
-text 374,243 16px "Na Kumovu zi Kumovu"
-text 320,284 13px "Jumi bum rimocuj"
-fill 320,286 26x1 [56, 105, 212, 255]
-fill 346,286 6x1 [56, 105, 212, 255]
-fill 352,286 20x1 [56, 105, 212, 255]
-fill 372,286 6x1 [56, 105, 212, 255]
-fill 378,286 46x1 [56, 105, 212, 255]
-text 430,284 13px "he"
-text 450,284 13px "Cozaka hemivurorarem"
-fill 450,286 39x1 [56, 105, 212, 255]
-fill 489,286 6x1 [56, 105, 212, 255]
-fill 496,286 84x1 [56, 105, 212, 255]
+text 226,183 16px "Kumovu"
+fill 226,185 48x1 [56, 105, 212, 255]
+text 282,183 16px "(Kumovu Kumovu)"
+text 210,243 16px "Na Kumovu zi Kumovu"
+text 210,284 13px "Jumi bum rimocuj"
+fill 210,286 26x1 [56, 105, 212, 255]
+fill 236,286 6x1 [56, 105, 212, 255]
+fill 242,286 20x1 [56, 105, 212, 255]
+fill 262,286 6x1 [56, 105, 212, 255]
+fill 268,286 46x1 [56, 105, 212, 255]
+text 320,284 13px "he"
+text 340,284 13px "Cozaka hemivurorarem"
+fill 340,286 39x1 [56, 105, 212, 255]
+fill 379,286 6x1 [56, 105, 212, 255]
+fill 386,286 84x1 [56, 105, 212, 255]
 text 385,416 13px "[Bizamac Biba, FAS]"
 text 398,437 13px "2652 Jukazu Bo."
 text 418,458 13px "Wutis 2652"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
-link 1 362,169 48x19
-link 1 320,270 26x21 346,270 6x21 352,270 20x21 372,270 6x21 378,270 46x21
-link 1 450,270 39x21 489,270 6x21 496,270 84x21
+link 1 226,169 48x19
+link 1 210,270 26x21 236,270 6x21 242,270 20x21 262,270 6x21 268,270 46x21
+link 1 340,270 39x21 379,270 6x21 386,270 84x21

@@ -21,8 +21,8 @@ border 60,387 215x23 [0.0, 0.0, 1.0, 0.0]
 text 60,403 18px "Gunotupazew"
 text 60,425 18px "Gepezasehu"
 border 275,387 132x23 [0.0, 0.0, 1.0, 0.0]
-text 314,403 18px "Novobo"
-text 314,425 18px "Javemo"
+text 275,403 18px "Novobo"
+text 275,425 18px "Javemo"
 border 408,387 132x23 [0.0, 0.0, 1.0, 0.0]
 text 486,403 18px "Josita"
 text 486,425 18px "$75.19"
@@ -43,7 +43,7 @@ image 262,733 68x56 node 133
 image 339,733 61x56 node 135
 text 209,829 14px "© 3293 Zon Nosava Rumutalo"
 text 164,850 14px "Weto su huwiviz | Jelecih | Gerejonipaj"
-text 297,865 12px "\u{a0}"
+text 0,865 12px "\u{a0}"
 link 0 144,0 311x83
 link 0 60,496 63x22 123,496 9x22 132,496 18x22
 link 1 255,614 18x45 273,614 9x45 282,614 63x45 210,614 180x45
@@ -73,8 +73,8 @@ border 60,387 215x23 [0.0, 0.0, 1.0, 0.0]
 text 60,403 18px "Gunotupazew"
 text 60,425 18px "Gepezasehu"
 border 275,387 132x23 [0.0, 0.0, 1.0, 0.0]
-text 314,403 18px "Novobo"
-text 314,425 18px "Javemo"
+text 275,403 18px "Novobo"
+text 275,425 18px "Javemo"
 border 408,387 132x23 [0.0, 0.0, 1.0, 0.0]
 text 486,403 18px "Josita"
 text 486,425 18px "$75.19"
@@ -95,7 +95,7 @@ image 262,733 68x56 node 133
 image 339,733 61x56 node 135
 text 209,829 14px "© 3293 Zon Nosava Rumutalo"
 text 164,850 14px "Weto su huwiviz | Jelecih | Gerejonipaj"
-text 297,865 12px "\u{a0}"
+text 0,865 12px "\u{a0}"
 link 0 144,0 311x83
 link 0 60,496 63x22 123,496 9x22 132,496 18x22
 link 1 255,614 18x45 273,614 9x45 282,614 63x45 210,614 180x45
@@ -125,8 +125,8 @@ border 210,387 215x23 [0.0, 0.0, 1.0, 0.0]
 text 210,403 18px "Gunotupazew"
 text 210,425 18px "Gepezasehu"
 border 425,387 132x23 [0.0, 0.0, 1.0, 0.0]
-text 464,403 18px "Novobo"
-text 464,425 18px "Javemo"
+text 425,403 18px "Novobo"
+text 425,425 18px "Javemo"
 border 558,387 132x23 [0.0, 0.0, 1.0, 0.0]
 text 636,403 18px "Josita"
 text 636,425 18px "$75.19"
@@ -147,7 +147,7 @@ image 412,733 68x56 node 133
 image 489,733 61x56 node 135
 text 359,829 14px "© 3293 Zon Nosava Rumutalo"
 text 314,850 14px "Weto su huwiviz | Jelecih | Gerejonipaj"
-text 447,865 12px "\u{a0}"
+text 150,865 12px "\u{a0}"
 link 0 294,0 311x83
 link 0 210,496 63x22 273,496 9x22 282,496 18x22
 link 1 405,614 18x45 423,614 9x45 432,614 63x45 360,614 180x45

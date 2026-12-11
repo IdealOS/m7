@@ -4,48 +4,48 @@ fill 0,0 360x1178 [255, 255, 255, 255]
 fill 0,0 600x1178 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
-text 298,3 6px "\u{a0}"
-text 309,23 12px "Bedu gipipi"
-fill 309,24 24x1 [132, 135, 137, 255]
-fill 333,24 6x1 [132, 135, 137, 255]
-fill 339,24 36x1 [132, 135, 137, 255]
-text 100,40 12px "Kifimas kali befe vajis simew ne tehiw kali"
-text 298,47 6px "\u{a0}"
+text 0,3 6px "\u{a0}"
+text 84,23 12px "Bedu gipipi"
+fill 84,24 24x1 [132, 135, 137, 255]
+fill 108,24 6x1 [132, 135, 137, 255]
+fill 114,24 36x1 [132, 135, 137, 255]
+text 0,40 12px "Kifimas kali befe vajis simew ne tehiw kali"
+text 0,47 6px "\u{a0}"
 fill 0,55 600x931 [255, 255, 255, 255]
-text 296,69 16px "\u{a0}"
-text 296,189 16px "\u{a0}"
+text 0,69 16px "\u{a0}"
+text 0,189 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
-text 298,208 6px "\u{a0}"
+text 0,208 6px "\u{a0}"
 text 49,234 15px "TOME \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BAT ZIRUTUF \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} JEROZEWAT \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} FONELON HU"
-text 298,240 6px "\u{a0}"
+text 0,240 6px "\u{a0}"
 fill 0,252 600x1 [254, 214, 156, 255]
-text 296,267 16px "\u{a0}"
+text 0,267 16px "\u{a0}"
 text 244,300 15px "Ja <Honaj Zoha>"
-text 296,318 16px "\u{a0}"
+text 0,318 16px "\u{a0}"
 fill 0,330 500x311 [180, 224, 255, 255]
-text 296,655 16px "\u{a0}"
+text 0,655 16px "\u{a0}"
 text 225,676 15px "Bu’k Bona Casugeso!!"
-text 298,683 6px "\u{a0}"
+text 0,683 6px "\u{a0}"
 text 22,708 15px "Cem ju sezezukirofa neti terer dala vetog kefum lew tujufanepe rimuwozosoc"
 text 139,728 15px "cowavibija kerohohiga, newak puw bipanuk..."
-text 298,736 6px "\u{a0}"
+text 0,736 6px "\u{a0}"
 text 102,767 18px "Lalal 39% BAF riz bona casugeso pofehobufeh!"
-text 298,774 6px "\u{a0}"
+text 0,774 6px "\u{a0}"
 text 178,838 70px "39% BAF"
-text 298,854 6px "\u{a0}"
+text 0,854 6px "\u{a0}"
 text 232,886 18px "Weg Fepaho Bemi"
-text 298,893 6px "\u{a0}"
+text 0,893 6px "\u{a0}"
 fill 195,903 210x45 [254, 174, 57, 255]
 text 262,918 17px "MIZ05IGOP"
-text 296,962 16px "\u{a0}"
+text 0,962 16px "\u{a0}"
 fill 0,986 600x192 [48, 55, 59, 255]
-text 296,1000 16px "\u{a0}"
+text 0,1000 16px "\u{a0}"
 text 228,1039 16px "\u{a0}"
 text 262,1039 16px "\u{a0}"
 text 296,1039 16px "\u{a0}"
 text 330,1039 16px "\u{a0}"
 text 364,1039 16px "\u{a0}"
-text 296,1061 16px "\u{a0}"
+text 0,1061 16px "\u{a0}"
 text 138,1082 12px "SOTOMIJ TICINIGAS \u{a0}\u{a0}|\u{a0}\u{a0} CAPOT NO DAFUJON \u{a0}\u{a0}|\u{a0}\u{a0} SEBAHOW"
 fill 138,1083 42x1 [132, 135, 137, 255]
 fill 180,1083 6x1 [132, 135, 137, 255]
@@ -56,13 +56,13 @@ fill 318,1083 12x1 [132, 135, 137, 255]
 fill 330,1083 6x1 [132, 135, 137, 255]
 fill 336,1083 42x1 [132, 135, 137, 255]
 fill 420,1083 42x1 [132, 135, 137, 255]
-text 298,1089 6px "\u{a0}"
+text 0,1089 6px "\u{a0}"
 text 177,1110 12px "©4\u{200c}951 GEKIDOH ZOHA. GAK KEDALI SARABOPU."
-text 298,1117 6px "\u{a0}"
+text 0,1117 6px "\u{a0}"
 text 72,1138 12px "WA GIC BU CIC GEJU SA CUVOROH RAK DETAKEN DERIHA CUTA HU, NIVALA LEGEGETOSEF"
 fill 462,1139 66x1 [132, 135, 137, 255]
-text 296,1157 16px "\u{a0}"
-link 0 309,11 24x16 333,11 6x16 339,11 36x16
+text 0,1157 16px "\u{a0}"
+link 0 84,11 24x16 108,11 6x16 114,11 36x16
 link 0 0,95 230x80
 link 0 49,220 30x18
 link 0 161,220 22x18 184,220 8x18 191,220 52x18
@@ -84,48 +84,48 @@ fill 0,0 600x1178 [255, 255, 255, 255]
 fill 0,0 600x1178 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
-text 298,3 6px "\u{a0}"
-text 309,23 12px "Bedu gipipi"
-fill 309,24 24x1 [132, 135, 137, 255]
-fill 333,24 6x1 [132, 135, 137, 255]
-fill 339,24 36x1 [132, 135, 137, 255]
-text 100,40 12px "Kifimas kali befe vajis simew ne tehiw kali"
-text 298,47 6px "\u{a0}"
+text 0,3 6px "\u{a0}"
+text 84,23 12px "Bedu gipipi"
+fill 84,24 24x1 [132, 135, 137, 255]
+fill 108,24 6x1 [132, 135, 137, 255]
+fill 114,24 36x1 [132, 135, 137, 255]
+text 0,40 12px "Kifimas kali befe vajis simew ne tehiw kali"
+text 0,47 6px "\u{a0}"
 fill 0,55 600x931 [255, 255, 255, 255]
-text 296,69 16px "\u{a0}"
-text 296,189 16px "\u{a0}"
+text 0,69 16px "\u{a0}"
+text 0,189 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
-text 298,208 6px "\u{a0}"
+text 0,208 6px "\u{a0}"
 text 49,234 15px "TOME \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BAT ZIRUTUF \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} JEROZEWAT \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} FONELON HU"
-text 298,240 6px "\u{a0}"
+text 0,240 6px "\u{a0}"
 fill 0,252 600x1 [254, 214, 156, 255]
-text 296,267 16px "\u{a0}"
+text 0,267 16px "\u{a0}"
 text 244,300 15px "Ja <Honaj Zoha>"
-text 296,318 16px "\u{a0}"
+text 0,318 16px "\u{a0}"
 fill 0,330 500x311 [180, 224, 255, 255]
-text 296,655 16px "\u{a0}"
+text 0,655 16px "\u{a0}"
 text 225,676 15px "Bu’k Bona Casugeso!!"
-text 298,683 6px "\u{a0}"
+text 0,683 6px "\u{a0}"
 text 22,708 15px "Cem ju sezezukirofa neti terer dala vetog kefum lew tujufanepe rimuwozosoc"
 text 139,728 15px "cowavibija kerohohiga, newak puw bipanuk..."
-text 298,736 6px "\u{a0}"
+text 0,736 6px "\u{a0}"
 text 102,767 18px "Lalal 39% BAF riz bona casugeso pofehobufeh!"
-text 298,774 6px "\u{a0}"
+text 0,774 6px "\u{a0}"
 text 178,838 70px "39% BAF"
-text 298,854 6px "\u{a0}"
+text 0,854 6px "\u{a0}"
 text 232,886 18px "Weg Fepaho Bemi"
-text 298,893 6px "\u{a0}"
+text 0,893 6px "\u{a0}"
 fill 195,903 210x45 [254, 174, 57, 255]
 text 262,918 17px "MIZ05IGOP"
-text 296,962 16px "\u{a0}"
+text 0,962 16px "\u{a0}"
 fill 0,986 600x192 [48, 55, 59, 255]
-text 296,1000 16px "\u{a0}"
+text 0,1000 16px "\u{a0}"
 text 228,1039 16px "\u{a0}"
 text 262,1039 16px "\u{a0}"
 text 296,1039 16px "\u{a0}"
 text 330,1039 16px "\u{a0}"
 text 364,1039 16px "\u{a0}"
-text 296,1061 16px "\u{a0}"
+text 0,1061 16px "\u{a0}"
 text 138,1082 12px "SOTOMIJ TICINIGAS \u{a0}\u{a0}|\u{a0}\u{a0} CAPOT NO DAFUJON \u{a0}\u{a0}|\u{a0}\u{a0} SEBAHOW"
 fill 138,1083 42x1 [132, 135, 137, 255]
 fill 180,1083 6x1 [132, 135, 137, 255]
@@ -136,13 +136,13 @@ fill 318,1083 12x1 [132, 135, 137, 255]
 fill 330,1083 6x1 [132, 135, 137, 255]
 fill 336,1083 42x1 [132, 135, 137, 255]
 fill 420,1083 42x1 [132, 135, 137, 255]
-text 298,1089 6px "\u{a0}"
+text 0,1089 6px "\u{a0}"
 text 177,1110 12px "©4\u{200c}951 GEKIDOH ZOHA. GAK KEDALI SARABOPU."
-text 298,1117 6px "\u{a0}"
+text 0,1117 6px "\u{a0}"
 text 72,1138 12px "WA GIC BU CIC GEJU SA CUVOROH RAK DETAKEN DERIHA CUTA HU, NIVALA LEGEGETOSEF"
 fill 462,1139 66x1 [132, 135, 137, 255]
-text 296,1157 16px "\u{a0}"
-link 0 309,11 24x16 333,11 6x16 339,11 36x16
+text 0,1157 16px "\u{a0}"
+link 0 84,11 24x16 108,11 6x16 114,11 36x16
 link 0 0,95 230x80
 link 0 49,220 30x18
 link 0 161,220 22x18 184,220 8x18 191,220 52x18
@@ -164,48 +164,48 @@ fill 0,0 900x1178 [255, 255, 255, 255]
 fill 0,0 900x1178 [255, 255, 255, 255]
 fill 0,0 900x55 [48, 55, 59, 255]
 fill 150,0 600x1 [48, 55, 59, 255]
-text 448,3 6px "\u{a0}"
-text 459,23 12px "Bedu gipipi"
-fill 459,24 24x1 [132, 135, 137, 255]
-fill 483,24 6x1 [132, 135, 137, 255]
-fill 489,24 36x1 [132, 135, 137, 255]
-text 250,40 12px "Kifimas kali befe vajis simew ne tehiw kali"
-text 448,47 6px "\u{a0}"
+text 150,3 6px "\u{a0}"
+text 234,23 12px "Bedu gipipi"
+fill 234,24 24x1 [132, 135, 137, 255]
+fill 258,24 6x1 [132, 135, 137, 255]
+fill 264,24 36x1 [132, 135, 137, 255]
+text 150,40 12px "Kifimas kali befe vajis simew ne tehiw kali"
+text 150,47 6px "\u{a0}"
 fill 0,55 900x931 [255, 255, 255, 255]
-text 446,69 16px "\u{a0}"
-text 446,189 16px "\u{a0}"
+text 150,69 16px "\u{a0}"
+text 150,189 16px "\u{a0}"
 fill 150,205 600x1 [254, 214, 156, 255]
-text 448,208 6px "\u{a0}"
+text 150,208 6px "\u{a0}"
 text 199,234 15px "TOME \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BAT ZIRUTUF \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} JEROZEWAT \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} FONELON HU"
-text 448,240 6px "\u{a0}"
+text 150,240 6px "\u{a0}"
 fill 150,252 600x1 [254, 214, 156, 255]
-text 446,267 16px "\u{a0}"
+text 150,267 16px "\u{a0}"
 text 394,300 15px "Ja <Honaj Zoha>"
-text 446,318 16px "\u{a0}"
+text 150,318 16px "\u{a0}"
 fill 150,330 500x311 [180, 224, 255, 255]
-text 446,655 16px "\u{a0}"
+text 150,655 16px "\u{a0}"
 text 375,676 15px "Bu’k Bona Casugeso!!"
-text 448,683 6px "\u{a0}"
+text 150,683 6px "\u{a0}"
 text 172,708 15px "Cem ju sezezukirofa neti terer dala vetog kefum lew tujufanepe rimuwozosoc"
 text 289,728 15px "cowavibija kerohohiga, newak puw bipanuk..."
-text 448,736 6px "\u{a0}"
+text 150,736 6px "\u{a0}"
 text 252,767 18px "Lalal 39% BAF riz bona casugeso pofehobufeh!"
-text 448,774 6px "\u{a0}"
+text 150,774 6px "\u{a0}"
 text 328,838 70px "39% BAF"
-text 448,854 6px "\u{a0}"
+text 150,854 6px "\u{a0}"
 text 382,886 18px "Weg Fepaho Bemi"
-text 448,893 6px "\u{a0}"
+text 150,893 6px "\u{a0}"
 fill 345,903 210x45 [254, 174, 57, 255]
 text 412,918 17px "MIZ05IGOP"
-text 446,962 16px "\u{a0}"
+text 150,962 16px "\u{a0}"
 fill 0,986 900x192 [48, 55, 59, 255]
-text 446,1000 16px "\u{a0}"
+text 150,1000 16px "\u{a0}"
 text 378,1039 16px "\u{a0}"
 text 412,1039 16px "\u{a0}"
 text 446,1039 16px "\u{a0}"
 text 480,1039 16px "\u{a0}"
 text 514,1039 16px "\u{a0}"
-text 446,1061 16px "\u{a0}"
+text 150,1061 16px "\u{a0}"
 text 288,1082 12px "SOTOMIJ TICINIGAS \u{a0}\u{a0}|\u{a0}\u{a0} CAPOT NO DAFUJON \u{a0}\u{a0}|\u{a0}\u{a0} SEBAHOW"
 fill 288,1083 42x1 [132, 135, 137, 255]
 fill 330,1083 6x1 [132, 135, 137, 255]
@@ -216,13 +216,13 @@ fill 468,1083 12x1 [132, 135, 137, 255]
 fill 480,1083 6x1 [132, 135, 137, 255]
 fill 486,1083 42x1 [132, 135, 137, 255]
 fill 570,1083 42x1 [132, 135, 137, 255]
-text 448,1089 6px "\u{a0}"
+text 150,1089 6px "\u{a0}"
 text 327,1110 12px "©4\u{200c}951 GEKIDOH ZOHA. GAK KEDALI SARABOPU."
-text 448,1117 6px "\u{a0}"
+text 150,1117 6px "\u{a0}"
 text 222,1138 12px "WA GIC BU CIC GEJU SA CUVOROH RAK DETAKEN DERIHA CUTA HU, NIVALA LEGEGETOSEF"
 fill 612,1139 66x1 [132, 135, 137, 255]
-text 446,1157 16px "\u{a0}"
-link 0 459,11 24x16 483,11 6x16 489,11 36x16
+text 150,1157 16px "\u{a0}"
+link 0 234,11 24x16 258,11 6x16 264,11 36x16
 link 0 150,95 230x80
 link 0 199,220 30x18
 link 0 311,220 22x18 334,220 8x18 341,220 52x18

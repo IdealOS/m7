@@ -2,83 +2,83 @@
 size 360x485
 fill 0,0 360x485 [255, 255, 255, 255]
 text 120,39 16px "[Jotohis Bivu]"
-text 152,119 16px "Nabela"
+text 35,119 16px "Nabela"
 fill 35,143 290x51 [244, 244, 247, 255]
-text 92,173 16px "Nabela"
-fill 92,175 48x1 [56, 105, 212, 255]
-text 148,173 16px "(Nabela Nabela)"
-text 104,233 16px "Ho Nabela to Nabela"
-text 50,274 13px "Gulu gag hipilaj"
-fill 50,276 26x1 [56, 105, 212, 255]
-fill 76,276 6x1 [56, 105, 212, 255]
-fill 82,276 20x1 [56, 105, 212, 255]
-fill 102,276 6x1 [56, 105, 212, 255]
-fill 108,276 46x1 [56, 105, 212, 255]
-text 160,274 13px "bi"
-text 180,274 13px "Fefese rerikojocevod"
-fill 180,276 39x1 [56, 105, 212, 255]
-fill 219,276 6x1 [56, 105, 212, 255]
-fill 226,276 84x1 [56, 105, 212, 255]
+text 51,173 16px "Nabela"
+fill 51,175 48x1 [56, 105, 212, 255]
+text 107,173 16px "(Nabela Nabela)"
+text 35,233 16px "Ho Nabela to Nabela"
+text 35,274 13px "Gulu gag hipilaj"
+fill 35,276 26x1 [56, 105, 212, 255]
+fill 61,276 6x1 [56, 105, 212, 255]
+fill 68,276 20x1 [56, 105, 212, 255]
+fill 87,276 6x1 [56, 105, 212, 255]
+fill 94,276 46x1 [56, 105, 212, 255]
+text 146,274 13px "bi"
+text 165,274 13px "Fefese rerikojocevod"
+fill 165,276 39x1 [56, 105, 212, 255]
+fill 204,276 6x1 [56, 105, 212, 255]
+fill 210,276 84x1 [56, 105, 212, 255]
 text 115,386 13px "[Nupudoj Bivu, MEV]"
 text 128,407 13px "3913 Gediha Wo."
 text 148,428 13px "Begig 3913"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
-link 1 92,159 48x19
-link 1 50,260 26x21 76,260 6x21 82,260 20x21 102,260 6x21 108,260 46x21
-link 1 180,260 39x21 219,260 6x21 226,260 84x21
+link 1 51,159 48x19
+link 1 35,260 26x21 61,260 6x21 68,260 20x21 87,260 6x21 94,260 46x21
+link 1 165,260 39x21 204,260 6x21 210,260 84x21
 == 600px
 size 600x600
 fill 0,0 600x600 [255, 255, 255, 255]
 text 240,39 16px "[Jotohis Bivu]"
-text 272,119 16px "Nabela"
+text 35,119 16px "Nabela"
 fill 35,143 530x51 [244, 244, 247, 255]
-text 212,173 16px "Nabela"
-fill 212,175 48x1 [56, 105, 212, 255]
-text 268,173 16px "(Nabela Nabela)"
-text 224,233 16px "Ho Nabela to Nabela"
-text 170,274 13px "Gulu gag hipilaj"
-fill 170,276 26x1 [56, 105, 212, 255]
-fill 196,276 6x1 [56, 105, 212, 255]
-fill 202,276 20x1 [56, 105, 212, 255]
-fill 222,276 6x1 [56, 105, 212, 255]
-fill 228,276 46x1 [56, 105, 212, 255]
-text 280,274 13px "bi"
-text 300,274 13px "Fefese rerikojocevod"
-fill 300,276 39x1 [56, 105, 212, 255]
-fill 339,276 6x1 [56, 105, 212, 255]
-fill 346,276 84x1 [56, 105, 212, 255]
+text 51,173 16px "Nabela"
+fill 51,175 48x1 [56, 105, 212, 255]
+text 107,173 16px "(Nabela Nabela)"
+text 35,233 16px "Ho Nabela to Nabela"
+text 35,274 13px "Gulu gag hipilaj"
+fill 35,276 26x1 [56, 105, 212, 255]
+fill 61,276 6x1 [56, 105, 212, 255]
+fill 68,276 20x1 [56, 105, 212, 255]
+fill 87,276 6x1 [56, 105, 212, 255]
+fill 94,276 46x1 [56, 105, 212, 255]
+text 146,274 13px "bi"
+text 165,274 13px "Fefese rerikojocevod"
+fill 165,276 39x1 [56, 105, 212, 255]
+fill 204,276 6x1 [56, 105, 212, 255]
+fill 210,276 84x1 [56, 105, 212, 255]
 text 235,386 13px "[Nupudoj Bivu, MEV]"
 text 248,407 13px "3913 Gediha Wo."
 text 268,428 13px "Begig 3913"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
-link 1 212,159 48x19
-link 1 170,260 26x21 196,260 6x21 202,260 20x21 222,260 6x21 228,260 46x21
-link 1 300,260 39x21 339,260 6x21 346,260 84x21
+link 1 51,159 48x19
+link 1 35,260 26x21 61,260 6x21 68,260 20x21 87,260 6x21 94,260 46x21
+link 1 165,260 39x21 204,260 6x21 210,260 84x21
 == 900px
 size 900x900
 fill 0,0 900x900 [255, 255, 255, 255]
 text 390,39 16px "[Jotohis Bivu]"
-text 422,119 16px "Nabela"
+text 200,119 16px "Nabela"
 fill 200,143 500x51 [244, 244, 247, 255]
-text 362,173 16px "Nabela"
-fill 362,175 48x1 [56, 105, 212, 255]
-text 418,173 16px "(Nabela Nabela)"
-text 374,233 16px "Ho Nabela to Nabela"
-text 320,274 13px "Gulu gag hipilaj"
-fill 320,276 26x1 [56, 105, 212, 255]
-fill 346,276 6x1 [56, 105, 212, 255]
-fill 352,276 20x1 [56, 105, 212, 255]
-fill 372,276 6x1 [56, 105, 212, 255]
-fill 378,276 46x1 [56, 105, 212, 255]
-text 430,274 13px "bi"
-text 450,274 13px "Fefese rerikojocevod"
-fill 450,276 39x1 [56, 105, 212, 255]
-fill 489,276 6x1 [56, 105, 212, 255]
-fill 496,276 84x1 [56, 105, 212, 255]
+text 216,173 16px "Nabela"
+fill 216,175 48x1 [56, 105, 212, 255]
+text 272,173 16px "(Nabela Nabela)"
+text 200,233 16px "Ho Nabela to Nabela"
+text 200,274 13px "Gulu gag hipilaj"
+fill 200,276 26x1 [56, 105, 212, 255]
+fill 226,276 6x1 [56, 105, 212, 255]
+fill 232,276 20x1 [56, 105, 212, 255]
+fill 252,276 6x1 [56, 105, 212, 255]
+fill 258,276 46x1 [56, 105, 212, 255]
+text 310,274 13px "bi"
+text 330,274 13px "Fefese rerikojocevod"
+fill 330,276 39x1 [56, 105, 212, 255]
+fill 369,276 6x1 [56, 105, 212, 255]
+fill 376,276 84x1 [56, 105, 212, 255]
 text 385,386 13px "[Nupudoj Bivu, MEV]"
 text 398,407 13px "3913 Gediha Wo."
 text 418,428 13px "Begig 3913"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
-link 1 362,159 48x19
-link 1 320,260 26x21 346,260 6x21 352,260 20x21 372,260 6x21 378,260 46x21
-link 1 450,260 39x21 489,260 6x21 496,260 84x21
+link 1 216,159 48x19
+link 1 200,260 26x21 226,260 6x21 232,260 20x21 252,260 6x21 258,260 46x21
+link 1 330,260 39x21 369,260 6x21 376,260 84x21

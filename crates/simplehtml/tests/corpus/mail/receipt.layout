@@ -3,85 +3,85 @@ size 360x414
 fill 0,0 360x414 [246, 246, 246, 255]
 fill 0,0 360x414 [246, 246, 246, 255]
 fill 12,24 336x366 [255, 255, 255, 255]
-text 37,124 22px "Thanks for your order, Sam"
-text 82,150 13px "Order #10482 · 7 December 2026"
+text 36,124 22px "Thanks for your order, Sam"
+text 36,150 13px "Order #10482 · 7 December 2026"
 text 44,199 14px "Item"
 text 226,199 14px "Qty"
 text 281,199 14px "Price"
-text 53,231 14px "The Lighthouse Keeper"
-text 235,231 14px "1"
+text 44,231 14px "The Lighthouse Keeper"
+text 226,231 14px "1"
 text 274,231 14px "£12.99"
-text 57,264 14px "Field Notes (3-pack)"
-text 235,264 14px "2"
+text 44,264 14px "Field Notes (3-pack)"
+text 226,264 14px "2"
 text 274,264 14px "£19.00"
 border 36,276 223x35 [2.0, 0.0, 0.0, 0.0]
-text 130,299 14px "Total"
+text 44,299 14px "Total"
 border 259,276 65x35 [2.0, 0.0, 0.0, 0.0]
 text 274,299 14px "£31.99"
-text 40,347 13px "Questions? Reply to this email or visit"
-text 300,347 13px "our"
-fill 300,348 20x1 [26, 115, 232, 255]
-text 144,362 13px "help pages"
-fill 144,364 26x1 [26, 115, 232, 255]
-fill 170,364 6x1 [26, 115, 232, 255]
-fill 177,364 32x1 [26, 115, 232, 255]
-text 209,362 13px "."
-link 0 300,335 20x16 144,351 26x16 170,351 6x16 177,351 32x16
+text 36,347 13px "Questions? Reply to this email or visit"
+text 296,347 13px "our"
+fill 296,348 20x1 [26, 115, 232, 255]
+text 36,362 13px "help pages"
+fill 36,364 26x1 [26, 115, 232, 255]
+fill 62,364 6x1 [26, 115, 232, 255]
+fill 68,364 32x1 [26, 115, 232, 255]
+text 101,362 13px "."
+link 0 296,335 20x16 36,351 26x16 62,351 6x16 68,351 32x16
 == 600px
 size 600x399
 fill 0,0 600x399 [246, 246, 246, 255]
 fill 0,0 600x399 [246, 246, 246, 255]
 fill 12,24 576x351 [255, 255, 255, 255]
-text 157,124 22px "Thanks for your order, Sam"
-text 202,150 13px "Order #10482 · 7 December 2026"
+text 36,124 22px "Thanks for your order, Sam"
+text 36,150 13px "Order #10482 · 7 December 2026"
 text 44,199 14px "Item"
 text 378,199 14px "Qty"
 text 521,199 14px "Price"
-text 129,231 14px "The Lighthouse Keeper"
-text 404,231 14px "1"
+text 44,231 14px "The Lighthouse Keeper"
+text 378,231 14px "1"
 text 514,231 14px "£12.99"
-text 133,264 14px "Field Notes (3-pack)"
-text 404,264 14px "2"
+text 44,264 14px "Field Notes (3-pack)"
+text 378,264 14px "2"
 text 514,264 14px "£19.00"
 border 36,276 409x35 [2.0, 0.0, 0.0, 0.0]
-text 223,299 14px "Total"
+text 44,299 14px "Total"
 border 445,276 119x35 [2.0, 0.0, 0.0, 0.0]
 text 514,299 14px "£31.99"
-text 121,347 13px "Questions? Reply to this email or visit"
-text 381,347 13px "our help pages"
-fill 381,348 20x1 [26, 115, 232, 255]
-fill 401,348 6x1 [26, 115, 232, 255]
-fill 407,348 26x1 [26, 115, 232, 255]
-fill 433,348 6x1 [26, 115, 232, 255]
-fill 440,348 32x1 [26, 115, 232, 255]
-text 472,347 13px "."
-link 0 381,335 20x16 401,335 6x16 407,335 26x16 433,335 6x16 440,335 32x16
+text 36,347 13px "Questions? Reply to this email or visit"
+text 296,347 13px "our help pages"
+fill 296,348 20x1 [26, 115, 232, 255]
+fill 316,348 6x1 [26, 115, 232, 255]
+fill 322,348 26x1 [26, 115, 232, 255]
+fill 348,348 6x1 [26, 115, 232, 255]
+fill 354,348 32x1 [26, 115, 232, 255]
+text 387,347 13px "."
+link 0 296,335 20x16 316,335 6x16 322,335 26x16 348,335 6x16 354,335 32x16
 == 900px
 size 900x399
 fill 0,0 900x399 [246, 246, 246, 255]
 fill 0,0 900x399 [246, 246, 246, 255]
 fill 150,24 600x351 [255, 255, 255, 255]
-text 307,124 22px "Thanks for your order, Sam"
-text 352,150 13px "Order #10482 · 7 December 2026"
+text 174,124 22px "Thanks for your order, Sam"
+text 174,150 13px "Order #10482 · 7 December 2026"
 text 182,199 14px "Item"
 text 531,199 14px "Qty"
 text 683,199 14px "Price"
-text 275,231 14px "The Lighthouse Keeper"
-text 559,231 14px "1"
+text 182,231 14px "The Lighthouse Keeper"
+text 531,231 14px "1"
 text 676,231 14px "£12.99"
-text 278,264 14px "Field Notes (3-pack)"
-text 559,264 14px "2"
+text 182,264 14px "Field Notes (3-pack)"
+text 531,264 14px "2"
 text 676,264 14px "£19.00"
 border 174,276 428x35 [2.0, 0.0, 0.0, 0.0]
-text 370,299 14px "Total"
+text 182,299 14px "Total"
 border 602,276 124x35 [2.0, 0.0, 0.0, 0.0]
 text 676,299 14px "£31.99"
-text 271,347 13px "Questions? Reply to this email or visit"
-text 531,347 13px "our help pages"
-fill 531,348 20x1 [26, 115, 232, 255]
-fill 551,348 6x1 [26, 115, 232, 255]
-fill 557,348 26x1 [26, 115, 232, 255]
-fill 583,348 6x1 [26, 115, 232, 255]
-fill 590,348 32x1 [26, 115, 232, 255]
-text 622,347 13px "."
-link 0 531,335 20x16 551,335 6x16 557,335 26x16 583,335 6x16 590,335 32x16
+text 174,347 13px "Questions? Reply to this email or visit"
+text 434,347 13px "our help pages"
+fill 434,348 20x1 [26, 115, 232, 255]
+fill 454,348 6x1 [26, 115, 232, 255]
+fill 460,348 26x1 [26, 115, 232, 255]
+fill 486,348 6x1 [26, 115, 232, 255]
+fill 492,348 32x1 [26, 115, 232, 255]
+text 525,347 13px "."
+link 0 434,335 20x16 454,335 6x16 460,335 26x16 486,335 6x16 492,335 32x16

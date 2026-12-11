@@ -1017,8 +1017,8 @@ fn display(v: &str) -> Option<Display> {
 
 pub fn text_align(v: &str) -> Option<TextAlign> {
     Some(match v {
-        "left" => TextAlign::Left,
-        "right" => TextAlign::Right,
+        "left" | "-webkit-left" | "-moz-left" => TextAlign::Left,
+        "right" | "-webkit-right" | "-moz-right" => TextAlign::Right,
         "center" | "middle" | "-webkit-center" | "-moz-center" => TextAlign::Center,
         "justify" => TextAlign::Justify,
         "start" | "end" => TextAlign::Start,

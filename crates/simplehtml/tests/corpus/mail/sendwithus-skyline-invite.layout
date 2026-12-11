@@ -25,8 +25,8 @@ text 135,709 16px "92% cev tibi vih hila va!"
 fill 15,744 150x33 [59, 205, 195, 255]
 fill 15,744 150x33 [59, 205, 195, 255]
 text 67,764 13px "Hila va"
-text 336,765 16px "\u{a0}"
-text 261,816 16px "\u{a0}"
+text 165,765 16px "\u{a0}"
+text 40,816 16px "\u{a0}"
 fill 0,846 530x155 [194, 194, 194, 255]
 image 166,876 61x51 node 111
 image 234,876 61x51 node 114
@@ -64,8 +64,8 @@ text 170,709 16px "92% cev tibi vih hila va!"
 fill 50,744 150x33 [59, 205, 195, 255]
 fill 50,744 150x33 [59, 205, 195, 255]
 text 102,764 13px "Hila va"
-text 371,765 16px "\u{a0}"
-text 296,816 16px "\u{a0}"
+text 200,765 16px "\u{a0}"
+text 75,816 16px "\u{a0}"
 fill 0,846 600x155 [194, 194, 194, 255]
 image 200,876 61x51 node 111
 image 270,876 61x51 node 114
@@ -103,8 +103,8 @@ text 320,709 16px "92% cev tibi vih hila va!"
 fill 200,744 150x33 [59, 205, 195, 255]
 fill 200,744 150x33 [59, 205, 195, 255]
 text 252,764 13px "Hila va"
-text 521,765 16px "\u{a0}"
-text 446,816 16px "\u{a0}"
+text 350,765 16px "\u{a0}"
+text 225,816 16px "\u{a0}"
 fill 0,846 900x155 [194, 194, 194, 255]
 image 350,876 61x51 node 111
 image 420,876 61x51 node 114

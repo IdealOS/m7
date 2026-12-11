@@ -31,7 +31,7 @@ image 262,739 68x56 node 85
 image 339,739 61x56 node 87
 text 209,835 14px "© 8420 Wep Lefaha Gogonunu"
 text 164,855 14px "Fuje ho revafic | Dawipel | Lizopapifeh"
-text 297,870 12px "\u{a0}"
+text 0,870 12px "\u{a0}"
 link 0 144,0 311x83
 link 0 99,379 18x14 117,379 6x14 123,379 18x14
 link 1 264,619 36x45 300,619 9x45 309,619 27x45 210,619 180x45
@@ -71,7 +71,7 @@ image 262,739 68x56 node 85
 image 339,739 61x56 node 87
 text 209,835 14px "© 8420 Wep Lefaha Gogonunu"
 text 164,855 14px "Fuje ho revafic | Dawipel | Lizopapifeh"
-text 297,870 12px "\u{a0}"
+text 0,870 12px "\u{a0}"
 link 0 144,0 311x83
 link 0 99,379 18x14 117,379 6x14 123,379 18x14
 link 1 264,619 36x45 300,619 9x45 309,619 27x45 210,619 180x45
@@ -111,7 +111,7 @@ image 412,739 68x56 node 85
 image 489,739 61x56 node 87
 text 359,835 14px "© 8420 Wep Lefaha Gogonunu"
 text 314,855 14px "Fuje ho revafic | Dawipel | Lizopapifeh"
-text 447,870 12px "\u{a0}"
+text 150,870 12px "\u{a0}"
 link 0 294,0 311x83
 link 0 249,379 18x14 267,379 6x14 273,379 18x14
 link 1 414,619 36x45 450,619 9x45 459,619 27x45 360,619 180x45

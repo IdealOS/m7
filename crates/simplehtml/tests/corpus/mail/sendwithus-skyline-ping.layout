@@ -16,8 +16,8 @@ text 15,561 16px "Vonines Wag"
 fill 15,604 200x33 [59, 205, 195, 255]
 fill 15,604 200x33 [59, 205, 195, 255]
 text 40,624 13px "Muwuji Virirob Nutusudu"
-text 361,625 16px "\u{a0}"
-text 257,671 16px "\u{a0}"
+text 215,625 16px "\u{a0}"
+text 15,671 16px "\u{a0}"
 fill 0,675 530x155 [194, 194, 194, 255]
 image 166,705 61x51 node 88
 image 234,705 61x51 node 91
@@ -47,8 +47,8 @@ text 50,561 16px "Vonines Wag"
 fill 50,604 200x33 [59, 205, 195, 255]
 fill 50,604 200x33 [59, 205, 195, 255]
 text 75,624 13px "Muwuji Virirob Nutusudu"
-text 396,625 16px "\u{a0}"
-text 292,671 16px "\u{a0}"
+text 250,625 16px "\u{a0}"
+text 50,671 16px "\u{a0}"
 fill 0,675 600x155 [194, 194, 194, 255]
 image 200,705 61x51 node 88
 image 270,705 61x51 node 91
@@ -78,8 +78,8 @@ text 200,561 16px "Vonines Wag"
 fill 200,604 200x33 [59, 205, 195, 255]
 fill 200,604 200x33 [59, 205, 195, 255]
 text 225,624 13px "Muwuji Virirob Nutusudu"
-text 546,625 16px "\u{a0}"
-text 442,671 16px "\u{a0}"
+text 400,625 16px "\u{a0}"
+text 200,671 16px "\u{a0}"
 fill 0,675 900x155 [194, 194, 194, 255]
 image 350,705 61x51 node 88
 image 420,705 61x51 node 91

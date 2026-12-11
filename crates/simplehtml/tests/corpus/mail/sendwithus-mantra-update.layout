@@ -4,49 +4,49 @@ fill 0,0 360x1012 [255, 255, 255, 255]
 fill 0,0 600x1012 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
-text 298,3 6px "\u{a0}"
-text 309,23 12px "Suwo vonevu"
-fill 309,24 24x1 [132, 135, 137, 255]
-fill 333,24 6x1 [132, 135, 137, 255]
-fill 339,24 36x1 [132, 135, 137, 255]
-text 100,40 12px "Direnip jevo cuca pidej sasif wu neter jevo"
-text 298,47 6px "\u{a0}"
+text 0,3 6px "\u{a0}"
+text 84,23 12px "Suwo vonevu"
+fill 84,24 24x1 [132, 135, 137, 255]
+fill 108,24 6x1 [132, 135, 137, 255]
+fill 114,24 36x1 [132, 135, 137, 255]
+text 0,40 12px "Direnip jevo cuca pidej sasif wu neter jevo"
+text 0,47 6px "\u{a0}"
 fill 0,55 600x765 [255, 255, 255, 255]
-text 296,69 16px "\u{a0}"
-text 296,189 16px "\u{a0}"
+text 0,69 16px "\u{a0}"
+text 0,189 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
-text 298,208 6px "\u{a0}"
+text 0,208 6px "\u{a0}"
 text 49,234 15px "VOJU \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BEF WESUSIJ \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} SUKEBEGAS \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} WOHOHON NE"
-text 298,240 6px "\u{a0}"
+text 0,240 6px "\u{a0}"
 fill 0,252 600x1 [254, 214, 156, 255]
-text 296,267 16px "\u{a0}"
-text 296,441 16px "\u{a0}"
-text 298,489 6px "\u{a0}"
+text 0,267 16px "\u{a0}"
+text 0,441 16px "\u{a0}"
+text 0,489 6px "\u{a0}"
 fill 0,512 600x1 [216, 228, 240, 255]
-text 298,515 6px "\u{a0}"
+text 0,515 6px "\u{a0}"
 text 124,562 18px "Muno gugadir badibij dapu dagu lokuhal."
-text 298,569 6px "\u{a0}"
+text 0,569 6px "\u{a0}"
 text 64,602 16px "Ma dab vew paj junino muno wahokine, nabele wohohon dolukat"
 fill 416,604 56x1 [254, 174, 57, 255]
 fill 472,604 8x1 [254, 174, 57, 255]
 fill 480,604 56x1 [254, 174, 57, 255]
-text 298,609 6px "\u{a0}"
+text 0,609 6px "\u{a0}"
 fill 195,622 210x45 [254, 174, 57, 255]
 text 258,650 17px "GU GUGADIR"
-text 296,681 16px "\u{a0}"
+text 0,681 16px "\u{a0}"
 text 22,716 15px "Kic ve civitabebuhu duli tabor duzu kozog tajub bud nerosojabu howubabogur"
 text 56,738 15px "fimuwizuso zedewugeru, detid dij duwefek, bivic zuno koju pe noni"
 text 105,760 15px "riwiduluz sonecuhit pu dubiv hamicotode huzeji nalud"
 text 221,782 15px "viwoz doda suhevehoh."
-text 296,803 16px "\u{a0}"
+text 0,803 16px "\u{a0}"
 fill 0,820 600x192 [48, 55, 59, 255]
-text 296,834 16px "\u{a0}"
+text 0,834 16px "\u{a0}"
 text 228,873 16px "\u{a0}"
 text 262,873 16px "\u{a0}"
 text 296,873 16px "\u{a0}"
 text 330,873 16px "\u{a0}"
 text 364,873 16px "\u{a0}"
-text 296,895 16px "\u{a0}"
+text 0,895 16px "\u{a0}"
 text 138,916 12px "GEMANID KEGOBUCIP \u{a0}\u{a0}|\u{a0}\u{a0} MUPEM NO DICETUK \u{a0}\u{a0}|\u{a0}\u{a0} DAWUBEN"
 fill 138,917 42x1 [132, 135, 137, 255]
 fill 180,917 6x1 [132, 135, 137, 255]
@@ -57,13 +57,13 @@ fill 318,917 12x1 [132, 135, 137, 255]
 fill 330,917 6x1 [132, 135, 137, 255]
 fill 336,917 42x1 [132, 135, 137, 255]
 fill 420,917 42x1 [132, 135, 137, 255]
-text 298,923 6px "\u{a0}"
+text 0,923 6px "\u{a0}"
 text 177,944 12px "©2\u{200c}623 SUJEFAZ KOJI. ZUG CIZUVE CACOROWO."
-text 298,951 6px "\u{a0}"
+text 0,951 6px "\u{a0}"
 text 72,972 12px "MA DAB KU PAJ WODA LU GUCOVEL MES JANUFIB NAMODE ZITE NE, NABELE ZEKOMEGOSUG"
 fill 462,973 66x1 [132, 135, 137, 255]
-text 296,991 16px "\u{a0}"
-link 0 309,11 24x16 333,11 6x16 339,11 36x16
+text 0,991 16px "\u{a0}"
+link 0 84,11 24x16 108,11 6x16 114,11 36x16
 link 0 0,95 230x80
 link 0 49,220 30x18
 link 0 161,220 22x18 184,220 8x18 191,220 52x18
@@ -87,49 +87,49 @@ fill 0,0 600x1012 [255, 255, 255, 255]
 fill 0,0 600x1012 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
-text 298,3 6px "\u{a0}"
-text 309,23 12px "Suwo vonevu"
-fill 309,24 24x1 [132, 135, 137, 255]
-fill 333,24 6x1 [132, 135, 137, 255]
-fill 339,24 36x1 [132, 135, 137, 255]
-text 100,40 12px "Direnip jevo cuca pidej sasif wu neter jevo"
-text 298,47 6px "\u{a0}"
+text 0,3 6px "\u{a0}"
+text 84,23 12px "Suwo vonevu"
+fill 84,24 24x1 [132, 135, 137, 255]
+fill 108,24 6x1 [132, 135, 137, 255]
+fill 114,24 36x1 [132, 135, 137, 255]
+text 0,40 12px "Direnip jevo cuca pidej sasif wu neter jevo"
+text 0,47 6px "\u{a0}"
 fill 0,55 600x765 [255, 255, 255, 255]
-text 296,69 16px "\u{a0}"
-text 296,189 16px "\u{a0}"
+text 0,69 16px "\u{a0}"
+text 0,189 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
-text 298,208 6px "\u{a0}"
+text 0,208 6px "\u{a0}"
 text 49,234 15px "VOJU \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BEF WESUSIJ \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} SUKEBEGAS \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} WOHOHON NE"
-text 298,240 6px "\u{a0}"
+text 0,240 6px "\u{a0}"
 fill 0,252 600x1 [254, 214, 156, 255]
-text 296,267 16px "\u{a0}"
-text 296,441 16px "\u{a0}"
-text 298,489 6px "\u{a0}"
+text 0,267 16px "\u{a0}"
+text 0,441 16px "\u{a0}"
+text 0,489 6px "\u{a0}"
 fill 0,512 600x1 [216, 228, 240, 255]
-text 298,515 6px "\u{a0}"
+text 0,515 6px "\u{a0}"
 text 124,562 18px "Muno gugadir badibij dapu dagu lokuhal."
-text 298,569 6px "\u{a0}"
+text 0,569 6px "\u{a0}"
 text 64,602 16px "Ma dab vew paj junino muno wahokine, nabele wohohon dolukat"
 fill 416,604 56x1 [254, 174, 57, 255]
 fill 472,604 8x1 [254, 174, 57, 255]
 fill 480,604 56x1 [254, 174, 57, 255]
-text 298,609 6px "\u{a0}"
+text 0,609 6px "\u{a0}"
 fill 195,622 210x45 [254, 174, 57, 255]
 text 258,650 17px "GU GUGADIR"
-text 296,681 16px "\u{a0}"
+text 0,681 16px "\u{a0}"
 text 22,716 15px "Kic ve civitabebuhu duli tabor duzu kozog tajub bud nerosojabu howubabogur"
 text 56,738 15px "fimuwizuso zedewugeru, detid dij duwefek, bivic zuno koju pe noni"
 text 105,760 15px "riwiduluz sonecuhit pu dubiv hamicotode huzeji nalud"
 text 221,782 15px "viwoz doda suhevehoh."
-text 296,803 16px "\u{a0}"
+text 0,803 16px "\u{a0}"
 fill 0,820 600x192 [48, 55, 59, 255]
-text 296,834 16px "\u{a0}"
+text 0,834 16px "\u{a0}"
 text 228,873 16px "\u{a0}"
 text 262,873 16px "\u{a0}"
 text 296,873 16px "\u{a0}"
 text 330,873 16px "\u{a0}"
 text 364,873 16px "\u{a0}"
-text 296,895 16px "\u{a0}"
+text 0,895 16px "\u{a0}"
 text 138,916 12px "GEMANID KEGOBUCIP \u{a0}\u{a0}|\u{a0}\u{a0} MUPEM NO DICETUK \u{a0}\u{a0}|\u{a0}\u{a0} DAWUBEN"
 fill 138,917 42x1 [132, 135, 137, 255]
 fill 180,917 6x1 [132, 135, 137, 255]
@@ -140,13 +140,13 @@ fill 318,917 12x1 [132, 135, 137, 255]
 fill 330,917 6x1 [132, 135, 137, 255]
 fill 336,917 42x1 [132, 135, 137, 255]
 fill 420,917 42x1 [132, 135, 137, 255]
-text 298,923 6px "\u{a0}"
+text 0,923 6px "\u{a0}"
 text 177,944 12px "©2\u{200c}623 SUJEFAZ KOJI. ZUG CIZUVE CACOROWO."
-text 298,951 6px "\u{a0}"
+text 0,951 6px "\u{a0}"
 text 72,972 12px "MA DAB KU PAJ WODA LU GUCOVEL MES JANUFIB NAMODE ZITE NE, NABELE ZEKOMEGOSUG"
 fill 462,973 66x1 [132, 135, 137, 255]
-text 296,991 16px "\u{a0}"
-link 0 309,11 24x16 333,11 6x16 339,11 36x16
+text 0,991 16px "\u{a0}"
+link 0 84,11 24x16 108,11 6x16 114,11 36x16
 link 0 0,95 230x80
 link 0 49,220 30x18
 link 0 161,220 22x18 184,220 8x18 191,220 52x18
@@ -170,49 +170,49 @@ fill 0,0 900x1012 [255, 255, 255, 255]
 fill 0,0 900x1012 [255, 255, 255, 255]
 fill 0,0 900x55 [48, 55, 59, 255]
 fill 150,0 600x1 [48, 55, 59, 255]
-text 448,3 6px "\u{a0}"
-text 459,23 12px "Suwo vonevu"
-fill 459,24 24x1 [132, 135, 137, 255]
-fill 483,24 6x1 [132, 135, 137, 255]
-fill 489,24 36x1 [132, 135, 137, 255]
-text 250,40 12px "Direnip jevo cuca pidej sasif wu neter jevo"
-text 448,47 6px "\u{a0}"
+text 150,3 6px "\u{a0}"
+text 234,23 12px "Suwo vonevu"
+fill 234,24 24x1 [132, 135, 137, 255]
+fill 258,24 6x1 [132, 135, 137, 255]
+fill 264,24 36x1 [132, 135, 137, 255]
+text 150,40 12px "Direnip jevo cuca pidej sasif wu neter jevo"
+text 150,47 6px "\u{a0}"
 fill 0,55 900x765 [255, 255, 255, 255]
-text 446,69 16px "\u{a0}"
-text 446,189 16px "\u{a0}"
+text 150,69 16px "\u{a0}"
+text 150,189 16px "\u{a0}"
 fill 150,205 600x1 [254, 214, 156, 255]
-text 448,208 6px "\u{a0}"
+text 150,208 6px "\u{a0}"
 text 199,234 15px "VOJU \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BEF WESUSIJ \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} SUKEBEGAS \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} WOHOHON NE"
-text 448,240 6px "\u{a0}"
+text 150,240 6px "\u{a0}"
 fill 150,252 600x1 [254, 214, 156, 255]
-text 446,267 16px "\u{a0}"
-text 446,441 16px "\u{a0}"
-text 448,489 6px "\u{a0}"
+text 150,267 16px "\u{a0}"
+text 150,441 16px "\u{a0}"
+text 150,489 6px "\u{a0}"
 fill 150,512 600x1 [216, 228, 240, 255]
-text 448,515 6px "\u{a0}"
+text 150,515 6px "\u{a0}"
 text 274,562 18px "Muno gugadir badibij dapu dagu lokuhal."
-text 448,569 6px "\u{a0}"
+text 150,569 6px "\u{a0}"
 text 214,602 16px "Ma dab vew paj junino muno wahokine, nabele wohohon dolukat"
 fill 566,604 56x1 [254, 174, 57, 255]
 fill 622,604 8x1 [254, 174, 57, 255]
 fill 630,604 56x1 [254, 174, 57, 255]
-text 448,609 6px "\u{a0}"
+text 150,609 6px "\u{a0}"
 fill 345,622 210x45 [254, 174, 57, 255]
 text 408,650 17px "GU GUGADIR"
-text 446,681 16px "\u{a0}"
+text 150,681 16px "\u{a0}"
 text 172,716 15px "Kic ve civitabebuhu duli tabor duzu kozog tajub bud nerosojabu howubabogur"
 text 206,738 15px "fimuwizuso zedewugeru, detid dij duwefek, bivic zuno koju pe noni"
 text 255,760 15px "riwiduluz sonecuhit pu dubiv hamicotode huzeji nalud"
 text 371,782 15px "viwoz doda suhevehoh."
-text 446,803 16px "\u{a0}"
+text 150,803 16px "\u{a0}"
 fill 0,820 900x192 [48, 55, 59, 255]
-text 446,834 16px "\u{a0}"
+text 150,834 16px "\u{a0}"
 text 378,873 16px "\u{a0}"
 text 412,873 16px "\u{a0}"
 text 446,873 16px "\u{a0}"
 text 480,873 16px "\u{a0}"
 text 514,873 16px "\u{a0}"
-text 446,895 16px "\u{a0}"
+text 150,895 16px "\u{a0}"
 text 288,916 12px "GEMANID KEGOBUCIP \u{a0}\u{a0}|\u{a0}\u{a0} MUPEM NO DICETUK \u{a0}\u{a0}|\u{a0}\u{a0} DAWUBEN"
 fill 288,917 42x1 [132, 135, 137, 255]
 fill 330,917 6x1 [132, 135, 137, 255]
@@ -223,13 +223,13 @@ fill 468,917 12x1 [132, 135, 137, 255]
 fill 480,917 6x1 [132, 135, 137, 255]
 fill 486,917 42x1 [132, 135, 137, 255]
 fill 570,917 42x1 [132, 135, 137, 255]
-text 448,923 6px "\u{a0}"
+text 150,923 6px "\u{a0}"
 text 327,944 12px "©2\u{200c}623 SUJEFAZ KOJI. ZUG CIZUVE CACOROWO."
-text 448,951 6px "\u{a0}"
+text 150,951 6px "\u{a0}"
 text 222,972 12px "MA DAB KU PAJ WODA LU GUCOVEL MES JANUFIB NAMODE ZITE NE, NABELE ZEKOMEGOSUG"
 fill 612,973 66x1 [132, 135, 137, 255]
-text 446,991 16px "\u{a0}"
-link 0 459,11 24x16 483,11 6x16 489,11 36x16
+text 150,991 16px "\u{a0}"
+link 0 234,11 24x16 258,11 6x16 264,11 36x16
 link 0 150,95 230x80
 link 0 199,220 30x18
 link 0 311,220 22x18 334,220 8x18 341,220 52x18

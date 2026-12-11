@@ -9,7 +9,7 @@ Document Block {color #5e5e5e, bg #ffffff, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, align Left, width Percent(100.0), valign Top}
           Generic Block {align Center}
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
                   Presentation cell 1x1 TableCell {align Left, valign Top}
@@ -63,7 +63,7 @@ Document Block {color #5e5e5e, bg #ffffff, Sans, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {align Center, padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
                             Generic Block
-                              LayoutTable Table {width Px(340.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Px(340.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {align Left, width Px(85.0), valign Middle}
@@ -79,16 +79,16 @@ Document Block {color #5e5e5e, bg #ffffff, Sans, width Percent(100.0)}
                                       "Livuhufi "
                                       br
                                       " Cogilid"
-                                    Presentation cell 1x1 TableCell {size 14, width Px(85.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {size 14, align Center, width Px(85.0), valign Middle}
                                       "Cogilid "
                                       br
                                       "pig na"
-                                    Presentation cell 1x1 TableCell {size 14, width Px(85.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {size 14, align Center, width Px(85.0), valign Middle}
                                       Generic Inline {weight 700}
                                         "Cuzeje"
                                         br
                                         " Kugu"
-                                    Presentation cell 1x1 TableCell {size 14, width Px(85.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {size 14, align Center, width Px(85.0), valign Middle}
                                       "Pilo!"
                             LayoutTable Table {width Percent(100.0)}
                               Generic TableRowGroup {valign Middle}
@@ -117,7 +117,7 @@ Document Block {color #5e5e5e, bg #ffffff, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, align Left, width Percent(100.0), valign Top}
           Generic Block {align Center}
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
                   Presentation cell 1x1 TableCell {align Left, valign Top}
@@ -171,7 +171,7 @@ Document Block {color #5e5e5e, bg #ffffff, Sans, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {align Center, padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
                             Generic Block
-                              LayoutTable Table {width Px(340.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Px(340.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {align Left, width Px(85.0), valign Middle}
@@ -187,16 +187,16 @@ Document Block {color #5e5e5e, bg #ffffff, Sans, width Percent(100.0)}
                                       "Livuhufi "
                                       br
                                       " Cogilid"
-                                    Presentation cell 1x1 TableCell {size 14, width Px(85.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {size 14, align Center, width Px(85.0), valign Middle}
                                       "Cogilid "
                                       br
                                       "pig na"
-                                    Presentation cell 1x1 TableCell {size 14, width Px(85.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {size 14, align Center, width Px(85.0), valign Middle}
                                       Generic Inline {weight 700}
                                         "Cuzeje"
                                         br
                                         " Kugu"
-                                    Presentation cell 1x1 TableCell {size 14, width Px(85.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {size 14, align Center, width Px(85.0), valign Middle}
                                       "Pilo!"
                             LayoutTable Table {width Percent(100.0)}
                               Generic TableRowGroup {valign Middle}

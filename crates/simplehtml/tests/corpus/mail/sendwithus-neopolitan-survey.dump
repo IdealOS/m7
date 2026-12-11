@@ -9,10 +9,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, Sans, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Top}
+                  Presentation cell 1x1 TableCell {align Center, valign Top}
                     LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -35,10 +35,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #187272, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #187272, align Center, valign Middle}
                                       br
                                       " Mo bujecef ce poge sow donok lok kek budi ce lok wabo meko ce kuguruz nad dufiruzo! Lunube jomo j gebazo ro babin nu foj ci dug tahodov somel. 7 bonog cet donok pug 56 bonog viho donok! "
                                       br
@@ -56,55 +56,55 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                             " "
                             br
                             Generic Block
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {width Px(55.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, width Px(55.0), valign Middle}
                                       "\u{a0}"
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/emeusdwjx0qg05qkddy68fztgxef4n7nweqgkfpfzo25p6cd39m190rnn5x8dlsg2sym0uy4f85c32bmw6sip.gif") alt="7" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/jaoq83vriourftk2lh8phw88v82fpsk6qnbnfbfod1lx6grfch0dje3293r0j3kqe0evlc91r2g66524my2.gif") alt="2" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/81i0m24x4zg8iu0efi0mrybtleuwcsmeoxrzf9a88c75b5m7p3ywrookg91owzza3mfwwybd3rvoiwhzwln.gif") alt="4" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/mplccieq38xh4yt3w5743j5ic1o8g1ds43gm8p9dgj4ef4oasbvxlndadnltvgyyebjtv78oov2r5scfedb.gif") alt="0" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/iu9d7bp2p0eb7oou9h32c380r5903imxye98f7wnbw43ldjgxdzch43weh0iqw4q0gr8bo57n0wybee2fzd.gif") alt="2" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/30liw4sd5lofu5kkwhi2zgvdxjumr4nlyd3d724398p5juiw7ptz7tybw6ywiaqvpf7dchuas0qg2mvnsmq.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/xzkkivvns7b27cev58n6uj2bct05qnauj97jal1slv1clopqer1oam25j5eky2uxmkagpsdq8qfzggoe23t.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/xmfsqg3y1k39a1zyqxtv7k76oeu9sk4kmaspttl8a4ksbnzmyxfrb3vm4i6kpy7c2utbzoxk8ax4we7shq5.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/y2pklpp29105c7efn42ykd8vekpz1ydysdxmmw97cwl1xect9ndzq1pwoslc5q1roqns96un1iycybc5exg.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/vwzghaxgpzldigar7w4yvp343vqr7zlqpjty0rhz5z44meztaa537fcmqdfhy8p44pk2w8kes5j9nrs2frh.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/5p1kkkv17a4lrfl5ez44z8kcehaiq78zk1iah64aeblx0lwhupri3xjvmlcaer54t8ntimh7wwojigqz4xm.gif") alt="56" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {width Px(55.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, width Px(55.0), valign Middle}
                                       "\u{a0}"
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #933f24, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #933f24, align Center, valign Middle}
                                       " (Fiduloc - Donok) "
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #933f24, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #933f24, align Center, valign Middle}
                                       br
                                       " Cilil lok wel fada sode! Ni konuwu biwaciguzi ga. "
                                       br
@@ -158,10 +158,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, Sans, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Top}
+                  Presentation cell 1x1 TableCell {align Center, valign Top}
                     LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -184,10 +184,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #187272, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #187272, align Center, valign Middle}
                                       br
                                       " Mo bujecef ce poge sow donok lok kek budi ce lok wabo meko ce kuguruz nad dufiruzo! Lunube jomo j gebazo ro babin nu foj ci dug tahodov somel. 7 bonog cet donok pug 56 bonog viho donok! "
                                       br
@@ -205,55 +205,55 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                             " "
                             br
                             Generic Block
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {width Px(55.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, width Px(55.0), valign Middle}
                                       "\u{a0}"
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/emeusdwjx0qg05qkddy68fztgxef4n7nweqgkfpfzo25p6cd39m190rnn5x8dlsg2sym0uy4f85c32bmw6sip.gif") alt="7" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/jaoq83vriourftk2lh8phw88v82fpsk6qnbnfbfod1lx6grfch0dje3293r0j3kqe0evlc91r2g66524my2.gif") alt="2" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/81i0m24x4zg8iu0efi0mrybtleuwcsmeoxrzf9a88c75b5m7p3ywrookg91owzza3mfwwybd3rvoiwhzwln.gif") alt="4" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/mplccieq38xh4yt3w5743j5ic1o8g1ds43gm8p9dgj4ef4oasbvxlndadnltvgyyebjtv78oov2r5scfedb.gif") alt="0" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/iu9d7bp2p0eb7oou9h32c380r5903imxye98f7wnbw43ldjgxdzch43weh0iqw4q0gr8bo57n0wybee2fzd.gif") alt="2" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/30liw4sd5lofu5kkwhi2zgvdxjumr4nlyd3d724398p5juiw7ptz7tybw6ywiaqvpf7dchuas0qg2mvnsmq.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/xzkkivvns7b27cev58n6uj2bct05qnauj97jal1slv1clopqer1oam25j5eky2uxmkagpsdq8qfzggoe23t.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/xmfsqg3y1k39a1zyqxtv7k76oeu9sk4kmaspttl8a4ksbnzmyxfrb3vm4i6kpy7c2utbzoxk8ax4we7shq5.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/y2pklpp29105c7efn42ykd8vekpz1ydysdxmmw97cwl1xect9ndzq1pwoslc5q1roqns96un1iycybc5exg.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/vwzghaxgpzldigar7w4yvp343vqr7zlqpjty0rhz5z44meztaa537fcmqdfhy8p44pk2w8kes5j9nrs2frh.gif") alt="5" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       Link Inline {color #bbbbbb} -> #
                                         img Remote("https://example.com/5p1kkkv17a4lrfl5ez44z8kcehaiq78zk1iah64aeblx0lwhupri3xjvmlcaer54t8ntimh7wwojigqz4xm.gif") alt="56" NonexNone {width Px(43.0)}
-                                    Presentation cell 1x1 TableCell {width Px(55.0), valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, width Px(55.0), valign Middle}
                                       "\u{a0}"
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #933f24, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #933f24, align Center, valign Middle}
                                       " (Fiduloc - Donok) "
-                              LayoutTable Table {width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(80.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #933f24, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #933f24, align Center, valign Middle}
                                       br
                                       " Cilil lok wel fada sode! Ni konuwu biwaciguzi ga. "
                                       br

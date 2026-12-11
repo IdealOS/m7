@@ -6,76 +6,76 @@ text 120,39 16px "[Lametit Venu]"
 fill 0,69 360x1245 [255, 255, 255, 255]
 fill 0,69 360x1245 [255, 255, 255, 255]
 text 35,124 22px "Bovoran, Citado!"
-text 48,163 16px "Rowomo duk kaguhu [Lametit Venu]."
-text 36,189 16px "Te’ka femolowi ja huce cuz lo wemew."
-text 56,215 16px "Ja tow ber cuvo buk fu [Lametit"
-text 48,241 16px "Venu], tu pevi mapocaf cire zosu:"
+text 35,163 16px "Rowomo duk kaguhu [Lametit Venu]."
+text 35,189 16px "Te’ka femolowi ja huce cuz lo wemew."
+text 35,215 16px "Ja tow ber cuvo buk fu [Lametit"
+text 35,241 16px "Venu], tu pevi mapocaf cire zosu:"
 fill 35,279 326x39 [56, 105, 212, 255]
 border 35,279 326x39 [10.0, 18.0, 10.0, 18.0]
 text 150,304 16px "Tu pevi Cire"
-text 52,366 16px "Duk lobipirek, kafa'v boco jemem"
-text 132,392 16px "womicatozir:"
+text 35,366 16px "Duk lobipirek, kafa'v boco jemem"
+text 35,392 16px "womicatozir:"
 fill 35,420 290x70 [244, 244, 247, 255]
-text 104,450 16px "Jemem Wisu:"
-text 200,450 16px "Citado"
-text 112,469 16px "Huvisove:"
-text 192,469 16px "Citado"
-text 44,529 16px "Cuz'ge murofam b Citado wet tirud."
-text 40,555 16px "Cuz lel bagahup ja b cozuwu foreben"
-text 104,581 16px "mi lelusa jos rawi."
+text 51,450 16px "Jemem Wisu:"
+text 147,450 16px "Citado"
+text 51,469 16px "Huvisove:"
+text 131,469 16px "Citado"
+text 35,529 16px "Cuz'ge murofam b Citado wet tirud."
+text 35,555 16px "Cuz lel bagahup ja b cozuwu foreben"
+text 35,581 16px "mi lelusa jos rawi."
 fill 35,608 290x70 [244, 244, 247, 255]
-text 80,638 16px "Tirud Migec Polo:"
-text 224,638 16px "Citado"
-text 88,658 16px "Tirud Sah Polo:"
-text 216,658 16px "Citado"
-text 36,717 16px "Va cuz huce jos pohudusim, zira bobi"
-text 40,743 16px "ja"
-text 64,743 16px "hodul nah zimivoha kazuvuz dini"
-fill 64,745 40x1 [56, 105, 212, 255]
-fill 104,745 8x1 [56, 105, 212, 255]
-fill 112,745 24x1 [56, 105, 212, 255]
-fill 136,745 8x1 [56, 105, 212, 255]
-fill 144,745 64x1 [56, 105, 212, 255]
-fill 208,745 8x1 [56, 105, 212, 255]
-fill 216,745 56x1 [56, 105, 212, 255]
-fill 272,745 8x1 [56, 105, 212, 255]
-fill 280,745 32x1 [56, 105, 212, 255]
-text 312,743 16px "."
-text 36,769 16px "(Te'ka fobiwesot jonab ke wiseheni.)"
-text 60,795 16px "Te wulo nuteb"
-text 172,795 16px "luwa jija"
-fill 172,797 32x1 [56, 105, 212, 255]
-fill 204,797 8x1 [56, 105, 212, 255]
-fill 212,797 32x1 [56, 105, 212, 255]
-text 252,795 16px "desoju"
-text 120,821 16px "zobazepe relaj."
-text 148,866 16px "Rowomo,"
-text 36,892 16px "[Pihice Venu] bor ber [Lametit Venu]"
-text 164,918 16px "dini"
-text 52,963 16px "D.V."
-text 92,963 16px "Zawi vororocum powo deriguk"
-text 72,989 16px "murofam? Cutab buk nah"
-text 256,989 16px "powo"
-fill 256,991 32x1 [56, 105, 212, 255]
-text 52,1015 16px "limewesopalam"
-fill 52,1017 104x1 [56, 105, 212, 255]
-text 156,1015 16px ". Mi, mubo henar ja"
-text 60,1041 16px "pevi hodul, ber [Lametit Venu]"
-text 56,1067 16px "nevatuz dini ri silodu nifib ja"
-text 160,1093 16px "powo!"
+text 51,638 16px "Tirud Migec Polo:"
+text 195,638 16px "Citado"
+text 51,658 16px "Tirud Sah Polo:"
+text 179,658 16px "Citado"
+text 35,717 16px "Va cuz huce jos pohudusim, zira bobi"
+text 35,743 16px "ja"
+text 59,743 16px "hodul nah zimivoha kazuvuz dini"
+fill 59,745 40x1 [56, 105, 212, 255]
+fill 99,745 8x1 [56, 105, 212, 255]
+fill 107,745 24x1 [56, 105, 212, 255]
+fill 131,745 8x1 [56, 105, 212, 255]
+fill 139,745 64x1 [56, 105, 212, 255]
+fill 203,745 8x1 [56, 105, 212, 255]
+fill 211,745 56x1 [56, 105, 212, 255]
+fill 267,745 8x1 [56, 105, 212, 255]
+fill 275,745 32x1 [56, 105, 212, 255]
+text 307,743 16px "."
+text 35,769 16px "(Te'ka fobiwesot jonab ke wiseheni.)"
+text 35,795 16px "Te wulo nuteb"
+text 147,795 16px "luwa jija"
+fill 147,797 32x1 [56, 105, 212, 255]
+fill 179,797 8x1 [56, 105, 212, 255]
+fill 187,797 32x1 [56, 105, 212, 255]
+text 227,795 16px "desoju"
+text 35,821 16px "zobazepe relaj."
+text 35,866 16px "Rowomo,"
+text 35,892 16px "[Pihice Venu] bor ber [Lametit Venu]"
+text 35,918 16px "dini"
+text 35,963 16px "D.V."
+text 75,963 16px "Zawi vororocum powo deriguk"
+text 35,989 16px "murofam? Cutab buk nah"
+text 219,989 16px "powo"
+fill 219,991 32x1 [56, 105, 212, 255]
+text 35,1015 16px "limewesopalam"
+fill 35,1017 104x1 [56, 105, 212, 255]
+text 139,1015 16px ". Mi, mubo henar ja"
+text 35,1041 16px "pevi hodul, ber [Lametit Venu]"
+text 35,1067 16px "nevatuz dini ri silodu nifib ja"
+text 35,1093 16px "powo!"
 border 35,1126 290x153 [1.0, 0.0, 0.0, 0.0]
-text 50,1175 13px "Va cuz’ka humahi satabes wala ber hukome"
-text 50,1196 13px "kosuz, cupu bor riguj ber DOF laraj rufu"
-text 125,1217 13px "boco tud vilugow."
-text 160,1254 13px "Citado"
+text 38,1175 13px "Va cuz’ka humahi satabes wala ber hukome"
+text 38,1196 13px "kosuz, cupu bor riguj ber DOF laraj rufu"
+text 38,1217 13px "boco tud vilugow."
+text 38,1254 13px "Citado"
 text 115,1369 13px "[Jocevom Venu, RAJ]"
 text 128,1390 13px "5910 Lugaja Hi."
 text 148,1411 13px "Kicib 5910"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
 link 1 150,289 16x19 166,289 8x19 174,289 32x19 206,289 8x19 214,289 32x19 35,279 326x39
-link 2 64,725 40x26 104,725 8x26 112,725 24x26 136,725 8x26 144,725 64x26 208,725 8x26 216,725 56x26 272,725 8x26 280,725 32x26
-link 1 172,777 32x26 204,777 8x26 212,777 32x26
-link 1 256,971 32x26 52,997 104x26
+link 2 59,725 40x26 99,725 8x26 107,725 24x26 131,725 8x26 139,725 64x26 203,725 8x26 211,725 56x26 267,725 8x26 275,725 32x26
+link 1 147,777 32x26 179,777 8x26 187,777 32x26
+link 1 219,971 32x26 35,997 104x26
 == 600px
 size 600x1213
 fill 0,0 600x1213 [244, 244, 247, 255]
@@ -84,64 +84,64 @@ text 240,39 16px "[Lametit Venu]"
 fill 0,69 600x990 [255, 255, 255, 255]
 fill 0,69 600x990 [255, 255, 255, 255]
 text 35,124 22px "Bovoran, Citado!"
-text 48,163 16px "Rowomo duk kaguhu [Lametit Venu]. Te’ka femolowi ja huce cuz lo"
-text 36,189 16px "wemew. Ja tow ber cuvo buk fu [Lametit Venu], tu pevi mapocaf cire"
-text 280,215 16px "zosu:"
+text 35,163 16px "Rowomo duk kaguhu [Lametit Venu]. Te’ka femolowi ja huce cuz lo"
+text 35,189 16px "wemew. Ja tow ber cuvo buk fu [Lametit Venu], tu pevi mapocaf cire"
+text 35,215 16px "zosu:"
 fill 234,253 132x39 [56, 105, 212, 255]
 border 234,253 132x39 [10.0, 18.0, 10.0, 18.0]
 text 252,278 16px "Tu pevi Cire"
-text 120,340 16px "Duk lobipirek, kafa'v boco jemem womicatozir:"
+text 35,340 16px "Duk lobipirek, kafa'v boco jemem womicatozir:"
 fill 35,368 530x70 [244, 244, 247, 255]
-text 224,398 16px "Jemem Wisu:"
-text 320,398 16px "Citado"
-text 232,417 16px "Huvisove:"
-text 312,417 16px "Citado"
-text 52,477 16px "Cuz'ge murofam b Citado wet tirud. Cuz lel bagahup ja b cozuwu"
-text 192,503 16px "foreben mi lelusa jos rawi."
+text 51,398 16px "Jemem Wisu:"
+text 147,398 16px "Citado"
+text 51,417 16px "Huvisove:"
+text 131,417 16px "Citado"
+text 35,477 16px "Cuz'ge murofam b Citado wet tirud. Cuz lel bagahup ja b cozuwu"
+text 35,503 16px "foreben mi lelusa jos rawi."
 fill 35,530 530x70 [244, 244, 247, 255]
-text 200,560 16px "Tirud Migec Polo:"
-text 344,560 16px "Citado"
-text 208,580 16px "Tirud Sah Polo:"
-text 336,580 16px "Citado"
-text 36,639 16px "Va cuz huce jos pohudusim, zira bobi ja"
-text 356,639 16px "hodul nah zimivoha kazuvuz"
-fill 356,641 40x1 [56, 105, 212, 255]
-fill 396,641 8x1 [56, 105, 212, 255]
-fill 404,641 24x1 [56, 105, 212, 255]
-fill 428,641 8x1 [56, 105, 212, 255]
-fill 436,641 64x1 [56, 105, 212, 255]
-fill 500,641 8x1 [56, 105, 212, 255]
-fill 508,641 56x1 [56, 105, 212, 255]
-text 36,665 16px "dini"
-fill 36,667 32x1 [56, 105, 212, 255]
-text 68,665 16px ". (Te'ka fobiwesot jonab ke wiseheni.) Te wulo nuteb"
-text 492,665 16px "luwa jija"
-fill 492,667 32x1 [56, 105, 212, 255]
-fill 524,667 8x1 [56, 105, 212, 255]
-fill 532,667 32x1 [56, 105, 212, 255]
-text 212,691 16px "desoju zobazepe relaj."
-text 268,736 16px "Rowomo,"
-text 136,762 16px "[Pihice Venu] bor ber [Lametit Venu] dini"
-text 60,807 16px "D.V."
-text 100,807 16px "Zawi vororocum powo deriguk murofam? Cutab buk nah"
-text 508,807 16px "powo"
-fill 508,809 32x1 [56, 105, 212, 255]
-text 48,833 16px "limewesopalam"
-fill 48,835 104x1 [56, 105, 212, 255]
-text 152,833 16px ". Mi, mubo henar ja pevi hodul, ber [Lametit Venu]"
-text 152,859 16px "nevatuz dini ri silodu nifib ja powo!"
+text 51,560 16px "Tirud Migec Polo:"
+text 195,560 16px "Citado"
+text 51,580 16px "Tirud Sah Polo:"
+text 179,580 16px "Citado"
+text 35,639 16px "Va cuz huce jos pohudusim, zira bobi ja"
+text 355,639 16px "hodul nah zimivoha kazuvuz"
+fill 355,641 40x1 [56, 105, 212, 255]
+fill 395,641 8x1 [56, 105, 212, 255]
+fill 403,641 24x1 [56, 105, 212, 255]
+fill 427,641 8x1 [56, 105, 212, 255]
+fill 435,641 64x1 [56, 105, 212, 255]
+fill 499,641 8x1 [56, 105, 212, 255]
+fill 507,641 56x1 [56, 105, 212, 255]
+text 35,665 16px "dini"
+fill 35,667 32x1 [56, 105, 212, 255]
+text 67,665 16px ". (Te'ka fobiwesot jonab ke wiseheni.) Te wulo nuteb"
+text 491,665 16px "luwa jija"
+fill 491,667 32x1 [56, 105, 212, 255]
+fill 523,667 8x1 [56, 105, 212, 255]
+fill 531,667 32x1 [56, 105, 212, 255]
+text 35,691 16px "desoju zobazepe relaj."
+text 35,736 16px "Rowomo,"
+text 35,762 16px "[Pihice Venu] bor ber [Lametit Venu] dini"
+text 35,807 16px "D.V."
+text 75,807 16px "Zawi vororocum powo deriguk murofam? Cutab buk nah"
+text 483,807 16px "powo"
+fill 483,809 32x1 [56, 105, 212, 255]
+text 35,833 16px "limewesopalam"
+fill 35,835 104x1 [56, 105, 212, 255]
+text 139,833 16px ". Mi, mubo henar ja pevi hodul, ber [Lametit Venu]"
+text 35,859 16px "nevatuz dini ri silodu nifib ja powo!"
 border 35,892 530x131 [1.0, 0.0, 0.0, 0.0]
-text 53,941 13px "Va cuz’ka humahi satabes wala ber hukome kosuz, cupu bor riguj ber DOF laraj"
-text 228,962 13px "rufu boco tud vilugow."
-text 280,999 13px "Citado"
+text 38,941 13px "Va cuz’ka humahi satabes wala ber hukome kosuz, cupu bor riguj ber DOF laraj"
+text 38,962 13px "rufu boco tud vilugow."
+text 38,999 13px "Citado"
 text 235,1113 13px "[Jocevom Venu, RAJ]"
 text 248,1135 13px "5910 Lugaja Hi."
 text 268,1156 13px "Kicib 5910"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
 link 1 252,263 16x19 268,263 8x19 276,263 32x19 308,263 8x19 316,263 32x19 234,253 132x39
-link 2 356,621 40x26 396,621 8x26 404,621 24x26 428,621 8x26 436,621 64x26 500,621 8x26 508,621 56x26 36,647 32x26
-link 1 492,647 32x26 524,647 8x26 532,647 32x26
-link 1 508,789 32x26 48,815 104x26
+link 2 355,621 40x26 395,621 8x26 403,621 24x26 427,621 8x26 435,621 64x26 499,621 8x26 507,621 56x26 35,647 32x26
+link 1 491,647 32x26 523,647 8x26 531,647 32x26
+link 1 483,789 32x26 35,815 104x26
 == 900px
 size 900x1213
 fill 0,0 900x1213 [244, 244, 247, 255]
@@ -150,62 +150,62 @@ text 390,39 16px "[Lametit Venu]"
 fill 0,69 900x990 [255, 255, 255, 255]
 fill 165,69 570x990 [255, 255, 255, 255]
 text 200,124 22px "Bovoran, Citado!"
-text 210,163 16px "Rowomo duk kaguhu [Lametit Venu]. Te’ka femolowi ja huce cuz"
-text 226,189 16px "lo wemew. Ja tow ber cuvo buk fu [Lametit Venu], tu pevi"
-text 378,215 16px "mapocaf cire zosu:"
+text 200,163 16px "Rowomo duk kaguhu [Lametit Venu]. Te’ka femolowi ja huce cuz"
+text 200,189 16px "lo wemew. Ja tow ber cuvo buk fu [Lametit Venu], tu pevi"
+text 200,215 16px "mapocaf cire zosu:"
 fill 384,253 132x39 [56, 105, 212, 255]
 border 384,253 132x39 [10.0, 18.0, 10.0, 18.0]
 text 402,278 16px "Tu pevi Cire"
-text 270,340 16px "Duk lobipirek, kafa'v boco jemem womicatozir:"
+text 200,340 16px "Duk lobipirek, kafa'v boco jemem womicatozir:"
 fill 200,368 500x70 [244, 244, 247, 255]
-text 374,398 16px "Jemem Wisu:"
-text 470,398 16px "Citado"
-text 382,417 16px "Huvisove:"
-text 462,417 16px "Citado"
-text 202,477 16px "Cuz'ge murofam b Citado wet tirud. Cuz lel bagahup ja b cozuwu"
-text 342,503 16px "foreben mi lelusa jos rawi."
+text 216,398 16px "Jemem Wisu:"
+text 312,398 16px "Citado"
+text 216,417 16px "Huvisove:"
+text 296,417 16px "Citado"
+text 200,477 16px "Cuz'ge murofam b Citado wet tirud. Cuz lel bagahup ja b cozuwu"
+text 200,503 16px "foreben mi lelusa jos rawi."
 fill 200,530 500x70 [244, 244, 247, 255]
-text 350,560 16px "Tirud Migec Polo:"
-text 494,560 16px "Citado"
-text 358,580 16px "Tirud Sah Polo:"
-text 486,580 16px "Citado"
-text 218,639 16px "Va cuz huce jos pohudusim, zira bobi ja"
-text 538,639 16px "hodul nah zimivoha"
-fill 538,641 40x1 [56, 105, 212, 255]
-fill 578,641 8x1 [56, 105, 212, 255]
-fill 586,641 24x1 [56, 105, 212, 255]
-fill 610,641 8x1 [56, 105, 212, 255]
-fill 618,641 64x1 [56, 105, 212, 255]
-text 218,665 16px "kazuvuz dini"
-fill 218,667 56x1 [56, 105, 212, 255]
-fill 274,667 8x1 [56, 105, 212, 255]
-fill 282,667 32x1 [56, 105, 212, 255]
-text 314,665 16px ". (Te'ka fobiwesot jonab ke wiseheni.) Te wulo"
-text 298,691 16px "nuteb"
-text 346,691 16px "luwa jija"
-fill 346,693 32x1 [56, 105, 212, 255]
-fill 378,693 8x1 [56, 105, 212, 255]
-fill 386,693 32x1 [56, 105, 212, 255]
-text 426,691 16px "desoju zobazepe relaj."
-text 418,736 16px "Rowomo,"
-text 286,762 16px "[Pihice Venu] bor ber [Lametit Venu] dini"
-text 210,807 16px "D.V."
-text 250,807 16px "Zawi vororocum powo deriguk murofam? Cutab buk nah"
-text 658,807 16px "powo"
-fill 658,809 32x1 [56, 105, 212, 255]
-text 222,833 16px "limewesopalam"
-fill 222,835 104x1 [56, 105, 212, 255]
-text 326,833 16px ". Mi, mubo henar ja pevi hodul, ber [Lametit"
-text 278,859 16px "Venu] nevatuz dini ri silodu nifib ja powo!"
+text 216,560 16px "Tirud Migec Polo:"
+text 360,560 16px "Citado"
+text 216,580 16px "Tirud Sah Polo:"
+text 344,580 16px "Citado"
+text 200,639 16px "Va cuz huce jos pohudusim, zira bobi ja"
+text 520,639 16px "hodul nah zimivoha"
+fill 520,641 40x1 [56, 105, 212, 255]
+fill 560,641 8x1 [56, 105, 212, 255]
+fill 568,641 24x1 [56, 105, 212, 255]
+fill 592,641 8x1 [56, 105, 212, 255]
+fill 600,641 64x1 [56, 105, 212, 255]
+text 200,665 16px "kazuvuz dini"
+fill 200,667 56x1 [56, 105, 212, 255]
+fill 256,667 8x1 [56, 105, 212, 255]
+fill 264,667 32x1 [56, 105, 212, 255]
+text 296,665 16px ". (Te'ka fobiwesot jonab ke wiseheni.) Te wulo"
+text 200,691 16px "nuteb"
+text 248,691 16px "luwa jija"
+fill 248,693 32x1 [56, 105, 212, 255]
+fill 280,693 8x1 [56, 105, 212, 255]
+fill 288,693 32x1 [56, 105, 212, 255]
+text 328,691 16px "desoju zobazepe relaj."
+text 200,736 16px "Rowomo,"
+text 200,762 16px "[Pihice Venu] bor ber [Lametit Venu] dini"
+text 200,807 16px "D.V."
+text 240,807 16px "Zawi vororocum powo deriguk murofam? Cutab buk nah"
+text 648,807 16px "powo"
+fill 648,809 32x1 [56, 105, 212, 255]
+text 200,833 16px "limewesopalam"
+fill 200,835 104x1 [56, 105, 212, 255]
+text 304,833 16px ". Mi, mubo henar ja pevi hodul, ber [Lametit"
+text 200,859 16px "Venu] nevatuz dini ri silodu nifib ja powo!"
 border 200,892 500x131 [1.0, 0.0, 0.0, 0.0]
 text 203,941 13px "Va cuz’ka humahi satabes wala ber hukome kosuz, cupu bor riguj ber DOF laraj"
-text 378,962 13px "rufu boco tud vilugow."
-text 430,999 13px "Citado"
+text 203,962 13px "rufu boco tud vilugow."
+text 203,999 13px "Citado"
 text 385,1113 13px "[Jocevom Venu, RAJ]"
 text 398,1135 13px "5910 Lugaja Hi."
 text 418,1156 13px "Kicib 5910"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
 link 1 402,263 16x19 418,263 8x19 426,263 32x19 458,263 8x19 466,263 32x19 384,253 132x39
-link 2 538,621 40x26 578,621 8x26 586,621 24x26 610,621 8x26 618,621 64x26 218,647 56x26 274,647 8x26 282,647 32x26
-link 1 346,673 32x26 378,673 8x26 386,673 32x26
-link 1 658,789 32x26 222,815 104x26
+link 2 520,621 40x26 560,621 8x26 568,621 24x26 592,621 8x26 600,621 64x26 200,647 56x26 256,647 8x26 264,647 32x26
+link 1 248,673 32x26 280,673 8x26 288,673 32x26
+link 1 648,789 32x26 200,815 104x26

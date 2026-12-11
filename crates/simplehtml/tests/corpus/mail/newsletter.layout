@@ -2,60 +2,60 @@
 size 360x372
 fill 0,0 360x372 [238, 238, 238, 255]
 fill 0,0 360x372 [255, 255, 255, 255]
-image 120,10 120x40 node 9
-text 68,119 28px "Winter timetable"
-text 20,163 16px "From"
-text 60,163 16px "Monday 8 December"
-text 196,163 16px ", trams run every"
-text 72,187 16px "ten minutes"
-text 168,187 16px "until midnight."
-text 154,244 13px "Left column"
-text 142,284 16px "Right column"
+image 10,10 120x40 node 9
+text 10,119 28px "Winter timetable"
+text 10,163 16px "From"
+text 50,163 16px "Monday 8 December"
+text 186,163 16px ", trams run every"
+text 10,187 16px "ten minutes"
+text 106,187 16px "until midnight."
+text 10,244 13px "Left column"
+text 10,284 16px "Right column"
 fill 0,298 360x39 [230, 57, 70, 255]
 text 112,323 16px "See the timetable"
-text 75,358 12px "Unsubscribe ·"
-text 159,358 12px "help@tram.example.com"
-fill 159,360 126x1 [0, 0, 238, 255]
+text 10,358 12px "Unsubscribe ·"
+text 94,358 12px "help@tram.example.com"
+fill 94,360 126x1 [0, 0, 238, 255]
 link 0 112,308 24x19 136,308 8x19 144,308 24x19 168,308 8x19 176,308 72x19
-link 1 159,348 126x14
+link 1 94,348 126x14
 == 600px
 size 600x348
 fill 0,0 600x348 [238, 238, 238, 255]
 fill 0,0 600x348 [255, 255, 255, 255]
-image 240,10 120x40 node 9
-text 188,119 28px "Winter timetable"
-text 32,163 16px "From"
-text 72,163 16px "Monday 8 December"
-text 208,163 16px ", trams run every"
-text 352,163 16px "ten minutes"
-text 448,163 16px "until midnight."
-text 274,220 13px "Left column"
-text 262,260 16px "Right column"
+image 10,10 120x40 node 9
+text 10,119 28px "Winter timetable"
+text 10,163 16px "From"
+text 50,163 16px "Monday 8 December"
+text 186,163 16px ", trams run every"
+text 330,163 16px "ten minutes"
+text 426,163 16px "until midnight."
+text 10,220 13px "Left column"
+text 10,260 16px "Right column"
 fill 0,274 600x39 [230, 57, 70, 255]
 text 232,299 16px "See the timetable"
-text 195,334 12px "Unsubscribe ·"
-text 279,334 12px "help@tram.example.com"
-fill 279,336 126x1 [0, 0, 238, 255]
+text 10,334 12px "Unsubscribe ·"
+text 94,334 12px "help@tram.example.com"
+fill 94,336 126x1 [0, 0, 238, 255]
 link 0 232,284 24x19 256,284 8x19 264,284 24x19 288,284 8x19 296,284 72x19
-link 1 279,324 126x14
+link 1 94,324 126x14
 == 900px
 size 900x333
 fill 0,0 900x333 [238, 238, 238, 255]
 fill 150,0 600x333 [255, 255, 255, 255]
-image 240,10 120x40 node 9
-text 188,119 28px "Winter timetable"
-text 168,163 16px "From"
-text 208,163 16px "Monday 8 December"
-text 344,163 16px ", trams run"
-text 168,187 16px "every"
-text 216,187 16px "ten minutes"
-text 312,187 16px "until midnight."
-text 264,244 13px "Left column"
-text 552,244 16px "Right column"
+image 160,10 120x40 node 9
+text 160,119 28px "Winter timetable"
+text 160,163 16px "From"
+text 200,163 16px "Monday 8 December"
+text 336,163 16px ", trams run"
+text 160,187 16px "every"
+text 208,187 16px "ten minutes"
+text 304,187 16px "until midnight."
+text 160,244 13px "Left column"
+text 460,244 16px "Right column"
 fill 150,259 300x39 [230, 57, 70, 255]
 text 232,284 16px "See the timetable"
-text 195,319 12px "Unsubscribe ·"
-text 279,319 12px "help@tram.example.com"
-fill 279,321 126x1 [0, 0, 238, 255]
+text 160,319 12px "Unsubscribe ·"
+text 244,319 12px "help@tram.example.com"
+fill 244,321 126x1 [0, 0, 238, 255]
 link 0 232,269 24x19 256,269 8x19 264,269 24x19 288,269 8x19 296,269 72x19
-link 1 279,308 126x14
+link 1 244,308 126x14

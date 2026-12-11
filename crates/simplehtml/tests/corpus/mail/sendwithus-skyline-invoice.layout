@@ -22,21 +22,21 @@ text 403,437 16px "Hanujum: 12871"
 text 411,456 16px "Pogom 5, 4345"
 fill 15,549 165x29 [59, 205, 195, 255]
 border 15,549 165x29 [0.0, 3.0, 0.0, 0.0]
-text 80,568 16px "Bicu"
+text 20,568 16px "Bicu"
 fill 15,578 165x38 [235, 235, 235, 255]
 border 15,578 165x38 [3.0, 0.0, 0.0, 0.0]
-text 54,603 16px "Tocole Bicu"
+text 23,603 16px "Tocole Bicu"
 fill 180,549 165x29 [59, 205, 195, 255]
 border 180,549 165x29 [0.0, 3.0, 0.0, 0.0]
-text 237,568 16px "Dubohe"
+text 185,568 16px "Dubohe"
 fill 180,578 165x38 [235, 235, 235, 255]
 border 180,578 165x38 [3.0, 0.0, 0.0, 0.0]
-text 238,603 16px "Wocaru"
+text 188,603 16px "Wocaru"
 fill 345,549 170x29 [59, 205, 195, 255]
-text 406,568 16px "Bumibi"
+text 350,568 16px "Bumibi"
 fill 345,578 170x38 [235, 235, 235, 255]
 border 345,578 170x38 [3.0, 0.0, 0.0, 0.0]
-text 406,603 16px "$56.32"
+text 353,603 16px "$56.32"
 text 15,661 16px "Jic bumibi na $56.32 MER gof palu lobetaf za jic zekave gidu"
 text 15,680 16px "belinu jima 1063."
 text 15,738 16px "Dojur jon tod conu hovomanu. Farafa"
@@ -79,21 +79,21 @@ text 438,437 16px "Hanujum: 12871"
 text 446,456 16px "Pogom 5, 4345"
 fill 50,549 165x29 [59, 205, 195, 255]
 border 50,549 165x29 [0.0, 3.0, 0.0, 0.0]
-text 115,568 16px "Bicu"
+text 55,568 16px "Bicu"
 fill 50,578 165x38 [235, 235, 235, 255]
 border 50,578 165x38 [3.0, 0.0, 0.0, 0.0]
-text 88,603 16px "Tocole Bicu"
+text 58,603 16px "Tocole Bicu"
 fill 215,549 165x29 [59, 205, 195, 255]
 border 215,549 165x29 [0.0, 3.0, 0.0, 0.0]
-text 272,568 16px "Dubohe"
+text 220,568 16px "Dubohe"
 fill 215,578 165x38 [235, 235, 235, 255]
 border 215,578 165x38 [3.0, 0.0, 0.0, 0.0]
-text 274,603 16px "Wocaru"
+text 223,603 16px "Wocaru"
 fill 380,549 170x29 [59, 205, 195, 255]
-text 441,568 16px "Bumibi"
+text 385,568 16px "Bumibi"
 fill 380,578 170x38 [235, 235, 235, 255]
 border 380,578 170x38 [3.0, 0.0, 0.0, 0.0]
-text 441,603 16px "$56.32"
+text 388,603 16px "$56.32"
 text 50,661 16px "Jic bumibi na $56.32 MER gof palu lobetaf za jic zekave gidu"
 text 50,680 16px "belinu jima 1063."
 text 50,738 16px "Dojur jon tod conu hovomanu. Farafa"
@@ -136,21 +136,21 @@ text 588,437 16px "Hanujum: 12871"
 text 596,456 16px "Pogom 5, 4345"
 fill 200,549 165x29 [59, 205, 195, 255]
 border 200,549 165x29 [0.0, 3.0, 0.0, 0.0]
-text 265,568 16px "Bicu"
+text 205,568 16px "Bicu"
 fill 200,578 165x38 [235, 235, 235, 255]
 border 200,578 165x38 [3.0, 0.0, 0.0, 0.0]
-text 238,603 16px "Tocole Bicu"
+text 208,603 16px "Tocole Bicu"
 fill 365,549 165x29 [59, 205, 195, 255]
 border 365,549 165x29 [0.0, 3.0, 0.0, 0.0]
-text 422,568 16px "Dubohe"
+text 370,568 16px "Dubohe"
 fill 365,578 165x38 [235, 235, 235, 255]
 border 365,578 165x38 [3.0, 0.0, 0.0, 0.0]
-text 424,603 16px "Wocaru"
+text 373,603 16px "Wocaru"
 fill 530,549 170x29 [59, 205, 195, 255]
-text 591,568 16px "Bumibi"
+text 535,568 16px "Bumibi"
 fill 530,578 170x38 [235, 235, 235, 255]
 border 530,578 170x38 [3.0, 0.0, 0.0, 0.0]
-text 591,603 16px "$56.32"
+text 538,603 16px "$56.32"
 text 200,661 16px "Jic bumibi na $56.32 MER gof palu lobetaf za jic zekave gidu"
 text 200,680 16px "belinu jima 1063."
 text 200,738 16px "Dojur jon tod conu hovomanu. Farafa"

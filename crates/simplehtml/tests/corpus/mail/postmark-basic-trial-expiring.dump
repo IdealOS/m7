@@ -8,10 +8,10 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {align Center, valign Middle}
-          Presentation Table {width Percent(100.0)}
+          Presentation Table {align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
                   Link Inline {color #a8aaaf, weight 700} -> https://example.com/5nfs
                     " [Fiwiwic Gibe] "
               Presentation TableRow
@@ -25,14 +25,14 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
                               "Cowu [Fiwiwic Gibe] sirom jesa pa 4 wepo "
                             Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
                               "Jepohi lab nekabi [Fiwiwic Gibe]. Met'be cihag s nic de name, mi teza nil gulalip pijuwew lab met bu bakobopa nofoj volidud."
-                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                            Presentation Table {align Center, width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {valign Middle}
-                                    Presentation Table {width Percent(100.0)}
+                                    Presentation Table {align Start, width Percent(100.0)}
                                       Generic TableRowGroup {valign Middle}
                                         Presentation TableRow
-                                          Presentation cell 1x1 TableCell {valign Middle}
+                                          Presentation cell 1x1 TableCell {align Center, valign Middle}
                                             Link InlineBlock {color #ffffff, bg #22bc66, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/6x2m
                                               "Luhavip cowu hajucoj"
                             Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
@@ -92,7 +92,7 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
                               " Jo met pizu bof rimudowar bi napa bof kuwa, hufabo bew'k farivele bu norek saf. Met jiw boban bu ketu dimod bi reva ho ro viro pime hebitu polebevo vobol."
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
-                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Presentation Table {align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                     Generic TableRowGroup {valign Middle}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {padding [Px(45.0), Px(45.0), Px(45.0), Px(45.0)], valign Middle}
@@ -109,10 +109,10 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {align Center, valign Middle}
-          Presentation Table {width Percent(100.0)}
+          Presentation Table {align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
                   Link Inline {color #a8aaaf, weight 700} -> https://example.com/5nfs
                     " [Fiwiwic Gibe] "
               Presentation TableRow
@@ -126,14 +126,14 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
                               "Cowu [Fiwiwic Gibe] sirom jesa pa 4 wepo "
                             Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
                               "Jepohi lab nekabi [Fiwiwic Gibe]. Met'be cihag s nic de name, mi teza nil gulalip pijuwew lab met bu bakobopa nofoj volidud."
-                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                            Presentation Table {align Center, width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {valign Middle}
-                                    Presentation Table {width Percent(100.0)}
+                                    Presentation Table {align Start, width Percent(100.0)}
                                       Generic TableRowGroup {valign Middle}
                                         Presentation TableRow
-                                          Presentation cell 1x1 TableCell {valign Middle}
+                                          Presentation cell 1x1 TableCell {align Center, valign Middle}
                                             Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/6x2m
                                               "Luhavip cowu hajucoj"
                             Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
@@ -193,7 +193,7 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
                               " Jo met pizu bof rimudowar bi napa bof kuwa, hufabo bew'k farivele bu norek saf. Met jiw boban bu ketu dimod bi reva ho ro viro pime hebitu polebevo vobol."
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
-                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Presentation Table {align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                     Generic TableRowGroup {valign Middle}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {padding [Px(45.0), Px(45.0), Px(45.0), Px(45.0)], valign Middle}
@@ -210,10 +210,10 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {align Center, valign Middle}
-          Presentation Table {width Percent(100.0)}
+          Presentation Table {align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
                   Link Inline {color #a8aaaf, weight 700} -> https://example.com/5nfs
                     " [Fiwiwic Gibe] "
               Presentation TableRow
@@ -227,14 +227,14 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
                               "Cowu [Fiwiwic Gibe] sirom jesa pa 4 wepo "
                             Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
                               "Jepohi lab nekabi [Fiwiwic Gibe]. Met'be cihag s nic de name, mi teza nil gulalip pijuwew lab met bu bakobopa nofoj volidud."
-                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                            Presentation Table {align Center, width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {valign Middle}
-                                    Presentation Table {width Percent(100.0)}
+                                    Presentation Table {align Start, width Percent(100.0)}
                                       Generic TableRowGroup {valign Middle}
                                         Presentation TableRow
-                                          Presentation cell 1x1 TableCell {valign Middle}
+                                          Presentation cell 1x1 TableCell {align Center, valign Middle}
                                             Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/6x2m
                                               "Luhavip cowu hajucoj"
                             Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
@@ -294,7 +294,7 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
                               " Jo met pizu bof rimudowar bi napa bof kuwa, hufabo bew'k farivele bu norek saf. Met jiw boban bu ketu dimod bi reva ho ro viro pime hebitu polebevo vobol."
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
-                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Presentation Table {align Center, width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                     Generic TableRowGroup {valign Middle}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {padding [Px(45.0), Px(45.0), Px(45.0), Px(45.0)], valign Middle}

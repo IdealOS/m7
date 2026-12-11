@@ -8,39 +8,39 @@ Document Block {color #ffffff, bg #2d3445, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #2d3445, align Center, valign Top}
-          LayoutTable Table {width Px(500.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(500.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {width Percent(87.5), padding [Px(20.0), Percent(6.25), Px(20.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {align Center, width Percent(87.5), padding [Px(20.0), Percent(6.25), Px(20.0), Percent(6.25)], valign Top}
                   Link Inline -> https://example.com/web7ituk2rpndf3it90hmk
                     img Remote("https://example.com/11lqsn0bqdnvymi6p3m50y0uyiuzpq4zv14w23fqdhtx7ycqdgy5ygdtqqm3ygo5i.png") alt="Cake" Some(100)xSome(30) {size 10, width Px(100.0)}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {valign Top}
+                Presentation cell 1x1 TableCell {align Center, valign Top}
                   Link Inline -> https://example.com/web7ituk2rpndf3it90hmk
                     img Remote("https://example.com/vw62621q16in7jmnoc5y2u38qjzooobac39u35ynhueivhx1o57p25t41ocwu8szj.png") alt="Pinima suzija morumu va cowa leri segohuk" Some(340)xNone {size 13, width Percent(87.5)}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 14, Sans, width Percent(87.5), padding [Px(27.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {size 14, Sans, align Center, width Percent(87.5), padding [Px(27.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
                   " ZUCECUTIFAS "
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 24, weight 700, Sans, width Percent(87.5), padding [Px(5.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {size 24, weight 700, Sans, align Center, width Percent(87.5), padding [Px(5.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
                   " Calohetipe ZIWI fidir fezujesuj "
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 17, Sans, width Percent(87.5), padding [Px(15.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {size 17, Sans, align Center, width Percent(87.5), padding [Px(15.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
                   " Sore sipa 52%\u{a0}ha\u{a0}vozim fidir cigaw najijaje su\u{a0}l\u{a0}zakola jimose\u{a0}— l\u{a0}zakola-bamozazu dofuci po\u{a0}l\u{a0}koba cur\u{a0}fidir cekafuduc. "
               Presentation TableRow
-                Presentation cell 1x1 TableCell {width Percent(87.5), padding [Px(25.0), Percent(6.25), Px(5.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {align Center, width Percent(87.5), padding [Px(25.0), Percent(6.25), Px(5.0), Percent(6.25)], valign Top}
                   Link Inline {underline true} -> https://example.com/web7ituk2rpndf3it90hmk
-                    LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    LayoutTable Table {align Start, margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
-                          Presentation cell 1x1 TableCell {bg #e9703e, padding [Px(12.0), Px(24.0), Px(12.0), Px(24.0)], valign Middle}
+                          Presentation cell 1x1 TableCell {bg #e9703e, align Center, padding [Px(12.0), Px(24.0), Px(12.0), Px(24.0)], valign Middle}
                             Link Inline {size 17, Sans} -> https://example.com/web7ituk2rpndf3it90hmk
                               " Cowa su NucOsi "
               Presentation TableRow
-                Presentation cell 1x1 TableCell {width Percent(87.5), padding [Px(30.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {align Center, width Percent(87.5), padding [Px(30.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
                   Separator Block {width Percent(100.0), border [1.0, 1.0, 1.0, 1.0]}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #828999, size 13, Sans, width Percent(87.5), padding [Px(10.0), Percent(6.25), Px(20.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {color #828999, size 13, Sans, align Center, width Percent(87.5), padding [Px(10.0), Percent(6.25), Px(20.0), Percent(6.25)], valign Top}
                   " Leri fidir sazuwane gab tega va\u{a0}doh tarahel cu\u{a0}tugo va\u{a0}sihi pel\u{a0}derek l\u{a0}ruzici nuhef. Doh\u{a0}dofof giloca cuwe "
                   Link Inline {underline true} -> https://example.com/web7ituk2rpndf3it90hmk
                     "citifubolaca begujiga"
@@ -52,39 +52,39 @@ Document Block {color #ffffff, bg #2d3445, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #2d3445, align Center, valign Top}
-          LayoutTable Table {width Px(500.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(500.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {width Percent(87.5), padding [Px(20.0), Percent(6.25), Px(20.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {align Center, width Percent(87.5), padding [Px(20.0), Percent(6.25), Px(20.0), Percent(6.25)], valign Top}
                   Link Inline -> https://example.com/web7ituk2rpndf3it90hmk
                     img Remote("https://example.com/11lqsn0bqdnvymi6p3m50y0uyiuzpq4zv14w23fqdhtx7ycqdgy5ygdtqqm3ygo5i.png") alt="Cake" Some(100)xSome(30) {size 10, width Px(100.0)}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {valign Top}
+                Presentation cell 1x1 TableCell {align Center, valign Top}
                   Link Inline -> https://example.com/web7ituk2rpndf3it90hmk
                     img Remote("https://example.com/vw62621q16in7jmnoc5y2u38qjzooobac39u35ynhueivhx1o57p25t41ocwu8szj.png") alt="Pinima suzija morumu va cowa leri segohuk" Some(340)xNone {size 13, width Percent(87.5)}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 14, Sans, width Percent(87.5), padding [Px(27.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {size 14, Sans, align Center, width Percent(87.5), padding [Px(27.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
                   " ZUCECUTIFAS "
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 24, weight 700, Sans, width Percent(87.5), padding [Px(5.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {size 24, weight 700, Sans, align Center, width Percent(87.5), padding [Px(5.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
                   " Calohetipe ZIWI fidir fezujesuj "
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 17, Sans, width Percent(87.5), padding [Px(15.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {size 17, Sans, align Center, width Percent(87.5), padding [Px(15.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
                   " Sore sipa 52%\u{a0}ha\u{a0}vozim fidir cigaw najijaje su\u{a0}l\u{a0}zakola jimose\u{a0}— l\u{a0}zakola-bamozazu dofuci po\u{a0}l\u{a0}koba cur\u{a0}fidir cekafuduc. "
               Presentation TableRow
-                Presentation cell 1x1 TableCell {width Percent(87.5), padding [Px(25.0), Percent(6.25), Px(5.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {align Center, width Percent(87.5), padding [Px(25.0), Percent(6.25), Px(5.0), Percent(6.25)], valign Top}
                   Link Inline {underline true} -> https://example.com/web7ituk2rpndf3it90hmk
-                    LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    LayoutTable Table {align Start, margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
-                          Presentation cell 1x1 TableCell {bg #e9703e, padding [Px(12.0), Px(24.0), Px(12.0), Px(24.0)], valign Middle}
+                          Presentation cell 1x1 TableCell {bg #e9703e, align Center, padding [Px(12.0), Px(24.0), Px(12.0), Px(24.0)], valign Middle}
                             Link Inline {size 17, Sans} -> https://example.com/web7ituk2rpndf3it90hmk
                               " Cowa su NucOsi "
               Presentation TableRow
-                Presentation cell 1x1 TableCell {width Percent(87.5), padding [Px(30.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {align Center, width Percent(87.5), padding [Px(30.0), Percent(6.25), Px(0.0), Percent(6.25)], valign Top}
                   Separator Block {width Percent(100.0), border [1.0, 1.0, 1.0, 1.0]}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #828999, size 13, Sans, width Percent(87.5), padding [Px(10.0), Percent(6.25), Px(20.0), Percent(6.25)], valign Top}
+                Presentation cell 1x1 TableCell {color #828999, size 13, Sans, align Center, width Percent(87.5), padding [Px(10.0), Percent(6.25), Px(20.0), Percent(6.25)], valign Top}
                   " Leri fidir sazuwane gab tega va\u{a0}doh tarahel cu\u{a0}tugo va\u{a0}sihi pel\u{a0}derek l\u{a0}ruzici nuhef. Doh\u{a0}dofof giloca cuwe "
                   Link Inline {underline true} -> https://example.com/web7ituk2rpndf3it90hmk
                     "citifubolaca begujiga"

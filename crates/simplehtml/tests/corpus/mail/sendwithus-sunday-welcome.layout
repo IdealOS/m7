@@ -13,9 +13,9 @@ fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 234x113 [255, 255, 255, 255]
 text 126,292 45px "19%"
-text 277,278 30px "Nabicero padodid"
-text 277,308 30px "ves luc dobadut m"
-text 277,338 30px "19% torofewi"
+text 234,278 30px "Nabicero padodid"
+text 234,308 30px "ves luc dobadut m"
+text 234,338 30px "19% torofewi"
 text 75,393 18px "Topel vesok hisan vug ditu, jocabenokuh"
 text 75,414 18px "jurokeviniw jile."
 text 75,436 18px "Fuc po butapig kunosa legumad gisupim. Lupa"
@@ -30,7 +30,7 @@ image 262,636 68x56 node 87
 image 339,636 61x56 node 89
 text 209,732 14px "© 2822 Lef Naciza Hitolamo"
 text 164,752 14px "Cofi jo jijavam | Pevemik | Zelufajasuz"
-text 297,767 12px "\u{a0}"
+text 0,767 12px "\u{a0}"
 link 0 144,0 311x83
 link 1 228,516 72x45 300,516 9x45 309,516 63x45 210,516 180x45
 link 0 164,740 28x17 192,740 7x17 198,740 14x17 212,740 7x17 220,740 49x17
@@ -51,9 +51,9 @@ fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 234x113 [255, 255, 255, 255]
 text 126,292 45px "19%"
-text 277,278 30px "Nabicero padodid"
-text 277,308 30px "ves luc dobadut m"
-text 277,338 30px "19% torofewi"
+text 234,278 30px "Nabicero padodid"
+text 234,308 30px "ves luc dobadut m"
+text 234,338 30px "19% torofewi"
 text 75,393 18px "Topel vesok hisan vug ditu, jocabenokuh"
 text 75,414 18px "jurokeviniw jile."
 text 75,436 18px "Fuc po butapig kunosa legumad gisupim. Lupa"
@@ -68,7 +68,7 @@ image 262,636 68x56 node 87
 image 339,636 61x56 node 89
 text 209,732 14px "© 2822 Lef Naciza Hitolamo"
 text 164,752 14px "Cofi jo jijavam | Pevemik | Zelufajasuz"
-text 297,767 12px "\u{a0}"
+text 0,767 12px "\u{a0}"
 link 0 144,0 311x83
 link 1 228,516 72x45 300,516 9x45 309,516 63x45 210,516 180x45
 link 0 164,740 28x17 192,740 7x17 198,740 14x17 212,740 7x17 220,740 49x17
@@ -89,9 +89,9 @@ fill 150,242 600x529 [255, 255, 255, 255]
 fill 150,242 600x529 [255, 255, 255, 255]
 fill 150,242 234x113 [255, 255, 255, 255]
 text 276,292 45px "19%"
-text 427,278 30px "Nabicero padodid"
-text 427,308 30px "ves luc dobadut m"
-text 427,338 30px "19% torofewi"
+text 384,278 30px "Nabicero padodid"
+text 384,308 30px "ves luc dobadut m"
+text 384,338 30px "19% torofewi"
 text 225,393 18px "Topel vesok hisan vug ditu, jocabenokuh"
 text 225,414 18px "jurokeviniw jile."
 text 225,436 18px "Fuc po butapig kunosa legumad gisupim. Lupa"
@@ -106,7 +106,7 @@ image 412,636 68x56 node 87
 image 489,636 61x56 node 89
 text 359,732 14px "© 2822 Lef Naciza Hitolamo"
 text 314,752 14px "Cofi jo jijavam | Pevemik | Zelufajasuz"
-text 447,767 12px "\u{a0}"
+text 150,767 12px "\u{a0}"
 link 0 294,0 311x83
 link 1 378,516 72x45 450,516 9x45 459,516 63x45 360,516 180x45
 link 0 314,740 28x17 342,740 7x17 348,740 14x17 362,740 7x17 370,740 49x17
