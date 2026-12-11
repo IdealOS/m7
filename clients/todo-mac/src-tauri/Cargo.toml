@@ -1,0 +1,35 @@
+[package]
+name = "idealos-todo"
+description = "IdealOS To-Do for the Mac: the device's to-dos, synced through the vault's backup server."
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.90"
+publish = false
+
+# Built on its own (Tauri and WebKit are only for this app), like crates/browser-host.
+[workspace]
+
+[lib]
+name = "todo_mac"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+# IdealOS's own database and sync: the same code the device runs.
+db = { path = "../../../crates/db" }
+protocol = { path = "../../../crates/protocol" }
+backupd = { path = "../../../crates/backupd" }
+backup-crypto = { path = "../../../crates/backup-crypto" }
+# The vault's keys, in the macOS Keychain.
+security-framework = "3"
+
+[dev-dependencies]
+backup-server = { path = "../../../crates/backup-server" }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync"] }

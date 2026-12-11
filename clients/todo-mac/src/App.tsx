@@ -1,0 +1,138 @@
+import { RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { Button, Input, TextField } from "react-aria-components";
+import { PROJECT, TODO, completedPatch, dayOf, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
+import type { Todo, View } from "../../../apps/todo/src/todo.ts";
+import type { Backend } from "./backend.ts";
+import { Detail } from "./Detail.tsx";
+import { useSyncStatus, useTodos, syncLine } from "./hooks.ts";
+import { JoinDialog } from "./Join.tsx";
+import { Sidebar } from "./Sidebar.tsx";
+import { TodoList } from "./TodoList.tsx";
+
+interface Props {
+  backend: Backend;
+  /** The time, for tests. */
+  now?: () => number;
+}
+
+export function App({ backend, now = Date.now }: Props) {
+  const s = useTodos(backend);
+  const sync = useSyncStatus(backend);
+  const [view, setView] = useState<View>({ kind: "inbox" });
+  const [selected, setSelected] = useState<string | null>(null);
+  const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
+  const [entry, setEntry] = useState("");
+  const [joining, setJoining] = useState(false);
+  const today = dayOf(now());
+  const title = viewTitle(view, s.projects, s.areas);
+  const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
+  const project = view.kind === "project" ? s.projects.find((p) => p.id === view.id) : undefined;
+
+  const show = (v: View) => {
+    setView(v);
+    setSelected(null);
+    setKeep(new Set());
+  };
+  const add = async () => {
+    const data = newTodo(entry, view, today, orderAfter(s.todos));
+    if (!data) return;
+    const doc = await s.create(TODO, data);
+    if (doc) {
+      setEntry("");
+      setSelected(doc.id);
+    }
+  };
+  const done = (t: Todo, isDone: boolean) => {
+    if (isDone) setKeep(new Set([...keep, t.id]));
+    void s.update(t.id, completedPatch(isDone, now()));
+  };
+  const newProject = async () => {
+    const doc = await s.create(PROJECT, { title: "", notes: "", order: orderAfter(s.projects) });
+    if (doc) show({ kind: "project", id: doc.id });
+  };
+
+  return (
+    <div className="app">
+      <Sidebar
+        view={view}
+        onView={show}
+        todos={s.todos}
+        projects={s.projects}
+        areas={s.areas}
+        today={today}
+        onNewProject={() => void newProject()}
+      />
+      <main className="main">
+        <header className="main-header">
+          {project ? (
+            <TextField
+              aria-label="Project name"
+              key={project.id}
+              defaultValue={project.title}
+              onBlur={(e) => {
+                const t = (e.target as HTMLInputElement).value.trim();
+                if (t !== project.title) void s.update(project.id, { title: t });
+              }}
+            >
+              <Input className="title-input" placeholder="New Project" />
+            </TextField>
+          ) : (
+            <h1>{title}</h1>
+          )}
+        </header>
+        {view.kind !== "logbook" && (
+          <TextField aria-label="New to-do" className="quick-entry" value={entry} onChange={setEntry}>
+            <Input
+              placeholder="New To-Do (Enter to add; #tags work)"
+              onKeyDown={(e) => e.key === "Enter" && void add()}
+            />
+          </TextField>
+        )}
+        {s.error && (
+          <p className="error" role="alert">
+            {s.error} <Button onPress={s.clearError}>Dismiss</Button>
+          </p>
+        )}
+        {s.loaded && (
+          <TodoList
+            view={view}
+            title={title}
+            todos={s.todos}
+            projects={s.projects}
+            today={today}
+            keep={keep}
+            selected={selected}
+            onSelect={setSelected}
+            onOpenProject={(id) => show({ kind: "project", id })}
+            onDone={done}
+          />
+        )}
+        <footer className="sync-bar">
+          <span className={sync?.error ? "sync-text error" : "sync-text"}>{sync ? syncLine(sync, now()) : ""}</span>
+          {sync && !sync.joined && <Button onPress={() => setJoining(true)}>Join your vault…</Button>}
+          {sync?.joined && (
+            <Button className="icon-button" aria-label="Sync now" onPress={() => void backend.syncNow()}>
+              <RefreshCw size={14} aria-hidden />
+            </Button>
+          )}
+        </footer>
+      </main>
+      {selectedTodo && (
+        <Detail
+          key={selectedTodo.id}
+          todo={selectedTodo}
+          projects={s.projects}
+          today={today}
+          onChange={(patch) => void s.update(selectedTodo.id, patch)}
+          onDelete={() => {
+            setSelected(null);
+            void s.remove(selectedTodo.id);
+          }}
+          onClose={() => setSelected(null)}
+        />
+      )}
+      <JoinDialog backend={backend} isOpen={joining} onClose={() => setJoining(false)} />
+    </div>
+  );
+}
