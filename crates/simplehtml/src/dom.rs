@@ -11,6 +11,9 @@ use html5ever::{Attribute, LocalName, QualName, local_name, ns, parse_document};
 
 pub struct Dom {
     pub nodes: Vec<DomNode>,
+    /// The page is in quirks mode (no doctype, or a legacy one), where browsers
+    /// read some CSS more loosely.
+    pub quirks: bool,
 }
 
 pub struct DomNode {
@@ -35,7 +38,8 @@ pub const DOCUMENT: usize = 0;
 
 impl Dom {
     pub fn parse(html: &str) -> Dom {
-        let sink = Sink { dom: RefCell::new(Dom { nodes: vec![DomNode::new(Data::Document)] }) };
+        let sink =
+            Sink { dom: RefCell::new(Dom { nodes: vec![DomNode::new(Data::Document)], quirks: false }) };
         parse_document(sink, Default::default()).one(html)
     }
 
@@ -212,7 +216,9 @@ impl TreeSink for Sink {
         x == y
     }
 
-    fn set_quirks_mode(&self, _mode: QuirksMode) {}
+    fn set_quirks_mode(&self, mode: QuirksMode) {
+        self.dom.borrow_mut().quirks = mode == QuirksMode::Quirks;
+    }
 
     fn append_before_sibling(&self, sibling: &usize, child: NodeOrText<usize>) {
         let (parent, index) = {
