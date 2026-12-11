@@ -41,3 +41,7 @@ glow = "0.17"
 [profile.release]
 debug = false
 strip = true
+# Whole-program optimization across Servo's crates: about 8% less CPU per paint on
+# the Pi (#516), for a build that takes about half as long again.
+lto = "thin"
+codegen-units = 1

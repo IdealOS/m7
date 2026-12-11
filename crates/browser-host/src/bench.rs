@@ -16,6 +16,8 @@
 //!   --smaps           list the mappings with the most resident memory at the end
 //!   --profile         Servo's time profiler: where its threads spent the time, every 4 s
 //!   --report          Servo's own memory report after scrolling (what about:memory shows)
+//!   --wr-profiler PNG WebRender's profiler drawn over the page while scrolling; the
+//!                     last frame saved as PNG (a page's number is put before .png)
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -63,6 +65,7 @@ struct Options {
     smaps: bool,
     profile: bool,
     report: bool,
+    wr_profiler: Option<String>,
     urls: Vec<Url>,
 }
 
@@ -75,6 +78,7 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
         smaps: false,
         profile: false,
         report: false,
+        wr_profiler: None,
         urls: Vec::new(),
     };
     let mut args = args.peekable();
@@ -99,6 +103,7 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
             "--smaps" => o.smaps = true,
             "--profile" => o.profile = true,
             "--report" => o.report = true,
+            "--wr-profiler" => o.wr_profiler = Some(value()?),
             url => o.urls.push(Url::parse(url).map_err(|e| format!("{url}: {e}"))?),
         }
     }
@@ -269,7 +274,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     let servo_ms = ms(started.elapsed());
     println!("- Servo started in {servo_ms:.0} ms: {}", Mem::now().line());
 
-    for url in &o.urls {
+    for (page, url) in o.urls.iter().enumerate() {
         println!("\n## {url}\n");
         let rc = Rc::new(
             GpuContext::new(PhysicalSize::new(o.size.0, o.size.1)).map_err(|e| format!("no GL: {e:?}"))?,
@@ -344,6 +349,9 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         let mut scroll_paints: Vec<Duration> = Vec::new();
         let mut missed = 0;
         let at = WebViewPoint::Device(DevicePoint::new(o.size.0 as f32 / 2.0, o.size.1 as f32 / 2.0));
+        if o.wr_profiler.is_some() {
+            view.toggle_webrender_debugging(servo::WebRenderDebugOption::Profiler);
+        }
         for i in 0..o.scrolls {
             // Down for the first half, back up for the rest.
             let dy = if i < o.scrolls / 2 { -100.0 } else { 100.0 };
@@ -381,6 +389,19 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
             percentile(&mut scroll_paints, 0.9),
             percentile(&mut scroll_paints, 1.0),
         );
+        if let Some(png) = &o.wr_profiler {
+            let path = match o.urls.len() {
+                1 => png.clone(),
+                _ => png.replace(".png", &format!("-{}.png", page + 1)),
+            };
+            let _ = rc.make_current();
+            let size = rc.size2d().to_i32();
+            match rc.read_to_image(servo::DeviceIntRect::from_size(size)).map(|i| i.save(&path)) {
+                Some(Ok(())) => println!("- WebRender's profiler: {path}"),
+                Some(Err(e)) => println!("- WebRender's profiler: couldn't save {path}: {e}"),
+                None => println!("- WebRender's profiler: couldn't read the frame back"),
+            }
+        }
         let mut cpu = cpu_paints.borrow().clone();
         println!(
             "- all paints: {} frames, p50 {:.1} ms, p90 {:.1} ms, max {:.1} ms (before the GPU wait: p50 {:.1} ms, p90 {:.1} ms)",
