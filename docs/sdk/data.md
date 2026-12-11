@@ -1,8 +1,8 @@
 # Data
 
 Everything an app keeps, it keeps as documents in the system database. This
-page covers what an app does with them; the [db service's
-reference](../api.md#db-documents) has every method.
+page covers what an app does with them; the
+[db service's reference](../api.md#db-documents) has every method.
 
 ## Documents
 

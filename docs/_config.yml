@@ -1,5 +1,238 @@
-# GitHub Pages builds this folder into https://idealos.github.io/m7/ with its
-# default Jekyll setup: Markdown pages render as they are and links between them
-# keep working. architecture.html is served unchanged.
+# GitHub Pages builds this folder into https://idealos.github.io/m7/ with Jekyll
+# and the Just the Docs theme, which adds the sidebar and search. Markdown pages
+# need no front matter: each page's sidebar title, its group and its place are
+# set under `defaults` below, so a new page shows up in the sidebar once it's
+# listed there (an unlisted page still builds, titled by its first heading, and
+# sorts after the listed ones). Links between .md pages keep working.
+# architecture.html and metrics/ are served unchanged.
 title: IdealOS
 description: A desktop OS for the Raspberry Pi built around one database and one message bus.
+remote_theme: just-the-docs/just-the-docs@v0.11.1
+plugins:
+  - jekyll-remote-theme
+
+color_scheme: light
+search_enabled: true
+heading_anchors: true
+back_to_top: true
+back_to_top_text: "Back to top"
+aux_links:
+  "IdealOS on GitHub": https://github.com/IdealOS/m7
+nav_external_links:
+  - title: Architecture map
+    url: https://idealos.github.io/m7/architecture.html
+    hide_icon: true
+  - title: Metrics
+    url: https://idealos.github.io/m7/metrics/
+    hide_icon: true
+gh_edit_link: true
+gh_edit_link_text: "Edit this page on GitHub"
+gh_edit_repository: https://github.com/IdealOS/m7
+gh_edit_branch: main
+gh_edit_source: docs
+gh_edit_view_mode: tree
+
+# The sidebar, in order.
+defaults:
+  - scope:
+      path: "index.md"
+    values:
+      title: "Home"
+      nav_order: 1
+  - scope:
+      path: "sdk/README.md"
+    values:
+      title: "App SDK"
+      nav_order: 2
+      has_children: true
+  - scope:
+      path: "sdk/getting-started.md"
+    values:
+      title: "Getting started"
+      parent: "App SDK"
+      nav_order: 1
+  - scope:
+      path: "sdk/tutorial.md"
+    values:
+      title: "Tutorial: a reading list"
+      parent: "App SDK"
+      nav_order: 2
+  - scope:
+      path: "sdk/concepts.md"
+    values:
+      title: "How an app runs"
+      parent: "App SDK"
+      nav_order: 3
+  - scope:
+      path: "sdk/javascript.md"
+    values:
+      title: "JavaScript in IdealOS"
+      parent: "App SDK"
+      nav_order: 4
+  - scope:
+      path: "sdk/app-structure.md"
+    values:
+      title: "Files and manifest"
+      parent: "App SDK"
+      nav_order: 5
+  - scope:
+      path: "sdk/ui.md"
+    values:
+      title: "Windows and widgets"
+      parent: "App SDK"
+      nav_order: 6
+  - scope:
+      path: "sdk/widgets.md"
+    values:
+      title: "Widget reference"
+      parent: "App SDK"
+      nav_order: 7
+  - scope:
+      path: "sdk/data.md"
+    values:
+      title: "Data"
+      parent: "App SDK"
+      nav_order: 8
+  - scope:
+      path: "sdk/styling.md"
+    values:
+      title: "Styling"
+      parent: "App SDK"
+      nav_order: 9
+  - scope:
+      path: "sdk/permissions.md"
+    values:
+      title: "Permissions"
+      parent: "App SDK"
+      nav_order: 10
+  - scope:
+      path: "sdk/testing.md"
+    values:
+      title: "Testing"
+      parent: "App SDK"
+      nav_order: 11
+  - scope:
+      path: "sdk/debugging.md"
+    values:
+      title: "Debugging"
+      parent: "App SDK"
+      nav_order: 12
+  - scope:
+      path: "sdk/shipping.md"
+    values:
+      title: "Shipping"
+      parent: "App SDK"
+      nav_order: 13
+  - scope:
+      path: "sdk/cli.md"
+    values:
+      title: "The command line"
+      parent: "App SDK"
+      nav_order: 14
+  - scope:
+      path: "api.md"
+    values:
+      title: "API reference"
+      nav_order: 3
+  - scope:
+      path: "plans.md"
+    values:
+      title: "Plans"
+      nav_order: 4
+      has_children: true
+  - scope:
+      path: "feature-list.md"
+    values:
+      title: "Feature list"
+      parent: "Plans"
+      nav_order: 1
+  - scope:
+      path: "implementation-plan.md"
+    values:
+      title: "Implementation plan"
+      parent: "Plans"
+      nav_order: 2
+  - scope:
+      path: "html-renderer-roadmap.md"
+    values:
+      title: "HTML renderer roadmap"
+      parent: "Plans"
+      nav_order: 3
+  - scope:
+      path: "releases.md"
+    values:
+      title: "Releases for beta testers"
+      parent: "Plans"
+      nav_order: 4
+  - scope:
+      path: "spikes.md"
+    values:
+      title: "Spikes"
+      parent: "Plans"
+      nav_order: 5
+  - scope:
+      path: "backups.md"
+    values:
+      title: "Backups"
+      nav_order: 5
+      has_children: true
+  - scope:
+      path: "backup-server.md"
+    values:
+      title: "Backup server"
+      parent: "Backups"
+      nav_order: 1
+  - scope:
+      path: "backup-encryption.md"
+    values:
+      title: "Backup encryption"
+      parent: "Backups"
+      nav_order: 2
+  - scope:
+      path: "offsite-backup.md"
+    values:
+      title: "Offsite backup"
+      parent: "Backups"
+      nav_order: 3
+  - scope:
+      path: "pi4-tests.md"
+    values:
+      title: "Pi 4 tests"
+      nav_order: 6
+      has_children: true
+  - scope:
+      path: "pi4-plane-scaling-test.md"
+    values:
+      title: "Display plane scaling"
+      parent: "Pi 4 tests"
+      nav_order: 1
+  - scope:
+      path: "pi4-draw-bench.md"
+    values:
+      title: "Where a repaint's time goes"
+      parent: "Pi 4 tests"
+      nav_order: 2
+  - scope:
+      path: "pi4-backup-restore-test.md"
+    values:
+      title: "Back up and restore"
+      parent: "Pi 4 tests"
+      nav_order: 3
+  - scope:
+      path: "pi4-curve-text-bench.md"
+    values:
+      title: "Text drawn from curves"
+      parent: "Pi 4 tests"
+      nav_order: 4
+  - scope:
+      path: "pi4-curve-shader-profile.md"
+    values:
+      title: "Curve shader profile"
+      parent: "Pi 4 tests"
+      nav_order: 5
+  - scope:
+      path: "pi4-gpu-measurements.md"
+    values:
+      title: "GPU recommendations"
+      parent: "Pi 4 tests"
+      nav_order: 6

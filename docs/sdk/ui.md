@@ -92,8 +92,8 @@ mistakes (a window that doesn't grow, text cut off, a node sticking out), and
 | `datePicker()`, `colorPicker()` | ready-made dialogs | `onPick`, `onChange` |
 
 Colours in props are written as in CSS (`"#336699"`, `"tomato"`) or as a theme
-token, `"$accent"`, `"$muted"`, `"$danger"` and the rest of the [system
-variables](styling.md#the-system-variables), which follow the light and dark
+token, `"$accent"`, `"$muted"`, `"$danger"` and the rest of the
+[system variables](styling.md#the-system-variables), which follow the light and dark
 themes. Prefer tokens and style sheet classes to fixed colours.
 
 ### Text you edit from code
