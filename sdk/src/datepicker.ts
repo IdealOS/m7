@@ -27,7 +27,7 @@ export interface DatePickerOptions {
   /** Offer Clear, which chooses no date (""). */
   clearable?: boolean;
   /** What today is, for the Today button and its mark (default: the clock). */
-  today?: () => Date;
+  today?: () => Temporal.PlainDate;
 }
 
 export interface DatePicker {
@@ -44,7 +44,7 @@ export interface DatePicker {
 const CELL = 40;
 
 export function datePicker(options: DatePickerOptions = {}): DatePicker {
-  const today = options.today ?? (() => new Date());
+  const today = options.today ?? (() => Temporal.Now.plainDateISO());
   const [open, setOpen] = signal(false);
   // The month shown; `year` stays while "No year" is on, so turning it off
   // brings it back.
@@ -76,7 +76,7 @@ export function datePicker(options: DatePickerOptions = {}): DatePicker {
   };
   const isToday = (i: number) => {
     const t = today();
-    return !noYear() && dateAt(i) === formatIsoDate({ year: t.getFullYear(), month: t.getMonth() + 1, day: t.getDate() });
+    return !noYear() && dateAt(i) === t.toString();
   };
 
   const cell = (i: number) =>
@@ -139,7 +139,7 @@ export function datePicker(options: DatePickerOptions = {}): DatePicker {
         onClick: () => {
           const t = today();
           setNoYear(false);
-          show(t.getMonth() + 1, t.getFullYear());
+          show(t.month, t.year);
         },
       }),
       vstack({ grow: 1 }),
@@ -157,7 +157,7 @@ export function datePicker(options: DatePickerOptions = {}): DatePicker {
       const withoutYear = d !== null && d.year === undefined && options.allowNoYear === true;
       setChosen(d ? formatIsoDate(d) : "");
       setNoYear(withoutYear);
-      show(d?.month ?? t.getMonth() + 1, d?.year ?? t.getFullYear());
+      show(d?.month ?? t.month, d?.year ?? t.year);
       setOpen(true);
     },
     close: () => setOpen(false),

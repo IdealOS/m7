@@ -1,3 +1,4 @@
+/// <reference path="../../../sdk/src/temporal.d.ts" />
 // To-dos, projects and areas, apart from the widgets so they can be tested.
 //
 // Everything is a document. A `Todo` has a title, notes, a checklist, tags, a
@@ -160,37 +161,41 @@ export function byOrder<T extends { order: number; created: number }>(items: T[]
 
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-const two = (n: number) => String(n).padStart(2, "0");
 
 /** The local day of time `ms`. */
 export function dayOf(ms: number): Day {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  return Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(Temporal.Now.timeZoneId()).toPlainDate().toString();
 }
 
-/** Day `d` as a UTC date, for arithmetic that doesn't cross time zones. */
-const utc = (d: Day) => new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))));
-const fromUtc = (t: Date): Day => `${t.getUTCFullYear()}-${two(t.getUTCMonth() + 1)}-${two(t.getUTCDate())}`;
+/** Day `d` as a Temporal day, for arithmetic. */
+const plain = (d: Day) => Temporal.PlainDate.from(d);
 
 export function addDays(d: Day, n: number): Day {
-  const t = utc(d);
-  t.setUTCDate(t.getUTCDate() + n);
-  return fromUtc(t);
+  return plain(d).add({ days: n }).toString();
 }
 
 /** Days from `a` to `b` (negative if `b` is before `a`). */
 export function daysBetween(a: Day, b: Day): number {
-  return Math.round((utc(b).getTime() - utc(a).getTime()) / 86_400_000);
+  return plain(a).until(b).days;
 }
 
 /** 0 for Sunday to 6 for Saturday. */
-export const weekday = (d: Day) => utc(d).getUTCDay();
+export const weekday = (d: Day) => plain(d).dayOfWeek % 7;
+
+/** The day `year`-`month`-`date`, or undefined if there's no such day. */
+function dayAt(year: number, month: number, date: number): Day | undefined {
+  try {
+    return Temporal.PlainDate.from({ year, month, day: date }, { overflow: "reject" }).toString();
+  } catch {
+    return undefined;
+  }
+}
 
 /** A day briefly, from `today`: "Today", "Tomorrow", "Wed" this week, "Fri 11 Dec", "4 Jan 2028". */
 export function dayText(d: Day, today: Day, locale?: string): string {
   const n = daysBetween(today, d);
   if (n >= -1 && n <= 1) return relativeDayText(n, locale);
-  const t = utc(d).getTime();
+  const t = plain(d).toZonedDateTime("UTC").epochMilliseconds;
   const fields: Intl.DateTimeFormatOptions =
     n > 1 && n < 7
       ? { weekday: "short" }
@@ -202,10 +207,10 @@ export function dayText(d: Day, today: Day, locale?: string): string {
 
 /** A day in full: "Monday 30 November". */
 export function longDay(d: Day): string {
-  const t = utc(d);
-  const name = DAY_NAMES[t.getUTCDay()];
-  const month = MONTH_NAMES[t.getUTCMonth()];
-  return `${name[0].toUpperCase()}${name.slice(1)} ${t.getUTCDate()} ${month[0].toUpperCase()}${month.slice(1)}`;
+  const t = plain(d);
+  const name = DAY_NAMES[t.dayOfWeek % 7];
+  const month = MONTH_NAMES[t.month - 1];
+  return `${name[0].toUpperCase()}${name.slice(1)} ${t.day} ${month[0].toUpperCase()}${month.slice(1)}`;
 }
 
 /** A deadline from `today`: "Due today", "3 days left", "2 days late". */
@@ -241,23 +246,21 @@ export function parseDay(text: string, today: Day, someday = false): Day | "some
   }
   const wd = DAY_NAMES.findIndex((name) => t.length >= 3 && name.startsWith(t.replace(/^next /, "")));
   if (wd >= 0) return addDays(today, ((wd - weekday(today) + 7) % 7) || 7);
-  if (DAY_RE.test(t)) {
-    const parsed = utc(t);
-    return fromUtc(parsed) === t ? t : undefined;
-  }
+  if (DAY_RE.test(t)) return dayAt(Number(t.slice(0, 4)), Number(t.slice(5, 7)), Number(t.slice(8, 10)));
   const md = /^(\d{1,2}) ([a-z]+)(?: (\d{4}))?$/.exec(t) ?? swap(/^([a-z]+) (\d{1,2})(?:,? (\d{4}))?$/.exec(t));
   if (md) {
     const month = MONTH_NAMES.findIndex((m) => md[2].length >= 3 && m.startsWith(md[2]));
     const date = Number(md[1]);
     if (month < 0 || date < 1 || date > 31) return undefined;
-    const make = (year: number) => {
-      const d = `${year}-${two(month + 1)}-${two(date)}`;
-      return fromUtc(utc(d)) === d ? d : undefined;
-    };
+    const make = (year: number) => dayAt(year, month + 1, date);
     if (md[3]) return make(Number(md[3]));
+    // The next one from today: 29 February can be up to 8 years away.
     const year = Number(today.slice(0, 4));
-    const thisYear = make(year);
-    return thisYear !== undefined && thisYear >= today ? thisYear : make(year + 1);
+    for (let y = year; y <= year + 8; y++) {
+      const d = make(y);
+      if (d !== undefined && d >= today) return d;
+    }
+    return undefined;
   }
   return undefined;
 }

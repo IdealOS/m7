@@ -64,15 +64,17 @@ export function monthsBefore(now: number, months: number): number {
 
 /** Midnight UTC of an ISO day (`2026-01-01`), or null for anything else. */
 export function dayFromIso(iso: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return null;
-  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return dayIso(ms) === iso ? ms : null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  try {
+    return Temporal.PlainDate.from(iso).toZonedDateTime("UTC").epochMilliseconds;
+  } catch {
+    return null;
+  }
 }
 
 /** The ISO day (`2026-01-01`) of a time, in UTC. */
 export function dayIso(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+  return Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO("UTC").toPlainDate().toString();
 }
 
 /** The `backfill` call a choice makes, "date" for one that asks for a day

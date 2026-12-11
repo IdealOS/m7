@@ -203,11 +203,10 @@ export function subtitle(c: Contact): string {
 export function birthdayText(b: string, locale?: string): string {
   const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(b);
   if (!m) return "";
-  const [month, day] = [Number(m[2]), Number(m[3])];
-  if (month < 1 || month > 12 || day < 1 || day > 31) return "";
   const year = m[1] === "-" ? undefined : Number(m[1]);
-  // 2000 was a leap year, so 29 February reads right without a year.
-  const at = Date.UTC(year ?? 2000, month - 1, day);
+  const day = birthdayDay(year, Number(m[2]), Number(m[3]));
+  if (day === null) return "";
+  const at = day.toZonedDateTime("UTC").epochMilliseconds;
   const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", timeZone: "UTC" };
   return dateFormat(locale, year === undefined ? opts : { ...opts, year: "numeric" }).format(at);
 }
@@ -219,10 +218,20 @@ export function parseBirthday(text: string): string | null {
   if (t === "") return "";
   const m = /^(?:(\d{4})-|--)?(\d{1,2})-(\d{1,2})$/.exec(t);
   if (!m) return null;
-  const [month, day] = [Number(m[2]), Number(m[3])];
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const md = `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  return m[1] ? `${m[1]}-${md}` : `--${md}`;
+  const day = birthdayDay(m[1] ? Number(m[1]) : undefined, Number(m[2]), Number(m[3]));
+  if (day === null) return null;
+  return m[1] ? day.toString() : `--${day.toPlainMonthDay().toString()}`;
+}
+
+/** A birthday's day, or null if there's no such day. Without a year it's a
+ * Temporal.PlainMonthDay's day, in 2000, a leap year, so 29 February is one. */
+function birthdayDay(year: number | undefined, month: number, day: number): Temporal.PlainDate | null {
+  try {
+    if (year !== undefined) return Temporal.PlainDate.from({ year, month, day }, { overflow: "reject" });
+    return Temporal.PlainMonthDay.from({ month, day }, { overflow: "reject" }).toPlainDate({ year: 2000 });
+  } catch {
+    return null;
+  }
 }
 
 /** What a sync status line says: `count` contacts (the ones here now) and when

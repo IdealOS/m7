@@ -1,3 +1,5 @@
+/// <reference path="./temporal.d.ts" />
+
 // Calendar dates without times, as ISO 8601 writes them: `1990-04-12`, or
 // `--04-12` for a day of the year without a year (a birthday whose year isn't
 // known, as vCard and Google keep it). What the date picker (datepicker.ts)
@@ -29,14 +31,23 @@ export function weekdayNames(locale?: string): string[] {
 
 /** Whether `year` has a 29 February. */
 export function isLeapYear(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  return new Temporal.PlainYearMonth(year, 1).inLeapYear;
 }
 
 /** How many days `month` (1 to 12) has; without a year, February has 29, so
  * a birthday on 29 February can be chosen. */
 export function daysInMonth(month: number, year?: number): number {
-  if (month === 2) return year === undefined || isLeapYear(year) ? 29 : 28;
-  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+  // 2000 was a leap year, so a month of any year is as long as it can be.
+  return new Temporal.PlainYearMonth(year ?? 2000, month).daysInMonth;
+}
+
+/** A Temporal day from `y`, `m`, `d`, or null if there's no such day. */
+function plainDate(year: number, month: number, day: number): Temporal.PlainDate | null {
+  try {
+    return Temporal.PlainDate.from({ year, month, day }, { overflow: "reject" });
+  } catch {
+    return null;
+  }
 }
 
 /** `1990-04-12` or `--04-12` as a date; null if it isn't one, or is a day the
@@ -46,7 +57,7 @@ export function parseIsoDate(text: string): CalendarDate | null {
   if (!m) return null;
   const year = m[1] === "-" ? undefined : Number(m[1]);
   const [month, day] = [Number(m[2]), Number(m[3])];
-  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(month, year)) return null;
+  if (plainDate(year ?? 2000, month, day) === null) return null;
   return year === undefined ? { month, day } : { year, month, day };
 }
 
@@ -58,7 +69,7 @@ export function formatIsoDate(d: CalendarDate): string {
 
 /** The weekday of a day, 0 for Monday to 6 for Sunday. */
 export function weekday(year: number, month: number, day: number): number {
-  return (new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7;
+  return new Temporal.PlainDate(year, month, day).dayOfWeek - 1;
 }
 
 /**
@@ -75,9 +86,8 @@ export function monthGrid(month: number, year?: number): number[] {
 /** The month before (`by` -1) or after (+1) `month` of `year`, as
  * `[month, year]`; without a year, the year stays left out. */
 export function stepMonth(month: number, year: number | undefined, by: number): [number, number | undefined] {
-  const i = month - 1 + by;
-  const m = ((i % 12) + 12) % 12;
-  return [m + 1, year === undefined ? undefined : year + Math.floor(i / 12)];
+  const to = new Temporal.PlainYearMonth(year ?? 2000, month).add({ months: by });
+  return [to.month, year === undefined ? undefined : to.year];
 }
 
 // --- Dates and times for people, in the app's language ------------------------

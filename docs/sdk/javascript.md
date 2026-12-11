@@ -39,7 +39,10 @@ what an app can rely on today.
   (`hebrew`, `japanese`, `islamic-civil`...). Time zones come from the same
   built-in tz data as `Intl`, never the device's zoneinfo, and
   `Temporal.Now.timeZoneId()` is the same default zone `Intl` uses. Like
-  `Intl`, it's built the first time an app touches it.
+  `Intl`, it's built the first time an app touches it. TypeScript 5.9 doesn't
+  declare it yet, so the SDK does, in `sdk/src/temporal.d.ts`, for what apps use
+  so far; the SDK's date helpers reference it, so an app that imports them has
+  the types. Add to it as you need more.
 - From app-host: `console`, `setTimeout`, `setInterval`, `clearTimeout`,
   `clearInterval`, `queueMicrotask`.
 
