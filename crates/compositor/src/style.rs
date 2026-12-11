@@ -48,7 +48,12 @@
 //! `transparent`), `currentcolor` (the node's own final `color`), or
 //! `var(--name)` or `var(--name, fallback)`, the fallback being any colour and
 //! used when the variable isn't set; variables, which hold colours (but not
-//! `currentcolor`), are set in `:root` only. `background` and `background-image`
+//! `currentcolor`), are set in `:root` only. A variable can hold a length
+//! instead (`--pad: 0.25rem`): a length anywhere is px, `rem` (16px) or a
+//! `calc()` of them (`+ - * /`, brackets), and `var(--name)` of a length
+//! variable is its length, set in the same sheet before the rule that uses it
+//! (so unlike colours, an app's sheet can't change the system's).
+//! `background` and `background-image`
 //! take `linear-gradient()` and `radial-gradient()` as CSS writes them
 //! ([`crate::css_gradient`]), their stops colours like any other; a
 //! `background` colour is drawn under the gradient, and as in CSS the shorthand
@@ -296,7 +301,7 @@ impl Sheet {
             let message = format!("over {MAX_SHEET_BYTES} bytes");
             return Parsed { sheet: Sheet::default(), errors: vec![ParseError { line: 1, col: 1, message }] };
         }
-        let mut parsed = Parser { src, pos: 0, errors: Vec::new() }.sheet();
+        let mut parsed = Parser { src, pos: 0, errors: Vec::new(), lengths: HashMap::new() }.sheet();
         // An app's sheet is untrusted: its mistakes go to the log and back over the
         // bus, so a sheet of nothing but mistakes mustn't flood either.
         if parsed.errors.len() > MAX_ERRORS {
@@ -324,6 +329,9 @@ struct Parser<'a> {
     pos: usize,
     /// The mistakes so far, each of which dropped what it was in.
     errors: Vec<ParseError>,
+    /// The `:root` variables that hold a length, in px, so far: a value's
+    /// `var(--name)` of one is that length (see [`lengths`]).
+    lengths: HashMap<String, f32>,
 }
 
 impl Parser<'_> {
@@ -649,7 +657,15 @@ impl Parser<'_> {
                 return self.error(format!("--{name}: variables are set in :root only"));
             }
             self.expect(':')?;
-            vars.push((name, self.color(false)?));
+            // A length (`--pad: 0.25rem`), for later values' lengths, or a colour.
+            let start = self.pos;
+            let text = self.value_text()?;
+            if let Some(px) = one_length(&text) {
+                self.lengths.insert(name, px);
+            } else {
+                self.pos = start;
+                vars.push((name, self.color(false)?));
+            }
         } else {
             let at = self.pos;
             let name = self.ident()?.to_owned();
@@ -732,7 +748,8 @@ impl Parser<'_> {
     }
 
     /// The raw text of a value, up to `;` or `}`.
-    fn value_text(&mut self) -> Result<&str, ParseError> {
+    /// A declaration's value, its lengths written in px (see [`lengths`]).
+    fn value_text(&mut self) -> Result<String, ParseError> {
         self.skip()?;
         let len = self.rest().find([';', '}']).unwrap_or(self.rest().len());
         let start = self.pos;
@@ -742,7 +759,17 @@ impl Parser<'_> {
             self.pos = start;
             return self.error("expected a value");
         }
-        Ok(text)
+        match lengths(text, &self.lengths) {
+            Ok(text) => Ok(text),
+            Err(why) => {
+                let end = self.pos;
+                self.pos = start;
+                self.skip()?;
+                let e = self.error(format!("{text:?}: {why}"));
+                self.pos = end;
+                e
+            }
+        }
     }
 
     /// A colour value. `currentcolor` is allowed where `current` says: not in a
@@ -1186,6 +1213,190 @@ fn border_style(text: &str) -> Option<Result<bool, String>> {
 }
 
 /// A size: `0`, or a number of px (`6px`, or bare as `border-width` takes it).
+/// Pixels in a `rem`: CSS's root font size.
+pub const REM: f32 = 16.0;
+
+/// `text` with its lengths written in px: each `var(--name)` of a length
+/// variable in `vars` as its px, each `Nrem` as `N*16px`, and each `calc()` (of
+/// `+`, `-`, `*`, `/` and brackets) as what it comes to. Other `var()`s, colours
+/// and words are left as they are.
+fn lengths(text: &str, vars: &HashMap<String, f32>) -> Result<String, String> {
+    // Length variables first, as px.
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("var(") {
+        out.push_str(&rest[..at]);
+        let inner = &rest[at + 4..];
+        let Some(close) = inner.find(')') else { return Err("a var( without its )".into()) };
+        let (name, fallback) = match inner[..close].split_once(',') {
+            Some((n, f)) => (n.trim(), Some(f.trim())),
+            None => (inner[..close].trim(), None),
+        };
+        match name.strip_prefix("--").and_then(|n| vars.get(n)) {
+            Some(px) => out.push_str(&format!("{px}px")),
+            // A colour variable, or one this sheet hasn't set: as it was, unless
+            // its fallback is a length.
+            None => match fallback.and_then(one_length) {
+                Some(px) if name.strip_prefix("--").is_some_and(|n| !n.is_empty()) => {
+                    out.push_str(&format!("{px}px"))
+                }
+                _ => out.push_str(&rest[at..at + 4 + close + 1]),
+            },
+        }
+        rest = &inner[close + 1..];
+    }
+    out.push_str(rest);
+    // Then rem, as px.
+    let words: Vec<String> = split_keeping(&out)
+        .into_iter()
+        .map(|w| match w.strip_suffix("rem").and_then(|n| n.parse::<f32>().ok()) {
+            Some(n) => format!("{}px", n * REM),
+            None => w.to_owned(),
+        })
+        .collect();
+    let mut out = words.concat();
+    // Then calc(), innermost brackets and all, as px.
+    while let Some(at) = out.find("calc(") {
+        let mut depth = 0;
+        let mut end = None;
+        for (i, c) in out[at + 4..].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(at + 4 + i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else { return Err("a calc( without its )".into()) };
+        let (n, length) = calc(&out[at + 5..end])?;
+        let value = if length { format!("{n}px") } else { format!("{n}") };
+        out.replace_range(at..=end, &value);
+    }
+    Ok(out)
+}
+
+/// `text` split into words and the spaces and punctuation between them, so
+/// joining them again gives `text`.
+fn split_keeping(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '%' || c == '#';
+    let mut in_word = text.chars().next().is_some_and(word);
+    for (i, c) in text.char_indices() {
+        if word(c) != in_word {
+            out.push(&text[start..i]);
+            start = i;
+            in_word = !in_word;
+        }
+    }
+    out.push(&text[start..]);
+    out
+}
+
+/// What `calc()`'s inside comes to, and whether it's a length (else a number).
+fn calc(text: &str) -> Result<(f32, bool), String> {
+    let mut tokens = Vec::new();
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            ' ' | '\t' | '\n' => {}
+            '+' | '*' | '/' | '(' | ')' => tokens.push(text[i..i + 1].to_owned()),
+            '-' if tokens.last().is_some_and(|t: &String| t != "(" && !"+-*/".contains(t.as_str())) => {
+                tokens.push("-".into())
+            }
+            _ => {
+                let mut end = i + c.len_utf8();
+                while let Some(&(j, d)) = chars.peek() {
+                    if d.is_ascii_alphanumeric() || d == '.' || d == '%' {
+                        end = j + d.len_utf8();
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+                tokens.push(text[i..end].to_owned());
+            }
+        }
+    }
+    let mut at = 0;
+    let v = sum(&tokens, &mut at)?;
+    if at != tokens.len() {
+        return Err(format!("calc({text}): can't read {:?}", tokens[at]));
+    }
+    Ok(v)
+}
+
+fn sum(t: &[String], at: &mut usize) -> Result<(f32, bool), String> {
+    let mut v = product(t, at)?;
+    while let Some(op) = t.get(*at).filter(|o| *o == "+" || *o == "-") {
+        let minus = op == "-";
+        *at += 1;
+        let r = product(t, at)?;
+        if r.1 != v.1 {
+            return Err("calc(): can't add a length and a number".into());
+        }
+        v.0 += if minus { -r.0 } else { r.0 };
+    }
+    Ok(v)
+}
+
+fn product(t: &[String], at: &mut usize) -> Result<(f32, bool), String> {
+    let mut v = factor(t, at)?;
+    while let Some(op) = t.get(*at).filter(|o| *o == "*" || *o == "/") {
+        let divide = op == "/";
+        *at += 1;
+        let r = factor(t, at)?;
+        if divide {
+            if r.1 || r.0 == 0.0 {
+                return Err("calc(): divide only by a number other than 0".into());
+            }
+            v.0 /= r.0;
+        } else {
+            if v.1 && r.1 {
+                return Err("calc(): can't multiply two lengths".into());
+            }
+            v = (v.0 * r.0, v.1 || r.1);
+        }
+    }
+    Ok(v)
+}
+
+fn factor(t: &[String], at: &mut usize) -> Result<(f32, bool), String> {
+    let Some(tok) = t.get(*at) else { return Err("calc(): it ends too soon".into()) };
+    *at += 1;
+    if tok == "(" {
+        let v = sum(t, at)?;
+        if t.get(*at).map(String::as_str) != Some(")") {
+            return Err("calc(): a ( without its )".into());
+        }
+        *at += 1;
+        return Ok(v);
+    }
+    if tok == "-" {
+        let (n, l) = factor(t, at)?;
+        return Ok((-n, l));
+    }
+    if let Some(n) = tok.strip_suffix("px").and_then(|n| n.parse::<f32>().ok()) {
+        return Ok((n, true));
+    }
+    match tok.parse::<f32>() {
+        Ok(n) => Ok((n, false)),
+        Err(_) => Err(format!("calc(): {tok:?} isn't a number or a length in px or rem")),
+    }
+}
+
+/// `text` as one length in px, if that's what it is (after [`lengths`]).
+fn one_length(text: &str) -> Option<f32> {
+    let t = text.trim();
+    let n: f32 = t.strip_suffix("px")?.trim_end().parse().ok()?;
+    n.is_finite().then_some(n)
+}
+
 fn size_px(text: &str) -> Option<f32> {
     let t = text.trim();
     let n: f32 = t.strip_suffix("px").unwrap_or(t).trim_end().parse().ok()?;
@@ -1786,6 +1997,37 @@ mod tests {
             "a { box-shadow: 1px 1px red, 2px 2px blue }",
         ] {
             assert!(sheet(&bad.replace("a {", "button {")).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn lengths_come_from_variables_rem_and_calc() {
+        let css = ":root { --pad: 0.25rem; --pad2: calc(var(--pad) * 2); --radius: 3px; --line: #555555 }
+             button { padding: var(--pad) var(--pad2); border-radius: var(--radius); border: 1px solid var(--line);
+                      height: calc(2rem - 6px); gap: calc((1px + 2px) * 2) }
+             .wide { padding-left: var(--missing, 9px) }";
+        let s = Scope::system(Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let b = style_of(&s, NodeKind::Button, json!({}));
+        assert_eq!(
+            b.padding,
+            [Some(4.0), Some(8.0), Some(4.0), Some(8.0)],
+            "0.25rem is 4px, and twice it 8px"
+        );
+        assert_eq!((b.radius, b.height, b.gap), (Some(3.0), Some(26.0), Some(6.0)));
+        assert_eq!(b.border, crate::css_color::parse("#555555"), "colour variables work as before");
+        assert_eq!(
+            style_of(&s, NodeKind::Button, json!({"class": "wide"})).padding[3],
+            Some(9.0),
+            "a fallback"
+        );
+        for bad in [
+            "button { height: calc(2px * 3px) }",
+            "button { height: calc(4px / 0) }",
+            "button { height: calc(1px + 2) }",
+            "button { height: calc(1px + ) }",
+            "button { height: calc(1px",
+        ] {
+            assert!(Sheet::parse(bad).strict().is_err(), "{bad}");
         }
     }
 
