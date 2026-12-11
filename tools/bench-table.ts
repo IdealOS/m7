@@ -1,6 +1,7 @@
 // The HTML renderer's instruction counts (crates/simplehtml/bench) as a
 // Markdown table for a CI job's summary: what changed against main's counts,
-// biggest change first, and the totals for each kind of benchmark.
+// any over the limit first, then biggest change first, and the totals for
+// each kind of benchmark.
 //
 //   node tools/bench-table.ts BENCH.jsonl
 //
@@ -65,9 +66,14 @@ const percent = (f: number) => `${f >= 0 ? "+" : "−"}${Math.abs(f * 100).toFix
 export function table(counts: Count[]): string {
   const compared = counts.filter((c) => c.main !== undefined);
   const regressed = counts.filter((c) => c.regressed);
+  // Those over the limit first, so the table always shows what failed the
+  // job, however much bigger other changes are; then the biggest changes.
   const changed = compared
-    .filter((c) => Math.abs(change(c) ?? 0) >= SHOWN)
-    .sort((a, b) => Math.abs(change(b) ?? 0) - Math.abs(change(a) ?? 0));
+    .filter((c) => c.regressed || Math.abs(change(c) ?? 0) >= SHOWN)
+    .sort(
+      (a, b) =>
+        Number(b.regressed) - Number(a.regressed) || Math.abs(change(b) ?? 0) - Math.abs(change(a) ?? 0),
+    );
   const lines = ["### HTML renderer instruction counts", ""];
   if (counts.length === 0) return [...lines, "No benchmarks ran.", ""].join("\n");
   const parts = [`${counts.length} benchmarks`];

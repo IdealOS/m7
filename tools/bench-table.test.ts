@@ -64,3 +64,12 @@ test("at most ROWS changes", () => {
   assert.equal(out.split("\n").filter((l) => l.startsWith("| normalize p")).length, ROWS);
   assert.match(out, /and 3 more\./);
 });
+
+test("one over the limit is shown first, however much bigger the other changes are", () => {
+  const big = Array.from({ length: ROWS + 5 }, (_, i) => line("resize", `p${i}`, 50, 100));
+  const out = table(parse([...big, line("resize", "slow", 1032, 1000, true)].join("\n")));
+  const rows = out.split("\n").filter((l) => /^\| resize (p\d+|slow) \|/.test(l));
+  assert.equal(rows[0], "| resize slow | 1,000 | 1,032 | **+3.20%** |");
+  assert.equal(rows.length, ROWS);
+  assert.match(out, /\*\*1 over the limit\*\*/);
+});
