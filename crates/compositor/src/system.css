@@ -63,6 +63,7 @@
   --terminal: #1a1a1a;
   --terminal-text: #ececec;
   --terminal-cursor: #ffa733;
+  --terminal-selection: #3d5a80;
   /* Every other row of a table, and selected rows in a list that doesn't have
      the focus (one that does shows --selection). */
   --row-alt: #ececec;
@@ -257,6 +258,7 @@ terminal {
   background: var(--terminal);
   color: var(--terminal-text);
   caret-color: var(--terminal-cursor);
+  selection-color: var(--terminal-selection);
   font-family: monospace;
 }
 

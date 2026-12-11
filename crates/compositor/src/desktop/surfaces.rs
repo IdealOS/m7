@@ -171,7 +171,8 @@ impl Desktop {
     /// (or as the tool's connection an app in development runs on).
     pub(super) fn attach_terminal(&mut self, node: NodeId) {
         let Some(session) = self.prop(node, "pty").and_then(Value::as_str).map(str::to_owned) else { return };
-        let font = self.font_of(node);
+        let props = self.scene.node(node).map(|n| n.props.clone()).unwrap_or_default();
+        let font = terminal::font(&self.scene.style(node), &props);
         let cell = self.layout.cell(&font);
         self.set(node, json!({"_cell": [cell.0, cell.1]}));
         let view = terminal::View::new(session, self.apps.owner_of(node));
@@ -213,10 +214,106 @@ impl Desktop {
         }
     }
 
+    /// Terminal `node`'s cell size, as measured when it attached.
+    fn terminal_cell(&self, node: NodeId) -> (f32, f32) {
+        let cell = self.prop(node, "_cell").and_then(Value::as_array);
+        let n =
+            |i: usize, d: f32| cell.and_then(|c| c.get(i)).and_then(Value::as_f64).map_or(d, |v| v as f32);
+        (n(0, 8.0), n(1, 18.0))
+    }
+
+    /// Select from `anchor` to `caret` in terminal `node`, and show it.
+    fn set_terminal_sel(&mut self, node: NodeId, sel: Option<(terminal::Place, terminal::Place)>) {
+        let Some(view) = self.terms.get_mut(&node) else { return };
+        view.sel = sel;
+        let shown = view.sel_prop();
+        if self.prop(node, "_sel") != Some(&shown) {
+            self.set(node, json!({"_sel": shown}));
+        }
+    }
+
+    /// A press at (`x`, `y`) on terminal `node`, drawn at `rect`: it takes the
+    /// keyboard and starts selecting cells, by words after a double click and
+    /// rows after a triple. Shift extends the selection there is.
+    pub(super) fn press_terminal(&mut self, node: NodeId, rect: Rect, x: f32, y: f32) {
+        self.set_focus(Some(node));
+        let cell = self.terminal_cell(node);
+        let Some(view) = self.terms.get(&node) else { return };
+        let rows = view.rows.len();
+        let place = terminal::place_at(x - rect.x, y - rect.y, cell, rows);
+        let under = terminal::cell_at(x - rect.x, y - rect.y, cell, rows);
+        let now = Instant::now();
+        let count = match self.term_click {
+            Some((n, at, count, when))
+                if n == node && at == under && now.duration_since(when) < DOUBLE_CLICK =>
+            {
+                count % 3 + 1
+            }
+            _ => 1,
+        };
+        self.term_click = Some((node, under, count, now));
+        let origin = match count {
+            2 => view.word_at(under),
+            3 => view.line_at(under.0),
+            _ => match view.sel {
+                Some((anchor, _)) if self.seat.mods().shift => {
+                    self.set_terminal_sel(node, Some((anchor, place)));
+                    self.drag = Some(Drag::Cells { node, origin: (anchor, anchor), words: 0 });
+                    return;
+                }
+                _ => (place, place),
+            },
+        };
+        self.set_terminal_sel(node, Some(origin));
+        self.drag = Some(Drag::Cells { node, origin, words: count - 1 });
+    }
+
+    /// The pointer moved to (`x`, `y`) while selecting cells in terminal
+    /// `node` from `origin`, by cells (`words` 0), words (1) or rows (2).
+    pub(super) fn drag_terminal(
+        &mut self,
+        node: NodeId,
+        x: f32,
+        y: f32,
+        origin: (terminal::Place, terminal::Place),
+        words: u8,
+    ) {
+        let Some(rect) = self.scene.screen_rects().get(&node).map(|r| r.0) else { return };
+        let (x, y) = self.local(node, x, y);
+        let cell = self.terminal_cell(node);
+        let Some(view) = self.terms.get(&node) else { return };
+        let rows = view.rows.len();
+        let place = terminal::place_at(x - rect.x, y - rect.y, cell, rows);
+        let under = terminal::cell_at(x - rect.x, y - rect.y, cell, rows);
+        let (a, b) = match words {
+            1 => view.word_at(under),
+            2 => view.line_at(under.0),
+            _ => (place, place),
+        };
+        let sel = if a < origin.0 { (origin.1, a) } else { (origin.0, b.max(origin.1)) };
+        self.term_click = None;
+        self.set_terminal_sel(node, Some(sel));
+    }
+
     /// Key `key` typed into terminal node `node`: bytes for its shell, or a paste
-    /// (Command+V, or Ctrl+Shift+V, since Ctrl+V is the shell's).
+    /// (Command+V, or Ctrl+Shift+V, since Ctrl+V is the shell's), or a copy
+    /// (Command+C, or Ctrl+Shift+C, since Ctrl+C is the shell's interrupt), or
+    /// Command+A, which selects the whole screen.
     pub(super) fn terminal_key(&mut self, node: NodeId, key: Key, mods: Mods) {
         let Some(view) = self.terms.get(&node) else { return };
+        let letter = |c: char| key == Key::Char(c) || key == Key::Char(c.to_ascii_uppercase());
+        if letter('c') && (mods.logo || (mods.ctrl && mods.shift)) {
+            let text = view.selected_text();
+            if !text.is_empty() {
+                self.clipboard = protocol::Clipboard { text, doc: None };
+            }
+            return;
+        }
+        if letter('a') && mods.logo {
+            let all = view.everything();
+            self.set_terminal_sel(node, Some(all));
+            return;
+        }
         let paste = key == Key::Char('v') || key == Key::Char('V');
         let data = if paste && (mods.logo || (mods.ctrl && mods.shift)) {
             view.paste(&self.clipboard.text)
@@ -233,5 +330,7 @@ impl Desktop {
         }
         let params = view.params(json!({"data": data}));
         self.request(None, "pty", "write", params);
+        // Typing drops the selection.
+        self.set_terminal_sel(node, None);
     }
 }

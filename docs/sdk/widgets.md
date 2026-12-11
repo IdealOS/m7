@@ -862,7 +862,7 @@ export default () => {
 | `title` | `string` | The dialog's title (default "Choose a date"). |
 | `allowNoYear` | `boolean` | Offer "No year", for a day of any year (a birthday). |
 | `clearable` | `boolean` | Offer Clear, which chooses no date (""). |
-| `today` | `() => Date` | What today is, for the Today button and its mark (default: the clock). |
+| `today` | `() => Temporal.PlainDate` | What today is, for the Today button and its mark (default: the clock). |
 
 ### colorPicker
 

@@ -1044,8 +1044,8 @@ pub fn draw(
             }
         }
         NodeKind::Terminal => {
-            use crate::terminal::{PAD, SIZE};
-            let font = Font { size: num(p, "size", SIZE), ..style.font.clone() };
+            use crate::terminal::PAD;
+            let font = crate::terminal::font(style, p);
             o.background(
                 rect,
                 style,
@@ -1111,6 +1111,24 @@ pub fn draw(
                         }
                         col += cols;
                     }
+                }
+            }
+            // The selection (`_sel`: row, column, row, column), over the cells'
+            // backgrounds and under their text; middle rows are selected across.
+            if let Some(Value::Array(s)) = p.get("_sel")
+                && let [r0, c0, r1, c1] =
+                    s.iter().map(|v| v.as_f64().unwrap_or(0.0) as f32).collect::<Vec<_>>()[..]
+            {
+                let across = ((rect.w - 2.0 * PAD) / cw.max(1.0)).floor().max(0.0);
+                let ink = style.selection.unwrap_or(style.var("selection"));
+                let mut row = r0;
+                while row <= r1 {
+                    let from = if row == r0 { c0 } else { 0.0 };
+                    let to = if row == r1 { c1 } else { across };
+                    if to > from {
+                        o.quad_clipped(at(row, from, to - from), ink, Rgba::TRANSPARENT, 0.0, 0.0, inner);
+                    }
+                    row += 1.0;
                 }
             }
         }

@@ -90,7 +90,7 @@ Use these instead of fixed colours, in sheets as `var(--name)` and in props as
 | `--bar` | | translucent bars |
 | `--scrollbar`, `--scrollbar-hover`, `--scrollbar-active` | | scroll bars |
 | `--divider-hover` | | a split's divider hovered |
-| `--terminal`, `--terminal-text`, `--terminal-cursor` | | terminals |
+| `--terminal`, `--terminal-text`, `--terminal-cursor`, `--terminal-selection` | | terminals |
 | `--syntax-code`, `-keyword`, `-string`, `-comment`, `-number`, `-type`, `-function` | | a text area's syntax colours |
 
 The full sheet, with the dark values, is
