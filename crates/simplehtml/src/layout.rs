@@ -183,6 +183,8 @@ pub struct LayoutStats {
     /// Inline-blocks found already laid out at their width, or not.
     pub aside_hits: u64,
     pub aside_misses: u64,
+    /// Table cells found laid out at their width last time, and copied.
+    pub cells_reused: u64,
     /// Tables laid out and tables' columns measured.
     pub table_passes: u64,
     /// The most of those passes over any one table.
@@ -452,11 +454,37 @@ pub struct Intrinsics {
     /// Tables' grids and columns, and the column widths each was last laid
     /// out with (both, like `widths`, for this band).
     tables: Tables,
+    /// Table cells and inline-blocks as last laid out, each at (0, 0) at
+    /// one width (for this band): laid out again at that width, they're
+    /// copied instead. A cell is kept once it's laid out at the same width
+    /// twice running, so a page's first layout copies nothing out.
+    cells: Vec<Option<KeptCell>>,
+    asides: FxHashMap<NodeId, Arc<Fragment>>,
     runs: Runs,
     measured: Measured,
     /// A space's width in each font measured, found by looking through:
     /// pages use a few fonts.
     spaces: Vec<(FontKey, f32)>,
+}
+
+/// A table cell as last laid out: only the width and opacity, or all of it.
+#[derive(Debug, Clone)]
+enum KeptCell {
+    Seen { w: u32, opacity: u32 },
+    Laid(Arc<Fragment>),
+}
+
+/// A box laid out at (0, 0): what it put in the sink, at what width and
+/// opacity, and what laying it out took (fuel, and how much deeper it went),
+/// so copying it is done only where laying it out again would have had both.
+#[derive(Debug)]
+struct Fragment {
+    w: u32,
+    opacity: u32,
+    laid: Laid,
+    sink: Sink,
+    fuel: u64,
+    depth: u32,
 }
 
 /// A table by its node and its first part (an anonymous table's node is its
@@ -637,7 +665,7 @@ fn group_links(areas: Vec<(NodeId, u32, Rect)>) -> Vec<LinkArea> {
 
 /// What laying out puts somewhere, so a part laid out before its place is
 /// known can be moved there.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 struct Sink {
     paints: Vec<Paint>,
     links: Vec<(NodeId, u32, Rect)>,
@@ -738,7 +766,7 @@ impl Sink {
 }
 
 /// What a block's layout tells its parent.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Laid {
     /// The border box's height.
     height: f32,
@@ -771,10 +799,17 @@ struct Engine<'a> {
     measured: Measured,
     spaces: Vec<(FontKey, f32)>,
     parents: Vec<NodeId>,
-    /// Inline-blocks laid out at (0, 0) to learn their size, by node and
-    /// width, so placing one reuses that work (nested ones would otherwise
-    /// cost twice as much at each level).
-    aside: FxHashMap<(NodeId, u32), (Laid, Sink)>,
+    /// Table cells and inline-blocks as laid out before (see [`Intrinsics`]).
+    /// An inline-block is laid out aside to learn its size and then placed,
+    /// so placing one reuses that work (nested ones would otherwise cost
+    /// twice as much at each level).
+    cells: Vec<Option<KeptCell>>,
+    asides: FxHashMap<NodeId, Arc<Fragment>>,
+    /// Inline-blocks this layout has laid out or copied already: copying one
+    /// again is free, as using its layout again within a layout always was.
+    asides_used: Vec<NodeId>,
+    /// The deepest the recursion went, counted as in [`MAX_DEPTH`].
+    deepest: u32,
     /// How deep the recursion is, counted as in [`MAX_DEPTH`].
     depth: u32,
     /// Times it stopped there.
@@ -886,6 +921,8 @@ impl<'a> Engine<'a> {
             kept.band = Some(band);
             kept.widths.clear();
             kept.tables = Tables::default();
+            kept.cells.iter_mut().for_each(|c| *c = None);
+            kept.asides.clear();
         }
         let mut runs = std::mem::take(&mut kept.runs);
         runs.at.resize(doc.nodes.len(), None);
@@ -910,7 +947,10 @@ impl<'a> Engine<'a> {
             measured: std::mem::take(&mut kept.measured),
             spaces: std::mem::take(&mut kept.spaces),
             parents,
-            aside: FxHashMap::default(),
+            cells: std::mem::take(&mut kept.cells),
+            asides: std::mem::take(&mut kept.asides),
+            asides_used: Vec::new(),
+            deepest: 0,
             depth: 0,
             cut_offs: 0,
             budget,
@@ -956,6 +996,8 @@ impl<'a> Engine<'a> {
     fn keep(&mut self, kept: &mut Intrinsics) {
         kept.widths = std::mem::take(&mut self.intrinsic);
         kept.tables = std::mem::take(&mut self.tables);
+        kept.cells = std::mem::take(&mut self.cells);
+        kept.asides = std::mem::take(&mut self.asides);
         kept.runs = std::mem::take(&mut self.runs);
         kept.measured = std::mem::take(&mut self.measured);
         kept.spaces = std::mem::take(&mut self.spaces);
@@ -979,7 +1021,60 @@ impl<'a> Engine<'a> {
             return false;
         }
         self.depth += 1;
+        self.deepest = self.deepest.max(self.depth);
         true
+    }
+
+    /// Runs `f`, which lays a box out from the sink's end, and returns what
+    /// it laid out as a [`Fragment`] (its part of the sink copied) if it can
+    /// be copied in place of laying it out again: it didn't run out of fuel
+    /// or cut recursion off, and, if `no_anchors`, put no anchors down (an
+    /// inline's anchor is left out where the sink has one of its name already,
+    /// so what's put down depends on what was laid out before).
+    fn fragment(
+        &mut self,
+        w: f32,
+        opacity: f32,
+        no_anchors: bool,
+        f: impl FnOnce(&mut Self) -> Laid,
+    ) -> (Laid, Option<Fragment>) {
+        let from = self.sink.mark();
+        let (fuel, cut_offs, depth) = (self.fuel, self.cut_offs, self.depth);
+        let outer = std::mem::replace(&mut self.deepest, depth);
+        let laid = f(self);
+        let fragment = (!self.out_of_fuel
+            && self.cut_offs == cut_offs
+            && !(no_anchors && self.sink.anchors.len() > from.anchors))
+            .then(|| Fragment {
+                w: w.to_bits(),
+                opacity: opacity.to_bits(),
+                laid,
+                sink: Sink {
+                    paints: self.sink.paints[from.paints..].to_vec(),
+                    links: self.sink.links[from.links..].to_vec(),
+                    anchors: self.sink.anchors[from.anchors..].to_vec(),
+                    boxes: self.sink.boxes[from.boxes..].to_vec(),
+                },
+                fuel: fuel - self.fuel,
+                depth: self.deepest - depth,
+            });
+        self.deepest = self.deepest.max(outer);
+        (laid, fragment)
+    }
+
+    /// Whether `f`, laid out before at `w` and `opacity`, can be copied
+    /// here: laying it out again would have had the fuel and depth it took.
+    /// Spends the fuel (if `spend`), as laying it out would.
+    fn reusable(&mut self, f: &Fragment, w: f32, opacity: f32, spend: bool) -> bool {
+        let ok = f.w == w.to_bits()
+            && f.opacity == opacity.to_bits()
+            && (!spend || self.fuel >= f.fuel)
+            && self.depth + f.depth <= MAX_DEPTH;
+        if ok && spend {
+            self.fuel -= f.fuel;
+            self.deepest = self.deepest.max(self.depth + f.depth);
+        }
+        ok
     }
 
     fn ascend(&mut self) {
@@ -2081,18 +2176,32 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// An inline-block laid out at (0, 0), `w` wide, once for each width.
+    /// An inline-block laid out at (0, 0), `w` wide: as before, if it was
+    /// laid out at that width last time.
     fn laid_aside(&mut self, id: NodeId, w: f32) -> (Laid, Sink) {
-        let key = (id, w.to_bits());
-        if let Some(v) = self.aside.get(&key) {
-            self.stats.aside_hits += 1;
-            return v.clone();
+        if let Some(f) = self.asides.get(&id).cloned() {
+            let first = !self.asides_used.contains(&id);
+            if self.reusable(&f, w, 1.0, first) {
+                self.stats.aside_hits += 1;
+                if first {
+                    self.asides_used.push(id);
+                }
+                return (f.laid, f.sink.clone());
+            }
         }
         self.stats.aside_misses += 1;
         let saved = std::mem::take(&mut self.sink);
-        let laid = self.block_box(id, 0.0, 0.0, w, 1.0);
+        let (laid, fragment) = self.fragment(w, 1.0, false, |e| e.block_box(id, 0.0, 0.0, w, 1.0));
         let sink = std::mem::replace(&mut self.sink, saved);
-        self.aside.insert(key, (laid, sink.clone()));
+        self.asides_used.push(id);
+        match fragment {
+            Some(f) => {
+                self.asides.insert(id, Arc::new(f));
+            }
+            None => {
+                self.asides.remove(&id);
+            }
+        }
         (laid, sink)
     }
 
@@ -2463,10 +2572,53 @@ impl<'a> Engine<'a> {
     }
 
     /// Lays out one cell's content at (0, 0), `w` wide (moved into place later).
+    /// Laid out at that width last time, it's copied instead.
     fn cell(&mut self, slot: &Slot, w: f32, opacity: f32) -> Laid {
+        let Some(n) = slot.node else {
+            self.stats.boxes += 1;
+            return self.content(slot.style_from, &slot.anon, None, 0.0, 0.0, w, opacity);
+        };
+        if self.cells.len() < self.doc.nodes.len() {
+            self.cells.resize(self.doc.nodes.len(), None);
+        }
+        let seen = match &self.cells[n as usize] {
+            Some(KeptCell::Laid(f)) => {
+                let f = f.clone();
+                if self.reusable(&f, w, opacity, true) {
+                    self.stats.cells_reused += 1;
+                    let s = &f.sink;
+                    self.sink.paints.extend_from_slice(&s.paints);
+                    self.sink.links.extend_from_slice(&s.links);
+                    self.sink.anchors.extend_from_slice(&s.anchors);
+                    self.sink.boxes.extend_from_slice(&s.boxes);
+                    return f.laid;
+                }
+                false
+            }
+            Some(KeptCell::Seen { w: sw, opacity: so }) => *sw == w.to_bits() && *so == opacity.to_bits(),
+            None => false,
+        };
+        if !seen {
+            self.cells[n as usize] = Some(KeptCell::Seen { w: w.to_bits(), opacity: opacity.to_bits() });
+            return self.cell_box(n, w, opacity);
+        }
+        let (laid, fragment) = self.fragment(w, opacity, true, |e| e.cell_box(n, w, opacity));
+        match fragment {
+            Some(f) => {
+                self.cells[n as usize] = Some(KeptCell::Laid(Arc::new(f)));
+            }
+            None => {
+                self.cells[n as usize] = None;
+            }
+        }
+        laid
+    }
+
+    /// Lays out cell `n`'s content at (0, 0), `w` wide.
+    fn cell_box(&mut self, n: NodeId, w: f32, opacity: f32) -> Laid {
         self.stats.boxes += 1;
-        match slot.node {
-            Some(n) => {
+        {
+            {
                 let s = self.style(n);
                 let b = s.border.map(|b| b.used_width());
                 let pad = s.padding.map(|p| px(p, w));
@@ -2484,7 +2636,6 @@ impl<'a> Engine<'a> {
                 }
                 laid
             }
-            None => self.content(slot.style_from, &slot.anon, None, 0.0, 0.0, w, opacity),
         }
     }
 

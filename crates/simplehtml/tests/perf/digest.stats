@@ -10,6 +10,7 @@ intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
 aside_misses 0
+cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 986
@@ -25,6 +26,7 @@ intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
 aside_misses 0
+cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 582
@@ -40,12 +42,13 @@ intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
 aside_misses 0
+cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 483
 paints 677
 
-== resized 600 to 590px
+== resized 600, 595, 590px
 fuel 962
 allocations 7461
 boxes 170
@@ -55,6 +58,7 @@ intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
 aside_misses 0
+cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 596
