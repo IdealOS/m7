@@ -21,7 +21,7 @@ Needs a nightly toolchain and cargo-fuzz:
     rustup toolchain install nightly
     cargo install cargo-fuzz
 
-Then, from the repository root, `make fuzz TARGET=email SECONDS=300`. Or by
+Then, from the repository root, `make fuzz TARGET=email FUZZ_TIME=300`. Or by
 hand, from this directory:
 
     ./seed.sh     # corpus/normalize and corpus/css from tests/corpus

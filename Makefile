@@ -40,9 +40,9 @@ html-census:       ## What normalizing HTML leaves out (CSS properties, values, 
 	cargo run --release -p simplehtml --bin html-census -- $(ARGS)
 html-compare:      ## A page (target/html-compare/index.html) of each HTML corpus case in Chrome beside the compositor's drawing, most different first (ARGS="--only PREFIX --width 600 DIR")
 	cargo run --release -p compositor --bin html-compare -- $(ARGS)
-fuzz:              ## Fuzz the HTML renderer: one target (normalize, css, layout_doc, email) for a while, seeded from the corpus; needs nightly and cargo-fuzz (TARGET=email SECONDS=300)
+fuzz:              ## Fuzz the HTML renderer: one target (normalize, css, layout_doc, email) for a while, seeded from the corpus; needs nightly and cargo-fuzz (TARGET=email FUZZ_TIME=300)
 	crates/simplehtml/fuzz/seed.sh
-	cd crates/simplehtml/fuzz && cargo +nightly fuzz run $(or $(TARGET),email) -- -max_total_time=$(or $(SECONDS),300) -dict=html.dict -timeout=10
+	cd crates/simplehtml/fuzz && cargo +nightly fuzz run $(or $(TARGET),email) -- -max_total_time=$(or $(FUZZ_TIME),300) -dict=html.dict -timeout=10
 
 slug-bench:        ## Large text drawn from its curves against glyphon's atlas: ms per frame, still and zooming (ARGS="--size 1920x1080 --frames 60")
 	cargo run --release -p compositor --bin slug-bench -- $(ARGS)
