@@ -28,7 +28,7 @@ jobs:
       # Only the index is fetched; nothing is built.
       - name: Secondary lockfiles are current
         run: |
-          for dir in crates/browser-host spikes/servo-offscreen; do
+          for dir in crates/browser-host spikes/servo-offscreen crates/simplehtml/fuzz; do
             (cd "$dir" && cargo update --workspace --locked) || { echo "::error::$dir/Cargo.lock is stale: run cargo update --workspace in $dir"; exit 1; }
           done
       - run: cargo clippy --workspace --all-targets -- -D warnings
