@@ -1,0 +1,19 @@
+[package]
+name = "sociald"
+description = "Social accounts: posts to Bluesky for the user, with sign-ins kept in secretsd."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+protocol.workspace = true
+bus-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+ureq.workspace = true
+jiff.workspace = true
+unicode-segmentation = "1.13"

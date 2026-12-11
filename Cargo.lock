@@ -5411,6 +5411,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eeb7109d23f319619d4cc0de5464613c8b7b1a09db2774a58101459cf6be2f10"
 
 [[package]]
+name = "sociald"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "jiff",
+ "log",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+ "unicode-segmentation",
+ "ureq",
+]
+
+[[package]]
 name = "socket2"
 version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
