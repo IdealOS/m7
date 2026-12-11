@@ -13,7 +13,7 @@ Download it from the [SDK releases](https://github.com/IdealOS/m7/releases?q=sdk
 on GitHub, or build it from the repository with `make sdk-pack`.
 
 ```
-idealos-sdk-0.1.0/
+idealos-sdk-0.1.1/
   idealos              the command line (see cli.md)
   README.md            this page
   docs/                the guide, and the full API reference (api.md)
