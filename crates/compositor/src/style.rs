@@ -53,8 +53,10 @@
 //! `currentcolor`), are set in `:root` only. A variable can hold a length
 //! instead (`--pad: 0.25rem`): a length anywhere is px, `rem` (16px) or a
 //! `calc()` of them (`+ - * /`, brackets), and `var(--name)` of a length
-//! variable is its length, set in the same sheet before the rule that uses it
-//! (so unlike colours, an app's sheet can't change the system's).
+//! variable is its length. As with colours, whichever sheet sets one last
+//! holds everywhere: an app's `:root { --control-pad-x: 6px }` tightens the
+//! system's buttons in its windows, and an app's rules can use the system's
+//! lengths without setting them.
 //! `background` and `background-image`
 //! take `linear-gradient()` and `radial-gradient()` as CSS writes them
 //! ([`crate::css_gradient`]), their stops colours like any other; a
@@ -255,11 +257,32 @@ struct Rule {
     dark: bool,
 }
 
-/// A parsed style sheet.
-#[derive(Debug, Clone, PartialEq, Default)]
+/// A parsed style sheet. Two are equal when their rules are, however they
+/// were written.
+#[derive(Debug, Clone, Default)]
 pub struct Sheet {
     rules: Vec<Rule>,
+    /// What it was parsed from, a source for each sheet [`Sheet::then`] joined,
+    /// kept to parse again when a later sheet sets a length variable that an
+    /// earlier one's rules use (see [`Scope::with_app`]).
+    sources: Vec<Source>,
 }
+
+impl PartialEq for Sheet {
+    fn eq(&self, other: &Sheet) -> bool {
+        self.rules == other.rules
+    }
+}
+
+/// One sheet's text, and the length variables its `:root` sets, in px.
+#[derive(Debug, Clone, PartialEq)]
+struct Source {
+    text: Arc<str>,
+    lengths: Vec<(String, f32)>,
+}
+
+/// Length variables by name, in px.
+type Lengths = HashMap<String, f32>;
 
 /// A mistake in a sheet: what, and where (1-based).
 #[derive(Debug, Clone, PartialEq)]
@@ -309,7 +332,7 @@ impl Sheet {
             let message = format!("over {MAX_SHEET_BYTES} bytes");
             return Parsed { sheet: Sheet::default(), errors: vec![ParseError { line: 1, col: 1, message }] };
         }
-        let mut parsed = Parser { src, pos: 0, errors: Vec::new(), lengths: HashMap::new() }.sheet();
+        let mut parsed = Parser::new(src, builtin_lengths().clone(), Lengths::new()).sheet();
         // An app's sheet is untrusted: its mistakes go to the log and back over the
         // bus, so a sheet of nothing but mistakes mustn't flood either.
         if parsed.errors.len() > MAX_ERRORS {
@@ -322,14 +345,75 @@ impl Sheet {
 
     /// The built-in system sheet.
     pub fn system() -> Sheet {
-        Sheet::parse(SYSTEM).strict().expect("the system style sheet parses")
+        Parser::new(SYSTEM, Lengths::new(), Lengths::new())
+            .sheet()
+            .strict()
+            .expect("the system style sheet parses")
     }
 
     /// This sheet's rules, then `other`'s: `other` overrides this one where they
-    /// match equally, as if it were written at the end.
+    /// match equally, as if it were written at the end. As in CSS, a length
+    /// variable `other` sets holds in this sheet's rules too.
     pub fn then(&self, other: &Sheet) -> Sheet {
-        Sheet { rules: self.rules.iter().chain(&other.rules).cloned().collect() }
+        let sources: Vec<Source> = self.sources.iter().chain(&other.sources).cloned().collect();
+        if sources.len() < self.sources.len() + other.sources.len() || other.lengths().is_empty() {
+            // Nothing to parse again (or nothing to parse it from).
+            let mut sheet =
+                Sheet { rules: self.rules.iter().chain(&other.rules).cloned().collect(), sources };
+            if other.sources.is_empty() {
+                sheet.sources.clear();
+            }
+            return sheet;
+        }
+        resolve_sheet(&sources, &Lengths::new(), &Lengths::new())
     }
+
+    /// The length variables this sheet sets, in px: the last of each name.
+    fn lengths(&self) -> Lengths {
+        self.sources.iter().flat_map(|s| s.lengths.iter().cloned()).collect()
+    }
+
+    /// This sheet parsed again with the length variables `before` it (which its
+    /// own replace) and `after` it (which replace its own).
+    fn resolved(&self, before: &Lengths, after: &Lengths) -> Sheet {
+        if self.sources.is_empty() {
+            return self.clone();
+        }
+        resolve_sheet(&self.sources, before, after)
+    }
+}
+
+/// `sources` parsed in turn, each with the length variables set before it, and
+/// those set after it (by a later source, then `after`) in place of its own: a
+/// variable holds wherever it's used, as in CSS, whichever sheet sets it last.
+/// Mistakes were reported when each was first parsed, so they're dropped here.
+fn resolve_sheet(sources: &[Source], before: &Lengths, after: &Lengths) -> Sheet {
+    let mut seen = before.clone();
+    let mut sheet = Sheet::default();
+    for (i, source) in sources.iter().enumerate() {
+        let mut pinned: Lengths = sources[i + 1..].iter().flat_map(|s| s.lengths.iter().cloned()).collect();
+        pinned.extend(after.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut known = seen.clone();
+        known.extend(pinned.iter().map(|(k, v)| (k.clone(), *v)));
+        let parsed = Parser::new(&source.text, known, pinned.clone()).sheet().sheet;
+        for s in parsed.sources {
+            for (name, px) in &s.lengths {
+                if !pinned.contains_key(name) {
+                    seen.insert(name.clone(), *px);
+                }
+            }
+            sheet.sources.push(s);
+        }
+        sheet.rules.extend(parsed.rules);
+    }
+    sheet
+}
+
+/// The length variables the built-in system sheet sets: an app's sheet can use
+/// them (`padding: var(--control-pad-x)`) without setting them itself.
+fn builtin_lengths() -> &'static Lengths {
+    static LENGTHS: std::sync::OnceLock<Lengths> = std::sync::OnceLock::new();
+    LENGTHS.get_or_init(|| Sheet::system().lengths())
 }
 
 struct Parser<'a> {
@@ -339,7 +423,18 @@ struct Parser<'a> {
     errors: Vec<ParseError>,
     /// The `:root` variables that hold a length, in px, so far: a value's
     /// `var(--name)` of one is that length (see [`lengths`]).
-    lengths: HashMap<String, f32>,
+    lengths: Lengths,
+    /// Length variables a later sheet sets, which this one's settings of the
+    /// same names don't replace.
+    pinned: Lengths,
+    /// The length variables this sheet sets, in order.
+    defined: Vec<(String, f32)>,
+}
+
+impl<'a> Parser<'a> {
+    fn new(src: &'a str, lengths: Lengths, pinned: Lengths) -> Parser<'a> {
+        Parser { src, pos: 0, errors: Vec::new(), lengths, pinned, defined: Vec::new() }
+    }
 }
 
 impl Parser<'_> {
@@ -530,7 +625,8 @@ impl Parser<'_> {
                 rules.push(rule);
             }
         }
-        Parsed { sheet: Sheet { rules }, errors: self.errors }
+        let source = Source { text: Arc::from(self.src), lengths: self.defined };
+        Parsed { sheet: Sheet { rules, sources: vec![source] }, errors: self.errors }
     }
 
     /// An at-rule: `@dark` (or its `@media`) and the rules it holds, added to
@@ -669,7 +765,10 @@ impl Parser<'_> {
             let start = self.pos;
             let text = self.value_text()?;
             if let Some(px) = one_length(&text) {
-                self.lengths.insert(name, px);
+                self.defined.push((name.clone(), px));
+                if !self.pinned.contains_key(&name) {
+                    self.lengths.insert(name, px);
+                }
             } else {
                 self.pos = start;
                 vars.push((name, self.color(false)?));
@@ -1711,8 +1810,17 @@ impl Scope {
 
     /// This scope with an app's sheet added, for the inside of its windows.
     pub fn with_app(&self, app: Arc<Sheet>) -> Scope {
-        let mut sheets = self.sheets.clone();
-        sheets.push(app);
+        // Length variables hold across sheets, as in CSS: the system sheet's
+        // in the app's rules, and the app's (a tighter `--control-pad-x`, say)
+        // in the system sheet's, so both are parsed again with the other's.
+        let set = app.lengths();
+        let mut sheets: Vec<Arc<Sheet>> = if set.is_empty() {
+            self.sheets.clone()
+        } else {
+            self.sheets.iter().map(|s| Arc::new(s.resolved(&Lengths::new(), &set))).collect()
+        };
+        let before: Lengths = self.sheets.iter().flat_map(|s| s.lengths()).collect();
+        sheets.push(Arc::new(app.resolved(&before, &Lengths::new())));
         let vars = Arc::new(collect_vars(&sheets, self.dark));
         Scope { sheets, dark: self.dark, vars, scrollbar: Default::default() }
     }
@@ -2092,6 +2200,45 @@ mod tests {
         ] {
             assert!(sheet(&bad.replace("a {", "button {")).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn an_apps_length_variables_hold_in_the_system_sheets_rules() {
+        let system = ":root { --pad: 4px; --pad2: calc(var(--pad) * 2); --radius: 3px }
+             button { padding: var(--pad) var(--pad2); border-radius: var(--radius) }";
+        let s = Scope::system(Arc::new(Sheet::parse(system).strict().unwrap()), false);
+        // A tight app: its --pad holds in the system's button rule, and in the
+        // system's --pad2 worked out from it.
+        let tight = s.with_app(Arc::new(Sheet::parse(":root { --pad: 1px }").strict().unwrap()));
+        let b = style_of(&tight, NodeKind::Button, json!({}));
+        assert_eq!(b.padding, [Some(1.0), Some(2.0), Some(1.0), Some(2.0)]);
+        assert_eq!(b.radius, Some(3.0), "what it doesn't set stays");
+        assert_eq!(
+            style_of(&s, NodeKind::Button, json!({})).padding[0],
+            Some(4.0),
+            "outside the app, as before"
+        );
+        // An app can use the system's lengths without setting them.
+        let uses = Sheet::parse(".round { border-radius: calc(var(--radius) * 2) }").strict().unwrap();
+        let app = s.with_app(Arc::new(uses));
+        assert_eq!(style_of(&app, NodeKind::Button, json!({"class": "round"})).radius, Some(6.0));
+        // System edits work the same way over the built-in sheet.
+        let edited = Sheet::parse(system)
+            .strict()
+            .unwrap()
+            .then(&Sheet::parse(":root { --radius: 8px }").strict().unwrap());
+        let s = Scope::system(Arc::new(edited), false);
+        assert_eq!(style_of(&s, NodeKind::Button, json!({})).radius, Some(8.0));
+    }
+
+    #[test]
+    fn an_app_sheet_may_use_the_built_in_length_variables() {
+        // No mistakes reported to the app for a variable only the system sets.
+        let parsed = Sheet::parse("button { padding: var(--control-pad-y) var(--control-pad-x) }");
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let s = Scope::system(Arc::new(Sheet::system()), false)
+            .with_app(Arc::new(Sheet::parse(":root { --control-pad-x: 2px }").strict().unwrap()));
+        assert_eq!(style_of(&s, NodeKind::Button, json!({})).padding[1], Some(2.0), "a tight app's buttons");
     }
 
     #[test]
