@@ -190,6 +190,7 @@
     "read",
     "from.address",
     "pending",
-    "outbox"
+    "outbox",
+    "showWebImages"
   ]
 }

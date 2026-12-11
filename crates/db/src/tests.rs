@@ -376,6 +376,43 @@ fn plan(s: &Store, q: &Query) -> Vec<String> {
         .unwrap()
 }
 
+/// Regression (Pi, 2026-12-10): maild's live queries for the few emails waiting
+/// on it (pictures asked for; changes to tell Gmail) read every email, 74 s each
+/// on the Pi, because `showWebImages` had no index. With statistics sampled the
+/// way `optimize` samples them, each such filter is answered from its index.
+#[test]
+fn filters_for_the_few_emails_waiting_on_maild_use_an_index() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..3000 {
+        let data = if i % 1000 == 0 {
+            json!({"n": i, "showWebImages": true, "pending": true})
+        } else {
+            json!({"n": i})
+        };
+        s.create("Big", &obj(data), "t").unwrap();
+    }
+    // Statistics shaped like the Pi's: `optimize` samples 2000 rows of each index,
+    // so with ~100,000 documents each schema index looks like it narrows a type to
+    // ~2,000 rows, and doc_json_type like a type is half of them.
+    s.connection()
+        .execute_batch(
+            "PRAGMA analysis_limit = 2000; ANALYZE;
+             UPDATE sqlite_stat1 SET stat = '100000 2001 2001' WHERE idx LIKE 'schema\\_%' ESCAPE '\\';
+             UPDATE sqlite_stat1 SET stat = '100000 50000 1' WHERE idx = 'doc_json_type';
+             ANALYZE sqlite_schema;",
+        )
+        .unwrap();
+    let limited = |filter: Value, limit: u32| Query { limit: Some(limit), ..query("Big", filter) };
+    let pictures = limited(json!({"showWebImages": true, "webImages": {"$exists": false}}), 20);
+    let p = plan(&s, &pictures);
+    assert!(p.iter().any(|step| step.contains("schema_showWebImages")), "{p:?}");
+    for field in ["pending", "outbox"] {
+        let p = plan(&s, &limited(json!({field: true}), 1000));
+        assert!(p.iter().any(|step| step.contains(&format!("schema_{field}"))), "{field}: {p:?}");
+    }
+    assert_eq!(s.query(&pictures).unwrap().len(), 3);
+}
+
 /// A schema index too slow to build as the store opens (a schema started listing
 /// a field, and the database is big) is built afterwards on a connection of its
 /// own. Until then queries on the field are answered without it; while it's
