@@ -170,7 +170,7 @@ location. The API reference lists them.
 ## System types
 
 These types have JSON schemas, and writes of them are checked: `App`,
-`Bookmark`, `Contact`, `Document`, `DocumentText`, `Email`, `Feed`,
+`Bookmark`, `Calendar`, `Contact`, `Document`, `DocumentText`, `Email`, `Event`, `Feed`,
 `FeedItem`, `Image`, `JellyfinItem`, `JellyfinServer`, `Label`, `MailAccount`,
 `Message`, `Playlist`, `Setting`, `StyleSheet`, `TextDocument`, `Thread`,
 `Track` and `Video`. Use them when your app works with those things, so other

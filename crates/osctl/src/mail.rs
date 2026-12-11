@@ -25,9 +25,10 @@ use serde_json::Value;
 
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-/// Gmail (read, label, archive, trash, send) and the contacts (read and write),
+/// Gmail (read, label, archive, trash, send), the contacts (read and write) and the calendars,
 /// as maild uses them (`maild::google::SCOPE`).
-const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/contacts";
+const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/contacts \
+                     https://www.googleapis.com/auth/calendar";
 
 /// What to do.
 #[derive(Debug, PartialEq)]

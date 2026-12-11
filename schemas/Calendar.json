@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/Calendar",
+  "title": "Calendar",
+  "description": "A calendar of the Google account. maild keeps each one the user shows in Google Calendar, and its Events (see protocol::mail).",
+  "type": "object",
+  "required": ["calendarId", "name"],
+  "properties": {
+    "calendarId": { "type": "string", "minLength": 1, "description": "Google's id for it (the primary one's is the account's address)." },
+    "name": { "type": "string", "description": "How it's shown: the user's own name for it, or its owner's." },
+    "color": { "type": "string", "description": "Its color in Google Calendar, #rrggbb." },
+    "textColor": { "type": "string", "description": "A color for text on top of `color`, #rrggbb." },
+    "timeZone": { "type": "string", "description": "Its IANA time zone (Europe/Lisbon)." },
+    "access": { "type": "string", "examples": ["owner", "writer", "reader", "freeBusyReader"], "description": "What the account may do with it." },
+    "primary": { "type": "boolean", "description": "The account's own calendar." },
+    "hidden": { "type": "boolean", "description": "Set by apps: not shown. maild leaves it alone." },
+    "syncToken": { "type": "string", "description": "Where the next incremental sync of its events starts." },
+    "window": { "type": "string", "description": "The day (UTC) the window of events the sync token covers starts." },
+    "synced": { "type": "integer", "description": "When its events last synced, in ms since the Unix epoch." },
+    "error": { "type": "string", "description": "Why Google wouldn't give its events at the last sync." }
+  },
+  "x-indexes": ["calendarId"]
+}

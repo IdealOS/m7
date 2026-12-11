@@ -27,10 +27,12 @@ use crate::refs::{BLOB, LINK, valid_hash};
 const FILES: &[(&str, &str)] = &[
     ("App", include_str!("../../../schemas/App.json")),
     ("Bookmark", include_str!("../../../schemas/Bookmark.json")),
+    ("Calendar", include_str!("../../../schemas/Calendar.json")),
     ("Contact", include_str!("../../../schemas/Contact.json")),
     ("Document", include_str!("../../../schemas/Document.json")),
     ("DocumentText", include_str!("../../../schemas/DocumentText.json")),
     ("Email", include_str!("../../../schemas/Email.json")),
+    ("Event", include_str!("../../../schemas/Event.json")),
     ("Feed", include_str!("../../../schemas/Feed.json")),
     ("FeedItem", include_str!("../../../schemas/FeedItem.json")),
     ("Image", include_str!("../../../schemas/Image.json")),

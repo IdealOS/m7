@@ -14,17 +14,20 @@ use std::time::{Duration, Instant};
 use protocol::mail::ConnectParams;
 use serde_json::{Value, json};
 
+use crate::gcal::{self, Calendars, EventsPage, EventsQuery};
 use crate::gmail::{self, Brief, Error, Gmail, HistoryPage, Label, ListPage, Profile, Result};
 use crate::message::base64;
 use crate::people::{self, People, PeoplePage};
 
 pub const API: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
 pub const PEOPLE_API: &str = "https://people.googleapis.com/v1";
+pub const CALENDAR_API: &str = "https://www.googleapis.com/calendar/v3";
 pub const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 /// The scopes maild asks for: Gmail's read, label, archive, trash and send (not
-/// delete for good), and the contacts, read and write.
-pub const SCOPE: &str =
-    "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/contacts";
+/// delete for good), the contacts, read and write, and the calendars (read and
+/// write, for when events can be changed here).
+pub const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/contacts \
+                         https://www.googleapis.com/auth/calendar";
 
 /// The most of one answer read: a message with its parts, or a page of history.
 const MAX_BODY: u64 = 32 * 1024 * 1024;
@@ -40,6 +43,7 @@ pub struct Google {
     tokens: ConnectParams,
     api: String,
     people_api: String,
+    calendar_api: String,
     token_url: String,
     token: Mutex<Option<Token>>,
     /// The first wait after Gmail says to slow down; each next one doubles.
@@ -88,6 +92,12 @@ impl Google {
         Google::with_endpoints(tokens, API, TOKEN_URL).with_people_api(PEOPLE_API)
     }
 
+    /// Talk to `calendar_api` for calendars instead of Google's (tests).
+    pub fn with_calendar_api(mut self, calendar_api: &str) -> Google {
+        self.calendar_api = calendar_api.into();
+        self
+    }
+
     /// Talk to `people_api` for contacts instead of Google's (tests).
     pub fn with_people_api(mut self, people_api: &str) -> Google {
         self.people_api = people_api.into();
@@ -107,6 +117,7 @@ impl Google {
             tokens,
             api: api.into(),
             people_api: PEOPLE_API.into(),
+            calendar_api: CALENDAR_API.into(),
             token_url: token_url.into(),
             token: Mutex::new(None),
             backoff: Duration::from_secs(1),
@@ -285,6 +296,52 @@ impl People for Google {
     fn delete(&self, resource: &str) -> Result<()> {
         let url = format!("{}/{resource}:deleteContact", self.people_api);
         self.request("DELETE", &url, None).map(|_| ()).map_err(people_error)
+    }
+}
+
+/// What a refusal from the Calendar API means: 410 is an expired sync token.
+fn calendar_error((status, e): (u16, Error)) -> Error {
+    match e {
+        Error::Rejected(_) if status == 410 => Error::HistoryExpired,
+        e => e,
+    }
+}
+
+impl Calendars for Google {
+    fn calendar_list(&self) -> Result<Vec<Value>> {
+        let mut out = Vec::new();
+        let mut page: Option<String> = None;
+        loop {
+            let mut url = format!("{}/users/me/calendarList?maxResults=250", self.calendar_api);
+            if let Some(p) = &page {
+                url.push_str(&format!("&pageToken={}", enc(p)));
+            }
+            let v = self.request("GET", &url, None).map_err(calendar_error)?;
+            out.extend(v.get("items").and_then(Value::as_array).cloned().unwrap_or_default());
+            match v.get("nextPageToken").and_then(Value::as_str) {
+                Some(p) if out.len() < 10_000 => page = Some(p.to_owned()),
+                _ => return Ok(out),
+            }
+        }
+    }
+
+    fn events(&self, id: &str, q: &EventsQuery) -> Result<EventsPage> {
+        // A sync token carries the first read's window: Google refuses the two
+        // together, and lists deleted events with it.
+        let mut url =
+            format!("{}/calendars/{}/events?singleEvents=true&maxResults=2500", self.calendar_api, enc(id));
+        match &q.sync {
+            Some(s) => url.push_str(&format!("&syncToken={}", enc(s))),
+            None => url.push_str(&format!(
+                "&timeMin={}&timeMax={}",
+                enc(&gcal::utc_text(q.from)),
+                enc(&gcal::utc_text(q.to))
+            )),
+        }
+        if let Some(p) = &q.page {
+            url.push_str(&format!("&pageToken={}", enc(p)));
+        }
+        gcal::page_from(&self.request("GET", &url, None).map_err(calendar_error)?)
     }
 }
 
@@ -514,6 +571,43 @@ mod tests {
         assert!(
             matches!(g.profile(), Err(Error::Unreachable(why)) if why.contains("slow down")),
             "not a refusal"
+        );
+    }
+
+    #[test]
+    fn calendars_are_listed_by_page_and_events_read_by_window_or_token() {
+        let (base, seen) = google(vec![
+            (200, TOKEN),
+            (200, r#"{"items": [{"id": "you@example.com", "primary": true}], "nextPageToken": "c2"}"#),
+            (200, r#"{"items": [{"id": "fam#1@group.calendar.google.com", "selected": true}]}"#),
+            (200, r#"{"items": [{"id": "e1", "status": "confirmed"}], "nextSyncToken": "tok/1"}"#),
+            (200, r#"{"items": [{"id": "e1", "status": "cancelled"}], "nextSyncToken": "tok2"}"#),
+            (
+                410,
+                r#"{"error": {"code": 410, "message": "Sync token is no longer valid, a full sync is required."}}"#,
+            ),
+        ]);
+        let g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"))
+            .with_calendar_api(&format!("{base}/cal"));
+        assert_eq!(g.calendar_list().unwrap().len(), 2);
+        let q = EventsQuery { page: None, sync: None, from: 1_796_029_200_000, to: 1_796_115_600_000 };
+        let page = g.events("fam#1@group.calendar.google.com", &q).unwrap();
+        assert_eq!(page.sync_token.as_deref(), Some("tok/1"));
+        let q = EventsQuery { sync: Some("tok/1".into()), ..q };
+        assert!(gcal::is_cancelled(&g.events("p", &q).unwrap().events[0]));
+        assert_eq!(g.events("p", &q), Err(Error::HistoryExpired));
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen[1].line, "GET /cal/users/me/calendarList?maxResults=250 HTTP/1.1");
+        assert_eq!(seen[2].line, "GET /cal/users/me/calendarList?maxResults=250&pageToken=c2 HTTP/1.1");
+        assert_eq!(
+            seen[3].line,
+            "GET /cal/calendars/fam%231%40group.calendar.google.com/events?singleEvents=true&maxResults=2500\
+             &timeMin=2026-11-30T09%3A00%3A00Z&timeMax=2026-12-01T09%3A00%3A00Z HTTP/1.1"
+        );
+        assert_eq!(
+            seen[4].line,
+            "GET /cal/calendars/p/events?singleEvents=true&maxResults=2500&syncToken=tok%2F1 HTTP/1.1",
+            "no window with a sync token"
         );
     }
 

@@ -132,6 +132,24 @@
           "description": "Why the last contacts sync failed."
         }
       }
+    },
+    "calendar": {
+      "type": "object",
+      "description": "Where the calendar sync has got to (see Calendar and Event).",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "description": "How many events are kept."
+        },
+        "synced": {
+          "type": "integer",
+          "description": "When calendars last synced, in ms since the Unix epoch."
+        },
+        "error": {
+          "type": "string",
+          "description": "Why the last calendar sync failed."
+        }
+      }
     }
   },
   "x-indexes": [

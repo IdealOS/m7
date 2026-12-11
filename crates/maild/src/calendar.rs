@@ -1,0 +1,435 @@
+//! Keeping the account's Google calendars as `Calendar` and `Event` documents,
+//! read-only for now.
+//!
+//! Each calendar the user shows in Google Calendar (and the primary one) is a
+//! `Calendar` document, and each of its events from [`PAST_DAYS`] days back to
+//! [`AHEAD_DAYS`] days ahead an `Event`, repeating ones expanded by Google into
+//! one `Event` for each time. The first sync of a calendar reads that window;
+//! after that Google's sync token gives only what changed (deletions too). The
+//! window moves with the clock, so on a new day the calendar is read in full
+//! again (a sync token doesn't move it), and events that have left it go. An
+//! expired token means reading it in full too. A calendar keeps its sync token
+//! and the day its window starts (`syncToken`, `window`), and an error Google
+//! gave for it alone (`error`); the whole sync's outcome is in
+//! `MailAccount.calendar` (`count`, `synced`, `error`).
+//!
+//! Apps may set `hidden` on a `Calendar` to stop showing it; a sync leaves that
+//! alone.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use protocol::db::{Doc, Query};
+use serde_json::{Map, Value, json};
+
+use crate::docs::{Docs, replacing};
+use crate::gcal::{self, Calendars, EventsQuery};
+use crate::gmail;
+use crate::sync::{Error, Result, note, now_ms};
+
+/// The documents' types.
+pub const CALENDAR: &str = "Calendar";
+pub const EVENT: &str = "Event";
+/// How far back and ahead events are kept, in days.
+pub const PAST_DAYS: i64 = 30;
+pub const AHEAD_DAYS: i64 = 90;
+const DAY_MS: i64 = 86_400_000;
+
+/// A Calendar's fields that aren't Google's: apps' and maild's bookkeeping. A
+/// sync from Google leaves them alone.
+const CALENDAR_OURS: &[&str] = &["hidden", "syncToken", "window", "synced", "error"];
+/// An Event's fields only apps set (for when they can change events).
+const EVENT_OURS: &[&str] = &["pending", "deleted", "syncError"];
+
+pub struct Calendar<D> {
+    docs: D,
+    google: Arc<dyn Calendars>,
+    clock: Box<dyn Fn() -> i64>,
+}
+
+fn text<'a>(d: &'a Doc, key: &str) -> Option<&'a str> {
+    d.data.get(key).and_then(Value::as_str)
+}
+
+fn object(v: Value) -> Map<String, Value> {
+    v.as_object().cloned().unwrap_or_default()
+}
+
+/// What to tell the user about a calendar error.
+fn plain(e: &Error) -> String {
+    let said = e.to_string();
+    if said.contains("insufficient authentication scopes") || said.contains("Insufficient Permission") {
+        "maild may not read calendars yet: sign in again (osctl mail login) and allow calendars".into()
+    } else if said.contains("Calendar API has not been used") || said.contains("SERVICE_DISABLED") {
+        "the Google Calendar API is off for this Google Cloud project: enable it, then sync again".into()
+    } else {
+        said
+    }
+}
+
+/// Whether `e` means Google can't be reached now, so the rest should wait.
+fn unreachable(e: &Error) -> bool {
+    matches!(e, Error::Gmail(gmail::Error::Unreachable(_)))
+}
+
+impl<D: Docs> Calendar<D> {
+    pub fn new(docs: D, google: Arc<dyn Calendars>) -> Calendar<D> {
+        Calendar { docs, google, clock: Box::new(now_ms) }
+    }
+
+    pub fn with_clock(mut self, clock: impl Fn() -> i64 + 'static) -> Calendar<D> {
+        self.clock = Box::new(clock);
+        self
+    }
+
+    async fn call<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&dyn Calendars) -> gmail::Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let g = self.google.clone();
+        tokio::task::spawn_blocking(move || f(&*g))
+            .await
+            .map_err(|e| Error::Gmail(gmail::Error::Unreachable(e.to_string())))?
+            .map_err(Error::Gmail)
+    }
+
+    /// Every document of `doc_type` matching `filter`, by page.
+    async fn all(&self, doc_type: &str, filter: Value) -> Result<Vec<Doc>> {
+        let mut out = Vec::new();
+        loop {
+            let q = Query {
+                filter: object(filter.clone()),
+                limit: Some(1000),
+                offset: Some(out.len() as u32),
+                ..Query::all(doc_type)
+            };
+            let page = self.docs.query(q).await?;
+            let done = page.len() < 1000;
+            out.extend(page);
+            if done {
+                return Ok(out);
+            }
+        }
+    }
+
+    /// The window events are kept in now: from midnight UTC [`PAST_DAYS`] ago
+    /// to the end of the day [`AHEAD_DAYS`] ahead.
+    fn window(&self) -> (i64, i64) {
+        let today = gcal::day_start((self.clock)());
+        (today - PAST_DAYS * DAY_MS, today + (AHEAD_DAYS + 1) * DAY_MS)
+    }
+
+    /// Bring the documents up to date with Google; how many events there are.
+    /// The outcome goes in `MailAccount.calendar`.
+    pub async fn sync(&self) -> Result<usize> {
+        let result = self.sync_inner().await;
+        let fields = match &result {
+            Ok(count) => json!({"calendar": {"count": count, "synced": (self.clock)(), "error": null}}),
+            Err(e) => json!({"calendar": {"error": plain(e)}}),
+        };
+        note(&self.docs, fields).await?;
+        result
+    }
+
+    async fn sync_inner(&self) -> Result<usize> {
+        let entries = self.call(|g| g.calendar_list()).await?;
+        let mut have: HashMap<String, Doc> = self
+            .all(CALENDAR, json!({}))
+            .await?
+            .into_iter()
+            .filter_map(|d| Some((text(&d, "calendarId")?.to_owned(), d)))
+            .collect();
+        let mut count = 0;
+        let mut kept = HashSet::new();
+        for entry in entries.iter().filter(|e| gcal::wanted(e)) {
+            let Some(data) = gcal::calendar_from(entry) else { continue };
+            let id = text_of(&data, "calendarId").to_owned();
+            if !kept.insert(id.clone()) {
+                continue;
+            }
+            let doc = self.save_calendar(have.remove(&id), data).await?;
+            match self.sync_events(&doc).await {
+                Ok(n) => count += n,
+                Err(e) if unreachable(&e) => return Err(e),
+                // One calendar Google won't give (a shared one gone private)
+                // says so, and the rest go on.
+                Err(e) => {
+                    let patch = json!({"error": plain(&e)});
+                    self.docs.update(&doc.id, object(patch)).await?;
+                }
+            }
+        }
+        // Calendars no longer in the list, or hidden in Google Calendar, go,
+        // with their events.
+        for (id, doc) in have {
+            for e in self.all(EVENT, json!({"calendar": id})).await? {
+                self.docs.delete(&e.id).await?;
+            }
+            self.docs.delete(&doc.id).await?;
+        }
+        Ok(count)
+    }
+
+    /// Make `doc` (or a new Calendar) hold Google's `data`; the document now.
+    async fn save_calendar(&self, doc: Option<Doc>, data: Map<String, Value>) -> Result<Doc> {
+        match doc {
+            Some(d) => {
+                let mut google = d.data.clone();
+                google.retain(|k, _| !CALENDAR_OURS.contains(&k.as_str()));
+                let patch = replacing(&google, &data);
+                if patch.is_empty() { Ok(d) } else { Ok(self.docs.update(&d.id, patch).await?) }
+            }
+            None => Ok(self.docs.create(CALENDAR, data).await?),
+        }
+    }
+
+    /// Bring one calendar's events up to date; how many it has.
+    async fn sync_events(&self, cal: &Doc) -> Result<usize> {
+        let id = text(cal, "calendarId").unwrap_or_default().to_owned();
+        let (from, to) = self.window();
+        let window = gcal::utc_date(from);
+        // A token from a window that started on another day doesn't move it.
+        let token = text(cal, "syncToken").filter(|_| text(cal, "window") == Some(window.as_str()));
+        let token = match token {
+            Some(t) => match self.read(&id, Some(t), from, to).await {
+                Err(Error::Gmail(gmail::Error::HistoryExpired)) => self.read(&id, None, from, to).await?,
+                other => other?,
+            },
+            None => self.read(&id, None, from, to).await?,
+        };
+        let patch = json!({"syncToken": token, "window": window, "synced": (self.clock)(), "error": null});
+        let mut now = cal.data.clone();
+        now.retain(|k, _| ["syncToken", "window", "synced", "error"].contains(&k.as_str()));
+        let patch = replacing(&now, &object(patch));
+        if !patch.is_empty() {
+            self.docs.update(&cal.id, patch).await?;
+        }
+        Ok(self.all(EVENT, json!({"calendar": id})).await?.len())
+    }
+
+    /// Read every page of calendar `id`'s events (since `sync`, or all in
+    /// `from..to`) into the documents; the next sync token.
+    async fn read(&self, id: &str, sync: Option<&str>, from: i64, to: i64) -> Result<String> {
+        let mut docs: HashMap<String, Doc> = self
+            .all(EVENT, json!({"calendar": id}))
+            .await?
+            .into_iter()
+            .filter_map(|d| Some((text(&d, "eventId")?.to_owned(), d)))
+            .collect();
+        let mut seen = HashSet::new();
+        let mut page: Option<String> = None;
+        let token = loop {
+            let q = EventsQuery { page: page.clone(), sync: sync.map(str::to_owned), from, to };
+            let cal = id.to_owned();
+            let got = self.call(move |g| g.events(&cal, &q)).await?;
+            for event in &got.events {
+                let Some(eid) = gcal::id_of(event) else { continue };
+                let data = (!gcal::is_cancelled(event)).then(|| gcal::event_from(event, id)).flatten();
+                // Kept only in the window: an incremental page tells of changes
+                // anywhere.
+                let inside = |d: &Map<String, Value>| {
+                    let ms = |k: &str| d.get(k).and_then(Value::as_i64).unwrap_or(0);
+                    ms("endMs") > from && ms("startMs") < to
+                };
+                match data.filter(inside) {
+                    Some(data) => {
+                        seen.insert(eid.to_owned());
+                        self.save_event(docs.get(eid), data).await?;
+                    }
+                    None => {
+                        if let Some(d) = docs.remove(eid) {
+                            self.docs.delete(&d.id).await?;
+                        }
+                    }
+                }
+            }
+            match got.next_page {
+                Some(next) => page = Some(next),
+                None => break got.sync_token.unwrap_or_default(),
+            }
+        };
+        // Read in full, an event not seen is gone from the window.
+        if sync.is_none() {
+            for (eid, d) in &docs {
+                if !seen.contains(eid) {
+                    self.docs.delete(&d.id).await?;
+                }
+            }
+        }
+        Ok(token)
+    }
+
+    /// Make `doc` (or a new Event) hold Google's `data`.
+    async fn save_event(&self, doc: Option<&Doc>, data: Map<String, Value>) -> Result<()> {
+        match doc {
+            Some(d) => {
+                let mut old = d.data.clone();
+                old.retain(|k, _| !EVENT_OURS.contains(&k.as_str()));
+                let patch = replacing(&old, &data);
+                if !patch.is_empty() {
+                    self.docs.update(&d.id, patch).await?;
+                }
+                Ok(())
+            }
+            None => self.docs.create(EVENT, data).await.map(|_| ()).map_err(Error::Docs),
+        }
+    }
+}
+
+fn text_of<'a>(m: &'a Map<String, Value>, key: &str) -> &'a str {
+    m.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::docs::StoreDocs;
+    use crate::fake::Fake;
+    use crate::gcal::{SampleWhen, sample_event};
+
+    /// Noon UTC on 2026-12-11.
+    const NOW: i64 = 1_796_990_400_000;
+    const HOUR: i64 = 3_600_000;
+
+    fn calendar(fake: &Arc<Fake>, now: &Arc<std::sync::atomic::AtomicI64>) -> Calendar<StoreDocs> {
+        let now = now.clone();
+        Calendar::new(StoreDocs::new(), fake.clone())
+            .with_clock(move || now.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    fn clock() -> Arc<std::sync::atomic::AtomicI64> {
+        Arc::new(std::sync::atomic::AtomicI64::new(NOW))
+    }
+
+    async fn with_account(c: &Calendar<StoreDocs>) {
+        c.docs.create(crate::sync::ACCOUNT, object(json!({"address": "you@example.com"}))).await.unwrap();
+    }
+
+    async fn account(c: &Calendar<StoreDocs>) -> Value {
+        let q = Query { limit: Some(1), ..Query::all(crate::sync::ACCOUNT) };
+        Value::Object(c.docs.query(q).await.unwrap().remove(0).data)
+    }
+
+    async fn titles(c: &Calendar<StoreDocs>) -> Vec<String> {
+        let mut t: Vec<String> = c
+            .all(EVENT, json!({}))
+            .await
+            .unwrap()
+            .iter()
+            .map(|d| text(d, "title").unwrap_or("").to_owned())
+            .collect();
+        t.sort();
+        t
+    }
+
+    fn at(fake: &Fake, cal: &str, id: &str, title: &str, start_ms: i64) {
+        fake.put_event(cal, sample_event(id, title, SampleWhen::At { start_ms, minutes: 60 }));
+    }
+
+    #[tokio::test]
+    async fn calendars_and_their_events_arrive_then_only_changes() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        fake.add_calendar(json!({"id": "you@example.com", "summary": "you@example.com", "primary": true, "backgroundColor": "#9fe1e7"}));
+        fake.add_calendar(
+            json!({"id": "fam@group.calendar.google.com", "summary": "Family", "selected": true}),
+        );
+        fake.add_calendar(json!({"id": "holidays", "summary": "Holidays"}));
+        fake.set_events_page(2);
+        at(&fake, "you@example.com", "a", "Standup", NOW + HOUR);
+        at(&fake, "you@example.com", "b", "Review", NOW + 26 * HOUR);
+        at(&fake, "you@example.com", "c", "Long ago", NOW - 60 * 24 * HOUR);
+        at(&fake, "fam@group.calendar.google.com", "d", "Dinner", NOW + 30 * HOUR);
+        at(&fake, "holidays", "e", "A holiday", NOW + 30 * HOUR);
+        let now = clock();
+        let c = calendar(&fake, &now);
+        with_account(&c).await;
+
+        assert_eq!(c.sync().await.unwrap(), 3);
+        assert_eq!(titles(&c).await, ["Dinner", "Review", "Standup"], "in the window, shown calendars");
+        let cals = c.all(CALENDAR, json!({})).await.unwrap();
+        assert_eq!(cals.len(), 2);
+        let primary = cals.iter().find(|d| d.data.get("primary") == Some(&json!(true))).unwrap();
+        assert_eq!(primary.data["color"], "#9fe1e7");
+        assert_eq!(primary.data["window"], "2026-11-11");
+        let token = primary.data["syncToken"].as_str().unwrap().to_owned();
+        let a = account(&c).await;
+        assert_eq!((a["calendar"]["count"].as_i64(), a["calendar"]["synced"].as_i64()), (Some(3), Some(NOW)));
+
+        // Changed, added and cancelled elsewhere; only those are asked for.
+        at(&fake, "you@example.com", "a", "Standup (moved)", NOW + 2 * HOUR);
+        at(&fake, "you@example.com", "f", "Lunch", NOW + 3 * HOUR);
+        fake.cancel_event("fam@group.calendar.google.com", "d");
+        fake.clear_event_queries();
+        assert_eq!(c.sync().await.unwrap(), 3);
+        assert_eq!(titles(&c).await, ["Lunch", "Review", "Standup (moved)"]);
+        assert!(fake.event_queries().iter().all(|q| q.sync.is_some()), "incremental");
+        let primary = c.all(CALENDAR, json!({"primary": true})).await.unwrap().remove(0);
+        assert_ne!(primary.data["syncToken"].as_str().unwrap(), token);
+    }
+
+    #[tokio::test]
+    async fn a_new_day_reads_the_window_again_and_old_events_go() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        fake.add_calendar(json!({"id": "p", "summary": "Mine", "primary": true}));
+        at(&fake, "p", "old", "Nearly a month ago", NOW - 29 * 24 * HOUR - 6 * HOUR);
+        at(&fake, "p", "far", "Far ahead", NOW + 91 * 24 * HOUR);
+        let now = clock();
+        let c = calendar(&fake, &now);
+        with_account(&c).await;
+        assert_eq!(titles(&c).await.len(), 0);
+        c.sync().await.unwrap();
+        assert_eq!(titles(&c).await, ["Nearly a month ago"]);
+
+        // Two days on, the old one has left the window and the far one come in.
+        now.store(NOW + 2 * 24 * HOUR, std::sync::atomic::Ordering::Relaxed);
+        fake.clear_event_queries();
+        c.sync().await.unwrap();
+        assert_eq!(titles(&c).await, ["Far ahead"]);
+        assert!(fake.event_queries()[0].sync.is_none(), "read in full");
+    }
+
+    #[tokio::test]
+    async fn an_expired_token_reads_in_full_and_a_calendar_dropped_takes_its_events() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        fake.add_calendar(json!({"id": "p", "summary": "Mine", "primary": true}));
+        fake.add_calendar(json!({"id": "w", "summary": "Work", "selected": true}));
+        at(&fake, "p", "a", "Mine", NOW + HOUR);
+        at(&fake, "w", "b", "Work thing", NOW + HOUR);
+        let now = clock();
+        let c = calendar(&fake, &now);
+        with_account(&c).await;
+        c.sync().await.unwrap();
+        // An app hides the work calendar here; a sync keeps that.
+        let work = c.all(CALENDAR, json!({"calendarId": "w"})).await.unwrap().remove(0);
+        c.docs.update(&work.id, object(json!({"hidden": true}))).await.unwrap();
+        fake.expire_events_sync();
+        fake.cancel_event("p", "a");
+        assert_eq!(c.sync().await.unwrap(), 1);
+        assert_eq!(titles(&c).await, ["Work thing"]);
+        assert_eq!(c.all(CALENDAR, json!({"calendarId": "w"})).await.unwrap()[0].data["hidden"], true);
+
+        fake.remove_calendar("w");
+        assert_eq!(c.sync().await.unwrap(), 0);
+        assert!(c.all(CALENDAR, json!({"calendarId": "w"})).await.unwrap().is_empty());
+        assert!(titles(&c).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_missing_scope_says_to_sign_in_again_and_offline_changes_nothing() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        fake.add_calendar(json!({"id": "p", "summary": "Mine", "primary": true}));
+        at(&fake, "p", "a", "Mine", NOW + HOUR);
+        let now = clock();
+        let c = calendar(&fake, &now);
+        with_account(&c).await;
+        c.sync().await.unwrap();
+        fake.set_failing(Some(gmail::Error::Unreachable("offline".into())));
+        assert!(c.sync().await.is_err());
+        assert_eq!(titles(&c).await, ["Mine"], "kept");
+        fake.set_failing(Some(gmail::Error::Rejected(
+            "403: Request had insufficient authentication scopes.".into(),
+        )));
+        assert!(c.sync().await.is_err());
+        assert!(account(&c).await["calendar"]["error"].as_str().unwrap().contains("sign in again"));
+    }
+}

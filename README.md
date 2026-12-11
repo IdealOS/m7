@@ -112,12 +112,12 @@ fresh `target/hosted-demo`; a demo image carries it in `/usr/share/idealos/demo`
 and imports it on the first boot (`usr/libexec/idealos/import-demo`; `rm
 /data/demo-imported` and reboot to import it again).
 
-### Mail and contacts from Gmail
+### Mail, contacts and calendars from Google
 
-maild talks to Gmail and Google Contacts as an OAuth client you make in Google Cloud, once:
+maild talks to Gmail, Google Contacts and Google Calendar as an OAuth client you make in Google Cloud, once:
 
-1. In the Google Cloud console, make a project and turn on the Gmail API and the People API.
-2. Set up its OAuth consent screen (External), add your Gmail address as a test user, and add the scopes `gmail.modify` and `contacts`.
+1. In the Google Cloud console, make a project and turn on the Gmail API, the People API and the Google Calendar API.
+2. Set up its OAuth consent screen (External), add your Gmail address as a test user, and add the scopes `gmail.modify`, `contacts` and `calendar`.
 3. Make an OAuth client of type **Desktop app**, and download its JSON.
 
 Then sign in, on a computer with a browser:
@@ -128,7 +128,7 @@ osctl mail login --client client.json --print yes | ssh root@pi osctl mail conne
 osctl mail status
 ```
 
-Signed in before contacts were added? Turn on the People API and sign in again, so Google asks to allow contacts too; until then the Contacts app says so. While the consent screen's publishing status is "Testing", Google expires refresh tokens after seven days, and `osctl mail status` will then say the sign-in was refused; sign in again. Nothing secret is in this repository or the image: the client and token live in secretsd.
+Signed in before contacts or calendars were added? Turn on the People API and the Google Calendar API and sign in again, so Google asks to allow them too; until then the Contacts and Calendar apps say so. While the consent screen's publishing status is "Testing", Google expires refresh tokens after seven days, and `osctl mail status` will then say the sign-in was refused; sign in again. Nothing secret is in this repository or the image: the client and token live in secretsd.
 
 ### One app's window as a picture
 
