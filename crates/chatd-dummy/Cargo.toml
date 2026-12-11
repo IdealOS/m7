@@ -1,0 +1,22 @@
+[package]
+name = "chatd-dummy"
+description = "A pretend chat service: made-up friends who answer, for the Chat app and its tests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+protocol.workspace = true
+bus-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+simplehtml = { path = "../simplehtml" }
+
+[dev-dependencies]
+db = { path = "../db" }
+busd = { path = "../busd" }
+dbd = { path = "../dbd" }

@@ -1,0 +1,24 @@
+{
+  "name": "@idealos/app-chat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.chat",
+    "name": "Chat",
+    "autostart": false,
+    "permissions": [
+      { "type": "ChatAccount", "access": ["read"] },
+      { "type": "Conversation", "access": ["read", "write"] },
+      { "type": "Message", "access": ["read", "write", "create"] },
+      { "capability": "service:chat" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

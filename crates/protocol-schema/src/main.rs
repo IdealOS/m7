@@ -126,6 +126,11 @@ fn document() -> Value {
     g.subschema_for::<protocol::social::Posted>();
     g.subschema_for::<protocol::social::TimelineParams>();
     g.subschema_for::<protocol::social::TimelinePage>();
+    g.subschema_for::<protocol::chat::ChatStatus>();
+    g.subschema_for::<protocol::chat::SignInParams>();
+    g.subschema_for::<protocol::chat::AccountParams>();
+    g.subschema_for::<protocol::chat::TypingParams>();
+    g.subschema_for::<protocol::chat::PresenceEvent>();
     g.subschema_for::<protocol::speech::VoicesResult>();
     g.subschema_for::<protocol::speech::SpeakParams>();
     g.subschema_for::<protocol::speech::SpeakPart>();
@@ -270,6 +275,9 @@ fn document() -> Value {
         "SOCIAL_SERVICE": constant(protocol::social::SERVICE.into(), "The name sociald claims."),
         "MAX_TIMELINE_LIMIT": constant(protocol::social::MAX_TIMELINE_LIMIT.into(), "The most posts one social timeline page has."),
         "BLUESKY_MAX_GRAPHEMES": constant(protocol::social::BLUESKY_MAX_GRAPHEMES.into(), "The most characters (graphemes) a Bluesky post may have."),
+        "CHAT_SERVICE": constant(protocol::chat::SERVICE.into(), "The name the running chat service claims."),
+        "CHAT_MAX_TEXT_BYTES": constant(protocol::chat::MAX_TEXT_BYTES.into(), "Largest Message.text a chat service keeps, in bytes."),
+        "CHAT_SNIPPET_CHARS": constant(protocol::chat::SNIPPET_CHARS.into(), "Longest Conversation.lastMessage.text, in characters."),
         "LOCATION_KEY": constant(protocol::weather::LOCATION_KEY.into(), "The Setting that says where the device is, for the weather: a Place."),
         "SPEECH_SERVICE": constant(protocol::speech::SERVICE.into(), "The name speechd claims."),
         "MAX_SPEECH_TEXT": constant(protocol::speech::MAX_TEXT.into(), "The longest text speechd's speak takes, in bytes."),

@@ -9,7 +9,7 @@
 //! too, standing in for a device: the database, silent audio, a pretend system
 //! monitor, network and Bluetooth devices, a terminal whose shell shows a made-up home folder, an
 //! import service with one USB drive, speech from a pretend runtime, the pdf service (when pdf-worker is built
-//! beside this example's folder) and (if asked) mail from a pretend Gmail
+//! beside this example's folder) and (if asked) chat from chatd-dummy, and mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
 //! database first and says what to click and type before the picture (see [`Setup`]).
 //! `make gallery-shot` captures the widget gallery to docs/screenshots/gallery.png,
@@ -62,7 +62,7 @@ struct Args {
     crop_to: Option<String>,
 }
 
-/// What to show, from the `--setup` file: `{"docs": [...], "steps": [...], "mail": true}`.
+/// What to show, from the `--setup` file: `{"docs": [...], "steps": [...], "mail": true, "chat": true}`.
 ///
 /// `docs` are created in order before the app starts:
 /// `{"type": "Track", "as": "dawn", "data": {...}}`. In `data`,
@@ -79,10 +79,13 @@ struct Args {
 ///
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
 /// database (other apps would see it, so only an app that asks gets it).
+/// `chat` runs chatd-dummy, still (its friends neither chat unprompted nor
+/// come and go), on the same clock.
 struct Setup {
     docs: Vec<Value>,
     steps: Vec<Step>,
     mail: bool,
+    chat: bool,
     /// Which window to capture: the first the app opened, or (`"window":
     /// "last"`) the last, such as a document opened from a list.
     last_window: bool,
@@ -100,6 +103,7 @@ impl Default for Setup {
             docs: Vec::new(),
             steps: Vec::new(),
             mail: false,
+            chat: false,
             last_window: false,
             fit: true,
             dir: PathBuf::from("."),
@@ -136,6 +140,11 @@ impl Setup {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(at(&"\"mail\" is true or false")),
         };
+        let chat = match file.get("chat") {
+            None => false,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return Err(at(&"\"chat\" is true or false")),
+        };
         let last_window = match file.get("window").map(Value::as_str) {
             None | Some(Some("first")) => false,
             Some(Some("last")) => true,
@@ -150,6 +159,7 @@ impl Setup {
             docs: list("docs")?,
             steps,
             mail,
+            chat,
             last_window,
             fit,
             dir: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
@@ -230,12 +240,12 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // directory.
     let (ready_tx, ready) = std::sync::mpsc::channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
-    let (docs, docs_dir, mail) = (setup.docs, setup.dir, setup.mail);
+    let (docs, docs_dir, mail, chat) = (setup.docs, setup.dir, setup.mail, setup.chat);
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
-            let started = start_services(&services_socket, &services_dir, &docs, &docs_dir, mail).await;
+            let started = start_services(&services_socket, &services_dir, &docs, &docs_dir, mail, chat).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -347,7 +357,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Start the broker on `socket` and the services, with their files in `dir`
 /// and the database holding `docs` (see [`Setup`]; `{"file": ...}` blobs are
-/// in `docs_dir`), and with `mail` maild. They run as tasks on the calling
+/// in `docs_dir`), with `mail` maild, and with `chat` chatd-dummy. They run as tasks on the calling
 /// runtime's local set.
 async fn start_services(
     socket: &Path,
@@ -355,6 +365,7 @@ async fn start_services(
     docs: &[Value],
     docs_dir: &Path,
     mail: bool,
+    chat: bool,
 ) -> Result<(), String> {
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
@@ -440,6 +451,10 @@ async fn start_services(
         fake.set_clock(NOW);
         let source = maild::Source::Fake(std::sync::Arc::new(fake));
         tokio::task::spawn_local(maild::serve(claim(protocol::mail::SERVICE).await?, source));
+    }
+    if chat {
+        let config = chatd_dummy::Config::still(NOW);
+        tokio::task::spawn_local(chatd_dummy::serve(claim(protocol::chat::SERVICE).await?, config));
     }
     Ok(())
 }

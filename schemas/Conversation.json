@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/Conversation",
+  "title": "Conversation",
+  "description": "A chat room or conversation, summed up for lists by the chat service that keeps it. See docs/chat-service.md.",
+  "type": "object",
+  "required": ["account", "remoteId"],
+  "$defs": {
+    "member": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256, "description": "The member's id on the network." },
+        "name": { "type": "string", "maxLength": 256 },
+        "contact": { "x-kind": "link", "description": "The Contact this is, where a match is clear." }
+      }
+    }
+  },
+  "properties": {
+    "account": { "x-kind": "link", "description": "The ChatAccount it belongs to." },
+    "service": { "type": "string", "maxLength": 32, "description": "The account's service, copied here to filter without a link." },
+    "remoteId": { "type": "string", "minLength": 1, "maxLength": 256, "description": "The room's id on its network." },
+    "name": { "type": "string", "maxLength": 256 },
+    "kind": { "enum": ["direct", "group", "channel"] },
+    "network": { "type": "string", "maxLength": 32, "description": "Where it really is: matrix for a native room, or the bridged network (whatsapp, signal, instagram, imessage, sms, telegram, discord, ...)." },
+    "space": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "name": { "type": "string", "maxLength": 256 }
+      },
+      "description": "The space (a Matrix space, a Discord-style server) it's in, if any."
+    },
+    "members": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/member" }, "description": "Some of its members (all of a small one)." },
+    "memberCount": { "type": "integer", "minimum": 0, "description": "How many members it has in all." },
+    "lastMessage": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "maxLength": 200 },
+        "sender": { "type": "string", "maxLength": 256 },
+        "sent": { "type": "integer" }
+      },
+      "description": "The newest message, for lists: the start of its text, who sent it, and when (ms since the epoch)."
+    },
+    "unread": { "type": "integer", "minimum": 0, "description": "How many messages are unread." },
+    "mentions": { "type": "integer", "minimum": 0, "description": "How many unread messages mention the user." },
+    "muted": { "type": "boolean" },
+    "encrypted": { "type": "boolean", "description": "Its messages are end-to-end encrypted." },
+    "readUpTo": { "type": "integer", "description": "Messages sent up to this time (ms since the epoch) are read. An app sets it, with pending, to mark the conversation read." },
+    "pending": { "type": "boolean", "description": "An app changed readUpTo or muted, and the service hasn't told the network yet." },
+    "syncError": { "type": "string", "maxLength": 1024, "description": "Why the network refused the last change an app made." }
+  },
+  "x-indexes": ["remoteId", "lastMessage.sent", "space.id", "unread", "pending"]
+}

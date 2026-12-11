@@ -42,6 +42,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `db          always  bus=system  ${bin}/dbd`,
     `audio       always  bus=system  ${bin}/audiod`,
     `mail        always  bus=system  ${bin}/maild --fake`,
+    // Made-up friends to chat with, for the Chat app.
+    `chat        always  bus=system  ${bin}/chatd-dummy`,
     // Pretend Bluetooth devices, for Settings.
     `bluetooth   always  bus=system  ${bin}/btd --fake`,
     // Its worker, pdf-worker, is beside it.
