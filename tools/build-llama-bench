@@ -1,0 +1,34 @@
+#!/bin/sh
+# Cross-build llama.cpp's llama-bench for the Pi with the image's Buildroot toolchain,
+# into target/device/llama-bench, for tools/pi-model-bench (Spike M). The version is
+# the one Buildroot's own llama-cpp package pins, so what's measured is what the
+# image would ship. Built outside Buildroot's output (in ~/pdf-indexer in the VM),
+# so no image build picks it up. Needs a built rpi4 image (tools/build-image rpi4)
+# for its toolchain.
+# Usage: tools/build-llama-bench
+set -eu
+. "$(dirname "$0")/_vm.sh"
+LLAMA=b8117
+
+vm_require
+vm_run "set -e
+	[ -f \$HOME/out/rpi4/host/share/buildroot/toolchainfile.cmake ] || { echo 'No rpi4 toolchain. Run: tools/build-image rpi4'; exit 1; }
+	mkdir -p \$HOME/pdf-indexer
+	cd \$HOME/pdf-indexer
+	if [ ! -d llama.cpp-$LLAMA ]; then
+		curl -fsSL -o $LLAMA.tar.gz https://github.com/ggml-org/llama.cpp/archive/refs/tags/$LLAMA.tar.gz
+		tar xzf $LLAMA.tar.gz
+		rm $LLAMA.tar.gz
+	fi
+	cd llama.cpp-$LLAMA
+	# GGML_NATIVE off: the toolchain already targets the Pi 4's Cortex-A72, and the
+	# VM's own CPU has instructions the A72 lacks. No OpenMP, so the binary needs
+	# nothing beyond the image's glibc and libstdc++.
+	cmake -S . -B build-pi -DCMAKE_TOOLCHAIN_FILE=\$HOME/out/rpi4/host/share/buildroot/toolchainfile.cmake \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF \
+		-DGGML_OPENMP=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF \
+		-DCMAKE_EXE_LINKER_FLAGS=-latomic >/dev/null
+	cmake --build build-pi -j6 --target llama-bench"
+mkdir -p "$REPO/target/device"
+rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:pdf-indexer/llama.cpp-$LLAMA/build-pi/bin/llama-bench" "$REPO/target/device/llama-bench"
+echo "llama-bench ($LLAMA) in target/device"

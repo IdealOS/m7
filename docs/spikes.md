@@ -19,6 +19,7 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | J | Photos on the Pi 4: JPEG thumbnails, HEIC with libheif, EXIF with kamadak-exif, a grid of thumbnails in the compositor | **Done on a Pi 4 and an M3**: thumbnails at 256 px (14 a second on four cores); HEIC is a go for background import (2–3 s a photo per core); the grid scrolls at 30 fps whatever the images; decoding must leave the compositor's thread |
 | K | Offsite backup to our own server, then sync between devices and real-time collaboration (design) | **Designed, not started**: our own Rust `backup-server` under pm2 first; keep Loro over Automerge; epic IdealOS/m7#142 |
 | L | H.264 decoded by the Pi 4's hardware onto a KMS overlay plane, zero-copy (#221) | **Done on a Pi 4**: 1080p30/24 and 720p60 play at their own rate on an overlay plane for about 1 ms of CPU a frame; the decoder alone runs 1080p at 1.7x real time; CMA is the limit with the desktop running |
+| M | Small language models on the Pi 4 (2 GB) with llama.cpp, for the PDF indexer | **Done on a Pi 4**: a session leaves ~1.4 GB free, no swap; Qwen3-0.6B Q8_0 peaks at 820 MB, reads 9 and writes 3.6–4 tokens/s (throttled, no heatsink); the 1.5B doesn't fit comfortably |
 
 Unless a section says otherwise, numbers are from an Apple M3 on macOS, release build. Expect the Pi 4
 (Cortex-A72 at 1.8 GHz, SD card or USB SSD) to be roughly 5–10× slower on CPU-bound rows
@@ -1434,6 +1435,54 @@ decode-probe clip.h264 --window 1280x720 --fps 24    # in a window-sized rectang
 decode-probe clip.h264 --dump f.yuv                  # the 30th frame, raw, then on the Mac:
 ffmpeg -f rawvideo -pix_fmt nv12 -s 1920x1088 -i f.yuv -vf crop=1920:1080:0:0 f.png
 ```
+
+## Spike M: small language models on the Pi 4, for the PDF indexer
+
+`tools/build-llama-bench` (llama.cpp's `llama-bench`, cross-built with the image's
+toolchain at b8117, the version Buildroot's own `llama-cpp` package pins) and
+`tools/pi-model-bench HOST [--threads "4 2"] [--model NAME]`. Branch
+`claude/pi-model-bench`, for [the PDF indexer plan](pdf-indexer-plan.md), milestone 1.
+
+**Question.** How much memory does a normal IdealOS session leave free on the Pi 4
+(2 GB), and how big and how fast are the summarizer candidates there?
+
+**Answer, from the Pi 4: Qwen3-0.6B fits and is usable; Qwen2.5-1.5B does not leave
+enough.** A session with the desktop, Servo's `browser-host`, dbd, maild and audiod
+running leaves about **1.4 GB available, with no swap**. Qwen3-0.6B at Q8_0 peaks at
+820 MB, so one summary chunk (about 1,000 tokens read, 100 written) takes about
+2.3 minutes. The 1.5B is half as fast and would leave almost nothing for the rest of
+the system.
+
+Each model ran in `llama-bench`: a 1,000-token prompt (`pp1000`, one summary chunk)
+and 100 tokens written (`tg100`, about one chunk's summary), two repetitions. Peak
+memory is the process's `VmHWM`, sampled every 0.2 s.
+
+| Model | Threads | Peak RSS | Reading (pp1000) | Writing (tg100) | Least MemAvailable while running |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen3-0.6B Q8_0 (604 MiB) | 4 | 820 MB | 9.1 tokens/s | 3.6 tokens/s | 557 MB |
+| Qwen3-0.6B Q8_0 | 2 | 822 MB | 5.9 tokens/s | 4.0 tokens/s | 557 MB |
+| Qwen3-0.6B Q4_K_M (373 MiB) | 4 | 590 MB | 7.2 tokens/s | 5.0 tokens/s | 788 MB |
+| Qwen3-0.6B Q4_K_M | 2 | 590 MB | 5.2 tokens/s | 4.2 tokens/s | 440 MB |
+| Qwen2.5-1.5B Q4_K_M (1.04 GiB) | 4 | not yet measured | 4.2 tokens/s | 2.6 tokens/s | not yet measured |
+
+**The Pi throttles.** It has no heatsink or fan. The CPU reached 80–82 °C and its clock
+fell from 1.5 GHz to 900–1,000 MHz during the runs, so these are throttled numbers: the
+floor, not the ceiling. That is also why four threads read faster but don't write
+faster than two.
+
+What it means for the indexer:
+
+1. **Qwen3-0.6B at Q8_0.** Reading the document is most of each job, and Q8_0 reads
+   faster than Q4_K_M; Q8_0 also loses less quality. At 2.3 minutes a chunk, a
+   30-chunk manual takes about 70 minutes, an invoice (about 1,500 tokens read)
+   about 3 minutes, and classifying (about 400 tokens) about 45 seconds. That is
+   within the plan's budget of hours for new files.
+2. **Two threads by default.** Writing is as fast on two as on four, two heat the Pi
+   less, and they leave two cores to the compositor and apps (speechd chose two for
+   the same reason). Four threads are for the one-time backlog, while the Pi is idle.
+3. **One model at a time is required, not just preferred.** With no swap, two loaded
+   models, or the 1.5B with a few web pages open, would end in the OOM killer.
+4. **A heatsink case** would likely speed all of this by a third or more.
 
 ## What these spikes don't tell us yet
 
