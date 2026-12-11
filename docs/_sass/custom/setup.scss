@@ -1,0 +1,48 @@
+// The OS's faces (crates/compositor/fonts): Inter for text, Space Grotesk for
+// headings and the sidebar, Space Mono for code. Served from assets/fonts as
+// woff2, under the SIL Open Font License (the LICENSE files beside them).
+@font-face {
+  font-family: "Inter Variable";
+  src: url("../fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("../fonts/SpaceGrotesk.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Mono";
+  src: url("../fonts/SpaceMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Mono";
+  src: url("../fonts/SpaceMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+$body-font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
+$mono-font-family: "Space Mono", "SFMono-Regular", menlo, consolas, monospace;
+$heading-font-family: "Space Grotesk", $body-font-family;
+$border-radius: 3px;
+
+// The OS colours custom.scss uses. These are the light theme's; the IdealOS
+// colour schemes set their own, and the theme's stock light and dark sheets,
+// which are built too, fall back to these.
+$os-outline: #555555 !default;
+$os-accent: #ffa733 !default;
+$os-selection: #ffd399 !default;
+$os-hover: #e0e0e0 !default;
+$os-muted: #555555 !default;
+$os-syntax-keyword: #7c3aed !default;
+$os-syntax-string: #15803d !default;
+$os-syntax-comment: #6b7280 !default;
+$os-syntax-number: #c2410c !default;
+$os-syntax-type: #0e7490 !default;
+$os-syntax-function: #1d4ed8 !default;
+$os-syntax-text: #1a1a1a !default;

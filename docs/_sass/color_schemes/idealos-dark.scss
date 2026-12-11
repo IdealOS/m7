@@ -1,0 +1,34 @@
+// The dark theme, from the compositor's system style sheet
+// (crates/compositor/src/system.css, @dark). Pages use it when the reader's
+// system is set to dark (see _includes/head_custom.html).
+$color-scheme: dark;
+$body-background-color: #2b2b2b;
+$body-heading-color: #ececec;
+$body-text-color: #ececec;
+$link-color: #ffa733;
+$nav-child-link-color: #cccccc;
+$sidebar-color: #232323;
+$base-button-color: #3a3a3a;
+$btn-primary-color: #ffa733;
+$code-background-color: #1a1a1a;
+$code-linenumber-color: #aaaaaa;
+$feedback-color: #3a3a3a;
+$table-background-color: #2b2b2b;
+$search-background-color: #3a3a3a;
+$search-result-preview-color: #aaaaaa;
+$border-color: #444444;
+
+$os-outline: #777777;
+$os-accent: #ffa733;
+$os-selection: #7a4a00;
+$os-hover: #3a3a3a;
+$os-muted: #aaaaaa;
+$os-syntax-keyword: #c4b5fd;
+$os-syntax-string: #86efac;
+$os-syntax-comment: #94a3b8;
+$os-syntax-number: #fdba74;
+$os-syntax-type: #67e8f9;
+$os-syntax-function: #93c5fd;
+$os-syntax-text: #ececec;
+
+@import "./vendor/accessible-pygments/github-dark";
