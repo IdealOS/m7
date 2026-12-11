@@ -1,0 +1,35 @@
+// The light theme, from the compositor's system style sheet
+// (crates/compositor/src/system.css, :root). The accent #ffa733 is too light
+// for text on white, so links use a darker orange (5.4:1 on white).
+$color-scheme: light;
+$body-background-color: #ffffff;
+$body-heading-color: #1a1a1a;
+$body-text-color: #1a1a1a;
+$link-color: #a65500;
+$nav-child-link-color: #333333;
+$sidebar-color: #ececec;
+$base-button-color: #e0e0e0;
+$btn-primary-color: #ffa733;
+$code-background-color: #f6f6f6;
+$code-linenumber-color: #555555;
+$feedback-color: #e0e0e0;
+$table-background-color: #ffffff;
+$search-background-color: #ffffff;
+$search-result-preview-color: #555555;
+$border-color: #d8d8d8;
+
+// The OS's own outline, accent and syntax colours, used by custom.scss.
+$os-outline: #555555;
+$os-accent: #ffa733;
+$os-selection: #ffd399;
+$os-hover: #e0e0e0;
+$os-muted: #555555;
+$os-syntax-keyword: #7c3aed;
+$os-syntax-string: #15803d;
+$os-syntax-comment: #6b7280;
+$os-syntax-number: #c2410c;
+$os-syntax-type: #0e7490;
+$os-syntax-function: #1d4ed8;
+$os-syntax-text: #1a1a1a;
+
+@import "./vendor/accessible-pygments/github-light";

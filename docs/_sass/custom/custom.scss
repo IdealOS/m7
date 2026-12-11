@@ -1,0 +1,67 @@
+// The OS's look on top of Just the Docs: flat greys, #555 outlines, 3px
+// corners, the orange accent, Space Grotesk for headings and the sidebar.
+// Built once per colour scheme, so the $os-* colours come from
+// color_schemes/idealos.scss or idealos-dark.scss.
+
+h1, h2, h3, h4, h5, h6,
+.site-title, .site-nav, .breadcrumb-nav, .aux-nav, .search-input,
+.search-result-title {
+  font-family: $heading-font-family;
+}
+h1, .text-alpha { font-weight: 700; letter-spacing: -0.01em; }
+h2, h3 { font-weight: 600; }
+
+.site-title { font-weight: 700; }
+
+// Sidebar links in the text colour, as the OS's menus are; the accent marks
+// only the current page.
+.site-nav .nav-list .nav-list-item .nav-list-link { color: $body-heading-color; }
+.site-nav .nav-list .nav-list-item .nav-list .nav-list-item .nav-list-link { color: $nav-child-link-color; }
+.site-nav .nav-list .nav-list-item .nav-list-expander { color: $os-muted; }
+
+// The current page in the sidebar: the accent as a bar down its left edge.
+.site-nav .nav-list .nav-list-item > .nav-list-link.active {
+  background-image: none;
+  background-color: $os-hover;
+  box-shadow: inset 3px 0 0 $os-accent;
+  color: $body-heading-color;
+  font-weight: 600;
+}
+.site-nav .nav-list .nav-list-item > .nav-list-link:hover {
+  background-image: none;
+  background-color: $os-hover;
+}
+
+// Code: the OS's outline and corners, and its syntax colours.
+div.highlighter-rouge, figure.highlight {
+  border: 1px solid $os-outline;
+  border-radius: $border-radius;
+  div.highlight, pre.highlight { border: 0; }
+}
+:not(pre, figure) > code {
+  border: 1px solid $border-color;
+  border-radius: $border-radius;
+  background-color: $code-background-color;
+}
+.highlight, pre.highlight { color: $os-syntax-text; }
+.highlight {
+  .k, .kd, .kn, .kr, .kc, .ow { color: $os-syntax-keyword; }
+  .s, .s1, .s2, .sb, .se, .sr, .sx, .dl { color: $os-syntax-string; }
+  .c, .c1, .cm, .cs, .cp { color: $os-syntax-comment; font-style: italic; }
+  .m, .mi, .mf, .mh, .il { color: $os-syntax-number; }
+  .kt, .nc, .nn { color: $os-syntax-type; }
+  .nf, .fm { color: $os-syntax-function; }
+  .nx, .n, .p, .o, .nb, .na, .nl, .nv { color: $os-syntax-text; }
+}
+
+// Tables and pictures get the same outline.
+.table-wrapper { border: 1px solid $os-outline; border-radius: $border-radius; box-shadow: none; }
+th, td { border-color: $border-color; }
+
+// Search: the accent marks focus, as in the OS.
+.search-input:focus { box-shadow: inset 0 0 0 2px $os-accent; }
+.search-input-wrap { border-radius: 0; }
+
+::selection { background: $os-selection; }
+
+blockquote { border-left-color: $os-accent; }

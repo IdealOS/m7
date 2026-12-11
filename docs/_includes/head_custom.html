@@ -1,0 +1,7 @@
+{%- comment -%}
+The dark theme, for readers whose system is set to dark: the same rules built
+with color_schemes/idealos-dark.scss, loaded after the light ones so they win.
+{%- endcomment -%}
+<link rel="stylesheet" href="{{ '/assets/css/just-the-docs-idealos-dark.css' | relative_url }}" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<link rel="preload" href="{{ '/assets/fonts/InterVariable.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
