@@ -38,7 +38,7 @@ export const SECTIONS: [string, string[]][] = [
   ["Shapes and pictures", ["icon", "rect", "path", "image", "graph", "progressBar", "shader"]],
   ["Layout", ["vstack", "hstack", "grid", "toolbar", "split", "scroll", "group", "canvas", "dialog"]],
   ["Lists", ["each", "virtualList", "table", "treeTable", "listStatus"]],
-  ["Ready-made dialogs", ["datePicker", "colorPicker"]],
+  ["Ready-made dialogs", ["datePicker", "timePicker", "colorPicker"]],
   ["Content from services", ["html", "terminal", "surface"]],
 ];
 

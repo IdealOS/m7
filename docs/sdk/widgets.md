@@ -16,7 +16,7 @@ and dragging.
 - **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [shader](#shader)
 - **Layout**: [vstack](#vstack), [hstack](#hstack), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [group](#group), [canvas](#canvas), [dialog](#dialog)
 - **Lists**: [each](#each), [virtualList](#virtuallist), [table](#table), [treeTable](#treetable), [listStatus](#liststatus)
-- **Ready-made dialogs**: [datePicker](#datepicker), [colorPicker](#colorpicker)
+- **Ready-made dialogs**: [datePicker](#datepicker), [timePicker](#timepicker), [colorPicker](#colorpicker)
 - **Content from services**: [html](#html), [terminal](#terminal), [surface](#surface)
 - [Common props](#common-props)
 
@@ -410,7 +410,7 @@ export default () =>
 | `value` (required) | `Prop<Progress \| null \| undefined>` | What to show; null hides the bar's fill (nothing yet). |
 | `text` | `Prop<boolean>` | Show the words (`progressText`) under the bar (default true). |
 | `noun` | `string` | Names the items for `progressText` ("files"). |
-| `thickness` | `number` | The bar's height in px (default 6). |
+| `thickness` | `number` | The bar's height in px (default: the style sheet's `progress` height, 6 in the built-in one). |
 | `gap` | `Prop<number>` | Pixels between children. |
 | `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
@@ -863,6 +863,33 @@ export default () => {
 | `allowNoYear` | `boolean` | Offer "No year", for a day of any year (a birthday). |
 | `clearable` | `boolean` | Offer Clear, which chooses no date (""). |
 | `today` | `() => Temporal.PlainDate` | What today is, for the Today button and its mark (default: the clock). |
+
+### timePicker
+
+A ready-made dialog for choosing a time of day. Put its node last in the window.
+
+![timePicker](widgets/timePicker.png)
+
+```ts
+import { button, signal, timePicker, vstack } from "@idealos/sdk";
+
+export default () => {
+  const [time, setTime] = signal("09:30");
+  const picker = timePicker({ title: "Starts", step: 15 });
+  picker.open(time(), setTime);
+  return vstack({ padding: 16, grow: 1 },
+    button({ icon: "clock", label: () => time(), onClick: () => picker.open(time(), setTime) }),
+    picker.node);
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `title` | `string` | The dialog's title (default "Choose a time"). |
+| `step` | `number` | The minutes the menu offers, in this step (default 5): 15 offers 00, 15, 30, 45. |
+| `clearable` | `boolean` | Offer Clear, which chooses no time (""). |
+| `twelveHour` | `boolean` | Use AM and PM (default: as the app's language does). |
+| `now` | `() => ClockTime` | What now is, for a picker opened with no time (default: the clock, to the next step). |
 
 ### colorPicker
 
