@@ -2333,6 +2333,41 @@ fn optimize_samples_big_indexes_rather_than_reading_them() {
     assert!(per_kind < 16667, "{stat}");
 }
 
+/// Regression (Pi, 2026-12-10): sampled, doc_json_type's statistics said a type
+/// has about 400 documents where there were 28,000 emails, so scanning the type
+/// beat looking up 100 `gmailId`s in their index (90 s). `optimize` reads that
+/// small index in full, and the lookup wins again.
+#[test]
+fn optimize_counts_each_type_exactly_so_lookups_beat_scanning_it() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..5000 {
+        s.create(if i % 10 == 0 { "Note" } else { "Big" }, &obj(json!({"gmailId": format!("g{i}")})), "t")
+            .unwrap();
+    }
+    // Sampled like the Pi's (each schema index narrows a type to 2 rows).
+    s.connection()
+        .execute_batch(
+            "PRAGMA analysis_limit = 400; ANALYZE;
+             UPDATE sqlite_stat1 SET stat = '5000 401 2' WHERE idx = 'schema_gmailId';
+             ANALYZE sqlite_schema;",
+        )
+        .unwrap();
+    let ids: Vec<Value> = (0..100).map(|i| json!(format!("g{}", i * 7))).collect();
+    let q = Query { limit: Some(1000), ..query("Big", json!({"gmailId": {"$in": ids}})) };
+    let before = plan(&s, &q);
+    assert!(before.iter().any(|step| step.contains("doc_json_type")), "the regression's plan: {before:?}");
+    s.optimize().unwrap();
+    let stat: String = s
+        .connection()
+        .query_row("SELECT stat FROM sqlite_stat1 WHERE idx = 'doc_json_type'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stat, "5000 2500 1");
+    let after = plan(&s, &q);
+    assert!(after.iter().any(|step| step.contains("schema_gmailId (type=? AND <expr>=?)")), "{after:?}");
+    let limit: i64 = s.connection().query_row("PRAGMA analysis_limit", [], |r| r.get(0)).unwrap();
+    assert_eq!(limit, 400, "left as it was");
+}
+
 /// An email-like document: a big HTML body (unlike the rest, compressible only
 /// so far) and its text.
 fn mail_data(i: usize) -> Map<String, Value> {

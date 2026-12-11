@@ -340,7 +340,7 @@ impl Store {
         // Sampled, so it reads a few pages of the index, not all of it.
         self.conn.execute_batch(&format!("PRAGMA analysis_limit = 1000; ANALYZE \"{}\";", index.name))?;
         self.missing_indexes.retain(|i| i != index);
-        Ok(())
+        self.exact_type_stats()
     }
 
     /// Create a document of `doc_type` holding `data`.
@@ -622,6 +622,20 @@ impl Store {
         // index with no statistics. Without 0x10 that ANALYZE reads every index of
         // the table: about 900 MB, a minute, for doc_json on the Pi.
         self.conn.execute_batch("PRAGMA optimize = 0x10012")?;
+        self.exact_type_stats()
+    }
+
+    /// Analyze `doc_json_type` in full, after sampling left it guessing.
+    ///
+    /// Sampled at 2000 rows, its statistics said a type has about 400 documents
+    /// where the Pi's database had 28,000 emails (2026-12-10). Scanning a type
+    /// then looked cheaper than any index lookup with a few values, so SQLite
+    /// read every email for `gmailId $in [100 ids]`: 90 s. This index is small
+    /// (a type name and a row id per document), so reading all of it is cheap.
+    fn exact_type_stats(&self) -> Result<()> {
+        let limit: i64 = self.conn.query_row("PRAGMA analysis_limit", [], |r| r.get(0))?;
+        self.conn.execute_batch("PRAGMA analysis_limit = 0; ANALYZE doc_json_type;")?;
+        self.conn.execute_batch(&format!("PRAGMA analysis_limit = {limit}"))?;
         Ok(())
     }
 
