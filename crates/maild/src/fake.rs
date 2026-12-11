@@ -855,6 +855,73 @@ impl Calendars for Fake {
             sync_token: last.then(|| format!("s{}", c.change)),
         })
     }
+
+    fn insert_event(&self, cal: &str, body: &Value) -> Result<Value> {
+        self.state.lock().unwrap().check()?;
+        self.seed_calendars();
+        self.writable(cal)?;
+        let id = format!("new{}", self.calendar.lock().unwrap().change + 1);
+        let mut event = body.clone();
+        event["id"] = id.clone().into();
+        event["status"] = "confirmed".into();
+        event["htmlLink"] = format!("https://calendar.google.com/event?eid={id}").into();
+        self.put_event(cal, event);
+        self.event(cal, &id).ok_or(Error::NotFound)
+    }
+
+    fn patch_event(&self, cal: &str, id: &str, body: &Value) -> Result<Value> {
+        self.state.lock().unwrap().check()?;
+        self.seed_calendars();
+        self.writable(cal)?;
+        let mut event = self.event(cal, id).ok_or(Error::NotFound)?;
+        // A merge: null removes a field, as Google's patch does.
+        for (k, v) in body.as_object().into_iter().flatten() {
+            match (v, k.as_str()) {
+                (Value::Object(when), "start" | "end") => {
+                    for (wk, wv) in when {
+                        if wv.is_null() {
+                            event[k].as_object_mut().map(|o| o.remove(wk));
+                        } else {
+                            event[k][wk] = wv.clone();
+                        }
+                    }
+                }
+                (Value::Null, _) => {
+                    event.as_object_mut().map(|o| o.remove(k));
+                }
+                _ => event[k] = v.clone(),
+            }
+        }
+        self.put_event(cal, event);
+        self.event(cal, id).ok_or(Error::NotFound)
+    }
+
+    fn delete_event(&self, cal: &str, id: &str) -> Result<()> {
+        self.state.lock().unwrap().check()?;
+        self.seed_calendars();
+        self.writable(cal)?;
+        self.event(cal, id).ok_or(Error::NotFound)?;
+        self.cancel_event(cal, id);
+        Ok(())
+    }
+}
+
+impl Fake {
+    /// Event `id` of calendar `cal` as Google has it, unless it's cancelled.
+    pub fn event(&self, cal: &str, id: &str) -> Option<Value> {
+        let c = self.calendar.lock().unwrap();
+        c.events.iter().find(|e| e.0 == cal && e.1["id"] == id && !e.3).map(|e| e.1.clone())
+    }
+
+    /// Refused, as Google does, for a calendar the account may only read.
+    fn writable(&self, cal: &str) -> Result<()> {
+        let c = self.calendar.lock().unwrap();
+        let entry = c.calendars.iter().find(|e| e.0["id"] == cal && !e.1).ok_or(Error::NotFound)?;
+        match entry.0["accessRole"].as_str() {
+            None | Some("owner" | "writer") => Ok(()),
+            Some(_) => Err(Error::Rejected("403: You need to have writer access to this calendar.".into())),
+        }
+    }
 }
 
 impl Gmail for Fake {

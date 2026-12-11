@@ -46,7 +46,7 @@
 //! refuses gets `syncError`. Reading contacts needs the contacts scope:
 //! signing in with `osctl mail login` asks for it.
 //!
-//! **Calendars**, read-only for now: maild keeps each calendar the user shows
+//! **Calendars**: maild keeps each calendar the user shows
 //! in Google Calendar (and the primary one) as a `Calendar` document (schema
 //! `schemas/Calendar.json`: `calendarId`, `name`, `color`, `primary`...) and
 //! its events from 30 days back to 90 days ahead as `Event`s
@@ -57,7 +57,14 @@
 //! reads the window, then Google's sync token gives what changed; each new day
 //! it reads the window again. How it went is in `MailAccount.calendar`
 //! (`count`, `synced`, `error`); an app may set `hidden` on a Calendar to stop
-//! showing it. Reading calendars needs the calendar scope (sign in again).
+//! showing it. As with contacts, an app changes an event (`title`, `start`,
+//! `end`, `allDay`, `timeZone`, `location`, `notes`, kept consistent with
+//! `startMs` and `endMs`) or makes one (without `eventId`) and sets `pending:
+//! true`, or sets `deleted` and `pending` to delete it; maild writes it to
+//! Google and the Event becomes Google's copy. A change to a time of a
+//! repeating event changes that time alone. A change Google refuses (a
+//! calendar the account may only read, `access` reader) gets `syncError`.
+//! Calendars need the calendar scope (sign in again).
 //!
 //! maild claims `mail` for what tools and Settings need: signing in and out, a
 //! sync now, and its status. Its tokens are kept in `secretsd`; `connect` is how

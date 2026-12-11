@@ -4,8 +4,8 @@
 //! Apps need only the database: they read mail from it, and change it by
 //! changing documents (an email's labels, marked `pending`; a new `Email` with
 //! `outbox` set), which maild watches for and tells Gmail ([`sync::Engine::push`]).
-//! Contacts work the same way ([`contacts::Contacts`]); calendars are kept too,
-//! read-only for now ([`calendar::Calendar`]). What maild is doing is
+//! Contacts and calendar events work the same way ([`contacts::Contacts`],
+//! [`calendar::Calendar`]). What maild is doing is
 //! in the `MailAccount` document too. Its own methods are
 //! for tools and Settings: signing in and out, a sync now, and its status.
 //!
@@ -263,9 +263,14 @@ impl Shared {
         // And the calendars, whose errors go in MailAccount.calendar.
         if result.is_ok()
             && let Some(calendar) = self.calendar()
-            && let Err(e) = calendar.sync().await
         {
-            log::info!("maild: calendar sync failed: {e}");
+            let synced = match calendar.push().await {
+                Ok(()) => calendar.sync().await.map(|_| ()),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = synced {
+                log::info!("maild: calendar sync failed: {e}");
+            }
         }
         let problem = result.as_ref().err().map(|e| e.to_string());
         if let Some(why) = &problem {
@@ -301,6 +306,11 @@ impl Shared {
             && let Err(e) = contacts.push().await
         {
             log::info!("maild: contact changes wait for Google: {e}");
+        }
+        if let Some(calendar) = self.calendar()
+            && let Err(e) = calendar.push().await
+        {
+            log::info!("maild: event changes wait for Google: {e}");
         }
     }
 
@@ -385,6 +395,12 @@ async fn follow_changes(s: Rc<Shared>) {
 async fn follow_contacts(s: Rc<Shared>) {
     let q = json!({"type": contacts::CONTACT, "where": {"pending": true}, "limit": 1000});
     follow(s, q, "changed contacts").await
+}
+
+/// The same for events.
+async fn follow_events(s: Rc<Shared>) {
+    let q = json!({"type": calendar::EVENT, "where": {"pending": true}, "limit": 1000});
+    follow(s, q, "changed events").await
 }
 
 /// Fetch an email's pictures from the web when the user asks for them (see
@@ -477,6 +493,7 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
     });
     tokio::task::spawn_local(follow_changes(shared.clone()));
     tokio::task::spawn_local(follow_contacts(shared.clone()));
+    tokio::task::spawn_local(follow_events(shared.clone()));
     tokio::task::spawn_local(follow_pictures(shared.clone()));
     // The Activity Monitor hears of each sync.
     let _activity = bus_client::activity::follow(

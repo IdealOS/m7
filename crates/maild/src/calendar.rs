@@ -1,5 +1,5 @@
 //! Keeping the account's Google calendars as `Calendar` and `Event` documents,
-//! read-only for now.
+//! both ways.
 //!
 //! Each calendar the user shows in Google Calendar (and the primary one) is a
 //! `Calendar` document, and each of its events from [`PAST_DAYS`] days back to
@@ -15,6 +15,17 @@
 //!
 //! Apps may set `hidden` on a `Calendar` to stop showing it; a sync leaves that
 //! alone.
+//!
+//! **From apps**, as with contacts: an app writes an `Event` and sets `pending:
+//! true`; maild writes its title, times, location and notes to Google
+//! ([`gcal::event_body`]) and the document becomes Google's copy. An Event
+//! without an `eventId` is made at Google; one marked `deleted` is deleted
+//! there and then here. A time of a repeating event is changed or deleted on
+//! its own (Google's "this event"). The user's change wins over one made at
+//! Google meanwhile, and an event deleted at Google meanwhile is made again.
+//! A change Google refuses (a calendar the account may only read) gets
+//! `syncError` and stops being pending; with no network it waits. A sync
+//! leaves pending events alone.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -38,7 +49,7 @@ const DAY_MS: i64 = 86_400_000;
 /// A Calendar's fields that aren't Google's: apps' and maild's bookkeeping. A
 /// sync from Google leaves them alone.
 const CALENDAR_OURS: &[&str] = &["hidden", "syncToken", "window", "synced", "error"];
-/// An Event's fields only apps set (for when they can change events).
+/// An Event's fields only apps set.
 const EVENT_OURS: &[&str] = &["pending", "deleted", "syncError"];
 
 pub struct Calendar<D> {
@@ -237,7 +248,7 @@ impl<D: Docs> Calendar<D> {
                         self.save_event(docs.get(eid), data).await?;
                     }
                     None => {
-                        if let Some(d) = docs.remove(eid) {
+                        if let Some(d) = docs.remove(eid).filter(|d| !is_true(d, "pending")) {
                             self.docs.delete(&d.id).await?;
                         }
                     }
@@ -248,10 +259,11 @@ impl<D: Docs> Calendar<D> {
                 None => break got.sync_token.unwrap_or_default(),
             }
         };
-        // Read in full, an event not seen is gone from the window.
+        // Read in full, an event not seen is gone from the window (but not one
+        // an app is still changing).
         if sync.is_none() {
             for (eid, d) in &docs {
-                if !seen.contains(eid) {
+                if !seen.contains(eid) && !is_true(d, "pending") {
                     self.docs.delete(&d.id).await?;
                 }
             }
@@ -259,9 +271,68 @@ impl<D: Docs> Calendar<D> {
         Ok(token)
     }
 
-    /// Make `doc` (or a new Event) hold Google's `data`.
+    /// Write what apps changed to Google. Unreachable Google stops it (the rest
+    /// waits); a refusal is noted on that event and the rest go on.
+    pub async fn push(&self) -> Result<()> {
+        let q = Query { filter: object(json!({"pending": true})), limit: Some(500), ..Query::all(EVENT) };
+        for d in self.docs.query(q).await? {
+            match self.push_one(&d).await {
+                Ok(()) => {}
+                Err(e) if unreachable(&e) => return Err(e),
+                Err(e) => {
+                    let patch = json!({"pending": null, "syncError": plain(&e)});
+                    self.docs.update(&d.id, object(patch)).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn push_one(&self, d: &Doc) -> Result<()> {
+        let cal = text(d, "calendar").unwrap_or_default().to_owned();
+        let eid = text(d, "eventId").filter(|e| !e.is_empty()).map(str::to_owned);
+        if is_true(d, "deleted") {
+            if let Some(eid) = eid {
+                let c = cal.clone();
+                match self.call(move |g| g.delete_event(&c, &eid)).await {
+                    Ok(()) | Err(Error::Gmail(gmail::Error::NotFound)) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            return self.docs.delete(&d.id).await.map_err(Error::Docs);
+        }
+        let body = |patch| gcal::event_body(&d.data, patch).map_err(Error::Docs);
+        let saved = match eid {
+            None => {
+                let (c, b) = (cal.clone(), body(false)?);
+                self.call(move |g| g.insert_event(&c, &b)).await?
+            }
+            Some(eid) => {
+                let (c, b) = (cal.clone(), body(true)?);
+                match self.call(move |g| g.patch_event(&c, &eid, &b)).await {
+                    // Deleted at Google meanwhile: the user's edit makes it again.
+                    Err(Error::Gmail(gmail::Error::NotFound)) => {
+                        let (c, b) = (cal.clone(), body(false)?);
+                        self.call(move |g| g.insert_event(&c, &b)).await?
+                    }
+                    other => other?,
+                }
+            }
+        };
+        let data = gcal::event_from(&saved, &cal)
+            .ok_or_else(|| Error::Gmail(gmail::Error::Rejected("Google's answer had no event".into())))?;
+        // The document becomes Google's copy; `pending` and any old error go.
+        let patch = replacing(&d.data, &data);
+        if !patch.is_empty() {
+            self.docs.update(&d.id, patch).await?;
+        }
+        Ok(())
+    }
+
+    /// Make `doc` (or a new Event) hold Google's `data`, unless an app is changing it.
     async fn save_event(&self, doc: Option<&Doc>, data: Map<String, Value>) -> Result<()> {
         match doc {
+            Some(d) if is_true(d, "pending") => Ok(()),
             Some(d) => {
                 let mut old = d.data.clone();
                 old.retain(|k, _| !EVENT_OURS.contains(&k.as_str()));
@@ -274,6 +345,10 @@ impl<D: Docs> Calendar<D> {
             None => self.docs.create(EVENT, data).await.map(|_| ()).map_err(Error::Docs),
         }
     }
+}
+
+fn is_true(d: &Doc, key: &str) -> bool {
+    d.data.get(key).and_then(Value::as_bool) == Some(true)
 }
 
 fn text_of<'a>(m: &'a Map<String, Value>, key: &str) -> &'a str {
@@ -431,5 +506,127 @@ mod tests {
         )));
         assert!(c.sync().await.is_err());
         assert!(account(&c).await["calendar"]["error"].as_str().unwrap().contains("sign in again"));
+    }
+    async fn named(c: &Calendar<StoreDocs>, title: &str) -> Doc {
+        c.all(EVENT, json!({"title": title})).await.unwrap().remove(0)
+    }
+
+    async fn edit(c: &Calendar<StoreDocs>, d: &Doc, patch: Value) {
+        c.docs.update(&d.id, object(patch)).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn app_changes_go_to_google_made_changed_and_deleted() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        fake.add_calendar(json!({"id": "p", "summary": "Mine", "primary": true}));
+        at(&fake, "p", "a", "Standup", NOW + HOUR);
+        at(&fake, "p", "b", "Review", NOW + 2 * HOUR);
+        let now = clock();
+        let c = calendar(&fake, &now);
+        with_account(&c).await;
+        c.sync().await.unwrap();
+
+        // Changed: a new title and place, moved to an all-day event.
+        let standup = named(&c, "Standup").await;
+        edit(
+            &c,
+            &standup,
+            json!({"title": "Standup (long)", "location": "Room 4", "allDay": true,
+            "start": "2026-12-12", "end": "2026-12-13", "startMs": 0, "endMs": 0, "pending": true}),
+        )
+        .await;
+        // Made, with no eventId.
+        let new = json!({"calendar": "p", "title": "Lunch", "start": "2026-12-11T13:00:00+00:00",
+            "end": "2026-12-11T14:00:00+00:00", "startMs": NOW + HOUR, "endMs": NOW + 2 * HOUR,
+            "timeZone": "Europe/Lisbon", "notes": "Bring the map", "pending": true});
+        c.docs.create(EVENT, object(new)).await.unwrap();
+        // Deleted.
+        let review = named(&c, "Review").await;
+        edit(&c, &review, json!({"deleted": true, "pending": true})).await;
+
+        c.push().await.unwrap();
+        let g = fake.event("p", "a").unwrap();
+        assert_eq!(g["summary"], "Standup (long)");
+        assert_eq!(g["location"], "Room 4");
+        assert_eq!(g["start"], json!({"date": "2026-12-12"}), "no dateTime left");
+        let now_doc = named(&c, "Standup (long)").await;
+        assert!(now_doc.data.get("pending").is_none());
+        assert_eq!(now_doc.data["startMs"], gcal::date_ms("2026-12-12").unwrap(), "Google's copy");
+        let lunch = named(&c, "Lunch").await;
+        let id = text(&lunch, "eventId").unwrap().to_owned();
+        assert_eq!(fake.event("p", &id).unwrap()["description"], "Bring the map");
+        assert_eq!(lunch.data["timeZone"], "Europe/Lisbon");
+        assert!(fake.event("p", "b").is_none(), "cancelled at Google");
+        assert_eq!(titles(&c).await, ["Lunch", "Standup (long)"]);
+
+        // The next sync changes nothing, and the new one stays one document.
+        c.sync().await.unwrap();
+        assert_eq!(titles(&c).await, ["Lunch", "Standup (long)"]);
+    }
+
+    #[tokio::test]
+    async fn refusals_are_noted_offline_waits_and_a_sync_leaves_pending_events() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        fake.add_calendar(json!({"id": "p", "summary": "Mine", "primary": true}));
+        fake.add_calendar(
+            json!({"id": "h", "summary": "Holidays", "selected": true, "accessRole": "reader"}),
+        );
+        at(&fake, "p", "a", "Standup", NOW + HOUR);
+        at(&fake, "h", "x", "A holiday", NOW + 3 * HOUR);
+        let now = clock();
+        let c = calendar(&fake, &now);
+        with_account(&c).await;
+        c.sync().await.unwrap();
+
+        let standup = named(&c, "Standup").await;
+        edit(&c, &standup, json!({"title": "Standup!", "pending": true})).await;
+        fake.set_failing(Some(gmail::Error::Unreachable("offline".into())));
+        assert!(c.push().await.is_err());
+        fake.set_failing(None);
+        // A sync meanwhile (Google changed it too) leaves the app's edit alone...
+        at(&fake, "p", "a", "Standup at Google", NOW + HOUR);
+        c.sync().await.unwrap();
+        assert_eq!(named(&c, "Standup!").await.data["pending"], true);
+        // ...and the app's edit wins.
+        c.push().await.unwrap();
+        assert_eq!(fake.event("p", "a").unwrap()["summary"], "Standup!");
+
+        // A read-only calendar refuses; times that can't be read aren't sent.
+        let holiday = named(&c, "A holiday").await;
+        edit(&c, &holiday, json!({"title": "Mine now", "pending": true})).await;
+        let s = named(&c, "Standup!").await;
+        edit(&c, &s, json!({"end": "soon", "pending": true})).await;
+        c.push().await.unwrap();
+        let h = named(&c, "Mine now").await;
+        assert!(h.data.get("pending").is_none());
+        assert!(text(&h, "syncError").unwrap().contains("writer access"));
+        assert!(text(&named(&c, "Standup!").await, "syncError").unwrap().contains("aren't times"));
+        assert_eq!(fake.event("h", "x").unwrap()["summary"], "A holiday");
+
+        // Deleted at Google meanwhile: an edit makes it again.
+        fake.cancel_event("p", "a");
+        let s = named(&c, "Standup!").await;
+        edit(&c, &s, json!({"end": text(&s, "start"), "syncError": null, "pending": true})).await;
+        c.push().await.unwrap();
+        let s = named(&c, "Standup!").await;
+        assert_ne!(text(&s, "eventId"), Some("a"));
+        assert!(fake.event("p", text(&s, "eventId").unwrap()).is_some());
+    }
+
+    #[test]
+    fn event_bodies_patch_clears_what_was_left_out() {
+        let d = object(json!({"title": "T", "start": "2026-12-11T09:00:00-08:00",
+            "end": "2026-12-11T10:00:00-08:00", "timeZone": "America/Los_Angeles"}));
+        let b = gcal::event_body(&d, false).unwrap();
+        assert_eq!(
+            b["start"],
+            json!({"dateTime": "2026-12-11T09:00:00-08:00", "timeZone": "America/Los_Angeles"})
+        );
+        assert!(b.get("location").is_none());
+        let p = gcal::event_body(&d, true).unwrap();
+        assert_eq!(p["start"]["date"], Value::Null);
+        assert_eq!(p["location"], "");
+        let backwards = object(json!({"allDay": true, "start": "2026-12-11", "end": "2026-12-11"}));
+        assert_eq!(gcal::event_body(&backwards, false).unwrap_err(), "it ends before it starts");
     }
 }
