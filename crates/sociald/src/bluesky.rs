@@ -23,6 +23,9 @@ pub enum Error {
     SignedOut,
     /// Bluesky couldn't be reached, was busy, or made no sense.
     Unavailable(String),
+    /// The account signs in with a code Bluesky emails, and none (or a
+    /// wrong one) was given.
+    CodeNeeded,
 }
 
 /// A signed-in account, as kept in secretsd.
@@ -148,18 +151,82 @@ fn session_of(v: &Value, server: &str) -> Result<Session, Error> {
     })
 }
 
-/// Sign in to `server` as `identifier` (a handle or email) with an app password.
-pub fn sign_in(http: &dyn Http, server: &str, identifier: &str, password: &str) -> Result<Session, Error> {
-    let body = json!({"identifier": identifier, "password": password});
+/// Sign in to `server` as `identifier` (a handle, email or DID) with
+/// `password`, and the emailed `code` if Bluesky asked for one.
+pub fn sign_in(
+    http: &dyn Http,
+    server: &str,
+    identifier: &str,
+    password: &str,
+    code: Option<&str>,
+) -> Result<Session, Error> {
+    let mut body = json!({"identifier": identifier, "password": password});
+    if let Some(c) = code {
+        body["authFactorToken"] = json!(c);
+    }
     let v =
         xrpc(http, server, "com.atproto.server.createSession", None, &[], Body::Json(body)).map_err(|e| {
+            if e.1 == "AuthFactorTokenRequired" {
+                return Error::CodeNeeded;
+            }
             match failed(e, "signing in") {
                 // A wrong password is a 401 too: say so, not "signed out".
-                Error::SignedOut => Error::Refused("Bluesky didn't take that handle and app password".into()),
+                Error::SignedOut => Error::Refused("Bluesky didn't take that handle and password".into()),
                 other => other,
             }
         })?;
     session_of(&v, server)
+}
+
+/// Whether `password` has an app password's shape: four groups of four
+/// letters or digits, such as `abcd-efgh-ijkl-mnop`.
+pub fn is_app_password(password: &str) -> bool {
+    let groups: Vec<&str> = password.split('-').collect();
+    groups.len() == 4 && groups.iter().all(|g| g.len() == 4 && g.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// The name IdealOS's app passwords get, with when it was made (`stamp`, an
+/// RFC 3339 time) so each is new and you can tell them apart in Bluesky's list.
+pub fn app_password_name(stamp: &str) -> String {
+    format!("IdealOS {}", stamp.get(..16).unwrap_or(stamp).replace('T', " "))
+}
+
+/// Connect an account: sign in with `password`, and if that's the account's
+/// own password rather than an app password, have Bluesky make an app
+/// password for IdealOS, sign in with that instead, and end the first session.
+/// The session to keep, which never has more than an app password's rights.
+pub fn connect(
+    http: &dyn Http,
+    server: &str,
+    identifier: &str,
+    password: &str,
+    code: Option<&str>,
+    stamp: &str,
+) -> Result<Session, Error> {
+    let first = sign_in(http, server, identifier, password, code)?;
+    if is_app_password(password) {
+        return Ok(first);
+    }
+    let body = json!({"name": app_password_name(stamp), "privileged": false});
+    let made = xrpc(
+        http,
+        &first.pds,
+        "com.atproto.server.createAppPassword",
+        Some(&first.access),
+        &[],
+        Body::Json(body),
+    )
+    .map_err(|e| failed(e, "making an app password"))
+    .and_then(|v| {
+        v.get("password")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or(Error::Unavailable("Bluesky didn't give an app password".into()))
+    });
+    let ours = made.and_then(|app| sign_in(http, server, &first.did, &app, None));
+    // The full-rights session isn't kept either way.
+    sign_out(http, &first);
+    ours
 }
 
 /// Swap `session`'s refresh token for new tokens; [`Error::SignedOut`] when
@@ -333,7 +400,7 @@ pub(crate) mod tests {
     #[test]
     fn signing_in_keeps_the_pds_from_the_did_document() {
         let p = Pretend::new(&[("com.atproto.server.createSession", 200, session_json("a1"))]);
-        let s = sign_in(&p, "https://bsky.social", "alice.bsky.social", "pw").unwrap();
+        let s = sign_in(&p, "https://bsky.social", "alice.bsky.social", "pw", None).unwrap();
         assert_eq!(
             (s.did.as_str(), s.pds.as_str(), s.access.as_str()),
             ("did:plc:alice", "https://pds.example", "a1")
@@ -348,9 +415,86 @@ pub(crate) mod tests {
     fn a_wrong_password_is_refused_not_signed_out() {
         let no = json!({"error": "AuthenticationRequired", "message": "Invalid identifier or password"});
         let p = Pretend::new(&[("com.atproto.server.createSession", 401, no)]);
-        assert!(matches!(sign_in(&p, "https://bsky.social", "a", "b"), Err(Error::Refused(_))));
+        assert!(matches!(sign_in(&p, "https://bsky.social", "a", "b", None), Err(Error::Refused(_))));
         let p = Pretend::new(&[("com.atproto.server.createSession", 503, json!({}))]);
-        assert!(matches!(sign_in(&p, "https://bsky.social", "a", "b"), Err(Error::Unavailable(_))));
+        assert!(matches!(sign_in(&p, "https://bsky.social", "a", "b", None), Err(Error::Unavailable(_))));
+    }
+
+    #[test]
+    fn the_accounts_own_password_is_swapped_for_an_app_password() {
+        let p = Pretend::new(&[
+            ("com.atproto.server.createSession", 200, session_json("full")),
+            ("com.atproto.server.createSession", 200, session_json("app")),
+            (
+                "com.atproto.server.createAppPassword",
+                200,
+                json!({"name": "IdealOS", "password": "wxyz-wxyz-wxyz-wxyz"}),
+            ),
+            ("com.atproto.server.deleteSession", 200, json!({})),
+        ]);
+        let s = connect(
+            &p,
+            "https://bsky.social",
+            "alice.bsky.social",
+            "hunter2",
+            Some("ABC12"),
+            "2026-12-11T17:50:03Z",
+        )
+        .unwrap();
+        assert_eq!(s.access, "app", "the app password's session is kept");
+        let asked = p.asked.lock().unwrap();
+        let urls: Vec<&str> = asked.iter().map(|r| r.url.rsplit('/').next().unwrap()).collect();
+        assert_eq!(
+            urls,
+            [
+                "com.atproto.server.createSession",
+                "com.atproto.server.createAppPassword",
+                "com.atproto.server.createSession",
+                "com.atproto.server.deleteSession"
+            ]
+        );
+        assert_eq!(json_of(&asked[0])["authFactorToken"], "ABC12");
+        assert_eq!(*json_of(&asked[1]), json!({"name": "IdealOS 2026-12-11 17:50", "privileged": false}));
+        assert_eq!(asked[1].bearer.as_deref(), Some("full"));
+        assert_eq!(json_of(&asked[2])["password"], "wxyz-wxyz-wxyz-wxyz");
+        assert_eq!(json_of(&asked[2])["identifier"], "did:plc:alice");
+        assert_eq!(asked[3].bearer.as_deref(), Some("r-full"), "the full session is ended");
+    }
+
+    #[test]
+    fn an_app_password_is_used_as_it_is() {
+        let p = Pretend::new(&[("com.atproto.server.createSession", 200, session_json("app"))]);
+        let s =
+            connect(&p, "https://bsky.social", "alice", "abcd-efgh-ijkl-mnop", None, "2026-12-11T17:50:03Z")
+                .unwrap();
+        assert_eq!(s.access, "app");
+        assert_eq!(p.asked.lock().unwrap().len(), 1);
+        assert!(is_app_password("ab12-cd34-ef56-gh78"));
+        assert!(!is_app_password("abcd-efgh-ijkl") && !is_app_password("abcd-efgh-ijkl-mn!p"));
+    }
+
+    #[test]
+    fn the_full_session_is_ended_even_if_making_the_app_password_fails() {
+        let p = Pretend::new(&[
+            ("com.atproto.server.createSession", 200, session_json("full")),
+            (
+                "com.atproto.server.createAppPassword",
+                400,
+                json!({"error": "InvalidRequest", "message": "Too many app passwords"}),
+            ),
+            ("com.atproto.server.deleteSession", 200, json!({})),
+        ]);
+        let e =
+            connect(&p, "https://bsky.social", "alice", "hunter2", None, "2026-12-11T17:50:03Z").unwrap_err();
+        assert!(matches!(e, Error::Refused(ref why) if why == "Too many app passwords"));
+        assert!(p.asked_for("deleteSession").len() == 1);
+    }
+
+    #[test]
+    fn an_emailed_code_is_asked_for() {
+        let need = json!({"error": "AuthFactorTokenRequired", "message": "A sign in code has been sent to your email address"});
+        let p = Pretend::new(&[("com.atproto.server.createSession", 401, need)]);
+        assert!(matches!(connect(&p, "https://bsky.social", "a", "pw", None, "x"), Err(Error::CodeNeeded)));
     }
 
     #[test]

@@ -157,6 +157,8 @@ export function errorWords(e: unknown): string {
       return message || "Bluesky said no.";
     case "signed_out":
       return "Bluesky signed this account out: connect it again.";
+    case "code_needed":
+      return "Bluesky emailed you a sign-in code. Type it below and connect again.";
     case "too_long":
       return `Bluesky takes at most ${BLUESKY_MAX} characters.`;
     case "unavailable":
@@ -177,6 +179,6 @@ export function connectProblem(handle: string, password: string): string {
   const h = handle.trim().replace(/^@/, "");
   if (h === "") return "Type your handle, such as alice.bsky.social.";
   if (/\s/.test(h)) return "A handle has no spaces.";
-  if (password.trim() === "") return "Type an app password.";
+  if (password.trim() === "") return "Type your Bluesky password.";
   return "";
 }

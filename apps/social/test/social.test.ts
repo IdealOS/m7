@@ -82,6 +82,7 @@ test("errors in words, by sociald's codes", () => {
   const e = (code: string, message = "") => Object.assign(new Error(message), { code });
   assert.equal(errorWords(e("refused", "Invalid identifier or password")), "Invalid identifier or password");
   assert.match(errorWords(e("signed_out")), /connect it again/);
+  assert.match(errorWords(e("code_needed")), /sign-in code/);
   assert.match(errorWords(e("too_long")), /300/);
   assert.match(errorWords(e("no_such_service")), /isn’t running/);
   assert.equal(errorWords(new Error("odd")), "odd");
@@ -90,6 +91,6 @@ test("errors in words, by sociald's codes", () => {
 test("the Connect dialog asks for both, and a handle without spaces", () => {
   assert.match(connectProblem("", "pw"), /handle/);
   assert.match(connectProblem("alice bsky", "pw"), /no spaces/);
-  assert.match(connectProblem("@alice.bsky.social", " "), /app password/);
+  assert.match(connectProblem("@alice.bsky.social", " "), /password/);
   assert.equal(connectProblem("@alice.bsky.social", "abcd-efgh"), "");
 });

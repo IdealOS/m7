@@ -332,13 +332,16 @@ Settings keeps where the device is in the `location.place` setting, a place as
 `sociald` posts to Bluesky for apps (LinkedIn later, see #613). Each account's
 session lives in secretsd under sociald's name; apps never see a token or a
 password, and name an account by its id, `bluesky:DID`. An account connects
-with its handle and an app password (not its own password), which sociald
-swaps for a session and forgets. Apps need `service:social`.
+with its handle and password, on the device, no browser needed: sociald signs
+in, has Bluesky make an app password named "IdealOS" and the date
+(`com.atproto.server.createAppPassword`), signs in with that, ends the first
+session, and keeps only the app password's session. The password is never
+kept. An app password given instead is used as it is. Apps need `service:social`.
 
 | method | params | result |
 | --- | --- | --- |
 | `accounts` | none | `{accounts}`: each `{id, network, handle, signed_out?}`, by handle |
-| `connect_bluesky` | `{handle, app_password, server?}` | the account (`refused` for a wrong password) |
+| `connect_bluesky` | `{handle, password, code?, server?}` | the account (`refused` for a wrong password, `code_needed` when Bluesky emailed a sign-in code) |
 | `disconnect` | `{account}` | null; ends the session at Bluesky too |
 | `post` | `{account, text}` | `{uri, url}` (`too_long`, `signed_out`, `refused`, `unavailable`) |
 

@@ -44,9 +44,6 @@ import {
   postProblem,
 } from "./social.ts";
 
-/** Bluesky's page for making app passwords, opened in the Web app. */
-const APP_PASSWORDS_URL = "https://bsky.app/settings/app-passwords";
-
 /** How long a post may take: mentions are looked up first. */
 const POST_TIMEOUT_MS = 60_000;
 
@@ -127,16 +124,23 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
   const [connecting, setConnecting] = signal(false);
   const [handle, setHandle] = signal("");
   const [password, setPassword] = signal("");
+  /** The emailed sign-in code, once Bluesky has asked for one. */
+  const [authCode, setAuthCode] = signal("");
+  const [askCode, setAskCode] = signal(false);
   const [connectNote, setConnectNote] = signal("");
   const [busy, setBusy] = signal(false);
   const closeConnect = () => {
     setConnecting(false);
     setPassword("");
+    setAuthCode("");
+    setAskCode(false);
     setConnectNote("");
   };
   const openConnect = (h = "") => {
     setHandle(h);
     setPassword("");
+    setAuthCode("");
+    setAskCode(false);
     setConnectNote("");
     setConnecting(true);
   };
@@ -146,15 +150,18 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
     setBusy(true);
     setConnectNote("Connecting…");
     try {
-      const a = accountsOf({ accounts: [await request("social", "connect_bluesky", { handle: handle(), app_password: password() })] })[0];
+      const params = { handle: handle(), password: password(), ...(authCode().trim() ? { code: authCode() } : {}) };
+      const a = accountsOf({ accounts: [await request("social", "connect_bluesky", params, { timeoutMs: POST_TIMEOUT_MS })] })[0];
       closeConnect();
       await loadAccounts();
       if (a) choose(a.id, true);
       setProblem("");
     } catch (e) {
       setConnectNote(errorWords(e));
+      // Keep the password for the second try with the code; drop it otherwise.
+      if ((e as { code?: string }).code === "code_needed") setAskCode(true);
+      else setPassword("");
     }
-    setPassword("");
     setBusy(false);
   };
   const disconnect = (a: Account) => {
@@ -167,22 +174,20 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
     { hidden: () => !connecting(), onCancel: closeConnect, gap: 10, padding: 20, w: 420 },
     label({ text: "Connect Bluesky", size: 18, weight: "bold" }),
     label({
-      text: "Use an app password, not your account’s own password. Get one from Bluesky in the Web app, copy it, and paste it here.",
+      text: "Type your Bluesky handle and password. IdealOS has Bluesky make an app password just for it, and keeps only that: your password isn’t stored.",
       color: "$muted",
     }),
-    hstack(
-      { gap: 8 },
-      button({ icon: "external-link", label: "Get an app password", onClick: () => openInWeb(APP_PASSWORDS_URL) }),
-      button({ icon: "circle-help", label: "How", onClick: () => void openHelp({ title: "Social Help", page: "index.html" }) }),
-    ),
     textField({ placeholder: "Handle, such as alice.bsky.social", value: handle, onChange: setHandle }),
-    textField({ placeholder: "App password", secret: true, value: password, onChange: setPassword, onSubmit: () => void connect() }),
+    textField({ placeholder: "Password, or an app password", secret: true, value: password, onChange: setPassword, onSubmit: () => void connect() }),
+    textField({ placeholder: "Sign-in code from Bluesky’s email", value: authCode, onChange: setAuthCode, onSubmit: () => void connect(), hidden: () => !askCode() }),
     label({ text: connectNote, class: "err", hidden: () => connectNote() === "" || connectNote() === "Connecting…" }),
     label({ text: connectNote, color: "$muted", hidden: () => connectNote() !== "Connecting…" }),
     hstack(
       { gap: 8 },
       button({ label: () => (busy() ? "Connecting…" : "Connect"), class: "primary", onClick: () => void (busy() || connect()) }),
       button({ label: "Cancel", onClick: closeConnect }),
+      label({ text: "", grow: 1 }),
+      button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Social Help", page: "index.html" }) }),
     ),
   );
 
