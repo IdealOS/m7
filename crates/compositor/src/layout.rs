@@ -101,8 +101,6 @@ pub struct Layout {
     html_work: crate::stats::Work,
     /// Html layout's time in the pass under way.
     html_time: std::time::Duration,
-    /// The taffy tree each layout root is built in and laid out, in turn.
-    tree: TaffyTree<Leaf>,
     /// Html nodes' trees laid out at the widths last asked for.
     html: HtmlKept,
     /// Words measured for html nodes.
@@ -312,7 +310,6 @@ impl Layout {
             work: crate::stats::Work::default(),
             html_work: crate::stats::Work::default(),
             html_time: std::time::Duration::ZERO,
-            tree: TaffyTree::new(),
             html: HashMap::default(),
             html_cache: crate::html::Cache::default(),
             live_resize: false,
@@ -452,11 +449,9 @@ impl Layout {
         out: &mut Computed,
         area: Option<Rect>,
     ) -> Vec<NodeId> {
-        // One tree, emptied for each root: its storage is kept, not allocated again.
-        let tree = &mut self.tree;
-        tree.clear();
+        let mut tree: TaffyTree<Leaf> = TaffyTree::new();
         let mut ids: Vec<(taffy::NodeId, NodeId)> = Vec::new();
-        let Some(top) = build(scene, tree, root, &mut ids, true) else { return Vec::new() };
+        let Some(top) = build(scene, &mut tree, root, &mut ids, true) else { return Vec::new() };
         let props = &scene.node(root).expect("root exists").props;
         // A root fills its parent (a window's content area) unless it has a size; a
         // dialog keeps its own size, since it floats over its parent.
@@ -487,7 +482,7 @@ impl Layout {
             if !columns.is_empty() {
                 style.padding = Rect4::uniform(0.0).into();
                 style.gap = Size { width: length(0.0), height: length(0.0) };
-                fit_cells(scene, tree, root, &ids, &crate::table::spans(&columns, p.w));
+                fit_cells(scene, &mut tree, root, &ids, &crate::table::spans(&columns, p.w));
             }
         }
         if dim(props.get("w")).is_none()
