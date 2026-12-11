@@ -1,30 +1,40 @@
 // Calendar: the Google account's calendars, which maild keeps in sync, read
-// from the database. Read-only for now.
+// from the database. Events can be made, changed and deleted: the app writes
+// the Event with `pending` set and maild writes it to Google.
 //
 // The calendars down the left, each with its colour and a box to show or hide
 // it. In the middle a month, each day with its first events, or an agenda of
 // the days ahead. On the right the chosen day's events, and the chosen event's
 // details: when, where, who, its notes, and links to its video call and to
 // Google Calendar. Times are in the device's time zone (Settings' Location).
+// New event and Edit open the editor, a dialog with the date and time pickers.
 
 import style from "./style.css";
 import {
   button,
   checkbox,
+  clockText,
+  datePicker,
   db,
+  dialog,
   each,
   grid,
   hstack,
   label,
   listStatus,
   memo,
+  parseIsoTime,
   onCleanup,
   opens,
   openWindow,
   rect,
   scroll,
   signal,
+  select,
   split,
+  textArea,
+  textField,
+  timePicker,
   toolbar,
   virtualList,
   vstack,
@@ -37,11 +47,15 @@ import {
   calOf,
   dayTitle,
   DEFAULT_COLOR,
+  draftData,
+  draftOf,
   eventOf,
   isWebLink,
   mapLink,
   monthCells,
   monthTitle,
+  moveStart,
+  newDraft,
   notesText,
   personText,
   responseText,
@@ -49,7 +63,9 @@ import {
   timeText,
   todayIn,
   weeksIn,
+  withoutNulls,
   type CalEvent,
+  type Draft,
 } from "./calendar.ts";
 
 /** Events a month's day shows before "+2 more". */
@@ -91,7 +107,8 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
   const colorOf = memo(() => new Map(cals().map((c) => [c.calendarId, c.color])));
   const nameOf = memo(() => new Map(cals().map((c) => [c.calendarId, c.name])));
   const shownCals = memo(() => new Set(cals().filter((c) => !c.hidden).map((c) => c.calendarId)));
-  const allEvents = memo(() => eventDocs().map(eventOf));
+  // One marked to be deleted is gone as far as the user is concerned.
+  const allEvents = memo(() => eventDocs().map(eventOf).filter((e) => !e.deleted));
   const events = memo(() => allEvents().filter((e) => shownCals().has(e.calendar)));
   const days = memo(() => byDay(events(), tz));
   const eventsOn = (d: Temporal.PlainDate) => days().get(d.toString()) ?? [];
@@ -120,6 +137,61 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     setMonth(m);
     pickDay(m.month === today().month && m.year === today().year ? today() : m);
   };
+  const writable = memo(() => cals().filter((c) => c.writable));
+  const canEdit = (e: CalEvent | null) => e !== null && writable().some((c) => c.calendarId === e.calendar);
+
+  // --- Making and changing events ------------------------------------------------
+  const [draft, setDraft] = signal<Draft | null>(null);
+  const [editError, setEditError] = signal("");
+  const [confirming, setConfirming] = signal(false);
+  const edit = (d: Draft | null) => {
+    setDraft(d);
+    setEditError("");
+    setConfirming(false);
+  };
+  const change = (patch: Partial<Draft>) => {
+    const d = draft();
+    if (d) setDraft({ ...d, ...patch });
+    setEditError("");
+  };
+  const newEvent = () => {
+    const cal = writable().find((c) => !c.hidden) ?? writable()[0];
+    if (cal) edit(newDraft(day(), cal.calendarId, Date.now(), tz));
+  };
+  const save = async () => {
+    const d = draft();
+    if (!d) return;
+    const r = draftData(d, tz);
+    if (!r.ok) return setEditError(r.error);
+    try {
+      if (d.id) {
+        await db.update(d.id, { ...r.data, pending: true, syncError: null });
+        setOpenId(d.id);
+      } else {
+        const made = await db.put("Event", { ...withoutNulls(r.data), calendar: d.calendar, pending: true });
+        setOpenId(made.id);
+      }
+      const first = Temporal.PlainDate.from(d.startDate);
+      setDay(first);
+      setMonth(first);
+      edit(null);
+    } catch (err) {
+      setEditError(`Couldn't save it: ${(err as Error).message}`);
+    }
+  };
+  const remove = async () => {
+    const d = draft();
+    if (!d?.id) return;
+    if (!confirming()) return setConfirming(true);
+    try {
+      await db.update(d.id, { deleted: true, pending: true, syncError: null });
+      setOpenId(null);
+      edit(null);
+    } catch (err) {
+      setEditError(`Couldn't delete it: ${(err as Error).message}`);
+    }
+  };
+
   const showCal = async (id: string, show: boolean) => {
     try {
       await db.update(id, { hidden: show ? null : true });
@@ -350,8 +422,16 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
         label({ text: () => nameOf().get(opened()?.calendar ?? "") ?? "", size: 12, color: "$muted" }),
       ),
       label({ text: problem, class: "err", hidden: () => problem() === "" }),
+      label({ text: "Saving to Google…", size: 12, color: "$muted", hidden: () => !opened()?.pending }),
+      label({
+        text: () => `Google didn't take the last change: ${opened()?.syncError ?? ""}`,
+        size: 12,
+        class: "err",
+        hidden: () => !opened()?.syncError,
+      }),
       hstack(
         { gap: 8, wrap: true },
+        button({ icon: "pencil", label: "Edit", hidden: () => !canEdit(opened()), onClick: () => edit(draftOf(opened()!, tz)) }),
         button({
           icon: "video",
           label: "Join video call",
@@ -406,6 +486,86 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     ),
   );
 
+  // --- The editor ------------------------------------------------------------------
+  const dayPicker = datePicker({ title: "Day" });
+  const times = timePicker({ step: 15 });
+  const dayText = (date: string) => {
+    try {
+      return Temporal.PlainDate.from(date).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    } catch {
+      return "Choose a day";
+    }
+  };
+  const timeLabel = (time: string) => {
+    const t = parseIsoTime(time);
+    return t ? clockText(t) : "Time";
+  };
+  /** A row of the editor: its name, then the day and (unless all day) the time. */
+  const when = (name: string, end: boolean) => {
+    const date = () => (end ? draft()?.endDate : draft()?.startDate) ?? "";
+    const time = () => (end ? draft()?.endTime : draft()?.startTime) ?? "";
+    const set = (d: string, t: string) => {
+      const x = draft();
+      if (!x) return;
+      if (end) change({ endDate: d, endTime: t });
+      else setDraft(moveStart(x, d, t, tz));
+      setEditError("");
+    };
+    return hstack(
+      { gap: 8, align: "center" },
+      label({ text: name, w: 56, color: "$muted" }),
+      button({ icon: "calendar", label: () => dayText(date()), grow: 1, onClick: () => dayPicker.open(date(), (d) => d && set(d, time())) }),
+      button({
+        icon: "clock",
+        label: () => timeLabel(time()),
+        w: 120,
+        hidden: () => draft()?.allDay === true,
+        onClick: () => times.open(time(), (t) => t && set(date(), t)),
+      }),
+    );
+  };
+  const calName = (id: string) => nameOf().get(id) ?? id;
+  const editor = dialog(
+    { hidden: () => draft() === null, onCancel: () => edit(null), gap: 12, padding: 18, w: 460 },
+    label({ text: () => (draft()?.id ? "Edit event" : "New event"), size: 16, weight: "bold" }),
+    textField({ value: () => draft()?.title ?? "", placeholder: "Title", onChange: (v) => change({ title: v }), onSubmit: () => void save() }),
+    hstack(
+      { gap: 8, align: "center" },
+      label({ text: "Calendar", w: 56, color: "$muted" }),
+      select({
+        options: () => writable().map((c) => c.name),
+        value: () => calName(draft()?.calendar ?? ""),
+        onChange: (name) => {
+          const c = writable().find((x) => x.name === name);
+          if (c) change({ calendar: c.calendarId });
+        },
+        hidden: () => draft()?.id != null,
+        grow: 1,
+      }),
+      label({ text: () => calName(draft()?.calendar ?? ""), hidden: () => draft()?.id == null, grow: 1 }),
+    ),
+    checkbox({ label: "All day", checked: () => draft()?.allDay === true, onChange: (v) => change({ allDay: v }) }),
+    when("Starts", false),
+    when("Ends", true),
+    textField({ value: () => draft()?.location ?? "", placeholder: "Location", onChange: (v) => change({ location: v }) }),
+    textArea({ value: () => draft()?.notes ?? "", placeholder: "Notes", h: 90, onChange: (v) => change({ notes: v }) }),
+    label({ text: "This changes this time of a repeating event only.", size: 12, color: "$muted", hidden: () => !draft()?.recurring }),
+    label({ text: editError, class: "err", hidden: () => editError() === "" }),
+    hstack(
+      { gap: 8, align: "center" },
+      button({
+        icon: "trash-2",
+        label: () => (confirming() ? "Delete it" : "Delete"),
+        class: () => (confirming() ? "danger" : ""),
+        hidden: () => draft()?.id == null,
+        onClick: () => void remove(),
+      }),
+      vstack({ grow: 1 }),
+      button({ label: "Cancel", onClick: () => edit(null) }),
+      button({ label: "Save", class: "primary", onClick: () => void save() }),
+    ),
+  );
+
   // --- The window ------------------------------------------------------------------
   const tab = (name: "month" | "agenda", text: string) =>
     button({ label: text, class: () => (view() === name ? "primary" : ""), onClick: () => setView(name) });
@@ -413,6 +573,7 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     { grow: 1 },
     toolbar(
       { padding: 10, gap: 8, align: "center" },
+      button({ icon: "plus", label: "New event", class: "primary", hidden: () => writable().length === 0, onClick: newEvent }),
       button({ label: "Today", onClick: goToday }),
       button({ icon: "chevron-left", label: "", w: 32, onClick: () => step(-1), hidden: () => view() !== "month" }),
       button({ icon: "chevron-right", label: "", w: 32, onClick: () => step(1), hidden: () => view() !== "month" }),
@@ -422,5 +583,11 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     ),
     hstack({ grow: 1, align: "stretch", padding: [0, 10, 10, 10] }, monthView, agendaView),
   );
-  return split({ ratio: 0.17 }, sidebar, split({ ratio: 0.7 }, main, right));
+  return vstack(
+    { grow: 1 },
+    split({ ratio: 0.17, grow: 1 }, sidebar, split({ ratio: 0.7 }, main, right)),
+    editor,
+    dayPicker.node,
+    times.node,
+  );
 });

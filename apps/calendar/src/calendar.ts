@@ -22,6 +22,8 @@ export interface Cal {
   primary: boolean;
   hidden: boolean;
   error: string;
+  /** Whether the account may change its events (Google's access owner or writer). */
+  writable: boolean;
 }
 
 /** Someone at an event. */
@@ -52,6 +54,14 @@ export interface CalEvent {
   videoLink: string;
   organizer: Person | null;
   attendees: Person[];
+  /** A time of a repeating event. */
+  recurring: boolean;
+  /** Changed here and not yet written to Google. */
+  pending: boolean;
+  /** Marked to be deleted (and pending). */
+  deleted: boolean;
+  /** Why Google refused the last change. */
+  syncError: string;
 }
 
 /** A colour for a calendar without one. */
@@ -71,6 +81,7 @@ export function calOf(d: Doc): Cal {
     primary: x.primary === true,
     hidden: x.hidden === true,
     error: str(x.error),
+    writable: x.access === "owner" || x.access === "writer",
   };
 }
 
@@ -104,6 +115,10 @@ export function eventOf(d: Doc): CalEvent {
     videoLink: str(x.videoLink),
     organizer: personOf(x.organizer),
     attendees: Array.isArray(x.attendees) ? x.attendees.map(personOf).filter((p): p is Person => p !== null) : [],
+    recurring: str(x.recurringEventId) !== "",
+    pending: x.pending === true,
+    deleted: x.deleted === true,
+    syncError: str(x.syncError),
   };
 }
 
@@ -289,4 +304,136 @@ export function mapLink(place: string): string {
  * calendar's other users. */
 export function isWebLink(url: string): boolean {
   return /^https?:\/\/[^\s]+$/i.test(url);
+}
+
+// --- Making and changing events ---------------------------------------------------
+// The editor works on a Draft: the event's days and times of day as the device's
+// time zone has them. draftData turns it back into an Event's fields; the app
+// sets `pending` and maild writes it to Google.
+
+/** An event as the editor has it. */
+export interface Draft {
+  /** The Event document's id; null for a new event. */
+  id: string | null;
+  calendar: string;
+  title: string;
+  allDay: boolean;
+  /** YYYY-MM-DD. */
+  startDate: string;
+  /** HH:MM; kept while allDay, for turning it off. */
+  startTime: string;
+  /** The day it ends: for an all-day event its last. */
+  endDate: string;
+  endTime: string;
+  location: string;
+  notes: string;
+  recurring: boolean;
+}
+
+const pad = (n: number): string => String(n).padStart(2, "0");
+
+/** The day and time of day of `ms` in `tz`. */
+function wallOf(ms: number, tz: string): { date: string; time: string } {
+  const z = Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(tz);
+  return { date: z.toPlainDate().toString(), time: `${pad(z.hour)}:${pad(z.minute)}` };
+}
+
+/** `date` at `time` in `tz` (a time a clock change skips moves on, as Temporal does). */
+function zoned(date: string, time: string, tz: string): Temporal.ZonedDateTime | null {
+  if (!/^\d{2}:\d{2}$/.test(time)) return null;
+  try {
+    return Temporal.PlainDate.from(date).toZonedDateTime({ timeZone: tz, plainTime: time });
+  } catch {
+    return null;
+  }
+}
+
+/** Event `e` to edit. */
+export function draftOf(e: CalEvent, tz: string): Draft {
+  const base = { id: e.id, calendar: e.calendar, title: e.title, allDay: e.allDay, location: e.location, notes: e.notes, recurring: e.recurring };
+  if (e.allDay) {
+    const [first, last] = daysOf(e, tz);
+    return { ...base, startDate: first.toString(), endDate: last.toString(), startTime: "09:00", endTime: "10:00" };
+  }
+  const s = wallOf(e.startMs, tz);
+  const t = wallOf(e.endMs, tz);
+  return { ...base, startDate: s.date, startTime: s.time, endDate: t.date, endTime: t.time };
+}
+
+/** A new event on `day` in `calendar`: an hour from the next whole hour today, else from 9:00. */
+export function newDraft(day: Temporal.PlainDate, calendar: string, now: number, tz: string): Draft {
+  let start = day.toZonedDateTime({ timeZone: tz, plainTime: "09:00" }).epochMilliseconds;
+  if (day.equals(todayIn(now, tz))) start = Math.ceil((now + 1) / 3_600_000) * 3_600_000;
+  const s = wallOf(start, tz);
+  const t = wallOf(start + 3_600_000, tz);
+  return {
+    id: null,
+    calendar,
+    title: "",
+    allDay: false,
+    startDate: s.date,
+    startTime: s.time,
+    endDate: t.date,
+    endTime: t.time,
+    location: "",
+    notes: "",
+    recurring: false,
+  };
+}
+
+/** `d` starting at `date` and `time` instead, as long as it was. */
+export function moveStart(d: Draft, date: string, time: string, tz: string): Draft {
+  if (d.allDay) {
+    try {
+      const days = Temporal.PlainDate.from(d.startDate).until(d.endDate).days;
+      return { ...d, startDate: date, endDate: Temporal.PlainDate.from(date).add({ days: Math.max(0, days) }).toString() };
+    } catch {
+      return { ...d, startDate: date, endDate: date };
+    }
+  }
+  const was = zoned(d.startDate, d.startTime, tz);
+  const end = zoned(d.endDate, d.endTime, tz);
+  const now = zoned(date, time, tz);
+  if (!was || !end || !now) return { ...d, startDate: date, startTime: time };
+  const t = wallOf(now.epochMilliseconds + Math.max(0, end.epochMilliseconds - was.epochMilliseconds), tz);
+  return { ...d, startDate: date, startTime: time, endDate: t.date, endTime: t.time };
+}
+
+/** An Event's fields from a draft, or why it can't be one. Null removes a field. */
+export type DraftData = { ok: true; data: Record<string, unknown> } | { ok: false; error: string };
+
+export function draftData(d: Draft, tz: string): DraftData {
+  const text = (s: string) => (s.trim() === "" ? null : s.trim());
+  const rest = { title: d.title.trim(), location: text(d.location), notes: text(d.notes) };
+  if (d.allDay) {
+    let first: Temporal.PlainDate, last: Temporal.PlainDate;
+    try {
+      first = Temporal.PlainDate.from(d.startDate);
+      last = Temporal.PlainDate.from(d.endDate);
+    } catch {
+      return { ok: false, error: "Choose the days it's on." };
+    }
+    if (Temporal.PlainDate.compare(last, first) < 0) return { ok: false, error: "It ends before it starts." };
+    // Google's end is the day after its last.
+    const after = last.add({ days: 1 });
+    const ms = (p: Temporal.PlainDate) => Date.UTC(p.year, p.month - 1, p.day);
+    return {
+      ok: true,
+      data: { ...rest, allDay: true, start: first.toString(), end: after.toString(), startMs: ms(first), endMs: ms(after), timeZone: null },
+    };
+  }
+  const s = zoned(d.startDate, d.startTime, tz);
+  const e = zoned(d.endDate, d.endTime, tz);
+  if (!s || !e) return { ok: false, error: "Choose when it starts and ends." };
+  if (e.epochMilliseconds < s.epochMilliseconds) return { ok: false, error: "It ends before it starts." };
+  const rfc = (z: Temporal.ZonedDateTime) => `${z.toPlainDate().toString()}T${pad(z.hour)}:${pad(z.minute)}:00${z.offset}`;
+  return {
+    ok: true,
+    data: { ...rest, allDay: null, start: rfc(s), end: rfc(e), startMs: s.epochMilliseconds, endMs: e.epochMilliseconds, timeZone: tz },
+  };
+}
+
+/** `data` without the fields it removes, for a new document. */
+export function withoutNulls(data: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null));
 }

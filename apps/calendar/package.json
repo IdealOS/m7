@@ -9,7 +9,7 @@
     "autostart": false,
     "permissions": [
       { "type": "Calendar", "access": ["read", "write"] },
-      { "type": "Event", "access": ["read"] },
+      { "type": "Event", "access": ["read", "write", "create"] },
       { "type": "MailAccount", "access": ["read"] },
       { "capability": "service:session" }
     ]
