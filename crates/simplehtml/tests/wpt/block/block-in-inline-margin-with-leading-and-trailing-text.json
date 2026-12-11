@@ -1,0 +1,25 @@
+{
+ "width": 600,
+ "boxes": {},
+ "texts": [
+  {
+   "text": "'AA' on a line, green square below, 40px",
+   "rects": [
+    [8, 9, 533.77, 16],
+    [8, 27, 453.77, 16]
+   ]
+  },
+  {
+   "text": "AA",
+   "rects": [
+    [8, 60, 40, 20]
+   ]
+  },
+  {
+   "text": "BB",
+   "rects": [
+    [8, 140, 40, 20]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,71 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Specified table height is treated as minimum height</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#height-layout" />
+        <meta name="flags" content="ahem" />
+        <meta name="assert" content="A specified table height value is treated as the minimum height of the table." />
+        <link rel="stylesheet" type="text/css" href="/fonts/ahem.css" />
+        <style type="text/css">
+            #reference
+            {
+                background: black;
+                font: 16px/1em Ahem;
+                height: 10em;
+                width: 20em;
+            }
+            table
+            {
+                border-spacing: 0;
+                padding: 0;
+            }
+            .t1
+            {
+                height: 4em;
+                background: blue;
+                color: blue;
+            }
+            .t2
+            {
+                height: 5em;
+                background: purple;
+                color: purple;
+            }
+            td
+            {
+                padding: 0;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if the blue and purple boxes below are half the height of the black box.</p>
+        <div id="reference">
+            <table id="wpt-3" class="t1">
+                <tr id="wpt-4">
+                    <td id="wpt-5">XXXXXXXXXX</td>
+                </tr>
+                <tr id="wpt-6">
+                    <td id="wpt-7">XXXXXXXXXX</td>
+                </tr>
+                <tr id="wpt-8">
+                    <td id="wpt-9">XXXXXXXXXX</td>
+                </tr>
+                <tr id="wpt-10">
+                    <td id="wpt-11">XXXXXXXXXX</td>
+                </tr>
+                <tr id="wpt-12">
+                    <td id="wpt-13">XXXXXXXXXX</td>
+                </tr>
+            </table>
+            <table id="wpt-14" class="t2">
+                <tr id="wpt-15">
+                    <td id="wpt-16">XXXXXXXXXX</td>
+                </tr>
+                <tr id="wpt-17">
+                    <td id="wpt-18">XXXXXXXXXX</td>
+                </tr>
+            </table>
+        </div>
+    </body>
+</html>

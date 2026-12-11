@@ -1,0 +1,51 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 80],
+  "wpt-3": [8, 32, 528, 32],
+  "wpt-4": [8, 112, 584, 175],
+  "wpt-5": [128, 157, 440, 40]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the blue stripe is vertic",
+   "rects": [
+    [8, 16, 528, 16],
+    [8, 32, 272, 16]
+   ]
+  },
+  {
+   "text": "above the black stripes on both sides",
+   "rects": [
+    [296, 32, 240, 16],
+    [8, 48, 336, 16]
+   ]
+  },
+  {
+   "text": ". The blue stripe must be clearly and en",
+   "rects": [
+    [344, 48, 160, 16],
+    [8, 64, 560, 16],
+    [8, 80, 384, 16]
+   ]
+  },
+  {
+   "text": "TTTT",
+   "rects": [
+    [8, 202, 160, 40]
+   ]
+  },
+  {
+   "text": "MustBeAbove",
+   "rects": [
+    [128, 157, 440, 40]
+   ]
+  },
+  {
+   "text": "TTTT",
+   "rects": [
+    [528, 202, 160, 40]
+   ]
+  }
+ ]
+}

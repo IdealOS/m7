@@ -1,0 +1,14 @@
+{
+ "width": 600,
+ "boxes": {},
+ "texts": [
+  {
+   "text": "Green square inside cyan parent with 40p",
+   "rects": [
+    [8, 8, 576, 16],
+    [8, 24, 576, 16],
+    [8, 40, 544, 16]
+   ]
+  }
+ ]
+}

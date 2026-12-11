@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<title>CSS Test: Baseline of blocks with `overflow: hidden`</title>
+<link rel="match" href="baseline-block-with-overflow-001-ref.html">
+<link rel="help" href="https://drafts.csswg.org/css2/visudet.html#propdef-vertical-align">
+<link rel="author" title="Koji Ishii" href="mailto:kojii@chromium.org">
+<style>
+section {
+  margin-bottom: 1px;
+}
+.outer {
+  display: inline-block;
+  background: orange;
+  padding-bottom: 20px;
+}
+.inner {
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  background: blue;
+}
+.inline-block {
+  display: inline-block;
+}
+.margin-bottom {
+  margin-bottom: 30px;
+}
+</style>
+<body id="wpt-1">
+  <section id="wpt-2">
+    <div id="wpt-3" class="outer">
+      <div id="wpt-4" class="inner inline-block">
+      </div>
+    </div>
+    XX
+  </section>
+  <section id="wpt-5">
+    <div id="wpt-6" class="outer">
+      <div id="wpt-7" class="inner">
+      </div>
+    </div>
+    XX
+  </section>
+  <section id="wpt-8">
+    <div id="wpt-9" class="outer">
+      <div id="wpt-10" class="inner">
+        XX
+      </div>
+    </div>
+    XX
+  </section>
+  <section id="wpt-11">
+    <div id="wpt-12" class="outer">
+      <div id="wpt-13" class="inner margin-bottom inline-block">
+        XX
+      </div>
+    </div>
+    XX
+  </section>
+  <section id="wpt-14" class="margin-bottom">
+    <div id="wpt-15" class="outer">
+      <div id="wpt-16" class="inner margin-bottom">
+        XX
+      </div>
+    </div>
+    XX
+  </section>
+</body>

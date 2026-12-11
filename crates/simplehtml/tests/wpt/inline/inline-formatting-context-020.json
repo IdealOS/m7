@@ -1,0 +1,27 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "wpt-3": [8, 64, 206, 86],
+  "wpt-4": [11, 67, 176, 80]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there are at least two li",
+   "rects": [
+    [8, 16, 528, 16],
+    [8, 32, 528, 16]
+   ]
+  },
+  {
+   "text": "Filler Text Filler Text Filler Text Fill",
+   "rects": [
+    [11, 67, 176, 16],
+    [11, 83, 176, 16],
+    [11, 99, 176, 16],
+    [11, 115, 176, 16],
+    [11, 131, 176, 16]
+   ]
+  }
+ ]
+}

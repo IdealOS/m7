@@ -1,0 +1,24 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "div1": [8, 80, 584, 58],
+  "wpt-3": [29, 101, 542, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is a white backgrou",
+   "rects": [
+    [8, 16, 496, 16],
+    [8, 32, 528, 16],
+    [8, 48, 368, 16]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [29, 101, 176, 16]
+   ]
+  }
+ ]
+}

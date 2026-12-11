@@ -1,0 +1,16 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "wpt-3": [8, 16, 544, 32]
+ },
+ "texts": [
+  {
+   "text": "This list item should have a square to t",
+   "rects": [
+    [104, 16, 448, 16],
+    [248, 32, 304, 16]
+   ]
+  }
+ ]
+}

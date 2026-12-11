@@ -1,0 +1,30 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "wpt-3": [8, 80, 584, 96],
+  "wpt-4": [8, 80, 528, 192]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is space between bo",
+   "rects": [
+    [8, 16, 464, 16],
+    [8, 32, 560, 16],
+    [8, 48, 496, 16]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [8, 80, 528, 48]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [8, 128, 528, 48]
+   ]
+  }
+ ]
+}

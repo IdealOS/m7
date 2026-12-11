@@ -1,0 +1,34 @@
+# Whether each page's layout matches Chrome's (tests/wpt.rs): `NAME: pass`,
+# or `NAME: fail: REASON` (its first difference, when it was recorded).
+margin-collapse-001: fail: #reference is 8,117.600006 584x20, Chrome's 8,100 584x20
+margin-collapse-003: fail: #div1 is 8,97.600006 50x20, Chrome's 8,80 50x20
+margin-collapse-004: fail: #div1 is 8,78.4 584x20, Chrome's 8,64 584x20
+margin-collapse-009: fail: #div1 is 8,83.2 100x40, Chrome's 8,72 100x40
+margin-collapse-010: fail: #div1 is 8,83.2 100x40, Chrome's 8,72 100x40
+margin-collapse-011: fail: #div1 is 8,83.2 100x40, Chrome's 8,72 100x40
+margin-collapse-017: fail: #div1 is 8,141.6 584x23, Chrome's 8,124 584x23
+margin-collapse-030: fail: #div1 is 8,97.600006 80x144, Chrome's 8,80 80x112
+margin-collapse-032: fail: #child-block is 22.56,122.56 554.88x19.199997, Chrome's 22.55,122.55 554.91x16
+margin-collapse-101: fail: #wpt-10 is 11,260.6 50x0, Chrome's 11,233 50x0
+margin-collapse-106: fail: #wpt-10 is 61,119.8 50x50, Chrome's 61,99 50x50
+margin-collapse-107: fail: #wpt-10 is 61,100.600006 50x220.04001, Chrome's 61,83 50x200.03
+margin-collapse-108: fail: #wpt-10 is 61,100.600006 50x220.04001, Chrome's 61,83 50x201
+margin-collapse-109: fail: #wpt-10 is 61,100.600006 50x220.04001, Chrome's 61,83 50x200.03
+margin-collapse-110: fail: #wpt-10 is 61,150.6 50x50, Chrome's 61,149 50x50
+margin-collapse-111: fail: #wpt-10 is 61,100.600006 50x300, Chrome's 61,99 50x250
+margin-collapse-112: fail: #wpt-10 is 61,119.8 50x50, Chrome's 61,99 50x50
+margin-collapse-117: fail: #wpt-10 is 61,125.600006 50x50, Chrome's 61,83 50x50
+margin-collapse-118: fail: #wpt-10 is 11,219.8 50x50, Chrome's 11,199 50x50
+margin-collapse-119: fail: #wpt-10 is 61,64.7 50x100, Chrome's 61,51 50x50
+margin-collapse-120: fail: #wpt-10 is 61,64.7 50x100, Chrome's 61,51 50x100
+margin-collapse-126: fail: #wpt-2 is 8,24 584x19.2, Chrome's 8,16 584x16
+margin-collapse-127: fail: #wpt-2 is 8,24 584x19.2, Chrome's 8,16 584x16
+margin-collapse-128: fail: #wpt-2 is 8,24 584x19.2, Chrome's 8,16 584x16
+margin-collapse-129: fail: #wpt-2 is 8,24 584x19.2, Chrome's 8,16 584x16
+margin-collapse-130: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+margin-collapse-131: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+margin-collapse-139: fail: #wpt-2 is 8,24 584x19.2, Chrome's 8,16 584x16
+margin-collapse-140: fail: #wpt-2 is 8,24 584x19.2, Chrome's 8,16 584x16
+margin-collapse-155: fail: #wpt-10 is 68,118.8 56x205.99998, Chrome's 68,98 56x156
+margin-collapse-156: fail: #wpt-10 is 61,119.8 50x249.99998, Chrome's 61,99 50x150
+margin-collapse-159: fail: #wpt-10 is 61,119.8 50x300, Chrome's 61,99 50x200

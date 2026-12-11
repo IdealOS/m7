@@ -1,0 +1,13 @@
+{
+ "width": 600,
+ "boxes": {},
+ "texts": [
+  {
+   "text": "Blue rectangle, 200px gap, then green re",
+   "rects": [
+    [8, 8, 496, 16],
+    [8, 24, 256, 16]
+   ]
+  }
+ ]
+}

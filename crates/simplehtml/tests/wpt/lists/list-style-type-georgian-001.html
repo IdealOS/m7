@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<title>CSS Test: list-style-type - georgian</title>
+<link rel='author' title='Richard Ishida' href='http://rishida.net' />
+<link rel='reviewer' title='Elika J. Etemad' href='http://fantasai.inkedblade.net/contact' />
+<link rel='help' href='http://www.w3.org/TR/CSS21/generate.html#list-style' />
+<link rel='alternate' href='http://www.w3.org/International/tests/tests-html-css/tests-list-style-type/generate?test=8' />
+<meta name="assert" content="Setting list-style-type to georgian will cause list numbering to format numbers in the way described in the CSS3 Lists module plus corrections by George Chavchanidze." />
+<style type='text/css'>
+.georgian { list-style-type: georgian; }
+
+/* the CSS below is not part of the test */
+.test { font-size: 24px; font-family: sans-serif; }
+ol { margin: 0; padding-left: 8em; }
+.alt { color: #ff6633; margin-left: 40px;}
+
+</style>
+</head>
+<body id="wpt-1">
+<p id="wpt-2" class="instructions">Test passes if the numbering in the two columns is the same.</p>
+
+
+<div id="wpt-3" class="test">
+			<ol id="wpt-4" class="georgian">
+
+				<li id="wpt-5" title="1">ა</li>
+				<li id="wpt-6" title="2">ბ</li>
+				<li id="wpt-7" title="3"> გ</li>
+				<li id="wpt-8" title="4"> დ</li>
+				<li id="wpt-9" title="5">ე</li>
+
+				<li id="wpt-10" title="6"> ვ</li>
+				<li id="wpt-11" title="7">ზ</li>
+				<li id="wpt-12" title="8">ჱ</li>
+				<li id="wpt-13" title="9">თ</li>
+				<li id="wpt-14" title="10"> ი</li>
+
+				<li id="wpt-15" title="11"> ია</li>
+				<li id="wpt-16" title="12">იბ</li>
+			</ol>
+			<ol id="wpt-17" class="georgian" start="43">
+				<li id="wpt-18" title="43">მგ</li>
+			</ol>
+			<ol id="wpt-19" class="georgian" start="77">
+
+				<li id="wpt-20" title="77">ოზ</li>
+			</ol>
+			<ol id="wpt-21" class="georgian" start="80">
+				<li id="wpt-22" title="80">პ</li>
+			</ol>
+			<ol id="wpt-23" class="georgian" start="99">
+				<li id="wpt-24" title="99"> ჟთ</li>
+
+				<li id="wpt-25" title="100">რ</li>
+				<li id="wpt-26" title="101">რა</li>
+			</ol>
+			<ol id="wpt-27" class="georgian" start="222">
+				<li id="wpt-28" title="222">სკბ</li>
+			</ol>
+			<ol id="wpt-29" class="georgian" start="440">
+
+				<li id="wpt-30" title="440">ჳმ</li>
+			</ol>
+			<ol id="wpt-31" class="georgian" start="999">
+				<li id="wpt-32" title="999">შჟთ</li>
+				<li id="wpt-33" title="1000">ჩ</li>
+			</ol>
+			<ol id="wpt-34" class="georgian" start="1005">
+
+				<li id="wpt-35" title="1005">ჩე</li>
+			</ol>
+			<ol id="wpt-36" class="georgian" start="1060">
+				<li id="wpt-37" title="1060">ჩჲ</li>
+			</ol>
+			<ol id="wpt-38" class="georgian" start="1065">
+				<li id="wpt-39" title="1065">ჩჲე</li>
+
+			</ol>
+			<ol id="wpt-40" class="georgian" start="1700">
+				<li id="wpt-41" title="1700">ჩღ</li>
+			</ol>
+			<ol id="wpt-42" class="georgian" start="1760">
+				<li id="wpt-43" title="1760">ჩღჲ</li>
+			</ol>
+			<ol id="wpt-44" class="georgian" start="1765">
+
+				<li id="wpt-45" title="1765">ჩღჲე</li>
+			</ol>
+			<ol id="wpt-46" class="georgian" start="4765">
+				<li id="wpt-47" title="4765">წღჲე</li>
+			</ol>
+			<ol id="wpt-48" class="georgian" start="9999">
+				<li id="wpt-49" title="9999">ჰშჟთ</li>
+
+				<li id="wpt-50" title="10000"> ჵ</li>
+				<li id="wpt-51" title="10001"> ჵა</li>
+			</ol>
+			<ol id="wpt-52" class="georgian" start="10065">
+				<li id="wpt-53" title="10065"> ჵჲე</li>
+			</ol>
+
+			<ol id="wpt-54" class="georgian" start="10700">
+				<li id="wpt-55" title="10700"> ჵღ</li>
+			</ol>
+			<ol id="wpt-56" class="georgian" start="12000">
+				<li id="wpt-57" title="12000"> ჵც</li>
+				<li id="wpt-58" title="12001"> ჵცა</li>
+
+			</ol>
+			<ol id="wpt-59" class="georgian" start="12065">
+				<li id="wpt-60" title="12065"> ჵცჲე</li>
+			</ol>
+			<ol id="wpt-61" class="georgian" start="12700">
+				<li id="wpt-62" title="12700"> ჵცღ</li>
+			</ol>
+
+		</div>
+
+
+<!--p class="notes">Notes: <br /><a id="wpt-63" href="http://www.w3.org/TR/CSS21/generate.html#propdef-list-style-type">CSS2.1</a> CR specifies a <span id="wpt-64" class="kw">georgian</span> property, but also does not specify in any detail the mechanism for implementing it. Expectations for behavior in these tests are based on <a id="wpt-65" href="http://xml-maiden.com/numbering/table.xhtml">corrections by George Chavchanidze</a> to the rules specified in the version of <a id="wpt-66" href="http://www.w3.org/TR/css3-lists/#georgian">CSS3 Lists module</a> current at the time this test was last updated.</p><p id="wpt-67" class="notes">The test uses the start attribute to reduce the size of the list.  This attribute is deprecated or unavailable in some formats, causing the test page not to validate, but appears to be supported in major browsers anyway (and will be reinstated in HTML5).</p-->
+</body>
+</html>

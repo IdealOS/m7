@@ -1,0 +1,25 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "div1": [58, 80, 534, 32],
+  "wpt-3": [88, 80, 504, 32]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the text has a blue backg",
+   "rects": [
+    [8, 16, 544, 16],
+    [8, 32, 512, 16],
+    [8, 48, 288, 16]
+   ]
+  },
+  {
+   "text": "This text should have a blue background",
+   "rects": [
+    [88, 80, 448, 16],
+    [88, 96, 160, 16]
+   ]
+  }
+ ]
+}

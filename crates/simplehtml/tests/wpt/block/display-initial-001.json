@@ -1,0 +1,24 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "wpt-3": [8, 80, 584, 16],
+  "wpt-4": [8, 80, 368, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if a background starts and e",
+   "rects": [
+    [8, 16, 544, 16],
+    [8, 32, 528, 16],
+    [8, 48, 240, 16]
+   ]
+  },
+  {
+   "text": "Filler Text Filler Text",
+   "rects": [
+    [8, 80, 368, 16]
+   ]
+  }
+ ]
+}

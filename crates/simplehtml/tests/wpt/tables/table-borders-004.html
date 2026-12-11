@@ -1,0 +1,57 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Borders on Table Elements (columns)</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#tables-intro" />
+        <meta name="assert" content="Borders can be applied to table columns." />
+        <style type="text/css">
+            table
+            {
+                border-collapse: collapse;
+            }
+            col
+            {
+                border: 5px solid black;
+            }
+            td
+            {
+                width: 2em;
+                height: 2em;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if the box is divided into four equal vertical strips.</p>
+        <table id="wpt-3">
+            <col id="wpt-4" />
+            <col id="wpt-5" />
+            <col id="wpt-6" />
+            <col id="wpt-7" />
+            <tr id="wpt-8">
+                <td id="wpt-9"></td>
+                <td id="wpt-10"></td>
+                <td id="wpt-11"></td>
+                <td id="wpt-12"></td>
+            </tr>
+            <tr id="wpt-13">
+                <td id="wpt-14"></td>
+                <td id="wpt-15"></td>
+                <td id="wpt-16"></td>
+                <td id="wpt-17"></td>
+            </tr>
+            <tr id="wpt-18">
+                <td id="wpt-19"></td>
+                <td id="wpt-20"></td>
+                <td id="wpt-21"></td>
+                <td id="wpt-22"></td>
+            </tr>
+            <tr id="wpt-23">
+                <td id="wpt-24"></td>
+                <td id="wpt-25"></td>
+                <td id="wpt-26"></td>
+                <td id="wpt-27"></td>
+            </tr>
+        </table>
+    </body>
+ </html>

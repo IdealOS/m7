@@ -1,0 +1,24 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 16],
+  "wpt-3": [8, 64, 584, 16],
+  "wpt-4": [8, 64, 584, 16],
+  "wpt-5": [8, 64, 584, 16],
+  "wpt-6": [8, 64, 584, 16]
+ },
+ "texts": [
+  {
+   "text": "There should be no red below.",
+   "rects": [
+    [8, 16, 464, 16]
+   ]
+  },
+  {
+   "text": "This line should be green.",
+   "rects": [
+    [8, 64, 416, 16]
+   ]
+  }
+ ]
+}

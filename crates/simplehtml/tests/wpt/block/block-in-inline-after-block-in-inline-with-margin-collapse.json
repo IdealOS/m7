@@ -1,0 +1,15 @@
+{
+ "width": 600,
+ "boxes": {},
+ "texts": [
+  {
+   "text": "Test passes if there are two green horiz",
+   "rects": [
+    [8, 8, 544, 16],
+    [8, 24, 544, 16],
+    [8, 40, 544, 16],
+    [8, 56, 80, 16]
+   ]
+  }
+ ]
+}

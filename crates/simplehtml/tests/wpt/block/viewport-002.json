@@ -1,0 +1,23 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "wpt-3": [8, 2064, 584, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if this page can be scrolled",
+   "rects": [
+    [8, 16, 496, 16],
+    [8, 32, 512, 16],
+    [8, 48, 96, 16]
+   ]
+  },
+  {
+   "text": "Bottom of page",
+   "rects": [
+    [8, 2064, 224, 16]
+   ]
+  }
+ ]
+}

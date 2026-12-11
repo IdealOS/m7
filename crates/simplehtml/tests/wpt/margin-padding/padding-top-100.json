@@ -1,0 +1,30 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "wpt-3": [8, 16, 512, 32],
+  "div1": [8, 64, 584, 5],
+  "div2": [8, 69, 584, 5]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is",
+   "rects": [
+    [8, 16, 368, 16]
+   ]
+  },
+  {
+   "text": "no space between",
+   "rects": [
+    [392, 16, 128, 16],
+    [8, 32, 112, 16]
+   ]
+  },
+  {
+   "text": "the blue and orange lines.",
+   "rects": [
+    [136, 32, 416, 16]
+   ]
+  }
+ ]
+}

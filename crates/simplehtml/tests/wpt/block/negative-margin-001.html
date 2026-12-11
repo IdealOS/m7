@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<title>Negative margins in LTR/RTL and BFC/non-BFC</title>
+<link rel="author" title="Koji Ishii" href="kojii@chromium.org">
+<link rel="help" href="https://www.w3.org/TR/CSS22/box.html#margin-properties" title="Margin properties">
+<link rel="match" href="negative-margin-001-ref.html">
+<style>
+html, body {
+  margin: 0;
+}
+html {
+  margin-left: 10px;
+}
+outer {
+  display: block;
+  border: blue 10px solid;
+  width: 100px;
+}
+inner {
+  display: block;
+  border: orange 10px solid;
+  margin-left: -20px;
+  margin-right: -50px;
+  height: 10px;
+}
+inner.bfc {
+  overflow: hidden;
+}
+</style>
+<body id="wpt-1">
+  <outer id="wpt-2">
+    <inner id="wpt-3"></inner>
+  </outer>
+  <outer id="wpt-4" dir="rtl">
+    <inner id="wpt-5"></inner>
+  </outer>
+  <outer id="wpt-6">
+    <inner id="wpt-7" class="bfc"></inner>
+  </outer>
+  <outer id="wpt-8" dir="rtl">
+    <inner id="wpt-9" class="bfc"></inner>
+  </outer>
+</body>

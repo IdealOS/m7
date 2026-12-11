@@ -1,0 +1,60 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Column group boxes occupy same cells as the columns they contain</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#table-layout" />
+        <meta name="assert" content="A column group box occupies the same cells as the columns it contains." />
+        <style type="text/css">
+            #black
+            {
+                background: blue;
+            }
+            td
+            {
+                border: 1px solid black;
+                height: 2em;
+                width: 2em;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if the middle two columns in the table are blue.</p>
+        <table id="wpt-3">
+            <colgroup id="wpt-4">
+                <col id="wpt-5" />
+            </colgroup>
+            <colgroup id="black">
+                <col id="wpt-6" />
+                <col id="wpt-7" />
+            </colgroup>
+            <colgroup id="wpt-8">
+                <col id="wpt-9" />
+            </colgroup>
+            <tr id="wpt-10">
+                <td id="wpt-11"></td>
+                <td id="wpt-12"></td>
+                <td id="wpt-13"></td>
+                <td id="wpt-14"></td>
+            </tr>
+            <tr id="wpt-15">
+                <td id="wpt-16"></td>
+                <td id="wpt-17"></td>
+                <td id="wpt-18"></td>
+                <td id="wpt-19"></td>
+            </tr>
+            <tr id="wpt-20">
+                <td id="wpt-21"></td>
+                <td id="wpt-22"></td>
+                <td id="wpt-23"></td>
+                <td id="wpt-24"></td>
+            </tr>
+            <tr id="wpt-25">
+                <td id="wpt-26"></td>
+                <td id="wpt-27"></td>
+                <td id="wpt-28"></td>
+                <td id="wpt-29"></td>
+            </tr>
+        </table>
+    </body>
+</html>

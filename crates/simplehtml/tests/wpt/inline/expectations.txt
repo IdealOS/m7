@@ -1,0 +1,57 @@
+# Whether each page's layout matches Chrome's (tests/wpt.rs): `NAME: pass`,
+# or `NAME: fail: REASON` (its first difference, when it was recorded).
+anonymous-inline-inherit-001: fail: #wpt-2 is 8,67.2 128x16, Chrome's 8,59 112x16
+baseline-block-with-overflow-001: fail: #wpt-10 is 8,119.59999 30x30, Chrome's 8,110 30x30
+border-padding-bleed-001: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+border-padding-bleed-002: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+border-padding-bleed-003: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+empty-inline-001: fail: #wpt-2 is 8,24 584x19.2, Chrome's 8,16 584x16
+inline-box-001: fail: #div1 has no box, Chrome's is 8,142 584x52
+inline-formatting-context-001: fail: #div1 is 8,97.600006 602x21.199997, Chrome's 8,80 602x18
+inline-formatting-context-002: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+inline-formatting-context-003: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+inline-formatting-context-004: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+inline-formatting-context-005: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+inline-formatting-context-006: fail: #div1 is 8,99.200005 276x16, Chrome's 8,80 276x16
+inline-formatting-context-007: fail: #div1 is 8,99.200005 276x16, Chrome's 8,80 276x16
+inline-formatting-context-008: fail: #div1 is 8,59.2 192x192, Chrome's 8,48 200x200
+inline-formatting-context-010: fail: #span1 is 200,116.8 150x50, Chrome's 200,96 150x50
+inline-formatting-context-011: fail: #span1 is 8,100.600006 90x90, Chrome's 8,83 90x90
+inline-formatting-context-012: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+inline-formatting-context-013: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+inline-formatting-context-014: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+inline-formatting-context-016: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+inline-formatting-context-017: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+inline-formatting-context-019: fail: #wpt-2 is 8,24 584x76.8, Chrome's 8,16 584x64
+inline-formatting-context-020: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+inline-formatting-context-021: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+leading-001: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+line-breaking-font-size-zero-001: fail: #wpt-10 is 88,92.799995 16x16, Chrome's 88,72 0x0
+line-height-121: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+line-height-125: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+line-height-applies-to-016: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x32
+line-height-bleed-001: fail: #div1 is 8,177.6 584x0, Chrome's 8,160 584x0
+line-height-bleed-003: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+line-height-largest-001: fail: #span1 is 8,102.4 288x48, Chrome's 8,80 288x48
+split-inline-borders: fail: "inline before split": a line at 8,100 304x16, Chrome's 38,100 304x16
+vertical-align-117a: fail: #wpt-2 is 8,24 584x96, Chrome's 8,16 584x80
+vertical-align-118a: fail: #wpt-2 is 8,24 584x96, Chrome's 8,16 584x80
+vertical-align-121: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+vertical-align-applies-to-008: fail: #div1 is 8,158.40001 20x20, Chrome's 8,160 20x20
+vertical-align-applies-to-009: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+vertical-align-applies-to-010: fail: #wpt-2 is 8,24 584x96, Chrome's 8,16 584x80
+vertical-align-applies-to-012: fail: #wpt-2 is 8,24 584x57.600006, Chrome's 8,16 584x48
+vertical-align-applies-to-015: fail: #caption is 8,97.600006 100x96, Chrome's 8,80 96x96
+vertical-align-baseline-001: fail: #span1 is 8,97.600006 96x96, Chrome's 8,80 100x100
+vertical-align-baseline-002: fail: #span1 is 8,97.600006 96x96, Chrome's 8,80 100x100
+vertical-align-baseline-003: fail: #span1 is 8,444.80005 208x16, Chrome's 8,272 208x16
+vertical-align-baseline-005: fail: #span1 is 8,158.4 140x20, Chrome's 8,148 140x20
+vertical-align-baseline-006: fail: #test is 88,78.4 160x38.4, Chrome's 88,66 160x32
+vertical-align-baseline-006a: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x34
+vertical-align-baseline-007: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x34
+vertical-align-baseline-008: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x34
+vertical-align-baseline-009: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x34
+vertical-align-baseline-010: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x34
+vertical-align-negative-leading-001: fail: #wpt-10 is 8,118 584x10, Chrome's 8,130 584x10
+vertical-align-nested-top-001: fail: #wpt-2 is 8,13.8 24x12, Chrome's 8,12 24x12
+vertical-align-top-bottom-padding: fail: #wpt-2 is 8,58 584x32, Chrome's 8,50 584x30

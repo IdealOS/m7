@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<title>Test vertical-align: top and bottom do not affect the line height</title>
+<link rel="match" href="vertical-align-negative-leading-001-ref.html">
+<link rel="help" href="https://drafts.csswg.org/css2/visudet.html#propdef-vertical-align">
+<link rel="author" href="mailto:kojii@chromium.org">
+<link rel="stylesheet" type="text/css" href="/fonts/ahem.css" />
+<style>
+.container {
+  margin: 30px 0;
+  color: orange;
+  background-color: blue;
+  line-height: 10px;
+  font-size: 30px;
+  font-family: Ahem;
+}
+span { background: purple; }
+.top { vertical-align: top; }
+.bottom { vertical-align: bottom; }
+.text-top { vertical-align: text-top; }
+.text-bottom { vertical-align: text-bottom; }
+</style>
+<body id="wpt-1">
+<div id="wpt-2" class="container">
+  <span id="wpt-3" class="top">XX</span>
+  <span id="wpt-4">XX</span>
+  <span id="wpt-5" class="bottom">XX</span>
+</div>
+<div id="wpt-6" class="container">
+  <span id="wpt-7" class="text-top">XX</span>
+  <span id="wpt-8">XX</span>
+  <span id="wpt-9" class="text-bottom">XX</span>
+</div>
+<div id="wpt-10" class="container"><span id="wpt-11" class="top">XX</span></div>
+<div id="wpt-12" class="container"><span id="wpt-13" class="bottom">XX</span></div>
+<div id="wpt-14" class="container"><span id="wpt-15" class="text-top">XX</span></div>
+<div id="wpt-16" class="container"><span id="wpt-17" class="text-bottom">XX</span></div>
+</body>

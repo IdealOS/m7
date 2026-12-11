@@ -1,0 +1,63 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+ <head>
+  <title>CSS Test: Table Anonymous Box Generation - interleaved whitespace</title>
+  <link rel="author" title="Elika J. Etemad" href="http://fantasai.inkedblade.net/"/>
+  <link rel="help" href="http://www.w3.org/TR/CSS21/visufx.html#clipping"/>
+  <meta name="assert" content="Anonymous white space inside a tabular container
+        does not generate any boxes."/>
+  <style type="text/css">
+    /* Must use <div> tables for this test because parsers do weird things
+       to the contents of <table>-related elements. */
+    .pre {
+       white-space: pre;
+    }
+    .table, table {
+       display: table;
+       border: solid silver;
+       border-spacing: 1px;
+       margin: 0.5em;
+     }
+    .row {
+       display: table-row;
+    }
+    .cell, td {
+       display: table-cell;
+       border: solid blue;
+    }
+    table, td {
+      padding: 0;
+    }
+  </style>
+
+ </head>
+ <body id="wpt-1">
+    <p id="wpt-2">The size and contents of the four silver boxes below must be identical.</p>
+
+    <div id="wpt-3" class="pre table">
+      <div id="wpt-4" class="cell">A</div>
+      <div id="wpt-5" class="cell">B</div>
+      <div id="wpt-6" class="row">
+        <div id="wpt-7" class="cell">C</div>
+        <div id="wpt-8" class="cell">D</div>
+      </div>
+    </div>
+
+    <div id="wpt-9" class="table">
+      <div id="wpt-10" class="cell">A</div>
+      <div id="wpt-11" class="cell">B</div>
+      <div id="wpt-12" class="row">
+        <div id="wpt-13" class="cell">C</div>
+        <div id="wpt-14" class="cell">D</div>
+      </div>
+    </div>
+
+    <div id="wpt-15" class="table"><div id="wpt-16" class="cell">A</div><div id="wpt-17" class="cell">B</div><div id="wpt-18" class="row"><div id="wpt-19" class="cell">C</div><div id="wpt-20" class="cell">D</div></div></div>
+
+    <!-- use a real <table id="wpt-21"> with all elements only as a control -->
+    <table id="wpt-22">
+      <tr id="wpt-23"><td id="wpt-24">A</td><td id="wpt-25">B</td></tr>
+      <tr id="wpt-26"><td id="wpt-27">C</td><td id="wpt-28">D</td></tr>
+    </table>
+ </body>
+</html>

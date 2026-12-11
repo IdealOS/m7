@@ -1,0 +1,79 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "reference": [8, 64, 400, 200],
+  "wpt-3": [8, 64, 200, 200],
+  "wpt-4": [8, 64, 200, 200],
+  "wpt-5": [8, 64, 200, 200]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the boxes below are the s",
+   "rects": [
+    [8, 16, 544, 16],
+    [8, 32, 256, 16]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 64, 200, 20]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 84, 200, 20]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 104, 200, 20]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 124, 200, 20]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 144, 200, 20]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 164, 200, 20]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 184, 200, 20]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 204, 200, 20]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 224, 200, 20]
+   ]
+  },
+  {
+   "text": "XXXXXXXXXX",
+   "rects": [
+    [8, 244, 200, 20]
+   ]
+  }
+ ]
+}

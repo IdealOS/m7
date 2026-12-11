@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<link rel="match" href="vertical-align-top-bottom-padding-ref.html">
+<link rel="help" href="https://drafts.csswg.org/css2/visudet.html#propdef-vertical-align" />
+<link rel="author" href="kojii@chromium.org">
+<style>
+div {
+  margin-top: 50px;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.inline-block {
+  display: inline-block;
+  height: 30px;
+  width: 30px;
+  background: blue;
+}
+
+.top .padding {
+  padding-top: 20px;
+}
+
+.top .inline-block {
+  vertical-align: top;
+}
+
+.bottom .padding {
+  padding-bottom: 20px;
+}
+
+.bottom .inline-block {
+  vertical-align: bottom;
+}
+
+</style>
+<body id="wpt-1">
+  <div id="wpt-2" class="top">
+    <span id="wpt-3" class="padding">
+      Next
+      <span id="wpt-4" class="inline-block"></span>
+    </span>
+  </div>
+  <div id="wpt-5" class="bottom">
+    <span id="wpt-6" class="padding">
+      Next
+      <span id="wpt-7" class="inline-block"></span>
+    </span>
+  </div>
+</body>

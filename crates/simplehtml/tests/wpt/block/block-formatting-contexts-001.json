@@ -1,0 +1,37 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "div1": [8, 64, 584, 50],
+  "wpt-3": [9, 65, 582, 16],
+  "wpt-4": [9, 81, 582, 16],
+  "wpt-5": [9, 97, 582, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there are 3 lines of \"Fil",
+   "rects": [
+    [8, 16, 560, 16],
+    [8, 32, 224, 16]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [9, 65, 176, 16]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [9, 81, 176, 16]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [9, 97, 176, 16]
+   ]
+  }
+ ]
+}

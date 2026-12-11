@@ -1,0 +1,24 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 48],
+  "div1": [8, 80, 276, 16],
+  "wpt-3": [8, 80, 176, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if there is a black stripe o",
+   "rects": [
+    [8, 16, 496, 16],
+    [8, 32, 560, 16],
+    [8, 48, 96, 16]
+   ]
+  },
+  {
+   "text": "Filler Text",
+   "rects": [
+    [8, 80, 176, 16]
+   ]
+  }
+ ]
+}

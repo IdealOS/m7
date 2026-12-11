@@ -1,0 +1,19 @@
+{
+ "width": 600,
+ "boxes": {},
+ "texts": [
+  {
+   "text": "Green square, 40px gap, then 'XX' on its",
+   "rects": [
+    [8, 9, 549.77, 16],
+    [8, 26, 208, 16]
+   ]
+  },
+  {
+   "text": "XX",
+   "rects": [
+    [8, 118, 40, 20]
+   ]
+  }
+ ]
+}

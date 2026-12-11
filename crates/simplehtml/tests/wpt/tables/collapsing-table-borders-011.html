@@ -1,0 +1,60 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+ <head>
+
+  <title>CSS Test: All of table header group border can be specified</title>
+
+  <link rel="author"  title="Gérard Talbot" href="http://www.gtalbot.org/BrowserBugsSection/css21testsuite/" />
+  <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#collapsing-borders" title="17.6.2 The collapsing border model" />
+
+  <meta name="assert" content="The borders for all four sides of a table header group can be specified under the collapsing border model." />
+
+  <style type="text/css">
+  table {border-collapse: collapse;}
+
+  td
+  {
+  border: black solid 1px;
+  height: 50px;
+  width: 50px;
+  }
+
+  thead {border: blue solid 10px;}
+  </style>
+
+ </head>
+
+ <body id="wpt-1">
+
+  <p id="wpt-2">Test passes if there is a blue border around the topmost row of a three-by-three table. There should be no blue anywhere else.</p>
+
+  <table id="wpt-3">
+      <thead id="wpt-4">
+          <tr id="wpt-5">
+              <td id="wpt-6"></td>
+              <td id="wpt-7"></td>
+              <td id="wpt-8"></td>
+          </tr>
+      </thead>
+
+      <tfoot id="wpt-9">
+          <tr id="wpt-10">
+              <td id="wpt-11"></td>
+              <td id="wpt-12"></td>
+              <td id="wpt-13"></td>
+          </tr>
+      </tfoot>
+
+      <tbody id="wpt-14">
+          <tr id="wpt-15">
+              <td id="wpt-16"></td>
+              <td id="wpt-17"></td>
+              <td id="wpt-18"></td>
+          </tr>
+      </tbody>
+  </table>
+
+ </body>
+</html>

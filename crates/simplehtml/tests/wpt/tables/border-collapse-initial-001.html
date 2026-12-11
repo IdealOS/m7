@@ -1,0 +1,35 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Initial value of border-collapse</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#propdef-border-collapse" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#borders" />
+        <meta name="assert" content="The initial value of border-collapse is 'separate'." />
+        <style type="text/css">
+            table
+            {
+                border-spacing: 3px;
+                border-style: none;
+            }
+            td
+            {
+                background: black;
+                border: 3px solid black;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if there are four boxes below.</p>
+        <table id="wpt-3">
+            <tr id="wpt-4">
+                <td id="wpt-5">XXXXX</td>
+                <td id="wpt-6">XXXXX</td>
+            </tr>
+            <tr id="wpt-7">
+                <td id="wpt-8">XXXXX</td>
+                <td id="wpt-9">XXXXX</td>
+            </tr>
+        </table>
+    </body>
+</html>

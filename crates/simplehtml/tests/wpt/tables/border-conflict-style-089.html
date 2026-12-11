@@ -1,0 +1,54 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>CSS Test: Border Conflict Resolution (by border style): 'ridge' vs. 'ridge' - border with highest priority border style should dominate</title>
+        <link rel="author" title="Microsoft" href="http://www.microsoft.com/" />
+        <link rel="help" href="http://www.w3.org/TR/CSS21/tables.html#border-conflict-resolution" />
+        <meta name="assert" content="Only one 'ridge' border appears when two 'ridge' borders of the same size are collapsed together." />
+        <style type="text/css">
+            #table1
+            {
+                margin-bottom: 20px;
+            }
+            table
+            {
+                border-collapse: collapse;
+            }
+            td
+            {
+                border: 5px ridge lime;
+                height: 3em;
+                width: 3em;
+            }
+            #center, #table1 td
+            {
+                border: 5px ridge lime;
+            }
+        </style>
+    </head>
+    <body id="wpt-1">
+        <p id="wpt-2">Test passes if the center box in the table below has a border similar to this:</p>
+        <table id="table1">
+            <tr id="wpt-3">
+                <td id="wpt-4"></td>
+            </tr>
+        </table>
+        <table id="wpt-5">
+            <tr id="wpt-6">
+                <td id="wpt-7">ridge</td>
+                <td id="wpt-8">ridge</td>
+                <td id="wpt-9">ridge</td>
+            </tr>
+            <tr id="wpt-10">
+                <td id="wpt-11">ridge</td>
+                <td id="center">ridge</td>
+                <td id="wpt-12">ridge</td>
+            </tr>
+            <tr id="wpt-13">
+                <td id="wpt-14">ridge</td>
+                <td id="wpt-15">ridge</td>
+                <td id="wpt-16">ridge</td>
+            </tr>
+        </table>
+    </body>
+</html>

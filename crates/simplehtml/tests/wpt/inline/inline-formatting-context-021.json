@@ -1,0 +1,23 @@
+{
+ "width": 600,
+ "boxes": {
+  "wpt-2": [8, 16, 584, 32],
+  "wpt-3": [8, 64, 200, 16],
+  "wpt-4": [8, 64, 752, 16]
+ },
+ "texts": [
+  {
+   "text": "Test passes if the \"Filler Text\" extends",
+   "rects": [
+    [8, 16, 512, 16],
+    [8, 32, 480, 16]
+   ]
+  },
+  {
+   "text": "Filler Text Filler Text Filler Text Fill",
+   "rects": [
+    [8, 64, 752, 16]
+   ]
+  }
+ ]
+}
