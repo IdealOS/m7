@@ -1,0 +1,10 @@
+{
+  "name": "loro-interop-js",
+  "private": true,
+  "type": "module",
+  "description": "JS half of the Loro and XChaCha20-Poly1305 interop check (#155)",
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "loro-crdt": "1.20.0"
+  }
+}

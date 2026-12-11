@@ -13,3 +13,5 @@ node_modules/
 # The demo library tools/build-image writes for DEMO=1 images (crates/demo-content)
 /image/board/common/demo-content/
 /build-stamp.env
+spikes/loro-interop/js/node_modules/
+spikes/loro-interop/js/package-lock.json
