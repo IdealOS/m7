@@ -9,10 +9,10 @@
 //! the node is and leaves out what's clipped away, so scrolling a long message
 //! measures nothing.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
-use glyphon::{Buffer, FontSystem, Metrics, Shaping};
+use glyphon::cosmic_text::{Ellipsize, Hinting, ShapeBuffer};
+use glyphon::{AttrsList, Buffer, FontSystem, LayoutLine, Metrics, ShapeLine, Shaping, Wrap};
 use protocol::{NodeId, Props};
 use rustc_hash::FxHashMap;
 use serde_json::Value;
@@ -139,8 +139,50 @@ pub struct Cache {
     widths: FxHashMap<FontKey, FxHashMap<String, f32>>,
     /// How many words `widths` holds, all fonts together.
     words: usize,
-    baselines: HashMap<FontKey, f32>,
-    families: HashMap<u8, Arc<[String]>>,
+    baselines: FxHashMap<FontKey, f32>,
+    families: FxHashMap<u8, Arc<[String]>>,
+    /// Kept for measuring the next word: what shaping and laying out one
+    /// line needs, made once rather than in a new `Buffer` for every word.
+    shaper: Shaper,
+}
+
+/// One line shaped and laid out as [`line`]'s `Buffer` does it, with its
+/// lists kept from word to word.
+#[derive(Default)]
+struct Shaper {
+    shape: Option<ShapeLine>,
+    scratch: ShapeBuffer,
+    lines: Vec<LayoutLine>,
+}
+
+impl Shaper {
+    /// `text`'s width set on one line in `font`: [`line`]'s widest run,
+    /// for text with no line breaks in it.
+    fn width(&mut self, fonts: &mut FontSystem, text: &str, font: &Font) -> f32 {
+        let attrs = crate::fonts::attrs(fonts.db(), font);
+        let list = AttrsList::new(&attrs);
+        // What Buffer::new and set_text set: the tab width, no width
+        // limit and so no wrapping, no ellipsis, alignment or mono width.
+        let shape = match &mut self.shape {
+            Some(shape) => {
+                shape.build(fonts, text, &list, Shaping::Advanced, 8);
+                shape
+            }
+            None => self.shape.insert(ShapeLine::new(fonts, text, &list, Shaping::Advanced, 8)),
+        };
+        shape.layout_to_buffer(
+            &mut self.scratch,
+            font.size,
+            None,
+            Wrap::WordOrGlyph,
+            Ellipsize::None,
+            None,
+            &mut self.lines,
+            None,
+            Hinting::default(),
+        );
+        self.lines.iter().map(|l| l.w).fold(0.0, f32::max)
+    }
 }
 
 type FontKey = (u8, u32, u16, bool);
@@ -171,8 +213,12 @@ impl Cache {
             return w;
         }
         let font = self.font(f);
-        let buffer = line(fonts, text, &font);
-        let w = buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
+        let w = if text.contains(['\n', '\r']) {
+            // More than one line: as the renderer lays it out.
+            line(fonts, text, &font).layout_runs().map(|r| r.line_w).fold(0.0, f32::max)
+        } else {
+            self.shaper.width(fonts, text, &font)
+        };
         if self.words >= WIDTHS_MAX {
             self.widths.clear();
             self.words = 0;
@@ -896,6 +942,60 @@ mod tests {
             },
         );
         assert!((12.0..20.0).contains(&b), "{b}");
+    }
+
+    #[test]
+    fn words_measure_the_same_as_in_a_buffer() {
+        // Words from the corpus, and some awkward ones: other scripts,
+        // emoji, combining marks, tabs, spaces of other kinds, nothing.
+        let mut words: Vec<String> = Vec::new();
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../simplehtml/tests/corpus/mail");
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
+        files.sort();
+        for f in files.iter().filter(|f| f.extension().is_some_and(|e| e == "html")).take(12) {
+            let html = std::fs::read_to_string(f).unwrap();
+            let text: String =
+                html.split('<').map(|t| t.split_once('>').map_or(t, |(_, after)| after)).collect();
+            words.extend(text.split_whitespace().take(60).map(str::to_owned));
+        }
+        for w in [
+            "",
+            "a",
+            "Hello,",
+            "naïve",
+            "e\u{301}",
+            "שלום",
+            "مرحبا",
+            "日本語の文",
+            "👍🏽",
+            "a\tb",
+            "x\u{a0}y",
+            "co\u{ad}operate",
+            "ﬁne",
+            "WWWWWWWWWW",
+            "1,234.56",
+        ] {
+            words.push(w.to_owned());
+        }
+        let mut fonts = crate::fonts::ui_only();
+        assert!(words.len() > 300, "{} words", words.len());
+        let mut shaper = super::Shaper::default();
+        let mut cache = super::Cache::default();
+        use simplehtml::style::Family;
+        for family in [Family::Sans, Family::Serif, Family::Mono] {
+            for (size, weight, italic) in
+                [(9.0, 400, false), (16.0, 700, false), (13.5, 400, true), (31.0, 400, false)]
+            {
+                let f = simplehtml::layout::Font { family, size, weight, italic };
+                let font = cache.font(&f);
+                for w in &words {
+                    let buffer = super::line(&mut fonts, w, &font);
+                    let want = buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
+                    let got = shaper.width(&mut fonts, w, &font);
+                    assert_eq!(got.to_bits(), want.to_bits(), "{w:?} in {f:?}: {got} vs {want}");
+                }
+            }
+        }
     }
 
     #[test]
