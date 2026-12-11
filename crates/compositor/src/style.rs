@@ -26,7 +26,9 @@
 //! best ending in `sans-serif`, `serif` or `monospace`), `font-size` (px),
 //! `font-weight` (`normal`, `bold` or 100 to 900) and `font-style` (`normal` or
 //! `italic`); `border-width`, `border-style` (`solid`, `none`, `hidden`),
-//! `border-radius`, and the `border` shorthand, which as in CSS sets what it
+//! `border-radius` (one size, or two to four for the corners as CSS orders
+//! them, and `border-top-left-radius` and the like: a corner of 0 is square,
+//! and the others share the largest radius), and the `border` shorthand, which as in CSS sets what it
 //! leaves out to `medium`, `none` and `currentcolor`; one side's border,
 //! `border-top` (and `-right`, `-bottom`, `-left`, each with a `-width` too),
 //! drawn as a straight rule in the border's one colour; `outline` (width,
@@ -205,6 +207,12 @@ enum Decl {
     Italic(bool),
     BorderWidth(f32),
     Radius(f32),
+    /// `border-radius` with two to four sizes: each corner's, from the top left
+    /// clockwise.
+    Corners([f32; 4]),
+    /// `border-top-left-radius` and the like: corner 0 to 3, from the top left
+    /// clockwise, and its size.
+    Corner(usize, f32),
     /// One side of `padding` (top, right, bottom, left: 0 to 3), in px. The
     /// `padding` shorthand gives all four.
     Padding(usize, f32),
@@ -684,6 +692,8 @@ impl Parser<'_> {
                         | Decl::OutlineWidth(_)
                         | Decl::OutlineOffset(_)
                         | Decl::Shadow(_)
+                        | Decl::Corners(_)
+                        | Decl::Corner(..)
                         | Decl::BorderSide(..)
                         | Decl::Radius(_)
                         | Decl::BorderStyle(_)
@@ -823,6 +833,18 @@ impl Parser<'_> {
                     if n.is_finite() { Ok(n.clamp(-16.0, 16.0)) } else { Err(format!("{t:?}: a size in px")) }
                 })?;
                 Ok(vec![Decl::OutlineOffset(n)])
+            }
+            "border-top-left-radius"
+            | "border-top-right-radius"
+            | "border-bottom-right-radius"
+            | "border-bottom-left-radius" => {
+                let i = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius"]
+                    .iter()
+                    .position(|n| *n == name)
+                    .unwrap_or(3);
+                let n = self
+                    .value_with(|t| radius_px(t).ok_or_else(|| format!("{t:?}: a size in px, 0 or more")))?;
+                Ok(vec![Decl::Corner(i, n)])
             }
             "box-shadow" => self.value_with(|t| {
                 if t.trim() == "none" {
@@ -1095,10 +1117,16 @@ impl Parser<'_> {
                 None => bad(self, "solid, none or hidden"),
             },
             Prop::BorderRadius => {
-                // Kept to sensible sizes: the shader draws whatever it's given.
-                match text.strip_suffix("px").unwrap_or(&text).trim().parse::<f32>().ok() {
-                    Some(n) if n.is_finite() && n >= 0.0 => Ok(Decl::Radius(n.min(MAX_RADIUS))),
-                    _ => bad(self, "a size in px, 0 or more"),
+                // One size for every corner, or two to four as CSS has them: top
+                // left and bottom right, then the others; top left, the top right
+                // and bottom left, bottom right; or each, clockwise.
+                let sizes: Option<Vec<f32>> = text.split_whitespace().map(radius_px).collect();
+                match sizes.as_deref() {
+                    Some(&[n]) => Ok(Decl::Radius(n)),
+                    Some(&[a, b]) => Ok(Decl::Corners([a, b, a, b])),
+                    Some(&[a, b, c]) => Ok(Decl::Corners([a, b, c, b])),
+                    Some(&[a, b, c, d]) => Ok(Decl::Corners([a, b, c, d])),
+                    _ => bad(self, "a size in px, 0 or more, or two to four of them"),
                 }
             }
             Prop::FontWeight => match text.as_str() {
@@ -1397,6 +1425,13 @@ fn one_length(text: &str) -> Option<f32> {
     n.is_finite().then_some(n)
 }
 
+/// A corner radius in px, kept to sensible sizes (the shader draws whatever
+/// it's given).
+fn radius_px(text: &str) -> Option<f32> {
+    let n: f32 = text.trim().strip_suffix("px").unwrap_or(text.trim()).trim_end().parse().ok()?;
+    (n.is_finite() && n >= 0.0).then(|| n.min(MAX_RADIUS))
+}
+
 fn size_px(text: &str) -> Option<f32> {
     let t = text.trim();
     let n: f32 = t.strip_suffix("px").unwrap_or(t).trim_end().parse().ok()?;
@@ -1485,6 +1520,12 @@ pub struct Style {
     /// Not inherited.
     pub border_sides: Option<[f32; 4]>,
     pub radius: Option<f32>,
+    /// Each corner's own radius where a rule gives one (`border-radius` with
+    /// several sizes, `border-top-left-radius`), from the top left clockwise;
+    /// the others are `radius`. The quad shader draws one radius, so a corner
+    /// is either square (0) or rounded by the largest: see [`Style::round`].
+    /// Not inherited.
+    pub corners: [Option<f32>; 4],
     /// `padding` (top, right, bottom, left) and `height`, in px, when a rule
     /// sets them: the room round a control's content, and its height. Not
     /// inherited, and never set by a rule with a state.
@@ -1504,6 +1545,18 @@ pub struct Style {
 }
 
 impl Style {
+    /// The radius to draw a box with whose radius is `r` otherwise: the
+    /// largest of it and its corners' own.
+    pub fn round(&self, r: f32) -> f32 {
+        self.corners.iter().flatten().fold(r, |a, b| a.max(*b))
+    }
+
+    /// Its square corners, as [`crate::scene::QuadItem::square`] bits: those
+    /// whose own radius is 0.
+    pub fn square_corners(&self) -> u8 {
+        self.corners.iter().enumerate().filter(|(_, c)| **c == Some(0.0)).fold(0, |m, (i, _)| m | 1 << i)
+    }
+
     /// Whether the two are the same style: what they'd draw, and pass on to
     /// children, is the same.
     pub fn same(&self, o: &Style) -> bool {
@@ -1522,6 +1575,7 @@ impl Style {
             && self.border_width == o.border_width
             && self.border_sides == o.border_sides
             && self.radius == o.radius
+            && self.corners == o.corners
             && self.padding == o.padding
             && self.height == o.height
             && self.outline_width == o.outline_width
@@ -1664,6 +1718,7 @@ impl Scope {
                 border_width: None,
                 border_sides: None,
                 radius: None,
+                corners: [None; 4],
                 padding: [None; 4],
                 height: None,
                 outline_width: None,
@@ -1728,6 +1783,7 @@ fn inherit(parent: &Style) -> Style {
         border_width: None,
         border_sides: None,
         radius: None,
+        corners: [None; 4],
         padding: [None; 4],
         height: None,
         outline_width: None,
@@ -1856,7 +1912,15 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
                 let all = style.border_width.unwrap_or(0.0);
                 style.border_sides.get_or_insert([all; 4])[*side] = *w;
             }
-            Decl::Radius(r) => style.radius = Some(*r),
+            Decl::Radius(r) => {
+                style.radius = Some(*r);
+                style.corners = [None; 4];
+            }
+            Decl::Corners(c) => {
+                style.radius = Some(c.iter().copied().fold(0.0, f32::max));
+                style.corners = c.map(Some);
+            }
+            Decl::Corner(i, r) => style.corners[*i] = Some(*r),
             Decl::Padding(side, n) => style.padding[*side] = Some(*n),
             Decl::Height(h) => style.height = Some(*h),
             Decl::OutlineWidth(w) => style.outline_width = Some(*w),
@@ -2027,6 +2091,30 @@ mod tests {
             "button { height: calc(1px + ) }",
             "button { height: calc(1px",
         ] {
+            assert!(Sheet::parse(bad).strict().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn border_radius_takes_a_size_for_each_corner() {
+        let css = "button { border-radius: 4px 0 } .first { border-radius: 3px 0 0 3px }
+            .last { border-radius: 3px; border-top-left-radius: 0; border-bottom-left-radius: 0 }
+            .three { border-radius: 1px 2px 3px }";
+        let s = Scope::system(Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let of = |class: &str| style_of(&s, NodeKind::Button, json!({"class": class}));
+        let two = of("");
+        assert_eq!(
+            (two.corners, two.square_corners(), two.round(0.0)),
+            ([Some(4.0), Some(0.0), Some(4.0), Some(0.0)], 0b1010, 4.0)
+        );
+        assert_eq!((of("first").square_corners(), of("first").round(0.0)), (0b0110, 3.0));
+        assert_eq!((of("last").square_corners(), of("last").radius), (0b1001, Some(3.0)));
+        assert_eq!(of("three").corners, [Some(1.0), Some(2.0), Some(3.0), Some(2.0)]);
+        let child = s.compute(&of("first"), &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert_eq!(child.corners, [None; 4], "not inherited");
+        for bad in
+            ["button { border-radius: 1px 2px 3px 4px 5px }", "button { border-top-left-radius: -1px }"]
+        {
             assert!(Sheet::parse(bad).strict().is_err(), "{bad}");
         }
     }

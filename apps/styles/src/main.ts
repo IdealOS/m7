@@ -130,6 +130,12 @@ await openWindow({ title: "Style Editor", width: 900, height: 600, style }, () =
     label({ text: "Body text, and a muted line below it." }),
     label({ text: "Secondary text", color: "$muted" }),
     hstack({ gap: 8 }, button({ label: "Button" }), button({ label: "Primary", class: "primary" })),
+    hstack(
+      { gap: 0 },
+      button({ label: "Day", class: "joined-first" }),
+      button({ label: "Week", class: "joined-middle" }),
+      button({ label: "Month", class: "joined-last" }),
+    ),
     checkbox({ label: "Checkbox", checked: on, onChange: setOn }),
     toggle({ label: "Toggle", checked: on, onChange: setOn }),
     slider({ value: level, min: 0, max: 100, w: 200, onChange: setLevel }),

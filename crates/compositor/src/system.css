@@ -125,6 +125,13 @@ button:pressed, select:pressed, menu:pressed { background: var(--control-pressed
 checkbox { background: var(--surface); border-color: var(--control-border); border-width: 1px; border-radius: var(--radius); }
 /* A checked box and a toggle that's on show the accent, hovered or not. */
 checkbox:hover { background: var(--control-hover); }
+/* Buttons joined in a row, in an hstack with no gap (a segmented control):
+   only the ends are rounded, on their outer side. Where two meet, their borders
+   lie side by side. */
+.joined-first { border-radius: var(--radius) 0 0 var(--radius); }
+.joined-middle { border-radius: 0; }
+.joined-last { border-radius: 0 var(--radius) var(--radius) 0; }
+
 /* The track of a toggle that's off, and of a slider beyond its value. */
 toggle, slider { background: var(--track); }
 toggle:hover, slider:hover { background: var(--track-hover); }

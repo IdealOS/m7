@@ -109,6 +109,24 @@ fn clip_position(local: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
 }
 
+// A quad's radius param: the radius (physical px), plus CORNER_UNIT for each
+// corner that's square whatever the radius, as bits: 1 top left, 2 top right, 4
+// bottom right, 8 bottom left (render.rs's `packed_radius`).
+const CORNER_UNIT: f32 = 8192.0;
+
+// The radius of the corner nearest `p` (from the rect's centre) in `packed`.
+fn corner_radius(packed: f32, p: vec2<f32>) -> f32 {
+    let mask = u32(max(floor(packed / CORNER_UNIT), 0.0));
+    let r = packed - f32(mask) * CORNER_UNIT;
+    var bit = 0u;
+    if (p.y < 0.0) {
+        bit = select(1u, 0u, p.x < 0.0);
+    } else {
+        bit = select(2u, 3u, p.x < 0.0);
+    }
+    return select(r, 0.0, ((mask >> bit) & 1u) == 1u);
+}
+
 fn sd_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
     let q = abs(p) - half + vec2<f32>(r);
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
@@ -127,12 +145,12 @@ fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<
     let blur = params.z;
     if (blur > 0.0) {
         let half = max(size * 0.5 - vec2<f32>(blur), vec2<f32>(0.0));
-        let radius = min(params.x, min(half.x, half.y));
+        let radius = min(corner_radius(params.x, local - size * 0.5), min(half.x, half.y));
         let d = sd_round_box(local - size * 0.5, half, radius);
         return vec4<f32>(fill.rgb, fill.a * (1.0 - smoothstep(-blur, blur, d)));
     }
     let half = size * 0.5;
-    let radius = min(params.x, min(half.x, half.y));
+    let radius = min(corner_radius(params.x, local - half), min(half.x, half.y));
     let border = params.y;
     // Well inside the rect, clear of its corners, its border and a pixel of
     // anti-aliasing, it's the fill, exactly as below works out: most of a
@@ -441,7 +459,7 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
     let local = quad_pos(in.pos) - in.rect.xy;
     let size = in.rect.zw;
     let half = size * 0.5;
-    let radius = min(in.params.x, min(half.x, half.y));
+    let radius = min(corner_radius(in.params.x, local - half), min(half.x, half.y));
     let border = in.params.y;
     let d = sd_round_box(local - half, half, radius);
     // How much of the pixel is inside the rect, and inside its border.
