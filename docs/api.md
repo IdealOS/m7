@@ -998,7 +998,12 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`; any node can take `onKey` (a
-  `KeyEvent`: the keys nothing focused used) and `focusable`, and a node that
+  `KeyEvent`: the keys nothing focused used), `focusable`, and `onCopy`,
+  `onCut` and `onPaste` (Command or Ctrl with C, X or V where the focus isn't
+  text: the compositor's `copy`, `cut` and `paste` events, heard by the nearest
+  listening node as keys are; a copy or cut from a selectable list carries
+  `{rows}`, its selected ranges, and a paste `{text, doc}`, the clipboard,
+  which needs no `clipboard` capability), and a node that
   takes `onClick` can take `drag` (`{group, rank}`), with `onDragDrop(target)`
   hearing the `dropTarget` it was let go on. A text widget given a `control` from
   `textControl()` can be told to `select(anchor, caret)`, `focus()` and

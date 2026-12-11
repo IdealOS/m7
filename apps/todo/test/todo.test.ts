@@ -15,6 +15,7 @@ import {
   movedTo,
   newTodo,
   parseDay,
+  pastedTodos,
   progress,
   progressText,
   projectOf,
@@ -27,6 +28,7 @@ import {
   tagsFrom,
   todoOf,
   todosIn,
+  todosText,
   tree,
   unfiled,
   treeMove,
@@ -200,6 +202,14 @@ test("quick entry takes #tags out of the title, and files the to-do where it was
   assert.equal(newTodo("Milk", view("someday"), TODAY, 1)?.start, "someday");
   assert.deepEqual(newTodo("Milk", view("project", "p1"), TODAY, 1)?.project, { $link: "p1" });
   assert.deepEqual(newTodo("Milk", view("area", "a1"), TODAY, 1)?.area, { $link: "a1" });
+});
+
+test("copied to-dos are lines of title and tags, and pasting them makes them again", () => {
+  const text = todosText([todo({ title: "Buy milk", tags: ["errands", "Home"] }), todo({ title: "Call Sam" })]);
+  assert.equal(text, "Buy milk #errands #Home\nCall Sam");
+  assert.deepEqual(pastedTodos(text), ["Buy milk #errands #Home", "Call Sam"]);
+  assert.deepEqual(pastedTodos("a\r\n\n  \n#only\nb"), ["a", "b"], "blank lines and tag-only lines make nothing");
+  assert.deepEqual(quickEntry(pastedTodos(text)[0]), { title: "Buy milk", tags: ["errands", "Home"] });
 });
 
 test("scheduling and moving change the fields that place a to-do", () => {

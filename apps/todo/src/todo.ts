@@ -431,6 +431,17 @@ export function quickEntry(text: string): { title: string; tags: string[] } {
   return { title, tags };
 }
 
+/** To-dos as text for the clipboard: a line each, its title and then its
+ * tags as quick entry reads them, so pasting the text makes them again. */
+export function todosText(todos: Todo[]): string {
+  return todos.map((t) => [t.title, ...t.tags.map((tag) => `#${tag}`)].join(" ")).join("\n");
+}
+
+/** The to-dos pasted text makes: one for each line with a title (see `quickEntry`). */
+export function pastedTodos(text: string): string[] {
+  return text.split(/\r?\n/).filter((line) => quickEntry(line).title !== "");
+}
+
 /** The data of a new to-do typed into view `v`'s quick entry: it goes where it was typed. */
 export function newTodo(text: string, v: View, today: Day, order: number): Patch | null {
   const { title, tags } = quickEntry(text);

@@ -239,3 +239,21 @@ signals.
 `setClipboard(text)` copies. Reading with `clipboard()` needs the `clipboard`
 capability; pasting into a text widget needs nothing, because the compositor
 does it for the user.
+
+Where the focus isn't text (a list, a canvas, nothing), Command-C, -X and -V
+(Ctrl off a Mac) go to the nearest node with `onCopy`, `onCut` or `onPaste`
+that is the focused node or holds it, as keys go to `onKey`. In a selectable
+`virtualList` a copy or cut says which rows are selected (`e.rows`, as
+`[first, last]` ranges); put them on the clipboard with `setClipboard`. A paste
+brings the clipboard's `text` (and `doc`), so an app doesn't need the
+`clipboard` capability to paste what the user pasted.
+
+```ts
+virtualList({
+  count: () => todos().length,
+  rowHeight: 40,
+  selectable: "multiple",
+  onCopy: () => void setClipboard(selected().map((t) => t.title).join("\n")),
+  onPaste: (e) => e.text.split("\n").forEach(addTodo),
+}, row);
+```

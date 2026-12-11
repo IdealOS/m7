@@ -120,7 +120,15 @@ impl Desktop {
             self.move_focus(mods.shift);
             return Effect::default();
         }
-        let Some(node) = self.focus.filter(|&n| self.scene.node(n).is_some()) else {
+        let focus = self.focus.filter(|&n| self.scene.node(n).is_some());
+        // Cut, copy and paste where the focus isn't text go to the app that
+        // listens for them, if one does.
+        let in_text =
+            focus.is_some_and(|n| matches!(self.kind(n), Some(NodeKind::TextField | NodeKind::TextArea)));
+        if !in_text && self.clip_key(focus, key, mods) {
+            return Effect::default();
+        }
+        let Some(node) = focus else {
             self.key_to_listener(None, key, mods);
             return Effect::default();
         };
@@ -248,6 +256,66 @@ impl Desktop {
         });
         let reply = self.apps.event(target, "key", Some(value));
         self.send(reply);
+    }
+
+    /// Command or Ctrl with X, C or V (and not Shift or Alt, or Ctrl with
+    /// Command), as a `cut`, `copy` or `paste` event to the app listening for
+    /// it: the nearest of `from` and its ancestors that listens, or with
+    /// nothing focused, the first listener in the top window, as for keys (see
+    /// `key_to_listener`). A copy or cut from a selectable list says which rows
+    /// are selected (`{rows: [[first, last], ...]}`); a paste carries what's on
+    /// the clipboard (`{text, doc}`), which an app may read this way without
+    /// the `clipboard` capability, since the user asked. Returns whether an
+    /// app heard it.
+    pub(super) fn clip_key(&mut self, from: Option<NodeId>, key: Key, mods: Mods) -> bool {
+        if mods.shift || mods.alt || mods.ctrl == mods.logo {
+            return false;
+        }
+        let event = match key {
+            Key::Char('x' | 'X') => "cut",
+            Key::Char('c' | 'C') => "copy",
+            Key::Char('v' | 'V') => "paste",
+            _ => return false,
+        };
+        let Some(window) = self.top_window() else { return false };
+        let root = self.dialog_in(window).unwrap_or(window);
+        let listens = |d: &Desktop, n: NodeId| d.apps.owns(n) && d.apps.listens_for_clip(n, event);
+        let target = match from {
+            Some(mut n) => loop {
+                if listens(self, n) {
+                    break Some(n);
+                }
+                if n == root {
+                    break None;
+                }
+                match self.scene.parent(n) {
+                    Some(p) => n = p,
+                    None => break None,
+                }
+            },
+            None => self.scene.paint_order(root).into_iter().map(|(id, ..)| id).find(|&id| listens(self, id)),
+        };
+        let Some(target) = target else { return false };
+        // Only a listener in the top window (or its dialog) hears it.
+        let mut n = Some(target);
+        while let Some(at) = n.filter(|&at| at != root) {
+            n = self.scene.parent(at);
+        }
+        if n != Some(root) {
+            return false;
+        }
+        let value = if event == "paste" {
+            json!({"text": self.clipboard.text, "doc": self.clipboard.doc})
+        } else {
+            let list = from.or(Some(target)).filter(|&f| self.kind(f) == Some(NodeKind::Vlist));
+            match list.and_then(|l| self.list_selection(l)) {
+                Some((s, ..)) => json!({"rows": selection::ranges_json(&s.ranges)}),
+                None => json!({}),
+            }
+        };
+        let reply = self.apps.event(target, event, Some(value));
+        self.send(reply);
+        true
     }
 
     // --- Menus -------------------------------------------------------------------

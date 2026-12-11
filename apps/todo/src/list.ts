@@ -21,6 +21,7 @@ import {
   textField,
   virtualList,
   vstack,
+  setClipboard,
   type UiNode,
 } from "@idealos/sdk";
 import type { Store } from "./store.ts";
@@ -35,8 +36,10 @@ import {
   progressText,
   reorderable,
   rowMove,
+  pastedTodos,
   rowsFor,
   search,
+  todosText,
   type Area,
   type Project,
   type Row,
@@ -100,6 +103,28 @@ export function listPane(s: Store, props: ListProps): UiNode {
     }
   };
 
+  // Command-C copies the selected to-dos as lines of text, Command-X does
+  // that and deletes them (Undo brings them back), and Command-V makes a
+  // to-do of each line pasted, here.
+  const chosenTodos = () =>
+    selectedRows().flatMap((i) => {
+      const r = rows()[i];
+      return r?.kind === "todo" ? [r.todo] : [];
+    });
+  const copy = () => {
+    const todos = chosenTodos();
+    if (todos.length > 0) void setClipboard(todosText(todos));
+    return todos;
+  };
+  const cut = () => {
+    const todos = copy();
+    if (todos.length > 0) s.removeTodos(todos.map((t) => t.id));
+  };
+  const paste = (text: string) => {
+    if (searching() || s.view().kind === "logbook") return;
+    s.addTodos(pastedTodos(text));
+  };
+
   const [entry, setEntry] = signal("");
   const quick = textField({
     placeholder: "New to-do (Enter adds it; #word tags it)",
@@ -161,6 +186,9 @@ export function listPane(s: Store, props: ListProps): UiNode {
         dragOut: true,
         contextMenu: items,
         onContextMenu: act,
+        onCopy: copy,
+        onCut: cut,
+        onPaste: (e) => paste(e.text),
       },
       (i) => rowView(s, () => rows()[i]),
     ),

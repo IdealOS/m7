@@ -40,6 +40,18 @@ export interface KeyEvent {
   readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly logo: boolean };
 }
 
+/** A copy or cut heard by `onCopy` or `onCut`: in a selectable list, its
+ * selected rows as `[first, last]` ranges. */
+export interface CopyEvent {
+  readonly rows?: readonly (readonly [number, number])[];
+}
+
+/** A paste heard by `onPaste`: what's on the clipboard. */
+export interface PasteEvent {
+  readonly text: string;
+  readonly doc?: string | null;
+}
+
 /** A node's place among the nodes that can be dragged (see `Common.drag`). */
 export interface DragKey {
   readonly group: string;
@@ -76,6 +88,9 @@ const HANDLERS: Record<string, string> = {
   onView: "view",
   onError: "error",
   onState: "state",
+  onCopy: "copy",
+  onCut: "cut",
+  onPaste: "paste",
 };
 
 /** SDK prop names the compositor spells differently. */
@@ -87,7 +102,7 @@ const RENAMED: Record<string, string> = {
 };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
-const LISTENED = new Set(["click", "select", "key", "state"]);
+const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "paste"]);
 
 type Handler = (value: unknown) => void;
 
@@ -233,6 +248,21 @@ export interface Common {
    * moves the focus, and an open dialog keeps keys from what's behind it.
    */
   onKey?: (e: KeyEvent) => void;
+  /**
+   * Command-C (Ctrl+C off a Mac) where the focus isn't text: heard by the
+   * nearest node with `onCopy` that is the focused node or holds it, or with
+   * nothing focused, the window's first, as for `onKey`. Put the selection on
+   * the clipboard with `setClipboard`. Text fields, text areas and terminals
+   * copy their own text.
+   */
+  onCopy?: (e: CopyEvent) => void;
+  /** Command-X (Ctrl+X), heard as `onCopy` is: copy the selection, then remove it. */
+  onCut?: (e: CopyEvent) => void;
+  /**
+   * Command-V (Ctrl+V), heard as `onCopy` is, with what's on the clipboard.
+   * The app needs no `clipboard` capability for this: the user pasted.
+   */
+  onPaste?: (e: PasteEvent) => void;
   /** With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. */
   focusable?: Prop<boolean>;
   /**

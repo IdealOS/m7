@@ -183,6 +183,11 @@ enum Target {
     Menu(u64),
 }
 
+/// The clipboard events an app hears only if it listens for them: the
+/// editing shortcuts (Command or Ctrl with X, C and V) where the focus isn't
+/// text.
+pub const CLIP_EVENTS: [&str; 3] = ["copy", "cut", "paste"];
+
 #[derive(Default)]
 pub struct Apps {
     windows: HashMap<u64, Window>,
@@ -212,6 +217,9 @@ pub struct Apps {
     keys: HashSet<NodeId>,
     /// Image nodes whose apps listen for their `state` events (shown, failed).
     states: HashSet<NodeId>,
+    /// Which of the clipboard events (`copy`, `cut`, `paste`) each node's app
+    /// listens for (see `Desktop::clip_key`).
+    clips: HashMap<NodeId, Vec<String>>,
     /// What apps asked of their widgets in commits, not yet done.
     asked: Vec<(NodeId, Asked)>,
     /// A window whose minimize button was clicked, for the desktop to minimize.
@@ -786,6 +794,13 @@ impl Apps {
                 } else {
                     self.states.remove(&global);
                 }
+                let clips: Vec<String> =
+                    events.iter().filter(|e| CLIP_EVENTS.contains(&e.as_str())).cloned().collect();
+                if clips.is_empty() {
+                    self.clips.remove(&global);
+                } else {
+                    self.clips.insert(global, clips);
+                }
             }
             self.asked.extend(asked);
         }
@@ -880,6 +895,7 @@ impl Apps {
         self.selects.retain(|g| scene.node(*g).is_some());
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
+        self.clips.retain(|g, _| scene.node(*g).is_some());
     }
 
     /// Whether `node`'s app listens for its `key` events.
@@ -890,6 +906,12 @@ impl Apps {
     /// Whether `node`'s app listens for its `select` events.
     pub fn listens_for_select(&self, node: NodeId) -> bool {
         self.selects.contains(&node)
+    }
+
+    /// Whether `node`'s app listens for clipboard event `event` (`copy`, `cut`
+    /// or `paste`) on it.
+    pub fn listens_for_clip(&self, node: NodeId, event: &str) -> bool {
+        self.clips.get(&node).is_some_and(|e| e.iter().any(|e| e == event))
     }
 
     /// Whether `node`'s app listens for its `state` events (an image's).
@@ -913,6 +935,7 @@ impl Apps {
         self.selects.retain(|g| scene.node(*g).is_some());
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
+        self.clips.retain(|g, _| scene.node(*g).is_some());
         if self.pressed.is_some_and(|p| scene.node(p).is_none()) {
             self.pressed = None;
         }
