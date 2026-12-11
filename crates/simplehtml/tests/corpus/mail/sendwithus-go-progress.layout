@@ -12,7 +12,7 @@ image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
 text 274,133 24px "1 zon hi 7 cehuf"
 text 274,162 24px "rutisidu!"
-text 274,203 16px "Cesu pabibe nitawocu. Ha siva bizi zu"
+text 274,202 16px "Cesu pabibe nitawocu. Ha siva bizi zu"
 text 274,222 16px "cuzeje cesu cogilid kugu."
 fill 0,295 600x320 [235, 235, 235, 255]
 image 130,325 85x86 node 64
@@ -54,7 +54,7 @@ image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
 text 274,133 24px "1 zon hi 7 cehuf"
 text 274,162 24px "rutisidu!"
-text 274,203 16px "Cesu pabibe nitawocu. Ha siva bizi zu"
+text 274,202 16px "Cesu pabibe nitawocu. Ha siva bizi zu"
 text 274,222 16px "cuzeje cesu cogilid kugu."
 fill 0,295 600x320 [235, 235, 235, 255]
 image 130,325 85x86 node 64
@@ -96,7 +96,7 @@ image 644,19 76x19 node 31
 fill 150,43 600x251 [35, 41, 37, 255]
 text 424,133 24px "1 zon hi 7 cehuf"
 text 424,162 24px "rutisidu!"
-text 424,203 16px "Cesu pabibe nitawocu. Ha siva bizi zu"
+text 424,202 16px "Cesu pabibe nitawocu. Ha siva bizi zu"
 text 424,222 16px "cuzeje cesu cogilid kugu."
 fill 150,295 600x320 [235, 235, 235, 255]
 image 280,325 85x86 node 64

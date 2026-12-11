@@ -12,7 +12,7 @@ image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
 text 274,113 24px "Gofow vos zil keledav"
 text 274,142 24px "cu!"
-text 274,183 16px "Zujo fam Bepabep tatuwab zo lenani"
+text 274,182 16px "Zujo fam Bepabep tatuwab zo lenani"
 text 274,202 16px "hejif jo fit. Vomihe tusowu zujo"
 text 274,221 16px "ziguk ga tudemejo nim jilici vifog."
 fill 274,245 150x40 [43, 147, 79, 255]
@@ -55,7 +55,7 @@ image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
 text 274,113 24px "Gofow vos zil keledav"
 text 274,142 24px "cu!"
-text 274,183 16px "Zujo fam Bepabep tatuwab zo lenani"
+text 274,182 16px "Zujo fam Bepabep tatuwab zo lenani"
 text 274,202 16px "hejif jo fit. Vomihe tusowu zujo"
 text 274,221 16px "ziguk ga tudemejo nim jilici vifog."
 fill 274,245 150x40 [43, 147, 79, 255]
@@ -98,7 +98,7 @@ image 644,19 76x19 node 31
 fill 150,43 600x251 [35, 41, 37, 255]
 text 424,113 24px "Gofow vos zil keledav"
 text 424,142 24px "cu!"
-text 424,183 16px "Zujo fam Bepabep tatuwab zo lenani"
+text 424,182 16px "Zujo fam Bepabep tatuwab zo lenani"
 text 424,202 16px "hejif jo fit. Vomihe tusowu zujo"
 text 424,221 16px "ziguk ga tudemejo nim jilici vifog."
 fill 424,245 150x40 [43, 147, 79, 255]
