@@ -302,6 +302,11 @@ impl Offscreen {
         self.renderer.set_plain_quads(on);
     }
 
+    /// See [`Renderer::set_backdrop_cache`].
+    pub fn set_backdrop_cache(&mut self, on: bool) {
+        self.renderer.set_backdrop_cache(on);
+    }
+
     /// See [`Renderer::set_solid_insides`].
     pub fn set_solid_insides(&mut self, on: bool) {
         self.renderer.set_solid_insides(on);

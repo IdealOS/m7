@@ -23,7 +23,9 @@
 //! `--no-plain` draws single-colour quads with the gradient pipeline, and
 //! `--no-shadows` draws windows without their soft shadows (the
 //! `display.window_shadows` setting off), and `--no-solid` draws the insides of
-//! plain quads through the whole quad shader rather than its fill-only path. The `shade`
+//! plain quads through the whole quad shader rather than its fill-only path.
+//! `--no-backdrop-cache` draws a still gradient background from its mesh every
+//! frame rather than once into a texture. The `shade`
 //! column is how many times the quad and backdrop shaders ran per pixel redrawn
 //! (buffered, the pixels drawn into window buffers, per pixel of the screen redrawn).
 //!
@@ -133,6 +135,8 @@ struct Args {
     no_shadows: bool,
     /// Draw plain quads' insides through the whole quad shader too.
     no_solid: bool,
+    /// Draw a still gradient backdrop's mesh every frame, not from its cache.
+    no_backdrop_cache: bool,
     /// Save the desktop as it starts, to see what's dragged on.
     shot: Option<String>,
     /// Time window animations rather than drags, this many rounds.
@@ -176,7 +180,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--no-backdrop-cache] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -201,6 +205,7 @@ fn args() -> Args {
         no_plain: false,
         no_shadows: false,
         no_solid: false,
+        no_backdrop_cache: false,
         shot: None,
         animate: None,
         background: None,
@@ -244,6 +249,7 @@ fn args() -> Args {
             "--no-plain" => a.no_plain = true,
             "--no-shadows" => a.no_shadows = true,
             "--no-solid" => a.no_solid = true,
+            "--no-backdrop-cache" => a.no_backdrop_cache = true,
             "--shot" => a.shot = Some(value()),
             "--animate" => a.animate = Some(0),
             "--edit" => a.edit = true,
@@ -1361,6 +1367,7 @@ fn main() {
             o.set_occlusion(!a.no_occlusion);
             o.set_plain_quads(!a.no_plain);
             o.set_solid_insides(!a.no_solid);
+            o.set_backdrop_cache(!a.no_backdrop_cache);
             Some(o)
         }
         Err(e) => {

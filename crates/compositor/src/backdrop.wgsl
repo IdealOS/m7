@@ -93,3 +93,20 @@ fn fs_grain(in: GrainOut) -> @location(0) vec4<f32> {
     let p = frame_pos(in.pos);
     return in.color + (noise(p) * 2.0 - 1.0) * in.amp + grain(p) * in.grain;
 }
+
+// A still backdrop, once drawn whole into a texture of the frame's size (see
+// render.rs, `BackdropCache`): a pixel is that texture's pixel, so all of the
+// above, its many small triangles and its hashes, isn't done again each frame.
+@group(1) @binding(0) var cached: texture_2d<f32>;
+
+// One triangle over the whole frame (and past it), by vertex index.
+@vertex
+fn vs_cached(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+    let corner = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+    return clip_pos(corner * globals.viewport);
+}
+
+@fragment
+fn fs_cached(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    return textureLoad(cached, vec2<i32>(frame_pos(pos)), 0);
+}
