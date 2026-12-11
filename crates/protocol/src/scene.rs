@@ -93,6 +93,12 @@ pub enum NodeKind {
     /// (default: as many as there are values), in `color` (default: the accent)
     /// over its style's background. It's drawn, not interactive.
     Graph,
+    /// A progress bar: `value` (0 to 1) of its track filled, in its
+    /// `.progress-fill` part's background (default: the accent) over its own
+    /// background (default: the track colour). Without a `value` it's
+    /// indeterminate: a soft stripe of the fill across the whole track. Its
+    /// sheet's `height` is its thickness. It's drawn, not interactive.
+    Progress,
     /// One of the compositor's built-in effects (Shader Lab's library, by file
     /// name: `frosted`, `shadow`, `crt`...) over a picture, run on the GPU:
     /// `effect` names it, blob `blob` is its source and blob `backdrop`

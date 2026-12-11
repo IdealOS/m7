@@ -461,6 +461,24 @@ export function slider(props: SliderProps): UiNode {
   return node("slider", { ...props });
 }
 
+export interface ProgressProps extends Common {
+  /**
+   * How much is done, from 0 to 1. Leave it out, or set it to null, while
+   * there's no telling: the bar shows a soft stripe instead.
+   */
+  value?: Prop<number | null>;
+}
+
+/**
+ * A progress bar, drawn by the compositor. Style sheets theme it: `progress`
+ * for the track (`background`, `border-radius`, and `height` for its thickness)
+ * and `.progress-fill` for the part done. For a request's progress, with its
+ * text, see `progressBar`.
+ */
+export function progress(props: ProgressProps): UiNode {
+  return node("progress", { ...props });
+}
+
 export interface SelectProps extends Common {
   /** The choices, as their labels. */
   options: Prop<string[]>;

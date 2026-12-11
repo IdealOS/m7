@@ -125,6 +125,11 @@ button:pressed, select:pressed, menu:pressed { background: var(--control-pressed
 checkbox { background: var(--surface); border-color: var(--control-border); border-width: 1px; border-radius: var(--radius); }
 /* A checked box and a toggle that's on show the accent, hovered or not. */
 checkbox:hover { background: var(--control-hover); }
+/* A progress bar: its track, how thick it is, and the part done. Without a
+   value it shows a soft stripe of the fill across the track. */
+progress { background: var(--track); border-radius: var(--radius); height: 6px; }
+.progress-fill { background: var(--accent); }
+
 /* Buttons joined in a row, in an hstack with no gap (a segmented control):
    only the ends are rounded, on their outer side. Where two meet, their borders
    lie side by side. */

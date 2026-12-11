@@ -1888,6 +1888,7 @@ impl Scene {
                 thumb: Box::new(self.part_style_in(id, "toggle-thumb", states)),
                 track: None,
             }),
+            NodeKind::Progress => Some(Parts::Fill(Box::new(self.part_style(id, "progress-fill")))),
             _ => None,
         }
     }

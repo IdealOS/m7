@@ -631,6 +631,8 @@ pub enum Parts {
     },
     /// A scroll view's scrollbar sizes.
     Scroll(crate::table::Metrics),
+    /// A progress bar's `.progress-fill`.
+    Fill(Box<Style>),
 }
 
 impl Parts {
@@ -1189,6 +1191,34 @@ pub fn draw(
         }
         // Drawn from its laid-out page: see `crate::html::draw`.
         NodeKind::Html => {}
+        NodeKind::Progress => {
+            // The track, then the part filled: `.progress-fill`'s background
+            // (the accent without one) and radius (the track's without one).
+            let r = radius(p, style, rect.h / 2.0);
+            let fill_part = match parts {
+                Some(Parts::Fill(f)) => Some(&**f),
+                _ => None,
+            };
+            let ink = fill_part.and_then(|f| f.background).unwrap_or(accent);
+            let fill_r = fill_part.and_then(|f| f.radius).unwrap_or(r);
+            let track = style.background.unwrap_or_else(|| style.var("track"));
+            o.background(rect, style, track, border, edge(style), r);
+            match p.get("value").and_then(Value::as_f64) {
+                Some(v) => {
+                    let w = rect.w * (v as f32).clamp(0.0, 1.0);
+                    if w > 0.0 {
+                        o.quad_clipped(Rect { w, ..rect }, ink, Rgba::TRANSPARENT, 0.0, fill_r, clip);
+                    }
+                }
+                // Indeterminate: the fill fading in and out across the track.
+                None => {
+                    o.quad_clipped(rect, ink, Rgba::TRANSPARENT, 0.0, fill_r, clip);
+                    if let Some(q) = o.layer.quads.last_mut() {
+                        q.gradient = crate::scene::Gradient::new(&[track, ink, track], None, 90.0);
+                    }
+                }
+            }
+        }
         NodeKind::Graph => {
             o.background(rect, style, fill, border, edge(style), radius(p, style, theme::radius::S));
             let ink = color(p, "color", style, accent);
@@ -1754,6 +1784,53 @@ mod tests {
         draw(1, &node, Rect { x: 0.0, y: 0.0, w: 60.0, h: 24.0 }, Rect::INFINITE, &style, None, &mut layer);
         let [shadow, own, ..] = &layer.quads[..] else { panic!("{:?}", layer.quads) };
         assert_eq!((shadow.square, own.square, own.radius), (0b1001, 0b1001, 3.0));
+    }
+
+    #[test]
+    fn a_progress_bar_fills_its_value_of_the_track_in_its_fill_part() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = ":root { --track: #dddddd; --accent: #ff8800 }
+            progress { background: var(--track); border-radius: 3px } .progress-fill { background: #00aa00; border-radius: 1px }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let fill = {
+            let p = props(json!({"class": "progress-fill"}));
+            scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p))
+        };
+        let run = |value: serde_json::Value, parts: Option<Parts>| {
+            let p = props(json!({ "value": value }));
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Progress, &p));
+            let node = Node { kind: NodeKind::Progress, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            draw(
+                1,
+                &node,
+                Rect { x: 0.0, y: 0.0, w: 200.0, h: 6.0 },
+                Rect::INFINITE,
+                &style,
+                parts.as_ref(),
+                &mut layer,
+            );
+            layer.quads
+        };
+        let grey = Rgba([0xdd, 0xdd, 0xdd, 255]);
+        let q = run(json!(0.25), Some(Parts::Fill(Box::new(fill.clone()))));
+        assert_eq!((q[0].rect.w, q[0].color, q[0].radius), (200.0, grey, 3.0), "the track");
+        assert_eq!(
+            (q[1].rect.w, q[1].color, q[1].radius),
+            (50.0, Rgba([0, 0xaa, 0, 255]), 1.0),
+            "a quarter done"
+        );
+        let q = run(json!(0.25), None);
+        assert_eq!(
+            (q[1].color, q[1].radius),
+            (Rgba([0xff, 0x88, 0, 255]), 3.0),
+            "the accent, the track's corners"
+        );
+        assert_eq!(run(json!(0), None).len(), 1, "nothing done: the track alone");
+        assert_eq!(run(json!(7), None)[1].rect.w, 200.0, "kept to 1");
+        let q = run(serde_json::Value::Null, Some(Parts::Fill(Box::new(fill))));
+        assert_eq!(q[1].rect.w, 200.0, "no value: a stripe across it all");
+        assert!(q[1].gradient.is_some());
     }
 
     #[test]
