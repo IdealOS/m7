@@ -1153,15 +1153,18 @@ impl Desktop {
         // Title bars as tall as the sheet says, before laying windows out.
         self.fit_title_bars();
         // A list placed by its own props is in no layout tree, but changing it
-        // (its `count`, `_scroll_row`) needs what follows all the same.
+        // (its `count`, `_scroll_row`) needs what follows all the same, as does
+        // a scroll view asked to scroll (`_scroll_y`).
         let marks = self.scene.layout_marks();
         let lists: Vec<NodeId> = if marks.all {
             self.scene.ids().collect()
         } else {
             marks.deep.iter().chain(&marks.shallow).copied().collect()
         };
-        let lists: Vec<NodeId> =
-            lists.into_iter().filter(|&id| self.kind(id) == Some(NodeKind::Vlist)).collect();
+        let lists: Vec<NodeId> = lists
+            .into_iter()
+            .filter(|&id| matches!(self.kind(id), Some(NodeKind::Vlist | NodeKind::Scroll)))
+            .collect();
         self.layout.run(&mut self.scene);
         self.size_terminals();
         self.size_surfaces();
@@ -1189,6 +1192,13 @@ impl Desktop {
                     if self.prop(id, "_content").and_then(Value::as_f64) != Some(content as f64) {
                         self.set(id, json!({"_content": content}));
                         self.scroll_by(id, 0.0);
+                    }
+                    // A point the app asked to see, at the top (as near as the
+                    // content allows).
+                    if let Some(y) = self.prop(id, "_scroll_y").and_then(Value::as_f64) {
+                        self.set(id, json!({"_scroll_y": null}));
+                        let now = self.prop(id, "_scroll").and_then(Value::as_f64).unwrap_or(0.0);
+                        self.scroll_by(id, (y.max(0.0) - now) as f32);
                     }
                 }
                 NodeKind::Split => {

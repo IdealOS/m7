@@ -360,10 +360,14 @@ export function draftOf(e: CalEvent, tz: string): Draft {
   return { ...base, startDate: s.date, startTime: s.time, endDate: t.date, endTime: t.time };
 }
 
-/** A new event on `day` in `calendar`: an hour from the next whole hour today, else from 9:00. */
-export function newDraft(day: Temporal.PlainDate, calendar: string, now: number, tz: string): Draft {
-  let start = day.toZonedDateTime({ timeZone: tz, plainTime: "09:00" }).epochMilliseconds;
-  if (day.equals(todayIn(now, tz))) start = Math.ceil((now + 1) / 3_600_000) * 3_600_000;
+/** A new event on `day` in `calendar`, an hour long: from `hour` (0 to 23) if
+ * given (a slot of the week view clicked), else from the next whole hour
+ * today, else from 9:00. */
+export function newDraft(day: Temporal.PlainDate, calendar: string, now: number, tz: string, hour?: number): Draft {
+  const at = (h: number) => day.toZonedDateTime({ timeZone: tz, plainTime: `${pad(h)}:00` }).epochMilliseconds;
+  let start = at(9);
+  if (hour !== undefined) start = at(Math.min(23, Math.max(0, Math.floor(hour))));
+  else if (day.equals(todayIn(now, tz))) start = Math.ceil((now + 1) / 3_600_000) * 3_600_000;
   const s = wallOf(start, tz);
   const t = wallOf(start + 3_600_000, tz);
   return {
@@ -436,4 +440,104 @@ export function draftData(d: Draft, tz: string): DraftData {
 /** `data` without the fields it removes, for a new document. */
 export function withoutNulls(data: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null));
+}
+
+// --- The week and day views ---------------------------------------------------------
+// Days as columns of 24 hours. A timed event is a block from its start to its
+// end (cut at midnight); events that overlap share the column side by side, as
+// Google and Apple Calendar lay them out.
+
+/** The seven days, Monday first, of the week `day` is in. */
+export function weekDays(day: Temporal.PlainDate): Temporal.PlainDate[] {
+  const monday = day.subtract({ days: day.dayOfWeek - 1 });
+  return Array.from({ length: 7 }, (_, i) => monday.add({ days: i }));
+}
+
+/** A week as a heading: "Nov 30 – Dec 6, 2026", or "Dec 7 – 13, 2026". */
+export function weekTitle(days: readonly Temporal.PlainDate[], locale?: string): string {
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (!first || !last) return "";
+  // By hand: app-host's Intl has no formatRange.
+  const ms = (d: Temporal.PlainDate) => Date.UTC(d.year, d.month - 1, d.day);
+  const fmt = (o: Intl.DateTimeFormatOptions, d: Temporal.PlainDate) => new Intl.DateTimeFormat(locale, { ...o, timeZone: "UTC" }).format(ms(d));
+  const dm: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+  const dmy: Intl.DateTimeFormatOptions = { ...dm, year: "numeric" };
+  if (first.year !== last.year) return `${fmt(dmy, first)} – ${fmt(dmy, last)}`;
+  return `${fmt(dm, first)} – ${fmt(dmy, last)}`;
+}
+
+/** A column's heading: "Mon 30". */
+export function columnTitle(day: Temporal.PlainDate, locale?: string): string {
+  const wd = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(Date.UTC(day.year, day.month - 1, day.day));
+  return `${wd} ${day.day}`;
+}
+
+/** An hour as the time grid labels it: "9 AM" in en-US, "09" in en-GB. */
+export function hourText(hour: number, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2001, 0, 1, hour));
+}
+
+/** The shortest a block is drawn, in minutes, so a short event can be clicked. */
+export const MIN_BLOCK = 20;
+
+/** A timed event placed in a day's column. */
+export interface Placed {
+  event: CalEvent;
+  /** Minutes from midnight on the clock (0 to 1440) where its block starts and ends. */
+  top: number;
+  bottom: number;
+  /** Its lane, from 0, of `lanes` side by side. */
+  lane: number;
+  lanes: number;
+}
+
+/** Minutes from midnight on the clock in `tz` of `ms`. */
+function clockMinutes(ms: number, tz: string): number {
+  const z = Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(tz);
+  return z.hour * 60 + z.minute;
+}
+
+/** The timed events on `day` in `tz`, placed: each overlapping run of them
+ * shares the column, an event taking the first lane free when it starts. */
+export function dayLayout(events: readonly CalEvent[], day: Temporal.PlainDate, tz: string): Placed[] {
+  const from = day.toZonedDateTime(tz).epochMilliseconds;
+  const to = day.add({ days: 1 }).toZonedDateTime(tz).epochMilliseconds;
+  const placed: Placed[] = events
+    .filter((e) => !e.allDay && e.startMs < to && (e.endMs > from || (e.endMs === e.startMs && e.startMs >= from)))
+    .sort((a, b) => a.startMs - b.startMs || b.endMs - a.endMs || a.title.localeCompare(b.title))
+    .map((event) => {
+      const top = event.startMs <= from ? 0 : clockMinutes(event.startMs, tz);
+      const end = event.endMs >= to ? 1440 : clockMinutes(event.endMs, tz);
+      const bottom = Math.min(1440, Math.max(end, top + MIN_BLOCK));
+      return { event, top: Math.min(top, 1440 - MIN_BLOCK), bottom, lane: 0, lanes: 1 };
+    });
+  let run: Placed[] = [];
+  let laneEnds: number[] = [];
+  let runEnd = -1;
+  const close = () => {
+    for (const p of run) p.lanes = laneEnds.length;
+    run = [];
+    laneEnds = [];
+  };
+  for (const p of placed) {
+    if (p.top >= runEnd) close();
+    let lane = laneEnds.findIndex((end) => end <= p.top);
+    if (lane < 0) lane = laneEnds.push(0) - 1;
+    laneEnds[lane] = p.bottom;
+    p.lane = lane;
+    run.push(p);
+    runEnd = Math.max(runEnd, p.bottom);
+  }
+  close();
+  return placed;
+}
+
+/** The all-day events on `day` (and timed ones that span it whole). */
+export function allDayOn(events: readonly CalEvent[], day: Temporal.PlainDate, tz: string): CalEvent[] {
+  const from = day.toZonedDateTime(tz).epochMilliseconds;
+  const to = day.add({ days: 1 }).toZonedDateTime(tz).epochMilliseconds;
+  return events
+    .filter((e) => (e.allDay ? isOn(e, day, tz) : e.startMs < from && e.endMs > to))
+    .sort(inOrder);
 }
