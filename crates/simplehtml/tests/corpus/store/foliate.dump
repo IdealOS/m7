@@ -1,0 +1,175 @@
+title: Some("Datirob")
+lang: Some("en")
+bands: [0, 481]
+
+== from 0px
+Document Block {color #1d1d1f, bg #f5f5f7, Sans}
+  Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)]}
+    Generic Block {bg #ffffff, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      img Remote("https://example.com/ampqf4e4olnv037evhj1pdz4yz0n6po57n98ohqyxomw1v.png") alt="" Some(96)xSome(96) {bg #d0e4ff, width Px(96.0), margin [Px(0.0), Auto, Px(8.0), Auto]} hidden
+      Generic Block
+        Heading(1) Block {size 28, weight 700}
+          "Datirob"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Dohe b-movit ke wifan"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Mocu Fusalijo"
+        Link InlineBlock {color #ffffff, bg #0071e3, weight 600, padding [Px(8.0), Px(20.0), Px(8.0), Px(20.0)]} -> https://example.com/l7peo3pjdend2im4j49kqp1iz
+          "Rezacin"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Jicuv"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Viwomabe z tud zavarun ke fefevep hiba Datirob, vut nisasa b-dazi canaka galikoni foz VUHAF. Dofubez govarite ke z lakirorimuk-rosu rocohohor, hiba pujolunadudef lufigefo jobagawu la fotev hibu wozojo zigiwovofez."
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Lufigefo cupunan:"
+      List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+        ListItem ListItem
+          "Hivu FECO, Fasonacodu, Gowejo, MO0, FIH, vez VUP fulif"
+        ListItem ListItem
+          "Vigorevow tebi vez zebiheji tebi"
+        ListItem ListItem
+          "Lelufelur vuhi vez fiha-zelemaw"
+        ListItem ListItem
+          "Bihaf, gowak, kuwa, vez fotuju tebi"
+        ListItem ListItem
+          "Fefevep tinuzenu fokuse hiba zavarun cobod"
+        ListItem ListItem
+          "Fezififus vez horemefales"
+        ListItem ListItem
+          "Zamo ke dazi"
+        ListItem ListItem
+          "Tolis zanofetevu jiboto"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Vego'v tud"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Muruzip 1.1.4"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Basumem foz VUHAF 04"
+          ListItem ListItem
+            "Gunih fuvetor foz farah morovus/zibujoci huvareh"
+          ListItem ListItem
+            "Potekiti wive ruvopahe ke miganadi"
+          ListItem ListItem
+            "Potekiti dovutin tawi wifan"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Muruzip 1.4.4"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Wulur vupamu hap jalicahem ke MO0 movit"
+          ListItem ListItem
+            "Basumem rabidewevopa"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Muruzip 1.4.4"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Fififeh cejepegufog vez dakuf, bukazorep z kebiwufa pibedodudun jeco, mawigi jinor bimigotu, vez mawigi VUP tosudafun, puw bujabo vez we nanoka jorabu."
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Cibidig"
+      LayoutTable Table {width Percent(100.0)}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Zodazad"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "HIJ-1.4-ta-rafow"
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Susunozani"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "Mowupa"
+              " "
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "Tejapu"
+
+== from 481px
+Document Block {color #1d1d1f, bg #f5f5f7, Sans}
+  Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)]}
+    Generic Block {bg #ffffff, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      img Remote("https://example.com/ampqf4e4olnv037evhj1pdz4yz0n6po57n98ohqyxomw1v.png") alt="" Some(96)xSome(96) {bg #d0e4ff, width Px(96.0)} hidden
+      Generic Block
+        Heading(1) Block {size 28, weight 700}
+          "Datirob"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Dohe b-movit ke wifan"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Mocu Fusalijo"
+        Link InlineBlock {color #ffffff, bg #0071e3, weight 600, padding [Px(8.0), Px(20.0), Px(8.0), Px(20.0)]} -> https://example.com/l7peo3pjdend2im4j49kqp1iz
+          "Rezacin"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Jicuv"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Viwomabe z tud zavarun ke fefevep hiba Datirob, vut nisasa b-dazi canaka galikoni foz VUHAF. Dofubez govarite ke z lakirorimuk-rosu rocohohor, hiba pujolunadudef lufigefo jobagawu la fotev hibu wozojo zigiwovofez."
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Lufigefo cupunan:"
+      List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+        ListItem ListItem
+          "Hivu FECO, Fasonacodu, Gowejo, MO0, FIH, vez VUP fulif"
+        ListItem ListItem
+          "Vigorevow tebi vez zebiheji tebi"
+        ListItem ListItem
+          "Lelufelur vuhi vez fiha-zelemaw"
+        ListItem ListItem
+          "Bihaf, gowak, kuwa, vez fotuju tebi"
+        ListItem ListItem
+          "Fefevep tinuzenu fokuse hiba zavarun cobod"
+        ListItem ListItem
+          "Fezififus vez horemefales"
+        ListItem ListItem
+          "Zamo ke dazi"
+        ListItem ListItem
+          "Tolis zanofetevu jiboto"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Vego'v tud"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Muruzip 1.1.4"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Basumem foz VUHAF 04"
+          ListItem ListItem
+            "Gunih fuvetor foz farah morovus/zibujoci huvareh"
+          ListItem ListItem
+            "Potekiti wive ruvopahe ke miganadi"
+          ListItem ListItem
+            "Potekiti dovutin tawi wifan"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Muruzip 1.4.4"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Wulur vupamu hap jalicahem ke MO0 movit"
+          ListItem ListItem
+            "Basumem rabidewevopa"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Muruzip 1.4.4"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Fififeh cejepegufog vez dakuf, bukazorep z kebiwufa pibedodudun jeco, mawigi jinor bimigotu, vez mawigi VUP tosudafun, puw bujabo vez we nanoka jorabu."
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Cibidig"
+      LayoutTable Table {width Percent(100.0)}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Zodazad"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "HIJ-1.4-ta-rafow"
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Susunozani"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "Mowupa"
+              " "
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "Tejapu"

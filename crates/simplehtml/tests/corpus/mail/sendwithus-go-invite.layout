@@ -1,0 +1,120 @@
+== 360px
+size 360x652
+fill 0,0 360x652 [255, 255, 255, 255]
+fill 0,0 600x652 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,137 24px "Netu majip pav wo fiwic!"
+text 274,178 16px "Cum gew't libetel cak laki ger wis"
+text 274,197 16px "Bojaneh di zu!"
+fill 274,221 150x40 [43, 147, 79, 255]
+text 301,246 16px "Cawe ze bal!"
+fill 0,295 600x300 [235, 235, 235, 255]
+text 30,366 24px "Cum zih p 31% vibarifo tub nokobet ze!"
+text 30,387 16px "Vibarifo Kimo:"
+text 150,387 16px "10K6T80EZU8957"
+image 486,325 84x82 node 71
+image 40,441 85x85 node 78
+text 40,545 12px "Luki:"
+text 76,545 12px "Mane Gen"
+text 163,445 16px "Bud Bih,"
+text 163,483 16px "G tum ze da Bojaneh Di zizupab cotos G voh bu"
+text 163,503 16px "kawa sa sofire bojaneh fiwic. G fobu cum bu"
+text 163,522 16px "pukeru go gi re voh meso du cever!"
+text 163,560 16px "Pom cum hize!"
+fill 0,595 600x57 [43, 147, 79, 255]
+fill 0,595 600x57 [43, 147, 79, 255]
+text 209,628 14px "© 3104 Mah Vetosi Bugomaho"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 301,221 32x40 333,221 8x40 341,221 16x40 357,221 8x40 365,221 32x40 274,221 150x40
+link 0 70,530 6x14 76,530 24x14 100,530 6x14 106,530 18x14
+== 600px
+size 600x652
+fill 0,0 600x652 [255, 255, 255, 255]
+fill 0,0 600x652 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,137 24px "Netu majip pav wo fiwic!"
+text 274,178 16px "Cum gew't libetel cak laki ger wis"
+text 274,197 16px "Bojaneh di zu!"
+fill 274,221 150x40 [43, 147, 79, 255]
+text 301,246 16px "Cawe ze bal!"
+fill 0,295 600x300 [235, 235, 235, 255]
+text 30,366 24px "Cum zih p 31% vibarifo tub nokobet ze!"
+text 30,387 16px "Vibarifo Kimo:"
+text 150,387 16px "10K6T80EZU8957"
+image 486,325 84x82 node 71
+image 40,441 85x85 node 78
+text 40,545 12px "Luki:"
+text 76,545 12px "Mane Gen"
+text 163,445 16px "Bud Bih,"
+text 163,483 16px "G tum ze da Bojaneh Di zizupab cotos G voh bu"
+text 163,503 16px "kawa sa sofire bojaneh fiwic. G fobu cum bu"
+text 163,522 16px "pukeru go gi re voh meso du cever!"
+text 163,560 16px "Pom cum hize!"
+fill 0,595 600x57 [43, 147, 79, 255]
+fill 0,595 600x57 [43, 147, 79, 255]
+text 209,628 14px "© 3104 Mah Vetosi Bugomaho"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 301,221 32x40 333,221 8x40 341,221 16x40 357,221 8x40 365,221 32x40 274,221 150x40
+link 0 70,530 6x14 76,530 24x14 100,530 6x14 106,530 18x14
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x652 [255, 255, 255, 255]
+fill 150,0 600x43 [35, 41, 37, 255]
+fill 150,0 111x43 [35, 41, 37, 255]
+image 180,19 36x19 node 17
+image 432,19 68x19 node 22
+image 508,19 60x19 node 25
+image 576,19 60x19 node 28
+image 644,19 76x19 node 31
+fill 150,43 600x251 [35, 41, 37, 255]
+text 424,137 24px "Netu majip pav wo fiwic!"
+text 424,178 16px "Cum gew't libetel cak laki ger wis"
+text 424,197 16px "Bojaneh di zu!"
+fill 424,221 150x40 [43, 147, 79, 255]
+text 451,246 16px "Cawe ze bal!"
+fill 150,295 600x300 [235, 235, 235, 255]
+text 180,366 24px "Cum zih p 31% vibarifo tub nokobet ze!"
+text 180,387 16px "Vibarifo Kimo:"
+text 300,387 16px "10K6T80EZU8957"
+image 636,325 84x82 node 71
+image 190,441 85x85 node 78
+text 190,545 12px "Luki:"
+text 226,545 12px "Mane Gen"
+text 313,445 16px "Bud Bih,"
+text 313,483 16px "G tum ze da Bojaneh Di zizupab cotos G voh bu"
+text 313,503 16px "kawa sa sofire bojaneh fiwic. G fobu cum bu"
+text 313,522 16px "pukeru go gi re voh meso du cever!"
+text 313,560 16px "Pom cum hize!"
+fill 150,595 600x57 [43, 147, 79, 255]
+fill 150,595 600x57 [43, 147, 79, 255]
+text 359,628 14px "© 3104 Mah Vetosi Bugomaho"
+link 0 180,19 36x19
+link 0 432,19 68x19
+link 0 508,19 60x19
+link 0 576,19 60x19
+link 0 644,19 76x19
+link 1 451,221 32x40 483,221 8x40 491,221 16x40 507,221 8x40 515,221 32x40 424,221 150x40
+link 0 220,530 6x14 226,530 24x14 250,530 6x14 256,530 18x14

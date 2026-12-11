@@ -1,0 +1,93 @@
+== 360px
+size 360x927
+fill 0,0 360x927 [255, 255, 255, 255]
+fill 0,0 600x927 [255, 255, 255, 255]
+text 218,63 30px "Mubuluw Jo"
+fill 0,108 600x333 [77, 191, 191, 255]
+image 192,127 216x189 node 25
+text 237,353 36px "Mehiba!"
+text 136,398 16px "Joma gufosig masufebe webu suco lamokid."
+fill 0,441 600x347 [245, 119, 78, 255]
+image 244,460 113x100 node 49
+text 128,579 16px "Joma gufosig masufebe webu suco lamokid. Tu"
+text 168,599 16px "vor sun paf mehiba joma masufebe,"
+text 208,618 16px "wohibe"
+text 264,618 16px "domihef kehidal"
+text 188,656 16px "Zujihe vul revap z nuwerehu!"
+text 256,675 16px "Mubuluw Jo"
+fill 200,699 200x50 [172, 77, 47, 255]
+text 260,729 16px "Li Gufosig"
+fill 0,788 600x139 [65, 65, 65, 255]
+fill 0,788 600x82 [65, 65, 65, 255]
+image 194,826 60x19 node 88
+image 262,826 68x19 node 90
+image 338,826 60x19 node 92
+text 180,880 12px "Kuzu re farisis | Vugorazoduv | Domihef"
+text 219,909 12px "© 9397 Tag Vameja Bowuharu"
+link 0 264,603 56x19 320,603 8x19 328,603 56x19
+link 1 260,699 16x50 276,699 8x50 284,699 56x50 200,699 200x50
+link 0 180,869 24x14 204,869 6x14 210,869 12x14 222,869 6x14 228,869 42x14
+link 0 288,869 66x14
+link 0 372,869 42x14
+== 600px
+size 600x927
+fill 0,0 600x927 [255, 255, 255, 255]
+fill 0,0 600x927 [255, 255, 255, 255]
+text 218,63 30px "Mubuluw Jo"
+fill 0,108 600x333 [77, 191, 191, 255]
+image 192,127 216x189 node 25
+text 237,353 36px "Mehiba!"
+text 136,398 16px "Joma gufosig masufebe webu suco lamokid."
+fill 0,441 600x347 [245, 119, 78, 255]
+image 244,460 113x100 node 49
+text 128,579 16px "Joma gufosig masufebe webu suco lamokid. Tu"
+text 168,599 16px "vor sun paf mehiba joma masufebe,"
+text 208,618 16px "wohibe"
+text 264,618 16px "domihef kehidal"
+text 188,656 16px "Zujihe vul revap z nuwerehu!"
+text 256,675 16px "Mubuluw Jo"
+fill 200,699 200x50 [172, 77, 47, 255]
+text 260,729 16px "Li Gufosig"
+fill 0,788 600x139 [65, 65, 65, 255]
+fill 0,788 600x82 [65, 65, 65, 255]
+image 194,826 60x19 node 88
+image 262,826 68x19 node 90
+image 338,826 60x19 node 92
+text 180,880 12px "Kuzu re farisis | Vugorazoduv | Domihef"
+text 219,909 12px "© 9397 Tag Vameja Bowuharu"
+link 0 264,603 56x19 320,603 8x19 328,603 56x19
+link 1 260,699 16x50 276,699 8x50 284,699 56x50 200,699 200x50
+link 0 180,869 24x14 204,869 6x14 210,869 12x14 222,869 6x14 228,869 42x14
+link 0 288,869 66x14
+link 0 372,869 42x14
+== 900px
+size 900x927
+fill 0,0 900x927 [255, 255, 255, 255]
+fill 0,0 900x927 [255, 255, 255, 255]
+text 368,63 30px "Mubuluw Jo"
+fill 150,108 600x333 [77, 191, 191, 255]
+image 342,127 216x189 node 25
+text 387,353 36px "Mehiba!"
+text 286,398 16px "Joma gufosig masufebe webu suco lamokid."
+fill 150,441 600x347 [245, 119, 78, 255]
+image 394,460 113x100 node 49
+text 278,579 16px "Joma gufosig masufebe webu suco lamokid. Tu"
+text 318,599 16px "vor sun paf mehiba joma masufebe,"
+text 358,618 16px "wohibe"
+text 414,618 16px "domihef kehidal"
+text 338,656 16px "Zujihe vul revap z nuwerehu!"
+text 406,675 16px "Mubuluw Jo"
+fill 350,699 200x50 [172, 77, 47, 255]
+text 410,729 16px "Li Gufosig"
+fill 150,788 600x139 [65, 65, 65, 255]
+fill 150,788 600x82 [65, 65, 65, 255]
+image 344,826 60x19 node 88
+image 412,826 68x19 node 90
+image 488,826 60x19 node 92
+text 330,880 12px "Kuzu re farisis | Vugorazoduv | Domihef"
+text 369,909 12px "© 9397 Tag Vameja Bowuharu"
+link 0 414,603 56x19 470,603 8x19 478,603 56x19
+link 1 410,699 16x50 426,699 8x50 434,699 56x50 350,699 200x50
+link 0 330,869 24x14 354,869 6x14 360,869 12x14 372,869 6x14 378,869 42x14
+link 0 438,869 66x14
+link 0 522,869 42x14

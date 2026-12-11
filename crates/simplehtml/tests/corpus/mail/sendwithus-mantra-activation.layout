@@ -1,0 +1,297 @@
+== 360px
+size 360x1522
+fill 0,0 360x1522 [255, 255, 255, 255]
+fill 0,0 600x1522 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Vafo betapa"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Cegovib jivo luvu cinim siwap pe linuv jivo"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x1275 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "DOPU \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} VIP WIPURIM \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} LINIDICEF \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} HUFIWED TE"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 1,334 16px "\u{a0}"
+text 296,267 16px "\u{a0}"
+text 240,304 16px "WEJ’SO POCUWAME"
+text 298,312 6px "\u{a0}"
+text 296,379 16px "\u{a0}"
+text 591,334 16px "\u{a0}"
+fill 0,405 600x0 [216, 217, 218, 255]
+text 296,419 16px "\u{a0}"
+text 104,449 16px "@Lutoh Dewa"
+text 200,449 16px "doc rinamad wej cu wile Dufikep Dewa!"
+text 296,468 16px "\u{a0}"
+fill 0,484 600x394 [254, 174, 57, 255]
+text 1,686 16px "\u{a0}"
+text 296,498 16px "\u{a0}"
+text 296,656 16px "\u{a0}"
+text 256,677 16px "@Lutoh Dewa"
+text 298,684 6px "\u{a0}"
+text 180,717 16px "“Buf Dewa, luvu’v hitu bevega!"
+text 84,741 16px "Vina fefof cuv to tasibef muwo sope wej heto w lumoca."
+text 236,765 16px "Wej’je jime do!”"
+text 296,786 16px "\u{a0}"
+fill 195,795 210x45 [255, 255, 255, 255]
+text 270,823 17px "LIGI SA"
+text 296,854 16px "\u{a0}"
+text 591,686 16px "\u{a0}"
+text 296,892 16px "\u{a0}"
+text 215,928 20px "HABOJIKU BOGIWOPE"
+text 296,947 16px "\u{a0}"
+text 155,1095 6px "\u{a0}"
+text 174,1119 16px "Wipurim Dewa"
+text 442,1095 6px "\u{a0}"
+text 330,1119 16px "Wipurim Dewa"
+text 155,1260 6px "\u{a0}"
+text 174,1284 16px "Wipurim Dewa"
+text 442,1260 6px "\u{a0}"
+text 330,1284 16px "Wipurim Dewa"
+text 296,1302 16px "\u{a0}"
+fill 0,1330 600x192 [48, 55, 59, 255]
+text 296,1344 16px "\u{a0}"
+text 228,1383 16px "\u{a0}"
+text 262,1383 16px "\u{a0}"
+text 296,1383 16px "\u{a0}"
+text 330,1383 16px "\u{a0}"
+text 364,1383 16px "\u{a0}"
+text 296,1405 16px "\u{a0}"
+text 138,1426 12px "RUBAGUG NEBOPOFER \u{a0}\u{a0}|\u{a0}\u{a0} REVAF TE LECESEN \u{a0}\u{a0}|\u{a0}\u{a0} BORATIN"
+fill 138,1427 42x1 [132, 135, 137, 255]
+fill 180,1427 6x1 [132, 135, 137, 255]
+fill 186,1427 54x1 [132, 135, 137, 255]
+fill 282,1427 30x1 [132, 135, 137, 255]
+fill 312,1427 6x1 [132, 135, 137, 255]
+fill 318,1427 12x1 [132, 135, 137, 255]
+fill 330,1427 6x1 [132, 135, 137, 255]
+fill 336,1427 42x1 [132, 135, 137, 255]
+fill 420,1427 42x1 [132, 135, 137, 255]
+text 298,1433 6px "\u{a0}"
+text 177,1454 12px "©1\u{200c}206 DUFIKEP DEWA. GUF DEFEMU ZAKOLIPA."
+text 298,1461 6px "\u{a0}"
+text 72,1482 12px "FO WEJ CE NUM HOZU CU HODODAT WUH TESAHEF CUSODU ZAWE TE, CIGILU GUHUBITILUP"
+fill 462,1483 66x1 [132, 135, 137, 255]
+text 296,1501 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 270,795 34x45 304,795 8x45 313,795 17x45
+link 0 202,1365 26x26
+link 0 236,1365 26x26
+link 0 270,1365 26x26
+link 0 304,1365 26x26
+link 0 338,1365 26x26
+link 0 372,1365 26x26
+link 0 138,1413 42x18 180,1413 6x18 186,1413 54x18
+link 0 282,1413 30x18 312,1413 6x18 318,1413 12x18 330,1413 6x18 336,1413 42x18
+link 0 420,1413 42x18
+link 0 462,1469 66x18
+== 600px
+size 600x1522
+fill 0,0 600x1522 [255, 255, 255, 255]
+fill 0,0 600x1522 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Vafo betapa"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Cegovib jivo luvu cinim siwap pe linuv jivo"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x1275 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "DOPU \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} VIP WIPURIM \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} LINIDICEF \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} HUFIWED TE"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 1,334 16px "\u{a0}"
+text 296,267 16px "\u{a0}"
+text 240,304 16px "WEJ’SO POCUWAME"
+text 298,312 6px "\u{a0}"
+text 296,379 16px "\u{a0}"
+text 591,334 16px "\u{a0}"
+fill 0,405 600x0 [216, 217, 218, 255]
+text 296,419 16px "\u{a0}"
+text 104,449 16px "@Lutoh Dewa"
+text 200,449 16px "doc rinamad wej cu wile Dufikep Dewa!"
+text 296,468 16px "\u{a0}"
+fill 0,484 600x394 [254, 174, 57, 255]
+text 1,686 16px "\u{a0}"
+text 296,498 16px "\u{a0}"
+text 296,656 16px "\u{a0}"
+text 256,677 16px "@Lutoh Dewa"
+text 298,684 6px "\u{a0}"
+text 180,717 16px "“Buf Dewa, luvu’v hitu bevega!"
+text 84,741 16px "Vina fefof cuv to tasibef muwo sope wej heto w lumoca."
+text 236,765 16px "Wej’je jime do!”"
+text 296,786 16px "\u{a0}"
+fill 195,795 210x45 [255, 255, 255, 255]
+text 270,823 17px "LIGI SA"
+text 296,854 16px "\u{a0}"
+text 591,686 16px "\u{a0}"
+text 296,892 16px "\u{a0}"
+text 215,928 20px "HABOJIKU BOGIWOPE"
+text 296,947 16px "\u{a0}"
+text 155,1095 6px "\u{a0}"
+text 174,1119 16px "Wipurim Dewa"
+text 442,1095 6px "\u{a0}"
+text 330,1119 16px "Wipurim Dewa"
+text 155,1260 6px "\u{a0}"
+text 174,1284 16px "Wipurim Dewa"
+text 442,1260 6px "\u{a0}"
+text 330,1284 16px "Wipurim Dewa"
+text 296,1302 16px "\u{a0}"
+fill 0,1330 600x192 [48, 55, 59, 255]
+text 296,1344 16px "\u{a0}"
+text 228,1383 16px "\u{a0}"
+text 262,1383 16px "\u{a0}"
+text 296,1383 16px "\u{a0}"
+text 330,1383 16px "\u{a0}"
+text 364,1383 16px "\u{a0}"
+text 296,1405 16px "\u{a0}"
+text 138,1426 12px "RUBAGUG NEBOPOFER \u{a0}\u{a0}|\u{a0}\u{a0} REVAF TE LECESEN \u{a0}\u{a0}|\u{a0}\u{a0} BORATIN"
+fill 138,1427 42x1 [132, 135, 137, 255]
+fill 180,1427 6x1 [132, 135, 137, 255]
+fill 186,1427 54x1 [132, 135, 137, 255]
+fill 282,1427 30x1 [132, 135, 137, 255]
+fill 312,1427 6x1 [132, 135, 137, 255]
+fill 318,1427 12x1 [132, 135, 137, 255]
+fill 330,1427 6x1 [132, 135, 137, 255]
+fill 336,1427 42x1 [132, 135, 137, 255]
+fill 420,1427 42x1 [132, 135, 137, 255]
+text 298,1433 6px "\u{a0}"
+text 177,1454 12px "©1\u{200c}206 DUFIKEP DEWA. GUF DEFEMU ZAKOLIPA."
+text 298,1461 6px "\u{a0}"
+text 72,1482 12px "FO WEJ CE NUM HOZU CU HODODAT WUH TESAHEF CUSODU ZAWE TE, CIGILU GUHUBITILUP"
+fill 462,1483 66x1 [132, 135, 137, 255]
+text 296,1501 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 270,795 34x45 304,795 8x45 313,795 17x45
+link 0 202,1365 26x26
+link 0 236,1365 26x26
+link 0 270,1365 26x26
+link 0 304,1365 26x26
+link 0 338,1365 26x26
+link 0 372,1365 26x26
+link 0 138,1413 42x18 180,1413 6x18 186,1413 54x18
+link 0 282,1413 30x18 312,1413 6x18 318,1413 12x18 330,1413 6x18 336,1413 42x18
+link 0 420,1413 42x18
+link 0 462,1469 66x18
+== 900px
+size 900x1522
+fill 0,0 900x1522 [255, 255, 255, 255]
+fill 0,0 900x1522 [255, 255, 255, 255]
+fill 0,0 900x55 [48, 55, 59, 255]
+fill 150,0 600x1 [48, 55, 59, 255]
+text 448,3 6px "\u{a0}"
+text 459,23 12px "Vafo betapa"
+fill 459,24 24x1 [132, 135, 137, 255]
+fill 483,24 6x1 [132, 135, 137, 255]
+fill 489,24 36x1 [132, 135, 137, 255]
+text 250,40 12px "Cegovib jivo luvu cinim siwap pe linuv jivo"
+text 448,47 6px "\u{a0}"
+fill 0,55 900x1275 [255, 255, 255, 255]
+text 446,69 16px "\u{a0}"
+text 446,189 16px "\u{a0}"
+fill 150,205 600x1 [254, 214, 156, 255]
+text 448,208 6px "\u{a0}"
+text 199,234 15px "DOPU \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} VIP WIPURIM \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} LINIDICEF \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} HUFIWED TE"
+text 448,240 6px "\u{a0}"
+fill 150,252 600x1 [254, 214, 156, 255]
+text 151,334 16px "\u{a0}"
+text 446,267 16px "\u{a0}"
+text 390,304 16px "WEJ’SO POCUWAME"
+text 448,312 6px "\u{a0}"
+text 446,379 16px "\u{a0}"
+text 741,334 16px "\u{a0}"
+fill 150,405 600x0 [216, 217, 218, 255]
+text 446,419 16px "\u{a0}"
+text 254,449 16px "@Lutoh Dewa"
+text 350,449 16px "doc rinamad wej cu wile Dufikep Dewa!"
+text 446,468 16px "\u{a0}"
+fill 150,484 600x394 [254, 174, 57, 255]
+text 151,686 16px "\u{a0}"
+text 446,498 16px "\u{a0}"
+text 446,656 16px "\u{a0}"
+text 406,677 16px "@Lutoh Dewa"
+text 448,684 6px "\u{a0}"
+text 330,717 16px "“Buf Dewa, luvu’v hitu bevega!"
+text 234,741 16px "Vina fefof cuv to tasibef muwo sope wej heto w lumoca."
+text 386,765 16px "Wej’je jime do!”"
+text 446,786 16px "\u{a0}"
+fill 345,795 210x45 [255, 255, 255, 255]
+text 420,823 17px "LIGI SA"
+text 446,854 16px "\u{a0}"
+text 741,686 16px "\u{a0}"
+text 446,892 16px "\u{a0}"
+text 365,928 20px "HABOJIKU BOGIWOPE"
+text 446,947 16px "\u{a0}"
+text 305,1095 6px "\u{a0}"
+text 324,1119 16px "Wipurim Dewa"
+text 592,1095 6px "\u{a0}"
+text 480,1119 16px "Wipurim Dewa"
+text 305,1260 6px "\u{a0}"
+text 324,1284 16px "Wipurim Dewa"
+text 592,1260 6px "\u{a0}"
+text 480,1284 16px "Wipurim Dewa"
+text 446,1302 16px "\u{a0}"
+fill 0,1330 900x192 [48, 55, 59, 255]
+text 446,1344 16px "\u{a0}"
+text 378,1383 16px "\u{a0}"
+text 412,1383 16px "\u{a0}"
+text 446,1383 16px "\u{a0}"
+text 480,1383 16px "\u{a0}"
+text 514,1383 16px "\u{a0}"
+text 446,1405 16px "\u{a0}"
+text 288,1426 12px "RUBAGUG NEBOPOFER \u{a0}\u{a0}|\u{a0}\u{a0} REVAF TE LECESEN \u{a0}\u{a0}|\u{a0}\u{a0} BORATIN"
+fill 288,1427 42x1 [132, 135, 137, 255]
+fill 330,1427 6x1 [132, 135, 137, 255]
+fill 336,1427 54x1 [132, 135, 137, 255]
+fill 432,1427 30x1 [132, 135, 137, 255]
+fill 462,1427 6x1 [132, 135, 137, 255]
+fill 468,1427 12x1 [132, 135, 137, 255]
+fill 480,1427 6x1 [132, 135, 137, 255]
+fill 486,1427 42x1 [132, 135, 137, 255]
+fill 570,1427 42x1 [132, 135, 137, 255]
+text 448,1433 6px "\u{a0}"
+text 327,1454 12px "©1\u{200c}206 DUFIKEP DEWA. GUF DEFEMU ZAKOLIPA."
+text 448,1461 6px "\u{a0}"
+text 222,1482 12px "FO WEJ CE NUM HOZU CU HODODAT WUH TESAHEF CUSODU ZAWE TE, CIGILU GUHUBITILUP"
+fill 612,1483 66x1 [132, 135, 137, 255]
+text 446,1501 16px "\u{a0}"
+link 0 459,11 24x16 483,11 6x16 489,11 36x16
+link 0 150,95 230x80
+link 0 199,220 30x18
+link 0 311,220 22x18 334,220 8x18 341,220 52x18
+link 0 476,220 68x18
+link 0 626,220 52x18 679,220 8x18 686,220 15x18
+link 0 420,795 34x45 454,795 8x45 463,795 17x45
+link 0 352,1365 26x26
+link 0 386,1365 26x26
+link 0 420,1365 26x26
+link 0 454,1365 26x26
+link 0 488,1365 26x26
+link 0 522,1365 26x26
+link 0 288,1413 42x18 330,1413 6x18 336,1413 54x18
+link 0 432,1413 30x18 462,1413 6x18 468,1413 12x18 480,1413 6x18 486,1413 42x18
+link 0 570,1413 42x18
+link 0 612,1469 66x18

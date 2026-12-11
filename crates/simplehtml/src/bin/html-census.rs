@@ -36,13 +36,17 @@ fn main() {
         dirs = vec![here.join("tests/corpus"), here.join("tests/perf")];
     }
     let mut pages: Vec<PathBuf> = Vec::new();
-    for dir in &dirs {
-        let found = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
-        pages.extend(
-            found
-                .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().is_some_and(|x| x == "html")),
-        );
+    // Every .html in each directory, its subdirectories included.
+    let mut todo = dirs.clone();
+    while let Some(dir) = todo.pop() {
+        let found = std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+        for path in found.filter_map(|e| e.ok().map(|e| e.path())) {
+            if path.is_dir() {
+                todo.push(path);
+            } else if path.extension().is_some_and(|x| x == "html") {
+                pages.push(path);
+            }
+        }
     }
     pages.sort();
     // Each dropped thing: (pages it's in, times in all).

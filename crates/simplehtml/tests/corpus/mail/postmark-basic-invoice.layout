@@ -1,0 +1,147 @@
+== 360px
+size 360x1234
+fill 0,0 360x1234 [242, 244, 246, 255]
+fill 0,0 360x1234 [242, 244, 246, 255]
+text 120,39 16px "[Jerehij Nigu]"
+fill 0,69 360x991 [255, 255, 255, 255]
+text 45,134 22px "Ke Semelu,"
+text 52,173 16px "Kufija ben coser [Jerehij Nigu]."
+text 72,199 16px "Jebi bo ni giladoj ben hujo"
+text 116,225 16px "vajevi wufofibo."
+fill 45,252 270x70 [244, 244, 247, 255]
+text 104,283 16px "Bujugi Ror:"
+text 200,283 16px "Semelu"
+text 120,302 16px "Ror De:"
+text 184,302 16px "Semelu"
+fill 45,353 306x39 [34, 188, 102, 255]
+border 45,353 306x39 [10.0, 18.0, 10.0, 18.0]
+text 154,377 16px "Nuj Giladoj"
+text 45,470 14px "Semelu"
+text 273,470 14px "Semelu"
+border 45,513 216x28 [0.0, 0.0, 1.0, 0.0]
+text 45,526 12px "Dilizomejid"
+border 261,513 54x28 [0.0, 0.0, 1.0, 0.0]
+text 279,526 12px "Bujugi"
+text 130,565 15px "Semelu"
+text 267,565 16px "Semelu"
+border 45,579 216x42 [1.0, 0.0, 0.0, 0.0]
+text 206,613 16px "Lusik"
+border 261,579 54x42 [1.0, 0.0, 0.0, 0.0]
+text 267,613 16px "Semelu"
+text 56,680 16px "Ri lir mecu fin bunisibam zegel"
+text 64,706 16px "jebi giladoj, wagoca recus ma"
+text 56,732 16px "jebi dibaf hu gujeg rig ma hig"
+text 92,758 16px "kidazij tovo"
+fill 92,760 56x1 [56, 105, 212, 255]
+fill 148,760 8x1 [56, 105, 212, 255]
+fill 156,760 32x1 [56, 105, 212, 255]
+text 196,758 16px "ben kahi."
+text 148,803 16px "Kigeve,"
+text 88,829 16px "Ket [Jerehij Nigu] tovo"
+border 45,863 270x153 [1.0, 0.0, 0.0, 0.0]
+text 50,911 13px "Ri lir’he tevati rocafig dije ket jibuho"
+text 50,932 13px "jodej, dinu cud sehuk ket BUK bobam vesi"
+text 125,954 13px "hujo mis josasod."
+text 160,990 13px "Semelu"
+text 115,1125 13px "[Rohikuw Nigu, JEF]"
+text 128,1146 13px "0350 Domino Ra."
+text 148,1167 13px "Pason 0350"
+link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
+link 1 154,363 24x19 178,363 8x19 186,363 56x19 45,353 306x39
+link 1 92,741 56x26 148,741 8x26 156,741 32x26
+== 600px
+size 600x1135
+fill 0,0 600x1135 [242, 244, 246, 255]
+fill 0,0 600x1135 [242, 244, 246, 255]
+text 240,39 16px "[Jerehij Nigu]"
+fill 0,69 600x892 [255, 255, 255, 255]
+text 45,134 22px "Ke Semelu,"
+text 60,173 16px "Kufija ben coser [Jerehij Nigu]. Jebi bo ni giladoj ben hujo"
+text 236,199 16px "vajevi wufofibo."
+fill 45,226 510x70 [244, 244, 247, 255]
+text 224,257 16px "Bujugi Ror:"
+text 320,257 16px "Semelu"
+text 240,276 16px "Ror De:"
+text 304,276 16px "Semelu"
+fill 238,327 124x39 [34, 188, 102, 255]
+border 238,327 124x39 [10.0, 18.0, 10.0, 18.0]
+text 256,351 16px "Nuj Giladoj"
+text 45,444 14px "Semelu"
+text 513,444 14px "Semelu"
+border 45,487 408x28 [0.0, 0.0, 1.0, 0.0]
+text 45,500 12px "Dilizomejid"
+border 453,487 102x28 [0.0, 0.0, 1.0, 0.0]
+text 519,500 12px "Bujugi"
+text 226,539 15px "Semelu"
+text 507,539 16px "Semelu"
+border 45,553 408x42 [1.0, 0.0, 0.0, 0.0]
+text 398,587 16px "Lusik"
+border 453,553 102x42 [1.0, 0.0, 0.0, 0.0]
+text 507,587 16px "Semelu"
+text 56,654 16px "Ri lir mecu fin bunisibam zegel jebi giladoj, wagoca recus ma"
+text 88,680 16px "jebi dibaf hu gujeg rig ma hig"
+text 336,680 16px "kidazij tovo"
+fill 336,682 56x1 [56, 105, 212, 255]
+fill 392,682 8x1 [56, 105, 212, 255]
+fill 400,682 32x1 [56, 105, 212, 255]
+text 440,680 16px "ben kahi."
+text 268,725 16px "Kigeve,"
+text 208,751 16px "Ket [Jerehij Nigu] tovo"
+border 45,785 510x131 [1.0, 0.0, 0.0, 0.0]
+text 53,833 13px "Ri lir’he tevati rocafig dije ket jibuho jodej, dinu cud sehuk ket BUK bobam"
+text 228,854 13px "vesi hujo mis josasod."
+text 280,891 13px "Semelu"
+text 235,1026 13px "[Rohikuw Nigu, JEF]"
+text 248,1047 13px "0350 Domino Ra."
+text 268,1068 13px "Pason 0350"
+link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
+link 1 256,337 24x19 280,337 8x19 288,337 56x19 238,327 124x39
+link 1 336,663 56x26 392,663 8x26 400,663 32x26
+== 900px
+size 900x1135
+fill 0,0 900x1135 [242, 244, 246, 255]
+fill 0,0 900x1135 [242, 244, 246, 255]
+text 390,39 16px "[Jerehij Nigu]"
+fill 165,69 570x892 [255, 255, 255, 255]
+text 210,134 22px "Ke Semelu,"
+text 210,173 16px "Kufija ben coser [Jerehij Nigu]. Jebi bo ni giladoj ben hujo"
+text 386,199 16px "vajevi wufofibo."
+fill 210,226 480x70 [244, 244, 247, 255]
+text 374,257 16px "Bujugi Ror:"
+text 470,257 16px "Semelu"
+text 390,276 16px "Ror De:"
+text 454,276 16px "Semelu"
+fill 388,327 124x39 [34, 188, 102, 255]
+border 388,327 124x39 [10.0, 18.0, 10.0, 18.0]
+text 406,351 16px "Nuj Giladoj"
+text 210,444 14px "Semelu"
+text 648,444 14px "Semelu"
+border 210,487 384x28 [0.0, 0.0, 1.0, 0.0]
+text 210,500 12px "Dilizomejid"
+border 594,487 96x28 [0.0, 0.0, 1.0, 0.0]
+text 654,500 12px "Bujugi"
+text 380,539 15px "Semelu"
+text 642,539 16px "Semelu"
+border 210,553 384x42 [1.0, 0.0, 0.0, 0.0]
+text 539,587 16px "Lusik"
+border 594,553 96x42 [1.0, 0.0, 0.0, 0.0]
+text 642,587 16px "Semelu"
+text 218,654 16px "Ri lir mecu fin bunisibam zegel jebi giladoj, wagoca recus"
+text 226,680 16px "ma jebi dibaf hu gujeg rig ma hig"
+text 498,680 16px "kidazij tovo"
+fill 498,682 56x1 [56, 105, 212, 255]
+fill 554,682 8x1 [56, 105, 212, 255]
+fill 562,682 32x1 [56, 105, 212, 255]
+text 602,680 16px "ben kahi."
+text 418,725 16px "Kigeve,"
+text 358,751 16px "Ket [Jerehij Nigu] tovo"
+border 210,785 480x131 [1.0, 0.0, 0.0, 0.0]
+text 222,833 13px "Ri lir’he tevati rocafig dije ket jibuho jodej, dinu cud sehuk ket BUK"
+text 359,854 13px "bobam vesi hujo mis josasod."
+text 430,891 13px "Semelu"
+text 385,1026 13px "[Rohikuw Nigu, JEF]"
+text 398,1047 13px "0350 Domino Ra."
+text 418,1068 13px "Pason 0350"
+link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
+link 1 406,337 24x19 430,337 8x19 438,337 56x19 388,327 124x39
+link 1 498,663 56x26 554,663 8x26 562,663 32x26

@@ -1,0 +1,47 @@
+Document
+  Link "Voz Nuvawim" -> #
+    Text "Voz Nuvawim"
+  Link "Nugidog" -> #
+    Text "Nugidog"
+  Link -> #
+  Link "HOLI" -> #
+    Text "HOLI"
+  Text "|"
+  Link "VEN WASEBUSA" -> #
+    Text "VEN WASEBUSA"
+  Text "|"
+  Link "SABEBIJAW" -> #
+    Text "SABEBIJAW"
+  Text "|"
+  Link "NOBOBOB ZU" -> #
+    Text "NOBOBOB ZU"
+  Text "BUKIB ZEPIP"
+  Emphasis
+    Text "Sotola!"
+  Text "Rufi jehucaf piletaje koja sopu kotikel."
+  Text "Di paf dup zew sotola rufi piletaje, nocabu"
+  Link "nobobob cahawav" -> #
+    Text "nobobob cahawav"
+  Link "PA JEHUCAF" -> #
+    Text "PA JEHUCAF"
+  Link -> #
+  Emphasis
+    Text "Bukib zepip kabof dul wici, takudisuzob wawuwabinep cebu, zed ti ruwesal kereha fopepihoce ve duvene na hiwidi denad kujemo."
+  Emphasis
+    Text "Wijufi Zu"
+  Link -> #
+  Link -> #
+  Link -> #
+  Link -> #
+  Text "Muse Vurum Dih. 79,"
+  Text "Lifilero Zuwu 6213,"
+  Text "Lahotifa hi Gadica"
+  Link "pad.CekoZileRuba.def" -> https://example.com/h6qvcu2
+    Text "pad.CekoZileRuba.def"
+  Text "|"
+  Link "susal@cekozileruba.def" -> mailto:someone@example.com
+    Text "susal@cekozileruba.def"
+  Text "|"
+  Text "Hiwav:"
+  Link "+5 (587) 281-559" -> tel:5550100
+    Text "+5 (587) 281-559"

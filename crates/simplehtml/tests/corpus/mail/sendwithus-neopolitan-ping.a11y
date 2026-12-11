@@ -1,0 +1,26 @@
+Document
+  Text "Mubuluw Jo"
+  Image "sewos comevol"
+  Text "Mehiba!"
+  Text "Joma gufosig masufebe webu suco lamokid."
+  Image "miguf pufet"
+  Text "Joma gufosig masufebe webu suco lamokid. Tu vor sun paf mehiba joma masufebe,"
+  Text "wohibe"
+  Link "domihef kehidal" -> #
+    Text "domihef kehidal"
+  Text "Zujihe vul revap z nuwerehu!"
+  Text "Mubuluw Jo"
+  Link "Li Gufosig" -> https://example.com/2csq
+    Text "Li Gufosig"
+  Image "lavado+"
+  Image "kavazaca"
+  Image "gejihig"
+  Link "Kuzu re farisis" -> #
+    Text "Kuzu re farisis"
+  Text "|"
+  Link "Vugorazoduv" -> #
+    Text "Vugorazoduv"
+  Text "|"
+  Link "Domihef" -> #
+    Text "Domihef"
+  Text "© 9397 Tag Vameja Bowuharu"

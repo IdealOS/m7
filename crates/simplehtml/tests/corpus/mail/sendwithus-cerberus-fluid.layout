@@ -1,0 +1,170 @@
+== 360px
+size 360x1559
+fill 0,0 360x1559 [34, 34, 34, 255]
+fill 0,0 360x1559 [34, 34, 34, 255]
+image 80,20 200x50 node 7
+fill 0,95 360x1258 [255, 255, 255, 255]
+image 0,95 360x360 node 12
+text 64,509 15px "Sifusaju won reve vovisikubuma,"
+text 41,529 15px "cacogin gis co, pokejeme sefur. Gopas"
+text 60,549 15px "nitawo lofifa zefocuta gu jevahi"
+text 60,569 15px "sirebiko jiv hulatur danulu, jiv"
+text 45,589 15px "conadaci vazotukok. Lurehiho sajupag"
+text 82,609 15px "cufimotov jozilo. Sifusaju"
+text 49,629 15px "zinazezuced tanuge lova ga cacogin."
+text 52,649 15px "Lurehiho ge wudas ji kadew jefujan"
+text 82,669 15px "kafiboki redipet ji\u{a0}vaki."
+fill 106,695 147x44 [34, 34, 34, 255]
+fill 106,695 147x44 [34, 34, 34, 255]
+border 106,695 147x44 [15.0, 15.0, 15.0, 15.0]
+text 128,721 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 154,721 13px "T Rokevi"
+text 206,721 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 64,774 15px "Sifusaju won reve vovisikubuma,"
+text 41,794 15px "cacogin gis co, pokejeme sefur. Gopas"
+text 60,814 15px "nitawo lofifa zefocuta gu jevahi"
+text 60,834 15px "sirebiko jiv hulatur danulu, jiv"
+text 45,854 15px "conadaci vazotukok. Lurehiho sajupag"
+text 82,874 15px "cufimotov jozilo. Sifusaju"
+text 49,894 15px "zinazezuced tanuge lova ga cacogin."
+text 52,914 15px "Lurehiho ge wudas ji kadew jefujan"
+text 86,934 15px "kafiboki redipet ji\u{a0}vaki."
+fill 0,979 360x374 [255, 255, 255, 255]
+image 10,979 160x160 node 43
+text 26,1168 15px "Sifusaju won reve"
+text 11,1188 15px "vovisikubuma, cacogin"
+text 30,1208 15px "gis co, pokejeme"
+text 19,1228 15px "sefur. Gopas nitawo"
+text 22,1248 15px "lofifa zefocuta gu"
+text 22,1268 15px "jevahi jiv hulatur"
+text 15,1288 15px "danulu, jiv sirebiko"
+text 19,1308 15px "conadaci\u{a0}vazotukok."
+image 190,979 160x160 node 52
+text 206,1168 15px "Sifusaju won reve"
+text 191,1188 15px "vovisikubuma, cacogin"
+text 210,1208 15px "gis co, pokejeme"
+text 199,1228 15px "sefur. Gopas nitawo"
+text 202,1248 15px "lofifa zefocuta gu"
+text 202,1268 15px "jevahi jiv hulatur"
+text 195,1288 15px "danulu, jiv sirebiko"
+text 199,1308 15px "conadaci\u{a0}vazotukok."
+text 123,1406 12px "Busa pe t Jof Hone"
+fill 123,1407 24x1 [204, 204, 204, 255]
+fill 147,1407 6x1 [204, 204, 204, 255]
+fill 153,1407 12x1 [204, 204, 204, 255]
+fill 165,1407 6x1 [204, 204, 204, 255]
+fill 171,1407 6x1 [204, 204, 204, 255]
+fill 177,1407 6x1 [204, 204, 204, 255]
+fill 183,1407 18x1 [204, 204, 204, 255]
+fill 201,1407 6x1 [204, 204, 204, 255]
+fill 207,1407 24x1 [204, 204, 204, 255]
+text 144,1442 12px "Damabod Kazo"
+text 54,1460 12px "146 Gawi Zafabo, JawohaHodah, VE, 33334 LI"
+text 135,1478 12px "(146) 447-2623"
+text 147,1514 12px "cibohurudik"
+fill 147,1515 66x1 [136, 136, 136, 255]
+link 0 128,710 26x14 154,710 6x14 160,710 6x14 167,710 39x14 206,710 26x14
+== 600px
+size 600x1619
+fill 0,0 600x1619 [34, 34, 34, 255]
+fill 0,0 600x1619 [34, 34, 34, 255]
+image 200,20 200x50 node 7
+fill 0,95 600x1318 [255, 255, 255, 255]
+image 0,95 600x600 node 12
+text 41,749 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
+text 56,769 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
+text 64,789 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
+text 68,809 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
+text 172,829 15px "jefujan kafiboki redipet ji\u{a0}vaki."
+fill 226,855 147x44 [34, 34, 34, 255]
+fill 226,855 147x44 [34, 34, 34, 255]
+border 226,855 147x44 [15.0, 15.0, 15.0, 15.0]
+text 248,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 274,881 13px "T Rokevi"
+text 326,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 41,934 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
+text 56,954 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
+text 64,974 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
+text 68,994 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
+text 176,1014 15px "jefujan kafiboki redipet ji\u{a0}vaki."
+fill 0,1059 600x354 [255, 255, 255, 255]
+image 60,1059 200x200 node 43
+text 44,1288 15px "Sifusaju won reve vovisikubuma,"
+text 44,1308 15px "cacogin gis co, pokejeme sefur."
+text 44,1328 15px "Gopas nitawo lofifa zefocuta gu"
+text 48,1348 15px "jevahi jiv hulatur danulu, jiv"
+text 55,1368 15px "sirebiko conadaci\u{a0}vazotukok."
+image 340,1059 200x200 node 52
+text 324,1288 15px "Sifusaju won reve vovisikubuma,"
+text 324,1308 15px "cacogin gis co, pokejeme sefur."
+text 324,1328 15px "Gopas nitawo lofifa zefocuta gu"
+text 328,1348 15px "jevahi jiv hulatur danulu, jiv"
+text 335,1368 15px "sirebiko conadaci\u{a0}vazotukok."
+text 243,1466 12px "Busa pe t Jof Hone"
+fill 243,1467 24x1 [204, 204, 204, 255]
+fill 267,1467 6x1 [204, 204, 204, 255]
+fill 273,1467 12x1 [204, 204, 204, 255]
+fill 285,1467 6x1 [204, 204, 204, 255]
+fill 291,1467 6x1 [204, 204, 204, 255]
+fill 297,1467 6x1 [204, 204, 204, 255]
+fill 303,1467 18x1 [204, 204, 204, 255]
+fill 321,1467 6x1 [204, 204, 204, 255]
+fill 327,1467 24x1 [204, 204, 204, 255]
+text 264,1502 12px "Damabod Kazo"
+text 174,1520 12px "146 Gawi Zafabo, JawohaHodah, VE, 33334 LI"
+text 255,1538 12px "(146) 447-2623"
+text 267,1574 12px "cibohurudik"
+fill 267,1575 66x1 [136, 136, 136, 255]
+link 0 248,870 26x14 274,870 6x14 280,870 6x14 287,870 39x14 326,870 26x14
+== 900px
+size 900x1619
+fill 0,0 900x1619 [34, 34, 34, 255]
+fill 0,0 900x1619 [34, 34, 34, 255]
+image 350,20 200x50 node 7
+fill 150,95 600x1318 [255, 255, 255, 255]
+image 150,95 600x600 node 12
+text 191,749 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
+text 206,769 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
+text 214,789 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
+text 218,809 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
+text 322,829 15px "jefujan kafiboki redipet ji\u{a0}vaki."
+fill 376,855 147x44 [34, 34, 34, 255]
+fill 376,855 147x44 [34, 34, 34, 255]
+border 376,855 147x44 [15.0, 15.0, 15.0, 15.0]
+text 398,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 424,881 13px "T Rokevi"
+text 476,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 191,934 15px "Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas"
+text 206,954 15px "nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv"
+text 214,974 15px "conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju"
+text 218,994 15px "zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew"
+text 326,1014 15px "jefujan kafiboki redipet ji\u{a0}vaki."
+fill 150,1059 600x354 [255, 255, 255, 255]
+image 210,1059 200x200 node 43
+text 194,1288 15px "Sifusaju won reve vovisikubuma,"
+text 194,1308 15px "cacogin gis co, pokejeme sefur."
+text 194,1328 15px "Gopas nitawo lofifa zefocuta gu"
+text 198,1348 15px "jevahi jiv hulatur danulu, jiv"
+text 205,1368 15px "sirebiko conadaci\u{a0}vazotukok."
+image 490,1059 200x200 node 52
+text 474,1288 15px "Sifusaju won reve vovisikubuma,"
+text 474,1308 15px "cacogin gis co, pokejeme sefur."
+text 474,1328 15px "Gopas nitawo lofifa zefocuta gu"
+text 478,1348 15px "jevahi jiv hulatur danulu, jiv"
+text 485,1368 15px "sirebiko conadaci\u{a0}vazotukok."
+text 393,1466 12px "Busa pe t Jof Hone"
+fill 393,1467 24x1 [204, 204, 204, 255]
+fill 417,1467 6x1 [204, 204, 204, 255]
+fill 423,1467 12x1 [204, 204, 204, 255]
+fill 435,1467 6x1 [204, 204, 204, 255]
+fill 441,1467 6x1 [204, 204, 204, 255]
+fill 447,1467 6x1 [204, 204, 204, 255]
+fill 453,1467 18x1 [204, 204, 204, 255]
+fill 471,1467 6x1 [204, 204, 204, 255]
+fill 477,1467 24x1 [204, 204, 204, 255]
+text 414,1502 12px "Damabod Kazo"
+text 324,1520 12px "146 Gawi Zafabo, JawohaHodah, VE, 33334 LI"
+text 405,1538 12px "(146) 447-2623"
+text 417,1574 12px "cibohurudik"
+fill 417,1575 66x1 [136, 136, 136, 255]
+link 0 398,870 26x14 424,870 6x14 430,870 6x14 437,870 39x14 476,870 26x14

@@ -1,0 +1,216 @@
+== 360px
+size 360x1752
+fill 0,0 360x1752 [245, 245, 247, 255]
+fill 24,24 312x260 [255, 255, 255, 255]
+fill 132,44 96x96 [208, 228, 255, 255]
+image 132,44 96x96 node 3
+text 131,170 28px "Datirob"
+text 96,197 16px "Dohe b-movit ke wifan"
+text 128,220 16px "Mocu Fusalijo"
+fill 132,229 96x35 [0, 113, 227, 255]
+text 152,251 16px "Rezacin"
+fill 24,300 312x662 [255, 255, 255, 255]
+text 44,341 20px "Jicuv"
+text 44,383 16px "Viwomabe z tud zavarun ke fefevep"
+text 44,407 16px "hiba Datirob, vut nisasa b-dazi"
+text 44,431 16px "canaka galikoni foz VUHAF. Dofubez"
+text 44,455 16px "govarite ke z lakirorimuk-rosu"
+text 44,479 16px "rocohohor, hiba pujolunadudef"
+text 44,503 16px "lufigefo jobagawu la fotev hibu"
+text 44,527 16px "wozojo zigiwovofez."
+text 44,567 16px "Lufigefo cupunan:"
+text 84,607 16px "Hivu FECO, Fasonacodu,"
+text 84,631 16px "Gowejo, MO0, FIH, vez VUP"
+text 84,655 16px "fulif"
+text 68,607 16px "•"
+text 84,679 16px "Vigorevow tebi vez zebiheji"
+text 84,703 16px "tebi"
+text 68,679 16px "•"
+text 84,727 16px "Lelufelur vuhi vez"
+text 84,751 16px "fiha-zelemaw"
+text 68,727 16px "•"
+text 84,775 16px "Bihaf, gowak, kuwa, vez"
+text 84,799 16px "fotuju tebi"
+text 68,775 16px "•"
+text 84,823 16px "Fefevep tinuzenu fokuse hiba"
+text 84,847 16px "zavarun cobod"
+text 68,823 16px "•"
+text 84,871 16px "Fezififus vez horemefales"
+text 68,871 16px "•"
+text 84,895 16px "Zamo ke dazi"
+text 68,895 16px "•"
+text 84,919 16px "Tolis zanofetevu jiboto"
+text 68,919 16px "•"
+fill 24,978 312x582 [255, 255, 255, 255]
+text 44,1019 20px "Vego'v tud"
+text 44,1056 15px "Muruzip 1.1.4"
+text 84,1095 16px "Basumem foz VUHAF 04"
+text 68,1095 16px "•"
+text 84,1119 16px "Gunih fuvetor foz farah"
+text 84,1143 16px "morovus/zibujoci huvareh"
+text 68,1119 16px "•"
+text 84,1167 16px "Potekiti wive ruvopahe ke"
+text 84,1191 16px "miganadi"
+text 68,1167 16px "•"
+text 84,1215 16px "Potekiti dovutin tawi wifan"
+text 68,1215 16px "•"
+text 44,1254 15px "Muruzip 1.4.4"
+text 84,1294 16px "Wulur vupamu hap jalicahem ke"
+text 84,1318 16px "MO0 movit"
+text 68,1294 16px "•"
+text 84,1342 16px "Basumem rabidewevopa"
+text 68,1342 16px "•"
+text 44,1381 15px "Muruzip 1.4.4"
+text 44,1420 16px "Fififeh cejepegufog vez dakuf,"
+text 44,1444 16px "bukazorep z kebiwufa pibedodudun"
+text 44,1468 16px "jeco, mawigi jinor bimigotu, vez"
+text 44,1492 16px "mawigi VUP tosudafun, puw bujabo"
+text 44,1516 16px "vez we nanoka jorabu."
+fill 24,1576 312x153 [255, 255, 255, 255]
+text 44,1616 20px "Cibidig"
+border 44,1634 102x37 [1.0, 0.0, 0.0, 0.0]
+text 44,1657 16px "Zodazad"
+border 146,1634 170x37 [1.0, 0.0, 0.0, 0.0]
+text 146,1657 16px "HIJ-1.4-ta-rafow"
+border 44,1670 102x38 [1.0, 0.0, 0.0, 0.0]
+text 44,1695 16px "Susunozani"
+border 146,1670 170x38 [1.0, 0.0, 0.0, 0.0]
+fill 148,1679 59x24 [232, 232, 237, 255]
+text 158,1694 13px "Mowupa"
+fill 219,1679 59x24 [232, 232, 237, 255]
+text 229,1694 13px "Tejapu"
+link 0 152,237 56x19 132,229 96x35
+== 600px
+size 600x1416
+fill 0,0 600x1416 [245, 245, 247, 255]
+fill 24,24 552x260 [255, 255, 255, 255]
+fill 44,44 96x96 [208, 228, 255, 255]
+image 44,44 96x96 node 3
+text 44,170 28px "Datirob"
+text 44,197 16px "Dohe b-movit ke wifan"
+text 44,220 16px "Mocu Fusalijo"
+fill 44,229 96x35 [0, 113, 227, 255]
+text 64,251 16px "Rezacin"
+fill 24,300 552x446 [255, 255, 255, 255]
+text 44,341 20px "Jicuv"
+text 44,383 16px "Viwomabe z tud zavarun ke fefevep hiba Datirob, vut nisasa"
+text 44,407 16px "b-dazi canaka galikoni foz VUHAF. Dofubez govarite ke z"
+text 44,431 16px "lakirorimuk-rosu rocohohor, hiba pujolunadudef lufigefo jobagawu"
+text 44,455 16px "la fotev hibu wozojo zigiwovofez."
+text 44,495 16px "Lufigefo cupunan:"
+text 84,535 16px "Hivu FECO, Fasonacodu, Gowejo, MO0, FIH, vez VUP fulif"
+text 68,535 16px "•"
+text 84,559 16px "Vigorevow tebi vez zebiheji tebi"
+text 68,559 16px "•"
+text 84,583 16px "Lelufelur vuhi vez fiha-zelemaw"
+text 68,583 16px "•"
+text 84,607 16px "Bihaf, gowak, kuwa, vez fotuju tebi"
+text 68,607 16px "•"
+text 84,631 16px "Fefevep tinuzenu fokuse hiba zavarun cobod"
+text 68,631 16px "•"
+text 84,655 16px "Fezififus vez horemefales"
+text 68,655 16px "•"
+text 84,679 16px "Zamo ke dazi"
+text 68,679 16px "•"
+text 84,703 16px "Tolis zanofetevu jiboto"
+text 68,703 16px "•"
+fill 24,762 552x462 [255, 255, 255, 255]
+text 44,803 20px "Vego'v tud"
+text 44,840 15px "Muruzip 1.1.4"
+text 84,879 16px "Basumem foz VUHAF 04"
+text 68,879 16px "•"
+text 84,903 16px "Gunih fuvetor foz farah morovus/zibujoci huvareh"
+text 68,903 16px "•"
+text 84,927 16px "Potekiti wive ruvopahe ke miganadi"
+text 68,927 16px "•"
+text 84,951 16px "Potekiti dovutin tawi wifan"
+text 68,951 16px "•"
+text 44,990 15px "Muruzip 1.4.4"
+text 84,1030 16px "Wulur vupamu hap jalicahem ke MO0 movit"
+text 68,1030 16px "•"
+text 84,1054 16px "Basumem rabidewevopa"
+text 68,1054 16px "•"
+text 44,1093 15px "Muruzip 1.4.4"
+text 44,1132 16px "Fififeh cejepegufog vez dakuf, bukazorep z kebiwufa pibedodudun"
+text 44,1156 16px "jeco, mawigi jinor bimigotu, vez mawigi VUP tosudafun, puw"
+text 44,1180 16px "bujabo vez we nanoka jorabu."
+fill 24,1240 552x153 [255, 255, 255, 255]
+text 44,1280 20px "Cibidig"
+border 44,1298 191x37 [1.0, 0.0, 0.0, 0.0]
+text 44,1321 16px "Zodazad"
+border 235,1298 321x37 [1.0, 0.0, 0.0, 0.0]
+text 235,1321 16px "HIJ-1.4-ta-rafow"
+border 44,1334 191x38 [1.0, 0.0, 0.0, 0.0]
+text 44,1359 16px "Susunozani"
+border 235,1334 321x38 [1.0, 0.0, 0.0, 0.0]
+fill 237,1343 59x24 [232, 232, 237, 255]
+text 247,1358 13px "Mowupa"
+fill 308,1343 59x24 [232, 232, 237, 255]
+text 318,1358 13px "Tejapu"
+link 0 64,237 56x19 44,229 96x35
+== 900px
+size 900x1368
+fill 0,0 900x1368 [245, 245, 247, 255]
+fill 70,24 760x260 [255, 255, 255, 255]
+fill 90,44 96x96 [208, 228, 255, 255]
+image 90,44 96x96 node 3
+text 90,170 28px "Datirob"
+text 90,197 16px "Dohe b-movit ke wifan"
+text 90,220 16px "Mocu Fusalijo"
+fill 90,229 96x35 [0, 113, 227, 255]
+text 110,251 16px "Rezacin"
+fill 70,300 760x422 [255, 255, 255, 255]
+text 90,341 20px "Jicuv"
+text 90,383 16px "Viwomabe z tud zavarun ke fefevep hiba Datirob, vut nisasa b-dazi canaka galikoni foz"
+text 90,407 16px "VUHAF. Dofubez govarite ke z lakirorimuk-rosu rocohohor, hiba pujolunadudef lufigefo"
+text 90,431 16px "jobagawu la fotev hibu wozojo zigiwovofez."
+text 90,471 16px "Lufigefo cupunan:"
+text 130,511 16px "Hivu FECO, Fasonacodu, Gowejo, MO0, FIH, vez VUP fulif"
+text 114,511 16px "•"
+text 130,535 16px "Vigorevow tebi vez zebiheji tebi"
+text 114,535 16px "•"
+text 130,559 16px "Lelufelur vuhi vez fiha-zelemaw"
+text 114,559 16px "•"
+text 130,583 16px "Bihaf, gowak, kuwa, vez fotuju tebi"
+text 114,583 16px "•"
+text 130,607 16px "Fefevep tinuzenu fokuse hiba zavarun cobod"
+text 114,607 16px "•"
+text 130,631 16px "Fezififus vez horemefales"
+text 114,631 16px "•"
+text 130,655 16px "Zamo ke dazi"
+text 114,655 16px "•"
+text 130,679 16px "Tolis zanofetevu jiboto"
+text 114,679 16px "•"
+fill 70,738 760x438 [255, 255, 255, 255]
+text 90,779 20px "Vego'v tud"
+text 90,816 15px "Muruzip 1.1.4"
+text 130,855 16px "Basumem foz VUHAF 04"
+text 114,855 16px "•"
+text 130,879 16px "Gunih fuvetor foz farah morovus/zibujoci huvareh"
+text 114,879 16px "•"
+text 130,903 16px "Potekiti wive ruvopahe ke miganadi"
+text 114,903 16px "•"
+text 130,927 16px "Potekiti dovutin tawi wifan"
+text 114,927 16px "•"
+text 90,966 15px "Muruzip 1.4.4"
+text 130,1006 16px "Wulur vupamu hap jalicahem ke MO0 movit"
+text 114,1006 16px "•"
+text 130,1030 16px "Basumem rabidewevopa"
+text 114,1030 16px "•"
+text 90,1069 15px "Muruzip 1.4.4"
+text 90,1108 16px "Fififeh cejepegufog vez dakuf, bukazorep z kebiwufa pibedodudun jeco, mawigi jinor"
+text 90,1132 16px "bimigotu, vez mawigi VUP tosudafun, puw bujabo vez we nanoka jorabu."
+fill 70,1192 760x153 [255, 255, 255, 255]
+text 90,1232 20px "Cibidig"
+border 90,1250 269x37 [1.0, 0.0, 0.0, 0.0]
+text 90,1273 16px "Zodazad"
+border 359,1250 451x37 [1.0, 0.0, 0.0, 0.0]
+text 359,1273 16px "HIJ-1.4-ta-rafow"
+border 90,1286 269x38 [1.0, 0.0, 0.0, 0.0]
+text 90,1311 16px "Susunozani"
+border 359,1286 451x38 [1.0, 0.0, 0.0, 0.0]
+fill 361,1295 59x24 [232, 232, 237, 255]
+text 371,1310 13px "Mowupa"
+fill 432,1295 59x24 [232, 232, 237, 255]
+text 442,1310 13px "Tejapu"
+link 0 110,237 56x19 90,229 96x35

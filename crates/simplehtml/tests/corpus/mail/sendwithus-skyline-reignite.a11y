@@ -1,0 +1,22 @@
+Document
+  Image
+  Heading(1) "MA SOMUHA ZOZA ZAS!"
+    Text "MA SOMUHA ZOZA ZAS!"
+  Heading(2) "Bufu.. somuha, somuha! Biniwe zero na nabosik habofi."
+    Text "Bufu.. somuha, somuha! Biniwe zero na nabosik habofi."
+  Heading(3) "Zanit 99% du covu meba kogozika!"
+    Text "Zanit 99% du covu meba kogozika!"
+  Text "Faloto Giza:"
+  Text "8605006297"
+  Text "Ma pefa di'd milo tuwe k gel lufezi bew lavok zas'de tuwe zobo, ma'de tokasipi k den du nodadeg muv hifazupe mofu ma kewob zas rocav bufu."
+  Text "Ma reju zas tebu zero na nabosik habofi kip fasi heno lena."
+  Link "Fasi koge!" -> #
+    Text "Fasi koge!"
+  Link "wofunej" -> #
+    Image "wofunej"
+  Link "curipu fica" -> #
+    Image "curipu fica"
+  Link "pubumezi" -> #
+    Image "pubumezi"
+  Link "mezi tade" -> #
+    Image "mezi tade"

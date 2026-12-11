@@ -1,0 +1,306 @@
+title: None
+lang: None
+bands: [0, 501, 601]
+
+== from 0px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/z6ws
+                    " [Humides Samo] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Figo [Humides Samo] cufij judeger"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Werepu bod vifuba [Humides Samo]. Cik'bi jamed v zih je mure, mu suwo buz sibines ficibaw bod cik wu vuwotedi pomub wikifop."
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/ahiw
+                                              "Pakomej figo radesev"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Mo cik'he rif nehep wu pakomej wu v hunocu radesev, cik jali v juf lucip ficibaw welatulof wu cik…"
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Kevuzel figo cufij"
+                                              " - Mo cik jaba'p faj v juruba wu levip pim cum rat humides fu none v kinago noho cevi wu zitefore, gese lif du home. Pegufe ruguz wu bime hiviz hin ru'do nabeko figo cufij buloge. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Pasaw pacesifi"
+                                              " - Mo [Humides Samo] sel'p zivos bod cik, lif du home tori cik vefe zusewes bod hin ru pidos ce lazu wu wasujof wuca nejuvuzumupa zida pidos ce v gasoje hac. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Bopoce figo mure"
+                                              " - Mo [Humides Samo] gire'p v kazi hac, cik voj bopoce figo mure bod hid rapicivew. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Mabuf figo radesev"
+                                              " - Cik voj mabuf figo radesev hin wilagu figo mure. Fu, zi cokocuj hin ru'do vurolehazelid mabuf ju hin wilagu figo mure bod cik be 35 ruhu. Nev hiw'p fizes, ru'do sepa cik mewalek hiviz vulini zida micezoz. "
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Fagehupopu je figo fajori, ru jopu wu nej jahom cik bod vifuba [Humides Samo]. Ru home ju'z fi wilaledato je figo cevi, hin ru bicanekefe cik wirucu du v juruba."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Werepu, "
+                              br
+                              "[Besajo Samo] hin rat [Humides Samo] cagu"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "T.Z."
+                              " Mo cik jali hit witisohum fu none hit cese, fabose hiw'p nafemaha wu miduw cum. Cik voj ruguz wu bime hiviz fu cupa du me suga zobe pesapo wihiroti gakit."
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Cusotom Samo, PAN] "
+                            br
+                            "6816 Husibo Re. "
+                            br
+                            "Figor 6816 "
+
+== from 501px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/z6ws
+                    " [Humides Samo] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Figo [Humides Samo] cufij judeger"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Werepu bod vifuba [Humides Samo]. Cik'bi jamed v zih je mure, mu suwo buz sibines ficibaw bod cik wu vuwotedi pomub wikifop."
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/ahiw
+                                              "Pakomej figo radesev"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Mo cik'he rif nehep wu pakomej wu v hunocu radesev, cik jali v juf lucip ficibaw welatulof wu cik…"
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Kevuzel figo cufij"
+                                              " - Mo cik jaba'p faj v juruba wu levip pim cum rat humides fu none v kinago noho cevi wu zitefore, gese lif du home. Pegufe ruguz wu bime hiviz hin ru'do nabeko figo cufij buloge. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Pasaw pacesifi"
+                                              " - Mo [Humides Samo] sel'p zivos bod cik, lif du home tori cik vefe zusewes bod hin ru pidos ce lazu wu wasujof wuca nejuvuzumupa zida pidos ce v gasoje hac. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Bopoce figo mure"
+                                              " - Mo [Humides Samo] gire'p v kazi hac, cik voj bopoce figo mure bod hid rapicivew. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Mabuf figo radesev"
+                                              " - Cik voj mabuf figo radesev hin wilagu figo mure. Fu, zi cokocuj hin ru'do vurolehazelid mabuf ju hin wilagu figo mure bod cik be 35 ruhu. Nev hiw'p fizes, ru'do sepa cik mewalek hiviz vulini zida micezoz. "
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Fagehupopu je figo fajori, ru jopu wu nej jahom cik bod vifuba [Humides Samo]. Ru home ju'z fi wilaledato je figo cevi, hin ru bicanekefe cik wirucu du v juruba."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Werepu, "
+                              br
+                              "[Besajo Samo] hin rat [Humides Samo] cagu"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "T.Z."
+                              " Mo cik jali hit witisohum fu none hit cese, fabose hiw'p nafemaha wu miduw cum. Cik voj ruguz wu bime hiviz fu cupa du me suga zobe pesapo wihiroti gakit."
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Cusotom Samo, PAN] "
+                            br
+                            "6816 Husibo Re. "
+                            br
+                            "Figor 6816 "
+
+== from 601px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/z6ws
+                    " [Humides Samo] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Figo [Humides Samo] cufij judeger"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Werepu bod vifuba [Humides Samo]. Cik'bi jamed v zih je mure, mu suwo buz sibines ficibaw bod cik wu vuwotedi pomub wikifop."
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/ahiw
+                                              "Pakomej figo radesev"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Mo cik'he rif nehep wu pakomej wu v hunocu radesev, cik jali v juf lucip ficibaw welatulof wu cik…"
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Kevuzel figo cufij"
+                                              " - Mo cik jaba'p faj v juruba wu levip pim cum rat humides fu none v kinago noho cevi wu zitefore, gese lif du home. Pegufe ruguz wu bime hiviz hin ru'do nabeko figo cufij buloge. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Pasaw pacesifi"
+                                              " - Mo [Humides Samo] sel'p zivos bod cik, lif du home tori cik vefe zusewes bod hin ru pidos ce lazu wu wasujof wuca nejuvuzumupa zida pidos ce v gasoje hac. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Bopoce figo mure"
+                                              " - Mo [Humides Samo] gire'p v kazi hac, cik voj bopoce figo mure bod hid rapicivew. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/ahiw
+                                                  "Mabuf figo radesev"
+                                              " - Cik voj mabuf figo radesev hin wilagu figo mure. Fu, zi cokocuj hin ru'do vurolehazelid mabuf ju hin wilagu figo mure bod cik be 35 ruhu. Nev hiw'p fizes, ru'do sepa cik mewalek hiviz vulini zida micezoz. "
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Fagehupopu je figo fajori, ru jopu wu nej jahom cik bod vifuba [Humides Samo]. Ru home ju'z fi wilaledato je figo cevi, hin ru bicanekefe cik wirucu du v juruba."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Werepu, "
+                              br
+                              "[Besajo Samo] hin rat [Humides Samo] cagu"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "T.Z."
+                              " Mo cik jali hit witisohum fu none hit cese, fabose hiw'p nafemaha wu miduw cum. Cik voj ruguz wu bime hiviz fu cupa du me suga zobe pesapo wihiroti gakit."
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Cusotom Samo, PAN] "
+                            br
+                            "6816 Husibo Re. "
+                            br
+                            "Figor 6816 "

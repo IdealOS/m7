@@ -1,0 +1,153 @@
+== 360px
+size 360x475
+fill 0,0 360x475 [255, 255, 255, 255]
+fill 0,0 600x475 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x360 [0.0, 0.0, 1.0, 0.0]
+text 20,105 35px "Cehu tusojan"
+text 20,144 35px "jaromari tona gora"
+text 20,182 35px "duvuwow!"
+text 20,214 18px "Pi Tamolu,"
+text 20,242 13px "Cehu tusojan jaromari tona gora duvuwow. Wu wem les"
+text 20,261 13px "fim gedero cehu jaromari, kekuce"
+text 234,261 13px "gatazul wefedac"
+fill 234,263 46x1 [0, 0, 238, 255]
+fill 280,263 6x1 [0, 0, 238, 255]
+fill 286,263 46x1 [0, 0, 238, 255]
+text 332,261 13px "."
+fill 20,286 190x33 [216, 74, 56, 255]
+text 40,306 13px "Ficici Tusojan Jaromari"
+text 20,351 13px "Nanane zez vusej m fejagega,"
+text 20,372 18px "Bavukuz Sene"
+fill 0,416 600x59 [31, 31, 31, 255]
+fill 0,416 600x59 [31, 31, 31, 255]
+fill 0,416 600x59 [31, 31, 31, 255]
+text 20,449 12px "Gatazul Co\u{a0}\u{a0}|\u{a0}\u{a0} Kasibiso\u{a0}\u{a0}|\u{a0}\u{a0} Zuhehos\u{a0}\u{a0}|\u{a0}\u{a0} Wefedac"
+fill 20,450 42x1 [255, 255, 255, 255]
+fill 62,450 6x1 [255, 255, 255, 255]
+fill 68,450 12x1 [255, 255, 255, 255]
+fill 116,450 48x1 [255, 255, 255, 255]
+fill 200,450 42x1 [255, 255, 255, 255]
+fill 278,450 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 0 234,248 46x19 280,248 6x19 286,248 46x19
+link 0 40,286 39x33 79,286 6x33 86,286 46x33 131,286 6x33 138,286 52x33 20,286 190x33
+link 0 20,436 42x19 62,436 6x19 68,436 12x19
+link 0 116,436 48x19
+link 0 200,436 42x19
+link 0 278,436 42x19
+== 600px
+size 600x600
+fill 0,0 600x600 [255, 255, 255, 255]
+fill 0,0 600x475 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x360 [0.0, 0.0, 1.0, 0.0]
+text 20,105 35px "Cehu tusojan"
+text 20,144 35px "jaromari tona gora"
+text 20,182 35px "duvuwow!"
+text 20,214 18px "Pi Tamolu,"
+text 20,242 13px "Cehu tusojan jaromari tona gora duvuwow. Wu wem les"
+text 20,261 13px "fim gedero cehu jaromari, kekuce"
+text 234,261 13px "gatazul wefedac"
+fill 234,263 46x1 [0, 0, 238, 255]
+fill 280,263 6x1 [0, 0, 238, 255]
+fill 286,263 46x1 [0, 0, 238, 255]
+text 332,261 13px "."
+fill 20,286 190x33 [216, 74, 56, 255]
+text 40,306 13px "Ficici Tusojan Jaromari"
+text 20,351 13px "Nanane zez vusej m fejagega,"
+text 20,372 18px "Bavukuz Sene"
+fill 0,416 600x59 [31, 31, 31, 255]
+fill 0,416 600x59 [31, 31, 31, 255]
+fill 0,416 600x59 [31, 31, 31, 255]
+text 20,449 12px "Gatazul Co\u{a0}\u{a0}|\u{a0}\u{a0} Kasibiso\u{a0}\u{a0}|\u{a0}\u{a0} Zuhehos\u{a0}\u{a0}|\u{a0}\u{a0} Wefedac"
+fill 20,450 42x1 [255, 255, 255, 255]
+fill 62,450 6x1 [255, 255, 255, 255]
+fill 68,450 12x1 [255, 255, 255, 255]
+fill 116,450 48x1 [255, 255, 255, 255]
+fill 200,450 42x1 [255, 255, 255, 255]
+fill 278,450 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 0 234,248 46x19 280,248 6x19 286,248 46x19
+link 0 40,286 39x33 79,286 6x33 86,286 46x33 131,286 6x33 138,286 52x33 20,286 190x33
+link 0 20,436 42x19 62,436 6x19 68,436 12x19
+link 0 116,436 48x19
+link 0 200,436 42x19
+link 0 278,436 42x19
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x475 [255, 255, 255, 255]
+fill 0,0 900x56 [31, 31, 31, 255]
+fill 150,0 303x56 [31, 31, 31, 255]
+image 170,10 142x30 node 15
+fill 453,0 297x56 [31, 31, 31, 255]
+image 463,10 30x30 node 22
+image 498,10 30x30 node 25
+image 533,10 30x30 node 28
+image 568,10 30x30 node 31
+image 603,10 30x30 node 34
+border 0,56 900x360 [0.0, 0.0, 1.0, 0.0]
+text 170,105 35px "Cehu tusojan"
+text 170,144 35px "jaromari tona gora"
+text 170,182 35px "duvuwow!"
+text 170,214 18px "Pi Tamolu,"
+text 170,242 13px "Cehu tusojan jaromari tona gora duvuwow. Wu wem les"
+text 170,261 13px "fim gedero cehu jaromari, kekuce"
+text 384,261 13px "gatazul wefedac"
+fill 384,263 46x1 [0, 0, 238, 255]
+fill 430,263 6x1 [0, 0, 238, 255]
+fill 436,263 46x1 [0, 0, 238, 255]
+text 482,261 13px "."
+fill 170,286 190x33 [216, 74, 56, 255]
+text 190,306 13px "Ficici Tusojan Jaromari"
+text 170,351 13px "Nanane zez vusej m fejagega,"
+text 170,372 18px "Bavukuz Sene"
+fill 0,416 900x59 [31, 31, 31, 255]
+fill 150,416 600x59 [31, 31, 31, 255]
+fill 150,416 600x59 [31, 31, 31, 255]
+text 170,449 12px "Gatazul Co\u{a0}\u{a0}|\u{a0}\u{a0} Kasibiso\u{a0}\u{a0}|\u{a0}\u{a0} Zuhehos\u{a0}\u{a0}|\u{a0}\u{a0} Wefedac"
+fill 170,450 42x1 [255, 255, 255, 255]
+fill 212,450 6x1 [255, 255, 255, 255]
+fill 218,450 12x1 [255, 255, 255, 255]
+fill 266,450 48x1 [255, 255, 255, 255]
+fill 350,450 42x1 [255, 255, 255, 255]
+fill 428,450 42x1 [255, 255, 255, 255]
+link 0 170,10 142x30
+link 0 463,10 30x30
+link 0 498,10 30x30
+link 0 533,10 30x30
+link 0 568,10 30x30
+link 0 603,10 30x30
+link 0 384,248 46x19 430,248 6x19 436,248 46x19
+link 0 190,286 39x33 229,286 6x33 236,286 46x33 281,286 6x33 288,286 52x33 170,286 190x33
+link 0 170,436 42x19 212,436 6x19 218,436 12x19
+link 0 266,436 48x19
+link 0 350,436 42x19
+link 0 428,436 42x19

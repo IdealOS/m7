@@ -1,0 +1,71 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16.0)]}
+  Heading(1) Block {size 24, weight 700, margin [Px(0.0), Px(0.0), Px(12.0), Px(0.0)]}
+    "Feeds Help"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Feeds follows websites that publish a feed (RSS, Atom or JSON Feed) and shows their new posts in one place. It checks each feed about every half hour, whether Feeds is open or not."
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]} #subscribe
+    "Subscribing"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Click "
+    Generic Inline {weight 700}
+      "Subscribe"
+    ", type or paste the feed's address, and press Return. The address is usually shown on the site as \"RSS\" or \"Feed\", and often ends in "
+    Code Inline {Mono}
+      "/feed"
+    ", "
+    Code Inline {Mono}
+      "/rss"
+    " or "
+    Code Inline {Mono}
+      ".xml"
+    ". You can also paste the site's own address: if its page names a feed, Feeds follows that instead. Feeds fetches it straight away and names it after the feed's own title."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "To stop following a feed, choose it in the sidebar and click "
+    Generic Inline {weight 700}
+      "Unsubscribe"
+    ". Its posts are deleted."
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]} #reading
+    "Reading"
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      Generic Inline {weight 700}
+        "All items"
+      " shows every post, newest first. "
+      Generic Inline {weight 700}
+        "Unread"
+      " shows only the ones you haven't opened. Each feed shows its own, with how many are unread."
+    ListItem ListItem
+      "Opening a post marks it read. "
+      Generic Inline {weight 700}
+        "Mark all read"
+      " marks everything in the list."
+    ListItem ListItem
+      Generic Inline {weight 700}
+        "Star"
+      " a post to keep it. "
+      Generic Inline {weight 700}
+        "Starred"
+      " in the sidebar shows every starred post."
+    ListItem ListItem
+      "The search box looks in titles, summaries and authors."
+    ListItem ListItem
+      "The refresh button checks the chosen feed (or every feed) now."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Feeds keeps the newest 500 posts of each feed, and deletes posts you've read once they're 90 days old. Starred posts are never deleted, and neither is a post the feed still lists."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Generic Inline {weight 700}
+      "Open in Web"
+    " shows the post's own page in the Web app, for posts that look better there or carry only a summary. Links in a post open in the Web app too. Videos, audio and embedded players aren't played in Feeds: each shows as a box that says what it is and where it's from, and clicking it opens it in the Web app."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Pictures in a post are fetched along with the feed, in the background, and kept for 30 days, so they show even when you're offline. Settings shows how much space they take, under Storage, and can clear them; recent posts' pictures are then fetched again. Like feeds, they're only fetched from secure (https) addresses on the internet, and only PNG and JPEG pictures of a sensible size are kept. A picture that couldn't be fetched, or one in another format, shows as an empty box. A feed's first fetch gets pictures for its newest posts first; the rest follow over the next few refreshes."
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]} #problems
+    "When a feed doesn't work"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "If a feed can't be fetched, a warning sign appears beside it and the reason shows when you choose it. Feeds keeps trying, less often each time. Feeds only fetches secure (https) addresses on the internet, never addresses on your own network. If you subscribe with an http:// address, Feeds tries the https:// version once and uses it if it works; if the site doesn't offer https, the feed says so."
+  Paragraph Block {bg #eef4ff, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]}
+    "Tip: press Tab to move through the links on a page, and Enter to follow one."

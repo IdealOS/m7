@@ -1,0 +1,44 @@
+Document
+  Heading(1) "Reading mail"
+    Text "Reading mail"
+  Heading(2) "Mailboxes"
+    Text "Mailboxes"
+  Paragraph
+    Text "The sidebar lists the"
+    Text "Inbox"
+    Text ","
+    Text "Starred"
+    Text ","
+    Text "Sent"
+    Text ","
+    Text "All Mail"
+    Text ","
+    Text "Spam"
+    Text "and"
+    Text "Trash"
+    Text ", then your own labels. A number beside a mailbox is how many unread conversations it holds."
+  Heading(2) "Conversations"
+    Text "Conversations"
+  Paragraph
+    Text "Messages are grouped into conversations, newest first. Choose one to read all of its messages, oldest at the top. Unread conversations have a dot and a bold subject."
+  Heading(2) "Email with pictures and layout"
+    Text "Email with pictures and layout"
+  Paragraph
+    Text "Newsletters and receipts show as their senders designed them, with the pictures that came with the message. A wide one is shown smaller to fit the pane. Nothing is fetched from the web when you open a message, so senders can't tell whether you read it."
+  Paragraph
+    Text "Some emails load their pictures from the web instead. Those show as empty boxes, with a note above the message. Press"
+    Text "Show pictures"
+    Text "to fetch them for that message: the sender may then be able to tell that you opened it. They're only fetched from secure (https) addresses on the internet, and only PNG and JPEG pictures of a sensible size are kept. Once fetched they're kept for 30 days (Settings, under Storage, shows how much space they take and can clear them); after that the note comes back, and you can show them again."
+  Paragraph
+    Text "Choosing an email address in a message starts a new message to it. Choosing a web link shows the address with"
+    Text "Copy link"
+    Text ", so you can see where it goes before you open it."
+  Heading(2) "Search"
+    Text "Search"
+  Paragraph
+    Text "Type in the"
+    Text "Search"
+    Text "box above the conversations to show only those whose senders, subject or first lines hold every word you type."
+  Paragraph
+    Link "Back to Mail Help" -> index.html
+      Text "Back to Mail Help"

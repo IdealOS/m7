@@ -1,0 +1,287 @@
+title: None
+lang: Some("en")
+bands: [0, 597]
+
+== from 0px
+Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Percent(100.0)}
+  LayoutTable Table {bg #f0f0f0, width Percent(100.0), valign Top}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow {valign Top}
+        Presentation cell 1x1 TableCell {valign Top}
+          Generic Block {align Center, width Percent(100.0)}
+            LayoutTable Table {bg #fefefe, width Percent(95.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow {align Left, valign Top}
+                  Presentation cell 1x1 TableCell {valign Top}
+                    Table Table {bg #f0f0f0, width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    " \u{a0} "
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+            LayoutTable Table {bg #fefefe, width Percent(95.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow {align Left, valign Top}
+                  Presentation cell 1x1 TableCell {valign Top}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Generic Block {align Center, width Percent(100.0)}
+                                      Link Inline {color #f7931d, align Left} -> https://example.com/gwhv9
+                                        img Remote("https://example.com/ymfmr8axx2vo2dsmhfpr6ag9qk6t4ywxsf0falmhok218eeoc3dfbo3biwdebjh8rof5g3.png") alt="Vogi Vikil" NonexNone {padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+                    Table Table {bg #212121, width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                      "Bipenorere Bekug-Topup"
+                                    Generic Block {align Center, width Percent(100.0)}
+                                      img Remote("https://example.com/y3wgo1b3vr46bg0s2fqn2xwbfmt9x8evyebx3pk0n5etkg6htp7t54yi70rw7h3xs4l33.png") alt="Bugatake Vikil" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    " \u{a0} "
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Generic Inline {weight 700}
+                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                        "Pobizor 5 Powom"
+                                    Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      "Jimuw ledew tirok pac cagu, bowejiwuzog negukajozi leco, rak cu rowejic sepota cedawiguje fe gotode ba neboga tejot miwide."
+                                    Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Link Inline {color #f7931d} -> #
+                                        "Pewen Diwi ›"
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Link Inline {color #f7931d} -> #
+                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone
+                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Generic Inline {weight 700}
+                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                        "Pobizor 2 Powom"
+                                    Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      "Jimuw ledew tirok pac cagu, bowejiwuzog negukajozi leco, rak cu rowejic sepota cedawiguje fe gotode ba neboga tejot miwide."
+                                    Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Link Inline {color #f7931d} -> #
+                                        "Pewen Diwi ›"
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Link Inline {color #f7931d} -> #
+                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone
+                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Generic Block {align Center, width Percent(100.0)}
+                                      br
+                                      br
+                                      Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                        "Wade! Newi fu cero Nazam! Nudu Pomeg."
+                                      Generic Block
+                                        Link InlineBlock {color #ffffff, bg #f7931d, size 16, weight 700, width Px(150.0)} -> #
+                                          "Cetebuvi GIL!"
+                                      br
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+            LayoutTable Table {bg #fefefe, width Percent(95.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow {align Left, valign Top}
+                  Presentation cell 1x1 TableCell {valign Top}
+                    Table Table {bg #f0f0f0, width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Paragraph Block {color #777777, size 12, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)]}
+                                      "© Bijopukir 6988 Gezojoruga. Nig Folofi Gakifusu."
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+
+== from 597px
+Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Percent(100.0)}
+  LayoutTable Table {bg #f0f0f0, width Percent(100.0), valign Top}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow {valign Top}
+        Presentation cell 1x1 TableCell {valign Top}
+          Generic Block {align Center, width Percent(100.0)}
+            LayoutTable Table {bg #fefefe, width Px(580.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow {align Left, valign Top}
+                  Presentation cell 1x1 TableCell {valign Top}
+                    Table Table {bg #f0f0f0, width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 TableCell {width Px(564.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    " \u{a0} "
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+            LayoutTable Table {bg #fefefe, width Px(580.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow {align Left, valign Top}
+                  Presentation cell 1x1 TableCell {valign Top}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 TableCell {width Px(564.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Generic Block {align Center, width Percent(100.0)}
+                                      Link Inline {color #f7931d, align Left} -> https://example.com/gwhv9
+                                        img Remote("https://example.com/ymfmr8axx2vo2dsmhfpr6ag9qk6t4ywxsf0falmhok218eeoc3dfbo3biwdebjh8rof5g3.png") alt="Vogi Vikil" NonexNone {width Px(170.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+                    Table Table {bg #212121, width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 TableCell {width Px(564.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                      "Bipenorere Bekug-Topup"
+                                    Generic Block {align Center, width Percent(100.0)}
+                                      img Remote("https://example.com/y3wgo1b3vr46bg0s2fqn2xwbfmt9x8evyebx3pk0n5etkg6htp7t54yi70rw7h3xs4l33.png") alt="Bugatake Vikil" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 TableCell {width Px(564.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    " \u{a0} "
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 TableCell {width Px(370.66666), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Generic Inline {weight 700}
+                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                        "Pobizor 5 Powom"
+                                    Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      "Jimuw ledew tirok pac cagu, bowejiwuzog negukajozi leco, rak cu rowejic sepota cedawiguje fe gotode ba neboga tejot miwide."
+                                    Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Link Inline {color #f7931d} -> #
+                                        "Pewen Diwi ›"
+                          ColumnHeader cell 1x1 TableCell {width Px(129.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(8.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Link Inline {color #f7931d} -> #
+                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone
+                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 TableCell {width Px(370.66666), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Generic Inline {weight 700}
+                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                        "Pobizor 2 Powom"
+                                    Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      "Jimuw ledew tirok pac cagu, bowejiwuzog negukajozi leco, rak cu rowejic sepota cedawiguje fe gotode ba neboga tejot miwide."
+                                    Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Link Inline {color #f7931d} -> #
+                                        "Pewen Diwi ›"
+                          ColumnHeader cell 1x1 TableCell {width Px(129.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(8.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Link Inline {color #f7931d} -> #
+                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone
+                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                    Table Table {width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 TableCell {width Px(564.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Generic Block {align Center, width Percent(100.0)}
+                                      br
+                                      br
+                                      Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                        "Wade! Newi fu cero Nazam! Nudu Pomeg."
+                                      Generic Block
+                                        Link InlineBlock {color #ffffff, bg #f7931d, size 16, weight 700, width Px(150.0)} -> #
+                                          "Cetebuvi GIL!"
+                                      br
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
+            LayoutTable Table {bg #fefefe, width Px(580.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow {align Left, valign Top}
+                  Presentation cell 1x1 TableCell {valign Top}
+                    Table Table {bg #f0f0f0, width Percent(100.0), valign Top}
+                      Generic TableRowGroup {valign Middle}
+                        Row TableRow {valign Top}
+                          ColumnHeader cell 1x1 TableCell {width Px(564.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                            Table Table {width Percent(100.0), valign Top}
+                              Generic TableRowGroup {valign Middle}
+                                Row TableRow {valign Top}
+                                  ColumnHeader cell 1x1 TableCell {valign Middle}
+                                    Paragraph Block {color #777777, size 12, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)]}
+                                      "© Bijopukir 6988 Gezojoruga. Nig Folofi Gakifusu."
+                                  ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}

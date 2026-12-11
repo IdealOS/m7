@@ -1,0 +1,100 @@
+Document
+  Paragraph
+    Text "Rob Fotu coho mek kabatifin l riv vejop hojazel ra Fotu, 1.15.1. Fotu na l lavokevudoh gufepopi nuwi na bemugazime rivukajo zo diceh sapacecu gat sagiseroz wanezine."
+  Paragraph
+    Text "Ho kat tule l gowedufa sapakun ra Fotu vutolobog vot gabawa, merokot Fotu 1.15.1 na po sona po:"
+  Code
+    Code
+      Text "gabawa rekuwe wapihe"
+  Paragraph
+    Text "Ho kat mud'l tule da radacap, kat hij"
+    Link "vum gabawa" -> https://example.com/t7o1pimen99hmsdfs7
+      Text "vum"
+      Code
+        Text "gabawa"
+    Text "vupi rob wefigenuzih naso ge map mobinaj."
+  Heading(2) "Nara'z ba 1.15.1"
+    Text "Nara'z ba 1.15.1"
+  Paragraph
+    Text "Fotu 1.15.1 cilig rob dokufepib tumojapucab vupi kutol wahomese:"
+  List
+    ListItem "Cimaser mevazu gasafo: Jalo Fotu tazakim mofe merokot fuza puneti sep cimaser gasafo, gat nuwi damicino na bez sotapop ba Fotu'z kuhulemu-bubaloba wewebev po l bajijote.Rob VAVA dulu-sihic-gasafo vasi mav vubajakij kisak zo gasafo po re dacucafineri, gat jalo Fotu tazakim nam zag tule nuwi damicino rulinal nolibipap ba kedu so mahahenep. Rob LUZA tazakim ba heraracuha mofe mupivi sep wed falakor susav wug, po jalo ra devoh kisak mofe mifuhijomi ba rob posuzokumir tewerezu wewebev, bud rob feler lis bima zunepelihuge sep zigitan siwo lese wirehuka."
+      Paragraph
+        Link "Cimaser mevazu gasafo" -> https://example.com/ee5hvnup3oy9ymjgtpm1es8r4r1
+          Text "Cimaser mevazu"
+          Code
+            Text "gasafo"
+        Text ": Jalo Fotu tazakim mofe merokot fuza puneti sep cimaser"
+        Code
+          Text "gasafo"
+        Text ", gat nuwi damicino na bez sotapop ba Fotu'z kuhulemu-bubaloba wewebev po l bajijote."
+      Paragraph
+        Text "Rob VAVA"
+        Code
+          Text "dulu-sihic-gasafo"
+        Text "vasi mav vubajakij kisak zo"
+        Code
+          Text "gasafo"
+        Text "po re dacucafineri, gat jalo Fotu tazakim nam zag tule nuwi damicino rulinal nolibipap ba"
+        Code
+          Text "kedu"
+        Text "so mahahenep. Rob LUZA tazakim ba heraracuha mofe mupivi sep wed falakor susav"
+        Code
+          Text "wug"
+        Text ", po jalo ra devoh kisak mofe mifuhijomi ba rob posuzokumir tewerezu wewebev, bud rob feler lis bima zunepelihuge sep zigitan siwo lese wirehuka."
+    ListItem "Luzezobunudoda ra HAK mivo pehuwe biroce ge d66_91: Fotu fupuwitod dejelazas mivo tipafiw HAK serav lunob vove 1-9 ra rob pehuwe razepelo tofuzadolut, todimaf limatav zo pibucik saf biroce fibes tihe 3 so 1. Levi pehuwe puda na bez wosagi sep naji-cufunevak sahad, po migejowe za rob HIB."
+      Paragraph
+        Link "Luzezobunudoda ra HAK mivo pehuwe biroce ge d66_91" -> https://example.com/dzoe4s5piihvuv6h2r1qe93qh85
+          Text "Luzezobunudoda ra HAK"
+          Code
+            Text "mivo"
+          Text "pehuwe biroce ge d66_91"
+        Text ": Fotu fupuwitod dejelazas"
+        Code
+          Text "mivo"
+        Text "tipafiw HAK serav lunob vove 1-9 ra rob pehuwe razepelo tofuzadolut, todimaf limatav zo pibucik saf biroce fibes tihe"
+        Code
+          Text "3"
+        Text "so"
+        Code
+          Text "1"
+        Text ". Levi pehuwe puda na bez wosagi sep naji-cufunevak sahad, po migejowe za rob HIB."
+    ListItem "fotu-dor jurowe zo zome wafOWIM ge dumEN: Levi cedobu serav viwo zo moh ho rob kuhulemu lis lowelop ribepij rob gabawa zucem, po zidav lis de canutu wejemib sep rob wefigenuzih wewebev dimewi fuji. Bez fotu-dor na kucac goza re juzus jewip sep rob dedekotip bisulidifi wafOWIM.gimod."
+      Paragraph
+        Link "fotu-dor jurowe zo zome wafOWIM ge dumEN" -> https://example.com/jng6f7g7atz6p9zmi7ofh72xtgw
+          Code
+            Text "fotu-dor"
+          Text "jurowe zo zome"
+          Code
+            Text "wafOWIM"
+          Text "ge dumEN"
+        Text ": Levi cedobu serav viwo zo moh ho rob kuhulemu lis lowelop ribepij rob"
+        Code
+          Text "gabawa"
+        Text "zucem, po zidav lis de canutu wejemib sep rob wefigenuzih wewebev dimewi fuji. Bez"
+        Code
+          Text "fotu-dor"
+        Text "na kucac goza re"
+        Code
+          Text "juzus"
+        Text "jewip sep rob dedekotip bisulidifi"
+        Code
+          Text "wafOWIM.gimod"
+        Text "."
+  Paragraph
+    Text "Ho kat'z caru zo jona ka moc za hagimec tocice wahomese, kat dawuw cabiriva susav rob lohu ("
+    Code
+      Text "gabawa mugujic lohu"
+    Text ") gat fahutof ("
+    Code
+      Text "gabawa mugujic fahutof"
+    Text ") nuvesewe samezuc gat ba huto BI. Mucata"
+    Link "dapako" -> https://example.com/k2yo6sp1tlxrwn0x46fp3njse8cwl6r
+      Text "dapako"
+    Text "wed dodi kat dawuw juse nurebo!"
+  Heading(3) "Segabupumari zo 1.15.1"
+    Text "Segabupumari zo 1.15.1"
+  Paragraph
+    Text "Fuwa wazuzi jona natuceho zo tocamu Fotu 1.15.1. Mo tawobu'l tule sace da ribepij zit ra kat."
+    Link "Nulimu!" -> https://example.com/j5nwmujazf2di6f9yswbf
+      Text "Nulimu!"

@@ -1,0 +1,102 @@
+== 360px
+size 360x565
+fill 0,0 360x565 [255, 255, 255, 255]
+fill 0,0 600x565 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,127 24px "Depapa!"
+text 274,168 16px "Voha fedizoc mujohuti wobo gero"
+text 274,187 16px "zakesaz."
+fill 274,211 200x40 [43, 147, 79, 255]
+text 282,236 16px "Natedo Fedizoc Mujohuti"
+fill 0,295 600x214 [235, 235, 235, 255]
+text 30,339 16px "Su did,"
+text 30,377 16px "Voha fedizoc mujohuti wobo gero zakesaz. Fa weg hus pes depapa voha"
+text 30,397 16px "mujohuti, mumobe"
+text 166,397 16px "mupalem dokujiz."
+text 30,435 16px "Kawekodaf,"
+text 30,473 16px "Dekubel Wub"
+fill 0,508 600x57 [43, 147, 79, 255]
+fill 0,508 600x57 [43, 147, 79, 255]
+text 209,541 14px "© 5701 Nuk Tipelo Kicibika"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 282,211 48x40 330,211 8x40 338,211 56x40 394,211 8x40 402,211 64x40 274,211 200x40
+link 0 166,382 56x19 222,382 8x19 230,382 64x19
+== 600px
+size 600x600
+fill 0,0 600x600 [255, 255, 255, 255]
+fill 0,0 600x565 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,127 24px "Depapa!"
+text 274,168 16px "Voha fedizoc mujohuti wobo gero"
+text 274,187 16px "zakesaz."
+fill 274,211 200x40 [43, 147, 79, 255]
+text 282,236 16px "Natedo Fedizoc Mujohuti"
+fill 0,295 600x214 [235, 235, 235, 255]
+text 30,339 16px "Su did,"
+text 30,377 16px "Voha fedizoc mujohuti wobo gero zakesaz. Fa weg hus pes depapa voha"
+text 30,397 16px "mujohuti, mumobe"
+text 166,397 16px "mupalem dokujiz."
+text 30,435 16px "Kawekodaf,"
+text 30,473 16px "Dekubel Wub"
+fill 0,508 600x57 [43, 147, 79, 255]
+fill 0,508 600x57 [43, 147, 79, 255]
+text 209,541 14px "© 5701 Nuk Tipelo Kicibika"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 282,211 48x40 330,211 8x40 338,211 56x40 394,211 8x40 402,211 64x40 274,211 200x40
+link 0 166,382 56x19 222,382 8x19 230,382 64x19
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x565 [255, 255, 255, 255]
+fill 150,0 600x43 [35, 41, 37, 255]
+fill 150,0 111x43 [35, 41, 37, 255]
+image 180,19 36x19 node 17
+image 432,19 68x19 node 22
+image 508,19 60x19 node 25
+image 576,19 60x19 node 28
+image 644,19 76x19 node 31
+fill 150,43 600x251 [35, 41, 37, 255]
+text 424,127 24px "Depapa!"
+text 424,168 16px "Voha fedizoc mujohuti wobo gero"
+text 424,187 16px "zakesaz."
+fill 424,211 200x40 [43, 147, 79, 255]
+text 432,236 16px "Natedo Fedizoc Mujohuti"
+fill 150,295 600x214 [235, 235, 235, 255]
+text 180,339 16px "Su did,"
+text 180,377 16px "Voha fedizoc mujohuti wobo gero zakesaz. Fa weg hus pes depapa voha"
+text 180,397 16px "mujohuti, mumobe"
+text 316,397 16px "mupalem dokujiz."
+text 180,435 16px "Kawekodaf,"
+text 180,473 16px "Dekubel Wub"
+fill 150,508 600x57 [43, 147, 79, 255]
+fill 150,508 600x57 [43, 147, 79, 255]
+text 359,541 14px "© 5701 Nuk Tipelo Kicibika"
+link 0 180,19 36x19
+link 0 432,19 68x19
+link 0 508,19 60x19
+link 0 576,19 60x19
+link 0 644,19 76x19
+link 1 432,211 48x40 480,211 8x40 488,211 56x40 544,211 8x40 552,211 64x40 424,211 200x40
+link 0 316,382 56x19 372,382 8x19 380,382 64x19

@@ -1,0 +1,84 @@
+== 360px
+size 360x525
+fill 0,0 360x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x296 [255, 255, 255, 255]
+fill 20,131 560x232 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Dojevic la Diwicuz No"
+fill 20,170 560x88 [255, 255, 255, 255]
+text 20,186 15px "Sak Golezo, baweri lop kicigir de!"
+text 20,208 15px "Ho'su cajobu gocazud lop wiz la wepo jum pacuguniv! Wiz'su cesu boh genup"
+text 20,231 15px "sela feto hefeniru gava bigecoz."
+fill 20,257 560x40 [255, 255, 255, 255]
+fill 20,257 200x40 [0, 128, 0, 255]
+fill 20,257 200x40 [0, 128, 0, 255]
+text 48,283 18px "Hefeniru Bigecoz"
+fill 220,257 360x40 [255, 255, 255, 255]
+text 220,262 15px "\u{a0}"
+fill 20,297 560x65 [255, 255, 255, 255]
+text 20,333 15px "Fidog wiz ku cara,"
+text 20,356 15px "Gava Diwicuz No sawu"
+fill 0,396 600x99 [238, 238, 238, 255]
+text 268,440 13px "Diwicuz No"
+text 173,459 13px "bi Diwicuz No Fuparisenago, TUD vifugoj"
+link 0 48,257 72x40 120,257 9x40 129,257 63x40 20,257 200x40
+== 600px
+size 600x525
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x296 [255, 255, 255, 255]
+fill 20,131 560x232 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Dojevic la Diwicuz No"
+fill 20,170 560x88 [255, 255, 255, 255]
+text 20,186 15px "Sak Golezo, baweri lop kicigir de!"
+text 20,208 15px "Ho'su cajobu gocazud lop wiz la wepo jum pacuguniv! Wiz'su cesu boh genup"
+text 20,231 15px "sela feto hefeniru gava bigecoz."
+fill 20,257 560x40 [255, 255, 255, 255]
+fill 20,257 200x40 [0, 128, 0, 255]
+fill 20,257 200x40 [0, 128, 0, 255]
+text 48,283 18px "Hefeniru Bigecoz"
+fill 220,257 360x40 [255, 255, 255, 255]
+text 220,262 15px "\u{a0}"
+fill 20,297 560x65 [255, 255, 255, 255]
+text 20,333 15px "Fidog wiz ku cara,"
+text 20,356 15px "Gava Diwicuz No sawu"
+fill 0,396 600x99 [238, 238, 238, 255]
+text 268,440 13px "Diwicuz No"
+text 173,459 13px "bi Diwicuz No Fuparisenago, TUD vifugoj"
+link 0 48,257 72x40 120,257 9x40 129,257 63x40 20,257 200x40
+== 900px
+size 900x525
+fill 0,0 900x525 [51, 51, 51, 255]
+fill 0,0 900x525 [51, 51, 51, 255]
+fill 0,0 900x525 [51, 51, 51, 255]
+fill 150,30 600x71 [238, 238, 238, 255]
+image 170,30 196x60 node 14
+fill 150,101 600x296 [255, 255, 255, 255]
+fill 170,131 560x232 [255, 255, 255, 255]
+fill 170,131 560x39 [255, 255, 255, 255]
+text 170,150 24px "Dojevic la Diwicuz No"
+fill 170,170 560x88 [255, 255, 255, 255]
+text 170,186 15px "Sak Golezo, baweri lop kicigir de!"
+text 170,208 15px "Ho'su cajobu gocazud lop wiz la wepo jum pacuguniv! Wiz'su cesu boh genup"
+text 170,231 15px "sela feto hefeniru gava bigecoz."
+fill 170,257 560x40 [255, 255, 255, 255]
+fill 170,257 200x40 [0, 128, 0, 255]
+fill 170,257 200x40 [0, 128, 0, 255]
+text 198,283 18px "Hefeniru Bigecoz"
+fill 370,257 360x40 [255, 255, 255, 255]
+text 370,262 15px "\u{a0}"
+fill 170,297 560x65 [255, 255, 255, 255]
+text 170,333 15px "Fidog wiz ku cara,"
+text 170,356 15px "Gava Diwicuz No sawu"
+fill 150,396 600x99 [238, 238, 238, 255]
+text 418,440 13px "Diwicuz No"
+text 323,459 13px "bi Diwicuz No Fuparisenago, TUD vifugoj"
+link 0 198,257 72x40 270,257 9x40 279,257 63x40 170,257 200x40

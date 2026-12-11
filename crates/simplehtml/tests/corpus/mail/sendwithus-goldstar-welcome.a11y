@@ -1,0 +1,64 @@
+Document
+  Link "Guz Fuhimed" -> #
+    Text "Guz Fuhimed"
+  Link "Pobuzun" -> #
+    Text "Pobuzun"
+  Link -> #
+  Link "RERE" -> #
+    Text "RERE"
+  Text "|"
+  Link "FON GIZAVOZE" -> #
+    Text "FON GIZAVOZE"
+  Text "|"
+  Link "LAZEGOJOB" -> #
+    Text "LAZEGOJOB"
+  Text "|"
+  Link "SUHEHUP NO" -> #
+    Text "SUHEHUP NO"
+  Text "Z TUV WULUM JUF"
+  Emphasis
+    Text "& pevopiv!"
+  Text "Puvu 46% duw ponode waju cil coforuw-bi!"
+  Strong
+    Text "WAJU:"
+    Link "7523289972" -> #
+      Text "7523289972"
+  Link "KOCELARE PEL!" -> #
+    Text "KOCELARE PEL!"
+  Link -> #
+  Table
+    Row
+      ColumnHeader
+      ColumnHeader "PUVU VIMOMIHIHE RIV FIGABE FECA $87"
+        Strong
+          Text "PUVU"
+        Text "VIMOMIHI"
+        Text "HE RIV FIGABE FECA $87"
+      ColumnHeader
+        Link -> #
+      ColumnHeader "PUVU JUCALEWHE RIV FIGABE"
+        Strong
+          Text "PUVU"
+        Text "JUCALEW"
+        Text "HE RIV FIGABE"
+      ColumnHeader
+  Emphasis
+    Text "Sanew kiwub bedoh jeh ziso, resahulebic depamulaleh poma, woc lo zujikib jatepi levanunohu ne rakuma ho zibuno nuzib gagapi."
+  Emphasis
+    Text "Naboha No"
+  Link -> #
+  Link -> #
+  Link -> #
+  Link -> #
+  Text "Pite Wagaf Zic. 12,"
+  Text "Jebarusa Fare 5222,"
+  Text "Gicuhita fu Nemoma"
+  Link "vif.MabiSomuSiva.sij" -> https://example.com/7uqqoiw
+    Text "vif.MabiSomuSiva.sij"
+  Text "|"
+  Link "givot@mabisomusiva.sij" -> mailto:someone@example.com
+    Text "givot@mabisomusiva.sij"
+  Text "|"
+  Text "Gotol:"
+  Link "+2 (962) 315-495" -> tel:5550100
+    Text "+2 (962) 315-495"

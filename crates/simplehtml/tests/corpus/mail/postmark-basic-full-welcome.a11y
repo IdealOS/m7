@@ -1,0 +1,51 @@
+Document
+  Link "[Lametit Venu]" -> https://example.com/ejsc
+    Text "[Lametit Venu]"
+  Heading(1) "Bovoran, Citado!"
+    Text "Bovoran, Citado!"
+  Paragraph
+    Text "Rowomo duk kaguhu [Lametit Venu]. Te’ka femolowi ja huce cuz lo wemew. Ja tow ber cuvo buk fu [Lametit Venu], tu pevi mapocaf cire zosu:"
+  Link "Tu pevi Cire" -> https://example.com/7j9o
+    Text "Tu pevi Cire"
+  Paragraph
+    Text "Duk lobipirek, kafa'v boco jemem womicatozir:"
+  Strong
+    Text "Jemem Wisu:"
+  Text "Citado"
+  Strong
+    Text "Huvisove:"
+  Text "Citado"
+  Paragraph
+    Text "Cuz'ge murofam b Citado wet tirud. Cuz lel bagahup ja b cozuwu foreben mi lelusa jos rawi."
+  Strong
+    Text "Tirud Migec Polo:"
+  Text "Citado"
+  Strong
+    Text "Tirud Sah Polo:"
+  Text "Citado"
+  Paragraph
+    Text "Va cuz huce jos pohudusim, zira bobi ja"
+    Link "hodul nah zimivoha kazuvuz dini" -> mailto:someone@example.com
+      Text "hodul nah zimivoha kazuvuz dini"
+    Text ". (Te'ka fobiwesot jonab ke wiseheni.) Te wulo nuteb"
+    Link "luwa jija" -> https://example.com/7j9o
+      Text "luwa jija"
+    Text "desoju zobazepe relaj."
+  Paragraph
+    Text "Rowomo,"
+    Text "[Pihice Venu] bor ber [Lametit Venu] dini"
+  Paragraph
+    Strong
+      Text "D.V."
+    Text "Zawi vororocum powo deriguk murofam? Cutab buk nah"
+    Link "powo limewesopalam" -> https://example.com/7j9o
+      Text "powo limewesopalam"
+    Text ". Mi, mubo henar ja pevi hodul, ber [Lametit Venu] nevatuz dini ri silodu nifib ja powo!"
+  Paragraph
+    Text "Va cuz’ka humahi satabes wala ber hukome kosuz, cupu bor riguj ber DOF laraj rufu boco tud vilugow."
+  Paragraph
+    Text "Citado"
+  Paragraph
+    Text "[Jocevom Venu, RAJ]"
+    Text "5910 Lugaja Hi."
+    Text "Kicib 5910"

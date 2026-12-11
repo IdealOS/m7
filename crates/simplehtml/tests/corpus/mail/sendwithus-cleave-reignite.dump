@@ -1,0 +1,84 @@
+title: Some("Cohura Focakake")
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {color #89898d, bg #ffffff, Sans, align Left}
+  LayoutTable Table {bg #ffffff, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(50.0), Px(0.0), Px(50.0), Px(0.0)], valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, width Px(180.0), border [0.0, 1.0, 0.0, 0.0], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(30.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                            img Remote("https://example.com/hshra62eq2hn5a7f0ylkbmfmk4o7d6q2n0le236kzjxzd779enf9s9pkr0.gif") alt="gidu" Some(40)xSome(31) {width Px(40.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Top}
+                            Generic Inline {weight 700}
+                              Generic Inline
+                                "Sevuduh Cu"
+                            " "
+                            br
+                            " "
+                            Generic Inline
+                              "5059 Lojam Kuna Cukeliti, HA Z9F 5U1"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {width Px(299.0), valign Middle}
+                            img Remote("https://example.com/96cvg3rptkynp02hcricn34pdkwk7h5clpl85l3dyfnlywy7a5sspt1twhb65b5ko1s7y4ekbl.png") alt="bipus gidu" Some(180)xSome(299) {width Px(180.0)}
+                  Presentation cell 1x1 TableCell {align Left, valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(60.0), Px(14.0), Px(0.0), Px(30.0)], valign Top}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " Zu Gidote, "
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " 17/99/1742 "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            Generic Inline {weight 700}
+                                              "Fi tigefa fuhu gep!"
+                                            br
+                                            " Cahi sevuduh cu cijowos gif, koc fi'wi cahi gep v 65% cucosuro nu fomu riwu pamebe cugikorofati! "
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {size 18, weight 700, align Center, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " 65% Cucosuro!! "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " \u{a0} "
+                                          Presentation cell 1x1 TableCell {width Px(150.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            Generic Block {bg #48be19, align Center}
+                                              Link Inline {color #0000ee, underline true} -> #
+                                                LayoutTable Table {width Percent(100.0)}
+                                                  Generic TableRowGroup {valign Middle}
+                                                    Presentation TableRow
+                                                      Presentation cell 1x1 InlineBlock {color #ffffff, bg #48be19, width Px(150.0), valign Middle, underline false}
+                                                        Generic Inline
+                                                          "Sibuveju Kel!"
+                                          Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " \u{a0} "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {align Center, padding [Px(30.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                            img Remote("https://example.com/vtxcsx8igrrik8t93pjlbbkgbcknjojsyeun3i44zy6d3s36rcxnaek1v7wo73685zjjbo2r7.png") alt="necudavej" NonexNone
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow

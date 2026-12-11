@@ -1,0 +1,31 @@
+file	source	license
+go-01.html	https://go.dev/blog/17years (feed item, fetched 2026-12-10)	CC-BY-4.0
+go-02.html	https://go.dev/blog/jsonv2 (feed item, fetched 2026-12-10)	CC-BY-4.0
+go-03.html	https://go.dev/blog/emudhra-incident (feed item, fetched 2026-12-10)	CC-BY-4.0
+go-04.html	https://go.dev/blog/survey2026-announce (feed item, fetched 2026-12-10)	CC-BY-4.0
+go-05.html	https://go.dev/blog/interactive-refactoring (feed item, fetched 2026-12-10)	CC-BY-4.0
+go-06.html	https://go.dev/blog/http-connection-reuse (feed item, fetched 2026-12-10)	CC-BY-4.0
+go-07.html	https://go.dev/blog/archsimd (feed item, fetched 2026-12-10)	CC-BY-4.0
+go-08.html	https://go.dev/blog/simd-experiment (feed item, fetched 2026-12-10)	CC-BY-4.0
+go-09.html	https://go.dev/blog/size-specialized-allocations (feed item, fetched 2026-12-10)	CC-BY-4.0
+go-10.html	https://go.dev/blog/goroutine-leak-profiles (feed item, fetched 2026-12-10)	CC-BY-4.0
+nasa-01.html	https://www.nasa.gov/missions/station/iss-research/nasas-space-station-research-advances-future-moon-mars-infrastructure/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+nasa-02.html	https://www.nasa.gov/image-article/replica-spacesuit-at-embassy-of-italy/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+nasa-03.html	https://www.nasa.gov/centers-and-facilities/langley/nasas-hicam-project-advances-aircraft-manufacturing-technologies/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+nasa-04.html	https://science.nasa.gov/image-article/apod-2026-december-10-toward-the-galactic-center-with-roman/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+nasa-05.html	https://science.nasa.gov/earth/earth-observatory/a-wet-turnaround-for-the-four-corners/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+nasa-06.html	https://science.nasa.gov/learning-resources/science-activation/nasa-science-activation-program-supports-young-scientists-from-kindergarten-through-life/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+nasa-07.html	https://www.nasa.gov/news-release/nasa-awards-moon-base-transportation-engineering-support-contract/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+nasa-08.html	https://science.nasa.gov/earth/nasa-upgrades-weather-models-for-weeks-months-ahead/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+nasa-09.html	https://www.nasa.gov/news-release/nasa-invites-media-to-artemis-iii-short-stack-tanking-test/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+nasa-10.html	https://science.nasa.gov/missions/chandra/nasas-chandra-confirms-record-breaking-black-hole-pair/ (feed item, fetched 2026-12-10)	public domain (NASA media guidelines)
+rust-01.html	https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0
+rust-02.html	https://blog.rust-lang.org/2026/11/16/enabling-parallel-frontend-on-nightly/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0
+rust-03.html	https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0
+rust-04.html	https://blog.rust-lang.org/2026/11/11/gsoc-2026-results/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0
+rust-05.html	https://blog.rust-lang.org/2026/11/03/Rustup-1.29.3/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0
+rust-06.html	https://blog.rust-lang.org/2026/10/26/how-to-fund-rust-contributors/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0
+rust-07.html	https://blog.rust-lang.org/2026/10/20/Rustup-1.29.2/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0
+rust-08.html	https://blog.rust-lang.org/2026/10/15/Rust-1.99.1/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0
+rust-09.html	https://blog.rust-lang.org/2026/10/02/demoting-i686-windows-targets-to-std-only/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0
+rust-10.html	https://blog.rust-lang.org/2026/10/01/Rust-1.99.0/ (feed item, fetched 2026-12-10)	MIT OR Apache-2.0

@@ -1,0 +1,129 @@
+== 360px
+size 360x603
+fill 0,0 360x603 [255, 255, 255, 255]
+fill 0,0 600x603 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,113 24px "Gofow vos zil keledav"
+text 274,142 24px "cu!"
+text 274,183 16px "Zujo fam Bepabep tatuwab zo lenani"
+text 274,202 16px "hejif jo fit. Vomihe tusowu zujo"
+text 274,221 16px "ziguk ga tudemejo nim jilici vifog."
+fill 274,245 150x40 [43, 147, 79, 255]
+text 285,270 16px "Curosako Tatuwab"
+fill 0,295 600x252 [235, 235, 235, 255]
+text 30,346 24px "Zujo tatuwab coneracejaw:"
+text 30,368 16px "Tatuwab pope:"
+text 142,368 16px "rus0352"
+text 30,387 16px "Ziguk:"
+text 86,387 16px "gom@gom.moj"
+text 30,433 24px "Tilomodib?"
+text 30,454 16px "Nako kama jo"
+text 134,454 16px "zalusab ra"
+text 222,454 16px "narofaf zil tilomodib citeh zujo tatuwab."
+text 30,493 16px "Cetorudat,"
+text 30,512 16px "Zujo Bepabep Tutu"
+fill 0,547 600x57 [43, 147, 79, 255]
+fill 0,547 600x57 [43, 147, 79, 255]
+text 209,579 14px "© 6330 Her Lugobi Tonibisu"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 285,245 64x40 349,245 8x40 357,245 56x40 274,245 150x40
+link 0 142,353 56x19
+link 0 86,373 88x19
+link 0 134,440 56x19 190,440 8x19 198,440 16x19
+== 600px
+size 600x603
+fill 0,0 600x603 [255, 255, 255, 255]
+fill 0,0 600x603 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,113 24px "Gofow vos zil keledav"
+text 274,142 24px "cu!"
+text 274,183 16px "Zujo fam Bepabep tatuwab zo lenani"
+text 274,202 16px "hejif jo fit. Vomihe tusowu zujo"
+text 274,221 16px "ziguk ga tudemejo nim jilici vifog."
+fill 274,245 150x40 [43, 147, 79, 255]
+text 285,270 16px "Curosako Tatuwab"
+fill 0,295 600x252 [235, 235, 235, 255]
+text 30,346 24px "Zujo tatuwab coneracejaw:"
+text 30,368 16px "Tatuwab pope:"
+text 142,368 16px "rus0352"
+text 30,387 16px "Ziguk:"
+text 86,387 16px "gom@gom.moj"
+text 30,433 24px "Tilomodib?"
+text 30,454 16px "Nako kama jo"
+text 134,454 16px "zalusab ra"
+text 222,454 16px "narofaf zil tilomodib citeh zujo tatuwab."
+text 30,493 16px "Cetorudat,"
+text 30,512 16px "Zujo Bepabep Tutu"
+fill 0,547 600x57 [43, 147, 79, 255]
+fill 0,547 600x57 [43, 147, 79, 255]
+text 209,579 14px "© 6330 Her Lugobi Tonibisu"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 285,245 64x40 349,245 8x40 357,245 56x40 274,245 150x40
+link 0 142,353 56x19
+link 0 86,373 88x19
+link 0 134,440 56x19 190,440 8x19 198,440 16x19
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x603 [255, 255, 255, 255]
+fill 150,0 600x43 [35, 41, 37, 255]
+fill 150,0 111x43 [35, 41, 37, 255]
+image 180,19 36x19 node 17
+image 432,19 68x19 node 22
+image 508,19 60x19 node 25
+image 576,19 60x19 node 28
+image 644,19 76x19 node 31
+fill 150,43 600x251 [35, 41, 37, 255]
+text 424,113 24px "Gofow vos zil keledav"
+text 424,142 24px "cu!"
+text 424,183 16px "Zujo fam Bepabep tatuwab zo lenani"
+text 424,202 16px "hejif jo fit. Vomihe tusowu zujo"
+text 424,221 16px "ziguk ga tudemejo nim jilici vifog."
+fill 424,245 150x40 [43, 147, 79, 255]
+text 435,270 16px "Curosako Tatuwab"
+fill 150,295 600x252 [235, 235, 235, 255]
+text 180,346 24px "Zujo tatuwab coneracejaw:"
+text 180,368 16px "Tatuwab pope:"
+text 292,368 16px "rus0352"
+text 180,387 16px "Ziguk:"
+text 236,387 16px "gom@gom.moj"
+text 180,433 24px "Tilomodib?"
+text 180,454 16px "Nako kama jo"
+text 284,454 16px "zalusab ra"
+text 372,454 16px "narofaf zil tilomodib citeh zujo tatuwab."
+text 180,493 16px "Cetorudat,"
+text 180,512 16px "Zujo Bepabep Tutu"
+fill 150,547 600x57 [43, 147, 79, 255]
+fill 150,547 600x57 [43, 147, 79, 255]
+text 359,579 14px "© 6330 Her Lugobi Tonibisu"
+link 0 180,19 36x19
+link 0 432,19 68x19
+link 0 508,19 60x19
+link 0 576,19 60x19
+link 0 644,19 76x19
+link 1 435,245 64x40 499,245 8x40 507,245 56x40 424,245 150x40
+link 0 292,353 56x19
+link 0 236,373 88x19
+link 0 284,440 56x19 340,440 8x19 348,440 16x19

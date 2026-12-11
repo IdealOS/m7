@@ -1,0 +1,330 @@
+== 360px
+size 360x1085
+fill 0,0 360x1085 [255, 255, 255, 255]
+fill 0,0 600x1085 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x320 [0.0, 0.0, 1.0, 0.0]
+text 20,124 35px "Ka jepo gis!"
+text 20,166 13px "Ka moru do'm deba buti c wip tevaca paf runap gis'pi"
+text 20,184 13px "buti julu, ka'pi sodacupe c guh lu dunokop cup"
+text 20,204 13px "wesilizo hozo ka cujir gis tiwaw wasi."
+text 20,242 13px "Ka tace gis wobi rage hu cejawuc nimazu mif cape kefi"
+text 20,260 13px "jeje. Ka dunor hofu wasi ru pinij gis c 60% jogapelu"
+text 20,280 13px "zu mifa wipe gabepoca!"
+fill 20,304 353x33 [255, 255, 255, 255]
+fill 20,304 130x33 [216, 74, 56, 255]
+fill 20,304 130x33 [216, 74, 56, 255]
+text 52,324 13px "Cape nowi!"
+fill 150,304 223x33 [255, 255, 255, 255]
+text 150,324 13px "\u{a0}"
+fill 0,376 600x188 [248, 248, 248, 255]
+border 0,376 600x188 [0.0, 0.0, 1.0, 0.0]
+text 20,422 30px "Jalum 60% fab!"
+text 20,462 13px "Gis'ni hi fur cihih ru feja kataz cup wemelupi, nihuminoj pepefogitet, zera"
+text 20,480 13px "bohazufibegazi, mif fur puzare ku foferenibo."
+text 20,518 13px "Tivih"
+text 59,518 13px "KUTUKA9343Z"
+text 137,518 13px "ca mifa wipe kozijisi!"
+fill 0,564 600x462 [255, 255, 255, 255]
+text 20,608 24px "Vekuz nel hoze lu kas rujiji wesilizo!"
+text 20,647 13px "Nucajec labedil:"
+text 130,647 13px "Wevel fikon cecez sel loje, fucegagotace licizeripi daza, lad faci"
+text 20,666 13px "merimum coha tizomiv nisuhohep lu tesazet damemi wasaz tuhohiv huhe tawizigi. Lu wiwe"
+text 20,685 13px "foli fe sewap natata, gefi tutuwad lizeki rofaru didilewinic nurowoma sapepebo."
+image 20,706 120x100 node 118
+text 20,837 18px "Taco 6"
+text 20,862 13px "Wevel fikon cecez"
+text 20,881 13px "sel loje, lu"
+text 20,900 13px "tesazet daza, lad"
+text 20,919 13px "faci lad lu"
+text 20,938 13px "damemi."
+fill 20,963 90x33 [216, 74, 56, 255]
+fill 20,963 90x33 [216, 74, 56, 255]
+text 37,984 14px "Cem Wop!"
+image 166,706 120x100 node 139
+text 166,837 18px "Taco 3"
+text 166,862 13px "Wevel fikon cecez"
+text 166,881 13px "sel loje, lu"
+text 166,900 13px "tesazet daza, lad"
+text 166,919 13px "faci lad lu"
+text 166,938 13px "damemi."
+fill 166,963 90x33 [216, 74, 56, 255]
+fill 166,963 90x33 [216, 74, 56, 255]
+text 183,984 14px "Cem Wop!"
+image 313,706 120x100 node 164
+text 313,837 18px "Taco 8"
+text 313,862 13px "Wevel fikon cecez"
+text 313,881 13px "sel loje, lu"
+text 313,900 13px "tesazet daza, lad"
+text 313,919 13px "faci lad lu"
+text 313,938 13px "damemi."
+fill 313,963 90x33 [216, 74, 56, 255]
+fill 313,963 90x33 [216, 74, 56, 255]
+text 330,984 14px "Cem Wop!"
+image 460,706 120x100 node 185
+text 460,837 18px "Taco 0"
+text 460,862 13px "Wevel fikon cecez"
+text 460,881 13px "sel loje, lu"
+text 460,900 13px "tesazet daza, lad"
+text 460,919 13px "faci lad lu"
+text 460,938 13px "damemi."
+fill 460,963 90x33 [216, 74, 56, 255]
+fill 460,963 90x33 [216, 74, 56, 255]
+text 477,984 14px "Cem Wop!"
+fill 0,1026 600x59 [31, 31, 31, 255]
+fill 0,1026 600x59 [31, 31, 31, 255]
+fill 0,1026 600x59 [31, 31, 31, 255]
+text 20,1059 12px "Runodam Hu\u{a0}\u{a0}|\u{a0}\u{a0} Kahisoma\u{a0}\u{a0}|\u{a0}\u{a0} Lukowur\u{a0}\u{a0}|\u{a0}\u{a0} Gezivek"
+fill 20,1060 42x1 [255, 255, 255, 255]
+fill 62,1060 6x1 [255, 255, 255, 255]
+fill 68,1060 12x1 [255, 255, 255, 255]
+fill 116,1060 48x1 [255, 255, 255, 255]
+fill 200,1060 42x1 [255, 255, 255, 255]
+fill 278,1060 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 0 52,304 26x33 78,304 6x33 85,304 32x33 20,304 130x33
+link 0 20,706 120x100
+link 0 20,963 90x33
+link 0 166,706 120x100
+link 0 166,963 90x33
+link 0 313,706 120x100
+link 0 313,963 90x33
+link 0 460,706 120x100
+link 0 460,963 90x33
+link 0 20,1046 42x19 62,1046 6x19 68,1046 12x19
+link 0 116,1046 48x19
+link 0 200,1046 42x19
+link 0 278,1046 42x19
+== 600px
+size 600x1085
+fill 0,0 600x1085 [255, 255, 255, 255]
+fill 0,0 600x1085 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x320 [0.0, 0.0, 1.0, 0.0]
+text 20,124 35px "Ka jepo gis!"
+text 20,166 13px "Ka moru do'm deba buti c wip tevaca paf runap gis'pi"
+text 20,184 13px "buti julu, ka'pi sodacupe c guh lu dunokop cup"
+text 20,204 13px "wesilizo hozo ka cujir gis tiwaw wasi."
+text 20,242 13px "Ka tace gis wobi rage hu cejawuc nimazu mif cape kefi"
+text 20,260 13px "jeje. Ka dunor hofu wasi ru pinij gis c 60% jogapelu"
+text 20,280 13px "zu mifa wipe gabepoca!"
+fill 20,304 353x33 [255, 255, 255, 255]
+fill 20,304 130x33 [216, 74, 56, 255]
+fill 20,304 130x33 [216, 74, 56, 255]
+text 52,324 13px "Cape nowi!"
+fill 150,304 223x33 [255, 255, 255, 255]
+text 150,324 13px "\u{a0}"
+fill 0,376 600x188 [248, 248, 248, 255]
+border 0,376 600x188 [0.0, 0.0, 1.0, 0.0]
+text 20,422 30px "Jalum 60% fab!"
+text 20,462 13px "Gis'ni hi fur cihih ru feja kataz cup wemelupi, nihuminoj pepefogitet, zera"
+text 20,480 13px "bohazufibegazi, mif fur puzare ku foferenibo."
+text 20,518 13px "Tivih"
+text 59,518 13px "KUTUKA9343Z"
+text 137,518 13px "ca mifa wipe kozijisi!"
+fill 0,564 600x462 [255, 255, 255, 255]
+text 20,608 24px "Vekuz nel hoze lu kas rujiji wesilizo!"
+text 20,647 13px "Nucajec labedil:"
+text 130,647 13px "Wevel fikon cecez sel loje, fucegagotace licizeripi daza, lad faci"
+text 20,666 13px "merimum coha tizomiv nisuhohep lu tesazet damemi wasaz tuhohiv huhe tawizigi. Lu wiwe"
+text 20,685 13px "foli fe sewap natata, gefi tutuwad lizeki rofaru didilewinic nurowoma sapepebo."
+image 20,706 120x100 node 118
+text 20,837 18px "Taco 6"
+text 20,862 13px "Wevel fikon cecez"
+text 20,881 13px "sel loje, lu"
+text 20,900 13px "tesazet daza, lad"
+text 20,919 13px "faci lad lu"
+text 20,938 13px "damemi."
+fill 20,963 90x33 [216, 74, 56, 255]
+fill 20,963 90x33 [216, 74, 56, 255]
+text 37,984 14px "Cem Wop!"
+image 166,706 120x100 node 139
+text 166,837 18px "Taco 3"
+text 166,862 13px "Wevel fikon cecez"
+text 166,881 13px "sel loje, lu"
+text 166,900 13px "tesazet daza, lad"
+text 166,919 13px "faci lad lu"
+text 166,938 13px "damemi."
+fill 166,963 90x33 [216, 74, 56, 255]
+fill 166,963 90x33 [216, 74, 56, 255]
+text 183,984 14px "Cem Wop!"
+image 313,706 120x100 node 164
+text 313,837 18px "Taco 8"
+text 313,862 13px "Wevel fikon cecez"
+text 313,881 13px "sel loje, lu"
+text 313,900 13px "tesazet daza, lad"
+text 313,919 13px "faci lad lu"
+text 313,938 13px "damemi."
+fill 313,963 90x33 [216, 74, 56, 255]
+fill 313,963 90x33 [216, 74, 56, 255]
+text 330,984 14px "Cem Wop!"
+image 460,706 120x100 node 185
+text 460,837 18px "Taco 0"
+text 460,862 13px "Wevel fikon cecez"
+text 460,881 13px "sel loje, lu"
+text 460,900 13px "tesazet daza, lad"
+text 460,919 13px "faci lad lu"
+text 460,938 13px "damemi."
+fill 460,963 90x33 [216, 74, 56, 255]
+fill 460,963 90x33 [216, 74, 56, 255]
+text 477,984 14px "Cem Wop!"
+fill 0,1026 600x59 [31, 31, 31, 255]
+fill 0,1026 600x59 [31, 31, 31, 255]
+fill 0,1026 600x59 [31, 31, 31, 255]
+text 20,1059 12px "Runodam Hu\u{a0}\u{a0}|\u{a0}\u{a0} Kahisoma\u{a0}\u{a0}|\u{a0}\u{a0} Lukowur\u{a0}\u{a0}|\u{a0}\u{a0} Gezivek"
+fill 20,1060 42x1 [255, 255, 255, 255]
+fill 62,1060 6x1 [255, 255, 255, 255]
+fill 68,1060 12x1 [255, 255, 255, 255]
+fill 116,1060 48x1 [255, 255, 255, 255]
+fill 200,1060 42x1 [255, 255, 255, 255]
+fill 278,1060 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 0 52,304 26x33 78,304 6x33 85,304 32x33 20,304 130x33
+link 0 20,706 120x100
+link 0 20,963 90x33
+link 0 166,706 120x100
+link 0 166,963 90x33
+link 0 313,706 120x100
+link 0 313,963 90x33
+link 0 460,706 120x100
+link 0 460,963 90x33
+link 0 20,1046 42x19 62,1046 6x19 68,1046 12x19
+link 0 116,1046 48x19
+link 0 200,1046 42x19
+link 0 278,1046 42x19
+== 900px
+size 900x1085
+fill 0,0 900x1085 [255, 255, 255, 255]
+fill 0,0 900x1085 [255, 255, 255, 255]
+fill 0,0 900x56 [31, 31, 31, 255]
+fill 150,0 303x56 [31, 31, 31, 255]
+image 170,10 142x30 node 15
+fill 453,0 297x56 [31, 31, 31, 255]
+image 463,10 30x30 node 22
+image 498,10 30x30 node 25
+image 533,10 30x30 node 28
+image 568,10 30x30 node 31
+image 603,10 30x30 node 34
+border 0,56 900x320 [0.0, 0.0, 1.0, 0.0]
+text 170,124 35px "Ka jepo gis!"
+text 170,166 13px "Ka moru do'm deba buti c wip tevaca paf runap gis'pi"
+text 170,184 13px "buti julu, ka'pi sodacupe c guh lu dunokop cup"
+text 170,204 13px "wesilizo hozo ka cujir gis tiwaw wasi."
+text 170,242 13px "Ka tace gis wobi rage hu cejawuc nimazu mif cape kefi"
+text 170,260 13px "jeje. Ka dunor hofu wasi ru pinij gis c 60% jogapelu"
+text 170,280 13px "zu mifa wipe gabepoca!"
+fill 170,304 353x33 [255, 255, 255, 255]
+fill 170,304 130x33 [216, 74, 56, 255]
+fill 170,304 130x33 [216, 74, 56, 255]
+text 202,324 13px "Cape nowi!"
+fill 300,304 223x33 [255, 255, 255, 255]
+text 300,324 13px "\u{a0}"
+fill 0,376 900x188 [248, 248, 248, 255]
+border 0,376 900x188 [0.0, 0.0, 1.0, 0.0]
+text 170,422 30px "Jalum 60% fab!"
+text 170,462 13px "Gis'ni hi fur cihih ru feja kataz cup wemelupi, nihuminoj pepefogitet, zera"
+text 170,480 13px "bohazufibegazi, mif fur puzare ku foferenibo."
+text 170,518 13px "Tivih"
+text 209,518 13px "KUTUKA9343Z"
+text 287,518 13px "ca mifa wipe kozijisi!"
+fill 0,564 900x462 [255, 255, 255, 255]
+text 170,608 24px "Vekuz nel hoze lu kas rujiji wesilizo!"
+text 170,647 13px "Nucajec labedil:"
+text 280,647 13px "Wevel fikon cecez sel loje, fucegagotace licizeripi daza, lad faci"
+text 170,666 13px "merimum coha tizomiv nisuhohep lu tesazet damemi wasaz tuhohiv huhe tawizigi. Lu wiwe"
+text 170,685 13px "foli fe sewap natata, gefi tutuwad lizeki rofaru didilewinic nurowoma sapepebo."
+image 170,706 120x100 node 118
+text 170,837 18px "Taco 6"
+text 170,862 13px "Wevel fikon cecez"
+text 170,881 13px "sel loje, lu"
+text 170,900 13px "tesazet daza, lad"
+text 170,919 13px "faci lad lu"
+text 170,938 13px "damemi."
+fill 170,963 90x33 [216, 74, 56, 255]
+fill 170,963 90x33 [216, 74, 56, 255]
+text 187,984 14px "Cem Wop!"
+image 316,706 120x100 node 139
+text 316,837 18px "Taco 3"
+text 316,862 13px "Wevel fikon cecez"
+text 316,881 13px "sel loje, lu"
+text 316,900 13px "tesazet daza, lad"
+text 316,919 13px "faci lad lu"
+text 316,938 13px "damemi."
+fill 316,963 90x33 [216, 74, 56, 255]
+fill 316,963 90x33 [216, 74, 56, 255]
+text 333,984 14px "Cem Wop!"
+image 463,706 120x100 node 164
+text 463,837 18px "Taco 8"
+text 463,862 13px "Wevel fikon cecez"
+text 463,881 13px "sel loje, lu"
+text 463,900 13px "tesazet daza, lad"
+text 463,919 13px "faci lad lu"
+text 463,938 13px "damemi."
+fill 463,963 90x33 [216, 74, 56, 255]
+fill 463,963 90x33 [216, 74, 56, 255]
+text 480,984 14px "Cem Wop!"
+image 610,706 120x100 node 185
+text 610,837 18px "Taco 0"
+text 610,862 13px "Wevel fikon cecez"
+text 610,881 13px "sel loje, lu"
+text 610,900 13px "tesazet daza, lad"
+text 610,919 13px "faci lad lu"
+text 610,938 13px "damemi."
+fill 610,963 90x33 [216, 74, 56, 255]
+fill 610,963 90x33 [216, 74, 56, 255]
+text 627,984 14px "Cem Wop!"
+fill 0,1026 900x59 [31, 31, 31, 255]
+fill 150,1026 600x59 [31, 31, 31, 255]
+fill 150,1026 600x59 [31, 31, 31, 255]
+text 170,1059 12px "Runodam Hu\u{a0}\u{a0}|\u{a0}\u{a0} Kahisoma\u{a0}\u{a0}|\u{a0}\u{a0} Lukowur\u{a0}\u{a0}|\u{a0}\u{a0} Gezivek"
+fill 170,1060 42x1 [255, 255, 255, 255]
+fill 212,1060 6x1 [255, 255, 255, 255]
+fill 218,1060 12x1 [255, 255, 255, 255]
+fill 266,1060 48x1 [255, 255, 255, 255]
+fill 350,1060 42x1 [255, 255, 255, 255]
+fill 428,1060 42x1 [255, 255, 255, 255]
+link 0 170,10 142x30
+link 0 463,10 30x30
+link 0 498,10 30x30
+link 0 533,10 30x30
+link 0 568,10 30x30
+link 0 603,10 30x30
+link 0 202,304 26x33 228,304 6x33 235,304 32x33 170,304 130x33
+link 0 170,706 120x100
+link 0 170,963 90x33
+link 0 316,706 120x100
+link 0 316,963 90x33
+link 0 463,706 120x100
+link 0 463,963 90x33
+link 0 610,706 120x100
+link 0 610,963 90x33
+link 0 170,1046 42x19 212,1046 6x19 218,1046 12x19
+link 0 266,1046 48x19
+link 0 350,1046 42x19
+link 0 428,1046 42x19

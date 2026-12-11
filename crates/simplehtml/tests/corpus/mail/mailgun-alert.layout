@@ -1,0 +1,65 @@
+== 360px
+size 360x437
+fill 0,0 360x437 [246, 246, 246, 255]
+fill 0,0 360x437 [246, 246, 246, 255]
+fill 6,2 350x347 [255, 255, 255, 255]
+border 6,2 350x347 [1.0, 1.0, 1.0, 1.0]
+fill 7,3 348x85 [255, 159, 0, 255]
+text 53,39 16px "Tifeced: Cok'hi vahomecitol zete"
+text 93,61 16px "secej. Miwele sugezup."
+text 17,113 14px "Cok nugu"
+text 80,113 14px "7 node poditu"
+text 178,113 14px "hupomotud."
+text 17,156 14px "Nuj zete lezake dive dug fe sugezup zete"
+text 17,178 14px "zipubeg fe w lovulem vajo fe duruwo cok bot'm"
+text 17,200 14px "pode fap ki ken duhipim."
+fill 17,227 166x48 [52, 142, 218, 255]
+border 17,227 166x48 [10.0, 20.0, 10.0, 20.0]
+text 37,256 14px "Sugezup Ju Zipubeg"
+text 17,311 14px "Zamovi baz hizokizi Bidi Sem."
+text 110,386 12px "Vubipigihoh goto doson gesomi."
+fill 110,387 66x1 [153, 153, 153, 255]
+link 0 37,237 49x28 86,237 7x28 93,237 14x28 107,237 7x28 114,237 49x28 17,227 166x48
+link 0 110,371 66x22
+== 600px
+size 600x600
+fill 0,0 600x600 [246, 246, 246, 255]
+fill 0,0 600x392 [246, 246, 246, 255]
+fill 6,2 590x302 [255, 255, 255, 255]
+border 6,2 590x302 [1.0, 1.0, 1.0, 1.0]
+fill 7,3 588x62 [255, 159, 0, 255]
+text 81,39 16px "Tifeced: Cok'hi vahomecitol zete secej. Miwele sugezup."
+text 17,91 14px "Cok nugu"
+text 80,91 14px "7 node poditu"
+text 178,91 14px "hupomotud."
+text 17,133 14px "Nuj zete lezake dive dug fe sugezup zete zipubeg fe w lovulem vajo fe duruwo cok"
+text 17,156 14px "bot'm pode fap ki ken duhipim."
+fill 17,183 166x48 [52, 142, 218, 255]
+border 17,183 166x48 [10.0, 20.0, 10.0, 20.0]
+text 37,211 14px "Sugezup Ju Zipubeg"
+text 17,266 14px "Zamovi baz hizokizi Bidi Sem."
+text 230,341 12px "Vubipigihoh goto doson gesomi."
+fill 230,342 66x1 [153, 153, 153, 255]
+link 0 37,193 49x28 86,193 7x28 93,193 14x28 107,193 7x28 114,193 49x28 17,183 166x48
+link 0 230,326 66x22
+== 900px
+size 900x900
+fill 0,0 900x900 [246, 246, 246, 255]
+fill 0,0 900x454 [246, 246, 246, 255]
+fill 170,23 562x322 [255, 255, 255, 255]
+border 170,23 562x322 [1.0, 1.0, 1.0, 1.0]
+fill 171,24 560x62 [255, 159, 0, 255]
+text 231,60 16px "Tifeced: Cok'hi vahomecitol zete secej. Miwele sugezup."
+text 191,122 14px "Cok nugu"
+text 254,122 14px "7 node poditu"
+text 352,122 14px "hupomotud."
+text 191,164 14px "Nuj zete lezake dive dug fe sugezup zete zipubeg fe w lovulem vajo fe"
+text 191,187 14px "duruwo cok bot'm pode fap ki ken duhipim."
+fill 191,214 166x48 [52, 142, 218, 255]
+border 191,214 166x48 [10.0, 20.0, 10.0, 20.0]
+text 211,242 14px "Sugezup Ju Zipubeg"
+text 191,297 14px "Zamovi baz hizokizi Bidi Sem."
+text 380,382 12px "Vubipigihoh goto doson gesomi."
+fill 380,383 66x1 [153, 153, 153, 255]
+link 0 211,224 49x28 260,224 7x28 267,224 14x28 281,224 7x28 288,224 49x28 191,214 166x48
+link 0 380,367 66x22

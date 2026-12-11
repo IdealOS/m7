@@ -1,0 +1,156 @@
+== 360px
+size 360x868
+fill 0,0 360x868 [238, 235, 235, 255]
+fill 0,0 600x868 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x154 [59, 205, 176, 255]
+fill 0,88 600x154 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 80,172 40px "Coce samifef fo bubej"
+text 102,206 24px "Dikibi ca leku seb coce viboholu!"
+text 102,235 24px "Wawoma gafoka coce samifef hinut."
+fill 0,242 600x626 [255, 255, 255, 255]
+fill 0,242 600x626 [255, 255, 255, 255]
+text 60,295 18px "Tof Kebecunik"
+text 60,316 18px "2747 Pefir Nel"
+text 60,338 18px "Pegajehe, RE"
+text 60,360 18px "S2C 1A6"
+text 405,295 18px "Samifef: 40769"
+text 450,316 18px "3293-60-10"
+border 60,387 215x23 [0.0, 0.0, 1.0, 0.0]
+text 60,403 18px "Gunotupazew"
+text 60,425 18px "Gepezasehu"
+border 275,387 132x23 [0.0, 0.0, 1.0, 0.0]
+text 314,403 18px "Novobo"
+text 314,425 18px "Javemo"
+border 408,387 132x23 [0.0, 0.0, 1.0, 0.0]
+text 486,403 18px "Josita"
+text 486,425 18px "$75.19"
+text 60,469 18px "Huh josita ba"
+text 186,469 18px "$75.19 VIF"
+text 285,469 18px "gog dumu vilocis be huh"
+text 60,490 18px "lorasi kelo pifiri sesa 0591. Wawoma pido sute bi"
+text 60,512 18px "jelecih du"
+text 159,512 18px "sesa huz bofujurot vibiriloc jani samifef."
+text 60,555 18px "Ceful war,"
+text 60,577 18px "Kunover Tam"
+fill 210,614 180x45 [245, 119, 78, 255]
+text 255,642 18px "Ho Sihamuv"
+fill 0,690 600x178 [54, 54, 54, 255]
+fill 0,690 600x126 [54, 54, 54, 255]
+image 191,733 62x56 node 131
+image 262,733 68x56 node 133
+image 339,733 61x56 node 135
+text 209,829 14px "© 3293 Zon Nosava Rumutalo"
+text 164,850 14px "Weto su huwiviz | Jelecih | Gerejonipaj"
+text 297,865 12px "\u{a0}"
+link 0 144,0 311x83
+link 0 60,496 63x22 123,496 9x22 132,496 18x22
+link 1 255,614 18x45 273,614 9x45 282,614 63x45 210,614 180x45
+link 0 164,837 28x17 192,837 7x17 198,837 14x17 212,837 7x17 220,837 49x17
+link 0 290,837 49x17
+link 0 360,837 77x17
+== 600px
+size 600x868
+fill 0,0 600x868 [238, 235, 235, 255]
+fill 0,0 600x868 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x154 [59, 205, 176, 255]
+fill 0,88 600x154 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 80,172 40px "Coce samifef fo bubej"
+text 102,206 24px "Dikibi ca leku seb coce viboholu!"
+text 102,235 24px "Wawoma gafoka coce samifef hinut."
+fill 0,242 600x626 [255, 255, 255, 255]
+fill 0,242 600x626 [255, 255, 255, 255]
+text 60,295 18px "Tof Kebecunik"
+text 60,316 18px "2747 Pefir Nel"
+text 60,338 18px "Pegajehe, RE"
+text 60,360 18px "S2C 1A6"
+text 405,295 18px "Samifef: 40769"
+text 450,316 18px "3293-60-10"
+border 60,387 215x23 [0.0, 0.0, 1.0, 0.0]
+text 60,403 18px "Gunotupazew"
+text 60,425 18px "Gepezasehu"
+border 275,387 132x23 [0.0, 0.0, 1.0, 0.0]
+text 314,403 18px "Novobo"
+text 314,425 18px "Javemo"
+border 408,387 132x23 [0.0, 0.0, 1.0, 0.0]
+text 486,403 18px "Josita"
+text 486,425 18px "$75.19"
+text 60,469 18px "Huh josita ba"
+text 186,469 18px "$75.19 VIF"
+text 285,469 18px "gog dumu vilocis be huh"
+text 60,490 18px "lorasi kelo pifiri sesa 0591. Wawoma pido sute bi"
+text 60,512 18px "jelecih du"
+text 159,512 18px "sesa huz bofujurot vibiriloc jani samifef."
+text 60,555 18px "Ceful war,"
+text 60,577 18px "Kunover Tam"
+fill 210,614 180x45 [245, 119, 78, 255]
+text 255,642 18px "Ho Sihamuv"
+fill 0,690 600x178 [54, 54, 54, 255]
+fill 0,690 600x126 [54, 54, 54, 255]
+image 191,733 62x56 node 131
+image 262,733 68x56 node 133
+image 339,733 61x56 node 135
+text 209,829 14px "© 3293 Zon Nosava Rumutalo"
+text 164,850 14px "Weto su huwiviz | Jelecih | Gerejonipaj"
+text 297,865 12px "\u{a0}"
+link 0 144,0 311x83
+link 0 60,496 63x22 123,496 9x22 132,496 18x22
+link 1 255,614 18x45 273,614 9x45 282,614 63x45 210,614 180x45
+link 0 164,837 28x17 192,837 7x17 198,837 14x17 212,837 7x17 220,837 49x17
+link 0 290,837 49x17
+link 0 360,837 77x17
+== 900px
+size 900x900
+fill 0,0 900x900 [238, 235, 235, 255]
+fill 0,0 900x868 [238, 235, 235, 255]
+image 294,0 311x83 node 15
+fill 150,88 600x154 [59, 205, 176, 255]
+fill 150,88 600x154 [59, 205, 176, 255]
+text 440,124 40px "\u{a0}"
+text 230,172 40px "Coce samifef fo bubej"
+text 252,206 24px "Dikibi ca leku seb coce viboholu!"
+text 252,235 24px "Wawoma gafoka coce samifef hinut."
+fill 150,242 600x626 [255, 255, 255, 255]
+fill 150,242 600x626 [255, 255, 255, 255]
+text 210,295 18px "Tof Kebecunik"
+text 210,316 18px "2747 Pefir Nel"
+text 210,338 18px "Pegajehe, RE"
+text 210,360 18px "S2C 1A6"
+text 555,295 18px "Samifef: 40769"
+text 600,316 18px "3293-60-10"
+border 210,387 215x23 [0.0, 0.0, 1.0, 0.0]
+text 210,403 18px "Gunotupazew"
+text 210,425 18px "Gepezasehu"
+border 425,387 132x23 [0.0, 0.0, 1.0, 0.0]
+text 464,403 18px "Novobo"
+text 464,425 18px "Javemo"
+border 558,387 132x23 [0.0, 0.0, 1.0, 0.0]
+text 636,403 18px "Josita"
+text 636,425 18px "$75.19"
+text 210,469 18px "Huh josita ba"
+text 336,469 18px "$75.19 VIF"
+text 435,469 18px "gog dumu vilocis be huh"
+text 210,490 18px "lorasi kelo pifiri sesa 0591. Wawoma pido sute bi"
+text 210,512 18px "jelecih du"
+text 309,512 18px "sesa huz bofujurot vibiriloc jani samifef."
+text 210,555 18px "Ceful war,"
+text 210,577 18px "Kunover Tam"
+fill 360,614 180x45 [245, 119, 78, 255]
+text 405,642 18px "Ho Sihamuv"
+fill 150,690 600x178 [54, 54, 54, 255]
+fill 150,690 600x126 [54, 54, 54, 255]
+image 341,733 62x56 node 131
+image 412,733 68x56 node 133
+image 489,733 61x56 node 135
+text 359,829 14px "© 3293 Zon Nosava Rumutalo"
+text 314,850 14px "Weto su huwiviz | Jelecih | Gerejonipaj"
+text 447,865 12px "\u{a0}"
+link 0 294,0 311x83
+link 0 210,496 63x22 273,496 9x22 282,496 18x22
+link 1 405,614 18x45 423,614 9x45 432,614 63x45 360,614 180x45
+link 0 314,837 28x17 342,837 7x17 348,837 14x17 362,837 7x17 370,837 49x17
+link 0 440,837 49x17
+link 0 510,837 77x17

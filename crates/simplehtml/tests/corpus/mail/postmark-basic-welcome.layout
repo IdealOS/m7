@@ -1,0 +1,209 @@
+== 360px
+size 360x1560
+fill 0,0 360x1560 [242, 244, 246, 255]
+fill 0,0 360x1560 [242, 244, 246, 255]
+text 120,39 16px "[Perudet Facu]"
+fill 0,69 360x1317 [255, 255, 255, 255]
+text 45,134 22px "Rasinac, Fujoku!"
+text 48,173 16px "Dovire rup sabowu [Perudet Facu]."
+text 64,199 16px "Li’nu kinivebe la kohu bor ra"
+text 64,225 16px "kozac. La hed wud tota dah fa"
+text 56,251 16px "[Perudet Facu], ca nati rafazor"
+text 140,277 16px "goci jahi:"
+fill 45,315 306x39 [56, 105, 212, 255]
+border 45,315 306x39 [10.0, 18.0, 10.0, 18.0]
+text 150,340 16px "Ca nati Goci"
+text 52,402 16px "Rup retazuvaf, zeda'c koso ripav"
+text 132,428 16px "tejuranahod:"
+fill 45,456 270x70 [244, 244, 247, 255]
+text 104,486 16px "Ripav Sita:"
+text 200,486 16px "Fujoku"
+text 112,505 16px "Kipijohi:"
+text 192,505 16px "Fujoku"
+text 72,565 16px "Bor'ca fodudog c Fujoku zac"
+text 72,591 16px "tafah. Bor rob fumivum la c"
+text 68,617 16px "ripole kugewep jo mofajo jup"
+text 160,643 16px "roje."
+fill 45,670 270x70 [244, 244, 247, 255]
+text 80,700 16px "Tafah Kecil Heho:"
+text 224,700 16px "Fujoku"
+text 88,720 16px "Tafah Gaj Heho:"
+text 216,720 16px "Fujoku"
+text 56,779 16px "Fe bor kohu jup togiwoled, jozi"
+text 76,805 16px "zasi la"
+text 140,805 16px "zupuj kub nuduzevo"
+fill 140,807 40x1 [56, 105, 212, 255]
+fill 180,807 8x1 [56, 105, 212, 255]
+fill 188,807 24x1 [56, 105, 212, 255]
+fill 212,807 8x1 [56, 105, 212, 255]
+fill 220,807 64x1 [56, 105, 212, 255]
+text 60,831 16px "risibol dugu"
+fill 60,833 56x1 [56, 105, 212, 255]
+fill 116,833 8x1 [56, 105, 212, 255]
+fill 124,833 32x1 [56, 105, 212, 255]
+text 156,831 16px ". (Li'nu bikebipes"
+text 45,857 16px "vosim du cadifane.) Li cuso cebis"
+text 52,883 16px "lada vewu"
+fill 52,885 32x1 [56, 105, 212, 255]
+fill 84,885 8x1 [56, 105, 212, 255]
+fill 92,885 32x1 [56, 105, 212, 255]
+text 132,883 16px "kenale surikode zivus."
+text 148,928 16px "Dovire,"
+text 60,954 16px "[Hisetu Facu] leb wud [Perudet"
+text 140,980 16px "Facu] dugu"
+text 52,1025 16px "W.C."
+text 92,1025 16px "Telu gemewusoz noji barusum"
+text 72,1051 16px "fodudog? Sajiv dah kub"
+text 256,1051 16px "noji"
+fill 256,1053 32x1 [56, 105, 212, 255]
+text 52,1077 16px "mabitulomekag"
+fill 52,1079 104x1 [56, 105, 212, 255]
+text 156,1077 16px ". Jo, jivu wezoh la"
+text 60,1103 16px "nati zupuj, wud [Perudet Facu]"
+text 56,1129 16px "jahuhot dugu zi tahiju fetij la"
+text 160,1155 16px "noji!"
+border 45,1188 270x153 [1.0, 0.0, 0.0, 0.0]
+text 50,1237 13px "Fe bor’nu himepa rikojiw bete wud cusudi"
+text 50,1258 13px "kicuc, fozo leb cirid wud RAK dinit wepo"
+text 125,1279 13px "koso sif dulazuv."
+text 160,1316 13px "Fujoku"
+text 115,1451 13px "[Pododig Facu, DAV]"
+text 128,1472 13px "8584 Zijive Le."
+text 148,1493 13px "Hahag 8584"
+link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
+link 1 150,325 16x19 166,325 8x19 174,325 32x19 206,325 8x19 214,325 32x19 45,315 306x39
+link 2 140,787 40x26 180,787 8x26 188,787 24x26 212,787 8x26 220,787 64x26 60,813 56x26 116,813 8x26 124,813 32x26
+link 1 52,865 32x26 84,865 8x26 92,865 32x26
+link 1 256,1033 32x26 52,1059 104x26
+== 600px
+size 600x1253
+fill 0,0 600x1253 [242, 244, 246, 255]
+fill 0,0 600x1253 [242, 244, 246, 255]
+text 240,39 16px "[Perudet Facu]"
+fill 0,69 600x1010 [255, 255, 255, 255]
+text 45,134 22px "Rasinac, Fujoku!"
+text 48,173 16px "Dovire rup sabowu [Perudet Facu]. Li’nu kinivebe la kohu bor ra"
+text 56,199 16px "kozac. La hed wud tota dah fa [Perudet Facu], ca nati rafazor"
+text 260,225 16px "goci jahi:"
+fill 234,263 132x39 [56, 105, 212, 255]
+border 234,263 132x39 [10.0, 18.0, 10.0, 18.0]
+text 252,288 16px "Ca nati Goci"
+text 120,350 16px "Rup retazuvaf, zeda'c koso ripav tejuranahod:"
+fill 45,378 510x70 [244, 244, 247, 255]
+text 224,408 16px "Ripav Sita:"
+text 320,408 16px "Fujoku"
+text 232,427 16px "Kipijohi:"
+text 312,427 16px "Fujoku"
+text 52,487 16px "Bor'ca fodudog c Fujoku zac tafah. Bor rob fumivum la c ripole"
+text 192,513 16px "kugewep jo mofajo jup roje."
+fill 45,540 510x70 [244, 244, 247, 255]
+text 200,570 16px "Tafah Kecil Heho:"
+text 344,570 16px "Fujoku"
+text 208,590 16px "Tafah Gaj Heho:"
+text 336,590 16px "Fujoku"
+text 68,649 16px "Fe bor kohu jup togiwoled, jozi zasi la"
+text 388,649 16px "zupuj kub nuduzevo"
+fill 388,651 40x1 [56, 105, 212, 255]
+fill 428,651 8x1 [56, 105, 212, 255]
+fill 436,651 24x1 [56, 105, 212, 255]
+fill 460,651 8x1 [56, 105, 212, 255]
+fill 468,651 64x1 [56, 105, 212, 255]
+text 68,675 16px "risibol dugu"
+fill 68,677 56x1 [56, 105, 212, 255]
+fill 124,677 8x1 [56, 105, 212, 255]
+fill 132,677 32x1 [56, 105, 212, 255]
+text 164,675 16px ". (Li'nu bikebipes vosim du cadifane.) Li cuso"
+text 148,701 16px "cebis"
+text 196,701 16px "lada vewu"
+fill 196,703 32x1 [56, 105, 212, 255]
+fill 228,703 8x1 [56, 105, 212, 255]
+fill 236,703 32x1 [56, 105, 212, 255]
+text 276,701 16px "kenale surikode zivus."
+text 268,746 16px "Dovire,"
+text 136,772 16px "[Hisetu Facu] leb wud [Perudet Facu] dugu"
+text 60,817 16px "W.C."
+text 100,817 16px "Telu gemewusoz noji barusum fodudog? Sajiv dah kub"
+text 508,817 16px "noji"
+fill 508,819 32x1 [56, 105, 212, 255]
+text 48,843 16px "mabitulomekag"
+fill 48,845 104x1 [56, 105, 212, 255]
+text 152,843 16px ". Jo, jivu wezoh la nati zupuj, wud [Perudet Facu]"
+text 152,869 16px "jahuhot dugu zi tahiju fetij la noji!"
+border 45,902 510x131 [1.0, 0.0, 0.0, 0.0]
+text 53,951 13px "Fe bor’nu himepa rikojiw bete wud cusudi kicuc, fozo leb cirid wud RAK dinit"
+text 228,972 13px "wepo koso sif dulazuv."
+text 280,1009 13px "Fujoku"
+text 235,1143 13px "[Pododig Facu, DAV]"
+text 248,1165 13px "8584 Zijive Le."
+text 268,1186 13px "Hahag 8584"
+link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
+link 1 252,273 16x19 268,273 8x19 276,273 32x19 308,273 8x19 316,273 32x19 234,263 132x39
+link 2 388,631 40x26 428,631 8x26 436,631 24x26 460,631 8x26 468,631 64x26 68,657 56x26 124,657 8x26 132,657 32x26
+link 1 196,683 32x26 228,683 8x26 236,683 32x26
+link 1 508,799 32x26 48,825 104x26
+== 900px
+size 900x1253
+fill 0,0 900x1253 [242, 244, 246, 255]
+fill 0,0 900x1253 [242, 244, 246, 255]
+text 390,39 16px "[Perudet Facu]"
+fill 165,69 570x1010 [255, 255, 255, 255]
+text 210,134 22px "Rasinac, Fujoku!"
+text 210,173 16px "Dovire rup sabowu [Perudet Facu]. Li’nu kinivebe la kohu bor"
+text 226,199 16px "ra kozac. La hed wud tota dah fa [Perudet Facu], ca nati"
+text 378,225 16px "rafazor goci jahi:"
+fill 384,263 132x39 [56, 105, 212, 255]
+border 384,263 132x39 [10.0, 18.0, 10.0, 18.0]
+text 402,288 16px "Ca nati Goci"
+text 270,350 16px "Rup retazuvaf, zeda'c koso ripav tejuranahod:"
+fill 210,378 480x70 [244, 244, 247, 255]
+text 374,408 16px "Ripav Sita:"
+text 470,408 16px "Fujoku"
+text 382,427 16px "Kipijohi:"
+text 462,427 16px "Fujoku"
+text 230,487 16px "Bor'ca fodudog c Fujoku zac tafah. Bor rob fumivum la c"
+text 314,513 16px "ripole kugewep jo mofajo jup roje."
+fill 210,540 480x70 [244, 244, 247, 255]
+text 350,570 16px "Tafah Kecil Heho:"
+text 494,570 16px "Fujoku"
+text 358,590 16px "Tafah Gaj Heho:"
+text 486,590 16px "Fujoku"
+text 218,649 16px "Fe bor kohu jup togiwoled, jozi zasi la"
+text 538,649 16px "zupuj kub nuduzevo"
+fill 538,651 40x1 [56, 105, 212, 255]
+fill 578,651 8x1 [56, 105, 212, 255]
+fill 586,651 24x1 [56, 105, 212, 255]
+fill 610,651 8x1 [56, 105, 212, 255]
+fill 618,651 64x1 [56, 105, 212, 255]
+text 218,675 16px "risibol dugu"
+fill 218,677 56x1 [56, 105, 212, 255]
+fill 274,677 8x1 [56, 105, 212, 255]
+fill 282,677 32x1 [56, 105, 212, 255]
+text 314,675 16px ". (Li'nu bikebipes vosim du cadifane.) Li cuso"
+text 298,701 16px "cebis"
+text 346,701 16px "lada vewu"
+fill 346,703 32x1 [56, 105, 212, 255]
+fill 378,703 8x1 [56, 105, 212, 255]
+fill 386,703 32x1 [56, 105, 212, 255]
+text 426,701 16px "kenale surikode zivus."
+text 418,746 16px "Dovire,"
+text 286,772 16px "[Hisetu Facu] leb wud [Perudet Facu] dugu"
+text 210,817 16px "W.C."
+text 250,817 16px "Telu gemewusoz noji barusum fodudog? Sajiv dah kub"
+text 658,817 16px "noji"
+fill 658,819 32x1 [56, 105, 212, 255]
+text 222,843 16px "mabitulomekag"
+fill 222,845 104x1 [56, 105, 212, 255]
+text 326,843 16px ". Jo, jivu wezoh la nati zupuj, wud [Perudet"
+text 278,869 16px "Facu] jahuhot dugu zi tahiju fetij la noji!"
+border 210,902 480x131 [1.0, 0.0, 0.0, 0.0]
+text 222,951 13px "Fe bor’nu himepa rikojiw bete wud cusudi kicuc, fozo leb cirid wud RAK"
+text 359,972 13px "dinit wepo koso sif dulazuv."
+text 430,1009 13px "Fujoku"
+text 385,1143 13px "[Pododig Facu, DAV]"
+text 398,1165 13px "8584 Zijive Le."
+text 418,1186 13px "Hahag 8584"
+link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
+link 1 402,273 16x19 418,273 8x19 426,273 32x19 458,273 8x19 466,273 32x19 384,263 132x39
+link 2 538,631 40x26 578,631 8x26 586,631 24x26 610,631 8x26 618,631 64x26 218,657 56x26 274,657 8x26 282,657 32x26
+link 1 346,683 32x26 378,683 8x26 386,683 32x26
+link 1 658,799 32x26 222,825 104x26

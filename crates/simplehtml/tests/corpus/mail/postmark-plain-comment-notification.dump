@@ -1,0 +1,174 @@
+title: None
+lang: None
+bands: [0, 501, 601]
+
+== from 0px
+Document Block {color #333333, bg #ffffff, Sans, width Percent(100.0)}
+  Presentation Table {width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/0tjq
+                    " [Jotohis Bivu] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            " Nabela "
+                            br
+                            " "
+                            br
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link Inline {color #3869d4, underline true} -> https://example.com/jnw0
+                                              "Nabela"
+                                            " "
+                                            Generic Inline
+                                              "(Nabela Nabela)"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Ho Nabela to Nabela"
+                            Paragraph Block {size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                              Link Inline {color #3869d4, underline true} -> https://example.com/jnw0
+                                "Gulu gag hipilaj"
+                              " bi "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/jnw0
+                                "Fefese rerikojocevod"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #a8aaaf, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Nupudoj Bivu, MEV] "
+                            br
+                            "3913 Gediha Wo. "
+                            br
+                            "Begig 3913 "
+
+== from 501px
+Document Block {color #333333, bg #ffffff, Sans, width Percent(100.0)}
+  Presentation Table {width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/0tjq
+                    " [Jotohis Bivu] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            " Nabela "
+                            br
+                            " "
+                            br
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link Inline {color #3869d4, underline true} -> https://example.com/jnw0
+                                              "Nabela"
+                                            " "
+                                            Generic Inline
+                                              "(Nabela Nabela)"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Ho Nabela to Nabela"
+                            Paragraph Block {size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                              Link Inline {color #3869d4, underline true} -> https://example.com/jnw0
+                                "Gulu gag hipilaj"
+                              " bi "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/jnw0
+                                "Fefese rerikojocevod"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #a8aaaf, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Nupudoj Bivu, MEV] "
+                            br
+                            "3913 Gediha Wo. "
+                            br
+                            "Begig 3913 "
+
+== from 601px
+Document Block {color #333333, bg #ffffff, Sans, width Percent(100.0)}
+  Presentation Table {width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/0tjq
+                    " [Jotohis Bivu] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            " Nabela "
+                            br
+                            " "
+                            br
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link Inline {color #3869d4, underline true} -> https://example.com/jnw0
+                                              "Nabela"
+                                            " "
+                                            Generic Inline
+                                              "(Nabela Nabela)"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Ho Nabela to Nabela"
+                            Paragraph Block {size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                              Link Inline {color #3869d4, underline true} -> https://example.com/jnw0
+                                "Gulu gag hipilaj"
+                              " bi "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/jnw0
+                                "Fefese rerikojocevod"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #a8aaaf, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Nupudoj Bivu, MEV] "
+                            br
+                            "3913 Gediha Wo. "
+                            br
+                            "Begig 3913 "

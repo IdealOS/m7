@@ -1,0 +1,90 @@
+== 360px
+size 360x686
+fill 0,0 360x686 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x450 [247, 247, 247, 255]
+text 84,185 32px "Ken do palu vini bij suzub!"
+text 76,219 14px "Fato domanir va safu dajokamev mo do wim juk mefo do marevuf tin"
+text 62,240 14px "gozifake. Tubovu bevo r tusutu wim ken do palu huz bivasulot bij fej"
+text 237,261 14px "lepi tin gozifake."
+fill 50,297 500x194 [255, 255, 255, 255]
+border 50,297 500x194 [1.0, 1.0, 1.0, 1.0]
+text 152,346 18px "Juhuk r ladu mo wola tin gozifake"
+image 143,382 11x21 node 56
+image 219,382 11x21 node 59
+image 294,382 11x21 node 62
+image 370,382 11x21 node 65
+image 446,382 11x21 node 68
+text 111,424 14px "Mawogaviwew"
+text 278,424 14px "Zezefod"
+text 426,424 14px "Bivasulot"
+fill 0,551 600x135 [255, 255, 255, 255]
+border 0,551 600x135 [1.0, 0.0, 0.0, 0.0]
+text 262,592 14px "Zenopir Mek"
+text 244,613 14px "7019 Zenopir Ze"
+text 262,634 14px "Zafiselowu"
+== 600px
+size 600x686
+fill 0,0 600x686 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x450 [247, 247, 247, 255]
+text 84,185 32px "Ken do palu vini bij suzub!"
+text 76,219 14px "Fato domanir va safu dajokamev mo do wim juk mefo do marevuf tin"
+text 62,240 14px "gozifake. Tubovu bevo r tusutu wim ken do palu huz bivasulot bij fej"
+text 237,261 14px "lepi tin gozifake."
+fill 50,297 500x194 [255, 255, 255, 255]
+border 50,297 500x194 [1.0, 1.0, 1.0, 1.0]
+text 152,346 18px "Juhuk r ladu mo wola tin gozifake"
+image 143,382 11x21 node 56
+image 219,382 11x21 node 59
+image 294,382 11x21 node 62
+image 370,382 11x21 node 65
+image 446,382 11x21 node 68
+text 111,424 14px "Mawogaviwew"
+text 278,424 14px "Zezefod"
+text 426,424 14px "Bivasulot"
+fill 0,551 600x135 [255, 255, 255, 255]
+border 0,551 600x135 [1.0, 0.0, 0.0, 0.0]
+text 262,592 14px "Zenopir Mek"
+text 244,613 14px "7019 Zenopir Ze"
+text 262,634 14px "Zafiselowu"
+== 900px
+size 900x900
+fill 0,0 900x900 [247, 247, 247, 255]
+fill 0,0 900x101 [255, 255, 255, 255]
+image 450,15 0x0 node 6
+image 160,21 137x47 node 17
+image 614,21 44x47 node 20
+image 665,21 38x47 node 23
+image 710,21 40x47 node 26
+fill 0,101 900x450 [247, 247, 247, 255]
+text 234,185 32px "Ken do palu vini bij suzub!"
+text 226,219 14px "Fato domanir va safu dajokamev mo do wim juk mefo do marevuf tin"
+text 212,240 14px "gozifake. Tubovu bevo r tusutu wim ken do palu huz bivasulot bij fej"
+text 387,261 14px "lepi tin gozifake."
+fill 200,297 500x194 [255, 255, 255, 255]
+border 200,297 500x194 [1.0, 1.0, 1.0, 1.0]
+text 302,346 18px "Juhuk r ladu mo wola tin gozifake"
+image 293,382 11x21 node 56
+image 369,382 11x21 node 59
+image 444,382 11x21 node 62
+image 520,382 11x21 node 65
+image 596,382 11x21 node 68
+text 261,424 14px "Mawogaviwew"
+text 428,424 14px "Zezefod"
+text 576,424 14px "Bivasulot"
+fill 0,551 900x135 [255, 255, 255, 255]
+border 0,551 900x135 [1.0, 0.0, 0.0, 0.0]
+text 412,592 14px "Zenopir Mek"
+text 394,613 14px "7019 Zenopir Ze"
+text 412,634 14px "Zafiselowu"

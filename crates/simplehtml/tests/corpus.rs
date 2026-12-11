@@ -1,4 +1,5 @@
-//! The corpus: each `tests/corpus/NAME.html` normalized and dumped at every
+//! The corpus: each `tests/corpus/EMBEDDER/NAME.html` (EMBEDDER is mail,
+//! feeds, help or store) normalized and dumped at every
 //! width band, compared with `NAME.dump`, and laid out at 360, 600 and 900
 //! pixels (with fixed-width stand-in fonts), compared with `NAME.layout`, and
 //! its accessibility tree at 600 pixels, compared with `NAME.a11y`. A
@@ -6,19 +7,80 @@
 //! simplehtml` writes the dumps.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use simplehtml::layout::{FixedMeasure, layout};
 use simplehtml::{Limits, normalize};
 
+const EMBEDDERS: [&str; 4] = ["mail", "feeds", "help", "store"];
+
+fn corpus() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus")
+}
+
+/// Each embedder's pages, in name order.
+fn pages() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for embedder in EMBEDDERS {
+        let mut names: Vec<_> = fs::read_dir(corpus().join(embedder))
+            .unwrap_or_else(|e| panic!("tests/corpus/{embedder}: {e}"))
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "html"))
+            .collect();
+        names.sort();
+        out.extend(names);
+    }
+    out
+}
+
+/// Every page says where it came from and under what license, in its
+/// directory's `SOURCES.tsv` (`tools/html-corpus-import.ts` adds the row), and
+/// nothing else is in the corpus's top directory.
+#[test]
+fn every_page_has_a_source_and_license() {
+    let loose: Vec<_> = fs::read_dir(corpus())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| !p.is_dir() && p.file_name().is_some_and(|n| n != "README.md"))
+        .collect();
+    assert!(loose.is_empty(), "pages go in an embedder's directory: {loose:?}");
+    let mut count = 0;
+    for embedder in EMBEDDERS {
+        let dir = corpus().join(embedder);
+        let sources = fs::read_to_string(dir.join("SOURCES.tsv")).unwrap_or_default();
+        let mut lines = sources.lines();
+        assert_eq!(lines.next(), Some("file\tsource\tlicense"), "{embedder}/SOURCES.tsv");
+        let mut listed = std::collections::BTreeSet::new();
+        for line in lines {
+            let cols: Vec<_> = line.split('\t').collect();
+            assert!(
+                cols.len() == 3 && cols.iter().all(|c| !c.trim().is_empty()),
+                "{embedder}/SOURCES.tsv: {line:?}"
+            );
+            assert!(
+                dir.join(cols[0]).exists(),
+                "{embedder}/SOURCES.tsv lists {}, which isn't there",
+                cols[0]
+            );
+            listed.insert(cols[0].to_string());
+        }
+        for page in fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()) {
+            if page.extension().is_some_and(|e| e == "html") {
+                let name = page.file_name().unwrap().to_string_lossy().into_owned();
+                assert!(listed.contains(&name), "{embedder}/{name} isn't in SOURCES.tsv");
+                count += 1;
+            }
+        }
+    }
+    assert!(count >= 100, "{count} pages");
+}
+
 #[test]
 fn corpus_dumps_are_current() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus");
     let update = std::env::var_os("UPDATE_DUMPS").is_some();
     let mut stale = Vec::new();
-    let mut names: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
-    names.sort();
-    for html in names.iter().filter(|p| p.extension().is_some_and(|e| e == "html")) {
+    let names = pages();
+    for html in &names {
         let doc = normalize(&fs::read_to_string(html).unwrap());
         doc.validate(&Limits::default()).unwrap_or_else(|e| panic!("{}: {e}", html.display()));
         let mut dump = format!("title: {:?}\nlang: {:?}\nbands: {:?}\n", doc.title, doc.lang, doc.bands);
@@ -59,8 +121,8 @@ fn corpus_dumps_are_current() {
 
 #[test]
 fn trees_go_to_json_and_back_and_stay_small() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus");
-    for name in ["newsletter", "reply", "help"] {
+    let dir = corpus();
+    for name in ["mail/newsletter", "mail/reply", "help/sample"] {
         let html = std::fs::read_to_string(dir.join(format!("{name}.html"))).unwrap();
         let doc = simplehtml::normalize(&html);
         let json = serde_json::to_string(&doc).unwrap();

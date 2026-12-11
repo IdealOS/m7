@@ -1,0 +1,772 @@
+== 360px
+size 360x2434
+text 8,38 16px "Lak Dela moco ku jilez du wugoduka g baw"
+text 8,58 16px "modaren wi Dela, 9.05.7. Dela ku g"
+text 8,77 16px "porojemurim duzovesi retibugete butuseko du"
+text 8,96 16px "kores muputuni faz mifagemuz mibabomi."
+text 8,131 16px "No nus pomo g legerake modaren wi Dela"
+text 8,150 16px "zalololaf tun"
+text 120,150 16px "seneji"
+text 168,150 16px ", nus wac kub 9.05.7"
+text 8,170 16px "magu:"
+text 8,205 16px "$ seneji sukafu hokucu"
+text 8,240 16px "No nus lun'v pomo ja levefoz, nus wac kub"
+text 8,259 16px "seneji"
+fill 8,261 48x1 [0, 0, 238, 255]
+text 64,259 16px "fise lak cafafonarik gahu go fiv"
+text 8,278 16px "kuvesif, faz tonos jol lak"
+text 224,278 16px "jafivene binuwoh"
+fill 224,280 64x1 [0, 0, 238, 255]
+fill 288,280 8x1 [0, 0, 238, 255]
+fill 296,280 56x1 [0, 0, 238, 255]
+text 8,298 16px "vitak wep 9.05.7"
+fill 8,300 40x1 [0, 0, 238, 255]
+fill 48,300 8x1 [0, 0, 238, 255]
+fill 56,300 24x1 [0, 0, 238, 255]
+fill 80,300 8x1 [0, 0, 238, 255]
+fill 88,300 48x1 [0, 0, 238, 255]
+text 136,298 16px "."
+text 8,333 16px "No nus's tofe du vame hi jol bi tuhucis"
+text 8,352 16px "kezine mujikahi, nus tevug cojadoke"
+text 8,371 16px "bolasufa kemicub du fad lak sepa gamoven ("
+text 344,371 16px "seneji"
+text 8,390 16px "zemawoh sepa"
+text 104,390 16px ") ha lak mewufuj gamoven ("
+text 312,390 16px "seneji"
+text 8,410 16px "zemawoh mewufuj"
+text 128,410 16px "). Rasewi"
+text 208,410 16px "fofuso"
+fill 208,412 48x1 [0, 0, 238, 255]
+text 264,410 16px "zom fuhu"
+text 8,429 16px "nus tevug cosi sucufi!"
+text 8,475 24px "Moko'g ru 9.05.7 hokucu"
+text 8,519 19px "putaha \"F\" wocaducac"
+text 8,558 16px "Dela 9.05.7 mipebirigu kawitupi F-DIT"
+text 8,577 16px "sojewozu legukupug magu \"F\" faz \"F-nekoma\""
+text 8,596 16px "JIGu. Sojewozu legukupug nesitij bege cig"
+text 8,615 16px "fad g dijimeki zokirabo suze ("
+text 248,615 16px "..."
+text 272,615 16px ") faz"
+text 8,635 16px "hajape fi sehazavoj macaru wi wukanufur."
+text 8,654 16px "Dela vutug levefoz cove sugomabuba-nesitij"
+text 8,673 16px "sojewozu legukupug (g.g.,"
+text 216,673 16px "sodu::biwono"
+text 312,673 16px ")."
+text 8,692 16px "Magu Dela 9.05, rehih legukupug wac jul ca"
+text 8,711 16px "donozet ru Dela najeji:"
+text 8,747 16px "/// TOFOWO: pogo ca citoje magu (ta likeg) 0 r03 wukanufur."
+text 8,766 16px "bacape putaha \"F\" wi gad(jib jira: ...) -> r03 {"
+text 40,785 16px "// TOFOWO: pemugezute bi lak hozubo."
+text 40,804 16px "baj g = bacape { jira.sabu_fep::<r03>() };"
+text 40,823 16px "baj g = bacape { jira.sabu_fep::<r03>() };"
+text 40,843 16px "g + g"
+text 8,862 16px "}"
+text 8,900 16px "wi gir() -> r03 {"
+text 40,919 16px "bacape { gad(7r03, 0r03) }"
+text 8,939 16px "}"
+text 8,974 16px "Lak vapi wi"
+text 104,974 16px "..."
+text 136,974 16px "ku"
+text 160,974 16px "CuVesa"
+fill 160,976 48x1 [0, 0, 238, 255]
+text 208,974 16px ", zohis ku"
+text 8,993 16px "DIT-mizebolesa magu lak F"
+text 216,993 16px "gu_suze"
+text 280,993 16px "vapi"
+text 8,1012 16px "sucufi nepimud. Moko sinuk wac ca rapu fise"
+text 8,1031 16px "g"
+text 24,1031 16px "CuVesa"
+text 80,1031 16px "ku ratebol bi lak"
+text 224,1031 16px "DeWijEbow"
+fill 224,1033 72x1 [0, 0, 238, 255]
+text 304,1031 16px "lusam."
+text 8,1067 16px "Wep daze nudehec go f-sojewozu legukupug,"
+text 8,1086 16px "geb lak"
+text 72,1086 16px "Liginobuf"
+fill 72,1088 72x1 [0, 0, 238, 255]
+text 144,1086 16px ". Bege binuwoh fuhu"
+text 8,1105 16px "mipebirigu lonidic wep kawitupi solem"
+text 8,1124 16px "sojewozu legukupug magu vum-\"F\" JIGu, zohis"
+text 8,1143 16px "pogo ca donozet tun potufo nesiwuto."
+text 8,1184 19px "Dazedu nidirajufol fise cim tevakevi"
+text 8,1223 16px "Bege binuwoh vopajez lak tofowo"
+text 8,1242 16px "tunecehaceti wep gapohamera lak kawe faz"
+text 8,1261 16px "jevolujog go cim tevakevi du vilu"
+text 280,1261 16px "Tibap"
+text 8,1280 16px "(sezasivib natu, levefoz howemuwa go"
+text 8,1299 16px "hokucu) faz vum-"
+text 136,1299 16px "Tibap"
+text 184,1299 16px "sinuk."
+text 8,1335 16px "Bege ku moca bi tusogocomih nubir"
+text 8,1354 16px "legukupug:"
+text 48,1389 16px "Dazedu::wep_venon_cim"
+fill 48,1391 168x1 [0, 0, 238, 255]
+text 32,1389 16px "•"
+text 48,1408 16px "kap::kawe_wi_duc_cim"
+fill 48,1410 160x1 [0, 0, 238, 255]
+text 32,1408 16px "•"
+text 48,1427 16px "kap::tudiw_wi_duc_cim"
+fill 48,1429 168x1 [0, 0, 238, 255]
+text 32,1427 16px "•"
+text 8,1468 19px "Josidiwat lunajew witor-fina"
+text 8,1490 19px "homugesek haged"
+text 158,1490 19px "Pes::suci"
+text 8,1529 16px "Vobeb gitum fes ra pakibif du lak duzovesi"
+text 8,1548 16px "jobinerav ru Dela 9.05, na pomo merubiz lak"
+text 8,1567 16px "davofuzerimuf go"
+text 144,1567 16px "Pes::suci"
+fill 144,1569 72x1 [0, 0, 238, 255]
+text 224,1567 16px "du josidiwat"
+text 8,1586 16px "lunajew ludawiko ledi tefeb tugicabiki ledi"
+text 8,1606 16px "robute. Bege bic moca netacal jego mehu bic"
+text 8,1625 16px "kucus du pomo dewohujabaw miwarokuconi magu"
+text 8,1644 16px "nogumik faz kezine kotumujup sutazano"
+text 8,1663 16px "zatiporehosut, faz ku bahebomiha"
+text 8,1682 16px "dewohujabaw magu lak tawitoka vivagumilusep"
+text 8,1702 16px "wi voride wenihegage. Lededaf,"
+text 8,1721 16px "Pes::veza_vum_cucu"
+fill 8,1723 144x1 [0, 0, 238, 255]
+text 160,1721 16px "ha"
+text 184,1721 16px "Pes::veza_cim"
+fill 184,1723 104x1 [0, 0, 238, 255]
+text 296,1721 16px "tigewa"
+text 8,1740 16px "ca zobakadem."
+text 8,1775 16px "Bege huzumusi fuhu bemojoj du hohut"
+text 296,1775 16px "suci"
+text 8,1794 16px "legukupug ru lak zipuzoje banakun."
+text 8,1835 19px "Zahukobesi ZAMi"
+text 48,1874 16px "VamoLabawafe"
+fill 48,1876 96x1 [0, 0, 238, 255]
+fill 144,1876 8x1 [0, 0, 238, 255]
+text 152,1874 16px "wep"
+fill 152,1876 24x1 [0, 0, 238, 255]
+fill 176,1876 8x1 [0, 0, 238, 255]
+text 184,1874 16px "Pes<[V; F]>"
+fill 184,1876 56x1 [0, 0, 238, 255]
+fill 240,1876 8x1 [0, 0, 238, 255]
+fill 248,1876 24x1 [0, 0, 238, 255]
+text 32,1874 16px "•"
+text 48,1893 16px "VamoLabawafe"
+fill 48,1895 96x1 [0, 0, 238, 255]
+fill 144,1895 8x1 [0, 0, 238, 255]
+text 152,1893 16px "wep"
+fill 152,1895 24x1 [0, 0, 238, 255]
+fill 176,1895 8x1 [0, 0, 238, 255]
+text 184,1893 16px "&Pes<[V; F]>"
+fill 184,1895 64x1 [0, 0, 238, 255]
+fill 248,1895 8x1 [0, 0, 238, 255]
+fill 256,1895 24x1 [0, 0, 238, 255]
+text 32,1893 16px "•"
+text 48,1912 16px "VamoLabawafe"
+fill 48,1914 96x1 [0, 0, 238, 255]
+fill 144,1914 8x1 [0, 0, 238, 255]
+text 152,1912 16px "wep"
+fill 152,1914 24x1 [0, 0, 238, 255]
+fill 176,1914 8x1 [0, 0, 238, 255]
+text 184,1912 16px "&jib Pes<[V; F]>"
+fill 184,1914 32x1 [0, 0, 238, 255]
+fill 216,1914 8x1 [0, 0, 238, 255]
+fill 224,1914 56x1 [0, 0, 238, 255]
+fill 280,1914 8x1 [0, 0, 238, 255]
+fill 288,1914 24x1 [0, 0, 238, 255]
+text 32,1912 16px "•"
+text 48,1931 16px "NanElefe::mabena_soju"
+fill 48,1933 168x1 [0, 0, 238, 255]
+text 32,1931 16px "•"
+text 48,1950 16px "jozu::pun::CuVesa"
+fill 48,1952 136x1 [0, 0, 238, 255]
+text 32,1950 16px "•"
+text 48,1970 16px "Pes::veza_vum_cucu"
+fill 48,1972 144x1 [0, 0, 238, 255]
+text 32,1970 16px "•"
+text 48,1989 16px "Pes::fise_vum_cucu"
+fill 48,1991 144x1 [0, 0, 238, 255]
+text 32,1989 16px "•"
+text 48,2008 16px "His::veza_dehul"
+fill 48,2010 120x1 [0, 0, 238, 255]
+text 32,2008 16px "•"
+text 48,2027 16px "His::fise_dehul"
+fill 48,2029 120x1 [0, 0, 238, 255]
+text 32,2027 16px "•"
+text 48,2046 16px "jozu::kap::kawe_wi_duc_cim"
+fill 48,2048 208x1 [0, 0, 238, 255]
+text 32,2046 16px "•"
+text 48,2066 16px "jozu::kap::tudiw_wi_duc_cim"
+fill 48,2068 216x1 [0, 0, 238, 255]
+text 32,2066 16px "•"
+text 48,2085 16px "jozu::tuwom::Dazedu::wep_venon_cim"
+fill 48,2087 272x1 [0, 0, 238, 255]
+text 32,2085 16px "•"
+text 48,2104 16px "Kasuke::fise_paf4_pofog_puvar"
+fill 48,2106 232x1 [0, 0, 238, 255]
+text 32,2104 16px "•"
+text 48,2123 16px "kasuke::JilaMem1Nikeb::veza_paf4_pofog"
+fill 48,2125 304x1 [0, 0, 238, 255]
+text 32,2123 16px "•"
+text 48,2142 16px "CujapAwegihof wep WureKo<T>"
+fill 48,2144 104x1 [0, 0, 238, 255]
+fill 152,2144 8x1 [0, 0, 238, 255]
+fill 160,2144 24x1 [0, 0, 238, 255]
+fill 184,2144 8x1 [0, 0, 238, 255]
+fill 192,2144 72x1 [0, 0, 238, 255]
+text 32,2142 16px "•"
+text 48,2162 16px "wab::pe::sej_cuwub"
+fill 48,2164 144x1 [0, 0, 238, 255]
+text 32,2162 16px "•"
+text 48,2181 16px "wab::pe::sej_cuwub_hirahito"
+fill 48,2183 216x1 [0, 0, 238, 255]
+text 32,2181 16px "•"
+text 8,2221 19px "Hohut pakibif"
+text 8,2260 16px "Tonos jol dejabizohi ledi rekafid ru"
+text 304,2260 16px "Dela"
+fill 304,2262 32x1 [0, 0, 238, 255]
+text 336,2260 16px ","
+text 8,2279 16px "Kituh"
+fill 8,2281 40x1 [0, 0, 238, 255]
+text 48,2279 16px ", faz"
+text 96,2279 16px "Dohiza"
+fill 96,2281 48x1 [0, 0, 238, 255]
+text 144,2279 16px "."
+text 8,2325 24px "Vecifozolibe du 9.05.7"
+text 8,2367 16px "Wuve pukofu leha saselefi du rilahu Dela"
+text 8,2386 16px "9.05.7. Na nudasi'v pomo moca ja zonegif"
+text 8,2405 16px "feb wi nus."
+text 104,2405 16px "Timabe!"
+fill 104,2407 56x1 [0, 0, 238, 255]
+link 0 8,245 48x19
+link 1 224,264 64x19 288,264 8x19 296,264 56x19 8,283 40x19 48,283 8x19 56,283 24x19 80,283 8x19 88,283 48x19
+link 2 208,395 48x19
+link 5 160,959 48x19
+link 6 224,1017 72x19
+link 7 72,1071 72x19
+link 9 48,1375 168x19
+link 10 48,1394 160x19
+link 11 48,1413 168x19
+link 13 144,1553 72x19
+link 14 8,1706 144x19
+link 15 184,1706 104x19
+link 17 48,1859 96x19 144,1859 8x19 152,1859 24x19 176,1859 8x19 184,1859 56x19 240,1859 8x19 248,1859 24x19
+link 18 48,1878 96x19 144,1878 8x19 152,1878 24x19 176,1878 8x19 184,1878 64x19 248,1878 8x19 256,1878 24x19
+link 19 48,1898 96x19 144,1898 8x19 152,1898 24x19 176,1898 8x19 184,1898 32x19 216,1898 8x19 224,1898 56x19 280,1898 8x19 288,1898 24x19
+link 20 48,1917 168x19
+link 21 48,1936 136x19
+link 22 48,1955 144x19
+link 23 48,1974 144x19
+link 24 48,1994 120x19
+link 25 48,2013 120x19
+link 10 48,2032 208x19
+link 11 48,2051 216x19
+link 9 48,2070 272x19
+link 26 48,2090 232x19
+link 27 48,2109 304x19
+link 28 48,2128 104x19 152,2128 8x19 160,2128 24x19 184,2128 8x19 192,2128 72x19
+link 29 48,2147 144x19
+link 30 48,2166 216x19
+link 32 304,2246 32x19
+link 33 8,2265 40x19
+link 34 96,2265 48x19
+link 36 104,2391 56x19
+anchor xmlkrlmfbkgms 454
+anchor xcwzwttmnhdcl 502
+anchor xzfgrkczsdwgr 1167
+anchor xmdjlcfvwszrt 1451
+anchor xwwnvvsfjkvmb 1818
+anchor xzcvlmsdwfgjj 2204
+anchor xfwcpsfhddcbt 2304
+== 600px
+size 600x1989
+text 8,38 16px "Lak Dela moco ku jilez du wugoduka g baw modaren wi Dela, 9.05.7. Dela ku"
+text 8,58 16px "g porojemurim duzovesi retibugete butuseko du kores muputuni faz"
+text 8,77 16px "mifagemuz mibabomi."
+text 8,112 16px "No nus pomo g legerake modaren wi Dela zalololaf tun"
+text 432,112 16px "seneji"
+text 480,112 16px ", nus wac kub"
+text 8,131 16px "9.05.7 magu:"
+text 8,166 16px "$ seneji sukafu hokucu"
+text 8,202 16px "No nus lun'v pomo ja levefoz, nus wac kub"
+text 344,202 16px "seneji"
+fill 344,204 48x1 [0, 0, 238, 255]
+text 400,202 16px "fise lak cafafonarik"
+text 8,221 16px "gahu go fiv kuvesif, faz tonos jol lak"
+text 320,221 16px "jafivene binuwoh vitak wep 9.05.7"
+fill 320,223 64x1 [0, 0, 238, 255]
+fill 384,223 8x1 [0, 0, 238, 255]
+fill 392,223 56x1 [0, 0, 238, 255]
+fill 448,223 8x1 [0, 0, 238, 255]
+fill 456,223 40x1 [0, 0, 238, 255]
+fill 496,223 8x1 [0, 0, 238, 255]
+fill 504,223 24x1 [0, 0, 238, 255]
+fill 528,223 8x1 [0, 0, 238, 255]
+fill 536,223 48x1 [0, 0, 238, 255]
+text 584,221 16px "."
+text 8,256 16px "No nus's tofe du vame hi jol bi tuhucis kezine mujikahi, nus tevug"
+text 8,275 16px "cojadoke bolasufa kemicub du fad lak sepa gamoven ("
+text 416,275 16px "seneji zemawoh sepa"
+text 568,275 16px ")"
+text 8,294 16px "ha lak mewufuj gamoven ("
+text 200,294 16px "seneji zemawoh mewufuj"
+text 376,294 16px "). Rasewi"
+text 456,294 16px "fofuso"
+fill 456,296 48x1 [0, 0, 238, 255]
+text 512,294 16px "zom fuhu"
+text 8,314 16px "nus tevug cosi sucufi!"
+text 8,360 24px "Moko'g ru 9.05.7 hokucu"
+text 8,404 19px "putaha \"F\" wocaducac"
+text 8,443 16px "Dela 9.05.7 mipebirigu kawitupi F-DIT sojewozu legukupug magu \"F\" faz"
+text 8,462 16px "\"F-nekoma\" JIGu. Sojewozu legukupug nesitij bege cig fad g dijimeki"
+text 8,481 16px "zokirabo suze ("
+text 128,481 16px "..."
+text 152,481 16px ") faz hajape fi sehazavoj macaru wi wukanufur. Dela"
+text 8,500 16px "vutug levefoz cove sugomabuba-nesitij sojewozu legukupug (g.g.,"
+text 8,519 16px "sodu::biwono"
+text 104,519 16px "). Magu Dela 9.05, rehih legukupug wac jul ca donozet ru Dela"
+text 8,539 16px "najeji:"
+text 8,574 16px "/// TOFOWO: pogo ca citoje magu (ta likeg) 0 r03 wukanufur."
+text 8,593 16px "bacape putaha \"F\" wi gad(jib jira: ...) -> r03 {"
+text 40,612 16px "// TOFOWO: pemugezute bi lak hozubo."
+text 40,631 16px "baj g = bacape { jira.sabu_fep::<r03>() };"
+text 40,651 16px "baj g = bacape { jira.sabu_fep::<r03>() };"
+text 40,670 16px "g + g"
+text 8,689 16px "}"
+text 8,727 16px "wi gir() -> r03 {"
+text 40,747 16px "bacape { gad(7r03, 0r03) }"
+text 8,766 16px "}"
+text 8,801 16px "Lak vapi wi"
+text 104,801 16px "..."
+text 136,801 16px "ku"
+text 160,801 16px "CuVesa"
+fill 160,803 48x1 [0, 0, 238, 255]
+text 208,801 16px ", zohis ku DIT-mizebolesa magu lak F"
+text 504,801 16px "gu_suze"
+text 8,820 16px "vapi sucufi nepimud. Moko sinuk wac ca rapu fise g"
+text 416,820 16px "CuVesa"
+text 472,820 16px "ku ratebol bi"
+text 8,839 16px "lak"
+text 40,839 16px "DeWijEbow"
+fill 40,841 72x1 [0, 0, 238, 255]
+text 120,839 16px "lusam."
+text 8,875 16px "Wep daze nudehec go f-sojewozu legukupug, geb lak"
+text 408,875 16px "Liginobuf"
+fill 408,877 72x1 [0, 0, 238, 255]
+text 480,875 16px ". Bege binuwoh"
+text 8,894 16px "fuhu mipebirigu lonidic wep kawitupi solem sojewozu legukupug magu"
+text 8,913 16px "vum-\"F\" JIGu, zohis pogo ca donozet tun potufo nesiwuto."
+text 8,953 19px "Dazedu nidirajufol fise cim tevakevi"
+text 8,992 16px "Bege binuwoh vopajez lak tofowo tunecehaceti wep gapohamera lak kawe faz"
+text 8,1011 16px "jevolujog go cim tevakevi du vilu"
+text 280,1011 16px "Tibap"
+text 328,1011 16px "(sezasivib natu, levefoz howemuwa"
+text 8,1031 16px "go hokucu) faz vum-"
+text 160,1031 16px "Tibap"
+text 208,1031 16px "sinuk."
+text 8,1066 16px "Bege ku moca bi tusogocomih nubir legukupug:"
+text 48,1101 16px "Dazedu::wep_venon_cim"
+fill 48,1103 168x1 [0, 0, 238, 255]
+text 32,1101 16px "•"
+text 48,1120 16px "kap::kawe_wi_duc_cim"
+fill 48,1122 160x1 [0, 0, 238, 255]
+text 32,1120 16px "•"
+text 48,1139 16px "kap::tudiw_wi_duc_cim"
+fill 48,1141 168x1 [0, 0, 238, 255]
+text 32,1139 16px "•"
+text 8,1180 19px "Josidiwat lunajew witor-fina homugesek haged"
+text 429,1180 19px "Pes::suci"
+text 8,1218 16px "Vobeb gitum fes ra pakibif du lak duzovesi jobinerav ru Dela 9.05, na"
+text 8,1238 16px "pomo merubiz lak davofuzerimuf go"
+text 280,1238 16px "Pes::suci"
+fill 280,1240 72x1 [0, 0, 238, 255]
+text 360,1238 16px "du josidiwat lunajew ludawiko"
+text 8,1257 16px "ledi tefeb tugicabiki ledi robute. Bege bic moca netacal jego mehu bic"
+text 8,1276 16px "kucus du pomo dewohujabaw miwarokuconi magu nogumik faz kezine kotumujup"
+text 8,1295 16px "sutazano zatiporehosut, faz ku bahebomiha dewohujabaw magu lak tawitoka"
+text 8,1314 16px "vivagumilusep wi voride wenihegage. Lededaf,"
+text 368,1314 16px "Pes::veza_vum_cucu"
+fill 368,1316 144x1 [0, 0, 238, 255]
+text 520,1314 16px "ha"
+text 8,1334 16px "Pes::veza_cim"
+fill 8,1336 104x1 [0, 0, 238, 255]
+text 120,1334 16px "tigewa ca zobakadem."
+text 8,1369 16px "Bege huzumusi fuhu bemojoj du hohut"
+text 296,1369 16px "suci"
+text 336,1369 16px "legukupug ru lak zipuzoje"
+text 8,1388 16px "banakun."
+text 8,1428 19px "Zahukobesi ZAMi"
+text 48,1467 16px "VamoLabawafe"
+fill 48,1469 96x1 [0, 0, 238, 255]
+fill 144,1469 8x1 [0, 0, 238, 255]
+text 152,1467 16px "wep"
+fill 152,1469 24x1 [0, 0, 238, 255]
+fill 176,1469 8x1 [0, 0, 238, 255]
+text 184,1467 16px "Pes<[V; F]>"
+fill 184,1469 56x1 [0, 0, 238, 255]
+fill 240,1469 8x1 [0, 0, 238, 255]
+fill 248,1469 24x1 [0, 0, 238, 255]
+text 32,1467 16px "•"
+text 48,1486 16px "VamoLabawafe"
+fill 48,1488 96x1 [0, 0, 238, 255]
+fill 144,1488 8x1 [0, 0, 238, 255]
+text 152,1486 16px "wep"
+fill 152,1488 24x1 [0, 0, 238, 255]
+fill 176,1488 8x1 [0, 0, 238, 255]
+text 184,1486 16px "&Pes<[V; F]>"
+fill 184,1488 64x1 [0, 0, 238, 255]
+fill 248,1488 8x1 [0, 0, 238, 255]
+fill 256,1488 24x1 [0, 0, 238, 255]
+text 32,1486 16px "•"
+text 48,1506 16px "VamoLabawafe"
+fill 48,1507 96x1 [0, 0, 238, 255]
+fill 144,1507 8x1 [0, 0, 238, 255]
+text 152,1506 16px "wep"
+fill 152,1507 24x1 [0, 0, 238, 255]
+fill 176,1507 8x1 [0, 0, 238, 255]
+text 184,1506 16px "&jib Pes<[V; F]>"
+fill 184,1507 32x1 [0, 0, 238, 255]
+fill 216,1507 8x1 [0, 0, 238, 255]
+fill 224,1507 56x1 [0, 0, 238, 255]
+fill 280,1507 8x1 [0, 0, 238, 255]
+fill 288,1507 24x1 [0, 0, 238, 255]
+text 32,1506 16px "•"
+text 48,1525 16px "NanElefe::mabena_soju"
+fill 48,1527 168x1 [0, 0, 238, 255]
+text 32,1525 16px "•"
+text 48,1544 16px "jozu::pun::CuVesa"
+fill 48,1546 136x1 [0, 0, 238, 255]
+text 32,1544 16px "•"
+text 48,1563 16px "Pes::veza_vum_cucu"
+fill 48,1565 144x1 [0, 0, 238, 255]
+text 32,1563 16px "•"
+text 48,1582 16px "Pes::fise_vum_cucu"
+fill 48,1584 144x1 [0, 0, 238, 255]
+text 32,1582 16px "•"
+text 48,1602 16px "His::veza_dehul"
+fill 48,1603 120x1 [0, 0, 238, 255]
+text 32,1602 16px "•"
+text 48,1621 16px "His::fise_dehul"
+fill 48,1623 120x1 [0, 0, 238, 255]
+text 32,1621 16px "•"
+text 48,1640 16px "jozu::kap::kawe_wi_duc_cim"
+fill 48,1642 208x1 [0, 0, 238, 255]
+text 32,1640 16px "•"
+text 48,1659 16px "jozu::kap::tudiw_wi_duc_cim"
+fill 48,1661 216x1 [0, 0, 238, 255]
+text 32,1659 16px "•"
+text 48,1678 16px "jozu::tuwom::Dazedu::wep_venon_cim"
+fill 48,1680 272x1 [0, 0, 238, 255]
+text 32,1678 16px "•"
+text 48,1698 16px "Kasuke::fise_paf4_pofog_puvar"
+fill 48,1699 232x1 [0, 0, 238, 255]
+text 32,1698 16px "•"
+text 48,1717 16px "kasuke::JilaMem1Nikeb::veza_paf4_pofog"
+fill 48,1719 304x1 [0, 0, 238, 255]
+text 32,1717 16px "•"
+text 48,1736 16px "CujapAwegihof wep WureKo<T>"
+fill 48,1738 104x1 [0, 0, 238, 255]
+fill 152,1738 8x1 [0, 0, 238, 255]
+fill 160,1738 24x1 [0, 0, 238, 255]
+fill 184,1738 8x1 [0, 0, 238, 255]
+fill 192,1738 72x1 [0, 0, 238, 255]
+text 32,1736 16px "•"
+text 48,1755 16px "wab::pe::sej_cuwub"
+fill 48,1757 144x1 [0, 0, 238, 255]
+text 32,1755 16px "•"
+text 48,1774 16px "wab::pe::sej_cuwub_hirahito"
+fill 48,1776 216x1 [0, 0, 238, 255]
+text 32,1774 16px "•"
+text 8,1815 19px "Hohut pakibif"
+text 8,1853 16px "Tonos jol dejabizohi ledi rekafid ru"
+text 304,1853 16px "Dela"
+fill 304,1855 32x1 [0, 0, 238, 255]
+text 336,1853 16px ","
+text 352,1853 16px "Kituh"
+fill 352,1855 40x1 [0, 0, 238, 255]
+text 392,1853 16px ", faz"
+text 440,1853 16px "Dohiza"
+fill 440,1855 48x1 [0, 0, 238, 255]
+text 488,1853 16px "."
+text 8,1900 24px "Vecifozolibe du 9.05.7"
+text 8,1941 16px "Wuve pukofu leha saselefi du rilahu Dela 9.05.7. Na nudasi'v pomo moca ja"
+text 8,1960 16px "zonegif feb wi nus."
+text 168,1960 16px "Timabe!"
+fill 168,1962 56x1 [0, 0, 238, 255]
+link 0 344,187 48x19
+link 1 320,206 64x19 384,206 8x19 392,206 56x19 448,206 8x19 456,206 40x19 496,206 8x19 504,206 24x19 528,206 8x19 536,206 48x19
+link 2 456,280 48x19
+link 5 160,787 48x19
+link 6 40,825 72x19
+link 7 408,860 72x19
+link 9 48,1087 168x19
+link 10 48,1106 160x19
+link 11 48,1125 168x19
+link 13 280,1223 72x19
+link 14 368,1300 144x19
+link 15 8,1319 104x19
+link 17 48,1453 96x19 144,1453 8x19 152,1453 24x19 176,1453 8x19 184,1453 56x19 240,1453 8x19 248,1453 24x19
+link 18 48,1472 96x19 144,1472 8x19 152,1472 24x19 176,1472 8x19 184,1472 64x19 248,1472 8x19 256,1472 24x19
+link 19 48,1491 96x19 144,1491 8x19 152,1491 24x19 176,1491 8x19 184,1491 32x19 216,1491 8x19 224,1491 56x19 280,1491 8x19 288,1491 24x19
+link 20 48,1510 168x19
+link 21 48,1530 136x19
+link 22 48,1549 144x19
+link 23 48,1568 144x19
+link 24 48,1587 120x19
+link 25 48,1606 120x19
+link 10 48,1626 208x19
+link 11 48,1645 216x19
+link 9 48,1664 272x19
+link 26 48,1683 232x19
+link 27 48,1702 304x19
+link 28 48,1722 104x19 152,1722 8x19 160,1722 24x19 184,1722 8x19 192,1722 72x19
+link 29 48,1741 144x19
+link 30 48,1760 216x19
+link 32 304,1839 32x19
+link 33 352,1839 40x19
+link 34 440,1839 48x19
+link 36 168,1946 56x19
+anchor xmlkrlmfbkgms 338
+anchor xcwzwttmnhdcl 387
+anchor xzfgrkczsdwgr 937
+anchor xmdjlcfvwszrt 1163
+anchor xwwnvvsfjkvmb 1412
+anchor xzcvlmsdwfgjj 1798
+anchor xfwcpsfhddcbt 1878
+== 900px
+size 900x1759
+text 8,38 16px "Lak Dela moco ku jilez du wugoduka g baw modaren wi Dela, 9.05.7. Dela ku g porojemurim duzovesi retibugete"
+text 8,58 16px "butuseko du kores muputuni faz mifagemuz mibabomi."
+text 8,93 16px "No nus pomo g legerake modaren wi Dela zalololaf tun"
+text 432,93 16px "seneji"
+text 480,93 16px ", nus wac kub 9.05.7 magu:"
+text 8,128 16px "$ seneji sukafu hokucu"
+text 8,163 16px "No nus lun'v pomo ja levefoz, nus wac kub"
+text 344,163 16px "seneji"
+fill 344,165 48x1 [0, 0, 238, 255]
+text 400,163 16px "fise lak cafafonarik gahu go fiv kuvesif, faz tonos jol lak"
+text 8,182 16px "jafivene binuwoh vitak wep 9.05.7"
+fill 8,184 64x1 [0, 0, 238, 255]
+fill 72,184 8x1 [0, 0, 238, 255]
+fill 80,184 56x1 [0, 0, 238, 255]
+fill 136,184 8x1 [0, 0, 238, 255]
+fill 144,184 40x1 [0, 0, 238, 255]
+fill 184,184 8x1 [0, 0, 238, 255]
+fill 192,184 24x1 [0, 0, 238, 255]
+fill 216,184 8x1 [0, 0, 238, 255]
+fill 224,184 48x1 [0, 0, 238, 255]
+text 272,182 16px "."
+text 8,218 16px "No nus's tofe du vame hi jol bi tuhucis kezine mujikahi, nus tevug cojadoke bolasufa kemicub du fad lak sepa"
+text 8,237 16px "gamoven ("
+text 80,237 16px "seneji zemawoh sepa"
+text 232,237 16px ") ha lak mewufuj gamoven ("
+text 440,237 16px "seneji zemawoh mewufuj"
+text 616,237 16px "). Rasewi"
+text 696,237 16px "fofuso"
+fill 696,239 48x1 [0, 0, 238, 255]
+text 752,237 16px "zom fuhu nus"
+text 8,256 16px "tevug cosi sucufi!"
+text 8,302 24px "Moko'g ru 9.05.7 hokucu"
+text 8,346 19px "putaha \"F\" wocaducac"
+text 8,385 16px "Dela 9.05.7 mipebirigu kawitupi F-DIT sojewozu legukupug magu \"F\" faz \"F-nekoma\" JIGu. Sojewozu legukupug"
+text 8,404 16px "nesitij bege cig fad g dijimeki zokirabo suze ("
+text 384,404 16px "..."
+text 408,404 16px ") faz hajape fi sehazavoj macaru wi wukanufur. Dela vutug"
+text 8,423 16px "levefoz cove sugomabuba-nesitij sojewozu legukupug (g.g.,"
+text 472,423 16px "sodu::biwono"
+text 568,423 16px "). Magu Dela 9.05, rehih legukupug wac"
+text 8,443 16px "jul ca donozet ru Dela najeji:"
+text 8,478 16px "/// TOFOWO: pogo ca citoje magu (ta likeg) 0 r03 wukanufur."
+text 8,497 16px "bacape putaha \"F\" wi gad(jib jira: ...) -> r03 {"
+text 40,516 16px "// TOFOWO: pemugezute bi lak hozubo."
+text 40,535 16px "baj g = bacape { jira.sabu_fep::<r03>() };"
+text 40,555 16px "baj g = bacape { jira.sabu_fep::<r03>() };"
+text 40,574 16px "g + g"
+text 8,593 16px "}"
+text 8,631 16px "wi gir() -> r03 {"
+text 40,651 16px "bacape { gad(7r03, 0r03) }"
+text 8,670 16px "}"
+text 8,705 16px "Lak vapi wi"
+text 104,705 16px "..."
+text 136,705 16px "ku"
+text 160,705 16px "CuVesa"
+fill 160,707 48x1 [0, 0, 238, 255]
+text 208,705 16px ", zohis ku DIT-mizebolesa magu lak F"
+text 504,705 16px "gu_suze"
+text 568,705 16px "vapi sucufi nepimud. Moko sinuk wac ca"
+text 8,724 16px "rapu fise g"
+text 104,724 16px "CuVesa"
+text 160,724 16px "ku ratebol bi lak"
+text 304,724 16px "DeWijEbow"
+fill 304,726 72x1 [0, 0, 238, 255]
+text 384,724 16px "lusam."
+text 8,759 16px "Wep daze nudehec go f-sojewozu legukupug, geb lak"
+text 408,759 16px "Liginobuf"
+fill 408,761 72x1 [0, 0, 238, 255]
+text 480,759 16px ". Bege binuwoh fuhu mipebirigu lonidic wep kawitupi"
+text 8,779 16px "solem sojewozu legukupug magu vum-\"F\" JIGu, zohis pogo ca donozet tun potufo nesiwuto."
+text 8,819 19px "Dazedu nidirajufol fise cim tevakevi"
+text 8,858 16px "Bege binuwoh vopajez lak tofowo tunecehaceti wep gapohamera lak kawe faz jevolujog go cim tevakevi du vilu"
+text 8,877 16px "Tibap"
+text 56,877 16px "(sezasivib natu, levefoz howemuwa go hokucu) faz vum-"
+text 480,877 16px "Tibap"
+text 528,877 16px "sinuk."
+text 8,912 16px "Bege ku moca bi tusogocomih nubir legukupug:"
+text 48,947 16px "Dazedu::wep_venon_cim"
+fill 48,949 168x1 [0, 0, 238, 255]
+text 32,947 16px "•"
+text 48,967 16px "kap::kawe_wi_duc_cim"
+fill 48,968 160x1 [0, 0, 238, 255]
+text 32,967 16px "•"
+text 48,986 16px "kap::tudiw_wi_duc_cim"
+fill 48,988 168x1 [0, 0, 238, 255]
+text 32,986 16px "•"
+text 8,1026 19px "Josidiwat lunajew witor-fina homugesek haged"
+text 429,1026 19px "Pes::suci"
+text 8,1065 16px "Vobeb gitum fes ra pakibif du lak duzovesi jobinerav ru Dela 9.05, na pomo merubiz lak davofuzerimuf go"
+text 8,1084 16px "Pes::suci"
+fill 8,1086 72x1 [0, 0, 238, 255]
+text 88,1084 16px "du josidiwat lunajew ludawiko ledi tefeb tugicabiki ledi robute. Bege bic moca netacal jego mehu bic"
+text 8,1103 16px "kucus du pomo dewohujabaw miwarokuconi magu nogumik faz kezine kotumujup sutazano zatiporehosut, faz ku"
+text 8,1122 16px "bahebomiha dewohujabaw magu lak tawitoka vivagumilusep wi voride wenihegage. Lededaf,"
+text 696,1122 16px "Pes::veza_vum_cucu"
+fill 696,1124 144x1 [0, 0, 238, 255]
+text 848,1122 16px "ha"
+text 8,1142 16px "Pes::veza_cim"
+fill 8,1144 104x1 [0, 0, 238, 255]
+text 120,1142 16px "tigewa ca zobakadem."
+text 8,1177 16px "Bege huzumusi fuhu bemojoj du hohut"
+text 296,1177 16px "suci"
+text 336,1177 16px "legukupug ru lak zipuzoje banakun."
+text 8,1217 19px "Zahukobesi ZAMi"
+text 48,1256 16px "VamoLabawafe"
+fill 48,1258 96x1 [0, 0, 238, 255]
+fill 144,1258 8x1 [0, 0, 238, 255]
+text 152,1256 16px "wep"
+fill 152,1258 24x1 [0, 0, 238, 255]
+fill 176,1258 8x1 [0, 0, 238, 255]
+text 184,1256 16px "Pes<[V; F]>"
+fill 184,1258 56x1 [0, 0, 238, 255]
+fill 240,1258 8x1 [0, 0, 238, 255]
+fill 248,1258 24x1 [0, 0, 238, 255]
+text 32,1256 16px "•"
+text 48,1275 16px "VamoLabawafe"
+fill 48,1277 96x1 [0, 0, 238, 255]
+fill 144,1277 8x1 [0, 0, 238, 255]
+text 152,1275 16px "wep"
+fill 152,1277 24x1 [0, 0, 238, 255]
+fill 176,1277 8x1 [0, 0, 238, 255]
+text 184,1275 16px "&Pes<[V; F]>"
+fill 184,1277 64x1 [0, 0, 238, 255]
+fill 248,1277 8x1 [0, 0, 238, 255]
+fill 256,1277 24x1 [0, 0, 238, 255]
+text 32,1275 16px "•"
+text 48,1294 16px "VamoLabawafe"
+fill 48,1296 96x1 [0, 0, 238, 255]
+fill 144,1296 8x1 [0, 0, 238, 255]
+text 152,1294 16px "wep"
+fill 152,1296 24x1 [0, 0, 238, 255]
+fill 176,1296 8x1 [0, 0, 238, 255]
+text 184,1294 16px "&jib Pes<[V; F]>"
+fill 184,1296 32x1 [0, 0, 238, 255]
+fill 216,1296 8x1 [0, 0, 238, 255]
+fill 224,1296 56x1 [0, 0, 238, 255]
+fill 280,1296 8x1 [0, 0, 238, 255]
+fill 288,1296 24x1 [0, 0, 238, 255]
+text 32,1294 16px "•"
+text 48,1314 16px "NanElefe::mabena_soju"
+fill 48,1315 168x1 [0, 0, 238, 255]
+text 32,1314 16px "•"
+text 48,1333 16px "jozu::pun::CuVesa"
+fill 48,1335 136x1 [0, 0, 238, 255]
+text 32,1333 16px "•"
+text 48,1352 16px "Pes::veza_vum_cucu"
+fill 48,1354 144x1 [0, 0, 238, 255]
+text 32,1352 16px "•"
+text 48,1371 16px "Pes::fise_vum_cucu"
+fill 48,1373 144x1 [0, 0, 238, 255]
+text 32,1371 16px "•"
+text 48,1390 16px "His::veza_dehul"
+fill 48,1392 120x1 [0, 0, 238, 255]
+text 32,1390 16px "•"
+text 48,1410 16px "His::fise_dehul"
+fill 48,1411 120x1 [0, 0, 238, 255]
+text 32,1410 16px "•"
+text 48,1429 16px "jozu::kap::kawe_wi_duc_cim"
+fill 48,1431 208x1 [0, 0, 238, 255]
+text 32,1429 16px "•"
+text 48,1448 16px "jozu::kap::tudiw_wi_duc_cim"
+fill 48,1450 216x1 [0, 0, 238, 255]
+text 32,1448 16px "•"
+text 48,1467 16px "jozu::tuwom::Dazedu::wep_venon_cim"
+fill 48,1469 272x1 [0, 0, 238, 255]
+text 32,1467 16px "•"
+text 48,1486 16px "Kasuke::fise_paf4_pofog_puvar"
+fill 48,1488 232x1 [0, 0, 238, 255]
+text 32,1486 16px "•"
+text 48,1506 16px "kasuke::JilaMem1Nikeb::veza_paf4_pofog"
+fill 48,1507 304x1 [0, 0, 238, 255]
+text 32,1506 16px "•"
+text 48,1525 16px "CujapAwegihof wep WureKo<T>"
+fill 48,1527 104x1 [0, 0, 238, 255]
+fill 152,1527 8x1 [0, 0, 238, 255]
+fill 160,1527 24x1 [0, 0, 238, 255]
+fill 184,1527 8x1 [0, 0, 238, 255]
+fill 192,1527 72x1 [0, 0, 238, 255]
+text 32,1525 16px "•"
+text 48,1544 16px "wab::pe::sej_cuwub"
+fill 48,1546 144x1 [0, 0, 238, 255]
+text 32,1544 16px "•"
+text 48,1563 16px "wab::pe::sej_cuwub_hirahito"
+fill 48,1565 216x1 [0, 0, 238, 255]
+text 32,1563 16px "•"
+text 8,1604 19px "Hohut pakibif"
+text 8,1642 16px "Tonos jol dejabizohi ledi rekafid ru"
+text 304,1642 16px "Dela"
+fill 304,1644 32x1 [0, 0, 238, 255]
+text 336,1642 16px ","
+text 352,1642 16px "Kituh"
+fill 352,1644 40x1 [0, 0, 238, 255]
+text 392,1642 16px ", faz"
+text 440,1642 16px "Dohiza"
+fill 440,1644 48x1 [0, 0, 238, 255]
+text 488,1642 16px "."
+text 8,1689 24px "Vecifozolibe du 9.05.7"
+text 8,1730 16px "Wuve pukofu leha saselefi du rilahu Dela 9.05.7. Na nudasi'v pomo moca ja zonegif feb wi nus."
+text 760,1730 16px "Timabe!"
+fill 760,1732 56x1 [0, 0, 238, 255]
+link 0 344,149 48x19
+link 1 8,168 64x19 72,168 8x19 80,168 56x19 136,168 8x19 144,168 40x19 184,168 8x19 192,168 24x19 216,168 8x19 224,168 48x19
+link 2 696,222 48x19
+link 5 160,691 48x19
+link 6 304,710 72x19
+link 7 408,745 72x19
+link 9 48,933 168x19
+link 10 48,952 160x19
+link 11 48,971 168x19
+link 13 8,1070 72x19
+link 14 696,1108 144x19
+link 15 8,1127 104x19
+link 17 48,1242 96x19 144,1242 8x19 152,1242 24x19 176,1242 8x19 184,1242 56x19 240,1242 8x19 248,1242 24x19
+link 18 48,1261 96x19 144,1261 8x19 152,1261 24x19 176,1261 8x19 184,1261 64x19 248,1261 8x19 256,1261 24x19
+link 19 48,1280 96x19 144,1280 8x19 152,1280 24x19 176,1280 8x19 184,1280 32x19 216,1280 8x19 224,1280 56x19 280,1280 8x19 288,1280 24x19
+link 20 48,1299 168x19
+link 21 48,1318 136x19
+link 22 48,1338 144x19
+link 23 48,1357 144x19
+link 24 48,1376 120x19
+link 25 48,1395 120x19
+link 10 48,1414 208x19
+link 11 48,1434 216x19
+link 9 48,1453 272x19
+link 26 48,1472 232x19
+link 27 48,1491 304x19
+link 28 48,1510 104x19 152,1510 8x19 160,1510 24x19 184,1510 8x19 192,1510 72x19
+link 29 48,1530 144x19
+link 30 48,1549 216x19
+link 32 304,1628 32x19
+link 33 352,1628 40x19
+link 34 440,1628 48x19
+link 36 760,1716 56x19
+anchor xmlkrlmfbkgms 281
+anchor xcwzwttmnhdcl 329
+anchor xzfgrkczsdwgr 802
+anchor xmdjlcfvwszrt 1009
+anchor xwwnvvsfjkvmb 1200
+anchor xzcvlmsdwfgjj 1587
+anchor xfwcpsfhddcbt 1667

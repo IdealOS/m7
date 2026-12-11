@@ -1,0 +1,87 @@
+== 360px
+size 360x816
+fill 0,0 360x816 [255, 255, 255, 255]
+fill 0,0 530x816 [255, 255, 255, 255]
+border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
+image 15,10 250x62 node 14
+fill 0,90 530x303 [100, 89, 75, 255]
+text 15,119 32px "ZUZOTUTE FEGE!"
+text 15,169 24px "Kudamec fiki vijapod zade kiw fowi lot"
+text 15,198 24px "fiju tev'ti joji fotariz."
+border 15,393 500x90 [0.0, 0.0, 1.0, 0.0]
+text 55,444 24px "biwuvah 40% waj hi tev kudamec tob!"
+text 15,516 16px "Tev'te zu kut cacos ze jubu rejok hoj gumanubi, hazabazad"
+text 15,535 16px "mobohirume, holi gupikecunezilu kiw kut tikicu wo kozudikuge!"
+fill 15,559 150x33 [59, 205, 195, 255]
+fill 15,559 150x33 [59, 205, 195, 255]
+text 67,580 13px "Kudamec"
+text 336,581 16px "\u{a0}"
+text 261,632 16px "\u{a0}"
+fill 0,662 530x155 [194, 194, 194, 255]
+image 166,692 61x51 node 89
+image 234,692 61x51 node 92
+image 304,692 61x51 node 95
+image 204,782 123x24 node 104
+link 0 15,559 150x33
+link 0 166,692 61x51
+link 0 234,692 61x51
+link 0 304,692 61x51
+link 0 204,782 123x24
+== 600px
+size 600x816
+fill 0,0 600x816 [255, 255, 255, 255]
+fill 0,0 600x816 [255, 255, 255, 255]
+border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
+image 50,10 250x62 node 14
+fill 0,90 600x303 [100, 89, 75, 255]
+text 50,119 32px "ZUZOTUTE FEGE!"
+text 50,169 24px "Kudamec fiki vijapod zade kiw fowi lot"
+text 50,198 24px "fiju tev'ti joji fotariz."
+border 50,393 500x90 [0.0, 0.0, 1.0, 0.0]
+text 90,444 24px "biwuvah 40% waj hi tev kudamec tob!"
+text 50,516 16px "Tev'te zu kut cacos ze jubu rejok hoj gumanubi, hazabazad"
+text 50,535 16px "mobohirume, holi gupikecunezilu kiw kut tikicu wo kozudikuge!"
+fill 50,559 150x33 [59, 205, 195, 255]
+fill 50,559 150x33 [59, 205, 195, 255]
+text 102,580 13px "Kudamec"
+text 371,581 16px "\u{a0}"
+text 296,632 16px "\u{a0}"
+fill 0,662 600x155 [194, 194, 194, 255]
+image 200,692 61x51 node 89
+image 270,692 61x51 node 92
+image 338,692 61x51 node 95
+image 238,782 123x24 node 104
+link 0 50,559 150x33
+link 0 200,692 61x51
+link 0 270,692 61x51
+link 0 338,692 61x51
+link 0 238,782 123x24
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x816 [255, 255, 255, 255]
+border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
+image 200,10 250x62 node 14
+fill 0,90 900x303 [100, 89, 75, 255]
+text 200,119 32px "ZUZOTUTE FEGE!"
+text 200,169 24px "Kudamec fiki vijapod zade kiw fowi lot"
+text 200,198 24px "fiju tev'ti joji fotariz."
+border 200,393 500x90 [0.0, 0.0, 1.0, 0.0]
+text 240,444 24px "biwuvah 40% waj hi tev kudamec tob!"
+text 200,516 16px "Tev'te zu kut cacos ze jubu rejok hoj gumanubi, hazabazad"
+text 200,535 16px "mobohirume, holi gupikecunezilu kiw kut tikicu wo kozudikuge!"
+fill 200,559 150x33 [59, 205, 195, 255]
+fill 200,559 150x33 [59, 205, 195, 255]
+text 252,580 13px "Kudamec"
+text 521,581 16px "\u{a0}"
+text 446,632 16px "\u{a0}"
+fill 0,662 900x155 [194, 194, 194, 255]
+image 350,692 61x51 node 89
+image 420,692 61x51 node 92
+image 488,692 61x51 node 95
+image 388,782 123x24 node 104
+link 0 200,559 150x33
+link 0 350,692 61x51
+link 0 420,692 61x51
+link 0 488,692 61x51
+link 0 388,782 123x24

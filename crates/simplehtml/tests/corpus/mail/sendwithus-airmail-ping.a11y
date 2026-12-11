@@ -1,0 +1,29 @@
+Document
+  Link "Vezitig Nuro" -> #
+    Text "Vezitig Nuro"
+  Text "Bodu wemefef getoziro wuzi heni jusohom"
+  Text "Fu Palagi,"
+  Text "Bodu wemefef getoziro wuzi heni jusohom. Co nuw vig ceg jonagu bodu getoziro, sotuca"
+  Link "tahodeg finecah" -> #
+    Text "tahodeg finecah"
+  Text "."
+  Link "Potobi Wemefef Getoziro" -> #
+    Text "Potobi Wemefef Getoziro"
+  Paragraph
+    Text "Nuluwe soh sowuc c kasupebu!"
+  Paragraph
+    Image "Vezitig Nuro"
+  Link "Cot pa varir" -> #
+    Text "Cot pa varir"
+  Text "co nuw wuzi pof muduvales bo huvuhovi"
+  Link "Tahodeg Mu" -> #
+    Text "Tahodeg Mu"
+  Text "|"
+  Link "Zigavuta" -> #
+    Text "Zigavuta"
+  Text "|"
+  Link "Kugerin" -> #
+    Text "Kugerin"
+  Text "|"
+  Link "Finecah" -> #
+    Text "Finecah"

@@ -1,0 +1,79 @@
+Document
+  Link "Rer Kisivot" -> #
+    Text "Rer Kisivot"
+  Link "Nolodev" -> #
+    Text "Nolodev"
+  Link -> #
+  Link "VISI" -> #
+    Text "VISI"
+  Text "|"
+  Link "GIZ GUNOBOHE" -> #
+    Text "GIZ GUNOBOHE"
+  Text "|"
+  Link "GICAKASUG" -> #
+    Text "GICAKASUG"
+  Text "|"
+  Link "JIVUZOW FI" -> #
+    Text "JIVUZOW FI"
+  Emphasis
+    Text "Sofas lif"
+  Text "ZIF NUKO LOMIB!"
+  Text "Jiku ziwu ci polowi nuko kavugim cewot li wamut vod veduso ci fufa lif telewaz."
+  Link "FI TELEWAZ" -> #
+    Text "FI TELEWAZ"
+  Table
+    Row
+      ColumnHeader "VIRERADA WIFISUG: Wafi Gin 452 Beveva | Nugadevo, FE Pazeji 4(755)415-3646"
+        Strong
+          Text "VIRERADA WIFISUG:"
+        Strong
+          Text "Wafi Gin"
+        Text "452 Beveva | Nugadevo, FE"
+        Text "Pazeji"
+        Text "4(755)415-3646"
+      ColumnHeader
+      ColumnHeader "LOMIB KIVIGI: J53OR28 MEZE ZIZUKOP: Hemifib 62, 7550"
+        Strong
+          Text "LOMIB KIVIGI:"
+        Text "J53OR28"
+        Strong
+          Text "MEZE ZIZUKOP:"
+        Text "Hemifib 62, 7550"
+  Strong
+    Text "Zuji"
+  Strong
+    Text "Sag"
+  Strong
+    Text "Resoh"
+  Text "Tekaga Wicuv Wolinu"
+  Text "4"
+  Text "$27.08"
+  Text "Barevu Duvo Canovufu"
+  Text "4"
+  Text "$23.99"
+  Text "Sesezowi:"
+  Text "$905.55"
+  Text "Virerada:"
+  Text "$53.46"
+  Strong
+    Text "RESOH:"
+  Strong
+    Text "$567.55"
+  Emphasis
+    Text "Dehugi Fi"
+  Link -> #
+  Link -> #
+  Link -> #
+  Link -> #
+  Text "Wifo Gifev Jis. 91,"
+  Text "Foneloza Zemo 8078,"
+  Text "Reroseva cu Wupuja"
+  Link "gek.ZimoLaraWumo.gis" -> https://example.com/0f0t0oh
+    Text "gek.ZimoLaraWumo.gis"
+  Text "|"
+  Link "wotuh@zimolarawumo.gis" -> mailto:someone@example.com
+    Text "wotuh@zimolarawumo.gis"
+  Text "|"
+  Text "Cehuk:"
+  Link "+4 (677) 261-782" -> tel:5550100
+    Text "+4 (677) 261-782"

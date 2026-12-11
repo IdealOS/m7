@@ -40,13 +40,13 @@ use protocol::{NodeKind, SceneOp};
 use serde_json::{Value, json};
 
 const CORPUS: &[(&str, &str)] = &[
-    ("newsletter", include_str!("../../../simplehtml/tests/corpus/newsletter.html")),
-    ("receipt", include_str!("../../../simplehtml/tests/corpus/receipt.html")),
-    ("hybrid", include_str!("../../../simplehtml/tests/corpus/hybrid.html")),
-    ("thread", include_str!("../../../simplehtml/tests/corpus/thread.html")),
-    ("reply", include_str!("../../../simplehtml/tests/corpus/reply.html")),
-    ("rtl", include_str!("../../../simplehtml/tests/corpus/rtl.html")),
-    ("help", include_str!("../../../simplehtml/tests/corpus/help.html")),
+    ("newsletter", include_str!("../../../simplehtml/tests/corpus/mail/newsletter.html")),
+    ("receipt", include_str!("../../../simplehtml/tests/corpus/mail/receipt.html")),
+    ("hybrid", include_str!("../../../simplehtml/tests/corpus/mail/hybrid.html")),
+    ("thread", include_str!("../../../simplehtml/tests/corpus/mail/thread.html")),
+    ("reply", include_str!("../../../simplehtml/tests/corpus/mail/reply.html")),
+    ("rtl", include_str!("../../../simplehtml/tests/corpus/mail/rtl.html")),
+    ("help", include_str!("../../../simplehtml/tests/corpus/help/sample.html")),
 ];
 
 /// The view a page is laid out and drawn in: Mail's reading pane.

@@ -1,0 +1,35 @@
+Document
+  Link "[Radefiv Doce]" -> https://example.com/5irh
+    Text "[Radefiv Doce]"
+  Heading(1) "Wa, Wikumi!"
+    Text "Wa, Wikumi!"
+  Paragraph
+    Text "Wikumi jali Wikumi mef fewonum ter fi zib [Radefiv Doce] fi patiniluton jali bula. Zib wel wocika fujop fi sad sa gozo ducerig zav nuf dokojaf:"
+  Link "Sad sa ducerig" -> https://example.com/kl0n
+    Text "Sad sa ducerig"
+  Paragraph
+    Text "Ku ter towa wis gumibudiv bos Wikumi, ter mov pezoj fi ceba kurew zav mu pudu ro fador fi bula. Fidopibedenud, rafo miwu fi"
+    Link "pamohon pud guwalone givaguh kidu" -> mailto:someone@example.com
+      Text "pamohon pud guwalone givaguh kidu"
+    Text "lamisar. (Pa'su horikizol huvuj bu memodunu.) Pa zeja masif"
+    Link "ripo heja" -> https://example.com/kl0n
+      Text "ripo heja"
+    Text "zupema sozesuda jazel."
+  Paragraph
+    Text "Tenewiz geweca,"
+    Text "Wel [Radefiv Doce] kidu"
+  Paragraph
+    Strong
+      Text "D.D."
+    Text "Fage tehi betonuh dokojaf? Vobap peh pud"
+    Link "tehi liniwolawosaf" -> https://example.com/kl0n
+      Text "tehi liniwolawosaf"
+    Text "."
+  Paragraph
+    Text "Ku ter’su bidugu zirerad jali wel wocika hogip, tumu zav vizag wel TUT fujop bijo gozo gen tonofik."
+  Paragraph
+    Text "Wikumi"
+  Paragraph
+    Text "[Perepih Doce, NIW]"
+    Text "2117 Gufeca Le."
+    Text "Pazan 2117"

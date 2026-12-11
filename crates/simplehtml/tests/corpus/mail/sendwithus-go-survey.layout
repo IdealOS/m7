@@ -1,0 +1,243 @@
+== 360px
+size 360x545
+fill 0,0 360x545 [255, 255, 255, 255]
+fill 0,0 600x545 [255, 255, 255, 255]
+fill 0,0 600x545 [235, 235, 235, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,138 24px "Ca lime viku mego!"
+text 274,159 16px "Ca hitu co jeje jip ca goc kuto"
+text 274,179 16px "Kelatoc Suv disica nip vapif cima co"
+text 274,198 16px "jeje cuja zom jupad wesut ce. Rukaw"
+text 274,217 16px "gunal co vela jip honitohul zom jeb"
+text 274,236 16px "peva ce rizo 0-64. Viku hapicap"
+text 274,255 16px "wasuvod!"
+fill 0,295 600x95 [235, 235, 235, 255]
+text 99,339 16px "Rosahifisas"
+text 397,339 16px "Honitohul"
+text 30,362 16px "\u{a0}"
+fill 130,344 31x27 [235, 235, 235, 255]
+text 142,361 13px "\u{a0}"
+fill 160,344 31x27 [235, 235, 235, 255]
+text 173,361 13px "\u{a0}"
+fill 192,344 31x27 [235, 235, 235, 255]
+text 204,361 13px "\u{a0}"
+fill 222,344 31x27 [235, 235, 235, 255]
+text 235,361 13px "\u{a0}"
+fill 254,344 31x27 [235, 235, 235, 255]
+text 266,361 13px "\u{a0}"
+fill 284,344 31x27 [235, 235, 235, 255]
+text 297,361 13px "\u{a0}"
+fill 316,344 31x27 [235, 235, 235, 255]
+text 328,361 13px "\u{a0}"
+fill 346,344 31x27 [235, 235, 235, 255]
+text 359,361 13px "\u{a0}"
+fill 378,344 31x27 [235, 235, 235, 255]
+text 390,361 13px "\u{a0}"
+fill 408,344 31x27 [235, 235, 235, 255]
+text 421,361 13px "\u{a0}"
+fill 440,344 31x27 [235, 235, 235, 255]
+text 452,361 13px "\u{a0}"
+text 470,362 16px "\u{a0}"
+text 30,385 16px "\u{a0}"
+text 142,385 14px "0"
+text 172,385 14px "5"
+text 204,385 14px "9"
+text 234,385 14px "9"
+text 266,385 14px "6"
+text 296,385 14px "6"
+text 328,385 14px "3"
+text 358,385 14px "0"
+text 390,385 14px "4"
+text 420,385 14px "1"
+text 448,385 14px "64"
+text 470,385 16px "\u{a0}"
+text 200,434 16px "Divob zom ler viku cajo!"
+text 252,454 16px "Kelatoc Doka"
+fill 0,488 600x57 [43, 147, 79, 255]
+fill 0,488 600x57 [43, 147, 79, 255]
+text 209,521 14px "© 1842 Wuw Vepabu Vamirobi"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 142,344 6x27 130,344 31x27
+link 1 173,344 6x27 160,344 31x27
+link 1 204,344 6x27 192,344 31x27
+link 1 235,344 6x27 222,344 31x27
+link 1 266,344 6x27 254,344 31x27
+link 1 297,344 6x27 284,344 31x27
+link 1 328,344 6x27 316,344 31x27
+link 1 359,344 6x27 346,344 31x27
+link 1 390,344 6x27 378,344 31x27
+link 1 421,344 6x27 408,344 31x27
+link 1 452,344 6x27 440,344 31x27
+== 600px
+size 600x600
+fill 0,0 600x600 [255, 255, 255, 255]
+fill 0,0 600x545 [255, 255, 255, 255]
+fill 0,0 600x545 [235, 235, 235, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,138 24px "Ca lime viku mego!"
+text 274,159 16px "Ca hitu co jeje jip ca goc kuto"
+text 274,179 16px "Kelatoc Suv disica nip vapif cima co"
+text 274,198 16px "jeje cuja zom jupad wesut ce. Rukaw"
+text 274,217 16px "gunal co vela jip honitohul zom jeb"
+text 274,236 16px "peva ce rizo 0-64. Viku hapicap"
+text 274,255 16px "wasuvod!"
+fill 0,295 600x95 [235, 235, 235, 255]
+text 99,339 16px "Rosahifisas"
+text 397,339 16px "Honitohul"
+text 30,362 16px "\u{a0}"
+fill 130,344 31x27 [235, 235, 235, 255]
+text 142,361 13px "\u{a0}"
+fill 160,344 31x27 [235, 235, 235, 255]
+text 173,361 13px "\u{a0}"
+fill 192,344 31x27 [235, 235, 235, 255]
+text 204,361 13px "\u{a0}"
+fill 222,344 31x27 [235, 235, 235, 255]
+text 235,361 13px "\u{a0}"
+fill 254,344 31x27 [235, 235, 235, 255]
+text 266,361 13px "\u{a0}"
+fill 284,344 31x27 [235, 235, 235, 255]
+text 297,361 13px "\u{a0}"
+fill 316,344 31x27 [235, 235, 235, 255]
+text 328,361 13px "\u{a0}"
+fill 346,344 31x27 [235, 235, 235, 255]
+text 359,361 13px "\u{a0}"
+fill 378,344 31x27 [235, 235, 235, 255]
+text 390,361 13px "\u{a0}"
+fill 408,344 31x27 [235, 235, 235, 255]
+text 421,361 13px "\u{a0}"
+fill 440,344 31x27 [235, 235, 235, 255]
+text 452,361 13px "\u{a0}"
+text 470,362 16px "\u{a0}"
+text 30,385 16px "\u{a0}"
+text 142,385 14px "0"
+text 172,385 14px "5"
+text 204,385 14px "9"
+text 234,385 14px "9"
+text 266,385 14px "6"
+text 296,385 14px "6"
+text 328,385 14px "3"
+text 358,385 14px "0"
+text 390,385 14px "4"
+text 420,385 14px "1"
+text 448,385 14px "64"
+text 470,385 16px "\u{a0}"
+text 200,434 16px "Divob zom ler viku cajo!"
+text 252,454 16px "Kelatoc Doka"
+fill 0,488 600x57 [43, 147, 79, 255]
+fill 0,488 600x57 [43, 147, 79, 255]
+text 209,521 14px "© 1842 Wuw Vepabu Vamirobi"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 142,344 6x27 130,344 31x27
+link 1 173,344 6x27 160,344 31x27
+link 1 204,344 6x27 192,344 31x27
+link 1 235,344 6x27 222,344 31x27
+link 1 266,344 6x27 254,344 31x27
+link 1 297,344 6x27 284,344 31x27
+link 1 328,344 6x27 316,344 31x27
+link 1 359,344 6x27 346,344 31x27
+link 1 390,344 6x27 378,344 31x27
+link 1 421,344 6x27 408,344 31x27
+link 1 452,344 6x27 440,344 31x27
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x545 [255, 255, 255, 255]
+fill 150,0 600x545 [235, 235, 235, 255]
+fill 150,0 600x43 [35, 41, 37, 255]
+fill 150,0 111x43 [35, 41, 37, 255]
+image 180,19 36x19 node 17
+image 432,19 68x19 node 22
+image 508,19 60x19 node 25
+image 576,19 60x19 node 28
+image 644,19 76x19 node 31
+fill 150,43 600x251 [35, 41, 37, 255]
+text 424,138 24px "Ca lime viku mego!"
+text 424,159 16px "Ca hitu co jeje jip ca goc kuto"
+text 424,179 16px "Kelatoc Suv disica nip vapif cima co"
+text 424,198 16px "jeje cuja zom jupad wesut ce. Rukaw"
+text 424,217 16px "gunal co vela jip honitohul zom jeb"
+text 424,236 16px "peva ce rizo 0-64. Viku hapicap"
+text 424,255 16px "wasuvod!"
+fill 150,295 600x95 [235, 235, 235, 255]
+text 249,339 16px "Rosahifisas"
+text 547,339 16px "Honitohul"
+text 180,362 16px "\u{a0}"
+fill 280,344 31x27 [235, 235, 235, 255]
+text 292,361 13px "\u{a0}"
+fill 310,344 31x27 [235, 235, 235, 255]
+text 323,361 13px "\u{a0}"
+fill 342,344 31x27 [235, 235, 235, 255]
+text 354,361 13px "\u{a0}"
+fill 372,344 31x27 [235, 235, 235, 255]
+text 385,361 13px "\u{a0}"
+fill 404,344 31x27 [235, 235, 235, 255]
+text 416,361 13px "\u{a0}"
+fill 434,344 31x27 [235, 235, 235, 255]
+text 447,361 13px "\u{a0}"
+fill 466,344 31x27 [235, 235, 235, 255]
+text 478,361 13px "\u{a0}"
+fill 496,344 31x27 [235, 235, 235, 255]
+text 509,361 13px "\u{a0}"
+fill 528,344 31x27 [235, 235, 235, 255]
+text 540,361 13px "\u{a0}"
+fill 558,344 31x27 [235, 235, 235, 255]
+text 571,361 13px "\u{a0}"
+fill 590,344 31x27 [235, 235, 235, 255]
+text 602,361 13px "\u{a0}"
+text 620,362 16px "\u{a0}"
+text 180,385 16px "\u{a0}"
+text 292,385 14px "0"
+text 322,385 14px "5"
+text 354,385 14px "9"
+text 384,385 14px "9"
+text 416,385 14px "6"
+text 446,385 14px "6"
+text 478,385 14px "3"
+text 508,385 14px "0"
+text 540,385 14px "4"
+text 570,385 14px "1"
+text 598,385 14px "64"
+text 620,385 16px "\u{a0}"
+text 350,434 16px "Divob zom ler viku cajo!"
+text 402,454 16px "Kelatoc Doka"
+fill 150,488 600x57 [43, 147, 79, 255]
+fill 150,488 600x57 [43, 147, 79, 255]
+text 359,521 14px "© 1842 Wuw Vepabu Vamirobi"
+link 0 180,19 36x19
+link 0 432,19 68x19
+link 0 508,19 60x19
+link 0 576,19 60x19
+link 0 644,19 76x19
+link 1 292,344 6x27 280,344 31x27
+link 1 323,344 6x27 310,344 31x27
+link 1 354,344 6x27 342,344 31x27
+link 1 385,344 6x27 372,344 31x27
+link 1 416,344 6x27 404,344 31x27
+link 1 447,344 6x27 434,344 31x27
+link 1 478,344 6x27 466,344 31x27
+link 1 509,344 6x27 496,344 31x27
+link 1 540,344 6x27 528,344 31x27
+link 1 571,344 6x27 558,344 31x27
+link 1 602,344 6x27 590,344 31x27

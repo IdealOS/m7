@@ -1,0 +1,117 @@
+== 360px
+size 360x723
+fill 0,0 360x723 [51, 51, 51, 255]
+fill 0,0 600x723 [51, 51, 51, 255]
+fill 0,0 600x723 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x494 [255, 255, 255, 255]
+fill 20,131 560x430 [255, 255, 255, 255]
+fill 20,131 560x110 [255, 255, 255, 255]
+text 20,147 15px "Hi Vuv,"
+text 20,192 15px "Zo jidov fowe tac ve rede gice lola jajeb lub rulesoz! Ve cova lola jajeb"
+text 20,214 15px "he nizu zam pudiged tufifu"
+text 222,214 15px "wozel baco."
+fill 222,216 38x1 [42, 93, 176, 255]
+fill 260,216 8x1 [42, 93, 176, 255]
+fill 268,216 38x1 [42, 93, 176, 255]
+fill 20,241 560x254 [255, 255, 255, 255]
+fill 100,261 400x42 [0, 128, 0, 255]
+text 240,287 15px "Karagoze Takihes"
+border 100,303 400x172 [1.0, 1.0, 1.0, 1.0]
+fill 121,324 358x130 [255, 255, 255, 255]
+fill 121,324 170x42 [255, 255, 255, 255]
+text 176,350 15px "Karagoze Veku:"
+fill 291,324 188x42 [255, 255, 255, 255]
+text 301,350 15px "Necarek 6ol, 1631"
+fill 121,367 170x88 [255, 255, 255, 255]
+text 154,393 15px "Karagoze Hezazip:"
+fill 291,367 188x88 [255, 255, 255, 255]
+text 301,393 15px "Wojomita Ro"
+text 301,415 15px "Makepuwe, BU"
+text 301,438 15px "H7K 6O3"
+fill 20,495 560x65 [255, 255, 255, 255]
+text 20,531 15px "Jihub tac!"
+text 20,554 15px "Lola Cinitel Je japa"
+fill 0,594 600x99 [238, 238, 238, 255]
+text 268,638 13px "Cinitel Je"
+text 173,657 13px "fo Cinitel Je Gehodatozeze, LUJ kubozul"
+link 0 222,198 38x22 260,198 8x22 268,198 38x22
+== 600px
+size 600x723
+fill 0,0 600x723 [51, 51, 51, 255]
+fill 0,0 600x723 [51, 51, 51, 255]
+fill 0,0 600x723 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x494 [255, 255, 255, 255]
+fill 20,131 560x430 [255, 255, 255, 255]
+fill 20,131 560x110 [255, 255, 255, 255]
+text 20,147 15px "Hi Vuv,"
+text 20,192 15px "Zo jidov fowe tac ve rede gice lola jajeb lub rulesoz! Ve cova lola jajeb"
+text 20,214 15px "he nizu zam pudiged tufifu"
+text 222,214 15px "wozel baco."
+fill 222,216 38x1 [42, 93, 176, 255]
+fill 260,216 8x1 [42, 93, 176, 255]
+fill 268,216 38x1 [42, 93, 176, 255]
+fill 20,241 560x254 [255, 255, 255, 255]
+fill 100,261 400x42 [0, 128, 0, 255]
+text 240,287 15px "Karagoze Takihes"
+border 100,303 400x172 [1.0, 1.0, 1.0, 1.0]
+fill 121,324 358x130 [255, 255, 255, 255]
+fill 121,324 170x42 [255, 255, 255, 255]
+text 176,350 15px "Karagoze Veku:"
+fill 291,324 188x42 [255, 255, 255, 255]
+text 301,350 15px "Necarek 6ol, 1631"
+fill 121,367 170x88 [255, 255, 255, 255]
+text 154,393 15px "Karagoze Hezazip:"
+fill 291,367 188x88 [255, 255, 255, 255]
+text 301,393 15px "Wojomita Ro"
+text 301,415 15px "Makepuwe, BU"
+text 301,438 15px "H7K 6O3"
+fill 20,495 560x65 [255, 255, 255, 255]
+text 20,531 15px "Jihub tac!"
+text 20,554 15px "Lola Cinitel Je japa"
+fill 0,594 600x99 [238, 238, 238, 255]
+text 268,638 13px "Cinitel Je"
+text 173,657 13px "fo Cinitel Je Gehodatozeze, LUJ kubozul"
+link 0 222,198 38x22 260,198 8x22 268,198 38x22
+== 900px
+size 900x723
+fill 0,0 900x723 [51, 51, 51, 255]
+fill 0,0 900x723 [51, 51, 51, 255]
+fill 0,0 900x723 [51, 51, 51, 255]
+fill 150,30 600x71 [238, 238, 238, 255]
+image 170,30 196x60 node 14
+fill 150,101 600x494 [255, 255, 255, 255]
+fill 170,131 560x430 [255, 255, 255, 255]
+fill 170,131 560x110 [255, 255, 255, 255]
+text 170,147 15px "Hi Vuv,"
+text 170,192 15px "Zo jidov fowe tac ve rede gice lola jajeb lub rulesoz! Ve cova lola jajeb"
+text 170,214 15px "he nizu zam pudiged tufifu"
+text 372,214 15px "wozel baco."
+fill 372,216 38x1 [42, 93, 176, 255]
+fill 410,216 8x1 [42, 93, 176, 255]
+fill 418,216 38x1 [42, 93, 176, 255]
+fill 170,241 560x254 [255, 255, 255, 255]
+fill 250,261 400x42 [0, 128, 0, 255]
+text 390,287 15px "Karagoze Takihes"
+border 250,303 400x172 [1.0, 1.0, 1.0, 1.0]
+fill 271,324 358x130 [255, 255, 255, 255]
+fill 271,324 170x42 [255, 255, 255, 255]
+text 326,350 15px "Karagoze Veku:"
+fill 441,324 188x42 [255, 255, 255, 255]
+text 451,350 15px "Necarek 6ol, 1631"
+fill 271,367 170x88 [255, 255, 255, 255]
+text 304,393 15px "Karagoze Hezazip:"
+fill 441,367 188x88 [255, 255, 255, 255]
+text 451,393 15px "Wojomita Ro"
+text 451,415 15px "Makepuwe, BU"
+text 451,438 15px "H7K 6O3"
+fill 170,495 560x65 [255, 255, 255, 255]
+text 170,531 15px "Jihub tac!"
+text 170,554 15px "Lola Cinitel Je japa"
+fill 150,594 600x99 [238, 238, 238, 255]
+text 418,638 13px "Cinitel Je"
+text 323,657 13px "fo Cinitel Je Gehodatozeze, LUJ kubozul"
+link 0 372,198 38x22 410,198 8x22 418,198 38x22

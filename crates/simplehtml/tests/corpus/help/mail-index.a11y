@@ -1,0 +1,24 @@
+Document
+  Heading(1) "Mail Help"
+    Text "Mail Help"
+  Paragraph
+    Text "Mail keeps your Gmail account on this computer and in step with Google: what you read, archive or send here shows up in Gmail too, and the other way round."
+  List
+    ListItem "Reading mail: mailboxes, conversations and search"
+      Link "Reading mail" -> reading.html
+        Text "Reading mail"
+      Text ": mailboxes, conversations and search"
+    ListItem "Organizing: archiving, labels, stars and trash"
+      Link "Organizing" -> organizing.html
+        Text "Organizing"
+      Text ": archiving, labels, stars and trash"
+    ListItem "Writing: new messages, replies and forwarding"
+      Link "Writing" -> writing.html
+        Text "Writing"
+      Text ": new messages, replies and forwarding"
+  Heading(2) "Without a connection"
+    Text "Without a connection"
+  Paragraph
+    Text "Everything Mail has already fetched can be read without a connection. Changes you make wait until Gmail can be reached, then go through in order. The bottom of the sidebar says when Mail last heard from Gmail."
+  Paragraph
+    Text "Tip: press Tab to move through the links on a page, and Enter to follow one."

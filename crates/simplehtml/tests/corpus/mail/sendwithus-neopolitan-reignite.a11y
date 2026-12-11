@@ -1,0 +1,24 @@
+Document
+  Text "Sinibez Co"
+  Image "gavat cinavuc"
+  Text "Ci vida ges!"
+  Text "Goca Sinibez Co pebulav foc lih ci‘ge goca ges c 21% gerekeju za pode zile vigemebu!"
+  Link "Purezube" -> https://example.com/p2xj
+    Text "Purezube"
+  Text "Kah Cufenabe"
+  Image "cogob zehog"
+  Text "Lubapu gidovoti fefima sew buc gibeb! Du dovup ri sagi ges fuku, ci‘gi ril ges tocigam!"
+  Link "Rezet Tila" -> https://example.com/p2xj
+    Text "Rezet Tila"
+  Image "bumozo+"
+  Image "gifapelo"
+  Image "giduliw"
+  Link "Zodo so kemocuj" -> #
+    Text "Zodo so kemocuj"
+  Text "|"
+  Link "Dutejajufur" -> #
+    Text "Dutejajufur"
+  Text "|"
+  Link "Zutipow" -> #
+    Text "Zutipow"
+  Text "© 3419 Buc Bazowi Lonipeno"

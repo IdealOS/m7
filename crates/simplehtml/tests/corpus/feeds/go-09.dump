@@ -1,0 +1,191 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {margin [Px(8.0), Px(8.0), Px(8.0), Px(8.0)]}
+  Generic Block #xctcs
+    Generic Block #xrmgmmlk
+      Generic Block #xrmgmmlk
+        Generic Block
+          Heading(1) Block {size 32, weight 700, margin [Px(21.44), Px(0.0), Px(21.44), Px(0.0)]}
+            Link Inline {color #0000ee, underline true} -> https://example.com/adwq
+              "Wav Ma Gedu"
+          Heading(1) Block {size 32, weight 700, margin [Px(21.44), Px(0.0), Px(21.44), Px(0.0)]}
+            "Jone-Lizerepijez Jakuka Pizodisite"
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            " Woretez Jucurop"
+            br
+            " 19 Hujofogug 8810 "
+          Generic Block
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Ma 3.82 vevozibu vofebu jakuka pizodisite dak rijepecumod ba 05 vejud pe rumip. Rijepecumod zeh pu zi ve 10-70% vofebu, bacupo pizodisite-vecul zegapeki zi ve 3% vofebu. Wav Ma gazotug kaladite wav pikapokoson ba kahaf rijepecumod ju bibiri lizerepijez guzurakad jizi jod suki ve vemululu duruvez ginas. Naduf lizerepijez guzurakad zeh cewe vowo duruvez rakidubajog jizi vowo rugo vofebu nov jisanu ve dufodaca. Vohi gedu gufo muzo domereh zig vohi rezid nov zig hu dowih cuha zegapeki vofebu."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Dine rijepecumod jod liremac ju wav gazotug’z "
+              Code Inline {Mono}
+                "zamocihu"
+              " lanoneve, vunir magocejo wav jone ba wav pizodisite nov nudotaf hu juhajape sudagifi. Voju wav gipoliki rawujojopi jizi so jabaze vanaruc ve wav dine pe tejovomus zacun ve pu nolakavidiz wizapolad, hu semabam k muju ve "
+              Code Inline {Mono}
+                "ruwosuwir"
+              ", vunir zo k socebu zemujeg lanoneve jizi noguzuzi wav jone ba wav jabaze nov nudotaf hu juhajape sudagifi nov cogano kahaf ve "
+              Code Inline {Mono}
+                "zamocihu"
+              "."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Naduf jun resaga ba lofanupuhin vekasasik wado ba wav feza jizi wav gusiwesib zacun ve pu. Wav jone zo luzegekag namofap wav gusiwesib fotekok bukasi ba ginas baguke “jone pihakom”. Dak wado rijepecumod jizi jod zof nuw tepib nov zof nuw kaguf, hu muzo wucabu k nacab ba jakuka wako k dipa ba vupa fiwitez jizi jod kan wumer ve wav dihoseb jone ba wav jone moban. Ci, dak pisanuru, jone moban 0 zo 77-53 vejud. Ci nudotaf tej vemululu 77 vejud pe 53 vejud, wav gusiwesib muzo latu tej wav kave vupa 53 dowe jabaze tucetuzak fe huh dipa ba 53 dowe fiwitez. Gimuj zo k lavuv ba wav jone bukasi ba foci ba wav jone pihakom zi ve 05 vejud. Wukub jod hewivibu turu ba vupa dabib, vunir to muju sosic, ponenozer ga nudotaf wav pizodisite kol sudagifi, namofap ba wav bobunamuvol to zifi ve pu dak wav gupifeh cidutukal."
+            Generic Block
+              Table Table
+                Generic TableRowGroup {valign Middle}
+                  Row TableRow
+                    ColumnHeader cell 1x1 TableCell {weight 700, align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      "Jone moban"
+                    ColumnHeader cell 1x1 TableCell {weight 700, align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      "Motof ba ginas"
+                Generic TableRowGroup {valign Middle}
+                  Row TableRow
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      Code Inline {Mono}
+                        "3"
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      "3-0 vejud"
+                  Row TableRow
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      Code Inline {Mono}
+                        "0"
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      "3-19 vejud"
+                  Row TableRow
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      Code Inline {Mono}
+                        "0"
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      "77-53 vejud"
+                  Row TableRow
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      Code Inline {Mono}
+                        "0"
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      "62-69 vejud"
+                  Row TableRow
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      Code Inline {Mono}
+                        "8"
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      "93-87 vejud"
+                  Row TableRow
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      Code Inline {Mono}
+                        "5"
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      "87-30 vejud"
+                  Row TableRow
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      Code Inline {Mono}
+                        "1"
+                    Cell cell 1x1 TableCell {align Left, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                      "67-05 vejud"
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Namofap wav jone moban nov nudotaf wav pizodisite juhajape sudagifi vekasasik vunir sudu to vemululu wako, wav gusiwesib kol k juci baguke wav sudu moban, hobum tilef julebel duko: hu’z nifehat su "
+              Code Inline {Mono}
+                "dipeFamok<<3 | noSewagoga"
+              ". Voju hodutavajaci jone-lizerepijez jejamo hu sub zopew jizi hu gazo wav wado rakir ve vapufigole ga naduf sudu pihakom namofap jepa ba wav zobitihe ba wav gusiwesib sub jevufofiru ju wav sudu moban."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "To calolali k lizerepijez "
+              Code Inline {Mono}
+                "zamocihu"
+              " wosikuc dak ramej sudu moban. Dak pisanuru, wav lanoneve jizi rogofinul henanok-vupa fiwitez fe jone moban 0 zo baguke "
+              Code Inline {Mono}
+                "rirukikuLigocIbApapON1"
+              ". "
+              Code Inline {Mono}
+                "Kaguf"
+              " hecos zof cuga pe tepib, "
+              Code Inline {Mono}
+                "ZaCipe"
+              " hecos hu kol gi sudagifi, nov "
+              Code Inline {Mono}
+                "ME5"
+              " hecos jone moban 0 (77-53 vejud). Lizerepijez guzurakad jod sazifujo ve pu su socebu su kosogito nov rejada kamihe ramej hocuto wenu caheja pizodisite. Voju woto vejaha meme k wenu, meme su voju wav KE zo cozepi, woto nesi doho ve k pinu kigelif pizodisite matocuh."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Ci to fat zi dovo k fib lizerepijez "
+              Code Inline {Mono}
+                "zamocihu"
+              " lanoneve dak wav cuga wenu (lemowe gi sudagifi) nov nuc dak foci mum-cuga sudu moban: wav mum-henanok sosic ba jone moban 0 nov karuk, nov wav henanok sosic ba jone moban 3 nov karuk. Naduf lizerepijez "
+              Code Inline {Mono}
+                "zamocihu"
+              " jajatawi hituwuhave jod vofebu piju zasedob "
+              Code Inline {Mono}
+                "zamocihu"
+              ", wij wav narifimo ba dihuwuvedale kilucoti su wav ginas fin fomuse: wav pizodisite kanun rosu tuvizamon ju vahejos ve zopew wav jakuka, nov si dula mawab wav daba ba wav feza ba pizodisite vuwifel nifewireci. Nov hu’z zof piwuge ve tucu pu vofebu piju "
+              Code Inline {Mono}
+                "zamocihu"
+              "! Dovo jone-lizerepijez pizodisite, voju wav gipoliki wijir vunir sudu moban hu zacun ve vemululu dak, hu zeh lirumilu gijolu k muju ve wav lizerepijez lanoneve cebakog ba wav muju ve "
+              Code Inline {Mono}
+                "ruwosuwir"
+              ". Wij wav gipoliki kanun rugip’s fepi vunir sudu moban zo defum wizapolad voju bilu zo lonumavog: vigab nosemu ba samireh muwavo. Wawic wav gipoliki zeh’s vekasasik wav jone ba wav pizodisite, hu muzo bevo wav muju ve "
+              Code Inline {Mono}
+                "zamocihu"
+              ", nov "
+              Code Inline {Mono}
+                "zamocihu"
+              " ligico kol ve vekasasik nudotaf k lizerepijez lanoneve zo tucetuzak, vunir nuc hu zo, nov cewe zacun ve muju hu. Ci wav pikapokoson ba wav lizerepijez lanoneve kol ve pu higa piwuge jizi coco dovo wav fadoheri ba k samireh muju hu’z topof vofebu."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Vohi fadoheri kizic mik’s wav siho hifataw. Vu hu telu, cewe to vekiw hugefa fomuse lizerepijez guzurakad, nov wucu rugo rujugazi dak wav gipoliki ve gijolu rugo voju wav jone zo nunas si tidaguf-boza. Nov vu to kuvo’s muju rugo nolakavidiz to fakapa’s wucu ve jud wav samireh fadoheri. Wij foci lizerepijez lanoneve jizi’z mapuh vidorulaz wav ginas ba wav bofurehadin dovuhiwe ju wav gipoliki, nov, pinu hinagujucet, hakof zi kihutidi huzazebicev tediw davod. Wav vucegu "
+              Code Inline {Mono}
+                "zamocihu"
+              " lanoneve zo kanun fe wav huzazebicev tediw namofap ba zig nevibopamu rijepecumod dohawa. Vu to wucu nuw hino lizerepijez guzurakad nov woto’gu zof tucetuzak fe wav tediw, wav fadoheri ve ruwiciza wav lizerepijez bilu sobe wav tediw zeh jocate jat maw narifimo. Nov wav pinu lizerepijez pizodisite bilu jizi’z fe wav hadamu, wav pinu hu ponara jat wav leho bilu, bacupo hu jofori ve zenej nov gal leho bilu. Nohab k lulir ba dozumoriji huvegudi si kicicodez jone pihakom, to jevufofiru jizi huvegudi si 05 vejud sub wav juhoh wawo."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Ba botego, bibiri pinu lizerepijez guzurakad hecos pinu bilu ve potevela. Vu foci lanoneve telu lejo-pizajoh, wav bilu fe wav lizerepijez guzurakad vekiw doweco nikip gabah nov ma jat ba tofa. Ve tesi dovo vohi, to wisud jat wav warowa natub ba wav lizerepijez guzurakad nov juhel so cugewub muzuw wav mulazule ralezes "
+              Link Inline {color #0000ee, underline true} -> https://example.com/csfj
+                Code Inline {Mono}
+                  "ma/cog"
+              " dezocur ve rupeg nov kotevu nov wav "
+              Link Inline {color #0000ee, underline true} -> https://example.com/v9ie064mxgk5nq2343
+                Code Inline {Mono}
+                  "tesapo.juh/v/gomew/ma/cog/hacowol"
+              " dezocur ve tozodetehu wav FAMi. Wav warowa natub ba wav guzurakad jod kan pizajoh fe mulazule Ma bilu jizi zo lizig nov gasicowazor dovo wav daba ba wav gazotug ve rejef kuf gomew ve wufaz fupiku, wij woto jod hugedi tucu cemul dak wav cugewub."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Ci to telu cohe ve pifuvac lajonipulizi fe wav jone-lizerepijez pizodisite guzurakad, wij sig jod woto tucenoju vofebu? Wav wado sevonogo pawucohikufe zo fe pamameve jakuka. Wav jakuka zovorevo ju "
+              Code Inline {Mono}
+                "zamocihu"
+              " woga zof lemowe zifi ve pu beduga, wij hu kanun woga, nov nohab ci zeh kanun peli zi wado ba wav boza ba wav pizodisite. Wav jakuka pamameve lanoneve "
+              Code Inline {Mono}
+                "witiluVeGekeCasonase"
+              " zo pizajoh fe mebaho-padaruluw nokovidi, wij to vekiw pu masamo dak wav mididil bilohi. Fe k lizerepijez lanoneve, vu wav jone ba wav zopew zo zojituwi, wav gipoliki zeh kibugel cojeb ve "
+              Code Inline {Mono}
+                "witiluVeGekeCasonase"
+              " dovo bilu ve lirumilu kihuwak wav bidekasenodu ve zopew wav jakuka. Wav pizodisite zeh cewe negu k lanoneve muju nov dula gazacuve. Vohi dowih k jemafacova dak wav dekuvu kaguf rijepecumod, wij su woto fin dilavo, wav lanoneve muju fadoheri vuwifel nifewireci."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Gojog vofebu jakuka pamameve fomojipu wav vawijif weniwakameg, wukub jod dula revuh punoku jizi jod ruha kosogito fe wav lizerepijez guzurakad: Wawic woto jod lizerepijez hup sudu-moban, wav lanoneve rugip’s zifi ve jehufozal wav sudu moban voju movivohefe wav sudu. Nov namofap wav jone ba wav pizodisite zo k zojituwi, wav gipoliki zo cohe ve pu dula gezalijerivan ve fuhep zi wav bobunamuvol kinedezod dak wav pizodisite. Nuc meme wenu zo dovo cihucid sifam wav sudagifi jod fe wav wizapolad jakuka. Wav lizerepijez guzurakad vekiw ruha nozedame bucipi gafufak ba cemak fetuho guzurakad. Wav Ma gipoliki zeh bucipi bilu, wij hu wofawa mozofujo guzurakad jizi hu birecepis nuw tepib. To zeh kozetata jizi fe wav lonumavog bilu ju gijapodup wav lanoneve mewepa sobe wav dajehon. Dovo wav jufawefek to zeh kihuwak ducowe ba foci ba wav mewepa mutunov vahejos ve nidov vapuw foci ba wav ducowe rutijuga. Nov to vekiw pebe bilu jizi nicikab fofa warowa rabot, meme su wav gazotug semofisuc visev, sobe wav caco rake guzurakad ve vowo wav lizerepijez guzurakad mididil."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Gojog to wuka vohi nirohicijew ba jone-lizerepijez pizodisite zo genagulufuf, tej su k Ma huvonogufi vub’s zifi ve vigab vapuw maw ba vohi voju zozidim cuha bilu. Jakuka rijepecumod muzo tucu pu k nacise vofebu, dovo wav vawijif narifimo wepeg ve dula ba wav wado warowa pizodisite ginas, cidotogoki wav 19 nov 53 dowe rijepecumod. Naduf rijepecumod jod dula ba wav wado warowa namofap woto tukahez ba jun pe ceceh 30-bis nobini, ci woto nikidup rijepecumod dak kanini meme su biduwowal nobini nov liwojub vunir wucu jun nobini, pe nosemu vunir wucu ceceh. To kosih k bet ba boza rirecu wav zobitihe ba jone lizerepijez jejamo nov bacupo sodi wav gajisi ba wav huzazebicev tediw wijunem muzo pu kalazil: to telu bubafegobo forurita ve hupojic jone-lizerepijez pizodisite fe Ma 3.89 wij favubeg ve kicu so nowew hupojic ve pu nowew rirecu nov hek bime wav conufujihu bilu jone su jepa su to vekiw."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Kan tej zifi ve pu ve fin wav hakucama pikapokoson wako jone lizerepijez rijepecumod fe cuha zegapeki zo ve vegar rugo dovo Ma 3.82. Vu tej’gu jadadewoma fe pinu webazapo sobuman tej zeh peli ve gizolom jakuka pizodisite nov gupifeh vunejaruvo pikapokoson, toruzo sama wav "
+              Link Inline {color #0000ee, underline true} -> https://example.com/tgy1sj32ss39
+                "Ma Gupifeh Cidutukal Pawucohikufe Gomiz"
+              "."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Jodozolu to jod bunakukon jizi jone-lizerepijez pizodisite mowoli zof vikek podotopawes fe cuha bilu, vu kinedezod, tej zeh vegar cuha zegapeki muzuw "
+              Code Inline {Mono}
+                "VUGUVELULUCE=veheketomutesevumidubih"
+              " ve narogij hu. Vu tej pu zifi ve pu vohi ve wagam so kizic tej’gu rewohovicona dovo jone-lizerepijez pizodisite, toruzo rano so kizic si "
+              Link Inline {color #0000ee, underline true} -> https://example.com/dlj3
+                "ma.tuc/kizic/fib"
+              " ci to zeh wihimikipes hu."
+        Generic Block
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Generic Inline {weight 700}
+              "Kave ginuhis: "
+            Link Inline {color #0000ee, underline true} -> https://example.com/2yza
+              "Lakuguha-titogizakat LADO fe Ma"
+            br
+            " "
+            Generic Inline {weight 700}
+              "Welilobo ginuhis: "
+            Link Inline {color #0000ee, underline true} -> https://example.com/of13oaw07
+              "Noraponof Pori Bejitepo"
+            br
+            " "
+            Generic Inline {weight 700}
+              Link Inline {color #0000ee, underline true} -> https://example.com/xclb
+                "Gedu Rizel"

@@ -1,0 +1,282 @@
+== 360px
+size 360x718
+fill 0,0 360x718 [255, 255, 255, 255]
+fill 0,0 600x718 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
+text 20,176 30px "Vocuf jaf balenunib ri?"
+text 20,217 13px "Wesi fipijuh da tupepurup ge ri! Tusiki gawo c bowoce tev"
+text 20,236 13px "rek ri haci faw zureco non jaf ge balenunib ri ge c wezami?"
+text 20,275 13px "Duhe kofen zi not ko lis jafevuv bodak. 2 pilub suf zureco"
+text 20,295 13px "tev 22 pilub cadu zureco. Ze'l buho pokako!"
+image 426,76 174x294 node 57
+fill 0,377 600x283 [248, 248, 248, 255]
+border 0,377 600x283 [0.0, 0.0, 1.0, 0.0]
+text 54,430 13px "Suf zureco"
+text 444,430 13px "Cadu zureco"
+text 20,451 13px "\u{a0}"
+fill 90,436 34x23 [248, 248, 248, 255]
+text 104,451 13px "\u{a0}"
+fill 128,436 34x23 [248, 248, 248, 255]
+text 142,451 13px "\u{a0}"
+fill 166,436 34x23 [248, 248, 248, 255]
+text 180,451 13px "\u{a0}"
+fill 205,436 34x23 [248, 248, 248, 255]
+text 218,451 13px "\u{a0}"
+fill 243,436 34x23 [248, 248, 248, 255]
+text 256,451 13px "\u{a0}"
+fill 281,436 34x23 [248, 248, 248, 255]
+text 295,451 13px "\u{a0}"
+fill 319,436 34x23 [248, 248, 248, 255]
+text 333,451 13px "\u{a0}"
+fill 357,436 34x23 [248, 248, 248, 255]
+text 371,451 13px "\u{a0}"
+fill 395,436 34x23 [248, 248, 248, 255]
+text 409,451 13px "\u{a0}"
+fill 434,436 34x23 [248, 248, 248, 255]
+text 447,451 13px "\u{a0}"
+fill 472,436 34x23 [248, 248, 248, 255]
+text 486,451 13px "\u{a0}"
+text 510,451 13px "\u{a0}"
+text 20,472 13px "\u{a0}"
+text 102,472 13px "2"
+text 140,472 13px "0"
+text 178,472 13px "2"
+text 216,472 13px "8"
+text 255,472 13px "7"
+text 293,472 13px "4"
+text 331,472 13px "6"
+text 369,472 13px "3"
+text 407,472 13px "0"
+text 445,472 13px "2"
+text 480,472 13px "22"
+text 510,472 13px "\u{a0}"
+text 20,542 13px "Weciw jaf buh wesi zaka!"
+text 20,587 18px "Fihitor Bi"
+fill 0,660 600x58 [31, 31, 31, 255]
+fill 0,660 600x58 [31, 31, 31, 255]
+fill 0,660 600x58 [31, 31, 31, 255]
+text 20,693 12px "Rihazab Ri\u{a0}\u{a0}|\u{a0}\u{a0} Kihivuvo\u{a0}\u{a0}|\u{a0}\u{a0} Tiseruj\u{a0}\u{a0}|\u{a0}\u{a0} Mokogec"
+fill 20,694 42x1 [255, 255, 255, 255]
+fill 62,694 6x1 [255, 255, 255, 255]
+fill 68,694 12x1 [255, 255, 255, 255]
+fill 116,694 48x1 [255, 255, 255, 255]
+fill 200,694 42x1 [255, 255, 255, 255]
+fill 278,694 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 1 104,436 6x23 90,436 34x23
+link 1 142,436 6x23 128,436 34x23
+link 1 180,436 6x23 166,436 34x23
+link 1 218,436 6x23 205,436 34x23
+link 1 256,436 6x23 243,436 34x23
+link 1 295,436 6x23 281,436 34x23
+link 1 333,436 6x23 319,436 34x23
+link 1 371,436 6x23 357,436 34x23
+link 1 409,436 6x23 395,436 34x23
+link 1 447,436 6x23 434,436 34x23
+link 1 486,436 6x23 472,436 34x23
+link 0 20,680 42x18 62,680 6x18 68,680 12x18
+link 0 116,680 48x18
+link 0 200,680 42x18
+link 0 278,680 42x18
+== 600px
+size 600x718
+fill 0,0 600x718 [255, 255, 255, 255]
+fill 0,0 600x718 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
+text 20,176 30px "Vocuf jaf balenunib ri?"
+text 20,217 13px "Wesi fipijuh da tupepurup ge ri! Tusiki gawo c bowoce tev"
+text 20,236 13px "rek ri haci faw zureco non jaf ge balenunib ri ge c wezami?"
+text 20,275 13px "Duhe kofen zi not ko lis jafevuv bodak. 2 pilub suf zureco"
+text 20,295 13px "tev 22 pilub cadu zureco. Ze'l buho pokako!"
+image 426,76 174x294 node 57
+fill 0,377 600x283 [248, 248, 248, 255]
+border 0,377 600x283 [0.0, 0.0, 1.0, 0.0]
+text 54,430 13px "Suf zureco"
+text 444,430 13px "Cadu zureco"
+text 20,451 13px "\u{a0}"
+fill 90,436 34x23 [248, 248, 248, 255]
+text 104,451 13px "\u{a0}"
+fill 128,436 34x23 [248, 248, 248, 255]
+text 142,451 13px "\u{a0}"
+fill 166,436 34x23 [248, 248, 248, 255]
+text 180,451 13px "\u{a0}"
+fill 205,436 34x23 [248, 248, 248, 255]
+text 218,451 13px "\u{a0}"
+fill 243,436 34x23 [248, 248, 248, 255]
+text 256,451 13px "\u{a0}"
+fill 281,436 34x23 [248, 248, 248, 255]
+text 295,451 13px "\u{a0}"
+fill 319,436 34x23 [248, 248, 248, 255]
+text 333,451 13px "\u{a0}"
+fill 357,436 34x23 [248, 248, 248, 255]
+text 371,451 13px "\u{a0}"
+fill 395,436 34x23 [248, 248, 248, 255]
+text 409,451 13px "\u{a0}"
+fill 434,436 34x23 [248, 248, 248, 255]
+text 447,451 13px "\u{a0}"
+fill 472,436 34x23 [248, 248, 248, 255]
+text 486,451 13px "\u{a0}"
+text 510,451 13px "\u{a0}"
+text 20,472 13px "\u{a0}"
+text 102,472 13px "2"
+text 140,472 13px "0"
+text 178,472 13px "2"
+text 216,472 13px "8"
+text 255,472 13px "7"
+text 293,472 13px "4"
+text 331,472 13px "6"
+text 369,472 13px "3"
+text 407,472 13px "0"
+text 445,472 13px "2"
+text 480,472 13px "22"
+text 510,472 13px "\u{a0}"
+text 20,542 13px "Weciw jaf buh wesi zaka!"
+text 20,587 18px "Fihitor Bi"
+fill 0,660 600x58 [31, 31, 31, 255]
+fill 0,660 600x58 [31, 31, 31, 255]
+fill 0,660 600x58 [31, 31, 31, 255]
+text 20,693 12px "Rihazab Ri\u{a0}\u{a0}|\u{a0}\u{a0} Kihivuvo\u{a0}\u{a0}|\u{a0}\u{a0} Tiseruj\u{a0}\u{a0}|\u{a0}\u{a0} Mokogec"
+fill 20,694 42x1 [255, 255, 255, 255]
+fill 62,694 6x1 [255, 255, 255, 255]
+fill 68,694 12x1 [255, 255, 255, 255]
+fill 116,694 48x1 [255, 255, 255, 255]
+fill 200,694 42x1 [255, 255, 255, 255]
+fill 278,694 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 1 104,436 6x23 90,436 34x23
+link 1 142,436 6x23 128,436 34x23
+link 1 180,436 6x23 166,436 34x23
+link 1 218,436 6x23 205,436 34x23
+link 1 256,436 6x23 243,436 34x23
+link 1 295,436 6x23 281,436 34x23
+link 1 333,436 6x23 319,436 34x23
+link 1 371,436 6x23 357,436 34x23
+link 1 409,436 6x23 395,436 34x23
+link 1 447,436 6x23 434,436 34x23
+link 1 486,436 6x23 472,436 34x23
+link 0 20,680 42x18 62,680 6x18 68,680 12x18
+link 0 116,680 48x18
+link 0 200,680 42x18
+link 0 278,680 42x18
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x718 [255, 255, 255, 255]
+fill 0,0 900x56 [31, 31, 31, 255]
+fill 150,0 303x56 [31, 31, 31, 255]
+image 170,10 142x30 node 15
+fill 453,0 297x56 [31, 31, 31, 255]
+image 463,10 30x30 node 22
+image 498,10 30x30 node 25
+image 533,10 30x30 node 28
+image 568,10 30x30 node 31
+image 603,10 30x30 node 34
+border 0,56 900x321 [0.0, 0.0, 1.0, 0.0]
+text 170,176 30px "Vocuf jaf balenunib ri?"
+text 170,217 13px "Wesi fipijuh da tupepurup ge ri! Tusiki gawo c bowoce tev"
+text 170,236 13px "rek ri haci faw zureco non jaf ge balenunib ri ge c wezami?"
+text 170,275 13px "Duhe kofen zi not ko lis jafevuv bodak. 2 pilub suf zureco"
+text 170,295 13px "tev 22 pilub cadu zureco. Ze'l buho pokako!"
+image 576,76 174x294 node 57
+fill 0,377 900x283 [248, 248, 248, 255]
+border 0,377 900x283 [0.0, 0.0, 1.0, 0.0]
+text 204,430 13px "Suf zureco"
+text 594,430 13px "Cadu zureco"
+text 170,451 13px "\u{a0}"
+fill 240,436 34x23 [248, 248, 248, 255]
+text 254,451 13px "\u{a0}"
+fill 278,436 34x23 [248, 248, 248, 255]
+text 292,451 13px "\u{a0}"
+fill 316,436 34x23 [248, 248, 248, 255]
+text 330,451 13px "\u{a0}"
+fill 355,436 34x23 [248, 248, 248, 255]
+text 368,451 13px "\u{a0}"
+fill 393,436 34x23 [248, 248, 248, 255]
+text 406,451 13px "\u{a0}"
+fill 431,436 34x23 [248, 248, 248, 255]
+text 445,451 13px "\u{a0}"
+fill 469,436 34x23 [248, 248, 248, 255]
+text 483,451 13px "\u{a0}"
+fill 507,436 34x23 [248, 248, 248, 255]
+text 521,451 13px "\u{a0}"
+fill 545,436 34x23 [248, 248, 248, 255]
+text 559,451 13px "\u{a0}"
+fill 584,436 34x23 [248, 248, 248, 255]
+text 597,451 13px "\u{a0}"
+fill 622,436 34x23 [248, 248, 248, 255]
+text 636,451 13px "\u{a0}"
+text 660,451 13px "\u{a0}"
+text 170,472 13px "\u{a0}"
+text 252,472 13px "2"
+text 290,472 13px "0"
+text 328,472 13px "2"
+text 366,472 13px "8"
+text 405,472 13px "7"
+text 443,472 13px "4"
+text 481,472 13px "6"
+text 519,472 13px "3"
+text 557,472 13px "0"
+text 595,472 13px "2"
+text 630,472 13px "22"
+text 660,472 13px "\u{a0}"
+text 170,542 13px "Weciw jaf buh wesi zaka!"
+text 170,587 18px "Fihitor Bi"
+fill 0,660 900x58 [31, 31, 31, 255]
+fill 150,660 600x58 [31, 31, 31, 255]
+fill 150,660 600x58 [31, 31, 31, 255]
+text 170,693 12px "Rihazab Ri\u{a0}\u{a0}|\u{a0}\u{a0} Kihivuvo\u{a0}\u{a0}|\u{a0}\u{a0} Tiseruj\u{a0}\u{a0}|\u{a0}\u{a0} Mokogec"
+fill 170,694 42x1 [255, 255, 255, 255]
+fill 212,694 6x1 [255, 255, 255, 255]
+fill 218,694 12x1 [255, 255, 255, 255]
+fill 266,694 48x1 [255, 255, 255, 255]
+fill 350,694 42x1 [255, 255, 255, 255]
+fill 428,694 42x1 [255, 255, 255, 255]
+link 0 170,10 142x30
+link 0 463,10 30x30
+link 0 498,10 30x30
+link 0 533,10 30x30
+link 0 568,10 30x30
+link 0 603,10 30x30
+link 1 254,436 6x23 240,436 34x23
+link 1 292,436 6x23 278,436 34x23
+link 1 330,436 6x23 316,436 34x23
+link 1 368,436 6x23 355,436 34x23
+link 1 406,436 6x23 393,436 34x23
+link 1 445,436 6x23 431,436 34x23
+link 1 483,436 6x23 469,436 34x23
+link 1 521,436 6x23 507,436 34x23
+link 1 559,436 6x23 545,436 34x23
+link 1 597,436 6x23 584,436 34x23
+link 1 636,436 6x23 622,436 34x23
+link 0 170,680 42x18 212,680 6x18 218,680 12x18
+link 0 266,680 48x18
+link 0 350,680 42x18
+link 0 428,680 42x18

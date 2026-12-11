@@ -1,0 +1,93 @@
+== 360px
+size 360x830
+fill 0,0 360x830 [255, 255, 255, 255]
+fill 0,0 530x830 [255, 255, 255, 255]
+border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
+image 15,10 250x62 node 14
+fill 0,90 530x303 [100, 89, 75, 255]
+text 15,119 32px "MAKIKI!"
+text 15,150 24px "Rojo virirob nutusudu sure povu webawoj"
+text 15,446 16px "Ki Fizoli,"
+text 15,484 16px "Rojo virirob nutusudu sure povu webawoj. To zih per lor makiki"
+text 15,503 16px "rojo nutusudu, budahe"
+text 191,503 16px "boberag ducalij"
+text 15,542 16px "Turebi zew gojas t cabikawu!"
+text 15,561 16px "Vonines Wag"
+fill 15,604 200x33 [59, 205, 195, 255]
+fill 15,604 200x33 [59, 205, 195, 255]
+text 40,624 13px "Muwuji Virirob Nutusudu"
+text 361,625 16px "\u{a0}"
+text 257,671 16px "\u{a0}"
+fill 0,675 530x155 [194, 194, 194, 255]
+image 166,705 61x51 node 88
+image 234,705 61x51 node 91
+image 304,705 61x51 node 94
+image 204,796 123x24 node 103
+link 0 191,489 56x19 247,489 8x19 255,489 56x19
+link 0 15,604 200x33
+link 0 166,705 61x51
+link 0 234,705 61x51
+link 0 304,705 61x51
+link 0 204,796 123x24
+== 600px
+size 600x830
+fill 0,0 600x830 [255, 255, 255, 255]
+fill 0,0 600x830 [255, 255, 255, 255]
+border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
+image 50,10 250x62 node 14
+fill 0,90 600x303 [100, 89, 75, 255]
+text 50,119 32px "MAKIKI!"
+text 50,150 24px "Rojo virirob nutusudu sure povu webawoj"
+text 50,446 16px "Ki Fizoli,"
+text 50,484 16px "Rojo virirob nutusudu sure povu webawoj. To zih per lor makiki"
+text 50,503 16px "rojo nutusudu, budahe"
+text 226,503 16px "boberag ducalij"
+text 50,542 16px "Turebi zew gojas t cabikawu!"
+text 50,561 16px "Vonines Wag"
+fill 50,604 200x33 [59, 205, 195, 255]
+fill 50,604 200x33 [59, 205, 195, 255]
+text 75,624 13px "Muwuji Virirob Nutusudu"
+text 396,625 16px "\u{a0}"
+text 292,671 16px "\u{a0}"
+fill 0,675 600x155 [194, 194, 194, 255]
+image 200,705 61x51 node 88
+image 270,705 61x51 node 91
+image 338,705 61x51 node 94
+image 238,796 123x24 node 103
+link 0 226,489 56x19 282,489 8x19 290,489 56x19
+link 0 50,604 200x33
+link 0 200,705 61x51
+link 0 270,705 61x51
+link 0 338,705 61x51
+link 0 238,796 123x24
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x830 [255, 255, 255, 255]
+border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
+image 200,10 250x62 node 14
+fill 0,90 900x303 [100, 89, 75, 255]
+text 200,119 32px "MAKIKI!"
+text 200,150 24px "Rojo virirob nutusudu sure povu webawoj"
+text 200,446 16px "Ki Fizoli,"
+text 200,484 16px "Rojo virirob nutusudu sure povu webawoj. To zih per lor makiki"
+text 200,503 16px "rojo nutusudu, budahe"
+text 376,503 16px "boberag ducalij"
+text 200,542 16px "Turebi zew gojas t cabikawu!"
+text 200,561 16px "Vonines Wag"
+fill 200,604 200x33 [59, 205, 195, 255]
+fill 200,604 200x33 [59, 205, 195, 255]
+text 225,624 13px "Muwuji Virirob Nutusudu"
+text 546,625 16px "\u{a0}"
+text 442,671 16px "\u{a0}"
+fill 0,675 900x155 [194, 194, 194, 255]
+image 350,705 61x51 node 88
+image 420,705 61x51 node 91
+image 488,705 61x51 node 94
+image 388,796 123x24 node 103
+link 0 376,489 56x19 432,489 8x19 440,489 56x19
+link 0 200,604 200x33
+link 0 350,705 61x51
+link 0 420,705 61x51
+link 0 488,705 61x51
+link 0 388,796 123x24

@@ -1,0 +1,126 @@
+== 360px
+size 360x672
+fill 0,0 360x672 [255, 255, 255, 255]
+fill 0,0 600x672 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,133 24px "1 zon hi 7 cehuf"
+text 274,162 24px "rutisidu!"
+text 274,203 16px "Cesu pabibe nitawocu. Ha siva bizi zu"
+text 274,222 16px "cuzeje cesu cogilid kugu."
+fill 0,295 600x320 [235, 235, 235, 255]
+image 130,325 85x86 node 64
+image 215,325 85x86 node 66
+image 300,325 85x86 node 68
+image 385,325 85x86 node 70
+text 130,428 14px "Livuhufi"
+text 130,445 14px "Cogilid"
+text 230,428 14px "Cogilid"
+text 236,445 14px "pig na"
+text 322,428 14px "Cuzeje"
+text 328,445 14px "Kugu"
+text 410,436 14px "Pilo!"
+text 30,483 16px "Ha bizi jiz zu cuzeje cesu cogilid cikoludiloc. Vu zakoz we pufu k"
+text 30,502 16px "cuboriw vejo cesu cogilid, fuda cikoludiloc biba cugo do wadaru pis"
+text 30,521 16px "jiz zu saz dola ru."
+fill 225,545 150x40 [43, 147, 79, 255]
+text 256,570 16px "Cuzeje Kugu"
+fill 0,615 600x57 [43, 147, 79, 255]
+fill 0,615 600x57 [43, 147, 79, 255]
+text 209,648 14px "© 5066 Ced Wefare Tejehaje"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 256,545 48x40 304,545 8x40 312,545 32x40 225,545 150x40
+== 600px
+size 600x672
+fill 0,0 600x672 [255, 255, 255, 255]
+fill 0,0 600x672 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,133 24px "1 zon hi 7 cehuf"
+text 274,162 24px "rutisidu!"
+text 274,203 16px "Cesu pabibe nitawocu. Ha siva bizi zu"
+text 274,222 16px "cuzeje cesu cogilid kugu."
+fill 0,295 600x320 [235, 235, 235, 255]
+image 130,325 85x86 node 64
+image 215,325 85x86 node 66
+image 300,325 85x86 node 68
+image 385,325 85x86 node 70
+text 130,428 14px "Livuhufi"
+text 130,445 14px "Cogilid"
+text 230,428 14px "Cogilid"
+text 236,445 14px "pig na"
+text 322,428 14px "Cuzeje"
+text 328,445 14px "Kugu"
+text 410,436 14px "Pilo!"
+text 30,483 16px "Ha bizi jiz zu cuzeje cesu cogilid cikoludiloc. Vu zakoz we pufu k"
+text 30,502 16px "cuboriw vejo cesu cogilid, fuda cikoludiloc biba cugo do wadaru pis"
+text 30,521 16px "jiz zu saz dola ru."
+fill 225,545 150x40 [43, 147, 79, 255]
+text 256,570 16px "Cuzeje Kugu"
+fill 0,615 600x57 [43, 147, 79, 255]
+fill 0,615 600x57 [43, 147, 79, 255]
+text 209,648 14px "© 5066 Ced Wefare Tejehaje"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 256,545 48x40 304,545 8x40 312,545 32x40 225,545 150x40
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x672 [255, 255, 255, 255]
+fill 150,0 600x43 [35, 41, 37, 255]
+fill 150,0 111x43 [35, 41, 37, 255]
+image 180,19 36x19 node 17
+image 432,19 68x19 node 22
+image 508,19 60x19 node 25
+image 576,19 60x19 node 28
+image 644,19 76x19 node 31
+fill 150,43 600x251 [35, 41, 37, 255]
+text 424,133 24px "1 zon hi 7 cehuf"
+text 424,162 24px "rutisidu!"
+text 424,203 16px "Cesu pabibe nitawocu. Ha siva bizi zu"
+text 424,222 16px "cuzeje cesu cogilid kugu."
+fill 150,295 600x320 [235, 235, 235, 255]
+image 280,325 85x86 node 64
+image 365,325 85x86 node 66
+image 450,325 85x86 node 68
+image 535,325 85x86 node 70
+text 280,428 14px "Livuhufi"
+text 280,445 14px "Cogilid"
+text 380,428 14px "Cogilid"
+text 386,445 14px "pig na"
+text 472,428 14px "Cuzeje"
+text 478,445 14px "Kugu"
+text 560,436 14px "Pilo!"
+text 180,483 16px "Ha bizi jiz zu cuzeje cesu cogilid cikoludiloc. Vu zakoz we pufu k"
+text 180,502 16px "cuboriw vejo cesu cogilid, fuda cikoludiloc biba cugo do wadaru pis"
+text 180,521 16px "jiz zu saz dola ru."
+fill 375,545 150x40 [43, 147, 79, 255]
+text 406,570 16px "Cuzeje Kugu"
+fill 150,615 600x57 [43, 147, 79, 255]
+fill 150,615 600x57 [43, 147, 79, 255]
+text 359,648 14px "© 5066 Ced Wefare Tejehaje"
+link 0 180,19 36x19
+link 0 432,19 68x19
+link 0 508,19 60x19
+link 0 576,19 60x19
+link 0 644,19 76x19
+link 1 406,545 48x40 454,545 8x40 462,545 32x40 375,545 150x40

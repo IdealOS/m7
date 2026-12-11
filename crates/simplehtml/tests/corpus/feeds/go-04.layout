@@ -1,0 +1,302 @@
+== 360px
+size 360x960
+text 8,58 32px "Foc Ku Reca"
+fill 8,62 48x2 [0, 0, 238, 255]
+fill 56,62 16x2 [0, 0, 238, 255]
+fill 72,62 32x2 [0, 0, 238, 255]
+fill 104,62 16x2 [0, 0, 238, 255]
+fill 120,62 64x2 [0, 0, 238, 255]
+text 8,118 32px "Pihu kaw Ku'j"
+text 8,156 32px "cadubaroho pil jale"
+text 8,195 32px "feho"
+text 8,240 16px "Redafaf Numoloc, du didile te foc Ku lofo"
+text 8,260 16px "90 Suliwoj 3523"
+text 8,295 16px "Je Repibim! Foc"
+text 136,295 16px "3523 Ku Wimerivuw Zagelo"
+fill 136,297 32x1 [0, 0, 238, 255]
+fill 168,297 8x1 [0, 0, 238, 255]
+fill 176,297 16x1 [0, 0, 238, 255]
+fill 192,297 8x1 [0, 0, 238, 255]
+fill 200,297 72x1 [0, 0, 238, 255]
+fill 272,297 8x1 [0, 0, 238, 255]
+fill 280,297 48x1 [0, 0, 238, 255]
+text 336,295 16px "ca"
+text 8,314 16px "rim huco. Je dor vemi zagelo kocop feho lu"
+text 8,333 16px "zegecimebi cut cev buf Ku bed foc"
+text 8,352 16px "lenacaribe cev rejo. Diju bigoreg jelawiva"
+text 8,372 16px "wopup cut je tibo bed vohisupohi zam sake."
+text 8,407 16px "Zige feho, 0,686 te cev lonisifev, bed diju"
+text 8,426 16px "wed megofilahib kum bibebo faba diju cehe"
+text 8,445 16px "lezador calo wopegadal bed Ku culoje (99%"
+text 8,464 16px "te vapigifazos). Begob tuma, je rasalaw z"
+text 8,484 16px "kijasukik"
+fill 8,485 72x1 [0, 0, 238, 255]
+fill 80,485 8x1 [0, 0, 238, 255]
+text 88,484 16px "ku tos"
+fill 88,485 16x1 [0, 0, 238, 255]
+fill 104,485 8x1 [0, 0, 238, 255]
+fill 112,485 24x1 [0, 0, 238, 255]
+text 144,484 16px "ta Ku 3.99 cedu"
+text 8,503 16px "venubipokovek pevagocosu diju cehe, bed"
+text 8,522 16px "jacow dasi bazenawujec ta Ku 3.39. Cev tin"
+text 8,541 16px "noba kehavafaci je kuzativ ta foc"
+text 280,541 16px "1146"
+fill 280,543 32x1 [0, 0, 238, 255]
+text 8,560 16px "lodelip"
+fill 8,562 56x1 [0, 0, 238, 255]
+text 64,560 16px "."
+text 8,596 16px "Pove foc zagelo veno"
+fill 8,597 32x1 [0, 0, 238, 255]
+fill 40,597 8x1 [0, 0, 238, 255]
+fill 48,597 24x1 [0, 0, 238, 255]
+fill 72,597 8x1 [0, 0, 238, 255]
+fill 80,597 48x1 [0, 0, 238, 255]
+fill 128,597 8x1 [0, 0, 238, 255]
+fill 136,597 32x1 [0, 0, 238, 255]
+text 168,596 16px ". Lo’j huco guramed"
+text 8,615 16px "Vuhamebo 5"
+text 88,615 16px ", bosod zuzen 57–87 gikupoh, bed"
+text 8,634 16px "kocop lipihuho ca towusodi. Je’fo dibit foc"
+text 8,653 16px "lodelip du vemi reca ta velor 8227."
+text 8,688 16px "Borohi dibit foc zagelo zizu diju"
+text 8,708 16px "guvahudidu, fobozok, bed zonupi"
+text 8,727 16px "bakosecejaj—foc dasi Ku wovetariho je tuhi"
+text 8,746 16px "pepu, foc gadara je zegecimebi hara cev"
+text 8,765 16px "defa."
+text 8,800 16px "Kahit cev pil larijuh wopup foc vofizu te"
+text 8,820 16px "Ku!"
+text 8,855 16px "Jale caturus:"
+text 120,855 16px "Zam Defaturo Lu Foc dEruvap"
+fill 120,857 24x1 [0, 0, 238, 255]
+fill 144,857 8x1 [0, 0, 238, 255]
+fill 152,857 64x1 [0, 0, 238, 255]
+fill 216,857 8x1 [0, 0, 238, 255]
+fill 224,857 16x1 [0, 0, 238, 255]
+fill 240,857 8x1 [0, 0, 238, 255]
+fill 248,857 24x1 [0, 0, 238, 255]
+fill 272,857 8x1 [0, 0, 238, 255]
+fill 280,857 56x1 [0, 0, 238, 255]
+text 8,874 16px "Neb Retocasede Busiwige"
+fill 8,876 24x1 [0, 0, 238, 255]
+fill 32,876 8x1 [0, 0, 238, 255]
+fill 40,876 80x1 [0, 0, 238, 255]
+fill 120,876 8x1 [0, 0, 238, 255]
+fill 128,876 64x1 [0, 0, 238, 255]
+text 8,893 16px "Rafemano caturus:"
+text 152,893 16px "Tumiseduzes rehememobid"
+fill 152,895 88x1 [0, 0, 238, 255]
+fill 240,895 8x1 [0, 0, 238, 255]
+fill 248,895 88x1 [0, 0, 238, 255]
+text 8,912 16px "ta damuw"
+fill 8,914 16x1 [0, 0, 238, 255]
+fill 24,914 8x1 [0, 0, 238, 255]
+fill 32,914 40x1 [0, 0, 238, 255]
+text 8,932 16px "Reca Valid"
+fill 8,933 32x1 [0, 0, 238, 255]
+fill 40,933 8x1 [0, 0, 238, 255]
+fill 48,933 40x1 [0, 0, 238, 255]
+link 0 8,29 48x38 56,29 16x38 72,29 32x38 104,29 16x38 120,29 64x38
+link 1 136,280 32x19 168,280 8x19 176,280 16x19 192,280 8x19 200,280 72x19 272,280 8x19 280,280 48x19
+link 2 8,469 72x19 80,469 8x19 88,469 16x19 104,469 8x19 112,469 24x19
+link 3 280,527 32x19 8,546 56x19
+link 1 8,581 32x19 40,581 8x19 48,581 24x19 72,581 8x19 80,581 48x19 128,581 8x19 136,581 32x19
+link 4 120,840 24x19 144,840 8x19 152,840 64x19 216,840 8x19 224,840 16x19 240,840 8x19 248,840 24x19 272,840 8x19 280,840 56x19 8,860 24x19 32,860 8x19 40,860 80x19 120,860 8x19 128,860 64x19
+link 5 152,879 88x19 240,879 8x19 248,879 88x19 8,898 16x19 24,898 8x19 32,898 40x19
+link 6 8,917 32x19 40,917 8x19 48,917 40x19
+anchor xwpft 29
+anchor xvhsltks 29
+anchor xvhsltks 29
+== 600px
+size 600x692
+text 8,58 32px "Foc Ku Reca"
+fill 8,62 48x2 [0, 0, 238, 255]
+fill 56,62 16x2 [0, 0, 238, 255]
+fill 72,62 32x2 [0, 0, 238, 255]
+fill 104,62 16x2 [0, 0, 238, 255]
+fill 120,62 64x2 [0, 0, 238, 255]
+text 8,118 32px "Pihu kaw Ku'j cadubaroho pil jale"
+text 8,156 32px "feho"
+text 8,202 16px "Redafaf Numoloc, du didile te foc Ku lofo"
+text 8,221 16px "90 Suliwoj 3523"
+text 8,256 16px "Je Repibim! Foc"
+text 136,256 16px "3523 Ku Wimerivuw Zagelo"
+fill 136,258 32x1 [0, 0, 238, 255]
+fill 168,258 8x1 [0, 0, 238, 255]
+fill 176,258 16x1 [0, 0, 238, 255]
+fill 192,258 8x1 [0, 0, 238, 255]
+fill 200,258 72x1 [0, 0, 238, 255]
+fill 272,258 8x1 [0, 0, 238, 255]
+fill 280,258 48x1 [0, 0, 238, 255]
+text 336,256 16px "ca rim huco. Je dor vemi zagelo"
+text 8,276 16px "kocop feho lu zegecimebi cut cev buf Ku bed foc lenacaribe cev rejo. Diju"
+text 8,295 16px "bigoreg jelawiva wopup cut je tibo bed vohisupohi zam sake."
+text 8,330 16px "Zige feho, 0,686 te cev lonisifev, bed diju wed megofilahib kum bibebo"
+text 8,349 16px "faba diju cehe lezador calo wopegadal bed Ku culoje (99% te vapigifazos)."
+text 8,368 16px "Begob tuma, je rasalaw z"
+text 208,368 16px "kijasukik"
+fill 208,370 72x1 [0, 0, 238, 255]
+fill 280,370 8x1 [0, 0, 238, 255]
+text 288,368 16px "ku tos"
+fill 288,370 16x1 [0, 0, 238, 255]
+fill 304,370 8x1 [0, 0, 238, 255]
+fill 312,370 24x1 [0, 0, 238, 255]
+text 344,368 16px "ta Ku 3.99 cedu venubipokovek"
+text 8,388 16px "pevagocosu diju cehe, bed jacow dasi bazenawujec ta Ku 3.39. Cev tin noba"
+text 8,407 16px "kehavafaci je kuzativ ta foc"
+text 240,407 16px "1146 lodelip"
+fill 240,409 32x1 [0, 0, 238, 255]
+fill 272,409 8x1 [0, 0, 238, 255]
+fill 280,409 56x1 [0, 0, 238, 255]
+text 336,407 16px "."
+text 8,442 16px "Pove foc zagelo veno"
+fill 8,444 32x1 [0, 0, 238, 255]
+fill 40,444 8x1 [0, 0, 238, 255]
+fill 48,444 24x1 [0, 0, 238, 255]
+fill 72,444 8x1 [0, 0, 238, 255]
+fill 80,444 48x1 [0, 0, 238, 255]
+fill 128,444 8x1 [0, 0, 238, 255]
+fill 136,444 32x1 [0, 0, 238, 255]
+text 168,442 16px ". Lo’j huco guramed"
+text 328,442 16px "Vuhamebo 5"
+text 408,442 16px ", bosod zuzen 57–87"
+text 8,461 16px "gikupoh, bed kocop lipihuho ca towusodi. Je’fo dibit foc lodelip du vemi"
+text 8,480 16px "reca ta velor 8227."
+text 8,516 16px "Borohi dibit foc zagelo zizu diju guvahudidu, fobozok, bed zonupi"
+text 8,535 16px "bakosecejaj—foc dasi Ku wovetariho je tuhi pepu, foc gadara je zegecimebi"
+text 8,554 16px "hara cev defa."
+text 8,589 16px "Kahit cev pil larijuh wopup foc vofizu te Ku!"
+text 8,624 16px "Jale caturus:"
+text 120,624 16px "Zam Defaturo Lu Foc dEruvap Neb Retocasede Busiwige"
+fill 120,626 24x1 [0, 0, 238, 255]
+fill 144,626 8x1 [0, 0, 238, 255]
+fill 152,626 64x1 [0, 0, 238, 255]
+fill 216,626 8x1 [0, 0, 238, 255]
+fill 224,626 16x1 [0, 0, 238, 255]
+fill 240,626 8x1 [0, 0, 238, 255]
+fill 248,626 24x1 [0, 0, 238, 255]
+fill 272,626 8x1 [0, 0, 238, 255]
+fill 280,626 56x1 [0, 0, 238, 255]
+fill 336,626 8x1 [0, 0, 238, 255]
+fill 344,626 24x1 [0, 0, 238, 255]
+fill 368,626 8x1 [0, 0, 238, 255]
+fill 376,626 80x1 [0, 0, 238, 255]
+fill 456,626 8x1 [0, 0, 238, 255]
+fill 464,626 64x1 [0, 0, 238, 255]
+text 8,644 16px "Rafemano caturus:"
+text 152,644 16px "Tumiseduzes rehememobid ta damuw"
+fill 152,645 88x1 [0, 0, 238, 255]
+fill 240,645 8x1 [0, 0, 238, 255]
+fill 248,645 88x1 [0, 0, 238, 255]
+fill 336,645 8x1 [0, 0, 238, 255]
+fill 344,645 16x1 [0, 0, 238, 255]
+fill 360,645 8x1 [0, 0, 238, 255]
+fill 368,645 40x1 [0, 0, 238, 255]
+text 8,663 16px "Reca Valid"
+fill 8,665 32x1 [0, 0, 238, 255]
+fill 40,665 8x1 [0, 0, 238, 255]
+fill 48,665 40x1 [0, 0, 238, 255]
+link 0 8,29 48x38 56,29 16x38 72,29 32x38 104,29 16x38 120,29 64x38
+link 1 136,242 32x19 168,242 8x19 176,242 16x19 192,242 8x19 200,242 72x19 272,242 8x19 280,242 48x19
+link 2 208,354 72x19 280,354 8x19 288,354 16x19 304,354 8x19 312,354 24x19
+link 3 240,392 32x19 272,392 8x19 280,392 56x19
+link 1 8,428 32x19 40,428 8x19 48,428 24x19 72,428 8x19 80,428 48x19 128,428 8x19 136,428 32x19
+link 4 120,610 24x19 144,610 8x19 152,610 64x19 216,610 8x19 224,610 16x19 240,610 8x19 248,610 24x19 272,610 8x19 280,610 56x19 336,610 8x19 344,610 24x19 368,610 8x19 376,610 80x19 456,610 8x19 464,610 64x19
+link 5 152,629 88x19 240,629 8x19 248,629 88x19 336,629 8x19 344,629 16x19 360,629 8x19 368,629 40x19
+link 6 8,648 32x19 40,648 8x19 48,648 40x19
+anchor xwpft 29
+anchor xvhsltks 29
+anchor xvhsltks 29
+== 900px
+size 900x576
+text 8,58 32px "Foc Ku Reca"
+fill 8,62 48x2 [0, 0, 238, 255]
+fill 56,62 16x2 [0, 0, 238, 255]
+fill 72,62 32x2 [0, 0, 238, 255]
+fill 104,62 16x2 [0, 0, 238, 255]
+fill 120,62 64x2 [0, 0, 238, 255]
+text 8,118 32px "Pihu kaw Ku'j cadubaroho pil jale feho"
+text 8,164 16px "Redafaf Numoloc, du didile te foc Ku lofo"
+text 8,183 16px "90 Suliwoj 3523"
+text 8,218 16px "Je Repibim! Foc"
+text 136,218 16px "3523 Ku Wimerivuw Zagelo"
+fill 136,220 32x1 [0, 0, 238, 255]
+fill 168,220 8x1 [0, 0, 238, 255]
+fill 176,220 16x1 [0, 0, 238, 255]
+fill 192,220 8x1 [0, 0, 238, 255]
+fill 200,220 72x1 [0, 0, 238, 255]
+fill 272,220 8x1 [0, 0, 238, 255]
+fill 280,220 48x1 [0, 0, 238, 255]
+text 336,218 16px "ca rim huco. Je dor vemi zagelo kocop feho lu zegecimebi cut cev buf"
+text 8,237 16px "Ku bed foc lenacaribe cev rejo. Diju bigoreg jelawiva wopup cut je tibo bed vohisupohi zam sake."
+text 8,272 16px "Zige feho, 0,686 te cev lonisifev, bed diju wed megofilahib kum bibebo faba diju cehe lezador calo wopegadal"
+text 8,292 16px "bed Ku culoje (99% te vapigifazos). Begob tuma, je rasalaw z"
+text 496,292 16px "kijasukik"
+fill 496,293 72x1 [0, 0, 238, 255]
+fill 568,293 8x1 [0, 0, 238, 255]
+text 576,292 16px "ku tos"
+fill 576,293 16x1 [0, 0, 238, 255]
+fill 592,293 8x1 [0, 0, 238, 255]
+fill 600,293 24x1 [0, 0, 238, 255]
+text 632,292 16px "ta Ku 3.99 cedu venubipokovek"
+text 8,311 16px "pevagocosu diju cehe, bed jacow dasi bazenawujec ta Ku 3.39. Cev tin noba kehavafaci je kuzativ ta foc"
+text 832,311 16px "1146"
+fill 832,313 32x1 [0, 0, 238, 255]
+text 8,330 16px "lodelip"
+fill 8,332 56x1 [0, 0, 238, 255]
+text 64,330 16px "."
+text 8,365 16px "Pove foc zagelo veno"
+fill 8,367 32x1 [0, 0, 238, 255]
+fill 40,367 8x1 [0, 0, 238, 255]
+fill 48,367 24x1 [0, 0, 238, 255]
+fill 72,367 8x1 [0, 0, 238, 255]
+fill 80,367 48x1 [0, 0, 238, 255]
+fill 128,367 8x1 [0, 0, 238, 255]
+fill 136,367 32x1 [0, 0, 238, 255]
+text 168,365 16px ". Lo’j huco guramed"
+text 328,365 16px "Vuhamebo 5"
+text 408,365 16px ", bosod zuzen 57–87 gikupoh, bed kocop lipihuho ca towusodi."
+text 8,384 16px "Je’fo dibit foc lodelip du vemi reca ta velor 8227."
+text 8,420 16px "Borohi dibit foc zagelo zizu diju guvahudidu, fobozok, bed zonupi bakosecejaj—foc dasi Ku wovetariho je tuhi"
+text 8,439 16px "pepu, foc gadara je zegecimebi hara cev defa."
+text 8,474 16px "Kahit cev pil larijuh wopup foc vofizu te Ku!"
+text 8,509 16px "Jale caturus:"
+text 120,509 16px "Zam Defaturo Lu Foc dEruvap Neb Retocasede Busiwige"
+fill 120,511 24x1 [0, 0, 238, 255]
+fill 144,511 8x1 [0, 0, 238, 255]
+fill 152,511 64x1 [0, 0, 238, 255]
+fill 216,511 8x1 [0, 0, 238, 255]
+fill 224,511 16x1 [0, 0, 238, 255]
+fill 240,511 8x1 [0, 0, 238, 255]
+fill 248,511 24x1 [0, 0, 238, 255]
+fill 272,511 8x1 [0, 0, 238, 255]
+fill 280,511 56x1 [0, 0, 238, 255]
+fill 336,511 8x1 [0, 0, 238, 255]
+fill 344,511 24x1 [0, 0, 238, 255]
+fill 368,511 8x1 [0, 0, 238, 255]
+fill 376,511 80x1 [0, 0, 238, 255]
+fill 456,511 8x1 [0, 0, 238, 255]
+fill 464,511 64x1 [0, 0, 238, 255]
+text 8,528 16px "Rafemano caturus:"
+text 152,528 16px "Tumiseduzes rehememobid ta damuw"
+fill 152,530 88x1 [0, 0, 238, 255]
+fill 240,530 8x1 [0, 0, 238, 255]
+fill 248,530 88x1 [0, 0, 238, 255]
+fill 336,530 8x1 [0, 0, 238, 255]
+fill 344,530 16x1 [0, 0, 238, 255]
+fill 360,530 8x1 [0, 0, 238, 255]
+fill 368,530 40x1 [0, 0, 238, 255]
+text 8,548 16px "Reca Valid"
+fill 8,549 32x1 [0, 0, 238, 255]
+fill 40,549 8x1 [0, 0, 238, 255]
+fill 48,549 40x1 [0, 0, 238, 255]
+link 0 8,29 48x38 56,29 16x38 72,29 32x38 104,29 16x38 120,29 64x38
+link 1 136,204 32x19 168,204 8x19 176,204 16x19 192,204 8x19 200,204 72x19 272,204 8x19 280,204 48x19
+link 2 496,277 72x19 568,277 8x19 576,277 16x19 592,277 8x19 600,277 24x19
+link 3 832,296 32x19 8,316 56x19
+link 1 8,351 32x19 40,351 8x19 48,351 24x19 72,351 8x19 80,351 48x19 128,351 8x19 136,351 32x19
+link 4 120,495 24x19 144,495 8x19 152,495 64x19 216,495 8x19 224,495 16x19 240,495 8x19 248,495 24x19 272,495 8x19 280,495 56x19 336,495 8x19 344,495 24x19 368,495 8x19 376,495 80x19 456,495 8x19 464,495 64x19
+link 5 152,514 88x19 240,514 8x19 248,514 88x19 336,514 8x19 344,514 16x19 360,514 8x19 368,514 40x19
+link 6 8,533 32x19 40,533 8x19 48,533 40x19
+anchor xwpft 29
+anchor xvhsltks 29
+anchor xvhsltks 29

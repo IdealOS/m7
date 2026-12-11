@@ -1,0 +1,409 @@
+title: None
+lang: Some("en")
+bands: [0, 601]
+
+== from 0px
+Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+  Article Block {bg #222222, align Center, width Percent(100.0)}
+    Generic Block hidden
+      " (Hovizepa) Zopo muto furu cafane ba tec nomit dekinij, bew don tec sewag timu. Gi zuw za fubi fi nivejiloco tec sewag woviwuk jeri se nuwi bavezubap tec sewag'd wicedose. Basegire muto lowofetane (~127 jiludacavu) vopal matu t miweto TU den pinube lecir t coralimosife se deneg-samemum gulo matu Lewe fi zifelul tec wicedose do wu sewag. Du zopo muto ma don dukubopo, sewag pivufol furu johucezomadot sitabare gi lecir tec muto (mewizulol hirav voc muto) go tec mahuz do tec sewag'd timu. "
+    Presentation Table {width Percent(100.0), margin [Auto, Auto, Auto, Auto]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+            img Remote("https://example.com/r1h60773w5j0ab") alt="voc_muto" Some(200)xSome(50) {color #555555, bg #dddddd, size 15, Sans, width Px(200.0)}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, valign Middle}
+            img Remote("https://example.com/zsqtavsks6amwkkb") alt="voc_muto" Some(600)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0), margin [Auto, Auto, Auto, Auto]}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                    Heading(1) Block {color #333333, size 25, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                      "Febizowa rocasop puwozalah\u{a0}tocade."
+                    Paragraph Block {size 17, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                      "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namumadilif mubosu kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv ze\u{a0}raro."
+                    List Block
+                      ListItem ListItem {margin [Px(0.0), Px(0.0), Px(10.0), Px(20.0)]}
+                        "T dopu waja."
+                      ListItem ListItem {margin [Px(0.0), Px(0.0), Px(10.0), Px(20.0)]}
+                        "Supotom dopu waja peha."
+                      ListItem ListItem {margin [Px(0.0), Px(0.0), Px(0.0), Px(20.0)]}
+                        "Hulehile cica t dopu waja, dopu zufun den hulehile!"
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                    Presentation Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                            Link Block {color #ffffff, bg #222222, size 15, Sans, padding [Px(13.0), Px(17.0), Px(13.0), Px(17.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/u44n
+                              "Jisarinu Gafubep Cihili"
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+            Generic Block
+              Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #ffffff, size 15, Sans, padding [Px(40.0), Px(40.0), Px(40.0), Px(40.0)], valign Middle}
+                      Paragraph Block {size 17}
+                        "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namumadilif mubosu kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv ze\u{a0}raro."
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  ColumnHeader cell 1x1 Block {width Percent(100.0), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/rfe5gz7ds5q") alt="voc_muto" Some(270)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 Block {color #555555, size 15, Sans, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block {size 17}
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                  ColumnHeader cell 1x1 Block {width Percent(100.0), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/rfe5gz7ds5q") alt="voc_muto" Some(270)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 Block {color #555555, size 15, Sans, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block {size 17}
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  ColumnHeader cell 1x1 Block {width Percent(100.0), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 Block {color #555555, size 15, Sans, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block {size 17}
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                  ColumnHeader cell 1x1 Block {width Percent(100.0), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 Block {color #555555, size 15, Sans, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block {size 17}
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                  ColumnHeader cell 1x1 Block {width Percent(100.0), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 Block {color #555555, size 15, Sans, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block {size 17}
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  ColumnHeader cell 1x1 Block {width Percent(100.0), valign Middle}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Top}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xSome(170) {color #555555, bg #dddddd, size 15, Sans, width Px(170.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  ColumnHeader cell 1x1 Block {width Percent(100.0), valign Middle}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 Block {color #555555, size 15, Sans, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                            Heading(2) Block {color #333333, size 18, weight 700, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                              "Pukih hubebi kuvodu zohelibe"
+                            Paragraph Block {size 17, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                            Presentation InlineBlock {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                                    Link Block {color #ffffff, bg #222222, padding [Px(13.0), Px(17.0), Px(13.0), Px(17.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/u44n
+                                      "Gafubep Cihili"
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  ColumnHeader cell 1x1 Block {width Percent(100.0), valign Middle}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Top}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xSome(170) {color #555555, bg #dddddd, size 15, Sans, width Px(170.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  ColumnHeader cell 1x1 Block {width Percent(100.0), valign Middle}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 Block {color #555555, size 15, Sans, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                            Heading(2) Block {color #333333, size 18, weight 700, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                              "Pukih hubebi kuvodu zohelibe"
+                            Paragraph Block {size 17, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                            Presentation InlineBlock {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                                    Link Block {color #ffffff, bg #222222, padding [Px(13.0), Px(17.0), Px(13.0), Px(17.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/u44n
+                                      "Gafubep Cihili"
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {valign Middle} hidden
+            " \u{a0} "
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                    Paragraph Block {size 17}
+                      "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namumadilif mubosu kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv ze\u{a0}raro."
+    Presentation Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {color #ffffff, size 12, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+            Generic Inline {weight 700, underline true}
+              "Ruwi no t Bar Vodi"
+            " "
+            br
+            br
+            " Tizokut Cudo"
+            br
+            Generic Inline
+              "148 Bano Bukapa, CutipuFebof, SE, 83004 FI"
+              br
+              "(148) 330-8688"
+            " "
+            br
+            br
+            " "
+            Generic Inline {underline true}
+              "vukobavewuh"
+    Presentation Table {bg #709f2b, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {valign Middle}
+            Generic Block {width Percent(100.0), margin [Auto, Auto, Auto, Auto]}
+              Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #ffffff, size 15, Sans, align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                      Paragraph Block {size 17}
+                        "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namumadilif mubosu kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv ze\u{a0}raro."
+
+== from 601px
+Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+  Article Block {bg #222222, align Center, width Percent(100.0)}
+    Generic Block hidden
+      " (Hovizepa) Zopo muto furu cafane ba tec nomit dekinij, bew don tec sewag timu. Gi zuw za fubi fi nivejiloco tec sewag woviwuk jeri se nuwi bavezubap tec sewag'd wicedose. Basegire muto lowofetane (~127 jiludacavu) vopal matu t miweto TU den pinube lecir t coralimosife se deneg-samemum gulo matu Lewe fi zifelul tec wicedose do wu sewag. Du zopo muto ma don dukubopo, sewag pivufol furu johucezomadot sitabare gi lecir tec muto (mewizulol hirav voc muto) go tec mahuz do tec sewag'd timu. "
+    Presentation Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+            img Remote("https://example.com/r1h60773w5j0ab") alt="voc_muto" Some(200)xSome(50) {color #555555, bg #dddddd, size 15, Sans, width Px(200.0)}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, valign Middle}
+            img Remote("https://example.com/zsqtavsks6amwkkb") alt="voc_muto" Some(600)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0), margin [Auto, Auto, Auto, Auto]}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                    Heading(1) Block {color #333333, size 25, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                      "Febizowa rocasop puwozalah\u{a0}tocade."
+                    Paragraph Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                      "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namumadilif mubosu kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv ze\u{a0}raro."
+                    List Block
+                      ListItem ListItem {margin [Px(0.0), Px(0.0), Px(10.0), Px(20.0)]}
+                        "T dopu waja."
+                      ListItem ListItem {margin [Px(0.0), Px(0.0), Px(10.0), Px(20.0)]}
+                        "Supotom dopu waja peha."
+                      ListItem ListItem {margin [Px(0.0), Px(0.0), Px(0.0), Px(20.0)]}
+                        "Hulehile cica t dopu waja, dopu zufun den hulehile!"
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                    Presentation Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                            Link Block {color #ffffff, bg #222222, size 15, Sans, padding [Px(13.0), Px(17.0), Px(13.0), Px(17.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/u44n
+                              "Jisarinu Gafubep Cihili"
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+            Generic Block
+              Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #ffffff, size 15, Sans, padding [Px(40.0), Px(40.0), Px(40.0), Px(40.0)], valign Middle}
+                      Paragraph Block
+                        "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namumadilif mubosu kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv ze\u{a0}raro."
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  ColumnHeader cell 1x1 TableCell {width Percent(50.0), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/rfe5gz7ds5q") alt="voc_muto" Some(270)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                  ColumnHeader cell 1x1 TableCell {width Percent(50.0), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/rfe5gz7ds5q") alt="voc_muto" Some(270)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  ColumnHeader cell 1x1 TableCell {width Percent(33.33), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                  ColumnHeader cell 1x1 TableCell {width Percent(33.33), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                  ColumnHeader cell 1x1 TableCell {width Percent(33.33), valign Top}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xNone {color #555555, bg #dddddd, size 15, Sans, width Percent(100.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                            Paragraph Block
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  ColumnHeader cell 1x1 TableCell {width Percent(33.33), valign Middle}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Top}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xSome(170) {color #555555, bg #dddddd, size 15, Sans, width Px(170.0)}
+                  ColumnHeader cell 1x1 TableCell {width Percent(66.66), valign Middle}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                            Heading(2) Block {color #333333, size 18, weight 700, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                              "Pukih hubebi kuvodu zohelibe"
+                            Paragraph Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                            Presentation Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                                    Link Block {color #ffffff, bg #222222, padding [Px(13.0), Px(17.0), Px(13.0), Px(17.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/u44n
+                                      "Gafubep Cihili"
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  ColumnHeader cell 1x1 TableCell {width Percent(33.33), valign Middle}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(0.0), Px(10.0)], valign Top}
+                            img Remote("https://example.com/oqpm14lrrfo") alt="voc_muto" Some(170)xSome(170) {color #555555, bg #dddddd, size 15, Sans, width Px(170.0)}
+                  ColumnHeader cell 1x1 TableCell {width Percent(66.66), valign Middle}
+                    Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                            Heading(2) Block {color #333333, size 18, weight 700, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                              "Pukih hubebi kuvodu zohelibe"
+                            Paragraph Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                              "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
+                            Presentation Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                                    Link Block {color #ffffff, bg #222222, padding [Px(13.0), Px(17.0), Px(13.0), Px(17.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/u44n
+                                      "Gafubep Cihili"
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {valign Middle} hidden
+            " \u{a0} "
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, valign Middle}
+            Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                    Paragraph Block
+                      "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namumadilif mubosu kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv ze\u{a0}raro."
+    Presentation Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {color #ffffff, size 12, Sans, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+            Generic Inline {weight 700, underline true}
+              "Ruwi no t Bar Vodi"
+            " "
+            br
+            br
+            " Tizokut Cudo"
+            br
+            Generic Inline
+              "148 Bano Bukapa, CutipuFebof, SE, 83004 FI"
+              br
+              "(148) 330-8688"
+            " "
+            br
+            br
+            " "
+            Generic Inline {underline true}
+              "vukobavewuh"
+    Presentation Table {bg #709f2b, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {valign Middle}
+            Generic Block {margin [Auto, Auto, Auto, Auto]}
+              Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #ffffff, size 15, Sans, align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                      Paragraph Block
+                        "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namumadilif mubosu kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv ze\u{a0}raro."

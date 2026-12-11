@@ -1,0 +1,29 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16.0)]}
+  Heading(1) Block {size 24, weight 700, margin [Px(0.0), Px(0.0), Px(12.0), Px(0.0)]}
+    "Mail Help"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Mail keeps your Gmail account on this computer and in step with Google: what you read, archive or send here shows up in Gmail too, and the other way round."
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> reading.html
+        "Reading mail"
+      ": mailboxes, conversations and search"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> organizing.html
+        "Organizing"
+      ": archiving, labels, stars and trash"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> writing.html
+        "Writing"
+      ": new messages, replies and forwarding"
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]} #offline
+    "Without a connection"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Everything Mail has already fetched can be read without a connection. Changes you make wait until Gmail can be reached, then go through in order. The bottom of the sidebar says when Mail last heard from Gmail."
+  Paragraph Block {bg #eef4ff, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]}
+    "Tip: press Tab to move through the links on a page, and Enter to follow one."

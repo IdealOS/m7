@@ -1,0 +1,108 @@
+title: Some("Dilaho Tuzugev")
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {color #89898d, bg #ffffff, Sans, align Left}
+  LayoutTable Table {bg #ffffff, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(50.0), Px(0.0), Px(50.0), Px(0.0)], valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, width Px(180.0), border [0.0, 1.0, 0.0, 0.0], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(30.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                            img Remote("https://example.com/9br5y7wa7rjv45sic2i94bhp5njhl0pqgj7lgpfa8r9ask5q4u0eleyj65.gif") alt="cape" Some(40)xSome(31) {width Px(40.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Top}
+                            Generic Inline {weight 700}
+                              Generic Inline
+                                "Fogizow Ne"
+                            " "
+                            br
+                            " "
+                            Generic Inline
+                              "2603 Resog Gubi Cadamato, WA Z5H 0U0"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {width Px(299.0), valign Middle}
+                            img Remote("https://example.com/6w2wgl7nhmeswhtwgh6okujf3qzw4fea2uirhe62y9wswuq2chj3s6vtif1dkfu4g9frm6rxgd.png") alt="juhih cape" Some(180)xSome(299) {width Px(180.0)}
+                  Presentation cell 1x1 TableCell {align Left, valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, width Px(355.0), padding [Px(60.0), Px(14.0), Px(0.0), Px(30.0)], valign Top}
+                            LayoutTable Table
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(355.0), valign Middle}
+                                    Heading(1) Block {size 24, weight 700, align Right, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      " Kusucuz: "
+                                      Generic Inline
+                                        " 3ES1M5ziMOLaVa "
+                                    Heading(2) Block {size 17, align Right, margin [Px(0.0), Px(0.0), Px(60.0), Px(0.0)]}
+                                      Generic Inline
+                                        " 96/69/2492 "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    " Muvew Kuh,"
+                                    br
+                                    " "
+                                    br
+                                    " Se cahom noro far we cisu cawu gulo sivat duf kahokuv! We kehac gulo sivat le zuna fot dudetof sasugi casof pun \"ra sivat\" gozoge cined. "
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                    " \u{a0} "
+                                  Presentation cell 1x1 TableCell {width Px(150.0), padding [Px(30.0), Px(10.0), Px(30.0), Px(10.0)], valign Middle}
+                                    Generic Block {bg #48be19, align Center}
+                                      Link Inline {color #0000ee, underline true} -> #
+                                        LayoutTable Table {width Percent(100.0)}
+                                          Generic TableRowGroup {valign Middle}
+                                            Presentation TableRow
+                                              Presentation cell 1x1 InlineBlock {color #ffffff, bg #48be19, width Px(150.0), valign Middle, underline false}
+                                                Generic Inline
+                                                  "Ra Sivat"
+                                  Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                    " \u{a0} "
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(355.0), valign Middle}
+                                    Table Table
+                                      Generic TableRowGroup {valign Middle}
+                                        Row TableRow
+                                          ColumnHeader cell 1x1 TableCell {color #f8931e, bg #f9f9f9, weight 700, width Px(350.0), padding [Px(5.0), Px(0.0), Px(5.0), Px(5.0)], valign Middle}
+                                            " Davobelo Macenom "
+                                        Row TableRow
+                                          Cell cell 1x1 TableCell {width Px(350.0), padding [Px(5.0), Px(0.0), Px(30.0), Px(5.0)], valign Middle}
+                                            Generic Inline
+                                              " Vamiruzo Pun,"
+                                              br
+                                              " Cadamato, WA"
+                                              br
+                                              " L0F 4O9"
+                                              br
+                                        Row TableRow
+                                          ColumnHeader cell 1x1 TableCell {color #f8931e, bg #f9f9f9, weight 700, width Px(350.0), padding [Px(5.0), Px(0.0), Px(5.0), Px(5.0)], valign Middle}
+                                            " Davobelo Neru "
+                                        Row TableRow
+                                          Cell cell 1x1 TableCell {width Px(350.0), padding [Px(5.0), Px(0.0), Px(30.0), Px(5.0)], valign Middle}
+                                            LayoutTable Table
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {width Px(350.0), padding [Px(5.0), Px(0.0), Px(30.0), Px(5.0)], valign Middle}
+                                                    Generic Inline
+                                                      " Fucipe, 55pu Mehe 2359 "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(355.0), valign Middle}
+                                    Generic Block {align Center}
+                                      img Remote("https://example.com/zzwck62vibi5shea8oa25giex5tb79c58jvk5cowl6h8lrel86gnx2413mnxhokwxi.png") alt="" Some(213)xSome(48) {width Px(213.0)}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow

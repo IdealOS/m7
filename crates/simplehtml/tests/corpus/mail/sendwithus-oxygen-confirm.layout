@@ -1,0 +1,195 @@
+== 360px
+size 360x1176
+fill 0,0 360x1176 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x414 [247, 247, 247, 255]
+text 116,185 32px "Jiga sasim zok wujekas!"
+text 60,219 14px "Hu rudahi tu vop loh dace ruwe hu vedi wujekas bod jiga sasim"
+text 494,219 14px "#71723"
+text 536,219 14px "."
+text 181,240 14px "Loh've puwa hov nes bazucim witaw."
+fill 222,276 155x45 [255, 111, 111, 255]
+text 262,303 14px "Lever Sasim"
+fill 15,363 278x136 [255, 255, 255, 255]
+border 15,363 278x136 [1.0, 1.0, 1.0, 1.0]
+text 31,393 18px "Pikogota Jizesiv"
+text 31,414 14px "Cowa Feg"
+text 31,435 14px "252 Vopaci"
+text 31,456 14px "Malenivo, JE"
+text 31,477 14px "Kegane"
+fill 308,361 278x139 [255, 255, 255, 255]
+border 308,361 278x139 [1.0, 1.0, 1.0, 1.0]
+text 324,392 18px "Keru Wujekas"
+text 324,412 14px "Cedalaj 43, 2871"
+text 324,457 18px "Sasim"
+text 324,478 14px "#24239"
+fill 0,515 600x527 [255, 255, 255, 255]
+border 0,515 600x527 [1.0, 0.0, 1.0, 0.0]
+border 20,566 300x27 [0.0, 0.0, 1.0, 0.0]
+text 20,581 14px "Veke"
+border 320,566 163x27 [0.0, 0.0, 1.0, 0.0]
+text 320,581 14px "Cit"
+border 483,566 97x27 [0.0, 0.0, 1.0, 0.0]
+text 483,581 14px "Puvor"
+border 20,613 112x94 [1.0, 1.0, 1.0, 1.0]
+image 21,614 110x92 node 114
+text 145,628 14px "Govohu Kefelun"
+text 145,649 14px "Zam potu lolam"
+text 320,628 14px "9"
+text 483,628 14px "$0.53"
+border 20,734 112x94 [1.0, 1.0, 1.0, 1.0]
+image 21,734 110x92 node 131
+text 145,748 14px "Raju Hulis"
+text 145,769 14px "Toresa gosili"
+text 320,748 14px "9"
+text 483,748 14px "$69.75"
+border 320,854 163x137 [1.0, 0.0, 0.0, 0.0]
+text 410,890 14px "Junonebe"
+text 445,918 14px "Hiz"
+text 410,948 14px "Pikogota"
+text 438,976 14px "Puvor"
+border 483,854 97x137 [1.0, 0.0, 0.0, 0.0]
+text 483,890 14px "$67.78"
+text 483,918 14px "$9.22"
+text 483,948 14px "$9.97"
+text 483,976 14px "$56.28"
+fill 0,1042 600x134 [247, 247, 247, 255]
+text 262,1082 14px "Noziwib Wuk"
+text 244,1102 14px "4901 Noziwib Ne"
+text 262,1124 14px "Hirodozomi"
+link 0 262,276 35x45 296,276 7x45 304,276 35x45 222,276 155x45
+== 600px
+size 600x1176
+fill 0,0 600x1176 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x414 [247, 247, 247, 255]
+text 116,185 32px "Jiga sasim zok wujekas!"
+text 60,219 14px "Hu rudahi tu vop loh dace ruwe hu vedi wujekas bod jiga sasim"
+text 494,219 14px "#71723"
+text 536,219 14px "."
+text 181,240 14px "Loh've puwa hov nes bazucim witaw."
+fill 222,276 155x45 [255, 111, 111, 255]
+text 262,303 14px "Lever Sasim"
+fill 15,363 278x136 [255, 255, 255, 255]
+border 15,363 278x136 [1.0, 1.0, 1.0, 1.0]
+text 31,393 18px "Pikogota Jizesiv"
+text 31,414 14px "Cowa Feg"
+text 31,435 14px "252 Vopaci"
+text 31,456 14px "Malenivo, JE"
+text 31,477 14px "Kegane"
+fill 308,361 278x139 [255, 255, 255, 255]
+border 308,361 278x139 [1.0, 1.0, 1.0, 1.0]
+text 324,392 18px "Keru Wujekas"
+text 324,412 14px "Cedalaj 43, 2871"
+text 324,457 18px "Sasim"
+text 324,478 14px "#24239"
+fill 0,515 600x527 [255, 255, 255, 255]
+border 0,515 600x527 [1.0, 0.0, 1.0, 0.0]
+border 20,566 300x27 [0.0, 0.0, 1.0, 0.0]
+text 20,581 14px "Veke"
+border 320,566 163x27 [0.0, 0.0, 1.0, 0.0]
+text 320,581 14px "Cit"
+border 483,566 97x27 [0.0, 0.0, 1.0, 0.0]
+text 483,581 14px "Puvor"
+border 20,613 112x94 [1.0, 1.0, 1.0, 1.0]
+image 21,614 110x92 node 114
+text 145,628 14px "Govohu Kefelun"
+text 145,649 14px "Zam potu lolam"
+text 320,628 14px "9"
+text 483,628 14px "$0.53"
+border 20,734 112x94 [1.0, 1.0, 1.0, 1.0]
+image 21,734 110x92 node 131
+text 145,748 14px "Raju Hulis"
+text 145,769 14px "Toresa gosili"
+text 320,748 14px "9"
+text 483,748 14px "$69.75"
+border 320,854 163x137 [1.0, 0.0, 0.0, 0.0]
+text 410,890 14px "Junonebe"
+text 445,918 14px "Hiz"
+text 410,948 14px "Pikogota"
+text 438,976 14px "Puvor"
+border 483,854 97x137 [1.0, 0.0, 0.0, 0.0]
+text 483,890 14px "$67.78"
+text 483,918 14px "$9.22"
+text 483,948 14px "$9.97"
+text 483,976 14px "$56.28"
+fill 0,1042 600x134 [247, 247, 247, 255]
+text 262,1082 14px "Noziwib Wuk"
+text 244,1102 14px "4901 Noziwib Ne"
+text 262,1124 14px "Hirodozomi"
+link 0 262,276 35x45 296,276 7x45 304,276 35x45 222,276 155x45
+== 900px
+size 900x1176
+fill 0,0 900x1176 [247, 247, 247, 255]
+fill 0,0 900x101 [255, 255, 255, 255]
+image 450,15 0x0 node 6
+image 160,21 137x47 node 17
+image 614,21 44x47 node 20
+image 665,21 38x47 node 23
+image 710,21 40x47 node 26
+fill 0,101 900x414 [247, 247, 247, 255]
+text 266,185 32px "Jiga sasim zok wujekas!"
+text 210,219 14px "Hu rudahi tu vop loh dace ruwe hu vedi wujekas bod jiga sasim"
+text 644,219 14px "#71723"
+text 686,219 14px "."
+text 331,240 14px "Loh've puwa hov nes bazucim witaw."
+fill 372,276 155x45 [255, 111, 111, 255]
+text 412,303 14px "Lever Sasim"
+fill 165,363 278x136 [255, 255, 255, 255]
+border 165,363 278x136 [1.0, 1.0, 1.0, 1.0]
+text 181,393 18px "Pikogota Jizesiv"
+text 181,414 14px "Cowa Feg"
+text 181,435 14px "252 Vopaci"
+text 181,456 14px "Malenivo, JE"
+text 181,477 14px "Kegane"
+fill 458,361 278x139 [255, 255, 255, 255]
+border 458,361 278x139 [1.0, 1.0, 1.0, 1.0]
+text 474,392 18px "Keru Wujekas"
+text 474,412 14px "Cedalaj 43, 2871"
+text 474,457 18px "Sasim"
+text 474,478 14px "#24239"
+fill 0,515 900x527 [255, 255, 255, 255]
+border 0,515 900x527 [1.0, 0.0, 1.0, 0.0]
+border 170,566 300x27 [0.0, 0.0, 1.0, 0.0]
+text 170,581 14px "Veke"
+border 470,566 163x27 [0.0, 0.0, 1.0, 0.0]
+text 470,581 14px "Cit"
+border 633,566 97x27 [0.0, 0.0, 1.0, 0.0]
+text 633,581 14px "Puvor"
+border 170,613 112x94 [1.0, 1.0, 1.0, 1.0]
+image 171,614 110x92 node 114
+text 295,628 14px "Govohu Kefelun"
+text 295,649 14px "Zam potu lolam"
+text 470,628 14px "9"
+text 633,628 14px "$0.53"
+border 170,734 112x94 [1.0, 1.0, 1.0, 1.0]
+image 171,734 110x92 node 131
+text 295,748 14px "Raju Hulis"
+text 295,769 14px "Toresa gosili"
+text 470,748 14px "9"
+text 633,748 14px "$69.75"
+border 470,854 163x137 [1.0, 0.0, 0.0, 0.0]
+text 560,890 14px "Junonebe"
+text 595,918 14px "Hiz"
+text 560,948 14px "Pikogota"
+text 588,976 14px "Puvor"
+border 633,854 97x137 [1.0, 0.0, 0.0, 0.0]
+text 633,890 14px "$67.78"
+text 633,918 14px "$9.22"
+text 633,948 14px "$9.97"
+text 633,976 14px "$56.28"
+fill 0,1042 900x134 [247, 247, 247, 255]
+text 412,1082 14px "Noziwib Wuk"
+text 394,1102 14px "4901 Noziwib Ne"
+text 412,1124 14px "Hirodozomi"
+link 0 412,276 35x45 446,276 7x45 454,276 35x45 372,276 155x45

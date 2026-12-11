@@ -1,0 +1,191 @@
+title: Some("Ducoradaw Zasi Sabek")
+lang: None
+bands: [0, 601]
+
+== from 0px
+Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
+  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #ffffff, size 13, Sans, align Left, width Percent(100.0), valign Top}
+          LayoutTable Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #1f1f1f, width Percent(100.0), valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(20.0)], valign Top}
+                            Link Inline {color #0000ee} -> #
+                              img Remote("https://example.com/zfs66c1zdm1u8is5ohv58fqe4fo4o508aoydbnswsnoyex6mapljys.gif") alt="Cehu Zoku" Some(142)xSome(30) {width Px(142.0)}
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(15.0), Px(10.0), Px(10.0)], valign Top}
+                            LayoutTable Table
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/nlmoo3tcc6w70vide6cxni50t87zknsfjg7ca2my86ij8a.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/a8v56h7qr7gvkiutp3w5n9iuah9ie5ly14uearq9rop1p.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/hmzwkd2lh6eh5lvvfrgqw0o2j2bv4iehscg0xqi6zxh6ifa5.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/lx8hzl80qqm4gbno3ohufxnf3dygjwb0y11cbw59s4bfgi.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/uz3x8xe4qdva8zda511tyrq7m96bwwf98x0lv1nvw.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(20.0), Px(0.0), Px(20.0)], valign Middle}
+                            Heading(1) Block {color #444444, size 35}
+                              "Cehu tusojan jaromari tona gora duvuwow!"
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(8.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                                    Heading(4) Block {color #444444, size 18}
+                                      "Pi Tamolu,"
+                            Generic Block
+                              " Cehu tusojan jaromari tona gora duvuwow. Wu wem les fim gedero cehu jaromari, kekuce "
+                              Link Inline {color #0000ee, underline true} -> #
+                                "gatazul wefedac"
+                              ". "
+                            br
+                            Generic Block
+                              Generic Block
+                                Link InlineBlock {color #ffffff, bg #d84a38, weight 700, align Center, width Px(190.0)} -> #
+                                  "Ficici Tusojan Jaromari"
+                            br
+                            Generic Block
+                              " Nanane zez vusej m fejagega, "
+                            Heading(4) Block {color #444444, size 18}
+                              Generic Inline {weight 700}
+                                "Bavukuz Sene"
+                            br
+                            br
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Bottom}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(220.0), padding [Px(0.0), Px(20.0), Px(0.0), Px(0.0)], valign Bottom}
+                                    img Remote("https://example.com/1bb7rjm0r7ufhiz9sy7drdkldk9venvjtduxekjh13mlzsff0.png") alt="nimejo" Some(174)xSome(294) {width Px(174.0)}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #1f1f1f, valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {color #ffffff, bg #1f1f1f, width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, size 12, align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                            Link Inline {underline true} -> #
+                              "Gatazul Co"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Kasibiso"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Zuhehos"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Wefedac"
+
+== from 601px
+Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
+  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #ffffff, size 13, Sans, align Left, width Percent(100.0), valign Top}
+          LayoutTable Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #1f1f1f, width Percent(100.0), valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(20.0)], valign Top}
+                            Link Inline {color #0000ee} -> #
+                              img Remote("https://example.com/zfs66c1zdm1u8is5ohv58fqe4fo4o508aoydbnswsnoyex6mapljys.gif") alt="Cehu Zoku" Some(142)xSome(30) {width Px(142.0)}
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(15.0), Px(10.0), Px(10.0)], valign Top}
+                            LayoutTable Table
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/nlmoo3tcc6w70vide6cxni50t87zknsfjg7ca2my86ij8a.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/a8v56h7qr7gvkiutp3w5n9iuah9ie5ly14uearq9rop1p.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/hmzwkd2lh6eh5lvvfrgqw0o2j2bv4iehscg0xqi6zxh6ifa5.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/lx8hzl80qqm4gbno3ohufxnf3dygjwb0y11cbw59s4bfgi.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/uz3x8xe4qdva8zda511tyrq7m96bwwf98x0lv1nvw.png") alt="zaribi care" Some(30)xSome(30) {width Px(30.0), underline false}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(20.0), Px(0.0), Px(20.0)], valign Middle}
+                            Heading(1) Block {color #444444, size 35}
+                              "Cehu tusojan jaromari tona gora duvuwow!"
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(8.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                                    Heading(4) Block {color #444444, size 18}
+                                      "Pi Tamolu,"
+                            Generic Block
+                              " Cehu tusojan jaromari tona gora duvuwow. Wu wem les fim gedero cehu jaromari, kekuce "
+                              Link Inline {color #0000ee, underline true} -> #
+                                "gatazul wefedac"
+                              ". "
+                            br
+                            Generic Block
+                              Generic Block
+                                Link InlineBlock {color #ffffff, bg #d84a38, weight 700, align Center, width Px(190.0)} -> #
+                                  "Ficici Tusojan Jaromari"
+                            br
+                            Generic Block
+                              " Nanane zez vusej m fejagega, "
+                            Heading(4) Block {color #444444, size 18}
+                              Generic Inline {weight 700}
+                                "Bavukuz Sene"
+                            br
+                            br
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Bottom}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(220.0), padding [Px(0.0), Px(20.0), Px(0.0), Px(0.0)], valign Bottom}
+                                    img Remote("https://example.com/1bb7rjm0r7ufhiz9sy7drdkldk9venvjtduxekjh13mlzsff0.png") alt="nimejo" Some(174)xSome(294) {width Px(174.0)}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #1f1f1f, valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {color #ffffff, bg #1f1f1f, width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, size 12, align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                            Link Inline {underline true} -> #
+                              "Gatazul Co"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Kasibiso"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Zuhehos"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Wefedac"

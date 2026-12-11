@@ -1,0 +1,84 @@
+== 360px
+size 360x634
+fill 0,0 360x634 [255, 255, 255, 255]
+fill 0,0 600x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Rilehuc Do"
+text 0,169 16px "8481 Koric Jale"
+text 0,193 16px "Givejota, PA M7N 3O0"
+image 0,278 180x299 node 27
+fill 181,50 419x315 [255, 255, 255, 255]
+text 221,137 16px "Cu Tusoju,"
+text 496,137 16px "34/28/5557"
+text 221,181 16px "Futo pinuwid wucedenu bifo hano terolec. Wu"
+text 221,205 16px "jit fez ves zucote futo wucedenu, ciboko"
+text 221,229 16px "zedabem hodujiw"
+fill 221,231 56x1 [0, 0, 238, 255]
+fill 277,231 8x1 [0, 0, 238, 255]
+fill 285,231 56x1 [0, 0, 238, 255]
+text 341,229 16px "."
+text 221,283 16px "\u{a0}"
+fill 284,256 229x45 [72, 190, 25, 255]
+fill 284,256 229x45 [72, 190, 25, 255]
+text 306,283 16px "Vukewi\u{a0}Pinuwid\u{a0}Wucedenu"
+text 533,283 16px "\u{a0}"
+image 360,342 76x16 node 72
+link 0 221,212 56x24 277,212 8x24 285,212 56x24
+link 0 284,256 229x45
+== 600px
+size 600x634
+fill 0,0 600x634 [255, 255, 255, 255]
+fill 0,0 600x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Rilehuc Do"
+text 0,169 16px "8481 Koric Jale"
+text 0,193 16px "Givejota, PA M7N 3O0"
+image 0,278 180x299 node 27
+fill 181,50 419x315 [255, 255, 255, 255]
+text 221,137 16px "Cu Tusoju,"
+text 496,137 16px "34/28/5557"
+text 221,181 16px "Futo pinuwid wucedenu bifo hano terolec. Wu"
+text 221,205 16px "jit fez ves zucote futo wucedenu, ciboko"
+text 221,229 16px "zedabem hodujiw"
+fill 221,231 56x1 [0, 0, 238, 255]
+fill 277,231 8x1 [0, 0, 238, 255]
+fill 285,231 56x1 [0, 0, 238, 255]
+text 341,229 16px "."
+text 221,283 16px "\u{a0}"
+fill 284,256 229x45 [72, 190, 25, 255]
+fill 284,256 229x45 [72, 190, 25, 255]
+text 306,283 16px "Vukewi\u{a0}Pinuwid\u{a0}Wucedenu"
+text 533,283 16px "\u{a0}"
+image 360,342 76x16 node 72
+link 0 221,212 56x24 277,212 8x24 285,212 56x24
+link 0 284,256 229x45
+== 900px
+size 900x634
+fill 0,0 900x634 [255, 255, 255, 255]
+fill 0,0 900x634 [255, 255, 255, 255]
+border 150,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 150,80 40x31 node 14
+text 150,145 16px "Rilehuc Do"
+text 150,169 16px "8481 Koric Jale"
+text 150,193 16px "Givejota, PA M7N 3O0"
+image 150,278 180x299 node 27
+fill 331,50 419x315 [255, 255, 255, 255]
+text 371,137 16px "Cu Tusoju,"
+text 646,137 16px "34/28/5557"
+text 371,181 16px "Futo pinuwid wucedenu bifo hano terolec. Wu"
+text 371,205 16px "jit fez ves zucote futo wucedenu, ciboko"
+text 371,229 16px "zedabem hodujiw"
+fill 371,231 56x1 [0, 0, 238, 255]
+fill 427,231 8x1 [0, 0, 238, 255]
+fill 435,231 56x1 [0, 0, 238, 255]
+text 491,229 16px "."
+text 371,283 16px "\u{a0}"
+fill 434,256 229x45 [72, 190, 25, 255]
+fill 434,256 229x45 [72, 190, 25, 255]
+text 456,283 16px "Vukewi\u{a0}Pinuwid\u{a0}Wucedenu"
+text 683,283 16px "\u{a0}"
+image 510,342 76x16 node 72
+link 0 371,212 56x24 427,212 8x24 435,212 56x24
+link 0 434,256 229x45

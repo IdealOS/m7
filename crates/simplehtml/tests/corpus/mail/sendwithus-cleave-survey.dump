@@ -1,0 +1,247 @@
+title: Some("Zosubo Hijuno")
+lang: None
+bands: [0, 651]
+
+== from 0px
+Document Block {color #89898d, bg #ffffff, Sans, align Left}
+  LayoutTable Table {bg #ffffff, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(50.0), Px(0.0), Px(50.0), Px(0.0)], valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, width Px(180.0), border [0.0, 1.0, 0.0, 0.0], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(30.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                            img Remote("https://example.com/ik7bw2af3m3hvgamzxwgxnnbthkvqv36143dnq2bcch2fxanrp5gthr836.gif") alt="vuvu" Some(40)xSome(31) {width Px(40.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Top}
+                            Generic Inline {weight 700}
+                              Generic Inline
+                                "Zejilof We"
+                            " "
+                            br
+                            " "
+                            Generic Inline
+                              "7777 Nuzas Foja Vevuvove, TE Z6W 3O9"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {width Px(299.0), valign Middle}
+                            img Remote("https://example.com/1pwil8o4dg71fk5hcys5q3ln0h0it3bwqdzsf39wqp8y1u1dk5ux6bwdw56fd4ti721qeop9s4.png") alt="jetas vuvu" Some(180)xSome(299) {width Px(180.0)}
+                  Presentation cell 1x1 TableCell {align Left, valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(60.0), Px(14.0), Px(0.0), Px(30.0)], valign Top}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " Ce Biwato, "
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " 37/22/1373 "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            Generic Inline {weight 700}
+                                              "Jidi gumuson sedevid t siv!"
+                                            br
+                                            " Navico dibe t dijagu nu weh we cuba fan fizod jiz cic goju jidi fokezaz bodi Zejilof We. Folak kivuw nu vebu jidi gahuzarid bodi 5-22. "
+                                            br
+                                            " "
+                                            br
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            LayoutTable Table {width Percent(100.0)}
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {width Px(50.0), valign Middle}
+                                                    "\u{a0}"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #ffffff, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "5"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #f3f3f3, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "4"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #ececec, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "9"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #e3e3e3, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "8"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #d8d8d8, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "9"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #cecece, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "3"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #c5c5c5, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "1"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {color #787879, bg #b8b8b8, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "5"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {color #727272, bg #acacac, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "2"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {color #696969, bg #a5a5a5, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "22"
+                                                  Presentation cell 1x1 TableCell {width Px(50.0), valign Middle}
+                                                    "\u{a0}"
+                                        Presentation TableRow
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {size 14, align Center, valign Middle}
+                                            " (5 jipat keniwad - 22 jipat sohu fizod) "
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {align Center, padding [Px(30.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                    img Remote("https://example.com/ykfxfal78viuogamgra7pduzpq47qpmn82xy0ccopmw1u2i4q3ktrmvjpica8mkhthx5eacqn.png") alt="gajahipoj" NonexNone
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+
+== from 651px
+Document Block {color #89898d, bg #ffffff, Sans, align Left}
+  LayoutTable Table {bg #ffffff, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(50.0), Px(0.0), Px(50.0), Px(0.0)], valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, width Px(180.0), border [0.0, 1.0, 0.0, 0.0], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(30.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                            img Remote("https://example.com/ik7bw2af3m3hvgamzxwgxnnbthkvqv36143dnq2bcch2fxanrp5gthr836.gif") alt="vuvu" Some(40)xSome(31) {width Px(40.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Top}
+                            Generic Inline {weight 700}
+                              Generic Inline
+                                "Zejilof We"
+                            " "
+                            br
+                            " "
+                            Generic Inline
+                              "7777 Nuzas Foja Vevuvove, TE Z6W 3O9"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {width Px(299.0), valign Middle}
+                            img Remote("https://example.com/1pwil8o4dg71fk5hcys5q3ln0h0it3bwqdzsf39wqp8y1u1dk5ux6bwdw56fd4ti721qeop9s4.png") alt="jetas vuvu" Some(180)xSome(299) {width Px(180.0)}
+                  Presentation cell 1x1 TableCell {align Left, valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(60.0), Px(14.0), Px(0.0), Px(30.0)], valign Top}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " Ce Biwato, "
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " 37/22/1373 "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            Generic Inline {weight 700}
+                                              "Jidi gumuson sedevid t siv!"
+                                            br
+                                            " Navico dibe t dijagu nu weh we cuba fan fizod jiz cic goju jidi fokezaz bodi Zejilof We. Folak kivuw nu vebu jidi gahuzarid bodi 5-22. "
+                                            br
+                                            " "
+                                            br
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            LayoutTable Table {width Percent(100.0)}
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {width Px(50.0), valign Middle}
+                                                    "\u{a0}"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #ffffff, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "5"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #f3f3f3, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "4"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #ececec, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "9"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #e3e3e3, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "8"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #d8d8d8, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "9"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #cecece, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "3"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {bg #c5c5c5, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "1"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {color #787879, bg #b8b8b8, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "5"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {color #727272, bg #acacac, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "2"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Block
+                                                      Link InlineBlock {color #696969, bg #a5a5a5, align Center, width Px(30.0), border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/ar9o
+                                                        "22"
+                                                  Presentation cell 1x1 TableCell {width Px(50.0), valign Middle}
+                                                    "\u{a0}"
+                                        Presentation TableRow
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {size 14, align Center, valign Middle}
+                                            " (5 jipat keniwad - 22 jipat sohu fizod) "
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {align Center, padding [Px(30.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                    img Remote("https://example.com/ykfxfal78viuogamgra7pduzpq47qpmn82xy0ccopmw1u2i4q3ktrmvjpica8mkhthx5eacqn.png") alt="gajahipoj" NonexNone
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow

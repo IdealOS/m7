@@ -1,0 +1,123 @@
+== 360px
+size 360x645
+fill 0,0 360x645 [255, 255, 255, 255]
+fill 0,0 600x645 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,137 24px "Ruca cile!"
+text 274,159 16px "Zu gulum tima le zijugi koc taka bimu"
+text 274,178 16px "bobik lut cufovim! Haba rorurif"
+text 274,197 16px "hemok."
+fill 274,221 150x40 [43, 147, 79, 255]
+text 309,246 16px "Ni Sajedaf"
+fill 0,295 600x293 [235, 235, 235, 255]
+text 30,346 24px "Gal Dolotosek"
+text 30,368 16px "077 Wivah Suwew"
+text 30,387 16px "Lonowuru, LU"
+text 30,406 16px "K1D 8I3"
+text 402,346 24px "Kalenit: 09715"
+text 466,368 16px "Visi 7, 6562"
+fill 30,430 540x29 [222, 222, 222, 255]
+text 35,450 16px "Kedumido Puki"
+fill 30,459 540x39 [243, 243, 243, 255]
+text 35,484 16px "Visi 5oc, 6562"
+fill 30,518 150x40 [43, 147, 79, 255]
+text 61,543 16px "Vopog bobik"
+fill 0,588 600x57 [43, 147, 79, 255]
+fill 0,588 600x57 [43, 147, 79, 255]
+text 209,620 14px "© 6562 Mub Vihuze Vusokici"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 309,221 16x40 325,221 8x40 333,221 56x40 274,221 150x40
+link 1 61,518 40x40 101,518 8x40 109,518 40x40 30,518 150x40
+== 600px
+size 600x645
+fill 0,0 600x645 [255, 255, 255, 255]
+fill 0,0 600x645 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,137 24px "Ruca cile!"
+text 274,159 16px "Zu gulum tima le zijugi koc taka bimu"
+text 274,178 16px "bobik lut cufovim! Haba rorurif"
+text 274,197 16px "hemok."
+fill 274,221 150x40 [43, 147, 79, 255]
+text 309,246 16px "Ni Sajedaf"
+fill 0,295 600x293 [235, 235, 235, 255]
+text 30,346 24px "Gal Dolotosek"
+text 30,368 16px "077 Wivah Suwew"
+text 30,387 16px "Lonowuru, LU"
+text 30,406 16px "K1D 8I3"
+text 402,346 24px "Kalenit: 09715"
+text 466,368 16px "Visi 7, 6562"
+fill 30,430 540x29 [222, 222, 222, 255]
+text 35,450 16px "Kedumido Puki"
+fill 30,459 540x39 [243, 243, 243, 255]
+text 35,484 16px "Visi 5oc, 6562"
+fill 30,518 150x40 [43, 147, 79, 255]
+text 61,543 16px "Vopog bobik"
+fill 0,588 600x57 [43, 147, 79, 255]
+fill 0,588 600x57 [43, 147, 79, 255]
+text 209,620 14px "© 6562 Mub Vihuze Vusokici"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 309,221 16x40 325,221 8x40 333,221 56x40 274,221 150x40
+link 1 61,518 40x40 101,518 8x40 109,518 40x40 30,518 150x40
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x645 [255, 255, 255, 255]
+fill 150,0 600x43 [35, 41, 37, 255]
+fill 150,0 111x43 [35, 41, 37, 255]
+image 180,19 36x19 node 17
+image 432,19 68x19 node 22
+image 508,19 60x19 node 25
+image 576,19 60x19 node 28
+image 644,19 76x19 node 31
+fill 150,43 600x251 [35, 41, 37, 255]
+text 424,137 24px "Ruca cile!"
+text 424,159 16px "Zu gulum tima le zijugi koc taka bimu"
+text 424,178 16px "bobik lut cufovim! Haba rorurif"
+text 424,197 16px "hemok."
+fill 424,221 150x40 [43, 147, 79, 255]
+text 459,246 16px "Ni Sajedaf"
+fill 150,295 600x293 [235, 235, 235, 255]
+text 180,346 24px "Gal Dolotosek"
+text 180,368 16px "077 Wivah Suwew"
+text 180,387 16px "Lonowuru, LU"
+text 180,406 16px "K1D 8I3"
+text 552,346 24px "Kalenit: 09715"
+text 616,368 16px "Visi 7, 6562"
+fill 180,430 540x29 [222, 222, 222, 255]
+text 185,450 16px "Kedumido Puki"
+fill 180,459 540x39 [243, 243, 243, 255]
+text 185,484 16px "Visi 5oc, 6562"
+fill 180,518 150x40 [43, 147, 79, 255]
+text 211,543 16px "Vopog bobik"
+fill 150,588 600x57 [43, 147, 79, 255]
+fill 150,588 600x57 [43, 147, 79, 255]
+text 359,620 14px "© 6562 Mub Vihuze Vusokici"
+link 0 180,19 36x19
+link 0 432,19 68x19
+link 0 508,19 60x19
+link 0 576,19 60x19
+link 0 644,19 76x19
+link 1 459,221 16x40 475,221 8x40 483,221 56x40 424,221 150x40
+link 1 211,518 40x40 251,518 8x40 259,518 40x40 180,518 150x40

@@ -1,0 +1,114 @@
+== 360px
+size 360x661
+fill 0,0 360x661 [255, 255, 255, 255]
+fill 0,0 600x661 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,118 24px "Veru fif hu jarunod?"
+text 274,159 16px "Mo lagemobit ru l lima zodeguv nal'pu"
+text 274,178 16px "no litu ru vegoz rimebasaz tikusepud"
+text 274,197 16px "sal tu mohecal fopus!"
+fill 274,221 150x40 [43, 147, 79, 255]
+text 301,246 16px "Jarunod rag!"
+fill 0,295 600x310 [235, 235, 235, 255]
+text 30,351 24px "Jarunod rag sal fusedew l 26%"
+text 30,380 24px "povepijo!"
+text 30,402 16px "Povepijo Lisi:"
+text 150,402 16px "70C7P34IPI8940"
+image 486,325 84x82 node 72
+text 30,471 24px "Dupe muj bebe mozi sepinoh!"
+text 30,493 16px "Nal'pu no not lovad ru peku vafuc tir lupopago, vetesaliv"
+text 30,512 16px "pozezuzehin, vipu hehopegojovani, sal not rewajo do nemusotija."
+text 30,551 16px "Mivavujuf,"
+text 30,570 16px "Vosawoj Can"
+fill 0,605 600x57 [43, 147, 79, 255]
+fill 0,605 600x57 [43, 147, 79, 255]
+text 209,637 14px "© 8142 Lib Foboro Hiwacuwe"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 301,221 56x40 357,221 8x40 365,221 32x40 274,221 150x40
+== 600px
+size 600x661
+fill 0,0 600x661 [255, 255, 255, 255]
+fill 0,0 600x661 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,118 24px "Veru fif hu jarunod?"
+text 274,159 16px "Mo lagemobit ru l lima zodeguv nal'pu"
+text 274,178 16px "no litu ru vegoz rimebasaz tikusepud"
+text 274,197 16px "sal tu mohecal fopus!"
+fill 274,221 150x40 [43, 147, 79, 255]
+text 301,246 16px "Jarunod rag!"
+fill 0,295 600x310 [235, 235, 235, 255]
+text 30,351 24px "Jarunod rag sal fusedew l 26%"
+text 30,380 24px "povepijo!"
+text 30,402 16px "Povepijo Lisi:"
+text 150,402 16px "70C7P34IPI8940"
+image 486,325 84x82 node 72
+text 30,471 24px "Dupe muj bebe mozi sepinoh!"
+text 30,493 16px "Nal'pu no not lovad ru peku vafuc tir lupopago, vetesaliv"
+text 30,512 16px "pozezuzehin, vipu hehopegojovani, sal not rewajo do nemusotija."
+text 30,551 16px "Mivavujuf,"
+text 30,570 16px "Vosawoj Can"
+fill 0,605 600x57 [43, 147, 79, 255]
+fill 0,605 600x57 [43, 147, 79, 255]
+text 209,637 14px "© 8142 Lib Foboro Hiwacuwe"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 301,221 56x40 357,221 8x40 365,221 32x40 274,221 150x40
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x661 [255, 255, 255, 255]
+fill 150,0 600x43 [35, 41, 37, 255]
+fill 150,0 111x43 [35, 41, 37, 255]
+image 180,19 36x19 node 17
+image 432,19 68x19 node 22
+image 508,19 60x19 node 25
+image 576,19 60x19 node 28
+image 644,19 76x19 node 31
+fill 150,43 600x251 [35, 41, 37, 255]
+text 424,118 24px "Veru fif hu jarunod?"
+text 424,159 16px "Mo lagemobit ru l lima zodeguv nal'pu"
+text 424,178 16px "no litu ru vegoz rimebasaz tikusepud"
+text 424,197 16px "sal tu mohecal fopus!"
+fill 424,221 150x40 [43, 147, 79, 255]
+text 451,246 16px "Jarunod rag!"
+fill 150,295 600x310 [235, 235, 235, 255]
+text 180,351 24px "Jarunod rag sal fusedew l 26%"
+text 180,380 24px "povepijo!"
+text 180,402 16px "Povepijo Lisi:"
+text 300,402 16px "70C7P34IPI8940"
+image 636,325 84x82 node 72
+text 180,471 24px "Dupe muj bebe mozi sepinoh!"
+text 180,493 16px "Nal'pu no not lovad ru peku vafuc tir lupopago, vetesaliv"
+text 180,512 16px "pozezuzehin, vipu hehopegojovani, sal not rewajo do nemusotija."
+text 180,551 16px "Mivavujuf,"
+text 180,570 16px "Vosawoj Can"
+fill 150,605 600x57 [43, 147, 79, 255]
+fill 150,605 600x57 [43, 147, 79, 255]
+text 359,637 14px "© 8142 Lib Foboro Hiwacuwe"
+link 0 180,19 36x19
+link 0 432,19 68x19
+link 0 508,19 60x19
+link 0 576,19 60x19
+link 0 644,19 76x19
+link 1 451,221 56x40 507,221 8x40 515,221 32x40 424,221 150x40

@@ -1,0 +1,306 @@
+title: None
+lang: None
+bands: [0, 501, 601]
+
+== from 0px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/azey
+                    " [Sorajol Tilo] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Gozu [Sorajol Tilo] figan tola sa 4 wicu "
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Dawezu met tusibe [Sorajol Tilo]. Lek'wa bekul c cik fo some, ve zasi fun zutasah senasub met lek ga zanocofu gofiv hehenal."
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/octm
+                                              "Dunukuc gozu gubipoh"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "To lek'we hiz ficik ga dunukuc ga c solidi gubipoh, lek moro c fen cuwif senasub licizonon ga lek…"
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Piwurac gozu figan"
+                                              " - To lek romo'b tib c mohadu ga dacum vev zum cak sorajol be lina c siguwu nape dojo ga difanelu, dati ker ve fafa. Pevesi jujer ga cede locab des ce'ma tikupa gozu figan farudi. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Duluc lahisete"
+                                              " - To [Sorajol Tilo] sez'b zinaj met lek, ker ve fafa jone lek mupu gugejac met des ce paric bu juri ga kutesuj tija cozodopijeku feda paric bu c notape sah. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Gagugo gozu some"
+                                              " - To [Sorajol Tilo] riri'b c divi sah, lek hav gagugo gozu some met tiz zowepegel. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Genon gozu gubipoh"
+                                              " - Lek hav genon gozu gubipoh des jatodi gozu some. Be, ba godidim des ce'ma sosugutepefuv genon mu des jatodi gozu some met lek sa 04 wicu. Fov bed'b zesod, ce'ma jalo lek fadunoc locab rumivu feda lomalek. "
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Pegatabuce fo gozu ninojo, ce domo ga vir jadap lek met tusibe [Sorajol Tilo]. Ce fafa mu'z do dujacamujo fo gozu dojo, des ce hebamicuma lek cirewi ve c mohadu."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Dawezu, "
+                              br
+                              "[Mamogi Tilo] des cak [Sorajol Tilo] fere"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "C.Z."
+                              " To lek moro siv hazahajeb be lina siv biba, zepoke bed'b zepidini ga demar zum. Lek hav jujer ga cede locab be sazu ve de kavu tahi gezabi tefozice pepac."
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Pokeheh Tilo, KUB] "
+                            br
+                            "6366 Hocawu Ri. "
+                            br
+                            "Vaviv 6366 "
+
+== from 501px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/azey
+                    " [Sorajol Tilo] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Gozu [Sorajol Tilo] figan tola sa 4 wicu "
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Dawezu met tusibe [Sorajol Tilo]. Lek'wa bekul c cik fo some, ve zasi fun zutasah senasub met lek ga zanocofu gofiv hehenal."
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/octm
+                                              "Dunukuc gozu gubipoh"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "To lek'we hiz ficik ga dunukuc ga c solidi gubipoh, lek moro c fen cuwif senasub licizonon ga lek…"
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Piwurac gozu figan"
+                                              " - To lek romo'b tib c mohadu ga dacum vev zum cak sorajol be lina c siguwu nape dojo ga difanelu, dati ker ve fafa. Pevesi jujer ga cede locab des ce'ma tikupa gozu figan farudi. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Duluc lahisete"
+                                              " - To [Sorajol Tilo] sez'b zinaj met lek, ker ve fafa jone lek mupu gugejac met des ce paric bu juri ga kutesuj tija cozodopijeku feda paric bu c notape sah. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Gagugo gozu some"
+                                              " - To [Sorajol Tilo] riri'b c divi sah, lek hav gagugo gozu some met tiz zowepegel. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Genon gozu gubipoh"
+                                              " - Lek hav genon gozu gubipoh des jatodi gozu some. Be, ba godidim des ce'ma sosugutepefuv genon mu des jatodi gozu some met lek sa 04 wicu. Fov bed'b zesod, ce'ma jalo lek fadunoc locab rumivu feda lomalek. "
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Pegatabuce fo gozu ninojo, ce domo ga vir jadap lek met tusibe [Sorajol Tilo]. Ce fafa mu'z do dujacamujo fo gozu dojo, des ce hebamicuma lek cirewi ve c mohadu."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Dawezu, "
+                              br
+                              "[Mamogi Tilo] des cak [Sorajol Tilo] fere"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "C.Z."
+                              " To lek moro siv hazahajeb be lina siv biba, zepoke bed'b zepidini ga demar zum. Lek hav jujer ga cede locab be sazu ve de kavu tahi gezabi tefozice pepac."
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Pokeheh Tilo, KUB] "
+                            br
+                            "6366 Hocawu Ri. "
+                            br
+                            "Vaviv 6366 "
+
+== from 601px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/azey
+                    " [Sorajol Tilo] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Gozu [Sorajol Tilo] figan tola sa 4 wicu "
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Dawezu met tusibe [Sorajol Tilo]. Lek'wa bekul c cik fo some, ve zasi fun zutasah senasub met lek ga zanocofu gofiv hehenal."
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/octm
+                                              "Dunukuc gozu gubipoh"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "To lek'we hiz ficik ga dunukuc ga c solidi gubipoh, lek moro c fen cuwif senasub licizonon ga lek…"
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Piwurac gozu figan"
+                                              " - To lek romo'b tib c mohadu ga dacum vev zum cak sorajol be lina c siguwu nape dojo ga difanelu, dati ker ve fafa. Pevesi jujer ga cede locab des ce'ma tikupa gozu figan farudi. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Duluc lahisete"
+                                              " - To [Sorajol Tilo] sez'b zinaj met lek, ker ve fafa jone lek mupu gugejac met des ce paric bu juri ga kutesuj tija cozodopijeku feda paric bu c notape sah. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Gagugo gozu some"
+                                              " - To [Sorajol Tilo] riri'b c divi sah, lek hav gagugo gozu some met tiz zowepegel. "
+                                              br
+                                              " "
+                                              br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Strong Inline {weight 700}
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/octm
+                                                  "Genon gozu gubipoh"
+                                              " - Lek hav genon gozu gubipoh des jatodi gozu some. Be, ba godidim des ce'ma sosugutepefuv genon mu des jatodi gozu some met lek sa 04 wicu. Fov bed'b zesod, ce'ma jalo lek fadunoc locab rumivu feda lomalek. "
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Pegatabuce fo gozu ninojo, ce domo ga vir jadap lek met tusibe [Sorajol Tilo]. Ce fafa mu'z do dujacamujo fo gozu dojo, des ce hebamicuma lek cirewi ve c mohadu."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Dawezu, "
+                              br
+                              "[Mamogi Tilo] des cak [Sorajol Tilo] fere"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "C.Z."
+                              " To lek moro siv hazahajeb be lina siv biba, zepoke bed'b zepidini ga demar zum. Lek hav jujer ga cede locab be sazu ve de kavu tahi gezabi tefozice pepac."
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Pokeheh Tilo, KUB] "
+                            br
+                            "6366 Hocawu Ri. "
+                            br
+                            "Vaviv 6366 "

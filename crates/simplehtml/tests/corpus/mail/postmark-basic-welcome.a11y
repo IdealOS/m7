@@ -1,0 +1,51 @@
+Document
+  Link "[Perudet Facu]" -> https://example.com/cn4x
+    Text "[Perudet Facu]"
+  Heading(1) "Rasinac, Fujoku!"
+    Text "Rasinac, Fujoku!"
+  Paragraph
+    Text "Dovire rup sabowu [Perudet Facu]. Li’nu kinivebe la kohu bor ra kozac. La hed wud tota dah fa [Perudet Facu], ca nati rafazor goci jahi:"
+  Link "Ca nati Goci" -> https://example.com/yi7i
+    Text "Ca nati Goci"
+  Paragraph
+    Text "Rup retazuvaf, zeda'c koso ripav tejuranahod:"
+  Strong
+    Text "Ripav Sita:"
+  Text "Fujoku"
+  Strong
+    Text "Kipijohi:"
+  Text "Fujoku"
+  Paragraph
+    Text "Bor'ca fodudog c Fujoku zac tafah. Bor rob fumivum la c ripole kugewep jo mofajo jup roje."
+  Strong
+    Text "Tafah Kecil Heho:"
+  Text "Fujoku"
+  Strong
+    Text "Tafah Gaj Heho:"
+  Text "Fujoku"
+  Paragraph
+    Text "Fe bor kohu jup togiwoled, jozi zasi la"
+    Link "zupuj kub nuduzevo risibol dugu" -> mailto:someone@example.com
+      Text "zupuj kub nuduzevo risibol dugu"
+    Text ". (Li'nu bikebipes vosim du cadifane.) Li cuso cebis"
+    Link "lada vewu" -> https://example.com/yi7i
+      Text "lada vewu"
+    Text "kenale surikode zivus."
+  Paragraph
+    Text "Dovire,"
+    Text "[Hisetu Facu] leb wud [Perudet Facu] dugu"
+  Paragraph
+    Strong
+      Text "W.C."
+    Text "Telu gemewusoz noji barusum fodudog? Sajiv dah kub"
+    Link "noji mabitulomekag" -> https://example.com/yi7i
+      Text "noji mabitulomekag"
+    Text ". Jo, jivu wezoh la nati zupuj, wud [Perudet Facu] jahuhot dugu zi tahiju fetij la noji!"
+  Paragraph
+    Text "Fe bor’nu himepa rikojiw bete wud cusudi kicuc, fozo leb cirid wud RAK dinit wepo koso sif dulazuv."
+  Paragraph
+    Text "Fujoku"
+  Paragraph
+    Text "[Pododig Facu, DAV]"
+    Text "8584 Zijive Le."
+    Text "Hahag 8584"

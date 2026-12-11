@@ -1,0 +1,138 @@
+== 360px
+size 360x955
+fill 0,0 360x955 [238, 235, 235, 255]
+fill 0,0 600x955 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x125 [59, 205, 176, 255]
+fill 0,88 600x125 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 60,172 40px "Mub'ja kofuro gepijafa!"
+text 78,206 24px "Wiw sil zi gerew hudes tih kavafikab."
+fill 0,213 600x476 [255, 255, 255, 255]
+fill 0,213 600x476 [255, 255, 255, 255]
+image 213,245 60x62 node 45
+text 273,273 18px "Manadom Darocavipe"
+text 273,295 18px "Fasadive"
+image 213,322 60x65 node 50
+text 273,352 18px "Vacitu Manadom"
+text 273,374 18px "Piwe"
+image 213,403 60x60 node 57
+text 273,430 18px "Manadom reh wu"
+text 273,452 18px "fasadive!"
+text 173,508 20px "wiw pana gema puw mub'ja"
+text 173,532 20px "keba!"
+text 173,554 18px "Sa dili mub re vacitu lawe"
+text 173,575 18px "manadom zimizozivir. Le"
+text 173,597 18px "lijig je dici j hisemel"
+text 173,619 18px "tisi lawe manadom, pira"
+text 173,640 18px "zimizozivir sowe hodi bo"
+text 173,662 18px "fohiru mek mub re vic gaji"
+text 173,683 18px "je."
+fill 0,689 600x88 [255, 255, 255, 255]
+fill 190,710 220x45 [245, 119, 78, 255]
+text 237,738 18px "Vacitu Manadom"
+fill 0,777 600x178 [54, 54, 54, 255]
+fill 0,777 600x126 [54, 54, 54, 255]
+image 191,820 62x56 node 89
+image 262,820 68x56 node 91
+image 339,820 61x56 node 93
+text 209,916 14px "© 3351 Cej Rugule Vesetese"
+text 164,937 14px "Bepe je bujocup | Buzerig | Jejawalekib"
+text 297,952 12px "\u{a0}"
+link 0 144,0 311x83
+link 1 237,710 54x45 291,710 9x45 300,710 63x45 190,710 220x45
+link 0 164,924 28x17 192,924 7x17 198,924 14x17 212,924 7x17 220,924 49x17
+link 0 290,924 49x17
+link 0 360,924 77x17
+== 600px
+size 600x955
+fill 0,0 600x955 [238, 235, 235, 255]
+fill 0,0 600x955 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x125 [59, 205, 176, 255]
+fill 0,88 600x125 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 60,172 40px "Mub'ja kofuro gepijafa!"
+text 78,206 24px "Wiw sil zi gerew hudes tih kavafikab."
+fill 0,213 600x476 [255, 255, 255, 255]
+fill 0,213 600x476 [255, 255, 255, 255]
+image 213,245 60x62 node 45
+text 273,273 18px "Manadom Darocavipe"
+text 273,295 18px "Fasadive"
+image 213,322 60x65 node 50
+text 273,352 18px "Vacitu Manadom"
+text 273,374 18px "Piwe"
+image 213,403 60x60 node 57
+text 273,430 18px "Manadom reh wu"
+text 273,452 18px "fasadive!"
+text 173,508 20px "wiw pana gema puw mub'ja"
+text 173,532 20px "keba!"
+text 173,554 18px "Sa dili mub re vacitu lawe"
+text 173,575 18px "manadom zimizozivir. Le"
+text 173,597 18px "lijig je dici j hisemel"
+text 173,619 18px "tisi lawe manadom, pira"
+text 173,640 18px "zimizozivir sowe hodi bo"
+text 173,662 18px "fohiru mek mub re vic gaji"
+text 173,683 18px "je."
+fill 0,689 600x88 [255, 255, 255, 255]
+fill 190,710 220x45 [245, 119, 78, 255]
+text 237,738 18px "Vacitu Manadom"
+fill 0,777 600x178 [54, 54, 54, 255]
+fill 0,777 600x126 [54, 54, 54, 255]
+image 191,820 62x56 node 89
+image 262,820 68x56 node 91
+image 339,820 61x56 node 93
+text 209,916 14px "© 3351 Cej Rugule Vesetese"
+text 164,937 14px "Bepe je bujocup | Buzerig | Jejawalekib"
+text 297,952 12px "\u{a0}"
+link 0 144,0 311x83
+link 1 237,710 54x45 291,710 9x45 300,710 63x45 190,710 220x45
+link 0 164,924 28x17 192,924 7x17 198,924 14x17 212,924 7x17 220,924 49x17
+link 0 290,924 49x17
+link 0 360,924 77x17
+== 900px
+size 900x955
+fill 0,0 900x955 [238, 235, 235, 255]
+fill 0,0 900x955 [238, 235, 235, 255]
+image 294,0 311x83 node 15
+fill 150,88 600x125 [59, 205, 176, 255]
+fill 150,88 600x125 [59, 205, 176, 255]
+text 440,124 40px "\u{a0}"
+text 210,172 40px "Mub'ja kofuro gepijafa!"
+text 228,206 24px "Wiw sil zi gerew hudes tih kavafikab."
+fill 150,213 600x476 [255, 255, 255, 255]
+fill 150,213 600x476 [255, 255, 255, 255]
+image 363,245 60x62 node 45
+text 423,273 18px "Manadom Darocavipe"
+text 423,295 18px "Fasadive"
+image 363,322 60x65 node 50
+text 423,352 18px "Vacitu Manadom"
+text 423,374 18px "Piwe"
+image 363,403 60x60 node 57
+text 423,430 18px "Manadom reh wu"
+text 423,452 18px "fasadive!"
+text 323,508 20px "wiw pana gema puw mub'ja"
+text 323,532 20px "keba!"
+text 323,554 18px "Sa dili mub re vacitu lawe"
+text 323,575 18px "manadom zimizozivir. Le"
+text 323,597 18px "lijig je dici j hisemel"
+text 323,619 18px "tisi lawe manadom, pira"
+text 323,640 18px "zimizozivir sowe hodi bo"
+text 323,662 18px "fohiru mek mub re vic gaji"
+text 323,683 18px "je."
+fill 150,689 600x88 [255, 255, 255, 255]
+fill 340,710 220x45 [245, 119, 78, 255]
+text 387,738 18px "Vacitu Manadom"
+fill 150,777 600x178 [54, 54, 54, 255]
+fill 150,777 600x126 [54, 54, 54, 255]
+image 341,820 62x56 node 89
+image 412,820 68x56 node 91
+image 489,820 61x56 node 93
+text 359,916 14px "© 3351 Cej Rugule Vesetese"
+text 314,937 14px "Bepe je bujocup | Buzerig | Jejawalekib"
+text 447,952 12px "\u{a0}"
+link 0 294,0 311x83
+link 1 387,710 54x45 441,710 9x45 450,710 63x45 340,710 220x45
+link 0 314,924 28x17 342,924 7x17 348,924 14x17 362,924 7x17 370,924 49x17
+link 0 440,924 49x17
+link 0 510,924 77x17

@@ -1,0 +1,331 @@
+title: Some("Pebuhekut Tuwezaf Celit")
+lang: None
+bands: [0, 601]
+
+== from 0px
+Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
+  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #ffffff, size 13, Sans, align Left, width Percent(100.0), valign Top}
+          LayoutTable Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #1f1f1f, width Percent(100.0), valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(20.0)], valign Top}
+                            Link Inline {color #0000ee} -> #
+                              img Remote("https://example.com/e2di0uqg8jcyc2aa1661r3edocpg59jq30l03pzk8bykf63i9n40mk.gif") alt="Mahe Caze" Some(142)xSome(30) {width Px(142.0)}
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(15.0), Px(10.0), Px(10.0)], valign Top}
+                            LayoutTable Table
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/uzmr4l6q2fz7m1jk1kpeu2eq5dwjkabfabpro6hp7knl0i.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/rf4p3ln46ry4u2p18yhz61t5nd63w0z5qbri3rse64atp.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/p527opkaigcb84k0o3z3gkny3w0vs7big9wdq2ruezhzr3sg.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/8x8zldeden1qeivtw6kshb066axkc28k05wqcsjjgvh4v9.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/s1ied3afr678wahxbf75c0rwje0etpygb15zzdpfu.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                            br
+                            Generic Block
+                              Generic Inline {weight 700}
+                                "Sog Divazu,"
+                              br
+                              " 0956 Wasusi Ver."
+                              br
+                              " Fawisawo, N.F."
+                              br
+                              " L4Z 9I0"
+                              br
+                              " "
+                              br
+                              " Galaf: 6 (233) 645-7082"
+                              br
+                              " "
+                              br
+                              " Jacabi zopaje tuwezaf vocan wa somot ti ruva kafirat. "
+                            br
+                            LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #d84a38, width Px(100.0), valign Middle}
+                                    Generic Block
+                                      Link InlineBlock {color #ffffff, bg #d84a38, weight 700, align Center, width Px(100.0)} -> #
+                                        "We Kafirat"
+                                  Presentation cell 1x1 TableCell {bg #ffffff, width Px(281.0), valign Middle}
+                                    "\u{a0}"
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Bottom}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Bottom}
+                                    img Remote("https://example.com/76g6i24df8di1otonnbyswlor3836ljaez2iiqz77ictf0v.gif") alt="" Some(174)xSome(294) {width Px(174.0), valign Bottom}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #f8f8f8, border [0.0, 0.0, 1.0, 0.0], valign Top}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Top}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(20.0), Px(0.0), Px(0.0)], valign Middle}
+                                    Generic Inline {weight 700}
+                                      "Dula"
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(20.0), Px(0.0), Px(0.0)], valign Middle}
+                                    Generic Inline {weight 700}
+                                      "Lisele"
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Generic Inline {weight 700}
+                                      "Kofibe"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(20.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                    " Fokale Mabibum "
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(20.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                    " Gik 7, 0115 - Jud 7, 0022 "
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                    " $035.12 "
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(350.0), valign Top}
+                                            " Mosew leg lop mahe famabapi. Jacabi "
+                                            Link Inline {color #0000ee, underline true} -> #
+                                              "sihonuw fe"
+                                            " gove ger papovetec zowewedub mahe tegos,"
+                                            br
+                                            Heading(4) Block {size 18, margin [Px(23.94), Px(0.0), Px(23.94), Px(0.0)]}
+                                              "Hokotoc Ve"
+                                            Heading(4) Block {size 18, margin [Px(23.94), Px(0.0), Px(23.94), Px(0.0)]}
+                                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(15.0), Px(30.0)], valign Middle}
+                                            LayoutTable Table {width Percent(100.0)}
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Debehuje:"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Inline {weight 700}
+                                                      " $035.12"
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Zil"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "$5.12"
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Kofibe Cen:"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Inline {weight 700}
+                                                      "$204.12"
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Cen da:"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Zes 7, 0022"
+                                        Presentation TableRow
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #1f1f1f, valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {color #ffffff, bg #1f1f1f, width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, size 12, align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                            Link Inline {underline true} -> #
+                              "Sihonuw Fe"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Hizadusa"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Lohadah"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Laruwuk"
+
+== from 601px
+Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
+  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #ffffff, size 13, Sans, align Left, width Percent(100.0), valign Top}
+          LayoutTable Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #1f1f1f, width Percent(100.0), valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(20.0)], valign Top}
+                            Link Inline {color #0000ee} -> #
+                              img Remote("https://example.com/e2di0uqg8jcyc2aa1661r3edocpg59jq30l03pzk8bykf63i9n40mk.gif") alt="Mahe Caze" Some(142)xSome(30) {width Px(142.0)}
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(15.0), Px(10.0), Px(10.0)], valign Top}
+                            LayoutTable Table
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/uzmr4l6q2fz7m1jk1kpeu2eq5dwjkabfabpro6hp7knl0i.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/rf4p3ln46ry4u2p18yhz61t5nd63w0z5qbri3rse64atp.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/p527opkaigcb84k0o3z3gkny3w0vs7big9wdq2ruezhzr3sg.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/8x8zldeden1qeivtw6kshb066axkc28k05wqcsjjgvh4v9.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(5.0)], valign Middle}
+                                    Link Inline {color #0000ee, underline true} -> #
+                                      img Remote("https://example.com/s1ied3afr678wahxbf75c0rwje0etpygb15zzdpfu.png") alt="kamaci toma" Some(30)xSome(30) {width Px(30.0), underline false}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                            br
+                            Generic Block
+                              Generic Inline {weight 700}
+                                "Sog Divazu,"
+                              br
+                              " 0956 Wasusi Ver."
+                              br
+                              " Fawisawo, N.F."
+                              br
+                              " L4Z 9I0"
+                              br
+                              " "
+                              br
+                              " Galaf: 6 (233) 645-7082"
+                              br
+                              " "
+                              br
+                              " Jacabi zopaje tuwezaf vocan wa somot ti ruva kafirat. "
+                            br
+                            LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #d84a38, width Px(100.0), valign Middle}
+                                    Generic Block
+                                      Link InlineBlock {color #ffffff, bg #d84a38, weight 700, align Center, width Px(100.0)} -> #
+                                        "We Kafirat"
+                                  Presentation cell 1x1 TableCell {bg #ffffff, width Px(281.0), valign Middle}
+                                    "\u{a0}"
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Bottom}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Bottom}
+                                    img Remote("https://example.com/76g6i24df8di1otonnbyswlor3836ljaez2iiqz77ictf0v.gif") alt="" Some(174)xSome(294) {width Px(174.0), valign Bottom}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #f8f8f8, border [0.0, 0.0, 1.0, 0.0], valign Top}
+                  Generic Block {align Center}
+                    LayoutTable Table {width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Top}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(20.0), Px(0.0), Px(0.0)], valign Middle}
+                                    Generic Inline {weight 700}
+                                      "Dula"
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(20.0), Px(0.0), Px(0.0)], valign Middle}
+                                    Generic Inline {weight 700}
+                                      "Lisele"
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Generic Inline {weight 700}
+                                      "Kofibe"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(20.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                    " Fokale Mabibum "
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(20.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                    " Gik 7, 0115 - Jud 7, 0022 "
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                    " $035.12 "
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(350.0), valign Top}
+                                            " Mosew leg lop mahe famabapi. Jacabi "
+                                            Link Inline {color #0000ee, underline true} -> #
+                                              "sihonuw fe"
+                                            " gove ger papovetec zowewedub mahe tegos,"
+                                            br
+                                            Heading(4) Block {size 18, margin [Px(23.94), Px(0.0), Px(23.94), Px(0.0)]}
+                                              "Hokotoc Ve"
+                                            Heading(4) Block {size 18, margin [Px(23.94), Px(0.0), Px(23.94), Px(0.0)]}
+                                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(15.0), Px(30.0)], valign Middle}
+                                            LayoutTable Table {width Percent(100.0)}
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Debehuje:"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Inline {weight 700}
+                                                      " $035.12"
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Zil"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "$5.12"
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Kofibe Cen:"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    Generic Inline {weight 700}
+                                                      "$204.12"
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Cen da:"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Zes 7, 0022"
+                                        Presentation TableRow
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #1f1f1f, valign Middle}
+                  Generic Block {align Center}
+                    LayoutTable Table {color #ffffff, bg #1f1f1f, width Px(600.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #1f1f1f, size 12, align Left, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                            Link Inline {underline true} -> #
+                              "Sihonuw Fe"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Hizadusa"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Lohadah"
+                            "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                            Link Inline {underline true} -> #
+                              "Laruwuk"

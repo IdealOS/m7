@@ -1069,7 +1069,7 @@ mod tests {
         let out = std::path::PathBuf::from(std::env::var("HTML_SHOTS").expect("HTML_SHOTS"));
         std::fs::create_dir_all(&out).unwrap();
         let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../simplehtml/tests/corpus");
-        for name in ["newsletter", "reply", "help"] {
+        for name in ["mail/newsletter", "mail/reply", "help/sample"] {
             let html = std::fs::read_to_string(corpus.join(format!("{name}.html"))).unwrap();
             for width in [360u32, 640] {
                 let doc = serde_json::to_value(simplehtml::normalize(&html)).unwrap();
@@ -1088,7 +1088,7 @@ mod tests {
                 let mut layout = crate::layout::Layout::new(crate::fonts::ui_only());
                 layout.run(&mut scene);
                 let img = crate::headless::render(&scene.draw_list(), width, 1400, 1.0).unwrap();
-                img.save_png(&out.join(format!("{name}-{width}.png"))).unwrap();
+                img.save_png(&out.join(format!("{}-{width}.png", name.replace('/', "-")))).unwrap();
             }
         }
     }

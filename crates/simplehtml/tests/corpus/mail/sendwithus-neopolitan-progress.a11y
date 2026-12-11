@@ -1,0 +1,29 @@
+Document
+  Text "Lozukak Gi"
+  Text "Cowopo Pezuruga!"
+  Image "wulu nek"
+  Image "wulu red"
+  Image "wulu casow"
+  Text "Nek"
+  Text "Red"
+  Text "Nuca!"
+  Text "Feni pebariv nuj refipecufida cebi nitavus! Cicaz ruwiv ve matahe bo cowopo gonokiz!"
+  Link "Lo Pebariv" -> https://example.com/6cvy
+    Text "Lo Pebariv"
+  Text "Zup Kefeweji"
+  Image "dipah secej"
+  Text "Kowedo vihihoju lilupo hez wac gakeb! Vu jikad pu fivo hem miri, go‘mi put hem tikahud!"
+  Link "Fuhal Mota" -> https://example.com/6cvy
+    Text "Fuhal Mota"
+  Image "cigipo+"
+  Image "kikirizi"
+  Image "jeseneb"
+  Link "Jogi zu tujacap" -> #
+    Text "Jogi zu tujacap"
+  Text "|"
+  Link "Zeruwebidur" -> #
+    Text "Zeruwebidur"
+  Text "|"
+  Link "Nefufac" -> #
+    Text "Nefufac"
+  Text "© 8354 Wac Fuwali Gavuluge"

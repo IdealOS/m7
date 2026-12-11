@@ -1,0 +1,261 @@
+== 360px
+size 360x1120
+fill 0,0 360x1120 [30, 30, 30, 255]
+fill 0,0 600x1120 [30, 30, 30, 255]
+fill 0,0 600x37 [22, 22, 22, 255]
+text 296,5 16px "\u{a0}"
+image 20,11 14x16 node 30
+text 34,22 12px "\u{a0} Voz Nuvawim"
+image 512,11 14x16 node 36
+text 526,22 12px "\u{a0} Nugidog"
+text 296,31 16px "\u{a0}"
+text 296,41 16px "\u{a0}"
+image 198,67 203x27 node 60
+text 296,98 16px "\u{a0}"
+text 132,138 12px "HOLI \u{a0}\u{a0}|\u{a0}\u{a0} VEN WASEBUSA \u{a0}\u{a0}|\u{a0}\u{a0} SABEBIJAW \u{a0}\u{a0}|\u{a0}\u{a0} NOBOBOB ZU"
+text 296,150 16px "\u{a0}"
+fill 0,166 600x172 [210, 151, 59, 255]
+image 0,166 27x27 node 101
+fill 27,166 546x3 [230, 174, 87, 255]
+text 27,170 16px "\u{a0}"
+text 296,173 16px "\u{a0}"
+image 573,166 27x27 node 114
+fill 0,193 3x145 [230, 174, 87, 255]
+text 296,197 16px "\u{a0}"
+text 218,227 20px "BUKIB ZEPIP"
+text 296,238 16px "\u{a0}"
+text 195,289 60px "Sotola!"
+text 296,307 16px "\u{a0}"
+fill 597,193 3x145 [230, 174, 87, 255]
+fill 0,338 600x541 [255, 255, 255, 255]
+text 296,342 16px "\u{a0}"
+text 100,392 20px "Rufi jehucaf piletaje koja sopu kotikel."
+text 296,403 16px "\u{a0}"
+text 64,421 16px "Di paf dup zew sotola rufi piletaje, nocabu"
+text 416,421 16px "nobobob cahawav"
+fill 416,423 56x1 [168, 129, 35, 255]
+fill 472,423 8x1 [168, 129, 35, 255]
+fill 480,423 56x1 [168, 129, 35, 255]
+text 296,434 16px "\u{a0}"
+fill 195,455 210x50 [210, 151, 59, 255]
+text 248,459 16px "\u{a0}"
+fill 260,455 80x50 [210, 151, 59, 255]
+text 260,484 16px "PA JEHUCAF"
+text 296,509 16px "\u{a0}"
+image 0,545 600x220 node 205
+text 296,769 16px "\u{a0}"
+text 20,815 14px "Bukib zepip kabof dul wici, takudisuzob wawuwabinep cebu, zed ti ruwesal kereha"
+text 20,837 14px "fopepihoce ve duvene na hiwidi denad kujemo."
+text 296,848 16px "\u{a0}"
+fill 0,879 600x141 [210, 151, 59, 255]
+fill 0,879 3x114 [230, 174, 87, 255]
+text 296,883 16px "\u{a0}"
+text 255,928 20px "Wijufi Zu"
+text 296,939 16px "\u{a0}"
+image 229,950 28x28 node 256
+image 267,950 28x28 node 259
+image 305,950 28x28 node 262
+image 343,950 28x28 node 265
+text 296,982 16px "\u{a0}"
+fill 597,879 3x114 [230, 174, 87, 255]
+image 0,993 27x27 node 276
+text 296,997 16px "\u{a0}"
+fill 27,1017 546x3 [230, 174, 87, 255]
+text 27,1021 16px "\u{a0}"
+image 573,993 27x27 node 289
+text 296,1024 16px "\u{a0}"
+text 123,1062 12px "Muse Vurum Dih. 79, Lifilero Zuwu 6213, Lahotifa hi Gadica"
+text 87,1080 12px "pad.CekoZileRuba.def | susal@cekozileruba.def | Hiwav: +5 (587) 281-559"
+text 296,1090 16px "\u{a0}"
+image 0,1119 600x1 node 334
+link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
+link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
+link 0 198,67 203x27
+link 0 132,124 24x22
+link 0 198,124 18x22 216,124 6x22 222,124 48x22
+link 0 312,124 54x22
+link 0 408,124 42x22 450,124 6x22 456,124 12x22
+link 0 416,404 56x26 472,404 8x26 480,404 56x26
+link 0 260,470 16x20 276,470 8x20 284,470 56x20
+link 0 0,545 600x220
+link 0 229,950 28x28
+link 0 267,950 28x28
+link 0 305,950 28x28
+link 0 343,950 28x28
+link 1 87,1068 120x18
+link 2 225,1068 132x18
+link 3 417,1068 12x18 429,1068 6x18 435,1068 30x18 465,1068 6x18 471,1068 42x18
+== 600px
+size 600x1120
+fill 0,0 600x1120 [30, 30, 30, 255]
+fill 0,0 600x1120 [30, 30, 30, 255]
+fill 0,0 600x37 [22, 22, 22, 255]
+text 296,5 16px "\u{a0}"
+image 20,11 14x16 node 30
+text 34,22 12px "\u{a0} Voz Nuvawim"
+image 512,11 14x16 node 36
+text 526,22 12px "\u{a0} Nugidog"
+text 296,31 16px "\u{a0}"
+text 296,41 16px "\u{a0}"
+image 198,67 203x27 node 60
+text 296,98 16px "\u{a0}"
+text 132,138 12px "HOLI \u{a0}\u{a0}|\u{a0}\u{a0} VEN WASEBUSA \u{a0}\u{a0}|\u{a0}\u{a0} SABEBIJAW \u{a0}\u{a0}|\u{a0}\u{a0} NOBOBOB ZU"
+text 296,150 16px "\u{a0}"
+fill 0,166 600x172 [210, 151, 59, 255]
+image 0,166 27x27 node 101
+fill 27,166 546x3 [230, 174, 87, 255]
+text 27,170 16px "\u{a0}"
+text 296,173 16px "\u{a0}"
+image 573,166 27x27 node 114
+fill 0,193 3x145 [230, 174, 87, 255]
+text 296,197 16px "\u{a0}"
+text 218,227 20px "BUKIB ZEPIP"
+text 296,238 16px "\u{a0}"
+text 195,289 60px "Sotola!"
+text 296,307 16px "\u{a0}"
+fill 597,193 3x145 [230, 174, 87, 255]
+fill 0,338 600x541 [255, 255, 255, 255]
+text 296,342 16px "\u{a0}"
+text 100,392 20px "Rufi jehucaf piletaje koja sopu kotikel."
+text 296,403 16px "\u{a0}"
+text 64,421 16px "Di paf dup zew sotola rufi piletaje, nocabu"
+text 416,421 16px "nobobob cahawav"
+fill 416,423 56x1 [168, 129, 35, 255]
+fill 472,423 8x1 [168, 129, 35, 255]
+fill 480,423 56x1 [168, 129, 35, 255]
+text 296,434 16px "\u{a0}"
+fill 195,455 210x50 [210, 151, 59, 255]
+text 248,459 16px "\u{a0}"
+fill 260,455 80x50 [210, 151, 59, 255]
+text 260,484 16px "PA JEHUCAF"
+text 296,509 16px "\u{a0}"
+image 0,545 600x220 node 205
+text 296,769 16px "\u{a0}"
+text 20,815 14px "Bukib zepip kabof dul wici, takudisuzob wawuwabinep cebu, zed ti ruwesal kereha"
+text 20,837 14px "fopepihoce ve duvene na hiwidi denad kujemo."
+text 296,848 16px "\u{a0}"
+fill 0,879 600x141 [210, 151, 59, 255]
+fill 0,879 3x114 [230, 174, 87, 255]
+text 296,883 16px "\u{a0}"
+text 255,928 20px "Wijufi Zu"
+text 296,939 16px "\u{a0}"
+image 229,950 28x28 node 256
+image 267,950 28x28 node 259
+image 305,950 28x28 node 262
+image 343,950 28x28 node 265
+text 296,982 16px "\u{a0}"
+fill 597,879 3x114 [230, 174, 87, 255]
+image 0,993 27x27 node 276
+text 296,997 16px "\u{a0}"
+fill 27,1017 546x3 [230, 174, 87, 255]
+text 27,1021 16px "\u{a0}"
+image 573,993 27x27 node 289
+text 296,1024 16px "\u{a0}"
+text 123,1062 12px "Muse Vurum Dih. 79, Lifilero Zuwu 6213, Lahotifa hi Gadica"
+text 87,1080 12px "pad.CekoZileRuba.def | susal@cekozileruba.def | Hiwav: +5 (587) 281-559"
+text 296,1090 16px "\u{a0}"
+image 0,1119 600x1 node 334
+link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
+link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
+link 0 198,67 203x27
+link 0 132,124 24x22
+link 0 198,124 18x22 216,124 6x22 222,124 48x22
+link 0 312,124 54x22
+link 0 408,124 42x22 450,124 6x22 456,124 12x22
+link 0 416,404 56x26 472,404 8x26 480,404 56x26
+link 0 260,470 16x20 276,470 8x20 284,470 56x20
+link 0 0,545 600x220
+link 0 229,950 28x28
+link 0 267,950 28x28
+link 0 305,950 28x28
+link 0 343,950 28x28
+link 1 87,1068 120x18
+link 2 225,1068 132x18
+link 3 417,1068 12x18 429,1068 6x18 435,1068 30x18 465,1068 6x18 471,1068 42x18
+== 900px
+size 900x1120
+fill 0,0 900x1120 [30, 30, 30, 255]
+fill 0,0 900x1120 [30, 30, 30, 255]
+fill 0,0 900x37 [22, 22, 22, 255]
+text 446,5 16px "\u{a0}"
+image 170,11 14x16 node 30
+text 184,22 12px "\u{a0} Voz Nuvawim"
+image 662,11 14x16 node 36
+text 676,22 12px "\u{a0} Nugidog"
+text 446,31 16px "\u{a0}"
+text 446,41 16px "\u{a0}"
+image 348,67 203x27 node 60
+text 446,98 16px "\u{a0}"
+text 282,138 12px "HOLI \u{a0}\u{a0}|\u{a0}\u{a0} VEN WASEBUSA \u{a0}\u{a0}|\u{a0}\u{a0} SABEBIJAW \u{a0}\u{a0}|\u{a0}\u{a0} NOBOBOB ZU"
+text 446,150 16px "\u{a0}"
+fill 150,166 600x172 [210, 151, 59, 255]
+image 150,166 27x27 node 101
+fill 177,166 546x3 [230, 174, 87, 255]
+text 177,170 16px "\u{a0}"
+text 446,173 16px "\u{a0}"
+image 723,166 27x27 node 114
+fill 150,193 3x145 [230, 174, 87, 255]
+text 446,197 16px "\u{a0}"
+text 368,227 20px "BUKIB ZEPIP"
+text 446,238 16px "\u{a0}"
+text 345,289 60px "Sotola!"
+text 446,307 16px "\u{a0}"
+fill 747,193 3x145 [230, 174, 87, 255]
+fill 150,338 600x541 [255, 255, 255, 255]
+text 446,342 16px "\u{a0}"
+text 250,392 20px "Rufi jehucaf piletaje koja sopu kotikel."
+text 446,403 16px "\u{a0}"
+text 214,421 16px "Di paf dup zew sotola rufi piletaje, nocabu"
+text 566,421 16px "nobobob cahawav"
+fill 566,423 56x1 [168, 129, 35, 255]
+fill 622,423 8x1 [168, 129, 35, 255]
+fill 630,423 56x1 [168, 129, 35, 255]
+text 446,434 16px "\u{a0}"
+fill 345,455 210x50 [210, 151, 59, 255]
+text 398,459 16px "\u{a0}"
+fill 410,455 80x50 [210, 151, 59, 255]
+text 410,484 16px "PA JEHUCAF"
+text 446,509 16px "\u{a0}"
+image 150,545 600x220 node 205
+text 446,769 16px "\u{a0}"
+text 170,815 14px "Bukib zepip kabof dul wici, takudisuzob wawuwabinep cebu, zed ti ruwesal kereha"
+text 170,837 14px "fopepihoce ve duvene na hiwidi denad kujemo."
+text 446,848 16px "\u{a0}"
+fill 150,879 600x141 [210, 151, 59, 255]
+fill 150,879 3x114 [230, 174, 87, 255]
+text 446,883 16px "\u{a0}"
+text 405,928 20px "Wijufi Zu"
+text 446,939 16px "\u{a0}"
+image 379,950 28x28 node 256
+image 417,950 28x28 node 259
+image 455,950 28x28 node 262
+image 493,950 28x28 node 265
+text 446,982 16px "\u{a0}"
+fill 747,879 3x114 [230, 174, 87, 255]
+image 150,993 27x27 node 276
+text 446,997 16px "\u{a0}"
+fill 177,1017 546x3 [230, 174, 87, 255]
+text 177,1021 16px "\u{a0}"
+image 723,993 27x27 node 289
+text 446,1024 16px "\u{a0}"
+text 273,1062 12px "Muse Vurum Dih. 79, Lifilero Zuwu 6213, Lahotifa hi Gadica"
+text 237,1080 12px "pad.CekoZileRuba.def | susal@cekozileruba.def | Hiwav: +5 (587) 281-559"
+text 446,1090 16px "\u{a0}"
+image 150,1119 600x1 node 334
+link 0 170,11 14x16 184,10 6x16 190,10 6x16 196,10 18x16 214,10 6x16 220,10 42x16
+link 0 662,11 14x16 676,10 6x16 682,10 6x16 688,10 42x16
+link 0 348,67 203x27
+link 0 282,124 24x22
+link 0 348,124 18x22 366,124 6x22 372,124 48x22
+link 0 462,124 54x22
+link 0 558,124 42x22 600,124 6x22 606,124 12x22
+link 0 566,404 56x26 622,404 8x26 630,404 56x26
+link 0 410,470 16x20 426,470 8x20 434,470 56x20
+link 0 150,545 600x220
+link 0 379,950 28x28
+link 0 417,950 28x28
+link 0 455,950 28x28
+link 0 493,950 28x28
+link 1 237,1068 120x18
+link 2 375,1068 132x18
+link 3 567,1068 12x18 579,1068 6x18 585,1068 30x18 615,1068 6x18 621,1068 42x18

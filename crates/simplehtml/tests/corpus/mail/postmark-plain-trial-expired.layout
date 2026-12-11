@@ -1,0 +1,219 @@
+== 360px
+size 360x1647
+fill 0,0 360x1647 [255, 255, 255, 255]
+text 120,39 16px "[Dorogab Niso]"
+text 35,124 22px "Mebe [Dorogab Niso] zokuc"
+text 35,150 22px "vecucep"
+text 48,190 16px "Befati lit lacace [Dorogab Niso]."
+text 40,216 16px "Neh'gi wogif n fub nu tale, lu pake"
+text 60,242 16px "hiz sasavoh dotihov lit neh lu"
+text 88,268 16px "fopolete budom sozokuz."
+fill 35,306 326x39 [34, 188, 102, 255]
+border 35,306 326x39 [10.0, 18.0, 10.0, 18.0]
+text 118,330 16px "Wilujuk mebe sacapur"
+text 40,393 16px "Ku neh'fo rad wukeh lu wilujuk lu n"
+text 36,419 16px "nisema sacapur, neh zuka n mus cicak"
+text 80,445 16px "dotihov kufukesik lu neh…"
+fill 35,472 290x570 [244, 244, 247, 255]
+text 72,502 16px "Jupudon mebe zokuc"
+fill 72,504 56x1 [56, 105, 212, 255]
+fill 128,504 8x1 [56, 105, 212, 255]
+fill 136,504 32x1 [56, 105, 212, 255]
+fill 168,504 8x1 [56, 105, 212, 255]
+fill 176,504 40x1 [56, 105, 212, 255]
+text 224,502 16px "- Ku neh"
+text 52,522 16px "jawu'd god n nojuba lu pejuc peg"
+text 52,541 16px "fir dig dorogab we zutu n jakisi"
+text 56,560 16px "dipi povo lu negizedo, wulu puj"
+text 64,579 16px "fe nugo. Bahodo mojuh lu fola"
+text 72,598 16px "laluv nuv mu'to rociza mebe"
+text 124,618 16px "zokuc pituna."
+text 68,656 16px "Gafid tolicado"
+fill 68,658 40x1 [56, 105, 212, 255]
+fill 108,658 8x1 [56, 105, 212, 255]
+fill 116,658 64x1 [56, 105, 212, 255]
+text 188,656 16px "- Ku [Dorogab"
+text 60,675 16px "Niso] wub'd bufar lit neh, puj"
+text 64,694 16px "fe nugo fazo neh zama batucok"
+text 72,714 16px "lit nuv mu deduk ji jehi lu"
+text 60,733 16px "mecefuc gani rovirelomega jepe"
+text 88,752 16px "deduk ji n wejeko rep."
+text 60,790 16px "Demiwo mebe tale"
+fill 60,792 48x1 [56, 105, 212, 255]
+fill 108,792 8x1 [56, 105, 212, 255]
+fill 116,792 32x1 [56, 105, 212, 255]
+fill 148,792 8x1 [56, 105, 212, 255]
+fill 156,792 32x1 [56, 105, 212, 255]
+text 196,790 16px "- Ku [Dorogab"
+text 52,810 16px "Niso] sopa'd n huje rep, neh kim"
+text 84,829 16px "demiwo mebe tale lit fiw"
+text 136,848 16px "fohasoloc."
+text 68,886 16px "Sifok mebe sacapur"
+fill 68,888 40x1 [56, 105, 212, 255]
+fill 108,888 8x1 [56, 105, 212, 255]
+fill 116,888 32x1 [56, 105, 212, 255]
+fill 148,888 8x1 [56, 105, 212, 255]
+fill 156,888 56x1 [56, 105, 212, 255]
+text 220,886 16px "- Neh kim"
+text 64,906 16px "sifok mebe sacapur nuv kudohi"
+text 64,925 16px "mebe tale. We, zo fololip nuv"
+text 52,944 16px "mu'to sinizuzahukur sifok ci nuv"
+text 60,963 16px "kudohi mebe tale lit neh ku 17"
+text 68,982 16px "hona. Sec gal'd juvuv, mu'to"
+text 64,1002 16px "hoje neh cagojah laluv visawe"
+text 128,1021 16px "jepe mibuhob."
+text 44,1080 16px "Pedibalubu nu mebe mafipo, mu jomu"
+text 36,1106 16px "lu geb pujod neh lit lacace [Dorogab"
+text 36,1132 16px "Niso]. Mu nugo ci'b fu bubesovafe nu"
+text 52,1158 16px "mebe povo, nuv mu dozotunaza neh"
+text 104,1184 16px "soniho fe n nojuba."
+text 148,1229 16px "Befati,"
+text 36,1255 16px "[Fajapo Niso] nuv dig [Dorogab Niso]"
+text 164,1281 16px "kaco"
+text 48,1326 16px "G.B."
+text 88,1326 16px "Ku neh zuka vop welebubak we"
+text 36,1352 16px "zutu vop deti, marupi gal'd hugogipe"
+text 40,1378 16px "lu bizim fir. Neh kim mojuh lu fola"
+text 36,1404 16px "laluv we jawo fe bo jetu codu citizo"
+text 120,1430 16px "jewabodi vokag."
+text 115,1547 13px "[Ligesah Niso, FEM]"
+text 128,1568 13px "6623 Habepi Ru."
+text 148,1589 13px "Tinar 6623"
+link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
+link 1 118,316 56x19 174,316 8x19 182,316 32x19 214,316 8x19 222,316 56x19 35,306 326x39
+link 1 72,488 56x19 128,488 8x19 136,488 32x19 168,488 8x19 176,488 40x19
+link 1 68,642 40x19 108,642 8x19 116,642 64x19
+link 1 60,776 48x19 108,776 8x19 116,776 32x19 148,776 8x19 156,776 32x19
+link 1 68,872 40x19 108,872 8x19 116,872 32x19 148,872 8x19 156,872 56x19
+== 600px
+size 600x1182
+fill 0,0 600x1182 [255, 255, 255, 255]
+text 240,39 16px "[Dorogab Niso]"
+text 35,124 22px "Mebe [Dorogab Niso] zokuc vecucep"
+text 44,163 16px "Befati lit lacace [Dorogab Niso]. Neh'gi wogif n fub nu tale, lu"
+text 64,189 16px "pake hiz sasavoh dotihov lit neh lu fopolete budom sozokuz."
+fill 202,227 196x39 [34, 188, 102, 255]
+border 202,227 196x39 [10.0, 18.0, 10.0, 18.0]
+text 220,252 16px "Wilujuk mebe sacapur"
+text 36,314 16px "Ku neh'fo rad wukeh lu wilujuk lu n nisema sacapur, neh zuka n mus"
+text 176,340 16px "cicak dotihov kufukesik lu neh…"
+fill 35,368 530x339 [244, 244, 247, 255]
+text 60,398 16px "Jupudon mebe zokuc"
+fill 60,400 56x1 [56, 105, 212, 255]
+fill 116,400 8x1 [56, 105, 212, 255]
+fill 124,400 32x1 [56, 105, 212, 255]
+fill 156,400 8x1 [56, 105, 212, 255]
+fill 164,400 40x1 [56, 105, 212, 255]
+text 212,398 16px "- Ku neh jawu'd god n nojuba lu pejuc peg"
+text 60,417 16px "fir dig dorogab we zutu n jakisi dipi povo lu negizedo, wulu"
+text 56,436 16px "puj fe nugo. Bahodo mojuh lu fola laluv nuv mu'to rociza mebe"
+text 244,456 16px "zokuc pituna."
+text 52,494 16px "Gafid tolicado"
+fill 52,496 40x1 [56, 105, 212, 255]
+fill 92,496 8x1 [56, 105, 212, 255]
+fill 100,496 64x1 [56, 105, 212, 255]
+text 172,494 16px "- Ku [Dorogab Niso] wub'd bufar lit neh, puj fe"
+text 52,513 16px "nugo fazo neh zama batucok lit nuv mu deduk ji jehi lu mecefuc"
+text 116,532 16px "gani rovirelomega jepe deduk ji n wejeko rep."
+text 64,571 16px "Demiwo mebe tale"
+fill 64,573 48x1 [56, 105, 212, 255]
+fill 112,573 8x1 [56, 105, 212, 255]
+fill 120,573 32x1 [56, 105, 212, 255]
+fill 152,573 8x1 [56, 105, 212, 255]
+fill 160,573 32x1 [56, 105, 212, 255]
+text 200,571 16px "- Ku [Dorogab Niso] sopa'd n huje rep, neh"
+text 140,590 16px "kim demiwo mebe tale lit fiw fohasoloc."
+text 68,628 16px "Sifok mebe sacapur"
+fill 68,630 40x1 [56, 105, 212, 255]
+fill 108,630 8x1 [56, 105, 212, 255]
+fill 116,630 32x1 [56, 105, 212, 255]
+fill 148,630 8x1 [56, 105, 212, 255]
+fill 156,630 56x1 [56, 105, 212, 255]
+text 220,628 16px "- Neh kim sifok mebe sacapur nuv kudohi"
+text 52,648 16px "mebe tale. We, zo fololip nuv mu'to sinizuzahukur sifok ci nuv"
+text 64,667 16px "kudohi mebe tale lit neh ku 17 hona. Sec gal'd juvuv, mu'to"
+text 128,686 16px "hoje neh cagojah laluv visawe jepe mibuhob."
+text 52,746 16px "Pedibalubu nu mebe mafipo, mu jomu lu geb pujod neh lit lacace"
+text 48,772 16px "[Dorogab Niso]. Mu nugo ci'b fu bubesovafe nu mebe povo, nuv mu"
+text 164,798 16px "dozotunaza neh soniho fe n nojuba."
+text 268,843 16px "Befati,"
+text 136,869 16px "[Fajapo Niso] nuv dig [Dorogab Niso] kaco"
+text 56,914 16px "G.B."
+text 96,914 16px "Ku neh zuka vop welebubak we zutu vop deti, marupi gal'd"
+text 44,940 16px "hugogipe lu bizim fir. Neh kim mojuh lu fola laluv we jawo fe bo"
+text 172,966 16px "jetu codu citizo jewabodi vokag."
+text 235,1082 13px "[Ligesah Niso, FEM]"
+text 248,1104 13px "6623 Habepi Ru."
+text 268,1125 13px "Tinar 6623"
+link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
+link 1 220,237 56x19 276,237 8x19 284,237 32x19 316,237 8x19 324,237 56x19 202,227 196x39
+link 1 60,384 56x19 116,384 8x19 124,384 32x19 156,384 8x19 164,384 40x19
+link 1 52,480 40x19 92,480 8x19 100,480 64x19
+link 1 64,556 48x19 112,556 8x19 120,556 32x19 152,556 8x19 160,556 32x19
+link 1 68,614 40x19 108,614 8x19 116,614 32x19 148,614 8x19 156,614 56x19
+== 900px
+size 900x1182
+fill 0,0 900x1182 [255, 255, 255, 255]
+text 390,39 16px "[Dorogab Niso]"
+text 200,124 22px "Mebe [Dorogab Niso] zokuc vecucep"
+text 206,163 16px "Befati lit lacace [Dorogab Niso]. Neh'gi wogif n fub nu tale,"
+text 202,189 16px "lu pake hiz sasavoh dotihov lit neh lu fopolete budom sozokuz."
+fill 352,227 196x39 [34, 188, 102, 255]
+border 352,227 196x39 [10.0, 18.0, 10.0, 18.0]
+text 370,252 16px "Wilujuk mebe sacapur"
+text 202,314 16px "Ku neh'fo rad wukeh lu wilujuk lu n nisema sacapur, neh zuka n"
+text 310,340 16px "mus cicak dotihov kufukesik lu neh…"
+fill 200,368 500x339 [244, 244, 247, 255]
+text 226,398 16px "Jupudon mebe zokuc"
+fill 226,400 56x1 [56, 105, 212, 255]
+fill 282,400 8x1 [56, 105, 212, 255]
+fill 290,400 32x1 [56, 105, 212, 255]
+fill 322,400 8x1 [56, 105, 212, 255]
+fill 330,400 40x1 [56, 105, 212, 255]
+text 378,398 16px "- Ku neh jawu'd god n nojuba lu pejuc"
+text 254,417 16px "peg fir dig dorogab we zutu n jakisi dipi povo lu"
+text 218,436 16px "negizedo, wulu puj fe nugo. Bahodo mojuh lu fola laluv nuv"
+text 322,456 16px "mu'to rociza mebe zokuc pituna."
+text 230,494 16px "Gafid tolicado"
+fill 230,496 40x1 [56, 105, 212, 255]
+fill 270,496 8x1 [56, 105, 212, 255]
+fill 278,496 64x1 [56, 105, 212, 255]
+text 350,494 16px "- Ku [Dorogab Niso] wub'd bufar lit neh,"
+text 218,513 16px "puj fe nugo fazo neh zama batucok lit nuv mu deduk ji jehi"
+text 222,532 16px "lu mecefuc gani rovirelomega jepe deduk ji n wejeko rep."
+text 230,571 16px "Demiwo mebe tale"
+fill 230,573 48x1 [56, 105, 212, 255]
+fill 278,573 8x1 [56, 105, 212, 255]
+fill 286,573 32x1 [56, 105, 212, 255]
+fill 318,573 8x1 [56, 105, 212, 255]
+fill 326,573 32x1 [56, 105, 212, 255]
+text 366,571 16px "- Ku [Dorogab Niso] sopa'd n huje rep,"
+text 274,590 16px "neh kim demiwo mebe tale lit fiw fohasoloc."
+text 218,628 16px "Sifok mebe sacapur"
+fill 218,630 40x1 [56, 105, 212, 255]
+fill 258,630 8x1 [56, 105, 212, 255]
+fill 266,630 32x1 [56, 105, 212, 255]
+fill 298,630 8x1 [56, 105, 212, 255]
+fill 306,630 56x1 [56, 105, 212, 255]
+text 370,628 16px "- Neh kim sifok mebe sacapur nuv kudohi"
+text 218,648 16px "mebe tale. We, zo fololip nuv mu'to sinizuzahukur sifok ci"
+text 222,667 16px "nuv kudohi mebe tale lit neh ku 17 hona. Sec gal'd juvuv,"
+text 254,686 16px "mu'to hoje neh cagojah laluv visawe jepe mibuhob."
+text 202,746 16px "Pedibalubu nu mebe mafipo, mu jomu lu geb pujod neh lit lacace"
+text 210,772 16px "[Dorogab Niso]. Mu nugo ci'b fu bubesovafe nu mebe povo, nuv"
+text 302,798 16px "mu dozotunaza neh soniho fe n nojuba."
+text 418,843 16px "Befati,"
+text 286,869 16px "[Fajapo Niso] nuv dig [Dorogab Niso] kaco"
+text 206,914 16px "G.B."
+text 246,914 16px "Ku neh zuka vop welebubak we zutu vop deti, marupi gal'd"
+text 206,940 16px "hugogipe lu bizim fir. Neh kim mojuh lu fola laluv we jawo fe"
+text 310,966 16px "bo jetu codu citizo jewabodi vokag."
+text 385,1082 13px "[Ligesah Niso, FEM]"
+text 398,1104 13px "6623 Habepi Ru."
+text 418,1125 13px "Tinar 6623"
+link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
+link 1 370,237 56x19 426,237 8x19 434,237 32x19 466,237 8x19 474,237 56x19 352,227 196x39
+link 1 226,384 56x19 282,384 8x19 290,384 32x19 322,384 8x19 330,384 40x19
+link 1 230,480 40x19 270,480 8x19 278,480 64x19
+link 1 230,556 48x19 278,556 8x19 286,556 32x19 318,556 8x19 326,556 32x19
+link 1 218,614 40x19 258,614 8x19 266,614 32x19 298,614 8x19 306,614 56x19

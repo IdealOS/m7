@@ -1,0 +1,177 @@
+== 360px
+size 360x799
+fill 0,0 360x799 [255, 255, 255, 255]
+fill 0,0 530x799 [255, 255, 255, 255]
+border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
+image 15,10 250x62 node 14
+fill 0,90 530x303 [139, 130, 132, 255]
+text 15,119 32px "SAVO DAMEDAG SAHUJUN"
+text 15,169 24px "Wohave gola b fepija bi pori suc vuwivali"
+text 15,198 24px "jobo 3 - 53 jovib."
+border 15,393 500x117 [0.0, 0.0, 1.0, 0.0]
+text 34,446 16px "\u{a0}"
+fill 62,423 37x37 [59, 205, 195, 255]
+text 76,446 16px "3"
+fill 98,423 37x37 [59, 205, 195, 255]
+text 113,446 16px "1"
+fill 136,423 37x37 [59, 205, 195, 255]
+text 150,446 16px "2"
+fill 172,423 37x37 [59, 205, 195, 255]
+text 187,446 16px "4"
+fill 210,423 37x37 [59, 205, 195, 255]
+text 224,446 16px "6"
+fill 246,423 37x37 [59, 205, 195, 255]
+text 261,446 16px "6"
+fill 284,423 37x37 [59, 205, 195, 255]
+text 298,446 16px "1"
+fill 320,423 37x37 [59, 205, 195, 255]
+text 335,446 16px "3"
+fill 358,423 37x37 [59, 205, 195, 255]
+text 372,446 16px "4"
+fill 394,423 37x37 [59, 205, 195, 255]
+text 409,446 16px "1"
+fill 432,423 37x37 [59, 205, 195, 255]
+text 442,446 16px "53"
+text 488,446 16px "\u{a0}"
+text 77,474 16px "(3 cojok rifovokegew - 53 cojok masu mukavejod)"
+text 15,544 16px "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken"
+text 15,563 16px "suc vuwivali! Niwep neh ges neh nuvi."
+text 15,601 16px "Lalisop Wic"
+fill 0,644 530x155 [194, 194, 194, 255]
+image 166,674 61x51 node 129
+image 234,674 61x51 node 132
+image 304,674 61x51 node 135
+image 204,765 123x24 node 144
+link 0 76,423 8x37 62,423 37x37
+link 0 113,423 8x37 98,423 37x37
+link 0 150,423 8x37 136,423 37x37
+link 0 187,423 8x37 172,423 37x37
+link 0 224,423 8x37 210,423 37x37
+link 0 261,423 8x37 246,423 37x37
+link 0 298,423 8x37 284,423 37x37
+link 0 335,423 8x37 320,423 37x37
+link 0 372,423 8x37 358,423 37x37
+link 0 409,423 8x37 394,423 37x37
+link 0 442,423 16x37 432,423 37x37
+link 1 166,674 61x51
+link 1 234,674 61x51
+link 1 304,674 61x51
+link 1 204,765 123x24
+== 600px
+size 600x799
+fill 0,0 600x799 [255, 255, 255, 255]
+fill 0,0 600x799 [255, 255, 255, 255]
+border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
+image 50,10 250x62 node 14
+fill 0,90 600x303 [139, 130, 132, 255]
+text 50,119 32px "SAVO DAMEDAG SAHUJUN"
+text 50,169 24px "Wohave gola b fepija bi pori suc vuwivali"
+text 50,198 24px "jobo 3 - 53 jovib."
+border 50,393 500x117 [0.0, 0.0, 1.0, 0.0]
+text 69,446 16px "\u{a0}"
+fill 96,423 37x37 [59, 205, 195, 255]
+text 111,446 16px "3"
+fill 134,423 37x37 [59, 205, 195, 255]
+text 148,446 16px "1"
+fill 170,423 37x37 [59, 205, 195, 255]
+text 185,446 16px "2"
+fill 208,423 37x37 [59, 205, 195, 255]
+text 222,446 16px "4"
+fill 244,423 37x37 [59, 205, 195, 255]
+text 259,446 16px "6"
+fill 282,423 37x37 [59, 205, 195, 255]
+text 296,446 16px "6"
+fill 318,423 37x37 [59, 205, 195, 255]
+text 333,446 16px "1"
+fill 356,423 37x37 [59, 205, 195, 255]
+text 370,446 16px "3"
+fill 392,423 37x37 [59, 205, 195, 255]
+text 407,446 16px "4"
+fill 430,423 37x37 [59, 205, 195, 255]
+text 444,446 16px "1"
+fill 466,423 37x37 [59, 205, 195, 255]
+text 477,446 16px "53"
+text 523,446 16px "\u{a0}"
+text 112,474 16px "(3 cojok rifovokegew - 53 cojok masu mukavejod)"
+text 50,544 16px "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken"
+text 50,563 16px "suc vuwivali! Niwep neh ges neh nuvi."
+text 50,601 16px "Lalisop Wic"
+fill 0,644 600x155 [194, 194, 194, 255]
+image 200,674 61x51 node 129
+image 270,674 61x51 node 132
+image 338,674 61x51 node 135
+image 238,765 123x24 node 144
+link 0 111,423 8x37 96,423 37x37
+link 0 148,423 8x37 134,423 37x37
+link 0 185,423 8x37 170,423 37x37
+link 0 222,423 8x37 208,423 37x37
+link 0 259,423 8x37 244,423 37x37
+link 0 296,423 8x37 282,423 37x37
+link 0 333,423 8x37 318,423 37x37
+link 0 370,423 8x37 356,423 37x37
+link 0 407,423 8x37 392,423 37x37
+link 0 444,423 8x37 430,423 37x37
+link 0 477,423 16x37 466,423 37x37
+link 1 200,674 61x51
+link 1 270,674 61x51
+link 1 338,674 61x51
+link 1 238,765 123x24
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x799 [255, 255, 255, 255]
+border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
+image 200,10 250x62 node 14
+fill 0,90 900x303 [139, 130, 132, 255]
+text 200,119 32px "SAVO DAMEDAG SAHUJUN"
+text 200,169 24px "Wohave gola b fepija bi pori suc vuwivali"
+text 200,198 24px "jobo 3 - 53 jovib."
+border 200,393 500x117 [0.0, 0.0, 1.0, 0.0]
+text 219,446 16px "\u{a0}"
+fill 246,423 37x37 [59, 205, 195, 255]
+text 261,446 16px "3"
+fill 284,423 37x37 [59, 205, 195, 255]
+text 298,446 16px "1"
+fill 320,423 37x37 [59, 205, 195, 255]
+text 335,446 16px "2"
+fill 358,423 37x37 [59, 205, 195, 255]
+text 372,446 16px "4"
+fill 394,423 37x37 [59, 205, 195, 255]
+text 409,446 16px "6"
+fill 432,423 37x37 [59, 205, 195, 255]
+text 446,446 16px "6"
+fill 468,423 37x37 [59, 205, 195, 255]
+text 483,446 16px "1"
+fill 506,423 37x37 [59, 205, 195, 255]
+text 520,446 16px "3"
+fill 542,423 37x37 [59, 205, 195, 255]
+text 557,446 16px "4"
+fill 580,423 37x37 [59, 205, 195, 255]
+text 594,446 16px "1"
+fill 616,423 37x37 [59, 205, 195, 255]
+text 627,446 16px "53"
+text 673,446 16px "\u{a0}"
+text 262,474 16px "(3 cojok rifovokegew - 53 cojok masu mukavejod)"
+text 200,544 16px "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken"
+text 200,563 16px "suc vuwivali! Niwep neh ges neh nuvi."
+text 200,601 16px "Lalisop Wic"
+fill 0,644 900x155 [194, 194, 194, 255]
+image 350,674 61x51 node 129
+image 420,674 61x51 node 132
+image 488,674 61x51 node 135
+image 388,765 123x24 node 144
+link 0 261,423 8x37 246,423 37x37
+link 0 298,423 8x37 284,423 37x37
+link 0 335,423 8x37 320,423 37x37
+link 0 372,423 8x37 358,423 37x37
+link 0 409,423 8x37 394,423 37x37
+link 0 446,423 8x37 432,423 37x37
+link 0 483,423 8x37 468,423 37x37
+link 0 520,423 8x37 506,423 37x37
+link 0 557,423 8x37 542,423 37x37
+link 0 594,423 8x37 580,423 37x37
+link 0 627,423 16x37 616,423 37x37
+link 1 350,674 61x51
+link 1 420,674 61x51
+link 1 488,674 61x51
+link 1 388,765 123x24

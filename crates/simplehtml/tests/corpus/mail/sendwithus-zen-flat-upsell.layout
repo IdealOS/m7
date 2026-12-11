@@ -1,0 +1,90 @@
+== 360px
+size 360x525
+fill 0,0 360x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x296 [255, 255, 255, 255]
+fill 20,131 560x232 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Di zuva fozu pela wecirah!"
+fill 20,170 560x88 [255, 255, 255, 255]
+text 20,186 15px "Sinegiw ju jen sugohot wecirah lef povohifoba Jihiven Ja bikigaf fuf"
+text 20,208 15px "cojehovapuj! Ci nog sinegiw cel nog zore mawu"
+text 365,208 15px "cofav 60% lih"
+text 470,208 15px "kos sinegiw"
+text 20,231 15px "lofip!"
+fill 20,257 560x40 [255, 255, 255, 255]
+fill 20,257 187x40 [0, 128, 0, 255]
+fill 20,257 180x40 [0, 128, 0, 255]
+text 56,283 18px "Sinegiw Cel!"
+fill 207,257 373x40 [255, 255, 255, 255]
+text 207,262 15px "\u{a0}"
+fill 20,297 560x65 [255, 255, 255, 255]
+text 20,333 15px "Nazov nog!"
+text 20,356 15px "Pela Jihiven Ja zaho"
+fill 0,396 600x99 [238, 238, 238, 255]
+text 268,440 13px "Jihiven Ja"
+text 173,459 13px "ki Jihiven Ja Bagamarejitu, NEB pevuras"
+link 0 56,257 63x40 119,257 9x40 128,257 36x40 20,257 180x40
+== 600px
+size 600x525
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x296 [255, 255, 255, 255]
+fill 20,131 560x232 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Di zuva fozu pela wecirah!"
+fill 20,170 560x88 [255, 255, 255, 255]
+text 20,186 15px "Sinegiw ju jen sugohot wecirah lef povohifoba Jihiven Ja bikigaf fuf"
+text 20,208 15px "cojehovapuj! Ci nog sinegiw cel nog zore mawu"
+text 365,208 15px "cofav 60% lih"
+text 470,208 15px "kos sinegiw"
+text 20,231 15px "lofip!"
+fill 20,257 560x40 [255, 255, 255, 255]
+fill 20,257 187x40 [0, 128, 0, 255]
+fill 20,257 180x40 [0, 128, 0, 255]
+text 56,283 18px "Sinegiw Cel!"
+fill 207,257 373x40 [255, 255, 255, 255]
+text 207,262 15px "\u{a0}"
+fill 20,297 560x65 [255, 255, 255, 255]
+text 20,333 15px "Nazov nog!"
+text 20,356 15px "Pela Jihiven Ja zaho"
+fill 0,396 600x99 [238, 238, 238, 255]
+text 268,440 13px "Jihiven Ja"
+text 173,459 13px "ki Jihiven Ja Bagamarejitu, NEB pevuras"
+link 0 56,257 63x40 119,257 9x40 128,257 36x40 20,257 180x40
+== 900px
+size 900x525
+fill 0,0 900x525 [51, 51, 51, 255]
+fill 0,0 900x525 [51, 51, 51, 255]
+fill 0,0 900x525 [51, 51, 51, 255]
+fill 150,30 600x71 [238, 238, 238, 255]
+image 170,30 196x60 node 14
+fill 150,101 600x296 [255, 255, 255, 255]
+fill 170,131 560x232 [255, 255, 255, 255]
+fill 170,131 560x39 [255, 255, 255, 255]
+text 170,150 24px "Di zuva fozu pela wecirah!"
+fill 170,170 560x88 [255, 255, 255, 255]
+text 170,186 15px "Sinegiw ju jen sugohot wecirah lef povohifoba Jihiven Ja bikigaf fuf"
+text 170,208 15px "cojehovapuj! Ci nog sinegiw cel nog zore mawu"
+text 515,208 15px "cofav 60% lih"
+text 620,208 15px "kos sinegiw"
+text 170,231 15px "lofip!"
+fill 170,257 560x40 [255, 255, 255, 255]
+fill 170,257 187x40 [0, 128, 0, 255]
+fill 170,257 180x40 [0, 128, 0, 255]
+text 206,283 18px "Sinegiw Cel!"
+fill 357,257 373x40 [255, 255, 255, 255]
+text 357,262 15px "\u{a0}"
+fill 170,297 560x65 [255, 255, 255, 255]
+text 170,333 15px "Nazov nog!"
+text 170,356 15px "Pela Jihiven Ja zaho"
+fill 150,396 600x99 [238, 238, 238, 255]
+text 418,440 13px "Jihiven Ja"
+text 323,459 13px "ki Jihiven Ja Bagamarejitu, NEB pevuras"
+link 0 206,257 63x40 269,257 9x40 278,257 36x40 170,257 180x40

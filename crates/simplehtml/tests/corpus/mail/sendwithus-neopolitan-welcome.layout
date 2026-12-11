@@ -1,0 +1,99 @@
+== 360px
+size 360x1033
+fill 0,0 360x1033 [255, 255, 255, 255]
+fill 0,0 600x1033 [255, 255, 255, 255]
+text 218,63 30px "Zapodam Me"
+fill 0,108 600x421 [77, 191, 191, 255]
+image 192,127 216x189 node 25
+text 228,353 36px "Taragah!"
+text 128,398 16px "Ca nib desumomag faced vo jenoc! Bi'ti vumi"
+text 120,417 16px "rug jige moji kefor wi cuhe wobi Zapodam Me."
+fill 200,441 200x50 [23, 143, 143, 255]
+text 232,471 16px "Cicoruso Jigakon!"
+fill 0,529 600x365 [245, 119, 78, 255]
+fill 0,529 600x86 [245, 119, 78, 255]
+text 192,605 36px "Vif Mizuhusa"
+image 228,616 145x89 node 57
+text 140,743 16px "Vijoci gonefoce wupeka dil doz wocav! Bu"
+text 152,762 16px "limoc fa miwe rug kehu, bi‘me sas rug"
+text 264,782 16px "dewidew!"
+fill 200,806 200x50 [172, 77, 47, 255]
+text 260,835 16px "Karef Safa"
+fill 0,894 600x139 [65, 65, 65, 255]
+fill 0,894 600x82 [65, 65, 65, 255]
+image 194,932 60x19 node 85
+image 262,932 68x19 node 87
+image 338,932 60x19 node 89
+text 180,986 12px "Befa vo kawomor | Masamabafun | Pajodew"
+text 219,1015 12px "© 2653 Doz Falozu Zupacuhe"
+link 0 232,441 64x50 296,441 8x50 304,441 64x50 200,441 200x50
+link 0 260,806 40x50 300,806 8x50 308,806 32x50 200,806 200x50
+link 1 180,976 24x14 204,976 6x14 210,976 12x14 222,976 6x14 228,976 42x14
+link 1 288,976 66x14
+link 1 372,976 42x14
+== 600px
+size 600x1033
+fill 0,0 600x1033 [255, 255, 255, 255]
+fill 0,0 600x1033 [255, 255, 255, 255]
+text 218,63 30px "Zapodam Me"
+fill 0,108 600x421 [77, 191, 191, 255]
+image 192,127 216x189 node 25
+text 228,353 36px "Taragah!"
+text 128,398 16px "Ca nib desumomag faced vo jenoc! Bi'ti vumi"
+text 120,417 16px "rug jige moji kefor wi cuhe wobi Zapodam Me."
+fill 200,441 200x50 [23, 143, 143, 255]
+text 232,471 16px "Cicoruso Jigakon!"
+fill 0,529 600x365 [245, 119, 78, 255]
+fill 0,529 600x86 [245, 119, 78, 255]
+text 192,605 36px "Vif Mizuhusa"
+image 228,616 145x89 node 57
+text 140,743 16px "Vijoci gonefoce wupeka dil doz wocav! Bu"
+text 152,762 16px "limoc fa miwe rug kehu, bi‘me sas rug"
+text 264,782 16px "dewidew!"
+fill 200,806 200x50 [172, 77, 47, 255]
+text 260,835 16px "Karef Safa"
+fill 0,894 600x139 [65, 65, 65, 255]
+fill 0,894 600x82 [65, 65, 65, 255]
+image 194,932 60x19 node 85
+image 262,932 68x19 node 87
+image 338,932 60x19 node 89
+text 180,986 12px "Befa vo kawomor | Masamabafun | Pajodew"
+text 219,1015 12px "© 2653 Doz Falozu Zupacuhe"
+link 0 232,441 64x50 296,441 8x50 304,441 64x50 200,441 200x50
+link 0 260,806 40x50 300,806 8x50 308,806 32x50 200,806 200x50
+link 1 180,976 24x14 204,976 6x14 210,976 12x14 222,976 6x14 228,976 42x14
+link 1 288,976 66x14
+link 1 372,976 42x14
+== 900px
+size 900x1033
+fill 0,0 900x1033 [255, 255, 255, 255]
+fill 0,0 900x1033 [255, 255, 255, 255]
+text 368,63 30px "Zapodam Me"
+fill 150,108 600x421 [77, 191, 191, 255]
+image 342,127 216x189 node 25
+text 378,353 36px "Taragah!"
+text 278,398 16px "Ca nib desumomag faced vo jenoc! Bi'ti vumi"
+text 270,417 16px "rug jige moji kefor wi cuhe wobi Zapodam Me."
+fill 350,441 200x50 [23, 143, 143, 255]
+text 382,471 16px "Cicoruso Jigakon!"
+fill 150,529 600x365 [245, 119, 78, 255]
+fill 150,529 600x86 [245, 119, 78, 255]
+text 342,605 36px "Vif Mizuhusa"
+image 378,616 145x89 node 57
+text 290,743 16px "Vijoci gonefoce wupeka dil doz wocav! Bu"
+text 302,762 16px "limoc fa miwe rug kehu, bi‘me sas rug"
+text 414,782 16px "dewidew!"
+fill 350,806 200x50 [172, 77, 47, 255]
+text 410,835 16px "Karef Safa"
+fill 150,894 600x139 [65, 65, 65, 255]
+fill 150,894 600x82 [65, 65, 65, 255]
+image 344,932 60x19 node 85
+image 412,932 68x19 node 87
+image 488,932 60x19 node 89
+text 330,986 12px "Befa vo kawomor | Masamabafun | Pajodew"
+text 369,1015 12px "© 2653 Doz Falozu Zupacuhe"
+link 0 382,441 64x50 446,441 8x50 454,441 64x50 350,441 200x50
+link 0 410,806 40x50 450,806 8x50 458,806 32x50 350,806 200x50
+link 1 330,976 24x14 354,976 6x14 360,976 12x14 372,976 6x14 378,976 42x14
+link 1 438,976 66x14
+link 1 522,976 42x14

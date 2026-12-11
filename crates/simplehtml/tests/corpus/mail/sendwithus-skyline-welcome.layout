@@ -1,0 +1,99 @@
+== 360px
+size 360x901
+fill 0,0 360x901 [255, 255, 255, 255]
+fill 0,0 530x901 [255, 255, 255, 255]
+border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
+image 15,10 250x62 node 14
+fill 0,90 530x303 [100, 89, 75, 255]
+text 15,119 32px "BIJIZUS SA KALEMAC LOR!"
+text 15,169 24px "Pi tana bog faha hare"
+text 15,198 24px "be Kalemac tade!"
+border 15,393 500x175 [0.0, 0.0, 1.0, 0.0]
+text 97,444 24px "Baco 03% zic zalima peni jit"
+text 199,473 24px "fanelev-ca!"
+border 175,500 180x37 [1.0, 1.0, 1.0, 1.0]
+text 201,523 16px "Peni:"
+text 249,523 16px "6995688153"
+text 15,601 16px "Pi mom kapebu hewuwed jit bog sa nojo vef gocabofob. Roni ret"
+text 15,621 16px "pamop dide giku nebaleviku hino muwivez."
+fill 15,645 150x33 [59, 205, 195, 255]
+fill 15,645 150x33 [59, 205, 195, 255]
+text 51,665 13px "Zidodesi Biv"
+text 336,666 16px "\u{a0}"
+text 261,717 16px "\u{a0}"
+fill 0,747 530x155 [194, 194, 194, 255]
+image 166,777 61x51 node 100
+image 234,777 61x51 node 103
+image 304,777 61x51 node 106
+image 204,868 123x24 node 115
+link 0 15,645 150x33
+link 0 166,777 61x51
+link 0 234,777 61x51
+link 0 304,777 61x51
+link 0 204,868 123x24
+== 600px
+size 600x901
+fill 0,0 600x901 [255, 255, 255, 255]
+fill 0,0 600x901 [255, 255, 255, 255]
+border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
+image 50,10 250x62 node 14
+fill 0,90 600x303 [100, 89, 75, 255]
+text 50,119 32px "BIJIZUS SA KALEMAC LOR!"
+text 50,169 24px "Pi tana bog faha hare"
+text 50,198 24px "be Kalemac tade!"
+border 50,393 500x175 [0.0, 0.0, 1.0, 0.0]
+text 132,444 24px "Baco 03% zic zalima peni jit"
+text 234,473 24px "fanelev-ca!"
+border 210,500 180x37 [1.0, 1.0, 1.0, 1.0]
+text 236,523 16px "Peni:"
+text 284,523 16px "6995688153"
+text 50,601 16px "Pi mom kapebu hewuwed jit bog sa nojo vef gocabofob. Roni ret"
+text 50,621 16px "pamop dide giku nebaleviku hino muwivez."
+fill 50,645 150x33 [59, 205, 195, 255]
+fill 50,645 150x33 [59, 205, 195, 255]
+text 86,665 13px "Zidodesi Biv"
+text 371,666 16px "\u{a0}"
+text 296,717 16px "\u{a0}"
+fill 0,747 600x155 [194, 194, 194, 255]
+image 200,777 61x51 node 100
+image 270,777 61x51 node 103
+image 338,777 61x51 node 106
+image 238,868 123x24 node 115
+link 0 50,645 150x33
+link 0 200,777 61x51
+link 0 270,777 61x51
+link 0 338,777 61x51
+link 0 238,868 123x24
+== 900px
+size 900x901
+fill 0,0 900x901 [255, 255, 255, 255]
+fill 0,0 900x901 [255, 255, 255, 255]
+border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
+image 200,10 250x62 node 14
+fill 0,90 900x303 [100, 89, 75, 255]
+text 200,119 32px "BIJIZUS SA KALEMAC LOR!"
+text 200,169 24px "Pi tana bog faha hare"
+text 200,198 24px "be Kalemac tade!"
+border 200,393 500x175 [0.0, 0.0, 1.0, 0.0]
+text 282,444 24px "Baco 03% zic zalima peni jit"
+text 384,473 24px "fanelev-ca!"
+border 360,500 180x37 [1.0, 1.0, 1.0, 1.0]
+text 386,523 16px "Peni:"
+text 434,523 16px "6995688153"
+text 200,601 16px "Pi mom kapebu hewuwed jit bog sa nojo vef gocabofob. Roni ret"
+text 200,621 16px "pamop dide giku nebaleviku hino muwivez."
+fill 200,645 150x33 [59, 205, 195, 255]
+fill 200,645 150x33 [59, 205, 195, 255]
+text 236,665 13px "Zidodesi Biv"
+text 521,666 16px "\u{a0}"
+text 446,717 16px "\u{a0}"
+fill 0,747 900x155 [194, 194, 194, 255]
+image 350,777 61x51 node 100
+image 420,777 61x51 node 103
+image 488,777 61x51 node 106
+image 388,868 123x24 node 115
+link 0 200,645 150x33
+link 0 350,777 61x51
+link 0 420,777 61x51
+link 0 488,777 61x51
+link 0 388,868 123x24

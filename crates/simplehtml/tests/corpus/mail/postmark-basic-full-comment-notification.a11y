@@ -1,0 +1,19 @@
+Document
+  Link "[Hisumur Jedi]" -> https://example.com/ajrf
+    Text "[Hisumur Jedi]"
+  Text "Kegeme"
+  Link "Kegeme" -> https://example.com/4nx3
+    Text "Kegeme"
+  Text "(Kegeme Kegeme)"
+  Paragraph
+    Text "Mi Kegeme pe Kegeme"
+  Paragraph
+    Link "Dola jiz semirar" -> https://example.com/4nx3
+      Text "Dola jiz semirar"
+    Text "fo"
+    Link "Vohuti limiwiziwifav" -> https://example.com/4nx3
+      Text "Vohuti limiwiziwifav"
+  Paragraph
+    Text "[Pezogam Jedi, HID]"
+    Text "6140 Gobawa Du."
+    Text "Tefeg 6140"

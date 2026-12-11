@@ -23,7 +23,7 @@ The core rule for every change: a feature PR adds a corpus case and a Chromium r
 
 | Suite | What it checks | Size |
 | --- | --- | --- |
-| `tests/corpus.rs` | Normalized tree, layout at 360/600/900 px, and a11y tree as text dumps | 7 hand-made pages |
+| `tests/corpus.rs` | Normalized tree, layout at 360/600/900 px, and a11y tree as text dumps | 209 pages in `tests/corpus/{mail,feeds,help,store}`: open-source email templates, feed items, help pages, store listings, 7 made by hand |
 | `tests/layout.rs`, `normalize.rs`, `a11y.rs` | Targeted unit cases | about 750 lines |
 | `tests/budgets.rs` | A 400-story newsletter normalizes and lays out in under 3 s each | 2 tests |
 | compositor `html` tests | Drawing, links, focus, zoom to fit | about 250 lines |
@@ -147,7 +147,7 @@ Test at five levels, each catching a different kind of bug, and make Chromium th
 - **Cache oracle**: laying out through a random sequence of widths with kept caches (`Intrinsics`, and later the fragment and word caches) gives the same result as a fresh layout at each width. Every performance step in this plan adds a cache, and this one test guards all of them.
 - JSON round trip of the tree is exact (exists for 3 pages; extend to all).
 
-**The real-world corpus.** Seven hand-made pages are not enough; PR 437's bug came from a real GitHub email. Grow to a few hundred messages in `tests/corpus/real/`:
+**The real-world corpus.** Seven hand-made pages are not enough; PR 437's bug came from a real GitHub email. Grow to a few hundred messages in `tests/corpus/{mail,feeds,help,store}/` (started in M2 with 202 real pages; see the corpus README for sources and licenses):
 
 - Open-source templates: MJML, Foundation for Emails, Cerberus, and the Mailchimp and Postmark template sets.
 - Notifications from GitHub, Google, Apple, Amazon, banks, airlines and calendar invites, taken from a maintainer's own mailbox with permission.

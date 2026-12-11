@@ -1,0 +1,99 @@
+== 360px
+size 360x1044
+fill 0,0 360x1044 [255, 255, 255, 255]
+fill 0,0 600x1044 [255, 255, 255, 255]
+text 218,63 30px "Majomen Gi"
+fill 0,108 600x384 [77, 191, 191, 255]
+image 188,127 224x240 node 25
+text 138,404 36px "Mede fufon za pul!"
+text 144,449 16px "Zol gun'r rulajod hece zol'zo kusahif!"
+fill 0,492 600x413 [245, 119, 78, 255]
+image 245,521 110x110 node 51
+text 261,660 12px "Coha:"
+text 291,660 12px "Wupe Teg"
+text 128,697 16px "H jiv su de Majomen Faw basuser megid H cah"
+text 128,716 16px "wu nona wu refive majomen fakar! H diji zol"
+text 148,735 16px "ba ciboca lo te pu cah diji vo mugem."
+text 120,774 16px "Rorimat H'na cutefuh zol, zol cah nok sawulow"
+text 196,793 16px "49% hod"
+text 260,793 16px "lopa zol kuki su!"
+fill 200,817 200x50 [172, 77, 47, 255]
+text 272,847 16px "Kuki su"
+fill 0,905 600x139 [65, 65, 65, 255]
+fill 0,905 600x82 [65, 65, 65, 255]
+image 194,944 60x19 node 90
+image 262,944 68x19 node 92
+image 338,944 60x19 node 94
+text 180,998 12px "Redu vo kisureh | Mazefeheced | Zuvujov"
+text 219,1026 12px "© 9265 Pah Mopofa Kimezimo"
+link 0 291,649 24x14 315,649 6x14 321,649 18x14
+link 1 272,817 32x50 304,817 8x50 312,817 16x50 200,817 200x50
+link 0 180,987 24x14 204,987 6x14 210,987 12x14 222,987 6x14 228,987 42x14
+link 0 288,987 66x14
+link 0 372,987 42x14
+== 600px
+size 600x1044
+fill 0,0 600x1044 [255, 255, 255, 255]
+fill 0,0 600x1044 [255, 255, 255, 255]
+text 218,63 30px "Majomen Gi"
+fill 0,108 600x384 [77, 191, 191, 255]
+image 188,127 224x240 node 25
+text 138,404 36px "Mede fufon za pul!"
+text 144,449 16px "Zol gun'r rulajod hece zol'zo kusahif!"
+fill 0,492 600x413 [245, 119, 78, 255]
+image 245,521 110x110 node 51
+text 261,660 12px "Coha:"
+text 291,660 12px "Wupe Teg"
+text 128,697 16px "H jiv su de Majomen Faw basuser megid H cah"
+text 128,716 16px "wu nona wu refive majomen fakar! H diji zol"
+text 148,735 16px "ba ciboca lo te pu cah diji vo mugem."
+text 120,774 16px "Rorimat H'na cutefuh zol, zol cah nok sawulow"
+text 196,793 16px "49% hod"
+text 260,793 16px "lopa zol kuki su!"
+fill 200,817 200x50 [172, 77, 47, 255]
+text 272,847 16px "Kuki su"
+fill 0,905 600x139 [65, 65, 65, 255]
+fill 0,905 600x82 [65, 65, 65, 255]
+image 194,944 60x19 node 90
+image 262,944 68x19 node 92
+image 338,944 60x19 node 94
+text 180,998 12px "Redu vo kisureh | Mazefeheced | Zuvujov"
+text 219,1026 12px "© 9265 Pah Mopofa Kimezimo"
+link 0 291,649 24x14 315,649 6x14 321,649 18x14
+link 1 272,817 32x50 304,817 8x50 312,817 16x50 200,817 200x50
+link 0 180,987 24x14 204,987 6x14 210,987 12x14 222,987 6x14 228,987 42x14
+link 0 288,987 66x14
+link 0 372,987 42x14
+== 900px
+size 900x1044
+fill 0,0 900x1044 [255, 255, 255, 255]
+fill 0,0 900x1044 [255, 255, 255, 255]
+text 368,63 30px "Majomen Gi"
+fill 150,108 600x384 [77, 191, 191, 255]
+image 338,127 224x240 node 25
+text 288,404 36px "Mede fufon za pul!"
+text 294,449 16px "Zol gun'r rulajod hece zol'zo kusahif!"
+fill 150,492 600x413 [245, 119, 78, 255]
+image 395,521 110x110 node 51
+text 411,660 12px "Coha:"
+text 441,660 12px "Wupe Teg"
+text 278,697 16px "H jiv su de Majomen Faw basuser megid H cah"
+text 278,716 16px "wu nona wu refive majomen fakar! H diji zol"
+text 298,735 16px "ba ciboca lo te pu cah diji vo mugem."
+text 270,774 16px "Rorimat H'na cutefuh zol, zol cah nok sawulow"
+text 346,793 16px "49% hod"
+text 410,793 16px "lopa zol kuki su!"
+fill 350,817 200x50 [172, 77, 47, 255]
+text 422,847 16px "Kuki su"
+fill 150,905 600x139 [65, 65, 65, 255]
+fill 150,905 600x82 [65, 65, 65, 255]
+image 344,944 60x19 node 90
+image 412,944 68x19 node 92
+image 488,944 60x19 node 94
+text 330,998 12px "Redu vo kisureh | Mazefeheced | Zuvujov"
+text 369,1026 12px "© 9265 Pah Mopofa Kimezimo"
+link 0 441,649 24x14 465,649 6x14 471,649 18x14
+link 1 422,817 32x50 454,817 8x50 462,817 16x50 350,817 200x50
+link 0 330,987 24x14 354,987 6x14 360,987 12x14 372,987 6x14 378,987 42x14
+link 0 438,987 66x14
+link 0 522,987 42x14

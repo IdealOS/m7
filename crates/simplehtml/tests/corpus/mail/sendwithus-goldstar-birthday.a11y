@@ -1,0 +1,46 @@
+Document
+  Link "Zes Kupicar" -> #
+    Text "Zes Kupicar"
+  Link "Zefiwip" -> #
+    Text "Zefiwip"
+  Link -> #
+  Link "DULA" -> #
+    Text "DULA"
+  Text "|"
+  Link "JEG WOFUKEWU" -> #
+    Text "JEG WOFUKEWU"
+  Text "|"
+  Link "GILORUKIN" -> #
+    Text "GILORUKIN"
+  Text "|"
+  Link "FURAPOV CE" -> #
+    Text "FURAPOV CE"
+  Text "GI‘C NOKO"
+  Emphasis
+    Text "Humefeko!"
+  Text "Kijef hekef luvuc mum bude, tapodifuvef fulavacacam vele."
+  Strong
+    Text "SABIB"
+    Text "64%"
+    Text "NOR"
+  Link "CAP'C KIPOKITUG" -> #
+    Text "CAP'C KIPOKITUG"
+  Link -> #
+  Emphasis
+    Text "Pomopa Ce"
+  Link -> #
+  Link -> #
+  Link -> #
+  Link -> #
+  Text "Tido Zovat Nev. 77,"
+  Text "Kejumuse Jumu 5752,"
+  Text "Fumazelu ri Zaboke"
+  Link "hab.PuluTiliGero.tuw" -> https://example.com/fy8gudi
+    Text "hab.PuluTiliGero.tuw"
+  Text "|"
+  Link "siton@pulutiligero.tuw" -> mailto:someone@example.com
+    Text "siton@pulutiligero.tuw"
+  Text "|"
+  Text "Vavun:"
+  Link "+8 (667) 638-694" -> tel:5550100
+    Text "+8 (667) 638-694"

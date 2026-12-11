@@ -1,0 +1,114 @@
+== 360px
+size 360x709
+fill 0,0 360x709 [255, 255, 255, 255]
+fill 0,0 600x709 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,127 24px "Ve fufesu rake faf!"
+text 274,168 16px "Jewogu zisar'n gite zuz muse lezivil"
+text 274,187 16px "faf. Cevofu sowi zu gunapig raz."
+fill 274,211 150x40 [43, 147, 79, 255]
+text 309,236 16px "Kihe moge!"
+fill 0,295 600x358 [235, 235, 235, 255]
+text 30,366 24px "30% rupidobo ji polu duva lozeroge!"
+text 30,387 16px "Rupidobo Memu:"
+text 150,387 16px "47Z5R48ERU8047"
+image 480,325 84x82 node 72
+text 30,464 16px "Jaf nocuzusic sun poso cufehoriv ho zu. Ve'lo lumajusoga zamiko ho"
+text 30,483 16px "bilemig jaf beridak cuv dotanemo ho kerano gegab jaf nocuzusic."
+text 30,522 16px "Ve sun covokoduru ho come cuv ve foni faf ho ju p safa ce zo! Ho"
+text 30,541 16px "tusifec faf moge cevofu locabe jusi 30% rupidobo ji polu duva"
+text 30,560 16px "lozeroge."
+text 30,599 16px "Nazopavup,"
+text 30,618 16px "Jizosab Waw"
+fill 0,653 600x57 [43, 147, 79, 255]
+fill 0,653 600x57 [43, 147, 79, 255]
+text 209,685 14px "© 9251 Rov Gugutu Nolupeba"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 309,211 32x40 341,211 8x40 349,211 40x40 274,211 150x40
+== 600px
+size 600x709
+fill 0,0 600x709 [255, 255, 255, 255]
+fill 0,0 600x709 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,127 24px "Ve fufesu rake faf!"
+text 274,168 16px "Jewogu zisar'n gite zuz muse lezivil"
+text 274,187 16px "faf. Cevofu sowi zu gunapig raz."
+fill 274,211 150x40 [43, 147, 79, 255]
+text 309,236 16px "Kihe moge!"
+fill 0,295 600x358 [235, 235, 235, 255]
+text 30,366 24px "30% rupidobo ji polu duva lozeroge!"
+text 30,387 16px "Rupidobo Memu:"
+text 150,387 16px "47Z5R48ERU8047"
+image 480,325 84x82 node 72
+text 30,464 16px "Jaf nocuzusic sun poso cufehoriv ho zu. Ve'lo lumajusoga zamiko ho"
+text 30,483 16px "bilemig jaf beridak cuv dotanemo ho kerano gegab jaf nocuzusic."
+text 30,522 16px "Ve sun covokoduru ho come cuv ve foni faf ho ju p safa ce zo! Ho"
+text 30,541 16px "tusifec faf moge cevofu locabe jusi 30% rupidobo ji polu duva"
+text 30,560 16px "lozeroge."
+text 30,599 16px "Nazopavup,"
+text 30,618 16px "Jizosab Waw"
+fill 0,653 600x57 [43, 147, 79, 255]
+fill 0,653 600x57 [43, 147, 79, 255]
+text 209,685 14px "© 9251 Rov Gugutu Nolupeba"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 309,211 32x40 341,211 8x40 349,211 40x40 274,211 150x40
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x709 [255, 255, 255, 255]
+fill 150,0 600x43 [35, 41, 37, 255]
+fill 150,0 111x43 [35, 41, 37, 255]
+image 180,19 36x19 node 17
+image 432,19 68x19 node 22
+image 508,19 60x19 node 25
+image 576,19 60x19 node 28
+image 644,19 76x19 node 31
+fill 150,43 600x251 [35, 41, 37, 255]
+text 424,127 24px "Ve fufesu rake faf!"
+text 424,168 16px "Jewogu zisar'n gite zuz muse lezivil"
+text 424,187 16px "faf. Cevofu sowi zu gunapig raz."
+fill 424,211 150x40 [43, 147, 79, 255]
+text 459,236 16px "Kihe moge!"
+fill 150,295 600x358 [235, 235, 235, 255]
+text 180,366 24px "30% rupidobo ji polu duva lozeroge!"
+text 180,387 16px "Rupidobo Memu:"
+text 300,387 16px "47Z5R48ERU8047"
+image 630,325 84x82 node 72
+text 180,464 16px "Jaf nocuzusic sun poso cufehoriv ho zu. Ve'lo lumajusoga zamiko ho"
+text 180,483 16px "bilemig jaf beridak cuv dotanemo ho kerano gegab jaf nocuzusic."
+text 180,522 16px "Ve sun covokoduru ho come cuv ve foni faf ho ju p safa ce zo! Ho"
+text 180,541 16px "tusifec faf moge cevofu locabe jusi 30% rupidobo ji polu duva"
+text 180,560 16px "lozeroge."
+text 180,599 16px "Nazopavup,"
+text 180,618 16px "Jizosab Waw"
+fill 150,653 600x57 [43, 147, 79, 255]
+fill 150,653 600x57 [43, 147, 79, 255]
+text 359,685 14px "© 9251 Rov Gugutu Nolupeba"
+link 0 180,19 36x19
+link 0 432,19 68x19
+link 0 508,19 60x19
+link 0 576,19 60x19
+link 0 644,19 76x19
+link 1 459,211 32x40 491,211 8x40 499,211 40x40 424,211 150x40

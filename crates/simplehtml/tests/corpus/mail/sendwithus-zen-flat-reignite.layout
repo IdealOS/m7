@@ -1,0 +1,87 @@
+== 360px
+size 360x503
+fill 0,0 360x503 [51, 51, 51, 255]
+fill 0,0 600x503 [51, 51, 51, 255]
+fill 0,0 600x503 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x273 [255, 255, 255, 255]
+fill 20,131 560x209 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Wo rewe nal!"
+fill 20,170 560x65 [255, 255, 255, 255]
+text 20,186 15px "Ke'c pela cus jika gos vewa.. wo rewe nal! Zemu duni su pu gos"
+text 492,186 15px "ketod 52%"
+text 20,208 15px "vod"
+text 50,208 15px "zuj so wez kerures sohatuhi!"
+fill 20,235 560x40 [255, 255, 255, 255]
+fill 20,235 200x40 [0, 128, 0, 255]
+fill 20,235 200x40 [0, 128, 0, 255]
+text 62,260 18px "Sazehe Fumida"
+fill 220,235 360x40 [255, 255, 255, 255]
+text 220,239 15px "\u{a0}"
+fill 20,275 560x65 [255, 255, 255, 255]
+text 20,311 15px "Ger nal ruvi!"
+text 20,333 15px "Gijo Kerures Co tehi"
+fill 0,374 600x99 [238, 238, 238, 255]
+text 268,417 13px "Kerures Co"
+text 173,437 13px "re Kerures Co Vibesepafefa, PIR zihekah"
+link 0 62,235 54x40 116,235 9x40 124,235 54x40 20,235 200x40
+== 600px
+size 600x503
+fill 0,0 600x503 [51, 51, 51, 255]
+fill 0,0 600x503 [51, 51, 51, 255]
+fill 0,0 600x503 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x273 [255, 255, 255, 255]
+fill 20,131 560x209 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Wo rewe nal!"
+fill 20,170 560x65 [255, 255, 255, 255]
+text 20,186 15px "Ke'c pela cus jika gos vewa.. wo rewe nal! Zemu duni su pu gos"
+text 492,186 15px "ketod 52%"
+text 20,208 15px "vod"
+text 50,208 15px "zuj so wez kerures sohatuhi!"
+fill 20,235 560x40 [255, 255, 255, 255]
+fill 20,235 200x40 [0, 128, 0, 255]
+fill 20,235 200x40 [0, 128, 0, 255]
+text 62,260 18px "Sazehe Fumida"
+fill 220,235 360x40 [255, 255, 255, 255]
+text 220,239 15px "\u{a0}"
+fill 20,275 560x65 [255, 255, 255, 255]
+text 20,311 15px "Ger nal ruvi!"
+text 20,333 15px "Gijo Kerures Co tehi"
+fill 0,374 600x99 [238, 238, 238, 255]
+text 268,417 13px "Kerures Co"
+text 173,437 13px "re Kerures Co Vibesepafefa, PIR zihekah"
+link 0 62,235 54x40 116,235 9x40 124,235 54x40 20,235 200x40
+== 900px
+size 900x503
+fill 0,0 900x503 [51, 51, 51, 255]
+fill 0,0 900x503 [51, 51, 51, 255]
+fill 0,0 900x503 [51, 51, 51, 255]
+fill 150,30 600x71 [238, 238, 238, 255]
+image 170,30 196x60 node 14
+fill 150,101 600x273 [255, 255, 255, 255]
+fill 170,131 560x209 [255, 255, 255, 255]
+fill 170,131 560x39 [255, 255, 255, 255]
+text 170,150 24px "Wo rewe nal!"
+fill 170,170 560x65 [255, 255, 255, 255]
+text 170,186 15px "Ke'c pela cus jika gos vewa.. wo rewe nal! Zemu duni su pu gos"
+text 642,186 15px "ketod 52%"
+text 170,208 15px "vod"
+text 200,208 15px "zuj so wez kerures sohatuhi!"
+fill 170,235 560x40 [255, 255, 255, 255]
+fill 170,235 200x40 [0, 128, 0, 255]
+fill 170,235 200x40 [0, 128, 0, 255]
+text 212,260 18px "Sazehe Fumida"
+fill 370,235 360x40 [255, 255, 255, 255]
+text 370,239 15px "\u{a0}"
+fill 170,275 560x65 [255, 255, 255, 255]
+text 170,311 15px "Ger nal ruvi!"
+text 170,333 15px "Gijo Kerures Co tehi"
+fill 150,374 600x99 [238, 238, 238, 255]
+text 418,417 13px "Kerures Co"
+text 323,437 13px "re Kerures Co Vibesepafefa, PIR zihekah"
+link 0 212,235 54x40 266,235 9x40 274,235 54x40 170,235 200x40

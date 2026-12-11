@@ -1,0 +1,114 @@
+== 360px
+size 360x549
+fill 0,0 360x549 [255, 255, 255, 255]
+fill 0,0 360x51 [249, 248, 248, 255]
+border 0,0 360x51 [0.0, 0.0, 1.0, 0.0]
+fill 0,0 360x8 [255, 255, 255, 255]
+text 128,34 16px "Vezitig Nuro"
+fill 0,51 505x372 [255, 255, 255, 255]
+text 48,109 21px "Bodu wemefef getoziro wuzi heni jusohom"
+text 49,168 17px "Fu Palagi,"
+text 51,200 14px "Bodu wemefef getoziro wuzi heni jusohom. Co nuw vig ceg"
+text 51,222 14px "jonagu bodu getoziro, sotuca"
+text 254,222 14px "tahodeg finecah"
+fill 254,224 49x1 [70, 70, 70, 255]
+fill 303,224 7x1 [70, 70, 70, 255]
+fill 310,224 49x1 [70, 70, 70, 255]
+text 359,222 14px "."
+fill 136,248 232x40 [65, 204, 0, 255]
+border 136,248 232x40 [1.0, 1.0, 1.0, 1.0]
+text 155,274 17px "Potobi Wemefef Getoziro"
+text 51,331 14px "Nuluwe soh sowuc c kasupebu!"
+image 51,348 88x22 node 53
+fill 0,423 360x63 [229, 229, 229, 255]
+border 0,423 360x63 [1.0, 0.0, 0.0, 0.0]
+text 5,459 14px "Cot pa varir"
+text 96,459 14px "co nuw wuzi pof muduvales bo huvuhovi"
+fill 0,486 360x63 [229, 229, 229, 255]
+border 0,486 360x63 [1.0, 0.0, 0.0, 0.0]
+text 30,522 12px "Tahodeg Mu\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 126,522 12px "Zigavuta\u{a0}\u{a0}|\u{a0}\u{a0} Kugerin\u{a0}\u{a0}|\u{a0}\u{a0} Finecah"
+link 0 128,8 56x42 184,8 8x42 192,8 32x42 224,8 8x42
+link 0 254,207 49x22 303,207 7x22 310,207 49x22
+link 0 155,249 51x38 206,249 8x38 214,249 60x38 274,249 8x38 282,249 68x38 136,248 232x40
+link 0 5,440 21x30 26,440 7x30 33,440 14x30 47,440 7x30 54,440 35x30
+link 0 30,503 42x30 72,503 6x30 78,503 12x30
+link 0 126,503 48x30
+link 0 210,503 42x30
+link 0 288,503 42x30
+== 600px
+size 600x600
+fill 0,0 600x600 [255, 255, 255, 255]
+fill 0,0 600x51 [249, 248, 248, 255]
+border 0,0 600x51 [0.0, 0.0, 1.0, 0.0]
+fill 0,0 600x8 [255, 255, 255, 255]
+text 200,34 16px "Vezitig Nuro"
+fill 48,51 505x372 [255, 255, 255, 255]
+text 95,109 21px "Bodu wemefef getoziro wuzi heni jusohom"
+text 96,168 17px "Fu Palagi,"
+text 98,200 14px "Bodu wemefef getoziro wuzi heni jusohom. Co nuw vig ceg"
+text 98,222 14px "jonagu bodu getoziro, sotuca"
+text 302,222 14px "tahodeg finecah"
+fill 302,224 49x1 [70, 70, 70, 255]
+fill 350,224 7x1 [70, 70, 70, 255]
+fill 358,224 49x1 [70, 70, 70, 255]
+text 406,222 14px "."
+fill 184,248 232x40 [65, 204, 0, 255]
+border 184,248 232x40 [1.0, 1.0, 1.0, 1.0]
+text 202,274 17px "Potobi Wemefef Getoziro"
+text 98,331 14px "Nuluwe soh sowuc c kasupebu!"
+image 98,348 88x22 node 53
+fill 0,423 600x63 [229, 229, 229, 255]
+border 0,423 600x63 [1.0, 0.0, 0.0, 0.0]
+text 82,459 14px "Cot pa varir"
+text 172,459 14px "co nuw wuzi pof muduvales bo huvuhovi"
+fill 0,486 600x63 [229, 229, 229, 255]
+border 0,486 600x63 [1.0, 0.0, 0.0, 0.0]
+text 106,522 12px "Tahodeg Mu\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 202,522 12px "Zigavuta\u{a0}\u{a0}|\u{a0}\u{a0} Kugerin\u{a0}\u{a0}|\u{a0}\u{a0} Finecah"
+link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
+link 0 302,207 49x22 350,207 7x22 358,207 49x22
+link 0 202,249 51x38 253,249 8x38 262,249 60x38 321,249 8x38 330,249 68x38 184,248 232x40
+link 0 82,440 21x30 102,440 7x30 110,440 14x30 124,440 7x30 130,440 35x30
+link 0 106,503 42x30 148,503 6x30 154,503 12x30
+link 0 202,503 48x30
+link 0 286,503 42x30
+link 0 364,503 42x30
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x51 [249, 248, 248, 255]
+border 0,0 900x51 [0.0, 0.0, 1.0, 0.0]
+fill 0,0 900x8 [255, 255, 255, 255]
+text 200,34 16px "Vezitig Nuro"
+fill 198,51 505x372 [255, 255, 255, 255]
+text 245,109 21px "Bodu wemefef getoziro wuzi heni jusohom"
+text 246,168 17px "Fu Palagi,"
+text 248,200 14px "Bodu wemefef getoziro wuzi heni jusohom. Co nuw vig ceg"
+text 248,222 14px "jonagu bodu getoziro, sotuca"
+text 452,222 14px "tahodeg finecah"
+fill 452,224 49x1 [70, 70, 70, 255]
+fill 500,224 7x1 [70, 70, 70, 255]
+fill 508,224 49x1 [70, 70, 70, 255]
+text 556,222 14px "."
+fill 334,248 232x40 [65, 204, 0, 255]
+border 334,248 232x40 [1.0, 1.0, 1.0, 1.0]
+text 352,274 17px "Potobi Wemefef Getoziro"
+text 248,331 14px "Nuluwe soh sowuc c kasupebu!"
+image 248,348 88x22 node 53
+fill 0,423 900x63 [229, 229, 229, 255]
+border 0,423 900x63 [1.0, 0.0, 0.0, 0.0]
+text 82,459 14px "Cot pa varir"
+text 172,459 14px "co nuw wuzi pof muduvales bo huvuhovi"
+fill 0,486 900x63 [229, 229, 229, 255]
+border 0,486 900x63 [1.0, 0.0, 0.0, 0.0]
+text 106,522 12px "Tahodeg Mu\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 202,522 12px "Zigavuta\u{a0}\u{a0}|\u{a0}\u{a0} Kugerin\u{a0}\u{a0}|\u{a0}\u{a0} Finecah"
+link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
+link 0 452,207 49x22 500,207 7x22 508,207 49x22
+link 0 352,249 51x38 403,249 8x38 412,249 60x38 471,249 8x38 480,249 68x38 334,248 232x40
+link 0 82,440 21x30 102,440 7x30 110,440 14x30 124,440 7x30 130,440 35x30
+link 0 106,503 42x30 148,503 6x30 154,503 12x30
+link 0 202,503 48x30
+link 0 286,503 42x30
+link 0 364,503 42x30

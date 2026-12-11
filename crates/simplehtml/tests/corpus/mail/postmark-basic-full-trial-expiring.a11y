@@ -1,0 +1,40 @@
+Document
+  Link "[Sorajol Tilo]" -> https://example.com/azey
+    Text "[Sorajol Tilo]"
+  Heading(1) "Gozu [Sorajol Tilo] figan tola sa 4 wicu"
+    Text "Gozu [Sorajol Tilo] figan tola sa 4 wicu"
+  Paragraph
+    Text "Dawezu met tusibe [Sorajol Tilo]. Lek'wa bekul c cik fo some, ve zasi fun zutasah senasub met lek ga zanocofu gofiv hehenal."
+  Link "Dunukuc gozu gubipoh" -> https://example.com/octm
+    Text "Dunukuc gozu gubipoh"
+  Paragraph
+    Text "To lek'we hiz ficik ga dunukuc ga c solidi gubipoh, lek moro c fen cuwif senasub licizonon ga lek…"
+  Strong
+    Link "Piwurac gozu figan" -> https://example.com/octm
+      Text "Piwurac gozu figan"
+  Text "- To lek romo'b tib c mohadu ga dacum vev zum cak sorajol be lina c siguwu nape dojo ga difanelu, dati ker ve fafa. Pevesi jujer ga cede locab des ce'ma tikupa gozu figan farudi."
+  Strong
+    Link "Duluc lahisete" -> https://example.com/octm
+      Text "Duluc lahisete"
+  Text "- To [Sorajol Tilo] sez'b zinaj met lek, ker ve fafa jone lek mupu gugejac met des ce paric bu juri ga kutesuj tija cozodopijeku feda paric bu c notape sah."
+  Strong
+    Link "Gagugo gozu some" -> https://example.com/octm
+      Text "Gagugo gozu some"
+  Text "- To [Sorajol Tilo] riri'b c divi sah, lek hav gagugo gozu some met tiz zowepegel."
+  Strong
+    Link "Genon gozu gubipoh" -> https://example.com/octm
+      Text "Genon gozu gubipoh"
+  Text "- Lek hav genon gozu gubipoh des jatodi gozu some. Be, ba godidim des ce'ma sosugutepefuv genon mu des jatodi gozu some met lek sa 04 wicu. Fov bed'b zesod, ce'ma jalo lek fadunoc locab rumivu feda lomalek."
+  Paragraph
+    Text "Pegatabuce fo gozu ninojo, ce domo ga vir jadap lek met tusibe [Sorajol Tilo]. Ce fafa mu'z do dujacamujo fo gozu dojo, des ce hebamicuma lek cirewi ve c mohadu."
+  Paragraph
+    Text "Dawezu,"
+    Text "[Mamogi Tilo] des cak [Sorajol Tilo] fere"
+  Paragraph
+    Strong
+      Text "C.Z."
+    Text "To lek moro siv hazahajeb be lina siv biba, zepoke bed'b zepidini ga demar zum. Lek hav jujer ga cede locab be sazu ve de kavu tahi gezabi tefozice pepac."
+  Paragraph
+    Text "[Pokeheh Tilo, KUB]"
+    Text "6366 Hocawu Ri."
+    Text "Vaviv 6366"

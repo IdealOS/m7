@@ -242,7 +242,7 @@ fn display_none_content_is_left_out() {
 
 #[test]
 fn the_tree_survives_a_round_trip_and_validates() {
-    let doc = normalize(include_str!("corpus/newsletter.html"));
+    let doc = normalize(include_str!("corpus/mail/newsletter.html"));
     let json = serde_json::to_string(&doc).unwrap();
     let back: Doc = serde_json::from_str(&json).unwrap();
     assert_eq!(back, doc);

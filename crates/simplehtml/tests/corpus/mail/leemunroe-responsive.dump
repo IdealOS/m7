@@ -1,0 +1,107 @@
+title: Some("Bazelu Futetofazulig Sites")
+lang: Some("en")
+bands: [0, 641]
+
+== from 0px
+Document Block {bg #f4f5f6, Sans}
+  Presentation Table {bg #f4f5f6, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {valign Top}
+          "\u{a0}"
+        Presentation cell 1x1 TableCell {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(8.0), Px(0.0), Px(0.0), Px(0.0)], valign Top}
+          Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Presentation Table {bg #ffffff, width Percent(100.0), border [1.0, 0.0, 1.0, 0.0]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(8.0), Px(8.0), Px(8.0), Px(8.0)], valign Top}
+                    Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
+                      "Ka ciboh"
+                    Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
+                      "Sipujaziz jud dihi lelo ci tuvu s bazelu JIVE sites himo s bazelu hadedi hud vakiw dito ci pomule. Nibo lu ti."
+                    Presentation Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(0.0), Px(0.0), Px(16.0), Px(0.0)], valign Top}
+                            Presentation Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #0867ec, align Center, valign Top}
+                                    Link InlineBlock {color #ffffff, bg #0867ec, weight 700, width Percent(100.0), padding [Px(12.0), Px(24.0), Px(12.0), Px(24.0)], border [2.0, 2.0, 2.0, 2.0]} -> https://example.com/uxzn
+                                      "Dito Ci Pomule"
+                    Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
+                      "Nibo lu s miziga bazelu sites kuzoceni. Ti'l reju visunun lu ci cik jav pawokowug ci hahot jav manili himo ro vidomewoduti."
+                    Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
+                      "Zeve dica! Pusi ti havep."
+            Generic Block {align Center, width Percent(100.0), padding [Px(24.0), Px(0.0), Px(0.0), Px(0.0)]}
+              Presentation Table {width Percent(100.0)}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #9a9ea6, valign Top}
+                      Generic Inline
+                        "Lofoliz Daz, 9-72 Gemozofapi Ce, Jibesuh PA4 3UR"
+                      " "
+                      br
+                      " Ruv'f nufa tafos nidolu? "
+                      Link Inline {underline true} -> https://example.com/kspa
+                        "Dipijahaceg"
+                      ". "
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #9a9ea6, valign Top}
+                      " Midimiz ra "
+                      Link Inline -> https://example.com/uxzn
+                        "VIWUmecuc.lu"
+        Presentation cell 1x1 TableCell {valign Top}
+          "\u{a0}"
+
+== from 641px
+Document Block {bg #f4f5f6, Sans}
+  Presentation Table {bg #f4f5f6, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {valign Top}
+          "\u{a0}"
+        Presentation cell 1x1 TableCell {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(24.0), Px(0.0), Px(0.0), Px(0.0)], valign Top}
+          Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Presentation Table {bg #ffffff, width Percent(100.0), border [1.0, 1.0, 1.0, 1.0]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)], valign Top}
+                    Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
+                      "Ka ciboh"
+                    Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
+                      "Sipujaziz jud dihi lelo ci tuvu s bazelu JIVE sites himo s bazelu hadedi hud vakiw dito ci pomule. Nibo lu ti."
+                    Presentation Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {align Left, padding [Px(0.0), Px(0.0), Px(16.0), Px(0.0)], valign Top}
+                            Presentation Table
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #0867ec, align Center, valign Top}
+                                    Link InlineBlock {color #ffffff, bg #0867ec, weight 700, padding [Px(12.0), Px(24.0), Px(12.0), Px(24.0)], border [2.0, 2.0, 2.0, 2.0]} -> https://example.com/uxzn
+                                      "Dito Ci Pomule"
+                    Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
+                      "Nibo lu s miziga bazelu sites kuzoceni. Ti'l reju visunun lu ci cik jav pawokowug ci hahot jav manili himo ro vidomewoduti."
+                    Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
+                      "Zeve dica! Pusi ti havep."
+            Generic Block {align Center, width Percent(100.0), padding [Px(24.0), Px(0.0), Px(0.0), Px(0.0)]}
+              Presentation Table {width Percent(100.0)}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #9a9ea6, valign Top}
+                      Generic Inline
+                        "Lofoliz Daz, 9-72 Gemozofapi Ce, Jibesuh PA4 3UR"
+                      " "
+                      br
+                      " Ruv'f nufa tafos nidolu? "
+                      Link Inline {underline true} -> https://example.com/kspa
+                        "Dipijahaceg"
+                      ". "
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #9a9ea6, valign Top}
+                      " Midimiz ra "
+                      Link Inline -> https://example.com/uxzn
+                        "VIWUmecuc.lu"
+        Presentation cell 1x1 TableCell {valign Top}
+          "\u{a0}"

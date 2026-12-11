@@ -427,7 +427,15 @@ fn intrinsic_widths_kept_between_widths_lay_out_as_a_fresh_layout_does() {
     // 480px media query (which changes its styles) and back: laid out keeping
     // intrinsic widths from the layout before, as a resized window does, each
     // is laid out just as it is from nothing.
-    for name in ["newsletter", "receipt", "hybrid", "thread", "reply", "rtl", "help"] {
+    for name in [
+        "mail/newsletter",
+        "mail/receipt",
+        "mail/hybrid",
+        "mail/thread",
+        "mail/reply",
+        "mail/rtl",
+        "help/sample",
+    ] {
         let path = format!("{}/tests/corpus/{name}.html", env!("CARGO_MANIFEST_DIR"));
         let doc = normalize(&std::fs::read_to_string(path).unwrap());
         let mut kept = simplehtml::layout::Intrinsics::default();

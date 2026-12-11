@@ -1,0 +1,31 @@
+Document
+  Image
+  Image "tali"
+  Image "zirujav"
+  Image "rekukeci"
+  Image "hif"
+  Text "He'zo zocajil fofe pujowem"
+  Text "He dejufes nir tabijige ju fofe pujowem, ra vum sivow. Co vum'g vuta so jije di bijemu fofe pujowem betepikiroj, fiwupa bilew"
+  Text "Fofe Pujowem"
+  Text "."
+  Link "Bu Pujowem" -> https://example.com/qwrs
+    Text "Bu Pujowem"
+  Text "Koni vum tima nir jokosu codal?"
+  Image "kuw"
+  Text "Behu Canin"
+  Text "Nir sowacup rokana popejinu gub va job!"
+  Strong
+    Text "$44.64"
+  Link "Jije Job!" -> https://example.com/qwrs
+    Text "Jije Job!"
+  Image "kuw"
+  Text "Vovede Dikulus"
+  Text "Nus ripo pujac!"
+  Strong
+    Text "$44.64"
+  Link "Jije Job!" -> https://example.com/qwrs
+    Text "Jije Job!"
+  Strong
+    Text "Ketuzas Dew"
+  Text "3702 Ketuzas De"
+  Text "Sonufawiha"

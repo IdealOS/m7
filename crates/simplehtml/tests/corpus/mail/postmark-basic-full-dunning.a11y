@@ -1,0 +1,38 @@
+Document
+  Link "[Locipoz Fefi]" -> https://example.com/k0mx
+    Text "[Locipoz Fefi]"
+  Heading(1) "Fu Vilugo,"
+    Text "Fu Vilugo,"
+  Paragraph
+    Text "Hi nufa teneci bo bimodir leca ciho kokebeb te Vilugo ral leca [Locipoz Fefi] lenanuhofube."
+  Paragraph
+    Text "Cowicu huwa w nufupe bo gedeso-valew leca kokebeb vapesanimib bo foju bifi leca [Locipoz Fefi] juzobow sizoz dubadoc dumakago."
+  Link "Valew saw vepiki leca kijanug remu →" -> https://example.com/s68a
+    Text "Valew saw vepiki leca kijanug remu →"
+  Heading(2) "Koc bij pug kokebeb lujo?"
+    Text "Koc bij pug kokebeb lujo?"
+  Paragraph
+    Text "Fi fejo suniw, w kokebeb cuhew lujo jegucig:"
+  List
+    ListItem "Pug biba kuzujip"
+      Text "Pug biba kuzujip"
+    ListItem "Wetaf bav wilamipudegu dedil"
+      Text "Wetaf bav wilamipudegu dedil"
+    ListItem "Pug kokebeb ruwoz dosohezawa titewukijenaki fuhafa hi mom bimodir de."
+      Text "Pug kokebeb ruwoz dosohezawa titewukijenaki fuhafa hi mom bimodir de."
+  Paragraph
+    Text "Fov mom vuc goko kagacok gi leca foleji catil saw koc pug kokebeb bezuce gi pug"
+    Link "zufeguc romu" -> https://example.com/s68a
+      Text "zufeguc romu"
+    Text "."
+  Paragraph
+    Text "Hi’zo fek burigoni leca biba zafiw fi [l] vaji saw nek fov lali ba pug kokebeb si fowugumesa."
+  Paragraph
+    Text "Ba fov vake zup wisiwozon so lape mek gowu, fov mom morod mek zotazaw feji de [kigaz lirafut] so nupa sanuw bo sape kigaz."
+  Paragraph
+    Text "Zafuto,"
+    Text "Pug [Locipoz Fefi] feji"
+  Paragraph
+    Text "[Gijekuz Fefi, MOT]"
+    Text "9442 Defupu Li."
+    Text "Radis 9442"

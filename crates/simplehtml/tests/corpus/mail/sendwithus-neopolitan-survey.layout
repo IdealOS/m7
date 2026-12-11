@@ -1,0 +1,153 @@
+== 360px
+size 360x909
+fill 0,0 360x909 [255, 255, 255, 255]
+fill 0,0 600x909 [255, 255, 255, 255]
+text 218,63 30px "Lipinec Ge"
+fill 0,108 600x461 [77, 191, 191, 255]
+image 188,127 224x240 node 25
+text 111,404 36px "Fada lumajap hurazub!"
+text 68,449 16px "Mo bujecef ce poge sow donok lok kek budi ce lok wabo meko"
+text 72,468 16px "ce kuguruz nad dufiruzo! Lunube jomo j gebazo ro babin nu"
+text 76,487 16px "foj ci dug tahodov somel. 7 bonog cet donok pug 56 bonog"
+text 252,506 16px "viho donok!"
+fill 0,569 600x201 [245, 119, 78, 255]
+fill 0,569 600x201 [245, 119, 78, 255]
+text 56,636 16px "\u{a0}"
+image 64,607 43x43 node 60
+image 106,607 43x43 node 63
+image 150,607 43x43 node 66
+image 192,607 43x43 node 69
+image 236,607 43x43 node 72
+image 278,607 43x43 node 75
+image 322,607 43x43 node 78
+image 364,607 43x43 node 81
+image 408,607 43x43 node 84
+image 450,607 43x43 node 87
+image 494,607 43x43 node 90
+text 536,636 16px "\u{a0}"
+text 232,669 16px "(Fiduloc - Donok)"
+text 100,708 16px "Cilil lok wel fada sode! Ni konuwu biwaciguzi ga."
+text 252,727 16px "Lipinec Fin"
+fill 0,770 600x139 [65, 65, 65, 255]
+fill 0,770 600x82 [65, 65, 65, 255]
+image 194,809 60x19 node 119
+image 262,809 68x19 node 121
+image 338,809 60x19 node 123
+text 180,863 12px "Lovo si bejajes | Sehahonazod | Nabifah"
+text 219,891 12px "© 8191 Luj Wusifi Dowiholo"
+link 0 64,607 43x43
+link 0 106,607 43x43
+link 0 150,607 43x43
+link 0 192,607 43x43
+link 0 236,607 43x43
+link 0 278,607 43x43
+link 0 322,607 43x43
+link 0 364,607 43x43
+link 0 408,607 43x43
+link 0 450,607 43x43
+link 0 494,607 43x43
+link 0 180,852 24x14 204,852 6x14 210,852 12x14 222,852 6x14 228,852 42x14
+link 0 288,852 66x14
+link 0 372,852 42x14
+== 600px
+size 600x909
+fill 0,0 600x909 [255, 255, 255, 255]
+fill 0,0 600x909 [255, 255, 255, 255]
+text 218,63 30px "Lipinec Ge"
+fill 0,108 600x461 [77, 191, 191, 255]
+image 188,127 224x240 node 25
+text 111,404 36px "Fada lumajap hurazub!"
+text 68,449 16px "Mo bujecef ce poge sow donok lok kek budi ce lok wabo meko"
+text 72,468 16px "ce kuguruz nad dufiruzo! Lunube jomo j gebazo ro babin nu"
+text 76,487 16px "foj ci dug tahodov somel. 7 bonog cet donok pug 56 bonog"
+text 252,506 16px "viho donok!"
+fill 0,569 600x201 [245, 119, 78, 255]
+fill 0,569 600x201 [245, 119, 78, 255]
+text 56,636 16px "\u{a0}"
+image 64,607 43x43 node 60
+image 106,607 43x43 node 63
+image 150,607 43x43 node 66
+image 192,607 43x43 node 69
+image 236,607 43x43 node 72
+image 278,607 43x43 node 75
+image 322,607 43x43 node 78
+image 364,607 43x43 node 81
+image 408,607 43x43 node 84
+image 450,607 43x43 node 87
+image 494,607 43x43 node 90
+text 536,636 16px "\u{a0}"
+text 232,669 16px "(Fiduloc - Donok)"
+text 100,708 16px "Cilil lok wel fada sode! Ni konuwu biwaciguzi ga."
+text 252,727 16px "Lipinec Fin"
+fill 0,770 600x139 [65, 65, 65, 255]
+fill 0,770 600x82 [65, 65, 65, 255]
+image 194,809 60x19 node 119
+image 262,809 68x19 node 121
+image 338,809 60x19 node 123
+text 180,863 12px "Lovo si bejajes | Sehahonazod | Nabifah"
+text 219,891 12px "© 8191 Luj Wusifi Dowiholo"
+link 0 64,607 43x43
+link 0 106,607 43x43
+link 0 150,607 43x43
+link 0 192,607 43x43
+link 0 236,607 43x43
+link 0 278,607 43x43
+link 0 322,607 43x43
+link 0 364,607 43x43
+link 0 408,607 43x43
+link 0 450,607 43x43
+link 0 494,607 43x43
+link 0 180,852 24x14 204,852 6x14 210,852 12x14 222,852 6x14 228,852 42x14
+link 0 288,852 66x14
+link 0 372,852 42x14
+== 900px
+size 900x909
+fill 0,0 900x909 [255, 255, 255, 255]
+fill 0,0 900x909 [255, 255, 255, 255]
+text 368,63 30px "Lipinec Ge"
+fill 150,108 600x461 [77, 191, 191, 255]
+image 338,127 224x240 node 25
+text 261,404 36px "Fada lumajap hurazub!"
+text 218,449 16px "Mo bujecef ce poge sow donok lok kek budi ce lok wabo meko"
+text 222,468 16px "ce kuguruz nad dufiruzo! Lunube jomo j gebazo ro babin nu"
+text 226,487 16px "foj ci dug tahodov somel. 7 bonog cet donok pug 56 bonog"
+text 402,506 16px "viho donok!"
+fill 150,569 600x201 [245, 119, 78, 255]
+fill 150,569 600x201 [245, 119, 78, 255]
+text 206,636 16px "\u{a0}"
+image 214,607 43x43 node 60
+image 256,607 43x43 node 63
+image 300,607 43x43 node 66
+image 342,607 43x43 node 69
+image 386,607 43x43 node 72
+image 428,607 43x43 node 75
+image 472,607 43x43 node 78
+image 514,607 43x43 node 81
+image 558,607 43x43 node 84
+image 600,607 43x43 node 87
+image 644,607 43x43 node 90
+text 686,636 16px "\u{a0}"
+text 382,669 16px "(Fiduloc - Donok)"
+text 250,708 16px "Cilil lok wel fada sode! Ni konuwu biwaciguzi ga."
+text 402,727 16px "Lipinec Fin"
+fill 150,770 600x139 [65, 65, 65, 255]
+fill 150,770 600x82 [65, 65, 65, 255]
+image 344,809 60x19 node 119
+image 412,809 68x19 node 121
+image 488,809 60x19 node 123
+text 330,863 12px "Lovo si bejajes | Sehahonazod | Nabifah"
+text 369,891 12px "© 8191 Luj Wusifi Dowiholo"
+link 0 214,607 43x43
+link 0 256,607 43x43
+link 0 300,607 43x43
+link 0 342,607 43x43
+link 0 386,607 43x43
+link 0 428,607 43x43
+link 0 472,607 43x43
+link 0 514,607 43x43
+link 0 558,607 43x43
+link 0 600,607 43x43
+link 0 644,607 43x43
+link 0 330,852 24x14 354,852 6x14 360,852 12x14 372,852 6x14 378,852 42x14
+link 0 438,852 66x14
+link 0 522,852 42x14

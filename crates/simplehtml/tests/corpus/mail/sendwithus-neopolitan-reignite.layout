@@ -1,0 +1,99 @@
+== 360px
+size 360x1025
+fill 0,0 360x1025 [255, 255, 255, 255]
+fill 0,0 600x1025 [255, 255, 255, 255]
+text 218,63 30px "Sinibez Co"
+fill 0,108 600x413 [77, 191, 191, 255]
+image 174,127 253x181 node 25
+text 192,345 36px "Ci vida ges!"
+text 132,390 16px "Goca Sinibez Co pebulav foc lih ci‘ge goca"
+text 132,409 16px "ges c 21% gerekeju za pode zile vigemebu!"
+fill 200,433 200x50 [23, 143, 143, 255]
+text 268,463 16px "Purezube"
+fill 0,521 600x365 [245, 119, 78, 255]
+fill 0,521 600x86 [245, 119, 78, 255]
+text 192,597 36px "Kah Cufenabe"
+image 228,608 145x89 node 57
+text 140,735 16px "Lubapu gidovoti fefima sew buc gibeb! Du"
+text 152,754 16px "dovup ri sagi ges fuku, ci‘gi ril ges"
+text 264,774 16px "tocigam!"
+fill 200,798 200x50 [172, 77, 47, 255]
+text 260,827 16px "Rezet Tila"
+fill 0,886 600x139 [65, 65, 65, 255]
+fill 0,886 600x82 [65, 65, 65, 255]
+image 194,924 60x19 node 85
+image 262,924 68x19 node 87
+image 338,924 60x19 node 89
+text 180,978 12px "Zodo so kemocuj | Dutejajufur | Zutipow"
+text 219,1007 12px "© 3419 Buc Bazowi Lonipeno"
+link 0 268,433 64x50 200,433 200x50
+link 0 260,798 40x50 300,798 8x50 308,798 32x50 200,798 200x50
+link 1 180,968 24x14 204,968 6x14 210,968 12x14 222,968 6x14 228,968 42x14
+link 1 288,968 66x14
+link 1 372,968 42x14
+== 600px
+size 600x1025
+fill 0,0 600x1025 [255, 255, 255, 255]
+fill 0,0 600x1025 [255, 255, 255, 255]
+text 218,63 30px "Sinibez Co"
+fill 0,108 600x413 [77, 191, 191, 255]
+image 174,127 253x181 node 25
+text 192,345 36px "Ci vida ges!"
+text 132,390 16px "Goca Sinibez Co pebulav foc lih ci‘ge goca"
+text 132,409 16px "ges c 21% gerekeju za pode zile vigemebu!"
+fill 200,433 200x50 [23, 143, 143, 255]
+text 268,463 16px "Purezube"
+fill 0,521 600x365 [245, 119, 78, 255]
+fill 0,521 600x86 [245, 119, 78, 255]
+text 192,597 36px "Kah Cufenabe"
+image 228,608 145x89 node 57
+text 140,735 16px "Lubapu gidovoti fefima sew buc gibeb! Du"
+text 152,754 16px "dovup ri sagi ges fuku, ci‘gi ril ges"
+text 264,774 16px "tocigam!"
+fill 200,798 200x50 [172, 77, 47, 255]
+text 260,827 16px "Rezet Tila"
+fill 0,886 600x139 [65, 65, 65, 255]
+fill 0,886 600x82 [65, 65, 65, 255]
+image 194,924 60x19 node 85
+image 262,924 68x19 node 87
+image 338,924 60x19 node 89
+text 180,978 12px "Zodo so kemocuj | Dutejajufur | Zutipow"
+text 219,1007 12px "© 3419 Buc Bazowi Lonipeno"
+link 0 268,433 64x50 200,433 200x50
+link 0 260,798 40x50 300,798 8x50 308,798 32x50 200,798 200x50
+link 1 180,968 24x14 204,968 6x14 210,968 12x14 222,968 6x14 228,968 42x14
+link 1 288,968 66x14
+link 1 372,968 42x14
+== 900px
+size 900x1025
+fill 0,0 900x1025 [255, 255, 255, 255]
+fill 0,0 900x1025 [255, 255, 255, 255]
+text 368,63 30px "Sinibez Co"
+fill 150,108 600x413 [77, 191, 191, 255]
+image 324,127 253x181 node 25
+text 342,345 36px "Ci vida ges!"
+text 282,390 16px "Goca Sinibez Co pebulav foc lih ci‘ge goca"
+text 282,409 16px "ges c 21% gerekeju za pode zile vigemebu!"
+fill 350,433 200x50 [23, 143, 143, 255]
+text 418,463 16px "Purezube"
+fill 150,521 600x365 [245, 119, 78, 255]
+fill 150,521 600x86 [245, 119, 78, 255]
+text 342,597 36px "Kah Cufenabe"
+image 378,608 145x89 node 57
+text 290,735 16px "Lubapu gidovoti fefima sew buc gibeb! Du"
+text 302,754 16px "dovup ri sagi ges fuku, ci‘gi ril ges"
+text 414,774 16px "tocigam!"
+fill 350,798 200x50 [172, 77, 47, 255]
+text 410,827 16px "Rezet Tila"
+fill 150,886 600x139 [65, 65, 65, 255]
+fill 150,886 600x82 [65, 65, 65, 255]
+image 344,924 60x19 node 85
+image 412,924 68x19 node 87
+image 488,924 60x19 node 89
+text 330,978 12px "Zodo so kemocuj | Dutejajufur | Zutipow"
+text 369,1007 12px "© 3419 Buc Bazowi Lonipeno"
+link 0 418,433 64x50 350,433 200x50
+link 0 410,798 40x50 450,798 8x50 458,798 32x50 350,798 200x50
+link 1 330,968 24x14 354,968 6x14 360,968 12x14 372,968 6x14 378,968 42x14
+link 1 438,968 66x14
+link 1 522,968 42x14

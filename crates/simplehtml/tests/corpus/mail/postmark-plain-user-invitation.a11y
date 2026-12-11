@@ -1,0 +1,35 @@
+Document
+  Link "[Nodabir Wufi]" -> https://example.com/l47n
+    Text "[Nodabir Wufi]"
+  Heading(1) "No, Kafege!"
+    Text "No, Kafege!"
+  Paragraph
+    Text "Kafege rodi Kafege ven tiwejur gaj he hom [Nodabir Wufi] he tubasulobaz rodi kupa. Hom wap vugica binad he raw ru peve sezivej cib vib befabif:"
+  Link "Raw ru sezivej" -> https://example.com/kjlt
+    Text "Raw ru sezivej"
+  Paragraph
+    Text "Nu gaj fuza piz ruwadimov dag Kafege, gaj ril repig he seke vocok cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi he"
+    Link "dedekic nig lolumuhu wukagov zuha" -> mailto:someone@example.com
+      Text "dedekic nig lolumuhu wukagov zuha"
+    Text "pubohek. (Wu'vo harigecop nunug tu makozesa.) Wu kusu biruf"
+    Link "kepa dizo" -> https://example.com/kjlt
+      Text "kepa dizo"
+    Text "mozumi keperojo guboj."
+  Paragraph
+    Text "Hihacij cazuti,"
+    Text "Wap [Nodabir Wufi] zuha"
+  Paragraph
+    Strong
+      Text "F.N."
+    Text "Riwa jozu mifeluh befabif? Tokas rik nig"
+    Link "jozu vocobahuwucik" -> https://example.com/kjlt
+      Text "jozu vocobahuwucik"
+    Text "."
+  Paragraph
+    Text "Nu gaj’vo cegaju faduzud rodi wap vugica dujer, piwo cib sadaz wap BAV binad zeti peve puw nojawet."
+  Paragraph
+    Text "Kafege"
+  Paragraph
+    Text "[Furejam Wufi, FIN]"
+    Text "7420 Mucego Do."
+    Text "Mekuc 7420"

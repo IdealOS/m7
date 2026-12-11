@@ -1,0 +1,124 @@
+== 360px
+size 360x626
+text 16,38 24px "Writing"
+text 16,80 17px "A new message"
+text 16,118 16px "Choose"
+text 72,118 16px "Compose"
+text 136,118 16px "at the top of the sidebar."
+text 16,141 16px "Separate several addresses with commas."
+text 16,183 17px "Replying and forwarding"
+text 56,220 16px "Reply"
+text 104,220 16px "answers the sender."
+text 40,220 16px "•"
+text 56,244 16px "Reply all"
+text 136,244 16px "answers the sender and"
+text 56,267 16px "everyone else the message went to."
+text 40,244 16px "•"
+text 56,290 16px "Forward"
+text 120,290 16px "sends the message on to"
+text 56,313 16px "someone new, with its text quoted."
+text 40,290 16px "•"
+text 16,355 17px "Sending"
+text 16,393 16px "A message you send shows as"
+text 240,393 16px "Sending"
+text 304,393 16px "until"
+text 16,416 16px "Gmail has it, then moves to Sent. Without"
+text 16,439 16px "a connection it waits and goes when Mail"
+text 16,462 16px "can reach Gmail."
+text 16,502 16px "If Gmail refuses a message, it says"
+text 304,502 16px "Not"
+text 16,525 16px "sent"
+text 56,525 16px "and why. Choose"
+text 184,525 16px "Try again"
+text 264,525 16px "to send it"
+text 16,548 16px "again, or"
+text 96,548 16px "Discard"
+text 160,548 16px "to throw it away."
+text 16,587 16px "Back to Mail Help"
+fill 16,589 32x1 [0, 0, 238, 255]
+fill 48,589 8x1 [0, 0, 238, 255]
+fill 56,589 16x1 [0, 0, 238, 255]
+fill 72,589 8x1 [0, 0, 238, 255]
+fill 80,589 32x1 [0, 0, 238, 255]
+fill 112,589 8x1 [0, 0, 238, 255]
+fill 120,589 32x1 [0, 0, 238, 255]
+link 0 16,571 32x23 48,571 8x23 56,571 16x23 72,571 8x23 80,571 32x23 112,571 8x23 120,571 32x23
+== 600px
+size 600x533
+text 16,38 24px "Writing"
+text 16,80 17px "A new message"
+text 16,118 16px "Choose"
+text 72,118 16px "Compose"
+text 136,118 16px "at the top of the sidebar. Separate several addresses"
+text 16,141 16px "with commas."
+text 16,183 17px "Replying and forwarding"
+text 56,220 16px "Reply"
+text 104,220 16px "answers the sender."
+text 40,220 16px "•"
+text 56,244 16px "Reply all"
+text 136,244 16px "answers the sender and everyone else the message went"
+text 56,267 16px "to."
+text 40,244 16px "•"
+text 56,290 16px "Forward"
+text 120,290 16px "sends the message on to someone new, with its text quoted."
+text 40,290 16px "•"
+text 16,332 17px "Sending"
+text 16,370 16px "A message you send shows as"
+text 240,370 16px "Sending"
+text 304,370 16px "until Gmail has it, then moves to"
+text 16,393 16px "Sent. Without a connection it waits and goes when Mail can reach Gmail."
+text 16,432 16px "If Gmail refuses a message, it says"
+text 304,432 16px "Not sent"
+text 376,432 16px "and why. Choose"
+text 504,432 16px "Try again"
+text 16,455 16px "to send it again, or"
+text 184,455 16px "Discard"
+text 248,455 16px "to throw it away."
+text 16,494 16px "Back to Mail Help"
+fill 16,496 32x1 [0, 0, 238, 255]
+fill 48,496 8x1 [0, 0, 238, 255]
+fill 56,496 16x1 [0, 0, 238, 255]
+fill 72,496 8x1 [0, 0, 238, 255]
+fill 80,496 32x1 [0, 0, 238, 255]
+fill 112,496 8x1 [0, 0, 238, 255]
+fill 120,496 32x1 [0, 0, 238, 255]
+link 0 16,478 32x23 48,478 8x23 56,478 16x23 72,478 8x23 80,478 32x23 112,478 8x23 120,478 32x23
+== 900px
+size 900x487
+text 16,38 24px "Writing"
+text 16,80 17px "A new message"
+text 16,118 16px "Choose"
+text 72,118 16px "Compose"
+text 136,118 16px "at the top of the sidebar. Separate several addresses with commas."
+text 16,160 17px "Replying and forwarding"
+text 56,197 16px "Reply"
+text 104,197 16px "answers the sender."
+text 40,197 16px "•"
+text 56,220 16px "Reply all"
+text 136,220 16px "answers the sender and everyone else the message went to."
+text 40,220 16px "•"
+text 56,244 16px "Forward"
+text 120,244 16px "sends the message on to someone new, with its text quoted."
+text 40,244 16px "•"
+text 16,286 17px "Sending"
+text 16,323 16px "A message you send shows as"
+text 240,323 16px "Sending"
+text 304,323 16px "until Gmail has it, then moves to Sent. Without a connection it waits"
+text 16,346 16px "and goes when Mail can reach Gmail."
+text 16,386 16px "If Gmail refuses a message, it says"
+text 304,386 16px "Not sent"
+text 376,386 16px "and why. Choose"
+text 504,386 16px "Try again"
+text 584,386 16px "to send it again, or"
+text 752,386 16px "Discard"
+text 816,386 16px "to throw"
+text 16,409 16px "it away."
+text 16,448 16px "Back to Mail Help"
+fill 16,450 32x1 [0, 0, 238, 255]
+fill 48,450 8x1 [0, 0, 238, 255]
+fill 56,450 16x1 [0, 0, 238, 255]
+fill 72,450 8x1 [0, 0, 238, 255]
+fill 80,450 32x1 [0, 0, 238, 255]
+fill 112,450 8x1 [0, 0, 238, 255]
+fill 120,450 32x1 [0, 0, 238, 255]
+link 0 16,432 32x23 48,432 8x23 56,432 16x23 72,432 8x23 80,432 32x23 112,432 8x23 120,432 32x23

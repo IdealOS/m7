@@ -1,0 +1,186 @@
+== 360px
+size 360x634
+fill 0,0 360x634 [255, 255, 255, 255]
+fill 0,0 600x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Zejilof We"
+text 0,169 16px "7777 Nuzas Foja"
+text 0,193 16px "Vevuvove, TE Z6W 3O9"
+image 0,278 180x299 node 27
+fill 181,50 419x375 [255, 255, 255, 255]
+text 221,137 16px "Ce Biwato,"
+text 496,137 16px "37/22/1373"
+text 221,181 16px "Jidi gumuson sedevid t siv!"
+text 221,205 16px "Navico dibe t dijagu nu weh we cuba fan"
+text 221,229 16px "fizod jiz cic goju jidi fokezaz bodi Zejilof"
+text 221,253 16px "We. Folak kivuw nu vebu jidi gahuzarid bodi"
+text 221,277 16px "5-22."
+text 211,339 16px "\u{a0}"
+fill 238,318 32x32 [255, 255, 255, 255]
+border 238,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 250,339 16px "5"
+fill 270,318 32x32 [243, 243, 243, 255]
+border 270,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 282,339 16px "4"
+fill 302,318 32x32 [236, 236, 236, 255]
+border 302,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 314,339 16px "9"
+fill 334,318 32x32 [227, 227, 227, 255]
+border 334,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 346,339 16px "8"
+fill 366,318 32x32 [216, 216, 216, 255]
+border 366,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 378,339 16px "9"
+fill 398,318 32x32 [206, 206, 206, 255]
+border 398,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 410,339 16px "3"
+fill 430,318 32x32 [197, 197, 197, 255]
+border 430,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 442,339 16px "1"
+fill 462,318 32x32 [184, 184, 184, 255]
+border 462,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 474,339 16px "5"
+fill 494,318 32x32 [172, 172, 172, 255]
+border 494,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 506,339 16px "2"
+fill 526,318 32x32 [165, 165, 165, 255]
+border 526,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 534,339 16px "22"
+text 558,339 16px "\u{a0}"
+text 262,365 14px "(5 jipat keniwad - 22 jipat sohu fizod)"
+image 360,402 76x16 node 116
+link 0 250,319 8x30 238,318 32x32
+link 0 282,319 8x30 270,318 32x32
+link 0 314,319 8x30 302,318 32x32
+link 0 346,319 8x30 334,318 32x32
+link 0 378,319 8x30 366,318 32x32
+link 0 410,319 8x30 398,318 32x32
+link 0 442,319 8x30 430,318 32x32
+link 0 474,319 8x30 462,318 32x32
+link 0 506,319 8x30 494,318 32x32
+link 0 534,319 16x30 526,318 32x32
+== 600px
+size 600x634
+fill 0,0 600x634 [255, 255, 255, 255]
+fill 0,0 600x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Zejilof We"
+text 0,169 16px "7777 Nuzas Foja"
+text 0,193 16px "Vevuvove, TE Z6W 3O9"
+image 0,278 180x299 node 27
+fill 181,50 419x375 [255, 255, 255, 255]
+text 221,137 16px "Ce Biwato,"
+text 496,137 16px "37/22/1373"
+text 221,181 16px "Jidi gumuson sedevid t siv!"
+text 221,205 16px "Navico dibe t dijagu nu weh we cuba fan"
+text 221,229 16px "fizod jiz cic goju jidi fokezaz bodi Zejilof"
+text 221,253 16px "We. Folak kivuw nu vebu jidi gahuzarid bodi"
+text 221,277 16px "5-22."
+text 211,339 16px "\u{a0}"
+fill 238,318 32x32 [255, 255, 255, 255]
+border 238,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 250,339 16px "5"
+fill 270,318 32x32 [243, 243, 243, 255]
+border 270,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 282,339 16px "4"
+fill 302,318 32x32 [236, 236, 236, 255]
+border 302,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 314,339 16px "9"
+fill 334,318 32x32 [227, 227, 227, 255]
+border 334,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 346,339 16px "8"
+fill 366,318 32x32 [216, 216, 216, 255]
+border 366,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 378,339 16px "9"
+fill 398,318 32x32 [206, 206, 206, 255]
+border 398,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 410,339 16px "3"
+fill 430,318 32x32 [197, 197, 197, 255]
+border 430,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 442,339 16px "1"
+fill 462,318 32x32 [184, 184, 184, 255]
+border 462,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 474,339 16px "5"
+fill 494,318 32x32 [172, 172, 172, 255]
+border 494,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 506,339 16px "2"
+fill 526,318 32x32 [165, 165, 165, 255]
+border 526,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 534,339 16px "22"
+text 558,339 16px "\u{a0}"
+text 262,365 14px "(5 jipat keniwad - 22 jipat sohu fizod)"
+image 360,402 76x16 node 116
+link 0 250,319 8x30 238,318 32x32
+link 0 282,319 8x30 270,318 32x32
+link 0 314,319 8x30 302,318 32x32
+link 0 346,319 8x30 334,318 32x32
+link 0 378,319 8x30 366,318 32x32
+link 0 410,319 8x30 398,318 32x32
+link 0 442,319 8x30 430,318 32x32
+link 0 474,319 8x30 462,318 32x32
+link 0 506,319 8x30 494,318 32x32
+link 0 534,319 16x30 526,318 32x32
+== 900px
+size 900x634
+fill 0,0 900x634 [255, 255, 255, 255]
+fill 0,0 900x634 [255, 255, 255, 255]
+border 150,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 150,80 40x31 node 14
+text 150,145 16px "Zejilof We"
+text 150,169 16px "7777 Nuzas Foja"
+text 150,193 16px "Vevuvove, TE Z6W 3O9"
+image 150,278 180x299 node 27
+fill 331,50 419x375 [255, 255, 255, 255]
+text 371,137 16px "Ce Biwato,"
+text 646,137 16px "37/22/1373"
+text 371,181 16px "Jidi gumuson sedevid t siv!"
+text 371,205 16px "Navico dibe t dijagu nu weh we cuba fan"
+text 371,229 16px "fizod jiz cic goju jidi fokezaz bodi Zejilof"
+text 371,253 16px "We. Folak kivuw nu vebu jidi gahuzarid bodi"
+text 371,277 16px "5-22."
+text 361,339 16px "\u{a0}"
+fill 388,318 32x32 [255, 255, 255, 255]
+border 388,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 400,339 16px "5"
+fill 420,318 32x32 [243, 243, 243, 255]
+border 420,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 432,339 16px "4"
+fill 452,318 32x32 [236, 236, 236, 255]
+border 452,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 464,339 16px "9"
+fill 484,318 32x32 [227, 227, 227, 255]
+border 484,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 496,339 16px "8"
+fill 516,318 32x32 [216, 216, 216, 255]
+border 516,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 528,339 16px "9"
+fill 548,318 32x32 [206, 206, 206, 255]
+border 548,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 560,339 16px "3"
+fill 580,318 32x32 [197, 197, 197, 255]
+border 580,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 592,339 16px "1"
+fill 612,318 32x32 [184, 184, 184, 255]
+border 612,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 624,339 16px "5"
+fill 644,318 32x32 [172, 172, 172, 255]
+border 644,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 656,339 16px "2"
+fill 676,318 32x32 [165, 165, 165, 255]
+border 676,318 32x32 [1.0, 1.0, 1.0, 1.0]
+text 684,339 16px "22"
+text 708,339 16px "\u{a0}"
+text 412,365 14px "(5 jipat keniwad - 22 jipat sohu fizod)"
+image 510,402 76x16 node 116
+link 0 400,319 8x30 388,318 32x32
+link 0 432,319 8x30 420,318 32x32
+link 0 464,319 8x30 452,318 32x32
+link 0 496,319 8x30 484,318 32x32
+link 0 528,319 8x30 516,318 32x32
+link 0 560,319 8x30 548,318 32x32
+link 0 592,319 8x30 580,318 32x32
+link 0 624,319 8x30 612,318 32x32
+link 0 656,319 8x30 644,318 32x32
+link 0 684,319 16x30 676,318 32x32

@@ -1,0 +1,24 @@
+== 360px
+size 360x44
+border 0,0 370x44 [5.0, 5.0, 5.0, 5.0]
+border 5,5 360x34 [1.0, 1.0, 1.0, 1.0]
+text 6,19 16px "Rijovoba Wuzun nevotebopomow"
+text 6,35 16px "649-947-5754"
+link 0 6,6 64x16 70,6 8x16 78,6 40x16 118,6 8x16 126,6 104x16
+anchor xjnljnnnzpkmc 0
+== 600px
+size 600x44
+border 0,0 610x44 [5.0, 5.0, 5.0, 5.0]
+border 5,5 600x34 [1.0, 1.0, 1.0, 1.0]
+text 6,19 16px "Rijovoba Wuzun nevotebopomow"
+text 6,35 16px "649-947-5754"
+link 0 6,6 64x16 70,6 8x16 78,6 40x16 118,6 8x16 126,6 104x16
+anchor xjnljnnnzpkmc 0
+== 900px
+size 900x44
+border 0,0 910x44 [5.0, 5.0, 5.0, 5.0]
+border 5,5 900x34 [1.0, 1.0, 1.0, 1.0]
+text 6,19 16px "Rijovoba Wuzun nevotebopomow"
+text 6,35 16px "649-947-5754"
+link 0 6,6 64x16 70,6 8x16 78,6 40x16 118,6 8x16 126,6 104x16
+anchor xjnljnnnzpkmc 0

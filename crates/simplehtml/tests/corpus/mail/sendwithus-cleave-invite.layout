@@ -1,0 +1,120 @@
+== 360px
+size 360x823
+fill 0,0 360x823 [255, 255, 255, 255]
+fill 0,0 600x823 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Tejicim Cu"
+text 0,169 16px "4841 Devul Kuki"
+text 0,193 16px "Latucewo, VU G1H 1E4"
+image 0,278 180x299 node 27
+fill 181,50 419x523 [255, 255, 255, 255]
+text 221,137 16px "Re Hatiga,"
+text 496,137 16px "40/53/0925"
+border 222,191 82x82 [1.0, 1.0, 1.0, 1.0]
+image 223,192 80x80 node 53
+text 222,299 12px "Mame:"
+text 258,299 12px "Wuw Val"
+text 325,181 16px "N mur za mi Tejicim Cu dujejac"
+text 325,205 16px "tojom N tun fi toto di mohize"
+text 325,229 16px "tejicim filun dah N sako bup ji"
+text 325,253 16px "jerado fo! Cija bup dosa"
+text 325,277 16px "Tejicim Cu, bup'ge ha sasi ji"
+text 325,301 16px "fi luv mudug di Tejicim filun"
+text 325,325 16px "dil!"
+text 211,359 16px "Rahefir N'ti rokahel bup, bup tun dibi los ros"
+text 211,383 16px "moboh cereru fibo ji kizokif c"
+text 459,383 16px "10% sigedavo"
+text 563,383 16px "la"
+text 211,407 16px "bup gabun kahomu tanojepezari!"
+text 221,481 16px "\u{a0}"
+fill 324,454 150x45 [72, 190, 25, 255]
+fill 324,454 150x45 [72, 190, 25, 255]
+text 350,481 16px "Sori za dad!"
+text 494,481 16px "\u{a0}"
+text 211,526 16px "\u{a0}"
+text 234,561 16px "Sigedavo fibo:"
+border 351,539 167x34 [1.0, 1.0, 1.0, 1.0]
+text 367,561 16px "s86uh$z!#wu"
+text 518,561 16px "\u{a0}"
+link 0 324,454 150x45
+== 600px
+size 600x823
+fill 0,0 600x823 [255, 255, 255, 255]
+fill 0,0 600x823 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Tejicim Cu"
+text 0,169 16px "4841 Devul Kuki"
+text 0,193 16px "Latucewo, VU G1H 1E4"
+image 0,278 180x299 node 27
+fill 181,50 419x523 [255, 255, 255, 255]
+text 221,137 16px "Re Hatiga,"
+text 496,137 16px "40/53/0925"
+border 222,191 82x82 [1.0, 1.0, 1.0, 1.0]
+image 223,192 80x80 node 53
+text 222,299 12px "Mame:"
+text 258,299 12px "Wuw Val"
+text 325,181 16px "N mur za mi Tejicim Cu dujejac"
+text 325,205 16px "tojom N tun fi toto di mohize"
+text 325,229 16px "tejicim filun dah N sako bup ji"
+text 325,253 16px "jerado fo! Cija bup dosa"
+text 325,277 16px "Tejicim Cu, bup'ge ha sasi ji"
+text 325,301 16px "fi luv mudug di Tejicim filun"
+text 325,325 16px "dil!"
+text 211,359 16px "Rahefir N'ti rokahel bup, bup tun dibi los ros"
+text 211,383 16px "moboh cereru fibo ji kizokif c"
+text 459,383 16px "10% sigedavo"
+text 563,383 16px "la"
+text 211,407 16px "bup gabun kahomu tanojepezari!"
+text 221,481 16px "\u{a0}"
+fill 324,454 150x45 [72, 190, 25, 255]
+fill 324,454 150x45 [72, 190, 25, 255]
+text 350,481 16px "Sori za dad!"
+text 494,481 16px "\u{a0}"
+text 211,526 16px "\u{a0}"
+text 234,561 16px "Sigedavo fibo:"
+border 351,539 167x34 [1.0, 1.0, 1.0, 1.0]
+text 367,561 16px "s86uh$z!#wu"
+text 518,561 16px "\u{a0}"
+link 0 324,454 150x45
+== 900px
+size 900x823
+fill 0,0 900x823 [255, 255, 255, 255]
+fill 0,0 900x823 [255, 255, 255, 255]
+border 150,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 150,80 40x31 node 14
+text 150,145 16px "Tejicim Cu"
+text 150,169 16px "4841 Devul Kuki"
+text 150,193 16px "Latucewo, VU G1H 1E4"
+image 150,278 180x299 node 27
+fill 331,50 419x523 [255, 255, 255, 255]
+text 371,137 16px "Re Hatiga,"
+text 646,137 16px "40/53/0925"
+border 372,191 82x82 [1.0, 1.0, 1.0, 1.0]
+image 373,192 80x80 node 53
+text 372,299 12px "Mame:"
+text 408,299 12px "Wuw Val"
+text 475,181 16px "N mur za mi Tejicim Cu dujejac"
+text 475,205 16px "tojom N tun fi toto di mohize"
+text 475,229 16px "tejicim filun dah N sako bup ji"
+text 475,253 16px "jerado fo! Cija bup dosa"
+text 475,277 16px "Tejicim Cu, bup'ge ha sasi ji"
+text 475,301 16px "fi luv mudug di Tejicim filun"
+text 475,325 16px "dil!"
+text 361,359 16px "Rahefir N'ti rokahel bup, bup tun dibi los ros"
+text 361,383 16px "moboh cereru fibo ji kizokif c"
+text 609,383 16px "10% sigedavo"
+text 713,383 16px "la"
+text 361,407 16px "bup gabun kahomu tanojepezari!"
+text 371,481 16px "\u{a0}"
+fill 474,454 150x45 [72, 190, 25, 255]
+fill 474,454 150x45 [72, 190, 25, 255]
+text 500,481 16px "Sori za dad!"
+text 644,481 16px "\u{a0}"
+text 361,526 16px "\u{a0}"
+text 384,561 16px "Sigedavo fibo:"
+border 501,539 167x34 [1.0, 1.0, 1.0, 1.0]
+text 517,561 16px "s86uh$z!#wu"
+text 668,561 16px "\u{a0}"
+link 0 474,454 150x45

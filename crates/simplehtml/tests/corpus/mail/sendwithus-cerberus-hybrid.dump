@@ -1,0 +1,423 @@
+title: None
+lang: None
+bands: [0, 481]
+
+== from 0px
+Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+  Generic Block {bg #222222, align Center, width Percent(100.0)}
+    Generic Block {margin [Auto, Auto, Auto, Auto]}
+      LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+              img Remote("https://example.com/kcoktn") alt="bof_lire" Some(200)xSome(50) {width Px(200.0)}
+      LayoutTable Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {valign Middle}
+              img Remote("https://example.com/ziwoa79") alt="bof_lire" Some(680)xNone {width Percent(100.0), valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {valign Middle}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(40.0), Px(40.0), Px(40.0), Px(40.0)], valign Middle}
+                      " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. Bewejupi hulosip sizagobot nizili. Dudowuwi tobajobagef sacoko zumo bi mevesah. Bewejupi lu rotoj wi bikob lurufad hadusiwo kinocus wi\u{a0}zore. "
+                      br
+                      br
+                      LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                        Generic TableRowGroup {valign Middle}
+                          Presentation TableRow
+                            Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                              Link Block {color #0000ee, bg #222222, size 13, weight 700, border [15.0, 15.0, 15.0, 15.0]} -> https://example.com/q1ga
+                                " \u{a0}\u{a0}\u{a0}\u{a0}"
+                                Generic Inline {color #ffffff}
+                                  "C Paduwu"
+                                "\u{a0}\u{a0}\u{a0}\u{a0} "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+              Generic Block
+                LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Generic TableRowGroup {valign Middle}
+                    Presentation TableRow
+                      Presentation cell 1x1 TableCell {color #ffffff, size 15, Sans, padding [Px(40.0), Px(20.0), Px(40.0), Px(20.0)], valign Middle}
+                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. Bewejupi hulosip sizagobot nizili. Dudowuwi tobajobagef sacoko zumo bi mevesah. Bewejupi lu rotoj wi bikob lurufad hadusiwo kinocus wi\u{a0}zore. "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Top}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+                      Generic Block {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/dkj7") alt="" Some(310)xNone {align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 Block {color #555555, size 15, Sans, align Center, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                      Generic Block {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/dkj7") alt="" Some(310)xNone {align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 Block {color #555555, size 15, Sans, align Center, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {valign Top}
+                      Generic Block {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/7cis") alt="" Some(200)xNone {align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 Block {color #555555, size 15, Sans, align Center, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                      Generic Block {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/7cis") alt="" Some(200)xNone {align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 Block {color #555555, size 15, Sans, align Center, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                      Generic Block {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/7cis") alt="" Some(200)xNone {align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 Block {color #555555, size 15, Sans, align Center, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+                      Generic Block {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                img Remote("https://example.com/7cis") alt="" Some(200)xNone {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} hidden
+                      Generic Block {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 Block {color #555555, size 15, Sans, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
+                                Strong Inline {color #111111, weight 700}
+                                  "Kebod takiju guzele gimotiju"
+                                " "
+                                br
+                                br
+                                " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                                br
+                                br
+                                " "
+                                LayoutTable InlineBlock {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                                        Link Block {color #0000ee, bg #222222, size 13, weight 700, border [15.0, 15.0, 15.0, 15.0]} -> https://example.com/q1ga
+                                          " \u{a0}\u{a0}\u{a0}\u{a0}"
+                                          Generic Inline {color #ffffff}
+                                            "C Paduwu"
+                                          "\u{a0}\u{a0}\u{a0}\u{a0} "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+                      Generic Block {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                img Remote("https://example.com/7cis") alt="" Some(200)xNone {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} hidden
+                      Generic Block {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 Block {color #555555, size 15, Sans, margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
+                                Strong Inline {color #111111, weight 700}
+                                  "Kebod takiju guzele gimotiju"
+                                " "
+                                br
+                                br
+                                " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                                br
+                                br
+                                " "
+                                LayoutTable InlineBlock {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                                        Link Block {color #0000ee, bg #222222, size 13, weight 700, border [15.0, 15.0, 15.0, 15.0]} -> https://example.com/q1ga
+                                          " \u{a0}\u{a0}\u{a0}\u{a0}"
+                                          Generic Inline {color #ffffff}
+                                            "C Paduwu"
+                                          "\u{a0}\u{a0}\u{a0}\u{a0} "
+      LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {color #888888, size 12, Sans, width Percent(100.0), padding [Px(40.0), Px(10.0), Px(40.0), Px(10.0)], valign Middle}
+              Generic Inline {color #cccccc, weight 700, underline true}
+                "Defu ra c Pon Cihi"
+              " "
+              br
+              br
+              " Wofosuf Goho"
+              br
+              Generic Inline
+                "711 Wudi Takuni, SidavePivoh, CO, 07173 NU"
+              br
+              Generic Inline
+                "(711) 821-5944"
+              " "
+              br
+              br
+              " "
+              Generic Inline {underline true}
+                "fuliderogit"
+
+== from 481px
+Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+  Generic Block {bg #222222, align Center, width Percent(100.0)}
+    Generic Block {margin [Auto, Auto, Auto, Auto]}
+      LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+              img Remote("https://example.com/kcoktn") alt="bof_lire" Some(200)xSome(50) {width Px(200.0)}
+      LayoutTable Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {valign Middle}
+              img Remote("https://example.com/ziwoa79") alt="bof_lire" Some(680)xNone {width Percent(100.0), valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {valign Middle}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(40.0), Px(40.0), Px(40.0), Px(40.0)], valign Middle}
+                      " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. Bewejupi hulosip sizagobot nizili. Dudowuwi tobajobagef sacoko zumo bi mevesah. Bewejupi lu rotoj wi bikob lurufad hadusiwo kinocus wi\u{a0}zore. "
+                      br
+                      br
+                      LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                        Generic TableRowGroup {valign Middle}
+                          Presentation TableRow
+                            Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                              Link Block {color #0000ee, bg #222222, size 13, weight 700, border [15.0, 15.0, 15.0, 15.0]} -> https://example.com/q1ga
+                                " \u{a0}\u{a0}\u{a0}\u{a0}"
+                                Generic Inline {color #ffffff}
+                                  "C Paduwu"
+                                "\u{a0}\u{a0}\u{a0}\u{a0} "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+              Generic Block
+                LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Generic TableRowGroup {valign Middle}
+                    Presentation TableRow
+                      Presentation cell 1x1 TableCell {color #ffffff, size 15, Sans, padding [Px(40.0), Px(20.0), Px(40.0), Px(20.0)], valign Middle}
+                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. Bewejupi hulosip sizagobot nizili. Dudowuwi tobajobagef sacoko zumo bi mevesah. Bewejupi lu rotoj wi bikob lurufad hadusiwo kinocus wi\u{a0}zore. "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Top}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+                      Generic InlineBlock {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/dkj7") alt="" Some(310)xNone {width Percent(100.0)} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                      Generic InlineBlock {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/dkj7") alt="" Some(310)xNone {width Percent(100.0)} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {valign Top}
+                      Generic InlineBlock {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/7cis") alt="" Some(200)xNone {width Percent(100.0)} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                      Generic InlineBlock {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/7cis") alt="" Some(200)xNone {width Percent(100.0)} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                      Generic InlineBlock {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {valign Middle}
+                                        img Remote("https://example.com/7cis") alt="" Some(200)xNone {width Percent(100.0)} hidden
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {color #555555, size 15, Sans, padding [Px(10.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                        " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+                      Generic InlineBlock {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                img Remote("https://example.com/7cis") alt="" Some(200)xNone {width Percent(100.0)} hidden
+                      Generic InlineBlock {margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
+                                Strong Inline {color #111111, weight 700}
+                                  "Kebod takiju guzele gimotiju"
+                                " "
+                                br
+                                br
+                                " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                                br
+                                br
+                                " "
+                                LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {bg #222222, align Center, valign Middle}
+                                        Link Block {color #0000ee, bg #222222, size 13, weight 700, border [15.0, 15.0, 15.0, 15.0]} -> https://example.com/q1ga
+                                          " \u{a0}\u{a0}\u{a0}\u{a0}"
+                                          Generic Inline {color #ffffff}
+                                            "C Paduwu"
+                                          "\u{a0}\u{a0}\u{a0}\u{a0} "
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Top}
+                      Generic InlineBlock {width Percent(100.0), margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {padding [Px(0.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                img Remote("https://example.com/7cis") alt="" Some(200)xNone {width Percent(100.0)} hidden
+                      Generic InlineBlock {margin [Px(0.0), Px(-2.0), Px(0.0), Px(-2.0)], valign Top}
+                        LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                          Generic TableRowGroup {valign Middle}
+                            Presentation TableRow
+                              Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
+                                Strong Inline {color #111111, weight 700}
+                                  "Kebod takiju guzele gimotiju"
+                                " "
+                                br
+                                br
+                                " Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec. "
+                                br
+                                br
+                                " "
+                                LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                  Generic TableRowGroup {valign Middle}
+                                    Presentation TableRow
+                                      Presentation cell 1x1 TableCell {bg #222222, align Center, valign Middle}
+                                        Link Block {color #0000ee, bg #222222, size 13, weight 700, border [15.0, 15.0, 15.0, 15.0]} -> https://example.com/q1ga
+                                          " \u{a0}\u{a0}\u{a0}\u{a0}"
+                                          Generic Inline {color #ffffff}
+                                            "C Paduwu"
+                                          "\u{a0}\u{a0}\u{a0}\u{a0} "
+      LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {color #888888, size 12, Sans, width Percent(100.0), padding [Px(40.0), Px(10.0), Px(40.0), Px(10.0)], valign Middle}
+              Generic Inline {color #cccccc, weight 700, underline true}
+                "Defu ra c Pon Cihi"
+              " "
+              br
+              br
+              " Wofosuf Goho"
+              br
+              Generic Inline
+                "711 Wudi Takuni, SidavePivoh, CO, 07173 NU"
+              br
+              Generic Inline
+                "(711) 821-5944"
+              " "
+              br
+              br
+              " "
+              Generic Inline {underline true}
+                "fuliderogit"

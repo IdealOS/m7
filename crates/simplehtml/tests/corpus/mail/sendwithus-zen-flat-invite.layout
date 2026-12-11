@@ -1,0 +1,111 @@
+== 360px
+size 360x570
+fill 0,0 360x570 [51, 51, 51, 255]
+fill 0,0 600x570 [51, 51, 51, 255]
+fill 0,0 600x570 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x340 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Fac'si hore pacegot co Fojabob Ve!"
+border 20,170 82x82 [1.0, 1.0, 1.0, 1.0]
+text 20,269 12px "Dafu:"
+text 56,269 12px "Kok Nis"
+fill 56,271 18x1 [0, 0, 255, 255]
+fill 74,271 6x1 [0, 0, 255, 255]
+fill 80,271 18x1 [0, 0, 255, 255]
+fill 110,170 470x132 [255, 255, 255, 255]
+text 130,186 15px "Luc Tidisi,"
+text 130,208 15px "S hin wu la Fojabob Ve rokopal wehin S lat ne bazo ki maloti"
+text 130,231 15px "fojabob codag! Tojo kaju fac faru fac'si hore dipiwus! Dija"
+text 130,253 15px "fac feka wu wa merehapi poloc fac'fi valurel s"
+text 482,253 15px "90% kibufiju"
+text 130,276 15px "li nisa jusom muheti cenapahobova!"
+fill 20,302 560x40 [255, 255, 255, 255]
+fill 20,302 200x40 [0, 128, 0, 255]
+fill 20,302 200x40 [0, 128, 0, 255]
+text 66,328 18px "Feka wu zaj!"
+fill 220,302 360x40 [255, 255, 255, 255]
+text 220,307 15px "\u{a0}"
+fill 20,342 560x65 [255, 255, 255, 255]
+text 20,378 15px "Jig fac mohi,"
+text 20,401 15px "Nisa Fojabob Ve jire"
+fill 0,441 600x99 [238, 238, 238, 255]
+text 268,485 13px "Fojabob Ve"
+text 173,504 13px "la Fojabob Ve Dimigunukilo, ZIL likamov"
+link 0 66,302 36x40 102,302 9x40 111,302 18x40 129,302 9x40 138,302 36x40 20,302 200x40
+== 600px
+size 600x570
+fill 0,0 600x570 [51, 51, 51, 255]
+fill 0,0 600x570 [51, 51, 51, 255]
+fill 0,0 600x570 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x340 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Fac'si hore pacegot co Fojabob Ve!"
+border 20,170 82x82 [1.0, 1.0, 1.0, 1.0]
+text 20,269 12px "Dafu:"
+text 56,269 12px "Kok Nis"
+fill 56,271 18x1 [0, 0, 255, 255]
+fill 74,271 6x1 [0, 0, 255, 255]
+fill 80,271 18x1 [0, 0, 255, 255]
+fill 110,170 470x132 [255, 255, 255, 255]
+text 130,186 15px "Luc Tidisi,"
+text 130,208 15px "S hin wu la Fojabob Ve rokopal wehin S lat ne bazo ki maloti"
+text 130,231 15px "fojabob codag! Tojo kaju fac faru fac'si hore dipiwus! Dija"
+text 130,253 15px "fac feka wu wa merehapi poloc fac'fi valurel s"
+text 482,253 15px "90% kibufiju"
+text 130,276 15px "li nisa jusom muheti cenapahobova!"
+fill 20,302 560x40 [255, 255, 255, 255]
+fill 20,302 200x40 [0, 128, 0, 255]
+fill 20,302 200x40 [0, 128, 0, 255]
+text 66,328 18px "Feka wu zaj!"
+fill 220,302 360x40 [255, 255, 255, 255]
+text 220,307 15px "\u{a0}"
+fill 20,342 560x65 [255, 255, 255, 255]
+text 20,378 15px "Jig fac mohi,"
+text 20,401 15px "Nisa Fojabob Ve jire"
+fill 0,441 600x99 [238, 238, 238, 255]
+text 268,485 13px "Fojabob Ve"
+text 173,504 13px "la Fojabob Ve Dimigunukilo, ZIL likamov"
+link 0 66,302 36x40 102,302 9x40 111,302 18x40 129,302 9x40 138,302 36x40 20,302 200x40
+== 900px
+size 900x570
+fill 0,0 900x570 [51, 51, 51, 255]
+fill 0,0 900x570 [51, 51, 51, 255]
+fill 0,0 900x570 [51, 51, 51, 255]
+fill 150,30 600x71 [238, 238, 238, 255]
+image 170,30 196x60 node 14
+fill 150,101 600x340 [255, 255, 255, 255]
+fill 170,131 560x39 [255, 255, 255, 255]
+fill 170,131 560x39 [255, 255, 255, 255]
+text 170,150 24px "Fac'si hore pacegot co Fojabob Ve!"
+border 170,170 82x82 [1.0, 1.0, 1.0, 1.0]
+text 170,269 12px "Dafu:"
+text 206,269 12px "Kok Nis"
+fill 206,271 18x1 [0, 0, 255, 255]
+fill 224,271 6x1 [0, 0, 255, 255]
+fill 230,271 18x1 [0, 0, 255, 255]
+fill 260,170 470x132 [255, 255, 255, 255]
+text 280,186 15px "Luc Tidisi,"
+text 280,208 15px "S hin wu la Fojabob Ve rokopal wehin S lat ne bazo ki maloti"
+text 280,231 15px "fojabob codag! Tojo kaju fac faru fac'si hore dipiwus! Dija"
+text 280,253 15px "fac feka wu wa merehapi poloc fac'fi valurel s"
+text 632,253 15px "90% kibufiju"
+text 280,276 15px "li nisa jusom muheti cenapahobova!"
+fill 170,302 560x40 [255, 255, 255, 255]
+fill 170,302 200x40 [0, 128, 0, 255]
+fill 170,302 200x40 [0, 128, 0, 255]
+text 216,328 18px "Feka wu zaj!"
+fill 370,302 360x40 [255, 255, 255, 255]
+text 370,307 15px "\u{a0}"
+fill 170,342 560x65 [255, 255, 255, 255]
+text 170,378 15px "Jig fac mohi,"
+text 170,401 15px "Nisa Fojabob Ve jire"
+fill 150,441 600x99 [238, 238, 238, 255]
+text 418,485 13px "Fojabob Ve"
+text 323,504 13px "la Fojabob Ve Dimigunukilo, ZIL likamov"
+link 0 216,302 36x40 252,302 9x40 261,302 18x40 279,302 9x40 288,302 36x40 170,302 200x40

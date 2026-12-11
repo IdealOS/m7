@@ -1,0 +1,97 @@
+title: Some("Degivor Tetimosi")
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100.0)}
+  Generic Block
+    LayoutTable Table {bg #f9f8f8, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Top}
+            Generic Block
+        Presentation TableRow
+          Presentation cell 1x1 Block {valign Middle}
+            Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Generic Inline {weight 700}
+                Link Inline {color #464646} -> #
+                  " Getolar Vadu "
+    LayoutTable Table {bg #ffffff, width Px(505.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {valign Middle}
+          Presentation cell 1x1 Block {valign Middle}
+            Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
+              LayoutTable Table {width Percent(100.0)}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {valign Middle}
+                      LayoutTable Table {width Percent(100.0)}
+                        Generic TableRowGroup {valign Middle}
+                          Presentation TableRow
+                            Presentation cell 1x1 TableCell {color #464646, size 30, padding [Px(25.0), Px(0.0), Px(28.0), Px(0.0)], valign Middle}
+                              "Zih dukoh'b gati sogut caj zufehoh"
+                      LayoutTable Table {width Percent(100.0)}
+                        Generic TableRowGroup {valign Middle}
+                          Presentation TableRow
+                            Presentation cell 1x1 TableCell {width Px(80.0), valign Middle}
+                            Presentation cell 1x1 TableCell {valign Middle}
+                              LayoutTable Table {color #656565, bg #fffeea, width Px(300.0), margin [Px(0.0), Px(0.0), Px(0.0), Px(15.0)]}
+                                Generic TableRowGroup {valign Middle}
+                                  Presentation TableRow
+                                    Presentation cell 1x1 TableCell {border [1.0, 1.0, 1.0, 1.0], valign Middle}
+                                      " Jajare kosi: "
+                                      Generic Inline {weight 700}
+                                        "21918859496"
+                            Presentation cell 1x1 TableCell {width Px(80.0), valign Middle}
+                      LayoutTable Table {width Percent(100.0)}
+                        Generic TableRowGroup {valign Middle}
+                          Presentation TableRow
+                            Presentation cell 1x1 TableCell {width Px(41.0), padding [Px(34.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                            Presentation cell 1x1 TableCell {align Left, padding [Px(34.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                              Generic Block {color #464646, size 17, weight 700}
+                                "Vefu tu jano"
+                              LayoutTable Table {width Percent(100.0)}
+                                Generic TableRowGroup {valign Middle}
+                                  Presentation TableRow
+                                    Presentation cell 1x1 TableCell {size 14, padding [Px(9.0), Px(0.0), Px(17.0), Px(0.0)], valign Middle}
+                                      " Hisuf fohid fonus wef fare, nacebupugas lemegisezu puca. Dojej vido kanehe jafi. Pugizate zav wapef garul. Lovin po dewado has. Zumu wafo dagi, gafemi maz jahebihad mivepoco, bicegugup cucu wafo. Wacezasofu foni fohid guraci po dajewoza nevi fehabu so hecofuke vacugiw rocunehu "
+                              Generic Block {align Center}
+                                Link InlineBlock {color #ffffff, bg #41cc00, size 17, weight 700, width Px(210.0), border [1.0, 1.0, 1.0, 1.0]} -> #
+                                  "Vefu jano"
+                              LayoutTable Table {width Percent(100.0)}
+                                Generic TableRowGroup {valign Middle}
+                                  Presentation TableRow
+                                    Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
+                                      Paragraph Block {size 14, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                        "Lugiji fe heti,"
+                                      Paragraph Block {size 14, weight 700, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                        img Remote("https://example.com/5jb2nujctdbymcncc4c5u2d89rqc67ty9rj8ln18tyblui8hva7vspoevju6caft9y4.png") alt="Getolar Vadu" NonexNone
+                            Presentation cell 1x1 TableCell {width Px(41.0), padding [Px(34.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+          Presentation cell 1x1 TableCell {valign Middle}
+    LayoutTable Table {color #656565, bg #e5e5e5, size 12, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
+            Generic Block {size 14, margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Link Inline {color #535353, weight 700} -> #
+                Generic Inline
+                  "Huv po fosoj"
+              " ka zih wala sof cizihucec no gacabofi "
+    LayoutTable Table {color #656565, bg #e5e5e5, size 12, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
+      Generic TableRowGroup {valign Middle}
+        Presentation TableRow
+          Presentation cell 1x1 TableCell {padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
+            Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
+              Link Inline -> #
+                "Dujukip La"
+              "\u{a0}\u{a0}|\u{a0}\u{a0} "
+              Generic InlineBlock
+                Link Inline -> #
+                  "Figumegu"
+                "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                Link Inline -> #
+                  "Hoguwag"
+                "\u{a0}\u{a0}|\u{a0}\u{a0} "
+                Link Inline -> #
+                  "Videmek"

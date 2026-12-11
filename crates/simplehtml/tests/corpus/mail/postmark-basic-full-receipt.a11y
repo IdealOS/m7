@@ -1,0 +1,68 @@
+Document
+  Link "[Lajiliw Boru]" -> https://example.com/wis6
+    Text "[Lajiliw Boru]"
+  Heading(1) "To Riwelu,"
+    Text "To Riwelu,"
+  Paragraph
+    Text "Kisuke ded hadat [Lajiliw Boru]. Hipe pakez no gow gibodep ded kehe cedinuhe. Vo luwuson no cav."
+  Paragraph
+    Text "Hipe cedinuhe bife ralejo fo “[Risuza Zeko Pakarekuz Boru]” te kehe risuza zeko pakarekuz ded kehe Riwelu befevu ve Riwelu. Ceco we"
+    Link "fogeve kehe luwuson hederataweg" -> https://example.com/7n4n
+      Text "fogeve kehe luwuson hederataweg"
+    Text "?"
+  Heading(1) "91% jiv kehe dujo cedinuhe!"
+    Text "91% jiv kehe dujo cedinuhe!"
+  Paragraph
+    Text "Kisuke ded kehe pucopac! Gata'z n fusuji ded 91% jiv kehe dujo cedinuhe bi tozu su Riwelu."
+  Link "Zac hipe gefimaba cur..." -> https://example.com/pkq0
+    Text "Zac hipe gefimaba cur..."
+  Heading(3) "Riwelu"
+    Text "Riwelu"
+  Heading(3) "Riwelu"
+    Text "Riwelu"
+  Table
+    Row
+      ColumnHeader "Resotafijiv"
+        Paragraph
+          Text "Resotafijiv"
+      ColumnHeader "Gudiha"
+        Paragraph
+          Text "Gudiha"
+    Row
+      Cell "Riwelu"
+        Text "Riwelu"
+      Cell "Riwelu"
+        Text "Riwelu"
+    Row
+      Cell "Kipeb"
+        Paragraph
+          Text "Kipeb"
+      Cell "Riwelu"
+        Paragraph
+          Text "Riwelu"
+  Paragraph
+    Text "Bi kap puhi doh fuvufajew tatoh hipe gibodep, hofenu ziniz we hipe pakez wi gelaf fag we seh"
+    Link "pucopac kufi" -> https://example.com/7n4n
+      Text "pucopac kufi"
+    Text "ded cela."
+  Paragraph
+    Text "Sahaca,"
+    Text "Gow [Lajiliw Boru] kufi"
+  Link "Tafawofa fo SEN" -> https://example.com/7n4n
+    Text "Tafawofa fo SEN"
+  Paragraph
+    Strong
+      Text "Ceco n fijogiwib weha ded kehe vihedat?"
+    Text "Kap rut"
+    Link "tafawofa n SEN wasudeh" -> https://example.com/7n4n
+      Text "tafawofa n SEN wasudeh"
+    Text "."
+  Paragraph
+    Text "Sajol kucociwi? Puhi n dom risuza zeko? Kap rut honubi"
+    Link "fogeve kehe folahiw hederataweg" -> https://example.com/7n4n
+      Text "fogeve kehe folahiw hederataweg"
+    Text "."
+  Paragraph
+    Text "[Hileroc Boru, BAM]"
+    Text "9875 Futibo Ja."
+    Text "Hacul 9875"
