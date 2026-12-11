@@ -42,9 +42,11 @@ use protocol::db::{
     ChangesParams, ChangesResult, CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult,
     DocsResult, FieldChangeInfo, HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES,
     MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, Query, RestoreParams,
-    RestoreResult, SchemasResult, SearchParams, SnapshotInfo, SnapshotsResult, SpliceParams, StatsResult,
-    TRIM_BATCH, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams,
-    UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code, method,
+    RestoreResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SnapshotInfo, SnapshotsResult,
+    SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
+    SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TrimParams, TrimResult, TypesResult, UndoParams,
+    UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo,
+    WatchEvent, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -290,7 +292,13 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             Err(denied(format!("{app} needs the storage capability for {method}")))
         }
         method::RESTORE => Err(denied("only system services may restore a snapshot")),
-        method::TRIM | method::VACUUM => Err(denied(format!("only system services may {method}"))),
+        method::TRIM
+        | method::VACUUM
+        | method::SYNC_TYPES
+        | method::SET_SYNC_TYPES
+        | method::SYNC_OUTGOING
+        | method::SYNC_SENT
+        | method::SYNC_IMPORT => Err(denied(format!("only system services may {method}"))),
         other => Err(error(bus_code::BAD_REQUEST, format!("db has no method {other:?}"))),
     }
 }
@@ -934,6 +942,75 @@ impl Worker {
     }
 
     /// `missing_blobs`: which of the hashes aren't stored.
+    /// Sync between devices, for backupd (`docs/sync-protocol.md`).
+    fn sync(&mut self, method: &str, params: Value) -> Result<Value, BusError> {
+        match method {
+            method::SYNC_TYPES => reply(self.store.sync_types().map(|types| SyncTypes { types })),
+            method::SET_SYNC_TYPES => {
+                let p: SyncTypes = parse(params)?;
+                let types: Vec<&str> = p.types.iter().map(String::as_str).collect();
+                reply(self.store.set_sync_types(&types).map(|()| Value::Null))
+            }
+            method::SYNC_OUTGOING => {
+                let p: SyncOutgoingParams = parse(params)?;
+                let out = self
+                    .store
+                    .sync_outgoing_within(p.limit, p.max_bytes.min(SYNC_BATCH_BYTES))
+                    .map_err(err)?;
+                Ok(to_value(SyncOutgoing {
+                    versions: out.versions().iter().map(hex::encode).collect(),
+                    through: out.through(),
+                    records: out
+                        .records
+                        .into_iter()
+                        .map(|r| SyncRecord {
+                            id: r.id,
+                            doc_type: r.doc_type,
+                            created: r.created,
+                            bytes: hex::encode(r.bytes),
+                        })
+                        .collect(),
+                }))
+            }
+            method::SYNC_SENT => {
+                let p: SyncSentParams = parse(params)?;
+                if p.ids.len() != p.versions.len() {
+                    return Err(error(bus_code::BAD_REQUEST, "ids and versions differ in length"));
+                }
+                let versions = p
+                    .versions
+                    .iter()
+                    .map(|v| hex::decode(v).map_err(|_| error(bus_code::BAD_REQUEST, "a version isn't hex")))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let sent: Vec<(&str, &[u8])> =
+                    p.ids.iter().map(String::as_str).zip(versions.iter().map(Vec::as_slice)).collect();
+                reply(self.store.sync_mark_sent(&sent, p.through).map(|()| Value::Null))
+            }
+            _ => {
+                let p: SyncImportParams = parse(params)?;
+                let types = self.store.sync_types().map_err(err)?;
+                let mut done = SyncImported::default();
+                for r in p.records {
+                    if !types.contains(&r.doc_type) {
+                        done.ignored += 1;
+                        continue;
+                    }
+                    let Ok(bytes) = hex::decode(&r.bytes) else {
+                        done.skipped.push(SyncSkipped { id: r.id, why: "its bytes aren't hex".into() });
+                        continue;
+                    };
+                    let record = db::Record { id: r.id, doc_type: r.doc_type, created: r.created, bytes };
+                    match self.store.sync_import(&record, &p.origin) {
+                        Ok(true) => done.changed += 1,
+                        Ok(false) => done.unchanged += 1,
+                        Err(e) => done.skipped.push(SyncSkipped { id: record.id, why: e.to_string() }),
+                    }
+                }
+                Ok(to_value(done))
+            }
+        }
+    }
+
     fn missing_blobs(&self, params: Value) -> Result<Value, BusError> {
         let p: MissingBlobsParams = parse(params)?;
         if p.hashes.len() > MAX_MISSING_BLOBS {
@@ -1062,6 +1139,15 @@ fn work(
                         Err(denied(format!("only Settings (with the storage capability) may {method}")))
                     }
                     method::MISSING_BLOBS => w.missing_blobs(params),
+                    method::SYNC_TYPES
+                    | method::SET_SYNC_TYPES
+                    | method::SYNC_OUTGOING
+                    | method::SYNC_SENT
+                    | method::SYNC_IMPORT
+                        if matches!(caller, Caller::System(_)) =>
+                    {
+                        w.sync(&method, params)
+                    }
                     method::RESTORE if matches!(caller, Caller::System(_)) => {
                         // Not while a snapshot is being copied from the database.
                         let s = w.snapshotter.clone();

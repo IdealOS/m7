@@ -22,6 +22,7 @@ backup-crypto = { path = "../backup-crypto" }
 ed25519-dalek = "2.2"
 zeroize = "1.8"
 hex = "0.4"
+getrandom = "0.3"
 rusqlite.workspace = true
 ureq.workspace = true
 

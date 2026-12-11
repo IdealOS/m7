@@ -54,6 +54,8 @@ pub const FOLDER: &str = "idealos-backup";
 /// | `offsite_setup` | [`OffsiteSetupParams`] | [`OffsiteSetUp`]: the recovery code, shown once |
 /// | `offsite_back_up` | none | [`OffsiteBackedUp`], once done |
 /// | `offsite_settings` | [`OffsiteSettingsParams`] | [`OffsiteStatus`] |
+/// | `sync_settings` | [`SyncSettingsParams`] | [`SyncStatus`] |
+/// | `sync_now` | none | [`SyncRun`], once done |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -64,6 +66,8 @@ pub mod method {
     pub const OFFSITE_SETUP: &str = "offsite_setup";
     pub const OFFSITE_BACK_UP: &str = "offsite_back_up";
     pub const OFFSITE_SETTINGS: &str = "offsite_settings";
+    pub const SYNC_SETTINGS: &str = "sync_settings";
+    pub const SYNC_NOW: &str = "sync_now";
 }
 
 /// Error codes backupd sends, besides the broker's.
@@ -102,6 +106,9 @@ pub struct BackupStatus {
     /// Offsite backup.
     #[serde(default)]
     pub offsite: OffsiteStatus,
+    /// Sync with the vault's other devices.
+    #[serde(default)]
+    pub sync: SyncStatus,
 }
 
 /// A drive backupd can use: a plugged-in exFAT drive.
@@ -229,6 +236,10 @@ pub struct OffsiteSetupParams {
     pub invite: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// To join a vault another device set up (so the two can sync): the recovery
+    /// code it showed. The invite must be for that vault. Without it, a new vault key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_code: Option<String>,
 }
 
 /// Result of `offsite_setup`: the recovery code, shown this once, and what to tell
@@ -249,6 +260,50 @@ pub struct OffsiteSettingsParams {
     pub leave_out_mail: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u64>,
+}
+
+/// Sync between the offsite vault's devices (`docs/sync-protocol.md`): every
+/// minute while `on`, once offsite backup is set up.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncStatus {
+    pub on: bool,
+    /// The document types that sync (`Todo`, ...).
+    pub types: Vec<String>,
+    /// The newest round that finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<SyncRun>,
+    /// A round in progress.
+    #[serde(default)]
+    pub busy: bool,
+    /// Why the last round failed, until one succeeds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Params of `sync_settings`: what to change.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncSettingsParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub types: Option<Vec<String>>,
+}
+
+/// What one sync round did.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncRun {
+    /// When it finished (ms).
+    pub at: i64,
+    /// Documents whose changes went up.
+    pub sent: u32,
+    /// Records taken in from the vault, and how many changed something here.
+    pub received: u32,
+    pub changed: u32,
+    /// Records that didn't open or merge (see backupd's log).
+    pub skipped: u32,
 }
 
 /// What one offsite backup did. Sizes: `bytes_total` is everything the backup holds

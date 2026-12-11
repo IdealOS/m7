@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "../src/offsite.ts";
+import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, syncLine, typedBackProblem } from "../src/offsite.ts";
 
 // As backupd's RecoveryCode::display lays it out.
 const display = [
@@ -69,4 +69,15 @@ test("the last backup in a line, mail left out or not", () => {
 test("a backup in progress in a line", () => {
   assert.equal(progressLine({ done: 0, total: 0 }, size), "Backing up offsite: looking for what changed…");
   assert.equal(progressLine({ done: 25, total: 200 }, size), "Backing up offsite: 12% (25 B of 200 B)");
+});
+
+test("sync in a line", () => {
+  const when = (ms: number) => `at ${ms}`;
+  const last = { at: 9, sent: 1, received: 3, changed: 2, skipped: 0 };
+  assert.equal(syncLine({ on: false, types: [], busy: false }, when), "Off.");
+  assert.equal(syncLine({ on: true, types: ["Todo"], busy: false }, when), "Not synced yet.");
+  assert.equal(syncLine({ on: true, types: ["Todo"], busy: true, last }, when), "Syncing…");
+  assert.equal(syncLine({ on: true, types: ["Todo"], busy: false, last }, when), "Synced at 9: 1 sent, 3 received.");
+  assert.equal(syncLine({ on: true, types: ["Todo"], busy: false, last: { ...last, skipped: 2 } }, when), "Synced at 9: 1 sent, 3 received, 2 couldn't be read.");
+  assert.equal(syncLine({ on: true, types: ["Todo"], busy: false, last, error: "unreachable" }, when), "Sync failed: unreachable");
 });

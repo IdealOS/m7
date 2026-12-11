@@ -5,6 +5,8 @@
 //! - [`set_up`] makes a recovery code and a vault key, enrols the code's signing key
 //!   with the server's invite code, and uploads the key file (`docs/backup-encryption.md`).
 //!   The service keeps the keys in secretsd ([`Keys`]) and shows the code once.
+//!   [`join`] adds another device to that vault: it enrols a key of its own and
+//!   opens the vault key with the recovery code, so the devices can sync ([`sync`]).
 //! - [`run::back_up`] sends what changed since the last backup: new documents' and
 //!   edits' pieces and new blobs ([`format`]), then a manifest. Mail is left out by
 //!   default ([`MAIL_TYPES`]): Gmail still holds it, and it's most of the database.
@@ -128,6 +130,41 @@ pub fn set_up(
     kdf: KdfParams,
     allow_http: bool,
 ) -> Result<(Keys, RecoveryCode)> {
+    let server = checked_server(server, allow_http)?;
+    let code = RecoveryCode::generate();
+    let vault = VaultKey::generate();
+    let client = Client::new(&server, code.signing_key(), 0);
+    client.check()?;
+    client.enrol(invite.trim(), name)?;
+    let key_file = KeyFile::seal(&vault, &code, kdf, now_secs()).to_json();
+    client.put("manifests", &code.key_file_name(), &key_file)?;
+    Ok((Keys { server, signing: code.signing_key(), vault }, code))
+}
+
+/// Join a vault another device set up, as `name`: enrol a new key of this device's
+/// with an invite code to the same vault, then fetch the vault's key file and open it
+/// with the recovery code the first device showed. Returns the keys to keep.
+pub fn join(server: &str, invite: &str, recovery: &str, name: &str, allow_http: bool) -> Result<Keys> {
+    let server = checked_server(server, allow_http)?;
+    let code = RecoveryCode::parse(recovery)
+        .map_err(|e| Error::Local(format!("that isn't a recovery code: {e}")))?;
+    let mut seed = [0u8; 32];
+    getrandom::fill(&mut seed).map_err(|e| Error::Local(format!("the system's random source: {e}")))?;
+    let signing = SigningKey::from_bytes(&seed);
+    let client = Client::new(&server, signing.clone(), 0);
+    client.check()?;
+    client.enrol(invite.trim(), name)?;
+    let file = client.get("manifests", &code.key_file_name(), 1 << 20)?.ok_or_else(|| {
+        Error::Local("the vault has no key file for that recovery code: is the code this vault's?".into())
+    })?;
+    let vault = KeyFile::from_json(&file)
+        .and_then(|f| f.open(&code))
+        .map_err(|e| Error::Local(format!("opening the vault key: {e}")))?;
+    Ok(Keys { server, signing, vault })
+}
+
+/// The server's address, trimmed, if it's `https://` (or `http://` in tests).
+fn checked_server(server: &str, allow_http: bool) -> Result<String> {
     let server = server.trim().trim_end_matches('/');
     let https = server.starts_with("https://") && server.len() > "https://".len();
     let http = allow_http && server.starts_with("http://");
@@ -136,14 +173,7 @@ pub fn set_up(
             "the backup server's address must start with https://, not {server:?}"
         )));
     }
-    let code = RecoveryCode::generate();
-    let vault = VaultKey::generate();
-    let client = Client::new(server, code.signing_key(), 0);
-    client.check()?;
-    client.enrol(invite.trim(), name)?;
-    let key_file = KeyFile::seal(&vault, &code, kdf, now_secs()).to_json();
-    client.put("manifests", &code.key_file_name(), &key_file)?;
-    Ok((Keys { server: server.to_owned(), signing: code.signing_key(), vault }, code))
+    Ok(server.to_owned())
 }
 
 fn now_secs() -> u64 {

@@ -17,6 +17,11 @@
 //! It also backs up offsite ([`offsite`], #144), to a backup server set up with
 //! `offsite_setup`: daily while [`Config::automatic`], and on `offsite_back_up`. An
 //! offsite backup runs beside a USB one; one offsite backup runs at a time.
+//!
+//! Through the same server and vault it syncs documents with the vault's other
+//! devices ([`offsite::sync`], #150): every [`SYNC_EVERY`] while sync is on
+//! (`sync_settings`), and on `sync_now`. Which types sync is dbd's to keep; the
+//! switch and the server cursor are kept here, beside the offsite record.
 
 pub mod drives;
 pub mod offsite;
@@ -32,7 +37,7 @@ use protocol::BusError;
 use protocol::backup::{
     BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, KEEP, OffsiteBackedUp,
     OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, RestoreBackupParams, SERVICE,
-    code, method,
+    SyncRun, SyncSettingsParams, SyncStatus, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, RestoreResult, SnapshotInfo, StatsResult};
@@ -52,6 +57,8 @@ pub const POLL: Duration = Duration::from_secs(5);
 pub const ON_PLUG_IN: Duration = Duration::from_secs(60 * 60);
 /// While it stays plugged in, a backup drive gets one whenever the newest is older.
 pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+/// How often sync runs while it's on.
+pub const SYNC_EVERY: Duration = Duration::from_secs(60);
 /// How long dbd gets to snapshot or restore a large database.
 const DB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
@@ -97,6 +104,8 @@ struct Service {
     drive_lock: tokio::sync::Mutex<()>,
     /// Held while offsite backup is set up or backing up.
     offsite_lock: tokio::sync::Mutex<()>,
+    /// Held during a sync round.
+    sync_lock: tokio::sync::Mutex<()>,
 }
 
 impl From<offsite::Error> for BusError {
@@ -473,9 +482,16 @@ impl Service {
         }
         let name = p.name.clone().unwrap_or_else(hostname);
         let (kdf, allow_http) = (self.config.kdf, self.config.allow_http);
-        let (keys, recovery) =
-            Self::blocking(move || Ok(offsite::set_up(&p.server, &p.invite, &name, kdf, allow_http)?))
-                .await?;
+        let (keys, recovery) = Self::blocking(move || match &p.recovery_code {
+            // Joining a vault: the code is the one the person already has.
+            Some(code) => {
+                let keys = offsite::join(&p.server, &p.invite, code, &name, allow_http)?;
+                let code = backup_crypto::RecoveryCode::parse(code).expect("join parsed it");
+                Ok((keys, code))
+            }
+            None => Ok(offsite::set_up(&p.server, &p.invite, &name, kdf, allow_http)?),
+        })
+        .await?;
         let value = serde_json::to_string(&keys.to_secret()).expect("keys serialize");
         self.bus
             .request(secrets::SERVICE, secrets::method::PUT, json!({"name": offsite::SECRET, "value": value}))
@@ -590,6 +606,109 @@ impl Service {
         Ok(self.status().offsite)
     }
 
+    /// Fill in the sync status, at startup: the switch kept here, the types dbd keeps.
+    async fn load_sync(&self) {
+        let path = self.offsite_record();
+        let on = Self::blocking(move || {
+            Ok(offsite::state::State::open(&path)?.setting::<bool>("sync_on")?.unwrap_or(false))
+        })
+        .await;
+        let types = call::<db::SyncTypes>(&self.bus, db::method::SYNC_TYPES, Value::Null, None).await;
+        self.update(|s| {
+            let y = &mut s.status.sync;
+            match on {
+                Ok(on) => y.on = on,
+                Err(e) => y.error = Some(e.message),
+            }
+            if let Ok(t) = types {
+                y.types = t.types;
+            }
+        });
+    }
+
+    async fn sync_settings(self: &Arc<Self>, p: SyncSettingsParams) -> Result<SyncStatus, BusError> {
+        if p.on == Some(true) && !self.status().offsite.set_up {
+            return Err(error(
+                code::NOT_SET_UP,
+                "sync goes through the offsite backup server: set that up first",
+            ));
+        }
+        if let Some(types) = &p.types {
+            call::<Value>(&self.bus, db::method::SET_SYNC_TYPES, json!({"types": types}), None).await?;
+        }
+        if let Some(on) = p.on {
+            let path = self.offsite_record();
+            Self::blocking(move || Ok(offsite::state::State::open(&path)?.set_setting("sync_on", &on)?))
+                .await?;
+        }
+        self.update(|s| {
+            let y = &mut s.status.sync;
+            y.on = p.on.unwrap_or(y.on);
+            if let Some(types) = p.types {
+                y.types = types;
+            }
+        });
+        if self.status().sync.on {
+            let this = self.clone();
+            tokio::spawn(async move {
+                let _ = this.sync_now().await;
+            });
+        }
+        Ok(self.status().sync)
+    }
+
+    /// One sync round: send what changed here, take in what the vault's other
+    /// devices sent.
+    async fn sync_now(self: &Arc<Self>) -> Result<SyncRun, BusError> {
+        let _held = self.sync_lock.try_lock().map_err(|_| error(code::BUSY, "sync is running already"))?;
+        let keys = self
+            .offsite_keys()
+            .await?
+            .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
+        if let Ok(t) = call::<db::SyncTypes>(&self.bus, db::method::SYNC_TYPES, Value::Null, None).await {
+            self.update(|s| s.status.sync.types = t.types);
+        }
+        self.update(|s| s.status.sync.busy = true);
+        let (path, bus, runtime) =
+            (self.offsite_record(), self.bus.clone(), tokio::runtime::Handle::current());
+        let result = Self::blocking(move || {
+            let state = offsite::state::State::open(&path)?;
+            let cursor: u64 = state.setting("sync_cursor")?.unwrap_or(0);
+            let sync_keys = backup_crypto::sync::SyncKeys::new(&keys.vault);
+            let mut replica = offsite::sync::DbReplica::new(bus, runtime);
+            let done = offsite::sync::sync_once(&keys.client(0), &sync_keys, &mut replica, cursor)?;
+            state.set_setting("sync_cursor", &done.cursor)?;
+            Ok(SyncRun {
+                at: now_ms(),
+                sent: done.sent as u32,
+                received: done.received as u32,
+                changed: done.changed as u32,
+                skipped: done.skipped as u32,
+            })
+        })
+        .await;
+        match &result {
+            Ok(r) if r.sent > 0 || r.changed > 0 || r.skipped > 0 => log::info!(
+                "backupd: synced: {} sent, {} received ({} changed something), {} skipped",
+                r.sent,
+                r.received,
+                r.changed,
+                r.skipped
+            ),
+            Ok(_) => {}
+            Err(e) => log::warn!("backupd: sync failed: {}", e.message),
+        }
+        self.update(|s| {
+            let y = &mut s.status.sync;
+            y.busy = false;
+            match &result {
+                Ok(r) => (y.last, y.error) = (Some(r.clone()), None),
+                Err(e) => y.error = Some(e.message.clone()),
+            }
+        });
+        result
+    }
+
     /// Start an automatic offsite backup if one is due.
     fn offsite_if_due(self: &Arc<Self>) {
         let due = {
@@ -624,6 +743,8 @@ impl Service {
             method::OFFSITE_SETUP => self.offsite_setup(parse(params)?).await.map(to_value),
             method::OFFSITE_BACK_UP => self.offsite_back_up().await.map(to_value),
             method::OFFSITE_SETTINGS => self.offsite_settings(parse(params)?).await.map(to_value),
+            method::SYNC_SETTINGS => self.sync_settings(parse(params)?).await.map(to_value),
+            method::SYNC_NOW => self.sync_now().await.map(to_value),
             other => Err(error(bus_code::BAD_REQUEST, format!("backup has no method {other:?}"))),
         }
     }
@@ -658,8 +779,10 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         changed: Notify::new(),
         drive_lock: tokio::sync::Mutex::new(()),
         offsite_lock: tokio::sync::Mutex::new(()),
+        sync_lock: tokio::sync::Mutex::new(()),
     });
     service.load_offsite().await;
+    service.load_sync().await;
     let watchers: Arc<tokio::sync::Mutex<Vec<u64>>> = Arc::default();
 
     // Look for drives, and back up to the ones that are due.
@@ -673,6 +796,19 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                     service.automatic(&appeared).await;
                 }
                 tokio::time::sleep(POLL).await;
+            }
+        })
+    };
+    // Sync while it's on.
+    let syncing = {
+        let service = service.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(SYNC_EVERY).await;
+                let s = service.status();
+                if s.sync.on && s.offsite.set_up {
+                    let _ = service.sync_now().await;
+                }
             }
         })
     };
@@ -750,6 +886,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         }
     }
     looking.abort();
+    syncing.abort();
     pushing.abort();
     Ok(())
 }

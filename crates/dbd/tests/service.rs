@@ -519,3 +519,56 @@ fn wal_len(db: &std::path::Path) -> u64 {
     wal.push("-wal");
     std::fs::metadata(std::path::PathBuf::from(wal)).map(|m| m.len()).unwrap_or(0)
 }
+
+/// Sync's methods carry one dbd's changes to another: what backupd does through
+/// the backup server, here hand to hand.
+#[tokio::test]
+async fn sync_methods_carry_changes_between_two_dbds() {
+    let (a, b) = (Setup::start("sync-a").await, Setup::start("sync-b").await);
+    let (ca, cb) = (a.client().await, b.client().await);
+    for c in [&ca, &cb] {
+        call(c, "set_sync_types", json!({"types": ["Todo"]})).await.unwrap();
+        assert_eq!(call(c, "sync_types", Value::Null).await.unwrap(), json!({"types": ["Todo"]}));
+    }
+    let todo =
+        doc(call(&ca, "create", json!({"type": "Todo", "data": {"title": "Buy milk"}})).await.unwrap());
+    call(&ca, "create", json!({"type": "Note", "data": {"title": "stays"}})).await.unwrap();
+
+    // Hand A's outgoing to B, then tell A it went.
+    let send = |from: Client, to: Client| async move {
+        let out = call(&from, "sync_outgoing", json!({"limit": 100, "max_bytes": 1 << 20})).await.unwrap();
+        let records = out["records"].clone();
+        let n = records.as_array().unwrap().len();
+        let got = call(&to, "sync_import", json!({"records": records, "origin": "sync"})).await.unwrap();
+        let ids: Vec<Value> = records.as_array().unwrap().iter().map(|r| r["id"].clone()).collect();
+        call(&from, "sync_sent", json!({"ids": ids, "versions": out["versions"], "through": out["through"]}))
+            .await
+            .unwrap();
+        (n, got)
+    };
+    let (n, got) = send(ca.clone(), cb.clone()).await;
+    assert_eq!(n, 1, "only the to-do goes");
+    assert_eq!(got, json!({"changed": 1, "unchanged": 0, "ignored": 0, "skipped": []}));
+    assert_eq!(doc(call(&cb, "get", json!({"id": todo.id})).await.unwrap()).data, todo.data);
+    // Marked sent: nothing more to go.
+    assert_eq!(send(ca.clone(), cb.clone()).await.0, 0);
+
+    // An edit on B comes back to A, recorded as sync's.
+    call(&cb, "update", json!({"id": todo.id, "patch": {"done": true}})).await.unwrap();
+    let (n, got) = send(cb.clone(), ca.clone()).await;
+    assert_eq!((n, got["changed"].clone()), (1, json!(1)));
+    let back = doc(call(&ca, "get", json!({"id": todo.id})).await.unwrap());
+    assert_eq!(Value::Object(back.data), json!({"title": "Buy milk", "done": true}));
+    let history = call(&ca, "history", json!({"id": todo.id})).await.unwrap();
+    assert_eq!(history["versions"][1]["origin"], "sync", "{history}");
+
+    // A type B doesn't sync is left alone; damaged bytes are skipped, with why.
+    let foreign = json!([
+        {"id": "0193a0a0-0000-7000-8000-000000000001", "type": "Note", "created": 0, "bytes": "00"},
+        {"id": "0193a0a0-0000-7000-8000-000000000002", "type": "Todo", "created": 0, "bytes": "zz"},
+    ]);
+    let got = call(&cb, "sync_import", json!({"records": foreign, "origin": "sync"})).await.unwrap();
+    assert_eq!((got["ignored"].clone(), got["skipped"].as_array().unwrap().len()), (json!(1), 1));
+    let bad = call(&ca, "sync_sent", json!({"ids": ["x"], "versions": [], "through": 0})).await.unwrap_err();
+    assert_eq!(bad.code(), "bad_request");
+}

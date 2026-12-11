@@ -2,7 +2,7 @@
 // typed back, the upload rates offered, and lines about the last backup and one in
 // progress. The UI is in main.ts (backupSection).
 
-import type { OffsiteBackedUp, Progress } from "@idealos/sdk";
+import type { OffsiteBackedUp, Progress, SyncStatus } from "@idealos/sdk";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** The recovery code's twelve words, from backupd's numbered display of them. */
@@ -52,6 +52,21 @@ export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, si
   const docs = countText(last.docs, "document", "documents");
   const mail = last.left_out_docs > 0 ? ` Mail left out: ${last.left_out_docs} items, ${size(last.left_out_bytes)}.` : "";
   return `Last backup ${when(last.taken)}: ${docs} and ${files}, ${size(last.bytes_total)} in all; ${size(last.bytes_uploaded)} sent.${mail}`;
+}
+
+/** The document types the sync switch syncs. */
+export const SYNC_TYPES: readonly string[] = ["Todo"];
+
+/** Sync with the vault's other devices, in a line; `when` formats a time. */
+export function syncLine(s: SyncStatus, when: (ms: number) => string): string {
+  if (!s.on) return "Off.";
+  if (s.busy) return "Syncing…";
+  if (s.error) return `Sync failed: ${s.error}`;
+  const last = s.last;
+  if (!last) return "Not synced yet.";
+  const parts = [`${last.sent} sent`, `${last.received} received`];
+  if (last.skipped > 0) parts.push(`${last.skipped} couldn't be read`);
+  return `Synced ${when(last.at)}: ${parts.join(", ")}.`;
 }
 
 /** An offsite backup in progress, in a line. */

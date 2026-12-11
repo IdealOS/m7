@@ -400,3 +400,74 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
     let report = back_up(&source, &target, &mut state, &spool, 3, &mut |_, _| {}).unwrap();
     assert_eq!(report.objects_uploaded, 1, "{report:?}");
 }
+
+/// A round of sync, waiting out one already running (turning sync on starts one).
+async fn sync_now(c: &Client) -> protocol::backup::SyncRun {
+    loop {
+        match call(c, "sync_now", Value::Null).await {
+            Ok(v) => return serde_json::from_value(v).unwrap(),
+            Err(e) if e.code() == code::BUSY => {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await
+            }
+            Err(e) => panic!("sync_now: {e}"),
+        }
+    }
+}
+
+async fn db_call(c: &Client, method: &str, params: Value) -> Value {
+    c.request(protocol::db::SERVICE, method, params).await.unwrap()
+}
+
+/// Two devices in one vault: the Pi sets offsite backup up, the Mac joins with the
+/// Pi's recovery code and an invite of its own, and then to-dos sync both ways.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_second_device_joins_with_the_recovery_code_and_todos_sync() {
+    let tmp = temp("sync");
+    let server = BackupServer::start(tmp.0.join("server"));
+    let vault = server.vault(1 << 30);
+    let (pi, _) = device(&tmp.0.join("pi"), |_, _| {}).await;
+    let (mac, _) = device(&tmp.0.join("mac"), |_, _| {}).await;
+
+    // Sync needs offsite backup set up first.
+    let on = json!({"on": true, "types": ["Todo"]});
+    assert_eq!(call(&pi, "sync_settings", on.clone()).await.unwrap_err().code(), code::NOT_SET_UP);
+    let setup = json!({"server": server.url, "invite": server.invite(&vault), "name": "pi"});
+    let set_up: OffsiteSetUp =
+        serde_json::from_value(call(&pi, "offsite_setup", setup).await.unwrap()).unwrap();
+
+    // Another vault's code (or a mistyped one) doesn't open this vault's key.
+    let wrong = RecoveryCode::generate().display();
+    let join =
+        json!({"server": server.url, "invite": server.invite(&vault), "name": "mac", "recovery_code": wrong});
+    assert_eq!(call(&mac, "offsite_setup", join).await.unwrap_err().code(), code::FAILED);
+    let join = json!({"server": server.url, "invite": server.invite(&vault), "name": "mac",
+                      "recovery_code": set_up.recovery_code});
+    call(&mac, "offsite_setup", join).await.unwrap();
+
+    for c in [&pi, &mac] {
+        let status = call(c, "sync_settings", on.clone()).await.unwrap();
+        assert_eq!((status["on"].clone(), status["types"].clone()), (json!(true), json!(["Todo"])));
+    }
+    let todo = db_call(&pi, "create", json!({"type": "Todo", "data": {"title": "Buy milk"}})).await;
+    db_call(&pi, "create", json!({"type": "Note", "data": {"title": "stays on the Pi"}})).await;
+    assert_eq!(sync_now(&pi).await.sent, 1);
+    let got = sync_now(&mac).await;
+    assert_eq!((got.received, got.changed, got.skipped), (1, 1, 0));
+    let there = db_call(&mac, "get", json!({"id": todo["id"]})).await;
+    assert_eq!(there["data"], json!({"title": "Buy milk"}));
+    let notes = db_call(&mac, "query", json!({"type": "Note"})).await;
+    assert_eq!(notes["docs"], json!([]));
+
+    // Done on the Mac: done on the Pi.
+    db_call(&mac, "update", json!({"id": todo["id"], "patch": {"done": true}})).await;
+    sync_now(&mac).await;
+    assert_eq!(sync_now(&pi).await.changed, 1);
+    let back = db_call(&pi, "get", json!({"id": todo["id"]})).await;
+    assert_eq!(back["data"], json!({"title": "Buy milk", "done": true}));
+
+    // The status shows the last round.
+    let status: BackupStatus =
+        serde_json::from_value(call(&pi, "status", Value::Null).await.unwrap()).unwrap();
+    assert!(status.sync.on && status.sync.error.is_none(), "{:?}", status.sync);
+    assert_eq!(status.sync.last.map(|r| r.changed), Some(1));
+}

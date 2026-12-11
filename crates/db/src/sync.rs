@@ -57,6 +57,19 @@ pub struct Outgoing {
     through: i64,
 }
 
+impl Outgoing {
+    /// Each record's document's version, encoded, in order: what
+    /// [`Store::sync_mark_sent`] takes back.
+    pub fn versions(&self) -> &[Vec<u8>] {
+        &self.versions
+    }
+
+    /// The last `doc_versions.seq` looked at.
+    pub fn through(&self) -> i64 {
+        self.through
+    }
+}
+
 impl Store {
     /// The types this device syncs.
     pub fn sync_types(&self) -> Result<Vec<String>> {
@@ -87,6 +100,12 @@ impl Store {
     /// oldest change first, each with what's new since it was last sent. Nothing
     /// changes until `sync_sent`, so a failed upload is simply asked for again.
     pub fn sync_outgoing(&self, limit: u32) -> Result<Outgoing> {
+        self.sync_outgoing_within(limit, u64::MAX)
+    }
+
+    /// [`Store::sync_outgoing`], stopping once about `max_bytes` of records are
+    /// in (one bigger record still comes alone), to fit a bus message.
+    pub fn sync_outgoing_within(&self, limit: u32, max_bytes: u64) -> Result<Outgoing> {
         let tx = self.conn.unchecked_transaction()?;
         let cursor: i64 = tx.query_row("SELECT value FROM meta WHERE key = 'sync_seq'", [], |r| r.get(0))?;
         let types = serde_json::to_string(&read_types(&tx)?).unwrap_or_else(|_| "[]".into());
@@ -109,7 +128,11 @@ impl Store {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut out = Outgoing { through: cursor, ..Outgoing::default() };
+        let mut total = 0u64;
         for (row, id, doc_type, created, deleted, seq) in rows {
+            if total >= max_bytes {
+                break;
+            }
             out.through = seq;
             let doc = load(&tx, row, self.peer)?;
             // Deleted before its type was synced: other devices never had it.
@@ -126,6 +149,7 @@ impl Store {
             // all it has.
             let bytes =
                 doc.export(ExportMode::updates(&sent)).or_else(|_| doc.export(ExportMode::Snapshot))?;
+            total += bytes.len() as u64;
             out.records.push(Record { id, doc_type, created, bytes });
             out.versions.push(now.encode());
         }
@@ -134,14 +158,22 @@ impl Store {
 
     /// Record that `out`'s records are on their way, so they aren't sent again.
     pub fn sync_sent(&mut self, out: &Outgoing) -> Result<()> {
+        let sent: Vec<(&str, &[u8])> =
+            out.records.iter().map(|r| r.id.as_str()).zip(out.versions.iter().map(Vec::as_slice)).collect();
+        self.sync_mark_sent(&sent, out.through)
+    }
+
+    /// [`Store::sync_sent`] from its parts, as they cross the bus: each sent
+    /// document's id and version ([`Outgoing::versions`]), and [`Outgoing::through`].
+    pub fn sync_mark_sent(&mut self, sent: &[(&str, &[u8])], through: i64) -> Result<()> {
         let tx = write_tx(&mut self.conn)?;
-        for (record, version) in out.records.iter().zip(&out.versions) {
-            let Some(row) = row_of(&tx, &record.id)? else { continue };
-            let mut sent = sent_version(&tx, row)?;
-            sent.merge(&VersionVector::decode(version)?);
-            save_sent(&tx, row, &sent)?;
+        for (id, version) in sent {
+            let Some(row) = row_of(&tx, id)? else { continue };
+            let mut done = sent_version(&tx, row)?;
+            done.merge(&VersionVector::decode(version)?);
+            save_sent(&tx, row, &done)?;
         }
-        tx.execute("UPDATE meta SET value = max(value, ?1) WHERE key = 'sync_seq'", [out.through])?;
+        tx.execute("UPDATE meta SET value = max(value, ?1) WHERE key = 'sync_seq'", [through])?;
         tx.commit()?;
         Ok(())
     }

@@ -590,6 +590,15 @@
             "set_up": false
           },
           "description": "Offsite backup."
+        },
+        "sync": {
+          "$ref": "#/$defs/SyncStatus",
+          "default": {
+            "busy": false,
+            "on": false,
+            "types": []
+          },
+          "description": "Sync with the vault's other devices."
         }
       },
       "required": [
@@ -4188,6 +4197,13 @@
             "null"
           ]
         },
+        "recovery_code": {
+          "description": "To join a vault another device set up (so the two can sync): the recovery\ncode it showed. The invite must be for that vault. Without it, a new vault key.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "server": {
           "type": "string"
         }
@@ -6693,6 +6709,296 @@
           "type": "object"
         }
       ]
+    },
+    "SyncImportParams": {
+      "description": "Params of `sync_import`: records from other devices, each merged as a change\nset by `origin`.",
+      "properties": {
+        "origin": {
+          "type": "string"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/SyncRecord"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "records",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "SyncImported": {
+      "description": "Result of `sync_import`: of the records, how many changed something, how many\nwere already here, how many were of types this device doesn't sync (left\nalone), and the ones that couldn't be merged, with why.",
+      "properties": {
+        "changed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ignored": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "skipped": {
+          "items": {
+            "$ref": "#/$defs/SyncSkipped"
+          },
+          "type": "array"
+        },
+        "unchanged": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "changed",
+        "unchanged",
+        "ignored",
+        "skipped"
+      ],
+      "type": "object"
+    },
+    "SyncOutgoing": {
+      "description": "Result of `sync_outgoing`: synced documents changed since the last `sync_sent`,\nand what `sync_sent` needs back once they're on their way.",
+      "properties": {
+        "records": {
+          "items": {
+            "$ref": "#/$defs/SyncRecord"
+          },
+          "type": "array"
+        },
+        "through": {
+          "description": "How far through the database's changes this looked.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "versions": {
+          "description": "Each record's document's version (hex), in the same order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "records",
+        "versions",
+        "through"
+      ],
+      "type": "object"
+    },
+    "SyncOutgoingParams": {
+      "description": "Params of `sync_outgoing`: at most `limit` documents, and about `max_bytes`\nof them (one bigger document still comes alone).",
+      "properties": {
+        "limit": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "limit",
+        "max_bytes"
+      ],
+      "type": "object"
+    },
+    "SyncRecord": {
+      "description": "One document's changes as sync carries them.",
+      "properties": {
+        "bytes": {
+          "description": "Loro updates (or a snapshot), hex.",
+          "type": "string"
+        },
+        "created": {
+          "description": "When the document was made (ms).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "created",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "SyncRun": {
+      "description": "What one sync round did.",
+      "properties": {
+        "at": {
+          "description": "When it finished (ms).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "changed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "received": {
+          "description": "Records taken in from the vault, and how many changed something here.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sent": {
+          "description": "Documents whose changes went up.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "skipped": {
+          "description": "Records that didn't open or merge (see backupd's log).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "sent",
+        "received",
+        "changed",
+        "skipped"
+      ],
+      "type": "object"
+    },
+    "SyncSentParams": {
+      "description": "Params of `sync_sent`: the `versions` and `through` of a `sync_outgoing`, and\nits records' ids.",
+      "properties": {
+        "ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "through": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "versions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids",
+        "versions",
+        "through"
+      ],
+      "type": "object"
+    },
+    "SyncSettingsParams": {
+      "description": "Params of `sync_settings`: what to change.",
+      "properties": {
+        "on": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "types": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SyncSkipped": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "why"
+      ],
+      "type": "object"
+    },
+    "SyncStatus": {
+      "description": "Sync between the offsite vault's devices (`docs/sync-protocol.md`): every\nminute while `on`, once offsite backup is set up.",
+      "properties": {
+        "busy": {
+          "default": false,
+          "description": "A round in progress.",
+          "type": "boolean"
+        },
+        "error": {
+          "description": "Why the last round failed, until one succeeds.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SyncRun"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The newest round that finished."
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "types": {
+          "description": "The document types that sync (`Todo`, ...).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "on",
+        "types"
+      ],
+      "type": "object"
+    },
+    "SyncTypes": {
+      "description": "The document types this device syncs: the result of `sync_types`, and the\nparams of `set_sync_types`.",
+      "properties": {
+        "types": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "types"
+      ],
+      "type": "object"
     },
     "SystemStyleResult": {
       "description": "Result of `system_style`: the built-in system style sheet, for reference.",

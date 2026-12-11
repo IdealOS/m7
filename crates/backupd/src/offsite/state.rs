@@ -59,6 +59,8 @@ impl State {
         }
         let conn = Connection::open(path).map_err(db)?;
         conn.pragma_update(None, "journal_mode", "WAL").map_err(db)?;
+        // Sync and offsite backup each open it, and may write at once.
+        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(db)?;
         conn.execute_batch(SCHEMA).map_err(db)?;
         Ok(State { conn })
     }

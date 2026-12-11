@@ -118,6 +118,9 @@ async fn an_app_without_grants_gets_permission_denied() {
     assert!(call(&app, "compact", Value::Null).await.is_err(), "only the system compacts");
     assert!(denied(call(&app, "trim", json!({"type": "Note"})).await), "trims");
     assert!(denied(call(&app, "vacuum", Value::Null).await), "or vacuums");
+    for m in ["sync_types", "sync_outgoing", "sync_sent", "sync_import", "set_sync_types"] {
+        assert!(denied(call(&app, m, json!({})).await), "nor syncs: {m}");
+    }
     assert!(denied(call(&app, "pin", json!({"id": note.id, "change_set": 1})).await));
     assert!(query(&app, json!({"type": "Note"})).await.is_empty(), "queries see nothing");
     let hits: DocsResult =
