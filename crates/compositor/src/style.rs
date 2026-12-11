@@ -32,7 +32,9 @@
 //! drawn as a straight rule in the border's one colour; `outline` (width,
 //! style and colour), `outline-width`, `outline-offset` (px, may be negative)
 //! and `outline-color`, a ring outside the border that replaces the focus ring
-//! (`outline: none` in a `:focus` rule hides it); `padding` (one to four
+//! (`outline: none` in a `:focus` rule hides it); `box-shadow` (one,
+//! not inset: x and y offsets, blur, spread in px, and a colour), drawn soft
+//! under the node's background; `padding` (one to four
 //! px values, as CSS writes them, or `padding-top` and the other sides) and
 //! `height` (px), which size buttons, selects, menus and text fields (only
 //! their side padding counts so far), title bars (`.titlebar`) and a table's
@@ -207,6 +209,8 @@ enum Decl {
     OutlineWidth(f32),
     /// `outline-offset`, in px: the gap between the outline and the border.
     OutlineOffset(f32),
+    /// `box-shadow`: offset x and y, blur, spread and colour, or `none`.
+    Shadow(Option<(f32, f32, f32, f32, ColorRef)>),
     /// `border-top` and the others, `border-top-width` and the others: one side's
     /// width (top, right, bottom, left).
     BorderSide(usize, f32),
@@ -663,6 +667,7 @@ impl Parser<'_> {
                         | Decl::BorderWidth(_)
                         | Decl::OutlineWidth(_)
                         | Decl::OutlineOffset(_)
+                        | Decl::Shadow(_)
                         | Decl::BorderSide(..)
                         | Decl::Radius(_)
                         | Decl::BorderStyle(_)
@@ -792,6 +797,40 @@ impl Parser<'_> {
                 })?;
                 Ok(vec![Decl::OutlineOffset(n)])
             }
+            "box-shadow" => self.value_with(|t| {
+                if t.trim() == "none" {
+                    return Ok(vec![Decl::Shadow(None)]);
+                }
+                if t.contains(',') && parse_color_ref(t.trim(), true).is_none() {
+                    return Err(format!("{t:?}: one shadow only"));
+                }
+                let (mut lengths, mut color) = (Vec::new(), None);
+                for word in words(t) {
+                    if word == "inset" {
+                        return Err(format!("{t:?}: inset shadows aren't drawn yet"));
+                    }
+                    let n = word.strip_suffix("px").unwrap_or(word);
+                    if let Ok(n) = n.parse::<f32>()
+                        && n.is_finite()
+                    {
+                        lengths.push(n.clamp(-MAX_SHADOW, MAX_SHADOW));
+                    } else if let Some(c) = parse_color_ref(word, true).filter(|_| color.is_none()) {
+                        color = Some(c);
+                    } else {
+                        return Err(format!("{word:?} isn't a size in px or a colour"));
+                    }
+                }
+                let (dx, dy, blur, spread) = match lengths[..] {
+                    [dx, dy] => (dx, dy, 0.0, 0.0),
+                    [dx, dy, b] => (dx, dy, b, 0.0),
+                    [dx, dy, b, s] => (dx, dy, b, s),
+                    _ => return Err(format!("{t:?}: two to four sizes (x, y, blur, spread) and a colour")),
+                };
+                if blur < 0.0 {
+                    return Err(format!("{t:?}: the blur can't be negative"));
+                }
+                Ok(vec![Decl::Shadow(Some((dx, dy, blur, spread, color.unwrap_or(ColorRef::Current))))])
+            }),
             "border-top" | "border-right" | "border-bottom" | "border-left" => {
                 self.border_side(side_of(name.trim_start_matches("border-")))
             }
@@ -979,7 +1018,7 @@ impl Parser<'_> {
             other => {
                 self.pos = at;
                 return self.error(format!(
-                    "no property {other:?} (styles set colours, fonts, borders, outlines, padding, height and gap only)"
+                    "no property {other:?} (styles set colours, fonts, borders, outlines, shadows, padding, height and gap only)"
                 ));
             }
         };
@@ -1193,6 +1232,19 @@ impl Default for Font {
     }
 }
 
+/// A `box-shadow`: offset, blur and spread in px, and its colour.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BoxShadow {
+    pub dx: f32,
+    pub dy: f32,
+    pub blur: f32,
+    pub spread: f32,
+    pub color: Rgba,
+}
+
+/// The most a shadow may be offset, blurred or spread, in px.
+pub const MAX_SHADOW: f32 = 32.0;
+
 /// A node's computed style.
 #[derive(Debug, Clone)]
 pub struct Style {
@@ -1233,6 +1285,9 @@ pub struct Style {
     pub outline_width: Option<f32>,
     pub outline_offset: Option<f32>,
     pub outline_color: Option<Rgba>,
+    /// `box-shadow`: one soft shadow under it, drawn with its background. Not
+    /// inherited.
+    pub shadow: Option<BoxShadow>,
     /// `gap`: between a widget's icon and its label, in px. Not inherited.
     pub gap: Option<f32>,
 }
@@ -1261,6 +1316,7 @@ impl Style {
             && self.outline_width == o.outline_width
             && self.outline_offset == o.outline_offset
             && self.outline_color == o.outline_color
+            && self.shadow == o.shadow
             && self.gap == o.gap
     }
 
@@ -1402,6 +1458,7 @@ impl Scope {
                 outline_width: None,
                 outline_offset: None,
                 outline_color: None,
+                shadow: None,
                 gap: None,
             },
         };
@@ -1465,6 +1522,7 @@ fn inherit(parent: &Style) -> Style {
         outline_width: None,
         outline_offset: None,
         outline_color: None,
+        shadow: None,
         gap: None,
     }
 }
@@ -1592,6 +1650,16 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::Height(h) => style.height = Some(*h),
             Decl::OutlineWidth(w) => style.outline_width = Some(*w),
             Decl::OutlineOffset(o) => style.outline_offset = Some(*o),
+            Decl::Shadow(None) => style.shadow = None,
+            Decl::Shadow(Some((dx, dy, blur, spread, c))) => {
+                // Its colour as it is here; `currentcolor` the colour so far.
+                let color = match resolve(c, vars) {
+                    Some(Paint::Value(c)) => c,
+                    Some(Paint::Current) => style.color,
+                    None => continue,
+                };
+                style.shadow = Some(BoxShadow { dx: *dx, dy: *dy, blur: *blur, spread: *spread, color });
+            }
             Decl::Gap(g) => style.gap = Some(*g),
             Decl::BorderStyle(drawn) => late.no_border = !drawn,
             Decl::Image(image) => late.image = Some(image.clone()),
@@ -1690,6 +1758,35 @@ mod tests {
         let child = s.compute(&top, &NodeInfo::of(NodeKind::Label, &props(json!({}))));
         assert_eq!(child.border_sides, None, "not inherited");
         assert!(Sheet::parse("rect { border-top: wide }").strict().is_err());
+    }
+
+    #[test]
+    fn box_shadow_parses_its_offset_blur_spread_and_colour() {
+        let sheet = |css: &str| Sheet::parse(css).strict();
+        let s = Scope::system(
+            Arc::new(
+                sheet("button { color: #112233; box-shadow: 1px 2px } .soft { box-shadow: 0 4px 12px -2px rgb(0 0 0 / 50%) } .off { box-shadow: none }")
+                    .unwrap(),
+            ),
+            false,
+        );
+        let of = |class: &str| style_of(&s, NodeKind::Button, json!({"class": class}));
+        let plain = of("").shadow.unwrap();
+        assert_eq!((plain.dx, plain.dy, plain.blur, plain.spread), (1.0, 2.0, 0.0, 0.0));
+        assert_eq!(plain.color, crate::css_color::parse("#112233").unwrap(), "currentcolor without one");
+        let soft = of("soft").shadow.unwrap();
+        assert_eq!((soft.dy, soft.blur, soft.spread, soft.color.0[3]), (4.0, 12.0, -2.0, 128));
+        assert_eq!(of("off").shadow, None);
+        let child = s.compute(&of("soft"), &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert_eq!(child.shadow, None, "not inherited");
+        for bad in [
+            "a { box-shadow: 1px }",
+            "a { box-shadow: inset 1px 1px red }",
+            "a { box-shadow: 1px 1px -3px red }",
+            "a { box-shadow: 1px 1px red, 2px 2px blue }",
+        ] {
+            assert!(sheet(&bad.replace("a {", "button {")).is_err(), "{bad}");
+        }
     }
 
     #[test]
@@ -1980,7 +2077,7 @@ mod tests {
         assert!(
             err("button { margin: 4px }")
                 .message
-                .contains("colours, fonts, borders, outlines, padding, height and gap only")
+                .contains("colours, fonts, borders, outlines, shadows, padding, height and gap only")
         );
         assert!(err("button { color: #fff").message.contains("never closes"));
         assert!(err("@media x { }").message.contains("only @dark"));

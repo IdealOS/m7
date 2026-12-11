@@ -195,8 +195,8 @@ impl Out<'_> {
         border: Rgba,
         border_width: f32,
         radius: f32,
-    ) {
-        self.background_clipped(rect, style, fill, border, border_width, radius, self.clip);
+    ) -> usize {
+        self.background_clipped(rect, style, fill, border, border_width, radius, self.clip)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -209,11 +209,33 @@ impl Out<'_> {
         border_width: f32,
         radius: f32,
         clip: Rect,
-    ) {
+    ) -> usize {
+        // Its `box-shadow` first, under it: the shape offset and spread, its
+        // edge fading over the blur (half either side, as CSS's).
+        if let Some(sh) = style.shadow
+            && sh.color.0[3] > 0
+        {
+            let shape = Rect { x: rect.x + sh.dx, y: rect.y + sh.dy, ..rect }.expand(sh.spread);
+            let blur = (sh.blur / 2.0).max(0.5);
+            if shape.w > 0.0 && shape.h > 0.0 {
+                self.layer.quads.push(QuadItem {
+                    rect: shape.expand(blur),
+                    color: sh.color,
+                    border_color: Rgba::TRANSPARENT,
+                    border_width: 0.0,
+                    radius: (radius + sh.spread).max(0.0),
+                    clip,
+                    gradient: None,
+                    blur,
+                    border_gradient: None,
+                });
+            }
+        }
         // Borders on some sides only: the fill, and a straight rule on each side
         // that has one, over it.
         let sides = style.border_sides;
         let border_width = if sides.is_some() { 0.0 } else { border_width };
+        let own = self.layer.quads.len();
         self.quad_clipped(rect, fill, border, border_width, radius, clip);
         if let Some(quad) = self.layer.quads.last_mut() {
             quad.gradient = style.background_image.as_deref().map(|g| g.over(fill));
@@ -245,6 +267,7 @@ impl Out<'_> {
                 self.quad_clipped(rule, border, Rgba::TRANSPARENT, 0.0, 0.0, clip);
             }
         }
+        own
     }
 
     fn quad_clipped(
@@ -609,8 +632,7 @@ pub fn draw(
             // its own `gradient` replaces the gradient.
             let fill = color(p, "color", style, fill);
             let border = color(p, "border_color", style, border);
-            let at = o.layer.quads.len();
-            o.background(
+            let at = o.background(
                 rect,
                 style,
                 fill,
@@ -618,7 +640,8 @@ pub fn draw(
                 num(p, "border_width", style.border_width.unwrap_or(0.0)),
                 radius(p, style, 0.0),
             );
-            // Its own quad, the first it drew (side rules may follow it).
+            // Its own quad: after its shadow, if it has one, and before any side
+            // rules.
             if let Some(quad) = o.layer.quads.get_mut(at) {
                 if let Some(own) = gradient_of(p, style, "", fill) {
                     quad.gradient = Some(own);
@@ -1643,6 +1666,29 @@ mod tests {
             "{root} button:focus {{ outline-width: 3px; outline-offset: 2px; outline-color: #ff0000 }}"
         );
         assert_eq!(ring(&wide, true), Some((Rect { x: 5.0, y: 5.0, w: 50.0, h: 30.0 }, 3.0, red)));
+    }
+
+    #[test]
+    fn a_box_shadow_draws_under_the_background() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = ".card { background: #ffffff; border-radius: 4px; box-shadow: 2px 3px 8px 1px #00000080 }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let p = props(json!({"class": "card", "gradient": ["#ff0000", "#0000ff"]}));
+        let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p));
+        let node = Node { kind: NodeKind::Rect, props: p, children: Vec::new(), parent: None };
+        let mut layer = Layer::default();
+        let rect = Rect { x: 10.0, y: 10.0, w: 40.0, h: 20.0 };
+        draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
+        let [shadow, own] = &layer.quads[..] else { panic!("{:?}", layer.quads) };
+        assert!(shadow.is_shadow());
+        assert_eq!(shadow.color, Rgba([0, 0, 0, 128]));
+        // Moved 2, 3, out 1 more, and its edge 4 (half the blur) either side.
+        assert_eq!(
+            (shadow.rect, shadow.blur, shadow.radius),
+            (Rect { x: 7.0, y: 8.0, w: 50.0, h: 30.0 }, 4.0, 5.0)
+        );
+        assert_eq!(own.rect, rect);
+        assert!(own.gradient.is_some(), "the Rect's own gradient goes on its own quad, not the shadow");
     }
 
     #[test]
