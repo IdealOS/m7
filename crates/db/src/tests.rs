@@ -376,6 +376,48 @@ fn plan(s: &Store, q: &Query) -> Vec<String> {
         .unwrap()
 }
 
+/// Regression (Pi, 2026-12-10): maild's live queries for the few emails waiting
+/// on it (pictures asked for; changes to tell Gmail) read every email, 74 s each
+/// on the Pi, because `showWebImages` had no index. With statistics sampled the
+/// way `optimize` samples them, each such filter is answered from its index.
+#[test]
+fn filters_for_the_few_emails_waiting_on_maild_use_an_index() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..3000 {
+        let data = if i % 1000 == 0 {
+            json!({"n": i, "showWebImages": true, "pending": true})
+        } else {
+            json!({"n": i})
+        };
+        s.create("Big", &obj(data), "t").unwrap();
+    }
+    // Statistics shaped like the Pi's: `optimize` samples 2000 rows of each index,
+    // so with ~100,000 documents each schema index looks like it narrows a type to
+    // ~2,000 rows, and doc_json_type like a type is half of them.
+    s.connection()
+        .execute_batch(
+            "PRAGMA analysis_limit = 2000; ANALYZE;
+             UPDATE sqlite_stat1 SET stat = '100000 2001 2001' WHERE idx LIKE 'schema\\_%' ESCAPE '\\';
+             UPDATE sqlite_stat1 SET stat = '100000 50000 1' WHERE idx = 'doc_json_type';
+             ANALYZE sqlite_schema;",
+        )
+        .unwrap();
+    let limited = |filter: Value, limit: u32| Query { limit: Some(limit), ..query("Big", filter) };
+    let pictures = limited(json!({"showWebImages": true, "webImages": {"$exists": false}}), 20);
+    let p = plan(&s, &pictures);
+    assert!(p.iter().any(|step| step.contains("schema_showWebImages")), "{p:?}");
+    for field in ["pending", "outbox"] {
+        let p = plan(&s, &limited(json!({field: true}), 1000));
+        assert!(p.iter().any(|step| step.contains(&format!("schema_{field}"))), "{field}: {p:?}");
+    }
+    assert_eq!(s.query(&pictures).unwrap().len(), 3);
+    // `$in` looks each value up (`<expr>=?`), not every document of the type in
+    // the index (`type=?` alone): maild's `gmailId $in [100 ids]` took 75 s.
+    let ids: Vec<Value> = (0..100).map(|i| json!(format!("id{i}"))).collect();
+    let p = plan(&s, &limited(json!({"gmailId": {"$in": ids}}), 1000));
+    assert!(p.iter().any(|step| step.contains("schema_gmailId (type=? AND <expr>=?)")), "{p:?}");
+}
+
 /// A schema index too slow to build as the store opens (a schema started listing
 /// a field, and the database is big) is built afterwards on a connection of its
 /// own. Until then queries on the field are answered without it; while it's
@@ -1399,6 +1441,42 @@ fn usage_counts_documents_and_their_bytes_by_type() {
     assert!((3000..3200).contains(&more), "{more} more bytes for the accented text");
 }
 
+/// Regression (Pi, 2026-12-10): with statistics saying one type is nearly every
+/// document (email, on a mail-heavy device), the grouped usage query scanned
+/// doc_state and sorted by type, and its sorter held every document's JSON and
+/// snapshot: a temporary file the size of the email, which overflowed /tmp and
+/// failed as "database or disk is full". The per-type query must never sort.
+#[test]
+fn usage_never_sorts_the_documents_into_a_temporary_file() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..20 {
+        s.create(if i % 10 == 0 { "Note" } else { "Big" }, &obj(json!({"n": i})), "t").unwrap();
+    }
+    let before = s.usage(None).unwrap();
+    let c = s.connection();
+    c.execute_batch(
+        "ANALYZE;
+         DELETE FROM sqlite_stat1 WHERE tbl IN ('doc_json', 'doc_state');
+         INSERT INTO sqlite_stat1 VALUES ('doc_json', 'doc_json_type', '1000000 1000000 1');
+         ANALYZE sqlite_schema;",
+    )
+    .unwrap();
+    let plan: Vec<String> = c
+        .prepare(&format!("EXPLAIN QUERY PLAN {}", crate::USAGE_SQL))
+        .unwrap()
+        .query_map(["Big"], |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert!(!plan.iter().any(|step| step.contains("TEMP B-TREE")), "{plan:?}");
+    assert!(
+        plan.iter().any(|step| step.starts_with("SEARCH j") && step.contains("(type=?)")),
+        "finds the type by an index: {plan:?}"
+    );
+    assert_eq!(s.usage(None).unwrap(), before);
+    assert_eq!((before["Big"].count, before["Note"].count), (18, 2));
+}
+
 #[test]
 fn a_query_can_ask_for_only_some_fields() {
     let mut s = Store::open_in_memory().unwrap();
@@ -2253,6 +2331,41 @@ fn optimize_samples_big_indexes_rather_than_reading_them() {
     // Sampled, it stops counting after the limit (2000 rows).
     let per_kind: u64 = stat.split(' ').nth(1).unwrap().parse().unwrap();
     assert!(per_kind < 16667, "{stat}");
+}
+
+/// Regression (Pi, 2026-12-10): sampled, doc_json_type's statistics said a type
+/// has about 400 documents where there were 28,000 emails, so scanning the type
+/// beat looking up 100 `gmailId`s in their index (90 s). `optimize` reads that
+/// small index in full, and the lookup wins again.
+#[test]
+fn optimize_counts_each_type_exactly_so_lookups_beat_scanning_it() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..5000 {
+        s.create(if i % 10 == 0 { "Note" } else { "Big" }, &obj(json!({"gmailId": format!("g{i}")})), "t")
+            .unwrap();
+    }
+    // Sampled like the Pi's (each schema index narrows a type to 2 rows).
+    s.connection()
+        .execute_batch(
+            "PRAGMA analysis_limit = 400; ANALYZE;
+             UPDATE sqlite_stat1 SET stat = '5000 401 2' WHERE idx = 'schema_gmailId';
+             ANALYZE sqlite_schema;",
+        )
+        .unwrap();
+    let ids: Vec<Value> = (0..100).map(|i| json!(format!("g{}", i * 7))).collect();
+    let q = Query { limit: Some(1000), ..query("Big", json!({"gmailId": {"$in": ids}})) };
+    let before = plan(&s, &q);
+    assert!(before.iter().any(|step| step.contains("doc_json_type")), "the regression's plan: {before:?}");
+    s.optimize().unwrap();
+    let stat: String = s
+        .connection()
+        .query_row("SELECT stat FROM sqlite_stat1 WHERE idx = 'doc_json_type'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stat, "5000 2500 1");
+    let after = plan(&s, &q);
+    assert!(after.iter().any(|step| step.contains("schema_gmailId (type=? AND <expr>=?)")), "{after:?}");
+    let limit: i64 = s.connection().query_row("PRAGMA analysis_limit", [], |r| r.get(0)).unwrap();
+    assert_eq!(limit, 400, "left as it was");
 }
 
 /// An email-like document: a big HTML body (unlike the rest, compressible only

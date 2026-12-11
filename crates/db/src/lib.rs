@@ -340,7 +340,7 @@ impl Store {
         // Sampled, so it reads a few pages of the index, not all of it.
         self.conn.execute_batch(&format!("PRAGMA analysis_limit = 1000; ANALYZE \"{}\";", index.name))?;
         self.missing_indexes.retain(|i| i != index);
-        Ok(())
+        self.exact_type_stats()
     }
 
     /// Create a document of `doc_type` holding `data`.
@@ -547,26 +547,30 @@ impl Store {
         doc_type: Option<&str>,
     ) -> Result<std::collections::BTreeMap<String, protocol::db::TypeUsage>> {
         let mut out = std::collections::BTreeMap::<String, protocol::db::TypeUsage>::new();
-        let mut stmt = self.conn.prepare_cached(
-            // octet_length, not length: the bytes, which SQLite has without reading
-            // each document (length counts a text's characters, reading all of it:
-            // 85 s for the Pi's 1.3 GB of email, against 7 s). maild asks after
-            // every sync.
-            "SELECT j.type, count(*),
-                    IFNULL(sum(octet_length(j.json)), 0) + IFNULL(sum(length(s.snapshot)), 0)
-                    + IFNULL(sum((SELECT IFNULL(sum(length(c.bytes)), 0) FROM changes c WHERE c.doc = j.doc)), 0)
-             FROM doc_json j JOIN doc_state s ON s.doc = j.doc
-             WHERE ?1 IS NULL OR j.type = ?1 GROUP BY j.type",
-        )?;
-        let rows = stmt.query_map([doc_type], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
-        })?;
-        for row in rows {
-            let (t, count, bytes) = row?;
-            out.insert(
-                t,
-                protocol::db::TypeUsage { count: count as u64, bytes: bytes as u64, blob_bytes: 0 },
-            );
+        // One type at a time, with no GROUP BY. Grouped, SQLite may scan doc_state
+        // first and sort the rows by type afterwards; its sorter then holds each
+        // row's whole JSON and snapshot (the length functions run after sorting),
+        // a temporary file as big as the documents. On the Pi that is gigabytes of
+        // email in a 921 MB /tmp, and the query failed as "database or disk is
+        // full" (2026-12-10). An aggregate with no GROUP BY never sorts, and the
+        // CROSS JOIN keeps doc_json first, so `type = ?1` reads its index.
+        let types: Vec<String> = match doc_type {
+            Some(t) => vec![t.to_owned()],
+            None => self
+                .conn
+                .prepare_cached("SELECT DISTINCT type FROM doc_json")?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?,
+        };
+        let mut stmt = self.conn.prepare_cached(USAGE_SQL)?;
+        for t in types {
+            let (count, bytes) = stmt.query_row([&t], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
+            if count > 0 {
+                out.insert(
+                    t,
+                    protocol::db::TypeUsage { count: count as u64, bytes: bytes as u64, blob_bytes: 0 },
+                );
+            }
         }
         let mut stmt = self.conn.prepare_cached(
             "SELECT x.type, IFNULL(sum(b.size), 0) FROM
@@ -618,6 +622,20 @@ impl Store {
         // index with no statistics. Without 0x10 that ANALYZE reads every index of
         // the table: about 900 MB, a minute, for doc_json on the Pi.
         self.conn.execute_batch("PRAGMA optimize = 0x10012")?;
+        self.exact_type_stats()
+    }
+
+    /// Analyze `doc_json_type` in full, after sampling left it guessing.
+    ///
+    /// Sampled at 2000 rows, its statistics said a type has about 400 documents
+    /// where the Pi's database had 28,000 emails (2026-12-10). Scanning a type
+    /// then looked cheaper than any index lookup with a few values, so SQLite
+    /// read every email for `gmailId $in [100 ids]`: 90 s. This index is small
+    /// (a type name and a row id per document), so reading all of it is cheap.
+    fn exact_type_stats(&self) -> Result<()> {
+        let limit: i64 = self.conn.query_row("PRAGMA analysis_limit", [], |r| r.get(0))?;
+        self.conn.execute_batch("PRAGMA analysis_limit = 0; ANALYZE doc_json_type;")?;
+        self.conn.execute_batch(&format!("PRAGMA analysis_limit = {limit}"))?;
         Ok(())
     }
 
@@ -680,6 +698,18 @@ impl Store {
         Ok(doc)
     }
 }
+
+/// One type's live documents for [`Store::usage`]: how many, and the bytes of
+/// their JSON, Loro snapshots and logged changes.
+///
+/// octet_length, not length: the bytes, which SQLite has without reading each
+/// document (length counts a text's characters, reading all of it: 85 s for the
+/// Pi's 1.3 GB of email, against 7 s). maild asks after every sync.
+pub(crate) const USAGE_SQL: &str = "SELECT count(*),
+        IFNULL(sum(octet_length(j.json)), 0) + IFNULL(sum(length(s.snapshot)), 0)
+        + IFNULL(sum((SELECT IFNULL(sum(length(c.bytes)), 0) FROM changes c WHERE c.doc = j.doc)), 0)
+    FROM doc_json j CROSS JOIN doc_state s ON s.doc = j.doc
+    WHERE j.type = ?1";
 
 /// A connection to the database file at `path`, set up as the store uses it.
 fn connect(path: &Path) -> Result<Connection> {

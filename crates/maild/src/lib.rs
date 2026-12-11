@@ -334,9 +334,14 @@ impl Shared {
 
 /// Follow the emails apps have changed and not yet had told to Gmail, waking
 /// the push whenever they change. Started again if db goes away.
+///
+/// Two live queries, not one with `$or`: SQLite answers each from its field's
+/// index, but read every email for the `$or` (74 s on the Pi's 3.5 GB of mail,
+/// 2026-12-10, with dbd answering nothing else meanwhile).
 async fn follow_changes(s: Rc<Shared>) {
-    let q = json!({"type": "Email", "where": {"$or": [{"pending": true}, {"outbox": true}]}, "limit": 1000});
-    follow(s, q, "changed mail").await
+    let pending = json!({"type": "Email", "where": {"pending": true}, "limit": 1000});
+    let outbox = json!({"type": "Email", "where": {"outbox": true}, "limit": 1000});
+    tokio::join!(follow(s.clone(), pending, "changed mail"), follow(s, outbox, "mail to send"));
 }
 
 /// The same for contacts.
