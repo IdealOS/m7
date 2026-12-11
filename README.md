@@ -54,11 +54,14 @@ make lint-sh       # shellcheck on the shell scripts (brew install shellcheck)
 CI has two suites. **Every push and pull request** (`.github/workflows/ci.yml`)
 runs the checks that guard against breakage, each passing or failing the same
 way every time: `make lint` and `make test`, `make sdk`, `make apps-check`,
-`make tools-check`, `make lint-sh`, a bundle of every app, and the app and
-desktop screenshots. **Nightly** (`.github/workflows/nightly.yml`, or Run
+`make tools-check`, `make lint-sh`, a bundle of every app, the app and
+desktop screenshots, and a minute of each HTML renderer fuzz target
+(`crates/simplehtml/fuzz`). **Nightly** (`.github/workflows/nightly.yml`, or Run
 workflow on its Actions page) measures performance over time: `make html-bench`,
 `pdf-bench`, `text-bench`, `drag-bench` and `db-bench`, their tables in the
-run's summary and its `bench` artifact. Wall-clock times on a shared runner
+run's summary and its `bench` artifact, and fuzzes each HTML renderer target for
+an hour with a corpus kept from night to night, filing a `fuzzing` issue for a
+crash. Wall-clock times on a shared runner
 vary too much to fail a build, so nothing there gates a PR. A new check that
 is repeatable belongs in `ci.yml`; a measurement, or a corpus that takes long
 or keeps growing, belongs in `nightly.yml`. Device checks (`smoke-qemu`,
