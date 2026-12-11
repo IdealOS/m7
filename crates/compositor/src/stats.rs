@@ -168,7 +168,9 @@ pub fn log_phases(timer: &FrameTimer, continuous: bool) {
 /// - **Refreshes apart:** how many display refreshes passed between frames reaching
 ///   the screen. All 1s is full frame rate; a mix of 1s and 2s is uneven motion
 ///   (judder), which looks worse than a steady 2. Pauses in the drag show as 3+.
-/// - **Draw:** each frame's cost, as the frame-time readout counts it.
+/// - **Draw:** each frame's cost, as the frame-time readout counts it. Of frames
+///   the GPU drew, its parts too: the draw list, encoding, and the GPU (submit to
+///   done), and the mean share of the screen redrawn.
 /// - **Input to screen:** from reading the newest input a frame drew to the vblank
 ///   that showed it. Timed from when the compositor read the input, so the kernel's
 ///   and libinput's queueing before that isn't counted.
@@ -191,6 +193,9 @@ pub struct DragStats {
     /// into the plane's buffer first.
     on_plane: usize,
     plane_draws: usize,
+    /// Of frames the GPU drew: draw list, encode and GPU ms, and the share of the
+    /// screen redrawn.
+    parts: Vec<[f64; 4]>,
 }
 
 impl DragStats {
@@ -205,6 +210,7 @@ impl DragStats {
             queued: None,
             on_plane: 0,
             plane_draws: 0,
+            parts: Vec::new(),
         }
     }
 
@@ -220,6 +226,13 @@ impl DragStats {
     pub fn queued(&mut self, cost: Duration, pointer: (f32, f32), input_at: Instant) {
         self.draws.push(cost);
         self.queued = Some((pointer, input_at));
+    }
+
+    /// The frame just queued was drawn by the GPU: its draw list, encoding and GPU
+    /// time, and the share of the screen (0 to 1) it redrew.
+    pub fn drew(&mut self, listed: Duration, encode: Duration, gpu: Duration, area: f64) {
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        self.parts.push([ms(listed), ms(encode), ms(gpu), area]);
     }
 
     /// The queued frame reached the screen at `vblank`, with the cursor at `cursor`.
@@ -242,13 +255,29 @@ impl DragStats {
         let draws: Vec<f64> = self.draws.iter().map(|&d| ms(d)).collect();
         let latency: Vec<f64> = self.latency.iter().map(|&d| ms(d)).collect();
         let gaps: Vec<f64> = self.gaps.iter().map(|&g| f64::from(g)).collect();
+        let part = |i: usize| -> Vec<f64> { self.parts.iter().map(|p| p[i]).collect() };
+        let parts = if self.parts.is_empty() {
+            String::new()
+        } else {
+            let (list, encode, gpu) = (part(0), part(1), part(2));
+            format!(
+                " · of {} drawn: draw list p50 {:.1}, encode p50 {:.1} p99 {:.1}, gpu p50 {:.1} p99 {:.1} ms, redrew {:.0}%",
+                self.parts.len(),
+                percentile(&list, 0.5),
+                percentile(&encode, 0.5),
+                percentile(&encode, 0.99),
+                percentile(&gpu, 0.5),
+                percentile(&gpu, 0.99),
+                part(3).iter().sum::<f64>() / self.parts.len() as f64 * 100.0,
+            )
+        };
         let plane = if self.on_plane > 0 {
             format!(" · on a plane ×{} (drawn into it ×{})", self.on_plane, self.plane_draws)
         } else {
             String::new()
         };
         Some(format!(
-            "drag ({}): {} frames in {:.2} s · refreshes apart 1 ×{} 2 ×{} 3+ ×{} · draw p50 {:.1} p99 {:.1} max {:.1} ms · input to screen p50 {:.1} p99 {:.1} ms · cursor off by p50 {:.1} max {:.1} px{}",
+            "drag ({}): {} frames in {:.2} s · refreshes apart 1 ×{} 2 ×{} 3+ ×{} · draw p50 {:.1} p99 {:.1} max {:.1} ms · input to screen p50 {:.1} p99 {:.1} ms · cursor off by p50 {:.1} max {:.1} px{}{}",
             self.what,
             self.shown.len(),
             (*last - *first).as_secs_f64(),
@@ -262,6 +291,7 @@ impl DragStats {
             percentile(&latency, 0.99),
             percentile(&gaps, 0.5),
             percentile(&gaps, 1.0),
+            parts,
             plane,
         ))
     }
@@ -360,6 +390,29 @@ mod tests {
     }
 
     #[test]
+    fn a_drag_reports_the_parts_of_the_frames_the_gpu_drew() {
+        let start = Instant::now();
+        let mut s = DragStats::new("resize", 60);
+        let ms = Duration::from_millis;
+        for (i, gpu) in [10u64, 12, 11].into_iter().enumerate() {
+            let vblank = start + ms(17 * (i as u64 + 1));
+            s.queued(ms(15), (0.0, 0.0), vblank - ms(12));
+            s.drew(ms(1), ms(3), ms(gpu), 0.25);
+            s.shown(vblank, (0.0, 0.0));
+        }
+        // A frame where only a plane moved: no GPU parts.
+        s.queued(ms(1), (0.0, 0.0), start + ms(60));
+        s.shown(start + ms(68), (0.0, 0.0));
+        let line = s.summary().unwrap();
+        assert!(
+            line.contains(
+                "of 3 drawn: draw list p50 1.0, encode p50 3.0 p99 3.0, gpu p50 11.0 p99 12.0 ms, redrew 25%"
+            ),
+            "{line}"
+        );
+    }
+
+    #[test]
     fn a_drag_reports_its_pacing_latency_and_cursor_gap() {
         let start = Instant::now();
         let at = |ms: u64| start + Duration::from_millis(ms);
@@ -378,6 +431,7 @@ mod tests {
         assert!(line.contains("refreshes apart 1 ×2 2 ×1 3+ ×0"), "{line}");
         assert!(line.contains("draw p50 6.0 p99 8.0 max 8.0 ms"), "{line}");
         assert!(line.contains("input to screen p50 12.0 p99 12.0 ms"), "{line}");
+        assert!(!line.contains("drawn:"), "no parts recorded: {line}");
         assert!(!line.contains("plane"), "no frame had a window on a plane: {line}");
         s.on_plane(true);
         s.on_plane(false);
