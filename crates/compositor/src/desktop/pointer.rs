@@ -294,7 +294,7 @@ impl Desktop {
                     self.open_actions(node, rect);
                     self.drag = Some(Drag::Menu { from: (x, y) });
                 }
-                NodeKind::Terminal => self.set_focus(Some(node)),
+                NodeKind::Terminal => self.press_terminal(node, rect, x, y),
                 NodeKind::Html => {
                     if let Some(i) = self.html_link_at(node, rect, x, y) {
                         self.set_focus(Some(node));
@@ -592,7 +592,7 @@ impl Desktop {
         }
         Some(match self.drag.as_ref()? {
             Drag::Slider(_) => "slider",
-            Drag::Text(_) => "select",
+            Drag::Text(_) | Drag::Cells { .. } => "select",
             Drag::Split(_) => "split",
             Drag::Scroll { .. } => "scroll",
             Drag::Resize { .. } => "resize",
@@ -879,6 +879,10 @@ impl Desktop {
                     });
                 }
                 Drag::Text(n)
+            }
+            Drag::Cells { node, origin, words } => {
+                self.drag_terminal(node, x, y, origin, words);
+                Drag::Cells { node, origin, words }
             }
             Drag::Split(n) => {
                 if let Some(r) = rects(self, n) {

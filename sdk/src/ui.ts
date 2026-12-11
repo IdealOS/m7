@@ -890,7 +890,10 @@ export interface TerminalProps extends Common {
 
 /**
  * A terminal showing a pty session the app opened. The compositor draws its
- * screen and sends it what's typed; the app never sees the output.
+ * screen and sends it what's typed; the app never sees the output. Dragging
+ * selects cells (a double click a word, a triple click a row, Command-A the
+ * screen) and Command-C or Ctrl+Shift+C copies them; Command-V or Ctrl+Shift+V
+ * pastes.
  */
 export function terminal(props: TerminalProps): UiNode {
   return node("terminal", { ...props });

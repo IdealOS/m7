@@ -155,3 +155,120 @@ fn a_terminal_attaches_as_its_app_draws_frames_and_types() {
     let out = call(&mut d, 3, "commit", json!({"window": window, "ops": ops}), false);
     assert!(out.contains(&Out::Detach { node }), "{out:?}");
 }
+
+/// A window with a terminal attached to pty session 7, showing `rows`;
+/// returns the node.
+fn terminal_showing(d: &mut Desktop, rows: &[&str]) -> NodeId {
+    let out = call(d, 1, "open_window", json!({"title": "Terminal", "width": 500, "height": 320}), true);
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let window = data["window"].as_u64().unwrap();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {"grow": 1}},
+        {"op": "create", "id": 2, "type": "terminal", "props": {"pty": "7", "grow": 1}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0}
+    ]);
+    let out = call(d, 2, "commit", json!({"window": window, "ops": ops}), false);
+    let node =
+        out.iter().find_map(|o| if let Out::Attach { node, .. } = o { Some(*node) } else { None }).unwrap();
+    let lines: Vec<Value> = rows.iter().enumerate().map(|(i, r)| json!([i, [{"text": r}]])).collect();
+    d.call(Call::Screen { node, frame: json!({"cols": 40, "rows": rows.len(), "lines": lines}) });
+    d.relayout();
+    node
+}
+
+/// Where cell (`row`, `col`) of terminal `node` starts on screen, a little in.
+fn cell_point(d: &Desktop, node: NodeId, row: f32, col: f32) -> (f32, f32) {
+    let (r, _) = d.scene.screen_rects()[&node];
+    let cell = d.scene.node(node).unwrap().props["_cell"].clone();
+    let (cw, ch) = (cell[0].as_f64().unwrap() as f32, cell[1].as_f64().unwrap() as f32);
+    (r.x + crate::terminal::PAD + col * cw + 1.0, r.y + crate::terminal::PAD + row * ch + ch / 2.0)
+}
+
+fn press_drag(d: &mut Desktop, from: (f32, f32), to: (f32, f32)) {
+    d.input(Input::MotionTo { x: from.0, y: from.1 });
+    d.input(Input::Button { pressed: true });
+    d.input(Input::MotionTo { x: (from.0 + to.0) / 2.0, y: (from.1 + to.1) / 2.0 });
+    d.input(Input::MotionTo { x: to.0, y: to.1 });
+    d.input(Input::Button { pressed: false });
+}
+
+fn clicked(d: &mut Desktop, at: (f32, f32)) {
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    d.input(Input::Button { pressed: true });
+    d.input(Input::Button { pressed: false });
+}
+
+#[test]
+fn dragging_over_a_terminal_selects_cells_and_command_c_copies_them() {
+    let mut d = desk();
+    let node = terminal_showing(&mut d, &["$ ls -l", "total 8", "a.txt  b.txt"]);
+    // From "ls" on the first row to the end of "a.txt" on the third.
+    let (from, to) = (cell_point(&d, node, 0.0, 2.0), cell_point(&d, node, 2.0, 5.0));
+    press_drag(&mut d, from, to);
+    assert_eq!(d.focus, Some(node));
+    assert_eq!(d.scene.node(node).unwrap().props["_sel"], json!([0, 2, 2, 5]));
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let out = d.input(Input::Key { key: Key::Char('c'), mods: cmd }).1;
+    assert!(writes(&out).is_empty(), "the shell hears nothing");
+    assert_eq!(d.clipboard.text, "ls -l\ntotal 8\na.txt");
+    // The selection is drawn behind the cells: one box a row.
+    let (r, _) = d.scene.screen_rects()[&node];
+    let list = d.draw_list();
+    let boxes = list
+        .layers
+        .iter()
+        .flat_map(|l| &l.quads)
+        .filter(|q| {
+            q.rect.y > r.y
+                && q.rect.y < r.y + 70.0
+                && q.rect.x >= r.x
+                && q.rect.h > 10.0
+                && q.rect.w < r.w - 4.0
+        })
+        .count();
+    assert!(boxes >= 3, "{boxes}");
+    // Ctrl+Shift+C copies too; Ctrl+C alone is still the shell's interrupt.
+    d.clipboard.text.clear();
+    let ctrl_shift = Mods { ctrl: true, shift: true, ..Mods::default() };
+    d.input(Input::Key { key: Key::Char('C'), mods: ctrl_shift });
+    assert_eq!(d.clipboard.text, "ls -l\ntotal 8\na.txt");
+    let out = d.input(Input::Key { key: Key::Char('c'), mods: Mods { ctrl: true, ..Mods::default() } }).1;
+    assert_eq!(writes(&out)[0]["data"], "\x03");
+    // Typing dropped the selection.
+    assert_eq!(d.scene.node(node).unwrap().props["_sel"], Value::Null);
+    d.clipboard.text.clear();
+    d.input(Input::Key { key: Key::Char('c'), mods: cmd });
+    assert_eq!(d.clipboard.text, "", "nothing selected, nothing copied");
+}
+
+#[test]
+fn a_double_click_selects_a_word_a_triple_click_a_row_and_command_a_the_screen() {
+    let mut d = desk();
+    let node = terminal_showing(&mut d, &["$ cat notes.txt", "hello"]);
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let at = cell_point(&d, node, 0.0, 8.0);
+    clicked(&mut d, at);
+    clicked(&mut d, at);
+    d.input(Input::Key { key: Key::Char('c'), mods: cmd });
+    assert_eq!(d.clipboard.text, "notes.txt");
+    clicked(&mut d, at);
+    d.input(Input::Key { key: Key::Char('c'), mods: cmd });
+    assert_eq!(d.clipboard.text, "$ cat notes.txt");
+    d.input(Input::Key { key: Key::Char('a'), mods: cmd });
+    d.input(Input::Key { key: Key::Char('c'), mods: cmd });
+    assert_eq!(d.clipboard.text, "$ cat notes.txt\nhello");
+}
+
+#[test]
+fn the_shell_writing_over_a_selection_drops_it() {
+    let mut d = desk();
+    let node = terminal_showing(&mut d, &["one", "two"]);
+    let (from, to) = (cell_point(&d, node, 0.0, 0.0), cell_point(&d, node, 0.0, 3.0));
+    press_drag(&mut d, from, to);
+    assert_eq!(d.scene.node(node).unwrap().props["_sel"], json!([0, 0, 0, 3]));
+    d.call(Call::Screen { node, frame: json!({"cols": 40, "rows": 2, "lines": [[1, [{"text": "three"}]]]}) });
+    assert_eq!(d.scene.node(node).unwrap().props["_sel"], json!([0, 0, 0, 3]), "written elsewhere: kept");
+    d.call(Call::Screen { node, frame: json!({"cols": 40, "rows": 2, "lines": [[0, [{"text": "new"}]]]}) });
+    assert_eq!(d.scene.node(node).unwrap().props["_sel"], Value::Null);
+}

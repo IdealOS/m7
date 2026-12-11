@@ -914,7 +914,7 @@ title bar's light stripes) and `--candy-stripe`, `--candy-stripe-active`,
 (behind its title),
 `--scrollbar-hover`, `--scrollbar-active`, `--divider-hover`, `--focus`,
 `--selection`, `--danger`, `--backdrop`, `--bar`, `--scrim`, `--scrollbar`,
-`--terminal`, `--terminal-text`, `--terminal-cursor`.
+`--terminal`, `--terminal-text`, `--terminal-cursor`, `--terminal-selection`.
 
 Window title bars are styled by the classes `.titlebar` (the bar: `:focus` while
 its window is active, `:hover`, and `:pressed` while it's dragged), `.titlebar-line`

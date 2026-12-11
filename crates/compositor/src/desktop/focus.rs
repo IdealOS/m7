@@ -149,6 +149,9 @@ impl Desktop {
             && self.scene.node(old).is_some()
         {
             self.set(old, json!({"_focus": false, "_sel": Value::Null}));
+            if let Some(view) = self.terms.get_mut(&old) {
+                view.sel = None;
+            }
             self.surface_input(old, protocol::surface::SurfaceInput::Focus { on: false });
         }
         self.focus = node;

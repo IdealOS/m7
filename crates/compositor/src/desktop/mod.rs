@@ -434,6 +434,14 @@ enum Drag {
         list: NodeId,
         col: usize,
     },
+    /// Selecting a terminal's cells with the pointer, from `origin` (the word
+    /// or row a double or triple click chose), by cells (`words` 0), words (1)
+    /// or rows (2).
+    Cells {
+        node: NodeId,
+        origin: (terminal::Place, terminal::Place),
+        words: u8,
+    },
 }
 
 /// Nodes a drag left where they were dropped, until their app answers the drop
@@ -738,6 +746,9 @@ pub struct Desktop {
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
     terms: HashMap<NodeId, terminal::View>,
+    /// The last press on a terminal, for double and triple clicks: the node,
+    /// the cell, how many presses in a row, and when.
+    term_click: Option<(NodeId, terminal::Place, u8, Instant)>,
     /// Surface nodes' sessions and buffers.
     surfaces: HashMap<NodeId, surface::View>,
     /// The bytes of each root child's buffers (a window's frame's) as last drawn,
@@ -875,6 +886,7 @@ impl Desktop {
             shown_prompt: None,
             allow_focused: false,
             terms: HashMap::new(),
+            term_click: None,
             surfaces: HashMap::new(),
             buffer_bytes: HashMap::new(),
             surface_press: None,
