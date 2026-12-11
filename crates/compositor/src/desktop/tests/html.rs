@@ -268,3 +268,200 @@ fn a_large_picture_loading_shows_a_bar_that_fills() {
     assert!((done.rect.w - track.rect.w * 0.4).abs() < 0.5, "{} of {}", done.rect.w, track.rect.w);
     assert!(frame.iter().flat_map(|l| l.texts.iter()).any(|t| t.text == "Loading… 40%"));
 }
+
+/// A window with `html` in a scroll view (app ids 2 and 3); returns the window
+/// and the page.
+fn window_of_page(d: &mut Desktop, html: &str) -> (u64, NodeId) {
+    let w = open(
+        d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": doc(html)}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    (w, global(d, w, 3))
+}
+
+fn page_of(d: &mut Desktop, html: &str) -> NodeId {
+    window_of_page(d, html).1
+}
+
+/// Run `text`'s rectangle on screen, as laid out in `page`.
+fn run_rect(d: &mut Desktop, page: NodeId, text: &str) -> Rect {
+    d.relayout();
+    let (at, _) = d.scene.screen_rects()[&page];
+    let laid = d.scene.html_laid(page).unwrap();
+    let r = laid
+        .items
+        .iter()
+        .find_map(|i| match i {
+            crate::html::Item::Text { rect, text: t, font, .. } if t == text => {
+                Some(Rect { w: rect.w - font.size, ..*rect })
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no run {text:?}"));
+    Rect { x: at.x + r.x, y: at.y + r.y, ..r }
+}
+
+fn command(d: &mut Desktop, c: char) {
+    key_with(d, Key::Char(c), Mods { logo: true, ..Mods::default() });
+}
+
+#[test]
+fn dragging_over_a_pages_text_selects_it_and_command_c_copies_it() {
+    let mut d = desk();
+    let page = page_of(&mut d, "<p>Hello world</p><p>Second line</p>");
+    let first = run_rect(&mut d, page, "Hello world");
+    let second = run_rect(&mut d, page, "Second line");
+    // From the start of the first paragraph to the middle of the second.
+    let from = (first.x + 1.0, first.y + first.h / 2.0);
+    let to = (second.x + second.w * 0.45, second.y + second.h / 2.0);
+    let out = drag(&mut d, from, to);
+    assert!(events(&out).is_empty(), "the app hears nothing: {out:?}");
+    assert_eq!(d.focus, Some(page), "the page has the keyboard");
+    let sel = prop(&d, page, "_sel");
+    assert_eq!(sel.as_array().map(Vec::len), Some(2), "a box on each line: {sel}");
+    command(&mut d, 'c');
+    let copied = d.clipboard.text.clone();
+    assert!(copied.starts_with("Hello world\nSec") && !copied.contains("line"), "{copied:?}");
+    // The selection is drawn: a box behind each line's selected words.
+    let boxes = |d: &mut Desktop| {
+        let frame = d.draw_list().layers;
+        frame
+            .iter()
+            .flat_map(|l| l.quads.iter())
+            .filter(|q| q.rect.y >= first.y - 1.0 && q.rect.h > 0.0)
+            .count()
+    };
+    let with = boxes(&mut d);
+    // A click elsewhere in the page drops it.
+    click(&mut d, (second.x + 2.0, second.y + 2.0));
+    command(&mut d, 'c');
+    assert_eq!(d.clipboard.text, copied, "nothing selected: the clipboard keeps its text");
+    assert_eq!(prop(&d, page, "_sel"), json!([]));
+    assert_eq!(boxes(&mut d), with - 2, "its boxes are gone");
+}
+
+#[test]
+fn command_a_selects_a_whole_page_and_copies_its_blocks_and_breaks_as_lines() {
+    let mut d = desk();
+    let page = page_of(
+        &mut d,
+        "<h1>Title</h1><p>One <b>bold</b> word<br>and a break</p><ul><li>First</li><li>Second</li></ul>",
+    );
+    let title = run_rect(&mut d, page, "Title");
+    click(&mut d, (title.x + 2.0, title.y + 2.0));
+    command(&mut d, 'a');
+    command(&mut d, 'c');
+    assert_eq!(d.clipboard.text, "Title\nOne bold word\nand a break\nFirst\nSecond");
+}
+
+#[test]
+fn a_line_wrapped_in_a_paragraph_copies_as_a_space() {
+    let mut d = desk();
+    let words = "word ".repeat(60);
+    let page = page_of(&mut d, &format!("<p>{}</p>", words.trim()));
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    let lines = laid.items.iter().filter(|i| matches!(i, crate::html::Item::Text { .. })).count();
+    assert!(lines > 1, "the paragraph wraps");
+    let at = center(&mut d, page);
+    click(&mut d, at);
+    command(&mut d, 'a');
+    command(&mut d, 'c');
+    assert_eq!(d.clipboard.text, words.trim());
+}
+
+#[test]
+fn a_double_click_selects_a_word_and_a_triple_click_its_paragraph() {
+    let mut d = desk();
+    let page = page_of(&mut d, "<p>Hello world</p><p>Other</p>");
+    let r = run_rect(&mut d, page, "Hello world");
+    let at = (r.x + r.w * 0.8, r.y + r.h / 2.0);
+    click(&mut d, at);
+    click(&mut d, at);
+    command(&mut d, 'c');
+    assert_eq!(d.clipboard.text, "world");
+    click(&mut d, at);
+    command(&mut d, 'c');
+    assert_eq!(d.clipboard.text, "Hello world");
+}
+
+#[test]
+fn shift_click_extends_the_selection() {
+    let mut d = desk();
+    let page = page_of(&mut d, "<p>Hello world</p>");
+    let r = run_rect(&mut d, page, "Hello world");
+    click(&mut d, (r.x + 1.0, r.y + r.h / 2.0));
+    d.input(Input::Modifiers(Mods { shift: true, ..Mods::default() }));
+    click(&mut d, (r.x + r.w - 1.0, r.y + r.h / 2.0));
+    d.input(Input::Modifiers(Mods::default()));
+    command(&mut d, 'c');
+    assert_eq!(d.clipboard.text, "Hello world");
+}
+
+#[test]
+fn a_drag_that_starts_on_a_link_selects_and_doesnt_follow_it() {
+    let mut d = desk();
+    let page = page_of(&mut d, r#"<p>Read <a href="https://example.com/a">the news</a> today</p>"#);
+    let link = run_rect(&mut d, page, "the news");
+    let today = run_rect(&mut d, page, "today");
+    let out = drag(&mut d, (link.x + 2.0, link.y + 4.0), (today.x + today.w - 1.0, today.y + 4.0));
+    assert!(events(&out).is_empty(), "not followed: {out:?}");
+    command(&mut d, 'c');
+    assert_eq!(d.clipboard.text, "the news today");
+    // A click on it, without moving, still follows it.
+    let out = click(&mut d, (link.x + 2.0, link.y + 4.0));
+    assert_eq!(events(&out), vec![(3, "link".into(), json!({"href": "https://example.com/a", "index": 0}))]);
+}
+
+#[test]
+fn a_secondary_click_on_selected_text_offers_copy() {
+    let mut d = desk();
+    let page = page_of(&mut d, "<p>Hello world</p>");
+    let r = run_rect(&mut d, page, "Hello world");
+    let mid = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+    // Nothing selected: no menu.
+    click(&mut d, mid);
+    right_click(&mut d, mid);
+    assert!(d.menu.is_none());
+    command(&mut d, 'a');
+    right_click(&mut d, mid);
+    assert_eq!(d.menu.as_ref().map(|m| m.labels.clone()), Some(vec!["Copy".to_owned()]));
+    key(&mut d, Key::Enter);
+    assert_eq!(d.clipboard.text, "Hello world");
+}
+
+#[test]
+fn a_selection_drops_when_the_page_is_laid_out_again() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, "<p>Hello world</p>");
+    let r = run_rect(&mut d, page, "Hello world");
+    click(&mut d, (r.x + 2.0, r.y + 2.0));
+    command(&mut d, 'a');
+    let other = doc("<p>Something else</p><p>entirely, and longer</p>");
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 3, "props": {"doc": other}}]));
+    d.relayout();
+    let laid = d.scene.html_laid(page).unwrap();
+    let now = [laid.width as f64, laid.items.len() as f64];
+    let p = &d.scene.node(page).unwrap().props;
+    assert!(crate::html::selection(p, &now).is_none(), "not drawn over the new page");
+    command(&mut d, 'c');
+    assert_ne!(d.clipboard.text, "Hello world", "the old selection isn't copied");
+}
+
+#[test]
+fn over_a_pages_text_the_pointer_is_an_i_beam_and_over_a_link_an_arrow() {
+    let mut d = desk();
+    let page = page_of(&mut d, r#"<p>Read <a href="https://example.com/a">the news</a></p>"#);
+    let text = run_rect(&mut d, page, "Read");
+    let link = run_rect(&mut d, page, "the news");
+    move_to(&mut d, (text.x + 2.0, text.y + 4.0));
+    assert_eq!(d.cursor_shape(), crate::cursor::Shape::Text);
+    move_to(&mut d, (link.x + 2.0, link.y + 4.0));
+    assert_eq!(d.cursor_shape(), crate::cursor::Shape::Arrow);
+}

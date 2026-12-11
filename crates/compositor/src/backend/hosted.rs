@@ -90,7 +90,7 @@ impl App {
             b.send(outs);
         }
         // The system cursor, in the shape the desktop wants (resize arrows at
-        // window edges and dividers).
+        // window edges and dividers, an I-beam over text).
         let shape = self.desktop.cursor_shape();
         if shape != self.cursor
             && let Some(gpu) = &self.gpu
@@ -103,6 +103,7 @@ impl App {
                 Shape::ResizeNs => CursorIcon::NsResize,
                 Shape::ResizeNwse => CursorIcon::NwseResize,
                 Shape::ResizeNesw => CursorIcon::NeswResize,
+                Shape::Text => CursorIcon::Text,
             });
             self.cursor = shape;
         }

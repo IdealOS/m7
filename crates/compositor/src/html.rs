@@ -50,6 +50,9 @@ pub enum Item {
         text: String,
         font: Font,
         color: Rgba,
+        /// The page's text node it's from (none for the note a page cut short
+        /// gets), so copied text can tell where blocks and line breaks are.
+        node: Option<simplehtml::NodeId>,
     },
     /// A picture the page names by `cid:`, a relative path or a web URL (in
     /// lower case): drawn from the blob the node's `images` gives for it once
@@ -472,7 +475,7 @@ pub fn lay_out_until(
                     }
                 }
             }
-            Paint::Text { x, y, w, text, font, color, letter_spacing, .. } => {
+            Paint::Text { x, y, w, text, font, color, letter_spacing, node } => {
                 // Layout measured the run word by word, which is what it needs:
                 // shaping the whole run again cost every line of the page on
                 // every frame of a resize, as each line's words change (#593).
@@ -484,7 +487,7 @@ pub fn lay_out_until(
                 // Room to spare, so the renderer never wraps what was measured
                 // to fit on one line.
                 let rect = Rect { x, y: top, w: w + f.size, h: (f.size * 1.3).ceil() };
-                items.push(Item::Text { rect, text, font: f, color: rgba(color) });
+                items.push(Item::Text { rect, text, font: f, color: rgba(color), node: Some(node) });
             }
             Paint::Image { rect: r, node, .. } => items.push(match cid(node) {
                 Some(cid) => Item::Image { rect: rect(r), cid },
@@ -626,6 +629,83 @@ pub fn plain_text(doc: &Doc) -> String {
     tidy.trim_end().to_string()
 }
 
+/// Where a page's text nodes sit, for joining runs of copied text: the block
+/// each is in, its place in the document, and where the line breaks are.
+pub struct TextFlow {
+    /// By node: the nearest block (an element not shown inline, as in
+    /// [`plain_text`]) it's in, or itself.
+    block: Vec<simplehtml::NodeId>,
+    /// By node: its place in the document, in order.
+    order: Vec<u32>,
+    /// The places of the page's `<br>`s, ascending.
+    breaks: Vec<u32>,
+}
+
+/// What goes between two runs of copied text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Join {
+    /// Nothing: the next run carries on the same line.
+    Nothing,
+    /// A space: a line wrapped, or a gap on the same line.
+    Space,
+    /// A new line: another block, or a `<br>`.
+    Line,
+}
+
+impl TextFlow {
+    /// The flow of `doc`'s text with the styles of width band `band`.
+    pub fn of(doc: &Doc, band: usize) -> TextFlow {
+        use simplehtml::Kind;
+        use simplehtml::style::Display;
+        let n = doc.nodes.len();
+        let mut flow = TextFlow { block: (0..n as u32).collect(), order: vec![0; n], breaks: Vec::new() };
+        let mut seen = vec![false; n];
+        let mut next = 0;
+        // (node, the block it's in), each node once, as the tree may not be one.
+        let mut stack = vec![(0 as simplehtml::NodeId, 0 as simplehtml::NodeId)];
+        while let Some((id, within)) = stack.pop() {
+            let Some(node) = doc.nodes.get(id as usize) else { continue };
+            if std::mem::replace(&mut seen[id as usize], true) {
+                continue;
+            }
+            flow.order[id as usize] = next;
+            next += 1;
+            let is_block = matches!(node.kind, Kind::Element | Kind::Details { .. })
+                && doc.sets.get(node.style as usize).is_some_and(|set| !set.is_empty())
+                && !matches!(
+                    doc.style(id, band).display,
+                    Display::Inline | Display::InlineBlock | Display::None | Display::TableCell
+                );
+            let block = if is_block { id } else { within };
+            flow.block[id as usize] = block;
+            if node.kind == Kind::Break {
+                flow.breaks.push(flow.order[id as usize]);
+            }
+            stack.extend(node.children.iter().rev().map(|&c| (c, block)));
+        }
+        flow.breaks.sort_unstable();
+        flow
+    }
+
+    /// What goes between text node `a`'s run and the next run, text node
+    /// `b`'s: `same_line` when that's on the same line, to its right.
+    pub fn join(&self, a: simplehtml::NodeId, b: simplehtml::NodeId, same_line: bool) -> Join {
+        let (Some(&ba), Some(&bb)) = (self.block.get(a as usize), self.block.get(b as usize)) else {
+            return if same_line { Join::Nothing } else { Join::Line };
+        };
+        if ba != bb {
+            return Join::Line;
+        }
+        let (oa, ob) = (self.order[a as usize], self.order[b as usize]);
+        let (lo, hi) = (oa.min(ob), oa.max(ob));
+        let first_after = self.breaks.partition_point(|&o| o <= lo);
+        if self.breaks.get(first_after).is_some_and(|&o| o < hi) {
+            return Join::Line;
+        }
+        if same_line { Join::Nothing } else { Join::Space }
+    }
+}
+
 /// What a page cut short says under what it shows.
 pub const CUT_SHORT: &str = "The rest of this page isn't shown.";
 
@@ -656,6 +736,7 @@ fn cut_short_note(
         text: CUT_SHORT.to_string(),
         font: f,
         color: Rgba([96, 96, 96, 255]),
+        node: None,
     });
     band.y + band.h + pad
 }
@@ -770,7 +851,7 @@ pub fn draw(
                     ..plain(r, *color, clip)
                 });
             }
-            Item::Text { rect: r, text, font, color } => {
+            Item::Text { rect: r, text, font, color, .. } => {
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
@@ -876,6 +957,14 @@ pub fn draw(
             }
         }
     }
+    // Selected text: over the page's own boxes, under its text. Measured for
+    // this layout only (`_sel_for`), so a page laid out again drops it.
+    if let Some(sel) = selection(p, &[laid.width as f64, laid.items.len() as f64]) {
+        let ink = style.selection.unwrap_or_else(|| style.var("selection"));
+        for r in sel {
+            layer.quads.push(plain(at(&r), ink, shown));
+        }
+    }
     let focused = p.get("_focus").and_then(Value::as_bool) == Some(true);
     let link = p.get("_link").and_then(Value::as_u64);
     if let (true, Some(i)) = (focused, link)
@@ -891,6 +980,29 @@ pub fn draw(
             });
         }
     }
+}
+
+/// The rectangles of read-only text selected in a node with props `p` (`_sel`,
+/// each `[x, y, w, h]` from the node's top left), if they were measured for
+/// what's drawn now: `_sel_for` is `shape`, what the desktop measured them
+/// against (a page's width and items, a label's width and text).
+pub fn selection(p: &Props, shape: &[f64]) -> Option<Vec<Rect>> {
+    let measured = p.get("_sel_for")?.as_array()?;
+    if measured.len() != shape.len()
+        || measured.iter().zip(shape).any(|(m, s)| m.as_f64().is_none_or(|m| (m - s).abs() > 0.5))
+    {
+        return None;
+    }
+    let rects = p.get("_sel")?.as_array()?;
+    Some(
+        rects
+            .iter()
+            .filter_map(|r| {
+                let n = |i: usize| r.get(i).and_then(Value::as_f64).map(|v| v as f32);
+                Some(Rect { x: n(0)?, y: n(1)?, w: n(2)?, h: n(3)? })
+            })
+            .collect(),
+    )
 }
 
 /// The blob an html node's `images` gives for Content-ID `cid` (any case), if

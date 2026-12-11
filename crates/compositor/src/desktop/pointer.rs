@@ -270,6 +270,15 @@ impl Desktop {
             self.drag = Some(Drag::Reorder(Reorder::new(list, row, (x, y), reorder)));
             return Effect::default();
         }
+        // A label that selects (`selectable: true`), where nothing else is.
+        if matches!(widget, None | Some((_, NodeKind::Scroll | NodeKind::Vlist, _)))
+            && let Some(label) = self.selectable_label_at(root, x, y)
+            && let Some(rect) = self.scene.screen_rects().get(&label).map(|r| r.0)
+        {
+            let (x, y) = self.local(label, x, y);
+            self.press_read(label, rect, x, y, None);
+            return Effect::default();
+        }
         if let Some((node, kind, rect)) = widget {
             // Where the press is in the widget's own coordinates, which its rect
             // is in (they differ inside a turned group or a canvas).
@@ -296,14 +305,15 @@ impl Desktop {
                 }
                 NodeKind::Terminal => self.press_terminal(node, rect, x, y),
                 NodeKind::Html => {
-                    if let Some(i) = self.html_link_at(node, rect, x, y) {
-                        self.set_focus(Some(node));
-                        self.set(node, json!({"_link": i}));
-                        self.follow_link(node, i);
-                    } else if let Some(src) = self.html_large_at(node, rect, x, y) {
+                    // Text selects, from a press anywhere; a link pressed and let
+                    // go without moving is followed.
+                    let link = self.html_link_at(node, rect, x, y);
+                    if let Some(src) = self.html_large_at(node, rect, x, y).filter(|_| link.is_none()) {
                         // A large picture's Load button: the app fetches it.
                         let reply = self.apps.event(node, "load_image", Some(json!({"src": src})));
                         self.send(reply);
+                    } else {
+                        self.press_read(node, rect, x, y, link);
                     }
                 }
                 NodeKind::Surface => {
@@ -492,6 +502,13 @@ impl Desktop {
                 }
                 Effect::default()
             }
+            Some(Drag::ReadText { node, link: Some(i), .. }) => {
+                // A link clicked, not dragged: follow it.
+                if self.scene.node(node).is_some() {
+                    self.follow_link(node, i);
+                }
+                Effect::default()
+            }
             Some(Drag::Menu { from }) => {
                 // Held, dragged and let go over an item: that's the choice. A plain
                 // click leaves the list open for another click to choose.
@@ -524,6 +541,7 @@ impl Desktop {
             Over::Edge(e) => e.cursor(),
             Over::Divider(_, true) => Shape::ResizeNs,
             Over::Divider(_, false) | Over::Column(_) => Shape::ResizeEw,
+            Over::Text => Shape::Text,
             _ => Shape::Arrow,
         };
         // A control or a divider: `_hover`.
@@ -592,7 +610,7 @@ impl Desktop {
         }
         Some(match self.drag.as_ref()? {
             Drag::Slider(_) => "slider",
-            Drag::Text(_) | Drag::Cells { .. } => "select",
+            Drag::Text(_) | Drag::Cells { .. } | Drag::ReadText { .. } => "select",
             Drag::Split(_) => "split",
             Drag::Scroll { .. } => "scroll",
             Drag::Resize { .. } => "resize",
@@ -609,6 +627,7 @@ impl Desktop {
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
             Some(Drag::Column { .. }) => Shape::ResizeEw,
+            Some(Drag::Text(_) | Drag::ReadText { link: None, .. }) => Shape::Text,
             Some(Drag::Split(n)) => {
                 if self.prop(*n, "vertical").and_then(Value::as_bool) == Some(true) {
                     Shape::ResizeNs
@@ -684,6 +703,9 @@ impl Desktop {
                 }
                 _ => {}
             }
+        }
+        if self.over_text(root, x, y) {
+            return Over::Text;
         }
         match self.title_at(window, x, y) {
             Some(w) => Over::Title(w),
@@ -883,6 +905,14 @@ impl Desktop {
             Drag::Cells { node, origin, words } => {
                 self.drag_terminal(node, x, y, origin, words);
                 Drag::Cells { node, origin, words }
+            }
+            Drag::ReadText { node, link, from, unit, origin } => {
+                // Off a link far enough, a press on it selects instead.
+                let link = link.filter(|_| !Self::left_link(from, x, y));
+                if link.is_none() {
+                    self.drag_read(node, x, y, unit, origin);
+                }
+                Drag::ReadText { node, link, from, unit, origin }
             }
             Drag::Split(n) => {
                 if let Some(r) = rects(self, n) {

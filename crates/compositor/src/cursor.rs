@@ -35,6 +35,12 @@ const RESIZE_EW: [&str; 7] = [
     "   X         X   ",
 ];
 
+/// An I-beam, over text the pointer can select. The hotspot is the middle.
+const TEXT: [&str; 17] = [
+    "XXX XXX", "XoooooX", "XXXoXXX", "  XoX  ", "  XoX  ", "  XoX  ", "  XoX  ", "  XoX  ", "  XoX  ",
+    "  XoX  ", "  XoX  ", "  XoX  ", "  XoX  ", "  XoX  ", "XXXoXXX", "XoooooX", "XXX XXX",
+];
+
 /// A diagonal double-headed arrow, top left to bottom right; the other diagonal
 /// is it mirrored. The hotspot is the middle.
 const RESIZE_NWSE: [&str; 11] = [
@@ -65,6 +71,8 @@ pub enum Shape {
     ResizeNwse,
     /// A window's top-right and bottom-left corners.
     ResizeNesw,
+    /// An I-beam: text that the pointer selects.
+    Text,
 }
 
 /// The bitmap for `shape`, for the KMS backend's cursor plane.
@@ -75,6 +83,7 @@ pub fn bitmap(shape: Shape) -> Bitmap {
         Shape::ResizeNs => transpose(&RESIZE_EW),
         Shape::ResizeNwse => RESIZE_NWSE.iter().map(|r| r.to_string()).collect(),
         Shape::ResizeNesw => RESIZE_NWSE.iter().map(|r| r.chars().rev().collect()).collect(),
+        Shape::Text => TEXT.iter().map(|r| r.to_string()).collect(),
     };
     let mut b = from_art(&rows);
     b.hotspot = (b.width / 2, b.height / 2);
@@ -133,7 +142,7 @@ mod tests {
 
     #[test]
     fn resize_cursors_fit_and_point_both_ways_from_the_middle() {
-        for shape in [Shape::ResizeEw, Shape::ResizeNs, Shape::ResizeNwse, Shape::ResizeNesw] {
+        for shape in [Shape::ResizeEw, Shape::ResizeNs, Shape::ResizeNwse, Shape::ResizeNesw, Shape::Text] {
             let b = bitmap(shape);
             assert!(b.width <= 64 && b.height <= 64, "{shape:?}");
             assert_eq!(b.pixels.len(), (b.width * b.height) as usize);
@@ -141,7 +150,7 @@ mod tests {
             assert_eq!(
                 at(b.hotspot.0, b.hotspot.1),
                 0xffff_ffff,
-                "{shape:?}: the middle is the arrow's white shaft"
+                "{shape:?}: the middle is the arrow's (or the I-beam's) white shaft"
             );
         }
         let ns = bitmap(Shape::ResizeNs);

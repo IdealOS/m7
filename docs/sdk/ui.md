@@ -240,6 +240,14 @@ signals.
 capability; pasting into a text widget needs nothing, because the compositor
 does it for the user.
 
+The compositor also copies for the user: Command-C (or Ctrl-C) copies what's
+selected in a text field, a text area, an `html` page or a label with
+`selectable: true`. Pages and selectable labels are selected by dragging over
+them (a double click takes a word, a triple click a paragraph, Shift-click
+extends it), Command-A selects all of one, and a secondary click on a selection
+offers Copy. A page's copied text has a new line between blocks and at each
+`<br>`, and leaves out list bullets.
+
 Where the focus isn't text (a list, a canvas, nothing), Command-C, -X and -V
 (Ctrl off a Mac) go to the nearest node with `onCopy`, `onCut` or `onPaste`
 that is the focused node or holds it, as keys go to `onKey`. In a selectable
