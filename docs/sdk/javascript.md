@@ -30,6 +30,16 @@ what an app can rely on today.
   `dayText`, `timeText`, `dateTimeText`, `relativeDayText` ("Today",
   "Tomorrow"), `agoText` ("5 minutes ago"), and `dateFormat(locale, options)`
   for anything else.
+- `Temporal`, from app-host on [temporal_rs](https://github.com/boa-dev/temporal)
+  (the engine Boa uses): `Temporal.Now`, `PlainDate`, `PlainTime`,
+  `PlainDateTime`, `ZonedDateTime`, `Instant`, `Duration`, `PlainYearMonth`
+  and `PlainMonthDay`, with `from`, `compare`, `equals`, `with`, `add`,
+  `subtract`, `until`, `since`, `round`, `total`, `toString` and
+  `toLocaleString` (through `Intl`), and the non-ISO calendars `Intl` knows
+  (`hebrew`, `japanese`, `islamic-civil`...). Time zones come from the same
+  built-in tz data as `Intl`, never the device's zoneinfo, and
+  `Temporal.Now.timeZoneId()` is the same default zone `Intl` uses. Like
+  `Intl`, it's built the first time an app touches it.
 - From app-host: `console`, `setTimeout`, `setInterval`, `clearTimeout`,
   `clearInterval`, `queueMicrotask`.
 
@@ -38,7 +48,7 @@ what an app can rely on today.
 | missing | instead |
 | --- | --- |
 | `Intl.Segmenter`, `DisplayNames`, `DurationFormat`, `Locale`; `NumberFormat`'s `unit` style and `compact`/`scientific` notation; `formatRange` | the SDK's `byteText` (sizes, through `NumberFormat`, with options for powers of 1024 and decimals) and `progressText` cover sizes and counts; format the rest by hand |
-| `Temporal` | `Date`, and the SDK's calendar-date helpers (`parseIsoDate`, `formatIsoDate`, `daysInMonth`...) |
+| `Intl.DurationFormat`, so `Duration.prototype.toLocaleString` | it gives the ISO string (`PT1H30M`); format durations by hand |
 | `fetch`, `XMLHttpRequest`, `WebSocket` | a system service (`weather`, `feed`), or a `web` page; see [permissions.md](permissions.md#services) |
 | `TextEncoder`, `TextDecoder` | none yet |
 | `URL`, `URLSearchParams` | none yet |
@@ -62,14 +72,27 @@ what an app can rely on today.
   They agree on current images, but on an image without zoneinfo `Date` would
   fall back to UTC while `Intl` stays right.
 
+## Watch out: where `Temporal` differs from a browser's
+
+- `PlainYearMonth` and `PlainMonthDay` in the ISO calendar format with
+  `toLocaleString` in any locale; the spec (and Chrome) throw a `RangeError`
+  unless the calendars match.
+- `toLocaleString` takes `Intl.DateTimeFormat`'s options and has its quirks
+  (above).
+- There's no `Temporal.Calendar` or `Temporal.TimeZone` object (they left the
+  proposal): calendars and zones are strings, as in current browsers.
+- Values are kept as strings inside, so each method is one call into Rust and
+  getters are free; don't expect `Temporal` objects to be cheaper than `Date`
+  in a tight loop.
+
 ## Watch out: TypeScript thinks more is there
 
 The SDK's TypeScript settings use the standard ES2023 library, which declares
-all of `Intl` (and `Temporal` in newer libs), so code that uses a missing piece
+all of `Intl`, so code that uses a missing piece
 passes `idealos check` and then throws when the app runs. Until the SDK's type
 definitions match the runtime, check this page before reaching for a library
 object you know from the browser.
 
-`Temporal` and the small web basics are planned for app-host itself, like
-`Intl`, so every app gets one shared copy that follows the system's language
+The small web basics are planned for app-host itself, like `Intl` and
+`Temporal`, so every app gets one shared copy that follows the system's language
 and time zone settings, rather than each app bundling its own.

@@ -32,6 +32,11 @@ icu_collator = "2.2"
 icu_list = "2.2"
 icu_experimental = "0.7"
 writeable = "0.6"
+# Temporal (src/temporal): Boa's implementation, on the same icu_calendar and
+# the same built-in tzdb (jiff-tzdb) as Intl.
+temporal_rs = { version = "0.2.6", default-features = false, features = ["compiled_data"] }
+# Its provider types, for answering temporal_rs's zone questions with jiff (src/temporal/zones.rs).
+timezone_provider = { version = "0.2.6", default-features = false }
 
 [dev-dependencies]
 busd = { path = "../busd" }

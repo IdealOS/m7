@@ -76,6 +76,18 @@
       Object.defineProperty(globalThis, "Intl", { value, writable: true, configurable: true });
     },
   });
+  // Temporal, on temporal_rs (src/temporal), made on first touch the same way.
+  Object.defineProperty(globalThis, "Temporal", {
+    configurable: true,
+    get() {
+      const value = host.temporal();
+      Object.defineProperty(globalThis, "Temporal", { value, writable: true, configurable: true });
+      return value;
+    },
+    set(value) {
+      Object.defineProperty(globalThis, "Temporal", { value, writable: true, configurable: true });
+    },
+  });
   const method = (proto, name, fn) =>
     Object.defineProperty(proto, name, { value: fn, writable: true, configurable: true });
   method(Date.prototype, "toLocaleString", function (locales, options) {
