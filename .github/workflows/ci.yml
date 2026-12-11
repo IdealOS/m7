@@ -238,3 +238,14 @@ jobs:
       # In the log as well as the summary, which needs signing in to read.
       - if: always()
         run: node ../../../tools/bench-table.ts target/bench.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+      # A count over the limit is CI's word alone, so keep what it counted:
+      # callgrind_annotate on the two .out files shows which functions grew.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gungraun
+          path: |
+            crates/simplehtml/bench/target/gungraun/**/*.out
+            crates/simplehtml/bench/target/gungraun/**/*.out.base@main
+            crates/simplehtml/bench/target/bench.jsonl
+          retention-days: 7
