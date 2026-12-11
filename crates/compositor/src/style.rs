@@ -27,7 +27,9 @@
 //! `font-weight` (`normal`, `bold` or 100 to 900) and `font-style` (`normal` or
 //! `italic`); `border-width`, `border-style` (`solid`, `none`, `hidden`),
 //! `border-radius`, and the `border` shorthand, which as in CSS sets what it
-//! leaves out to `medium`, `none` and `currentcolor`; `padding` (one to four
+//! leaves out to `medium`, `none` and `currentcolor`; one side's border,
+//! `border-top` (and `-right`, `-bottom`, `-left`, each with a `-width` too),
+//! drawn as a straight rule in the border's one colour; `padding` (one to four
 //! px values, as CSS writes them, or `padding-top` and the other sides) and
 //! `height` (px), which size buttons, selects, menus and text fields (only
 //! their side padding counts so far), title bars (`.titlebar`) and a table's
@@ -197,6 +199,9 @@ enum Decl {
     Padding(usize, f32),
     /// `height`, in px: how tall a control is.
     Height(f32),
+    /// `border-top` and the others, `border-top-width` and the others: one side's
+    /// width (top, right, bottom, left).
+    BorderSide(usize, f32),
     /// `gap`, in px: between a button's icon and its label.
     Gap(f32),
     /// `border-style`: `solid` draws the border; `none` and `hidden` make its
@@ -648,6 +653,7 @@ impl Parser<'_> {
                         | Decl::BorderSlice(_)
                         | Decl::BorderLayer(_)
                         | Decl::BorderWidth(_)
+                        | Decl::BorderSide(..)
                         | Decl::Radius(_)
                         | Decl::BorderStyle(_)
                 )
@@ -747,6 +753,17 @@ impl Parser<'_> {
     fn decl(&mut self, name: &str, at: usize) -> Result<Vec<Decl>, ParseError> {
         match name {
             "border" => self.border(),
+            "border-top" | "border-right" | "border-bottom" | "border-left" => {
+                self.border_side(side_of(name.trim_start_matches("border-")))
+            }
+            "border-top-width" | "border-right-width" | "border-bottom-width" | "border-left-width" => {
+                let side = side_of(name.trim_start_matches("border-").trim_end_matches("-width"));
+                let w = self.value_with(|t| {
+                    border_width(t, true)
+                        .ok_or_else(|| format!("{t:?}: a width in px, thin, medium or thick"))
+                })?;
+                Ok(vec![Decl::BorderSide(side, w)])
+            }
             "background" => self.background(),
             "padding" => self.value_with(|t| {
                 let sides = words(t).into_iter().map(size_px).collect::<Option<Vec<f32>>>();
@@ -852,7 +869,30 @@ impl Parser<'_> {
     /// `border`: a width, a style and a colour, in any order, each at most once.
     /// What it leaves out takes CSS's initial value: `medium` (3px), `none` and
     /// `currentcolor`. So `border: 2px red` draws nothing, as in a browser.
+    /// `border-top` and the other sides: a width and style for that side, and
+    /// the colour, if given, for the whole border (the sides share one colour).
+    fn border_side(&mut self, side: usize) -> Result<Vec<Decl>, ParseError> {
+        let (width, visible, color) = self.border_words()?;
+        let mut out =
+            vec![Decl::BorderSide(side, if visible == Some(false) { 0.0 } else { width.unwrap_or(3.0) })];
+        if let Some(c) = color {
+            out.push(Decl::Color(Prop::BorderColor, c));
+        }
+        Ok(out)
+    }
+
     fn border(&mut self) -> Result<Vec<Decl>, ParseError> {
+        let (width, style, color) = self.border_words()?;
+        Ok(vec![
+            Decl::BorderWidth(width.unwrap_or(3.0)),
+            Decl::BorderStyle(style.unwrap_or(false)),
+            Decl::Color(Prop::BorderColor, color.unwrap_or(ColorRef::Current)),
+        ])
+    }
+
+    /// A border shorthand's width, style (solid or not) and colour, each if given.
+    #[allow(clippy::type_complexity)]
+    fn border_words(&mut self) -> Result<(Option<f32>, Option<bool>, Option<ColorRef>), ParseError> {
         let start = self.pos;
         let text = self.value_text()?.to_owned();
         let (mut width, mut style, mut color) = (None, None, None);
@@ -877,11 +917,7 @@ impl Parser<'_> {
                 return bad(self, "a width, a style and a colour, each at most once".into());
             }
         }
-        Ok(vec![
-            Decl::BorderWidth(width.unwrap_or(3.0)),
-            Decl::BorderStyle(style.unwrap_or(false)),
-            Decl::Color(Prop::BorderColor, color.unwrap_or(ColorRef::Current)),
-        ])
+        Ok((width, style, color))
     }
 
     fn decl_one(&mut self, name: &str, at: usize) -> Result<Decl, ParseError> {
@@ -1036,6 +1072,11 @@ fn words(text: &str) -> Vec<&str> {
 /// A border width: `0`, a size in px, or `thin` (1px), `medium` (3px) or `thick`
 /// (5px), kept to [`MAX_BORDER_WIDTH`]. `unitless` also takes a bare number, as
 /// `border-width` always has here (CSS doesn't); the `border` shorthand doesn't.
+/// Which side `name` is: top, right, bottom or left (0 to 3).
+fn side_of(name: &str) -> usize {
+    ["top", "right", "bottom", "left"].iter().position(|n| *n == name).expect("one of the four")
+}
+
 fn border_width(text: &str, unitless: bool) -> Option<f32> {
     let text = text.trim();
     let n: f32 = match text.to_ascii_lowercase().as_str() {
@@ -1136,6 +1177,10 @@ pub struct Style {
     pub placeholder: Option<Rgba>,
     /// `border-width` and `border-radius`, when a rule sets them. Not inherited.
     pub border_width: Option<f32>,
+    /// Each side's border width (top, right, bottom, left), where a sheet set one
+    /// side apart from the rest; drawn as straight rules, in the border colour.
+    /// Not inherited.
+    pub border_sides: Option<[f32; 4]>,
     pub radius: Option<f32>,
     /// `padding` (top, right, bottom, left) and `height`, in px, when a rule
     /// sets them: the room round a control's content, and its height. Not
@@ -1163,6 +1208,7 @@ impl Style {
             && self.selection == o.selection
             && self.placeholder == o.placeholder
             && self.border_width == o.border_width
+            && self.border_sides == o.border_sides
             && self.radius == o.radius
             && self.padding == o.padding
             && self.height == o.height
@@ -1300,6 +1346,7 @@ impl Scope {
                 selection: None,
                 placeholder: None,
                 border_width: None,
+                border_sides: None,
                 radius: None,
                 padding: [None; 4],
                 height: None,
@@ -1359,6 +1406,7 @@ fn inherit(parent: &Style) -> Style {
         selection: None,
         placeholder: None,
         border_width: None,
+        border_sides: None,
         radius: None,
         padding: [None; 4],
         height: None,
@@ -1403,6 +1451,7 @@ impl Late {
         }
         if self.no_border {
             style.border_width = Some(0.0);
+            style.border_sides = None;
         }
         if let Some(image) = self.image {
             style.background_image = image.and_then(|g| gradient(&g, &style.vars, c)).map(Arc::new);
@@ -1473,7 +1522,14 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::Size(s) => style.font.size = *s,
             Decl::Weight(w) => style.font.weight = *w,
             Decl::Italic(i) => style.font.italic = *i,
-            Decl::BorderWidth(w) => style.border_width = Some(*w),
+            Decl::BorderWidth(w) => {
+                style.border_width = Some(*w);
+                style.border_sides = None;
+            }
+            Decl::BorderSide(side, w) => {
+                let all = style.border_width.unwrap_or(0.0);
+                style.border_sides.get_or_insert([all; 4])[*side] = *w;
+            }
             Decl::Radius(r) => style.radius = Some(*r),
             Decl::Padding(side, n) => style.padding[*side] = Some(*n),
             Decl::Height(h) => style.height = Some(*h),
@@ -1553,6 +1609,28 @@ mod tests {
 
     fn hex(s: &str) -> Rgba {
         Rgba::parse(s).unwrap()
+    }
+
+    #[test]
+    fn a_sides_border_sets_that_side_and_the_whole_border_resets_them() {
+        let sheet = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
+        let s = Scope::system(
+            sheet(
+                "rect { border-width: 1px } .top { border-top: 3px solid #ff0000 } \
+                 .none { border-bottom: none } .all { border: 2px solid } .w { border-right-width: thick }",
+            ),
+            false,
+        );
+        let of = |class: &str| style_of(&s, NodeKind::Rect, json!({"class": class}));
+        let top = of("top");
+        assert_eq!(top.border_sides, Some([3.0, 1.0, 1.0, 1.0]), "the others as border-width says");
+        assert_eq!(top.border, crate::css_color::parse("#ff0000"), "its colour is the border's");
+        assert_eq!(of("none").border_sides, Some([1.0, 1.0, 0.0, 1.0]));
+        assert_eq!(of("w").border_sides, Some([1.0, 5.0, 1.0, 1.0]));
+        assert_eq!(of("all").border_sides, None);
+        let child = s.compute(&top, &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert_eq!(child.border_sides, None, "not inherited");
+        assert!(Sheet::parse("rect { border-top: wide }").strict().is_err());
     }
 
     #[test]
