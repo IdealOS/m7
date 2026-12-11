@@ -193,6 +193,12 @@ toolbar { background: var(--surface-alt); }
    stripes; sized to the title. */
 .candy-title-back { background: var(--candy-label); border-radius: 3px; }
 .titlebar-line { background: var(--border); }
+/* A title bar's buttons: `.titlebar-button`, and `.close-button`,
+   `.max-button`, `.min-button` or `.menu-button`. Borderless until hovered,
+   like CSS Test's ghost buttons. */
+.titlebar-button { background: transparent; border-color: transparent; }
+.titlebar-button:hover { background: var(--control); border-color: var(--control-border); }
+.titlebar-button:pressed { background: var(--control-pressed); border-color: var(--control-border); }
 /* A window's title. Where `.titlebar` has no height, its font size sets how
    tall the title bar is: 2.75 times it (36px for 13px). */
 .window-title { color: var(--muted); font-size: 13px; font-weight: bold; }

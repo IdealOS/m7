@@ -110,3 +110,20 @@ fn the_title_bar_is_as_tall_as_the_sheet_says() {
     d.input(Input::Button { pressed: true });
     assert!(d.wm.is_dragging());
 }
+
+#[test]
+fn a_title_bars_buttons_have_classes_a_sheet_can_style() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    d.draw_list();
+    let [close, max, min, menu] = d.apps.frame_buttons(w)[..] else { panic!("four buttons") };
+    for b in [close, max, min, menu] {
+        assert_eq!(d.scene.style(b).background, Some(crate::scene::Rgba::TRANSPARENT), "ghost buttons");
+    }
+    let edits = crate::style::Sheet::parse(".close-button { background: #ff0000 }").strict().unwrap();
+    d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+    d.draw_list();
+    let red = crate::css_color::parse("#ff0000");
+    assert_eq!(d.scene.style(close).background, red, "each has its own class too");
+    assert_ne!(d.scene.style(max).background, red);
+}
