@@ -1401,18 +1401,21 @@ impl<'a> Engine<'a> {
         // Auto margins share only room there is: a box wider than its parent
         // starts at its left edge and overflows to the right, as in CSS.
         let free = (cw - w).max(0.0);
+        // Tables and, now they're as wide as they are, block pictures.
+        let legacy = is_table || matches!(self.node(id).kind, Kind::Image(_));
         let left = match (ml, mr) {
             (Length::Auto, Length::Auto) => free / 2.0,
             (Length::Auto, _) => free - px(mr, cw),
-            _ if is_table
+            _ if legacy
                 && parent_align == TextAlign::Center
                 && ml == Length::Px(0.0)
                 && mr == Length::Px(0.0) =>
             {
-                // `<td align="center">` and `<center>` centre the tables inside.
+                // `<td align="center">` and `<center>` centre the tables and
+                // pictures inside.
                 free / 2.0
             }
-            _ if is_table
+            _ if legacy
                 && parent_align == TextAlign::Right
                 && ml == Length::Px(0.0)
                 && mr == Length::Px(0.0) =>

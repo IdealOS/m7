@@ -6,7 +6,7 @@ fill 9,0 342x35 [254, 254, 254, 255]
 fill 9,0 342x35 [240, 240, 240, 255]
 text 25,14 15px "\u{a0}"
 fill 9,35 342x1118 [254, 254, 254, 255]
-image 25,50 79x20 node 34
+image 156,50 79x20 node 34
 fill 9,86 342x183 [33, 33, 33, 255]
 text 77,153 34px "Zise junuk vez"
 text 128,197 34px "bomarop!"
@@ -43,7 +43,7 @@ text 25,1132 15px "\u{a0}"
 fill 9,1153 342x85 [254, 254, 254, 255]
 fill 9,1153 342x85 [240, 240, 240, 255]
 text 49,1186 12px "© Wakalodez 3048 Mevecomoza. Maf Nafasa Vovutido."
-link 0 25,35 79x34
+link 0 156,35 79x34
 link 1 31,447 40x30 71,447 8x30 79,447 40x30 25,447 100x30
 link 1 25,857 52x20
 == 600px
@@ -54,7 +54,7 @@ fill 10,0 580x35 [254, 254, 254, 255]
 fill 10,0 580x35 [240, 240, 240, 255]
 text 26,14 15px "\u{a0}"
 fill 10,35 580x833 [254, 254, 254, 255]
-image 26,50 170x20 node 34
+image 215,50 170x20 node 34
 fill 10,86 580x139 [33, 33, 33, 255]
 text 104,153 34px "Zise junuk vez bomarop!"
 image 246,190 109x19 node 47
@@ -86,7 +86,7 @@ text 26,847 15px "\u{a0}"
 fill 10,868 580x85 [254, 254, 254, 255]
 fill 10,868 580x85 [240, 240, 240, 255]
 text 153,901 12px "© Wakalodez 3048 Mevecomoza. Maf Nafasa Vovutido."
-link 0 26,35 170x34
+link 0 215,35 170x34
 link 1 32,365 40x30 72,365 8x30 80,365 40x30 26,365 100x30
 link 1 333,608 52x20
 == 900px
@@ -97,7 +97,7 @@ fill 160,0 580x35 [254, 254, 254, 255]
 fill 160,0 580x35 [240, 240, 240, 255]
 text 176,14 15px "\u{a0}"
 fill 160,35 580x833 [254, 254, 254, 255]
-image 176,50 170x20 node 34
+image 365,50 170x20 node 34
 fill 160,86 580x139 [33, 33, 33, 255]
 text 254,153 34px "Zise junuk vez bomarop!"
 image 396,190 109x19 node 47
@@ -129,6 +129,6 @@ text 176,847 15px "\u{a0}"
 fill 160,868 580x85 [254, 254, 254, 255]
 fill 160,868 580x85 [240, 240, 240, 255]
 text 303,901 12px "© Wakalodez 3048 Mevecomoza. Maf Nafasa Vovutido."
-link 0 176,35 170x34
+link 0 365,35 170x34
 link 1 182,365 40x30 222,365 8x30 230,365 40x30 176,365 100x30
 link 1 483,608 52x20

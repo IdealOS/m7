@@ -797,4 +797,11 @@ fn a_block_level_picture_is_as_high_as_its_picture() {
     // No picture yet and no height: a line for its alt text, as in a browser.
     let (b, _) = sized(hero, None);
     assert_eq!((b.w, b.h), (680.0, 19.2));
+    // `<td align="center">` centres it, as it does a table.
+    let (b, _) = sized(
+        "<body style='margin:0'><table width='700' cellspacing='0' cellpadding='0'><tr><td align='center'>\
+         <img style='display:block;margin:0' width='100' height='30' src='https://a.example/x.png'></td></tr></table></body>",
+        None,
+    );
+    assert_eq!((b.x, b.w), (300.0, 100.0));
 }

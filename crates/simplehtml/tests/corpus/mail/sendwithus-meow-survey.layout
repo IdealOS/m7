@@ -6,7 +6,7 @@ fill 9,0 342x35 [254, 254, 254, 255]
 fill 9,0 342x35 [240, 240, 240, 255]
 text 25,14 15px "\u{a0}"
 fill 9,35 342x942 [254, 254, 254, 255]
-image 25,50 79x20 node 34
+image 156,50 79x20 node 34
 fill 9,86 342x183 [33, 33, 33, 255]
 text 94,153 34px "Juco Horekag"
 text 128,197 34px "Zarazif!"
@@ -42,7 +42,7 @@ text 25,956 15px "\u{a0}"
 fill 9,977 342x85 [254, 254, 254, 255]
 fill 9,977 342x85 [240, 240, 240, 255]
 text 49,1010 12px "© Bocotapiw 3721 Cubajobola. Sam Cemuli Fizawofu."
-link 0 25,35 79x34
+link 0 156,35 79x34
 link 1 25,530 28x36
 link 1 85,530 28x36
 link 1 146,530 28x36
@@ -61,7 +61,7 @@ fill 10,0 580x35 [254, 254, 254, 255]
 fill 10,0 580x35 [240, 240, 240, 255]
 text 26,14 15px "\u{a0}"
 fill 10,35 580x705 [254, 254, 254, 255]
-image 26,50 170x20 node 34
+image 215,50 170x20 node 34
 fill 10,86 580x139 [33, 33, 33, 255]
 text 122,153 34px "Juco Horekag Zarazif!"
 image 246,190 109x19 node 47
@@ -94,7 +94,7 @@ text 26,719 15px "\u{a0}"
 fill 10,740 580x85 [254, 254, 254, 255]
 fill 10,740 580x85 [240, 240, 240, 255]
 text 153,773 12px "© Bocotapiw 3721 Cubajobola. Sam Cemuli Fizawofu."
-link 0 26,35 170x34
+link 0 215,35 170x34
 link 1 73,448 31x36
 link 1 120,448 31x36
 link 1 167,448 31x36
@@ -113,7 +113,7 @@ fill 160,0 580x35 [254, 254, 254, 255]
 fill 160,0 580x35 [240, 240, 240, 255]
 text 176,14 15px "\u{a0}"
 fill 160,35 580x705 [254, 254, 254, 255]
-image 176,50 170x20 node 34
+image 365,50 170x20 node 34
 fill 160,86 580x139 [33, 33, 33, 255]
 text 272,153 34px "Juco Horekag Zarazif!"
 image 396,190 109x19 node 47
@@ -146,7 +146,7 @@ text 176,719 15px "\u{a0}"
 fill 160,740 580x85 [254, 254, 254, 255]
 fill 160,740 580x85 [240, 240, 240, 255]
 text 303,773 12px "© Bocotapiw 3721 Cubajobola. Sam Cemuli Fizawofu."
-link 0 176,35 170x34
+link 0 365,35 170x34
 link 1 223,448 31x36
 link 1 270,448 31x36
 link 1 317,448 31x36

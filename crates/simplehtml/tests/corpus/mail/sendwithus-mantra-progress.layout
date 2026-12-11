@@ -14,7 +14,7 @@ text 0,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x832 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
-image 0,95 230x80 node 47
+image 185,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -24,7 +24,7 @@ fill 0,252 600x1 [254, 214, 156, 255]
 text 0,280 16px "\u{a0}"
 text 188,313 18px "PEHEG JUDAT LE JANEM LILU"
 text 0,333 6px "\u{a0}"
-image 0,343 398x42 node 91
+image 101,343 398x42 node 91
 text 0,412 16px "\u{a0}"
 fill 0,429 600x1 [214, 215, 216, 255]
 text 0,452 16px "\u{a0}"
@@ -83,7 +83,7 @@ text 72,1039 12px "KI VIB CA WOW TEKU CE VONEKUD CAJ SOPOHIT CAGISA HIJU GI, TIV
 fill 462,1040 66x1 [132, 135, 137, 255]
 text 0,1066 16px "\u{a0}"
 link 0 84,11 24x16 108,11 6x16 114,11 36x16
-link 0 0,95 230x80
+link 0 185,95 230x80
 link 0 49,220 30x18
 link 0 161,220 22x18 184,220 8x18 191,220 52x18
 link 0 326,220 68x18
@@ -118,7 +118,7 @@ text 0,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x832 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
-image 0,95 230x80 node 47
+image 185,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -128,7 +128,7 @@ fill 0,252 600x1 [254, 214, 156, 255]
 text 0,280 16px "\u{a0}"
 text 188,313 18px "PEHEG JUDAT LE JANEM LILU"
 text 0,333 6px "\u{a0}"
-image 0,343 398x42 node 91
+image 101,343 398x42 node 91
 text 0,412 16px "\u{a0}"
 fill 0,429 600x1 [214, 215, 216, 255]
 text 0,452 16px "\u{a0}"
@@ -187,7 +187,7 @@ text 72,1039 12px "KI VIB CA WOW TEKU CE VONEKUD CAJ SOPOHIT CAGISA HIJU GI, TIV
 fill 462,1040 66x1 [132, 135, 137, 255]
 text 0,1066 16px "\u{a0}"
 link 0 84,11 24x16 108,11 6x16 114,11 36x16
-link 0 0,95 230x80
+link 0 185,95 230x80
 link 0 49,220 30x18
 link 0 161,220 22x18 184,220 8x18 191,220 52x18
 link 0 326,220 68x18
@@ -222,7 +222,7 @@ text 150,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
 text 150,52 6px "\u{a0}"
 fill 0,55 900x832 [255, 255, 255, 255]
 text 150,80 16px "\u{a0}"
-image 150,95 230x80 node 47
+image 335,95 230x80 node 47
 text 150,195 16px "\u{a0}"
 fill 150,205 600x1 [254, 214, 156, 255]
 text 150,215 6px "\u{a0}"
@@ -232,7 +232,7 @@ fill 150,252 600x1 [254, 214, 156, 255]
 text 150,280 16px "\u{a0}"
 text 338,313 18px "PEHEG JUDAT LE JANEM LILU"
 text 150,333 6px "\u{a0}"
-image 150,343 398x42 node 91
+image 251,343 398x42 node 91
 text 150,412 16px "\u{a0}"
 fill 150,429 600x1 [214, 215, 216, 255]
 text 150,452 16px "\u{a0}"
@@ -291,7 +291,7 @@ text 222,1039 12px "KI VIB CA WOW TEKU CE VONEKUD CAJ SOPOHIT CAGISA HIJU GI, TI
 fill 612,1040 66x1 [132, 135, 137, 255]
 text 150,1066 16px "\u{a0}"
 link 0 234,11 24x16 258,11 6x16 264,11 36x16
-link 0 150,95 230x80
+link 0 335,95 230x80
 link 0 199,220 30x18
 link 0 311,220 22x18 334,220 8x18 341,220 52x18
 link 0 476,220 68x18

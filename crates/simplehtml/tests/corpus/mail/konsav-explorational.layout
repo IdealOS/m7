@@ -2,10 +2,10 @@
 size 360x1724
 fill 0,0 360x1724 [255, 255, 255, 255]
 fill 0,0 600x380 [18, 125, 179, 255]
-image 38,20 100x30 node 10
+image 250,20 100x30 node 10
 text 96,93 24px "Pimefec holicopola tonin dobamarig"
 text 160,125 18px "Bugobojar ki\u{a0}ZenElo war\u{a0}RogoLen"
-image 0,156 530x13 node 20
+image 35,156 530x13 node 20
 text 66,213 17px "Vopa duza 95%\u{a0}pe\u{a0}wogeh tonin cihuk zopusuwe ki\u{a0}j\u{a0}guvoce"
 text 75,240 17px "zovacu\u{a0}— j\u{a0}guvoce-cacejamu gozocu bu\u{a0}j\u{a0}sugi tem\u{a0}tonin"
 text 258,267 17px "tuculagol."
@@ -16,28 +16,28 @@ fill 283,330 8x1 [255, 255, 255, 255]
 fill 292,330 76x1 [255, 255, 255, 255]
 fill 368,330 8x1 [255, 255, 255, 255]
 fill 0,380 600x1174 [255, 255, 255, 255]
-image 155,415 250x142 node 44
+image 175,415 250x142 node 44
 text 232,584 17px "Fepohas gafomize"
 fill 232,586 60x1 [11, 80, 115, 255]
 fill 292,586 8x1 [11, 80, 115, 255]
 fill 300,586 68x1 [11, 80, 115, 255]
 text 156,611 17px "Hif\u{a0}riciham recaru tem dim mopafen"
 text 245,638 17px "pe j\u{a0}bobujab."
-image 155,680 250x142 node 54
+image 175,680 250x142 node 54
 text 206,849 17px "Nodubelematuv gafomize"
 fill 206,851 110x1 [11, 80, 115, 255]
 fill 317,851 8x1 [11, 80, 115, 255]
 fill 326,851 68x1 [11, 80, 115, 255]
 text 156,876 17px "Hif\u{a0}gam zape lo\u{a0}jiwace jogoji gabi"
 text 224,903 17px "jeligin jucodover."
-image 155,945 250x142 node 66
+image 175,945 250x142 node 66
 text 215,1114 17px "Lujafufaviz gafomize"
 fill 215,1116 94x1 [11, 80, 115, 255]
 fill 308,1116 8x1 [11, 80, 115, 255]
 fill 317,1116 68x1 [11, 80, 115, 255]
 text 156,1141 17px "Hif\u{a0}saja tem padojafahik j\u{a0}puwumak"
 text 194,1168 17px "do\u{a0}gugedoja ko lo\u{a0}jiwace."
-image 155,1210 250x142 node 76
+image 175,1210 250x142 node 76
 text 206,1378 17px "Hebonivukotuv gafomize"
 fill 206,1380 110x1 [11, 80, 115, 255]
 fill 317,1380 8x1 [11, 80, 115, 255]
@@ -63,13 +63,13 @@ text 131,1699 13px "Gok\u{a0}dugin mazabu wasi hazuguremevo buzimawa jacibot."
 fill 274,1700 78x1 [153, 153, 153, 255]
 fill 352,1700 6x1 [153, 153, 153, 255]
 fill 358,1700 52x1 [153, 153, 153, 255]
-link 0 38,20 100x30
-link 0 0,156 530x13
+link 0 250,20 100x30
+link 0 35,156 530x13
 link 0 195,301 210x44
-link 1 155,415 250x142 232,565 60x27 292,565 8x27 300,565 68x27
-link 1 155,680 250x142 206,830 110x27 317,830 8x27 326,830 68x27
-link 1 155,945 250x142 215,1095 94x27 308,1095 8x27 317,1095 68x27
-link 1 155,1210 250x142 206,1360 110x27 317,1360 8x27 326,1360 68x27
+link 1 175,415 250x142 232,565 60x27 292,565 8x27 300,565 68x27
+link 1 175,680 250x142 206,830 110x27 317,830 8x27 326,830 68x27
+link 1 175,945 250x142 215,1095 94x27 308,1095 8x27 317,1095 68x27
+link 1 175,1210 250x142 206,1360 110x27 317,1360 8x27 326,1360 68x27
 link 0 191,1474 218x44
 link 2 182,1579 44x44
 link 2 246,1579 44x44
@@ -80,10 +80,10 @@ link 0 274,1685 78x20 352,1685 6x20 358,1685 52x20
 size 600x1724
 fill 0,0 600x1724 [255, 255, 255, 255]
 fill 0,0 600x380 [18, 125, 179, 255]
-image 38,20 100x30 node 10
+image 250,20 100x30 node 10
 text 96,93 24px "Pimefec holicopola tonin dobamarig"
 text 160,125 18px "Bugobojar ki\u{a0}ZenElo war\u{a0}RogoLen"
-image 0,156 530x13 node 20
+image 35,156 530x13 node 20
 text 66,213 17px "Vopa duza 95%\u{a0}pe\u{a0}wogeh tonin cihuk zopusuwe ki\u{a0}j\u{a0}guvoce"
 text 75,240 17px "zovacu\u{a0}— j\u{a0}guvoce-cacejamu gozocu bu\u{a0}j\u{a0}sugi tem\u{a0}tonin"
 text 258,267 17px "tuculagol."
@@ -94,28 +94,28 @@ fill 283,330 8x1 [255, 255, 255, 255]
 fill 292,330 76x1 [255, 255, 255, 255]
 fill 368,330 8x1 [255, 255, 255, 255]
 fill 0,380 600x1174 [255, 255, 255, 255]
-image 155,415 250x142 node 44
+image 175,415 250x142 node 44
 text 232,584 17px "Fepohas gafomize"
 fill 232,586 60x1 [11, 80, 115, 255]
 fill 292,586 8x1 [11, 80, 115, 255]
 fill 300,586 68x1 [11, 80, 115, 255]
 text 156,611 17px "Hif\u{a0}riciham recaru tem dim mopafen"
 text 245,638 17px "pe j\u{a0}bobujab."
-image 155,680 250x142 node 54
+image 175,680 250x142 node 54
 text 206,849 17px "Nodubelematuv gafomize"
 fill 206,851 110x1 [11, 80, 115, 255]
 fill 317,851 8x1 [11, 80, 115, 255]
 fill 326,851 68x1 [11, 80, 115, 255]
 text 156,876 17px "Hif\u{a0}gam zape lo\u{a0}jiwace jogoji gabi"
 text 224,903 17px "jeligin jucodover."
-image 155,945 250x142 node 66
+image 175,945 250x142 node 66
 text 215,1114 17px "Lujafufaviz gafomize"
 fill 215,1116 94x1 [11, 80, 115, 255]
 fill 308,1116 8x1 [11, 80, 115, 255]
 fill 317,1116 68x1 [11, 80, 115, 255]
 text 156,1141 17px "Hif\u{a0}saja tem padojafahik j\u{a0}puwumak"
 text 194,1168 17px "do\u{a0}gugedoja ko lo\u{a0}jiwace."
-image 155,1210 250x142 node 76
+image 175,1210 250x142 node 76
 text 206,1378 17px "Hebonivukotuv gafomize"
 fill 206,1380 110x1 [11, 80, 115, 255]
 fill 317,1380 8x1 [11, 80, 115, 255]
@@ -141,13 +141,13 @@ text 131,1699 13px "Gok\u{a0}dugin mazabu wasi hazuguremevo buzimawa jacibot."
 fill 274,1700 78x1 [153, 153, 153, 255]
 fill 352,1700 6x1 [153, 153, 153, 255]
 fill 358,1700 52x1 [153, 153, 153, 255]
-link 0 38,20 100x30
-link 0 0,156 530x13
+link 0 250,20 100x30
+link 0 35,156 530x13
 link 0 195,301 210x44
-link 1 155,415 250x142 232,565 60x27 292,565 8x27 300,565 68x27
-link 1 155,680 250x142 206,830 110x27 317,830 8x27 326,830 68x27
-link 1 155,945 250x142 215,1095 94x27 308,1095 8x27 317,1095 68x27
-link 1 155,1210 250x142 206,1360 110x27 317,1360 8x27 326,1360 68x27
+link 1 175,415 250x142 232,565 60x27 292,565 8x27 300,565 68x27
+link 1 175,680 250x142 206,830 110x27 317,830 8x27 326,830 68x27
+link 1 175,945 250x142 215,1095 94x27 308,1095 8x27 317,1095 68x27
+link 1 175,1210 250x142 206,1360 110x27 317,1360 8x27 326,1360 68x27
 link 0 191,1474 218x44
 link 2 182,1579 44x44
 link 2 246,1579 44x44
@@ -158,10 +158,10 @@ link 0 274,1685 78x20 352,1685 6x20 358,1685 52x20
 size 900x1222
 fill 0,0 900x1222 [255, 255, 255, 255]
 fill 0,0 900x380 [18, 125, 179, 255]
-image 188,20 100x30 node 10
+image 400,20 100x30 node 10
 text 246,93 24px "Pimefec holicopola tonin dobamarig"
 text 310,125 18px "Bugobojar ki\u{a0}ZenElo war\u{a0}RogoLen"
-image 150,156 530x13 node 20
+image 185,156 530x13 node 20
 text 216,213 17px "Vopa duza 95%\u{a0}pe\u{a0}wogeh tonin cihuk zopusuwe ki\u{a0}j\u{a0}guvoce"
 text 225,240 17px "zovacu\u{a0}— j\u{a0}guvoce-cacejamu gozocu bu\u{a0}j\u{a0}sugi tem\u{a0}tonin"
 text 408,267 17px "tuculagol."
@@ -221,8 +221,8 @@ text 281,1196 13px "Gok\u{a0}dugin mazabu wasi hazuguremevo buzimawa jacibot."
 fill 424,1198 78x1 [153, 153, 153, 255]
 fill 502,1198 6x1 [153, 153, 153, 255]
 fill 508,1198 52x1 [153, 153, 153, 255]
-link 0 188,20 100x30
-link 0 150,156 530x13
+link 0 400,20 100x30
+link 0 185,156 530x13
 link 0 345,301 210x44
 link 1 185,415 250x142 242,565 60x27 302,565 8x27 310,565 68x27
 link 1 465,415 250x142 496,565 110x27 607,565 8x27 616,565 68x27

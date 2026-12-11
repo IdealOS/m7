@@ -2,7 +2,7 @@
 size 360x893
 fill 0,0 360x893 [240, 240, 240, 255]
 fill 0,0 560x893 [240, 240, 240, 255]
-image 35,20 100x30 node 10
+image 230,20 100x30 node 10
 fill 0,70 560x672 [255, 255, 255, 255]
 text 76,118 24px "Koz ruvo jafaniwale tucos tocebufe"
 text 140,150 18px "Gufawulat mu\u{a0}PacAzu hal\u{a0}FeziMim"
@@ -41,7 +41,7 @@ text 59,867 13px "l\u{a0}venale nuvoc. Pow\u{a0}wujad nuwebu toko rufilugipora p
 fill 306,869 78x1 [153, 153, 153, 255]
 fill 384,869 6x1 [153, 153, 153, 255]
 fill 390,869 52x1 [153, 153, 153, 255]
-link 0 35,20 100x30
+link 0 230,20 100x30
 link 0 0,181 560x13
 link 0 180,326 201x44
 link 1 272,690 162x27
@@ -54,7 +54,7 @@ link 0 306,854 78x20 384,854 6x20 390,854 52x20
 size 600x893
 fill 0,0 600x893 [240, 240, 240, 255]
 fill 0,0 600x893 [240, 240, 240, 255]
-image 55,20 100x30 node 10
+image 250,20 100x30 node 10
 fill 20,70 560x672 [255, 255, 255, 255]
 text 96,118 24px "Koz ruvo jafaniwale tucos tocebufe"
 text 160,150 18px "Gufawulat mu\u{a0}PacAzu hal\u{a0}FeziMim"
@@ -93,7 +93,7 @@ text 79,867 13px "l\u{a0}venale nuvoc. Pow\u{a0}wujad nuwebu toko rufilugipora p
 fill 326,869 78x1 [153, 153, 153, 255]
 fill 404,869 6x1 [153, 153, 153, 255]
 fill 410,869 52x1 [153, 153, 153, 255]
-link 0 55,20 100x30
+link 0 250,20 100x30
 link 0 20,181 560x13
 link 0 200,326 201x44
 link 1 292,690 162x27
@@ -106,7 +106,7 @@ link 0 326,854 78x20 404,854 6x20 410,854 52x20
 size 900x900
 fill 0,0 900x900 [240, 240, 240, 255]
 fill 0,0 900x893 [240, 240, 240, 255]
-image 205,20 100x30 node 10
+image 400,20 100x30 node 10
 fill 170,70 560x672 [255, 255, 255, 255]
 text 246,118 24px "Koz ruvo jafaniwale tucos tocebufe"
 text 310,150 18px "Gufawulat mu\u{a0}PacAzu hal\u{a0}FeziMim"
@@ -145,7 +145,7 @@ text 229,867 13px "l\u{a0}venale nuvoc. Pow\u{a0}wujad nuwebu toko rufilugipora 
 fill 476,869 78x1 [153, 153, 153, 255]
 fill 554,869 6x1 [153, 153, 153, 255]
 fill 560,869 52x1 [153, 153, 153, 255]
-link 0 205,20 100x30
+link 0 400,20 100x30
 link 0 170,181 560x13
 link 0 350,326 201x44
 link 1 442,690 162x27

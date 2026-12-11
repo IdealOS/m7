@@ -6,7 +6,7 @@ fill 9,0 342x35 [254, 254, 254, 255]
 fill 9,0 342x35 [240, 240, 240, 255]
 text 25,14 15px "\u{a0}"
 fill 9,35 342x894 [254, 254, 254, 255]
-image 25,50 79x20 node 34
+image 156,50 79x20 node 34
 fill 9,86 342x183 [33, 33, 33, 255]
 text 111,153 34px "Bipenorere"
 text 102,197 34px "Bekug-Topup"
@@ -33,7 +33,7 @@ text 144,879 16px "Cetebuvi GIL!"
 fill 9,929 342x85 [254, 254, 254, 255]
 fill 9,929 342x85 [240, 240, 240, 255]
 text 49,962 12px "© Bijopukir 6988 Gezojoruga. Nig Folofi Gakifusu."
-link 0 25,35 79x34
+link 0 156,35 79x34
 link 1 25,407 38x20 62,407 8x20 70,407 30x20 100,407 8x20 108,407 8x20
 link 1 25,452 102x20
 link 1 25,632 38x20 62,632 8x20 70,632 30x20 100,632 8x20 108,632 8x20
@@ -47,7 +47,7 @@ fill 10,0 580x35 [254, 254, 254, 255]
 fill 10,0 580x35 [240, 240, 240, 255]
 text 26,14 15px "\u{a0}"
 fill 10,35 580x753 [254, 254, 254, 255]
-image 26,50 170x20 node 34
+image 215,50 170x20 node 34
 fill 10,86 580x139 [33, 33, 33, 255]
 text 113,153 34px "Bipenorere Bekug-Topup"
 image 246,190 109x19 node 47
@@ -72,7 +72,7 @@ text 248,738 16px "Cetebuvi GIL!"
 fill 10,788 580x85 [254, 254, 254, 255]
 fill 10,788 580x85 [240, 240, 240, 255]
 text 153,821 12px "© Bijopukir 6988 Gezojoruga. Nig Folofi Gakifusu."
-link 0 26,35 170x34
+link 0 215,35 170x34
 link 1 26,363 38x20 64,363 8x20 71,363 30x20 101,363 8x20 108,363 8x20
 link 1 436,316 102x20
 link 1 26,552 38x20 64,552 8x20 71,552 30x20 101,552 8x20 108,552 8x20
@@ -86,7 +86,7 @@ fill 160,0 580x35 [254, 254, 254, 255]
 fill 160,0 580x35 [240, 240, 240, 255]
 text 176,14 15px "\u{a0}"
 fill 160,35 580x753 [254, 254, 254, 255]
-image 176,50 170x20 node 34
+image 365,50 170x20 node 34
 fill 160,86 580x139 [33, 33, 33, 255]
 text 263,153 34px "Bipenorere Bekug-Topup"
 image 396,190 109x19 node 47
@@ -111,7 +111,7 @@ text 398,738 16px "Cetebuvi GIL!"
 fill 160,788 580x85 [254, 254, 254, 255]
 fill 160,788 580x85 [240, 240, 240, 255]
 text 303,821 12px "© Bijopukir 6988 Gezojoruga. Nig Folofi Gakifusu."
-link 0 176,35 170x34
+link 0 365,35 170x34
 link 1 176,363 38x20 214,363 8x20 221,363 30x20 251,363 8x20 258,363 8x20
 link 1 586,316 102x20
 link 1 176,552 38x20 214,552 8x20 221,552 30x20 251,552 8x20 258,552 8x20

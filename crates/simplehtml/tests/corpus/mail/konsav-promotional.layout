@@ -2,8 +2,8 @@
 size 360x459
 fill 0,0 360x459 [45, 52, 69, 255]
 fill 0,0 500x459 [45, 52, 69, 255]
-image 31,20 100x30 node 10
-image 0,70 340x13 node 14
+image 200,20 100x30 node 10
+image 80,70 340x13 node 14
 text 200,125 14px "ZUCECUTIFAS"
 text 64,159 24px "Calohetipe ZIWI fidir fezujesuj"
 text 67,201 17px "Sore sipa 52%\u{a0}ha\u{a0}vozim fidir cigaw najijaje"
@@ -23,16 +23,16 @@ text 55,413 13px "pel\u{a0}derek l\u{a0}ruzici nuhef. Doh\u{a0}dofof giloca cuwe
 fill 367,415 78x1 [130, 137, 153, 255]
 text 195,433 13px "begujiga dufocaf."
 fill 195,434 52x1 [130, 137, 153, 255]
-link 0 31,20 100x30
-link 0 0,70 340x13
+link 0 200,20 100x30
+link 0 80,70 340x13
 link 0 158,289 184x44
 link 0 367,400 78x20 195,419 52x20
 == 600px
 size 600x600
 fill 0,0 600x600 [45, 52, 69, 255]
 fill 0,0 600x459 [45, 52, 69, 255]
-image 81,20 100x30 node 10
-image 50,70 340x13 node 14
+image 250,20 100x30 node 10
+image 130,70 340x13 node 14
 text 250,125 14px "ZUCECUTIFAS"
 text 114,159 24px "Calohetipe ZIWI fidir fezujesuj"
 text 117,201 17px "Sore sipa 52%\u{a0}ha\u{a0}vozim fidir cigaw najijaje"
@@ -52,16 +52,16 @@ text 105,413 13px "pel\u{a0}derek l\u{a0}ruzici nuhef. Doh\u{a0}dofof giloca cuw
 fill 417,415 78x1 [130, 137, 153, 255]
 text 245,433 13px "begujiga dufocaf."
 fill 245,434 52x1 [130, 137, 153, 255]
-link 0 81,20 100x30
-link 0 50,70 340x13
+link 0 250,20 100x30
+link 0 130,70 340x13
 link 0 208,289 184x44
 link 0 417,400 78x20 245,419 52x20
 == 900px
 size 900x900
 fill 0,0 900x900 [45, 52, 69, 255]
 fill 0,0 900x459 [45, 52, 69, 255]
-image 231,20 100x30 node 10
-image 200,70 340x13 node 14
+image 400,20 100x30 node 10
+image 280,70 340x13 node 14
 text 400,125 14px "ZUCECUTIFAS"
 text 264,159 24px "Calohetipe ZIWI fidir fezujesuj"
 text 267,201 17px "Sore sipa 52%\u{a0}ha\u{a0}vozim fidir cigaw najijaje"
@@ -81,7 +81,7 @@ text 255,413 13px "pel\u{a0}derek l\u{a0}ruzici nuhef. Doh\u{a0}dofof giloca cuw
 fill 567,415 78x1 [130, 137, 153, 255]
 text 395,433 13px "begujiga dufocaf."
 fill 395,434 52x1 [130, 137, 153, 255]
-link 0 231,20 100x30
-link 0 200,70 340x13
+link 0 400,20 100x30
+link 0 280,70 340x13
 link 0 358,289 184x44
 link 0 567,400 78x20 395,419 52x20
