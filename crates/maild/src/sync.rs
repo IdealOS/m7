@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::db::{Direction, Doc, OrderBy, Query};
-use protocol::mail::{BACKFILL_BATCH, FULL_SYNC_MESSAGES, PRUNE_BATCH, Progress};
+use protocol::mail::{BACKFILL_BATCH, DEFAULT_KEEP_DAYS, FULL_SYNC_MESSAGES, PRUNE_BATCH, Progress};
 use serde_json::{Map, Value, json};
 
 use crate::docs::{Docs, replacing};
@@ -801,6 +801,21 @@ impl<D: Docs> Engine<D> {
             .unwrap_or_default())
     }
 
+    /// The oldest mail the account keeps (ms since the epoch), from its `backfill`
+    /// object: `since`, else the last `keepDays` days, else none with `all`, else
+    /// the last [`DEFAULT_KEEP_DAYS`].
+    fn keep_since(&self, b: &Map<String, Value>) -> Option<i64> {
+        if let Some(since) = b.get("since").and_then(Value::as_i64) {
+            return Some(since);
+        }
+        if b.get("all") == Some(&Value::Bool(true)) {
+            return None;
+        }
+        let days =
+            b.get("keepDays").and_then(Value::as_i64).filter(|d| *d > 0).unwrap_or(DEFAULT_KEEP_DAYS.into());
+        Some((self.clock)() - days * 86_400_000)
+    }
+
     /// Change the account's `backfill` object: `fields` merged in (null removes
     /// one). Sent as a merge patch, which is how db removes a field inside an
     /// object; written only if something changes.
@@ -851,7 +866,7 @@ impl<D: Docs> Engine<D> {
                 }
             }
         };
-        let since = b.get("since").and_then(Value::as_i64);
+        let since = self.keep_since(&b);
         if since.is_some_and(|s| before <= s) {
             self.set_backfill(json!({"before": before, "done": true})).await?;
             return Ok(false);
@@ -914,7 +929,7 @@ impl<D: Docs> Engine<D> {
     /// Returns how many it removed.
     pub async fn prune(&self) -> Result<usize> {
         let b = self.backfill_state().await?;
-        let Some(since) = b.get("since").and_then(Value::as_i64) else { return Ok(0) };
+        let Some(since) = self.keep_since(&b) else { return Ok(0) };
         // Oldest first: ordered by `date`, its index finds the batch at once. In
         // the default (creation) order SQLite walks the newer mail first, reading
         // every email it passes: 1.4 GB, 13 s for each batch on the Pi.
@@ -1149,7 +1164,9 @@ mod tests {
     use crate::docs::StoreDocs;
 
     fn engine(fake: &Arc<Fake>) -> Engine<StoreDocs> {
-        Engine::new(StoreDocs::new(), fake.clone()).with_pace(Duration::ZERO)
+        Engine::new(StoreDocs::new(), fake.clone())
+            .with_pace(Duration::ZERO)
+            .with_clock(|| crate::fake::NEWEST)
     }
 
     fn has(doc: &Doc, label: &str) -> bool {
@@ -1710,7 +1727,7 @@ mod tests {
         let e = engine(&fake);
         e.sync(&quiet).await.unwrap();
         assert_eq!((count(&e, EMAIL).await, count(&e, THREAD).await), (30, 30));
-        assert_eq!(e.prune().await.unwrap(), 0, "nothing without a day set");
+        assert_eq!(e.prune().await.unwrap(), 0, "all within the default year");
         // One old email has a change not yet told to Gmail: it stays.
         let old = e.one(EMAIL, json!({"subject": "Message 0"})).await.unwrap().unwrap();
         e.docs.update(&old.id, json!({"pending": true}).as_object().cloned().unwrap()).await.unwrap();
@@ -1730,6 +1747,47 @@ mod tests {
         // A sync after doesn't bring them back.
         e.sync(&quiet).await.unwrap();
         assert_eq!(count(&e, EMAIL).await, 11);
+    }
+
+    #[tokio::test]
+    async fn the_last_year_is_kept_unless_told_otherwise_and_the_window_moves() {
+        const DAY: i64 = 86_400_000;
+        let fake = Arc::new(Fake::new("you@example.com"));
+        for (subject, days_ago) in [("Old", 400), ("Spring", 200), ("Recent", 10)] {
+            let at = crate::fake::NEWEST - DAY * days_ago;
+            fake.deliver_at("Ada <ada@example.com>", subject, "Hi", at, &["INBOX"], None);
+        }
+        let now = std::rc::Rc::new(Cell::new(crate::fake::NEWEST));
+        let clock = now.clone();
+        let e = engine(&fake).with_clock(move || clock.get());
+        e.sync(&quiet).await.unwrap();
+        let subjects = async |e: &Engine<StoreDocs>| {
+            let mut s: Vec<String> = e
+                .all(EMAIL, json!({}))
+                .await
+                .unwrap()
+                .iter()
+                .map(|d| d.data["subject"].to_string())
+                .collect();
+            s.sort();
+            s.join(" ")
+        };
+        // "All mail", chosen: nothing goes.
+        e.set_backfill(json!({"all": true})).await.unwrap();
+        assert_eq!(e.prune().await.unwrap(), 0);
+        // Nothing chosen: the last 365 days.
+        e.set_backfill(json!({"all": null})).await.unwrap();
+        assert_eq!(e.prune().await.unwrap(), 1);
+        assert_eq!(subjects(&e).await, r#""Recent" "Spring""#);
+        // 180 days on, the window has moved past Spring too.
+        now.set(now.get() + DAY * 180);
+        assert_eq!(e.prune().await.unwrap(), 1);
+        assert_eq!(subjects(&e).await, r#""Recent""#);
+        // The last 5 days, chosen.
+        now.set(crate::fake::NEWEST);
+        e.set_backfill(json!({"keepDays": 5})).await.unwrap();
+        assert_eq!(e.prune().await.unwrap(), 1);
+        assert_eq!(subjects(&e).await, "");
     }
 
     #[tokio::test]

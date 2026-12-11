@@ -11,27 +11,41 @@ import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dayText as sdkDayText } from "../../../sdk/src/date.ts";
 
-/** How far back mail is kept: all of it, only what the first sync fetched, or
- * mail since a day (milliseconds since the Unix epoch). */
-export type Keep = { kind: "all" } | { kind: "recent" } | { kind: "since"; since: number };
+/** How far back mail is kept: all of it, only what the first sync fetched, the
+ * last so many days (a window that moves with the clock), or mail since a day
+ * (milliseconds since the Unix epoch). */
+export type Keep =
+  | { kind: "all" }
+  | { kind: "recent" }
+  | { kind: "days"; days: number }
+  | { kind: "since"; since: number };
+
+/** What maild keeps until told otherwise (DEFAULT_KEEP_DAYS in
+ * crates/protocol/src/mail.rs): the last year. */
+export const DEFAULT_KEEP_DAYS = 365;
 
 export const ALL_MAIL = "All mail";
 export const RECENT_ONLY = "Recent mail only";
 export const CHOOSE_DATE = "Choose a date…";
 
-/** The choices that reach back a while from today, and how many months each. */
+/** The choices that reach back a while from today, and how many days each:
+ * windows that move with the clock. */
 export const PRESETS: readonly (readonly [string, number])[] = [
-  ["Last 6 months", 6],
-  ["Last year", 12],
-  ["Last 2 years", 24],
-  ["Last 5 years", 60],
+  ["Last 6 months", 183],
+  ["Last year", 365],
+  ["Last 2 years", 730],
+  ["Last 5 years", 1826],
 ];
 
-/** What the account's `backfill` object (`off`, `since`, ...) says is kept. */
+/** What the account's `backfill` object (`off`, `since`, `keepDays`, `all`)
+ * says is kept: with none of the last three, the last [DEFAULT_KEEP_DAYS]. */
 export function keepFrom(backfill: unknown): Keep {
   const b = (backfill ?? {}) as Record<string, unknown>;
   if (b.off === true) return { kind: "recent" };
-  return typeof b.since === "number" ? { kind: "since", since: b.since } : { kind: "all" };
+  if (typeof b.since === "number") return { kind: "since", since: b.since };
+  if (b.all === true) return { kind: "all" };
+  const days = typeof b.keepDays === "number" && b.keepDays > 0 ? b.keepDays : DEFAULT_KEEP_DAYS;
+  return { kind: "days", days };
 }
 
 /** "3 Jan 2026", in UTC. */
@@ -43,23 +57,17 @@ export function dayText(ms: number, locale?: string): string {
 export function keepLabel(k: Keep): string {
   if (k.kind === "all") return ALL_MAIL;
   if (k.kind === "recent") return RECENT_ONLY;
+  if (k.kind === "days") return PRESETS.find(([, d]) => d === k.days)?.[0] ?? `Last ${k.days} days`;
   return `Since ${dayText(k.since)}`;
 }
 
-/** The select's options: what's kept now (when it's a day), then the choices. */
+/** The select's options: what's kept now (when it's a day, or days no choice
+ * names), then the choices. */
 export function keepOptions(k: Keep): string[] {
-  const current = k.kind === "since" ? [keepLabel(k)] : [];
-  return [ALL_MAIL, ...current, ...PRESETS.map(([l]) => l), RECENT_ONLY, CHOOSE_DATE];
-}
-
-/** Midnight UTC of the day `months` months before `now`'s (the 31st of a short
- * month becomes its last day). */
-export function monthsBefore(now: number, months: number): number {
-  const d = new Date(now);
-  const first = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, 1);
-  const f = new Date(first);
-  const last = new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + 1, 0)).getUTCDate();
-  return Date.UTC(f.getUTCFullYear(), f.getUTCMonth(), Math.min(d.getUTCDate(), last));
+  const presets = PRESETS.map(([l]) => l);
+  const label = keepLabel(k);
+  const current = k.kind === "since" || (k.kind === "days" && !presets.includes(label)) ? [label] : [];
+  return [ALL_MAIL, ...current, ...presets, RECENT_ONLY, CHOOSE_DATE];
 }
 
 /** Midnight UTC of an ISO day (`2026-01-01`), or null for anything else. */
@@ -79,12 +87,12 @@ export function dayIso(ms: number): string {
 
 /** The `backfill` call a choice makes, "date" for one that asks for a day
  * first, or null for one that changes nothing (what's kept now). */
-export function choiceParams(choice: string, now: number): BackfillParams | "date" | null {
+export function choiceParams(choice: string): BackfillParams | "date" | null {
   if (choice === ALL_MAIL) return { on: true };
   if (choice === RECENT_ONLY) return { on: false };
   if (choice === CHOOSE_DATE) return "date";
   const preset = PRESETS.find(([l]) => l === choice);
-  return preset ? { on: true, since: monthsBefore(now, preset[1]) } : null;
+  return preset ? { on: true, days: preset[1] } : null;
 }
 
 /** A size, briefly: "840 KB", "2.4 MB", "184 MB", "1.3 GB". */

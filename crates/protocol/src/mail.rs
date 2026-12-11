@@ -21,7 +21,8 @@
 //!   change to each of its emails; maild sums up the `Thread` again at once.
 //! - **How much is stored**: `MailAccount.stored` (`emails`, `bytes`), and how
 //!   far back the backfill has reached, `MailAccount.backfill` (`before`,
-//!   `done`, and what `backfill` set: `off`, `since`).
+//!   `done`, and what `backfill` set: `off`, `since`, `keepDays`, `all`; with
+//!   none of `since`, `keepDays` and `all`, the last [`DEFAULT_KEEP_DAYS`]).
 //! - **Sending**: create an `Email` with `outbox: true`, `from` (the account),
 //!   `to`, `cc`, `bcc`, `subject`, `text`, a `date`, and for a reply `replyTo`
 //!   (a link to the email answered) and its `threadId`. maild sends it and the
@@ -71,7 +72,7 @@ pub const FULL_SYNC_MESSAGES: u32 = 2000;
 /// [`POLL_SECS`], until it has it all (or reaches the date set with `backfill`).
 pub const BACKFILL_BATCH: usize = 100;
 
-/// How many emails older than the day set with `backfill` maild removes from
+/// How many emails older than what `backfill` keeps maild removes from
 /// this device at each look (Gmail keeps them), so a big cut doesn't hold the
 /// database for long.
 pub const PRUNE_BATCH: usize = 500;
@@ -161,15 +162,23 @@ pub struct MailStatus {
     pub progress: Option<Progress>,
 }
 
-/// Params of `backfill`: whether to fetch older mail, and how far back (in
-/// milliseconds since the Unix epoch; none for all of it).
+/// Params of `backfill`: whether to fetch older mail, and how far back: since a
+/// day (`since`, milliseconds since the Unix epoch), the last `days` days (a
+/// window that moves with the clock), or, with neither, all of it. Mail older
+/// than that is removed from this device (not from Gmail).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BackfillParams {
     pub on: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<u32>,
 }
+
+/// How many days of mail an account keeps until `backfill` says otherwise: the
+/// last year, so a big mailbox doesn't outgrow a small device.
+pub const DEFAULT_KEEP_DAYS: u32 = 365;
 
 /// Params of `connect`: an OAuth client (a Google Cloud "Desktop app" client)
 /// and a refresh token it was given for the Gmail scopes.

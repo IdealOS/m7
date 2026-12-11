@@ -1228,7 +1228,7 @@ function mailSection(shown: () => boolean): UiNode {
     }
   };
   const choose = (choice: string) => {
-    const p = choiceParams(choice, Date.now());
+    const p = choiceParams(choice);
     if (p === null) return;
     if (p !== "date") return void backfill(p);
     const k = untrack(keep);

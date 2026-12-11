@@ -318,8 +318,17 @@ impl Shared {
                     return Err(error(code::NOT_CONNECTED, "no mail account is connected"));
                 };
                 let _busy = self.busy.lock().await;
-                // Turned on or reaching further back, it has more to do.
-                let fields = json!({"off": if p.on { Value::Null } else { true.into() }, "since": p.since, "done": null});
+                // Turned on or reaching further back, it has more to do. With
+                // neither a day nor a number of days, all mail is kept (`all`),
+                // not the default year.
+                let all = p.since.is_none() && p.days.is_none();
+                let fields = json!({
+                    "off": if p.on { Value::Null } else { true.into() },
+                    "since": p.since,
+                    "keepDays": p.days,
+                    "all": if all { true.into() } else { Value::Null },
+                    "done": null,
+                });
                 engine
                     .set_backfill(fields)
                     .await

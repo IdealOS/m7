@@ -98,6 +98,15 @@
         "since": {
           "type": "integer",
           "description": "Fetch older mail only back to this (ms since the epoch)."
+        },
+        "keepDays": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Keep only the last this many days of mail (a window that moves with the clock)."
+        },
+        "all": {
+          "type": "boolean",
+          "description": "Keep all mail. With none of since, keepDays and all, the last 365 days are kept."
         }
       },
       "description": "The backfill of older mail after the first sync."
