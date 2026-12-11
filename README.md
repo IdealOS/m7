@@ -55,8 +55,10 @@ CI has two suites. **Every push and pull request** (`.github/workflows/ci.yml`)
 runs the checks that guard against breakage, each passing or failing the same
 way every time: `make lint` and `make test`, `make sdk`, `make apps-check`,
 `make tools-check`, `make lint-sh`, a bundle of every app, the app and
-desktop screenshots, and a minute of each HTML renderer fuzz target
-(`crates/simplehtml/fuzz`). **Nightly** (`.github/workflows/nightly.yml`, or Run
+desktop screenshots, a minute of each HTML renderer fuzz target
+(`crates/simplehtml/fuzz`), and the HTML renderer's instruction counts
+(`make bench-html`, `crates/simplehtml/bench`), which fail a PR more than 3%
+above main's: counted under Valgrind, they repeat where times don't. **Nightly** (`.github/workflows/nightly.yml`, or Run
 workflow on its Actions page) measures performance over time: `make html-bench`,
 `pdf-bench`, `text-bench`, `drag-bench` and `db-bench`, their tables in the
 run's summary and its `bench` artifact, and fuzzes each HTML renderer target for
