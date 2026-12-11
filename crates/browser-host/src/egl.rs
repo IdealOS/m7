@@ -255,6 +255,18 @@ impl GpuContext {
         self.gleam.finish();
     }
 
+    /// Hand what's been drawn to the GPU without waiting for it. Shared buffer
+    /// `buffer` then holds the whole frame once its [`GpuContext::fence`] is
+    /// readable: the kernel fences a dma-buf until every job drawing into it is done.
+    pub fn flush(&self) {
+        self.gleam.flush();
+    }
+
+    /// Shared buffer `buffer`'s dma-buf, to poll for the frame being finished.
+    pub fn fence(&self, buffer: usize) -> Option<std::os::fd::OwnedFd> {
+        self.shared.borrow().as_ref()?.fence(buffer)
+    }
+
     /// Gives the colour and depth buffers `size` storage. The context must be current.
     fn storage(&self, size: PhysicalSize<u32>) {
         let (w, h) = (size.width as i32, size.height as i32);

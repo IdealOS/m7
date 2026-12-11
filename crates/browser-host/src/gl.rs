@@ -122,6 +122,12 @@ impl GpuContext {
 
     pub fn finish(&self) {}
 
+    pub fn flush(&self) {}
+
+    pub fn fence(&self, _buffer: usize) -> Option<std::os::fd::OwnedFd> {
+        None
+    }
+
     /// The framebuffer Servo draws into: the bound surface's.
     fn framebuffer(&self) -> u32 {
         let device = self.device.borrow();

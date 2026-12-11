@@ -47,8 +47,22 @@ pub enum Cmd {
 
 /// Something for the bus thread to send.
 pub enum Out {
-    Part { id: u64, data: Value, fds: Vec<OwnedFd> },
-    Respond { id: u64, result: Result<Value, BusError> },
+    Part {
+        id: u64,
+        data: Value,
+        fds: Vec<OwnedFd>,
+    },
+    /// A part saying a frame is ready, sent once `fence` (a dma-buf the GPU is
+    /// still drawing into, if any) is readable: so Servo's thread needn't wait.
+    Frame {
+        id: u64,
+        data: Value,
+        fence: Option<OwnedFd>,
+    },
+    Respond {
+        id: u64,
+        result: Result<Value, BusError>,
+    },
 }
 
 /// Wakes the Servo thread, from Servo's threads or the bus thread.
@@ -215,6 +229,12 @@ fn run_bus(
             while let Some(o) = out.recv().await {
                 let sent = match o {
                     Out::Part { id, data, fds } => sender.stream_with(id, data, fds).await,
+                    Out::Frame { id, data, fence } => {
+                        if let Some(fence) = fence {
+                            drawn(fence).await;
+                        }
+                        sender.stream_with(id, data, Vec::new()).await
+                    }
                     Out::Respond { id, result } => sender.respond(id, result).await,
                 };
                 if let Err(e) = sent {
@@ -244,6 +264,23 @@ fn run_bus(
         waker.wake();
     });
 }
+
+/// Waits until the GPU has finished drawing into dma-buf `fence`, or for at most
+/// [`FENCE_WAIT`] (a frame sent early may show torn, which beats one never sent).
+async fn drawn(fence: OwnedFd) {
+    // SAFETY: `fence` is an open descriptor the AsyncFd owns, and an OwnedFd
+    // always gives the same one.
+    let Ok(fd) =
+        (unsafe { tokio::io::unix::AsyncFd::register_with_interest(fence, tokio::io::Interest::READABLE) })
+    else {
+        return;
+    };
+    if tokio::time::timeout(FENCE_WAIT, fd.readable()).await.is_err() {
+        log::warn!("browser-host: a frame wasn't drawn in {FENCE_WAIT:?}; sending it anyway");
+    }
+}
+
+const FENCE_WAIT: Duration = Duration::from_millis(250);
 
 #[cfg(test)]
 mod tests {

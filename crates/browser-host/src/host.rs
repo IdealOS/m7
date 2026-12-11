@@ -376,7 +376,7 @@ impl Host {
             if page.surface.as_ref().is_some_and(|s| s.want_frame && s.has_free_buffer())
                 && let Some(frame) = paint(page)
             {
-                let _ = self.out.send(Out::Part { id: frame.0, data: frame.1, fds: Vec::new() });
+                let _ = self.out.send(Out::Frame { id: frame.req, data: frame.part, fence: frame.fence });
             }
             let on_gpu = page.surface.as_ref().is_some_and(|s| s.on_gpu);
             if let Some(line) = page.stats.report(on_gpu) {
@@ -420,9 +420,16 @@ fn size(page: &mut Page, w: u32, h: u32, scale: f32) -> Result<(Value, Vec<std::
     surface.resize(w, h, scale).map_err(|e| error("unavailable", format!("no shared memory: {e}")))
 }
 
-/// Draw `page`'s latest frame into a free buffer of its surface: the attachment
-/// to tell, and the part saying which buffer.
-fn paint(page: &mut Page) -> Option<(u64, Value)> {
+/// A frame drawn: the attachment to tell, the part saying which buffer, and the
+/// dma-buf to wait on before telling (None when it's been copied out already).
+struct Painted {
+    req: u64,
+    part: Value,
+    fence: Option<std::os::fd::OwnedFd>,
+}
+
+/// Draw `page`'s latest frame into a free buffer of its surface.
+fn paint(page: &mut Page) -> Option<Painted> {
     let surface = page.surface.as_mut()?;
     page.rc.make_current().ok()?;
     if surface.on_gpu {
@@ -432,11 +439,13 @@ fn paint(page: &mut Page) -> Option<(u64, Value)> {
         let started = Instant::now();
         page.view.paint();
         let painted = Instant::now();
-        page.rc.finish();
+        // Not waiting for the GPU here: the frame goes out once it's done
+        // ([`Out::Frame`]), and Servo carries on meanwhile.
+        page.rc.flush();
         page.rc.present();
         page.stats.paint.push(painted - started);
         page.stats.out.push(painted.elapsed());
-        return Some((surface.req, surface.drawn(buffer)));
+        return Some(Painted { req: surface.req, part: surface.drawn(buffer), fence: page.rc.fence(buffer) });
     }
     page.rc.draw_into(None);
     let started = Instant::now();
@@ -447,7 +456,7 @@ fn paint(page: &mut Page) -> Option<(u64, Value)> {
     page.rc.present();
     let image = image?;
     let part = match surface.put(image.width(), image.height(), image.as_raw()) {
-        Ok(part) => Some((surface.req, part?)),
+        Ok(part) => Some(Painted { req: surface.req, part: part?, fence: None }),
         Err(e) => {
             log::warn!("browser-host: couldn't write a frame: {e}");
             None
