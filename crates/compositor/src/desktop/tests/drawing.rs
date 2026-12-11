@@ -534,3 +534,28 @@ fn a_progress_bar_is_as_thick_as_its_sheet_says_and_fills_its_value() {
     assert_eq!(r.h, 12.0);
     assert!(filled(&mut d, crate::css_color::parse("#ff0000").unwrap(), r), "the sheet's fill");
 }
+
+#[test]
+fn a_toggle_and_a_slider_are_laid_out_as_big_as_their_thumbs() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {"align": "start"}},
+        {"op": "create", "id": 2, "type": "toggle", "props": {"label": "Wi-Fi"}},
+        {"op": "create", "id": 4, "type": "slider", "props": {"value": 50}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        {"op": "insert", "parent": 3, "child": 4, "index": 1},
+    ]);
+    let w = open(&mut d, 7, ops);
+    let (toggle, slider) = (global(&d, w, 2), global(&d, w, 4));
+    let before = list_rect(&mut d, toggle);
+    let edits = crate::style::Sheet::parse(".toggle-thumb { height: 30px } .slider-thumb { height: 40px }")
+        .strict()
+        .unwrap();
+    d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+    let after = list_rect(&mut d, toggle);
+    // The track: 30px and 2px round it, and twice as wide, before the label.
+    assert_eq!(after.h, 34.0);
+    assert_eq!(after.w - before.w, 2.0 * (30.0 - 16.0), "{before:?} → {after:?}");
+    assert_eq!(list_rect(&mut d, slider).h, 40.0);
+}
