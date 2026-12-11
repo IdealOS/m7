@@ -11,6 +11,7 @@
 //! blocks), and bidirectional text.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
@@ -478,6 +479,9 @@ pub struct Intrinsics {
     /// The page's height when last laid out whole, for a layout of only
     /// what's on screen to give as its own ([`layout_until`]).
     height: f32,
+    /// Which inlines hold blocks (laid out as blocks among the text), as
+    /// found so far in this band: 0 not known yet, 1 no, 2 yes.
+    holds: Vec<Cell<u8>>,
 }
 
 /// A table cell as last laid out: only the width and opacity, or all of it.
@@ -639,6 +643,11 @@ pub fn layout_until(
     let width = width.clamp(1.0, crate::style::MAX_LENGTH);
     let mut e = Engine::new(doc, view.clamp(1.0, crate::style::MAX_LENGTH), measure, image_size, kept);
     e.until = until;
+    // A box for each node laid out, at most: room for them all up front, so
+    // the list never grows. Growing it means copying it whenever the
+    // allocator can't extend it in place, which depends on what else is on
+    // the heap (one page's resize counted 4% more for that alone).
+    e.sink.boxes.reserve(doc.nodes.len());
     let root = e.style(0).clone();
     // The root's side margins (the body's `margin`, 8px by default, as in a
     // browser) inset everything, and `margin: 0 auto` with a width centres it.
@@ -878,6 +887,8 @@ struct Engine<'a> {
     /// around the outermost (they recurse).
     in_intrinsic: bool,
     in_table: bool,
+    /// Which inlines hold blocks, for this band: 0 not known yet, 1 no, 2 yes.
+    holds: Vec<Cell<u8>>,
     /// Lists lent to each inline run in turn (see [`Scratch`]).
     scratch: Scratch<'a>,
     /// Making pieces only for their widths (intrinsic widths): inline-blocks
@@ -1022,6 +1033,11 @@ impl<'a> Engine<'a> {
                 set[band.min(set.len() - 1)]
             }));
         }
+        let mut holds = std::mem::take(&mut kept.holds);
+        if new_band || holds.len() != doc.nodes.len() {
+            holds.clear();
+            holds.resize(doc.nodes.len(), Cell::new(0));
+        }
         let budget = FUEL_PER_NODE * doc.nodes.len() as u64 + bytes as u64;
         Engine {
             doc,
@@ -1052,6 +1068,7 @@ impl<'a> Engine<'a> {
             stats: LayoutStats::default(),
             in_intrinsic: false,
             in_table: false,
+            holds,
             scratch: Scratch::default(),
             widths_only: false,
         }
@@ -1096,6 +1113,7 @@ impl<'a> Engine<'a> {
         kept.spaces = std::mem::take(&mut self.spaces);
         kept.parents = std::mem::take(&mut self.parents);
         kept.styles = std::mem::take(&mut self.styles);
+        kept.holds = std::mem::take(&mut self.holds);
     }
 
     /// Spends one unit of fuel, if there's any left: says whether there was.
@@ -1198,36 +1216,87 @@ impl<'a> Engine<'a> {
 
     /// The children a node shows: a closed `<details>` shows only its summary.
     fn shown_children(&self, id: NodeId) -> Vec<NodeId> {
-        let n = self.node(id);
-        let kids = n.children.iter().copied().filter(|&c| self.display(c) != Display::None);
-        if let Kind::Details { open: false } = n.kind {
-            kids.filter(|&c| self.node(c).role == Role::Button).take(1).collect()
-        } else {
-            kids.collect()
-        }
+        // Made the size of all the children at once: collected from a filter,
+        // the list would start small and grow, allocating again each time.
+        let mut kids = Vec::with_capacity(self.node(id).children.len());
+        kids.extend(self.shown(id));
+        kids
     }
 
-    /// Does this inline hold a block somewhere inside?
+    /// [`Self::shown_children`], without making a list.
+    fn shown(&self, id: NodeId) -> impl DoubleEndedIterator<Item = NodeId> + '_ {
+        let n = self.node(id);
+        let shows = move |c: &NodeId| self.display(*c) != Display::None;
+        // A closed <details> shows its first summary only.
+        let only = match n.kind {
+            Kind::Details { open: false } => {
+                Some(n.children.iter().copied().filter(shows).find(|&c| self.node(c).role == Role::Button))
+            }
+            _ => None,
+        };
+        n.children.iter().copied().filter(move |c| match only {
+            Some(summary) => Some(*c) == summary,
+            None => shows(c),
+        })
+    }
+
+    /// Does this inline hold a block somewhere inside? Asked from the top
+    /// (`depth` 0), the answer is kept for the band in [`Intrinsics`].
     fn holds_block(&self, id: NodeId, depth: usize) -> bool {
-        if depth > 8 || matches!(self.display(id), Display::InlineBlock) {
-            return false;
+        if depth == 0
+            && let Some(known) = self.holds.get(id as usize).map(Cell::get).filter(|&k| k != 0)
+        {
+            return known == 2;
         }
-        self.shown_children(id).into_iter().any(|c| self.is_block(c) || self.holds_block(c, depth + 1))
+        let holds = depth <= 8
+            && !matches!(self.display(id), Display::InlineBlock)
+            && self.shown(id).any(|c| self.is_block(c) || self.holds_block(c, depth + 1));
+        if depth == 0
+            && let Some(known) = self.holds.get(id as usize)
+        {
+            known.set(1 + holds as u8);
+        }
+        holds
+    }
+
+    /// The node a block container's flow ([`Self::flow`] of what it shows)
+    /// starts with (or, `last`, ends with), and whether it's a block: found
+    /// without making the flow.
+    fn flow_end(&self, id: NodeId, last: bool) -> Option<(NodeId, bool)> {
+        let (mut id, mut depth) = (id, 0);
+        loop {
+            let c = if last { self.shown(id).next_back() } else { self.shown(id).next() }?;
+            if self.is_block(c) {
+                return Some((c, true));
+            }
+            // An inline holding blocks is opened up, as flow_at does.
+            if depth < MAX_DEPTH && self.holds_block(c, 0) {
+                (id, depth) = (c, depth + 1);
+                continue;
+            }
+            return Some((c, false));
+        }
     }
 
     /// A block container's children in flow order, inlines that hold blocks
     /// opened up so their blocks lay out as blocks.
     fn flow(&self, children: &[NodeId], link: Option<(NodeId, u32)>, out: &mut Vec<Flow>) {
-        self.flow_at(children, link, out, 0);
+        self.flow_at(children.iter().copied(), link, out, 0);
     }
 
-    fn flow_at(&self, children: &[NodeId], link: Option<(NodeId, u32)>, out: &mut Vec<Flow>, depth: u32) {
-        for &c in children {
+    fn flow_at(
+        &self,
+        children: impl Iterator<Item = NodeId>,
+        link: Option<(NodeId, u32)>,
+        out: &mut Vec<Flow>,
+        depth: u32,
+    ) {
+        for c in children {
             let link = self.node(c).link.map(|l| (c, l)).or(link);
             if self.is_block(c) {
                 out.push(Flow::Block(c, link));
             } else if depth < MAX_DEPTH && self.holds_block(c, 0) {
-                self.flow_at(&self.shown_children(c), link, out, depth + 1);
+                self.flow_at(self.shown(c), link, out, depth + 1);
             } else {
                 out.push(Flow::Inline(c, link));
             }
@@ -1250,11 +1319,9 @@ impl<'a> Engine<'a> {
         {
             return own;
         }
-        let mut flow = Vec::new();
-        self.flow(&self.shown_children(id), None, &mut flow);
-        match flow.first() {
-            Some(Flow::Block(c, _)) if !self.is_table_part(*c) => {
-                collapse(own, self.collapsed_top_at(*c, cw, depth + 1))
+        match self.flow_end(id, false) {
+            Some((c, true)) if !self.is_table_part(c) => {
+                collapse(own, self.collapsed_top_at(c, cw, depth + 1))
             }
             _ => own,
         }
@@ -1275,11 +1342,9 @@ impl<'a> Engine<'a> {
         {
             return own;
         }
-        let mut flow = Vec::new();
-        self.flow(&self.shown_children(id), None, &mut flow);
-        match flow.last() {
-            Some(Flow::Block(c, _)) if !self.is_table_part(*c) => {
-                collapse(own, self.collapsed_bottom_at(*c, cw, depth + 1))
+        match self.flow_end(id, true) {
+            Some((c, true)) if !self.is_table_part(c) => {
+                collapse(own, self.collapsed_bottom_at(c, cw, depth + 1))
             }
             _ => own,
         }
