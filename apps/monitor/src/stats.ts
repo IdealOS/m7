@@ -2,6 +2,7 @@
 // the graphs draw, and how numbers read. Kept free of UI so it can be tested.
 
 import type { Activity, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
+import { byteText } from "../../../sdk/src/bytes.ts";
 
 /** How many samples each graph shows: a minute, at one a second. */
 export const HISTORY = 60;
@@ -90,16 +91,8 @@ export function scaled(values: readonly number[], ...sharing: (readonly number[]
 
 /** Bytes as people read them, in powers of 1024 named like the rest of the
  * system (Files shows "16.0 GB"): "512 B", "1.5 KB", "812 MB", "1.8 GB". */
-export function bytes(n: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let v = Math.max(0, n);
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  if (i === 0) return `${Math.round(v)} B`;
-  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+export function bytes(n: number, locale?: string): string {
+  return byteText(n, { locale, base: 1024, bytes: "B" });
 }
 
 /** A rate: "0 B/s", "1.2 MB/s". */

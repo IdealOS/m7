@@ -11,6 +11,7 @@
 // their service's status live; the rest refresh each time they're opened.
 
 import {
+  byteText,
   AUDIO_AUTO_SWITCH_KEY,
   AUDIO_LEVELING_KEY,
   AUDIO_OUTPUT_KEY,
@@ -213,15 +214,7 @@ function settingSaver(setting: (key: string) => SettingDoc | undefined) {
   return { save, errorFor };
 }
 
-function bytes(n: number): string {
-  const units = ["bytes", "KB", "MB", "GB"];
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024;
-    i++;
-  }
-  return i === 0 ? `${n} bytes` : `${n.toFixed(1)} ${units[i]}`;
-}
+const bytes = (n: number) => byteText(n, { base: 1024, decimals: "one", to: "GB" });
 
 /** `Memory: 3.7 GB, 2.4 GB free`; no free part where it isn't known (0). */
 function spaceLine(what: string, s: Space): string {

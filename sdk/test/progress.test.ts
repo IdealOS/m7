@@ -85,6 +85,14 @@ test("progress in words and as a fraction", () => {
   assert.equal(byteText(940), "940 bytes");
   assert.equal(byteText(12_345), "12 KB");
   assert.equal(byteText(3_400_000_000), "3.4 GB");
+  assert.equal(byteText(3_400_000_000, { locale: "de-DE" }), "3,4 GB");
+  assert.equal(byteText(1536, { base: 1024, bytes: "B" }), "1.5 KB");
+  assert.equal(byteText(1023, { base: 1024, bytes: "B" }), "1023 B");
+  assert.equal(byteText(5120, { base: 1024, wholeKB: true, decimals: "one" }), "5 KB");
+  assert.equal(byteText(12 * 2 ** 20, { base: 1024, decimals: "one" }), "12.0 MB");
+  assert.equal(byteText(300, { from: "KB", wholeKB: true }), "0 KB");
+  assert.equal(byteText(1.5 * 2 ** 30, { base: 1024, to: "MB" }), "1536 MB");
+  assert.equal(byteText(12 * 2 ** 40, { base: 1024, to: "MB", locale: "en-US" }), "12,582,912 MB");
   assert.equal(progressFraction({ done: 5, total: 20 }), 0.25);
   assert.equal(progressFraction({ done: 50, total: 20 }), 1);
   assert.equal(progressFraction({ done: 0, total: 0 }), 1);

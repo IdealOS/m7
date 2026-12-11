@@ -36,7 +36,7 @@ what an app can rely on today.
 
 | missing | instead |
 | --- | --- |
-| `Intl.Segmenter`, `DisplayNames`, `DurationFormat`, `Locale`; `NumberFormat`'s `unit` style and `compact`/`scientific` notation; `formatRange` | format by hand for now; the SDK's `byteText` and `progressText` cover sizes and counts |
+| `Intl.Segmenter`, `DisplayNames`, `DurationFormat`, `Locale`; `NumberFormat`'s `unit` style and `compact`/`scientific` notation; `formatRange` | the SDK's `byteText` (sizes, through `NumberFormat`, with options for powers of 1024 and decimals) and `progressText` cover sizes and counts; format the rest by hand |
 | `Temporal` | `Date`, and the SDK's calendar-date helpers (`parseIsoDate`, `formatIsoDate`, `daysInMonth`...) |
 | `fetch`, `XMLHttpRequest`, `WebSocket` | a system service (`weather`, `feed`), or a `web` page; see [permissions.md](permissions.md#services) |
 | `TextEncoder`, `TextDecoder` | none yet |

@@ -136,13 +136,16 @@ export function takenText(taken: number | undefined, locale?: string): string {
   return dateTimeText(taken, locale);
 }
 
+/** Megapixels to one decimal, in the app's language ("12,2" in German). */
+const megapixels = (locale?: string) => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 /** Its size as it's shown, upright: "4032 × 3024 (12.2 MP)". */
-export function sizeText(p: Photo): string {
+export function sizeText(p: Photo, locale?: string): string {
   if (p.width === undefined || p.height === undefined) return "Unknown";
   const sideways = p.orientation !== undefined && p.orientation >= 5 && p.orientation <= 8;
   const [w, h] = sideways ? [p.height, p.width] : [p.width, p.height];
   const mp = (w * h) / 1e6;
-  return mp >= 1 ? `${w} × ${h} (${mp.toFixed(1)} MP)` : `${w} × ${h}`;
+  return mp >= 1 ? `${w} × ${h} (${megapixels(locale).format(mp)} MP)` : `${w} × ${h}`;
 }
 
 /** Where it was taken: "48.8584° N, 2.2945° E". */

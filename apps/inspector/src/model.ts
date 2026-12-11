@@ -12,6 +12,7 @@ import {
   type UiSaveItem,
   type UiSaveResult,
 } from "../../../sdk/src/protocol.ts";
+import { byteText } from "../../../sdk/src/bytes.ts";
 
 /** A node as the tree table shows it: what it says about it, and its children. */
 export interface Item {
@@ -245,16 +246,8 @@ export function matchIcons(names: readonly string[], query: string): string[] {
 }
 
 /** `0 B`, `512 B`, `1.5 KB`, `12 MB`: as the Monitor app shows bytes. */
-export function bytes(n: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let v = Math.max(0, n);
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  if (i === 0) return `${Math.round(v)} B`;
-  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+export function bytes(n: number, locale?: string): string {
+  return byteText(n, { locale, base: 1024, bytes: "B" });
 }
 
 /**
