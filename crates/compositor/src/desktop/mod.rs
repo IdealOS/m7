@@ -52,9 +52,11 @@ use crate::textedit::{Edit, Move, Splice};
 use crate::texthistory::{Kind, TextHistory};
 use crate::theme;
 use crate::wm::{self, WindowManager};
+use editmenu::{DISABLED_ITEM, EditCmd};
 use readtext::{ReadClick, ReadSel, Spot, Unit};
 
 mod bound;
+mod editmenu;
 mod effects;
 mod focus;
 mod frames;
@@ -558,10 +560,10 @@ enum MenuFor {
     Menu(NodeId),
     /// A node's context menu (`context_menu`), opened by a secondary click.
     Context(NodeId),
-    /// A secondary click on read-only text `text` with text selected: Copy,
-    /// then `context`'s own items, if a node there has a context menu.
-    Copy {
-        text: NodeId,
+    /// A secondary click on text (a text field or area, a terminal, read-only
+    /// text): its Edit commands, then `context`'s own items, if a node there
+    /// has a context menu.
+    Edit {
         context: Option<NodeId>,
     },
     Launcher,
@@ -579,9 +581,6 @@ const CATEGORY_ITEM: &str = ":category:";
 /// An app menu's "About" item's value; the app's own items' values are their
 /// labels, so it starts with a character none of those can be told apart by.
 const ABOUT_ITEM: &str = "\u{0}about";
-/// The Copy item's value in read-only text's context menu; the node's own
-/// items' values are their labels, so it starts with a character none can.
-const COPY_ITEM: &str = "\u{0}copy";
 
 /// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
 fn is_blob_hash(s: &str) -> bool {

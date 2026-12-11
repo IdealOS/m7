@@ -247,7 +247,10 @@ selected in a text field, a text area, an `html` page or a label with
 `selectable: true`. Pages and selectable labels are selected by dragging over
 them (a double click takes a word, a triple click a paragraph, Shift-click
 extends it), Command-A selects all of one, and a secondary click on a selection
-offers Copy. A page's copied text has a new line between blocks and at each
+offers Copy and Select All. Every window's app menu has an Edit submenu (Undo,
+Redo, Cut, Copy, Paste, Select All) that does what those shortcuts do, so an
+app with `onCopy`, `onCut` or `onPaste` gets the menu items too, with nothing
+more to write. A page's copied text has a new line between blocks and at each
 `<br>`, and leaves out list bullets.
 
 Where the focus isn't text (a list, a canvas, nothing), Command-C, -X and -V

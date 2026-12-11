@@ -967,7 +967,16 @@ the buttons two thirds of that, so `.window-title { font-size: 16px }` in an
 edit to the system sheet (`make style-watch`) makes every title bar 44px tall.
 
 The app menu lists About, which shows the app's name, id and version (its
-package.json's `version`, as installed), then the app's own items: the labels in
+package.json's `version`, as installed), then Edit, then the app's own items.
+Edit is a submenu of the standard `edit.*` commands (#117): Undo, Redo, Cut,
+Copy, Paste and Select All. Each does what its shortcut does where the focus is
+(the compositor's editing in a text widget, a terminal's copy and paste, a
+read-only selection's copy, or else the app's `cut`, `copy` and `paste` events
+and `onKey` for the rest), and is dimmed when it couldn't act: nothing
+selected, a secret field, nothing on the clipboard, or no app listening. A
+secondary click on a text field or area, a terminal, or selected read-only text
+opens the same commands (Undo and Redo left out) before any context menu items
+of its own. The app's own items are the labels in
 the content area's `app_menu` prop, the one prop an app may `set` on node 1
 (`{"op": "set", "id": 1, "props": {"app_menu": ["New Note", "Export"]}}`, at
 most 64). Choosing one sends a `menu` event on node 1 with its label. In the

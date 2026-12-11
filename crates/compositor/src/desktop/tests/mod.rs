@@ -10,6 +10,7 @@ mod animation;
 mod bound;
 mod canvas;
 mod drawing;
+mod edit_menu;
 mod effects;
 mod html;
 mod images;
