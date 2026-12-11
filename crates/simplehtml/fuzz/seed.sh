@@ -6,7 +6,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 pages="$here/../tests/corpus"
-mkdir -p "$here/corpus/normalize" "$here/corpus/css" "$here/corpus/layout_doc" "$here/corpus/email"
+mkdir -p "$here/corpus/normalize" "$here/corpus/css" "$here/corpus/layout_doc" "$here/corpus/email" "$here/corpus/resize"
 find "$pages" -name '*.html' | while read -r page; do
     name=$(basename "$(dirname "$page")")-$(basename "$page" .html)
     cp "$page" "$here/corpus/normalize/$name"

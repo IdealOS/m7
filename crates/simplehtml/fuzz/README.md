@@ -1,6 +1,6 @@
 # Fuzzing simplehtml
 
-Four [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html) targets.
+Five [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html) targets.
 Each ends in the same checks (`check` in `src/lib.rs`): the tree passes
 `Doc::validate`, and laid out at each width it passes `Layout::check` (finite,
 non-negative, within reach of the page) without running out of fuel or cutting
@@ -13,6 +13,7 @@ resized does, gives what a fresh layout gives.
 | `css` | a style sheet, then (after a NUL) an inline style, on a page of email elements |
 | `layout_doc` | a tree built straight from the bytes, as a misbehaving normalizer worker could send; trees `validate` refuses are skipped |
 | `email` | HTML from a grammar of nested layout tables, inline styles, media queries and any `display` on anything (`src/email.rs`) |
+| `resize` | a page of the test and perf corpus, a run of widths as a window being resized goes through, and its pictures' sizes: guards every cache layout keeps between widths (the cache oracle) on real pages |
 
 ## Running
 
@@ -50,6 +51,6 @@ Keep it as a regression test, then fix it:
     ./regress.sh email artifacts/email/minimized-from-… negative-body-margin
 
 That writes `../tests/regressions/negative-body-margin.html` (or `NAME.tree.json`
-from `layout_doc`) with the widths it broke at; `tests/regressions.rs` runs
+from `layout_doc` and `resize`) with the widths it broke at; `tests/regressions.rs` runs
 every file there through the same checks on each `cargo test`. A test beside
 the code it fixes, saying fuzzing found it, helps too.

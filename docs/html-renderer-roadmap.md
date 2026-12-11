@@ -186,7 +186,7 @@ The `email` generator matters most. PR 437 was `display: table-cell` on a `span`
 - **Nightly**: each target for an hour, with the growing fuzz corpus kept between runs (in the Actions cache or a `fuzz-corpus` branch). A crash opens an issue with the minimized input attached.
 - **Every finding becomes a test**: the minimized input goes into `tests/regressions/` with a one-line note of what it broke, and runs in `cargo test` forever.
 
-**Real-world replay.** Add a `html-replay` tool that runs normalize and layout over a directory of `.eml` files (a local mailbox export, never committed) with fuel and timing on, and lists any message that panics, runs out of fuel, or takes over 200 ms. A maintainer can run it over their own mail on the Pi; each hit goes through `html-anonymize` into the corpus.
+**Real-world replay.** Add a `html-replay` tool that runs normalize and layout over a directory of `.eml` files (a local mailbox export, never committed) with fuel and timing on, and lists any message that panics, runs out of fuel, or takes over 200 ms. A maintainer can run it over their own mail on the Pi; each hit goes through `html-anonymize` into the corpus. It is `make html-replay ARGS=DIR` here and `tools/pi-html-replay HOST DIR` on the Pi (#472).
 
 ## Benchmarks and CI regression detection
 

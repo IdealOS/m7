@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-census html-compare fuzz bench-html slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-census html-compare fuzz bench-html slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -36,11 +36,13 @@ text-bench:        ## A long document in a text area: time per keystroke, caret 
 
 html-bench:        ## HTML email and help pages: ms to normalize, keep, parse, lay out and draw each corpus page and perf email (ARGS="--runs 9 --email digest --dir DIR")
 	cargo run --release -p compositor --bin html-bench -- $(ARGS)
+html-replay:       ## Real mail through the HTML renderer: every .eml and .html under DIR, listing panics, fuel, depth and steps over 200 ms (ARGS="DIR")
+	cargo run --release -p compositor --bin html-replay -- $(ARGS)
 html-census:       ## What normalizing HTML leaves out (CSS properties, values, elements), ranked by pages affected, over the corpus (ARGS="--dir DIR --top 20")
 	cargo run --release -p simplehtml --bin html-census -- $(ARGS)
 html-compare:      ## A page (target/html-compare/index.html) of each HTML corpus case in Chrome beside the compositor's drawing, most different first (ARGS="--only PREFIX --width 600 DIR")
 	cargo run --release -p compositor --bin html-compare -- $(ARGS)
-fuzz:              ## Fuzz the HTML renderer: one target (normalize, css, layout_doc, email) for a while, seeded from the corpus; needs nightly and cargo-fuzz (TARGET=email FUZZ_TIME=300)
+fuzz:              ## Fuzz the HTML renderer: one target (normalize, css, layout_doc, email, resize) for a while, seeded from the corpus; needs nightly and cargo-fuzz (TARGET=email FUZZ_TIME=300)
 	crates/simplehtml/fuzz/run.sh $(or $(TARGET),email) $(or $(FUZZ_TIME),300)
 bench-html:        ## Instruction counts (Valgrind) of the HTML renderer per corpus page, compared with the last run; Linux only, needs valgrind and gungraun-runner 0.20.1 (ARGS='"*::perf_stories_400" --save-baseline=main')
 	cd crates/simplehtml/bench && cargo bench -- $(ARGS)

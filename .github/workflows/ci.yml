@@ -177,7 +177,7 @@ jobs:
       - name: Fuzz each target for 60 seconds
         run: |
           status=0
-          for target in normalize css layout_doc email; do
+          for target in normalize css layout_doc email resize; do
             echo "::group::$target"
             crates/simplehtml/fuzz/run.sh "$target" 60 || { echo "::error::fuzz target $target crashed"; status=1; }
             echo "::endgroup::"
