@@ -26,6 +26,18 @@
 //! column is how many times the quad and backdrop shaders ran per pixel redrawn
 //! (buffered, the pixels drawn into window buffers, per pixel of the screen redrawn).
 //!
+//! To see where the GPU's time goes: `--aliases` draws partial frames as the KMS
+//! backend does with direct scanout, each damaged rectangle through a render target
+//! of its own (an alias, see `compositor::alias`), so a pass loads and stores only
+//! the damage's tiles, not the whole screen's; without it, a partial frame is drawn
+//! with scissors on the whole screen, which on the Pi costs a whole-screen load and
+//! store (~11.6 ms at 3440x1440) whatever the damage. `--strip KIND,...` leaves
+//! kinds of item out of what's drawn: `text`, `images`, `paths`, `shadows`,
+//! `quads` (all other quads), `backdrop` (the desktop's background quad and its
+//! snow), or `all`. Damage is still worked out on the whole list, so every run
+//! redraws the same rectangles, and the GPU columns of runs with more and more
+//! stripped add up to what each kind costs.
+//!
 //! A stock desktop draws no gradient quads, so `--candy-cane` turns on candy-cane
 //! title bars (the `appearance.candy_cane_title_bars` setting), which take the
 //! gradient pipeline, and `--candy-border` gives them a solid border as well,
@@ -81,7 +93,9 @@ use compositor::damage::DamageTracker;
 use compositor::desktop::{Call, Desktop, Out};
 use compositor::headless::Offscreen;
 use compositor::input::{Input, Key, Mods};
-use compositor::scene::Rgba;
+use compositor::alias::{self, PxRect};
+use compositor::render::{Alias, FrameStats, scissor};
+use compositor::scene::{DrawList, Rect, Rgba};
 use compositor::stats::percentile;
 
 #[path = "common/emails.rs"]
@@ -148,12 +162,16 @@ struct Args {
     /// Buffered: redraw a change in a window's buffer in place, over the whole
     /// buffer, as before the scratch texture (`Buffering::load_partial`).
     load_partial: bool,
+    /// Draw partial frames through aliases, as the KMS backend does (`--aliases`).
+    aliases: bool,
+    /// Kinds of item left out of what's drawn (`--strip`).
+    strip: Strip,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -194,6 +212,8 @@ fn args() -> Args {
         edit: false,
         caret: false,
         load_partial: false,
+        aliases: false,
+        strip: Strip::default(),
     };
     let mut windows = None;
     let mut cycles = 8;
@@ -221,6 +241,8 @@ fn args() -> Args {
             "--edit" => a.edit = true,
             "--caret" => a.caret = true,
             "--load-partial" => a.load_partial = true,
+            "--aliases" => a.aliases = true,
+            "--strip" => a.strip = Strip::parse(&value()),
             "--cycles" => cycles = value().parse().unwrap_or_else(|_| usage("bad --cycles")),
             "--background" => {
                 let v = value();
@@ -767,6 +789,209 @@ fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
 
+/// Kinds of draw-list item `--strip` leaves out of what's drawn.
+#[derive(Default, Clone, Copy)]
+struct Strip {
+    text: bool,
+    images: bool,
+    paths: bool,
+    shadows: bool,
+    quads: bool,
+    backdrop: bool,
+}
+
+impl Strip {
+    fn parse(v: &str) -> Strip {
+        let mut s = Strip::default();
+        for kind in v.split(',') {
+            match kind {
+                "text" => s.text = true,
+                "images" => s.images = true,
+                "paths" => s.paths = true,
+                "shadows" => s.shadows = true,
+                "quads" => s.quads = true,
+                "backdrop" => s.backdrop = true,
+                "all" => s = Strip { text: true, images: true, paths: true, shadows: true, quads: true, backdrop: true },
+                _ => usage(&format!("--strip: no kind {kind}")),
+            }
+        }
+        s
+    }
+
+    /// What's still drawn, for the report.
+    fn drawn(&self) -> String {
+        let kinds = [
+            ("backdrop", self.backdrop),
+            ("quads", self.quads),
+            ("shadows", self.shadows),
+            ("images", self.images),
+            ("paths", self.paths),
+            ("text", self.text),
+        ];
+        let kept: Vec<&str> = kinds.iter().filter(|(_, gone)| !gone).map(|(k, _)| *k).collect();
+        if kept.len() == kinds.len() {
+            "everything".into()
+        } else if kept.is_empty() {
+            "nothing (each pass only clears or loads, and stores)".into()
+        } else {
+            kept.join(", ")
+        }
+    }
+
+    /// Leave the stripped kinds out of `list`. The desktop's background is the first
+    /// layer's first quad (when it isn't a shadow), as the renderer's backdrop is.
+    fn apply(&self, list: &mut DrawList) {
+        for (i, layer) in list.layers.iter_mut().enumerate() {
+            if self.text {
+                layer.texts.clear();
+            }
+            if self.images {
+                layer.images.clear();
+            }
+            if self.paths {
+                layer.paths.clear();
+            }
+            let mut n = 0;
+            layer.quads.retain(|q| {
+                let backdrop = i == 0 && n == 0 && !q.is_shadow();
+                n += 1;
+                if backdrop {
+                    !self.backdrop
+                } else if q.is_shadow() {
+                    !self.shadows
+                } else {
+                    !self.quads
+                }
+            });
+        }
+        if self.backdrop {
+            list.particles = None;
+        }
+    }
+}
+
+/// `--aliases`: partial frames drawn as the KMS backend draws them with direct
+/// scanout (`draw_direct` in `backend/kms/run.rs`): each damaged rectangle, aligned
+/// and merged by [`alias::plan`], through a render target that is only that
+/// rectangle, so a pass loads and stores only its tiles. On Linux they alias one
+/// linear dma-buf the screen's size, from `/dev/dma_heap/system`, as the backend's
+/// alias its scanout buffers, and are kept and reused the same way. Elsewhere each
+/// is a texture of its own (no dma-bufs), which costs the GPU the same.
+struct AliasTarget {
+    size: (u32, u32),
+    #[cfg(target_os = "linux")]
+    buffer: std::os::fd::OwnedFd,
+    /// Most recently used last, as `backend::kms::aliases` keeps them.
+    kept: Vec<(PxRect, wgpu::Texture, wgpu::TextureView)>,
+}
+
+/// As many aliases as the KMS backend keeps.
+const KEEP_ALIASES: usize = 32;
+
+impl AliasTarget {
+    fn new(size: (u32, u32)) -> AliasTarget {
+        if !alias::pitch_ok(size.0 * alias::BYTES_PER_PIXEL) {
+            usage("--aliases: the screen's rows aren't 64-byte aligned, so the backend wouldn't alias them");
+        }
+        AliasTarget {
+            size,
+            #[cfg(target_os = "linux")]
+            buffer: dma_heap_buffer(u64::from(size.0) * u64::from(size.1) * u64::from(alias::BYTES_PER_PIXEL))
+                .unwrap_or_else(|e| usage(&format!("--aliases: {e}"))),
+            kept: Vec::new(),
+        }
+    }
+
+    /// Draw `list` within `region` (`None`: a whole frame), as `draw_direct` does.
+    fn draw(&mut self, gpu: &mut Offscreen, list: &DrawList, region: Option<&[Rect]>) -> FrameStats {
+        let size = self.size;
+        let whole = |gpu: &mut Offscreen| gpu.draw(list, 1.0, Rgba::BLACK, None).expect("draws");
+        let Some(region) = region else { return whole(gpu) };
+        let scissors: Vec<PxRect> = region.iter().filter_map(|r| scissor(*r, 1.0, size)).collect();
+        let Some(rects) = alias::plan(&scissors, size) else { return whole(gpu) };
+        let views: Vec<wgpu::TextureView> = rects.iter().map(|&r| self.view(gpu, r)).collect();
+        let through: Vec<Alias> = rects.iter().zip(&views).map(|(&rect, view)| Alias { rect, view }).collect();
+        gpu.render_aliased(&through, size, list, 1.0, Rgba::BLACK).expect("draws")
+    }
+
+    /// A render target for `rect`, kept from before or made now.
+    fn view(&mut self, gpu: &Offscreen, rect: PxRect) -> wgpu::TextureView {
+        if let Some(i) = self.kept.iter().position(|k| k.0 == rect) {
+            let k = self.kept.remove(i);
+            let view = k.2.clone();
+            self.kept.push(k);
+            return view;
+        }
+        let texture = self.texture(gpu, rect);
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.kept.push((rect, texture, view.clone()));
+        if self.kept.len() > KEEP_ALIASES {
+            self.kept.remove(0);
+        }
+        view
+    }
+
+    #[cfg(target_os = "linux")]
+    fn texture(&self, gpu: &Offscreen, rect: PxRect) -> wgpu::Texture {
+        let pitch = self.size.0 * alias::BYTES_PER_PIXEL;
+        let fd = self.buffer.try_clone().expect("dup the dma-buf");
+        gpu.import_dmabuf_texture(
+            fd,
+            rect[2],
+            rect[3],
+            pitch,
+            alias::offset(rect, pitch),
+            wgpu::TextureUsages::RENDER_ATTACHMENT,
+        )
+        .unwrap_or_else(|e| panic!("--aliases: {e}"))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn texture(&self, gpu: &Offscreen, rect: PxRect) -> wgpu::Texture {
+        gpu.device().create_texture(&wgpu::TextureDescriptor {
+            label: Some("alias"),
+            size: wgpu::Extent3d { width: rect[2], height: rect[3], depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+    }
+}
+
+/// A `len`-byte dma-buf from the kernel's system heap (pages anywhere: V3D has an
+/// MMU, and the CMA heap a scanout buffer would come from is small on the Pi).
+#[cfg(target_os = "linux")]
+fn dma_heap_buffer(len: u64) -> Result<std::os::fd::OwnedFd, String> {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    /// `struct dma_heap_allocation_data` (linux/dma-heap.h).
+    #[repr(C)]
+    struct Allocation {
+        len: u64,
+        fd: u32,
+        fd_flags: u32,
+        heap_flags: u64,
+    }
+    /// `DMA_HEAP_IOCTL_ALLOC`: _IOWR('H', 0, struct dma_heap_allocation_data).
+    const ALLOC: u32 = 0xC018_4800;
+    const HEAP: &str = "/dev/dma_heap/system";
+    let heap = std::fs::OpenOptions::new().read(true).write(true).open(HEAP).map_err(|e| format!("{HEAP}: {e}"))?;
+    let mut a = Allocation { len, fd: 0, fd_flags: (libc::O_RDWR | libc::O_CLOEXEC) as u32, heap_flags: 0 };
+    // SAFETY: the request is DMA_HEAP_IOCTL_ALLOC, whose argument is this struct, which
+    // outlives the call.
+    let r = unsafe { libc::ioctl(heap.as_raw_fd(), ALLOC as _, &mut a as *mut Allocation) };
+    if r < 0 {
+        return Err(format!("allocate {len} bytes from {HEAP}: {}", std::io::Error::last_os_error()));
+    }
+    // SAFETY: the kernel just made this fd for us, and nothing else owns it.
+    Ok(unsafe { std::os::fd::OwnedFd::from_raw_fd(a.fd as i32) })
+}
+
+/// The format the bench draws in.
+const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
 /// A desktop being dragged on, with the KMS backend's damage tracking and buffers.
 struct Run<'a> {
     d: Desktop,
@@ -780,6 +1005,9 @@ struct Run<'a> {
     load_partial: bool,
     /// The first frame's quad draws by pipeline (plain, gradient, border).
     pipes: Option<[usize; 3]>,
+    /// `--aliases`: where partial frames are drawn.
+    aliases: Option<AliasTarget>,
+    strip: Strip,
 }
 
 impl<'a> Run<'a> {
@@ -794,6 +1022,8 @@ impl<'a> Run<'a> {
             time_layers: a.edit,
             load_partial: a.load_partial,
             pipes: None,
+            aliases: a.aliases.then(|| AliasTarget::new((a.w as u32, a.h as u32))),
+            strip: a.strip,
         };
         // Fill every buffer, so measured frames are partial ones.
         for i in 0..a.buffers {
@@ -832,7 +1062,7 @@ impl<'a> Run<'a> {
         self.d.relayout();
         f.desktop = ms(started.elapsed());
         let started = Instant::now();
-        let list = self.d.draw_list();
+        let mut list = self.d.draw_list();
         f.draw_list = ms(started.elapsed());
         let phases = self.d.take_phases();
         (f.styles, f.layout, f.html) = (ms(phases.styles.time), ms(phases.layout.time), ms(phases.html.time));
@@ -855,7 +1085,11 @@ impl<'a> Run<'a> {
             buffering.time_layers = self.time_layers;
             buffering.load_partial = self.load_partial;
             gpu.set_buffering(buffering);
-            let stats = gpu.draw(&list, 1.0, Rgba::BLACK, region.as_deref()).expect("draws");
+            self.strip.apply(&mut list);
+            let stats = match self.aliases.as_mut() {
+                Some(target) => target.draw(gpu, &list, region.as_deref()),
+                None => gpu.draw(&list, 1.0, Rgba::BLACK, region.as_deref()).expect("draws"),
+            };
             f.layer_gpu = ms(gpu.take_layer_gpu());
             self.pipes.get_or_insert(stats.pipes);
             f.scratched = stats.scratched;
@@ -1065,7 +1299,7 @@ fn main() {
         time_fill(&a);
         return;
     }
-    let mut gpu = match Offscreen::new(a.w as u32, a.h as u32, wgpu::TextureFormat::Rgba8UnormSrgb) {
+    let mut gpu = match Offscreen::new(a.w as u32, a.h as u32, FORMAT) {
         Ok(mut o) => {
             println!("renderer: {} ({:?})", o.adapter.name, o.adapter.backend);
             if !a.no_budget {
@@ -1104,6 +1338,17 @@ fn main() {
             ),
         },
         if a.no_shadows { "off" } else { "on" }
+    );
+    println!(
+        "partial frames {}; drawn: {}",
+        if !a.aliases {
+            "with scissors on the whole screen"
+        } else if cfg!(target_os = "linux") {
+            "through aliases of a dma-buf, as the KMS backend draws them"
+        } else {
+            "through a texture for each damaged rectangle, as the KMS backend's aliases"
+        },
+        a.strip.drawn()
     );
     println!(
         "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6} {:>6} {:>6}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}  {:>5}",
