@@ -345,9 +345,10 @@ fn draw_rows(
     rect: Rect,
     clip: Rect,
     style: &Style,
-    focused: bool,
+    parts: Option<&ListParts>,
     m: crate::table::Metrics,
 ) {
+    let focused = flag(p, "_focus");
     use crate::selection;
     let body = crate::table::body(rect, p, m);
     let shown = clip.intersect(&body);
@@ -364,7 +365,7 @@ fn draw_rows(
     };
     if crate::table::is_table(p) || flag(p, "striped") {
         // Every other row, down to the bottom whether there are rows there or not.
-        let alt = style.var("row-alt");
+        let alt = parts.and_then(|l| l.odd.background).unwrap_or_else(|| style.var("row-alt"));
         for i in (first..end).filter(|i| i % 2 == 1) {
             o.quad_clipped(at(i, 1), alt, Rgba::TRANSPARENT, 0.0, 0.0, shown);
         }
@@ -372,8 +373,14 @@ fn draw_rows(
     if selection::Mode::of(p.get("selectable")).is_none() || count == 0 {
         return;
     }
-    let ink =
-        if focused { style.selection.unwrap_or(style.var("selection")) } else { style.var("row-inactive") };
+    let ink = if focused {
+        parts
+            .and_then(|l| l.selected.background)
+            .or(style.selection)
+            .unwrap_or_else(|| style.var("selection"))
+    } else {
+        style.var("row-inactive")
+    };
     for (a, b) in selection::ranges_from(p.get("_selected").or(p.get("selected"))) {
         let (a, b) = (a.max(first), b.min(end).min(count - 1));
         if a <= b {
@@ -505,15 +512,23 @@ pub fn graph_bars(rect: Rect, p: &Props) -> Vec<Rect> {
 }
 
 /// Append what node `id` draws at `rect` (on screen) within `clip`, in `style`.
-/// `header` is the style of a table's `.table-header` part (see
-/// `Scene::part_style`), for a list that's a table.
+/// The styles of a list's parts the compositor draws (see
+/// `Scene::part_style`): a table's `.table-header`, and the `.list-row` it
+/// paints under odd rows (`:odd`) and selected ones (`:selected`).
+pub struct ListParts {
+    pub header: Option<Style>,
+    pub odd: Style,
+    pub selected: Style,
+}
+
+/// `parts` are a list's (see [`ListParts`]), for a list.
 pub fn draw(
     id: NodeId,
     node: &Node,
     rect: Rect,
     clip: Rect,
     style: &Style,
-    header: Option<&Style>,
+    parts: Option<&ListParts>,
     layer: &mut Layer,
 ) {
     let p = &node.props;
@@ -1075,8 +1090,9 @@ pub fn draw(
             if style.has_background() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
+            let header = parts.and_then(|l| l.header.as_ref());
             let m = header.map(crate::table::Metrics::of).unwrap_or_default();
-            draw_rows(&mut o, p, rect, clip, style, focused, m);
+            draw_rows(&mut o, p, rect, clip, style, parts, m);
             if crate::table::is_table(p) {
                 draw_header(&mut o, p, rect, clip, style, header.unwrap_or(style), m);
             }

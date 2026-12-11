@@ -1679,7 +1679,7 @@ impl Scene {
                 Some((_, app)) => (app, app.root(Some(&parent))),
                 None => (scope, parent),
             };
-            let style = scope.compute(&parent, &NodeInfo::of(node.kind, &node.props));
+            let style = scope.compute(&parent, &self.node_info(id, node));
             for &c in node.children.iter().rev() {
                 stack.push((c, style.clone(), scope));
             }
@@ -1732,7 +1732,7 @@ impl Scene {
                     Some((_, app)) => (app, app.root(Some(&parent))),
                     None => (scope, parent),
                 };
-                let style = scope.compute(&parent, &NodeInfo::of(node.kind, &node.props));
+                let style = scope.compute(&parent, &self.node_info(id, node));
                 done.insert(id);
                 let old = map.get(&id);
                 if old.is_some_and(|old| old.same(&style)) {
@@ -1812,6 +1812,11 @@ impl Scene {
     /// header, say): as if it were a rect of class `class` inside the node, so a
     /// sheet styles it with `.class`, in the node's app's sheet or the system's.
     pub fn part_style(&self, id: NodeId, class: &str) -> Style {
+        self.part_style_in(id, class, Vec::new())
+    }
+
+    /// [`Scene::part_style`] in `states`.
+    pub fn part_style_in(&self, id: NodeId, class: &str, states: Vec<crate::style::State>) -> Style {
         let mut scope = &self.styles.scope;
         let mut at = Some(id);
         while let Some(n) = at {
@@ -1825,8 +1830,68 @@ impl Scene {
             }
             at = self.parent(n);
         }
-        let info = crate::style::NodeInfo { kind: NodeKind::Rect, classes: vec![class], states: Vec::new() };
+        let info = crate::style::NodeInfo { kind: NodeKind::Rect, classes: vec![class], states };
         scope.compute(&self.style(id), &info)
+    }
+
+    /// The styles of the parts of list `id` that the compositor draws.
+    fn list_parts(&self, id: NodeId, node: &Node) -> crate::draw::ListParts {
+        use crate::style::State;
+        crate::draw::ListParts {
+            header: crate::table::is_table(&node.props).then(|| self.part_style(id, "table-header")),
+            odd: self.part_style_in(id, "list-row", vec![State::Odd]),
+            selected: self.part_style_in(id, "list-row", vec![State::Selected]),
+        }
+    }
+
+    /// What styles match node `id` on: [`NodeInfo::of`] its props, and for a
+    /// list's row, the class `list-row`, `:odd` by its `index`, and `:selected`
+    /// while it's selected in a list with the focus.
+    fn node_info<'a>(&self, id: NodeId, node: &'a Node) -> NodeInfo<'a> {
+        let mut info = NodeInfo::of(node.kind, &node.props);
+        let Some(list) =
+            self.parent(id).and_then(|p| self.nodes.get(&p)).filter(|l| l.kind == NodeKind::Vlist)
+        else {
+            return info;
+        };
+        info.classes.push("list-row");
+        if let Some(i) = node.props.get("index").and_then(Value::as_u64).map(|i| i as usize) {
+            if i % 2 == 1 {
+                info.states.push(crate::style::State::Odd);
+            }
+            let lp = &list.props;
+            if lp.get("_focus").and_then(Value::as_bool) == Some(true)
+                && crate::selection::ranges_from(lp.get("_selected").or(lp.get("selected")))
+                    .iter()
+                    .any(|&(a, b)| a <= i && i <= b)
+            {
+                info.states.push(crate::style::State::Selected);
+            }
+        }
+        info
+    }
+
+    /// The nodes whose styles setting (or removing) props `keys` on node `id`
+    /// changes: its own for a class or state prop (see
+    /// [`crate::style::styles_with`]) or a row's `index`, and a list's rows for its
+    /// selection or focus.
+    fn restyled_by<'k>(&self, id: NodeId, mut keys: impl Iterator<Item = &'k String>) -> Vec<NodeId> {
+        let kind = |n: NodeId| self.nodes.get(&n).map(|n| n.kind);
+        let in_list = self.parent(id).and_then(kind) == Some(NodeKind::Vlist);
+        let list = kind(id) == Some(NodeKind::Vlist);
+        let (mut own, mut rows) = (false, false);
+        for k in keys.by_ref() {
+            own |= crate::style::styles_with(k) || (in_list && k == "index");
+            rows |= list && matches!(k.as_str(), "_selected" | "selected" | "_focus");
+        }
+        let mut out = Vec::new();
+        if own {
+            out.push(id);
+        }
+        if rows && let Some(n) = self.nodes.get(&id) {
+            out.extend(&n.children);
+        }
+        out
     }
 
     /// What the system sheet gives a node of `kind` and class `class` at the top
@@ -2152,9 +2217,8 @@ impl Scene {
             }
             self.layout_marks.deep.insert(id);
             self.touch(id);
-            if gone.keys().any(|k| crate::style::styles_with(k)) {
-                self.style_marks.get_mut().nodes.insert(id);
-            }
+            let restyled = self.restyled_by(id, gone.keys());
+            self.style_marks.get_mut().nodes.extend(restyled);
         }
         self.apply_op(SceneOp::Set { id, props: set });
     }
@@ -2257,11 +2321,13 @@ impl Scene {
 
     /// Note what `op`, about to be applied, changes that styles depend on.
     fn mark_styles(&mut self, op: &SceneOp) {
+        let restyled = match op {
+            SceneOp::Set { id, props } => self.restyled_by(*id, props.keys()),
+            _ => Vec::new(),
+        };
         let marks = self.style_marks.get_mut();
+        marks.nodes.extend(restyled);
         match op {
-            SceneOp::Set { id, props } if props.keys().any(|k| crate::style::styles_with(k)) => {
-                marks.nodes.insert(*id);
-            }
             // Put somewhere new, or taken out (and then forgotten, if not put back).
             SceneOp::Insert { child: id, .. } | SceneOp::Remove { child: id, .. } => {
                 marks.nodes.insert(*id);
@@ -2584,9 +2650,8 @@ impl Scene {
                     let laid = self.html_laid.get(&id).map(|l| &**l);
                     crate::html::draw(id, &node.props, laid, rect, clip, style, &mut layer)
                 } else {
-                    let header = (node.kind == NodeKind::Vlist && crate::table::is_table(&node.props))
-                        .then(|| self.part_style(id, "table-header"));
-                    crate::draw::draw(id, node, rect, clip, style, header.as_ref(), &mut layer)
+                    let parts = (node.kind == NodeKind::Vlist).then(|| self.list_parts(id, node));
+                    crate::draw::draw(id, node, rect, clip, style, parts.as_ref(), &mut layer)
                 }
                 // A layer draws its rects and images, then its paths, then its text.
                 // So a path over text drawn before it, or rects or images over a

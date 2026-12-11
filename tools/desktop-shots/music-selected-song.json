@@ -1,0 +1,8 @@
+{
+  "size": [1100, 760],
+  "theme": "light",
+  "focus": -1,
+  "windows": [
+    {"app": "music", "x": 50, "y": 60, "w": 1000, "h": 620, "steps": ["Songs", "Ember"]}
+  ]
+}
