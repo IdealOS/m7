@@ -442,7 +442,7 @@ fn input(event: SurfaceInput) -> Steer {
         SurfaceInput::Wheel { x, y, dx, dy } => {
             let delta =
                 WheelDelta { x: -f64::from(dx), y: -f64::from(dy), z: 0.0, mode: WheelMode::DeltaPixel };
-            InputEvent::Wheel(WheelEvent::new(delta, at(x, y)))
+            InputEvent::Wheel(WheelEvent::new(delta, at(x, y), Modifiers::empty()))
         }
         SurfaceInput::Key { key, pressed, mods } => {
             let state = if pressed { KeyState::Down } else { KeyState::Up };

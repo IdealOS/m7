@@ -349,7 +349,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
             let dy = if i < o.scrolls / 2 { -100.0 } else { 100.0 };
             let delta = WheelDelta { x: 0.0, y: dy, z: 0.0, mode: WheelMode::DeltaPixel };
             let sent = Instant::now();
-            view.notify_input_event(InputEvent::Wheel(WheelEvent::new(delta, at)));
+            view.notify_input_event(InputEvent::Wheel(WheelEvent::new(delta, at, servo::Modifiers::empty())));
             let mut done = false;
             while sent.elapsed() < Duration::from_millis(50) {
                 waker.wait(Duration::from_millis(2));
