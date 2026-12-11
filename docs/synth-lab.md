@@ -119,9 +119,13 @@ the MDN Web Audio docs closely.
    web-audio-api-rs without cpal, run voices (oscillator, filter, ADSR) with
    `sink_id: "none"`, and pull frames out through an AudioWorklet tap. Measure
    CPU per voice, latency and binary size on the Mac, then on the Pi under the
-   lease; compare with fundsp. Mac results so far: 8 voices use 0.7% of one
-   core with either crate, 32 voices 2.9%; no ring underruns with a 40 ms
-   buffer; a 2.5 MB static binary. Pi numbers to follow.
+   lease; compare with fundsp. Done 2026-12-11
+   ([results](https://github.com/IdealOS/m7/issues/651#issuecomment-7636155322)).
+   On the Pi, with notes scheduled 200 ms ahead, 8 voices use 10% of one core,
+   32 voices 25% and 64 voices 48%, with no underruns and render gaps under
+   5 ms; the static binary is 3.2 MB. fundsp costs about 2.4 times less per
+   voice (0.31% of a core). Scheduling every note up front makes the cost grow
+   with the notes waiting, so synthd keeps only a short horizon scheduled.
 2. **[#652](https://github.com/IdealOS/m7/issues/652) synthd and the synth
    voice.** The new service, a fourth ring in audiod, and a bus call that plays
    a JSON graph: oscillator, filter, gain with ADSR.
