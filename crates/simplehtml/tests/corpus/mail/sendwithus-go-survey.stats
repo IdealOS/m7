@@ -2,10 +2,10 @@ normalize: 11565 allocations
 
 == 360px
 fuel 356
-allocations 1261
+allocations 1264
 boxes 88
 text_runs 84
-words 301
+words 90
 intrinsic_hits 57
 intrinsic_misses 70
 aside_hits 22
@@ -16,10 +16,10 @@ paints 63
 
 == 600px
 fuel 356
-allocations 1261
+allocations 1264
 boxes 88
 text_runs 84
-words 301
+words 90
 intrinsic_hits 57
 intrinsic_misses 70
 aside_hits 22
@@ -30,14 +30,28 @@ paints 63
 
 == 900px
 fuel 356
-allocations 1261
+allocations 1264
 boxes 88
 text_runs 84
-words 301
+words 90
 intrinsic_hits 57
 intrinsic_misses 70
 aside_hits 22
 aside_misses 11
 table_passes 27
+lines 57
+paints 63
+
+== resized 600 to 590px
+fuel 212
+allocations 1383
+boxes 88
+text_runs 42
+words 0
+intrinsic_hits 58
+intrinsic_misses 0
+aside_hits 11
+aside_misses 11
+table_passes 18
 lines 57
 paints 63

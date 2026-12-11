@@ -5,7 +5,7 @@ fuel 139
 allocations 630
 boxes 36
 text_runs 24
-words 131
+words 43
 intrinsic_hits 28
 intrinsic_misses 30
 aside_hits 3
@@ -19,7 +19,7 @@ fuel 139
 allocations 630
 boxes 36
 text_runs 24
-words 131
+words 43
 intrinsic_hits 28
 intrinsic_misses 30
 aside_hits 3
@@ -33,11 +33,25 @@ fuel 139
 allocations 631
 boxes 36
 text_runs 24
-words 131
+words 43
 intrinsic_hits 28
 intrinsic_misses 30
 aside_hits 3
 aside_misses 1
 table_passes 33
+lines 17
+paints 22
+
+== resized 600 to 590px
+fuel 85
+allocations 422
+boxes 36
+text_runs 12
+words 0
+intrinsic_hits 29
+intrinsic_misses 0
+aside_hits 2
+aside_misses 1
+table_passes 22
 lines 17
 paints 22
