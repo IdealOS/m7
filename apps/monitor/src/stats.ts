@@ -3,6 +3,7 @@
 
 import type { Activity, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** How many samples each graph shows: a minute, at one a second. */
 export const HISTORY = 60;
@@ -125,7 +126,7 @@ export function uptime(secs: number): string {
 export function cpuDetail(s: Sample): string {
   const n = s.cpu.cores.length;
   const load = s.cpu.load.map((l) => l.toFixed(2)).join(" ");
-  return `${n} core${n === 1 ? "" : "s"} · load ${load}`;
+  return `${countText(n, "core", "cores")} · load ${load}`;
 }
 
 /** The memory tile's lines. */

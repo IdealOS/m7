@@ -15,6 +15,7 @@ export type { Live } from "./db.ts";
 export * from "./signals.ts";
 export * from "./ui.ts";
 export * from "./bytes.ts";
+export * from "./count.ts";
 export * from "./progress.ts";
 export { stored, type Stored } from "./settings.ts";
 export * from "./tree.ts";

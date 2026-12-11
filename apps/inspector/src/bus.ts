@@ -5,6 +5,7 @@
 import type { InspectWindow, TapAppEvent } from "@idealos/sdk";
 import { appOf } from "./logs.ts";
 import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** Most rows the Inspector keeps while following; the oldest go first. */
 export const MAX_ROWS = 2000;
@@ -128,7 +129,7 @@ export function detail(r: BusRow): string {
     `${r.dir === "out" ? "Sent to" : "From"} ${r.peer}`,
     `connection ${r.conn}`,
     size(r.bytes),
-    ...(r.fds ? [`${r.fds} descriptor${r.fds === 1 ? "" : "s"}`] : []),
+    ...(r.fds ? [countText(r.fds, "descriptor", "descriptors")] : []),
     ...(r.latency_ms !== undefined ? [`${r.latency_ms} ms after its request`] : []),
   ].join(" · ");
   const lines = [head];

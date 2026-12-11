@@ -7,6 +7,7 @@
 
 import type { Doc, Progress } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
 import { dateTimeText, dayText, whenText } from "../../../sdk/src/date.ts";
 
 /** An email address, with the name shown for it. */
@@ -136,8 +137,7 @@ export function relabeled(labels: readonly string[], add: readonly string[], rem
 export function storageText(account: Doc | undefined): string {
   const st = account?.data.stored as { emails?: unknown; bytes?: unknown } | undefined;
   if (!st) return "";
-  const n = String(num(st.emails)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const parts = [`${n} ${num(st.emails) === 1 ? "email" : "emails"}`, sizeText(num(st.bytes))];
+  const parts = [countText(num(st.emails), "email", "emails"), sizeText(num(st.bytes))];
   const b = (account!.data.backfill ?? {}) as Record<string, unknown>;
   const before = num(b.before);
   if (before) {

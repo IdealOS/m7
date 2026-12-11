@@ -8,6 +8,7 @@
 
 import type { BackfillParams } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
 import { dayText as sdkDayText } from "../../../sdk/src/date.ts";
 
 /** How far back mail is kept: all of it, only what the first sync fetched, or
@@ -94,8 +95,7 @@ export function sizeText(n: number, locale?: string): string {
 export function storedLine(data: Record<string, unknown> | undefined): string {
   const st = data?.stored as { emails?: unknown; bytes?: unknown } | undefined;
   if (!st || typeof st.emails !== "number") return "";
-  const n = String(st.emails).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const parts = [`${n} ${st.emails === 1 ? "email" : "emails"}`];
+  const parts = [countText(st.emails, "email", "emails")];
   if (typeof st.bytes === "number") parts.push(sizeText(st.bytes));
   const b = (data!.backfill ?? {}) as Record<string, unknown>;
   if (typeof b.before === "number") {

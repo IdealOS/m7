@@ -12,6 +12,7 @@
 
 import {
   byteText,
+  countText,
   AUDIO_AUTO_SWITCH_KEY,
   AUDIO_LEVELING_KEY,
   AUDIO_OUTPUT_KEY,
@@ -1202,7 +1203,7 @@ function locationSection(shown: () => boolean): UiNode {
 function cacheText(c: CacheUsageResult | null): string {
   if (!c) return "Pictures from the web: …";
   if (c.blobs === 0) return "Pictures from the web: none kept";
-  return `Pictures from the web: ${bytes(c.bytes)} (${count(c.blobs)} ${c.blobs === 1 ? "picture" : "pictures"})`;
+  return `Pictures from the web: ${bytes(c.bytes)} (${countText(c.blobs, "picture", "pictures")})`;
 }
 
 /** Database, the app that browses the database. */

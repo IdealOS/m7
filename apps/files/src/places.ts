@@ -3,6 +3,7 @@
 
 import type { Computer, Entry, ImportStatus, Login, RemoteShare, Source, UsbDrive } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
 import { timeText, whenText } from "../../../sdk/src/date.ts";
 
 /**
@@ -267,6 +268,6 @@ export function progress(s: ImportStatus): string {
   if (s.skipped) parts.push(`${s.skipped} already here`);
   if (s.failed) parts.push(`${s.failed} failed`);
   if (s.ignored) parts.push(`${s.ignored} not imported`);
-  const head = s.running ? `Importing ${s.done} of ${s.total}` : `Done: ${s.total} file${s.total === 1 ? "" : "s"}`;
+  const head = s.running ? `Importing ${s.done} of ${s.total}` : `Done: ${countText(s.total, "file", "files")}`;
   return `${head} · ${parts.join(", ")}`;
 }

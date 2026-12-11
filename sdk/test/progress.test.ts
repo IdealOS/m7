@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { countText } from "../src/count.ts";
 import { byteText, loadWithProgress, progressFraction, progressText, requestWithProgress } from "../src/progress.ts";
 
 type Stream = {
@@ -99,4 +100,12 @@ test("progress in words and as a fraction", () => {
   assert.equal(progressFraction({ done: 5 }), null);
   assert.equal(progressFraction({ done: 5, total: null }), null);
   assert.equal(progressFraction(null), null);
+});
+
+test("counts: the number in the app's language and the word for it", () => {
+  assert.equal(countText(1, "email", "emails", "en-US"), "1 email");
+  assert.equal(countText(2000, "email", "emails", "en-US"), "2,000 emails");
+  assert.equal(countText(0, "email", "emails", "en-US"), "0 emails");
+  assert.equal(countText(1.5, "core", "cores", "en-US"), "1.5 cores");
+  assert.equal(countText(2000, "E-Mail", "E-Mails", "de-DE"), "2.000 E-Mails");
 });
