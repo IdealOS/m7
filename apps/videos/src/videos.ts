@@ -4,6 +4,7 @@
 // its own.
 
 import type { Doc } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** One `Video` document, as the app reads it. */
 export interface Clip {
@@ -70,8 +71,8 @@ export function details(c: Clip): string {
 }
 
 /** "3 videos", "1 video", "No videos". */
-export function countText(n: number): string {
-  return n === 0 ? "No videos" : n === 1 ? "1 video" : `${n} videos`;
+export function videoCount(n: number): string {
+  return n === 0 ? "No videos" : countText(n, "video", "videos");
 }
 
 /** The largest box of the picture's shape that fits in `w` x `h`. */

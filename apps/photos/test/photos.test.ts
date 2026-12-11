@@ -7,7 +7,7 @@ process.env.TZ = "UTC";
 import type { Doc } from "@idealos/sdk";
 import {
   columnsFor,
-  countText,
+  photoCount,
   monthKey,
   monthTitle,
   newestFirst,
@@ -122,6 +122,6 @@ test("the info panel's words", () => {
   assert.equal(positionText({ lat: 48.8584, lon: 2.2945 }), "48.8584° N, 2.2945° E");
   assert.equal(positionText({ lat: -33.8568, lon: -151.2153 }), "33.8568° S, 151.2153° W");
   assert.equal(positionText(undefined), "Unknown");
-  assert.equal(countText(1), "1 photo");
-  assert.equal(countText(12), "12 photos");
+  assert.equal(photoCount(1), "1 photo");
+  assert.equal(photoCount(12), "12 photos");
 });

@@ -32,6 +32,7 @@ import { BUILT_IN, describe, entriesOf, freshName, smartQuery, type Playlist, ty
 import { COLUMNS_KEY, SORTS_KEY, sortsFrom, widthsFrom } from "./remembered.ts";
 import { stored } from "@idealos/sdk";
 import { albumGrid, albumPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songList, TILE } from "./views.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 type Section = "albums" | "artists" | "genres" | "years" | "songs" | "playing";
 
@@ -158,7 +159,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
   const counts = () => {
     if (!docs.ready()) return "Loading…";
     const n = tracks().length;
-    return `${albums().length} album${albums().length === 1 ? "" : "s"}, ${n} song${n === 1 ? "" : "s"}`;
+    return `${countText(albums().length, "album", "albums")}, ${countText(n, "song", "songs")}`;
   };
 
   // The ways in, and the playlists: lists that pick one, with the arrows to

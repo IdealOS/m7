@@ -10,7 +10,7 @@ import style from "./style.css";
 import { button, effect, hstack, label, listControl, memo, openWindow, signal, toolbar, untrack, vstack } from "@idealos/sdk";
 import { columns, photoGrid, rowFor } from "./grid.ts";
 import { createLibrary } from "./library.ts";
-import { countText } from "./photos.ts";
+import { photoCount } from "./photos.ts";
 import { viewer } from "./viewer.ts";
 
 const [size, setSize] = signal({ width: 1180, height: 760 });
@@ -42,7 +42,7 @@ const win = await openWindow({ title: "Photos", width: 1180, height: 760, style 
     { grow: 1, gap: 0 },
     toolbar(
       { align: "center" },
-      label({ text: () => (lib.ready() ? countText(lib.photos().length) : "Loading…"), color: "$muted", grow: 1 }),
+      label({ text: () => (lib.ready() ? photoCount(lib.photos().length) : "Loading…"), color: "$muted", grow: 1 }),
       button({ icon: "maximize-2", label: "View", onClick: open, hidden: () => lib.photos().length === 0 }),
     ),
     vstack(

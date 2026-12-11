@@ -3,6 +3,7 @@
 // progress. The UI is in main.ts (backupSection).
 
 import type { OffsiteBackedUp, Progress } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** The recovery code's twelve words, from backupd's numbered display of them. */
 export function codeWords(display: string): string[] {
@@ -20,7 +21,7 @@ export function codeWords(display: string): string[] {
 export function typedBackProblem(typed: string, words: readonly string[]): string | null {
   const tokens = codeWords(typed);
   if (tokens.length !== words.length) {
-    return `That's ${tokens.length} word${tokens.length === 1 ? "" : "s"}; the code has ${words.length}.`;
+    return `That's ${countText(tokens.length, "word", "words")}; the code has ${words.length}.`;
   }
   const wrong = tokens.findIndex((t, i) => !(t === words[i] || (t.length >= 4 && words[i].startsWith(t))));
   return wrong < 0 ? null : `Word ${wrong + 1} isn't right.`;
@@ -47,8 +48,8 @@ export function limitFrom(label: string): number | undefined {
 
 /** The last offsite backup, in a line; `when` and `size` format a time and bytes. */
 export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, size: (n: number) => string): string {
-  const files = last.blobs === 1 ? "1 file" : `${last.blobs} files`;
-  const docs = last.docs === 1 ? "1 document" : `${last.docs} documents`;
+  const files = countText(last.blobs, "file", "files");
+  const docs = countText(last.docs, "document", "documents");
   const mail = last.left_out_docs > 0 ? ` Mail left out: ${last.left_out_docs} items, ${size(last.left_out_bytes)}.` : "";
   return `Last backup ${when(last.taken)}: ${docs} and ${files}, ${size(last.bytes_total)} in all; ${size(last.bytes_uploaded)} sent.${mail}`;
 }
