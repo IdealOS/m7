@@ -10,7 +10,7 @@ import { byteText } from "./bytes.ts";
 
 export { byteText };
 import { signal } from "./signals.ts";
-import { hstack, label, type Prop, rect, type StackProps, type UiNode, vstack } from "./ui.ts";
+import { label, progress, type Prop, type StackProps, type UiNode, vstack } from "./ui.ts";
 
 /** A request under way: its answer, and a way to stop waiting for it. */
 export interface ProgressRequest<T> {
@@ -106,37 +106,31 @@ export interface ProgressBarProps extends StackProps {
   text?: Prop<boolean>;
   /** Names the items for `progressText` ("files"). */
   noun?: string;
-  /** The bar's height in px (default 6). */
+  /** The bar's height in px (default: the style sheet's `progress` height, 6 in the built-in one). */
   thickness?: number;
 }
 
 /**
- * A bar that fills as `value` gets done. Without a total it's a soft stripe of
- * the accent across the whole track: something is happening, but not how far
- * it has got. For work with an item under way (`item`), a thinner second bar
- * shows that item.
+ * A bar that fills as `value` gets done (a `progress` node, which style
+ * sheets theme). Without a total it's a soft stripe of the accent across the
+ * whole track: something is happening, but not how far it has got. For work
+ * with an item under way (`item`), a thinner second bar shows that item.
  */
 export function progressBar(props: ProgressBarProps): UiNode {
-  const { value, text = true, noun, thickness = 6, ...rest } = props;
+  const { value, text = true, noun, thickness, ...rest } = props;
   const p = () => (typeof value === "function" ? value() : value) ?? null;
   const showText = () => (typeof text === "function" ? text() : text);
-  const bar = (of: () => Progress | null, h: number) => {
-    const fraction = () => progressFraction(of());
-    const known = () => fraction() !== null;
-    const r = h / 2;
-    return hstack(
-      { h, hidden: () => of() === null },
-      rect({ h, radius: r, color: "$accent", w: () => percent(fraction() ?? 0), hidden: () => !known() || fraction() === 0 }),
-      rect({ h, radius: r, color: "$track", grow: 1, hidden: () => !known() }),
-      rect({ h, radius: r, color: "$track", gradient: ["$track", "$accent", "$track"], gradient_angle: 90, grow: 1, hidden: known }),
-    );
-  };
+  const bar = (of: () => Progress | null, h: number | undefined) =>
+    progress({
+      ...(h === undefined ? {} : { h }),
+      value: () => progressFraction(of()),
+      hidden: () => of() === null,
+    });
   return vstack(
     { gap: 4, ...rest },
     bar(p, thickness),
-    bar(() => p()?.item ?? null, Math.max(2, Math.round(thickness / 2))),
+    bar(() => p()?.item ?? null, Math.max(2, Math.round((thickness ?? 6) / 2))),
     label({ text: () => progressText(p(), noun), size: 12, color: "$muted", hidden: () => !showText() || p() === null }),
   );
 }
 
-const percent = (f: number): `${number}%` => `${Math.round(f * 1000) / 10}%`;

@@ -502,3 +502,35 @@ fn a_labels_runs_draw_as_one_text_with_their_colours_resolved() {
     assert_eq!(runs[1].color, Some(accent));
     assert_eq!(runs[0].color, None, "the label's own colour");
 }
+
+#[test]
+fn a_progress_bar_is_as_thick_as_its_sheet_says_and_fills_its_value() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 10}},
+        {"op": "create", "id": 2, "type": "progress", "props": {"value": 0.5}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0},
+    ]);
+    let w = open(&mut d, 7, ops);
+    let bar = global(&d, w, 2);
+    let r = list_rect(&mut d, bar);
+    assert_eq!(r.h, crate::layout::PROGRESS_HEIGHT, "the built-in sheet's height");
+    let accent = d.scene.style(bar).var("accent");
+    let filled = |d: &mut Desktop, ink: crate::scene::Rgba, r: Rect| {
+        d.draw_list()
+            .layers
+            .iter()
+            .flat_map(|l| l.quads.clone())
+            .any(|q| q.color == ink && q.rect.w == r.w / 2.0)
+    };
+    assert!(filled(&mut d, accent, r), "half of it in the accent");
+    let edits =
+        crate::style::Sheet::parse("progress { height: 12px } .progress-fill { background: #ff0000 }")
+            .strict()
+            .unwrap();
+    d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+    let r = list_rect(&mut d, bar);
+    assert_eq!(r.h, 12.0);
+    assert!(filled(&mut d, crate::css_color::parse("#ff0000").unwrap(), r), "the sheet's fill");
+}

@@ -21,6 +21,7 @@ import {
   select,
   signal,
   slider,
+  progress,
   split,
   textArea,
   textField,
@@ -139,6 +140,7 @@ await openWindow({ title: "Style Editor", width: 900, height: 600, style }, () =
     checkbox({ label: "Checkbox", checked: on, onChange: setOn }),
     toggle({ label: "Toggle", checked: on, onChange: setOn }),
     slider({ value: level, min: 0, max: 100, w: 200, onChange: setLevel }),
+    progress({ value: () => level() / 100, w: 200 }),
     select({ options: ["One", "Two", "Three"], value: "One" }),
     textField({ placeholder: "A text field" }),
   );
