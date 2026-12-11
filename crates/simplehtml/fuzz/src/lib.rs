@@ -60,10 +60,7 @@ pub fn check(doc: &Doc, widths: &[f32], image_size: &dyn Fn(NodeId) -> Option<(f
             assert!(!l.truncated, "at {w}px in {view}px: ran out of fuel ({} used)", l.fuel_used);
             assert_eq!(l.cut_offs, 0, "at {w}px in {view}px: recursion cut off");
             let kept_layout = layout_in_view(doc, w, view, measure, image_size, &mut kept);
-            assert!(
-                result(kept_layout) == result(l),
-                "at {w}px in {view}px: kept caches changed the layout"
-            );
+            assert!(result(kept_layout) == result(l), "at {w}px in {view}px: kept caches changed the layout");
         }
     }
 }
@@ -112,8 +109,7 @@ fn rgba(u: &mut Unstructured) -> Result<Rgba> {
 /// A style with any of its fields changed, within what [`Doc::validate`] checks.
 fn style(u: &mut Unstructured) -> Result<Style> {
     use Display::*;
-    let mut s = Style::default();
-    s.display = pick(
+    let display = pick(
         u,
         &[
             None,
@@ -129,6 +125,7 @@ fn style(u: &mut Unstructured) -> Result<Style> {
             TableColumn,
         ],
     )?;
+    let mut s = Style { display, ..Style::default() };
     for _ in 0..u.int_in_range(0..=12)? {
         match u.int_in_range(0..=27)? {
             0 => s.color = rgba(u)?,
@@ -146,8 +143,16 @@ fn style(u: &mut Unstructured) -> Result<Style> {
             }
             7 => s.letter_spacing = u.int_in_range(-20..=40)? as f32,
             8 => {
-                s.text_align =
-                    pick(u, &[TextAlign::Start, TextAlign::Left, TextAlign::Right, TextAlign::Center, TextAlign::Justify])?
+                s.text_align = pick(
+                    u,
+                    &[
+                        TextAlign::Start,
+                        TextAlign::Left,
+                        TextAlign::Right,
+                        TextAlign::Center,
+                        TextAlign::Justify,
+                    ],
+                )?
             }
             9 => {
                 use VerticalAlign::*;
@@ -168,7 +173,10 @@ fn style(u: &mut Unstructured) -> Result<Style> {
             16 => {
                 s.border[u.int_in_range(0..=3)?] = Border {
                     width: number(u, 0..=40)?,
-                    style: pick(u, &[BorderStyle::None, BorderStyle::Solid, BorderStyle::Dashed, BorderStyle::Dotted])?,
+                    style: pick(
+                        u,
+                        &[BorderStyle::None, BorderStyle::Solid, BorderStyle::Dashed, BorderStyle::Dotted],
+                    )?,
                     color: if u.arbitrary()? { Some(rgba(u)?) } else { Option::None },
                 }
             }
@@ -179,8 +187,10 @@ fn style(u: &mut Unstructured) -> Result<Style> {
             21 => s.max_width = length(u)?,
             22 => {
                 use ListStyle::*;
-                s.list_style =
-                    pick(u, &[None, Disc, Circle, Square, Decimal, LowerAlpha, UpperAlpha, LowerRoman, UpperRoman])?
+                s.list_style = pick(
+                    u,
+                    &[None, Disc, Circle, Square, Decimal, LowerAlpha, UpperAlpha, LowerRoman, UpperRoman],
+                )?
             }
             23 => s.visible = u.arbitrary()?,
             24 => s.overflow_hidden = u.arbitrary()?,
@@ -260,7 +270,10 @@ pub fn doc(u: &mut Unstructured) -> Result<Doc> {
         let kind = if i == 0 { Kind::Element } else { kind(u)? };
         nodes.push(Node {
             kind,
-            role: pick(u, &[Role::Generic, Role::Paragraph, Role::Table, Role::LayoutTable, Role::Cell, Role::List])?,
+            role: pick(
+                u,
+                &[Role::Generic, Role::Paragraph, Role::Table, Role::LayoutTable, Role::Cell, Role::List],
+            )?,
             style: u.int_in_range(0..=sets.len() as u16 - 1)?,
             children: Vec::new(),
             link: if u.ratio(1, 8)? { Some(0) } else { None },
@@ -274,7 +287,11 @@ pub fn doc(u: &mut Unstructured) -> Result<Doc> {
             continue;
         }
         // Mostly one of the last few nodes, for trees deeper than random ones.
-        let parent = if u.ratio(3, 4)? { i - 1 - u.int_in_range(0..=(i - 1).min(3))? } else { u.int_in_range(0..=i - 1)? };
+        let parent = if u.ratio(3, 4)? {
+            i - 1 - u.int_in_range(0..=(i - 1).min(3))?
+        } else {
+            u.int_in_range(0..=i - 1)?
+        };
         let parent = if depth[parent] >= limits.depth { 0 } else { parent };
         nodes[parent].children.push(i as NodeId);
         depth.push(depth[parent] + 1);

@@ -103,9 +103,20 @@ const VALUES: [&str; 40] = [
     "!important",
     "inherit",
 ];
-const ATTRIBUTES: [&str; 10] =
-    ["width", "height", "align", "valign", "bgcolor", "cellpadding", "cellspacing", "border", "colspan", "rowspan"];
-const ATTRIBUTE_VALUES: [&str; 10] = ["0", "1", "100%", "600", "-1", "99999", "center", "#ff0000", "2", "abc"];
+const ATTRIBUTES: [&str; 10] = [
+    "width",
+    "height",
+    "align",
+    "valign",
+    "bgcolor",
+    "cellpadding",
+    "cellspacing",
+    "border",
+    "colspan",
+    "rowspan",
+];
+const ATTRIBUTE_VALUES: [&str; 10] =
+    ["0", "1", "100%", "600", "-1", "99999", "center", "#ff0000", "2", "abc"];
 const TEXTS: [&str; 8] = [
     "Hello",
     "a long line of words that will wrap at some width",
