@@ -596,10 +596,11 @@ impl Apps {
             create(back, NodeKind::Rect, json!({"class": "candy-title-back", "hidden": !self.candy_cane})),
             // Its font, and so the title bar's height, from the sheet (`.window-title`).
             create(title, NodeKind::Text, json!({"text": params.title, "class": "window-title"})),
-            create(close, NodeKind::Button, json!({"icon": "x"})),
-            create(max, NodeKind::Button, json!({"icon": "square"})),
-            create(min, NodeKind::Button, json!({"icon": "minus"})),
-            create(menu, NodeKind::Button, json!({"icon": "menu"})),
+            // Its buttons: all `.titlebar-button`, and each its own class as well.
+            create(close, NodeKind::Button, json!({"icon": "x", "class": "titlebar-button close-button"})),
+            create(max, NodeKind::Button, json!({"icon": "square", "class": "titlebar-button max-button"})),
+            create(min, NodeKind::Button, json!({"icon": "minus", "class": "titlebar-button min-button"})),
+            create(menu, NodeKind::Button, json!({"icon": "menu", "class": "titlebar-button menu-button"})),
             create(content, NodeKind::Group, json!({"clip": true})),
             insert(frame, bg),
             insert(frame, bar_top),
