@@ -1824,6 +1824,13 @@ impl Scene {
 
     /// [`Scene::part_style`] in `states`.
     pub fn part_style_in(&self, id: NodeId, class: &str, states: Vec<crate::style::State>) -> Style {
+        let info = crate::style::NodeInfo { kind: NodeKind::Rect, classes: vec![class], states };
+        self.scope_of(id).compute(&self.style(id), &info)
+    }
+
+    /// The scope that styles node `id`: the built-in sheet's, an app's, or the
+    /// system sheet's.
+    fn scope_of(&self, id: NodeId) -> &crate::style::Scope {
         let mut scope = &self.styles.scope;
         let mut at = Some(id);
         while let Some(n) = at {
@@ -1837,8 +1844,7 @@ impl Scene {
             }
             at = self.parent(n);
         }
-        let info = crate::style::NodeInfo { kind: NodeKind::Rect, classes: vec![class], states };
-        scope.compute(&self.style(id), &info)
+        scope
     }
 
     /// The styles of the parts of node `id` that the compositor draws, if it
@@ -1856,7 +1862,7 @@ impl Scene {
         }
         match node.kind {
             NodeKind::Vlist => Some(Parts::List(Box::new(self.list_parts(id, node)))),
-            NodeKind::Scroll => Some(Parts::Scroll(self.table_metrics(id))),
+            NodeKind::Scroll => Some(Parts::Scroll(self.scrollbar_metrics(id, None))),
             NodeKind::Slider => Some(Parts::Thumb {
                 thumb: Box::new(self.part_style_in(id, "slider-thumb", states)),
                 track: Some(Box::new(self.part_style(id, "slider-track"))),
@@ -1872,12 +1878,13 @@ impl Scene {
     /// The styles of the parts of list `id` that the compositor draws.
     fn list_parts(&self, id: NodeId, node: &Node) -> crate::draw::ListParts {
         use crate::style::State;
+        let header = crate::table::is_table(&node.props).then(|| self.part_style(id, "table-header"));
         crate::draw::ListParts {
-            header: crate::table::is_table(&node.props).then(|| self.part_style(id, "table-header")),
+            metrics: self.scrollbar_metrics(id, header.as_ref()),
+            header,
             grid: crate::table::is_table(&node.props).then(|| self.part_style(id, "table-grid")),
             odd: self.part_style_in(id, "list-row", vec![State::Odd]),
             selected: self.part_style_in(id, "list-row", vec![State::Selected]),
-            metrics: self.table_metrics(id),
         }
     }
 
@@ -1943,8 +1950,14 @@ impl Scene {
     /// The header height and cell padding of table `id`, and the scrollbar
     /// sizes of list or scroll view `id` (see [`crate::table::Metrics`]).
     pub fn table_metrics(&self, id: NodeId) -> crate::table::Metrics {
-        crate::table::Metrics::of(&self.part_style(id, "table-header"))
-            .with_scrollbar(&self.part_style(id, "scrollbar"), &self.part_style(id, "scrollbar-wide"))
+        self.scrollbar_metrics(id, Some(&self.part_style(id, "table-header")))
+    }
+
+    /// The metrics of `header` (a table's `.table-header` part; the defaults
+    /// without one), with the scrollbar sizes of node `id`'s scope.
+    fn scrollbar_metrics(&self, id: NodeId, header: Option<&Style>) -> crate::table::Metrics {
+        let m = header.map(crate::table::Metrics::of).unwrap_or_default();
+        m.with_scrollbar(self.scope_of(id).scrollbar())
     }
 
     /// Node `id`'s computed style (the root's, for a node outside the tree).
@@ -3125,6 +3138,19 @@ mod tests {
         assert_eq!(out.len(), 100);
         index.query(Rect { x: 5000.0, y: 5000.0, w: 10.0, h: 10.0 }, &mut out);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn scrollbar_sizes_follow_edits_to_the_system_sheet() {
+        let mut s = Scene::new();
+        s.apply_all([create(1, NodeKind::Scroll, json!({})), insert(ROOT, 1)]);
+        assert_eq!((s.table_metrics(1).bar, s.table_metrics(1).bar_wide), (4.0, 8.0));
+        let edits =
+            Sheet::parse(".scrollbar { height: 10px } .scrollbar-wide { height: 12px }").strict().unwrap();
+        s.set_system_edits(Some(Arc::new(edits)));
+        assert_eq!((s.table_metrics(1).bar, s.table_metrics(1).bar_wide), (10.0, 12.0), "worked out again");
+        s.set_system_edits(None);
+        assert_eq!(s.table_metrics(1).bar, 4.0);
     }
 
     #[test]

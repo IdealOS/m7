@@ -58,16 +58,18 @@ impl Metrics {
         Metrics { header: style.height.unwrap_or(HEADER), pad: style.pad(3, CELL_PAD), ..Metrics::default() }
     }
 
-    /// With the scrollbar of `.scrollbar` (`height` its thickness,
-    /// `border-radius` its corners) and `.scrollbar-wide` (while hovered or
-    /// dragged: a class, as a `:hover` rule can't change sizes).
-    pub fn with_scrollbar(self, bar: &crate::style::Style, wide: &crate::style::Style) -> Metrics {
+    /// With the scrollbar a scope's sheets give (see
+    /// [`crate::style::Scope::scrollbar`]): `.scrollbar`'s `height` its
+    /// thickness and `border-radius` its corners, and `.scrollbar-wide`'s
+    /// `height` its thickness while hovered or dragged (a class, as a `:hover`
+    /// rule can't change sizes).
+    pub fn with_scrollbar(self, bar: crate::style::Scrollbar) -> Metrics {
         let d = Metrics::default();
-        let bar_px = bar.height.unwrap_or(d.bar).clamp(1.0, MAX_BAR);
+        let thick = bar.thick.unwrap_or(d.bar).clamp(1.0, MAX_BAR);
         Metrics {
-            bar: bar_px,
-            bar_wide: wide.height.unwrap_or(d.bar_wide.max(bar_px)).clamp(1.0, MAX_BAR),
-            bar_radius: wide.radius.or(bar.radius),
+            bar: thick,
+            bar_wide: bar.wide.unwrap_or(d.bar_wide.max(thick)).clamp(1.0, MAX_BAR),
+            bar_radius: bar.radius,
             ..self
         }
     }
@@ -271,8 +273,7 @@ mod tests {
 
     #[test]
     fn a_sheets_scrollbar_parts_size_the_thumb_and_where_it_takes_the_pointer() {
-        use crate::style::{NodeInfo, Scope, Sheet};
-        use protocol::NodeKind;
+        use crate::style::{Scope, Sheet};
         let scope = Scope::system(
             std::sync::Arc::new(
                 Sheet::parse(
@@ -283,12 +284,9 @@ mod tests {
             ),
             false,
         );
-        let part = |class: &str| {
-            scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &props(json!({"class": class}))))
-        };
         let d = Metrics::default();
         assert_eq!((d.bar, d.bar_wide, d.zone(), d.bar_corner(4.0)), (4.0, 8.0, 12.0, 2.0), "the defaults");
-        let m = Metrics::default().with_scrollbar(&part("scrollbar"), &part("scrollbar-wide"));
+        let m = Metrics::default().with_scrollbar(scope.scrollbar());
         assert_eq!((m.bar, m.bar_wide, m.zone(), m.bar_corner(10.0)), (10.0, 14.0, 18.0, 1.0));
         let rect = Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 };
         let thumb = |p: Value| crate::draw::scroll_thumb(rect, &props(p), m).unwrap();
