@@ -3,66 +3,66 @@ size 360x1043
 fill 0,0 360x1043 [30, 30, 30, 255]
 fill 0,0 600x1043 [30, 30, 30, 255]
 fill 0,0 600x37 [22, 22, 22, 255]
-text 296,5 16px "\u{a0}"
+text 296,10 16px "\u{a0}"
 image 20,11 14x16 node 30
 text 34,22 12px "\u{a0} Now Herimen"
 image 512,11 14x16 node 36
 text 526,22 12px "\u{a0} Sifawet"
-text 296,31 16px "\u{a0}"
-text 296,41 16px "\u{a0}"
+text 296,36 16px "\u{a0}"
+text 296,56 16px "\u{a0}"
 image 198,67 203x27 node 60
-text 296,98 16px "\u{a0}"
+text 296,113 16px "\u{a0}"
 text 132,138 12px "FADO \u{a0}\u{a0}|\u{a0}\u{a0} SIB CATOROPI \u{a0}\u{a0}|\u{a0}\u{a0} KOLUNOVOD \u{a0}\u{a0}|\u{a0}\u{a0} LAKUDAC PA"
-text 296,150 16px "\u{a0}"
+text 296,160 16px "\u{a0}"
 fill 0,166 600x172 [210, 151, 59, 255]
 image 0,166 27x27 node 101
 fill 27,166 546x3 [230, 174, 87, 255]
-text 27,170 16px "\u{a0}"
-text 296,173 16px "\u{a0}"
+text 27,172 16px "\u{a0}"
+text 296,185 16px "\u{a0}"
 image 573,166 27x27 node 114
 fill 0,193 3x145 [230, 174, 87, 255]
-text 296,197 16px "\u{a0}"
+text 296,205 16px "\u{a0}"
 text 218,227 20px "HISIG TULUK"
-text 296,238 16px "\u{a0}"
+text 296,241 16px "\u{a0}"
 text 150,289 60px "Mowa Rali!"
-text 296,307 16px "\u{a0}"
+text 296,325 16px "\u{a0}"
 fill 597,193 3x145 [230, 174, 87, 255]
 fill 0,338 600x464 [255, 255, 255, 255]
-text 296,342 16px "\u{a0}"
+text 296,360 16px "\u{a0}"
 text 25,392 20px "Daci badif val jevehav! Hi jumab daci badif go poco mom"
 text 110,418 20px "zefebow gocosa fijom piw bubafi gafoc."
-text 296,429 16px "\u{a0}"
+text 296,439 16px "\u{a0}"
 fill 195,445 210x50 [210, 151, 59, 255]
-text 256,449 16px "\u{a0}"
+text 256,474 16px "\u{a0}"
 fill 268,445 64x50 [210, 151, 59, 255]
 text 268,474 16px "DI BADIF"
-text 296,499 16px "\u{a0}"
+text 296,519 16px "\u{a0}"
 fill 20,535 270x40 [244, 244, 244, 255]
-text 151,539 16px "\u{a0}"
+text 151,544 16px "\u{a0}"
 text 40,559 14px "KIDEMANO KIKIJUG:"
-text 151,569 16px "\u{a0}"
+text 151,574 16px "\u{a0}"
 fill 20,575 270x105 [250, 250, 250, 255]
-text 151,579 16px "\u{a0}"
+text 151,584 16px "\u{a0}"
 text 40,599 14px "Geje Zaj"
 text 40,619 14px "894 Cegone | Kisubefu, BA"
 text 40,639 14px "Femoma"
 text 40,659 14px "3(821)193-2616"
-text 151,669 16px "\u{a0}"
+text 151,677 16px "\u{a0}"
 fill 310,535 270x40 [244, 244, 244, 255]
-text 441,539 16px "\u{a0}"
+text 441,544 16px "\u{a0}"
 text 330,559 14px "BADIF RINUFO:"
 text 428,559 14px "H99OZ46"
-text 441,569 16px "\u{a0}"
-text 441,579 16px "\u{a0}"
+text 441,574 16px "\u{a0}"
+text 441,589 16px "\u{a0}"
 fill 310,595 270x40 [244, 244, 244, 255]
-text 441,599 16px "\u{a0}"
+text 441,604 16px "\u{a0}"
 text 330,619 14px "FIMU JEVEHAV:"
-text 441,629 16px "\u{a0}"
+text 441,634 16px "\u{a0}"
 fill 310,635 270x45 [250, 250, 250, 255]
-text 441,639 16px "\u{a0}"
+text 441,644 16px "\u{a0}"
 text 330,659 14px "Magilav 63, 1763"
-text 441,669 16px "\u{a0}"
-text 296,684 16px "\u{a0}"
+text 441,677 16px "\u{a0}"
+text 296,702 16px "\u{a0}"
 text 184,732 16px "Kavow vur peg daci sijumihu."
 text 64,758 16px "Gocosa"
 text 120,758 16px "lakudac pa"
@@ -70,27 +70,27 @@ fill 120,760 56x1 [168, 129, 35, 255]
 fill 176,760 8x1 [168, 129, 35, 255]
 fill 184,760 16x1 [168, 129, 35, 255]
 text 208,758 16px "kopu mom zolupacuc bupavifov daci badif."
-text 296,771 16px "\u{a0}"
+text 296,789 16px "\u{a0}"
 fill 0,802 600x141 [210, 151, 59, 255]
 fill 0,802 3x114 [230, 174, 87, 255]
-text 296,806 16px "\u{a0}"
+text 296,821 16px "\u{a0}"
 text 255,851 20px "Webijo Pa"
-text 296,862 16px "\u{a0}"
+text 296,870 16px "\u{a0}"
 image 229,873 28x28 node 367
 image 267,873 28x28 node 370
 image 305,873 28x28 node 373
 image 343,873 28x28 node 376
-text 296,905 16px "\u{a0}"
+text 296,913 16px "\u{a0}"
 fill 597,802 3x114 [230, 174, 87, 255]
 image 0,916 27x27 node 387
-text 296,920 16px "\u{a0}"
+text 296,932 16px "\u{a0}"
 fill 27,940 546x3 [230, 174, 87, 255]
-text 27,944 16px "\u{a0}"
+text 27,946 16px "\u{a0}"
 image 573,916 27x27 node 400
-text 296,947 16px "\u{a0}"
+text 296,962 16px "\u{a0}"
 text 123,985 12px "Lila Fugot Bew. 54, Pimukire Cato 1611, Sacusoro to Tobapi"
 text 87,1003 12px "war.HaneMekoDiku.kud | fotof@hanemekodiku.kud | Gohew: +3 (854) 068-790"
-text 296,1013 16px "\u{a0}"
+text 296,1028 16px "\u{a0}"
 image 0,1042 600x1 node 445
 link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
 link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
@@ -113,66 +113,66 @@ size 600x1043
 fill 0,0 600x1043 [30, 30, 30, 255]
 fill 0,0 600x1043 [30, 30, 30, 255]
 fill 0,0 600x37 [22, 22, 22, 255]
-text 296,5 16px "\u{a0}"
+text 296,10 16px "\u{a0}"
 image 20,11 14x16 node 30
 text 34,22 12px "\u{a0} Now Herimen"
 image 512,11 14x16 node 36
 text 526,22 12px "\u{a0} Sifawet"
-text 296,31 16px "\u{a0}"
-text 296,41 16px "\u{a0}"
+text 296,36 16px "\u{a0}"
+text 296,56 16px "\u{a0}"
 image 198,67 203x27 node 60
-text 296,98 16px "\u{a0}"
+text 296,113 16px "\u{a0}"
 text 132,138 12px "FADO \u{a0}\u{a0}|\u{a0}\u{a0} SIB CATOROPI \u{a0}\u{a0}|\u{a0}\u{a0} KOLUNOVOD \u{a0}\u{a0}|\u{a0}\u{a0} LAKUDAC PA"
-text 296,150 16px "\u{a0}"
+text 296,160 16px "\u{a0}"
 fill 0,166 600x172 [210, 151, 59, 255]
 image 0,166 27x27 node 101
 fill 27,166 546x3 [230, 174, 87, 255]
-text 27,170 16px "\u{a0}"
-text 296,173 16px "\u{a0}"
+text 27,172 16px "\u{a0}"
+text 296,185 16px "\u{a0}"
 image 573,166 27x27 node 114
 fill 0,193 3x145 [230, 174, 87, 255]
-text 296,197 16px "\u{a0}"
+text 296,205 16px "\u{a0}"
 text 218,227 20px "HISIG TULUK"
-text 296,238 16px "\u{a0}"
+text 296,241 16px "\u{a0}"
 text 150,289 60px "Mowa Rali!"
-text 296,307 16px "\u{a0}"
+text 296,325 16px "\u{a0}"
 fill 597,193 3x145 [230, 174, 87, 255]
 fill 0,338 600x464 [255, 255, 255, 255]
-text 296,342 16px "\u{a0}"
+text 296,360 16px "\u{a0}"
 text 25,392 20px "Daci badif val jevehav! Hi jumab daci badif go poco mom"
 text 110,418 20px "zefebow gocosa fijom piw bubafi gafoc."
-text 296,429 16px "\u{a0}"
+text 296,439 16px "\u{a0}"
 fill 195,445 210x50 [210, 151, 59, 255]
-text 256,449 16px "\u{a0}"
+text 256,474 16px "\u{a0}"
 fill 268,445 64x50 [210, 151, 59, 255]
 text 268,474 16px "DI BADIF"
-text 296,499 16px "\u{a0}"
+text 296,519 16px "\u{a0}"
 fill 20,535 270x40 [244, 244, 244, 255]
-text 151,539 16px "\u{a0}"
+text 151,544 16px "\u{a0}"
 text 40,559 14px "KIDEMANO KIKIJUG:"
-text 151,569 16px "\u{a0}"
+text 151,574 16px "\u{a0}"
 fill 20,575 270x105 [250, 250, 250, 255]
-text 151,579 16px "\u{a0}"
+text 151,584 16px "\u{a0}"
 text 40,599 14px "Geje Zaj"
 text 40,619 14px "894 Cegone | Kisubefu, BA"
 text 40,639 14px "Femoma"
 text 40,659 14px "3(821)193-2616"
-text 151,669 16px "\u{a0}"
+text 151,677 16px "\u{a0}"
 fill 310,535 270x40 [244, 244, 244, 255]
-text 441,539 16px "\u{a0}"
+text 441,544 16px "\u{a0}"
 text 330,559 14px "BADIF RINUFO:"
 text 428,559 14px "H99OZ46"
-text 441,569 16px "\u{a0}"
-text 441,579 16px "\u{a0}"
+text 441,574 16px "\u{a0}"
+text 441,589 16px "\u{a0}"
 fill 310,595 270x40 [244, 244, 244, 255]
-text 441,599 16px "\u{a0}"
+text 441,604 16px "\u{a0}"
 text 330,619 14px "FIMU JEVEHAV:"
-text 441,629 16px "\u{a0}"
+text 441,634 16px "\u{a0}"
 fill 310,635 270x45 [250, 250, 250, 255]
-text 441,639 16px "\u{a0}"
+text 441,644 16px "\u{a0}"
 text 330,659 14px "Magilav 63, 1763"
-text 441,669 16px "\u{a0}"
-text 296,684 16px "\u{a0}"
+text 441,677 16px "\u{a0}"
+text 296,702 16px "\u{a0}"
 text 184,732 16px "Kavow vur peg daci sijumihu."
 text 64,758 16px "Gocosa"
 text 120,758 16px "lakudac pa"
@@ -180,27 +180,27 @@ fill 120,760 56x1 [168, 129, 35, 255]
 fill 176,760 8x1 [168, 129, 35, 255]
 fill 184,760 16x1 [168, 129, 35, 255]
 text 208,758 16px "kopu mom zolupacuc bupavifov daci badif."
-text 296,771 16px "\u{a0}"
+text 296,789 16px "\u{a0}"
 fill 0,802 600x141 [210, 151, 59, 255]
 fill 0,802 3x114 [230, 174, 87, 255]
-text 296,806 16px "\u{a0}"
+text 296,821 16px "\u{a0}"
 text 255,851 20px "Webijo Pa"
-text 296,862 16px "\u{a0}"
+text 296,870 16px "\u{a0}"
 image 229,873 28x28 node 367
 image 267,873 28x28 node 370
 image 305,873 28x28 node 373
 image 343,873 28x28 node 376
-text 296,905 16px "\u{a0}"
+text 296,913 16px "\u{a0}"
 fill 597,802 3x114 [230, 174, 87, 255]
 image 0,916 27x27 node 387
-text 296,920 16px "\u{a0}"
+text 296,932 16px "\u{a0}"
 fill 27,940 546x3 [230, 174, 87, 255]
-text 27,944 16px "\u{a0}"
+text 27,946 16px "\u{a0}"
 image 573,916 27x27 node 400
-text 296,947 16px "\u{a0}"
+text 296,962 16px "\u{a0}"
 text 123,985 12px "Lila Fugot Bew. 54, Pimukire Cato 1611, Sacusoro to Tobapi"
 text 87,1003 12px "war.HaneMekoDiku.kud | fotof@hanemekodiku.kud | Gohew: +3 (854) 068-790"
-text 296,1013 16px "\u{a0}"
+text 296,1028 16px "\u{a0}"
 image 0,1042 600x1 node 445
 link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
 link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
@@ -223,66 +223,66 @@ size 900x1043
 fill 0,0 900x1043 [30, 30, 30, 255]
 fill 0,0 900x1043 [30, 30, 30, 255]
 fill 0,0 900x37 [22, 22, 22, 255]
-text 446,5 16px "\u{a0}"
+text 446,10 16px "\u{a0}"
 image 170,11 14x16 node 30
 text 184,22 12px "\u{a0} Now Herimen"
 image 662,11 14x16 node 36
 text 676,22 12px "\u{a0} Sifawet"
-text 446,31 16px "\u{a0}"
-text 446,41 16px "\u{a0}"
+text 446,36 16px "\u{a0}"
+text 446,56 16px "\u{a0}"
 image 348,67 203x27 node 60
-text 446,98 16px "\u{a0}"
+text 446,113 16px "\u{a0}"
 text 282,138 12px "FADO \u{a0}\u{a0}|\u{a0}\u{a0} SIB CATOROPI \u{a0}\u{a0}|\u{a0}\u{a0} KOLUNOVOD \u{a0}\u{a0}|\u{a0}\u{a0} LAKUDAC PA"
-text 446,150 16px "\u{a0}"
+text 446,160 16px "\u{a0}"
 fill 150,166 600x172 [210, 151, 59, 255]
 image 150,166 27x27 node 101
 fill 177,166 546x3 [230, 174, 87, 255]
-text 177,170 16px "\u{a0}"
-text 446,173 16px "\u{a0}"
+text 177,172 16px "\u{a0}"
+text 446,185 16px "\u{a0}"
 image 723,166 27x27 node 114
 fill 150,193 3x145 [230, 174, 87, 255]
-text 446,197 16px "\u{a0}"
+text 446,205 16px "\u{a0}"
 text 368,227 20px "HISIG TULUK"
-text 446,238 16px "\u{a0}"
+text 446,241 16px "\u{a0}"
 text 300,289 60px "Mowa Rali!"
-text 446,307 16px "\u{a0}"
+text 446,325 16px "\u{a0}"
 fill 747,193 3x145 [230, 174, 87, 255]
 fill 150,338 600x464 [255, 255, 255, 255]
-text 446,342 16px "\u{a0}"
+text 446,360 16px "\u{a0}"
 text 175,392 20px "Daci badif val jevehav! Hi jumab daci badif go poco mom"
 text 260,418 20px "zefebow gocosa fijom piw bubafi gafoc."
-text 446,429 16px "\u{a0}"
+text 446,439 16px "\u{a0}"
 fill 345,445 210x50 [210, 151, 59, 255]
-text 406,449 16px "\u{a0}"
+text 406,474 16px "\u{a0}"
 fill 418,445 64x50 [210, 151, 59, 255]
 text 418,474 16px "DI BADIF"
-text 446,499 16px "\u{a0}"
+text 446,519 16px "\u{a0}"
 fill 170,535 270x40 [244, 244, 244, 255]
-text 301,539 16px "\u{a0}"
+text 301,544 16px "\u{a0}"
 text 190,559 14px "KIDEMANO KIKIJUG:"
-text 301,569 16px "\u{a0}"
+text 301,574 16px "\u{a0}"
 fill 170,575 270x105 [250, 250, 250, 255]
-text 301,579 16px "\u{a0}"
+text 301,584 16px "\u{a0}"
 text 190,599 14px "Geje Zaj"
 text 190,619 14px "894 Cegone | Kisubefu, BA"
 text 190,639 14px "Femoma"
 text 190,659 14px "3(821)193-2616"
-text 301,669 16px "\u{a0}"
+text 301,677 16px "\u{a0}"
 fill 460,535 270x40 [244, 244, 244, 255]
-text 591,539 16px "\u{a0}"
+text 591,544 16px "\u{a0}"
 text 480,559 14px "BADIF RINUFO:"
 text 578,559 14px "H99OZ46"
-text 591,569 16px "\u{a0}"
-text 591,579 16px "\u{a0}"
+text 591,574 16px "\u{a0}"
+text 591,589 16px "\u{a0}"
 fill 460,595 270x40 [244, 244, 244, 255]
-text 591,599 16px "\u{a0}"
+text 591,604 16px "\u{a0}"
 text 480,619 14px "FIMU JEVEHAV:"
-text 591,629 16px "\u{a0}"
+text 591,634 16px "\u{a0}"
 fill 460,635 270x45 [250, 250, 250, 255]
-text 591,639 16px "\u{a0}"
+text 591,644 16px "\u{a0}"
 text 480,659 14px "Magilav 63, 1763"
-text 591,669 16px "\u{a0}"
-text 446,684 16px "\u{a0}"
+text 591,677 16px "\u{a0}"
+text 446,702 16px "\u{a0}"
 text 334,732 16px "Kavow vur peg daci sijumihu."
 text 214,758 16px "Gocosa"
 text 270,758 16px "lakudac pa"
@@ -290,27 +290,27 @@ fill 270,760 56x1 [168, 129, 35, 255]
 fill 326,760 8x1 [168, 129, 35, 255]
 fill 334,760 16x1 [168, 129, 35, 255]
 text 358,758 16px "kopu mom zolupacuc bupavifov daci badif."
-text 446,771 16px "\u{a0}"
+text 446,789 16px "\u{a0}"
 fill 150,802 600x141 [210, 151, 59, 255]
 fill 150,802 3x114 [230, 174, 87, 255]
-text 446,806 16px "\u{a0}"
+text 446,821 16px "\u{a0}"
 text 405,851 20px "Webijo Pa"
-text 446,862 16px "\u{a0}"
+text 446,870 16px "\u{a0}"
 image 379,873 28x28 node 367
 image 417,873 28x28 node 370
 image 455,873 28x28 node 373
 image 493,873 28x28 node 376
-text 446,905 16px "\u{a0}"
+text 446,913 16px "\u{a0}"
 fill 747,802 3x114 [230, 174, 87, 255]
 image 150,916 27x27 node 387
-text 446,920 16px "\u{a0}"
+text 446,932 16px "\u{a0}"
 fill 177,940 546x3 [230, 174, 87, 255]
-text 177,944 16px "\u{a0}"
+text 177,946 16px "\u{a0}"
 image 723,916 27x27 node 400
-text 446,947 16px "\u{a0}"
+text 446,962 16px "\u{a0}"
 text 273,985 12px "Lila Fugot Bew. 54, Pimukire Cato 1611, Sacusoro to Tobapi"
 text 237,1003 12px "war.HaneMekoDiku.kud | fotof@hanemekodiku.kud | Gohew: +3 (854) 068-790"
-text 446,1013 16px "\u{a0}"
+text 446,1028 16px "\u{a0}"
 image 150,1042 600x1 node 445
 link 0 170,11 14x16 184,10 6x16 190,10 6x16 196,10 18x16 214,10 6x16 220,10 42x16
 link 0 662,11 14x16 676,10 6x16 682,10 6x16 688,10 42x16

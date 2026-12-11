@@ -5,13 +5,13 @@ fill 0,0 530x994 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [139, 130, 132, 255]
-text 15,119 32px "DOJUR JON TOD CONU SUVORIZU"
-text 15,169 24px "Farafa nufeji conu moten huhut ja conaw"
-text 15,198 24px "jic doheje su nufeji conu kuzuzaw."
-fill 15,224 150x40 [59, 205, 195, 255]
-fill 15,224 150x40 [59, 205, 195, 255]
-text 58,248 13px "Gi Kuzuzaw"
-text 165,249 16px "\u{a0}"
+text 15,183 32px "DOJUR JON TOD CONU SUVORIZU"
+text 15,233 24px "Farafa nufeji conu moten huhut ja conaw"
+text 15,262 24px "jic doheje su nufeji conu kuzuzaw."
+fill 15,288 150x40 [59, 205, 195, 255]
+fill 15,288 150x40 [59, 205, 195, 255]
+text 58,312 13px "Gi Kuzuzaw"
+text 165,313 16px "\u{a0}"
 border 15,393 500x312 [0.0, 0.0, 1.0, 0.0]
 text 15,437 16px "Sel Fojomafim"
 text 15,456 16px "479 Tenohu Kilad"
@@ -49,7 +49,7 @@ image 166,869 61x51 node 148
 image 234,869 61x51 node 151
 image 304,869 61x51 node 154
 image 204,960 123x24 node 163
-link 0 58,224 13x40 70,224 6x40 77,224 46x40 15,224 150x40
+link 0 58,288 13x40 70,288 6x40 77,288 46x40 15,288 150x40
 link 0 303,724 56x19 359,724 8x19 367,724 16x19
 link 0 166,869 61x51
 link 0 234,869 61x51
@@ -62,13 +62,13 @@ fill 0,0 600x994 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [139, 130, 132, 255]
-text 50,119 32px "DOJUR JON TOD CONU SUVORIZU"
-text 50,169 24px "Farafa nufeji conu moten huhut ja conaw"
-text 50,198 24px "jic doheje su nufeji conu kuzuzaw."
-fill 50,224 150x40 [59, 205, 195, 255]
-fill 50,224 150x40 [59, 205, 195, 255]
-text 92,248 13px "Gi Kuzuzaw"
-text 200,249 16px "\u{a0}"
+text 50,183 32px "DOJUR JON TOD CONU SUVORIZU"
+text 50,233 24px "Farafa nufeji conu moten huhut ja conaw"
+text 50,262 24px "jic doheje su nufeji conu kuzuzaw."
+fill 50,288 150x40 [59, 205, 195, 255]
+fill 50,288 150x40 [59, 205, 195, 255]
+text 92,312 13px "Gi Kuzuzaw"
+text 200,313 16px "\u{a0}"
 border 50,393 500x312 [0.0, 0.0, 1.0, 0.0]
 text 50,437 16px "Sel Fojomafim"
 text 50,456 16px "479 Tenohu Kilad"
@@ -106,7 +106,7 @@ image 200,869 61x51 node 148
 image 270,869 61x51 node 151
 image 338,869 61x51 node 154
 image 238,960 123x24 node 163
-link 0 92,224 13x40 106,224 6x40 112,224 46x40 50,224 150x40
+link 0 92,288 13x40 106,288 6x40 112,288 46x40 50,288 150x40
 link 0 338,724 56x19 394,724 8x19 402,724 16x19
 link 0 200,869 61x51
 link 0 270,869 61x51
@@ -119,13 +119,13 @@ fill 0,0 900x994 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [139, 130, 132, 255]
-text 200,119 32px "DOJUR JON TOD CONU SUVORIZU"
-text 200,169 24px "Farafa nufeji conu moten huhut ja conaw"
-text 200,198 24px "jic doheje su nufeji conu kuzuzaw."
-fill 200,224 150x40 [59, 205, 195, 255]
-fill 200,224 150x40 [59, 205, 195, 255]
-text 242,248 13px "Gi Kuzuzaw"
-text 350,249 16px "\u{a0}"
+text 200,183 32px "DOJUR JON TOD CONU SUVORIZU"
+text 200,233 24px "Farafa nufeji conu moten huhut ja conaw"
+text 200,262 24px "jic doheje su nufeji conu kuzuzaw."
+fill 200,288 150x40 [59, 205, 195, 255]
+fill 200,288 150x40 [59, 205, 195, 255]
+text 242,312 13px "Gi Kuzuzaw"
+text 350,313 16px "\u{a0}"
 border 200,393 500x312 [0.0, 0.0, 1.0, 0.0]
 text 200,437 16px "Sel Fojomafim"
 text 200,456 16px "479 Tenohu Kilad"
@@ -163,7 +163,7 @@ image 350,869 61x51 node 148
 image 420,869 61x51 node 151
 image 488,869 61x51 node 154
 image 388,960 123x24 node 163
-link 0 242,224 13x40 256,224 6x40 262,224 46x40 200,224 150x40
+link 0 242,288 13x40 256,288 6x40 262,288 46x40 200,288 150x40
 link 0 488,724 56x19 544,724 8x19 552,724 16x19
 link 0 350,869 61x51
 link 0 420,869 61x51

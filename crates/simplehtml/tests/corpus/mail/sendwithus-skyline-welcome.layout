@@ -5,9 +5,9 @@ fill 0,0 530x901 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [100, 89, 75, 255]
-text 15,119 32px "BIJIZUS SA KALEMAC LOR!"
-text 15,169 24px "Pi tana bog faha hare"
-text 15,198 24px "be Kalemac tade!"
+text 15,212 32px "BIJIZUS SA KALEMAC LOR!"
+text 15,263 24px "Pi tana bog faha hare"
+text 15,292 24px "be Kalemac tade!"
 border 15,393 500x175 [0.0, 0.0, 1.0, 0.0]
 text 97,444 24px "Baco 03% zic zalima peni jit"
 text 199,473 24px "fanelev-ca!"
@@ -38,9 +38,9 @@ fill 0,0 600x901 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [100, 89, 75, 255]
-text 50,119 32px "BIJIZUS SA KALEMAC LOR!"
-text 50,169 24px "Pi tana bog faha hare"
-text 50,198 24px "be Kalemac tade!"
+text 50,212 32px "BIJIZUS SA KALEMAC LOR!"
+text 50,263 24px "Pi tana bog faha hare"
+text 50,292 24px "be Kalemac tade!"
 border 50,393 500x175 [0.0, 0.0, 1.0, 0.0]
 text 132,444 24px "Baco 03% zic zalima peni jit"
 text 234,473 24px "fanelev-ca!"
@@ -71,9 +71,9 @@ fill 0,0 900x901 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [100, 89, 75, 255]
-text 200,119 32px "BIJIZUS SA KALEMAC LOR!"
-text 200,169 24px "Pi tana bog faha hare"
-text 200,198 24px "be Kalemac tade!"
+text 200,212 32px "BIJIZUS SA KALEMAC LOR!"
+text 200,263 24px "Pi tana bog faha hare"
+text 200,292 24px "be Kalemac tade!"
 border 200,393 500x175 [0.0, 0.0, 1.0, 0.0]
 text 282,444 24px "Baco 03% zic zalima peni jit"
 text 384,473 24px "fanelev-ca!"

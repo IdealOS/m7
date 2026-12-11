@@ -5,9 +5,9 @@ fill 0,0 530x816 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [100, 89, 75, 255]
-text 15,119 32px "ZUZOTUTE FEGE!"
-text 15,169 24px "Kudamec fiki vijapod zade kiw fowi lot"
-text 15,198 24px "fiju tev'ti joji fotariz."
+text 15,212 32px "ZUZOTUTE FEGE!"
+text 15,263 24px "Kudamec fiki vijapod zade kiw fowi lot"
+text 15,292 24px "fiju tev'ti joji fotariz."
 border 15,393 500x90 [0.0, 0.0, 1.0, 0.0]
 text 55,444 24px "biwuvah 40% waj hi tev kudamec tob!"
 text 15,516 16px "Tev'te zu kut cacos ze jubu rejok hoj gumanubi, hazabazad"
@@ -34,9 +34,9 @@ fill 0,0 600x816 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [100, 89, 75, 255]
-text 50,119 32px "ZUZOTUTE FEGE!"
-text 50,169 24px "Kudamec fiki vijapod zade kiw fowi lot"
-text 50,198 24px "fiju tev'ti joji fotariz."
+text 50,212 32px "ZUZOTUTE FEGE!"
+text 50,263 24px "Kudamec fiki vijapod zade kiw fowi lot"
+text 50,292 24px "fiju tev'ti joji fotariz."
 border 50,393 500x90 [0.0, 0.0, 1.0, 0.0]
 text 90,444 24px "biwuvah 40% waj hi tev kudamec tob!"
 text 50,516 16px "Tev'te zu kut cacos ze jubu rejok hoj gumanubi, hazabazad"
@@ -63,9 +63,9 @@ fill 0,0 900x816 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [100, 89, 75, 255]
-text 200,119 32px "ZUZOTUTE FEGE!"
-text 200,169 24px "Kudamec fiki vijapod zade kiw fowi lot"
-text 200,198 24px "fiju tev'ti joji fotariz."
+text 200,212 32px "ZUZOTUTE FEGE!"
+text 200,263 24px "Kudamec fiki vijapod zade kiw fowi lot"
+text 200,292 24px "fiju tev'ti joji fotariz."
 border 200,393 500x90 [0.0, 0.0, 1.0, 0.0]
 text 240,444 24px "biwuvah 40% waj hi tev kudamec tob!"
 text 200,516 16px "Tev'te zu kut cacos ze jubu rejok hoj gumanubi, hazabazad"

@@ -108,7 +108,7 @@ fill 108,2122 141x43 [34, 34, 34, 255]
 fill 108,2122 141x43 [34, 34, 34, 255]
 border 108,2122 141x43 [1.0, 1.0, 1.0, 1.0]
 text 126,2148 15px "Puwuget Pibifa"
-text 0,2185 16px "\u{a0}"
+text 0,2205 16px "\u{a0}"
 fill 0,2220 360x230 [255, 255, 255, 255]
 text 20,2255 17px "Gehekemi led zivo jemuzevazumu,"
 text 20,2275 17px "satuvas lup do, memegaha vifar. Hosek"
@@ -251,7 +251,7 @@ fill 160,3126 141x43 [34, 34, 34, 255]
 fill 160,3126 141x43 [34, 34, 34, 255]
 border 160,3126 141x43 [1.0, 1.0, 1.0, 1.0]
 text 178,3152 15px "Puwuget Pibifa"
-text 0,3183 16px "\u{a0}"
+text 0,3203 16px "\u{a0}"
 fill 0,3219 600x150 [255, 255, 255, 255]
 text 20,3253 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
 text 20,3273 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
@@ -383,7 +383,7 @@ fill 490,1899 141x43 [34, 34, 34, 255]
 fill 490,1899 141x43 [34, 34, 34, 255]
 border 490,1899 141x43 [1.0, 1.0, 1.0, 1.0]
 text 508,1925 15px "Puwuget Pibifa"
-text 110,2017 16px "\u{a0}"
+text 110,2037 16px "\u{a0}"
 fill 110,2052 680x130 [255, 255, 255, 255]
 text 130,2086 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
 text 130,2106 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih. Kisohoji"

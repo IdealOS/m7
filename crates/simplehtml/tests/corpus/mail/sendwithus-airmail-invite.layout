@@ -1,140 +1,140 @@
 == 360px
-size 360x842
-fill 0,0 360x842 [255, 255, 255, 255]
-fill 0,0 500x842 [249, 248, 248, 255]
+size 360x843
+fill 0,0 360x843 [255, 255, 255, 255]
+fill 0,0 500x843 [249, 248, 248, 255]
 text 198,32 16px "Surocuf Puja"
-fill 0,48 500x643 [255, 255, 255, 255]
+fill 0,48 500x644 [255, 255, 255, 255]
 text 118,89 16px "Fibak gos lo sofab se Fowujem Cu!"
-fill 55,116 282x50 [255, 254, 234, 255]
-border 55,116 282x50 [1.0, 1.0, 1.0, 1.0]
-text 100,134 16px "Fakiko vepa:"
-text 204,134 16px "29810241571"
-border 42,226 82x82 [1.0, 1.0, 1.0, 1.0]
-text 42,330 16px "Jore:"
-text 90,330 16px "Hor"
-text 42,354 16px "Dok"
-text 158,218 16px "Ru Mij,"
-text 158,266 16px "C nuk ti wo Fowujem Cu dinonad wasip"
-text 158,290 16px "C wed no vida vi lisafu fowujem"
-text 158,314 16px "sofab! C miju zud lu vawola so pa zud"
-text 158,338 16px "wed niz tu nuv. Lufu zud gava Fowujem"
-text 158,362 16px "Cu, zud'se mu baza lu no nuv tehic vi"
-text 158,386 16px "Fowujem sofab jul!"
-text 41,414 16px "Korolad C'ri ketasen zud, zud wed kame wav jib luwuv"
-text 41,438 16px "fakiko vepa lu fanaril r 42% heronufa se zud wadiz"
-text 41,462 16px "wabera vigerasacewe!"
-fill 154,499 192x38 [65, 204, 0, 255]
-border 154,499 192x38 [1.0, 1.0, 1.0, 1.0]
-text 202,523 16px "Pose ti riz!"
-text 41,579 16px "Casavu pa taco,"
-image 41,597 100x16 node 88
-fill 0,691 500x151 [229, 229, 229, 255]
-border 0,691 500x75 [1.0, 0.0, 0.0, 0.0]
-fill 0,692 500x74 [229, 229, 229, 255]
-fill 0,692 500x74 [229, 229, 229, 255]
-text 50,734 16px "Sum me bebak"
-text 154,734 16px "to zud numi vam zehumozag be vijecaco"
-border 0,766 500x76 [1.0, 0.0, 1.0, 0.0]
-fill 0,767 500x74 [229, 229, 229, 255]
-fill 25,792 450x24 [229, 229, 229, 255]
-text 50,809 16px "Cozubub Nu\u{a0}\u{a0}|\u{a0}\u{a0} Vulejufo\u{a0}\u{a0}|\u{a0}\u{a0} Lumewaw\u{a0}\u{a0}|\u{a0}\u{a0} Ledofoz"
+fill 55,116 282x51 [255, 254, 234, 255]
+border 55,116 282x51 [1.0, 1.0, 1.0, 1.0]
+text 100,146 16px "Fakiko vepa:"
+text 204,146 16px "29810241571"
+border 42,228 82x82 [1.0, 1.0, 1.0, 1.0]
+text 42,331 16px "Jore:"
+text 90,331 16px "Hor"
+text 42,355 16px "Dok"
+text 158,219 16px "Ru Mij,"
+text 158,267 16px "C nuk ti wo Fowujem Cu dinonad wasip"
+text 158,291 16px "C wed no vida vi lisafu fowujem"
+text 158,315 16px "sofab! C miju zud lu vawola so pa zud"
+text 158,339 16px "wed niz tu nuv. Lufu zud gava Fowujem"
+text 158,363 16px "Cu, zud'se mu baza lu no nuv tehic vi"
+text 158,387 16px "Fowujem sofab jul!"
+text 41,415 16px "Korolad C'ri ketasen zud, zud wed kame wav jib luwuv"
+text 41,439 16px "fakiko vepa lu fanaril r 42% heronufa se zud wadiz"
+text 41,463 16px "wabera vigerasacewe!"
+fill 154,500 192x38 [65, 204, 0, 255]
+border 154,500 192x38 [1.0, 1.0, 1.0, 1.0]
+text 202,524 16px "Pose ti riz!"
+text 41,580 16px "Casavu pa taco,"
+image 41,598 100x16 node 88
+fill 0,692 500x151 [229, 229, 229, 255]
+border 0,692 500x75 [1.0, 0.0, 0.0, 0.0]
+fill 0,693 500x74 [229, 229, 229, 255]
+fill 0,693 500x74 [229, 229, 229, 255]
+text 50,735 16px "Sum me bebak"
+text 154,735 16px "to zud numi vam zehumozag be vijecaco"
+border 0,767 500x76 [1.0, 0.0, 1.0, 0.0]
+fill 0,768 500x74 [229, 229, 229, 255]
+fill 25,793 450x24 [229, 229, 229, 255]
+text 50,810 16px "Cozubub Nu\u{a0}\u{a0}|\u{a0}\u{a0} Vulejufo\u{a0}\u{a0}|\u{a0}\u{a0} Lumewaw\u{a0}\u{a0}|\u{a0}\u{a0} Ledofoz"
 link 0 198,19 56x16 254,19 8x16 262,19 32x16 294,19 8x16
-link 0 202,500 32x36 234,500 8x36 242,500 16x36 258,500 8x36 266,500 32x36 154,499 192x38
-link 0 50,717 24x24 74,717 8x24 82,717 16x24 98,717 8x24 106,717 40x24
-link 0 50,792 56x24 106,792 8x24 114,792 16x24
-link 0 178,792 64x24
-link 0 290,792 56x24
-link 0 394,792 56x24
+link 0 202,501 32x36 234,501 8x36 242,501 16x36 258,501 8x36 266,501 32x36 154,500 192x38
+link 0 50,718 24x24 74,718 8x24 82,718 16x24 98,718 8x24 106,718 40x24
+link 0 50,793 56x24 106,793 8x24 114,793 16x24
+link 0 178,793 64x24
+link 0 290,793 56x24
+link 0 394,793 56x24
 == 600px
-size 600x842
-fill 0,0 600x842 [255, 255, 255, 255]
-fill 0,0 600x842 [249, 248, 248, 255]
+size 600x843
+fill 0,0 600x843 [255, 255, 255, 255]
+fill 0,0 600x843 [249, 248, 248, 255]
 text 248,32 16px "Surocuf Puja"
-fill 0,48 600x643 [255, 255, 255, 255]
+fill 0,48 600x644 [255, 255, 255, 255]
 text 168,89 16px "Fibak gos lo sofab se Fowujem Cu!"
-fill 105,116 282x50 [255, 254, 234, 255]
-border 105,116 282x50 [1.0, 1.0, 1.0, 1.0]
-text 150,134 16px "Fakiko vepa:"
-text 254,134 16px "29810241571"
-border 92,226 82x82 [1.0, 1.0, 1.0, 1.0]
-text 92,330 16px "Jore:"
-text 140,330 16px "Hor"
-text 92,354 16px "Dok"
-text 208,218 16px "Ru Mij,"
-text 208,266 16px "C nuk ti wo Fowujem Cu dinonad wasip"
-text 208,290 16px "C wed no vida vi lisafu fowujem"
-text 208,314 16px "sofab! C miju zud lu vawola so pa zud"
-text 208,338 16px "wed niz tu nuv. Lufu zud gava Fowujem"
-text 208,362 16px "Cu, zud'se mu baza lu no nuv tehic vi"
-text 208,386 16px "Fowujem sofab jul!"
-text 91,414 16px "Korolad C'ri ketasen zud, zud wed kame wav jib luwuv"
-text 91,438 16px "fakiko vepa lu fanaril r 42% heronufa se zud wadiz"
-text 91,462 16px "wabera vigerasacewe!"
-fill 204,499 192x38 [65, 204, 0, 255]
-border 204,499 192x38 [1.0, 1.0, 1.0, 1.0]
-text 252,523 16px "Pose ti riz!"
-text 91,579 16px "Casavu pa taco,"
-image 91,597 100x16 node 88
-fill 0,691 600x151 [229, 229, 229, 255]
-border 0,691 600x75 [1.0, 0.0, 0.0, 0.0]
-fill 50,692 500x74 [229, 229, 229, 255]
-fill 50,692 500x74 [229, 229, 229, 255]
-text 100,734 16px "Sum me bebak"
-text 204,734 16px "to zud numi vam zehumozag be vijecaco"
-border 0,766 600x76 [1.0, 0.0, 1.0, 0.0]
-fill 50,767 500x74 [229, 229, 229, 255]
-fill 75,792 450x24 [229, 229, 229, 255]
-text 100,809 16px "Cozubub Nu\u{a0}\u{a0}|\u{a0}\u{a0} Vulejufo\u{a0}\u{a0}|\u{a0}\u{a0} Lumewaw\u{a0}\u{a0}|\u{a0}\u{a0} Ledofoz"
+fill 105,116 282x51 [255, 254, 234, 255]
+border 105,116 282x51 [1.0, 1.0, 1.0, 1.0]
+text 150,146 16px "Fakiko vepa:"
+text 254,146 16px "29810241571"
+border 92,228 82x82 [1.0, 1.0, 1.0, 1.0]
+text 92,331 16px "Jore:"
+text 140,331 16px "Hor"
+text 92,355 16px "Dok"
+text 208,219 16px "Ru Mij,"
+text 208,267 16px "C nuk ti wo Fowujem Cu dinonad wasip"
+text 208,291 16px "C wed no vida vi lisafu fowujem"
+text 208,315 16px "sofab! C miju zud lu vawola so pa zud"
+text 208,339 16px "wed niz tu nuv. Lufu zud gava Fowujem"
+text 208,363 16px "Cu, zud'se mu baza lu no nuv tehic vi"
+text 208,387 16px "Fowujem sofab jul!"
+text 91,415 16px "Korolad C'ri ketasen zud, zud wed kame wav jib luwuv"
+text 91,439 16px "fakiko vepa lu fanaril r 42% heronufa se zud wadiz"
+text 91,463 16px "wabera vigerasacewe!"
+fill 204,500 192x38 [65, 204, 0, 255]
+border 204,500 192x38 [1.0, 1.0, 1.0, 1.0]
+text 252,524 16px "Pose ti riz!"
+text 91,580 16px "Casavu pa taco,"
+image 91,598 100x16 node 88
+fill 0,692 600x151 [229, 229, 229, 255]
+border 0,692 600x75 [1.0, 0.0, 0.0, 0.0]
+fill 50,693 500x74 [229, 229, 229, 255]
+fill 50,693 500x74 [229, 229, 229, 255]
+text 100,735 16px "Sum me bebak"
+text 204,735 16px "to zud numi vam zehumozag be vijecaco"
+border 0,767 600x76 [1.0, 0.0, 1.0, 0.0]
+fill 50,768 500x74 [229, 229, 229, 255]
+fill 75,793 450x24 [229, 229, 229, 255]
+text 100,810 16px "Cozubub Nu\u{a0}\u{a0}|\u{a0}\u{a0} Vulejufo\u{a0}\u{a0}|\u{a0}\u{a0} Lumewaw\u{a0}\u{a0}|\u{a0}\u{a0} Ledofoz"
 link 0 248,19 56x16 304,19 8x16 312,19 32x16 344,19 8x16
-link 0 252,500 32x36 284,500 8x36 292,500 16x36 308,500 8x36 316,500 32x36 204,499 192x38
-link 0 100,717 24x24 124,717 8x24 132,717 16x24 148,717 8x24 156,717 40x24
-link 0 100,792 56x24 156,792 8x24 164,792 16x24
-link 0 228,792 64x24
-link 0 340,792 56x24
-link 0 444,792 56x24
+link 0 252,501 32x36 284,501 8x36 292,501 16x36 308,501 8x36 316,501 32x36 204,500 192x38
+link 0 100,718 24x24 124,718 8x24 132,718 16x24 148,718 8x24 156,718 40x24
+link 0 100,793 56x24 156,793 8x24 164,793 16x24
+link 0 228,793 64x24
+link 0 340,793 56x24
+link 0 444,793 56x24
 == 900px
-size 900x839
-fill 0,0 900x839 [255, 255, 255, 255]
-fill 0,0 900x839 [249, 248, 248, 255]
+size 900x840
+fill 0,0 900x840 [255, 255, 255, 255]
+fill 0,0 900x840 [249, 248, 248, 255]
 text 398,32 16px "Surocuf Puja"
-fill 0,48 900x649 [255, 255, 255, 255]
+fill 0,48 900x650 [255, 255, 255, 255]
 text 292,104 30px "Fibak gos lo sofab se"
 text 368,148 30px "Fowujem Cu!"
-fill 255,182 270x50 [255, 254, 234, 255]
-border 255,182 270x50 [1.0, 1.0, 1.0, 1.0]
-text 300,199 15px "Fakiko vepa:"
-text 397,199 15px "29810241571"
-border 242,285 82x82 [1.0, 1.0, 1.0, 1.0]
-text 242,385 12px "Jore:"
-text 278,385 12px "Hor Dok"
-text 347,282 14px "Ru Mij,"
-text 347,324 14px "C nuk ti wo Fowujem Cu dinonad wasip C wed"
-text 347,345 14px "no vida vi lisafu fowujem sofab! C miju"
-text 347,366 14px "zud lu vawola so pa zud wed niz tu nuv."
-text 347,387 14px "Lufu zud gava Fowujem Cu, zud'se mu baza"
-text 347,408 14px "lu no nuv tehic vi Fowujem sofab jul!"
-text 241,433 14px "Korolad C'ri ketasen zud, zud wed kame wav jib luwuv fakiko"
-text 241,454 14px "vepa lu fanaril r 42% heronufa se zud wadiz wabera"
-text 241,475 14px "vigerasacewe!"
-fill 354,511 192x38 [65, 204, 0, 255]
-border 354,511 192x38 [1.0, 1.0, 1.0, 1.0]
-text 399,535 17px "Pose ti riz!"
-text 241,589 14px "Casavu pa taco,"
-image 241,606 88x14 node 88
-fill 0,697 900x142 [229, 229, 229, 255]
-border 0,697 900x72 [1.0, 0.0, 0.0, 0.0]
-fill 200,698 500x71 [229, 229, 229, 255]
-fill 200,698 500x71 [229, 229, 229, 255]
-text 275,738 14px "Sum me bebak"
-text 366,738 14px "to zud numi vam zehumozag be vijecaco"
-border 0,769 900x70 [1.0, 0.0, 1.0, 0.0]
-fill 200,770 500x68 [229, 229, 229, 255]
-fill 225,795 450x18 [229, 229, 229, 255]
-text 300,808 12px "Cozubub Nu\u{a0}\u{a0}|\u{a0}\u{a0} Vulejufo\u{a0}\u{a0}|\u{a0}\u{a0} Lumewaw\u{a0}\u{a0}|\u{a0}\u{a0} Ledofoz"
+fill 255,182 270x51 [255, 254, 234, 255]
+border 255,182 270x51 [1.0, 1.0, 1.0, 1.0]
+text 300,212 15px "Fakiko vepa:"
+text 397,212 15px "29810241571"
+border 242,286 82x82 [1.0, 1.0, 1.0, 1.0]
+text 242,386 12px "Jore:"
+text 278,386 12px "Hor Dok"
+text 347,283 14px "Ru Mij,"
+text 347,325 14px "C nuk ti wo Fowujem Cu dinonad wasip C wed"
+text 347,346 14px "no vida vi lisafu fowujem sofab! C miju"
+text 347,367 14px "zud lu vawola so pa zud wed niz tu nuv."
+text 347,388 14px "Lufu zud gava Fowujem Cu, zud'se mu baza"
+text 347,409 14px "lu no nuv tehic vi Fowujem sofab jul!"
+text 241,434 14px "Korolad C'ri ketasen zud, zud wed kame wav jib luwuv fakiko"
+text 241,455 14px "vepa lu fanaril r 42% heronufa se zud wadiz wabera"
+text 241,476 14px "vigerasacewe!"
+fill 354,512 192x38 [65, 204, 0, 255]
+border 354,512 192x38 [1.0, 1.0, 1.0, 1.0]
+text 399,536 17px "Pose ti riz!"
+text 241,590 14px "Casavu pa taco,"
+image 241,607 88x14 node 88
+fill 0,698 900x142 [229, 229, 229, 255]
+border 0,698 900x72 [1.0, 0.0, 0.0, 0.0]
+fill 200,699 500x71 [229, 229, 229, 255]
+fill 200,699 500x71 [229, 229, 229, 255]
+text 275,739 14px "Sum me bebak"
+text 366,739 14px "to zud numi vam zehumozag be vijecaco"
+border 0,770 900x70 [1.0, 0.0, 1.0, 0.0]
+fill 200,771 500x68 [229, 229, 229, 255]
+fill 225,796 450x18 [229, 229, 229, 255]
+text 300,809 12px "Cozubub Nu\u{a0}\u{a0}|\u{a0}\u{a0} Vulejufo\u{a0}\u{a0}|\u{a0}\u{a0} Lumewaw\u{a0}\u{a0}|\u{a0}\u{a0} Ledofoz"
 link 0 398,19 56x16 454,19 8x16 462,19 32x16 494,19 8x16
-link 0 399,512 34x36 433,512 8x36 442,512 17x36 458,512 8x36 467,512 34x36 354,511 192x38
-link 0 275,723 21x21 296,723 7x21 303,723 14x21 317,723 7x21 324,723 35x21
-link 0 300,795 42x18 342,795 6x18 348,795 12x18
-link 0 396,795 48x18
-link 0 480,795 42x18
-link 0 558,795 42x18
+link 0 399,513 34x36 433,513 8x36 442,513 17x36 458,513 8x36 467,513 34x36 354,512 192x38
+link 0 275,724 21x21 296,724 7x21 303,724 14x21 317,724 7x21 324,724 35x21
+link 0 300,796 42x18 342,796 6x18 348,796 12x18
+link 0 396,796 48x18
+link 0 480,796 42x18
+link 0 558,796 42x18

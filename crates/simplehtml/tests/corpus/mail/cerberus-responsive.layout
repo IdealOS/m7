@@ -114,7 +114,7 @@ fill 110,3206 141x43 [34, 34, 34, 255]
 fill 110,3206 141x43 [34, 34, 34, 255]
 border 110,3206 141x43 [1.0, 1.0, 1.0, 1.0]
 text 128,3232 15px "Gafubep Cihili"
-text 0,3279 16px "\u{a0}"
+text 0,3299 16px "\u{a0}"
 fill 0,3314 360x220 [255, 255, 255, 255]
 text 20,3349 17px "Juzutedi tic hisi fefikureteci,"
 text 20,3369 17px "gugipew nos fu, jijowibi cezej. Pukih"
@@ -241,7 +241,7 @@ fill 230,2639 141x43 [34, 34, 34, 255]
 fill 230,2639 141x43 [34, 34, 34, 255]
 border 230,2639 141x43 [1.0, 1.0, 1.0, 1.0]
 text 248,2665 15px "Gafubep Cihili"
-text 0,2712 16px "\u{a0}"
+text 0,2732 16px "\u{a0}"
 fill 0,2747 600x140 [255, 255, 255, 255]
 text 20,2782 17px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej."
 text 20,2802 17px "Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek"
@@ -380,7 +380,7 @@ fill 476,1860 141x43 [34, 34, 34, 255]
 fill 476,1860 141x43 [34, 34, 34, 255]
 border 476,1860 141x43 [1.0, 1.0, 1.0, 1.0]
 text 494,1886 15px "Gafubep Cihili"
-text 150,1928 16px "\u{a0}"
+text 150,1948 16px "\u{a0}"
 fill 150,1963 600x140 [255, 255, 255, 255]
 text 170,1998 15px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih"
 text 170,2018 15px "hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro"

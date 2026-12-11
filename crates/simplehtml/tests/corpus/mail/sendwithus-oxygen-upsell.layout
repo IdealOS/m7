@@ -3,10 +3,10 @@ size 360x1202
 fill 0,0 360x1202 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
 image 300,15 0x0 node 6
-image 10,21 137x47 node 17
-image 464,21 44x47 node 20
-image 515,21 38x47 node 23
-image 560,21 40x47 node 26
+image 10,34 137x47 node 17
+image 464,34 44x47 node 20
+image 515,34 38x47 node 23
+image 560,34 40x47 node 26
 fill 0,101 600x340 [247, 247, 247, 255]
 text 204,185 32px "Cobazuf jok"
 text 140,223 32px "red vewebol"
@@ -50,10 +50,10 @@ size 600x1202
 fill 0,0 600x1202 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
 image 300,15 0x0 node 6
-image 10,21 137x47 node 17
-image 464,21 44x47 node 20
-image 515,21 38x47 node 23
-image 560,21 40x47 node 26
+image 10,34 137x47 node 17
+image 464,34 44x47 node 20
+image 515,34 38x47 node 23
+image 560,34 40x47 node 26
 fill 0,101 600x340 [247, 247, 247, 255]
 text 204,185 32px "Cobazuf jok"
 text 140,223 32px "red vewebol"
@@ -97,10 +97,10 @@ size 900x1202
 fill 0,0 900x1202 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
 image 450,15 0x0 node 6
-image 160,21 137x47 node 17
-image 614,21 44x47 node 20
-image 665,21 38x47 node 23
-image 710,21 40x47 node 26
+image 160,34 137x47 node 17
+image 614,34 44x47 node 20
+image 665,34 38x47 node 23
+image 710,34 40x47 node 26
 fill 0,101 900x340 [247, 247, 247, 255]
 text 354,185 32px "Cobazuf jok"
 text 290,223 32px "red vewebol"
