@@ -60,6 +60,8 @@ export interface Store {
   complete(t: Todo, done: boolean): void;
   move(ids: string[], place: Place): void;
   addTodo(text: string): boolean;
+  /** A to-do for each of `texts`, in that order after the rest (a paste). */
+  addTodos(texts: string[]): void;
   removeTodos(ids: string[]): void;
   newProject(area: string | null): void;
   newArea(): void;
@@ -177,6 +179,16 @@ export function createStore(): Store {
       setProblem("");
       db.put(TODO, data).catch(fail);
       return true;
+    },
+    addTodos: (texts) => {
+      setProblem("");
+      let order = orderAfter(todos());
+      for (const text of texts) {
+        const data = newTodo(text, view(), today(), order);
+        if (!data) continue;
+        db.put(TODO, data).catch(fail);
+        order += 1;
+      }
     },
     removeTodos: (ids) => {
       const names = todos().filter((t) => ids.includes(t.id));

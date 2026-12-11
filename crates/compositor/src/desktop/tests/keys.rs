@@ -276,3 +276,74 @@ fn text_fields_take_emacs_and_mac_keys() {
     key_with(&mut d, Key::Char('q'), ctrl);
     assert_eq!(d.text_value(field), " hello", "other Ctrl letters type nothing");
 }
+
+/// A selectable list (app id 2, 10 rows) under a vstack (app id 3) that
+/// listens for `events`, with a text field (app id 4) beside it.
+fn clip_window(d: &mut Desktop, events: Value) -> u64 {
+    let mut ops = vec![
+        json!({"op": "create", "id": 3, "type": "vstack", "props": {"padding": 10, "gap": 10}}),
+        json!({"op": "create", "id": 4, "type": "text_field", "props": {"w": 200}}),
+        json!({"op": "create", "id": 2, "type": "vlist", "props": {
+            "count": 10, "row_height": 20, "w": 240, "h": 200, "selectable": "multiple"}}),
+        json!({"op": "insert", "parent": 1, "child": 3, "index": 0}),
+        json!({"op": "insert", "parent": 3, "child": 4, "index": 0}),
+        json!({"op": "insert", "parent": 3, "child": 2, "index": 1}),
+        json!({"op": "listen", "id": 3, "events": events}),
+    ];
+    for i in 0..10u64 {
+        ops.push(json!({"op": "create", "id": 10 + i, "type": "label", "props": {"text": format!("Row {i}"), "index": i}}));
+        ops.push(json!({"op": "insert", "parent": 2, "child": 10 + i, "index": i}));
+    }
+    open(d, 7, Value::Array(ops))
+}
+
+fn shortcut(d: &mut Desktop, c: char, mods: Mods) -> Vec<(NodeId, String, Value)> {
+    let out = d.input(Input::Key { key: Key::Char(c), mods }).1;
+    events(&out).into_iter().filter(|(_, e, _)| e != "selection").collect()
+}
+
+/// Command (or Ctrl) with X, C and V in a list go to the app listening for
+/// them, with the selected rows; a paste brings the clipboard.
+#[test]
+fn cut_copy_and_paste_in_a_list_go_to_the_app_listening_with_the_selection() {
+    let mut d = desk();
+    let w = clip_window(&mut d, json!(["copy", "cut", "paste"]));
+    let list = global(&d, w, 2);
+    d.set_focus(Some(list));
+    d.set_selection(
+        list,
+        crate::selection::Selection { ranges: vec![(1, 2), (5, 5)], anchor: Some(1), cursor: Some(5) },
+        false,
+    );
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let heard = shortcut(&mut d, 'c', cmd);
+    assert_eq!(heard, [(3, "copy".to_owned(), json!({"rows": [[1, 2], [5, 5]]}))]);
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    assert_eq!(shortcut(&mut d, 'x', ctrl)[0].1, "cut", "Ctrl works as Command");
+    d.clipboard = protocol::Clipboard { text: "one\ntwo".into(), doc: None };
+    assert_eq!(
+        shortcut(&mut d, 'v', cmd),
+        [(3, "paste".to_owned(), json!({"text": "one\ntwo", "doc": null}))]
+    );
+    // With Shift or Alt it's another shortcut, and the list keeps its rows.
+    assert!(shortcut(&mut d, 'c', Mods { shift: true, ..cmd }).is_empty());
+    assert_eq!(prop(&d, list, "_selected"), json!([[1, 2], [5, 5]]));
+}
+
+/// A text field keeps its own cut, copy and paste; an app hears only the
+/// events it listens for, and with nothing focused, the window's listener does.
+#[test]
+fn a_text_field_keeps_its_shortcuts_and_apps_hear_only_what_they_listen_for() {
+    let mut d = desk();
+    let w = clip_window(&mut d, json!(["copy"]));
+    let field = global(&d, w, 4);
+    d.set_focus(Some(field));
+    typed(&mut d, "hi");
+    let cmd = Mods { logo: true, ..Mods::default() };
+    d.input(Input::Key { key: Key::Char('a'), mods: cmd });
+    assert!(shortcut(&mut d, 'c', cmd).is_empty());
+    assert_eq!(d.clipboard.text, "hi", "the field copied");
+    d.set_focus(None);
+    assert_eq!(shortcut(&mut d, 'c', cmd), [(3, "copy".to_owned(), json!({}))]);
+    assert!(shortcut(&mut d, 'v', cmd).is_empty(), "not listening for paste");
+}
