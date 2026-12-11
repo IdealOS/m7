@@ -226,6 +226,9 @@ jobs:
           key: gungraun-${{ steps.rustc.outputs.version }}-${{ github.event.pull_request.base.sha || github.sha }}
           restore-keys: gungraun-${{ steps.rustc.outputs.version }}-
       - run: cargo bench --no-run
+      # Instruction counts depend a little on the CPU (glibc picks its memcpy
+      # and others by what the CPU has), so say which one this was.
+      - run: grep -m1 'model name' /proc/cpuinfo; grep -o -w 'avx2\|avx512f\|erms\|fsrm' /proc/cpuinfo | sort -u | tr '\n' ' '
       - name: Count instructions, against main's
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
@@ -234,8 +237,9 @@ jobs:
             set -- --save-baseline=main
           fi
           cargo bench -- --parallel "$@" --output-format=json > target/bench.jsonl
+      # In the log as well as the summary, which needs signing in to read.
       - if: always()
-        run: node ../../../tools/bench-table.ts target/bench.jsonl >> "$GITHUB_STEP_SUMMARY"
+        run: node ../../../tools/bench-table.ts target/bench.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
       - if: github.event_name == 'push'
         uses: actions/cache/save@v4
         with:
