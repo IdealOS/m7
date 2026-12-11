@@ -177,6 +177,8 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
       hidden: () => e() === undefined,
       size: 11,
       class: "event-chip",
+      w: "100%",
+      min_w: 0,
       color: () => color(e()),
       text_color: "#ffffff",
       h: 20,
@@ -190,7 +192,7 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
   };
   const cell = (i: number) =>
     vstack(
-      { class: cellClass(i), gap: 2, padding: 4, align: "stretch", min_h: 0 },
+      { class: cellClass(i), gap: 2, padding: 4, align: "stretch", grow: 1, w: 0, min_w: 0, min_h: 0 },
       hstack(
         {},
         button({
@@ -211,11 +213,14 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
       }),
     );
   const week = (w: number) =>
-    grid({ columns: 7, gap: 0, grow: 1, hidden: () => w >= weeksIn(month()) }, ...Array.from({ length: 7 }, (_, d) => cell(w * 7 + d)));
+    hstack(
+      { gap: 0, grow: 1, h: 0, min_h: 0, align: "stretch", hidden: () => w >= weeksIn(month()) },
+      ...Array.from({ length: 7 }, (_, d) => cell(w * 7 + d)),
+    );
   const monthView = vstack(
-    { grow: 1, hidden: () => view() !== "month" },
+    { grow: 1, align: "stretch", hidden: () => view() !== "month" },
     grid({ columns: 7, gap: 0, padding: [0, 0, 4, 0] }, ...weekdayNames().map((n) => label({ text: n, size: 12, color: "$muted", align: "center" }))),
-    vstack({ grow: 1, gap: 0, class: "month" }, ...Array.from({ length: 6 }, (_, w) => week(w))),
+    vstack({ grow: 1, gap: 0, align: "stretch", class: "month" }, ...Array.from({ length: 6 }, (_, w) => week(w))),
   );
 
   // --- The agenda ----------------------------------------------------------------
@@ -415,7 +420,7 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
       tab("month", "Month"),
       tab("agenda", "Agenda"),
     ),
-    hstack({ grow: 1, padding: [0, 10, 10, 10] }, monthView, agendaView),
+    hstack({ grow: 1, align: "stretch", padding: [0, 10, 10, 10] }, monthView, agendaView),
   );
   return split({ ratio: 0.17 }, sidebar, split({ ratio: 0.7 }, main, right));
 });
