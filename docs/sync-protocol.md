@@ -68,6 +68,12 @@ signing key and the server's address. Sealing and the wire format are
 - **Compaction (later):** a device uploads one record holding a fresh snapshot
   and marks it as a base; the server may then drop the entries before it,
   after a grace period so slower devices aren't left without their next record.
+- **Devices:** the first device sets offsite backup up as before; each other
+  device joins the same vault with an invite of its own and the first device's
+  recovery code (`offsite_setup` with `recovery_code`, or Settings), which opens
+  the vault key from the vault's key file. Then Settings' Sync to-dos switch
+  (`sync_settings`) turns sync on; backupd runs a round every minute, and on
+  `sync_now`, against dbd's system-only sync methods.
 - **Notification:** none; devices poll `changes` (cheap: a cursor compare)
   every 30 to 60 seconds and when they make a change. A long-poll or WebSocket
   can come later without changing the records.
