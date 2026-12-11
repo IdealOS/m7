@@ -25,10 +25,12 @@ impl Desktop {
                 // A surface that takes no input lets it through to what's under
                 // it: a PDF page, so the list of pages scrolls.
                 NodeKind::Surface if !self.inert(id) => return Some((id, kind, rect)),
-                // An html page takes presses on its links; the rest go to what
-                // holds it, so it scrolls.
+                // An html page takes a mouse's presses, to select its text; a
+                // finger's, only on its links, the rest going to what holds it,
+                // so it scrolls.
                 NodeKind::Html
-                    if self.html_link_at(id, rect, x, y).is_some()
+                    if !self.touch
+                        || self.html_link_at(id, rect, x, y).is_some()
                         || self.html_large_at(id, rect, x, y).is_some() =>
                 {
                     return Some((id, kind, rect));
@@ -152,6 +154,7 @@ impl Desktop {
             if let Some(view) = self.terms.get_mut(&old) {
                 view.sel = None;
             }
+            self.read_sels.remove(&old);
             self.surface_input(old, protocol::surface::SurfaceInput::Focus { on: false });
         }
         self.focus = node;

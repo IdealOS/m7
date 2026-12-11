@@ -52,6 +52,7 @@ use crate::textedit::{Edit, Move, Splice};
 use crate::texthistory::{Kind, TextHistory};
 use crate::theme;
 use crate::wm::{self, WindowManager};
+use readtext::{ReadClick, ReadSel, Spot, Unit};
 
 mod bound;
 mod effects;
@@ -64,6 +65,7 @@ mod lists;
 mod menus;
 mod pointer;
 mod prompts;
+mod readtext;
 mod requests;
 mod surfaces;
 mod system;
@@ -378,6 +380,17 @@ enum Drag {
     Slider(NodeId),
     /// Selecting text with the pointer.
     Text(NodeId),
+    /// Selecting read-only text (a page's, a selectable label's) with the
+    /// pointer, by `unit`, from `origin` (the word or paragraph a double or
+    /// triple click chose). Pressed on a link (`link`) and not yet moved from
+    /// `from`: let go there, it follows the link.
+    ReadText {
+        node: NodeId,
+        link: Option<usize>,
+        from: (f32, f32),
+        unit: Unit,
+        origin: (Spot, Spot),
+    },
     Split(NodeId),
     /// Dragging content to scroll it; `velocity` (pixels per second) carries on
     /// when it's let go.
@@ -507,6 +520,8 @@ enum Over {
     Title(u64),
     /// A divider between a table's columns.
     Column(NodeId),
+    /// Text the pointer selects or edits.
+    Text,
 }
 
 /// An open popup menu.
@@ -543,6 +558,12 @@ enum MenuFor {
     Menu(NodeId),
     /// A node's context menu (`context_menu`), opened by a secondary click.
     Context(NodeId),
+    /// A secondary click on read-only text `text` with text selected: Copy,
+    /// then `context`'s own items, if a node there has a context menu.
+    Copy {
+        text: NodeId,
+        context: Option<NodeId>,
+    },
     Launcher,
     /// An app window's app menu, from the button at its title bar's right end.
     App(u64),
@@ -558,6 +579,9 @@ const CATEGORY_ITEM: &str = ":category:";
 /// An app menu's "About" item's value; the app's own items' values are their
 /// labels, so it starts with a character none of those can be told apart by.
 const ABOUT_ITEM: &str = "\u{0}about";
+/// The Copy item's value in read-only text's context menu; the node's own
+/// items' values are their labels, so it starts with a character none can.
+const COPY_ITEM: &str = "\u{0}copy";
 
 /// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
 fn is_blob_hash(s: &str) -> bool {
@@ -612,6 +636,10 @@ pub struct Desktop {
     pub workspace: u32,
     focus: Option<NodeId>,
     edits: HashMap<NodeId, Edit>,
+    /// Read-only text's selections (see `readtext`), by node.
+    read_sels: HashMap<NodeId, ReadSel>,
+    /// The last press on read-only text, for double and triple clicks.
+    read_click: Option<ReadClick>,
     /// Bound text fields following their documents, and for each, how many of
     /// its edits db hasn't answered yet, the newest change set they made, and
     /// the newest text that arrived meanwhile. Text that arrives while edits are
@@ -822,6 +850,8 @@ impl Desktop {
             workspace: 1,
             focus: None,
             edits: HashMap::new(),
+            read_sels: HashMap::new(),
+            read_click: None,
             follows: HashMap::new(),
             histories: HashMap::new(),
             selects_told: HashMap::new(),

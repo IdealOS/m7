@@ -57,6 +57,12 @@ pub fn icon_of(p: &Props) -> Option<char> {
     p.get("icon").and_then(Value::as_str).and_then(crate::fonts::icon)
 }
 
+/// What a selection in a label with props `p`, drawn in `rect`, was measured
+/// against: its width and its text's length. Either changing drops it.
+pub fn label_shape(p: &Props, rect: Rect) -> [f64; 2] {
+    [rect.w as f64, label_text(p).chars().count() as f64]
+}
+
 /// A label's or text's `align` prop.
 pub fn align_of(p: &Props) -> Align {
     match p.get("align").and_then(Value::as_str) {
@@ -703,6 +709,16 @@ pub fn draw(
             // One line, centered down its rectangle, clipped to it.
             let (at, clip) =
                 if truncate { (line_in(rect, size), clip.intersect(&rect)) } else { (rect, clip) };
+            // Selected text (`selectable: true`), measured at this width and text.
+            if p.contains_key("_sel_for")
+                && let Some(sel) = crate::html::selection(p, &label_shape(p, rect))
+            {
+                let ink = style.selection.unwrap_or(style.var("selection"));
+                for r in sel {
+                    let r = Rect { x: rect.x + r.x, y: rect.y + r.y, ..r };
+                    o.quad_clipped(r, ink, Rgba::TRANSPARENT, 0.0, 0.0, clip);
+                }
+            }
             // Rich text: its runs, end to end, each styled its own way. One
             // line cut off with "…" is styled the label's way.
             match p

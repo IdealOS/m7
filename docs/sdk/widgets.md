@@ -48,6 +48,7 @@ export default () =>
 | `weight` | `Prop<"normal" \| "bold">` | `bold`, or `normal`. |
 | `align` | `Prop<"left" \| "center" \| "right">` | Where each line sits in the label's width. |
 | `truncate` | `Prop<boolean>` | One line, ending in "…" where it doesn't fit (a table's cells). |
+| `selectable` | `Prop<boolean>` | Its text can be selected with the pointer (a double click takes a word, a triple click a line) and copied with Command-C. Not with `truncate`. |
 | `stroke` | `Prop<string>` | Outlined text: a line round each glyph in this colour, drawn over it (with `color: "transparent"`, the outline alone). |
 | `stroke_width` | `Prop<number>` | The outline's width in px (default 1). |
 | `stroke_join` | `Prop<"miter" \| "round" \| "bevel">` | How its corners are drawn: `miter` (the default), `round` or `bevel`. |

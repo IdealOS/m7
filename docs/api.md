@@ -634,6 +634,11 @@ the label's own where left out (`font` a family name, `weight` `"bold"`,
 `"normal"` or 100 to 900, `color` as for `color`). The runs read as one text,
 wrapping together, and each row is as tall as its largest run. A label with
 `truncate` draws its runs' text in its own style.
+A `label` (or `text`) with `selectable: true` (and no `truncate`) can have its
+text selected with the pointer and copied with Command-C, as an `html` page's
+can; the compositor keeps the selection and draws it from `_sel` (boxes from
+the node's top left), measured for `_sel_for` (its width and its text's
+length; a page's width and number of runs), so resizing drops it.
 A `label` (or `text`) with `stroke` (a colour) is outlined text: a line
 `stroke_width` px wide (default 1, with `stroke_join` as for paths) round each
 glyph, over it; with `color: "transparent"` only the outline is drawn. Outlined

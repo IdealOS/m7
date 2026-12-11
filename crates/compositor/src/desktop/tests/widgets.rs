@@ -418,3 +418,80 @@ fn a_dialog_takes_the_focus_when_it_opens() {
     let out = typed(&mut d, "pw");
     assert!(out.iter().any(|o| matches!(o, Out::Part { data, .. } if data["value"] == "pw")));
 }
+
+/// A window with two labels (app ids 2 and 3), the first `selectable`; returns
+/// them.
+fn labels(d: &mut Desktop, first: Value) -> (NodeId, NodeId) {
+    let w = open(
+        d,
+        1,
+        json!([
+            {"op": "create", "id": 4, "type": "vstack", "props": {"padding": 10, "gap": 8}},
+            {"op": "create", "id": 2, "type": "label", "props": first},
+            {"op": "create", "id": 3, "type": "label", "props": {"text": "Not this one"}},
+            {"op": "insert", "parent": 1, "child": 4, "index": 0},
+            {"op": "insert", "parent": 4, "child": 2, "index": 0},
+            {"op": "insert", "parent": 4, "child": 3, "index": 1},
+        ]),
+    );
+    d.relayout();
+    (global(d, w, 2), global(d, w, 3))
+}
+
+fn copy(d: &mut Desktop) -> String {
+    d.input(Input::Key { key: Key::Char('c'), mods: Mods { logo: true, ..Mods::default() } });
+    d.clipboard.text.clone()
+}
+
+#[test]
+fn a_selectable_labels_text_is_dragged_over_and_copied() {
+    let mut d = desk();
+    let (label, other) = labels(&mut d, json!({"text": "Order 1234 shipped", "selectable": true}));
+    let (r, _) = d.scene.screen_rects()[&label];
+    let line = r.y + 8.0;
+    drag(&mut d, (r.x + 1.0, line), (r.x + r.w + 40.0, line));
+    assert_eq!(d.focus, Some(label));
+    assert_eq!(copy(&mut d), "Order 1234 shipped");
+    let sel = prop(&d, label, "_sel");
+    assert_eq!(sel.as_array().map(Vec::len), Some(1), "{sel}");
+    // A double click takes a word.
+    let at = center(&mut d, label);
+    let (r, _) = d.scene.screen_rects()[&label];
+    let number = (r.x + 50.0, at.1);
+    click(&mut d, number);
+    click(&mut d, number);
+    assert_eq!(copy(&mut d), "1234");
+    // Command-A takes all of it.
+    d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } });
+    assert_eq!(copy(&mut d), "Order 1234 shipped");
+    // A label that doesn't say it's selectable isn't: a press there leaves the keyboard.
+    let at = center(&mut d, other);
+    drag(&mut d, (at.0 - 30.0, at.1), (at.0 + 30.0, at.1));
+    assert_eq!(d.focus, None);
+    assert_eq!(prop(&d, label, "_sel"), Value::Null, "the first label's selection went with the keyboard");
+}
+
+#[test]
+fn a_selectable_labels_rich_text_and_wrapped_lines_copy_as_they_read() {
+    let mut d = desk();
+    let runs = json!([{"text": "Bold ", "weight": "bold"}, {"text": "and plain, wrapping over a few lines of a narrow label"}]);
+    let (label, _) = labels(&mut d, json!({"runs": runs, "selectable": true, "w": 120}));
+    let at = center(&mut d, label);
+    click(&mut d, at);
+    d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } });
+    assert_eq!(copy(&mut d), "Bold and plain, wrapping over a few lines of a narrow label");
+    let rows = prop(&d, label, "_sel").as_array().map_or(0, Vec::len);
+    assert!(rows >= 3, "a box on each row: {rows}");
+}
+
+#[test]
+fn over_a_text_field_or_selectable_label_the_pointer_is_an_i_beam() {
+    let mut d = desk();
+    let (label, other) = labels(&mut d, json!({"text": "Select me", "selectable": true}));
+    let at = center(&mut d, label);
+    move_to(&mut d, at);
+    assert_eq!(d.cursor_shape(), crate::cursor::Shape::Text);
+    let at = center(&mut d, other);
+    move_to(&mut d, at);
+    assert_eq!(d.cursor_shape(), crate::cursor::Shape::Arrow);
+}

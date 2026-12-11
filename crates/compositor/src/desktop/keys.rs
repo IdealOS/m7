@@ -122,9 +122,12 @@ impl Desktop {
         }
         let focus = self.focus.filter(|&n| self.scene.node(n).is_some());
         // Cut, copy and paste where the focus isn't text go to the app that
-        // listens for them, if one does.
-        let in_text =
-            focus.is_some_and(|n| matches!(self.kind(n), Some(NodeKind::TextField | NodeKind::TextArea)));
+        // listens for them, if one does. Text fields, text areas and read-only
+        // text with something selected copy their own selection.
+        let in_text = focus.is_some_and(|n| {
+            matches!(self.kind(n), Some(NodeKind::TextField | NodeKind::TextArea))
+                || self.has_read_selection(n)
+        });
         if !in_text && self.clip_key(focus, key, mods) {
             return Effect::default();
         }
@@ -136,6 +139,7 @@ impl Desktop {
         // What the focused widget does with the key; one that doesn't use it goes
         // on to a key listener (see `key_to_listener`).
         let used = match self.kind(node) {
+            Some(NodeKind::Html | NodeKind::Label | NodeKind::Text) if self.read_key(node, key, mods) => true,
             Some(NodeKind::Vlist) => {
                 self.list_key(node, key, mods);
                 true

@@ -392,6 +392,9 @@ export interface LabelProps extends Common {
   align?: Prop<"left" | "center" | "right">;
   /** One line, ending in "…" where it doesn't fit (a table's cells). */
   truncate?: Prop<boolean>;
+  /** Its text can be selected with the pointer (a double click takes a word, a
+   * triple click a line) and copied with Command-C. Not with `truncate`. */
+  selectable?: Prop<boolean>;
   /** Outlined text: a line round each glyph in this colour, drawn over it
    * (with `color: "transparent"`, the outline alone). */
   stroke?: Prop<string>;
@@ -806,7 +809,8 @@ export interface HtmlProps extends Common {
 
 /** An HTML email or help page, laid out at the node's width and drawn by the
  * compositor. It's as tall as the page, so put it in a `scroll`. Tab moves
- * through its links. */
+ * through its links. Its text can be selected with the pointer and copied with
+ * Command-C (or the menu a secondary click opens). */
 export function html(props: HtmlProps): UiNode {
   return node("html", { ...props });
 }

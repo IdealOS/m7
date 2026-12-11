@@ -1343,17 +1343,7 @@ impl Layout {
         y: f32,
     ) -> usize {
         let (fonts, p) = self.paragraphs(node, text, font, width);
-        let Some(cursor) = p.hit(fonts, x.max(0.0), y.max(0.0)) else {
-            return if y < 0.0 { 0 } else { text.chars().count() };
-        };
-        let mut chars = 0;
-        for (i, line) in text.split('\n').enumerate() {
-            if i == cursor.line {
-                return chars + line[..cursor.index.min(line.len())].chars().count();
-            }
-            chars += line.chars().count() + 1;
-        }
-        text.chars().count()
+        hit_index(fonts, p, text, x, y)
     }
 
     /// The highlight rectangles for characters `a..b` of `text` in text widget
@@ -1371,31 +1361,25 @@ impl Layout {
         if a >= b {
             return Vec::new();
         }
-        let (la, oa) = line_and_byte(text, a);
-        let (lb, ob) = line_and_byte(text, b);
         let (fonts, p) = self.paragraphs(node, text, font, width);
-        let (top, rows) = p.rows(fonts, la, lb);
-        let mut out = Vec::new();
-        for run in rows {
-            let from = if run.line_i == la { oa } else { 0 };
-            let to = if run.line_i == lb { ob } else { usize::MAX };
-            let mut x0 = f32::MAX;
-            let mut x1 = f32::MIN;
-            for g in run.glyphs.iter().filter(|g| g.end > from && g.start < to) {
-                x0 = x0.min(g.x);
-                x1 = x1.max(g.x + g.w);
-            }
-            // A selected line break shows as a sliver at the line's end.
-            if run.line_i < lb && run.glyphs.last().is_none_or(|g| g.end <= to) {
-                let end = run.glyphs.last().map_or(0.0, |g| g.x + g.w);
-                x0 = x0.min(end);
-                x1 = x1.max(end + 4.0);
-            }
-            if x1 > x0 {
-                out.push(Rect { x: x0, y: top + run.line_top, w: x1 - x0, h: run.line_height });
-            }
+        rects_between(fonts, p, text, a, b)
+    }
+
+    /// The character nearest (`x`, `y`) in read-only text `drawn`, measured
+    /// from where it's drawn.
+    pub fn drawn_index_at(&mut self, drawn: &Drawn, x: f32, y: f32) -> usize {
+        let mut p = drawn.paragraphs(&mut self.fonts);
+        hit_index(&mut self.fonts, &mut p, &drawn.text, x, y)
+    }
+
+    /// The highlight rectangles for characters `a..b` of read-only text
+    /// `drawn`, one per row, measured from where it's drawn.
+    pub fn drawn_rects(&mut self, drawn: &Drawn, a: usize, b: usize) -> Vec<Rect> {
+        if a >= b {
+            return Vec::new();
         }
-        out
+        let mut p = drawn.paragraphs(&mut self.fonts);
+        rects_between(&mut self.fonts, &mut p, &drawn.text, a, b)
     }
 
     /// The height of `text` in text widget `node`, wrapped at `width`: exact
@@ -1412,6 +1396,85 @@ impl Layout {
         let (fonts, p) = self.paragraphs(node, text, font, width);
         p.height_through(fonts, through).ceil().max((font.size * 1.3).ceil())
     }
+}
+
+/// Read-only text as the renderer draws it (a label's, or a run of an html
+/// page's), for selecting it: shaped the way `render.rs` shapes a text item
+/// that isn't truncated and has no icon, so clicks and highlights line up with
+/// the glyphs.
+#[derive(Debug, Clone)]
+pub struct Drawn {
+    pub text: String,
+    pub font: Font,
+    /// Where lines wrap; `None` for one long line.
+    pub width: Option<f32>,
+    pub align: crate::scene::Align,
+    /// Rich text's runs.
+    pub runs: Option<crate::rich::Runs>,
+}
+
+impl Drawn {
+    fn paragraphs(&self, fonts: &mut FontSystem) -> Paragraphs {
+        use glyphon::cosmic_text::Align;
+        let align = match self.align {
+            crate::scene::Align::Left => None,
+            crate::scene::Align::FlushLeft => Some(Align::Left),
+            crate::scene::Align::Center => Some(Align::Center),
+            crate::scene::Align::Right => Some(Align::Right),
+        };
+        match &self.runs {
+            Some(runs) => Paragraphs::rich(fonts, &self.text, &self.font, self.width, align, runs.clone()),
+            None => Paragraphs::new(fonts, &self.text, &self.font, self.width, align),
+        }
+    }
+}
+
+/// The character nearest (`x`, `y`) in `text`, laid out as `p`, measured from
+/// its top left.
+fn hit_index(fonts: &mut FontSystem, p: &mut Paragraphs, text: &str, x: f32, y: f32) -> usize {
+    let Some(cursor) = p.hit(fonts, x.max(0.0), y.max(0.0)) else {
+        return if y < 0.0 { 0 } else { text.chars().count() };
+    };
+    let mut chars = 0;
+    for (i, line) in text.split('\n').enumerate() {
+        if i == cursor.line {
+            return chars + line[..cursor.index.min(line.len())].chars().count();
+        }
+        chars += line.chars().count() + 1;
+    }
+    text.chars().count()
+}
+
+/// The highlight rectangles for characters `a..b` of `text`, laid out as `p`,
+/// one per row.
+fn rects_between(fonts: &mut FontSystem, p: &mut Paragraphs, text: &str, a: usize, b: usize) -> Vec<Rect> {
+    if a >= b {
+        return Vec::new();
+    }
+    let (la, oa) = line_and_byte(text, a);
+    let (lb, ob) = line_and_byte(text, b);
+    let (top, rows) = p.rows(fonts, la, lb);
+    let mut out = Vec::new();
+    for run in rows {
+        let from = if run.line_i == la { oa } else { 0 };
+        let to = if run.line_i == lb { ob } else { usize::MAX };
+        let mut x0 = f32::MAX;
+        let mut x1 = f32::MIN;
+        for g in run.glyphs.iter().filter(|g| g.end > from && g.start < to) {
+            x0 = x0.min(g.x);
+            x1 = x1.max(g.x + g.w);
+        }
+        // A selected line break shows as a sliver at the line's end.
+        if run.line_i < lb && run.glyphs.last().is_none_or(|g| g.end <= to) {
+            let end = run.glyphs.last().map_or(0.0, |g| g.x + g.w);
+            x0 = x0.min(end);
+            x1 = x1.max(end + 4.0);
+        }
+        if x1 > x0 {
+            out.push(Rect { x: x0, y: top + run.line_top, w: x1 - x0, h: run.line_height });
+        }
+    }
+    out
 }
 
 /// Character `index` of `text` as (line number, byte offset within that line).

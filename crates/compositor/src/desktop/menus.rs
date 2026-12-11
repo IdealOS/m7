@@ -43,7 +43,23 @@ impl Desktop {
         self.scene.raise(window);
         self.restack();
         let root = self.dialog_in(window).unwrap_or(window);
-        let Some(node) = self.scene.hit(root, x, y, |id| !self.context_items(id).is_empty()) else {
+        let context = self.scene.hit(root, x, y, |id| !self.context_items(id).is_empty());
+        // On read-only text with text selected: Copy first.
+        if let Some(text) = self.focus.filter(|&f| {
+            self.has_read_selection(f)
+                && self.scene.screen_rects().get(&f).is_some_and(|r| r.0.contains(x, y))
+        }) {
+            let mut labels = vec!["Copy".to_owned()];
+            let mut values = vec![COPY_ITEM.to_owned()];
+            let items = context.map(|n| self.context_items(n)).unwrap_or_default();
+            labels.extend(items.iter().cloned());
+            values.extend(items);
+            let at = Rect { x, y, w: 0.0, h: 0.0 };
+            self.open_menu(labels, values, 0, at, MenuFor::Copy { text, context });
+            self.drag = Some(Drag::Menu { from: (x, y) });
+            return Effect::default();
+        }
+        let Some(node) = context else {
             return Effect::default();
         };
         if let Some((list, Some(row))) = self.selectable_at(root, x, y)
@@ -347,6 +363,9 @@ impl Desktop {
             MenuFor::Select(node) => self.choose_option(node, value),
             MenuFor::Menu(node) => self.event(node, "choose", json!(value)),
             MenuFor::Context(node) => self.event(node, "context", json!(value)),
+            MenuFor::Copy { text, .. } if value == COPY_ITEM => self.copy_read(text),
+            MenuFor::Copy { context: Some(node), .. } => self.event(node, "context", json!(value)),
+            MenuFor::Copy { .. } => {}
             MenuFor::Launcher if value == SLEEP_ITEM => self.sleep(),
             MenuFor::Launcher if value == SHUT_DOWN_ITEM => self.ask(Ask::ShutDown),
             MenuFor::Launcher if value.starts_with(CATEGORY_ITEM) => {}
