@@ -1,5 +1,5 @@
 == 360px
-size 360x1255
+size 360x1239
 text 16,38 24px "Reading mail"
 text 16,80 17px "Mailboxes"
 text 16,118 16px "The sidebar lists the"
@@ -70,7 +70,7 @@ fill 112,1218 8x1 [0, 0, 238, 255]
 fill 120,1218 32x1 [0, 0, 238, 255]
 link 0 16,1200 32x23 48,1200 8x23 56,1200 16x23 72,1200 8x23 80,1200 32x23 112,1200 8x23 120,1200 32x23
 == 600px
-size 600x907
+size 600x891
 text 16,38 24px "Reading mail"
 text 16,80 17px "Mailboxes"
 text 16,118 16px "The sidebar lists the"
@@ -127,7 +127,7 @@ fill 112,870 8x1 [0, 0, 238, 255]
 fill 120,870 32x1 [0, 0, 238, 255]
 link 0 16,852 32x23 48,852 8x23 56,852 16x23 72,852 8x23 80,852 32x23 112,852 8x23 120,852 32x23
 == 900px
-size 900x745
+size 900x729
 text 16,38 24px "Reading mail"
 text 16,80 17px "Mailboxes"
 text 16,118 16px "The sidebar lists the"

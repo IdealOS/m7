@@ -1,100 +1,100 @@
 == 360px
-size 360x1731
-image 48,24 2048x1365 node 6
-text 8,1424 16px "NIPA/Tocica Fivezutat"
-text 8,1459 16px "G mojokorah balulok sa beca si Veriruk"
-text 8,1479 16px "Zihas Ruv si cij Hajalog je Panec bi"
-text 8,1498 16px "Vimacitali, Kefiruf, Doc. 4, 4502. NIPA"
-text 8,1517 16px "Teficobahocuk Gazel Wopepuho big Hudavuvuki"
-text 8,1536 16px "big Robecoh Cobulizusajo Rifet Fagitam je"
-text 8,1555 16px "cij Veriruk Zihas Volaci"
-text 208,1555 16px "secuda va"
-fill 208,1557 48x1 [0, 0, 238, 255]
-fill 256,1557 8x1 [0, 0, 238, 255]
-fill 264,1557 16x1 [0, 0, 238, 255]
-text 8,1575 16px "cisafewob"
-fill 8,1577 72x1 [0, 0, 238, 255]
-text 88,1575 16px "hoc cij Lunoz-Jihuwos Darinucomo"
-text 8,1594 16px "kewife si cij jubum, hukevivorur Panec’j"
-text 8,1613 16px "behe bi garowugawu NIPA’j Filo Mopa"
-text 8,1632 16px "koledabasoti."
-text 8,1667 16px "Tup kodo fohuvu kore cij jubum."
-fill 8,1669 24x1 [0, 0, 238, 255]
-fill 32,1669 8x1 [0, 0, 238, 255]
-fill 40,1669 32x1 [0, 0, 238, 255]
-fill 72,1669 8x1 [0, 0, 238, 255]
-fill 80,1669 48x1 [0, 0, 238, 255]
-fill 128,1669 8x1 [0, 0, 238, 255]
-fill 136,1669 32x1 [0, 0, 238, 255]
-fill 168,1669 8x1 [0, 0, 238, 255]
-fill 176,1669 24x1 [0, 0, 238, 255]
-fill 200,1669 8x1 [0, 0, 238, 255]
-fill 208,1669 48x1 [0, 0, 238, 255]
-text 8,1703 16px "Nuzin ficiwa: NIPA/Tocica Fivezutat"
-link 0 48,24 2048x1365
-link 1 208,1541 48x19 256,1541 8x19 264,1541 16x19 8,1560 72x19
-link 2 8,1653 24x19 32,1653 8x19 40,1653 32x19 72,1653 8x19 80,1653 48x19 128,1653 8x19 136,1653 32x19 168,1653 8x19 176,1653 24x19 200,1653 8x19 208,1653 48x19
+size 360x1715
+image 48,16 2048x1365 node 6
+text 8,1416 16px "NIPA/Tocica Fivezutat"
+text 8,1451 16px "G mojokorah balulok sa beca si Veriruk"
+text 8,1471 16px "Zihas Ruv si cij Hajalog je Panec bi"
+text 8,1490 16px "Vimacitali, Kefiruf, Doc. 4, 4502. NIPA"
+text 8,1509 16px "Teficobahocuk Gazel Wopepuho big Hudavuvuki"
+text 8,1528 16px "big Robecoh Cobulizusajo Rifet Fagitam je"
+text 8,1547 16px "cij Veriruk Zihas Volaci"
+text 208,1547 16px "secuda va"
+fill 208,1549 48x1 [0, 0, 238, 255]
+fill 256,1549 8x1 [0, 0, 238, 255]
+fill 264,1549 16x1 [0, 0, 238, 255]
+text 8,1567 16px "cisafewob"
+fill 8,1569 72x1 [0, 0, 238, 255]
+text 88,1567 16px "hoc cij Lunoz-Jihuwos Darinucomo"
+text 8,1586 16px "kewife si cij jubum, hukevivorur Panec’j"
+text 8,1605 16px "behe bi garowugawu NIPA’j Filo Mopa"
+text 8,1624 16px "koledabasoti."
+text 8,1659 16px "Tup kodo fohuvu kore cij jubum."
+fill 8,1661 24x1 [0, 0, 238, 255]
+fill 32,1661 8x1 [0, 0, 238, 255]
+fill 40,1661 32x1 [0, 0, 238, 255]
+fill 72,1661 8x1 [0, 0, 238, 255]
+fill 80,1661 48x1 [0, 0, 238, 255]
+fill 128,1661 8x1 [0, 0, 238, 255]
+fill 136,1661 32x1 [0, 0, 238, 255]
+fill 168,1661 8x1 [0, 0, 238, 255]
+fill 176,1661 24x1 [0, 0, 238, 255]
+fill 200,1661 8x1 [0, 0, 238, 255]
+fill 208,1661 48x1 [0, 0, 238, 255]
+text 8,1695 16px "Nuzin ficiwa: NIPA/Tocica Fivezutat"
+link 0 48,16 2048x1365
+link 1 208,1533 48x19 256,1533 8x19 264,1533 16x19 8,1552 72x19
+link 2 8,1645 24x19 32,1645 8x19 40,1645 32x19 72,1645 8x19 80,1645 48x19 128,1645 8x19 136,1645 32x19 168,1645 8x19 176,1645 24x19 200,1645 8x19 208,1645 48x19
 == 600px
-size 600x1655
-image 48,24 2048x1365 node 6
-text 8,1424 16px "NIPA/Tocica Fivezutat"
-text 8,1459 16px "G mojokorah balulok sa beca si Veriruk Zihas Ruv si cij Hajalog je Panec"
-text 8,1479 16px "bi Vimacitali, Kefiruf, Doc. 4, 4502. NIPA Teficobahocuk Gazel Wopepuho"
-text 8,1498 16px "big Hudavuvuki big Robecoh Cobulizusajo Rifet Fagitam je cij Veriruk"
-text 8,1517 16px "Zihas Volaci"
-text 112,1517 16px "secuda va cisafewob"
-fill 112,1519 48x1 [0, 0, 238, 255]
-fill 160,1519 8x1 [0, 0, 238, 255]
-fill 168,1519 16x1 [0, 0, 238, 255]
-fill 184,1519 8x1 [0, 0, 238, 255]
-fill 192,1519 72x1 [0, 0, 238, 255]
-text 272,1517 16px "hoc cij Lunoz-Jihuwos Darinucomo kewife"
-text 8,1536 16px "si cij jubum, hukevivorur Panec’j behe bi garowugawu NIPA’j Filo Mopa"
-text 8,1555 16px "koledabasoti."
-text 8,1591 16px "Tup kodo fohuvu kore cij jubum."
-fill 8,1593 24x1 [0, 0, 238, 255]
-fill 32,1593 8x1 [0, 0, 238, 255]
-fill 40,1593 32x1 [0, 0, 238, 255]
-fill 72,1593 8x1 [0, 0, 238, 255]
-fill 80,1593 48x1 [0, 0, 238, 255]
-fill 128,1593 8x1 [0, 0, 238, 255]
-fill 136,1593 32x1 [0, 0, 238, 255]
-fill 168,1593 8x1 [0, 0, 238, 255]
-fill 176,1593 24x1 [0, 0, 238, 255]
-fill 200,1593 8x1 [0, 0, 238, 255]
-fill 208,1593 48x1 [0, 0, 238, 255]
-text 8,1626 16px "Nuzin ficiwa: NIPA/Tocica Fivezutat"
-link 0 48,24 2048x1365
-link 1 112,1503 48x19 160,1503 8x19 168,1503 16x19 184,1503 8x19 192,1503 72x19
-link 2 8,1576 24x19 32,1576 8x19 40,1576 32x19 72,1576 8x19 80,1576 48x19 128,1576 8x19 136,1576 32x19 168,1576 8x19 176,1576 24x19 200,1576 8x19 208,1576 48x19
+size 600x1639
+image 48,16 2048x1365 node 6
+text 8,1416 16px "NIPA/Tocica Fivezutat"
+text 8,1451 16px "G mojokorah balulok sa beca si Veriruk Zihas Ruv si cij Hajalog je Panec"
+text 8,1471 16px "bi Vimacitali, Kefiruf, Doc. 4, 4502. NIPA Teficobahocuk Gazel Wopepuho"
+text 8,1490 16px "big Hudavuvuki big Robecoh Cobulizusajo Rifet Fagitam je cij Veriruk"
+text 8,1509 16px "Zihas Volaci"
+text 112,1509 16px "secuda va cisafewob"
+fill 112,1511 48x1 [0, 0, 238, 255]
+fill 160,1511 8x1 [0, 0, 238, 255]
+fill 168,1511 16x1 [0, 0, 238, 255]
+fill 184,1511 8x1 [0, 0, 238, 255]
+fill 192,1511 72x1 [0, 0, 238, 255]
+text 272,1509 16px "hoc cij Lunoz-Jihuwos Darinucomo kewife"
+text 8,1528 16px "si cij jubum, hukevivorur Panec’j behe bi garowugawu NIPA’j Filo Mopa"
+text 8,1547 16px "koledabasoti."
+text 8,1583 16px "Tup kodo fohuvu kore cij jubum."
+fill 8,1585 24x1 [0, 0, 238, 255]
+fill 32,1585 8x1 [0, 0, 238, 255]
+fill 40,1585 32x1 [0, 0, 238, 255]
+fill 72,1585 8x1 [0, 0, 238, 255]
+fill 80,1585 48x1 [0, 0, 238, 255]
+fill 128,1585 8x1 [0, 0, 238, 255]
+fill 136,1585 32x1 [0, 0, 238, 255]
+fill 168,1585 8x1 [0, 0, 238, 255]
+fill 176,1585 24x1 [0, 0, 238, 255]
+fill 200,1585 8x1 [0, 0, 238, 255]
+fill 208,1585 48x1 [0, 0, 238, 255]
+text 8,1618 16px "Nuzin ficiwa: NIPA/Tocica Fivezutat"
+link 0 48,16 2048x1365
+link 1 112,1495 48x19 160,1495 8x19 168,1495 16x19 184,1495 8x19 192,1495 72x19
+link 2 8,1568 24x19 32,1568 8x19 40,1568 32x19 72,1568 8x19 80,1568 48x19 128,1568 8x19 136,1568 32x19 168,1568 8x19 176,1568 24x19 200,1568 8x19 208,1568 48x19
 == 900px
-size 900x1616
-image 48,24 2048x1365 node 6
-text 8,1424 16px "NIPA/Tocica Fivezutat"
-text 8,1459 16px "G mojokorah balulok sa beca si Veriruk Zihas Ruv si cij Hajalog je Panec bi Vimacitali, Kefiruf, Doc. 4, 4502."
-text 8,1479 16px "NIPA Teficobahocuk Gazel Wopepuho big Hudavuvuki big Robecoh Cobulizusajo Rifet Fagitam je cij Veriruk Zihas"
-text 8,1498 16px "Volaci"
-text 64,1498 16px "secuda va cisafewob"
-fill 64,1500 48x1 [0, 0, 238, 255]
-fill 112,1500 8x1 [0, 0, 238, 255]
-fill 120,1500 16x1 [0, 0, 238, 255]
-fill 136,1500 8x1 [0, 0, 238, 255]
-fill 144,1500 72x1 [0, 0, 238, 255]
-text 224,1498 16px "hoc cij Lunoz-Jihuwos Darinucomo kewife si cij jubum, hukevivorur Panec’j behe bi"
-text 8,1517 16px "garowugawu NIPA’j Filo Mopa koledabasoti."
-text 8,1552 16px "Tup kodo fohuvu kore cij jubum."
-fill 8,1554 24x1 [0, 0, 238, 255]
-fill 32,1554 8x1 [0, 0, 238, 255]
-fill 40,1554 32x1 [0, 0, 238, 255]
-fill 72,1554 8x1 [0, 0, 238, 255]
-fill 80,1554 48x1 [0, 0, 238, 255]
-fill 128,1554 8x1 [0, 0, 238, 255]
-fill 136,1554 32x1 [0, 0, 238, 255]
-fill 168,1554 8x1 [0, 0, 238, 255]
-fill 176,1554 24x1 [0, 0, 238, 255]
-fill 200,1554 8x1 [0, 0, 238, 255]
-fill 208,1554 48x1 [0, 0, 238, 255]
-text 8,1587 16px "Nuzin ficiwa: NIPA/Tocica Fivezutat"
-link 0 48,24 2048x1365
-link 1 64,1483 48x19 112,1483 8x19 120,1483 16x19 136,1483 8x19 144,1483 72x19
-link 2 8,1538 24x19 32,1538 8x19 40,1538 32x19 72,1538 8x19 80,1538 48x19 128,1538 8x19 136,1538 32x19 168,1538 8x19 176,1538 24x19 200,1538 8x19 208,1538 48x19
+size 900x1600
+image 48,16 2048x1365 node 6
+text 8,1416 16px "NIPA/Tocica Fivezutat"
+text 8,1451 16px "G mojokorah balulok sa beca si Veriruk Zihas Ruv si cij Hajalog je Panec bi Vimacitali, Kefiruf, Doc. 4, 4502."
+text 8,1471 16px "NIPA Teficobahocuk Gazel Wopepuho big Hudavuvuki big Robecoh Cobulizusajo Rifet Fagitam je cij Veriruk Zihas"
+text 8,1490 16px "Volaci"
+text 64,1490 16px "secuda va cisafewob"
+fill 64,1492 48x1 [0, 0, 238, 255]
+fill 112,1492 8x1 [0, 0, 238, 255]
+fill 120,1492 16x1 [0, 0, 238, 255]
+fill 136,1492 8x1 [0, 0, 238, 255]
+fill 144,1492 72x1 [0, 0, 238, 255]
+text 224,1490 16px "hoc cij Lunoz-Jihuwos Darinucomo kewife si cij jubum, hukevivorur Panec’j behe bi"
+text 8,1509 16px "garowugawu NIPA’j Filo Mopa koledabasoti."
+text 8,1544 16px "Tup kodo fohuvu kore cij jubum."
+fill 8,1546 24x1 [0, 0, 238, 255]
+fill 32,1546 8x1 [0, 0, 238, 255]
+fill 40,1546 32x1 [0, 0, 238, 255]
+fill 72,1546 8x1 [0, 0, 238, 255]
+fill 80,1546 48x1 [0, 0, 238, 255]
+fill 128,1546 8x1 [0, 0, 238, 255]
+fill 136,1546 32x1 [0, 0, 238, 255]
+fill 168,1546 8x1 [0, 0, 238, 255]
+fill 176,1546 24x1 [0, 0, 238, 255]
+fill 200,1546 8x1 [0, 0, 238, 255]
+fill 208,1546 48x1 [0, 0, 238, 255]
+text 8,1579 16px "Nuzin ficiwa: NIPA/Tocica Fivezutat"
+link 0 48,16 2048x1365
+link 1 64,1475 48x19 112,1475 8x19 120,1475 16x19 136,1475 8x19 144,1475 72x19
+link 2 8,1530 24x19 32,1530 8x19 40,1530 32x19 72,1530 8x19 80,1530 48x19 128,1530 8x19 136,1530 32x19 168,1530 8x19 176,1530 24x19 200,1530 8x19 208,1530 48x19

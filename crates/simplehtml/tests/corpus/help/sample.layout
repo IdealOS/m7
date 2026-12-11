@@ -1,100 +1,100 @@
 == 360px
-size 360x565
-text 48,38 16px "Archiving"
-fill 48,40 72x1 [0, 0, 238, 255]
-text 32,38 16px "•"
-text 48,58 16px "Labels"
-fill 48,60 48x1 [0, 0, 238, 255]
-text 32,58 16px "•"
-text 8,113 32px "Using Mail"
-text 8,158 16px "Mail keeps your messages in sync with"
-text 8,177 16px "Gmail."
-text 8,224 24px "Archiving"
-text 8,265 16px "Press"
-text 56,265 16px "E"
-text 72,265 16px "to archive the open conversation."
-text 8,300 16px "▸ What happens to archived mail?"
-text 13,320 16px "Shortcuts"
-text 11,342 16px "Key"
-text 39,342 16px "Action"
-text 11,365 16px "R"
-text 39,365 16px "Reply"
-text 8,403 16px "osctl mail status"
-text 24,422 16px "synced 2,000 emails"
-image 8,443 268x19 node 44
-text 8,498 16px "A heading by role"
-text 8,533 16px "Close help"
-text 88,533 16px "x"
-fill 88,535 8x1 [0, 0, 238, 255]
-text 8,552 16px "decoration"
-link 0 48,24 72x19
-link 1 48,43 48x19
-link 2 88,518 8x19
-anchor archive 202
-anchor lbl 518
+size 360x557
+text 48,30 16px "Archiving"
+fill 48,32 72x1 [0, 0, 238, 255]
+text 32,30 16px "•"
+text 48,50 16px "Labels"
+fill 48,52 48x1 [0, 0, 238, 255]
+text 32,50 16px "•"
+text 8,105 32px "Using Mail"
+text 8,150 16px "Mail keeps your messages in sync with"
+text 8,169 16px "Gmail."
+text 8,216 24px "Archiving"
+text 8,257 16px "Press"
+text 56,257 16px "E"
+text 72,257 16px "to archive the open conversation."
+text 8,292 16px "▸ What happens to archived mail?"
+text 13,312 16px "Shortcuts"
+text 11,334 16px "Key"
+text 39,334 16px "Action"
+text 11,357 16px "R"
+text 39,357 16px "Reply"
+text 8,395 16px "osctl mail status"
+text 24,414 16px "synced 2,000 emails"
+image 8,435 268x19 node 44
+text 8,490 16px "A heading by role"
+text 8,525 16px "Close help"
+text 88,525 16px "x"
+fill 88,527 8x1 [0, 0, 238, 255]
+text 8,544 16px "decoration"
+link 0 48,16 72x19
+link 1 48,35 48x19
+link 2 88,510 8x19
+anchor archive 194
+anchor lbl 510
 == 600px
-size 600x546
-text 48,38 16px "Archiving"
-fill 48,40 72x1 [0, 0, 238, 255]
-text 32,38 16px "•"
-text 48,58 16px "Labels"
-fill 48,60 48x1 [0, 0, 238, 255]
-text 32,58 16px "•"
-text 8,113 32px "Using Mail"
-text 8,158 16px "Mail keeps your messages in sync with Gmail."
-text 8,204 24px "Archiving"
-text 8,246 16px "Press"
-text 56,246 16px "E"
-text 72,246 16px "to archive the open conversation."
-text 8,281 16px "▸ What happens to archived mail?"
-text 13,300 16px "Shortcuts"
-text 11,323 16px "Key"
-text 39,323 16px "Action"
-text 11,346 16px "R"
-text 39,346 16px "Reply"
-text 8,384 16px "osctl mail status"
-text 24,403 16px "synced 2,000 emails"
-image 8,424 268x19 node 44
-text 8,478 16px "A heading by role"
-text 8,514 16px "Close help"
-text 88,514 16px "x"
-fill 88,515 8x1 [0, 0, 238, 255]
-text 8,533 16px "decoration"
-link 0 48,24 72x19
-link 1 48,43 48x19
-link 2 88,499 8x19
-anchor archive 183
-anchor lbl 499
+size 600x538
+text 48,30 16px "Archiving"
+fill 48,32 72x1 [0, 0, 238, 255]
+text 32,30 16px "•"
+text 48,50 16px "Labels"
+fill 48,52 48x1 [0, 0, 238, 255]
+text 32,50 16px "•"
+text 8,105 32px "Using Mail"
+text 8,150 16px "Mail keeps your messages in sync with Gmail."
+text 8,196 24px "Archiving"
+text 8,238 16px "Press"
+text 56,238 16px "E"
+text 72,238 16px "to archive the open conversation."
+text 8,273 16px "▸ What happens to archived mail?"
+text 13,292 16px "Shortcuts"
+text 11,315 16px "Key"
+text 39,315 16px "Action"
+text 11,338 16px "R"
+text 39,338 16px "Reply"
+text 8,376 16px "osctl mail status"
+text 24,395 16px "synced 2,000 emails"
+image 8,416 268x19 node 44
+text 8,470 16px "A heading by role"
+text 8,506 16px "Close help"
+text 88,506 16px "x"
+fill 88,507 8x1 [0, 0, 238, 255]
+text 8,525 16px "decoration"
+link 0 48,16 72x19
+link 1 48,35 48x19
+link 2 88,491 8x19
+anchor archive 175
+anchor lbl 491
 == 900px
-size 900x546
-text 48,38 16px "Archiving"
-fill 48,40 72x1 [0, 0, 238, 255]
-text 32,38 16px "•"
-text 48,58 16px "Labels"
-fill 48,60 48x1 [0, 0, 238, 255]
-text 32,58 16px "•"
-text 8,113 32px "Using Mail"
-text 8,158 16px "Mail keeps your messages in sync with Gmail."
-text 8,204 24px "Archiving"
-text 8,246 16px "Press"
-text 56,246 16px "E"
-text 72,246 16px "to archive the open conversation."
-text 8,281 16px "▸ What happens to archived mail?"
-text 13,300 16px "Shortcuts"
-text 11,323 16px "Key"
-text 39,323 16px "Action"
-text 11,346 16px "R"
-text 39,346 16px "Reply"
-text 8,384 16px "osctl mail status"
-text 24,403 16px "synced 2,000 emails"
-image 8,424 268x19 node 44
-text 8,478 16px "A heading by role"
-text 8,514 16px "Close help"
-text 88,514 16px "x"
-fill 88,515 8x1 [0, 0, 238, 255]
-text 8,533 16px "decoration"
-link 0 48,24 72x19
-link 1 48,43 48x19
-link 2 88,499 8x19
-anchor archive 183
-anchor lbl 499
+size 900x538
+text 48,30 16px "Archiving"
+fill 48,32 72x1 [0, 0, 238, 255]
+text 32,30 16px "•"
+text 48,50 16px "Labels"
+fill 48,52 48x1 [0, 0, 238, 255]
+text 32,50 16px "•"
+text 8,105 32px "Using Mail"
+text 8,150 16px "Mail keeps your messages in sync with Gmail."
+text 8,196 24px "Archiving"
+text 8,238 16px "Press"
+text 56,238 16px "E"
+text 72,238 16px "to archive the open conversation."
+text 8,273 16px "▸ What happens to archived mail?"
+text 13,292 16px "Shortcuts"
+text 11,315 16px "Key"
+text 39,315 16px "Action"
+text 11,338 16px "R"
+text 39,338 16px "Reply"
+text 8,376 16px "osctl mail status"
+text 24,395 16px "synced 2,000 emails"
+image 8,416 268x19 node 44
+text 8,470 16px "A heading by role"
+text 8,506 16px "Close help"
+text 88,506 16px "x"
+fill 88,507 8x1 [0, 0, 238, 255]
+text 8,525 16px "decoration"
+link 0 48,16 72x19
+link 1 48,35 48x19
+link 2 88,491 8x19
+anchor archive 175
+anchor lbl 491

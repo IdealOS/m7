@@ -652,9 +652,11 @@ pub fn layout_until(
     // The root's side margins (the body's `margin`, 8px by default, as in a
     // browser) inset everything, and `margin: 0 auto` with a width centres it.
     let (w, left) = e.block_width(0, width, TextAlign::Start);
-    let laid = e.block_box(0, left, 0.0, w, 1.0);
-    // The root's own top margin: everything moves down by it.
+    // The root's top margin, collapsed with its first child's: laid out
+    // below it, rather than moved down after, which would cost a pass over
+    // every paint.
     let top = e.collapsed_top(0, width);
+    let laid = e.block_box(0, left, top, w, 1.0);
     let margins = top + e.collapsed_bottom(0, width);
     let sink = std::mem::take(&mut e.sink);
     e.keep(kept);
@@ -681,16 +683,8 @@ pub fn layout_until(
         stats: e.stats,
         partial,
     };
-    let mut boxes = sink.boxes;
-    if top != 0.0 {
-        let mut s = Sink { paints: out.paints, anchors: out.anchors, boxes, links: sink.links };
-        s.offset(0.0, top);
-        (out.paints, out.anchors, boxes) = (s.paints, s.anchors, s.boxes);
-        out.links = group_links(s.links);
-    } else {
-        out.links = group_links(sink.links);
-    }
-    out.boxes = box_map(boxes);
+    out.links = group_links(sink.links);
+    out.boxes = box_map(sink.boxes);
     out.stats.paints = out.paints.len() as u64;
     out
 }
@@ -1350,10 +1344,12 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Boxes whose margins never collapse with their children's.
+    /// Boxes whose margins never collapse with their children's. The root
+    /// (the body) isn't one: its margin collapses with its first and last
+    /// children's, as in a browser, where the `html` element around it is
+    /// the formatting context.
     fn is_bfc(&self, id: NodeId) -> bool {
-        id == 0
-            || self.style(id).overflow_hidden
+        self.style(id).overflow_hidden
             || matches!(
                 self.display(id),
                 Display::Table | Display::TableCell | Display::InlineBlock | Display::TableCaption
@@ -1589,7 +1585,10 @@ impl<'a> Engine<'a> {
             && s.height == Length::Auto;
         let align = s.text_align;
         let mut cursor = y;
-        let mut pending = 0.0f32;
+        // The block whose bottom margin waits to collapse with what comes
+        // next: worked out only once something does, or the container ends
+        // without letting it through.
+        let mut pending: Option<NodeId> = None;
         let mut first = true;
         let mut out = Laid::default();
         let mut i = 0;
@@ -1612,8 +1611,7 @@ impl<'a> Engine<'a> {
                             Flow::Block(c, _) | Flow::Inline(c, _) => *c,
                         })
                         .collect();
-                    cursor += pending;
-                    pending = 0.0;
+                    cursor += pending.take().map_or(0.0, |p| self.collapsed_bottom(p, w));
                     let laid = self.table_from(container, &parts, x, cursor, w, opacity);
                     out.first_baseline = out.first_baseline.or(laid.first_baseline);
                     cursor += laid.height;
@@ -1621,8 +1619,14 @@ impl<'a> Engine<'a> {
                     continue;
                 }
                 Flow::Block(c, blink) => {
-                    let top = self.collapsed_top(c, w);
-                    let m = if first && through_top { 0.0 } else { collapse(pending, top) };
+                    // A first child's top margin shows outside, where the
+                    // container lets it through: then it isn't needed here.
+                    let m = if first && through_top {
+                        0.0
+                    } else {
+                        let before = pending.take().map_or(0.0, |p| self.collapsed_bottom(p, w));
+                        collapse(before, self.collapsed_top(c, w))
+                    };
                     let (bw, left) = self.block_width(c, w, align);
                     let at = cursor + m;
                     let before = self.sink.links.len();
@@ -1637,7 +1641,7 @@ impl<'a> Engine<'a> {
                     out.first_baseline = out.first_baseline.or(laid.first_baseline);
                     out.last_baseline = laid.last_baseline.or(out.last_baseline);
                     cursor = at + laid.height;
-                    pending = self.collapsed_bottom(c, w);
+                    pending = Some(c);
                     first = false;
                     i += 1;
                 }
@@ -1646,8 +1650,7 @@ impl<'a> Engine<'a> {
                     while i < flow.len() && matches!(flow[i], Flow::Inline(..)) {
                         i += 1;
                     }
-                    cursor += pending;
-                    pending = 0.0;
+                    cursor += pending.take().map_or(0.0, |p| self.collapsed_bottom(p, w));
                     let laid = self.inline_run(container, &flow[start..i], x, cursor, w, first, opacity);
                     if laid.height > 0.0 {
                         out.first_baseline = out.first_baseline.or(laid.first_baseline);
@@ -1658,8 +1661,8 @@ impl<'a> Engine<'a> {
                 }
             }
         }
-        if !through_bottom {
-            cursor += pending;
+        if !through_bottom && let Some(p) = pending {
+            cursor += self.collapsed_bottom(p, w);
         }
         out.height = cursor - y;
         out

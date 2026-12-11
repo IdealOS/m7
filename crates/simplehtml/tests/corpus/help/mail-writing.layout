@@ -1,5 +1,5 @@
 == 360px
-size 360x626
+size 360x610
 text 16,38 24px "Writing"
 text 16,80 17px "A new message"
 text 16,118 16px "Choose"
@@ -44,7 +44,7 @@ fill 112,589 8x1 [0, 0, 238, 255]
 fill 120,589 32x1 [0, 0, 238, 255]
 link 0 16,571 32x23 48,571 8x23 56,571 16x23 72,571 8x23 80,571 32x23 112,571 8x23 120,571 32x23
 == 600px
-size 600x533
+size 600x517
 text 16,38 24px "Writing"
 text 16,80 17px "A new message"
 text 16,118 16px "Choose"
@@ -84,7 +84,7 @@ fill 112,496 8x1 [0, 0, 238, 255]
 fill 120,496 32x1 [0, 0, 238, 255]
 link 0 16,478 32x23 48,478 8x23 56,478 16x23 72,478 8x23 80,478 32x23 112,478 8x23 120,478 32x23
 == 900px
-size 900x487
+size 900x471
 text 16,38 24px "Writing"
 text 16,80 17px "A new message"
 text 16,118 16px "Choose"

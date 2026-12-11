@@ -96,6 +96,20 @@ fn vertical_margins_collapse_between_siblings_and_through_parents() {
 }
 
 #[test]
+fn the_bodys_margin_collapses_with_its_first_and_last_childs() {
+    // #534: the body's 8px margin and a first child's 20px collapse to 20px,
+    // as in a browser, instead of adding up to 28px.
+    let (doc, l) = lay("<body><p style='margin:20px 0'>a</p><p style='margin:30px 0'>b</p></body>", 200.0);
+    let a = l.boxes[&node_with_text(&doc, "a")];
+    let b = l.boxes[&node_with_text(&doc, "b")];
+    assert_eq!(a.y, 20.0);
+    assert!((l.height - (b.y + b.h) - 30.0).abs() < 0.01, "30 and the body's 8 collapse to 30");
+    // A border on the body keeps them apart.
+    let (doc, l) = lay("<body style='border-top:1px solid'><p style='margin:20px 0'>a</p></body>", 200.0);
+    assert_eq!(l.boxes[&node_with_text(&doc, "a")].y, 29.0);
+}
+
+#[test]
 fn tables_share_width_by_content_and_fixed_widths() {
     let (doc, l) = lay(
         "<body style='margin:0'><table cellspacing='0' cellpadding='0' width='400'><tr>\
