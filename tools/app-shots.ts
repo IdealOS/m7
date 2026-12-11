@@ -108,7 +108,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const args = [join(dir, "dist", "app.js"), out, "--scale", options.scale, "--theme", options.theme];
       if (setup) args.push("--setup", join(dir, setup));
       try {
-        execFileSync(shot, args, { stdio: ["ignore", "ignore", "inherit"], timeout: 90_000 });
+        // The same language and time zone everywhere, so dates read the same on
+        // any machine (CI runs in UTC).
+        const env = { ...process.env, TZ: "UTC", LANG: "en_US.UTF-8", LC_ALL: "", LC_MESSAGES: "" };
+        execFileSync(shot, args, { stdio: ["ignore", "ignore", "inherit"], timeout: 90_000, env });
         console.log(`${name}: ${relative(process.cwd(), out)}`);
       } catch {
         console.error(`${name}: failed`);
