@@ -201,11 +201,6 @@ pub struct Style {
     pub border_spacing: f32,
     #[serde(skip_serializing_if = "initial::rtl")]
     pub rtl: bool,
-    /// Whether `text_align` came from HTML's `align` attribute or `<center>`
-    /// (`-webkit-center` and its kin), which a table resets to `start`, as
-    /// in Blink. Only the cascade uses it; it's never stored in a tree.
-    #[serde(skip)]
-    pub legacy_align: bool,
 }
 
 /// Whether each of a style's fields has its initial value, to leave it out.
@@ -352,7 +347,6 @@ impl Default for Style {
             border_collapse: false,
             border_spacing: 2.0,
             rtl: false,
-            legacy_align: false,
         }
     }
 }
@@ -428,7 +422,6 @@ impl Style {
             border_collapse: self.border_collapse,
             border_spacing: self.border_spacing,
             rtl: self.rtl,
-            legacy_align: self.legacy_align,
             ..init
         }
     }
@@ -488,12 +481,7 @@ impl Style {
             "letter-spacing" => {
                 set(&mut self.letter_spacing, if lower == "normal" { Some(0.0) } else { px(lower, size) })
             }
-            "text-align" => {
-                if let Some(a) = text_align(lower) {
-                    self.text_align = a;
-                    self.legacy_align = lower.starts_with("-webkit-") || lower.starts_with("-moz-");
-                }
-            }
+            "text-align" => set(&mut self.text_align, text_align(lower)),
             "vertical-align" => set(&mut self.vertical_align, vertical_align(lower)),
             "text-decoration" | "text-decoration-line" => {
                 if tokens(lower).any(|t| t == "none") {

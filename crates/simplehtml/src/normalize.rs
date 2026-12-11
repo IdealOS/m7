@@ -143,6 +143,30 @@ fn unitless_length(v: &str) -> Option<String> {
     number.then(|| format!("{t}px"))
 }
 
+/// For a `text-align` value that sets the alignment, whether it's one of the
+/// legacy values (`-webkit-center` and its kin) that a table resets; `None`
+/// for one that changes nothing. Reads it as [`style::text_align`] does,
+/// without making it lower case.
+fn legacy_text_align(v: &str) -> Option<bool> {
+    const VALUES: [&str; 13] = [
+        "left",
+        "right",
+        "center",
+        "middle",
+        "justify",
+        "start",
+        "end",
+        "-webkit-left",
+        "-webkit-right",
+        "-webkit-center",
+        "-moz-left",
+        "-moz-right",
+        "-moz-center",
+    ];
+    let v = v.trim();
+    VALUES.iter().find(|k| k.eq_ignore_ascii_case(v)).map(|k| k.starts_with('-'))
+}
+
 /// Every `<style>` element's sheet, in document order.
 fn collect_sheets(dom: &Dom, root: usize, rules: &mut Vec<Rule>) {
     for i in dom.descendants(root) {
@@ -202,6 +226,14 @@ enum Origin {
 
 struct Builder<'a> {
     dom: &'a Dom,
+    /// For each element being built, outermost first: in which bands its
+    /// `text-align` came from HTML's `align` attribute or `<center>`
+    /// (`-webkit-center` and its kin, bit `b` for band `b`), which a table
+    /// inside resets to `start`, as Blink does. Kept beside the styles, not
+    /// in them, as no tree needs it.
+    legacy_align: Vec<u64>,
+    /// The bands [`Self::compute`] last found that in.
+    computed_legacy: std::cell::Cell<u64>,
     rules: Vec<Rule>,
     /// Rules by the key of their selector's last compound: `#id`, `.class`,
     /// a tag, or `*` for the rest. Values are (rule, selector, ancestor bits).
@@ -246,6 +278,9 @@ impl<'a> Builder<'a> {
             budget: std::cell::Cell::new(MATCH_BUDGET),
             bands,
             limits,
+            // As deep as elements may nest, so it never grows.
+            legacy_align: Vec::with_capacity(limits.depth + 2),
+            computed_legacy: std::cell::Cell::new(0),
             nodes: Vec::new(),
             styles: Vec::new(),
             style_keys: HashMap::new(),
@@ -272,6 +307,7 @@ impl<'a> Builder<'a> {
             Some(h) => self.compute(h, &base),
             None => base,
         };
+        self.legacy_align.push(self.computed_legacy.get());
         let body = dom.body();
         if let Some(b) = body {
             self.link_color = dom.attr(b, "link").map(legacy_color);
@@ -280,6 +316,9 @@ impl<'a> Builder<'a> {
             Some(b) => self.compute(b, &html_styles),
             None => html_styles.clone(),
         };
+        if body.is_some() {
+            *self.legacy_align.last_mut().expect("pushed above") = self.computed_legacy.get();
+        }
         // The body's background is the page's; the root element's stands in for it.
         for (r, h) in root_styles.iter_mut().zip(&html_styles) {
             r.display = Display::Block;
@@ -467,6 +506,7 @@ impl<'a> Builder<'a> {
             _ => {}
         }
         let styles = self.compute(i, parent);
+        let legacy = self.computed_legacy.get();
         if styles.iter().all(|s| s.display == Display::None) {
             return;
         }
@@ -526,7 +566,9 @@ impl<'a> Builder<'a> {
             matches!(self.nodes[id as usize].kind, Kind::Break | Kind::Image(_) | Kind::Placeholder(_));
         if !leaf {
             let mut children = Vec::new();
+            self.legacy_align.push(legacy);
             self.children_into(i, &styles, depth + 1, &mut children);
+            self.legacy_align.pop();
             self.tidy_whitespace(&styles, &mut children);
             self.nodes[id as usize].children = children;
         }
@@ -769,12 +811,7 @@ impl<'a> Builder<'a> {
         let ids: Vec<u16> = styles
             .iter()
             .map(|s| {
-                let mut key = format!("{s:?}");
-                // `legacy_align` (last) is kept only while cascading, so it
-                // mustn't split styles: the key leaves it out.
-                if let Some(at) = key.rfind(", legacy_align") {
-                    key.truncate(at);
-                }
+                let key = format!("{s:?}");
                 if let Some(&i) = self.style_keys.get(&key) {
                     return i;
                 }
@@ -785,7 +822,6 @@ impl<'a> Builder<'a> {
                 }
                 let i = self.styles.len() as u16;
                 self.styles.push(s.clone());
-                self.styles[i as usize].legacy_align = false;
                 self.style_keys.insert(key, i);
                 i
             })
@@ -855,11 +891,17 @@ impl<'a> Builder<'a> {
                 c.declaration(&d.name, &d.value);
             }
         }
-        self.bands
+        let parent_legacy = self.legacy_align.last().copied().unwrap_or(0);
+        let mut legacy_bands = 0u64;
+        let styles = self
+            .bands
             .iter()
             .zip(parent)
-            .map(|(&width, p)| {
+            .enumerate()
+            .map(|(band, (&width, p))| {
                 let mut s = p.inherit();
+                let bit = 1u64.checked_shl(band as u32).unwrap_or(0);
+                let mut legacy = parent_legacy & bit != 0;
                 let applies = |d: &&Declared| d.media.is_none_or(|m| m.applies(width));
                 let sizes = |d: &&Declared| d.name == "font-size" || d.name == "font";
                 // Font sizes first: other lengths in `em` depend on them.
@@ -868,18 +910,28 @@ impl<'a> Builder<'a> {
                 }
                 for d in decls.iter().filter(applies).filter(|d| !sizes(d)) {
                     s.apply(&d.name, &d.value, p.font_size);
+                    if d.name == "text-align"
+                        && let Some(l) = legacy_text_align(&d.value)
+                    {
+                        legacy = l;
+                    }
                 }
-                if tag == "table" && s.legacy_align {
+                if tag == "table" && legacy {
                     // Blink: tables never take `-webkit-center` and its kin
                     // from outside, so `<td align="center">` centres the
                     // table, not the text in its cells.
                     s.text_align = TextAlign::Start;
-                    s.legacy_align = false;
+                    legacy = false;
+                }
+                if legacy {
+                    legacy_bands |= bit;
                 }
                 s.finish();
                 s
             })
-            .collect()
+            .collect();
+        self.computed_legacy.set(legacy_bands);
+        styles
     }
 
     /// The rules with a selector matching `i`: (rule index, rule, the highest
