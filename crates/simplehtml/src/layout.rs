@@ -435,10 +435,74 @@ pub fn layout(
 /// at width after width (a window being resized) measures each table's
 /// columns once. Keep one per page, and a new one when its pictures' sizes
 /// change.
+///
+/// It keeps text's widths too, which hold in every band: each text node's
+/// words measured once ([`Run`], in a list by node, so a layout finds them
+/// with no hashing or string work), and anything else measured (spaces,
+/// list markers, alt text) by font and text. A resize then asks the
+/// [`Measure`] for nothing it measured before. Keep one per page and
+/// measure: a page's text nodes are looked up by their place in its tree.
 #[derive(Debug, Default, Clone)]
 pub struct Intrinsics {
     band: Option<usize>,
     widths: FxHashMap<NodeId, (f32, f32)>,
+    runs: Runs,
+    measured: Measured,
+    /// A space's width in each font measured, found by looking through:
+    /// pages use a few fonts.
+    spaces: Vec<(FontKey, f32)>,
+}
+
+/// Widths measured, by font and then text: looked up by `&str`, so finding
+/// one allocates nothing.
+type Measured = FxHashMap<FontKey, FxHashMap<String, f32>>;
+
+/// A font as a key: its fields, the size as bits.
+type FontKey = (u8, u32, u16, bool);
+
+fn font_key(f: &Font) -> FontKey {
+    (f.family as u8, f.size.to_bits(), f.weight, f.italic)
+}
+
+/// Text nodes' words, spaces and breaks, each measured in one of the page's
+/// styles: what line breaking needs of them at any width. One list holds
+/// every node's pieces, so keeping them costs a few allocations, not one a node.
+#[derive(Debug, Clone, Default)]
+struct Runs {
+    /// By node.
+    at: Vec<Option<Run>>,
+    pieces: Vec<RunPiece>,
+    /// Pieces of runs measured again in another style, no longer used.
+    stale: usize,
+}
+
+/// Where a text node's pieces are in [`Runs::pieces`].
+#[derive(Debug, Clone)]
+struct Run {
+    /// The style (its index in [`Doc::styles`]) it was measured in, and the
+    /// length of the text it was measured from: measured again if either changes.
+    style: u32,
+    len: u32,
+    from: u32,
+    to: u32,
+    /// The text as its `text-transform` made it, when that changed it.
+    transformed: Option<Box<str>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum RunPiece {
+    /// A word: its bytes in the (transformed) text, and its width.
+    Word {
+        start: u32,
+        end: u32,
+        width: f32,
+    },
+    /// A space or tab: its width, and a plain space's in its font.
+    Space {
+        width: f32,
+        natural: f32,
+    },
+    Break,
 }
 
 /// [`layout`], with intrinsic widths kept in `kept` from earlier layouts of
@@ -471,7 +535,7 @@ pub fn fitting_width(
     let view = view.clamp(1.0, crate::style::MAX_LENGTH);
     let mut e = Engine::new(doc, view, measure, image_size, kept);
     let (min, _) = e.contribution(0);
-    kept.widths = std::mem::take(&mut e.intrinsic);
+    e.keep(kept);
     view.max(min.ceil()).min(crate::style::MAX_LENGTH)
 }
 
@@ -495,7 +559,7 @@ pub fn layout_in_view(
     let laid = e.block_box(0, left, 0.0, w, 1.0);
     let margins = e.collapsed_top(0, width) + e.collapsed_bottom(0, width);
     let sink = std::mem::take(&mut e.sink);
-    kept.widths = std::mem::take(&mut e.intrinsic);
+    e.keep(kept);
     let mut out = Layout {
         width,
         // Negative margins can pull the content up past the top, but a
@@ -673,6 +737,11 @@ struct Engine<'a> {
     sink: Sink,
     /// Each node's (min-content, max-content) widths, once worked out.
     intrinsic: FxHashMap<NodeId, (f32, f32)>,
+    /// Text nodes' words measured, by node, and other widths measured (kept
+    /// in [`Intrinsics`]).
+    runs: Runs,
+    measured: Measured,
+    spaces: Vec<(FontKey, f32)>,
     parents: Vec<NodeId>,
     /// Inline-blocks laid out at (0, 0) to learn their size, by node and
     /// width, so placing one reuses that work (nested ones would otherwise
@@ -684,6 +753,8 @@ struct Engine<'a> {
     cut_offs: u32,
     /// The fuel it started with, and what's left.
     budget: u64,
+    /// The bytes of text in the page, for sizing [`Runs::pieces`].
+    text_bytes: usize,
     fuel: u64,
     /// It ran out.
     out_of_fuel: bool,
@@ -738,6 +809,9 @@ enum Piece<'a> {
     Space {
         node: NodeId,
         width: f32,
+        /// A plain space's width in its font (with its letter-spacing): a
+        /// space this wide joins the words either side into one run of text.
+        natural: f32,
         link: Option<(NodeId, u32)>,
         keep: bool,
     },
@@ -776,8 +850,15 @@ impl<'a> Engine<'a> {
     ) -> Engine<'a> {
         let band = doc.band(view);
         if kept.band != Some(band) {
-            *kept = Intrinsics { band: Some(band), ..Intrinsics::default() };
+            // Intrinsic widths depend on the band's styles; text's widths
+            // don't (a run measured in another style is measured again).
+            kept.band = Some(band);
+            kept.widths.clear();
         }
+        let mut runs = std::mem::take(&mut kept.runs);
+        runs.at.resize(doc.nodes.len(), None);
+        let bytes = text_bytes(doc);
+        let budget = FUEL_PER_NODE * doc.nodes.len() as u64 + bytes as u64;
         let mut parents = vec![0 as NodeId; doc.nodes.len()];
         for (i, n) in doc.nodes.iter().enumerate() {
             for &c in &n.children {
@@ -791,12 +872,16 @@ impl<'a> Engine<'a> {
             image_size,
             sink: Sink::default(),
             intrinsic: std::mem::take(&mut kept.widths),
+            runs,
+            measured: std::mem::take(&mut kept.measured),
+            spaces: std::mem::take(&mut kept.spaces),
             parents,
             aside: FxHashMap::default(),
             depth: 0,
             cut_offs: 0,
-            budget: fuel_budget(doc),
-            fuel: fuel_budget(doc),
+            budget,
+            fuel: budget,
+            text_bytes: bytes,
             out_of_fuel: false,
             stats: LayoutStats::default(),
             in_intrinsic: false,
@@ -804,10 +889,40 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// `text`'s width in `font`, counted.
+    /// `text`'s width in `font`: as measured before, or measured (and counted).
     fn width(&mut self, text: &str, font: &Font) -> f32 {
+        let key = font_key(font);
+        if let Some(&w) = self.measured.get(&key).and_then(|m| m.get(text)) {
+            return w;
+        }
+        let w = self.measure(text, font);
+        self.measured.entry(key).or_default().insert(text.to_owned(), w);
+        w
+    }
+
+    /// A space's width in `font`.
+    fn space(&mut self, font: &Font) -> f32 {
+        let key = font_key(font);
+        if let Some(&(_, w)) = self.spaces.iter().find(|(k, _)| *k == key) {
+            return w;
+        }
+        let w = self.measure(" ", font);
+        self.spaces.push((key, w));
+        w
+    }
+
+    /// `text`'s width in `font`, asked of the [`Measure`] and counted.
+    fn measure(&mut self, text: &str, font: &Font) -> f32 {
         self.stats.words += 1;
         self.m.width(text, font)
+    }
+
+    /// Gives what this engine kept back to `kept`, for the next layout.
+    fn keep(&mut self, kept: &mut Intrinsics) {
+        kept.widths = std::mem::take(&mut self.intrinsic);
+        kept.runs = std::mem::take(&mut self.runs);
+        kept.measured = std::mem::take(&mut self.measured);
+        kept.spaces = std::mem::take(&mut self.spaces);
     }
 
     /// Spends one unit of fuel, if there's any left: says whether there was.
@@ -1394,11 +1509,43 @@ impl<'a> Engine<'a> {
         out: &mut Vec<Piece<'a>>,
     ) {
         self.stats.text_runs += 1;
+        let style = self.style_index(id);
+        let i = id as usize;
+        if !matches!(&self.runs.at[i], Some(r) if r.style as usize == style && r.len as usize == text.len()) {
+            self.measure_run(i, text, s, style);
+        }
+        let Some(run) = &self.runs.at[i] else { return };
+        let keep = matches!(s.white_space, WhiteSpace::Pre | WhiteSpace::PreWrap);
+        // Each word is a slice of the text, borrowed when the text is the
+        // page's own: no copy for every word at every width.
+        out.extend(self.runs.pieces[run.from as usize..run.to as usize].iter().map(|p| match *p {
+            RunPiece::Word { start, end, width } => {
+                let (a, b) = (start as usize, end as usize);
+                let text = match &run.transformed {
+                    None => Cow::Borrowed(&text[a..b]),
+                    Some(t) => Cow::Owned(t[a..b].to_string()),
+                };
+                Piece::Word { node: id, text, width, link }
+            }
+            RunPiece::Space { width, natural } => Piece::Space { node: id, width, natural, link, keep },
+            RunPiece::Break => Piece::Break,
+        }));
+    }
+
+    /// The index in [`Doc::styles`] of node `id`'s style in this band.
+    fn style_index(&self, id: NodeId) -> usize {
+        let set = &self.doc.sets[self.node(id).style as usize];
+        set[self.band.min(set.len() - 1)] as usize
+    }
+
+    /// Text node `node`'s text broken into words and spaces in style `s`,
+    /// each measured, kept in [`Self::runs`].
+    fn measure_run(&mut self, node: usize, text: &str, s: &Style, style: usize) {
         let font = Font::of(s);
-        let text: Cow<'a, str> = match s.text_transform {
-            TextTransform::None => Cow::Borrowed(text),
-            TextTransform::Uppercase => Cow::Owned(text.to_uppercase()),
-            TextTransform::Lowercase => Cow::Owned(text.to_lowercase()),
+        let transformed = match s.text_transform {
+            TextTransform::None => None,
+            TextTransform::Uppercase => Some(text.to_uppercase()),
+            TextTransform::Lowercase => Some(text.to_lowercase()),
             TextTransform::Capitalize => {
                 let mut t = String::with_capacity(text.len());
                 let mut start = true;
@@ -1410,43 +1557,64 @@ impl<'a> Engine<'a> {
                     }
                     start = c.is_whitespace();
                 }
-                Cow::Owned(t)
+                Some(t)
             }
         };
+        let t = transformed.as_deref().unwrap_or(text);
         let ls = s.letter_spacing;
         let pre = matches!(s.white_space, WhiteSpace::Pre | WhiteSpace::PreWrap);
-        let space_w = self.width(" ", &font) + ls;
-        // Each word is a slice of the text, borrowed when the text is the
-        // page's own: no copy for every word at every width.
-        let word_at = |a: usize, b: usize| match &text {
-            Cow::Borrowed(t) => Cow::Borrowed(&t[a..b]),
-            Cow::Owned(t) => Cow::Owned(t[a..b].to_string()),
-        };
+        let space_w = self.space(&font) + ls;
+        let mut pieces = std::mem::take(&mut self.runs.pieces);
+        if pieces.capacity() == 0 {
+            // Room for about a word and a space for every six bytes of text,
+            // so a page's pieces seldom need the list to grow.
+            pieces.reserve(self.text_bytes / 3 + 16);
+        }
+        if let Some(old) = &self.runs.at[node] {
+            self.runs.stale += (old.to - old.from) as usize;
+        }
+        // Mostly stale (band after band measured again): start the list afresh.
+        if self.runs.stale > pieces.len() / 2 + 1024 {
+            pieces.clear();
+            self.runs.at.iter_mut().for_each(|r| *r = None);
+            self.runs.stale = 0;
+        }
+        let from = pieces.len();
         let mut start = 0;
-        let flush = |e: &mut Self, end: usize, start: usize, out: &mut Vec<Piece<'a>>| {
+        let flush = |e: &mut Self, end: usize, start: usize, pieces: &mut Vec<RunPiece>| {
             if end > start {
-                let word = word_at(start, end);
-                let width = e.width(&word, &font) + ls * word.chars().count() as f32;
-                out.push(Piece::Word { node: id, text: word, width, link });
+                let word = &t[start..end];
+                let width = e.measure(word, &font) + ls * word.chars().count() as f32;
+                pieces.push(RunPiece::Word { start: start as u32, end: end as u32, width });
             }
         };
-        for (i, c) in text.char_indices() {
+        for (i, c) in t.char_indices() {
             match c {
                 '\n' if pre || s.white_space == WhiteSpace::PreLine => {
-                    flush(self, i, start, out);
+                    flush(self, i, start, &mut pieces);
                     start = i + 1;
-                    out.push(Piece::Break);
+                    pieces.push(RunPiece::Break);
                 }
                 ' ' | '\t' | '\n' => {
-                    flush(self, i, start, out);
+                    flush(self, i, start, &mut pieces);
                     start = i + 1;
                     let width = if c == '\t' && pre { space_w * 8.0 } else { space_w };
-                    out.push(Piece::Space { node: id, width, link, keep: pre });
+                    pieces.push(RunPiece::Space { width, natural: space_w });
                 }
                 _ => {}
             }
         }
-        flush(self, text.len(), start, out);
+        flush(self, t.len(), start, &mut pieces);
+        let to = pieces.len();
+        self.runs.pieces = pieces;
+        let transformed = transformed.map(String::into_boxed_str);
+        self.runs.at[node] = Some(Run {
+            style: style as u32,
+            len: text.len() as u32,
+            from: from as u32,
+            to: to as u32,
+            transformed,
+        });
     }
 
     fn can_wrap(&self, node: NodeId) -> bool {
@@ -1514,10 +1682,10 @@ impl<'a> Engine<'a> {
                         let mut part = String::new();
                         for c in text.chars() {
                             part.push(c);
-                            let pw = self.width(&part, &font) + ls * part.chars().count() as f32;
+                            let pw = self.measure(&part, &font) + ls * part.chars().count() as f32;
                             if pw > avail(lines.len()) - line.width && part.chars().count() > 1 {
                                 part.pop();
-                                let width = self.width(&part, &font) + ls * part.chars().count() as f32;
+                                let width = self.measure(&part, &font) + ls * part.chars().count() as f32;
                                 line.pieces.push(Piece::Word {
                                     node,
                                     text: Cow::Owned(std::mem::take(&mut part)),
@@ -1530,7 +1698,7 @@ impl<'a> Engine<'a> {
                                 part.push(c);
                             }
                         }
-                        let width = self.width(&part, &font) + ls * part.chars().count() as f32;
+                        let width = self.measure(&part, &font) + ls * part.chars().count() as f32;
                         line.pieces.push(Piece::Word { node, text: Cow::Owned(part), width, link });
                         line.width += width;
                         has_content = true;
@@ -1711,10 +1879,10 @@ impl<'a> Engine<'a> {
                     }
                     pen += width;
                 }
-                Piece::Space { node, width, link, .. } => {
+                Piece::Space { node, width, natural, link, .. } => {
                     let s = self.style(*node);
                     let wid = width + justify;
-                    let space = self.width(" ", &Font::of(s)) + s.letter_spacing;
+                    let space = *natural;
                     // A space as wide as the font's own joins the words either side.
                     run = run.take().filter(|(_, at, gap)| {
                         gap.is_empty()

@@ -1,5 +1,6 @@
 //! Work-counter snapshots: for each corpus page (`common::pages`), what laying
-//! it out does at 360, 600 and 900 pixels ([`LayoutStats`], with fixed-width
+//! it out does at 360, 600 and 900 pixels and in a resize frame from 600 to
+//! 590 with what layout keeps between frames ([`LayoutStats`], with fixed-width
 //! stand-in fonts), and how many allocations normalizing and layout make,
 //! written to `NAME.stats` beside the page and compared with it.
 //!
@@ -14,7 +15,7 @@ use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
 use std::cell::Cell;
 use std::fmt::Write as _;
 
-use simplehtml::layout::{FixedMeasure, LayoutStats, layout};
+use simplehtml::layout::{FixedMeasure, Intrinsics, LayoutStats, fitting_width, layout, layout_in_view};
 
 /// Counts this thread's allocations, so tests running at once on other
 /// threads don't add to each other's.
@@ -112,6 +113,18 @@ fn work_counters_are_current() {
             let _ = writeln!(text, "\n== {width}px\nfuel {}\nallocations {n}", l.fuel_used);
             write_stats(&mut text, &l.stats);
         }
+        // A resize frame, as the compositor lays a page out while its window
+        // is dragged narrower: shown at 600 px, then at 590 px with what
+        // layout kept from 600. Its work is what each frame of a resize costs.
+        let mut kept = Intrinsics::default();
+        let show = |view: f32, kept: &mut Intrinsics| {
+            let at = fitting_width(&page.doc, view, &mut FixedMeasure, &|_| None, kept);
+            layout_in_view(&page.doc, at, view, &mut FixedMeasure, &|_| None, kept)
+        };
+        drop(show(600.0, &mut kept));
+        let (l, n) = counted(|| show(590.0, &mut kept));
+        let _ = writeln!(text, "\n== resized 600 to 590px\nfuel {}\nallocations {n}", l.fuel_used);
+        write_stats(&mut text, &l.stats);
         let path = common::tests_dir().join(format!("{}.stats", page.name));
         if update {
             std::fs::write(&path, &text).unwrap();
