@@ -1622,6 +1622,16 @@ impl Scene {
         self.restyled_under(id);
     }
 
+    /// Lay node `id` out again in the next layout pass, though nothing about
+    /// it changed: for an html node laid out only in part while its window
+    /// was being resized (see [`crate::layout::Layout::settle`]).
+    pub fn relayout_node(&mut self, id: NodeId) {
+        if self.nodes.contains_key(&id) {
+            self.layout_marks.deep.insert(id);
+            self.dirty = true;
+        }
+    }
+
     /// The sheets for node `id` and what's in it changed: style them again, draw
     /// again, and lay them out again, as fonts may have changed.
     fn restyled_under(&mut self, id: NodeId) {

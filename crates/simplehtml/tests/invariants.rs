@@ -7,12 +7,15 @@
 //! - The cache oracle: laying a page out through a random run of widths with
 //!   its caches kept ([`Intrinsics`] today, and every cache added later) gives
 //!   exactly what a fresh layout gives at each width. A cache that keeps
-//!   something it shouldn't shows up here as a difference.
+//!   something it shouldn't shows up here as a difference. Between some of
+//!   the widths it's also laid out only down to a line ([`layout_until`], as
+//!   for a window being resized): that layout's text in the screenful above
+//!   the line is the whole layout's, and what it keeps changes nothing.
 
 mod common;
 
 use simplehtml::layout::{
-    FixedMeasure, Intrinsics, Layout, LayoutStats, fitting_width, layout, layout_in_view,
+    FixedMeasure, Intrinsics, Layout, LayoutStats, Paint, fitting_width, layout, layout_in_view, layout_until,
 };
 use simplehtml::{Doc, Limits};
 
@@ -30,6 +33,22 @@ impl Rng {
         self.0 ^= self.0 << 17;
         (self.0 % n as u64) as u32
     }
+}
+
+/// Where a layout only down to a line stops ([`layout_until`]): a screenful
+/// and another below it.
+const UNTIL: f32 = 1600.0;
+
+/// A layout's runs of text whose baseline is above `y`, in order: text, x,
+/// baseline.
+fn texts_above(l: &Layout, y: f32) -> Vec<(String, f32, f32)> {
+    l.paints
+        .iter()
+        .filter_map(|p| match p {
+            Paint::Text { x, y: b, text, .. } if *b < y => Some((text.clone(), *x, *b)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// `l` without what's expected to differ between a fresh layout and one with
@@ -75,6 +94,9 @@ fn every_tree_goes_to_json_and_back() {
 #[test]
 fn kept_caches_give_what_a_fresh_layout_gives() {
     let mut rng = Rng(0x5eed_1e55_ca7e_0001);
+    // Partial layouts that left something out: enough that the check above
+    // is of something.
+    let mut cut = 0;
     for page in common::pages() {
         let doc = &page.doc;
         let mut kept = Intrinsics::default();
@@ -91,8 +113,29 @@ fn kept_caches_give_what_a_fresh_layout_gives() {
             let at = fitting_width(doc, width, measure, &|_| None, &mut kept);
             let fresh_at = fitting_width(doc, width, measure, &|_| None, &mut Intrinsics::default());
             assert_eq!(at, fresh_at, "{} at {width}px (step {step}): fitting width", page.name);
-            let kept_layout = layout_in_view(doc, at, width, measure, &|_| None, &mut kept);
             let fresh = layout_in_view(doc, at, width, measure, &|_| None, &mut Intrinsics::default());
+            if step % 2 == 1 {
+                let partial = layout_until(doc, at, width, UNTIL, measure, &|_| None, &mut kept);
+                partial.check(doc).unwrap_or_else(|e| panic!("{} at {width}px, partial: {e}", page.name));
+                let (want, got) = (texts_above(&fresh, UNTIL / 2.0), texts_above(&partial, UNTIL / 2.0));
+                assert!(
+                    want == got,
+                    "{} at {width}px (step {step}): laid out down to {UNTIL}px, the text above {}px differs\n\
+                     --- partial\n{got:#?}\n--- whole\n{want:#?}",
+                    page.name,
+                    UNTIL / 2.0
+                );
+                cut += partial.partial as usize;
+                let lowest = got.iter().map(|t| t.2).fold(0.0, f32::max);
+                assert!(
+                    partial.height >= lowest,
+                    "{} at {width}px: partial height {}",
+                    page.name,
+                    partial.height
+                );
+            }
+            let kept_layout = layout_in_view(doc, at, width, measure, &|_| None, &mut kept);
+            assert!(!kept_layout.partial && !fresh.partial);
             assert!(
                 result(kept_layout.clone()) == result(fresh.clone()),
                 "{} at {width}px (step {step}): kept caches changed the layout\n--- kept\n{}\n--- fresh\n{}",
@@ -102,6 +145,8 @@ fn kept_caches_give_what_a_fresh_layout_gives() {
             );
         }
     }
+    println!("{cut} partial layouts left something out");
+    assert!(cut > 100, "only {cut} partial layouts left anything out");
 }
 
 #[test]
