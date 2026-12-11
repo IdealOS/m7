@@ -507,7 +507,13 @@ Sizes and positions are in the surface's pixels; `scale` is how many make one of
 the screen's logical pixels (a page's CSS pixel). Buffers are 8-bit RGBA, top row
 first. Input events: `move {x, y}`, `button {x, y, button, pressed}`, `wheel {x,
 y, dx, dy}` (positive `dy` goes down the page), `key {key, pressed, mods}`
-(`key` as the web's `KeyboardEvent.key`) and `focus {on}`. Only a system
+(`key` as the web's `KeyboardEvent.key`), `focus {on}` and `edit {action,
+text}`. An `edit` is the person's Copy, Cut, Paste or Select All (`action`
+`copy`, `cut`, `paste`, `select_all`), from Command or Ctrl with C, X, V or A
+or from the Edit menu, sent to `web` surfaces instead of those keys; a paste
+carries the clipboard's `text`, so the service never reads the clipboard
+itself. A service puts text it copied or cut on the clipboard with a
+`{part: "clipboard", text}` on the attachment. Only a system
 service may act for an app (`as`, an app id or `conn:N` for a tool's connection).
 A `surface` node with `input: false` takes none of this: the pointer, the wheel
 and the keys go to what's under it (a PDF page lets its list scroll).

@@ -250,7 +250,9 @@ extends it), Command-A selects all of one, and a secondary click on a selection
 offers Copy and Select All. Every window's app menu has an Edit submenu (Undo,
 Redo, Cut, Copy, Paste, Select All) that does what those shortcuts do, so an
 app with `onCopy`, `onCut` or `onPaste` gets the menu items too, with nothing
-more to write. A page's copied text has a new line between blocks and at each
+more to write. Web pages (a `surface` showing `web`) copy, cut, paste and
+select all with the same shortcuts, the Edit menu and a secondary click, through
+the same clipboard. A page's copied text has a new line between blocks and at each
 `<br>`, and leaves out list bullets.
 
 Where the focus isn't text (a list, a canvas, nothing), Command-C, -X and -V

@@ -9,15 +9,15 @@ use dpi::PhysicalSize;
 use euclid::Scale;
 use protocol::BusError;
 use protocol::bus::code;
-use protocol::surface::{self as wire, AttachParams, InputParams, ReleaseParams, SurfaceInput};
+use protocol::surface::{self as wire, AttachParams, EditAction, InputParams, ReleaseParams, SurfaceInput};
 use protocol::web::{self, Load, NavigateParams, OpenParams, PageEvent, PageParams};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use servo::{
-    Code, DeviceIntRect, DevicePoint, InputEvent, Key, KeyState, KeyboardEvent, LoadStatus, Location,
-    Modifiers, MouseButton, MouseButtonAction, MouseButtonEvent, MouseMoveEvent, NamedKey, RenderingContext,
-    Servo, ServoBuilder, WebView, WebViewBuilder, WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent,
-    WheelMode,
+    ClipboardAction, ClipboardDelegate, Code, DeviceIntRect, DevicePoint, InputEvent, Key, KeyState,
+    KeyboardEvent, LoadStatus, Location, Modifiers, MouseButton, MouseButtonAction, MouseButtonEvent,
+    MouseMoveEvent, NamedKey, RenderingContext, Servo, ServoBuilder, StringRequest, WebView, WebViewBuilder,
+    WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent, WheelMode,
 };
 use url::Url;
 
@@ -34,6 +34,28 @@ struct Delegate {
     events: RefCell<Vec<PageEvent>>,
     frame: Cell<bool>,
     crashed: RefCell<Option<String>>,
+}
+
+/// A page's clipboard. Servo's own reaches for the desktop's; ours is the
+/// compositor's, by way of the surface: what the page copies goes out as a
+/// `clipboard` part, and a paste reads only the text the compositor sent with
+/// the person's Paste. Page script never reads the clipboard (and Servo's
+/// async clipboard API is off), so it needs no grant.
+#[derive(Default)]
+struct Clip {
+    /// The text of the paste being done, until the page asks for it.
+    paste: RefCell<Option<String>>,
+    /// What the page copied or cut, to pass on.
+    copied: RefCell<Option<String>>,
+}
+
+impl ClipboardDelegate for Clip {
+    fn get_text(&self, _: WebView, request: StringRequest) {
+        request.success(self.paste.borrow_mut().take().unwrap_or_default());
+    }
+    fn set_text(&self, _: WebView, text: String) {
+        *self.copied.borrow_mut() = Some(text);
+    }
 }
 
 impl WebViewDelegate for Delegate {
@@ -73,6 +95,7 @@ struct Page {
     view: WebView,
     rc: Rc<GpuContext>,
     delegate: Rc<Delegate>,
+    clip: Rc<Clip>,
     surface: Option<Surface>,
     /// What its frames cost lately, for the log.
     stats: FrameStats,
@@ -183,6 +206,10 @@ impl Host {
                         page.view.notify_input_event(e);
                     }
                     Steer::Focus(on) => page.view.set_focused(on),
+                    Steer::Paste(text) => {
+                        *page.clip.paste.borrow_mut() = Some(text);
+                        page.view.notify_input_event(InputEvent::EditingAction(ClipboardAction::Paste));
+                    }
                 }
                 Ok(Value::Null)
             }),
@@ -239,7 +266,12 @@ impl Host {
         let rc = Rc::new(rc);
         let _ = rc.make_current();
         let delegate = Rc::new(Delegate::default());
-        let view = WebViewBuilder::new(&self.servo, rc.clone()).url(url).delegate(delegate.clone()).build();
+        let clip = Rc::new(Clip::default());
+        let view = WebViewBuilder::new(&self.servo, rc.clone())
+            .url(url)
+            .delegate(delegate.clone())
+            .clipboard_delegate(clip.clone())
+            .build();
         let id = self.next.to_string();
         self.next += 1;
         log::info!("browser-host: page {id} opened for {caller}");
@@ -251,6 +283,7 @@ impl Host {
                 view,
                 rc,
                 delegate,
+                clip,
                 surface: None,
                 stats: FrameStats::new(),
             },
@@ -321,6 +354,13 @@ impl Host {
         for (pid, page) in &mut self.pages {
             for event in page.delegate.events.borrow_mut().drain(..) {
                 parts.push((page.open, serde_json::to_value(event).expect("serializes")));
+            }
+            // A copy goes to the compositor showing the page: it keeps the clipboard.
+            if let Some(text) = page.clip.copied.borrow_mut().take()
+                && let Some(s) = &page.surface
+            {
+                let part = wire::SurfacePart::Clipboard { text };
+                parts.push((s.req, serde_json::to_value(part).expect("serializes")));
             }
             if let Some(reason) = page.delegate.crashed.borrow_mut().take() {
                 log::warn!("browser-host: page {pid} crashed: {reason}");
@@ -422,7 +462,13 @@ fn paint(page: &mut Page) -> Option<(u64, Value)> {
 enum Steer {
     Event(InputEvent),
     Focus(bool),
+    /// Paste this text where the page's caret is.
+    Paste(String),
 }
+
+/// The modifier the page's own shortcuts take for Command: Servo reads Command
+/// on a Mac and Ctrl elsewhere.
+const SHORTCUT: Modifiers = if cfg!(target_os = "macos") { Modifiers::META } else { Modifiers::CONTROL };
 
 fn input(event: SurfaceInput) -> Steer {
     let at = |x: f32, y: f32| WebViewPoint::Device(DevicePoint::new(x, y));
@@ -467,6 +513,21 @@ fn input(event: SurfaceInput) -> Steer {
             ))
         }
         SurfaceInput::Focus { on } => return Steer::Focus(on),
+        SurfaceInput::Edit { action, text } => match action {
+            EditAction::Copy => InputEvent::EditingAction(ClipboardAction::Copy),
+            EditAction::Cut => InputEvent::EditingAction(ClipboardAction::Cut),
+            EditAction::Paste => return Steer::Paste(text.unwrap_or_default()),
+            // Servo takes select-all only as its shortcut.
+            EditAction::SelectAll => InputEvent::Keyboard(KeyboardEvent::new_without_event(
+                KeyState::Down,
+                Key::Character("a".into()),
+                Code::KeyA,
+                Location::Standard,
+                SHORTCUT,
+                false,
+                false,
+            )),
+        },
     })
 }
 
@@ -498,5 +559,25 @@ mod tests {
         };
         assert_eq!((k.event.key, k.event.state), (Key::Character("é".into()), KeyState::Up));
         assert!(matches!(input(SurfaceInput::Focus { on: true }), Steer::Focus(true)));
+    }
+
+    #[test]
+    fn edit_commands_become_servos_clipboard_actions() {
+        let edit =
+            |action, text: Option<&str>| input(SurfaceInput::Edit { action, text: text.map(str::to_owned) });
+        assert!(matches!(
+            edit(EditAction::Copy, None),
+            Steer::Event(InputEvent::EditingAction(ClipboardAction::Copy))
+        ));
+        assert!(matches!(
+            edit(EditAction::Cut, None),
+            Steer::Event(InputEvent::EditingAction(ClipboardAction::Cut))
+        ));
+        // A paste brings its text; with none (an old compositor), an empty one.
+        assert!(matches!(edit(EditAction::Paste, Some("hi")), Steer::Paste(t) if t == "hi"));
+        assert!(matches!(edit(EditAction::Paste, None), Steer::Paste(t) if t.is_empty()));
+        // Select all as the page's own shortcut, Command on a Mac and Ctrl elsewhere.
+        let Steer::Event(InputEvent::Keyboard(k)) = edit(EditAction::SelectAll, None) else { panic!() };
+        assert_eq!((k.event.key, k.event.modifiers), (Key::Character("a".into()), SHORTCUT));
     }
 }

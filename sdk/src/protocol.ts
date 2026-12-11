@@ -887,6 +887,9 @@ export type DriveParams = { drive: string };
  */
 export type DrivesResult = { drives: UsbDrive[] };
 
+/** What an `Edit` asks for. */
+export type EditAction = "copy" | "cut" | "paste" | "select_all";
+
 /**
  * Params of `enqueue`: add `tracks` at the end of the queue, or right after the
  * current track with `next`.
@@ -2695,7 +2698,13 @@ export type SurfaceInput =
    */
   | { kind: "key"; key: string; pressed: boolean; mods: Mods }
   /** The surface gained or lost the keyboard. */
-  | { kind: "focus"; on: boolean };
+  | { kind: "focus"; on: boolean }
+  /**
+   * The person asked to copy, cut, paste or select all in the surface (with
+   * its shortcut, or from the Edit menu). A paste carries the clipboard's
+   * `text`: the service never reads the clipboard itself.
+   */
+  | { kind: "edit"; action: EditAction; text?: string | null };
 
 /** A part of `attach`'s streamed answer. */
 export type SurfacePart =
@@ -2714,7 +2723,9 @@ export type SurfacePart =
     dmabuf?: DmabufLayout | null;
   }
   /** Buffer `buffer` holds a new frame. `seq` counts frames. */
-  | { part: "frame"; buffer: number; seq: number };
+  | { part: "frame"; buffer: number; seq: number }
+  /** Something in the surface was copied or cut: put `text` on the clipboard. */
+  | { part: "clipboard"; text: string };
 
 /**
  * Params of `sync_import`: records from other devices, each merged as a change

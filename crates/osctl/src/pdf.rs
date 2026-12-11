@@ -101,6 +101,7 @@ pub async fn run(bus: &Client, what: Pdf, out: &mut impl Write) -> Result<(), St
                         let (file, stride) = buffer.as_ref().ok_or("a frame before any buffer")?;
                         break read_rows(file, *stride, width, height).map_err(|e| e.to_string())?;
                     }
+                    SurfacePart::Clipboard { .. } => {}
                 }
             }
             event = next(&mut open) => match event? {

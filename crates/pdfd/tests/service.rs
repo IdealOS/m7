@@ -144,6 +144,7 @@ impl Page {
                     file.read_exact_at(&mut rgba, 0).unwrap();
                     return (*w, *h, rgba, seq);
                 }
+                SurfacePart::Clipboard { .. } => panic!("a page copies nothing"),
             }
         }
     }

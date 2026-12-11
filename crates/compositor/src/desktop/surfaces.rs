@@ -100,6 +100,7 @@ impl Desktop {
                     self.set(node, json!({"_frame": key, "_iw": w, "_ih": h}));
                 }
             }
+            Ok(surface::Got::Clipboard(text)) => self.clipboard = Clipboard { text, doc: None },
             Err(e) => log::warn!("surface: {} sent {e}", view.service),
         }
     }
@@ -153,6 +154,19 @@ impl Desktop {
         let (dx, dy) = (-dx * self.pixel_scale, -dy * self.pixel_scale);
         self.surface_input(node, protocol::surface::SurfaceInput::Wheel { x, y, dx, dy });
         true
+    }
+
+    /// Whether surface node `node` shows a web page, which takes Edit commands.
+    pub(super) fn web_surface(&self, node: NodeId) -> bool {
+        self.surfaces.get(&node).is_some_and(|v| v.service == protocol::web::SERVICE)
+    }
+
+    /// Copy, cut, paste or select all in surface node `node`, as the person
+    /// asked: a paste takes the clipboard's text along, so the service needn't
+    /// (and can't) read the clipboard.
+    pub(super) fn surface_edit(&mut self, node: NodeId, action: protocol::surface::EditAction) {
+        let text = (action == protocol::surface::EditAction::Paste).then(|| self.clipboard.text.clone());
+        self.surface_input(node, protocol::surface::SurfaceInput::Edit { action, text });
     }
 
     /// A key typed into focused surface node `node`: down, then up (the

@@ -117,6 +117,8 @@ pub enum Got {
     /// A frame in dma-buf `shared`, number `buffer` of the surface's: show it, and
     /// hand it back once a newer frame has been drawn.
     Shared { shared: Arc<SharedBuffer>, buffer: u32, seq: u64 },
+    /// Text copied or cut in the surface, for the clipboard.
+    Clipboard(String),
 }
 
 impl View {
@@ -153,6 +155,7 @@ impl View {
     /// Take a part of the attachment, and the descriptors that came with it.
     pub fn take(&mut self, part: Value, fds: Vec<OwnedFd>) -> Result<Got, String> {
         match serde_json::from_value::<SurfacePart>(part).map_err(|e| format!("a surface part: {e}"))? {
+            SurfacePart::Clipboard { text } => Ok(Got::Clipboard(text)),
             SurfacePart::Buffers { width, height, stride, count, dmabuf } => {
                 if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
                     return Err(format!("a {width}x{height} surface"));

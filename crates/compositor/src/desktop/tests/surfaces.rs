@@ -208,3 +208,78 @@ fn a_surface_naming_no_proper_service_isnt_attached() {
     let out = call(&mut d, 2, "commit", json!({"window": window, "ops": ops}), false);
     assert!(!out.iter().any(|o| matches!(o, Out::AttachSurface { .. })), "{out:?}");
 }
+
+/// A focused web page in a window: its surface node.
+fn focused_page(d: &mut Desktop) -> NodeId {
+    let out = call(d, 1, "open_window", json!({"title": "Web", "width": 600, "height": 400}), true);
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let window = data["window"].as_u64().unwrap();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {"grow": 1}},
+        {"op": "create", "id": 2, "type": "surface", "props": {"service": "web", "id": "p1", "grow": 1}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0}
+    ]);
+    let out = call(d, 2, "commit", json!({"window": window, "ops": ops}), false);
+    let node = out
+        .iter()
+        .find_map(|o| match o {
+            Out::AttachSurface { node, .. } => Some(*node),
+            _ => None,
+        })
+        .expect("attaches");
+    d.set_focus(Some(node));
+    node
+}
+
+fn edits(out: &[Out]) -> Vec<Value> {
+    to_web(out, "input").into_iter().map(|p| p["event"].clone()).filter(|e| e["kind"] == "edit").collect()
+}
+
+#[test]
+fn a_web_pages_copy_and_paste_go_through_the_compositors_clipboard() {
+    let mut d = desk();
+    let node = focused_page(&mut d);
+    let cmd = |c| Input::Key { key: Key::Char(c), mods: Mods { logo: true, ..Mods::default() } };
+    let ctrl = |c| Input::Key { key: Key::Char(c), mods: Mods { ctrl: true, ..Mods::default() } };
+    // Command or Ctrl with C, X and A: Edit commands for the page, not keys.
+    assert_eq!(edits(&d.input(cmd('c')).1), [json!({"kind": "edit", "action": "copy"})]);
+    assert_eq!(edits(&d.input(ctrl('x')).1), [json!({"kind": "edit", "action": "cut"})]);
+    assert_eq!(edits(&d.input(cmd('a')).1), [json!({"kind": "edit", "action": "select_all"})]);
+    // A paste carries the clipboard's text along.
+    d.clipboard.text = "from elsewhere".into();
+    assert_eq!(
+        edits(&d.input(cmd('v')).1),
+        [json!({"kind": "edit", "action": "paste", "text": "from elsewhere"})]
+    );
+    // What the page copies lands on the clipboard.
+    d.call(Call::SurfacePart { node, part: json!({"part": "clipboard", "text": "page text"}), fds: vec![] });
+    assert_eq!(d.clipboard.text, "page text");
+    // Ctrl-Shift-C is the page's own key.
+    let out = d
+        .input(Input::Key { key: Key::Char('c'), mods: Mods { ctrl: true, shift: true, ..Mods::default() } })
+        .1;
+    assert!(edits(&out).is_empty());
+    assert_eq!(to_web(&out, "input").len(), 2, "down and up");
+}
+
+#[test]
+fn a_right_click_on_a_web_page_offers_its_edit_commands() {
+    let mut d = desk();
+    let node = focused_page(&mut d);
+    d.set_focus(None);
+    d.relayout();
+    let (r, _) = d.scene.screen_rects()[&node];
+    d.input(Input::MotionTo { x: r.x + 30.0, y: r.y + 30.0 });
+    d.input(Input::Secondary { pressed: true });
+    d.input(Input::Secondary { pressed: false });
+    assert_eq!(d.focus, Some(node));
+    let m = d.menu.as_ref().expect("open");
+    assert_eq!(m.labels, ["Cut", "Copy", "Paste", "Select All"]);
+    let dimmed: Vec<bool> = m.values.iter().map(|v| v == crate::desktop::editmenu::DISABLED_ITEM).collect();
+    assert_eq!(dimmed, [false, false, true, false], "nothing to paste");
+    // Copy, the second.
+    d.input(Input::Key { key: Key::Down, mods: Mods::default() });
+    let out = d.input(Input::Key { key: Key::Enter, mods: Mods::default() }).1;
+    assert_eq!(edits(&out), [json!({"kind": "edit", "action": "copy"})]);
+}
