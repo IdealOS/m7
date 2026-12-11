@@ -1585,7 +1585,10 @@ impl<'a> Engine<'a> {
             && s.height == Length::Auto;
         let align = s.text_align;
         let mut cursor = y;
-        let mut pending = 0.0f32;
+        // The block whose bottom margin waits to collapse with what comes
+        // next: worked out only once something does, or the container ends
+        // without letting it through.
+        let mut pending: Option<NodeId> = None;
         let mut first = true;
         let mut out = Laid::default();
         let mut i = 0;
@@ -1608,8 +1611,7 @@ impl<'a> Engine<'a> {
                             Flow::Block(c, _) | Flow::Inline(c, _) => *c,
                         })
                         .collect();
-                    cursor += pending;
-                    pending = 0.0;
+                    cursor += pending.take().map_or(0.0, |p| self.collapsed_bottom(p, w));
                     let laid = self.table_from(container, &parts, x, cursor, w, opacity);
                     out.first_baseline = out.first_baseline.or(laid.first_baseline);
                     cursor += laid.height;
@@ -1617,8 +1619,14 @@ impl<'a> Engine<'a> {
                     continue;
                 }
                 Flow::Block(c, blink) => {
-                    let top = self.collapsed_top(c, w);
-                    let m = if first && through_top { 0.0 } else { collapse(pending, top) };
+                    // A first child's top margin shows outside, where the
+                    // container lets it through: then it isn't needed here.
+                    let m = if first && through_top {
+                        0.0
+                    } else {
+                        let before = pending.take().map_or(0.0, |p| self.collapsed_bottom(p, w));
+                        collapse(before, self.collapsed_top(c, w))
+                    };
                     let (bw, left) = self.block_width(c, w, align);
                     let at = cursor + m;
                     let before = self.sink.links.len();
@@ -1633,7 +1641,7 @@ impl<'a> Engine<'a> {
                     out.first_baseline = out.first_baseline.or(laid.first_baseline);
                     out.last_baseline = laid.last_baseline.or(out.last_baseline);
                     cursor = at + laid.height;
-                    pending = self.collapsed_bottom(c, w);
+                    pending = Some(c);
                     first = false;
                     i += 1;
                 }
@@ -1642,8 +1650,7 @@ impl<'a> Engine<'a> {
                     while i < flow.len() && matches!(flow[i], Flow::Inline(..)) {
                         i += 1;
                     }
-                    cursor += pending;
-                    pending = 0.0;
+                    cursor += pending.take().map_or(0.0, |p| self.collapsed_bottom(p, w));
                     let laid = self.inline_run(container, &flow[start..i], x, cursor, w, first, opacity);
                     if laid.height > 0.0 {
                         out.first_baseline = out.first_baseline.or(laid.first_baseline);
@@ -1654,8 +1661,8 @@ impl<'a> Engine<'a> {
                 }
             }
         }
-        if !through_bottom {
-            cursor += pending;
+        if !through_bottom && let Some(p) = pending {
+            cursor += self.collapsed_bottom(p, w);
         }
         out.height = cursor - y;
         out
