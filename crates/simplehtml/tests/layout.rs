@@ -622,3 +622,16 @@ fn an_inline_box_is_never_less_than_no_width() {
     let (doc, l) = lay("<p><span style='letter-spacing: -20px'>Hello</span></p>", 300.0);
     l.check(&doc).unwrap();
 }
+
+/// Found by fuzzing in CI: a link (underlined) whose letters overlap by more
+/// than their width was a word narrower than nothing, and its underline was
+/// drawn minus that wide. It has none; a wider word keeps its underline.
+#[test]
+fn a_word_narrower_than_nothing_has_no_underline() {
+    let (doc, l) = lay("<p style='letter-spacing: -20px'><a href='x'>n</a></p>", 300.0);
+    l.check(&doc).unwrap();
+    let lines = |l: &Layout| l.paints.iter().filter(|p| matches!(p, Paint::Fill { .. })).count();
+    assert_eq!(lines(&l), 0);
+    let (_, wide) = lay("<p><a href='x'>link</a></p>", 300.0);
+    assert_eq!(lines(&wide), 1, "the underline of a word with width");
+}

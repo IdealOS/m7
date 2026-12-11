@@ -1799,6 +1799,11 @@ impl<'a> Engine<'a> {
     }
 
     fn decorate(&self, s: &Style, x: f32, baseline: f32, w: f32, opacity: f32, out: &mut Vec<Paint>) {
+        // Negative letter-spacing can make a word narrower than nothing (its
+        // letters overlap): it has no line under it, not one of minus width.
+        if w <= 0.0 {
+            return;
+        }
         let thick = (s.font_size / 14.0).max(1.0);
         let color = faded(s.color, opacity);
         let mut line =
