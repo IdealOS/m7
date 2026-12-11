@@ -24,6 +24,9 @@ export const AUDIO_SERVICE = "audio";
 /** The name backupd claims. */
 export const BACKUP_SERVICE = "backup";
 
+/** The most characters (graphemes) a Bluesky post may have. */
+export const BLUESKY_MAX_GRAPHEMES = 300;
+
 /** How long a Bluetooth scan runs, unless stopped sooner. */
 export const BLUETOOTH_SCAN_SECONDS = 30;
 
@@ -168,6 +171,9 @@ export const SECRETS_SERVICE = "secrets";
 /** The name session claims. */
 export const SESSION_SERVICE = "session";
 
+/** The name sociald claims. */
+export const SOCIAL_SERVICE = "social";
+
 /** The name speechd claims. */
 export const SPEECH_SERVICE = "speech";
 
@@ -218,6 +224,29 @@ export type Access =
   | "write"
   /** Create documents of the type; each must be covered by the grant's filter. */
   | "create";
+
+/** A connected account. */
+export type Account = {
+  /**
+   * How apps name it: the network and the account's lasting id, such as
+   * `bluesky:did:plc:abc123` (a handle can change; this doesn't).
+   */
+  id: string;
+  network: Network;
+  /** The name people know it by, such as `alice.bsky.social`. */
+  handle: string;
+  /** Its sign-in ran out: connect it again before posting. */
+  signed_out?: boolean;
+};
+
+/** Params naming one account. */
+export type AccountParams = {
+  /** Its `id`. */
+  account: string;
+};
+
+/** `accounts`' answer: every connected account, in the order they were connected. */
+export type AccountsResult = { accounts: Account[] };
 
 /** One piece of background work. */
 export type Activity = {
@@ -644,6 +673,22 @@ export type Computer = {
 
 /** Result of `computers`: the ones that answered within a second or two, by name. */
 export type ComputersResult = { computers: Computer[] };
+
+/** `connect_bluesky`'s params. */
+export type ConnectBlueskyParams = {
+  /** The account's handle (`alice.bsky.social`, a leading `@` is fine) or email. */
+  handle: string;
+  /**
+   * An app password, such as `abcd-efgh-ijkl-mnop`. Not kept: sociald keeps
+   * only the session Bluesky gives for it.
+   */
+  app_password: string;
+  /**
+   * The server to sign in through, for an account hosted elsewhere:
+   * `BLUESKY_DEFAULT_SERVER` if absent. `https:` only.
+   */
+  server?: string | null;
+};
 
 /**
  * Params of `connect`: join `ssid`, with `password` if it's secure and not
@@ -1556,6 +1601,9 @@ export type NetStatus = {
   wifi_present: boolean;
 };
 
+/** A social network sociald can post to. */
+export type Network = "bluesky";
+
 /** Params of `networks`. */
 export type NetworksParams = {
   /** Scan first (takes a few seconds), rather than list what was last seen. */
@@ -1964,6 +2012,29 @@ export type PlayState =
   | "playing" | "paused"
   /** Nothing playing: never started, stopped, or the queue ran out. */
   | "stopped";
+
+/**
+ * `post`'s params: plain text, posted as it is. Links (`https://…`),
+ * mentions (`@alice.bsky.social`) and tags (`#idealos`) in it are found and
+ * made live; a mention of a handle that doesn't exist stays plain text.
+ */
+export type PostParams = {
+  /** Its `id`. */
+  account: string;
+  /** At most `BLUESKY_MAX_GRAPHEMES` graphemes for Bluesky, and not blank. */
+  text: string;
+};
+
+/** `post`'s answer: where the post is. */
+export type Posted = {
+  /**
+   * The network's own name for it, such as
+   * `at://did:plc:abc123/app.bsky.feed.post/3kxyz`.
+   */
+  uri: string;
+  /** Its web page, such as `https://bsky.app/profile/alice.bsky.social/post/3kxyz`. */
+  url: string;
+};
 
 /** Params of `power`. */
 export type PowerParams = { on: boolean };

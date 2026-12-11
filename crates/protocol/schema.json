@@ -58,6 +58,60 @@
         }
       ]
     },
+    "Account": {
+      "description": "A connected account.",
+      "properties": {
+        "handle": {
+          "description": "The name people know it by, such as `alice.bsky.social`.",
+          "type": "string"
+        },
+        "id": {
+          "description": "How apps name it: the network and the account's lasting id, such as\n`bluesky:did:plc:abc123` (a handle can change; this doesn't).",
+          "type": "string"
+        },
+        "network": {
+          "$ref": "#/$defs/Network"
+        },
+        "signed_out": {
+          "description": "Its sign-in ran out: connect it again before posting.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "network",
+        "handle"
+      ],
+      "type": "object"
+    },
+    "AccountParams": {
+      "description": "Params naming one account.",
+      "properties": {
+        "account": {
+          "description": "Its `id`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "type": "object"
+    },
+    "AccountsResult": {
+      "description": "`accounts`' answer: every connected account, in the order they were connected.",
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/Account"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "accounts"
+      ],
+      "type": "object"
+    },
     "Activity": {
       "description": "One piece of background work.",
       "properties": {
@@ -1242,6 +1296,31 @@
       },
       "required": [
         "computers"
+      ],
+      "type": "object"
+    },
+    "ConnectBlueskyParams": {
+      "description": "`connect_bluesky`'s params.",
+      "properties": {
+        "app_password": {
+          "description": "An app password, such as `abcd-efgh-ijkl-mnop`. Not kept: sociald keeps\nonly the session Bluesky gives for it.",
+          "type": "string"
+        },
+        "handle": {
+          "description": "The account's handle (`alice.bsky.social`, a leading `@` is fine) or email.",
+          "type": "string"
+        },
+        "server": {
+          "description": "The server to sign in through, for an account hosted elsewhere:\n`BLUESKY_DEFAULT_SERVER` if absent. `https:` only.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "handle",
+        "app_password"
       ],
       "type": "object"
     },
@@ -3969,6 +4048,13 @@
       ],
       "type": "object"
     },
+    "Network": {
+      "description": "A social network sociald can post to.",
+      "enum": [
+        "bluesky"
+      ],
+      "type": "string"
+    },
     "NetworksParams": {
       "description": "Params of `networks`.",
       "properties": {
@@ -4832,6 +4918,42 @@
           "type": "string"
         }
       ]
+    },
+    "PostParams": {
+      "description": "`post`'s params: plain text, posted as it is. Links (`https://…`),\nmentions (`@alice.bsky.social`) and tags (`#idealos`) in it are found and\nmade live; a mention of a handle that doesn't exist stays plain text.",
+      "properties": {
+        "account": {
+          "description": "Its `id`.",
+          "type": "string"
+        },
+        "text": {
+          "description": "At most `BLUESKY_MAX_GRAPHEMES` graphemes for Bluesky, and not blank.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Posted": {
+      "description": "`post`'s answer: where the post is.",
+      "properties": {
+        "uri": {
+          "description": "The network's own name for it, such as\n`at://did:plc:abc123/app.bsky.feed.post/3kxyz`.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Its web page, such as `https://bsky.app/profile/alice.bsky.social/post/3kxyz`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "url"
+      ],
+      "type": "object"
     },
     "PowerParams": {
       "description": "Params of `power`.",
@@ -8279,6 +8401,10 @@
       "description": "The name backupd claims.",
       "value": "backup"
     },
+    "BLUESKY_MAX_GRAPHEMES": {
+      "description": "The most characters (graphemes) a Bluesky post may have.",
+      "value": 300
+    },
     "BLUETOOTH_SCAN_SECONDS": {
       "description": "How long a Bluetooth scan runs, unless stopped sooner.",
       "value": 30
@@ -8481,6 +8607,10 @@
     "SESSION_SERVICE": {
       "description": "The name session claims.",
       "value": "session"
+    },
+    "SOCIAL_SERVICE": {
+      "description": "The name sociald claims.",
+      "value": "social"
     },
     "SPEECH_SERVICE": {
       "description": "The name speechd claims.",

@@ -118,6 +118,11 @@ fn document() -> Value {
     g.subschema_for::<protocol::weather::PlaceSearchResult>();
     g.subschema_for::<protocol::weather::WeatherParams>();
     g.subschema_for::<protocol::weather::Weather>();
+    g.subschema_for::<protocol::social::AccountsResult>();
+    g.subschema_for::<protocol::social::ConnectBlueskyParams>();
+    g.subschema_for::<protocol::social::AccountParams>();
+    g.subschema_for::<protocol::social::PostParams>();
+    g.subschema_for::<protocol::social::Posted>();
     g.subschema_for::<protocol::speech::VoicesResult>();
     g.subschema_for::<protocol::speech::SpeakParams>();
     g.subschema_for::<protocol::speech::SpeakPart>();
@@ -259,6 +264,8 @@ fn document() -> Value {
         "AUDIO_LEVELING_KEY": constant(protocol::audio::LEVELING_KEY.into(), "The Setting that picks how audiod levels loudness: off, track or album."),
         "AUDIO_AUTO_SWITCH_KEY": constant(protocol::audio::AUTO_SWITCH_KEY.into(), "The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the default) or false."),
         "WEATHER_SERVICE": constant(protocol::weather::SERVICE.into(), "The name weatherd claims."),
+        "SOCIAL_SERVICE": constant(protocol::social::SERVICE.into(), "The name sociald claims."),
+        "BLUESKY_MAX_GRAPHEMES": constant(protocol::social::BLUESKY_MAX_GRAPHEMES.into(), "The most characters (graphemes) a Bluesky post may have."),
         "LOCATION_KEY": constant(protocol::weather::LOCATION_KEY.into(), "The Setting that says where the device is, for the weather: a Place."),
         "SPEECH_SERVICE": constant(protocol::speech::SERVICE.into(), "The name speechd claims."),
         "MAX_SPEECH_TEXT": constant(protocol::speech::MAX_TEXT.into(), "The longest text speechd's speak takes, in bytes."),

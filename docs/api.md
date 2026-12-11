@@ -327,6 +327,28 @@ Settings keeps where the device is in the `location.place` setting, a place as
 `search` gives it; `weather.fahrenheit` says whether to show °F. `weatherd
 --fake` answers without the network.
 
+## social: posting to Bluesky
+
+`sociald` posts to Bluesky for apps (LinkedIn later, see #613). Each account's
+session lives in secretsd under sociald's name; apps never see a token or a
+password, and name an account by its id, `bluesky:DID`. An account connects
+with its handle and an app password (not its own password), which sociald
+swaps for a session and forgets. Apps need `service:social`.
+
+| method | params | result |
+| --- | --- | --- |
+| `accounts` | none | `{accounts}`: each `{id, network, handle, signed_out?}`, by handle |
+| `connect_bluesky` | `{handle, app_password, server?}` | the account (`refused` for a wrong password) |
+| `disconnect` | `{account}` | null; ends the session at Bluesky too |
+| `post` | `{account, text}` | `{uri, url}` (`too_long`, `signed_out`, `refused`, `unavailable`) |
+
+A post is plain text of at most 300 graphemes; links (`https://…`), mentions
+(`@alice.bsky.social`, looked up) and tags (`#idealos`) in it are made live.
+An expired session is refreshed once; if Bluesky refuses that too, the account
+stays listed with `signed_out` until it's connected again. `sociald --fake`
+answers from a pretend Bluesky without the network (the hosted session on a
+Mac runs it so).
+
 ## sysmon: how busy the device is
 
 `sysmond` reads `/proc` and `/sys`, which apps can't see, and reports CPU, memory,

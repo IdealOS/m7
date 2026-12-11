@@ -27,6 +27,7 @@ pub mod scene;
 pub mod secrets;
 pub mod session;
 pub mod sha256;
+pub mod social;
 pub mod speech;
 pub mod surface;
 pub mod sysmon;
