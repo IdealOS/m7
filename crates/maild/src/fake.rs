@@ -2,12 +2,14 @@
 //! for tests: a few conversations, labels and a history of changes, answered in
 //! Gmail's own JSON shapes so the same reading code runs as for the real thing.
 //! Tests can deliver mail, delete it, let the history expire and make Gmail
-//! unreachable. It has a few contacts too, answered as the People API answers.
+//! unreachable. It has a few contacts too, answered as the People API answers,
+//! and a few calendars, answered as the Calendar API answers.
 
 use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
+use crate::gcal::{self, Calendars, EventsPage, EventsQuery, SampleWhen, sample_event};
 use crate::gmail::{Brief, Change, Error, Gmail, HistoryPage, Label, ListPage, Profile, Result};
 use crate::message::{base64, unbase64};
 use crate::people::{self, People, PeoplePage};
@@ -83,6 +85,26 @@ pub struct Fake {
     /// How many more messages may be fetched before Gmail stops answering
     /// (none: no end), and how many have been.
     fetches: Mutex<(Option<u32>, u32)>,
+    calendar: Mutex<FakeCalendar>,
+}
+
+/// The pretend account's calendars.
+#[derive(Default)]
+struct FakeCalendar {
+    /// `CalendarListEntry` JSON, and whether it's been removed.
+    calendars: Vec<(Value, bool)>,
+    /// Events: the calendar, Google's `Event` JSON, when it last changed, and
+    /// whether it's cancelled (kept, for incremental syncs).
+    events: Vec<(String, Value, u64, bool)>,
+    change: u64,
+    /// Sync tokens older than this have expired.
+    from: u64,
+    page: usize,
+    /// The queries `events` was asked, in order.
+    queries: Vec<EventsQuery>,
+    /// The sample calendars wait to be made until first asked for, so their
+    /// days are around the clock as it is set by then.
+    sample: bool,
 }
 
 impl Fake {
@@ -110,6 +132,7 @@ impl Fake {
             }),
             clock: Mutex::new(None),
             fetches: Mutex::new((None, 0)),
+            calendar: Mutex::new(FakeCalendar { page: 250, ..FakeCalendar::default() }),
         }
     }
 
@@ -259,6 +282,7 @@ impl Fake {
             "phoneNumbers": [{"value": "+44 20 7946 0958", "type": "work"}],
             "urls": [{"value": "https://priya.example.org"}]
         }));
+        fake.calendar.lock().unwrap().sample = true;
         // The history so far is where a new account starts: nothing to replay.
         let mut s = fake.state.lock().unwrap();
         s.history.clear();
@@ -538,6 +562,129 @@ impl Fake {
         person
     }
 
+    /// Add a calendar to the calendar list (`CalendarListEntry` JSON).
+    pub fn add_calendar(&self, entry: Value) {
+        self.calendar.lock().unwrap().calendars.push((entry, false));
+    }
+
+    /// Take calendar `id` off the calendar list, as if unsubscribed elsewhere.
+    pub fn remove_calendar(&self, id: &str) {
+        let mut c = self.calendar.lock().unwrap();
+        for entry in c.calendars.iter_mut().filter(|e| e.0["id"] == id) {
+            entry.1 = true;
+        }
+    }
+
+    /// Add `event` (Google's `Event` JSON, with its `id`) to calendar `cal`, or
+    /// change the one with its id, as if on another device.
+    pub fn put_event(&self, cal: &str, mut event: Value) {
+        let mut c = self.calendar.lock().unwrap();
+        c.change += 1;
+        let change = c.change;
+        event["etag"] = format!("\"{change}\"").into();
+        let id = event["id"].clone();
+        match c.events.iter_mut().find(|e| e.0 == cal && e.1["id"] == id) {
+            Some(e) => (e.1, e.2, e.3) = (event, change, false),
+            None => c.events.push((cal.into(), event, change, false)),
+        }
+    }
+
+    /// Cancel (delete) event `id` of calendar `cal`, as if on another device.
+    pub fn cancel_event(&self, cal: &str, id: &str) {
+        let mut c = self.calendar.lock().unwrap();
+        c.change += 1;
+        let change = c.change;
+        if let Some(e) = c.events.iter_mut().find(|e| e.0 == cal && e.1["id"] == id) {
+            (e.2, e.3) = (change, true);
+        }
+    }
+
+    /// Expire every events sync token given so far.
+    pub fn expire_events_sync(&self) {
+        let mut c = self.calendar.lock().unwrap();
+        c.from = c.change + 1;
+    }
+
+    /// Answer `n` events a page.
+    pub fn set_events_page(&self, n: usize) {
+        self.calendar.lock().unwrap().page = n.max(1);
+    }
+
+    /// The queries `events` has been asked since the last clear.
+    pub fn event_queries(&self) -> Vec<EventsQuery> {
+        self.calendar.lock().unwrap().queries.clone()
+    }
+
+    pub fn clear_event_queries(&self) {
+        self.calendar.lock().unwrap().queries.clear();
+    }
+
+    /// Make the sample calendars, around today as the clock has it, if they're
+    /// still to make: a primary one and a family one shown, and holidays not.
+    fn seed_calendars(&self) {
+        if !std::mem::take(&mut self.calendar.lock().unwrap().sample) {
+            return;
+        }
+        let today = gcal::day_start(self.now());
+        let day = |n: i64| today + n * 24 * HOUR;
+        let at = |n: i64, h: i64, m: i64| day(n) + h * HOUR + m * 60_000;
+        let me = "you@example.com";
+        let family = "family1@group.calendar.google.com";
+        self.add_calendar(
+            json!({"id": me, "summary": me, "primary": true, "selected": true, "accessRole": "owner",
+            "backgroundColor": "#4f8fe8", "foregroundColor": "#000000", "timeZone": "UTC"}),
+        );
+        self.add_calendar(json!({"id": family, "summary": "Family", "selected": true, "accessRole": "owner",
+            "backgroundColor": "#e8a13a", "foregroundColor": "#000000", "timeZone": "UTC"}));
+        self.add_calendar(json!({"id": "en.usa#holiday@group.v.calendar.google.com", "summary": "Holidays",
+            "accessRole": "reader", "backgroundColor": "#16a765"}));
+        let timed = |id: &str, title: &str, start_ms: i64, minutes: i64| {
+            sample_event(id, title, SampleWhen::At { start_ms, minutes })
+        };
+        // A standup each weekday, as Google expands a repeating event.
+        for n in -14..=21 {
+            let weekday = (today / (24 * HOUR) + n + 3).rem_euclid(7); // 0 is Monday
+            if weekday < 5 {
+                let mut e = timed(&format!("standup_{n}"), "Standup", at(n, 9, 30), 15);
+                e["recurringEventId"] = "standup".into();
+                e["hangoutLink"] = "https://meet.google.com/abc-defg-hij".into();
+                self.put_event(me, e);
+            }
+        }
+        let mut lunch = timed("lunch", "Lunch with Rosa", at(0, 12, 30), 60);
+        lunch["location"] = "Café Lisboa, Rua Augusta 1".into();
+        self.put_event(me, lunch);
+        let mut review = timed("review", "Design review: Calendar", at(1, 15, 0), 60);
+        review["description"] = "Agenda:\n1. Month view\n2. Agenda list\n3. What's next".into();
+        review["organizer"] = json!({"email": "sam@example.com", "displayName": "Sam Okafor"});
+        review["attendees"] = json!([
+            {"email": me, "self": true, "responseStatus": "accepted"},
+            {"email": "sam@example.com", "displayName": "Sam Okafor", "organizer": true, "responseStatus": "accepted"},
+            {"email": "priya@example.org", "displayName": "Priya Natarajan", "responseStatus": "tentative"}
+        ]);
+        review["hangoutLink"] = "https://meet.google.com/xyz-abcd-efg".into();
+        self.put_event(me, review);
+        self.put_event(me, timed("dentist", "Dentist", at(2, 10, 0), 45));
+        self.put_event(me, timed("planning", "Quarter planning", at(-2, 14, 0), 90));
+        self.put_event(me, timed("haircut", "Haircut", at(-6, 17, 30), 30));
+        self.put_event(
+            me,
+            sample_event("trip", "Lisbon trip", SampleWhen::AllDay { date_ms: day(5), days: 3 }),
+        );
+        self.put_event(me, timed("concert", "Concert", at(12, 19, 30), 150));
+        self.put_event(family, timed("dinner", "Dinner at home", at(0, 18, 30), 90));
+        self.put_event(
+            family,
+            sample_event("bday", "Sam's birthday", SampleWhen::AllDay { date_ms: day(3), days: 1 }),
+        );
+        self.put_event(family, timed("soccer", "Soccer practice", at(7, 10, 0), 60));
+        self.put_event(family, timed("market", "Farmers market", at(-1, 9, 0), 120));
+        self.put_event(
+            "en.usa#holiday@group.v.calendar.google.com",
+            sample_event("h1", "A holiday", SampleWhen::AllDay { date_ms: day(4), days: 1 }),
+        );
+    }
+
     fn change_labels(s: &mut State, id: &str, add: &[String], remove: &[String]) -> Result<Brief> {
         if let Some(l) = add.iter().find(|l| !s.labels.iter().any(|x| &x.id == *l)) {
             return Err(Error::Rejected(format!("400: Invalid label: {l}")));
@@ -645,6 +792,68 @@ impl People for Fake {
             s.contacts.iter_mut().find(|c| c.0["resourceName"] == resource && !c.2).ok_or(Error::NotFound)?;
         (c.1, c.2) = (change, true);
         Ok(())
+    }
+}
+
+impl Calendars for Fake {
+    fn calendar_list(&self) -> Result<Vec<Value>> {
+        self.state.lock().unwrap().check()?;
+        self.seed_calendars();
+        Ok(self.calendar.lock().unwrap().calendars.iter().filter(|c| !c.1).map(|c| c.0.clone()).collect())
+    }
+
+    fn events(&self, id: &str, q: &EventsQuery) -> Result<EventsPage> {
+        self.state.lock().unwrap().check()?;
+        self.seed_calendars();
+        let mut c = self.calendar.lock().unwrap();
+        c.queries.push(q.clone());
+        let since = match &q.sync {
+            None => None,
+            Some(t) => {
+                let n: u64 = t.strip_prefix('s').and_then(|n| n.parse().ok()).ok_or(Error::HistoryExpired)?;
+                if n < c.from {
+                    return Err(Error::HistoryExpired);
+                }
+                Some(n)
+            }
+        };
+        // Google matches a window by overlap: ends after `from`, starts before `to`.
+        let ms = |e: &Value, k: &str| {
+            let w = &e[k];
+            w["dateTime"]
+                .as_str()
+                .and_then(gcal::rfc3339_ms)
+                .or_else(|| w["date"].as_str().and_then(gcal::date_ms))
+        };
+        let all: Vec<Value> = c
+            .events
+            .iter()
+            .filter(|(cal, e, changed, cancelled)| {
+                cal == id
+                    && match since {
+                        Some(n) => *changed > n,
+                        None => {
+                            !cancelled
+                                && ms(e, "end").is_some_and(|t| t > q.from)
+                                && ms(e, "start").is_some_and(|t| t < q.to)
+                        }
+                    }
+            })
+            .map(
+                |(_, e, _, cancelled)| {
+                    if *cancelled { json!({"id": e["id"], "status": "cancelled"}) } else { e.clone() }
+                },
+            )
+            .collect();
+        let start: usize =
+            q.page.as_deref().and_then(|p| p.strip_prefix('p')).and_then(|n| n.parse().ok()).unwrap_or(0);
+        let end = (start + c.page).min(all.len());
+        let last = end >= all.len();
+        Ok(EventsPage {
+            events: all.get(start..end).unwrap_or_default().to_vec(),
+            next_page: (!last).then(|| format!("p{end}")),
+            sync_token: last.then(|| format!("s{}", c.change)),
+        })
     }
 }
 

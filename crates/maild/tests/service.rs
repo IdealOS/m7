@@ -144,6 +144,20 @@ async fn maild_follows_the_documents_apps_change() {
             })
             .await;
 
+            // Calendars came with the first sync too, past db's schemas: the
+            // ones shown in Google Calendar, and their events around today.
+            let cals = docs(json!({"type": "Calendar", "orderBy": [["name", "asc"]]})).await;
+            let names: Vec<&str> = cals.iter().map(|c| c.data["name"].as_str().unwrap()).collect();
+            assert_eq!(names, ["Family", "you@example.com"]);
+            let lunch = docs(json!({"type": "Event", "where": {"title": "Lunch with Rosa"}})).await.remove(0);
+            assert_eq!(lunch.data["calendar"], "you@example.com");
+            assert_eq!(lunch.data["location"], "Café Lisboa, Rua Augusta 1");
+            let events = docs(json!({"type": "Event", "limit": 1000})).await;
+            let account = docs(json!({"type": "MailAccount"})).await.remove(0);
+            assert_eq!(account.data["calendar"]["count"], events.len());
+            assert!(account.data["calendar"].get("error").is_none());
+            assert!(events.iter().all(|e| e.data["title"] != "A holiday"), "a calendar not shown isn't kept");
+
             // Its own methods are for tools: no more changing mail through it.
             let e = app.request("mail", "send", json!({})).await.unwrap_err();
             assert_eq!(e.code(), "bad_request");

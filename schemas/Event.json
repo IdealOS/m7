@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/Event",
+  "title": "Event",
+  "description": "One time of an event in a Calendar: a repeating event is one Event for each time. maild keeps those from 30 days back to 90 days ahead (see protocol::mail).",
+  "type": "object",
+  "required": ["calendar", "eventId", "title", "start", "end", "startMs", "endMs"],
+  "properties": {
+    "calendar": { "type": "string", "description": "The calendarId of its Calendar." },
+    "eventId": { "type": "string", "minLength": 1, "description": "Google's id for this time of it." },
+    "title": { "type": "string" },
+    "allDay": { "type": "boolean", "description": "It takes whole days: start and end are dates." },
+    "start": { "type": "string", "description": "A date (2026-12-24) for an all-day event, else an RFC 3339 time with its offset (2026-12-11T09:30:00-08:00)." },
+    "end": { "type": "string", "description": "As start; for an all-day event, the day after its last (as iCalendar and Google have it)." },
+    "startMs": { "type": "integer", "description": "start in ms since the Unix epoch, for ordering and ranges (a date at midnight UTC)." },
+    "endMs": { "type": "integer", "description": "end in ms since the Unix epoch (a date at midnight UTC)." },
+    "timeZone": { "type": "string", "description": "The IANA zone it was made in, if Google says." },
+    "location": { "type": "string" },
+    "notes": { "type": "string", "description": "Its description, as Google has it (it may hold simple HTML)." },
+    "status": { "type": "string", "enum": ["confirmed", "tentative"] },
+    "organizer": { "$ref": "#/$defs/person" },
+    "attendees": { "type": "array", "items": { "$ref": "#/$defs/person" } },
+    "link": { "type": "string", "description": "The event in Google Calendar on the web." },
+    "videoLink": { "type": "string", "description": "Its Google Meet link." },
+    "recurringEventId": { "type": "string", "description": "The repeating event this is a time of." },
+    "etag": { "type": "string", "description": "Google's version of it, as last synced." },
+    "updated": { "type": "integer", "description": "When it last changed at Google, in ms since the Unix epoch." },
+    "pending": { "type": "boolean", "description": "Kept for when apps can change events: maild leaves it alone." },
+    "deleted": { "type": "boolean" },
+    "syncError": { "type": "string" }
+  },
+  "$defs": {
+    "person": {
+      "type": "object",
+      "required": ["email"],
+      "properties": {
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "response": { "type": "string", "enum": ["needsAction", "declined", "tentative", "accepted"] },
+        "self": { "type": "boolean", "description": "The account's own user." },
+        "organizer": { "type": "boolean" },
+        "optional": { "type": "boolean" }
+      }
+    }
+  },
+  "x-indexes": ["calendar", "eventId", "startMs"]
+}

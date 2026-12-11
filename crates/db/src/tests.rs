@@ -1503,7 +1503,7 @@ fn a_query_can_ask_for_only_some_fields() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 21);
+    assert_eq!(all.len(), 23);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {

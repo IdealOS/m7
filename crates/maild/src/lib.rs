@@ -4,7 +4,8 @@
 //! Apps need only the database: they read mail from it, and change it by
 //! changing documents (an email's labels, marked `pending`; a new `Email` with
 //! `outbox` set), which maild watches for and tells Gmail ([`sync::Engine::push`]).
-//! Contacts work the same way ([`contacts::Contacts`]). What maild is doing is
+//! Contacts work the same way ([`contacts::Contacts`]); calendars are kept too,
+//! read-only for now ([`calendar::Calendar`]). What maild is doing is
 //! in the `MailAccount` document too. Its own methods are
 //! for tools and Settings: signing in and out, a sync now, and its status.
 //!
@@ -13,9 +14,11 @@
 //! push as soon as an app changes something, and before each sync. Everything
 //! runs on one thread, in a local task set.
 
+pub mod calendar;
 pub mod contacts;
 pub mod docs;
 pub mod fake;
+pub mod gcal;
 pub mod gmail;
 pub mod google;
 pub mod html;
@@ -40,8 +43,10 @@ use protocol::{db, secrets};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify, watch};
 
+use crate::calendar::Calendar;
 use crate::contacts::Contacts;
 use crate::docs::{BusDocs, Docs};
+use crate::gcal::Calendars;
 use crate::gmail::Gmail;
 use crate::people::People;
 use crate::sync::Engine;
@@ -58,18 +63,18 @@ pub enum Source {
     Google,
 }
 
-/// The account's mail and contacts.
-type Account = (Arc<dyn Gmail>, Arc<dyn People>);
+/// The account's mail, contacts and calendars.
+type Account = (Arc<dyn Gmail>, Arc<dyn People>, Arc<dyn Calendars>);
 
 impl Source {
     /// Gmail and contacts for `tokens` (ignored by a pretend account).
     fn gmail(&self, tokens: Option<&ConnectParams>) -> Option<Account> {
         match (self, tokens) {
-            (Source::Fake(f), _) => Some((f.clone(), f.clone())),
+            (Source::Fake(f), _) => Some((f.clone(), f.clone(), f.clone())),
             (Source::Google, None) => None,
             (Source::Google, Some(t)) => {
                 let g = Arc::new(google::Google::new(t.clone()));
-                Some((g.clone(), g))
+                Some((g.clone(), g.clone(), g))
             }
         }
     }
@@ -80,6 +85,7 @@ struct Shared {
     source: Source,
     engine: RefCell<Option<Rc<Engine<BusDocs>>>>,
     contacts: RefCell<Option<Rc<Contacts<BusDocs>>>>,
+    calendar: RefCell<Option<Rc<Calendar<BusDocs>>>>,
     /// Held by a sync or a push, so one runs at a time.
     busy: Mutex<()>,
     status: watch::Sender<MailStatus>,
@@ -158,9 +164,24 @@ impl Shared {
         self.contacts.borrow().clone()
     }
 
+    fn calendar(&self) -> Option<Rc<Calendar<BusDocs>>> {
+        self.calendar.borrow().clone()
+    }
+
     /// Use `account`, or with none be signed out.
     async fn use_gmail(&self, account: Option<Account>) {
-        let contacts = account.as_ref().map(|(_, p)| {
+        let calendar = account.as_ref().map(|(_, _, c)| {
+            let cal = Calendar::new(BusDocs { bus: self.bus.clone() }, c.clone());
+            Rc::new(match &self.source {
+                Source::Fake(f) => {
+                    let f = f.clone();
+                    cal.with_clock(move || f.now())
+                }
+                Source::Google => cal,
+            })
+        });
+        *self.calendar.borrow_mut() = calendar;
+        let contacts = account.as_ref().map(|(_, p, _)| {
             let c = Contacts::new(BusDocs { bus: self.bus.clone() }, p.clone());
             Rc::new(match &self.source {
                 Source::Fake(f) => {
@@ -171,7 +192,7 @@ impl Shared {
             })
         });
         *self.contacts.borrow_mut() = contacts;
-        let engine = account.map(|(g, _)| {
+        let engine = account.map(|(g, _, _)| {
             let engine = Engine::new(BusDocs { bus: self.bus.clone() }, g);
             Rc::new(match &self.source {
                 Source::Fake(f) => {
@@ -238,6 +259,13 @@ impl Shared {
             if let Err(e) = synced {
                 log::info!("maild: contacts sync failed: {e}");
             }
+        }
+        // And the calendars, whose errors go in MailAccount.calendar.
+        if result.is_ok()
+            && let Some(calendar) = self.calendar()
+            && let Err(e) = calendar.sync().await
+        {
+            log::info!("maild: calendar sync failed: {e}");
         }
         let problem = result.as_ref().err().map(|e| e.to_string());
         if let Some(why) = &problem {
@@ -424,6 +452,7 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
         source,
         engine: RefCell::new(None),
         contacts: RefCell::new(None),
+        calendar: RefCell::new(None),
         busy: Mutex::new(()),
         status,
         wake: Notify::new(),
