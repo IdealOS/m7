@@ -2,8 +2,9 @@
 //
 // The left side is the composer: the connected accounts to post to, the text,
 // a count of its characters against Bluesky's 300, and Post. The right side is
-// what was posted, newest first, each a SocialPost document with a link to the
-// post, or why it failed. Accounts are sociald's (`service:social`): Connect
+// either the account's Following timeline, read a page at a time from sociald,
+// or what was posted from here, newest first, each a SocialPost document with a
+// link to the post, or why it failed. Accounts are sociald's (`service:social`): Connect
 // asks for a handle and an app password and hands them to sociald, which keeps
 // only the session, in secretsd. The app never holds a token.
 
@@ -24,6 +25,7 @@ import {
   opens,
   request,
   scroll,
+  select,
   signal,
   split,
   textArea,
@@ -33,7 +35,15 @@ import {
 } from "@idealos/sdk";
 import {
   type Account,
+  type FeedPost,
   accountsOf,
+  authorLine,
+  contextLine,
+  countsLine,
+  imagesLine,
+  morePosts,
+  timelineOf,
+  who,
   canPost,
   connectProblem,
   countText,
@@ -63,6 +73,14 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
   const editor = textControl();
+  const [view, setView] = signal<"Timeline" | "Posted">("Timeline");
+  const [readAs, setReadAs] = signal("");
+  const [feed, setFeed] = signal<FeedPost[]>([]);
+  /** The account the shown timeline is whose. */
+  const [feedFor, setFeedFor] = signal("");
+  const [cursor, setCursor] = signal("");
+  const [loadingFeed, setLoadingFeed] = signal(false);
+  const [feedProblem, setFeedProblem] = signal("");
   /** Open a web page in the Web app. */
   const openInWeb = (url: string) => {
     if (url) void opens.openUrl(url).catch((e: Error) => setProblem(`Couldn’t open it in Web: ${e.message}`));
@@ -82,6 +100,8 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
       setProblem(errorWords(e));
     }
     setLoaded(true);
+    const a = reader();
+    if (a && feedFor() !== a.id) void loadTimeline();
   };
   void loadAccounts();
 
@@ -257,18 +277,123 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
       label({ text: () => `Not posted: ${p().error}`, class: "err", size: 12, hidden: () => p().error === "" }),
     );
   const history = vstack(
-    { grow: 1 },
-    vstack(
-      { gap: 6, padding: [16, 14, 6, 14] },
-      label({ text: "Posted", weight: "bold" }),
-      label({
-        text: "Nothing posted from here yet.",
-        color: "$muted",
-        hidden: () => !postDocs.ready() || posts().length > 0,
-      }),
-    ),
+    { grow: 1, hidden: () => view() !== "Posted" },
+    label({
+      text: "Nothing posted from here yet.",
+      color: "$muted",
+      hidden: () => !postDocs.ready() || posts().length > 0,
+    }),
     scroll({ grow: 1 }, each(posts, (p) => p.id, postRow)),
   );
 
-  return vstack({ grow: 1 }, split({ ratio: 0.5, grow: 1 }, composer, history), connectDialog);
+  // --- The timeline --------------------------------------------------------------
+
+  /** The account whose Following timeline is shown: the one chosen, else the first signed in. */
+  const reader = (): Account | undefined =>
+    accounts().find((a) => a.id === readAs()) ?? accounts().find((a) => !a.signedOut);
+  /** Read the newest page, or (`more`) the page after what's shown. */
+  const loadTimeline = async (more = false) => {
+    const a = reader();
+    if (!a || loadingFeed()) return;
+    setLoadingFeed(true);
+    setFeedProblem("");
+    try {
+      const params = more && cursor() ? { account: a.id, cursor: cursor() } : { account: a.id };
+      const page = timelineOf(await request("social", "timeline", params, { timeoutMs: POST_TIMEOUT_MS }));
+      setFeed(more ? morePosts(feed(), page.posts) : page.posts);
+      setCursor(page.cursor);
+      setFeedFor(a.id);
+    } catch (e) {
+      setFeedProblem(errorWords(e));
+      if ((e as { code?: string }).code === "signed_out") void loadAccounts();
+    }
+    setLoadingFeed(false);
+  };
+
+  const quoteBox = (p: () => FeedPost | undefined) =>
+    vstack(
+      { gap: 2, padding: [8, 10], class: "card", hidden: () => !p()?.quote },
+      label({ text: () => (p()?.quote?.author ? who(p()!.quote!.author!) : ""), size: 12, weight: "bold", hidden: () => !p()?.quote?.author }),
+      label({ text: () => p()?.quote?.text ?? "" }),
+    );
+  const linkBox = (p: () => FeedPost | undefined) =>
+    hstack(
+      { gap: 8, padding: [8, 10], class: "card", align: "center", hidden: () => !p()?.link },
+      vstack(
+        { gap: 2, grow: 1 },
+        label({ text: () => p()?.link?.title || p()?.link?.url || "", weight: "bold" }),
+        label({ text: () => p()?.link?.description ?? "", size: 12, color: "$muted", hidden: () => !p()?.link?.description }),
+        label({ text: () => p()?.link?.url ?? "", size: 12, color: "$muted", truncate: true }),
+      ),
+      button({ icon: "external-link", label: "Open", onClick: () => openInWeb(p()?.link?.url ?? "") }),
+    );
+  const feedRow = (p: () => FeedPost) =>
+    vstack(
+      { gap: 6, padding: [10, 14] },
+      label({ text: () => contextLine(p()), size: 12, color: "$muted", hidden: () => contextLine(p()) === "" }),
+      hstack(
+        { gap: 8, align: "center" },
+        label({ text: () => authorLine(p(), now()), size: 12, color: "$muted", grow: 1, truncate: true }),
+        button({ icon: "external-link", label: "Open", onClick: () => openInWeb(p().url) }),
+      ),
+      label({ text: () => p().text, hidden: () => p().text === "" }),
+      label({ text: () => imagesLine(p()), size: 12, color: "$muted", hidden: () => imagesLine(p()) === "" }),
+      linkBox(p),
+      quoteBox(p),
+      label({ text: () => countsLine(p()), size: 12, color: "$muted" }),
+    );
+  const timeline = vstack(
+    { grow: 1, hidden: () => view() !== "Timeline" },
+    vstack(
+      { padding: [0, 14] },
+      label({
+        text: () =>
+          feedProblem() ||
+          (!loaded() || loadingFeed() ? "" : !reader() ? "Connect a Bluesky account to read its timeline." : feed().length === 0 ? "Nothing on the timeline yet." : ""),
+        class: () => (feedProblem() ? "err" : ""),
+        color: "$muted",
+        hidden: () => !feedProblem() && (!loaded() || loadingFeed() || (!!reader() && feed().length > 0)),
+      }),
+    ),
+    scroll(
+      { grow: 1 },
+      each(feed, (p) => p.uri, feedRow),
+      hstack(
+        { padding: [6, 14, 14, 14], hidden: () => cursor() === "" || feed().length === 0 },
+        button({ label: () => (loadingFeed() ? "Loading…" : "Show older posts"), onClick: () => void loadTimeline(true) }),
+      ),
+    ),
+  );
+
+  const readerOptions = () => accounts().filter((a) => !a.signedOut).map((a) => `@${a.handle}`);
+  const reading = vstack(
+    { grow: 1 },
+    hstack(
+      { gap: 8, padding: [12, 14, 8, 14], align: "center" },
+      select({ options: ["Timeline", "Posted"], value: view, onChange: (v) => setView(v === "Posted" ? "Posted" : "Timeline") }),
+      label({ text: "", grow: 1 }),
+      select({
+        options: readerOptions,
+        value: () => (reader() ? `@${reader()!.handle}` : ""),
+        onChange: (v) => {
+          const a = accounts().find((x) => `@${x.handle}` === v);
+          if (a) {
+            setReadAs(a.id);
+            void loadTimeline();
+          }
+        },
+        hidden: () => view() !== "Timeline" || readerOptions().length < 2,
+      }),
+      button({
+        icon: "refresh-cw",
+        label: () => (loadingFeed() ? "Loading…" : "Refresh"),
+        onClick: () => void loadTimeline(),
+        hidden: () => view() !== "Timeline" || !reader(),
+      }),
+    ),
+    timeline,
+    history,
+  );
+
+  return vstack({ grow: 1 }, split({ ratio: 0.45, grow: 1 }, composer, reading), connectDialog);
 });

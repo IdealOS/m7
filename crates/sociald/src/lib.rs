@@ -11,6 +11,7 @@ pub mod bluesky;
 pub mod facets;
 pub mod fake;
 pub mod http;
+pub mod timeline;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -23,7 +24,8 @@ use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::social::{
     Account, AccountParams, AccountsResult, BLUESKY_DEFAULT_SERVER, BLUESKY_MAX_GRAPHEMES,
-    ConnectBlueskyParams, Network, PostParams, Posted, code, method,
+    ConnectBlueskyParams, DEFAULT_TIMELINE_LIMIT, MAX_TIMELINE_LIMIT, Network, PostParams, Posted,
+    TimelinePage, TimelineParams, code, method,
 };
 use serde_json::{Value, json};
 
@@ -225,19 +227,44 @@ impl<S: Secrets> Sociald<S> {
         if p.text.trim().is_empty() {
             return Err(error(bus_code::BAD_REQUEST, "there's nothing to post"));
         }
-        let session = self.session(&p.account).await?;
+        let text = p.text;
+        let (uri, session) = self
+            .as_account(&p.account, move |http, s| bluesky::post(http, s, &text, &bluesky::now()))
+            .await?;
+        Ok(Posted { url: bluesky::post_url(&session.handle, &uri), uri })
+    }
+
+    pub async fn timeline(&self, p: TimelineParams) -> Result<TimelinePage, BusError> {
+        let limit = p.limit.unwrap_or(DEFAULT_TIMELINE_LIMIT);
+        if !(1..=MAX_TIMELINE_LIMIT).contains(&limit) {
+            return Err(error(bus_code::BAD_REQUEST, format!("a limit is 1 to {MAX_TIMELINE_LIMIT}")));
+        }
+        let cursor = p.cursor;
+        let (v, _) = self
+            .as_account(&p.account, move |http, s| bluesky::timeline(http, s, cursor.as_deref(), limit))
+            .await?;
+        Ok(timeline::page(&v))
+    }
+
+    /// Do `call` (requests to Bluesky, off the bus's thread) as account `id`,
+    /// keeping its session if it was refreshed or signed out on the way, even
+    /// if `call` failed. The answer, and the session it was got with.
+    async fn as_account<T: Send + 'static>(
+        &self,
+        id: &str,
+        call: impl FnOnce(&dyn Http, &Session) -> bluesky::Outcome<T> + Send + 'static,
+    ) -> Result<(T, Session), BusError> {
+        let session = self.session(id).await?;
         if session.signed_out {
             return Err(bluesky_error(bluesky::Error::SignedOut));
         }
-        let (http, s, text) = (self.http.clone(), session.clone(), p.text);
-        let out = blocking(move || bluesky::post(&*http, &s, &text, &bluesky::now())).await?;
+        let (http, s) = (self.http.clone(), session.clone());
+        let out = blocking(move || call(&*http, &s)).await?;
         if let Some(changed) = &out.session {
-            // Keep the refreshed (or signed-out) session even if the post failed.
             self.keep(changed).await?;
         }
-        let handle = out.session.as_ref().unwrap_or(&session).handle.clone();
-        let uri = out.result.map_err(bluesky_error)?;
-        Ok(Posted { url: bluesky::post_url(&handle, &uri), uri })
+        let used = out.session.unwrap_or(session);
+        Ok((out.result.map_err(bluesky_error)?, used))
     }
 
     pub async fn handle(&self, m: &str, params: Value) -> Result<Value, BusError> {
@@ -246,6 +273,7 @@ impl<S: Secrets> Sociald<S> {
             method::CONNECT_BLUESKY => self.connect_bluesky(parse(params)?).await.map(to_value),
             method::DISCONNECT => self.disconnect(parse(params)?).await.map(|()| Value::Null),
             method::POST => self.post(parse(params)?).await.map(to_value),
+            method::TIMELINE => self.timeline(parse(params)?).await.map(to_value),
             other => Err(error(bus_code::BAD_REQUEST, format!("social has no method {other:?}"))),
         }
     }
@@ -419,6 +447,31 @@ mod tests {
             assert_eq!(p.asked_for("deleteSession")[0].bearer.as_deref(), Some("r-a1"));
             let e = s.handle("disconnect", json!({"account": ALICE})).await.unwrap_err();
             assert_eq!(e.code, NOT_FOUND);
+        });
+    }
+
+    #[test]
+    fn the_timeline_is_read_as_the_account_with_a_refresh_kept() {
+        let (p, s) = sociald(&[
+            ("com.atproto.server.createSession", 200, session_json("a1")),
+            ("app.bsky.feed.getTimeline", 400, json!({"error": "ExpiredToken"})),
+            ("app.bsky.feed.getTimeline", 200, crate::timeline::tests::sample()),
+            ("com.atproto.server.refreshSession", 200, session_json("a2")),
+        ]);
+        run(async {
+            s.handle("connect_bluesky", json!({"handle": "alice.bsky.social", "password": "abcd-efgh-ijkl-mnop"}))
+                .await
+                .unwrap();
+            let page =
+                s.handle("timeline", json!({"account": ALICE, "cursor": "c1", "limit": 20})).await.unwrap();
+            assert_eq!(page["posts"].as_array().unwrap().len(), 3);
+            assert_eq!(page["cursor"], "c2");
+            let asked = p.asked_for("getTimeline");
+            assert_eq!(asked[1].url, "https://pds.example/xrpc/app.bsky.feed.getTimeline?limit=20&cursor=c1");
+            assert_eq!(asked[1].bearer.as_deref(), Some("a2"));
+            assert!(s.secrets.0.borrow()[ALICE].contains("\"access\":\"a2\""));
+            let e = s.handle("timeline", json!({"account": ALICE, "limit": 0})).await.unwrap_err();
+            assert_eq!(e.code, bus_code::BAD_REQUEST);
         });
     }
 }

@@ -299,34 +299,24 @@ pub fn now() -> String {
         .unwrap_or_default()
 }
 
-/// What posting did: the post's `at://` URI, and the session if it was
+/// What a request as an account did: its answer, and the session if it was
 /// refreshed on the way (to keep), or marked signed out.
-pub struct Outcome {
-    pub result: Result<String, Error>,
+pub struct Outcome<T> {
+    pub result: Result<T, Error>,
     pub session: Option<Session>,
 }
 
-/// Post `text` as `session`: find its links, mentions and tags, look the
-/// mentions up, and create the record. An expired access token is refreshed
-/// once; if that's refused too, the session comes back marked signed out.
-pub fn post(http: &dyn Http, session: &Session, text: &str, created_at: &str) -> Outcome {
-    let spans = facets::find(text);
-    let facets = facets::facets(&spans, |h| resolve_handle(http, &session.pds, h));
-    let record = post_record(text, facets, created_at);
-    let body = json!({"repo": session.did, "collection": "app.bsky.feed.post", "record": record});
-    let create = |s: &Session| {
-        xrpc(http, &s.pds, "com.atproto.repo.createRecord", Some(&s.access), &[], Body::Json(body.clone()))
-            .map_err(|e| failed(e, "posting"))
-            .and_then(|v| {
-                v.get("uri")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-                    .ok_or(Error::Unavailable("Bluesky didn't say where the post went".into()))
-            })
-    };
-    match create(session) {
+/// Do `call` as `session`. An expired access token is refreshed once and
+/// `call` tried again; if the refresh is refused too, the session comes back
+/// marked signed out.
+pub fn authed<T>(
+    http: &dyn Http,
+    session: &Session,
+    call: impl Fn(&Session) -> Result<T, Error>,
+) -> Outcome<T> {
+    match call(session) {
         Err(Error::SignedOut) => match refresh(http, session) {
-            Ok(fresh) => Outcome { result: create(&fresh), session: Some(fresh) },
+            Ok(fresh) => Outcome { result: call(&fresh), session: Some(fresh) },
             Err(Error::SignedOut) => Outcome {
                 result: Err(Error::SignedOut),
                 session: Some(Session { signed_out: true, ..session.clone() }),
@@ -335,6 +325,39 @@ pub fn post(http: &dyn Http, session: &Session, text: &str, created_at: &str) ->
         },
         result => Outcome { result, session: None },
     }
+}
+
+/// Post `text` as `session`: find its links, mentions and tags, look the
+/// mentions up, and create the record. The post's `at://` URI.
+pub fn post(http: &dyn Http, session: &Session, text: &str, created_at: &str) -> Outcome<String> {
+    let spans = facets::find(text);
+    let facets = facets::facets(&spans, |h| resolve_handle(http, &session.pds, h));
+    let record = post_record(text, facets, created_at);
+    let body = json!({"repo": session.did, "collection": "app.bsky.feed.post", "record": record});
+    authed(http, session, |s| {
+        xrpc(http, &s.pds, "com.atproto.repo.createRecord", Some(&s.access), &[], Body::Json(body.clone()))
+            .map_err(|e| failed(e, "posting"))
+            .and_then(|v| {
+                v.get("uri")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .ok_or(Error::Unavailable("Bluesky didn't say where the post went".into()))
+            })
+    })
+}
+
+/// A page of the account's Following timeline, newest first, from `cursor`
+/// (the start if `None`): Bluesky's answer, as it is (see [`crate::timeline`]).
+pub fn timeline(http: &dyn Http, session: &Session, cursor: Option<&str>, limit: u32) -> Outcome<Value> {
+    let limit = limit.to_string();
+    let mut query = vec![("limit", limit.as_str())];
+    if let Some(c) = cursor {
+        query.push(("cursor", c));
+    }
+    authed(http, session, |s| {
+        xrpc(http, &s.pds, "app.bsky.feed.getTimeline", Some(&s.access), &query, Body::Get)
+            .map_err(|e| failed(e, "reading the timeline"))
+    })
 }
 
 #[cfg(test)]

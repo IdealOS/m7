@@ -182,3 +182,106 @@ export function connectProblem(handle: string, password: string): string {
   if (password.trim() === "") return "Type your Bluesky password.";
   return "";
 }
+
+// --- The timeline ---------------------------------------------------------------
+
+/** Who wrote or reposted something. */
+export interface Author {
+  handle: string;
+  name: string;
+}
+
+/** A post on the timeline, as sociald's `timeline` gives it. */
+export interface FeedPost {
+  uri: string;
+  url: string;
+  author: Author;
+  text: string;
+  date: number;
+  replies: number;
+  reposts: number;
+  likes: number;
+  repostedBy: Author | null;
+  replyTo: Author | null;
+  /** Each picture's alt text ("" if none). */
+  images: string[];
+  link: { url: string; title: string; description: string } | null;
+  quote: { author: Author | null; text: string } | null;
+}
+
+const obj = (v: unknown): Record<string, unknown> | null =>
+  v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+
+function authorOf(v: unknown): Author | null {
+  const a = obj(v);
+  return a && typeof a.handle === "string" ? { handle: a.handle, name: str(a.name) } : null;
+}
+
+function feedPostOf(v: unknown): FeedPost | null {
+  const p = obj(v);
+  const author = authorOf(p?.author);
+  if (!p || !author || typeof p.uri !== "string") return null;
+  const link = obj(p.link);
+  const quote = obj(p.quote);
+  return {
+    uri: p.uri,
+    url: str(p.url),
+    author,
+    text: str(p.text),
+    date: num(p.date),
+    replies: num(p.replies),
+    reposts: num(p.reposts),
+    likes: num(p.likes),
+    repostedBy: authorOf(p.reposted_by),
+    replyTo: authorOf(p.reply_to),
+    images: Array.isArray(p.images) ? p.images.map(str) : [],
+    link: link ? { url: str(link.url), title: str(link.title), description: str(link.description) } : null,
+    quote: quote ? { author: authorOf(quote.author), text: str(quote.text) } : null,
+  };
+}
+
+/** A `timeline` answer: its posts, and where the next page starts ("" at the end). */
+export function timelineOf(answer: unknown): { posts: FeedPost[]; cursor: string } {
+  const a = obj(answer);
+  const posts = Array.isArray(a?.posts) ? a.posts.flatMap((p) => feedPostOf(p) ?? []) : [];
+  return { posts, cursor: str(a?.cursor) };
+}
+
+/** `older` added after `shown`, leaving out any already shown (a page boundary
+ * can repeat a post when new ones arrive between pages). */
+export function morePosts(shown: FeedPost[], older: FeedPost[]): FeedPost[] {
+  const seen = new Set(shown.map((p) => p.uri));
+  return [...shown, ...older.filter((p) => !seen.has(p.uri))];
+}
+
+/** A person as a line names them: their name, else their handle. */
+export function who(a: Author): string {
+  return a.name || `@${a.handle}`;
+}
+
+/** The line over a post: who wrote it, their handle, and when. */
+export function authorLine(p: FeedPost, now: number): string {
+  const name = p.author.name ? `${p.author.name} · ` : "";
+  return `${name}@${p.author.handle} · ${p.date ? whenText(p.date, now) : ""}`.replace(/ · $/, "");
+}
+
+/** Why it's on the timeline, if not just posted: a repost, or a reply. */
+export function contextLine(p: FeedPost): string {
+  if (p.repostedBy) return `Reposted by ${who(p.repostedBy)}`;
+  if (p.replyTo) return `Replying to ${who(p.replyTo)}`;
+  return "";
+}
+
+/** Its pictures, as words until they can be shown: "2 pictures: Snow on…; A gull…". */
+export function imagesLine(p: FeedPost): string {
+  const n = p.images.length;
+  if (n === 0) return "";
+  const alts = p.images.filter((a) => a.trim() !== "");
+  const head = n === 1 ? "1 picture" : `${n} pictures`;
+  return alts.length > 0 ? `${head}: ${alts.join("; ")}` : head;
+}
+
+/** Replies, reposts and likes, for the line under a post. */
+export function countsLine(p: FeedPost): string {
+  return `${p.replies} ${p.replies === 1 ? "reply" : "replies"} · ${p.reposts} ${p.reposts === 1 ? "repost" : "reposts"} · ${p.likes} ${p.likes === 1 ? "like" : "likes"}`;
+}

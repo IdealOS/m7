@@ -32,12 +32,18 @@ pub const BLUESKY_DEFAULT_SERVER: &str = "https://bsky.social";
 /// | `connect_bluesky` | [`ConnectBlueskyParams`]   | [`Account`] (`refused` if Bluesky says no, `code_needed`) |
 /// | `disconnect`      | [`AccountParams`]          | null (`not_found` if there's no such account) |
 /// | `post`            | [`PostParams`]             | [`Posted`] (`signed_out`, `too_long`, `refused`, `unavailable`) |
+/// | `timeline`        | [`TimelineParams`]         | [`TimelinePage`] (`signed_out`, `unavailable`) |
 pub mod method {
     pub const ACCOUNTS: &str = "accounts";
     pub const CONNECT_BLUESKY: &str = "connect_bluesky";
     pub const DISCONNECT: &str = "disconnect";
     pub const POST: &str = "post";
+    pub const TIMELINE: &str = "timeline";
 }
+
+/// The most posts one `timeline` page has, and how many if not said.
+pub const MAX_TIMELINE_LIMIT: u32 = 100;
+pub const DEFAULT_TIMELINE_LIMIT: u32 = 30;
 
 /// sociald's error codes, beside the bus's own (`bad_request`, `not_found`).
 pub mod code {
@@ -143,4 +149,90 @@ pub struct Posted {
     pub uri: String,
     /// Its web page, such as `https://bsky.app/profile/alice.bsky.social/post/3kxyz`.
     pub url: String,
+}
+
+/// `timeline`'s params: a page of the account's Following timeline.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TimelineParams {
+    /// Its [`Account::id`].
+    pub account: String,
+    /// Where the last page ended ([`TimelinePage::cursor`]); the newest if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// How many posts, 1 to [`MAX_TIMELINE_LIMIT`] ([`DEFAULT_TIMELINE_LIMIT`] if absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+/// A page of a timeline, newest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TimelinePage {
+    pub posts: Vec<FeedPost>,
+    /// Ask with this for the next, older page; absent at the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+
+/// Who wrote or reposted something.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Author {
+    pub handle: String,
+    /// Their display name, if they set one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// One post as a timeline shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FeedPost {
+    /// Its `at://` URI.
+    pub uri: String,
+    /// Its web page on bsky.app.
+    pub url: String,
+    pub author: Author,
+    pub text: String,
+    /// When it says it was written, in ms since the Unix epoch (0 if it doesn't say).
+    pub date: i64,
+    pub replies: u64,
+    pub reposts: u64,
+    pub likes: u64,
+    /// It's on the timeline because this person reposted it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reposted_by: Option<Author>,
+    /// It replies to this person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<Author>,
+    /// Its pictures: each one's alt text ("" if none). Not fetched yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
+    /// A link card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<LinkCard>,
+    /// A post it quotes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<Quote>,
+}
+
+/// A link card on a post: the page it links to, as the poster's app described it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LinkCard {
+    pub url: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// A post quoted by another.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Quote {
+    /// Who wrote it; absent when it's gone (deleted, or hidden from the reader).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<Author>,
+    /// Its text, or why it can't be shown.
+    pub text: String,
 }
