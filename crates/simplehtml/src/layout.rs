@@ -233,28 +233,30 @@ impl Layout {
     /// at most [`MAX_LENGTH`] eight times for each of `doc`'s nodes (a box's
     /// height, and margins, borders and paddings above and below it, can each
     /// be that long) and once for each byte of text (a line each), and what's
-    /// painted no further than [`MAX_LENGTH`] outside the page.
+    /// painted no further outside the page than that either (margins, borders,
+    /// paddings and table spacing push content out past a narrow page).
     ///
     /// [`MAX_LENGTH`]: crate::style::MAX_LENGTH
     pub fn check(&self, doc: &Doc) -> Result<(), String> {
         let max = crate::style::MAX_LENGTH;
-        let tall = max * (8 * doc.nodes.len() + text_bytes(doc)) as f32;
+        let reach = max * (8 * doc.nodes.len() + text_bytes(doc)) as f32;
         if !(self.width.is_finite() && (0.0..=max).contains(&self.width)) {
             return Err(format!("width {}", self.width));
         }
-        if !(self.height.is_finite() && (0.0..=tall).contains(&self.height)) {
+        if !(self.height.is_finite() && (0.0..=reach).contains(&self.height)) {
             return Err(format!("height {}", self.height));
         }
         let point = |what: &str, x: f32, y: f32| {
             let fits = x.is_finite()
                 && y.is_finite()
-                && (-max..=self.width + max).contains(&x)
-                && (-max..=self.height + max).contains(&y);
+                && (-reach..=self.width + reach).contains(&x)
+                && (-reach..=self.height + reach).contains(&y);
             if fits { Ok(()) } else { Err(format!("{what} at {x},{y}")) }
         };
         let rect = |what: &str, r: &Rect| {
             point(what, r.x, r.y)?;
-            if r.w.is_finite() && r.h.is_finite() && r.w >= 0.0 && r.h >= 0.0 && r.w <= tall && r.h <= tall {
+            if r.w.is_finite() && r.h.is_finite() && r.w >= 0.0 && r.h >= 0.0 && r.w <= reach && r.h <= reach
+            {
                 Ok(())
             } else {
                 Err(format!("{what} {}x{} at {},{}", r.w, r.h, r.x, r.y))

@@ -167,3 +167,14 @@ fn validation_refuses_values_normalizing_never_makes() {
     // What normalizing does make passes: negative margins, say.
     assert!(with(&|s| s.margin[0] = Length::Px(-40.0)).is_ok());
 }
+
+/// Found by fuzzing (the `email` target): table spacing (as margins and
+/// paddings do) pushes a cell out past a narrow page by more than
+/// `MAX_LENGTH`, and that's still right.
+#[test]
+fn content_pushed_far_past_a_narrow_page_still_passes_the_check() {
+    let doc = simplehtml::normalize("<table cellspacing=99999 width=0><tr><th></th><td>x</td></tr></table>");
+    for width in WIDTHS {
+        laid(&doc, width).check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
+    }
+}
