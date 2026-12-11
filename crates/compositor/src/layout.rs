@@ -95,6 +95,10 @@ pub struct Layout {
     html: HtmlKept,
     /// Words measured for html nodes.
     html_cache: crate::html::Cache,
+    /// A window is being resized: html nodes are laid out only down to a
+    /// screenful below what's on screen ([`html_until`]), and whole once
+    /// this is off again ([`Layout::settle`]).
+    pub live_resize: bool,
 }
 
 /// Each html node's tree, and it laid out at a few widths.
@@ -113,6 +117,9 @@ struct HtmlEntry {
     fallback: Option<Arc<simplehtml::Doc>>,
     /// A cut-off or truncation was logged already: once for each tree.
     logged: bool,
+    /// Last laid out only down to a line, while its window was being
+    /// resized: to be laid out whole once the size settles.
+    partial: bool,
 }
 
 impl HtmlEntry {
@@ -124,6 +131,7 @@ impl HtmlEntry {
             intrinsics: Default::default(),
             fallback: None,
             logged: false,
+            partial: false,
         }
     }
 }
@@ -143,8 +151,29 @@ struct HtmlAt {
 /// Most widths an html node's layout is kept at.
 const HTML_WIDTHS: usize = 4;
 
+/// How far down html node `id` needs laying out while its window is being
+/// resized, in the view's px from its top: to the bottom of the scroll view
+/// it's in (or of a tall screen, if it's in none) and a screenful more, so
+/// what scrolls into view next is there too.
+fn html_until(scene: &Scene, id: NodeId) -> f32 {
+    const SCREEN: f32 = 2160.0;
+    let mut at = scene.parent(id);
+    while let Some(n) = at {
+        if scene.node(n).is_some_and(|n| n.kind == NodeKind::Scroll) {
+            let scrolled = scene.node(n).map_or(0.0, |n| num(&n.props, "_scroll", 0.0));
+            let view = scene.layout_rect(n).map_or(SCREEN, |r| r.h);
+            return scrolled + 2.0 * view;
+        }
+        at = scene.parent(n);
+    }
+    2.0 * SCREEN
+}
+
 /// Html node `id`'s tree laid out for a node `width` wide (None for no limit),
-/// from `kept` if it was laid out at that width lately.
+/// from `kept` if it was laid out at that width lately. `live`, as while its
+/// window is being resized, only what's on screen and a screenful more is
+/// laid out (unless it was laid out whole at that width lately), and that
+/// layout isn't kept: see [`Layout::settle`].
 fn html_laid(
     fonts: &mut FontSystem,
     cache: &mut crate::html::Cache,
@@ -152,6 +181,7 @@ fn html_laid(
     scene: &Scene,
     id: NodeId,
     width: Option<f32>,
+    live: bool,
 ) -> Option<Arc<crate::html::Laid>> {
     let doc = scene.html_doc(id)?;
     let w = crate::html::layout_width(width);
@@ -172,6 +202,7 @@ fn html_laid(
         Some(s) if !s.is_empty() => format!("{s} (node {id})"),
         _ => format!("node {id}"),
     };
+    let until = if live { html_until(scene, id) } else { f32::INFINITY };
     let mut kept = loop {
         let shown = entry.fallback.clone().unwrap_or_else(|| doc.clone());
         let band = shown.band(w);
@@ -183,7 +214,11 @@ fn html_laid(
             match sizes.iter().position(|l| l.width == at && l.band == band) {
                 Some(i) => sizes.remove(i),
                 None => {
-                    let laid = crate::html::lay_out_at(&shown, at, w, &size, fonts, cache, intrinsics);
+                    // At its own size: a page shown smaller to fit has more of
+                    // itself on screen.
+                    let until = until * at / w;
+                    let laid =
+                        crate::html::lay_out_until(&shown, at, w, until, &size, fonts, cache, intrinsics);
                     HtmlAt { width: at, band, laid, shown: None }
                 }
             }
@@ -215,6 +250,10 @@ fn html_laid(
                 (false, n) => format!("reached the depth limit {n} times"),
             }
         );
+    }
+    entry.partial = kept.laid.partial;
+    if kept.laid.partial {
+        return Some(Arc::new(kept.laid.fitted(w)));
     }
     let sizes = &mut entry.sizes;
     if sizes.len() >= HTML_WIDTHS {
@@ -261,10 +300,22 @@ impl Layout {
             work: crate::stats::Work::default(),
             html: HashMap::new(),
             html_cache: crate::html::Cache::default(),
+            live_resize: false,
         }
     }
 
     /// Lay out `scene` if anything layout depends on changed since last time.
+    /// A window's resize ended: lay out whole, in the next pass, each html node
+    /// laid out only in part while it went on.
+    pub fn settle(&mut self, scene: &mut Scene) {
+        self.live_resize = false;
+        for (&id, entry) in &self.html {
+            if entry.partial {
+                scene.relayout_node(id);
+            }
+        }
+    }
+
     pub fn run(&mut self, scene: &mut Scene) {
         if !scene.needs_layout() {
             return;
@@ -429,6 +480,7 @@ impl Layout {
         let shaped = &mut self.shaped;
         let html = &mut self.html;
         let html_cache = &mut self.html_cache;
+        let live = self.live_resize;
         let result = tree.compute_layout_with_measure(top, available, |inputs, _, leaf, style| {
             let leaf = leaf.copied();
             taffy::compute_leaf_layout(
@@ -444,7 +496,7 @@ impl Layout {
                     });
                     let (w, h) = if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
                         // As wide as it's let be, and as tall as its tree is then.
-                        let laid = html_laid(fonts, html_cache, html, scene, id, width);
+                        let laid = html_laid(fonts, html_cache, html, scene, id, width, live);
                         (crate::html::layout_width(width), laid.map_or(0.0, |l| l.height.ceil()))
                     } else {
                         measure(fonts, measured, shaped, scene, id, width)
@@ -468,8 +520,15 @@ impl Layout {
             };
             out.rects.insert(id, rect);
             if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html)
-                && let Some(laid) =
-                    html_laid(&mut self.fonts, &mut self.html_cache, &mut self.html, scene, id, Some(rect.w))
+                && let Some(laid) = html_laid(
+                    &mut self.fonts,
+                    &mut self.html_cache,
+                    &mut self.html,
+                    scene,
+                    id,
+                    Some(rect.w),
+                    self.live_resize,
+                )
             {
                 out.html.insert(id, laid);
             }
@@ -1352,7 +1411,7 @@ mod tests {
         scene.apply(op(json!({"op": "insert", "parent": 0, "child": 1, "index": 0})));
         let mut layout = Layout::new(crate::fonts::ui_only());
         let mut at = |w: f32| {
-            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w))
+            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w), false)
                 .unwrap()
         };
         let (a, b, c) = (at(430.0), at(429.0), at(400.0));
@@ -1361,6 +1420,65 @@ mod tests {
         let kept = &layout.html[&1].sizes;
         assert_eq!(kept.len(), 1, "laid out once, at its fitting width");
         assert_eq!(kept[0].width, 600.0);
+    }
+
+    /// While its window is being resized, a long page in a scroll view is
+    /// laid out only down to a screenful below the view, and isn't kept; once
+    /// the resize settles it's laid out whole, as a fresh layout has it.
+    #[test]
+    fn a_long_page_is_laid_out_in_part_while_its_window_resizes_and_whole_after() {
+        let rows: String =
+            (0..300).map(|i| format!("<tr><td>Story {i}</td><td>Some words about it.</td></tr>")).collect();
+        let html = format!("<body style='margin:0'><table width='100%'>{rows}</table></body>");
+        let doc = serde_json::to_value(simplehtml::normalize(&html)).unwrap();
+        let mut scene = Scene::new();
+        for o in [
+            json!({"op": "create", "id": 1, "type": "scroll", "props": {"w": 500, "h": 300}}),
+            json!({"op": "insert", "parent": 0, "child": 1, "index": 0}),
+            json!({"op": "create", "id": 2, "type": "html", "props": {"doc": doc}}),
+            json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+        ] {
+            scene.apply(op(o));
+        }
+        let mut layout = Layout::new(crate::fonts::ui_only());
+        layout.run(&mut scene);
+        let whole = scene.html_laid(2).expect("laid out").clone();
+        assert!(!whole.partial);
+
+        // Live: narrower, so laid out again, but only so far.
+        layout.live_resize = true;
+        scene.apply(op(json!({"op": "set", "id": 1, "props": {"w": 480}})));
+        layout.run(&mut scene);
+        let live = scene.html_laid(2).expect("laid out").clone();
+        assert!(live.partial, "a long page is laid out in part while its window resizes");
+        assert!(
+            live.items.len() * 3 < whole.items.len(),
+            "{} items of {}",
+            live.items.len(),
+            whole.items.len()
+        );
+        assert_eq!(live.height, whole.height, "as tall as it was when last laid out whole");
+        assert!(layout.html[&2].sizes.iter().all(|s| !s.laid.partial), "a part isn't kept");
+
+        // Settled: laid out whole in the next pass, as a fresh layout has it.
+        layout.settle(&mut scene);
+        assert!(scene.needs_layout());
+        layout.run(&mut scene);
+        let settled = scene.html_laid(2).expect("laid out").clone();
+        assert!(!settled.partial);
+        let mut again = Layout::new(crate::fonts::ui_only());
+        let fresh = html_laid(
+            &mut again.fonts,
+            &mut again.html_cache,
+            &mut again.html,
+            &scene,
+            2,
+            Some(480.0),
+            false,
+        )
+        .unwrap();
+        assert_eq!(settled.items, fresh.items);
+        assert_eq!(settled.height, fresh.height);
     }
 
     /// A tree that makes layout panic (a child that isn't there: no app can
@@ -1379,7 +1497,7 @@ mod tests {
         let mut layout = Layout::new(crate::fonts::ui_only());
         layout.run(&mut scene);
         let mut at = |w: f32| {
-            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w))
+            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w), false)
                 .expect("something to show")
         };
         let texts = |l: &crate::html::Laid| -> Vec<String> {

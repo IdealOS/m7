@@ -1,6 +1,7 @@
 //! Instruction counts (Valgrind's Callgrind, through gungraun) for each page of
 //! simplehtml's corpus (tests/corpus) and the HTML email perf corpus
-//! (tests/perf): normalizing it, its first layout, and resizing it. Plus a
+//! (tests/perf): normalizing it, its first layout, resizing it, and resizing
+//! it live (laid out only down to a screenful below the view). Plus a
 //! feed's batch of items normalized as feedd's worker does. Scrolling, the
 //! compositor's work, is benches/scroll.rs.
 //!
@@ -13,7 +14,7 @@
 use gungraun::prelude::*;
 use gungraun::{Callgrind, EventKind};
 use simplehtml::Doc;
-use simplehtml::layout::{FixedMeasure, Intrinsics, Layout, fitting_width, layout_in_view};
+use simplehtml::layout::{FixedMeasure, Intrinsics, Layout, fitting_width, layout_in_view, layout_until};
 use std::hint::black_box;
 use std::path::Path;
 
@@ -22,6 +23,9 @@ const WIDTH: f32 = 600.0;
 /// Where a resize ends: a narrow window.
 const NARROW: f32 = 360.0;
 const FRAMES: usize = 60;
+/// How far down a live resize lays a page out: a reading pane 800 px tall,
+/// and a screenful more (as the compositor's `html_until`).
+const LIVE_UNTIL: f32 = 1600.0;
 /// Items in a feed batch.
 const BATCH: usize = 50;
 
@@ -90,6 +94,21 @@ macro_rules! benches {
             black_box(height)
         }
 
+        // The same while the window is being resized: laid out only down to
+        // a screenful below the view, as the compositor does then.
+        #[library_benchmark]
+        $(#[bench::$d(opened($dp))])*
+        fn live_resize((doc, mut kept): (Doc, Intrinsics)) -> f32 {
+            let mut height = 0.0;
+            for frame in 0..FRAMES {
+                let view = WIDTH - (WIDTH - NARROW) * frame as f32 / (FRAMES - 1) as f32;
+                let at = fitting_width(&doc, view, &mut FixedMeasure, &|_| None, &mut kept);
+                let until = LIVE_UNTIL * at / view;
+                height += layout_until(&doc, at, view, until, &mut FixedMeasure, &|_| None, &mut kept).height;
+            }
+            black_box(height)
+        }
+
         // The feed pages, for the batch.
         fn feed_pages() -> Vec<&'static str> {
             [$($hp),*].into_iter().filter(|p| p.starts_with("tests/corpus/feeds/")).collect()
@@ -118,7 +137,7 @@ fn feed_items() -> Vec<String> {
     feed_pages().into_iter().cycle().take(BATCH).map(read).collect()
 }
 
-library_benchmark_group!(name = pages, benchmarks = [normalize, first_layout, resize, feed_batch]);
+library_benchmark_group!(name = pages, benchmarks = [normalize, first_layout, resize, live_resize, feed_batch]);
 
 // Instructions only: the cache simulation would double Valgrind's time, and
 // CI gates on instructions alone.

@@ -3,8 +3,10 @@
 //! it costs (its JSON), what the compositor does when Mail shows it (parse and
 //! check the tree, lay it out with the real fonts, cold and then with words
 //! already measured, and resized: a few pixels narrower or wider, with its
-//! intrinsic widths kept from the layout before), its accessibility tree, and
-//! drawing a screenful of it.
+//! intrinsic widths kept from the layout before; and live, the same but laid
+//! out only down to a screenful below a view 800 px tall, as while a
+//! window is being resized), its accessibility tree, and drawing a screenful
+//! of it.
 //! Run with `make html-bench`, or on the Pi with `tools/pi-html-bench`.
 //!
 //! The pages are simplehtml's corpus (small real-world shapes of email and a
@@ -52,6 +54,8 @@ const CORPUS: &[(&str, &str)] = &[
 /// The view a page is laid out and drawn in: Mail's reading pane.
 const WIDTH: f32 = 600.0;
 const NARROW: f32 = 360.0;
+/// The view's height for the live column: a mail window's reading pane.
+const LIVE_VIEW: f32 = 800.0;
 const SCREEN_H: u32 = 800;
 
 /// The median of `runs` timings of `f`.
@@ -183,9 +187,9 @@ fn main() {
 
     println!("median of {runs} runs, in ms; layout at {WIDTH} px wide unless it says {NARROW}\n");
     println!(
-        "| page | HTML KB | tree KB | normalize | to JSON | parse+check | layout cold | layout warm | layout {NARROW} | resized | a11y | draw |"
+        "| page | HTML KB | tree KB | normalize | to JSON | parse+check | layout cold | layout warm | layout {NARROW} | resized | live | a11y | draw |"
     );
-    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     let mut fonts = compositor::fonts::ui_only();
     let mut work = Vec::new();
     for &(name, src) in &pages {
@@ -227,6 +231,21 @@ fn main() {
             let w = WIDTH - (step % 2) as f32 * 7.0;
             drop(html::lay_out(&parsed, w, &|_| None, &mut fonts, &mut cache, &mut kept));
         });
+        // Live: the same while the window is being resized, so laid out only
+        // down to a screenful below the view (see the compositor's `html_until`).
+        let mut kept = fresh();
+        drop(html::lay_out(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache, &mut kept));
+        let mut step = 0;
+        let live = median(runs, || {
+            step += 1;
+            let w = WIDTH - (step % 2) as f32 * 7.0;
+            let at = html::fitting_width(&parsed, w, &|_| None, &mut fonts, &mut cache, &mut kept);
+            let until = 2.0 * LIVE_VIEW * at / w;
+            drop(
+                html::lay_out_until(&parsed, at, w, until, &|_| None, &mut fonts, &mut cache, &mut kept)
+                    .fitted(w),
+            );
+        });
         let a11y = median(runs, || drop(laid.accessibility()));
         let counted =
             simplehtml::layout::layout(&parsed, WIDTH, &mut simplehtml::layout::FixedMeasure, &|_| None);
@@ -244,7 +263,7 @@ fn main() {
             })
         });
         println!(
-            "| {name} | {:.0} | {:.0} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {name} | {:.0} | {:.0} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             src.len() as f64 / 1024.0,
             json.len() as f64 / 1024.0,
             normalize.map_or("-".into(), ms),
@@ -254,6 +273,7 @@ fn main() {
             ms(warm),
             ms(narrow),
             ms(resized),
+            ms(live),
             ms(a11y),
             draw.map_or("-".into(), ms),
         );

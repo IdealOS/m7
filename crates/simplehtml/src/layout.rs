@@ -164,6 +164,10 @@ pub struct Layout {
     pub fuel_used: u64,
     /// The work it did, counted.
     pub stats: LayoutStats,
+    /// Laid out only down to a line ([`layout_until`]): content below it is
+    /// left out, and `height` is the page's height when last laid out whole
+    /// (or as far as it got, if that's more).
+    pub partial: bool,
 }
 
 /// What a layout did, counted: the same for the same page, width and
@@ -471,6 +475,9 @@ pub struct Intrinsics {
     text_bytes: usize,
     /// Each node's style in this band, as its index in [`Doc::styles`].
     styles: Vec<u16>,
+    /// The page's height when last laid out whole, for a layout of only
+    /// what's on screen to give as its own ([`layout_until`]).
+    height: f32,
 }
 
 /// A table cell as last laid out: only the width and opacity, or all of it.
@@ -608,9 +615,30 @@ pub fn layout_in_view(
     image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
     kept: &mut Intrinsics,
 ) -> Layout {
+    layout_until(doc, width, view, f32::INFINITY, measure, image_size, kept)
+}
+
+/// [`layout_in_view`], but only down to `until` px from the top: what
+/// starts below that (a block, a line, a table row) is left out, so the
+/// cost doesn't grow with the page's length. For a window being resized:
+/// lay out what's on screen and a screenful more, and lay it all out once
+/// the size settles. If anything was left out the layout is
+/// [`Layout::partial`], and its height is the page's when last laid out
+/// whole. What it lays out is as a whole layout has it, and nothing left
+/// unfinished is kept in `kept`, so the next whole layout is as a fresh one.
+pub fn layout_until(
+    doc: &Doc,
+    width: f32,
+    view: f32,
+    until: f32,
+    measure: &mut dyn Measure,
+    image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
+    kept: &mut Intrinsics,
+) -> Layout {
     let _span = tracing::info_span!("layout").entered();
     let width = width.clamp(1.0, crate::style::MAX_LENGTH);
     let mut e = Engine::new(doc, view.clamp(1.0, crate::style::MAX_LENGTH), measure, image_size, kept);
+    e.until = until;
     let root = e.style(0).clone();
     // The root's side margins (the body's `margin`, 8px by default, as in a
     // browser) inset everything, and `margin: 0 auto` with a width centres it.
@@ -621,11 +649,18 @@ pub fn layout_in_view(
     let margins = top + e.collapsed_bottom(0, width);
     let sink = std::mem::take(&mut e.sink);
     e.keep(kept);
+    // Negative margins can pull the content up past the top, but a page is
+    // never less than empty.
+    let mut height = (laid.height + margins).max(0.0);
+    let partial = e.cuts > 0;
+    if partial {
+        height = height.max(kept.height);
+    } else {
+        kept.height = height;
+    }
     let mut out = Layout {
         width,
-        // Negative margins can pull the content up past the top, but a
-        // page is never less than empty.
-        height: (laid.height + margins).max(0.0),
+        height,
         background: root.background,
         paints: sink.paints,
         links: Vec::new(),
@@ -635,6 +670,7 @@ pub fn layout_in_view(
         truncated: e.out_of_fuel,
         fuel_used: e.budget - e.fuel,
         stats: e.stats,
+        partial,
     };
     let mut boxes = sink.boxes;
     if top != 0.0 {
@@ -828,6 +864,15 @@ struct Engine<'a> {
     fuel: u64,
     /// It ran out.
     out_of_fuel: bool,
+    /// Where to stop: content that would start below this (in the
+    /// coordinates of what's being laid out now) is left out, for a layout
+    /// of only what's on screen ([`layout_until`]). Infinite otherwise.
+    until: f32,
+    /// Times it stopped there.
+    cuts: u32,
+    /// The top of the run of inline content being broken into lines, in the
+    /// same coordinates as `until`: no line of it starts higher.
+    run_top: f32,
     stats: LayoutStats,
     /// Inside intrinsic widths or a table already, for tracing spans only
     /// around the outermost (they recurse).
@@ -1001,6 +1046,9 @@ impl<'a> Engine<'a> {
             fuel: budget,
             text_bytes: bytes,
             out_of_fuel: false,
+            until: f32::INFINITY,
+            cuts: 0,
+            run_top: 0.0,
             stats: LayoutStats::default(),
             in_intrinsic: false,
             in_table: false,
@@ -1086,11 +1134,12 @@ impl<'a> Engine<'a> {
         f: impl FnOnce(&mut Self) -> Laid,
     ) -> (Laid, Option<Fragment>) {
         let from = self.sink.mark();
-        let (fuel, cut_offs, depth) = (self.fuel, self.cut_offs, self.depth);
+        let (fuel, cut_offs, cuts, depth) = (self.fuel, self.cut_offs, self.cuts, self.depth);
         let outer = std::mem::replace(&mut self.deepest, depth);
         let laid = f(self);
         let fragment = (!self.out_of_fuel
             && self.cut_offs == cut_offs
+            && self.cuts == cuts
             && !(no_anchors && self.sink.anchors.len() > from.anchors))
             .then(|| Fragment {
                 w: w.to_bits(),
@@ -1481,6 +1530,10 @@ impl<'a> Engine<'a> {
         let mut i = 0;
         // Out of fuel, the page ends where layout got to.
         while i < flow.len() && !self.out_of_fuel {
+            if cursor > self.until {
+                self.cuts += 1;
+                break;
+            }
             match flow[i] {
                 Flow::Block(c, _) if self.is_table_part(c) => {
                     // Consecutive orphan rows and cells make one anonymous table.
@@ -1563,6 +1616,7 @@ impl<'a> Engine<'a> {
         // a run inside a run (an inline-block's) starts lists of its own.
         let mut pieces = std::mem::take(&mut self.scratch.pieces);
         pieces.clear();
+        let outer_top = std::mem::replace(&mut self.run_top, y);
         if first_in_block {
             self.summary_marker(container, None, &mut pieces);
         }
@@ -1577,6 +1631,7 @@ impl<'a> Engine<'a> {
             .all(|p| matches!(p, Piece::Space { keep: false, .. } | Piece::Open { .. } | Piece::Close { .. }))
         {
             self.scratch.pieces = pieces;
+            self.run_top = outer_top;
             return Laid::default();
         }
         let cs = self.style(container);
@@ -1589,6 +1644,10 @@ impl<'a> Engine<'a> {
         let mut cursor = y;
         let mut out = Laid::default();
         for (n, line) in lines.iter().enumerate() {
+            if cursor > self.until {
+                self.cuts += 1;
+                break;
+            }
             if !self.spend() {
                 break;
             }
@@ -1605,6 +1664,7 @@ impl<'a> Engine<'a> {
         self.scratch.pieces = pieces;
         self.scratch.placed = placed;
         self.scratch.lines = lines;
+        self.run_top = outer_top;
         out.height = cursor - y;
         out
     }
@@ -2282,7 +2342,17 @@ impl<'a> Engine<'a> {
         }
         self.stats.aside_misses += 1;
         let saved = std::mem::take(&mut self.sink);
+        // Where it ends up isn't known yet. Aligned to the top of its line, it's
+        // no higher than the top of its run, so what's below the page's line
+        // can be left out. Otherwise where it sits depends on its last line's
+        // baseline, so all of it is laid out.
+        let inside = match self.style(id).vertical_align {
+            VerticalAlign::Top => self.until - self.run_top,
+            _ => f32::INFINITY,
+        };
+        let until = std::mem::replace(&mut self.until, inside);
         let (laid, fragment) = self.fragment(w, 1.0, false, |e| e.block_box(id, 0.0, 0.0, w, 1.0));
+        self.until = until;
         let sink = std::mem::replace(&mut self.sink, saved);
         self.asides_used.push(id);
         match fragment {
@@ -2577,10 +2647,21 @@ impl<'a> Engine<'a> {
             })
             .collect();
         let mut laid_cells: Vec<(usize, &Slot, Held, f32, Laid)> = Vec::new();
-        let nrows = grid.rows.len();
+        let mut nrows = grid.rows.len();
         let mut row_h: Vec<f32> =
             grid.rows.iter().map(|r| r.node.map_or(0.0, |n| px(self.style(n).height, 0.0))).collect();
+        // Each row's top, as far as is known before the rows below it: no
+        // lower than it ends up (a cell over several rows only makes them
+        // taller), so a cell's content can stop where the page's does.
+        let until = self.until;
+        let mut row_top = cursor + spacing;
         for (ri, row) in grid.rows.iter().enumerate() {
+            if row_top > until {
+                self.cuts += 1;
+                nrows = ri;
+                break;
+            }
+            self.until = until - row_top;
             for slot in &row.cells {
                 let cw = widths[slot.col..slot.col + slot.colspan].iter().sum::<f32>()
                     + spacing * (slot.colspan as f32 - 1.0);
@@ -2594,7 +2675,15 @@ impl<'a> Engine<'a> {
                 }
                 laid_cells.push((ri, slot, Held { under_at, under_n, from, to }, cw, laid));
             }
+            row_top += row_h[ri] + spacing;
         }
+        self.until = until;
+        // Rows left out have no background.
+        for i in row_bg[nrows..].iter().flatten() {
+            self.sink.paints[*i] =
+                Paint::Fill { rect: Rect::default(), color: Rgba::TRANSPARENT, radius: 0.0 };
+        }
+        row_h.truncate(nrows);
         // Cells over several rows stretch the last row they cover if need be.
         for (ri, slot, .., laid) in &laid_cells {
             if slot.rowspan > 1 {
@@ -2614,7 +2703,7 @@ impl<'a> Engine<'a> {
         row_y.push(at);
         let grid_bottom = if nrows == 0 { cursor } else { at };
         let table_right = col_x[grid.ncols] - spacing;
-        for (ri, row) in grid.rows.iter().enumerate() {
+        for (ri, row) in grid.rows.iter().enumerate().take(nrows) {
             if let Some(n) = row.node {
                 let rs = self.style(n);
                 let rect = Rect {

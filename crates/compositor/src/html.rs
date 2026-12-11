@@ -91,6 +91,10 @@ pub struct Laid {
     pub truncated: bool,
     /// Times layout reached its depth limit (see `simplehtml::layout::MAX_DEPTH`).
     pub cut_offs: u32,
+    /// Laid out only down to a line, as while its window is being resized
+    /// ([`lay_out_until`]): what's below is left out, and `height` is the
+    /// page's when last laid out whole.
+    pub partial: bool,
 }
 
 impl Laid {
@@ -390,11 +394,28 @@ pub fn lay_out_at(
     cache: &mut Cache,
     intrinsics: &mut hl::Intrinsics,
 ) -> Laid {
+    lay_out_until(doc, width, view, f32::INFINITY, sizes, fonts, cache, intrinsics)
+}
+
+/// [`lay_out_at`], only down to `until` px from the top at the page's own
+/// size (see [`hl::layout_until`]): for a window being resized.
+#[allow(clippy::too_many_arguments)]
+pub fn lay_out_until(
+    doc: &Arc<Doc>,
+    width: f32,
+    view: f32,
+    until: f32,
+    sizes: &dyn Fn(&str) -> Option<(f32, f32)>,
+    fonts: &mut FontSystem,
+    cache: &mut Cache,
+    intrinsics: &mut hl::Intrinsics,
+) -> Laid {
     let cid = |node| image_cid(doc, node);
-    let laid = hl::layout_in_view(
+    let laid = hl::layout_until(
         doc,
         width,
         view,
+        until,
         &mut Measurer { fonts, cache },
         &|node| sizes(&cid(node)?),
         intrinsics,
@@ -494,6 +515,7 @@ pub fn lay_out_at(
         wide: 0.0,
         truncated: laid.truncated,
         cut_offs: laid.cut_offs,
+        partial: laid.partial,
     };
     out.wide = out.items.iter().fold(boxes_right, |r, i| match i {
         Item::Quad { rect, .. } | Item::Image { rect, .. } => r.max(rect.x + rect.w),

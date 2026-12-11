@@ -1128,6 +1128,13 @@ impl Desktop {
     /// Lay out the scene if it changed, and update what depends on layout:
     /// scroll extents, split dividers, virtual lists' visible rows.
     pub fn relayout(&mut self) {
+        // While a window is being resized, html pages are laid out only as far
+        // as can be seen; however the resize ends, they're laid out whole after.
+        let live = matches!(self.drag, Some(Drag::Resize { .. }));
+        if self.layout.live_resize && !live {
+            self.layout.settle(&mut self.scene);
+        }
+        self.layout.live_resize = live;
         if !self.scene.needs_layout() {
             return;
         }
