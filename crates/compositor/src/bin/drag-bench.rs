@@ -22,7 +22,8 @@
 //! only what opaque quads in front leave showing (see `compositor::occlusion`), and
 //! `--no-plain` draws single-colour quads with the gradient pipeline, and
 //! `--no-shadows` draws windows without their soft shadows (the
-//! `display.window_shadows` setting off). The `shade`
+//! `display.window_shadows` setting off), and `--no-solid` draws the insides of
+//! plain quads through the whole quad shader rather than its fill-only path. The `shade`
 //! column is how many times the quad and backdrop shaders ran per pixel redrawn
 //! (buffered, the pixels drawn into window buffers, per pixel of the screen redrawn).
 //!
@@ -130,6 +131,8 @@ struct Args {
     no_plain: bool,
     /// Draw windows without their shadows.
     no_shadows: bool,
+    /// Draw plain quads' insides through the whole quad shader too.
+    no_solid: bool,
     /// Save the desktop as it starts, to see what's dragged on.
     shot: Option<String>,
     /// Time window animations rather than drags, this many rounds.
@@ -171,7 +174,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -195,6 +198,7 @@ fn args() -> Args {
         no_occlusion: false,
         no_plain: false,
         no_shadows: false,
+        no_solid: false,
         shot: None,
         animate: None,
         background: None,
@@ -236,6 +240,7 @@ fn args() -> Args {
             "--no-occlusion" => a.no_occlusion = true,
             "--no-plain" => a.no_plain = true,
             "--no-shadows" => a.no_shadows = true,
+            "--no-solid" => a.no_solid = true,
             "--shot" => a.shot = Some(value()),
             "--animate" => a.animate = Some(0),
             "--edit" => a.edit = true,
@@ -1348,6 +1353,7 @@ fn main() {
             o.set_buffered(a.buffered);
             o.set_occlusion(!a.no_occlusion);
             o.set_plain_quads(!a.no_plain);
+            o.set_solid_insides(!a.no_solid);
             Some(o)
         }
         Err(e) => {

@@ -117,6 +117,53 @@ impl QuadInstance {
     }
 }
 
+/// The part of a plain quad (physical px, untransformed) whose every pixel is its
+/// fill: inside its corners, its border and the pixel of anti-aliasing at its edge,
+/// as quad.wgsl's `shade` finds before it returns the fill, with a pixel more to
+/// spare, in whole pixels. `None` for a shadow, or a quad too small to have one
+/// worth drawing apart.
+fn solid_part(q: &QuadInstance) -> Option<[f32; 4]> {
+    let [radius, border, blur, _] = q.params;
+    if blur > 0.0 {
+        return None;
+    }
+    // The packed radius holds the square corners' bits: take the radius alone,
+    // as if every corner were round.
+    let radius = radius % CORNER_UNIT;
+    let inset = radius.max(border) + 1.0;
+    let [x, y, w, h] = q.rect;
+    let (l, t) = ((x + inset).ceil() + 1.0, (y + inset).ceil() + 1.0);
+    let (r, b) = ((x + w - inset).floor() - 1.0, (y + h - inset).floor() - 1.0);
+    (r - l >= SOLID_MIN && b - t >= SOLID_MIN).then_some([l, t, r - l, b - t])
+}
+
+/// A solid part narrower or shorter than this (physical px) isn't drawn apart: it
+/// saves less than the extra pieces round it cost.
+const SOLID_MIN: f32 = 8.0;
+
+/// `piece` (x, y, w, h) as the part of it in `solid` (marked true) and up to four
+/// bands round that (false); or whole and false if it misses `solid`.
+fn split_solid(piece: [f32; 4], solid: Option<[f32; 4]>) -> Vec<([f32; 4], bool)> {
+    let [px, py, pw, ph] = piece;
+    let Some([sx, sy, sw, sh]) = solid else { return vec![(piece, false)] };
+    let (l, t) = (px.max(sx), py.max(sy));
+    let (r, b) = ((px + pw).min(sx + sw), (py + ph).min(sy + sh));
+    if r - l < SOLID_MIN || b - t < SOLID_MIN {
+        return vec![(piece, false)];
+    }
+    let mut parts = vec![([l, t, r - l, b - t], true)];
+    let mut band = |x: f32, y: f32, w: f32, h: f32| {
+        if w > 0.0 && h > 0.0 {
+            parts.push(([x, y, w, h], false));
+        }
+    };
+    band(px, py, pw, t - py); // above
+    band(px, b, pw, py + ph - b); // below
+    band(px, t, l - px, b - t); // left
+    band(r, t, px + pw - r, b - t); // right
+    parts
+}
+
 /// What quad.wgsl's `corner_radius` reads: a quad's radius in physical px (at
 /// most just under [`CORNER_UNIT`]), plus [`CORNER_UNIT`] for each of its square
 /// corners' bits.
@@ -561,6 +608,8 @@ pub struct Renderer {
     /// Draw single-colour quads with the plain pipeline. On unless comparing: off,
     /// every quad goes through the gradient one.
     plain_quads: bool,
+    /// Draw plain quads' insides with the shader's fill-only path (see [`solid_part`]).
+    solid: bool,
 }
 
 /// Choices in how the buffered compositor works (see [`crate::buffered`]), to compare
@@ -963,6 +1012,7 @@ impl Renderer {
             border_pipeline,
             occlude: true,
             plain_quads: true,
+            solid: true,
             backdrop_pipeline,
             backdrop_grain_pipeline,
             backdrop_vertices,
@@ -1087,6 +1137,12 @@ impl Renderer {
     /// with the gradient one, to compare.
     pub fn set_plain_quads(&mut self, on: bool) {
         self.plain_quads = on;
+    }
+
+    /// Draw the part of a plain quad inside its fill as the fill alone (the
+    /// default), or every pixel of it through the whole shader, to compare.
+    pub fn set_solid_insides(&mut self, on: bool) {
+        self.solid = on;
     }
 
     /// Tint text by how it's drawn: atlas text blue, curve text orange.
@@ -1973,6 +2029,8 @@ impl Renderer {
         // a quad once per piece that shows, clipped to it. Each layer draws its runs,
         // in order, each from its pipeline's buffer.
         let mut plain: Vec<QuadInstance> = Vec::new();
+        // Plain quad pieces drawn, however many parts each is split into.
+        let mut plain_pieces = 0;
         let mut gradients: Vec<GradientInstance> = Vec::new();
         let mut borders: Vec<BorderInstance> = Vec::new();
         let mut ranges: Vec<Vec<(std::ops::Range<u32>, Pipe)>> = Vec::with_capacity(list.layers.len());
@@ -1998,25 +2056,38 @@ impl Renderer {
                 } else {
                     Instance::Plain(QuadInstance::of(q, scale))
                 };
+                // A plain quad's piece is drawn as its part inside the fill, which the
+                // shader colours without working anything out, and the rest round it.
+                let solid = match instance {
+                    Instance::Plain(quad) if self.solid && layer.transform.is_none() => solid_part(&quad),
+                    _ => None,
+                };
                 for p in pieces {
-                    let clip = p.to_xywh();
-                    let (at, pipe) = match instance {
-                        Instance::Plain(quad) => {
-                            plain.push(QuadInstance { clip, ..quad });
-                            (plain.len() as u32 - 1, Pipe::Plain)
+                    if matches!(instance, Instance::Plain(_)) {
+                        plain_pieces += 1;
+                    }
+                    let parts = split_solid(p.to_xywh(), solid);
+                    for &(clip, inside) in &parts {
+                        let (at, pipe) = match instance {
+                            Instance::Plain(quad) => {
+                                let mut params = quad.params;
+                                params[3] = if inside { 1.0 } else { 0.0 };
+                                plain.push(QuadInstance { clip, params, ..quad });
+                                (plain.len() as u32 - 1, Pipe::Plain)
+                            }
+                            Instance::Gradient(quad) => {
+                                gradients.push(GradientInstance { clip, ..quad });
+                                (gradients.len() as u32 - 1, Pipe::Gradient)
+                            }
+                            Instance::Border(quad) => {
+                                borders.push(BorderInstance { clip, ..quad });
+                                (borders.len() as u32 - 1, Pipe::Border)
+                            }
+                        };
+                        match runs.last_mut() {
+                            Some((run, last)) if *last == pipe && run.end == at => run.end = at + 1,
+                            _ => runs.push((at..at + 1, pipe)),
                         }
-                        Instance::Gradient(quad) => {
-                            gradients.push(GradientInstance { clip, ..quad });
-                            (gradients.len() as u32 - 1, Pipe::Gradient)
-                        }
-                        Instance::Border(quad) => {
-                            borders.push(BorderInstance { clip, ..quad });
-                            (borders.len() as u32 - 1, Pipe::Border)
-                        }
-                    };
-                    match runs.last_mut() {
-                        Some((run, last)) if *last == pipe && run.end == at => run.end = at + 1,
-                        _ => runs.push((at..at + 1, pipe)),
                     }
                 }
             }
@@ -2403,13 +2474,13 @@ impl Renderer {
         }
 
         FrameStats {
-            quads: plain.len() + gradients.len(),
+            quads: plain_pieces + gradients.len(),
             texts: text_count,
             layers: list.layers.len(),
             cached: 0,
             shaded,
             flakes,
-            pipes: [plain.len(), gradients.len(), borders.len()],
+            pipes: [plain_pieces, gradients.len(), borders.len()],
             scratched: 0,
             shape: shape_time,
             glyphs: glyph_time,
@@ -4501,6 +4572,53 @@ mod text_tests {
                 assert!(blue > red * 4, "{blue} blue against {red} red");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod solid_tests {
+    use super::*;
+
+    fn instance(rect: [f32; 4], params: [f32; 4]) -> QuadInstance {
+        QuadInstance { rect, color: [1.0; 4], border_color: [0.0; 4], params, clip: rect }
+    }
+
+    #[test]
+    fn a_quads_solid_part_keeps_clear_of_its_corners_border_and_edge() {
+        // Radius 6, border 2: inset 7, then whole pixels and one to spare.
+        let q = instance([10.5, 20.25, 100.0, 50.0], [6.0, 2.0, 0.0, 0.0]);
+        assert_eq!(solid_part(&q), Some([19.0, 29.0, 83.0, 33.0]));
+        // Square corners' bits don't make the radius bigger.
+        let q = instance([0.0, 0.0, 100.0, 50.0], [4.0 + 3.0 * CORNER_UNIT, 0.0, 0.0, 0.0]);
+        assert_eq!(solid_part(&q), Some([6.0, 6.0, 88.0, 38.0]));
+        assert_eq!(solid_part(&instance([0.0, 0.0, 100.0, 50.0], [0.0, 0.0, 8.0, 0.0])), None, "a shadow");
+        assert_eq!(solid_part(&instance([0.0, 0.0, 11.0, 50.0], [0.0; 4])), None, "too narrow");
+    }
+
+    #[test]
+    fn a_piece_splits_into_its_solid_part_and_the_bands_round_it() {
+        let parts = split_solid([0.0, 0.0, 100.0, 50.0], Some([10.0, 10.0, 80.0, 30.0]));
+        assert_eq!(
+            parts,
+            vec![
+                ([10.0, 10.0, 80.0, 30.0], true),
+                ([0.0, 0.0, 100.0, 10.0], false),
+                ([0.0, 40.0, 100.0, 10.0], false),
+                ([0.0, 10.0, 10.0, 30.0], false),
+                ([90.0, 10.0, 10.0, 30.0], false),
+            ]
+        );
+        let area: f32 = parts.iter().map(|(r, _)| r[2] * r[3]).sum();
+        assert_eq!(area, 100.0 * 50.0, "the parts cover the piece once");
+        // A piece inside the solid part is all solid; one beside it, none.
+        assert_eq!(
+            split_solid([20.0, 15.0, 30.0, 20.0], Some([10.0, 10.0, 80.0, 30.0])),
+            vec![([20.0, 15.0, 30.0, 20.0], true)]
+        );
+        assert_eq!(
+            split_solid([0.0, 0.0, 9.0, 50.0], Some([10.0, 10.0, 80.0, 30.0])),
+            vec![([0.0, 0.0, 9.0, 50.0], false)]
+        );
     }
 }
 
