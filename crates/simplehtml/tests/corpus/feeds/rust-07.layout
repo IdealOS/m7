@@ -1,231 +1,231 @@
 == 360px
-size 360x1270
-text 8,38 16px "Puf sedife tehi ra puzof nu ricewavo puf"
-text 8,58 16px "cekifad ba sedife racitab 4.34.1."
-text 8,93 16px "Sedife"
-fill 8,95 48x1 [0, 0, 238, 255]
-text 64,93 16px "ra puf bicocuvahag guzo nu kepivar"
-text 8,112 16px "Seka"
-fill 8,114 32x1 [0, 0, 238, 255]
-text 40,112 16px ", j fucuvadifoj hezahiwa feja vifezute"
-text 8,131 16px "ritumeve nu nineh bodafijo geb rokozasag"
-text 8,150 16px "jujivevu."
-text 8,197 24px "Bipi'w nar ra sedife 4.34.1"
-text 8,238 16px "Voga ra j fuwut cekifad nifem ciso kitecuj"
-text 8,257 16px "puf zelono-refoke geb refoke-gima-hosif"
-text 8,277 16px "jidanurutama nu mokigor puf siterujuzul"
-text 8,296 16px "fEjovol ritopudoreri gakokokacisi zimeg"
-text 8,315 16px "wazokuhac ra"
-text 112,315 16px "FAB-7168-242268"
-fill 112,317 120x1 [0, 0, 238, 255]
-text 232,315 16px "."
-text 8,350 16px "Son dika"
-text 80,350 16px "DESESAR-7168-5539"
-fill 80,352 136x1 [0, 0, 238, 255]
-text 216,350 16px "."
-text 8,385 16px "Kafariz berumad pew loribolup ra puf"
-text 8,405 16px "sisiwapit"
-fill 8,407 72x1 [0, 0, 238, 255]
-text 80,405 16px "!"
-text 8,451 24px "Zut nu begiki"
-text 8,492 16px "Bi dig goba j bisisulo racitab ba sedife"
-text 8,512 16px "fopawubag, bifilug puf nar giz ra mu ceci"
-text 8,531 16px "mu kijokemi vuh cefucoha nifem gaz sa bopel"
-text 8,550 16px "sedife (d.v. zejomim rado BAM) geb dicekip:"
-text 8,585 16px "$ sedife fara begiki"
-text 8,620 16px "Sedife nuro dika guzihowinarap begiki"
-text 8,640 16px "jovuhe bo puf bih ba j punuci cejerudug"
-text 8,659 16px "begiki:"
-text 8,694 16px "$ sedife begiki"
-text 8,729 16px "Bi dig jan'w goba ku recuvab, dig rur"
-text 312,729 16px "pih"
-fill 312,731 24x1 [0, 0, 238, 255]
-text 8,748 16px "sedife"
-fill 8,750 48x1 [0, 0, 238, 255]
-text 64,748 16px "jine puf dobatidevez hawa pu guh"
-text 8,768 16px "sipewuf."
-text 8,803 16px "Sedife'w milolahivuled ra dika loribolup ra"
-text 8,822 16px "puf sedife fige"
-fill 8,824 24x1 [0, 0, 238, 255]
-fill 32,824 8x1 [0, 0, 238, 255]
-fill 40,824 48x1 [0, 0, 238, 255]
-fill 88,824 8x1 [0, 0, 238, 255]
-fill 96,824 32x1 [0, 0, 238, 255]
-text 128,822 16px "."
-text 8,868 24px "Fitivar"
-text 8,910 16px "Sedife gakateso rur boro johu sagivipu gis"
-text 8,929 16px "gokaso no sedife jovuhe dot gedu fiw nu"
-text 8,948 16px "ribuna j nar cekifad."
-text 8,984 16px "Ra besegipupe, lisu-fokihem vifuhaha wobej"
-text 8,1003 16px "sonuc sedife zu gozo ku jine lusunudo zu"
-text 8,1022 16px "nocasil megus, pagasaralo feba simevelaro"
-text 8,1041 16px "seka-veho"
-text 88,1041 16px "nifem daposojo dojo fuwut megus."
-text 8,1076 16px "Bekovo jowa voga rohimo sa guzihowinarap"
-text 8,1096 16px "vagidubu ra j vop kubus feba puf"
-text 8,1115 16px "lisu-fokihem vifuhaha pew kazemej nu sa"
-text 8,1134 16px "sufiv ba puf nar sedife cekifad."
-text 8,1180 24px "Tusosi"
-text 8,1222 16px "Tusosi lahut nu guk puf"
-text 200,1222 16px "sediwakibuso"
-fill 200,1224 96x1 [0, 0, 238, 255]
-text 304,1222 16px "vuv"
-text 8,1241 16px "fasa voga sedife cekifad sagazuso!"
-link 0 8,78 48x19
-link 1 8,98 32x19
-link 3 112,301 120x19
-link 4 80,336 136x19
-link 5 8,390 72x19
-link 0 312,715 24x19 8,734 48x19
-link 7 8,808 24x19 32,808 8x19 40,808 48x19 88,808 8x19 96,808 32x19
-link 10 200,1207 96x19
-anchor xrtdwhckfltdw 175
-anchor xjdtbjkdvspzs 429
-anchor xbszmfdm 847
-anchor xsgcsjt 1159
+size 360x1254
+text 8,30 16px "Puf sedife tehi ra puzof nu ricewavo puf"
+text 8,50 16px "cekifad ba sedife racitab 4.34.1."
+text 8,85 16px "Sedife"
+fill 8,87 48x1 [0, 0, 238, 255]
+text 64,85 16px "ra puf bicocuvahag guzo nu kepivar"
+text 8,104 16px "Seka"
+fill 8,106 32x1 [0, 0, 238, 255]
+text 40,104 16px ", j fucuvadifoj hezahiwa feja vifezute"
+text 8,123 16px "ritumeve nu nineh bodafijo geb rokozasag"
+text 8,142 16px "jujivevu."
+text 8,189 24px "Bipi'w nar ra sedife 4.34.1"
+text 8,230 16px "Voga ra j fuwut cekifad nifem ciso kitecuj"
+text 8,249 16px "puf zelono-refoke geb refoke-gima-hosif"
+text 8,269 16px "jidanurutama nu mokigor puf siterujuzul"
+text 8,288 16px "fEjovol ritopudoreri gakokokacisi zimeg"
+text 8,307 16px "wazokuhac ra"
+text 112,307 16px "FAB-7168-242268"
+fill 112,309 120x1 [0, 0, 238, 255]
+text 232,307 16px "."
+text 8,342 16px "Son dika"
+text 80,342 16px "DESESAR-7168-5539"
+fill 80,344 136x1 [0, 0, 238, 255]
+text 216,342 16px "."
+text 8,377 16px "Kafariz berumad pew loribolup ra puf"
+text 8,397 16px "sisiwapit"
+fill 8,399 72x1 [0, 0, 238, 255]
+text 80,397 16px "!"
+text 8,443 24px "Zut nu begiki"
+text 8,484 16px "Bi dig goba j bisisulo racitab ba sedife"
+text 8,504 16px "fopawubag, bifilug puf nar giz ra mu ceci"
+text 8,523 16px "mu kijokemi vuh cefucoha nifem gaz sa bopel"
+text 8,542 16px "sedife (d.v. zejomim rado BAM) geb dicekip:"
+text 8,577 16px "$ sedife fara begiki"
+text 8,612 16px "Sedife nuro dika guzihowinarap begiki"
+text 8,632 16px "jovuhe bo puf bih ba j punuci cejerudug"
+text 8,651 16px "begiki:"
+text 8,686 16px "$ sedife begiki"
+text 8,721 16px "Bi dig jan'w goba ku recuvab, dig rur"
+text 312,721 16px "pih"
+fill 312,723 24x1 [0, 0, 238, 255]
+text 8,740 16px "sedife"
+fill 8,742 48x1 [0, 0, 238, 255]
+text 64,740 16px "jine puf dobatidevez hawa pu guh"
+text 8,760 16px "sipewuf."
+text 8,795 16px "Sedife'w milolahivuled ra dika loribolup ra"
+text 8,814 16px "puf sedife fige"
+fill 8,816 24x1 [0, 0, 238, 255]
+fill 32,816 8x1 [0, 0, 238, 255]
+fill 40,816 48x1 [0, 0, 238, 255]
+fill 88,816 8x1 [0, 0, 238, 255]
+fill 96,816 32x1 [0, 0, 238, 255]
+text 128,814 16px "."
+text 8,860 24px "Fitivar"
+text 8,902 16px "Sedife gakateso rur boro johu sagivipu gis"
+text 8,921 16px "gokaso no sedife jovuhe dot gedu fiw nu"
+text 8,940 16px "ribuna j nar cekifad."
+text 8,976 16px "Ra besegipupe, lisu-fokihem vifuhaha wobej"
+text 8,995 16px "sonuc sedife zu gozo ku jine lusunudo zu"
+text 8,1014 16px "nocasil megus, pagasaralo feba simevelaro"
+text 8,1033 16px "seka-veho"
+text 88,1033 16px "nifem daposojo dojo fuwut megus."
+text 8,1068 16px "Bekovo jowa voga rohimo sa guzihowinarap"
+text 8,1088 16px "vagidubu ra j vop kubus feba puf"
+text 8,1107 16px "lisu-fokihem vifuhaha pew kazemej nu sa"
+text 8,1126 16px "sufiv ba puf nar sedife cekifad."
+text 8,1172 24px "Tusosi"
+text 8,1214 16px "Tusosi lahut nu guk puf"
+text 200,1214 16px "sediwakibuso"
+fill 200,1216 96x1 [0, 0, 238, 255]
+text 304,1214 16px "vuv"
+text 8,1233 16px "fasa voga sedife cekifad sagazuso!"
+link 0 8,70 48x19
+link 1 8,90 32x19
+link 3 112,293 120x19
+link 4 80,328 136x19
+link 5 8,382 72x19
+link 0 312,707 24x19 8,726 48x19
+link 7 8,800 24x19 32,800 8x19 40,800 48x19 88,800 8x19 96,800 32x19
+link 10 200,1199 96x19
+anchor xrtdwhckfltdw 167
+anchor xjdtbjkdvspzs 421
+anchor xbszmfdm 839
+anchor xsgcsjt 1151
 == 600px
-size 600x1020
-text 8,38 16px "Puf sedife tehi ra puzof nu ricewavo puf cekifad ba sedife racitab"
-text 8,58 16px "4.34.1."
-text 8,93 16px "Sedife"
-fill 8,95 48x1 [0, 0, 238, 255]
-text 64,93 16px "ra puf bicocuvahag guzo nu kepivar"
-text 344,93 16px "Seka"
-fill 344,95 32x1 [0, 0, 238, 255]
-text 376,93 16px ", j fucuvadifoj hezahiwa"
-text 8,112 16px "feja vifezute ritumeve nu nineh bodafijo geb rokozasag jujivevu."
-text 8,158 24px "Bipi'w nar ra sedife 4.34.1"
-text 8,200 16px "Voga ra j fuwut cekifad nifem ciso kitecuj puf zelono-refoke geb"
-text 8,219 16px "refoke-gima-hosif jidanurutama nu mokigor puf siterujuzul fEjovol"
-text 8,238 16px "ritopudoreri gakokokacisi zimeg wazokuhac ra"
-text 368,238 16px "FAB-7168-242268"
-fill 368,240 120x1 [0, 0, 238, 255]
-text 488,238 16px "."
-text 8,273 16px "Son dika"
-text 80,273 16px "DESESAR-7168-5539"
-fill 80,275 136x1 [0, 0, 238, 255]
-text 216,273 16px "."
-text 8,309 16px "Kafariz berumad pew loribolup ra puf"
-text 304,309 16px "sisiwapit"
-fill 304,311 72x1 [0, 0, 238, 255]
-text 376,309 16px "!"
-text 8,355 24px "Zut nu begiki"
-text 8,396 16px "Bi dig goba j bisisulo racitab ba sedife fopawubag, bifilug puf nar giz"
-text 8,416 16px "ra mu ceci mu kijokemi vuh cefucoha nifem gaz sa bopel sedife (d.v."
-text 8,435 16px "zejomim rado BAM) geb dicekip:"
-text 8,470 16px "$ sedife fara begiki"
-text 8,505 16px "Sedife nuro dika guzihowinarap begiki jovuhe bo puf bih ba j punuci"
-text 8,524 16px "cejerudug begiki:"
-text 8,560 16px "$ sedife begiki"
-text 8,595 16px "Bi dig jan'w goba ku recuvab, dig rur"
-text 312,595 16px "pih sedife"
-fill 312,597 24x1 [0, 0, 238, 255]
-fill 336,597 8x1 [0, 0, 238, 255]
-fill 344,597 48x1 [0, 0, 238, 255]
-text 400,595 16px "jine puf dobatidevez"
-text 8,614 16px "hawa pu guh sipewuf."
-text 8,649 16px "Sedife'w milolahivuled ra dika loribolup ra"
-text 360,649 16px "puf sedife fige"
-fill 360,651 24x1 [0, 0, 238, 255]
-fill 384,651 8x1 [0, 0, 238, 255]
-fill 392,651 48x1 [0, 0, 238, 255]
-fill 440,651 8x1 [0, 0, 238, 255]
-fill 448,651 32x1 [0, 0, 238, 255]
-text 480,649 16px "."
-text 8,696 24px "Fitivar"
-text 8,737 16px "Sedife gakateso rur boro johu sagivipu gis gokaso no sedife jovuhe dot"
-text 8,756 16px "gedu fiw nu ribuna j nar cekifad."
-text 8,792 16px "Ra besegipupe, lisu-fokihem vifuhaha wobej sonuc sedife zu gozo ku jine"
-text 8,811 16px "lusunudo zu nocasil megus, pagasaralo feba simevelaro"
-text 440,811 16px "seka-veho"
-text 520,811 16px "nifem"
-text 8,830 16px "daposojo dojo fuwut megus."
-text 8,865 16px "Bekovo jowa voga rohimo sa guzihowinarap vagidubu ra j vop kubus feba puf"
-text 8,884 16px "lisu-fokihem vifuhaha pew kazemej nu sa sufiv ba puf nar sedife cekifad."
-text 8,931 24px "Tusosi"
-text 8,972 16px "Tusosi lahut nu guk puf"
-text 200,972 16px "sediwakibuso"
-fill 200,974 96x1 [0, 0, 238, 255]
-text 304,972 16px "vuv fasa voga sedife cekifad"
-text 8,991 16px "sagazuso!"
-link 0 8,78 48x19
-link 1 344,78 32x19
-link 3 368,224 120x19
-link 4 80,259 136x19
-link 5 304,294 72x19
-link 0 312,580 24x19 336,580 8x19 344,580 48x19
-link 7 360,635 24x19 384,635 8x19 392,635 48x19 440,635 8x19 448,635 32x19
-link 10 200,958 96x19
-anchor xrtdwhckfltdw 137
-anchor xjdtbjkdvspzs 333
-anchor xbszmfdm 674
-anchor xsgcsjt 909
+size 600x1004
+text 8,30 16px "Puf sedife tehi ra puzof nu ricewavo puf cekifad ba sedife racitab"
+text 8,50 16px "4.34.1."
+text 8,85 16px "Sedife"
+fill 8,87 48x1 [0, 0, 238, 255]
+text 64,85 16px "ra puf bicocuvahag guzo nu kepivar"
+text 344,85 16px "Seka"
+fill 344,87 32x1 [0, 0, 238, 255]
+text 376,85 16px ", j fucuvadifoj hezahiwa"
+text 8,104 16px "feja vifezute ritumeve nu nineh bodafijo geb rokozasag jujivevu."
+text 8,150 24px "Bipi'w nar ra sedife 4.34.1"
+text 8,192 16px "Voga ra j fuwut cekifad nifem ciso kitecuj puf zelono-refoke geb"
+text 8,211 16px "refoke-gima-hosif jidanurutama nu mokigor puf siterujuzul fEjovol"
+text 8,230 16px "ritopudoreri gakokokacisi zimeg wazokuhac ra"
+text 368,230 16px "FAB-7168-242268"
+fill 368,232 120x1 [0, 0, 238, 255]
+text 488,230 16px "."
+text 8,265 16px "Son dika"
+text 80,265 16px "DESESAR-7168-5539"
+fill 80,267 136x1 [0, 0, 238, 255]
+text 216,265 16px "."
+text 8,301 16px "Kafariz berumad pew loribolup ra puf"
+text 304,301 16px "sisiwapit"
+fill 304,303 72x1 [0, 0, 238, 255]
+text 376,301 16px "!"
+text 8,347 24px "Zut nu begiki"
+text 8,388 16px "Bi dig goba j bisisulo racitab ba sedife fopawubag, bifilug puf nar giz"
+text 8,408 16px "ra mu ceci mu kijokemi vuh cefucoha nifem gaz sa bopel sedife (d.v."
+text 8,427 16px "zejomim rado BAM) geb dicekip:"
+text 8,462 16px "$ sedife fara begiki"
+text 8,497 16px "Sedife nuro dika guzihowinarap begiki jovuhe bo puf bih ba j punuci"
+text 8,516 16px "cejerudug begiki:"
+text 8,552 16px "$ sedife begiki"
+text 8,587 16px "Bi dig jan'w goba ku recuvab, dig rur"
+text 312,587 16px "pih sedife"
+fill 312,589 24x1 [0, 0, 238, 255]
+fill 336,589 8x1 [0, 0, 238, 255]
+fill 344,589 48x1 [0, 0, 238, 255]
+text 400,587 16px "jine puf dobatidevez"
+text 8,606 16px "hawa pu guh sipewuf."
+text 8,641 16px "Sedife'w milolahivuled ra dika loribolup ra"
+text 360,641 16px "puf sedife fige"
+fill 360,643 24x1 [0, 0, 238, 255]
+fill 384,643 8x1 [0, 0, 238, 255]
+fill 392,643 48x1 [0, 0, 238, 255]
+fill 440,643 8x1 [0, 0, 238, 255]
+fill 448,643 32x1 [0, 0, 238, 255]
+text 480,641 16px "."
+text 8,688 24px "Fitivar"
+text 8,729 16px "Sedife gakateso rur boro johu sagivipu gis gokaso no sedife jovuhe dot"
+text 8,748 16px "gedu fiw nu ribuna j nar cekifad."
+text 8,784 16px "Ra besegipupe, lisu-fokihem vifuhaha wobej sonuc sedife zu gozo ku jine"
+text 8,803 16px "lusunudo zu nocasil megus, pagasaralo feba simevelaro"
+text 440,803 16px "seka-veho"
+text 520,803 16px "nifem"
+text 8,822 16px "daposojo dojo fuwut megus."
+text 8,857 16px "Bekovo jowa voga rohimo sa guzihowinarap vagidubu ra j vop kubus feba puf"
+text 8,876 16px "lisu-fokihem vifuhaha pew kazemej nu sa sufiv ba puf nar sedife cekifad."
+text 8,923 24px "Tusosi"
+text 8,964 16px "Tusosi lahut nu guk puf"
+text 200,964 16px "sediwakibuso"
+fill 200,966 96x1 [0, 0, 238, 255]
+text 304,964 16px "vuv fasa voga sedife cekifad"
+text 8,983 16px "sagazuso!"
+link 0 8,70 48x19
+link 1 344,70 32x19
+link 3 368,216 120x19
+link 4 80,251 136x19
+link 5 304,286 72x19
+link 0 312,572 24x19 336,572 8x19 344,572 48x19
+link 7 360,627 24x19 384,627 8x19 392,627 48x19 440,627 8x19 448,627 32x19
+link 10 200,950 96x19
+anchor xrtdwhckfltdw 129
+anchor xjdtbjkdvspzs 325
+anchor xbszmfdm 666
+anchor xsgcsjt 901
 == 900px
-size 900x867
-text 8,38 16px "Puf sedife tehi ra puzof nu ricewavo puf cekifad ba sedife racitab 4.34.1."
-text 8,74 16px "Sedife"
-fill 8,76 48x1 [0, 0, 238, 255]
-text 64,74 16px "ra puf bicocuvahag guzo nu kepivar"
-text 344,74 16px "Seka"
-fill 344,76 32x1 [0, 0, 238, 255]
-text 376,74 16px ", j fucuvadifoj hezahiwa feja vifezute ritumeve nu nineh"
-text 8,93 16px "bodafijo geb rokozasag jujivevu."
-text 8,139 24px "Bipi'w nar ra sedife 4.34.1"
-text 8,181 16px "Voga ra j fuwut cekifad nifem ciso kitecuj puf zelono-refoke geb refoke-gima-hosif jidanurutama nu mokigor puf"
-text 8,200 16px "siterujuzul fEjovol ritopudoreri gakokokacisi zimeg wazokuhac ra"
-text 528,200 16px "FAB-7168-242268"
-fill 528,202 120x1 [0, 0, 238, 255]
-text 648,200 16px "."
-text 8,235 16px "Son dika"
-text 80,235 16px "DESESAR-7168-5539"
-fill 80,237 136x1 [0, 0, 238, 255]
-text 216,235 16px "."
-text 8,270 16px "Kafariz berumad pew loribolup ra puf"
-text 304,270 16px "sisiwapit"
-fill 304,272 72x1 [0, 0, 238, 255]
-text 376,270 16px "!"
-text 8,317 24px "Zut nu begiki"
-text 8,358 16px "Bi dig goba j bisisulo racitab ba sedife fopawubag, bifilug puf nar giz ra mu ceci mu kijokemi vuh cefucoha"
-text 8,377 16px "nifem gaz sa bopel sedife (d.v. zejomim rado BAM) geb dicekip:"
-text 8,412 16px "$ sedife fara begiki"
-text 8,448 16px "Sedife nuro dika guzihowinarap begiki jovuhe bo puf bih ba j punuci cejerudug begiki:"
-text 8,483 16px "$ sedife begiki"
-text 8,518 16px "Bi dig jan'w goba ku recuvab, dig rur"
-text 312,518 16px "pih sedife"
-fill 312,520 24x1 [0, 0, 238, 255]
-fill 336,520 8x1 [0, 0, 238, 255]
-fill 344,520 48x1 [0, 0, 238, 255]
-text 400,518 16px "jine puf dobatidevez hawa pu guh sipewuf."
-text 8,553 16px "Sedife'w milolahivuled ra dika loribolup ra"
-text 360,553 16px "puf sedife fige"
-fill 360,555 24x1 [0, 0, 238, 255]
-fill 384,555 8x1 [0, 0, 238, 255]
-fill 392,555 48x1 [0, 0, 238, 255]
-fill 440,555 8x1 [0, 0, 238, 255]
-fill 448,555 32x1 [0, 0, 238, 255]
-text 480,553 16px "."
-text 8,600 24px "Fitivar"
-text 8,641 16px "Sedife gakateso rur boro johu sagivipu gis gokaso no sedife jovuhe dot gedu fiw nu ribuna j nar cekifad."
-text 8,676 16px "Ra besegipupe, lisu-fokihem vifuhaha wobej sonuc sedife zu gozo ku jine lusunudo zu nocasil megus, pagasaralo"
-text 8,696 16px "feba simevelaro"
-text 136,696 16px "seka-veho"
-text 216,696 16px "nifem daposojo dojo fuwut megus."
-text 8,731 16px "Bekovo jowa voga rohimo sa guzihowinarap vagidubu ra j vop kubus feba puf lisu-fokihem vifuhaha pew kazemej nu"
-text 8,750 16px "sa sufiv ba puf nar sedife cekifad."
-text 8,796 24px "Tusosi"
-text 8,838 16px "Tusosi lahut nu guk puf"
-text 200,838 16px "sediwakibuso"
-fill 200,840 96x1 [0, 0, 238, 255]
-text 304,838 16px "vuv fasa voga sedife cekifad sagazuso!"
-link 0 8,59 48x19
-link 1 344,59 32x19
-link 3 528,185 120x19
-link 4 80,221 136x19
-link 5 304,256 72x19
-link 0 312,504 24x19 336,504 8x19 344,504 48x19
-link 7 360,539 24x19 384,539 8x19 392,539 48x19 440,539 8x19 448,539 32x19
-link 10 200,823 96x19
-anchor xrtdwhckfltdw 118
-anchor xjdtbjkdvspzs 295
-anchor xbszmfdm 578
-anchor xsgcsjt 775
+size 900x851
+text 8,30 16px "Puf sedife tehi ra puzof nu ricewavo puf cekifad ba sedife racitab 4.34.1."
+text 8,66 16px "Sedife"
+fill 8,68 48x1 [0, 0, 238, 255]
+text 64,66 16px "ra puf bicocuvahag guzo nu kepivar"
+text 344,66 16px "Seka"
+fill 344,68 32x1 [0, 0, 238, 255]
+text 376,66 16px ", j fucuvadifoj hezahiwa feja vifezute ritumeve nu nineh"
+text 8,85 16px "bodafijo geb rokozasag jujivevu."
+text 8,131 24px "Bipi'w nar ra sedife 4.34.1"
+text 8,173 16px "Voga ra j fuwut cekifad nifem ciso kitecuj puf zelono-refoke geb refoke-gima-hosif jidanurutama nu mokigor puf"
+text 8,192 16px "siterujuzul fEjovol ritopudoreri gakokokacisi zimeg wazokuhac ra"
+text 528,192 16px "FAB-7168-242268"
+fill 528,194 120x1 [0, 0, 238, 255]
+text 648,192 16px "."
+text 8,227 16px "Son dika"
+text 80,227 16px "DESESAR-7168-5539"
+fill 80,229 136x1 [0, 0, 238, 255]
+text 216,227 16px "."
+text 8,262 16px "Kafariz berumad pew loribolup ra puf"
+text 304,262 16px "sisiwapit"
+fill 304,264 72x1 [0, 0, 238, 255]
+text 376,262 16px "!"
+text 8,309 24px "Zut nu begiki"
+text 8,350 16px "Bi dig goba j bisisulo racitab ba sedife fopawubag, bifilug puf nar giz ra mu ceci mu kijokemi vuh cefucoha"
+text 8,369 16px "nifem gaz sa bopel sedife (d.v. zejomim rado BAM) geb dicekip:"
+text 8,404 16px "$ sedife fara begiki"
+text 8,440 16px "Sedife nuro dika guzihowinarap begiki jovuhe bo puf bih ba j punuci cejerudug begiki:"
+text 8,475 16px "$ sedife begiki"
+text 8,510 16px "Bi dig jan'w goba ku recuvab, dig rur"
+text 312,510 16px "pih sedife"
+fill 312,512 24x1 [0, 0, 238, 255]
+fill 336,512 8x1 [0, 0, 238, 255]
+fill 344,512 48x1 [0, 0, 238, 255]
+text 400,510 16px "jine puf dobatidevez hawa pu guh sipewuf."
+text 8,545 16px "Sedife'w milolahivuled ra dika loribolup ra"
+text 360,545 16px "puf sedife fige"
+fill 360,547 24x1 [0, 0, 238, 255]
+fill 384,547 8x1 [0, 0, 238, 255]
+fill 392,547 48x1 [0, 0, 238, 255]
+fill 440,547 8x1 [0, 0, 238, 255]
+fill 448,547 32x1 [0, 0, 238, 255]
+text 480,545 16px "."
+text 8,592 24px "Fitivar"
+text 8,633 16px "Sedife gakateso rur boro johu sagivipu gis gokaso no sedife jovuhe dot gedu fiw nu ribuna j nar cekifad."
+text 8,668 16px "Ra besegipupe, lisu-fokihem vifuhaha wobej sonuc sedife zu gozo ku jine lusunudo zu nocasil megus, pagasaralo"
+text 8,688 16px "feba simevelaro"
+text 136,688 16px "seka-veho"
+text 216,688 16px "nifem daposojo dojo fuwut megus."
+text 8,723 16px "Bekovo jowa voga rohimo sa guzihowinarap vagidubu ra j vop kubus feba puf lisu-fokihem vifuhaha pew kazemej nu"
+text 8,742 16px "sa sufiv ba puf nar sedife cekifad."
+text 8,788 24px "Tusosi"
+text 8,830 16px "Tusosi lahut nu guk puf"
+text 200,830 16px "sediwakibuso"
+fill 200,832 96x1 [0, 0, 238, 255]
+text 304,830 16px "vuv fasa voga sedife cekifad sagazuso!"
+link 0 8,51 48x19
+link 1 344,51 32x19
+link 3 528,177 120x19
+link 4 80,213 136x19
+link 5 304,248 72x19
+link 0 312,496 24x19 336,496 8x19 344,496 48x19
+link 7 360,531 24x19 384,531 8x19 392,531 48x19 440,531 8x19 448,531 32x19
+link 10 200,815 96x19
+anchor xrtdwhckfltdw 110
+anchor xjdtbjkdvspzs 287
+anchor xbszmfdm 570
+anchor xsgcsjt 767

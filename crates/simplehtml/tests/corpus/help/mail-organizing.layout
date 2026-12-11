@@ -1,5 +1,5 @@
 == 360px
-size 360x724
+size 360x708
 text 16,38 24px "Organizing"
 text 16,77 16px "The buttons above an open conversation"
 text 16,100 16px "act on all of its messages."
@@ -45,7 +45,7 @@ fill 112,687 8x1 [0, 0, 238, 255]
 fill 120,687 32x1 [0, 0, 238, 255]
 link 0 16,668 32x23 48,668 8x23 56,668 16x23 72,668 8x23 80,668 32x23 112,668 8x23 120,668 32x23
 == 600px
-size 600x581
+size 600x565
 text 16,38 24px "Organizing"
 text 16,77 16px "The buttons above an open conversation act on all of its messages."
 fill 16,100 568x31 [241, 241, 241, 255]
@@ -83,7 +83,7 @@ fill 112,544 8x1 [0, 0, 238, 255]
 fill 120,544 32x1 [0, 0, 238, 255]
 link 0 16,526 32x23 48,526 8x23 56,526 16x23 72,526 8x23 80,526 32x23 112,526 8x23 120,526 32x23
 == 900px
-size 900x500
+size 900x484
 text 16,38 24px "Organizing"
 text 16,77 16px "The buttons above an open conversation act on all of its messages."
 fill 16,100 688x31 [241, 241, 241, 255]

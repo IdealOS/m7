@@ -1350,10 +1350,12 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Boxes whose margins never collapse with their children's.
+    /// Boxes whose margins never collapse with their children's. The root
+    /// (the body) isn't one: its margin collapses with its first and last
+    /// children's, as in a browser, where the `html` element around it is
+    /// the formatting context.
     fn is_bfc(&self, id: NodeId) -> bool {
-        id == 0
-            || self.style(id).overflow_hidden
+        self.style(id).overflow_hidden
             || matches!(
                 self.display(id),
                 Display::Table | Display::TableCell | Display::InlineBlock | Display::TableCaption

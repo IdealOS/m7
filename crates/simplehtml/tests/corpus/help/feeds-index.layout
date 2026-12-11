@@ -1,5 +1,5 @@
 == 360px
-size 360x2028
+size 360x2012
 text 16,38 24px "Feeds Help"
 text 16,77 16px "Feeds follows websites that publish a"
 text 16,100 16px "feed (RSS, Atom or JSON Feed) and shows"
@@ -104,7 +104,7 @@ anchor subscribe 197
 anchor reading 548
 anchor problems 1626
 == 600px
-size 600x1379
+size 600x1363
 text 16,38 24px "Feeds Help"
 text 16,77 16px "Feeds follows websites that publish a feed (RSS, Atom or JSON Feed) and"
 text 16,100 16px "shows their new posts in one place. It checks each feed about every"
@@ -181,7 +181,7 @@ anchor subscribe 150
 anchor reading 385
 anchor problems 1093
 == 900px
-size 900x1031
+size 900x1015
 text 16,38 24px "Feeds Help"
 text 16,77 16px "Feeds follows websites that publish a feed (RSS, Atom or JSON Feed) and shows their new posts in one place."
 text 16,100 16px "It checks each feed about every half hour, whether Feeds is open or not."

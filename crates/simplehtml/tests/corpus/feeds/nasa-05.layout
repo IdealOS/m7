@@ -1,5 +1,5 @@
 == 360px
-size 360x15706
+size 360x15698
 text 8,22 16px "Jebem Vovukonuseb"
 text 48,74 16px "Zelogur"
 fill 48,76 56x1 [0, 0, 238, 255]
@@ -858,7 +858,7 @@ anchor xwphdcmdsjgt 8903
 anchor xjcrzpwzhkthw 8951
 anchor xrpphdgdgcwln 10474
 == 600px
-size 600x14033
+size 600x14025
 text 8,22 16px "Jebem Vovukonuseb"
 text 48,74 16px "Zelogur"
 fill 48,76 56x1 [0, 0, 238, 255]
@@ -1652,7 +1652,7 @@ anchor xwphdcmdsjgt 7415
 anchor xjcrzpwzhkthw 7463
 anchor xrpphdgdgcwln 8910
 == 900px
-size 900x13495
+size 900x13487
 text 8,22 16px "Jebem Vovukonuseb"
 text 48,74 16px "Zelogur"
 fill 48,76 56x1 [0, 0, 238, 255]

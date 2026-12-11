@@ -1,5 +1,5 @@
 == 360px
-size 360x278
+size 360x270
 text 8,22 16px "Sounds good, Thursday works for me."
 text 8,61 16px "Ada"
 text 8,99 16px "On Mon, 7 Dec 2026 at 09:12, Theo Park <"
@@ -21,7 +21,7 @@ text 159,250 16px "its"
 text 207,250 16px "spacing"
 link 0 328,85 128x19
 == 600px
-size 600x221
+size 600x213
 text 8,22 16px "Sounds good, Thursday works for me."
 text 8,61 16px "Ada"
 text 8,99 16px "On Mon, 7 Dec 2026 at 09:12, Theo Park <"
@@ -40,7 +40,7 @@ text 159,192 16px "its"
 text 207,192 16px "spacing"
 link 0 328,85 128x19
 == 900px
-size 900x221
+size 900x213
 text 8,22 16px "Sounds good, Thursday works for me."
 text 8,61 16px "Ada"
 text 8,99 16px "On Mon, 7 Dec 2026 at 09:12, Theo Park <"

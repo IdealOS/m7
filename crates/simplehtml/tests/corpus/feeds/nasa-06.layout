@@ -1,5 +1,5 @@
 == 360px
-size 360x14322
+size 360x14314
 text 8,22 16px "Vucasan Wupo Zobomij"
 text 48,74 16px "Galopot"
 fill 48,76 56x1 [0, 0, 238, 255]
@@ -641,7 +641,7 @@ link 17 8,9597 344x1054
 link 18 8,10724 344x1726
 link 19 8,12523 344x1726
 == 600px
-size 600x12619
+size 600x12611
 text 8,22 16px "Vucasan Wupo Zobomij"
 text 48,74 16px "Galopot"
 fill 48,76 56x1 [0, 0, 238, 255]
@@ -1207,7 +1207,7 @@ link 17 8,7952 584x1035
 link 18 8,9060 584x1707
 link 19 8,10840 584x1707
 == 900px
-size 900x11822
+size 900x11814
 text 8,22 16px "Vucasan Wupo Zobomij"
 text 48,74 16px "Galopot"
 fill 48,76 56x1 [0, 0, 238, 255]

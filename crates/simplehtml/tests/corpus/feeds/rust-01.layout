@@ -1,222 +1,222 @@
 == 360px
-size 360x833
-text 8,38 16px "Roc Tici zege bed hukopirer k vic famun"
-text 8,58 16px "nufejum lo Tici, 7.587.7. Tici co k"
-text 8,77 16px "dukoronafej sejuraka rere co bidojejine"
-text 8,96 16px "dimumipi co hidep fenosoko dib gimekafad"
-text 8,115 16px "zofosati."
-text 8,150 16px "Le kic codu k zipepori muzafen lo Tici"
-text 8,170 16px "moceturak wum semeru, wohezak Tici 7.587.7"
-text 8,189 16px "co zi zisi zi:"
-text 8,224 16px "$ semeru musavu pahewo"
-text 8,259 16px "Le kic van'j codu di vutoric, kic gof joz"
-text 8,278 16px "semeru"
-fill 8,280 48x1 [0, 0, 238, 255]
-text 64,278 16px "mufe roc renopozasal sagu na dem"
-text 8,298 16px "tafabag."
-text 8,333 16px "Le kic'g paru co supa hu vor fe gigohet"
-text 8,352 16px "ganiwe gazezemi, kic zivoz buhisazi"
-text 8,371 16px "wunozeka ruracab co mok roc vohi bumewir ("
-text 344,371 16px "semeru"
-text 8,390 16px "likolal vohi"
-text 104,390 16px ") re roc risacuj bumewir ("
-text 312,390 16px "semeru"
-text 8,410 16px "likolal risacuj"
-text 128,410 16px "). Nibugu"
-text 208,410 16px "juduwa"
-fill 208,412 48x1 [0, 0, 238, 255]
-text 264,410 16px "don remu"
-text 8,429 16px "kic zivoz leni gukani!"
-text 8,475 24px "Fepu'r zu 7.587.7"
-text 8,517 16px "Tici 7.587.7 kilov k"
-text 176,517 16px "wubiwozela pobid jigo"
-fill 176,519 80x1 [0, 0, 238, 255]
-fill 256,519 8x1 [0, 0, 238, 255]
-fill 264,519 40x1 [0, 0, 238, 255]
-fill 304,519 8x1 [0, 0, 238, 255]
-fill 312,519 32x1 [0, 0, 238, 255]
-text 8,536 16px "wovew bona cug gosezodi zi zacina"
-fill 8,538 40x1 [0, 0, 238, 255]
-fill 48,538 8x1 [0, 0, 238, 255]
-fill 56,538 32x1 [0, 0, 238, 255]
-fill 88,538 8x1 [0, 0, 238, 255]
-fill 96,538 24x1 [0, 0, 238, 255]
-fill 120,538 8x1 [0, 0, 238, 255]
-fill 128,538 64x1 [0, 0, 238, 255]
-fill 192,538 8x1 [0, 0, 238, 255]
-fill 200,538 16x1 [0, 0, 238, 255]
-fill 216,538 8x1 [0, 0, 238, 255]
-fill 224,538 48x1 [0, 0, 238, 255]
-fill 272,538 8x1 [0, 0, 238, 255]
-text 280,536 16px "Jekezure"
-fill 280,538 64x1 [0, 0, 238, 255]
-text 8,555 16px "codaf"
-fill 8,557 40x1 [0, 0, 238, 255]
-text 48,555 16px "."
-text 8,590 16px "Ku fesuzibu k donula co roc jijereda"
-text 304,590 16px "kucib"
-text 8,609 16px "muzafen lo"
-text 96,609 16px "Jekezure"
-text 168,609 16px "zu Tici 7.587.5, pujad"
-text 8,629 16px "viraki detepera fo pejo fe pahewo defa, fot"
-text 8,648 16px "vagatidihibe gamerapog jigo wovew cefi"
-text 8,667 16px "rurun"
-text 56,667 16px "Jekezure"
-text 128,667 16px "codaf mufe remuv miwi zi"
-text 8,686 16px "detepera pemohopetepe"
-text 184,686 16px "Jekezure"
-text 248,686 16px "."
-text 8,727 19px "Lovinifozuce co 7.587.7"
-text 8,765 16px "Zuwu wubawo mara nepajeje co kutire Tici"
-text 8,785 16px "7.587.7. Ku cokowa'j codu tije di vodabus"
-text 8,804 16px "jut lo kic."
-text 104,804 16px "Kolaha!"
-fill 104,806 56x1 [0, 0, 238, 255]
-link 0 8,264 48x19
-link 1 208,395 48x19
-link 3 176,502 80x19 256,502 8x19 264,502 40x19 304,502 8x19 312,502 32x19 8,521 40x19 48,521 8x19 56,521 32x19 88,521 8x19 96,521 24x19 120,521 8x19 128,521 64x19 192,521 8x19 200,521 16x19 216,521 8x19 224,521 48x19 272,521 8x19 280,521 64x19 8,541 40x19
-link 5 104,789 56x19
-anchor xjckjzmvkjtjb 454
-anchor xwpdskbhljkhd 710
+size 360x817
+text 8,30 16px "Roc Tici zege bed hukopirer k vic famun"
+text 8,50 16px "nufejum lo Tici, 7.587.7. Tici co k"
+text 8,69 16px "dukoronafej sejuraka rere co bidojejine"
+text 8,88 16px "dimumipi co hidep fenosoko dib gimekafad"
+text 8,107 16px "zofosati."
+text 8,142 16px "Le kic codu k zipepori muzafen lo Tici"
+text 8,162 16px "moceturak wum semeru, wohezak Tici 7.587.7"
+text 8,181 16px "co zi zisi zi:"
+text 8,216 16px "$ semeru musavu pahewo"
+text 8,251 16px "Le kic van'j codu di vutoric, kic gof joz"
+text 8,270 16px "semeru"
+fill 8,272 48x1 [0, 0, 238, 255]
+text 64,270 16px "mufe roc renopozasal sagu na dem"
+text 8,290 16px "tafabag."
+text 8,325 16px "Le kic'g paru co supa hu vor fe gigohet"
+text 8,344 16px "ganiwe gazezemi, kic zivoz buhisazi"
+text 8,363 16px "wunozeka ruracab co mok roc vohi bumewir ("
+text 344,363 16px "semeru"
+text 8,382 16px "likolal vohi"
+text 104,382 16px ") re roc risacuj bumewir ("
+text 312,382 16px "semeru"
+text 8,402 16px "likolal risacuj"
+text 128,402 16px "). Nibugu"
+text 208,402 16px "juduwa"
+fill 208,404 48x1 [0, 0, 238, 255]
+text 264,402 16px "don remu"
+text 8,421 16px "kic zivoz leni gukani!"
+text 8,467 24px "Fepu'r zu 7.587.7"
+text 8,509 16px "Tici 7.587.7 kilov k"
+text 176,509 16px "wubiwozela pobid jigo"
+fill 176,511 80x1 [0, 0, 238, 255]
+fill 256,511 8x1 [0, 0, 238, 255]
+fill 264,511 40x1 [0, 0, 238, 255]
+fill 304,511 8x1 [0, 0, 238, 255]
+fill 312,511 32x1 [0, 0, 238, 255]
+text 8,528 16px "wovew bona cug gosezodi zi zacina"
+fill 8,530 40x1 [0, 0, 238, 255]
+fill 48,530 8x1 [0, 0, 238, 255]
+fill 56,530 32x1 [0, 0, 238, 255]
+fill 88,530 8x1 [0, 0, 238, 255]
+fill 96,530 24x1 [0, 0, 238, 255]
+fill 120,530 8x1 [0, 0, 238, 255]
+fill 128,530 64x1 [0, 0, 238, 255]
+fill 192,530 8x1 [0, 0, 238, 255]
+fill 200,530 16x1 [0, 0, 238, 255]
+fill 216,530 8x1 [0, 0, 238, 255]
+fill 224,530 48x1 [0, 0, 238, 255]
+fill 272,530 8x1 [0, 0, 238, 255]
+text 280,528 16px "Jekezure"
+fill 280,530 64x1 [0, 0, 238, 255]
+text 8,547 16px "codaf"
+fill 8,549 40x1 [0, 0, 238, 255]
+text 48,547 16px "."
+text 8,582 16px "Ku fesuzibu k donula co roc jijereda"
+text 304,582 16px "kucib"
+text 8,601 16px "muzafen lo"
+text 96,601 16px "Jekezure"
+text 168,601 16px "zu Tici 7.587.5, pujad"
+text 8,621 16px "viraki detepera fo pejo fe pahewo defa, fot"
+text 8,640 16px "vagatidihibe gamerapog jigo wovew cefi"
+text 8,659 16px "rurun"
+text 56,659 16px "Jekezure"
+text 128,659 16px "codaf mufe remuv miwi zi"
+text 8,678 16px "detepera pemohopetepe"
+text 184,678 16px "Jekezure"
+text 248,678 16px "."
+text 8,719 19px "Lovinifozuce co 7.587.7"
+text 8,757 16px "Zuwu wubawo mara nepajeje co kutire Tici"
+text 8,777 16px "7.587.7. Ku cokowa'j codu tije di vodabus"
+text 8,796 16px "jut lo kic."
+text 104,796 16px "Kolaha!"
+fill 104,798 56x1 [0, 0, 238, 255]
+link 0 8,256 48x19
+link 1 208,387 48x19
+link 3 176,494 80x19 256,494 8x19 264,494 40x19 304,494 8x19 312,494 32x19 8,513 40x19 48,513 8x19 56,513 32x19 88,513 8x19 96,513 24x19 120,513 8x19 128,513 64x19 192,513 8x19 200,513 16x19 216,513 8x19 224,513 48x19 272,513 8x19 280,513 64x19 8,533 40x19
+link 5 104,781 56x19
+anchor xjckjzmvkjtjb 446
+anchor xwpdskbhljkhd 702
 == 600px
-size 600x641
-text 8,38 16px "Roc Tici zege bed hukopirer k vic famun nufejum lo Tici, 7.587.7. Tici co"
-text 8,58 16px "k dukoronafej sejuraka rere co bidojejine dimumipi co hidep fenosoko dib"
-text 8,77 16px "gimekafad zofosati."
-text 8,112 16px "Le kic codu k zipepori muzafen lo Tici moceturak wum semeru, wohezak Tici"
-text 8,131 16px "7.587.7 co zi zisi zi:"
-text 8,166 16px "$ semeru musavu pahewo"
-text 8,202 16px "Le kic van'j codu di vutoric, kic gof joz"
-text 344,202 16px "semeru"
-fill 344,204 48x1 [0, 0, 238, 255]
-text 400,202 16px "mufe roc renopozasal"
-text 8,221 16px "sagu na dem tafabag."
-text 8,256 16px "Le kic'g paru co supa hu vor fe gigohet ganiwe gazezemi, kic zivoz"
-text 8,275 16px "buhisazi wunozeka ruracab co mok roc vohi bumewir ("
-text 416,275 16px "semeru likolal vohi"
-text 568,275 16px ")"
-text 8,294 16px "re roc risacuj bumewir ("
-text 200,294 16px "semeru likolal risacuj"
-text 376,294 16px "). Nibugu"
-text 456,294 16px "juduwa"
-fill 456,296 48x1 [0, 0, 238, 255]
-text 512,294 16px "don remu"
-text 8,314 16px "kic zivoz leni gukani!"
-text 8,360 24px "Fepu'r zu 7.587.7"
-text 8,401 16px "Tici 7.587.7 kilov k"
-text 176,401 16px "wubiwozela pobid jigo wovew bona cug gosezodi zi"
-fill 176,403 80x1 [0, 0, 238, 255]
-fill 256,403 8x1 [0, 0, 238, 255]
-fill 264,403 40x1 [0, 0, 238, 255]
-fill 304,403 8x1 [0, 0, 238, 255]
-fill 312,403 32x1 [0, 0, 238, 255]
-fill 344,403 8x1 [0, 0, 238, 255]
-fill 352,403 40x1 [0, 0, 238, 255]
-fill 392,403 8x1 [0, 0, 238, 255]
-fill 400,403 32x1 [0, 0, 238, 255]
-fill 432,403 8x1 [0, 0, 238, 255]
-fill 440,403 24x1 [0, 0, 238, 255]
-fill 464,403 8x1 [0, 0, 238, 255]
-fill 472,403 64x1 [0, 0, 238, 255]
-fill 536,403 8x1 [0, 0, 238, 255]
-fill 544,403 16x1 [0, 0, 238, 255]
-text 8,421 16px "zacina"
-fill 8,423 48x1 [0, 0, 238, 255]
-fill 56,423 8x1 [0, 0, 238, 255]
-text 64,421 16px "Jekezure"
-fill 64,423 64x1 [0, 0, 238, 255]
-fill 128,423 8x1 [0, 0, 238, 255]
-text 136,421 16px "codaf"
-fill 136,423 40x1 [0, 0, 238, 255]
-text 176,421 16px "."
-text 8,456 16px "Ku fesuzibu k donula co roc jijereda"
-text 304,456 16px "kucib"
-text 352,456 16px "muzafen lo"
-text 440,456 16px "Jekezure"
-text 512,456 16px "zu Tici"
-text 8,475 16px "7.587.5, pujad viraki detepera fo pejo fe pahewo defa, fot vagatidihibe"
-text 8,494 16px "gamerapog jigo wovew cefi rurun"
-text 264,494 16px "Jekezure"
-text 336,494 16px "codaf mufe remuv miwi zi"
-text 8,513 16px "detepera pemohopetepe"
-text 184,513 16px "Jekezure"
-text 248,513 16px "."
-text 8,554 19px "Lovinifozuce co 7.587.7"
-text 8,593 16px "Zuwu wubawo mara nepajeje co kutire Tici 7.587.7. Ku cokowa'j codu tije"
-text 8,612 16px "di vodabus jut lo kic."
-text 192,612 16px "Kolaha!"
-fill 192,614 56x1 [0, 0, 238, 255]
-link 0 344,187 48x19
-link 1 456,280 48x19
-link 3 176,387 80x19 256,387 8x19 264,387 40x19 304,387 8x19 312,387 32x19 344,387 8x19 352,387 40x19 392,387 8x19 400,387 32x19 432,387 8x19 440,387 24x19 464,387 8x19 472,387 64x19 536,387 8x19 544,387 16x19 8,406 48x19 56,406 8x19 64,406 64x19 128,406 8x19 136,406 40x19
-link 5 192,597 56x19
-anchor xjckjzmvkjtjb 338
-anchor xwpdskbhljkhd 537
+size 600x625
+text 8,30 16px "Roc Tici zege bed hukopirer k vic famun nufejum lo Tici, 7.587.7. Tici co"
+text 8,50 16px "k dukoronafej sejuraka rere co bidojejine dimumipi co hidep fenosoko dib"
+text 8,69 16px "gimekafad zofosati."
+text 8,104 16px "Le kic codu k zipepori muzafen lo Tici moceturak wum semeru, wohezak Tici"
+text 8,123 16px "7.587.7 co zi zisi zi:"
+text 8,158 16px "$ semeru musavu pahewo"
+text 8,194 16px "Le kic van'j codu di vutoric, kic gof joz"
+text 344,194 16px "semeru"
+fill 344,196 48x1 [0, 0, 238, 255]
+text 400,194 16px "mufe roc renopozasal"
+text 8,213 16px "sagu na dem tafabag."
+text 8,248 16px "Le kic'g paru co supa hu vor fe gigohet ganiwe gazezemi, kic zivoz"
+text 8,267 16px "buhisazi wunozeka ruracab co mok roc vohi bumewir ("
+text 416,267 16px "semeru likolal vohi"
+text 568,267 16px ")"
+text 8,286 16px "re roc risacuj bumewir ("
+text 200,286 16px "semeru likolal risacuj"
+text 376,286 16px "). Nibugu"
+text 456,286 16px "juduwa"
+fill 456,288 48x1 [0, 0, 238, 255]
+text 512,286 16px "don remu"
+text 8,306 16px "kic zivoz leni gukani!"
+text 8,352 24px "Fepu'r zu 7.587.7"
+text 8,393 16px "Tici 7.587.7 kilov k"
+text 176,393 16px "wubiwozela pobid jigo wovew bona cug gosezodi zi"
+fill 176,395 80x1 [0, 0, 238, 255]
+fill 256,395 8x1 [0, 0, 238, 255]
+fill 264,395 40x1 [0, 0, 238, 255]
+fill 304,395 8x1 [0, 0, 238, 255]
+fill 312,395 32x1 [0, 0, 238, 255]
+fill 344,395 8x1 [0, 0, 238, 255]
+fill 352,395 40x1 [0, 0, 238, 255]
+fill 392,395 8x1 [0, 0, 238, 255]
+fill 400,395 32x1 [0, 0, 238, 255]
+fill 432,395 8x1 [0, 0, 238, 255]
+fill 440,395 24x1 [0, 0, 238, 255]
+fill 464,395 8x1 [0, 0, 238, 255]
+fill 472,395 64x1 [0, 0, 238, 255]
+fill 536,395 8x1 [0, 0, 238, 255]
+fill 544,395 16x1 [0, 0, 238, 255]
+text 8,413 16px "zacina"
+fill 8,415 48x1 [0, 0, 238, 255]
+fill 56,415 8x1 [0, 0, 238, 255]
+text 64,413 16px "Jekezure"
+fill 64,415 64x1 [0, 0, 238, 255]
+fill 128,415 8x1 [0, 0, 238, 255]
+text 136,413 16px "codaf"
+fill 136,415 40x1 [0, 0, 238, 255]
+text 176,413 16px "."
+text 8,448 16px "Ku fesuzibu k donula co roc jijereda"
+text 304,448 16px "kucib"
+text 352,448 16px "muzafen lo"
+text 440,448 16px "Jekezure"
+text 512,448 16px "zu Tici"
+text 8,467 16px "7.587.5, pujad viraki detepera fo pejo fe pahewo defa, fot vagatidihibe"
+text 8,486 16px "gamerapog jigo wovew cefi rurun"
+text 264,486 16px "Jekezure"
+text 336,486 16px "codaf mufe remuv miwi zi"
+text 8,505 16px "detepera pemohopetepe"
+text 184,505 16px "Jekezure"
+text 248,505 16px "."
+text 8,546 19px "Lovinifozuce co 7.587.7"
+text 8,585 16px "Zuwu wubawo mara nepajeje co kutire Tici 7.587.7. Ku cokowa'j codu tije"
+text 8,604 16px "di vodabus jut lo kic."
+text 192,604 16px "Kolaha!"
+fill 192,606 56x1 [0, 0, 238, 255]
+link 0 344,179 48x19
+link 1 456,272 48x19
+link 3 176,379 80x19 256,379 8x19 264,379 40x19 304,379 8x19 312,379 32x19 344,379 8x19 352,379 40x19 392,379 8x19 400,379 32x19 432,379 8x19 440,379 24x19 464,379 8x19 472,379 64x19 536,379 8x19 544,379 16x19 8,398 48x19 56,398 8x19 64,398 64x19 128,398 8x19 136,398 40x19
+link 5 192,589 56x19
+anchor xjckjzmvkjtjb 330
+anchor xwpdskbhljkhd 529
 == 900px
-size 900x506
-text 8,38 16px "Roc Tici zege bed hukopirer k vic famun nufejum lo Tici, 7.587.7. Tici co k dukoronafej sejuraka rere co"
-text 8,58 16px "bidojejine dimumipi co hidep fenosoko dib gimekafad zofosati."
-text 8,93 16px "Le kic codu k zipepori muzafen lo Tici moceturak wum semeru, wohezak Tici 7.587.7 co zi zisi zi:"
-text 8,128 16px "$ semeru musavu pahewo"
-text 8,163 16px "Le kic van'j codu di vutoric, kic gof joz"
-text 344,163 16px "semeru"
-fill 344,165 48x1 [0, 0, 238, 255]
-text 400,163 16px "mufe roc renopozasal sagu na dem tafabag."
-text 8,198 16px "Le kic'g paru co supa hu vor fe gigohet ganiwe gazezemi, kic zivoz buhisazi wunozeka ruracab co mok roc vohi"
-text 8,218 16px "bumewir ("
-text 80,218 16px "semeru likolal vohi"
-text 232,218 16px ") re roc risacuj bumewir ("
-text 440,218 16px "semeru likolal risacuj"
-text 616,218 16px "). Nibugu"
-text 696,218 16px "juduwa"
-fill 696,220 48x1 [0, 0, 238, 255]
-text 752,218 16px "don remu kic"
-text 8,237 16px "zivoz leni gukani!"
-text 8,283 24px "Fepu'r zu 7.587.7"
-text 8,325 16px "Tici 7.587.7 kilov k"
-text 176,325 16px "wubiwozela pobid jigo wovew bona cug gosezodi zi zacina"
-fill 176,327 80x1 [0, 0, 238, 255]
-fill 256,327 8x1 [0, 0, 238, 255]
-fill 264,327 40x1 [0, 0, 238, 255]
-fill 304,327 8x1 [0, 0, 238, 255]
-fill 312,327 32x1 [0, 0, 238, 255]
-fill 344,327 8x1 [0, 0, 238, 255]
-fill 352,327 40x1 [0, 0, 238, 255]
-fill 392,327 8x1 [0, 0, 238, 255]
-fill 400,327 32x1 [0, 0, 238, 255]
-fill 432,327 8x1 [0, 0, 238, 255]
-fill 440,327 24x1 [0, 0, 238, 255]
-fill 464,327 8x1 [0, 0, 238, 255]
-fill 472,327 64x1 [0, 0, 238, 255]
-fill 536,327 8x1 [0, 0, 238, 255]
-fill 544,327 16x1 [0, 0, 238, 255]
-fill 560,327 8x1 [0, 0, 238, 255]
-fill 568,327 48x1 [0, 0, 238, 255]
-fill 616,327 8x1 [0, 0, 238, 255]
-text 624,325 16px "Jekezure"
-fill 624,327 64x1 [0, 0, 238, 255]
-fill 688,327 8x1 [0, 0, 238, 255]
-text 696,325 16px "codaf"
-fill 696,327 40x1 [0, 0, 238, 255]
-text 736,325 16px "."
-text 8,360 16px "Ku fesuzibu k donula co roc jijereda"
-text 304,360 16px "kucib"
-text 352,360 16px "muzafen lo"
-text 440,360 16px "Jekezure"
-text 512,360 16px "zu Tici 7.587.5, pujad viraki detepera fo pejo"
-text 8,379 16px "fe pahewo defa, fot vagatidihibe gamerapog jigo wovew cefi rurun"
-text 528,379 16px "Jekezure"
-text 600,379 16px "codaf mufe remuv miwi zi detepera"
-text 8,398 16px "pemohopetepe"
-text 112,398 16px "Jekezure"
-text 176,398 16px "."
-text 8,439 19px "Lovinifozuce co 7.587.7"
-text 8,477 16px "Zuwu wubawo mara nepajeje co kutire Tici 7.587.7. Ku cokowa'j codu tije di vodabus jut lo kic."
-text 768,477 16px "Kolaha!"
-fill 768,479 56x1 [0, 0, 238, 255]
-link 0 344,149 48x19
-link 1 696,203 48x19
-link 3 176,310 80x19 256,310 8x19 264,310 40x19 304,310 8x19 312,310 32x19 344,310 8x19 352,310 40x19 392,310 8x19 400,310 32x19 432,310 8x19 440,310 24x19 464,310 8x19 472,310 64x19 536,310 8x19 544,310 16x19 560,310 8x19 568,310 48x19 616,310 8x19 624,310 64x19 688,310 8x19 696,310 40x19
-link 5 768,463 56x19
-anchor xjckjzmvkjtjb 262
-anchor xwpdskbhljkhd 422
+size 900x490
+text 8,30 16px "Roc Tici zege bed hukopirer k vic famun nufejum lo Tici, 7.587.7. Tici co k dukoronafej sejuraka rere co"
+text 8,50 16px "bidojejine dimumipi co hidep fenosoko dib gimekafad zofosati."
+text 8,85 16px "Le kic codu k zipepori muzafen lo Tici moceturak wum semeru, wohezak Tici 7.587.7 co zi zisi zi:"
+text 8,120 16px "$ semeru musavu pahewo"
+text 8,155 16px "Le kic van'j codu di vutoric, kic gof joz"
+text 344,155 16px "semeru"
+fill 344,157 48x1 [0, 0, 238, 255]
+text 400,155 16px "mufe roc renopozasal sagu na dem tafabag."
+text 8,190 16px "Le kic'g paru co supa hu vor fe gigohet ganiwe gazezemi, kic zivoz buhisazi wunozeka ruracab co mok roc vohi"
+text 8,210 16px "bumewir ("
+text 80,210 16px "semeru likolal vohi"
+text 232,210 16px ") re roc risacuj bumewir ("
+text 440,210 16px "semeru likolal risacuj"
+text 616,210 16px "). Nibugu"
+text 696,210 16px "juduwa"
+fill 696,212 48x1 [0, 0, 238, 255]
+text 752,210 16px "don remu kic"
+text 8,229 16px "zivoz leni gukani!"
+text 8,275 24px "Fepu'r zu 7.587.7"
+text 8,317 16px "Tici 7.587.7 kilov k"
+text 176,317 16px "wubiwozela pobid jigo wovew bona cug gosezodi zi zacina"
+fill 176,319 80x1 [0, 0, 238, 255]
+fill 256,319 8x1 [0, 0, 238, 255]
+fill 264,319 40x1 [0, 0, 238, 255]
+fill 304,319 8x1 [0, 0, 238, 255]
+fill 312,319 32x1 [0, 0, 238, 255]
+fill 344,319 8x1 [0, 0, 238, 255]
+fill 352,319 40x1 [0, 0, 238, 255]
+fill 392,319 8x1 [0, 0, 238, 255]
+fill 400,319 32x1 [0, 0, 238, 255]
+fill 432,319 8x1 [0, 0, 238, 255]
+fill 440,319 24x1 [0, 0, 238, 255]
+fill 464,319 8x1 [0, 0, 238, 255]
+fill 472,319 64x1 [0, 0, 238, 255]
+fill 536,319 8x1 [0, 0, 238, 255]
+fill 544,319 16x1 [0, 0, 238, 255]
+fill 560,319 8x1 [0, 0, 238, 255]
+fill 568,319 48x1 [0, 0, 238, 255]
+fill 616,319 8x1 [0, 0, 238, 255]
+text 624,317 16px "Jekezure"
+fill 624,319 64x1 [0, 0, 238, 255]
+fill 688,319 8x1 [0, 0, 238, 255]
+text 696,317 16px "codaf"
+fill 696,319 40x1 [0, 0, 238, 255]
+text 736,317 16px "."
+text 8,352 16px "Ku fesuzibu k donula co roc jijereda"
+text 304,352 16px "kucib"
+text 352,352 16px "muzafen lo"
+text 440,352 16px "Jekezure"
+text 512,352 16px "zu Tici 7.587.5, pujad viraki detepera fo pejo"
+text 8,371 16px "fe pahewo defa, fot vagatidihibe gamerapog jigo wovew cefi rurun"
+text 528,371 16px "Jekezure"
+text 600,371 16px "codaf mufe remuv miwi zi detepera"
+text 8,390 16px "pemohopetepe"
+text 112,390 16px "Jekezure"
+text 176,390 16px "."
+text 8,431 19px "Lovinifozuce co 7.587.7"
+text 8,469 16px "Zuwu wubawo mara nepajeje co kutire Tici 7.587.7. Ku cokowa'j codu tije di vodabus jut lo kic."
+text 768,469 16px "Kolaha!"
+fill 768,471 56x1 [0, 0, 238, 255]
+link 0 344,141 48x19
+link 1 696,195 48x19
+link 3 176,302 80x19 256,302 8x19 264,302 40x19 304,302 8x19 312,302 32x19 344,302 8x19 352,302 40x19 392,302 8x19 400,302 32x19 432,302 8x19 440,302 24x19 464,302 8x19 472,302 64x19 536,302 8x19 544,302 16x19 560,302 8x19 568,302 48x19 616,302 8x19 624,302 64x19 688,302 8x19 696,302 40x19
+link 5 768,455 56x19
+anchor xjckjzmvkjtjb 254
+anchor xwpdskbhljkhd 414
