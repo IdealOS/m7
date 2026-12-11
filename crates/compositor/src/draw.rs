@@ -608,14 +608,43 @@ pub struct ListParts {
     pub selected: Style,
 }
 
-/// `parts` are a list's (see [`ListParts`]), for a list.
+/// The parts of a node that the compositor draws and a sheet styles by class.
+pub enum Parts {
+    List(Box<ListParts>),
+    /// A slider's `.slider-thumb` and `.slider-track`, or a toggle's
+    /// `.toggle-thumb` (its track is the toggle itself). A part's `height` is
+    /// the thumb's size or the track's thickness; its `background`,
+    /// `border-color`, `border-width` and `border-radius` are the thumb's.
+    Thumb {
+        thumb: Box<Style>,
+        track: Option<Box<Style>>,
+    },
+}
+
+impl Parts {
+    fn list(parts: Option<&Parts>) -> Option<&ListParts> {
+        match parts {
+            Some(Parts::List(l)) => Some(l),
+            _ => None,
+        }
+    }
+
+    fn thumb(parts: Option<&Parts>) -> (Option<&Style>, Option<&Style>) {
+        match parts {
+            Some(Parts::Thumb { thumb, track }) => (Some(thumb), track.as_deref()),
+            _ => (None, None),
+        }
+    }
+}
+
+/// `parts` are the node's parts (see [`Parts`]): a list's, slider's or toggle's.
 pub fn draw(
     id: NodeId,
     node: &Node,
     rect: Rect,
     clip: Rect,
     style: &Style,
-    parts: Option<&ListParts>,
+    parts: Option<&Parts>,
     layer: &mut Layer,
 ) {
     let p = &node.props;
@@ -834,12 +863,17 @@ pub fn draw(
                 }
                 b.x + 26.0
             } else {
-                let track = Rect { x: rect.x, y: rect.y + (rect.h - 20.0) / 2.0, w: 34.0, h: 20.0 };
-                o.quad(track, if on { accent } else { fill }, Rgba::TRANSPARENT, 0.0, 10.0);
-                let knob_x = if on { track.x + 16.0 } else { track.x + 2.0 };
-                let knob = Rect { x: knob_x, y: track.y + 2.0, w: 16.0, h: 16.0 };
-                o.quad(knob, style.var("surface"), Rgba::TRANSPARENT, 0.0, 8.0);
-                track.x + 42.0
+                // The track fits the thumb (`.toggle-thumb`'s height) with 2px
+                // around it, and room to move its own width.
+                let (thumb, _) = Parts::thumb(parts);
+                let k = thumb.and_then(|t| t.height).unwrap_or(16.0).clamp(4.0, 64.0);
+                let track =
+                    Rect { x: rect.x, y: rect.y + (rect.h - k - 4.0) / 2.0, w: 2.0 * k + 2.0, h: k + 4.0 };
+                o.quad(track, if on { accent } else { fill }, Rgba::TRANSPARENT, 0.0, track.h / 2.0);
+                let knob_x = if on { track.x + k } else { track.x + 2.0 };
+                let knob = Rect { x: knob_x, y: track.y + 2.0, w: k, h: k };
+                draw_thumb(&mut o, thumb, knob, style.var("surface"), Rgba::TRANSPARENT, 0.0);
+                track.x + track.w + 8.0
             };
             let label = Rect { x: label_x, w: (rect.x + rect.w - label_x).max(0.0), ..line };
             o.text(0, text_of(p, "label"), &font, style.color, false, label, clip);
@@ -848,14 +882,20 @@ pub fn draw(
             let (min, max) = (num(p, "min", 0.0), num(p, "max", 100.0));
             let value = p.get("value").and_then(Value::as_f64).unwrap_or(min as f64) as f32;
             let t = if max > min { ((value - min) / (max - min)).clamp(0.0, 1.0) } else { 0.0 };
-            let (x0, x1) = (rect.x + 8.0, rect.x + rect.w - 8.0);
+            // `.slider-thumb`'s height is the thumb's size, `.slider-track`'s the
+            // track's thickness.
+            let (thumb, track_part) = Parts::thumb(parts);
+            let k = thumb.and_then(|t| t.height).unwrap_or(16.0).clamp(4.0, 64.0);
+            let th = track_part.and_then(|t| t.height).unwrap_or(4.0).clamp(1.0, 64.0);
+            let tr = track_part.and_then(|t| t.radius).unwrap_or(th / 2.0);
+            let (x0, x1) = (rect.x + k / 2.0, rect.x + rect.w - k / 2.0);
             let cy = rect.y + rect.h / 2.0;
-            let track = Rect { x: x0, y: cy - 2.0, w: (x1 - x0).max(0.0), h: 4.0 };
-            o.quad(track, fill, Rgba::TRANSPARENT, 0.0, 2.0);
-            o.quad(Rect { w: track.w * t, ..track }, accent, Rgba::TRANSPARENT, 0.0, 2.0);
-            let knob = Rect { x: x0 + track.w * t - 8.0, y: cy - 8.0, w: 16.0, h: 16.0 };
+            let track = Rect { x: x0, y: cy - th / 2.0, w: (x1 - x0).max(0.0), h: th };
+            o.quad(track, fill, Rgba::TRANSPARENT, 0.0, tr);
+            o.quad(Rect { w: track.w * t, ..track }, accent, Rgba::TRANSPARENT, 0.0, tr);
+            let knob = Rect { x: x0 + track.w * t - k / 2.0, y: cy - k / 2.0, w: k, h: k };
             let ring = if focused { accent } else { style.var("control-border") };
-            o.quad(knob, style.var("surface"), ring, 1.5, 8.0);
+            draw_thumb(&mut o, thumb, knob, style.var("surface"), ring, 1.5);
         }
         NodeKind::Select | NodeKind::Menu => {
             o.background(rect, style, fill, border, width(style, 1.0), radius(p, style, theme::radius::M));
@@ -1179,6 +1219,7 @@ pub fn draw(
             if style.has_background() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
+            let parts = Parts::list(parts);
             let header = parts.and_then(|l| l.header.as_ref());
             let m = header.map(crate::table::Metrics::of).unwrap_or_default();
             draw_rows(&mut o, p, rect, clip, style, parts, m);
@@ -1260,6 +1301,20 @@ pub fn draw(
 }
 
 /// A border's width: the style's `border-width`, else `default`.
+/// A slider's or toggle's thumb at `knob`, styled by its part where it says,
+/// else in `fill` with a `ring` `ring_w` wide, and round.
+fn draw_thumb(o: &mut Out, part: Option<&Style>, knob: Rect, fill: Rgba, ring: Rgba, ring_w: f32) {
+    let fill = part.and_then(|t| t.background).unwrap_or(fill);
+    let ring = part.and_then(|t| t.border).unwrap_or(ring);
+    let ring_w = part.and_then(|t| t.border_width).unwrap_or(if part.is_some_and(|t| t.border.is_some()) {
+        ring_w.max(1.0)
+    } else {
+        ring_w
+    });
+    let r = part.and_then(|t| t.radius).unwrap_or(knob.w / 2.0).min(knob.w / 2.0);
+    o.quad(knob, fill, ring, ring_w, r);
+}
+
 fn width(style: &Style, default: f32) -> f32 {
     style.border_width.unwrap_or(default)
 }
@@ -1689,6 +1744,52 @@ mod tests {
         );
         assert_eq!(own.rect, rect);
         assert!(own.gradient.is_some(), "the Rect's own gradient goes on its own quad, not the shadow");
+    }
+
+    #[test]
+    fn a_sliders_and_toggles_thumb_and_track_come_from_their_parts() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = ":root { --surface: #ffffff; --control-border: #555555 }
+            .slider-thumb { background: #ff0000; border-color: #00ff00; border-width: 2px; height: 10px; border-radius: 2px }
+            .slider-track { height: 6px }
+            .toggle-thumb { height: 12px; background: #0000ff }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let part = |class: &str| {
+            let p = props(json!({"class": class}));
+            scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p))
+        };
+        let run = |kind: NodeKind, extra: serde_json::Value, parts: Option<Parts>| {
+            let p = props(extra);
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(kind, &p));
+            let node = Node { kind, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            let rect = Rect { x: 0.0, y: 0.0, w: 100.0, h: 20.0 };
+            draw(1, &node, rect, Rect::INFINITE, &style, parts.as_ref(), &mut layer);
+            layer.quads
+        };
+        // Track, filled part, thumb.
+        let q = run(NodeKind::Slider, json!({"value": 50}), None);
+        assert_eq!(
+            (q[0].rect.h, q[2].rect.w, q[2].border_width, q[2].radius),
+            (4.0, 16.0, 1.5, 8.0),
+            "the defaults"
+        );
+        let parts = Parts::Thumb {
+            thumb: Box::new(part("slider-thumb")),
+            track: Some(Box::new(part("slider-track"))),
+        };
+        let q = run(NodeKind::Slider, json!({"value": 50}), Some(parts));
+        assert_eq!((q[0].rect, q[0].radius), (Rect { x: 5.0, y: 7.0, w: 90.0, h: 6.0 }, 3.0));
+        assert_eq!(q[2].rect, Rect { x: 45.0, y: 5.0, w: 10.0, h: 10.0 });
+        assert_eq!(
+            (q[2].color, q[2].border_color, q[2].border_width, q[2].radius),
+            (Rgba([255, 0, 0, 255]), Rgba([0, 255, 0, 255]), 2.0, 2.0)
+        );
+        // A toggle's track grows with its thumb.
+        let parts = Parts::Thumb { thumb: Box::new(part("toggle-thumb")), track: None };
+        let q = run(NodeKind::Toggle, json!({"checked": true}), Some(parts));
+        assert_eq!((q[0].rect.w, q[0].rect.h), (26.0, 16.0));
+        assert_eq!((q[1].rect.x, q[1].rect.w, q[1].color), (12.0, 12.0, Rgba([0, 0, 255, 255])));
     }
 
     #[test]

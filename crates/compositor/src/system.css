@@ -128,6 +128,13 @@ checkbox:hover { background: var(--control-hover); }
 /* The track of a toggle that's off, and of a slider beyond its value. */
 toggle, slider { background: var(--track); }
 toggle:hover, slider:hover { background: var(--track-hover); }
+/* Their thumbs and a slider's track, parts the compositor draws: a part's height
+   is the thumb's size or the track's thickness (a toggle's track fits its
+   thumb). These are the built-in looks, written out. */
+.slider-thumb { background: var(--surface); border-color: var(--control-border); border-width: 1.5px; height: 16px; }
+.slider-thumb:focus { border-color: var(--accent); }
+.slider-track { height: 4px; }
+.toggle-thumb { background: var(--surface); height: 16px; }
 
 text_field, text_area {
   background: var(--surface);
