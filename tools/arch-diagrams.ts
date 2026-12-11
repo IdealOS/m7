@@ -324,7 +324,7 @@ export function detailSvg(asOf: string): string {
     [["backupd", "Backs the database up to USB drives"], ["videod", "H.264 on the hardware decoder"]],
     [["weatherd", "Places and weather, from Open-Meteo"], ["pdfd", "PDF pages, read by a sandboxed worker"]],
     [["speechd", "Text to speech, sherpa-onnx on the CPU"], ["sociald", "Posts to Bluesky; secrets in secretsd"]],
-    [["synthd", "Synthesized sound effects, mixed by audiod"]],
+    [["synthd", "Synthesized sound effects, mixed by audiod"], ["modeld", "On-device models: OCR for scanned PDFs"]],
     [["jellyfind", "A Jellyfin server's library → documents"], ["browser-host", "Servo, drawing pages offscreen"]],
   ];
   const gapY = 8;

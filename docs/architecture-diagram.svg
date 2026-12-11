@@ -181,10 +181,14 @@
 <rect x="1292" y="887" width="4" height="28" rx="2" fill="#1C6A85"/>
 <text x="1306" y="899" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">sociald</text>
 <text x="1306" y="916" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Posts to Bluesky; secrets in secretsd</text>
-<rect x="1012" y="930" width="548" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="930" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <rect x="1012" y="937" width="4" height="28" rx="2" fill="#1C6A85"/>
 <text x="1026" y="949" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">synthd</text>
 <text x="1026" y="966" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Synthesized sound effects, mixed by audiod</text>
+<rect x="1292" y="930" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="937" width="4" height="28" rx="2" fill="#1C6A85"/>
+<text x="1306" y="949" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">modeld</text>
+<text x="1306" y="966" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">On-device models: OCR for scanned PDFs</text>
 <rect x="1012" y="980" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <rect x="1012" y="987" width="4" height="28" rx="2" fill="#1C6A85"/>
 <text x="1026" y="999" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">jellyfind</text>
