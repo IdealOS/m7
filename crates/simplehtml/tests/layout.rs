@@ -613,3 +613,12 @@ fn negative_sizes_are_ignored() {
     let auto = simplehtml::style::Length::Auto;
     assert_eq!([s.width, s.height, s.min_width, s.max_width], [auto; 4]);
 }
+
+/// Found by fuzzing (the `email` target): negative letter-spacing draws text
+/// back over itself, past where its inline box began, and the box came out
+/// less than no width.
+#[test]
+fn an_inline_box_is_never_less_than_no_width() {
+    let (doc, l) = lay("<p><span style='letter-spacing: -20px'>Hello</span></p>", 300.0);
+    l.check(&doc).unwrap();
+}

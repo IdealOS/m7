@@ -1721,7 +1721,14 @@ impl<'a> Engine<'a> {
             let (a, d) = (self.m.ascent(&f), self.m.descent(&f));
             let (pt, pb) = (px(s.padding[0], w), px(s.padding[2], w));
             let (bt, bb) = (s.border[0].used_width(), s.border[2].used_width());
-            let rect = Rect { x: x0, y: baseline - a - pt - bt, w: x1 - x0, h: a + d + pt + pb + bt + bb };
+            // Negative letter-spacing can draw text back over itself, past
+            // where its box began: the box is then no width, not less.
+            let rect = Rect {
+                x: x0,
+                y: baseline - a - pt - bt,
+                w: (x1 - x0).max(0.0),
+                h: a + d + pt + pb + bt + bb,
+            };
             self.sink.boxes.push((node, rect, false));
             if let Some(name) = &self.node(node).anchor
                 && !self.sink.anchors.iter().any(|(n, _)| n == name)
