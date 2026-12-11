@@ -57,6 +57,9 @@ test("ISO days read as midnight UTC, as osctl reads --since", () => {
   assert.equal(dayFromIso("2026-01-01"), JAN_1_2026);
   assert.equal(dayFromIso("2024-01-01"), 1_704_067_200_000);
   assert.equal(dayFromIso("2026-02-30"), null);
+  assert.equal(dayFromIso("2026-1-01"), null);
+  assert.equal(dayIso(dayFromIso("2028-02-29") ?? 0), "2028-02-29");
+  assert.equal(dayFromIso("2026-02-30"), null);
   assert.equal(dayFromIso("Jan 1"), null);
   assert.equal(dayIso(JAN_1_2026 + 5_000), "2026-01-01");
 });

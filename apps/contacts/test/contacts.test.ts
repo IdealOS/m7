@@ -76,6 +76,10 @@ test("how a contact reads", () => {
 test("birthdays are read as typed", () => {
   assert.equal(parseBirthday(" 1990-4-2 "), "1990-04-02");
   assert.equal(parseBirthday("04-12"), "--04-12");
+  assert.equal(parseBirthday("02-29"), "--02-29", "a birthday without a year can be 29 February");
+  assert.equal(parseBirthday("02-30"), null);
+  assert.equal(parseBirthday("1990-02-29"), null, "1990 wasn't a leap year");
+  assert.equal(parseBirthday("1992-02-29"), "1992-02-29");
   assert.equal(parseBirthday("--04-12"), "--04-12");
   assert.equal(parseBirthday(""), "");
   assert.equal(parseBirthday("12/04/1990"), null);

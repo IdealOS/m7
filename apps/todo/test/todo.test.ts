@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Doc } from "@idealos/sdk";
 import {
   addDays,
+  daysBetween,
   areaOf,
   checklistText,
   checklistWith,
@@ -299,4 +300,14 @@ test("dragging in a list moves to-dos among to-dos and projects among projects",
   assert.deepEqual(rowMove(rows, 2, 3), [["t1", { order: 3 }]]);
   const upcoming = rowsFor(view("upcoming"), [todo({ start: "anytime", when: "2026-12-02" })], [], TODAY);
   assert.deepEqual(rowMove(upcoming, 0, 1), [], "a heading doesn't move");
+});
+
+test("day arithmetic across months, years, leap days and clock changes", () => {
+  assert.equal(addDays("2028-02-28", 1), "2028-02-29");
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+  assert.equal(addDays("2026-03-01", -1), "2026-02-28");
+  assert.equal(daysBetween("2026-03-07", "2026-03-09"), 2, "across the US spring-forward");
+  assert.equal(daysBetween("2026-12-31", "2026-01-01"), -364);
+  assert.equal(parseDay("2026-02-29", TODAY), undefined);
+  assert.equal(parseDay("29 feb", TODAY), "2028-02-29", "the next 29 February");
 });
