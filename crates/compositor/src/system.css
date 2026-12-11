@@ -89,6 +89,8 @@ button, select, menu {
   border-radius: 3px;
   height: 26px;
   padding: 3px 7px;
+  /* Between an icon and the label after it. */
+  gap: 3px;
 }
 /* Hovered, a control lightens and its outline softens. */
 button:hover, select:hover, menu:hover { background: var(--control-hover); border-color: var(--track-hover); }

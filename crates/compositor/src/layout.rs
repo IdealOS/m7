@@ -45,10 +45,10 @@ struct Leaf(NodeId);
 type Measured = HashMap<(String, FontKey, u32), (f32, f32)>;
 
 /// What a font is, for caching: families, size, weight, slant.
-type FontKey = (std::sync::Arc<[String]>, u32, u16, bool);
+type FontKey = (std::sync::Arc<[String]>, u32, u16, bool, Option<u32>);
 
 fn font_key(f: &Font) -> FontKey {
-    (f.families.clone(), f.size.to_bits(), f.weight, f.italic)
+    (f.families.clone(), f.size.to_bits(), f.weight, f.italic, f.icon_gap.map(f32::to_bits))
 }
 
 /// Most text nodes whose shaping is kept; past it, it's all let go.
@@ -1556,6 +1556,34 @@ mod tests {
         assert_eq!(select.h, 40.0);
         assert_eq!(select.w - rect(&base, 4).w, 20.0 - 7.0, "the room left of its text");
         assert_eq!(field.h, 40.0, "a text field's height");
+    }
+
+    #[test]
+    fn a_sheets_gap_spaces_a_buttons_icon_from_its_label() {
+        let ops = |gap: &str| {
+            let mut scene = Scene::new();
+            for o in json!([
+                {"op": "create", "id": 1, "type": "vstack", "props": {"w": 500, "h": 400, "align": "start"}},
+                {"op": "create", "id": 2, "type": "button", "props": {"label": "Shuffle", "icon": "shuffle"}},
+                {"op": "create", "id": 3, "type": "button", "props": {"icon": "play"}},
+                {"op": "insert", "parent": 0, "child": 1, "index": 0},
+                {"op": "insert", "parent": 1, "child": 2, "index": 0},
+                {"op": "insert", "parent": 1, "child": 3, "index": 1}
+            ])
+            .as_array()
+            .unwrap()
+            {
+                scene.apply(op(o.clone()));
+            }
+            let sheet = format!("button {{ gap: {gap} }}");
+            scene.set_app_style(1, Some(Arc::new(crate::style::Sheet::parse(&sheet).strict().unwrap())));
+            Layout::new(crate::fonts::ui_only()).run(&mut scene);
+            (rect(&scene, 2).w, rect(&scene, 3).w)
+        };
+        let (narrow, icon) = ops("0px");
+        let (wide, icon_too) = ops("20px");
+        assert!((wide - narrow - 20.0).abs() < 0.5, "the gap is all that changes: {narrow} → {wide}");
+        assert_eq!(icon, icon_too, "an icon with no label has no gap");
     }
 
     #[test]

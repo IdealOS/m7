@@ -76,6 +76,7 @@ fn font_of(font: &Font, r: &Run) -> Font {
         size: r.size.unwrap_or(font.size),
         weight: r.weight.unwrap_or(font.weight),
         italic: r.italic.unwrap_or(font.italic),
+        icon_gap: font.icon_gap,
     }
 }
 
