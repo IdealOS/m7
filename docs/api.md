@@ -244,8 +244,9 @@ writes them):
 at the volume, and answers with the status; the queue isn't touched. Settings
 plays it when an output or a volume is chosen, so the choice can be heard.
 
-A video's sound is played by audiod too, for videod only (apps are refused): a
-second voice mixed over the music, which pauses when the video plays.
+A video's sound is played by audiod too, for videod (and speechd's speech) only
+(apps are refused): a second voice mixed over the music, which pauses when the
+video plays.
 
 | method | params | result |
 | --- | --- | --- |
@@ -262,6 +263,38 @@ Shorthands: `osctl audio status`, `watch`, `play ID... | --album NAME [--artist
 NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
 `stop`, `next`, `previous`, `clear`, `jump N`, `remove N`, `seek SECS`, `volume V`,
 `shuffle on|off`, `repeat off|all|one`, `outputs`.
+
+## speech: text to speech
+
+`speechd` turns text into speech on the device and has audiod play it, as its
+`sound` (so music pauses while it's heard). Apps need `service:speech`; Voice Lab
+(a developer tool) is the one that uses it.
+
+| method | params | result |
+| --- | --- | --- |
+| `voices` | none | `{voices}`: each `{id, name, description, license, sampleRate, installed}` |
+| `speak` | `{voice, text}` | `{timing}` once the speech has been heard; streamed, `{state: "synthesizing"}` then `{state: "speaking", timing}` first |
+| `stop` | none | null: the utterance under way stops |
+
+`timing` is `{total, generate, audio, rtf}` in seconds: from starting the runtime
+to having the speech (`total`, loading the model included), making it
+(`generate`), how long it is (`audio`), and `generate / audio` (`rtf`, under 1 is
+faster than it's spoken). The text is 1 to 2,000 bytes. One utterance at a time:
+a new `speak`, `stop`, or cancelling a streamed `speak` stops the one under way,
+whose request ends with `stopped`.
+
+The voices are neural models run on the CPU by the sherpa-onnx runtime (1.13.8,
+the last with a phonemizer built in), once per utterance, sandboxed: no network,
+its own Unix user, and a directory of its own to write the speech to.
+`piper-lessac-medium` is Piper (VITS) at 22 kHz, about 1.6x faster than it's
+spoken on a Pi 4; `kitten-nano` is Kitten TTS 0.8 nano (fp32) at 24 kHz, a
+little slower than it's spoken there (int8 models are slower still on a Pi 4).
+They aren't in the image (about 150 MB): `tools/install-voices HOST` puts them in
+`/data/voices` on a device, and `--local` in `~/.local/share/idealos/voices` for
+`make mac`. A voice that isn't there is listed with `installed: false`, and
+`speak` answers it with `not_installed`. Other error codes: `failed` (the
+runtime failed, with its last words) and `stopped`. `speechd --fake WAV`
+"speaks" every utterance as WAV, without the runtime.
 
 ## net: networking
 

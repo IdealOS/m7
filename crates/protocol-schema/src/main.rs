@@ -110,6 +110,10 @@ fn document() -> Value {
     g.subschema_for::<protocol::weather::PlaceSearchResult>();
     g.subschema_for::<protocol::weather::WeatherParams>();
     g.subschema_for::<protocol::weather::Weather>();
+    g.subschema_for::<protocol::speech::VoicesResult>();
+    g.subschema_for::<protocol::speech::SpeakParams>();
+    g.subschema_for::<protocol::speech::SpeakPart>();
+    g.subschema_for::<protocol::speech::SpeakResult>();
     g.subschema_for::<protocol::audio::AudioStatus>();
     g.subschema_for::<protocol::audio::PlayParams>();
     g.subschema_for::<protocol::audio::EnqueueParams>();
@@ -245,6 +249,8 @@ fn document() -> Value {
         "AUDIO_AUTO_SWITCH_KEY": constant(protocol::audio::AUTO_SWITCH_KEY.into(), "The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the default) or false."),
         "WEATHER_SERVICE": constant(protocol::weather::SERVICE.into(), "The name weatherd claims."),
         "LOCATION_KEY": constant(protocol::weather::LOCATION_KEY.into(), "The Setting that says where the device is, for the weather: a Place."),
+        "SPEECH_SERVICE": constant(protocol::speech::SERVICE.into(), "The name speechd claims."),
+        "MAX_SPEECH_TEXT": constant(protocol::speech::MAX_TEXT.into(), "The longest text speechd's speak takes, in bytes."),
         "SYSMON_SERVICE": constant(protocol::sysmon::SERVICE.into(), "The name sysmond claims."),
         "SYSMON_INTERVAL_MS": constant(protocol::sysmon::INTERVAL_MS.into(), "How often sysmond's watch sends a sample."),
         "MAX_PROCESSES": constant(protocol::sysmon::MAX_PROCESSES.into(), "Most processes one sysmon sample lists."),

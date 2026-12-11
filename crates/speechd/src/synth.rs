@@ -1,0 +1,303 @@
+//! Running the runtime: one process per utterance, sandboxed, writing the
+//! speech to a WAV file in a directory of its own.
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use crate::voices::{self, Known};
+
+/// The Unix user the runtime runs as, when speechd runs as root.
+pub const RUNTIME_USER: u32 = 61_012;
+/// Its address space. onnxruntime reserves far more than it touches (a Pi 4
+/// run peaks at about 200 MB resident).
+pub const RUNTIME_MEMORY: u64 = 3 * 1024 * 1024 * 1024;
+/// The largest WAV it may write: over ten minutes of speech.
+pub const MAX_WAV: u64 = 32 * 1024 * 1024;
+/// How long one utterance may take to make.
+pub const RUNTIME_TIME: Duration = Duration::from_secs(120);
+/// The most of the runtime's output kept, to read its timings and errors from.
+const MAX_LOG: u64 = 64 * 1024;
+
+/// Speech made: the WAV and how long it took.
+#[derive(Debug)]
+pub struct Made {
+    pub wav: std::fs::File,
+    /// Seconds from starting the runtime to its end.
+    pub total: f64,
+    /// Seconds making the speech, as the runtime says.
+    pub generate: f64,
+    /// Seconds of speech.
+    pub audio: f64,
+}
+
+/// Why no speech was made.
+#[derive(Debug, PartialEq)]
+pub enum Failed {
+    /// `stop` was set.
+    Stopped,
+    /// The runtime failed, and why in words.
+    Runtime(String),
+}
+
+/// Makes speech. A trait so tests can make it without the runtime.
+pub trait Synth: Send + Sync {
+    /// Say `text` in `voice`, giving up as soon as `stop` is set.
+    fn make(&self, voice: &Known, text: &str, stop: &AtomicBool) -> Result<Made, Failed>;
+}
+
+/// The sherpa-onnx runtime in the voices directory.
+pub struct Runtime {
+    pub voices: PathBuf,
+    /// Where each utterance's directory goes.
+    pub scratch: PathBuf,
+    pub sandboxed: bool,
+}
+
+impl Synth for Runtime {
+    fn make(&self, voice: &Known, text: &str, stop: &AtomicBool) -> Result<Made, Failed> {
+        let dir = self.scratch.join("utterance");
+        // What an earlier one left (a stopped one's half-written file).
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| Failed::Runtime(format!("can't make {}: {e}", dir.display())))?;
+        let program = self.voices.join(voices::RUNTIME);
+        let mut cmd = Command::new(&program);
+        cmd.args(voice.args(&self.voices, text))
+            .current_dir(&dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if self.sandboxed {
+            use sandbox::{Limit, SYSTEM_PATHS, Sandbox, Spec};
+            let mut read_exec: Vec<PathBuf> = SYSTEM_PATHS.iter().map(PathBuf::from).collect();
+            read_exec.push(self.voices.clone());
+            let spec = Spec {
+                network: false,
+                runtime_dir: Some(dir.clone()),
+                read_exec,
+                user: Some(RUNTIME_USER),
+                limits: vec![
+                    (Limit::Memory, RUNTIME_MEMORY),
+                    (Limit::FileSize, MAX_WAV),
+                    (Limit::OpenFiles, 64),
+                    (Limit::CoreSize, 0),
+                ],
+                connect_ports: Vec::new(),
+            };
+            let sb =
+                Sandbox::prepare(&spec).map_err(|e| Failed::Runtime(format!("can't sandbox it: {e}")))?;
+            use std::os::unix::process::CommandExt;
+            // SAFETY: enter only makes system calls, between fork and exec.
+            unsafe { cmd.pre_exec(move || sb.enter()) };
+        }
+        let started = Instant::now();
+        let mut child =
+            cmd.spawn().map_err(|e| Failed::Runtime(format!("can't start {}: {e}", program.display())))?;
+        // It prints its timings on one stream and its errors on the other: keep both.
+        let mut out = child.stdout.take().expect("piped");
+        let mut err = child.stderr.take().expect("piped");
+        let readers = [
+            std::thread::spawn(move || read_some(&mut out)),
+            std::thread::spawn(move || read_some(&mut err)),
+        ];
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if stop.load(Ordering::Relaxed) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(Failed::Stopped);
+                }
+                Ok(None) if started.elapsed() > RUNTIME_TIME => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(Failed::Runtime(format!("it took over {} s", RUNTIME_TIME.as_secs())));
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+                Err(e) => return Err(Failed::Runtime(e.to_string())),
+            }
+        };
+        let total = started.elapsed().as_secs_f64();
+        let log: String =
+            readers.into_iter().map(|r| r.join().unwrap_or_default()).collect::<Vec<_>>().join("\n");
+        if !status.success() {
+            return Err(Failed::Runtime(format!("the runtime failed ({status}): {}", last_lines(&log, 3))));
+        }
+        let (generate, audio) = voices::timings(&log).ok_or_else(|| {
+            Failed::Runtime(format!("the runtime didn't say how long: {}", last_lines(&log, 3)))
+        })?;
+        let wav = std::fs::File::open(dir.join(voices::OUTPUT))
+            .map_err(|e| Failed::Runtime(format!("the runtime wrote no speech: {e}")))?;
+        // The open file is all that's needed now.
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(Made { wav, total, generate, audio })
+    }
+}
+
+fn read_some(r: &mut impl Read) -> String {
+    let mut buf = Vec::new();
+    let _ = r.take(MAX_LOG).read_to_end(&mut buf);
+    // Drain the rest, so the runtime never blocks on a full pipe.
+    let _ = std::io::copy(r, &mut std::io::sink());
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
+/// The last `n` lines of `log` that say something, on one line.
+pub fn last_lines(log: &str, n: usize) -> String {
+    let lines: Vec<&str> = log.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let text = lines[lines.len().saturating_sub(n)..].join(" / ");
+    let mut cut: String = text.chars().take(300).collect();
+    if cut.len() < text.len() {
+        cut.push('…');
+    }
+    cut
+}
+
+/// A [`Synth`] that hands back a WAV file after a pause, saying it took
+/// `generate` seconds (and `total` with loading) to make `audio` seconds of
+/// speech: for tests, app screenshots, and running speechd where there's no
+/// runtime (`speechd --fake WAV`).
+pub struct Fake {
+    pub wav: PathBuf,
+    pub delay: Duration,
+    pub total: f64,
+    pub generate: f64,
+    pub audio: f64,
+}
+
+impl Fake {
+    /// Hands back `wav` after `delay`, saying it took that long to make a second.
+    pub fn new(wav: PathBuf, delay: Duration) -> Fake {
+        let secs = delay.as_secs_f64();
+        Fake { wav, delay, total: secs, generate: secs, audio: 1.0 }
+    }
+}
+
+impl Synth for Fake {
+    fn make(&self, _voice: &Known, _text: &str, stop: &AtomicBool) -> Result<Made, Failed> {
+        let until = Instant::now() + self.delay;
+        while Instant::now() < until {
+            if stop.load(Ordering::Relaxed) {
+                return Err(Failed::Stopped);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let wav = std::fs::File::open(&self.wav).map_err(|e| Failed::Runtime(e.to_string()))?;
+        Ok(Made { wav, total: self.total, generate: self.generate, audio: self.audio })
+    }
+}
+
+/// Write `secs` of silence at `rate` Hz to `path`, as a 16-bit mono WAV: what
+/// a [`Fake`] hands back where there's nothing to say it with.
+pub fn write_silence(path: &Path, rate: u32, secs: f64) -> std::io::Result<()> {
+    let frames = (rate as f64 * secs) as u32;
+    let data = frames * 2;
+    let mut wav = Vec::with_capacity(44 + data as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * 2).to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data.to_le_bytes());
+    wav.resize(44 + data as usize, 0);
+    std::fs::write(path, wav)
+}
+
+/// A stop flag to share with the thread making the speech.
+pub fn stop_flag() -> Arc<AtomicBool> {
+    Arc::new(AtomicBool::new(false))
+}
+
+/// Whether `path` is a file the runtime could run.
+pub fn runnable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_last_lines_that_say_something() {
+        assert_eq!(last_lines("a\n\nb\n  c  \n\n", 2), "b / c");
+        assert_eq!(last_lines("", 3), "");
+        assert!(last_lines(&"x".repeat(400), 1).ends_with('…'));
+    }
+
+    #[test]
+    fn a_runtime_that_isnt_there_fails_in_words() {
+        let dir = std::env::temp_dir().join(format!("speechd-synth-{}", std::process::id()));
+        let r = Runtime { voices: dir.join("voices"), scratch: dir.join("scratch"), sandboxed: false };
+        let voice = crate::voices::find("piper-lessac-medium").unwrap();
+        match r.make(voice, "hi", &AtomicBool::new(false)) {
+            Err(Failed::Runtime(why)) => assert!(why.contains("can't start"), "{why}"),
+            other => panic!("{other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A pretend runtime: a shell script that prints timings and writes a file,
+    /// or sleeps until it's killed.
+    fn pretend(dir: &Path, script: &str) -> Runtime {
+        let voices = dir.join("voices");
+        let program = voices.join(crate::voices::RUNTIME);
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(runnable(&program));
+        Runtime { voices, scratch: dir.join("scratch"), sandboxed: false }
+    }
+
+    #[test]
+    fn reads_what_the_runtime_made() {
+        let dir = std::env::temp_dir().join(format!("speechd-made-{}", std::process::id()));
+        let r = pretend(
+            &dir,
+            "echo 'Elapsed seconds: 0.5 s'\necho 'Audio duration: 2 s' >&2\nprintf RIFF > speech.wav",
+        );
+        let made =
+            r.make(crate::voices::find("kitten-nano").unwrap(), "hi", &AtomicBool::new(false)).unwrap();
+        assert_eq!((made.generate, made.audio), (0.5, 2.0));
+        let mut body = String::new();
+        (&made.wav).read_to_string(&mut body).unwrap();
+        assert_eq!(body, "RIFF");
+        assert!(!dir.join("scratch/utterance").exists(), "its directory is cleared");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failure_says_the_runtimes_last_words_and_a_stop_kills_it() {
+        let dir = std::env::temp_dir().join(format!("speechd-fail-{}", std::process::id()));
+        let r = pretend(&dir, "echo 'No lexicon available' >&2\nexit 1");
+        match r.make(crate::voices::find("kitten-nano").unwrap(), "hi", &AtomicBool::new(false)) {
+            Err(Failed::Runtime(why)) => assert!(why.contains("No lexicon available"), "{why}"),
+            other => panic!("{other:?}"),
+        }
+        let r = pretend(&dir, "exec sleep 30");
+        let stop = stop_flag();
+        let s = stop.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            s.store(true, Ordering::Relaxed);
+        });
+        let started = Instant::now();
+        assert_eq!(
+            r.make(crate::voices::find("kitten-nano").unwrap(), "hi", &stop).unwrap_err(),
+            Failed::Stopped
+        );
+        assert!(started.elapsed() < Duration::from_secs(5));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
