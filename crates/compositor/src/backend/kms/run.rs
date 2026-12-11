@@ -201,6 +201,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut desktop = Desktop::new(w as f32, h as f32);
     // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
     desktop.set_dmabuf_import(target.dmabuf_import);
+    target.skip_gpu_wait = !opts.gpu_wait;
+    if !opts.gpu_wait {
+        log::info!("kms: --gpu-wait off: frames flip on submit; the kernel waits for the GPU");
+    }
     // A slow GPU (the Pi's) redraws an animated background less often on a big
     // screen, to leave itself time for everything else.
     let budget = crate::background::budget_for(&target.adapter.name);

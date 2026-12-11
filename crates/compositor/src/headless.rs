@@ -129,6 +129,10 @@ pub struct Offscreen {
     pub timing: FrameTiming,
     /// The device can import dma-bufs, so it can render into scanout buffers.
     pub dmabuf_import: bool,
+    /// Return from [`Offscreen::render_to`] and [`Offscreen::render_aliased`]
+    /// once the frame is submitted, not drawn: for a scanout buffer whose flip the
+    /// kernel holds until the GPU is done with it. Their gpu timing is then 0.
+    pub skip_gpu_wait: bool,
     device: wgpu::Device,
     queue: wgpu::Queue,
     texture: wgpu::Texture,
@@ -188,6 +192,7 @@ impl Offscreen {
             adapter: adapter.get_info(),
             timing: FrameTiming::default(),
             dmabuf_import: device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF),
+            skip_gpu_wait: false,
             device,
             queue,
             texture,
@@ -495,7 +500,7 @@ impl Offscreen {
         let started = Instant::now();
         let (stats, index) = self.submit_to(view, size, list, scale, clear, damage);
         let encoded = Instant::now();
-        self.wait(index)?;
+        self.wait_unless_skipped(index)?;
         self.timing = FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
         Ok(stats)
     }
@@ -558,9 +563,18 @@ impl Offscreen {
         );
         let index = self.queue.submit(Some(encoder.finish()));
         let encoded = Instant::now();
-        self.wait(index)?;
+        self.wait_unless_skipped(index)?;
         self.timing = FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
         Ok(stats)
+    }
+
+    /// [`Offscreen::wait`], or with [`Offscreen::skip_gpu_wait`] only let wgpu
+    /// tidy up what earlier frames finished with.
+    fn wait_unless_skipped(&self, index: wgpu::SubmissionIndex) -> Result<(), String> {
+        if !self.skip_gpu_wait {
+            return self.wait(index);
+        }
+        self.device.poll(wgpu::PollType::Poll).map(|_| ()).map_err(|e| format!("poll: {e}"))
     }
 
     pub fn submit_to(

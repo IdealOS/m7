@@ -46,6 +46,11 @@ pub struct Options {
     /// overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
     /// On by default; `--overlay-windows off` draws it on the GPU, to compare.
     pub overlay_windows: bool,
+    /// Wait for the GPU to finish a frame before flipping to it (the default), or
+    /// flip at once and leave the wait to the kernel's implicit fences, so the
+    /// next frame's CPU work overlaps this one's GPU work: `--gpu-wait off`. A
+    /// spike for #563.
+    pub gpu_wait: bool,
     /// Start with windows drawn into buffers of their own (see [`crate::buffered`]).
     /// The `display.buffered_windows` setting, once read, decides.
     pub buffered: bool,
@@ -93,6 +98,7 @@ impl Default for Options {
             damage_alias: true,
             video_plane: true,
             overlay_windows: true,
+            gpu_wait: true,
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
