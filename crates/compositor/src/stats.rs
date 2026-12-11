@@ -45,6 +45,9 @@ pub struct Phases {
     pub styles: Work,
     /// Laying out ([`crate::layout::Layout::run`]), styles left out.
     pub layout: Work,
+    /// Of `layout`: laying out html nodes' trees (`nodes` counts the html nodes).
+    /// The rest of `layout` is the widgets' own: taffy, and measuring their text.
+    pub html: Work,
     /// Building the draw list ([`crate::scene::Scene::draw_list`]), styles left out.
     pub draw_list: Work,
 }
@@ -54,14 +57,18 @@ impl Phases {
         Phases {
             styles: self.styles.plus(o.styles),
             layout: self.layout.plus(o.layout),
+            html: self.html.plus(o.html),
             draw_list: self.draw_list.plus(o.draw_list),
         }
     }
 
-    /// One line for the log: `styles … · layout … · draw list …`.
+    /// One line for the log: `styles … · layout … · draw list …`, with the html
+    /// part of layout, `(html …)`, when there was some.
     pub fn summary(&self) -> String {
+        let html =
+            if self.html.runs > 0 { format!(" (html {})", self.html.summary()) } else { String::new() };
         format!(
-            "styles {} · layout {} · draw list {}",
+            "styles {} · layout {}{html} · draw list {}",
             self.styles.summary(),
             self.layout.summary(),
             self.draw_list.summary()
@@ -334,6 +341,12 @@ mod tests {
         assert!(t.phases_summary().starts_with("styles 4× 4.00 ms 80 nodes"), "{}", t.phases_summary());
         t.reset_window();
         assert_eq!(t.phases_summary(), "styles - · layout - · draw list -");
+        let p = Phases { layout: w, html: Work { runs: 1, nodes: 1, time: Duration::from_micros(250) }, ..p };
+        assert!(
+            p.summary().contains("layout 2× 2.00 ms 40 nodes (html 1× 0.25 ms 1 nodes) · "),
+            "{}",
+            p.summary()
+        );
     }
 
     #[test]

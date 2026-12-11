@@ -22,7 +22,9 @@
 //! (a count); `split` takes `ratio` and `vertical`.
 
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+// FxHash, not SipHash: these maps are keyed by node ids, looked up many times a
+// layout pass, and nothing outside chooses the keys.
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use std::sync::Arc;
 
 use glyphon::{Buffer, FontSystem, Metrics, Shaping};
@@ -40,6 +42,9 @@ pub const DIVIDER: f32 = 6.0;
 /// What a taffy leaf stands for, for measuring.
 #[derive(Clone, Copy)]
 struct Leaf(NodeId);
+
+/// Every node's computed style (see [`Scene::styles`]).
+type StyleMap = HashMap<NodeId, crate::style::Style>;
 
 /// A text's measured size, by (text, font, width limit).
 type Measured = HashMap<(String, FontKey, u32), (f32, f32)>;
@@ -91,6 +96,11 @@ pub struct Layout {
     syntaxes: HashMap<NodeId, crate::syntax::Syntax>,
     /// Layout passes since [`Layout::take_work`] last took them, styles left out.
     work: crate::stats::Work,
+    /// Of `work`: laying out html nodes' trees, since [`Layout::take_html_work`]
+    /// last took it. What's left is the widgets' own layout.
+    html_work: crate::stats::Work,
+    /// Html layout's time in the pass under way.
+    html_time: std::time::Duration,
     /// Html nodes' trees laid out at the widths last asked for.
     html: HtmlKept,
     /// Words measured for html nodes.
@@ -293,12 +303,14 @@ impl Layout {
     pub fn new(fonts: FontSystem) -> Layout {
         Layout {
             fonts,
-            measured: HashMap::new(),
-            shaped: HashMap::new(),
-            paragraphs: HashMap::new(),
-            syntaxes: HashMap::new(),
+            measured: HashMap::default(),
+            shaped: HashMap::default(),
+            paragraphs: HashMap::default(),
+            syntaxes: HashMap::default(),
             work: crate::stats::Work::default(),
-            html: HashMap::new(),
+            html_work: crate::stats::Work::default(),
+            html_time: std::time::Duration::ZERO,
+            html: HashMap::default(),
             html_cache: crate::html::Cache::default(),
             live_resize: false,
         }
@@ -322,8 +334,12 @@ impl Layout {
         }
         let started = std::time::Instant::now();
         let styles_before = scene.style_work().time;
+        self.html_time = std::time::Duration::ZERO;
         let computed = self.compute(scene);
         let nodes = computed.rects.len();
+        if !computed.html.is_empty() {
+            self.html_work.add(std::mem::take(&mut self.html_time), computed.html.len());
+        }
         scene.set_layout(computed);
         // Text areas' syntaxes, for those just laid out; the rest haven't changed.
         self.syntaxes.retain(|id, _| scene.node(*id).is_some_and(|n| n.kind == NodeKind::TextArea));
@@ -348,6 +364,12 @@ impl Layout {
     /// The layout passes since this was last called (see [`crate::stats::Work`]).
     pub fn take_work(&mut self) -> crate::stats::Work {
         std::mem::take(&mut self.work)
+    }
+
+    /// Of [`Layout::take_work`]'s passes, the html nodes' layout since this was
+    /// last called: its time, and the html nodes laid out.
+    pub fn take_html_work(&mut self) -> crate::stats::Work {
+        std::mem::take(&mut self.html_work)
     }
 
     /// Lay out the layout roots in `scene` that what changed since the last pass
@@ -481,6 +503,9 @@ impl Layout {
         let html = &mut self.html;
         let html_cache = &mut self.html_cache;
         let live = self.live_resize;
+        let html_time = &mut self.html_time;
+        let styles = scene.styles();
+        let mut sizes: HashMap<(NodeId, u32), (f32, f32)> = HashMap::default();
         let result = tree.compute_layout_with_measure(top, available, |inputs, _, leaf, style| {
             let leaf = leaf.copied();
             taffy::compute_leaf_layout(
@@ -494,13 +519,19 @@ impl Layout {
                         AvailableSpace::MinContent => Some(1.0),
                         AvailableSpace::MaxContent => None,
                     });
-                    let (w, h) = if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
-                        // As wide as it's let be, and as tall as its tree is then.
-                        let laid = html_laid(fonts, html_cache, html, scene, id, width, live);
-                        (crate::html::layout_width(width), laid.map_or(0.0, |l| l.height.ceil()))
-                    } else {
-                        measure(fonts, measured, shaped, scene, id, width)
-                    };
+                    // Taffy asks for a leaf's size at the same width several times a
+                    // pass (sizing its line, then placing it): answered once.
+                    let (w, h) = *sizes.entry((id, width_key(width))).or_insert_with(|| {
+                        if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
+                            // As wide as it's let be, and as tall as its tree is then.
+                            let started = std::time::Instant::now();
+                            let laid = html_laid(fonts, html_cache, html, scene, id, width, live);
+                            *html_time += started.elapsed();
+                            (crate::html::layout_width(width), laid.map_or(0.0, |l| l.height.ceil()))
+                        } else {
+                            measure(fonts, measured, shaped, scene, &styles, id, width)
+                        }
+                    });
                     Size { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }
                 },
             )
@@ -519,8 +550,9 @@ impl Layout {
                 Rect { x: l.location.x, y: l.location.y, w: l.size.width, h: l.size.height }
             };
             out.rects.insert(id, rect);
-            if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html)
-                && let Some(laid) = html_laid(
+            if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
+                let started = std::time::Instant::now();
+                let laid = html_laid(
                     &mut self.fonts,
                     &mut self.html_cache,
                     &mut self.html,
@@ -528,9 +560,11 @@ impl Layout {
                     id,
                     Some(rect.w),
                     self.live_resize,
-                )
-            {
-                out.html.insert(id, laid);
+                );
+                self.html_time += started.elapsed();
+                if let Some(laid) = laid {
+                    out.html.insert(id, laid);
+                }
             }
         }
         // A scroll view's content extends to its lowest child, plus its padding.
@@ -555,7 +589,7 @@ impl Layout {
 /// The layout roots in `roots` whose trees `marks` touch: the tree each marked node
 /// is in, and for a deep mark every tree under the node as well.
 fn touched(scene: &Scene, roots: &HashSet<NodeId>, marks: &crate::scene::LayoutMarks) -> HashSet<NodeId> {
-    let mut out = HashSet::new();
+    let mut out = HashSet::default();
     for &id in marks.deep.iter().chain(&marks.shallow) {
         out.extend(root_of(scene, roots, id));
     }
@@ -925,10 +959,11 @@ fn measure(
     cache: &mut Measured,
     shaped: &mut ShapedTexts,
     scene: &Scene,
+    styles: &StyleMap,
     id: NodeId,
     width: Option<f32>,
 ) -> (f32, f32) {
-    let (w, h) = natural(fonts, cache, shaped, scene, id, width);
+    let (w, h) = natural(fonts, cache, shaped, scene, styles, id, width);
     let explicit = |key: &str| scene.node(id)?.props.get(key).and_then(Value::as_f64).map(|v| v as f32);
     (explicit("w").unwrap_or(w), explicit("h").unwrap_or(h))
 }
@@ -940,13 +975,15 @@ fn natural(
     cache: &mut Measured,
     shaped: &mut ShapedTexts,
     scene: &Scene,
+    styles: &StyleMap,
     id: NodeId,
     width: Option<f32>,
 ) -> (f32, f32) {
     let Some(node) = scene.node(id) else { return (0.0, 0.0) };
     let p = &node.props;
-    let style = scene.style(id);
-    let font = crate::draw::text_font(&style, p);
+    // As [`Scene::style`] gives it, without cloning it.
+    let style = styles.get(&id).or_else(|| styles.get(&crate::scene::ROOT)).expect("the root has a style");
+    let font = crate::draw::text_font(style, p);
     // A control's height and side padding: the sheet's `height` and `padding`.
     let tall = style.height.unwrap_or(CONTROL_HEIGHT);
     let s = |key: &str| p.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
@@ -1189,7 +1226,15 @@ impl Layout {
                 Some(node_text_size(&mut self.fonts, &mut self.shaped, id, &text, &font, limit, runs))
             }
             NodeKind::Button | NodeKind::Checkbox | NodeKind::Toggle | NodeKind::Select | NodeKind::Menu => {
-                Some(natural(&mut self.fonts, &mut self.measured, &mut self.shaped, scene, id, None))
+                Some(natural(
+                    &mut self.fonts,
+                    &mut self.measured,
+                    &mut self.shaped,
+                    scene,
+                    &scene.styles(),
+                    id,
+                    None,
+                ))
             }
             _ => None,
         }

@@ -145,7 +145,7 @@ fn commit(d: &mut Desktop, request_id: u64, window: u64, ops: Value) {
 }
 
 /// Each node's rectangle and clip on screen, and each scroll view's content size.
-type Placed = (HashMap<NodeId, (Rect, Rect)>, Vec<(NodeId, (f32, f32))>);
+type Placed = (rustc_hash::FxHashMap<NodeId, (Rect, Rect)>, Vec<(NodeId, (f32, f32))>);
 
 /// Where everything is on screen, and how far each scroll view scrolls.
 fn placed(d: &Desktop) -> Placed {

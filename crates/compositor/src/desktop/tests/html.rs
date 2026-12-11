@@ -40,6 +40,23 @@ fn link_point(d: &mut Desktop, page: NodeId, i: usize) -> (f32, f32) {
 }
 
 #[test]
+fn layout_reports_the_html_part_of_its_work_apart() {
+    let mut d = desk();
+    d.relayout();
+    d.take_phases();
+    page(&mut d);
+    let p = d.take_phases();
+    assert_eq!(p.html.nodes, 1, "one page laid out: {p:?}");
+    assert!(p.html.runs >= 1 && p.html.time <= p.layout.time, "html is part of layout: {p:?}");
+    // A window with no page lays out no html.
+    open(&mut d, 2, widgets());
+    d.relayout();
+    let p = d.take_phases();
+    assert!(p.layout.runs >= 1, "{p:?}");
+    assert_eq!(p.html, crate::stats::Work::default(), "{p:?}");
+}
+
+#[test]
 fn a_page_is_as_tall_as_its_tree_and_draws_its_text() {
     let mut d = desk();
     let (_, scroll, page) = page(&mut d);

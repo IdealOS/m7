@@ -23,7 +23,9 @@
 //! where it was in the stack until its animation ends, taking no input.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+// FxHash, not SipHash: these maps are keyed by node ids, looked up many times a
+// layout pass, and nothing outside chooses the keys.
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use std::sync::Arc;
 
 use protocol::{NodeId, NodeKind, Props, SceneOp};
@@ -135,10 +137,10 @@ struct Kept {
 impl Default for DrawCache {
     fn default() -> Self {
         DrawCache {
-            layers: HashMap::new(),
-            touched: HashSet::new(),
+            layers: HashMap::default(),
+            touched: HashSet::default(),
             all: true,
-            moving: HashSet::new(),
+            moving: HashSet::default(),
             drawn: 0,
         }
     }
@@ -302,7 +304,7 @@ impl Styles {
     fn new(builtin: Arc<Sheet>, system: Arc<Sheet>, dark: bool, pinned: HashSet<NodeId>) -> Styles {
         let scope = Scope::system(system.clone(), dark);
         let builtin_scope = Scope::system(builtin.clone(), dark);
-        Styles { builtin, system, dark, scope, builtin_scope, pinned, apps: HashMap::new() }
+        Styles { builtin, system, dark, scope, builtin_scope, pinned, apps: HashMap::default() }
     }
 }
 
@@ -1089,7 +1091,7 @@ impl Default for Scene {
 
 impl Scene {
     pub fn new() -> Self {
-        let mut nodes = HashMap::new();
+        let mut nodes = HashMap::default();
         nodes.insert(
             ROOT,
             Node { kind: NodeKind::Group, props: Props::new(), children: Vec::new(), parent: None },
@@ -1098,29 +1100,29 @@ impl Scene {
             nodes,
             dirty: true,
             layout_marks: LayoutMarks { all: true, ..LayoutMarks::default() },
-            layout: HashMap::new(),
-            laid: HashMap::new(),
+            layout: HashMap::default(),
+            laid: HashMap::default(),
             last_laid: Vec::new(),
-            content: HashMap::new(),
-            html_docs: HashMap::new(),
-            html_laid: HashMap::new(),
+            content: HashMap::default(),
+            html_docs: HashMap::default(),
+            html_laid: HashMap::default(),
             styles: {
                 let builtin = Arc::new(Sheet::system());
-                Styles::new(builtin.clone(), builtin, false, HashSet::new())
+                Styles::new(builtin.clone(), builtin, false, HashSet::default())
             },
             computed_styles: RefCell::new(None),
             style_marks: RefCell::new(StyleMarks { all: true, ..StyleMarks::default() }),
             fade: Cell::new(anim::STATE_FADE),
             anim: RefCell::new(Animator::default()),
-            shadowed: HashMap::new(),
+            shadowed: HashMap::default(),
             style_work: Cell::new(crate::stats::Work::default()),
             shadows: true,
             draw_cache: RefCell::new(DrawCache::default()),
-            toward: HashMap::new(),
-            held: HashSet::new(),
+            toward: HashMap::default(),
+            held: HashSet::default(),
             ghosts: Vec::new(),
             generation: 0,
-            canvas_index: RefCell::new(HashMap::new()),
+            canvas_index: RefCell::new(HashMap::default()),
         }
     }
 
@@ -1679,7 +1681,7 @@ impl Scene {
         &self,
         before: Option<&HashMap<NodeId, Style>>,
     ) -> (Arc<HashMap<NodeId, Style>>, usize) {
-        let mut out = HashMap::with_capacity(self.nodes.len());
+        let mut out = HashMap::with_capacity_and_hasher(self.nodes.len(), Default::default());
         let scope = &self.styles.scope;
         let root = scope.root(None);
         out.insert(ROOT, root.clone());
@@ -1726,7 +1728,7 @@ impl Scene {
             .collect();
         order.sort_unstable();
         let fade = self.fade.replace(anim::STATE_FADE);
-        let mut done = HashSet::new();
+        let mut done = HashSet::default();
         for (_, id) in order {
             if done.contains(&id) {
                 continue;
@@ -2167,7 +2169,7 @@ impl Scene {
     /// Inside a transformed group, where they'd be untransformed: see
     /// [`Scene::transforms`].
     pub fn screen_rects(&self) -> HashMap<NodeId, (Rect, Rect)> {
-        let mut out = HashMap::new();
+        let mut out = HashMap::default();
         for &child in self.top_level() {
             self.walk(
                 child,
@@ -2770,7 +2772,7 @@ impl Scene {
     /// through (logical px, from where [`Scene::screen_rects`] puts it to the
     /// screen). Nodes with none aren't listed.
     pub fn transforms(&self) -> HashMap<NodeId, Affine> {
-        let mut out = HashMap::new();
+        let mut out = HashMap::default();
         for &child in self.top_level() {
             self.walk(
                 child,
