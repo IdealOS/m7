@@ -210,6 +210,10 @@ impl Out<'_> {
         radius: f32,
         clip: Rect,
     ) {
+        // Borders on some sides only: the fill, and a straight rule on each side
+        // that has one, over it.
+        let sides = style.border_sides;
+        let border_width = if sides.is_some() { 0.0 } else { border_width };
         self.quad_clipped(rect, fill, border, border_width, radius, clip);
         if let Some(quad) = self.layer.quads.last_mut() {
             quad.gradient = style.background_image.as_deref().map(|g| g.over(fill));
@@ -228,6 +232,17 @@ impl Out<'_> {
             self.quad_clipped(inner, Rgba::TRANSPARENT, Rgba::TRANSPARENT, 0.0, r, clip);
             if let Some(quad) = self.layer.quads.last_mut() {
                 quad.gradient = Some(*top);
+            }
+        }
+        if let Some([top, right, bottom, left]) = sides {
+            let rules = [
+                Rect { h: top, ..rect },
+                Rect { x: rect.x + rect.w - right, w: right, ..rect },
+                Rect { y: rect.y + rect.h - bottom, h: bottom, ..rect },
+                Rect { w: left, ..rect },
+            ];
+            for rule in rules.into_iter().filter(|r| r.w > 0.0 && r.h > 0.0) {
+                self.quad_clipped(rule, border, Rgba::TRANSPARENT, 0.0, 0.0, clip);
             }
         }
     }
@@ -545,6 +560,7 @@ pub fn draw(
             // its own `gradient` replaces the gradient.
             let fill = color(p, "color", style, fill);
             let border = color(p, "border_color", style, border);
+            let at = o.layer.quads.len();
             o.background(
                 rect,
                 style,
@@ -553,7 +569,8 @@ pub fn draw(
                 num(p, "border_width", style.border_width.unwrap_or(0.0)),
                 radius(p, style, 0.0),
             );
-            if let Some(quad) = o.layer.quads.last_mut() {
+            // Its own quad, the first it drew (side rules may follow it).
+            if let Some(quad) = o.layer.quads.get_mut(at) {
                 if let Some(own) = gradient_of(p, style, "", fill) {
                     quad.gradient = Some(own);
                 }
@@ -1509,6 +1526,35 @@ mod tests {
         assert_eq!(sliced(json!(12)), BorderMode::Image { slice: Length::px(12.0) });
         assert_eq!(sliced(json!(-1)), BorderMode::Layered);
         assert_eq!(sliced(json!("wide")), BorderMode::Layered);
+    }
+
+    #[test]
+    fn borders_on_some_sides_draw_as_rules_over_the_fill() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let sheet = Sheet::parse(
+            ".pane { background: #ffffff; border-color: #ff0000; border-bottom: 2px solid; \
+             border-left-width: 1px }",
+        )
+        .strict()
+        .unwrap();
+        let scope = Scope::system(std::sync::Arc::new(sheet), false);
+        let p = props(json!({"class": "pane"}));
+        let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p));
+        assert_eq!(style.border_sides, Some([0.0, 0.0, 2.0, 1.0]));
+        let node = Node { kind: NodeKind::Rect, props: p, children: Vec::new(), parent: None };
+        let mut layer = Layer::default();
+        let rect = Rect { x: 10.0, y: 10.0, w: 40.0, h: 20.0 };
+        draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
+        let red = Rgba([255, 0, 0, 255]);
+        let quads: Vec<_> = layer.quads.iter().map(|q| (q.rect, q.color, q.border_width)).collect();
+        assert_eq!(
+            quads,
+            [
+                (rect, Rgba([255, 255, 255, 255]), 0.0),
+                (Rect { y: 28.0, h: 2.0, ..rect }, red, 0.0),
+                (Rect { w: 1.0, ..rect }, red, 0.0),
+            ]
+        );
     }
 
     #[test]

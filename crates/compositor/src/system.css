@@ -137,6 +137,12 @@ text_field:focus, text_area:focus { border-color: var(--focus); border-width: 2p
 
 toolbar { background: var(--surface-alt); }
 
+/* A rule along one side, as CSS Test has: for toolbars, panes and tabs. */
+.border-top { border-top: 1px solid var(--control-border); }
+.border-right { border-right: 1px solid var(--control-border); }
+.border-bottom { border-bottom: 1px solid var(--control-border); }
+.border-left { border-left: 1px solid var(--control-border); }
+
 /* A table's header, which the compositor draws: as if it were a rect of class
    `table-header` in the table. Its height, the room either side of every cell
    (padding-left), its background, its text, and its border colour for the line
