@@ -29,7 +29,10 @@
 //! `border-radius`, and the `border` shorthand, which as in CSS sets what it
 //! leaves out to `medium`, `none` and `currentcolor`; one side's border,
 //! `border-top` (and `-right`, `-bottom`, `-left`, each with a `-width` too),
-//! drawn as a straight rule in the border's one colour; `padding` (one to four
+//! drawn as a straight rule in the border's one colour; `outline` (width,
+//! style and colour), `outline-width`, `outline-offset` (px, may be negative)
+//! and `outline-color`, a ring outside the border that replaces the focus ring
+//! (`outline: none` in a `:focus` rule hides it); `padding` (one to four
 //! px values, as CSS writes them, or `padding-top` and the other sides) and
 //! `height` (px), which size buttons, selects, menus and text fields (only
 //! their side padding counts so far), title bars (`.titlebar`) and a table's
@@ -176,6 +179,7 @@ enum Prop {
     CaretColor,
     SelectionColor,
     PlaceholderColor,
+    OutlineColor,
     FontFamily,
     FontSize,
     FontWeight,
@@ -199,6 +203,10 @@ enum Decl {
     Padding(usize, f32),
     /// `height`, in px: how tall a control is.
     Height(f32),
+    /// `outline-width` (and `outline`'s width, 0 for `none`), in px.
+    OutlineWidth(f32),
+    /// `outline-offset`, in px: the gap between the outline and the border.
+    OutlineOffset(f32),
     /// `border-top` and the others, `border-top-width` and the others: one side's
     /// width (top, right, bottom, left).
     BorderSide(usize, f32),
@@ -653,6 +661,8 @@ impl Parser<'_> {
                         | Decl::BorderSlice(_)
                         | Decl::BorderLayer(_)
                         | Decl::BorderWidth(_)
+                        | Decl::OutlineWidth(_)
+                        | Decl::OutlineOffset(_)
                         | Decl::BorderSide(..)
                         | Decl::Radius(_)
                         | Decl::BorderStyle(_)
@@ -753,6 +763,35 @@ impl Parser<'_> {
     fn decl(&mut self, name: &str, at: usize) -> Result<Vec<Decl>, ParseError> {
         match name {
             "border" => self.border(),
+            "outline" => {
+                let (width, visible, color) = self.border_words()?;
+                let mut out =
+                    vec![Decl::OutlineWidth(if visible == Some(false) { 0.0 } else { width.unwrap_or(3.0) })];
+                if let Some(c) = color {
+                    out.push(Decl::Color(Prop::OutlineColor, c));
+                }
+                Ok(out)
+            }
+            "outline-width" => {
+                let w = self.value_with(|t| {
+                    border_width(t, true)
+                        .ok_or_else(|| format!("{t:?}: a width in px, thin, medium or thick"))
+                })?;
+                Ok(vec![Decl::OutlineWidth(w)])
+            }
+            "outline-offset" => {
+                let n = self.value_with(|t| {
+                    let n: f32 = t
+                        .trim()
+                        .strip_suffix("px")
+                        .unwrap_or(t.trim())
+                        .trim_end()
+                        .parse()
+                        .map_err(|_| format!("{t:?}: a size in px"))?;
+                    if n.is_finite() { Ok(n.clamp(-16.0, 16.0)) } else { Err(format!("{t:?}: a size in px")) }
+                })?;
+                Ok(vec![Decl::OutlineOffset(n)])
+            }
             "border-top" | "border-right" | "border-bottom" | "border-left" => {
                 self.border_side(side_of(name.trim_start_matches("border-")))
             }
@@ -929,6 +968,7 @@ impl Parser<'_> {
             "caret-color" => Prop::CaretColor,
             "selection-color" => Prop::SelectionColor,
             "placeholder-color" => Prop::PlaceholderColor,
+            "outline-color" => Prop::OutlineColor,
             "font-family" => Prop::FontFamily,
             "font-size" => Prop::FontSize,
             "font-weight" => Prop::FontWeight,
@@ -939,7 +979,7 @@ impl Parser<'_> {
             other => {
                 self.pos = at;
                 return self.error(format!(
-                    "no property {other:?} (styles set colours, fonts, borders, padding, height and gap only)"
+                    "no property {other:?} (styles set colours, fonts, borders, outlines, padding, height and gap only)"
                 ));
             }
         };
@@ -1187,6 +1227,12 @@ pub struct Style {
     /// inherited, and never set by a rule with a state.
     pub padding: [Option<f32>; 4],
     pub height: Option<f32>,
+    /// The outline drawn outside the border (the focus ring where the sheet sets
+    /// none): `outline-width`, `outline-offset` and `outline-color`. Not
+    /// inherited.
+    pub outline_width: Option<f32>,
+    pub outline_offset: Option<f32>,
+    pub outline_color: Option<Rgba>,
     /// `gap`: between a widget's icon and its label, in px. Not inherited.
     pub gap: Option<f32>,
 }
@@ -1212,6 +1258,9 @@ impl Style {
             && self.radius == o.radius
             && self.padding == o.padding
             && self.height == o.height
+            && self.outline_width == o.outline_width
+            && self.outline_offset == o.outline_offset
+            && self.outline_color == o.outline_color
             && self.gap == o.gap
     }
 
@@ -1350,6 +1399,9 @@ impl Scope {
                 radius: None,
                 padding: [None; 4],
                 height: None,
+                outline_width: None,
+                outline_offset: None,
+                outline_color: None,
                 gap: None,
             },
         };
@@ -1410,6 +1462,9 @@ fn inherit(parent: &Style) -> Style {
         radius: None,
         padding: [None; 4],
         height: None,
+        outline_width: None,
+        outline_offset: None,
+        outline_color: None,
         gap: None,
     }
 }
@@ -1446,6 +1501,7 @@ impl Late {
                 Prop::CaretColor => style.caret = Some(c),
                 Prop::SelectionColor => style.selection = Some(c),
                 Prop::PlaceholderColor => style.placeholder = Some(c),
+                Prop::OutlineColor => style.outline_color = Some(c),
                 _ => {}
             }
         }
@@ -1515,6 +1571,7 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
                     Prop::CaretColor => style.caret = Some(c),
                     Prop::SelectionColor => style.selection = Some(c),
                     Prop::PlaceholderColor => style.placeholder = Some(c),
+                    Prop::OutlineColor => style.outline_color = Some(c),
                     _ => {}
                 }
             }
@@ -1533,6 +1590,8 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::Radius(r) => style.radius = Some(*r),
             Decl::Padding(side, n) => style.padding[*side] = Some(*n),
             Decl::Height(h) => style.height = Some(*h),
+            Decl::OutlineWidth(w) => style.outline_width = Some(*w),
+            Decl::OutlineOffset(o) => style.outline_offset = Some(*o),
             Decl::Gap(g) => style.gap = Some(*g),
             Decl::BorderStyle(drawn) => late.no_border = !drawn,
             Decl::Image(image) => late.image = Some(image.clone()),
@@ -1921,7 +1980,7 @@ mod tests {
         assert!(
             err("button { margin: 4px }")
                 .message
-                .contains("colours, fonts, borders, padding, height and gap only")
+                .contains("colours, fonts, borders, outlines, padding, height and gap only")
         );
         assert!(err("button { color: #fff").message.contains("never closes"));
         assert!(err("@media x { }").message.contains("only @dark"));

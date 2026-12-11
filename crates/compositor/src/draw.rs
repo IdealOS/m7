@@ -1206,26 +1206,33 @@ pub fn draw(
             }
         }
     }
-    // A focus ring around whatever has keyboard focus (text fields show theirs in
-    // their border).
-    if focused
-        && !matches!(
-            node.kind,
-            NodeKind::TextField
-                | NodeKind::TextArea
-                | NodeKind::Slider
-                | NodeKind::Terminal
-                | NodeKind::Surface
-        )
-    {
-        let ring = Rect { x: rect.x - 3.0, y: rect.y - 3.0, w: rect.w + 6.0, h: rect.h + 6.0 };
-        o.quad(
-            ring,
-            Rgba::TRANSPARENT,
-            style.var("focus"),
-            2.0,
-            style.radius.unwrap_or(theme::radius::M) + 3.0,
-        );
+    // The outline a sheet gives it (`outline`, `outline-offset`), or where it
+    // gives none, a focus ring around whatever has keyboard focus (text fields
+    // show theirs in their border).
+    let ring = match style.outline_width {
+        Some(w) => Some(w),
+        None if focused
+            && !matches!(
+                node.kind,
+                NodeKind::TextField
+                    | NodeKind::TextArea
+                    | NodeKind::Slider
+                    | NodeKind::Terminal
+                    | NodeKind::Surface
+            ) =>
+        {
+            Some(2.0)
+        }
+        None => None,
+    };
+    if let Some(w) = ring.filter(|&w| w > 0.0) {
+        let out = style.outline_offset.unwrap_or(1.0) + w;
+        let at = Rect { x: rect.x - out, y: rect.y - out, w: rect.w + 2.0 * out, h: rect.h + 2.0 * out };
+        if at.w > 0.0 && at.h > 0.0 {
+            let color = style.outline_color.unwrap_or_else(|| style.var("focus"));
+            let r = (style.radius.unwrap_or(theme::radius::M) + out).max(0.0);
+            o.quad(at, Rgba::TRANSPARENT, color, w, r);
+        }
     }
 }
 
@@ -1607,6 +1614,35 @@ mod tests {
                 (Rect { w: 1.0, ..rect }, red, 0.0),
             ]
         );
+    }
+
+    #[test]
+    fn an_outline_rings_a_node_as_the_sheet_says_or_the_focus_ring_where_it_says_none() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let ring = |css: &str, focused: bool| {
+            let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+            let p = props(json!({"label": "OK", "_focus": focused}));
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Button, &p));
+            let node = Node { kind: NodeKind::Button, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            let rect = Rect { x: 10.0, y: 10.0, w: 40.0, h: 20.0 };
+            draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
+            layer.quads.iter().find(|q| q.rect.x < rect.x).map(|q| (q.rect, q.border_width, q.border_color))
+        };
+        let focus = Rgba([255, 167, 51, 255]);
+        let root = ":root { --focus: #ffa733 }";
+        // The focus ring: 2px, a pixel out from the border.
+        assert_eq!(ring(root, true), Some((Rect { x: 7.0, y: 7.0, w: 46.0, h: 26.0 }, 2.0, focus)));
+        assert_eq!(ring(root, false), None);
+        assert_eq!(ring(&format!("{root} button:focus {{ outline: none }}"), true), None, "outline: none");
+        // A sheet's own, focused or not, with its offset and colour.
+        let own = format!("{root} button {{ outline: 1px solid #ff0000; outline-offset: 0 }}");
+        let red = Rgba([255, 0, 0, 255]);
+        assert_eq!(ring(&own, false), Some((Rect { x: 9.0, y: 9.0, w: 42.0, h: 22.0 }, 1.0, red)));
+        let wide = format!(
+            "{root} button:focus {{ outline-width: 3px; outline-offset: 2px; outline-color: #ff0000 }}"
+        );
+        assert_eq!(ring(&wide, true), Some((Rect { x: 5.0, y: 5.0, w: 50.0, h: 30.0 }, 3.0, red)));
     }
 
     #[test]

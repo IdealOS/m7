@@ -133,6 +133,8 @@ text_field, text_area {
   height: 26px;
   padding: 3px 7px;
 }
+/* What has keyboard focus gets a 2px ring a pixel out in --focus, unless a
+   sheet gives it an outline (outline: none in a :focus rule hides it). */
 text_field:focus, text_area:focus { border-color: var(--focus); border-width: 2px; }
 
 toolbar { background: var(--surface-alt); }
