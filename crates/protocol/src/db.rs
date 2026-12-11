@@ -87,6 +87,11 @@ pub const SERVICE: &str = "db";
 /// | `cache_usage` | none        | [`CacheUsageResult`] |
 /// | `clear_cache` | none        | [`CacheUsageResult`]: what was let go |
 /// | `missing_blobs` | [`MissingBlobsParams`] | [`MissingBlobsResult`] |
+/// | `sync_types` | none | [`SyncTypes`] (system services) |
+/// | `set_sync_types` | [`SyncTypes`] | null (system services) |
+/// | `sync_outgoing` | [`SyncOutgoingParams`] | [`SyncOutgoing`] (system services) |
+/// | `sync_sent` | [`SyncSentParams`] | null (system services) |
+/// | `sync_import` | [`SyncImportParams`] | [`SyncImported`] (system services) |
 ///
 /// A cached blob is a copy of something fetched from elsewhere (a picture from
 /// the web in a feed item or an email), stored with `put_blob` and then kept
@@ -150,6 +155,11 @@ pub mod method {
     pub const CACHE_USAGE: &str = "cache_usage";
     pub const CLEAR_CACHE: &str = "clear_cache";
     pub const MISSING_BLOBS: &str = "missing_blobs";
+    pub const SYNC_TYPES: &str = "sync_types";
+    pub const SET_SYNC_TYPES: &str = "set_sync_types";
+    pub const SYNC_OUTGOING: &str = "sync_outgoing";
+    pub const SYNC_SENT: &str = "sync_sent";
+    pub const SYNC_IMPORT: &str = "sync_import";
 }
 
 /// The methods that take `view_as`, besides `watch`: reading, never changing.
@@ -759,6 +769,92 @@ pub struct MissingBlobsParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MissingBlobsResult {
     pub missing: Vec<String>,
+}
+
+// --- Sync between devices (`docs/sync-protocol.md`): for backupd only. ---
+
+/// The document types this device syncs: the result of `sync_types`, and the
+/// params of `set_sync_types`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncTypes {
+    pub types: Vec<String>,
+}
+
+/// One document's changes as sync carries them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncRecord {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub doc_type: String,
+    /// When the document was made (ms).
+    pub created: i64,
+    /// Loro updates (or a snapshot), hex.
+    pub bytes: String,
+}
+
+/// The most raw record bytes `sync_outgoing` puts in one answer, and a
+/// `sync_import` should carry: hex doubles them, and a bus frame holds 4 MB.
+pub const SYNC_BATCH_BYTES: u64 = 1 << 20;
+
+/// Params of `sync_outgoing`: at most `limit` documents, and about `max_bytes`
+/// of them (one bigger document still comes alone).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncOutgoingParams {
+    pub limit: u32,
+    pub max_bytes: u64,
+}
+
+/// Result of `sync_outgoing`: synced documents changed since the last `sync_sent`,
+/// and what `sync_sent` needs back once they're on their way.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncOutgoing {
+    pub records: Vec<SyncRecord>,
+    /// Each record's document's version (hex), in the same order.
+    pub versions: Vec<String>,
+    /// How far through the database's changes this looked.
+    pub through: i64,
+}
+
+/// Params of `sync_sent`: the `versions` and `through` of a `sync_outgoing`, and
+/// its records' ids.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncSentParams {
+    pub ids: Vec<String>,
+    pub versions: Vec<String>,
+    pub through: i64,
+}
+
+/// Params of `sync_import`: records from other devices, each merged as a change
+/// set by `origin`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncImportParams {
+    pub records: Vec<SyncRecord>,
+    pub origin: String,
+}
+
+/// Result of `sync_import`: of the records, how many changed something, how many
+/// were already here, how many were of types this device doesn't sync (left
+/// alone), and the ones that couldn't be merged, with why.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncImported {
+    pub changed: u32,
+    pub unchanged: u32,
+    pub ignored: u32,
+    pub skipped: Vec<SyncSkipped>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SyncSkipped {
+    pub id: String,
+    pub why: String,
 }
 
 /// Params of `get_blob` and `blob_info`.

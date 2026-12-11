@@ -66,6 +66,8 @@ import {
   type OffsiteBackedUp,
   type OffsiteSetUp,
   type OffsiteStatus,
+  type SyncRun,
+  type SyncStatus,
   type NetStatus,
   type NetworksResult,
   type OutputDevice,
@@ -122,7 +124,7 @@ import {
   zoneNamed,
 } from "./datetime.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
-import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "./offsite.ts";
+import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
 const SECTIONS = [
@@ -1382,7 +1384,10 @@ function backupSection(shown: () => boolean): UiNode {
     const pct = b.total ? Math.floor((100 * b.done) / b.total) : 0;
     return `${b.doing === "backing_up" ? "Backing up to" : "Restoring from"} ${b.drive}: ${pct}%`;
   };
-  const offsite = offsitePart(() => status()?.offsite ?? null);
+  const offsite = offsitePart(
+    () => status()?.offsite ?? null,
+    () => status()?.sync ?? null,
+  );
   const describeDrive = (d: Drive) => {
     const size = `${bytes(d.bytes)}, ${bytes(d.free)} free`;
     if (!d.set_up) return `${d.id} · ${size} · not used for backups`;
@@ -1471,11 +1476,14 @@ function backupSection(shown: () => boolean): UiNode {
 // The backup server: set up with an invite, then a backup daily and on demand,
 // encrypted on this device. The recovery code is shown once, at setup, and must be
 // typed back before its dialog closes: it's the only way to restore elsewhere.
+// Another device joins the same vault with that code and an invite of its own,
+// and then the two can sync to-dos through the server.
 /** The part, and the recovery-code dialog to put at the section's top level: a
  * dialog floats at its parent's place, and the part is low in the section. */
-function offsitePart(offsite: () => OffsiteStatus | null): { part: UiNode; codeDialog: UiNode } {
+function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus | null): { part: UiNode; codeDialog: UiNode } {
   const [server, setServer] = signal("https://");
   const [invite, setInvite] = signal("");
+  const [joinCode, setJoinCode] = signal("");
   const [message, setMessage] = signal("");
   const [setUp, setSetUp] = signal<OffsiteSetUp | null>(null);
   const [typed, setTyped] = signal("");
@@ -1496,11 +1504,22 @@ function offsitePart(offsite: () => OffsiteStatus | null): { part: UiNode; codeD
     void request("backup", "offsite_settings", params).catch((e: unknown) => setMessage(errorText(e)));
   const startSetup = () =>
     act("Setting up with the server…", async () => {
-      const r = await request<OffsiteSetUp>("backup", "offsite_setup", { server: server().trim(), invite: invite().trim() }, { timeoutMs: 120_000 });
+      const code = joinCode().trim();
+      const params = { server: server().trim(), invite: invite().trim(), ...(code ? { recovery_code: code } : {}) };
+      const r = await request<OffsiteSetUp>("backup", "offsite_setup", params, { timeoutMs: 120_000 });
       setInvite("");
+      setJoinCode("");
+      if (code) return "Joined. This device backs up to the same vault, and can sync with the others.";
       setTyped("");
       setSetUp(r);
       return "";
+    });
+  const syncSettings = (on: boolean) =>
+    void request("backup", "sync_settings", { on, types: SYNC_TYPES }).catch((e: unknown) => setMessage(errorText(e)));
+  const syncNow = () =>
+    act("Syncing…", async () => {
+      const r = await request<SyncRun>("backup", "sync_now", null, { timeoutMs: 10 * 60_000 });
+      return `Synced: ${r.sent} sent, ${r.received} received.`;
     });
   const backUpNow = () =>
     act("Backing up to the server…", async () => {
@@ -1521,6 +1540,8 @@ function offsitePart(offsite: () => OffsiteStatus | null): { part: UiNode; codeD
         textField({ placeholder: "Invite code", value: invite, onChange: setInvite, onSubmit: () => void startSetup(), w: 260 }),
         button({ label: "Set up", onClick: () => void startSetup() }),
       ),
+      textField({ placeholder: "Recovery code, to join another device's vault (optional)", value: joinCode, onChange: setJoinCode, w: 440 }),
+      muted("Leave it empty for a new vault. To sync with a device that's set up already, type the recovery code it showed, with an invite to the same vault."),
     ),
     // Set up.
     vstack(
@@ -1548,6 +1569,17 @@ function offsitePart(offsite: () => OffsiteStatus | null): { part: UiNode; codeD
       ),
       toggle({ label: "Include mail", checked: () => !(o()?.leave_out_mail ?? true), onChange: (on) => settings({ leave_out_mail: !on }) }),
       muted("Mail can be fetched again from its server, so it's left out unless you include it."),
+      label({ text: "Sync", size: 15, weight: "bold" }),
+      muted("To-dos sync every minute with the other devices in this vault, encrypted like backups."),
+      hstack(
+        { gap: 8, align: "center" },
+        toggle({ label: "Sync to-dos", checked: () => sync()?.on ?? false, onChange: syncSettings }),
+        button({ label: "Sync now", hidden: () => !(sync()?.on ?? false), onClick: () => void syncNow() }),
+      ),
+      note(() => {
+        const s = sync();
+        return s ? syncLine(s, (ms) => since(ms)) : "";
+      }),
     ),
     note(message),
   );

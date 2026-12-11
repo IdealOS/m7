@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 protocol.workspace = true
 db = { path = "../db" }
+hex = "0.4"
 bus-client.workspace = true
 serde.workspace = true
 serde_json.workspace = true

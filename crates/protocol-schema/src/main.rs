@@ -69,6 +69,14 @@ fn document() -> Value {
     g.subschema_for::<db::CacheUsageResult>();
     g.subschema_for::<db::MissingBlobsParams>();
     g.subschema_for::<db::MissingBlobsResult>();
+    g.subschema_for::<db::SyncTypes>();
+    g.subschema_for::<db::SyncRecord>();
+    g.subschema_for::<db::SyncOutgoingParams>();
+    g.subschema_for::<db::SyncOutgoing>();
+    g.subschema_for::<db::SyncSentParams>();
+    g.subschema_for::<db::SyncImportParams>();
+    g.subschema_for::<db::SyncImported>();
+    g.subschema_for::<db::SyncSkipped>();
     g.subschema_for::<db::TrimParams>();
     g.subschema_for::<db::TrimResult>();
     g.subschema_for::<db::VacuumResult>();
@@ -153,6 +161,9 @@ fn document() -> Value {
     g.subschema_for::<backup::OffsiteSetUp>();
     g.subschema_for::<backup::OffsiteSettingsParams>();
     g.subschema_for::<backup::OffsiteBackedUp>();
+    g.subschema_for::<backup::SyncStatus>();
+    g.subschema_for::<backup::SyncSettingsParams>();
+    g.subschema_for::<backup::SyncRun>();
     g.subschema_for::<protocol::import::DrivesResult>();
     g.subschema_for::<protocol::import::ComputersResult>();
     g.subschema_for::<protocol::import::SharesParams>();

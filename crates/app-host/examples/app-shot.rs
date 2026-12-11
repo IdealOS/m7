@@ -375,6 +375,7 @@ async fn start_services(
     tokio::task::spawn_local(audiod::serve(claim(protocol::audio::SERVICE).await?, engine));
     tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?));
     tokio::spawn(serve_session(claim(protocol::session::SERVICE).await?));
+    tokio::spawn(serve_backup(claim(protocol::backup::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
     // Speech: both voices "installed" (empty files where speechd looks), each
@@ -674,6 +675,61 @@ async fn serve_session(bus: Client) {
             }),
         };
         let _ = bus.respond(id, answer.map(|v| v.expect("serializes"))).await;
+    }
+}
+
+/// A stand-in backupd: no drive, offsite backup set up with a backup done this
+/// morning, and to-dos syncing. It answers `status` and `watch`, and nothing else.
+async fn serve_backup(bus: Client) {
+    use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteStatus, SyncRun, SyncStatus, method};
+    let Some(mut requests) = bus.take_requests() else { return };
+    let status = BackupStatus {
+        drives: Vec::new(),
+        busy: None,
+        error: None,
+        offsite: OffsiteStatus {
+            set_up: true,
+            server: Some("https://backup.example.com".into()),
+            leave_out_mail: true,
+            limit: 1_000_000,
+            last: Some(OffsiteBackedUp {
+                name: "snapshot-pi-1796029200000".into(),
+                taken: SEEDED,
+                docs: 1240,
+                blobs: 86,
+                bytes_total: 412_000_000,
+                bytes_uploaded: 3_100_000,
+                left_out_docs: 18_400,
+                left_out_bytes: 1_900_000_000,
+                pieces_uploaded: 12,
+                objects_uploaded: 3,
+            }),
+            busy: None,
+            error: None,
+        },
+        sync: SyncStatus {
+            on: true,
+            types: vec!["Todo".into()],
+            last: Some(SyncRun { at: NOW - 60_000, sent: 2, received: 5, changed: 3, skipped: 0 }),
+            busy: false,
+            error: None,
+        },
+    };
+    let value = serde_json::to_value(&status).expect("serializes");
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, stream, .. } = incoming else { continue };
+        if method == method::WATCH && stream {
+            let _ = bus.stream(id, value.clone()).await;
+            continue;
+        }
+        let answer = match method.as_str() {
+            method::STATUS => Ok(value.clone()),
+            other => Err(protocol::bus::BusError {
+                code: protocol::bus::code::BAD_REQUEST.into(),
+                message: format!("the stand-in backup has no method {other:?}"),
+            }),
+        };
+        let _ = bus.respond(id, answer).await;
     }
 }
 

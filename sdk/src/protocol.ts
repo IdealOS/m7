@@ -406,6 +406,8 @@ export type BackupStatus = {
   error?: string | null;
   /** Offsite backup. */
   offsite?: OffsiteStatus;
+  /** Sync with the vault's other devices. */
+  sync?: SyncStatus;
 };
 
 /** Result of `backups`: every backup on the drive, newest first. */
@@ -1740,7 +1742,16 @@ export type OffsiteSettingsParams = { leave_out_mail?: boolean | null; limit?: n
  * code made on it; `name` is what the server calls this device (its hostname if
  * not given).
  */
-export type OffsiteSetupParams = { server: string; invite: string; name?: string | null };
+export type OffsiteSetupParams = {
+  server: string;
+  invite: string;
+  name?: string | null;
+  /**
+   * To join a vault another device set up (so the two can sync): the recovery
+   * code it showed. The invite must be for that vault. Without it, a new vault key.
+   */
+  recovery_code?: string | null;
+};
 
 /** Offsite backup: whether it's set up, its settings, and how it's going. */
 export type OffsiteStatus = {
@@ -2489,6 +2500,93 @@ export type SurfacePart =
   }
   /** Buffer `buffer` holds a new frame. `seq` counts frames. */
   | { part: "frame"; buffer: number; seq: number };
+
+/**
+ * Params of `sync_import`: records from other devices, each merged as a change
+ * set by `origin`.
+ */
+export type SyncImportParams = { records: SyncRecord[]; origin: string };
+
+/**
+ * Result of `sync_import`: of the records, how many changed something, how many
+ * were already here, how many were of types this device doesn't sync (left
+ * alone), and the ones that couldn't be merged, with why.
+ */
+export type SyncImported = { changed: number; unchanged: number; ignored: number; skipped: SyncSkipped[] };
+
+/**
+ * Result of `sync_outgoing`: synced documents changed since the last `sync_sent`,
+ * and what `sync_sent` needs back once they're on their way.
+ */
+export type SyncOutgoing = {
+  records: SyncRecord[];
+  /** Each record's document's version (hex), in the same order. */
+  versions: string[];
+  /** How far through the database's changes this looked. */
+  through: number;
+};
+
+/**
+ * Params of `sync_outgoing`: at most `limit` documents, and about `max_bytes`
+ * of them (one bigger document still comes alone).
+ */
+export type SyncOutgoingParams = { limit: number; max_bytes: number };
+
+/** One document's changes as sync carries them. */
+export type SyncRecord = {
+  id: string;
+  type: string;
+  /** When the document was made (ms). */
+  created: number;
+  /** Loro updates (or a snapshot), hex. */
+  bytes: string;
+};
+
+/** What one sync round did. */
+export type SyncRun = {
+  /** When it finished (ms). */
+  at: number;
+  /** Documents whose changes went up. */
+  sent: number;
+  /** Records taken in from the vault, and how many changed something here. */
+  received: number;
+  changed: number;
+  /** Records that didn't open or merge (see backupd's log). */
+  skipped: number;
+};
+
+/**
+ * Params of `sync_sent`: the `versions` and `through` of a `sync_outgoing`, and
+ * its records' ids.
+ */
+export type SyncSentParams = { ids: string[]; versions: string[]; through: number };
+
+/** Params of `sync_settings`: what to change. */
+export type SyncSettingsParams = { on?: boolean | null; types?: string[] | null };
+
+export type SyncSkipped = { id: string; why: string };
+
+/**
+ * Sync between the offsite vault's devices (`docs/sync-protocol.md`): every
+ * minute while `on`, once offsite backup is set up.
+ */
+export type SyncStatus = {
+  on: boolean;
+  /** The document types that sync (`Todo`, ...). */
+  types: string[];
+  /** A round in progress. */
+  busy?: boolean;
+  /** Why the last round failed, until one succeeds. */
+  error?: string | null;
+  /** The newest round that finished. */
+  last?: SyncRun | null;
+};
+
+/**
+ * The document types this device syncs: the result of `sync_types`, and the
+ * params of `set_sync_types`.
+ */
+export type SyncTypes = { types: string[] };
 
 /** Result of `system_style`: the built-in system style sheet, for reference. */
 export type SystemStyleResult = { css: string };

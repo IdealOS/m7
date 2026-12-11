@@ -17,7 +17,11 @@
 //! [`db::Store`] (tests) and against dbd.
 
 use backup_crypto::sync::{Payload, SyncKeys};
+use bus_client::Client as Bus;
 use db::Record;
+use protocol::db::{self as wire, SYNC_BATCH_BYTES, SyncImported, SyncOutgoing, SyncRecord, SyncSkipped};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
 
 use super::client::Client;
 use super::{Error, Result};
@@ -29,22 +33,23 @@ const PAGE: u32 = 1000;
 /// The change set origin of what other devices sent.
 pub const ORIGIN: &str = "sync";
 
-/// A store that syncs: [`db::Store`]'s sync methods.
+/// A store that syncs: [`db::Store`]'s sync methods, or dbd's.
 pub trait Replica {
     /// What [`Replica::sent`] needs back to mark a batch sent.
     type Batch;
+    /// Up to `limit` documents' new changes, and about [`SYNC_BATCH_BYTES`] of them.
     fn outgoing(&mut self, limit: u32) -> Result<(Vec<Record>, Self::Batch)>;
     fn sent(&mut self, batch: Self::Batch) -> Result<()>;
-    /// Merge `record`; whether anything changed. `Ok(None)` if this device doesn't
-    /// sync the record's type, which it skips.
-    fn import(&mut self, record: &Record, origin: &str) -> Result<Option<bool>>;
+    /// Merge records from other devices, leaving alone those of types this device
+    /// doesn't sync.
+    fn import(&mut self, records: Vec<Record>, origin: &str) -> Result<SyncImported>;
 }
 
 impl Replica for db::Store {
     type Batch = db::Outgoing;
 
     fn outgoing(&mut self, limit: u32) -> Result<(Vec<Record>, db::Outgoing)> {
-        let out = self.sync_outgoing(limit).map_err(local)?;
+        let out = self.sync_outgoing_within(limit, SYNC_BATCH_BYTES).map_err(local)?;
         Ok((out.records.clone(), out))
     }
 
@@ -52,16 +57,85 @@ impl Replica for db::Store {
         self.sync_sent(&batch).map_err(local)
     }
 
-    fn import(&mut self, record: &Record, origin: &str) -> Result<Option<bool>> {
-        if !self.sync_types().map_err(local)?.contains(&record.doc_type) {
-            return Ok(None);
+    fn import(&mut self, records: Vec<Record>, origin: &str) -> Result<SyncImported> {
+        let types = self.sync_types().map_err(local)?;
+        let mut done = SyncImported::default();
+        for record in records {
+            if !types.contains(&record.doc_type) {
+                done.ignored += 1;
+                continue;
+            }
+            match self.sync_import(&record, origin) {
+                Ok(true) => done.changed += 1,
+                Ok(false) => done.unchanged += 1,
+                Err(e) => done.skipped.push(SyncSkipped { id: record.id, why: e.to_string() }),
+            }
         }
-        self.sync_import(record, origin).map(Some).map_err(local)
+        Ok(done)
     }
 }
 
 fn local(e: db::Error) -> Error {
     Error::Local(e.to_string())
+}
+
+/// dbd, over the bus, from a blocking thread: what backupd syncs.
+pub struct DbReplica {
+    bus: Bus,
+    runtime: tokio::runtime::Handle,
+}
+
+impl DbReplica {
+    /// Call from a blocking thread (`spawn_blocking`) of `runtime`.
+    pub fn new(bus: Bus, runtime: tokio::runtime::Handle) -> DbReplica {
+        DbReplica { bus, runtime }
+    }
+
+    fn call<T: DeserializeOwned>(&self, method: &str, params: Value) -> Result<T> {
+        let answer = self
+            .runtime
+            .block_on(self.bus.request(wire::SERVICE, method, params))
+            .map_err(|e| Error::Local(format!("db {method}: {e}")))?;
+        serde_json::from_value(answer).map_err(|e| Error::Local(format!("db {method} answered oddly: {e}")))
+    }
+}
+
+impl Replica for DbReplica {
+    type Batch = SyncOutgoing;
+
+    fn outgoing(&mut self, limit: u32) -> Result<(Vec<Record>, SyncOutgoing)> {
+        let out: SyncOutgoing =
+            self.call(wire::method::SYNC_OUTGOING, json!({"limit": limit, "max_bytes": SYNC_BATCH_BYTES}))?;
+        let records = out
+            .records
+            .iter()
+            .map(|r| {
+                let bytes = hex::decode(&r.bytes)
+                    .map_err(|_| Error::Local(format!("db sent bad bytes for {}", r.id)))?;
+                Ok(Record { id: r.id.clone(), doc_type: r.doc_type.clone(), created: r.created, bytes })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok((records, out))
+    }
+
+    fn sent(&mut self, out: SyncOutgoing) -> Result<()> {
+        let ids: Vec<&str> = out.records.iter().map(|r| r.id.as_str()).collect();
+        let params = json!({"ids": ids, "versions": out.versions, "through": out.through});
+        self.call::<Value>(wire::method::SYNC_SENT, params).map(|_| ())
+    }
+
+    fn import(&mut self, records: Vec<Record>, origin: &str) -> Result<SyncImported> {
+        let records: Vec<SyncRecord> = records
+            .into_iter()
+            .map(|r| SyncRecord {
+                id: r.id,
+                doc_type: r.doc_type,
+                created: r.created,
+                bytes: hex::encode(r.bytes),
+            })
+            .collect();
+        self.call(wire::method::SYNC_IMPORT, json!({"records": records, "origin": origin}))
+    }
 }
 
 /// What one round did.
@@ -109,32 +183,44 @@ pub fn sync_once<R: Replica>(
         if entries.is_empty() {
             return Ok(done);
         }
+        let (mut batch, mut bytes) = (Vec::new(), 0u64);
         for entry in entries {
             match keys.open(&entry.log, &entry.record) {
                 Ok(p) => {
-                    let record =
-                        Record { id: p.id, doc_type: p.doc_type, created: p.created, bytes: p.bytes };
-                    match replica.import(&record, ORIGIN) {
-                        Ok(Some(changed)) => {
-                            done.received += 1;
-                            done.changed += usize::from(changed);
-                        }
-                        Ok(None) => {}
-                        // A record that won't merge is skipped rather than holding
-                        // up every later one; its document catches up with the
-                        // next change its device sends.
-                        Err(e) => {
-                            log::warn!("sync record {} for {}: {e}", entry.seq, record.id);
-                            done.skipped += 1;
-                        }
-                    }
+                    bytes += p.bytes.len() as u64;
+                    batch.push(Record { id: p.id, doc_type: p.doc_type, created: p.created, bytes: p.bytes });
                 }
+                // Not this vault's key, or damaged: skipped rather than holding up
+                // every later record.
                 Err(e) => {
                     log::warn!("sync record {}: {e}", entry.seq);
                     done.skipped += 1;
                 }
             }
+            if bytes >= SYNC_BATCH_BYTES {
+                take_in(replica, std::mem::take(&mut batch), &mut done)?;
+                bytes = 0;
+            }
+            // Past records still in `batch`: if taking it in fails, so does the
+            // round, and the caller keeps its old cursor (taking in again is harmless).
             done.cursor = entry.seq;
         }
+        take_in(replica, batch, &mut done)?;
     }
+}
+
+/// Merge a batch, counting what it did. A record that won't merge is skipped;
+/// its document catches up with the next change its device sends.
+fn take_in<R: Replica>(replica: &mut R, batch: Vec<Record>, done: &mut Synced) -> Result<()> {
+    if batch.is_empty() {
+        return Ok(());
+    }
+    let got = replica.import(batch, ORIGIN)?;
+    done.received += (got.changed + got.unchanged) as usize;
+    done.changed += got.changed as usize;
+    done.skipped += got.skipped.len();
+    for s in got.skipped {
+        log::warn!("sync: {} didn't merge: {}", s.id, s.why);
+    }
+    Ok(())
 }
