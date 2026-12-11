@@ -1,3 +1,5 @@
 /* Social's look: errors, and a count that's over. */
 .err { color: var(--danger); }
 .over { color: var(--danger); }
+/* A link card or a quoted post inside a post. */
+.card { border-color: var(--control-border); border-width: 1px; border-radius: 8px; }

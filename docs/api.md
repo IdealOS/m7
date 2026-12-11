@@ -344,10 +344,12 @@ kept. An app password given instead is used as it is. Apps need `service:social`
 | `connect_bluesky` | `{handle, password, code?, server?}` | the account (`refused` for a wrong password, `code_needed` when Bluesky emailed a sign-in code) |
 | `disconnect` | `{account}` | null; ends the session at Bluesky too |
 | `post` | `{account, text}` | `{uri, url}` (`too_long`, `signed_out`, `refused`, `unavailable`) |
+| `timeline` | `{account, cursor?, limit?}` | `{posts, cursor?}`: the Following timeline, newest first, 30 a page (at most 100); each post `{uri, url, author, text, date, replies, reposts, likes, reposted_by?, reply_to?, images, link?, quote?}` |
 
 A post is plain text of at most 300 graphemes; links (`https://…`), mentions
 (`@alice.bsky.social`, looked up) and tags (`#idealos`) in it are made live.
-An expired session is refreshed once; if Bluesky refuses that too, the account
+Pictures come as their alt text only, for now; nothing is kept between
+pages. An expired session is refreshed once; if Bluesky refuses that too, the account
 stays listed with `signed_out` until it's connected again. `sociald --fake`
 answers from a pretend Bluesky without the network (the hosted session on a
 Mac runs it so).

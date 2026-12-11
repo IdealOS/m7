@@ -5,16 +5,23 @@ import type { Doc } from "@idealos/sdk";
 import {
   type Account,
   accountsOf,
+  authorLine,
   BLUESKY_MAX,
   canPost,
   connectProblem,
+  contextLine,
+  countsLine,
   countText,
   errorWords,
   graphemeCount,
+  imagesLine,
+  morePosts,
   postByline,
   postDoc,
   postOf,
   postProblem,
+  timelineOf,
+  who,
 } from "../src/social.ts";
 
 const alice: Account = { id: "bluesky:did:plc:alice", network: "bluesky", handle: "alice.bsky.social", signedOut: false };
@@ -93,4 +100,51 @@ test("the Connect dialog asks for both, and a handle without spaces", () => {
   assert.match(connectProblem("alice bsky", "pw"), /no spaces/);
   assert.match(connectProblem("@alice.bsky.social", " "), /password/);
   assert.equal(connectProblem("@alice.bsky.social", "abcd-efgh"), "");
+});
+
+const page = {
+  cursor: "c2",
+  posts: [
+    {
+      uri: "at://bob/1", url: "https://bsky.app/profile/bob.example/post/1", author: { handle: "bob.example", name: "Bob" },
+      text: "Read this", date: Date.UTC(2026, 11, 11, 14, 0), replies: 1, reposts: 0, likes: 2,
+      link: { url: "https://x.example/a", title: "A", description: "About A" },
+    },
+    {
+      uri: "at://cat/2", url: "u", author: { handle: "cat.example" }, text: "Snow!", date: 0, replies: 0, reposts: 3, likes: 1,
+      reposted_by: { handle: "bob.example", name: "Bob" }, images: ["Snowy street", ""],
+    },
+    { uri: "at://dan/3", author: { handle: "dan.example" }, reply_to: { handle: "eve.example" }, quote: { text: "Deleted post" } },
+    { uri: "no author" },
+    7,
+  ],
+};
+
+test("a timeline page is read from sociald's answer, oddities left out", () => {
+  const t = timelineOf(page);
+  assert.equal(t.cursor, "c2");
+  assert.equal(t.posts.length, 3);
+  assert.deepEqual(t.posts[0].link, { url: "https://x.example/a", title: "A", description: "About A" });
+  assert.deepEqual(t.posts[1].images, ["Snowy street", ""]);
+  assert.equal(t.posts[2].quote?.author, null);
+  assert.deepEqual(timelineOf(null), { posts: [], cursor: "" });
+});
+
+test("older posts are added after, without repeats", () => {
+  const [a, b, c] = timelineOf(page).posts;
+  assert.deepEqual(morePosts([a!, b!], [b!, c!]).map((p) => p.uri), ["at://bob/1", "at://cat/2", "at://dan/3"]);
+});
+
+test("the lines round a post", () => {
+  const [a, b, c] = timelineOf(page).posts;
+  const now = Date.UTC(2026, 11, 11, 15, 0);
+  assert.match(authorLine(a!, now), /^Bob · @bob\.example · ./);
+  assert.equal(authorLine(b!, now), "@cat.example", "no name, no date");
+  assert.equal(contextLine(b!), "Reposted by Bob");
+  assert.equal(contextLine(c!), "Replying to @eve.example");
+  assert.equal(contextLine(a!), "");
+  assert.equal(imagesLine(b!), "2 pictures: Snowy street");
+  assert.equal(imagesLine(a!), "");
+  assert.equal(countsLine(a!), "1 reply · 0 reposts · 2 likes");
+  assert.equal(who({ handle: "x.example", name: "" }), "@x.example");
 });

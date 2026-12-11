@@ -141,6 +141,9 @@ export const MAX_SUBSCRIPTIONS = 256;
 /** The largest surface, in pixels on a side. */
 export const MAX_SURFACE_SIDE = 4096;
 
+/** The most posts one social timeline page has. */
+export const MAX_TIMELINE_LIMIT = 100;
+
 /** Longest `timeout_ms` the broker honors; longer ones are shortened to this. */
 export const MAX_TIMEOUT_MS = 3600000;
 
@@ -381,6 +384,13 @@ export type AuditParams = {
 
 /** Result of `audit`, newest first. */
 export type AuditResult = { entries: AuditEntry[] };
+
+/** Who wrote or reposted something. */
+export type Author = {
+  handle: string;
+  /** Their display name, if they set one. */
+  name?: string | null;
+};
 
 /** Result of `back_up`. */
 export type BackedUp = {
@@ -881,6 +891,31 @@ export type Entry = {
   modified?: number | null;
 };
 
+/** One post as a timeline shows it. */
+export type FeedPost = {
+  /** Its `at://` URI. */
+  uri: string;
+  /** Its web page on bsky.app. */
+  url: string;
+  author: Author;
+  text: string;
+  /** When it says it was written, in ms since the Unix epoch (0 if it doesn't say). */
+  date: number;
+  replies: number;
+  reposts: number;
+  likes: number;
+  /** Its pictures: each one's alt text ("" if none). Not fetched yet. */
+  images?: string[];
+  /** A link card. */
+  link?: LinkCard | null;
+  /** A post it quotes. */
+  quote?: Quote | null;
+  /** It replies to this person. */
+  reply_to?: Author | null;
+  /** It's on the timeline because this person reposted it. */
+  reposted_by?: Author | null;
+};
+
 /**
  * One field that differs. Objects are compared field by field, arrays and other
  * values as a whole.
@@ -1356,6 +1391,9 @@ export type Leveling =
    * album has them (a track without an album gain is levelled on its own).
    */
   | "album";
+
+/** A link card on a post: the page it links to, as the poster's app described it. */
+export type LinkCard = { url: string; title: string; description: string };
 
 /** A link out of a document. */
 export type LinkInfo = {
@@ -2154,6 +2192,14 @@ export type QueueItem = {
   duration?: number | null;
 };
 
+/** A post quoted by another. */
+export type Quote = {
+  /** Its text, or why it can't be shown. */
+  text: string;
+  /** Who wrote it; absent when it's gone (deleted, or hidden from the reader). */
+  author?: Author | null;
+};
+
 /**
  * Params of `release`: frame `seq`, in buffer `buffer`, has been copied out,
  * and the buffer may be drawn into. (The frame's number keeps a release that
@@ -2763,6 +2809,23 @@ export type TimeZoneParams = {
    * zoneinfo database has; `None` for the device's own (`/etc/localtime`).
    */
   zone?: string | null;
+};
+
+/** A page of a timeline, newest first. */
+export type TimelinePage = {
+  posts: FeedPost[];
+  /** Ask with this for the next, older page; absent at the end. */
+  cursor?: string | null;
+};
+
+/** `timeline`'s params: a page of the account's Following timeline. */
+export type TimelineParams = {
+  /** Its `id`. */
+  account: string;
+  /** Where the last page ended (`cursor`); the newest if absent. */
+  cursor?: string | null;
+  /** How many posts, 1 to `MAX_TIMELINE_LIMIT` (`DEFAULT_TIMELINE_LIMIT` if absent). */
+  limit?: number | null;
 };
 
 /** How long making an utterance took, in seconds. */

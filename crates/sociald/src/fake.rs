@@ -65,6 +65,7 @@ impl Http for Fake {
                 let handle = req.url.split("handle=").nth(1).unwrap_or_default();
                 ok(json!({"did": format!("did:plc:{}", handle.replace('.', "-"))}))
             }
+            ("app.bsky.feed.getTimeline", _) => ok(timeline()),
             ("com.atproto.repo.createRecord", Body::Json(b)) => {
                 let n = self.posts.fetch_add(1, Ordering::Relaxed) + 1;
                 let repo = b["repo"].as_str().unwrap_or("did:plc:someone");
@@ -73,6 +74,58 @@ impl Http for Fake {
             _ => Ok(Response { status: 400, body: json!({"error": "MethodNotImplemented"}).to_string() }),
         }
     }
+}
+
+/// A post on the pretend timeline.
+fn feed_post(rkey: &str, handle: &str, name: &str, text: &str, at: &str, counts: [u64; 3]) -> Value {
+    json!({"post": {
+        "uri": format!("at://did:plc:{}/app.bsky.feed.post/{rkey}", handle.replace('.', "-")),
+        "author": {"handle": handle, "displayName": name},
+        "record": {"text": text, "createdAt": at},
+        "replyCount": counts[0], "repostCount": counts[1], "likeCount": counts[2]
+    }})
+}
+
+/// The pretend Following timeline: one page, the same every time.
+pub(crate) fn timeline() -> Value {
+    let mut card = feed_post(
+        "t1",
+        "ana.bsky.social",
+        "Ana Ruiz",
+        "Wrote up how the new tram line got its level boarding.",
+        "2026-12-11T14:10:00Z",
+        [4, 12, 58],
+    );
+    card["post"]["embed"] = json!({"$type": "app.bsky.embed.external#view", "external": {
+        "uri": "https://tram.example/line-7", "title": "Line 7 is back on the riverside",
+        "description": "After eleven weeks of track work, Line 7 runs along the river again."}});
+    let mut pictures = feed_post(
+        "t2",
+        "sam.bsky.social",
+        "Sam",
+        "First snow of the year on the harbour.",
+        "2026-12-11T12:45:00Z",
+        [2, 3, 41],
+    );
+    pictures["post"]["embed"] = json!({"$type": "app.bsky.embed.images#view", "images": [
+        {"alt": "Snow on the harbour wall at dawn"}, {"alt": "A gull on a snowy bollard"}]});
+    pictures["reason"] = json!({"$type": "app.bsky.feed.defs#reasonRepost",
+        "by": {"handle": "ana.bsky.social", "displayName": "Ana Ruiz"}});
+    let mut reply = feed_post(
+        "t3",
+        "lee.bsky.social",
+        "",
+        "Same here: soup weather. The spiced lentil one froze really well.",
+        "2026-12-11T09:30:00Z",
+        [0, 0, 6],
+    );
+    reply["reply"] =
+        json!({"parent": {"author": {"handle": "kitchen.bsky.social", "displayName": "The Slow Kitchen"}}});
+    reply["post"]["embed"] = json!({"$type": "app.bsky.embed.record#view", "record": {
+        "$type": "app.bsky.embed.record#viewRecord",
+        "author": {"handle": "kitchen.bsky.social", "displayName": "The Slow Kitchen"},
+        "value": {"text": "Three big pots that freeze well this winter."}}});
+    json!({"feed": [card, pictures, reply]})
 }
 
 #[cfg(test)]

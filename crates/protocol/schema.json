@@ -485,6 +485,25 @@
       ],
       "type": "object"
     },
+    "Author": {
+      "description": "Who wrote or reposted something.",
+      "properties": {
+        "handle": {
+          "type": "string"
+        },
+        "name": {
+          "description": "Their display name, if they set one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "type": "object"
+    },
     "BackedUp": {
       "description": "Result of `back_up`.",
       "properties": {
@@ -1896,6 +1915,107 @@
       ],
       "type": "object"
     },
+    "FeedPost": {
+      "description": "One post as a timeline shows it.",
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/Author"
+        },
+        "date": {
+          "description": "When it says it was written, in ms since the Unix epoch (0 if it doesn't say).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "images": {
+          "description": "Its pictures: each one's alt text (\"\" if none). Not fetched yet.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "likes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LinkCard"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A link card."
+        },
+        "quote": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quote"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A post it quotes."
+        },
+        "replies": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Author"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "It replies to this person."
+        },
+        "reposted_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Author"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "It's on the timeline because this person reposted it."
+        },
+        "reposts": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "uri": {
+          "description": "Its `at://` URI.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Its web page on bsky.app.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "url",
+        "author",
+        "text",
+        "date",
+        "replies",
+        "reposts",
+        "likes"
+      ],
+      "type": "object"
+    },
     "FieldChangeInfo": {
       "description": "One field that differs. Objects are compared field by field, arrays and other\nvalues as a whole.",
       "properties": {
@@ -3257,6 +3377,26 @@
           "type": "string"
         }
       ]
+    },
+    "LinkCard": {
+      "description": "A link card on a post: the page it links to, as the poster's app described it.",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "title",
+        "description"
+      ],
+      "type": "object"
     },
     "LinkInfo": {
       "description": "A link out of a document.",
@@ -5255,6 +5395,30 @@
       "required": [
         "id",
         "title"
+      ],
+      "type": "object"
+    },
+    "Quote": {
+      "description": "A post quoted by another.",
+      "properties": {
+        "author": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Author"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who wrote it; absent when it's gone (deleted, or hidden from the reader)."
+        },
+        "text": {
+          "description": "Its text, or why it can't be shown.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
       ],
       "type": "object"
     },
@@ -7412,6 +7576,57 @@
       },
       "type": "object"
     },
+    "TimelinePage": {
+      "description": "A page of a timeline, newest first.",
+      "properties": {
+        "cursor": {
+          "description": "Ask with this for the next, older page; absent at the end.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "posts": {
+          "items": {
+            "$ref": "#/$defs/FeedPost"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "posts"
+      ],
+      "type": "object"
+    },
+    "TimelineParams": {
+      "description": "`timeline`'s params: a page of the account's Following timeline.",
+      "properties": {
+        "account": {
+          "description": "Its `id`.",
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Where the last page ended (`cursor`); the newest if absent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "How many posts, 1 to `MAX_TIMELINE_LIMIT` (`DEFAULT_TIMELINE_LIMIT` if absent).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "type": "object"
+    },
     "Timing": {
       "description": "How long making an utterance took, in seconds.",
       "properties": {
@@ -8594,6 +8809,10 @@
     "MAX_SURFACE_SIDE": {
       "description": "The largest surface, in pixels on a side.",
       "value": 4096
+    },
+    "MAX_TIMELINE_LIMIT": {
+      "description": "The most posts one social timeline page has.",
+      "value": 100
     },
     "MAX_TIMEOUT_MS": {
       "description": "Longest `timeout_ms` the broker honors; longer ones are shortened to this.",
