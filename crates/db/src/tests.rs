@@ -1399,6 +1399,42 @@ fn usage_counts_documents_and_their_bytes_by_type() {
     assert!((3000..3200).contains(&more), "{more} more bytes for the accented text");
 }
 
+/// Regression (Pi, 2026-12-10): with statistics saying one type is nearly every
+/// document (email, on a mail-heavy device), the grouped usage query scanned
+/// doc_state and sorted by type, and its sorter held every document's JSON and
+/// snapshot: a temporary file the size of the email, which overflowed /tmp and
+/// failed as "database or disk is full". The per-type query must never sort.
+#[test]
+fn usage_never_sorts_the_documents_into_a_temporary_file() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..20 {
+        s.create(if i % 10 == 0 { "Note" } else { "Big" }, &obj(json!({"n": i})), "t").unwrap();
+    }
+    let before = s.usage(None).unwrap();
+    let c = s.connection();
+    c.execute_batch(
+        "ANALYZE;
+         DELETE FROM sqlite_stat1 WHERE tbl IN ('doc_json', 'doc_state');
+         INSERT INTO sqlite_stat1 VALUES ('doc_json', 'doc_json_type', '1000000 1000000 1');
+         ANALYZE sqlite_schema;",
+    )
+    .unwrap();
+    let plan: Vec<String> = c
+        .prepare(&format!("EXPLAIN QUERY PLAN {}", crate::USAGE_SQL))
+        .unwrap()
+        .query_map(["Big"], |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert!(!plan.iter().any(|step| step.contains("TEMP B-TREE")), "{plan:?}");
+    assert!(
+        plan.iter().any(|step| step.starts_with("SEARCH j") && step.contains("(type=?)")),
+        "finds the type by an index: {plan:?}"
+    );
+    assert_eq!(s.usage(None).unwrap(), before);
+    assert_eq!((before["Big"].count, before["Note"].count), (18, 2));
+}
+
 #[test]
 fn a_query_can_ask_for_only_some_fields() {
     let mut s = Store::open_in_memory().unwrap();

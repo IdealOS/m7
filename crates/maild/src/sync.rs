@@ -953,8 +953,11 @@ impl<D: Docs> Engine<D> {
         if self.last_stored.get().is_some_and(|at| (0..STORED_EVERY_MS).contains(&(now - at))) {
             return Ok(());
         }
-        let u = self.docs.usage(EMAIL).await?;
+        // Set first, so a count that fails waits as long as one that works: on the
+        // Pi (2026-12-10) a count that failed after 40 s was tried again after
+        // every sync, and dbd answered nothing else for most of each minute.
         self.last_stored.set(Some(now));
+        let u = self.docs.usage(EMAIL).await?;
         self.note(json!({"stored": {"emails": u.count, "bytes": u.bytes + u.blob_bytes}})).await
     }
 
@@ -1553,6 +1556,28 @@ mod tests {
         now.set(now.get() + 1);
         e.note_stored().await.unwrap();
         assert_eq!(stored(&e).await, 5, "counted again fifteen minutes on");
+    }
+
+    #[tokio::test]
+    async fn a_count_that_fails_waits_fifteen_minutes_too() {
+        // Regression (Pi, 2026-12-10): a failing count was tried after every sync.
+        let fake = Arc::new(Fake::new("you@example.com"));
+        fake.deliver("Ada <ada@example.com>", "Message", "Hi");
+        let now = std::rc::Rc::new(Cell::new(crate::fake::NEWEST));
+        let clock = now.clone();
+        let e = engine(&fake).with_clock(move || clock.get());
+        e.sync(&quiet).await.unwrap();
+        let break_count = |sql: &str| e.docs.0.borrow().connection().execute_batch(sql).unwrap();
+        break_count("ALTER TABLE doc_state RENAME TO doc_state_away");
+        assert!(e.note_stored().await.is_err());
+        break_count("ALTER TABLE doc_state_away RENAME TO doc_state");
+
+        now.set(now.get() + STORED_EVERY_MS - 1);
+        e.note_stored().await.unwrap();
+        assert!(e.account().await.unwrap().unwrap().data.get("stored").is_none(), "not tried again yet");
+        now.set(now.get() + 1);
+        e.note_stored().await.unwrap();
+        assert_eq!(e.account().await.unwrap().unwrap().data["stored"]["emails"], 1);
     }
 
     #[tokio::test]
