@@ -45,6 +45,14 @@ pub trait Calendars: Send + Sync {
     /// A page of calendar `id`'s events ([`Error::HistoryExpired`] if `q.sync`
     /// is too old).
     fn events(&self, id: &str, q: &EventsQuery) -> Result<EventsPage>;
+    /// Make an event in calendar `cal` from `body` ([`event_body`]); Google's `Event`.
+    fn insert_event(&self, cal: &str, body: &Value) -> Result<Value>;
+    /// Change event `id` of calendar `cal` to `body`'s fields (the user's
+    /// change wins over one made at Google meanwhile); Google's `Event`
+    /// ([`Error::NotFound`] if it's gone).
+    fn patch_event(&self, cal: &str, id: &str, body: &Value) -> Result<Value>;
+    /// Delete event `id` of calendar `cal` ([`Error::NotFound`] if it's gone already).
+    fn delete_event(&self, cal: &str, id: &str) -> Result<()>;
 }
 
 /// `events.list`'s answer.
@@ -171,6 +179,59 @@ pub fn event_from(event: &Value, calendar: &str) -> Option<Map<String, Value>> {
         m.insert("attendees".into(), attendees.into());
     }
     Some(m)
+}
+
+/// What to send Google for an `Event` document an app wrote: its title,
+/// times, location and notes (attendees and the rest stay as Google has them).
+/// For `patch`, a field the app left out is cleared, and the other kind of
+/// time (`date` or `dateTime`) is sent as null so Google drops it. Refused
+/// for times maild can't read or an end before the start.
+pub fn event_body(d: &Map<String, Value>, patch: bool) -> std::result::Result<Value, String> {
+    let s = |k: &str| d.get(k).and_then(Value::as_str);
+    let all_day = d.get("allDay").and_then(Value::as_bool) == Some(true);
+    let (Some(start), Some(end)) = (s("start"), s("end")) else {
+        return Err("it needs a start and an end".into());
+    };
+    let ms = |t: &str| if all_day { date_ms(t) } else { rfc3339_ms(t) };
+    let (Some(a), Some(b)) = (ms(start), ms(end)) else {
+        let kind =
+            if all_day { "dates (2026-12-24)" } else { "times with an offset (2026-12-11T09:30:00-08:00)" };
+        return Err(format!("{start:?} to {end:?} aren't {kind}"));
+    };
+    if b < a || (all_day && b == a) {
+        return Err("it ends before it starts".into());
+    }
+    let when = |t: &str| {
+        let mut m = Map::new();
+        if all_day {
+            m.insert("date".into(), t.into());
+            m.insert("dateTime".into(), Value::Null);
+            m.insert("timeZone".into(), Value::Null);
+        } else {
+            m.insert("dateTime".into(), t.into());
+            m.insert("date".into(), Value::Null);
+            if let Some(z) = s("timeZone") {
+                m.insert("timeZone".into(), z.into());
+            }
+        }
+        if !patch {
+            m.retain(|_, v| !v.is_null());
+        }
+        Value::Object(m)
+    };
+    let mut body = json!({
+        "summary": s("title").unwrap_or_default(),
+        "start": when(start),
+        "end": when(end),
+    });
+    for (ours, theirs) in [("location", "location"), ("notes", "description")] {
+        match s(ours) {
+            Some(v) if !v.is_empty() => body[theirs] = v.into(),
+            _ if patch => body[theirs] = "".into(),
+            _ => {}
+        }
+    }
+    Ok(body)
 }
 
 /// An organizer or attendee: `email`, and where Google says, `name`,

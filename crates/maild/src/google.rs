@@ -343,6 +343,28 @@ impl Calendars for Google {
         }
         gcal::page_from(&self.request("GET", &url, None).map_err(calendar_error)?)
     }
+
+    fn insert_event(&self, cal: &str, body: &Value) -> Result<Value> {
+        let url = format!("{}/calendars/{}/events", self.calendar_api, enc(cal));
+        self.request("POST", &url, Some(body)).map_err(calendar_error)
+    }
+
+    fn patch_event(&self, cal: &str, id: &str, body: &Value) -> Result<Value> {
+        let url = format!("{}/calendars/{}/events/{}", self.calendar_api, enc(cal), enc(id));
+        match self.request("PATCH", &url, Some(body)) {
+            Err((410, _)) => Err(Error::NotFound),
+            other => other.map_err(calendar_error),
+        }
+    }
+
+    fn delete_event(&self, cal: &str, id: &str) -> Result<()> {
+        let url = format!("{}/calendars/{}/events/{}", self.calendar_api, enc(cal), enc(id));
+        // 410 Gone: deleted already.
+        match self.request("DELETE", &url, None) {
+            Err((410, _)) => Err(Error::NotFound),
+            other => other.map(|_| ()).map_err(calendar_error),
+        }
+    }
 }
 
 impl Gmail for Google {
@@ -609,6 +631,31 @@ mod tests {
             "GET /cal/calendars/p/events?singleEvents=true&maxResults=2500&syncToken=tok%2F1 HTTP/1.1",
             "no window with a sync token"
         );
+    }
+
+    #[test]
+    fn events_are_made_patched_and_deleted_and_gone_ones_say_so() {
+        let (base, seen) = google(vec![
+            (200, TOKEN),
+            (200, r#"{"id": "n1", "summary": "Lunch"}"#),
+            (200, r#"{"id": "e1", "summary": "Moved"}"#),
+            (204, ""),
+            (410, r#"{"error": {"code": 410, "message": "Resource has been deleted"}}"#),
+            (404, r#"{"error": {"code": 404, "message": "Not Found"}}"#),
+        ]);
+        let g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"))
+            .with_calendar_api(&format!("{base}/cal"));
+        let body = json!({"summary": "Lunch"});
+        assert_eq!(g.insert_event("fam#1", &body).unwrap()["id"], "n1");
+        assert_eq!(g.patch_event("p", "e1", &body).unwrap()["summary"], "Moved");
+        g.delete_event("p", "e1").unwrap();
+        assert_eq!(g.delete_event("p", "e1"), Err(Error::NotFound), "410: deleted already");
+        assert_eq!(g.patch_event("p", "e9", &body), Err(Error::NotFound));
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen[1].line, "POST /cal/calendars/fam%231/events HTTP/1.1");
+        assert_eq!(seen[2].line, "PATCH /cal/calendars/p/events/e1 HTTP/1.1");
+        assert_eq!(seen[3].line, "DELETE /cal/calendars/p/events/e1 HTTP/1.1");
+        assert_eq!(serde_json::from_str::<Value>(&seen[1].body).unwrap(), body);
     }
 
     #[test]

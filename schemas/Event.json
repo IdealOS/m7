@@ -4,10 +4,10 @@
   "title": "Event",
   "description": "One time of an event in a Calendar: a repeating event is one Event for each time. maild keeps those from 30 days back to 90 days ahead (see protocol::mail).",
   "type": "object",
-  "required": ["calendar", "eventId", "title", "start", "end", "startMs", "endMs"],
+  "required": ["calendar", "title", "start", "end", "startMs", "endMs"],
   "properties": {
     "calendar": { "type": "string", "description": "The calendarId of its Calendar." },
-    "eventId": { "type": "string", "minLength": 1, "description": "Google's id for this time of it." },
+    "eventId": { "type": "string", "minLength": 1, "description": "Google's id for this time of it; an app leaves it out of an event it makes." },
     "title": { "type": "string" },
     "allDay": { "type": "boolean", "description": "It takes whole days: start and end are dates." },
     "start": { "type": "string", "description": "A date (2026-12-24) for an all-day event, else an RFC 3339 time with its offset (2026-12-11T09:30:00-08:00)." },
@@ -25,9 +25,9 @@
     "recurringEventId": { "type": "string", "description": "The repeating event this is a time of." },
     "etag": { "type": "string", "description": "Google's version of it, as last synced." },
     "updated": { "type": "integer", "description": "When it last changed at Google, in ms since the Unix epoch." },
-    "pending": { "type": "boolean", "description": "Kept for when apps can change events: maild leaves it alone." },
-    "deleted": { "type": "boolean" },
-    "syncError": { "type": "string" }
+    "pending": { "type": "boolean", "description": "An app changed it (title, start, end, allDay, timeZone, location, notes) or made it: maild writes it to Google, and a sync leaves it alone meanwhile." },
+    "deleted": { "type": "boolean", "description": "With pending: delete it at Google, then here." },
+    "syncError": { "type": "string", "description": "Why Google refused the app's last change." }
   },
   "$defs": {
     "person": {
@@ -43,5 +43,5 @@
       }
     }
   },
-  "x-indexes": ["calendar", "eventId", "startMs"]
+  "x-indexes": ["calendar", "eventId", "startMs", "pending"]
 }
