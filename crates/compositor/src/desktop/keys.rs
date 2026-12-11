@@ -226,12 +226,31 @@ impl Desktop {
     /// itself. The event's value is `{key, mods}`, `key` named as the web's
     /// `KeyboardEvent.key` ("ArrowLeft", "Enter", "z").
     pub(super) fn key_to_listener(&mut self, from: Option<NodeId>, key: Key, mods: Mods) {
-        let Some(window) = self.top_window() else { return };
+        let Some(target) = self.listener(from, |d, n| d.apps.listens_for_key(n)) else { return };
+        let m = crate::surface::mods(mods);
+        let value = json!({
+            "key": crate::surface::key_name(key),
+            "mods": {"shift": m.shift, "ctrl": m.ctrl, "alt": m.alt, "logo": m.logo},
+        });
+        let reply = self.apps.event(target, "key", Some(value));
+        self.send(reply);
+    }
+
+    /// The node an app hears a key or edit from: the nearest of `from` and its
+    /// ancestors that `listens`, or with nothing focused, the first in the top
+    /// window that does; only in the top window (or its open dialog, which
+    /// keeps them from what's behind it), and only a node an app owns.
+    pub(super) fn listener(
+        &self,
+        from: Option<NodeId>,
+        listens: impl Fn(&Desktop, NodeId) -> bool,
+    ) -> Option<NodeId> {
+        let window = self.top_window()?;
         let root = self.dialog_in(window).unwrap_or(window);
-        let listens = |d: &Desktop, n: NodeId| d.apps.owns(n) && d.apps.listens_for_key(n);
+        let listens = |n: NodeId| self.apps.owns(n) && listens(self, n);
         let target = match from {
             Some(mut n) => loop {
-                if listens(self, n) {
+                if listens(n) {
                     break Some(n);
                 }
                 if n == root {
@@ -242,24 +261,13 @@ impl Desktop {
                     None => break None,
                 }
             },
-            None => self.scene.paint_order(root).into_iter().map(|(id, ..)| id).find(|&id| listens(self, id)),
-        };
-        let Some(target) = target else { return };
-        // Only a listener in the top window (or its dialog) hears it.
+            None => self.scene.paint_order(root).into_iter().map(|(id, ..)| id).find(|&id| listens(id)),
+        }?;
         let mut n = Some(target);
         while let Some(at) = n.filter(|&at| at != root) {
             n = self.scene.parent(at);
         }
-        if n != Some(root) {
-            return;
-        }
-        let m = crate::surface::mods(mods);
-        let value = json!({
-            "key": crate::surface::key_name(key),
-            "mods": {"shift": m.shift, "ctrl": m.ctrl, "alt": m.alt, "logo": m.logo},
-        });
-        let reply = self.apps.event(target, "key", Some(value));
-        self.send(reply);
+        (n == Some(root)).then_some(target)
     }
 
     /// Command or Ctrl with X, C or V (and not Shift or Alt, or Ctrl with
@@ -281,33 +289,9 @@ impl Desktop {
             Key::Char('v' | 'V') => "paste",
             _ => return false,
         };
-        let Some(window) = self.top_window() else { return false };
-        let root = self.dialog_in(window).unwrap_or(window);
-        let listens = |d: &Desktop, n: NodeId| d.apps.owns(n) && d.apps.listens_for_clip(n, event);
-        let target = match from {
-            Some(mut n) => loop {
-                if listens(self, n) {
-                    break Some(n);
-                }
-                if n == root {
-                    break None;
-                }
-                match self.scene.parent(n) {
-                    Some(p) => n = p,
-                    None => break None,
-                }
-            },
-            None => self.scene.paint_order(root).into_iter().map(|(id, ..)| id).find(|&id| listens(self, id)),
-        };
-        let Some(target) = target else { return false };
-        // Only a listener in the top window (or its dialog) hears it.
-        let mut n = Some(target);
-        while let Some(at) = n.filter(|&at| at != root) {
-            n = self.scene.parent(at);
-        }
-        if n != Some(root) {
+        let Some(target) = self.listener(from, |d, n| d.apps.listens_for_clip(n, event)) else {
             return false;
-        }
+        };
         let value = if event == "paste" {
             json!({"text": self.clipboard.text, "doc": self.clipboard.doc})
         } else {

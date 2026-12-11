@@ -141,7 +141,10 @@ impl View {
 
     /// The whole screen.
     pub fn everything(&self) -> (Place, Place) {
-        let last = self.rows.len().saturating_sub(1) as u16;
+        // To the end of the last row with something on it, not the blank rows
+        // under a prompt.
+        let blank = |row: u16| self.row_chars(row).iter().all(|c| c.is_whitespace());
+        let last = (0..self.rows.len() as u16).rev().find(|&r| !blank(r)).unwrap_or(0);
         ((0, 0), (last, self.row_chars(last).len().max(1) as u16))
     }
 
@@ -318,6 +321,9 @@ mod tests {
         assert_eq!(v.line_at(1), ((1, 0), (1, 7)));
         v.sel = Some(v.everything());
         assert_eq!(v.selected_text(), "$ ls -l\ntotal 8\na.txt  b.txt");
+        let mut v = screen(&["$ echo hi", "hi", "$ ", "", "   "]);
+        v.sel = Some(v.everything());
+        assert_eq!(v.selected_text(), "$ echo hi\nhi\n$", "not the blank rows under the prompt");
     }
 
     #[test]

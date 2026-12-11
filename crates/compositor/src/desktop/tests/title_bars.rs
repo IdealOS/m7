@@ -34,8 +34,9 @@ fn the_app_menu_has_about_and_the_apps_own_items() {
     let menu = d.apps.frame_buttons(w)[3];
     let at = center(&mut d, menu);
     click(&mut d, at);
-    assert_eq!(d.menu.as_ref().expect("open").labels, ["About", "New Note", "Export"]);
+    assert_eq!(d.menu.as_ref().expect("open").labels, ["About", "Edit", "New Note", "Export"]);
     // An app's own item is a `menu` event on the content area.
+    key(&mut d, Key::Down);
     key(&mut d, Key::Down);
     key(&mut d, Key::Down);
     let out = key(&mut d, Key::Enter);

@@ -431,7 +431,10 @@ fn a_secondary_click_on_selected_text_offers_copy() {
     assert!(d.menu.is_none());
     command(&mut d, 'a');
     right_click(&mut d, mid);
-    assert_eq!(d.menu.as_ref().map(|m| m.labels.clone()), Some(vec!["Copy".to_owned()]));
+    assert_eq!(
+        d.menu.as_ref().map(|m| m.labels.clone()),
+        Some(vec!["Copy".to_owned(), "Select All".to_owned()])
+    );
     key(&mut d, Key::Enter);
     assert_eq!(d.clipboard.text, "Hello world");
 }

@@ -124,6 +124,18 @@ impl TextHistory {
     }
 }
 
+impl TextHistory {
+    /// Whether there's something to undo (and db has answered for it).
+    pub fn can_undo(&self) -> bool {
+        self.done.last().is_some_and(|g| !g.1.is_empty())
+    }
+
+    /// Whether there's something to redo.
+    pub fn can_redo(&self) -> bool {
+        self.undone.last().is_some_and(|g| !g.1.is_empty())
+    }
+}
+
 /// The newest group in `stack`, unless db hasn't answered for it yet (it has no
 /// change sets): then nothing, until it has.
 fn pop_filled(stack: &mut Vec<Group>) -> Option<Vec<i64>> {
