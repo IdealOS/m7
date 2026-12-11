@@ -1,0 +1,4 @@
+{
+  "docs": [{ "type": "Setting", "data": { "key": "display.gpu_overlap", "value": true } }],
+  "steps": ["Display"]
+}
