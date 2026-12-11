@@ -811,3 +811,26 @@ fn a_focused_lists_selected_rows_take_the_sheets_row_styles() {
     assert_eq!(text(&mut d, 3), crate::css_color::parse("#123456").unwrap());
     assert_ne!(text(&mut d, 2), crate::css_color::parse("#123456").unwrap());
 }
+
+#[test]
+fn a_tables_grid_lines_come_from_its_table_grid_part() {
+    let mut d = desk();
+    let (_, list) = song_table(&mut d);
+    let red = crate::css_color::parse("#ff0000").unwrap();
+    let lines = |d: &mut Desktop, css: &str| {
+        let edits = crate::style::Sheet::parse(css).strict().unwrap();
+        d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+        let quads: Vec<_> =
+            d.draw_list().layers.iter().flat_map(|l| l.quads.clone()).filter(|q| q.color == red).collect();
+        let across = quads.iter().filter(|q| q.rect.h == 1.0 && q.rect.w > 1.0).count();
+        (across, quads.len() - across)
+    };
+    let r = list_rect(&mut d, list);
+    let header = d.scene.table_metrics(list).header;
+    // A line under each row that shows (20px rows), and between the 3 columns.
+    let rows = ((r.h - header) / 20.0).ceil() as usize;
+    assert_eq!(lines(&mut d, ".table-grid { border-width: 1px; border-color: #ff0000 }"), (rows, 2));
+    assert_eq!(lines(&mut d, ".table-grid { border-bottom: 1px solid #ff0000 }"), (rows, 0), "rows alone");
+    assert_eq!(lines(&mut d, ".table-grid { border-right: 1px solid #ff0000 }"), (0, 2), "columns alone");
+    assert_eq!(lines(&mut d, ".table-grid { border-color: #ff0000 }"), (0, 0), "none without a width");
+}

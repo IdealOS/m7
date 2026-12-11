@@ -161,6 +161,10 @@ toolbar { background: var(--surface-alt); }
    (while dragging) show it can be moved. */
 /* A window's frame, and its title bar's rounded top, 1px inside it. */
 .window { border-width: 1px; border-radius: 3px; }
+/* A table's grid lines are its `.table-grid` part: none until a sheet gives it
+   a border-width (border-bottom for lines between rows alone, border-right for
+   lines between columns), in its border-color. CSS Test's tables have none. */
+
 /* A list's rows are `.list-row`, `:odd` by their index, and `:selected` while
    selected in a list with the focus. The compositor paints those two
    backgrounds under the rows, made or not; what's in a row takes its colour. */

@@ -410,6 +410,53 @@ fn draw_rows(
     }
 }
 
+/// A table's grid lines, as its `.table-grid` part says: `border-width` (or
+/// `border-bottom` for the lines between rows alone, `border-right` for those
+/// between columns) in its `border-color`. None unless the sheet sets a width.
+fn draw_grid(
+    o: &mut Out,
+    p: &Props,
+    rect: Rect,
+    clip: Rect,
+    style: &Style,
+    grid: &Style,
+    m: crate::table::Metrics,
+) {
+    let (across, down) = match (grid.border_sides, grid.border_width) {
+        (Some([_, right, bottom, _]), _) => (bottom, right),
+        (None, Some(w)) => (w, w),
+        (None, None) => return,
+    };
+    let line = grid.border.unwrap_or_else(|| style.var("border"));
+    let body = crate::table::body(rect, p, m);
+    let shown = clip.intersect(&body);
+    let row = num(p, "row_height", 28.0).max(1.0);
+    let scrolled = num(p, "_scroll", 0.0);
+    let count = num(p, "count", 0.0).max(0.0) as usize;
+    let first = (scrolled / row).floor().max(0.0) as usize;
+    let end = (((scrolled + body.h) / row).ceil().max(0.0) as usize).min(count);
+    let width = crate::table::content_width(p, rect.w);
+    let shift = crate::table::scroll_x(p, rect);
+    if across > 0.0 {
+        // Under each row there is.
+        for i in first..end {
+            let y = body.y + (i + 1) as f32 * row - scrolled - across;
+            let at = Rect { x: body.x, y, w: body.w, h: across };
+            o.quad_clipped(at, line, Rgba::TRANSPARENT, 0.0, 0.0, shown);
+        }
+    }
+    if down > 0.0 {
+        // Between columns, as far down as there are rows.
+        let rows_h = ((count as f32 * row - scrolled).min(body.h)).max(0.0);
+        let cols = crate::table::columns(p);
+        let spans = crate::table::spans(&cols, width);
+        for (x, w) in spans.iter().take(spans.len().saturating_sub(1)) {
+            let at = Rect { x: rect.x + x + w - shift - down, y: body.y, w: down, h: rows_h };
+            o.quad_clipped(at, line, Rgba::TRANSPARENT, 0.0, 0.0, shown);
+        }
+    }
+}
+
 /// A table's header: each column's title (aligned as its cells are), the
 /// dividers between columns, and an arrow on the column it's sorted by. `head`
 /// is the style of its `.table-header` part: its background, its text's colour
@@ -532,6 +579,8 @@ pub fn graph_bars(rect: Rect, p: &Props) -> Vec<Rect> {
 /// paints under odd rows (`:odd`) and selected ones (`:selected`).
 pub struct ListParts {
     pub header: Option<Style>,
+    /// A table's `.table-grid`: lines between its rows and columns.
+    pub grid: Option<Style>,
     pub odd: Style,
     pub selected: Style,
 }
@@ -1110,6 +1159,9 @@ pub fn draw(
             let header = parts.and_then(|l| l.header.as_ref());
             let m = header.map(crate::table::Metrics::of).unwrap_or_default();
             draw_rows(&mut o, p, rect, clip, style, parts, m);
+            if let Some(grid) = parts.and_then(|l| l.grid.as_ref()) {
+                draw_grid(&mut o, p, rect, clip, style, grid, m);
+            }
             if crate::table::is_table(p) {
                 draw_header(&mut o, p, rect, clip, style, header.unwrap_or(style), m);
             }

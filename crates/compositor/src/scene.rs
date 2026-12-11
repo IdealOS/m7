@@ -1839,6 +1839,7 @@ impl Scene {
         use crate::style::State;
         crate::draw::ListParts {
             header: crate::table::is_table(&node.props).then(|| self.part_style(id, "table-header")),
+            grid: crate::table::is_table(&node.props).then(|| self.part_style(id, "table-grid")),
             odd: self.part_style_in(id, "list-row", vec![State::Odd]),
             selected: self.part_style_in(id, "list-row", vec![State::Selected]),
         }
