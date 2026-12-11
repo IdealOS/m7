@@ -739,6 +739,8 @@ struct Frame {
     /// `compositor::stats::Phases`).
     styles: f64,
     layout: f64,
+    /// Of `layout`: html nodes' trees (simplehtml). The rest is the widgets'.
+    html: f64,
     /// Of the GPU's time, with `--edit --buffered`: the layer updates, each waited
     /// for as it was submitted; `gpu` is then the composite alone.
     layer_gpu: f64,
@@ -833,7 +835,7 @@ impl<'a> Run<'a> {
         let list = self.d.draw_list();
         f.draw_list = ms(started.elapsed());
         let phases = self.d.take_phases();
-        (f.styles, f.layout) = (ms(phases.styles.time), ms(phases.layout.time));
+        (f.styles, f.layout, f.html) = (ms(phases.styles.time), ms(phases.layout.time), ms(phases.html.time));
         (f.styled, f.laid_out, f.items) = (phases.styles.nodes, phases.layout.nodes, phases.draw_list.nodes);
         let started = Instant::now();
         let changed = self.damage.next_frame(&list, self.screen);
@@ -879,10 +881,11 @@ fn report(name: &str, frames: &[Frame]) {
     if EACH.load(std::sync::atomic::Ordering::Relaxed) {
         for (i, f) in drawn.iter().enumerate() {
             println!(
-                "{name} frame {i}: {:.2} ms; desktop {:.2} (layout {:.2}), draw list {:.2}, encode {:.2} (shape {:.2}, glyphs {:.2}), gpu {:.2}",
+                "{name} frame {i}: {:.2} ms; desktop {:.2} (layout {:.2}, widgets {:.2}), draw list {:.2}, encode {:.2} (shape {:.2}, glyphs {:.2}), gpu {:.2}",
                 f.total(),
                 f.desktop,
                 f.layout,
+                f.layout - f.html,
                 f.draw_list,
                 f.encode,
                 f.shape,
@@ -901,10 +904,11 @@ fn report(name: &str, frames: &[Frame]) {
     let shade = drawn.iter().map(|f| f.shade).sum::<f64>() / drawn.len().max(1) as f64;
     let mean = |get: fn(&Frame) -> usize| drawn.iter().map(get).sum::<usize>() / drawn.len().max(1);
     println!(
-        "{name:<8} {:>5}  {}  {}  {}  {:>6} {:>6} {:>6}  {}  {}  {}  {}  {}  {:>6.2}  {:>5.0}%  {:>4}  {:>5.2}",
+        "{name:<8} {:>5}  {}  {}  {}  {}  {:>6} {:>6} {:>6}  {}  {}  {}  {}  {}  {:>6.2}  {:>5.0}%  {:>4}  {:>5.2}",
         drawn.len(),
         col(|f| f.styles),
         col(|f| f.layout),
+        col(|f| f.layout - f.html),
         col(|f| f.desktop),
         mean(|f| f.styled),
         mean(|f| f.laid_out),
@@ -1102,11 +1106,12 @@ fn main() {
         if a.no_shadows { "off" } else { "on" }
     );
     println!(
-        "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>6} {:>6} {:>6}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}  {:>5}",
+        "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6} {:>6} {:>6}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}  {:>5}",
         "drag",
         "drawn",
         "styles",
         "layout",
+        "widgets",
         "desktop",
         "styled",
         "laid",
@@ -1283,6 +1288,6 @@ fn main() {
     }
 
     println!(
-        "(milliseconds, median and 99th percentile; styles and layout: the part of desktop and draw list\n that went on them; styled, laid: mean nodes styled and laid out a frame;\n items: mean draw-list items drawn again a frame (not kept); redrew: mean share of the screen redrawn; full: full redraws;\n shade: mean times the quad and backdrop shaders ran per pixel redrawn, beneath the text)"
+        "(milliseconds, median and 99th percentile; styles and layout: the part of desktop and draw list\n that went on them; widgets: of layout, all but html nodes' trees; styled, laid: mean nodes styled and laid out a frame;\n items: mean draw-list items drawn again a frame (not kept); redrew: mean share of the screen redrawn; full: full redraws;\n shade: mean times the quad and backdrop shaders ran per pixel redrawn, beneath the text)"
     );
 }

@@ -91,6 +91,11 @@ pub struct Layout {
     syntaxes: HashMap<NodeId, crate::syntax::Syntax>,
     /// Layout passes since [`Layout::take_work`] last took them, styles left out.
     work: crate::stats::Work,
+    /// Of `work`: laying out html nodes' trees, since [`Layout::take_html_work`]
+    /// last took it. What's left is the widgets' own layout.
+    html_work: crate::stats::Work,
+    /// Html layout's time in the pass under way.
+    html_time: std::time::Duration,
     /// Html nodes' trees laid out at the widths last asked for.
     html: HtmlKept,
     /// Words measured for html nodes.
@@ -298,6 +303,8 @@ impl Layout {
             paragraphs: HashMap::new(),
             syntaxes: HashMap::new(),
             work: crate::stats::Work::default(),
+            html_work: crate::stats::Work::default(),
+            html_time: std::time::Duration::ZERO,
             html: HashMap::new(),
             html_cache: crate::html::Cache::default(),
             live_resize: false,
@@ -322,8 +329,12 @@ impl Layout {
         }
         let started = std::time::Instant::now();
         let styles_before = scene.style_work().time;
+        self.html_time = std::time::Duration::ZERO;
         let computed = self.compute(scene);
         let nodes = computed.rects.len();
+        if !computed.html.is_empty() {
+            self.html_work.add(std::mem::take(&mut self.html_time), computed.html.len());
+        }
         scene.set_layout(computed);
         // Text areas' syntaxes, for those just laid out; the rest haven't changed.
         self.syntaxes.retain(|id, _| scene.node(*id).is_some_and(|n| n.kind == NodeKind::TextArea));
@@ -348,6 +359,12 @@ impl Layout {
     /// The layout passes since this was last called (see [`crate::stats::Work`]).
     pub fn take_work(&mut self) -> crate::stats::Work {
         std::mem::take(&mut self.work)
+    }
+
+    /// Of [`Layout::take_work`]'s passes, the html nodes' layout since this was
+    /// last called: its time, and the html nodes laid out.
+    pub fn take_html_work(&mut self) -> crate::stats::Work {
+        std::mem::take(&mut self.html_work)
     }
 
     /// Lay out the layout roots in `scene` that what changed since the last pass
@@ -481,6 +498,7 @@ impl Layout {
         let html = &mut self.html;
         let html_cache = &mut self.html_cache;
         let live = self.live_resize;
+        let html_time = &mut self.html_time;
         let result = tree.compute_layout_with_measure(top, available, |inputs, _, leaf, style| {
             let leaf = leaf.copied();
             taffy::compute_leaf_layout(
@@ -496,7 +514,9 @@ impl Layout {
                     });
                     let (w, h) = if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
                         // As wide as it's let be, and as tall as its tree is then.
+                        let started = std::time::Instant::now();
                         let laid = html_laid(fonts, html_cache, html, scene, id, width, live);
+                        *html_time += started.elapsed();
                         (crate::html::layout_width(width), laid.map_or(0.0, |l| l.height.ceil()))
                     } else {
                         measure(fonts, measured, shaped, scene, id, width)
@@ -519,8 +539,9 @@ impl Layout {
                 Rect { x: l.location.x, y: l.location.y, w: l.size.width, h: l.size.height }
             };
             out.rects.insert(id, rect);
-            if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html)
-                && let Some(laid) = html_laid(
+            if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
+                let started = std::time::Instant::now();
+                let laid = html_laid(
                     &mut self.fonts,
                     &mut self.html_cache,
                     &mut self.html,
@@ -528,9 +549,11 @@ impl Layout {
                     id,
                     Some(rect.w),
                     self.live_resize,
-                )
-            {
-                out.html.insert(id, laid);
+                );
+                self.html_time += started.elapsed();
+                if let Some(laid) = laid {
+                    out.html.insert(id, laid);
+                }
             }
         }
         // A scroll view's content extends to its lowest child, plus its padding.

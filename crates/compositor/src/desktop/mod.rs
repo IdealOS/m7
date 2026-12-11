@@ -1419,6 +1419,7 @@ impl Desktop {
         crate::stats::Phases {
             styles: self.scene.take_style_work(),
             layout: self.layout.take_work(),
+            html: self.layout.take_html_work(),
             draw_list: std::mem::take(&mut self.draw_work),
         }
     }
