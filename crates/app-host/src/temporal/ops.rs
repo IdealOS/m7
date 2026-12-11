@@ -48,6 +48,38 @@ impl From<TemporalError> for Error {
 
 type R<T> = Result<T, Error>;
 
+thread_local! {
+    /// Whether results carry their fields (`f`). Only the `fields` op asks:
+    /// temporal.js fetches them the first time a getter needs them, so
+    /// arithmetic doesn't pay for working out the week of the year.
+    static FIELDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn want() -> bool {
+    FIELDS.with(|f| f.get())
+}
+
+/// The fields of a Temporal object (`{k, s}`), as its getters give them.
+fn fields(v: &Value) -> R<Value> {
+    let (Some(k), Some(s)) = (v.get("k").and_then(Value::as_str), v.get("s")) else {
+        return type_err("not a Temporal object");
+    };
+    FIELDS.with(|f| f.set(true));
+    let r = match k {
+        "PlainDate" => Ok(plain_date(&date_of(s)?)),
+        "PlainTime" => plain_time(&time_of(s)?),
+        "PlainDateTime" => plain_date_time(&date_time_of(s)?),
+        "ZonedDateTime" => zdt(&zdt_of(s)?),
+        "Instant" => Ok(instant(&instant_of(s)?)),
+        "Duration" => Ok(duration(&duration_of(s)?)),
+        "PlainYearMonth" => Ok(year_month(&year_month_of(s)?)),
+        "PlainMonthDay" => Ok(month_day(&month_day_of(s)?)),
+        _ => type_err("not a Temporal object"),
+    };
+    FIELDS.with(|f| f.set(false));
+    Ok(r?["f"].clone())
+}
+
 fn type_err<T>(m: impl Into<String>) -> R<T> {
     Err(Error::Type(m.into()))
 }
@@ -63,6 +95,7 @@ pub fn call(op: &str, args: &str) -> R<Value> {
     let a = |i: usize| args.get(i).unwrap_or(&Value::Null);
     let o = |i: usize| a(i).as_object().cloned().unwrap_or_default();
     Ok(match op {
+        "fields" => fields(a(0))?,
         // Now.
         "Now.instant" => instant(&Instant::try_new(now_ns())?),
         "Now.timeZoneId" => json!(default_zone()),
@@ -893,25 +926,31 @@ macro_rules! time_fields {
 }
 
 fn value(kind: &str, s: String, f: Map<String, Value>) -> Value {
-    json!({"k": kind, "s": s, "f": f})
+    if want() { json!({"k": kind, "s": s, "f": f}) } else { json!({"k": kind, "s": s}) }
 }
 
 fn plain_date(d: &PlainDate) -> Value {
     let mut f = Map::new();
-    date_fields!(d, &mut f);
+    if want() {
+        date_fields!(d, &mut f);
+    }
     value("PlainDate", d.to_ixdtf_string(DisplayCalendar::Always), f)
 }
 
 fn plain_time(t: &PlainTime) -> R<Value> {
     let mut f = Map::new();
-    time_fields!(t, &mut f);
+    if want() {
+        time_fields!(t, &mut f);
+    }
     Ok(value("PlainTime", t.to_ixdtf_string(ToStringRoundingOptions::default())?, f))
 }
 
 fn plain_date_time(d: &PlainDateTime) -> R<Value> {
     let mut f = Map::new();
-    date_fields!(d, &mut f);
-    time_fields!(d, &mut f);
+    if want() {
+        date_fields!(d, &mut f);
+        time_fields!(d, &mut f);
+    }
     Ok(value(
         "PlainDateTime",
         d.to_ixdtf_string(ToStringRoundingOptions::default(), DisplayCalendar::Always)?,
@@ -921,15 +960,17 @@ fn plain_date_time(d: &PlainDateTime) -> R<Value> {
 
 fn zdt(z: &ZonedDateTime) -> R<Value> {
     let mut f = Map::new();
-    date_fields!(z, &mut f);
-    time_fields!(z, &mut f);
     let zone = z.time_zone().identifier_with_provider(P)?;
     let ns = z.epoch_nanoseconds().as_i128();
-    f.insert("timeZoneId".into(), json!(zone));
-    f.insert("offset".into(), json!(z.offset()));
-    f.insert("offsetNanoseconds".into(), json!(z.offset_nanoseconds()));
-    f.insert("epochMilliseconds".into(), json!(z.epoch_milliseconds()));
-    f.insert("epochNanoseconds".into(), json!(ns.to_string()));
+    if want() {
+        date_fields!(z, &mut f);
+        time_fields!(z, &mut f);
+        f.insert("timeZoneId".into(), json!(zone));
+        f.insert("offset".into(), json!(z.offset()));
+        f.insert("offsetNanoseconds".into(), json!(z.offset_nanoseconds()));
+        f.insert("epochMilliseconds".into(), json!(z.epoch_milliseconds()));
+        f.insert("epochNanoseconds".into(), json!(ns.to_string()));
+    }
     Ok(value("ZonedDateTime", format!("{ns} {zone} {}", z.calendar().identifier()), f))
 }
 

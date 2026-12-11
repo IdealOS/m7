@@ -14,5 +14,12 @@ done
 echo "### app-host.temporal only"
 echo "-- first touch: Temporal.Now.plainDateISO() (bundles/touch.js)"
 ./intl-bench time ./app-host.temporal bundles/touch.js "$N"
-echo "-- memory and per-call cost, uses Temporal (bundles/work.js)"
+echo "-- memory, uses Temporal (bundles/work.js)"
 ./intl-bench mem ./app-host.temporal bundles/work.js 8000 5
+echo "-- per-call cost: medians of 5 runs of bundles/work.js (exiting at once)"
+sed 's/^setTimeout.*/__idealos.exit(0);/' bundles/work.js >bundles/work-once.js
+for i in 1 2 3 4 5; do ./intl-bench time ./app-host.temporal bundles/work-once.js 1; done 2>&1 |
+	grep '^  ' | sed 's/^ *//' |
+	awk -F': ' '{ v[$1] = v[$1] " " $2+0; u[$1] = $2; sub(/^[0-9.]+ */, "", u[$1]) }
+		END { for (k in v) { n = split(v[k], a, " "); for (i = 1; i <= n; i++) for (j = i + 1; j <= n; j++) if (a[j] < a[i]) { t = a[i]; a[i] = a[j]; a[j] = t }
+			printf "  %s: median %s %s (n=%d)\n", k, a[int((n + 1) / 2)], u[k], n } }' | sort

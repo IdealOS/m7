@@ -11,6 +11,8 @@
     if (!v || (kind && v.k !== kind)) throw new TypeError(`not a Temporal.${kind ?? "object"}`);
     return v;
   };
+  /** A value's fields, fetched the first time a getter needs them. */
+  const fieldsOf = (v) => v.f ?? (v.f = call("fields", { k: v.k, s: v.s }));
   const classes = {};
   /** A value from ops.rs as an instance of its class; anything else as is. */
   const wrap = (v) => {
@@ -36,14 +38,14 @@
   const calendarId = (c) => {
     if (c === undefined) return undefined;
     const s = slots.get(c);
-    if (s) return s.f.calendarId ?? "iso8601";
+    if (s) return fieldsOf(s).calendarId ?? "iso8601";
     if (typeof c !== "string") throw new TypeError("a calendar is a string");
     return c;
   };
   const zoneId = (z) => {
     if (z === undefined) return undefined;
     const s = slots.get(z);
-    if (s?.k === "ZonedDateTime") return s.f.timeZoneId;
+    if (s?.k === "ZonedDateTime") return s.s.split(" ")[1];
     if (typeof z !== "string") throw new TypeError("a time zone is a string");
     return z;
   };
@@ -128,7 +130,7 @@
     for (const g of getters) {
       Object.defineProperty(proto, g, {
         get() {
-          const v = slot(this, kind).f[g];
+          const v = fieldsOf(slot(this, kind))[g];
           return v === null ? undefined : v;
         },
         configurable: true,
@@ -234,7 +236,7 @@
           return call("PlainDate.toString", self(this, "PlainDate"), options(o));
         },
         toLocaleString(locales, o) {
-          return locale(utc(slot(this, "PlainDate").f), locales, o, DATE, "UTC");
+          return locale(utc(fieldsOf(slot(this, "PlainDate"))), locales, o, DATE, "UTC");
         },
       },
       c.statics,
@@ -256,7 +258,7 @@
           return call("PlainTime.toString", self(this, "PlainTime"), options(o));
         },
         toLocaleString(locales, o) {
-          return locale(utc(slot(this, "PlainTime").f), locales, o, TIME, "UTC");
+          return locale(utc(fieldsOf(slot(this, "PlainTime"))), locales, o, TIME, "UTC");
         },
       },
       c.statics,
@@ -296,7 +298,7 @@
           return call("PlainDateTime.toString", self(this, "PlainDateTime"), options(o));
         },
         toLocaleString(locales, o) {
-          return locale(utc(slot(this, "PlainDateTime").f), locales, o, { ...DATE, ...TIME }, "UTC");
+          return locale(utc(fieldsOf(slot(this, "PlainDateTime"))), locales, o, { ...DATE, ...TIME }, "UTC");
         },
       },
       c.statics,
@@ -349,7 +351,7 @@
           return call("ZonedDateTime.toString", self(this, "ZonedDateTime"), options(o));
         },
         toLocaleString(locales, o) {
-          const f = slot(this, "ZonedDateTime").f;
+          const f = fieldsOf(slot(this, "ZonedDateTime"));
           return locale(f.epochMilliseconds, locales, o, { ...DATE, ...TIME, timeZoneName: "short" }, f.timeZoneId);
         },
       },
@@ -357,7 +359,7 @@
     );
     accessors(classes.ZonedDateTime, {
       epochNanoseconds() {
-        return BigInt(slot(this, "ZonedDateTime").f.epochNanoseconds);
+        return BigInt(slot(this, "ZonedDateTime").s.split(" ")[0]);
       },
       hoursInDay() {
         return call("ZonedDateTime.hoursInDay", self(this, "ZonedDateTime"));
@@ -396,7 +398,7 @@
           return call("Instant.toString", self(this, "Instant"), options(o));
         },
         toLocaleString(locales, o) {
-          return locale(slot(this, "Instant").f.epochMilliseconds, locales, o, { ...DATE, ...TIME });
+          return locale(fieldsOf(slot(this, "Instant")).epochMilliseconds, locales, o, { ...DATE, ...TIME });
         },
       },
       {
@@ -486,7 +488,7 @@
           return call("PlainYearMonth.toString", self(this, "PlainYearMonth"), options(o));
         },
         toLocaleString(locales, o) {
-          const f = slot(this, "PlainYearMonth").f;
+          const f = fieldsOf(slot(this, "PlainYearMonth"));
           return locale(utc({ year: f.year, month: f.month }), locales, o, { year: "numeric", month: "numeric" }, "UTC");
         },
       },
@@ -510,7 +512,7 @@
           return call("PlainMonthDay.toString", self(this, "PlainMonthDay"), options(o));
         },
         toLocaleString(locales, o) {
-          const f = slot(this, "PlainMonthDay").f;
+          const f = fieldsOf(slot(this, "PlainMonthDay"));
           const month = Number(f.monthCode.slice(1, 3));
           return locale(utc({ year: 1972, month, day: f.day }), locales, o, { month: "numeric", day: "numeric" }, "UTC");
         },

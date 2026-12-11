@@ -47,7 +47,8 @@ mod tests {
         let d = call("PlainDate.from", r#"[{"str":"2026-01-31"},{}]"#).unwrap();
         let s = d["s"].as_str().unwrap().to_string();
         let r = call("PlainDate.add", &format!(r#"[{s:?},{{"str":"P1M"}},{{}}]"#)).unwrap();
-        assert_eq!(r["f"]["day"], 28);
+        assert!(r.get("f").is_none(), "fields only when asked for");
+        assert_eq!(call("fields", &format!("[{r}]")).unwrap()["day"], 28);
         let t = call("PlainDate.toString", &format!(r#"[{:?},{{}}]"#, r["s"].as_str().unwrap())).unwrap();
         assert_eq!(t, "2026-02-28");
     }
@@ -55,7 +56,7 @@ mod tests {
     #[test]
     fn zones_come_from_the_built_in_tzdb() {
         let z = call("ZonedDateTime.from", r#"[{"str":"2026-07-01T12:00[Europe/Paris]"},{}]"#).unwrap();
-        assert_eq!(z["f"]["offset"], "+02:00");
+        assert_eq!(call("fields", &format!("[{z}]")).unwrap()["offset"], "+02:00");
         assert!(call("ZonedDateTime.from", r#"[{"str":"2026-07-01T12:00[Mars/Olympus]"},{}]"#).is_err());
     }
 }
