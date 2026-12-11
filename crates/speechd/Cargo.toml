@@ -1,0 +1,17 @@
+[package]
+name = "speechd"
+description = "Text to speech: runs the sherpa-onnx runtime on a voice's model, sandboxed, and has audiod play the speech."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+protocol.workspace = true
+bus-client.workspace = true
+sandbox = { path = "../sandbox" }
+libc = "0.2"

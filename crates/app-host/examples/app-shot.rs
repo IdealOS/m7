@@ -8,7 +8,7 @@
 //! BUNDLE is a built app (apps/NAME/dist/app.js). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
 //! monitor, network and Bluetooth devices, a terminal whose shell shows a made-up home folder, an
-//! import service with one USB drive, the pdf service (when pdf-worker is built
+//! import service with one USB drive, speech from a pretend runtime, the pdf service (when pdf-worker is built
 //! beside this example's folder) and (if asked) mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
 //! database first and says what to click and type before the picture (see [`Setup`]).
@@ -377,6 +377,32 @@ async fn start_services(
     tokio::spawn(serve_session(claim(protocol::session::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
+    // Speech: both voices "installed" (empty files where speechd looks), each
+    // utterance a moment's silence that says it took as long as Piper on a Pi 4.
+    let voices = dir.join("voices");
+    for v in speechd::voices::VOICES {
+        for f in v.files(&voices) {
+            std::fs::create_dir_all(f.parent().expect("in the voices directory"))
+                .map_err(|e| e.to_string())?;
+            std::fs::write(&f, b"").map_err(|e| e.to_string())?;
+        }
+    }
+    let silence = dir.join("speech.wav");
+    speechd::synth::write_silence(&silence, 22_050, 0.2).map_err(|e| e.to_string())?;
+    let synth = speechd::synth::Fake {
+        wav: silence,
+        delay: Duration::from_millis(50),
+        total: 9.62,
+        generate: 5.81,
+        audio: 9.31,
+    };
+    let speech_bus = claim(protocol::speech::SERVICE).await?;
+    let speech = speechd::Speechd::new(
+        voices,
+        std::sync::Arc::new(synth),
+        speechd::AudiodPlayer { bus: speech_bus.clone() },
+    );
+    tokio::task::spawn_local(speechd::serve(speech_bus, speech));
     let network = netd::Backend::Fake(Default::default());
     tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
     let bluetooth = btd::Backend::Fake(Default::default());

@@ -1,0 +1,8 @@
+/* Voice Lab's own style, over the system's. */
+
+.note { color: var(--muted); font-size: 12px; }
+.status { font-weight: bold; }
+.speed { color: var(--muted); }
+.heading { font-size: 11px; font-weight: bold; color: var(--muted); }
+.run { font-family: "Space Mono"; font-size: 12px; }
+.failed { color: var(--danger); }

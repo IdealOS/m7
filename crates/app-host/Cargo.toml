@@ -54,4 +54,5 @@ ptyd = { path = "../ptyd" }
 maild = { path = "../maild" }
 pdfd = { path = "../pdfd" }
 weatherd = { path = "../weatherd" }
+speechd = { path = "../speechd" }
 rusqlite.workspace = true

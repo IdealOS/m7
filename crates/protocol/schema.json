@@ -6358,6 +6358,71 @@
       ],
       "type": "object"
     },
+    "SpeakParams": {
+      "description": "`speak`'s params.",
+      "properties": {
+        "text": {
+          "description": "What to say: 1 to `MAX_TEXT` bytes, not all space.",
+          "type": "string"
+        },
+        "voice": {
+          "description": "A `Voice`'s id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "voice",
+        "text"
+      ],
+      "type": "object"
+    },
+    "SpeakPart": {
+      "description": "Each part of a streamed `speak`.",
+      "oneOf": [
+        {
+          "description": "The runtime is making the speech.",
+          "properties": {
+            "state": {
+              "const": "synthesizing",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The speech is made, and starting to play.",
+          "properties": {
+            "state": {
+              "const": "speaking",
+              "type": "string"
+            },
+            "timing": {
+              "$ref": "#/$defs/Timing"
+            }
+          },
+          "required": [
+            "state",
+            "timing"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SpeakResult": {
+      "description": "`speak`'s answer, once the speech has been heard to its end.",
+      "properties": {
+        "timing": {
+          "$ref": "#/$defs/Timing"
+        }
+      },
+      "required": [
+        "timing"
+      ],
+      "type": "object"
+    },
     "SpliceParams": {
       "description": "Params of `splice`: edit the text at field `path` (dotted, such as `body` or\n`notes.summary`) of document `id`: at character `at`, delete `delete`\ncharacters, then insert `insert`. The field becomes collaborative text (it reads\nas a plain string everywhere), so concurrent edits merge and each splice is its\nown change in history. Positions count Unicode characters, not bytes.",
       "properties": {
@@ -6887,6 +6952,38 @@
       },
       "type": "object"
     },
+    "Timing": {
+      "description": "How long making an utterance took, in seconds.",
+      "properties": {
+        "audio": {
+          "description": "How long the speech is.",
+          "format": "double",
+          "type": "number"
+        },
+        "generate": {
+          "description": "Making the speech, without loading the model.",
+          "format": "double",
+          "type": "number"
+        },
+        "rtf": {
+          "description": "The real-time factor: `generate` over `audio`. Under 1 is faster than\nit's spoken.",
+          "format": "double",
+          "type": "number"
+        },
+        "total": {
+          "description": "From starting the runtime to having the speech, loading the model included.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "total",
+        "generate",
+        "audio",
+        "rtf"
+      ],
+      "type": "object"
+    },
     "TrimParams": {
       "description": "Params of `trim`: which documents, and which of their top-level fields to\nremove. It looks at up to `limit` documents of the type, in creation order\nfrom just after `after`, and trims those matching `where`.",
       "properties": {
@@ -7356,6 +7453,61 @@
           "type": "object"
         }
       ]
+    },
+    "Voice": {
+      "description": "A voice speechd can speak with.",
+      "properties": {
+        "description": {
+          "description": "A line about it: the model, its size, how fast it is on a Pi 4.",
+          "type": "string"
+        },
+        "id": {
+          "description": "What `speak` takes, such as `piper-lessac-medium`.",
+          "type": "string"
+        },
+        "installed": {
+          "description": "Whether its model (and the runtime) are in the voices directory.",
+          "type": "boolean"
+        },
+        "license": {
+          "description": "The model's license, as its authors give it.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name to show, such as `Piper (lessac, medium)`.",
+          "type": "string"
+        },
+        "sampleRate": {
+          "description": "The samples per second it makes.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "license",
+        "sampleRate",
+        "installed"
+      ],
+      "type": "object"
+    },
+    "VoicesResult": {
+      "description": "`voices`' answer.",
+      "properties": {
+        "voices": {
+          "items": {
+            "$ref": "#/$defs/Voice"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "voices"
+      ],
+      "type": "object"
     },
     "Volume": {
       "description": "A mounted filesystem's space, in bytes.",
@@ -7963,6 +8115,10 @@
       "description": "Most runs of page sizes an opened part lists.",
       "value": 4096
     },
+    "MAX_SPEECH_TEXT": {
+      "description": "The longest text speechd's speak takes, in bytes.",
+      "value": 2000
+    },
     "MAX_STREAMS": {
       "description": "Most streamed requests one connection may have open at once; they don't count against `MAX_PENDING_REQUESTS`.",
       "value": 256
@@ -8014,6 +8170,10 @@
     "SESSION_SERVICE": {
       "description": "The name session claims.",
       "value": "session"
+    },
+    "SPEECH_SERVICE": {
+      "description": "The name speechd claims.",
+      "value": "speech"
     },
     "SYSMON_INTERVAL_MS": {
       "description": "How often sysmond's watch sends a sample.",

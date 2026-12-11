@@ -1,0 +1,104 @@
+#!/bin/sh
+# Put the text-to-speech runtime and voices speechd speaks with (crates/speechd)
+# in a device's voices directory, /data/voices, or with --local in this Mac's,
+# ~/.local/share/idealos/voices (for make mac). They aren't in the image: about
+# 150 MB, fetched from the sherpa-onnx releases on GitHub and checked against the
+# SHA-256 sums below, and kept in target/voices so they're fetched once.
+#
+# The runtime is sherpa-onnx 1.13.8, the last release with eSpeak NG built in to
+# turn text into phonemes: 2.x leaves that to the caller. The voices:
+#   piper-lessac-medium  Piper VITS, en_US lessac medium (the default)
+#   kitten-nano          Kitten TTS 0.8 nano, fp32 (int8 is twice as slow on a Pi 4)
+#
+# On a device it needs this checkout's exclusive lease (tools/pi-claim). It leaves
+# /data/voices behind (a reflash wipes /data); speechd lists the voices it finds
+# there the next time it's asked.
+#
+# Usage: tools/install-voices HOST [PORT]
+#        tools/install-voices --local
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+USAGE="usage: tools/install-voices HOST [PORT] | --local"
+HOST="${1:?$USAGE}"
+PORT="${2:-22}"
+
+RELEASES=https://github.com/k2-fsa/sherpa-onnx/releases/download
+VERSION=v1.13.8
+PIPER=vits-piper-en_US-lessac-medium
+PIPER_SHA=9e3febfacf0abf4270172d2958bcec246032b7e88efc2720840cc80c93de334e
+KITTEN=kitten-nano-en-v0_8-fp32
+KITTEN_SHA=16092117bfe591ddcd58d078e1454603b8e1caea46f85653b2c2efae76bd883e
+if [ "$HOST" = --local ]; then
+	case "$(uname -s)-$(uname -m)" in
+	Darwin-arm64) RUNTIME=sherpa-onnx-$VERSION-osx-arm64-static RUNTIME_SHA=d97d56f677168b0a35cf96e587f65e4f036fe5776e40476e4f84e3f47cd4d978 ;;
+	Darwin-x86_64) RUNTIME=sherpa-onnx-$VERSION-osx-x64-static RUNTIME_SHA=74dccfe7e35c6d0cc63021d4e85e4c83d73d93a30de336f358046eb7f41f36d8 ;;
+	Linux-x86_64) RUNTIME=sherpa-onnx-$VERSION-linux-x64-static RUNTIME_SHA=d265986f7b990026e45bca573415575140106a2c663014924037d8f2c2e297cc ;;
+	*) echo "install-voices: no runtime for $(uname -s) $(uname -m) here"; exit 1 ;;
+	esac
+else
+	RUNTIME=sherpa-onnx-$VERSION-linux-aarch64-static
+	RUNTIME_SHA=d1c621ed68f2ff77738505ba0137b947141c27e431c12f266a6b4ba218e78a4e
+	. "$REPO/tools/_device.sh"
+	require_lease exclusive
+fi
+
+CACHE="$REPO/target/voices"
+mkdir -p "$CACHE"
+
+# fetch URL FILE SHA: download into the cache unless it's there with the right sum.
+fetch() {
+	if [ -f "$CACHE/$2" ] && [ "$(shasum -a 256 "$CACHE/$2" | cut -d' ' -f1)" = "$3" ]; then
+		return
+	fi
+	echo "Fetching $2"
+	curl -fL --retry 4 -o "$CACHE/$2.part" "$1"
+	got="$(shasum -a 256 "$CACHE/$2.part" | cut -d' ' -f1)"
+	if [ "$got" != "$3" ]; then
+		rm -f "$CACHE/$2.part"
+		echo "install-voices: $2 has SHA-256 $got, not $3"
+		exit 1
+	fi
+	mv "$CACHE/$2.part" "$CACHE/$2"
+}
+fetch "$RELEASES/$VERSION/$RUNTIME.tar.bz2" "$RUNTIME.tar.bz2" "$RUNTIME_SHA"
+fetch "$RELEASES/tts-models/$PIPER.tar.bz2" "$PIPER.tar.bz2" "$PIPER_SHA"
+fetch "$RELEASES/tts-models/$KITTEN.tar.bz2" "$KITTEN.tar.bz2" "$KITTEN_SHA"
+
+# Lay out the voices directory in the cache, as speechd reads it
+# (crates/speechd/src/voices.rs), taking only the files it needs.
+OUT="$CACHE/voices"
+rm -rf "$OUT" "$CACHE/x"
+mkdir -p "$OUT/runtime" "$OUT/piper-lessac-medium" "$OUT/kitten-nano" "$CACHE/x"
+tar xjf "$CACHE/$RUNTIME.tar.bz2" -C "$CACHE/x" "$RUNTIME/bin/sherpa-onnx-offline-tts"
+mv "$CACHE/x/$RUNTIME/bin/sherpa-onnx-offline-tts" "$OUT/runtime/"
+tar xjf "$CACHE/$PIPER.tar.bz2" -C "$CACHE/x"
+p="$CACHE/x/$PIPER"
+mv "$p/en_US-lessac-medium.onnx" "$p/tokens.txt" "$p/espeak-ng-data" "$p/MODEL_CARD" "$OUT/piper-lessac-medium/"
+tar xjf "$CACHE/$KITTEN.tar.bz2" -C "$CACHE/x"
+k="$CACHE/x/$KITTEN"
+mv "$k/model.fp32.onnx" "$k/voices.bin" "$k/tokens.txt" "$k/espeak-ng-data" "$k/LICENSE" "$OUT/kitten-nano/"
+rm -rf "$CACHE/x"
+echo "$VERSION" > "$OUT/runtime/VERSION"
+
+if [ "$HOST" = --local ]; then
+	DEST="${XDG_DATA_HOME:-$HOME/.local/share}/idealos/voices"
+	rm -rf "$DEST"
+	mkdir -p "$(dirname "$DEST")"
+	cp -R "$OUT" "$DEST"
+	echo "Voices in $DEST"
+else
+	# Into a new directory beside the old, then swapped in, so speechd never
+	# sees half of one.
+	(cd "$OUT" && tar cf - .) | remote 'set -e
+		rm -rf /data/voices.new
+		mkdir -p /data/voices.new
+		tar xf - -C /data/voices.new
+		chown -R 0:0 /data/voices.new
+		chmod -R a+rX /data/voices.new
+		rm -rf /data/voices.old
+		[ ! -e /data/voices ] || mv /data/voices /data/voices.old
+		mv /data/voices.new /data/voices
+		rm -rf /data/voices.old
+		du -sh /data/voices'
+	echo "Voices in /data/voices on $HOST"
+fi

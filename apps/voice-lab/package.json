@@ -1,0 +1,20 @@
+{
+  "name": "@idealos/app-voice-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.voice-lab",
+    "name": "Voice Lab",
+    "category": "Developer",
+    "autostart": false,
+    "permissions": [{ "capability": "service:speech" }]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

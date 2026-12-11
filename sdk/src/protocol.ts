@@ -123,6 +123,9 @@ export const MAX_QUEUE = 10000;
 /** Most runs of page sizes an opened part lists. */
 export const MAX_SIZE_RUNS = 4096;
 
+/** The longest text speechd's speak takes, in bytes. */
+export const MAX_SPEECH_TEXT = 2000;
+
 /**
  * Most streamed requests one connection may have open at once; they don't count against
  * `MAX_PENDING_REQUESTS`.
@@ -164,6 +167,9 @@ export const SECRETS_SERVICE = "secrets";
 
 /** The name session claims. */
 export const SESSION_SERVICE = "session";
+
+/** The name speechd claims. */
+export const SPEECH_SERVICE = "speech";
 
 /** How often sysmond's watch sends a sample. */
 export const SYSMON_INTERVAL_MS = 1000;
@@ -2392,6 +2398,24 @@ export type SourceReadResult = {
 /** How much of something there is, and how much of it is free, in bytes. */
 export type Space = { total: number; free: number };
 
+/** `speak`'s params. */
+export type SpeakParams = {
+  /** A `Voice`'s id. */
+  voice: string;
+  /** What to say: 1 to `MAX_TEXT` bytes, not all space. */
+  text: string;
+};
+
+/** Each part of a streamed `speak`. */
+export type SpeakPart =
+  /** The runtime is making the speech. */
+  | { state: "synthesizing" }
+  /** The speech is made, and starting to play. */
+  | { state: "speaking"; timing: Timing };
+
+/** `speak`'s answer, once the speech has been heard to its end. */
+export type SpeakResult = { timing: Timing };
+
 /**
  * Params of `splice`: edit the text at field `path` (dotted, such as `body` or
  * `notes.summary`) of document `id`: at character `at`, delete `delete`
@@ -2549,6 +2573,21 @@ export type TimeZoneParams = {
    * zoneinfo database has; `None` for the device's own (`/etc/localtime`).
    */
   zone?: string | null;
+};
+
+/** How long making an utterance took, in seconds. */
+export type Timing = {
+  /** From starting the runtime to having the speech, loading the model included. */
+  total: number;
+  /** Making the speech, without loading the model. */
+  generate: number;
+  /** How long the speech is. */
+  audio: number;
+  /**
+   * The real-time factor: `generate` over `audio`. Under 1 is faster than
+   * it's spoken.
+   */
+  rtf: number;
 };
 
 /**
@@ -2723,6 +2762,25 @@ export type VideoEvent =
   | { event: "position"; frame: number; playing: boolean }
   /** Decoding failed partway; the stream ends after this. */
   | { event: "failed"; reason: string };
+
+/** A voice speechd can speak with. */
+export type Voice = {
+  /** What `speak` takes, such as `piper-lessac-medium`. */
+  id: string;
+  /** Its name to show, such as `Piper (lessac, medium)`. */
+  name: string;
+  /** A line about it: the model, its size, how fast it is on a Pi 4. */
+  description: string;
+  /** The model's license, as its authors give it. */
+  license: string;
+  /** The samples per second it makes. */
+  sampleRate: number;
+  /** Whether its model (and the runtime) are in the voices directory. */
+  installed: boolean;
+};
+
+/** `voices`' answer. */
+export type VoicesResult = { voices: Voice[] };
 
 /** A mounted filesystem's space, in bytes. */
 export type Volume = {
