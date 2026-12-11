@@ -5,6 +5,7 @@
 // (see crates/protocol/src/feed.rs).
 
 import type { Doc } from "@idealos/sdk";
+import { byteText } from "../../../sdk/src/bytes.ts";
 import { dateTimeText, whenText } from "../../../sdk/src/date.ts";
 
 /** A `Feed` document, as the app uses it. */
@@ -190,10 +191,7 @@ export function tooBigImages(v: unknown): Record<string, number> {
  * how many if the server said), or that it failed. */
 export type LoadState = { done: number; total?: number } | "failed";
 
-const megabytes = (bytes: number): string => {
-  const mb = bytes / (1024 * 1024);
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
-};
+const megabytes = (bytes: number): string => byteText(bytes, { base: 1024, from: "MB", to: "MB" });
 
 /** The button on a too-big picture's box, for the html node's `largeImages`:
  * "Load picture (19 MB)"; while loading, how far along, filling as a bar when

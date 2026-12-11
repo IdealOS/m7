@@ -4,6 +4,8 @@
 
 import type { InspectWindow, TapAppEvent } from "@idealos/sdk";
 import { appOf } from "./logs.ts";
+import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** Most rows the Inspector keeps while following; the oldest go first. */
 export const MAX_ROWS = 2000;
@@ -109,10 +111,8 @@ export function rowColor(r: TapAppEvent): string {
 }
 
 /** A size: `512 B`, `4.2 KB`, `1.3 MB`. */
-export function size(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+export function size(bytes: number, locale?: string): string {
+  return byteText(bytes, { locale, base: 1024, bytes: "B", decimals: "one", to: "MB" });
 }
 
 /** Milliseconds, or "" when there's no time. */
@@ -129,7 +129,7 @@ export function detail(r: BusRow): string {
     `${r.dir === "out" ? "Sent to" : "From"} ${r.peer}`,
     `connection ${r.conn}`,
     size(r.bytes),
-    ...(r.fds ? [`${r.fds} descriptor${r.fds === 1 ? "" : "s"}`] : []),
+    ...(r.fds ? [countText(r.fds, "descriptor", "descriptors")] : []),
     ...(r.latency_ms !== undefined ? [`${r.latency_ms} ms after its request`] : []),
   ].join(" · ");
   const lines = [head];

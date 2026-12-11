@@ -115,6 +115,7 @@ test("the info panel's words", () => {
   assert.equal(takenText(at("2024-06-02T18:30:05Z"), "de-DE"), "So., 2. Juni 2024, 18:30");
   assert.equal(takenText(undefined), "No date");
   assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024 }), "4032 × 3024 (12.2 MP)");
+  assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024 }, "de-DE"), "4032 × 3024 (12,2 MP)");
   assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024, orientation: 6 }), "3024 × 4032 (12.2 MP)", "upright");
   assert.equal(sizeText({ id: "1", blob: "a", width: 240, height: 240 }), "240 × 240");
   assert.equal(sizeText({ id: "1", blob: "a" }), "Unknown");

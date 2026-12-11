@@ -7,6 +7,8 @@
 // clock is.
 
 import type { BackfillParams } from "@idealos/sdk";
+import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
 import { dayText as sdkDayText } from "../../../sdk/src/date.ts";
 
 /** How far back mail is kept: all of it, only what the first sync fetched, or
@@ -84,9 +86,8 @@ export function choiceParams(choice: string, now: number): BackfillParams | "dat
 }
 
 /** A size, briefly: "840 KB", "2.4 MB", "184 MB", "1.3 GB". */
-export function sizeText(n: number): string {
-  const [v, unit] = n >= 1e9 ? [n / 1e9, "GB"] : n >= 1e6 ? [n / 1e6, "MB"] : [n / 1e3, "KB"];
-  return `${v.toFixed(v < 10 && unit !== "KB" ? 1 : 0)} ${unit}`;
+export function sizeText(n: number, locale?: string): string {
+  return byteText(n, { locale, from: "KB", to: "GB", wholeKB: true });
 }
 
 /** What's stored and how far back it reaches, from the account's document:
@@ -94,8 +95,7 @@ export function sizeText(n: number): string {
 export function storedLine(data: Record<string, unknown> | undefined): string {
   const st = data?.stored as { emails?: unknown; bytes?: unknown } | undefined;
   if (!st || typeof st.emails !== "number") return "";
-  const n = String(st.emails).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const parts = [`${n} ${st.emails === 1 ? "email" : "emails"}`];
+  const parts = [countText(st.emails, "email", "emails")];
   if (typeof st.bytes === "number") parts.push(sizeText(st.bytes));
   const b = (data!.backfill ?? {}) as Record<string, unknown>;
   if (typeof b.before === "number") {

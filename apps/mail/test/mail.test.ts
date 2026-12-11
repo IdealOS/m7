@@ -97,6 +97,7 @@ test("dates read briefly by how recent they are", () => {
   assert.equal(plain(dateText(new Date(2026, 10, 30, 9, 5).getTime(), now, "en-US")), "9:05 AM");
   assert.equal(dateText(new Date(2026, 10, 28, 9, 5).getTime(), now, "en-US"), "Nov 28");
   assert.deepEqual([sizeText(800), sizeText(5120), sizeText(2_480_133)], ["800 B", "5 KB", "2.4 MB"]);
+  assert.equal(sizeText(2_480_133, "de-DE"), "2,4 MB");
 });
 
 test("typed addresses split on commas outside quotes and angle brackets", () => {

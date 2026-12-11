@@ -97,6 +97,7 @@ test("numbers read as people expect", () => {
   assert.equal(bytes(812 * MiB), "812 MB");
   assert.equal(bytes(1.8 * GiB), "1.8 GB");
   assert.equal(bytes(16 * GiB), "16 GB");
+  assert.equal(bytes(1.8 * GiB, "de-DE"), "1,8 GB");
   assert.equal(rate(0), "0 B/s");
   assert.equal(rate(1.25 * MiB), "1.3 MB/s");
   assert.equal(percent(0.234), "23%");

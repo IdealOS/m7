@@ -2,6 +2,8 @@
 // written as text, paths inside them, and how entries and progress read.
 
 import type { Computer, Entry, ImportStatus, Login, RemoteShare, Source, UsbDrive } from "@idealos/sdk";
+import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
 import { timeText, whenText } from "../../../sdk/src/date.ts";
 
 /**
@@ -83,11 +85,8 @@ export function trail(path: string, top: string): string {
   return path ? [top, ...path.split("/")].join(" › ") : top;
 }
 
-export function size(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+export function size(bytes: number, locale?: string): string {
+  return byteText(bytes, { locale, base: 1024, bytes: "B", decimals: "one", to: "GB" });
 }
 
 /** What files are, by their extension, for the Type column. */
@@ -269,6 +268,6 @@ export function progress(s: ImportStatus): string {
   if (s.skipped) parts.push(`${s.skipped} already here`);
   if (s.failed) parts.push(`${s.failed} failed`);
   if (s.ignored) parts.push(`${s.ignored} not imported`);
-  const head = s.running ? `Importing ${s.done} of ${s.total}` : `Done: ${s.total} file${s.total === 1 ? "" : "s"}`;
+  const head = s.running ? `Importing ${s.done} of ${s.total}` : `Done: ${countText(s.total, "file", "files")}`;
   return `${head} · ${parts.join(", ")}`;
 }

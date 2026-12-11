@@ -75,4 +75,5 @@ test("sizes are brief", () => {
   assert.equal(sizeText(2_400_000), "2.4 MB");
   assert.equal(sizeText(184_000_000), "184 MB");
   assert.equal(sizeText(1_300_000_000), "1.3 GB");
+  assert.equal(sizeText(1_300_000_000, "de-DE"), "1,3 GB");
 });

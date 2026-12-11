@@ -6,6 +6,8 @@
 // crates/protocol/src/mail.rs).
 
 import type { Doc, Progress } from "@idealos/sdk";
+import { byteText } from "../../../sdk/src/bytes.ts";
+import { countText } from "../../../sdk/src/count.ts";
 import { dateTimeText, dayText, whenText } from "../../../sdk/src/date.ts";
 
 /** An email address, with the name shown for it. */
@@ -135,8 +137,7 @@ export function relabeled(labels: readonly string[], add: readonly string[], rem
 export function storageText(account: Doc | undefined): string {
   const st = account?.data.stored as { emails?: unknown; bytes?: unknown } | undefined;
   if (!st) return "";
-  const n = String(num(st.emails)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const parts = [`${n} ${num(st.emails) === 1 ? "email" : "emails"}`, sizeText(num(st.bytes))];
+  const parts = [countText(num(st.emails), "email", "emails"), sizeText(num(st.bytes))];
   const b = (account!.data.backfill ?? {}) as Record<string, unknown>;
   const before = num(b.before);
   if (before) {
@@ -257,10 +258,8 @@ export function fullDate(ms: number, locale?: string): string {
 }
 
 /** A size in bytes, briefly: "2.4 MB". */
-export function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+export function sizeText(bytes: number, locale?: string): string {
+  return byteText(bytes, { locale, base: 1024, bytes: "B", decimals: "one", wholeKB: true, to: "MB" });
 }
 
 /** An address as typed in a "To" field: `Rosa Mendes <rosa@example.com>`. */

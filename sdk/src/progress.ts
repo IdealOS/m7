@@ -6,6 +6,9 @@
 
 import { type RequestError, stream } from "./bus.ts";
 import type { Progress, ProgressPart } from "./protocol.ts";
+import { byteText } from "./bytes.ts";
+
+export { byteText };
 import { signal } from "./signals.ts";
 import { hstack, label, type Prop, rect, type StackProps, type UiNode, vstack } from "./ui.ts";
 
@@ -79,19 +82,6 @@ export function progressFraction(p: Progress | null | undefined): number | null 
   if (!p || p.total === undefined || p.total === null) return null;
   if (p.total <= 0) return 1;
   return Math.min(1, Math.max(0, p.done / p.total));
-}
-
-/** A count of bytes for people: "940 bytes", "12 KB", "1.2 MB", "3.4 GB". */
-export function byteText(n: number): string {
-  if (n < 1000) return `${n} byte${n === 1 ? "" : "s"}`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let v = n / 1000;
-  let i = 0;
-  while (v >= 1000 && i < units.length - 1) {
-    v /= 1000;
-    i++;
-  }
-  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
 }
 
 /**
