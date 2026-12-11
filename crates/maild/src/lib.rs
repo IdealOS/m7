@@ -52,6 +52,64 @@ use crate::people::People;
 use crate::sync::Engine;
 use bus_client::service::{error, parse};
 
+/// How long to keep asking secretsd for the tokens after startup, while it
+/// isn't serving yet, and how long between asks.
+const TOKENS_WAIT: Duration = Duration::from_secs(30);
+const TOKENS_RETRY: Duration = Duration::from_millis(250);
+
+/// What secretsd's answer to getting the tokens means.
+#[derive(Debug)]
+enum Tokens {
+    /// An answer: the tokens, or None when there are none (signed out).
+    Got(Option<ConnectParams>),
+    /// secretsd isn't there (yet), or didn't answer in time: ask again.
+    NotYet(String),
+}
+
+/// Ask secretsd for the tokens again until it answers (for up to
+/// [`TOKENS_WAIT`]), and sign in with them if they're there and nothing has
+/// signed in meanwhile.
+async fn wait_for_tokens(shared: Rc<Shared>) {
+    let deadline = std::time::Instant::now() + TOKENS_WAIT;
+    loop {
+        tokio::time::sleep(TOKENS_RETRY).await;
+        match shared.tokens().await {
+            Tokens::Got(Some(tokens)) if shared.engine().is_none() => {
+                log::info!("maild: secretsd is ready: signing in");
+                shared.use_gmail(shared.source.gmail(Some(&tokens))).await;
+                shared.wake.notify_one();
+                return;
+            }
+            Tokens::Got(_) => return,
+            Tokens::NotYet(why) if std::time::Instant::now() >= deadline => {
+                log::warn!("maild: no answer from secretsd ({why}): staying signed out");
+                return;
+            }
+            Tokens::NotYet(_) => {}
+        }
+    }
+}
+
+fn read_tokens(answer: Result<Value, bus_client::CallError>) -> Tokens {
+    match answer {
+        Ok(v) => {
+            Tokens::Got(v.get("value").and_then(Value::as_str).and_then(|t| serde_json::from_str(t).ok()))
+        }
+        Err(e)
+            if matches!(e.code(), bus_code::NO_SUCH_SERVICE | bus_code::TIMEOUT | bus_code::SERVICE_GONE) =>
+        {
+            Tokens::NotYet(e.to_string())
+        }
+        // `not_found`, and anything else secretsd itself says: no tokens.
+        Err(e) => {
+            if e.code() != "not_found" {
+                log::warn!("maild: reading the tokens: {e}");
+            }
+            Tokens::Got(None)
+        }
+    }
+}
+
 /// The secret holding the account's tokens: a [`ConnectParams`] as JSON.
 pub const TOKENS_SECRET: &str = "gmail";
 
@@ -219,10 +277,11 @@ impl Shared {
         self.bus.request(secrets::SERVICE, method, params).await.map_err(|e| e.to_string())
     }
 
-    /// The tokens kept in secretsd, if any.
-    async fn tokens(&self) -> Option<ConnectParams> {
-        let v = self.secret(secrets::method::GET, json!({"name": TOKENS_SECRET})).await.ok()?;
-        serde_json::from_str(v.get("value")?.as_str()?).ok()
+    /// Ask secretsd for the tokens kept there.
+    async fn tokens(&self) -> Tokens {
+        read_tokens(
+            self.bus.request(secrets::SERVICE, secrets::method::GET, json!({"name": TOKENS_SECRET})).await,
+        )
     }
 
     /// Tell Gmail what apps changed, then bring the documents up to date.
@@ -476,7 +535,17 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
         watchers: RefCell::new(Vec::new()),
         pictures: RefCell::new(HashMap::new()),
     });
-    let tokens = shared.tokens().await;
+    // session starts every service at once, so at boot (or after a deploy)
+    // secretsd may not be serving yet. Start without the tokens then, and keep
+    // asking: only secretsd's own answer that there are none means signed out.
+    let tokens = match shared.tokens().await {
+        Tokens::Got(tokens) => tokens,
+        Tokens::NotYet(why) => {
+            log::info!("maild: secretsd isn't ready ({why}); asking again");
+            tokio::task::spawn_local(wait_for_tokens(shared.clone()));
+            None
+        }
+    };
     shared.use_gmail(shared.source.gmail(tokens.as_ref())).await;
 
     // Sync now, then every POLL_SECS or when asked; push when apps change mail.
@@ -556,4 +625,29 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bus_client::CallError;
+
+    fn err(code: &str) -> Result<Value, CallError> {
+        Err(CallError::Bus(BusError { code: code.into(), message: "x".into() }))
+    }
+
+    #[test]
+    fn secretsd_not_serving_yet_is_asked_again_not_taken_as_signed_out() {
+        // At boot session starts maild and secretsd together.
+        for code in [bus_code::NO_SUCH_SERVICE, bus_code::TIMEOUT, bus_code::SERVICE_GONE] {
+            assert!(matches!(read_tokens(err(code)), Tokens::NotYet(_)), "{code}");
+        }
+        // secretsd's own answer that there are none: signed out.
+        assert!(matches!(read_tokens(err("not_found")), Tokens::Got(None)));
+        assert!(matches!(read_tokens(err(bus_code::PERMISSION_DENIED)), Tokens::Got(None)));
+        let tokens = json!({"client_id": "id", "client_secret": "s", "refresh_token": "r"}).to_string();
+        let Tokens::Got(Some(t)) = read_tokens(Ok(json!({ "value": tokens }))) else { panic!("the tokens") };
+        assert_eq!(t.refresh_token, "r");
+        assert!(matches!(read_tokens(Ok(json!({"value": "not json"}))), Tokens::Got(None)));
+    }
 }
