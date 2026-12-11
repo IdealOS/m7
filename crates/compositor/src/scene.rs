@@ -291,7 +291,7 @@ impl StyleMarks {
 /// Where a node's parent stands for styling: its style and the scope its children
 /// are styled in, or why there's none.
 enum Context<'s> {
-    At(Style, &'s Scope),
+    At(Box<Style>, &'s Scope),
     /// Not in the tree under the root: it has no style.
     Detached,
     /// In the tree, but its parent's style wasn't computed: compute everything.
@@ -1715,7 +1715,7 @@ impl Scene {
                 continue;
             }
             let (parent, scope) = match self.parent_context(id, map) {
-                Context::At(style, scope) => (style, scope),
+                Context::At(style, scope) => (*style, scope),
                 Context::Detached => {
                     self.forget_styles(id, map);
                     continue;
@@ -1774,7 +1774,7 @@ impl Scene {
             }
         }
         match map.get(&parent) {
-            Some(style) => Context::At(style.clone(), scope.unwrap_or(&self.styles.scope)),
+            Some(style) => Context::At(Box::new(style.clone()), scope.unwrap_or(&self.styles.scope)),
             None => Context::Unknown,
         }
     }
