@@ -652,9 +652,11 @@ pub fn layout_until(
     // The root's side margins (the body's `margin`, 8px by default, as in a
     // browser) inset everything, and `margin: 0 auto` with a width centres it.
     let (w, left) = e.block_width(0, width, TextAlign::Start);
-    let laid = e.block_box(0, left, 0.0, w, 1.0);
-    // The root's own top margin: everything moves down by it.
+    // The root's top margin, collapsed with its first child's: laid out
+    // below it, rather than moved down after, which would cost a pass over
+    // every paint.
     let top = e.collapsed_top(0, width);
+    let laid = e.block_box(0, left, top, w, 1.0);
     let margins = top + e.collapsed_bottom(0, width);
     let sink = std::mem::take(&mut e.sink);
     e.keep(kept);
@@ -681,16 +683,8 @@ pub fn layout_until(
         stats: e.stats,
         partial,
     };
-    let mut boxes = sink.boxes;
-    if top != 0.0 {
-        let mut s = Sink { paints: out.paints, anchors: out.anchors, boxes, links: sink.links };
-        s.offset(0.0, top);
-        (out.paints, out.anchors, boxes) = (s.paints, s.anchors, s.boxes);
-        out.links = group_links(s.links);
-    } else {
-        out.links = group_links(sink.links);
-    }
-    out.boxes = box_map(boxes);
+    out.links = group_links(sink.links);
+    out.boxes = box_map(sink.boxes);
     out.stats.paints = out.paints.len() as u64;
     out
 }
