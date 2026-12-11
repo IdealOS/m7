@@ -1265,7 +1265,11 @@ impl<'a> Engine<'a> {
             Kind::Break => out.push(Piece::Break),
             Kind::Image(img) => {
                 let (w, h) = self.image_box(id, img, avail);
-                let edges = self.h_padding_border(s, avail);
+                // The piece holds its margins, as an inline-block's does:
+                // placing it takes them off again.
+                let edges = self.h_padding_border(s, avail)
+                    + px(s.margin[3], avail).max(0.0)
+                    + px(s.margin[1], avail).max(0.0);
                 let v = s.border[0].used_width() + s.border[2].used_width();
                 out.push(Piece::Atomic { node: id, width: w + edges, height: h + v, baseline: h + v, link });
             }

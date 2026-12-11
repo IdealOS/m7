@@ -493,3 +493,28 @@ fn a_row_without_cells_is_no_width_not_less() {
         l.check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
     }
 }
+
+/// Found by fuzzing (the `css` target): an image's margins took no room in
+/// its line and were taken off its box instead, which came out negative
+/// when the margins were wider than the image.
+#[test]
+fn an_images_margins_take_room_beside_it() {
+    let (doc, l) = lay("<p>a<img src='cid:x' width=20 style='margin: 0 16px'>b</p>", 600.0);
+    l.check(&doc).unwrap();
+    let image = l
+        .paints
+        .iter()
+        .find_map(|p| match p {
+            Paint::Image { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(image.w, 20.0);
+    let (ax, _) = text_at(&l, "a");
+    let (bx, _) = text_at(&l, "b");
+    // "a" is 8px wide; the image sits 16px past it, and "b" 16px past that.
+    assert_eq!(image.x, ax + 8.0 + 16.0);
+    assert_eq!(bx, image.x + 20.0 + 16.0);
+    let (doc, narrow) = lay("<img src='cid:x' width=20 style='margin: 16px'>", 1.0);
+    narrow.check(&doc).unwrap();
+}
