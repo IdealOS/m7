@@ -359,6 +359,26 @@ impl BorderInstance {
 /// scale, its colour and its gradient.
 type BackdropKey = ([f32; 4], f32, Rgba, Option<crate::scene::Gradient>);
 
+/// A still gradient backdrop drawn whole, once, into a texture the frame's size,
+/// which every frame after copies from: one texel load a pixel, in place of the
+/// mesh's triangles and the dither and grain hashes. On a Pi 4 at 3440x1440 the
+/// mesh, a radial gradient with grain, took ~6.5 ms of a drag frame's GPU time.
+///
+/// Filled the second frame a backdrop stays the same, so one that animates (each
+/// frame a new one) never is; emptied when it changes. A frame's worth of memory
+/// (~20 MB at 3440x1440) only while there's a gradient.
+#[derive(Default)]
+struct BackdropCache {
+    /// For a frame of this size, its texture, and the bind group that reads it.
+    texture: Option<((u32, u32), wgpu::Texture, wgpu::BindGroup)>,
+}
+
+impl BackdropCache {
+    fn ready_for(&self, size: (u32, u32)) -> bool {
+        self.texture.as_ref().is_some_and(|(s, _, _)| *s == size)
+    }
+}
+
 /// Which quad pipeline, and so which instance buffer, a run of quads draws with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pipe {
@@ -514,6 +534,12 @@ pub struct Renderer {
     backdrop_count: u32,
     /// Whether that backdrop has grain, so draws with `backdrop_grain_pipeline`.
     backdrop_grain: bool,
+    /// Draws the backdrop from [`BackdropCache`] when it's ready.
+    backdrop_cached_pipeline: wgpu::RenderPipeline,
+    backdrop_cache_layout: wgpu::BindGroupLayout,
+    backdrop_cache: BackdropCache,
+    /// Use [`BackdropCache`] (the default), or draw the mesh every frame, to compare.
+    cache_backdrop: bool,
     /// Draws snow over the backdrop (see [`crate::background`] and `particles.wgsl`):
     /// the time and scale in `particles_uniform`, and which flakes to draw in
     /// `particle_ids`, one number an instance.
@@ -847,6 +873,48 @@ impl Renderer {
             })
         };
         let backdrop_pipeline = backdrop_with("backdrop", "vs_main", "fs_main");
+        let backdrop_cache_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("backdrop cache"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        let backdrop_cached_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("backdrop cached"),
+            layout: Some(&device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("backdrop cached"),
+                bind_group_layouts: &[Some(&bgl), Some(&backdrop_cache_layout)],
+                immediate_size: 0,
+            })),
+            vertex: wgpu::VertexState {
+                module: &backdrop_shader,
+                entry_point: Some("vs_cached"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &backdrop_shader,
+                entry_point: Some("fs_cached"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let backdrop_grain_pipeline = backdrop_with("backdrop grain", "vs_grain", "fs_grain");
         let backdrop_capacity = 64;
         let backdrop_vertices = Self::backdrop_buffer(device, backdrop_capacity);
@@ -1020,6 +1088,10 @@ impl Renderer {
             backdrop_key: None,
             backdrop_count: 0,
             backdrop_grain: false,
+            backdrop_cached_pipeline,
+            backdrop_cache_layout,
+            backdrop_cache: BackdropCache::default(),
+            cache_backdrop: true,
             particles_pipeline,
             particles_uniform,
             particles_bind_group,
@@ -1137,6 +1209,15 @@ impl Renderer {
     /// with the gradient one, to compare.
     pub fn set_plain_quads(&mut self, on: bool) {
         self.plain_quads = on;
+    }
+
+    /// Draw a still gradient backdrop once into a texture and from it after (the
+    /// default; see [`BackdropCache`]), or its mesh every frame, to compare.
+    pub fn set_backdrop_cache(&mut self, on: bool) {
+        self.cache_backdrop = on;
+        if !on {
+            self.backdrop_cache = BackdropCache::default();
+        }
     }
 
     /// Draw the part of a plain quad inside its fill as the fill alone (the
@@ -1598,10 +1679,17 @@ impl Renderer {
             _ if partial => Some(([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
             _ => None,
         };
+        // Kept when there's none: a layer drawn into its own buffer has none.
         let Some(key) = key else { return (clear, 0, background.is_some()) };
         // The same backdrop as the last one drawn is in the buffer already: a ring
         // mesh is thousands of vertices, and any upload costs the Pi.
-        if self.backdrop_key != Some(key) {
+        if self.backdrop_key == Some(key) {
+            // Still since the frame before: worth drawing once into the cache.
+            if self.cache_backdrop && key.3.is_some() && !self.backdrop_cache.ready_for(size) {
+                self.fill_backdrop_cache(device, queue, size);
+            }
+        } else {
+            self.backdrop_cache = BackdropCache::default();
             let (rect, scale, color, gradient) = key;
             let mesh = backdrop::mesh(rect, scale, color, gradient.as_ref());
             if mesh.len() > self.backdrop_capacity {
@@ -1701,6 +1789,56 @@ impl Renderer {
         size: (u32, u32),
     ) {
         self.draw_backdrop_with(pass, count, self.globals_at(origin, size));
+    }
+
+    /// Draw the backdrop in `backdrop_vertices` whole into [`BackdropCache`], for a
+    /// frame of `size`: in a submission of its own, before the frame's.
+    fn fill_backdrop_cache(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, (w, h): (u32, u32)) {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("backdrop cache"),
+            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        // Drawn from the mesh, not from a cache for another size.
+        self.backdrop_cache = BackdropCache::default();
+        let mut encoder =
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("backdrop cache") });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("backdrop cache"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            // The frame's own globals: its size, its corner at 0, 0.
+            self.draw_backdrop_with(&mut pass, self.backdrop_count, &self.bind_group);
+        }
+        queue.submit([encoder.finish()]);
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("backdrop cache"),
+            layout: &self.backdrop_cache_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            }],
+        });
+        self.backdrop_cache.texture = Some(((w, h), texture, bind_group));
     }
 
     /// The globals for a target of `size`, physical pixels.
@@ -1865,7 +2003,15 @@ impl Renderer {
     /// Draw the backdrop [`Renderer::prepare_backdrop`] filled, `count` vertices,
     /// with the globals in `globals`.
     fn draw_backdrop_with(&self, pass: &mut wgpu::RenderPass<'_>, count: u32, globals: &wgpu::BindGroup) {
-        if count > 0 {
+        if count == 0 {
+            return;
+        }
+        if let Some((_, _, cache)) = &self.backdrop_cache.texture {
+            pass.set_pipeline(&self.backdrop_cached_pipeline);
+            pass.set_bind_group(0, globals, &[]);
+            pass.set_bind_group(1, cache, &[]);
+            pass.draw(0..3, 0..1);
+        } else {
             pass.set_pipeline(if self.backdrop_grain {
                 &self.backdrop_grain_pipeline
             } else {
@@ -3224,6 +3370,46 @@ mod background_tests {
         assert_eq!(differ, 0, "pixels differ");
         let Some(again) = draw(&second, w, h) else { return };
         assert!(again.pixels == full.pixels, "the same every time");
+    }
+
+    /// A still backdrop drawn once into its cache and from it after: whole frames
+    /// and partial ones, the very pixels its mesh draws every time.
+    #[test]
+    fn a_cached_backdrop_draws_what_its_mesh_does() {
+        let (w, h) = (240u32, 150u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let rings = radial(
+            screen,
+            &[Rgba([209, 89, 5, 255]), Rgba([175, 29, 94, 255]), Rgba([2, 1, 4, 255])],
+            None,
+            false,
+            [0.4, 0.6],
+            Extent::FarthestCorner,
+        );
+        let backdrop = QuadItem { gradient: rings.gradient.map(|g| g.with_grain(1.0)), ..rings };
+        let tile = |x: f32| quad(Rect { x, y: 40.0, w: 30.0, h: 30.0 }, Rgba([240, 240, 240, 255]));
+        let frames = [None, None, Some(vec![Rect { x: 10.0, y: 30.0, w: 120.0, h: 50.0 }])];
+        let target = |cache: bool| {
+            let mut t = crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_backdrop_cache(cache);
+            Some(t)
+        };
+        let (Some(mut mesh), Some(mut cached)) = (target(false), target(true)) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        // The first frame draws the mesh, the second fills the cache, the third
+        // (partial) draws from it.
+        for (i, damage) in frames.iter().enumerate() {
+            let l = list(vec![backdrop.clone(), tile(20.0 + 30.0 * i as f32)]);
+            let frame = |t: &mut crate::headless::Offscreen| {
+                let mut pixels = Vec::new();
+                t.render(&l, 1.0, Rgba::BLACK, damage.as_deref(), |r| pixels.extend_from_slice(r)).unwrap();
+                pixels
+            };
+            let (want, got) = (frame(&mut mesh), frame(&mut cached));
+            let differ = want.chunks(4).zip(got.chunks(4)).filter(|(a, b)| a != b).count();
+            assert_eq!(differ, 0, "frame {i}: {differ} pixels differ");
+        }
     }
 
     /// The middle of a wide gradient's middle row, drawn as a quad (not the

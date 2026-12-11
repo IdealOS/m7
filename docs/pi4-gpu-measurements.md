@@ -846,3 +846,24 @@ without `--no-solid`, run 2 of 2 (run 1 within 1%), p50 ms:
 That's 4 ms of GPU a frame. The same command's GPU time on today's main (12.45 ms)
 is higher than the morning's 10.83, so the quads cost more now than in that
 breakdown. The resize frame is now 16.8 ms: desktop 2.9, encode 3.2 and GPU 8.7.
+
+### A still gradient backdrop, cached (#563)
+
+The Pi's own background is a three-colour radial gradient with grain 1. It cost
+6.5 ms of a drag frame's GPU time at 3440x1440: 8.20 ms with `drag-bench --desktop
+mail --aliases --background <the Pi's> --grain 1 --strip text,images,paths,shadows,quads`,
+against 1.70 ms with `--strip all`. Of that, 3.7 ms was the ring mesh and its
+dither, and 2.8 ms more was the grain. Now a gradient that stays the same for a
+second frame is drawn once into a texture the frame's size, and each frame after
+loads its pixels from it. The backdrop alone is now 3.88 ms (2.2 over nothing).
+
+The same build, with and without `--no-backdrop-cache`, run 2 of 2, p50 ms:
+
+| | Move GPU | Move frame | Resize GPU | Resize frame |
+|---|---|---|---|---|
+| mesh every frame | 12.77 | 15.75 | 13.01 | 19.27 |
+| cached | **8.08** | **11.17** | **8.49** | **14.70** |
+
+With the stock background (a linear gradient, no grain) it makes no difference:
+move GPU is 8.02 ms against 8.29. Screenshots of the two after 10 frames are the
+same bytes. The cache takes about 20 MB of GPU memory while there's a gradient.
