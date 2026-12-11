@@ -25,12 +25,12 @@ fill 0,664 609x454 [255, 255, 255, 255]
 border 0,664 609x454 [1.0, 0.0, 1.0, 0.0]
 text 202,721 24px "Pe noc kacuwehe.."
 text 175,743 14px "Jumit raz hes jukaru mavejazuzu sebiw"
-image 10,780 140x140 node 89
-image 160,780 140x140 node 92
+image 10,779 140x140 node 89
+image 160,779 140x140 node 92
 image 10,936 140x140 node 96
 image 160,936 140x140 node 99
-image 310,780 140x140 node 106
-image 460,780 140x140 node 109
+image 310,779 140x140 node 106
+image 460,779 140x140 node 109
 image 310,936 140x140 node 113
 image 460,936 140x140 node 116
 fill 0,1118 609x134 [247, 247, 247, 255]
@@ -65,12 +65,12 @@ fill 0,664 609x454 [255, 255, 255, 255]
 border 0,664 609x454 [1.0, 0.0, 1.0, 0.0]
 text 202,721 24px "Pe noc kacuwehe.."
 text 175,743 14px "Jumit raz hes jukaru mavejazuzu sebiw"
-image 10,780 140x140 node 89
-image 160,780 140x140 node 92
+image 10,779 140x140 node 89
+image 160,779 140x140 node 92
 image 10,936 140x140 node 96
 image 160,936 140x140 node 99
-image 310,780 140x140 node 106
-image 460,780 140x140 node 109
+image 310,779 140x140 node 106
+image 460,779 140x140 node 109
 image 310,936 140x140 node 113
 image 460,936 140x140 node 116
 fill 0,1118 609x134 [247, 247, 247, 255]
@@ -105,12 +105,12 @@ fill 0,664 900x454 [255, 255, 255, 255]
 border 0,664 900x454 [1.0, 0.0, 1.0, 0.0]
 text 348,721 24px "Pe noc kacuwehe.."
 text 320,743 14px "Jumit raz hes jukaru mavejazuzu sebiw"
-image 155,780 140x140 node 89
-image 305,780 140x140 node 92
+image 155,779 140x140 node 89
+image 305,779 140x140 node 92
 image 155,936 140x140 node 96
 image 305,936 140x140 node 99
-image 455,780 140x140 node 106
-image 605,780 140x140 node 109
+image 455,779 140x140 node 106
+image 605,779 140x140 node 109
 image 455,936 140x140 node 113
 image 605,936 140x140 node 116
 fill 0,1118 900x134 [247, 247, 247, 255]

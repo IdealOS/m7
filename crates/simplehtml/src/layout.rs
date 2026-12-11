@@ -1788,9 +1788,11 @@ impl<'a> Engine<'a> {
                 let font = Font::of(s);
                 let w = self.width(label, &font) + 16.0;
                 let h = line_height(s) + 8.0;
+                // Its margins too, as an image's: placing it takes them off.
+                let margins = px(s.margin[3], avail).max(0.0) + px(s.margin[1], avail).max(0.0);
                 out.push(Piece::Atomic {
                     node: id,
-                    width: w,
+                    width: w + margins,
                     height: h,
                     baseline: h - 4.0 - font.size * 0.3,
                     link,
@@ -2850,7 +2852,10 @@ impl<'a> Engine<'a> {
         let mut first_baseline = None;
         for (ri, slot, Held { under_at, under_n, from, to }, cw, laid) in laid_cells {
             let end = (ri + slot.rowspan).min(nrows);
-            let h = row_y[end] - spacing - row_y[ri];
+            // Its rows and the gaps between them, summed rather than the
+            // difference of two edges, which rounding can make less than
+            // nothing beside a huge cellspacing (#559).
+            let h = row_h[ri..end].iter().sum::<f32>() + spacing * end.saturating_sub(ri + 1) as f32;
             let rect = Rect { x: col_x[slot.col], y: row_y[ri], w: cw, h };
             let valign = slot.node.map_or(VerticalAlign::Top, |n| self.style(n).vertical_align);
             let dy = match valign {

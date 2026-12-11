@@ -1,0 +1,66 @@
+{
+  "doc": {
+    "bands": [
+      0
+    ],
+    "lang": null,
+    "links": [
+      "https://example.com/"
+    ],
+    "nodes": [
+      {
+        "children": [
+          1
+        ],
+        "style": 0
+      },
+      {
+        "children": [
+          2
+        ],
+        "kind": {
+          "Placeholder": ""
+        },
+        "link": 0,
+        "style": 0
+      },
+      {
+        "link": 0,
+        "style": 0
+      }
+    ],
+    "sets": [
+      [
+        0
+      ]
+    ],
+    "styles": [
+      {
+        "display": "InlineBlock",
+        "font_weight": 263,
+        "margin": [
+          {
+            "Px": 0.0
+          },
+          {
+            "Px": 0.0
+          },
+          {
+            "Px": 0.0
+          },
+          {
+            "Px": 521.0
+          }
+        ]
+      }
+    ],
+    "truncated": false,
+    "version": 1
+  },
+  "image_sizes": [],
+  "widths": [
+    1.0,
+    360.0,
+    600.0
+  ]
+}

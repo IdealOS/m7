@@ -11,7 +11,7 @@ image 426,19 60x19 node 28
 image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
 text 274,137 24px "Ruca cile!"
-text 274,159 16px "Zu gulum tima le zijugi koc taka bimu"
+text 274,158 16px "Zu gulum tima le zijugi koc taka bimu"
 text 274,178 16px "bobik lut cufovim! Haba rorurif"
 text 274,197 16px "hemok."
 fill 274,221 150x40 [43, 147, 79, 255]
@@ -52,7 +52,7 @@ image 426,19 60x19 node 28
 image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
 text 274,137 24px "Ruca cile!"
-text 274,159 16px "Zu gulum tima le zijugi koc taka bimu"
+text 274,158 16px "Zu gulum tima le zijugi koc taka bimu"
 text 274,178 16px "bobik lut cufovim! Haba rorurif"
 text 274,197 16px "hemok."
 fill 274,221 150x40 [43, 147, 79, 255]
@@ -93,7 +93,7 @@ image 576,19 60x19 node 28
 image 644,19 76x19 node 31
 fill 150,43 600x251 [35, 41, 37, 255]
 text 424,137 24px "Ruca cile!"
-text 424,159 16px "Zu gulum tima le zijugi koc taka bimu"
+text 424,158 16px "Zu gulum tima le zijugi koc taka bimu"
 text 424,178 16px "bobik lut cufovim! Haba rorurif"
 text 424,197 16px "hemok."
 fill 424,221 150x40 [43, 147, 79, 255]
