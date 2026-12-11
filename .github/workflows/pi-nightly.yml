@@ -1,6 +1,8 @@
 # The Raspberry Pi 4's numbers, each night (tools/pi-nightly): deploy main to the
 # Pi, then record frame times, GPU times, HTML layout times and memory per process
 # into the project's metrics, charted at https://idealos.github.io/m7/metrics/.
+# A number more than 10% from its median over the last 7 nights opens (or adds to)
+# an issue labelled pi-nightly.
 #
 # GitHub's runners can't reach the Pi on the home network, so this runs on a
 # self-hosted runner labelled idealos-pi: a Mac with the build VM and the Pi's
@@ -16,6 +18,7 @@ on:
 
 permissions:
   contents: write # tools/metrics.ts record pushes to the metrics branch
+  issues: write # numbers that moved more than 10% (tools/pi-alert.ts)
 
 concurrency:
   group: pi-nightly
@@ -32,6 +35,20 @@ jobs:
         with:
           fetch-depth: 0
       - run: tools/pi-nightly "${{ vars.PI_HOST || '192.168.86.51' }}"
+      # Numbers more than 10% from their median over the last 7 nights: one open
+      # pi-nightly issue at a time, each night that moves anything commenting on it.
+      - name: File what moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -s target/pi-nightly/moved.md ] || exit 0
+          gh label create pi-nightly --color FBCA04 --description "A Pi nightly number moved more than 10%" 2>/dev/null || true
+          open=$(gh issue list --label pi-nightly --state open --json number -q '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file target/pi-nightly/moved.md
+          else
+            gh issue create --label pi-nightly --title "Pi nightly: numbers moved more than 10% from their 7-night median" --body-file target/pi-nightly/moved.md
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
