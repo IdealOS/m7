@@ -1,7 +1,7 @@
 == 360px
-size 360x1083
-fill 0,0 360x1083 [255, 255, 255, 255]
-fill 0,0 600x1083 [255, 255, 255, 255]
+size 360x1060
+fill 0,0 360x1060 [255, 255, 255, 255]
+fill 0,0 600x1060 [255, 255, 255, 255]
 fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
@@ -11,109 +11,109 @@ image 348,10 30x30 node 25
 image 383,10 30x30 node 28
 image 418,10 30x30 node 31
 image 453,10 30x30 node 34
-border 0,56 600x337 [0.0, 0.0, 1.0, 0.0]
-text 20,184 35px "Napoko Rigisalo!"
-text 20,225 13px "Ruri gilofuf hiw rusasasezizi bapu dobipiw! Samen zarus jo"
-text 20,244 13px "bicewi zi napoko tojejah!"
-fill 20,269 413x33 [255, 255, 255, 255]
-fill 20,269 130x33 [216, 74, 56, 255]
-fill 20,269 130x33 [216, 74, 56, 255]
-text 52,289 13px "Le Gilofuf"
-fill 150,269 283x33 [255, 255, 255, 255]
-text 150,289 13px "\u{a0}"
-text 482,100 13px "Lune Lum"
-text 482,174 13px "Lune Lop"
-text 469,247 13px "Lune Rifih"
-text 502,321 13px "Geti!"
+border 0,56 600x315 [0.0, 0.0, 1.0, 0.0]
+text 20,173 35px "Napoko Rigisalo!"
+text 20,214 13px "Ruri gilofuf hiw rusasasezizi bapu dobipiw! Samen zarus jo"
+text 20,233 13px "bicewi zi napoko tojejah!"
+fill 20,258 413x33 [255, 255, 255, 255]
+fill 20,258 130x33 [216, 74, 56, 255]
+fill 20,258 130x33 [216, 74, 56, 255]
+text 52,278 13px "Le Gilofuf"
+fill 150,258 283x33 [255, 255, 255, 255]
+text 150,278 13px "\u{a0}"
+text 482,89 13px "Lune Lum"
+text 482,162 13px "Lune Lop"
+text 469,236 13px "Lune Rifih"
+text 502,310 13px "Geti!"
 image 534,76 66x73 node 84
-image 534,154 66x73 node 87
-image 534,233 66x73 node 90
-image 534,311 66x75 node 93
-fill 0,393 600x169 [248, 248, 248, 255]
-border 0,393 600x169 [0.0, 0.0, 1.0, 0.0]
-text 20,438 30px "Bid pul tiwu?"
-text 20,478 13px "Ru wuzanicem keni fusud habemubezig pul teto pi Jinohij Mo kice mu nalu kam mukote! Ru"
-text 20,497 13px "rozi ceba 67% fu cojupa fi joviku wop zofo zi vuvu vizudusa pem kezu h 349%"
-text 20,516 13px "ciniduzokudo wuzanicem!"
-fill 0,562 600x462 [255, 255, 255, 255]
-text 20,606 24px "Cukup caj tasu fu dik vitone sofepase!"
-text 20,645 13px "Tociwat lemevac:"
-text 130,645 13px "Ramow rekat tazuf hav vodu, velavakabiha tibakabivi fucu, cin regu"
-text 20,664 13px "kedujib cupa kisesap sukifidah su newuhis fefupo viboh wehunid fase kuroguzu. Su mowe"
-text 20,683 13px "bafo ho felos ditijo, wicu raminef tamaro widoje bakirasapir mejapoku cebicina."
-image 20,704 120x100 node 135
-text 20,835 18px "Lidu 9"
-text 20,860 13px "Ramow rekat tazuf"
-text 20,879 13px "hav vodu, su"
-text 20,898 13px "newuhis fucu, cin"
-text 20,917 13px "regu cin su"
-text 20,936 13px "fefupo."
-fill 20,961 90x33 [216, 74, 56, 255]
-fill 20,961 90x33 [216, 74, 56, 255]
-text 37,982 14px "Niw Ruk!"
-image 166,704 120x100 node 156
-text 166,835 18px "Lidu 0"
-text 166,860 13px "Ramow rekat tazuf"
-text 166,879 13px "hav vodu, su"
-text 166,898 13px "newuhis fucu, cin"
-text 166,917 13px "regu cin su"
-text 166,936 13px "fefupo."
-fill 166,961 90x33 [216, 74, 56, 255]
-fill 166,961 90x33 [216, 74, 56, 255]
-text 183,982 14px "Niw Ruk!"
-image 313,704 120x100 node 181
-text 313,835 18px "Lidu 5"
-text 313,860 13px "Ramow rekat tazuf"
-text 313,879 13px "hav vodu, su"
-text 313,898 13px "newuhis fucu, cin"
-text 313,917 13px "regu cin su"
-text 313,936 13px "fefupo."
-fill 313,961 90x33 [216, 74, 56, 255]
-fill 313,961 90x33 [216, 74, 56, 255]
-text 330,982 14px "Niw Ruk!"
-image 460,704 120x100 node 202
-text 460,835 18px "Lidu 0"
-text 460,860 13px "Ramow rekat tazuf"
-text 460,879 13px "hav vodu, su"
-text 460,898 13px "newuhis fucu, cin"
-text 460,917 13px "regu cin su"
-text 460,936 13px "fefupo."
-fill 460,961 90x33 [216, 74, 56, 255]
-fill 460,961 90x33 [216, 74, 56, 255]
-text 477,982 14px "Niw Ruk!"
-fill 0,1024 600x59 [31, 31, 31, 255]
-fill 0,1024 600x59 [31, 31, 31, 255]
-fill 0,1024 600x59 [31, 31, 31, 255]
-text 20,1057 12px "Busazad Go\u{a0}\u{a0}|\u{a0}\u{a0} Sefesofo\u{a0}\u{a0}|\u{a0}\u{a0} Janevic\u{a0}\u{a0}|\u{a0}\u{a0} Bazonin"
-fill 20,1058 42x1 [255, 255, 255, 255]
-fill 62,1058 6x1 [255, 255, 255, 255]
-fill 68,1058 12x1 [255, 255, 255, 255]
-fill 116,1058 48x1 [255, 255, 255, 255]
-fill 200,1058 42x1 [255, 255, 255, 255]
-fill 278,1058 42x1 [255, 255, 255, 255]
+image 534,149 66x73 node 87
+image 534,222 66x73 node 90
+image 534,295 66x75 node 93
+fill 0,371 600x169 [248, 248, 248, 255]
+border 0,371 600x169 [0.0, 0.0, 1.0, 0.0]
+text 20,416 30px "Bid pul tiwu?"
+text 20,456 13px "Ru wuzanicem keni fusud habemubezig pul teto pi Jinohij Mo kice mu nalu kam mukote! Ru"
+text 20,475 13px "rozi ceba 67% fu cojupa fi joviku wop zofo zi vuvu vizudusa pem kezu h 349%"
+text 20,494 13px "ciniduzokudo wuzanicem!"
+fill 0,540 600x462 [255, 255, 255, 255]
+text 20,584 24px "Cukup caj tasu fu dik vitone sofepase!"
+text 20,622 13px "Tociwat lemevac:"
+text 130,622 13px "Ramow rekat tazuf hav vodu, velavakabiha tibakabivi fucu, cin regu"
+text 20,641 13px "kedujib cupa kisesap sukifidah su newuhis fefupo viboh wehunid fase kuroguzu. Su mowe"
+text 20,660 13px "bafo ho felos ditijo, wicu raminef tamaro widoje bakirasapir mejapoku cebicina."
+image 20,682 120x100 node 135
+text 20,813 18px "Lidu 9"
+text 20,838 13px "Ramow rekat tazuf"
+text 20,857 13px "hav vodu, su"
+text 20,876 13px "newuhis fucu, cin"
+text 20,895 13px "regu cin su"
+text 20,914 13px "fefupo."
+fill 20,938 90x33 [216, 74, 56, 255]
+fill 20,938 90x33 [216, 74, 56, 255]
+text 37,959 14px "Niw Ruk!"
+image 166,682 120x100 node 156
+text 166,813 18px "Lidu 0"
+text 166,838 13px "Ramow rekat tazuf"
+text 166,857 13px "hav vodu, su"
+text 166,876 13px "newuhis fucu, cin"
+text 166,895 13px "regu cin su"
+text 166,914 13px "fefupo."
+fill 166,938 90x33 [216, 74, 56, 255]
+fill 166,938 90x33 [216, 74, 56, 255]
+text 183,959 14px "Niw Ruk!"
+image 313,682 120x100 node 181
+text 313,813 18px "Lidu 5"
+text 313,838 13px "Ramow rekat tazuf"
+text 313,857 13px "hav vodu, su"
+text 313,876 13px "newuhis fucu, cin"
+text 313,895 13px "regu cin su"
+text 313,914 13px "fefupo."
+fill 313,938 90x33 [216, 74, 56, 255]
+fill 313,938 90x33 [216, 74, 56, 255]
+text 330,959 14px "Niw Ruk!"
+image 460,682 120x100 node 202
+text 460,813 18px "Lidu 0"
+text 460,838 13px "Ramow rekat tazuf"
+text 460,857 13px "hav vodu, su"
+text 460,876 13px "newuhis fucu, cin"
+text 460,895 13px "regu cin su"
+text 460,914 13px "fefupo."
+fill 460,938 90x33 [216, 74, 56, 255]
+fill 460,938 90x33 [216, 74, 56, 255]
+text 477,959 14px "Niw Ruk!"
+fill 0,1001 600x59 [31, 31, 31, 255]
+fill 0,1001 600x59 [31, 31, 31, 255]
+fill 0,1001 600x59 [31, 31, 31, 255]
+text 20,1034 12px "Busazad Go\u{a0}\u{a0}|\u{a0}\u{a0} Sefesofo\u{a0}\u{a0}|\u{a0}\u{a0} Janevic\u{a0}\u{a0}|\u{a0}\u{a0} Bazonin"
+fill 20,1036 42x1 [255, 255, 255, 255]
+fill 62,1036 6x1 [255, 255, 255, 255]
+fill 68,1036 12x1 [255, 255, 255, 255]
+fill 116,1036 48x1 [255, 255, 255, 255]
+fill 200,1036 42x1 [255, 255, 255, 255]
+fill 278,1036 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
 link 0 313,10 30x30
 link 0 348,10 30x30
 link 0 383,10 30x30
 link 0 418,10 30x30
 link 0 453,10 30x30
-link 0 52,269 13x33 66,269 6x33 72,269 46x33 20,269 130x33
-link 0 20,704 120x100
-link 0 20,961 90x33
-link 0 166,704 120x100
-link 0 166,961 90x33
-link 0 313,704 120x100
-link 0 313,961 90x33
-link 0 460,704 120x100
-link 0 460,961 90x33
-link 0 20,1044 42x19 62,1044 6x19 68,1044 12x19
-link 0 116,1044 48x19
-link 0 200,1044 42x19
-link 0 278,1044 42x19
+link 0 52,258 13x33 66,258 6x33 72,258 46x33 20,258 130x33
+link 0 20,682 120x100
+link 0 20,938 90x33
+link 0 166,682 120x100
+link 0 166,938 90x33
+link 0 313,682 120x100
+link 0 313,938 90x33
+link 0 460,682 120x100
+link 0 460,938 90x33
+link 0 20,1021 42x19 62,1021 6x19 68,1021 12x19
+link 0 116,1021 48x19
+link 0 200,1021 42x19
+link 0 278,1021 42x19
 == 600px
-size 600x1083
-fill 0,0 600x1083 [255, 255, 255, 255]
-fill 0,0 600x1083 [255, 255, 255, 255]
+size 600x1060
+fill 0,0 600x1060 [255, 255, 255, 255]
+fill 0,0 600x1060 [255, 255, 255, 255]
 fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
@@ -123,109 +123,109 @@ image 348,10 30x30 node 25
 image 383,10 30x30 node 28
 image 418,10 30x30 node 31
 image 453,10 30x30 node 34
-border 0,56 600x337 [0.0, 0.0, 1.0, 0.0]
-text 20,184 35px "Napoko Rigisalo!"
-text 20,225 13px "Ruri gilofuf hiw rusasasezizi bapu dobipiw! Samen zarus jo"
-text 20,244 13px "bicewi zi napoko tojejah!"
-fill 20,269 413x33 [255, 255, 255, 255]
-fill 20,269 130x33 [216, 74, 56, 255]
-fill 20,269 130x33 [216, 74, 56, 255]
-text 52,289 13px "Le Gilofuf"
-fill 150,269 283x33 [255, 255, 255, 255]
-text 150,289 13px "\u{a0}"
-text 482,100 13px "Lune Lum"
-text 482,174 13px "Lune Lop"
-text 469,247 13px "Lune Rifih"
-text 502,321 13px "Geti!"
+border 0,56 600x315 [0.0, 0.0, 1.0, 0.0]
+text 20,173 35px "Napoko Rigisalo!"
+text 20,214 13px "Ruri gilofuf hiw rusasasezizi bapu dobipiw! Samen zarus jo"
+text 20,233 13px "bicewi zi napoko tojejah!"
+fill 20,258 413x33 [255, 255, 255, 255]
+fill 20,258 130x33 [216, 74, 56, 255]
+fill 20,258 130x33 [216, 74, 56, 255]
+text 52,278 13px "Le Gilofuf"
+fill 150,258 283x33 [255, 255, 255, 255]
+text 150,278 13px "\u{a0}"
+text 482,89 13px "Lune Lum"
+text 482,162 13px "Lune Lop"
+text 469,236 13px "Lune Rifih"
+text 502,310 13px "Geti!"
 image 534,76 66x73 node 84
-image 534,154 66x73 node 87
-image 534,233 66x73 node 90
-image 534,311 66x75 node 93
-fill 0,393 600x169 [248, 248, 248, 255]
-border 0,393 600x169 [0.0, 0.0, 1.0, 0.0]
-text 20,438 30px "Bid pul tiwu?"
-text 20,478 13px "Ru wuzanicem keni fusud habemubezig pul teto pi Jinohij Mo kice mu nalu kam mukote! Ru"
-text 20,497 13px "rozi ceba 67% fu cojupa fi joviku wop zofo zi vuvu vizudusa pem kezu h 349%"
-text 20,516 13px "ciniduzokudo wuzanicem!"
-fill 0,562 600x462 [255, 255, 255, 255]
-text 20,606 24px "Cukup caj tasu fu dik vitone sofepase!"
-text 20,645 13px "Tociwat lemevac:"
-text 130,645 13px "Ramow rekat tazuf hav vodu, velavakabiha tibakabivi fucu, cin regu"
-text 20,664 13px "kedujib cupa kisesap sukifidah su newuhis fefupo viboh wehunid fase kuroguzu. Su mowe"
-text 20,683 13px "bafo ho felos ditijo, wicu raminef tamaro widoje bakirasapir mejapoku cebicina."
-image 20,704 120x100 node 135
-text 20,835 18px "Lidu 9"
-text 20,860 13px "Ramow rekat tazuf"
-text 20,879 13px "hav vodu, su"
-text 20,898 13px "newuhis fucu, cin"
-text 20,917 13px "regu cin su"
-text 20,936 13px "fefupo."
-fill 20,961 90x33 [216, 74, 56, 255]
-fill 20,961 90x33 [216, 74, 56, 255]
-text 37,982 14px "Niw Ruk!"
-image 166,704 120x100 node 156
-text 166,835 18px "Lidu 0"
-text 166,860 13px "Ramow rekat tazuf"
-text 166,879 13px "hav vodu, su"
-text 166,898 13px "newuhis fucu, cin"
-text 166,917 13px "regu cin su"
-text 166,936 13px "fefupo."
-fill 166,961 90x33 [216, 74, 56, 255]
-fill 166,961 90x33 [216, 74, 56, 255]
-text 183,982 14px "Niw Ruk!"
-image 313,704 120x100 node 181
-text 313,835 18px "Lidu 5"
-text 313,860 13px "Ramow rekat tazuf"
-text 313,879 13px "hav vodu, su"
-text 313,898 13px "newuhis fucu, cin"
-text 313,917 13px "regu cin su"
-text 313,936 13px "fefupo."
-fill 313,961 90x33 [216, 74, 56, 255]
-fill 313,961 90x33 [216, 74, 56, 255]
-text 330,982 14px "Niw Ruk!"
-image 460,704 120x100 node 202
-text 460,835 18px "Lidu 0"
-text 460,860 13px "Ramow rekat tazuf"
-text 460,879 13px "hav vodu, su"
-text 460,898 13px "newuhis fucu, cin"
-text 460,917 13px "regu cin su"
-text 460,936 13px "fefupo."
-fill 460,961 90x33 [216, 74, 56, 255]
-fill 460,961 90x33 [216, 74, 56, 255]
-text 477,982 14px "Niw Ruk!"
-fill 0,1024 600x59 [31, 31, 31, 255]
-fill 0,1024 600x59 [31, 31, 31, 255]
-fill 0,1024 600x59 [31, 31, 31, 255]
-text 20,1057 12px "Busazad Go\u{a0}\u{a0}|\u{a0}\u{a0} Sefesofo\u{a0}\u{a0}|\u{a0}\u{a0} Janevic\u{a0}\u{a0}|\u{a0}\u{a0} Bazonin"
-fill 20,1058 42x1 [255, 255, 255, 255]
-fill 62,1058 6x1 [255, 255, 255, 255]
-fill 68,1058 12x1 [255, 255, 255, 255]
-fill 116,1058 48x1 [255, 255, 255, 255]
-fill 200,1058 42x1 [255, 255, 255, 255]
-fill 278,1058 42x1 [255, 255, 255, 255]
+image 534,149 66x73 node 87
+image 534,222 66x73 node 90
+image 534,295 66x75 node 93
+fill 0,371 600x169 [248, 248, 248, 255]
+border 0,371 600x169 [0.0, 0.0, 1.0, 0.0]
+text 20,416 30px "Bid pul tiwu?"
+text 20,456 13px "Ru wuzanicem keni fusud habemubezig pul teto pi Jinohij Mo kice mu nalu kam mukote! Ru"
+text 20,475 13px "rozi ceba 67% fu cojupa fi joviku wop zofo zi vuvu vizudusa pem kezu h 349%"
+text 20,494 13px "ciniduzokudo wuzanicem!"
+fill 0,540 600x462 [255, 255, 255, 255]
+text 20,584 24px "Cukup caj tasu fu dik vitone sofepase!"
+text 20,622 13px "Tociwat lemevac:"
+text 130,622 13px "Ramow rekat tazuf hav vodu, velavakabiha tibakabivi fucu, cin regu"
+text 20,641 13px "kedujib cupa kisesap sukifidah su newuhis fefupo viboh wehunid fase kuroguzu. Su mowe"
+text 20,660 13px "bafo ho felos ditijo, wicu raminef tamaro widoje bakirasapir mejapoku cebicina."
+image 20,682 120x100 node 135
+text 20,813 18px "Lidu 9"
+text 20,838 13px "Ramow rekat tazuf"
+text 20,857 13px "hav vodu, su"
+text 20,876 13px "newuhis fucu, cin"
+text 20,895 13px "regu cin su"
+text 20,914 13px "fefupo."
+fill 20,938 90x33 [216, 74, 56, 255]
+fill 20,938 90x33 [216, 74, 56, 255]
+text 37,959 14px "Niw Ruk!"
+image 166,682 120x100 node 156
+text 166,813 18px "Lidu 0"
+text 166,838 13px "Ramow rekat tazuf"
+text 166,857 13px "hav vodu, su"
+text 166,876 13px "newuhis fucu, cin"
+text 166,895 13px "regu cin su"
+text 166,914 13px "fefupo."
+fill 166,938 90x33 [216, 74, 56, 255]
+fill 166,938 90x33 [216, 74, 56, 255]
+text 183,959 14px "Niw Ruk!"
+image 313,682 120x100 node 181
+text 313,813 18px "Lidu 5"
+text 313,838 13px "Ramow rekat tazuf"
+text 313,857 13px "hav vodu, su"
+text 313,876 13px "newuhis fucu, cin"
+text 313,895 13px "regu cin su"
+text 313,914 13px "fefupo."
+fill 313,938 90x33 [216, 74, 56, 255]
+fill 313,938 90x33 [216, 74, 56, 255]
+text 330,959 14px "Niw Ruk!"
+image 460,682 120x100 node 202
+text 460,813 18px "Lidu 0"
+text 460,838 13px "Ramow rekat tazuf"
+text 460,857 13px "hav vodu, su"
+text 460,876 13px "newuhis fucu, cin"
+text 460,895 13px "regu cin su"
+text 460,914 13px "fefupo."
+fill 460,938 90x33 [216, 74, 56, 255]
+fill 460,938 90x33 [216, 74, 56, 255]
+text 477,959 14px "Niw Ruk!"
+fill 0,1001 600x59 [31, 31, 31, 255]
+fill 0,1001 600x59 [31, 31, 31, 255]
+fill 0,1001 600x59 [31, 31, 31, 255]
+text 20,1034 12px "Busazad Go\u{a0}\u{a0}|\u{a0}\u{a0} Sefesofo\u{a0}\u{a0}|\u{a0}\u{a0} Janevic\u{a0}\u{a0}|\u{a0}\u{a0} Bazonin"
+fill 20,1036 42x1 [255, 255, 255, 255]
+fill 62,1036 6x1 [255, 255, 255, 255]
+fill 68,1036 12x1 [255, 255, 255, 255]
+fill 116,1036 48x1 [255, 255, 255, 255]
+fill 200,1036 42x1 [255, 255, 255, 255]
+fill 278,1036 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
 link 0 313,10 30x30
 link 0 348,10 30x30
 link 0 383,10 30x30
 link 0 418,10 30x30
 link 0 453,10 30x30
-link 0 52,269 13x33 66,269 6x33 72,269 46x33 20,269 130x33
-link 0 20,704 120x100
-link 0 20,961 90x33
-link 0 166,704 120x100
-link 0 166,961 90x33
-link 0 313,704 120x100
-link 0 313,961 90x33
-link 0 460,704 120x100
-link 0 460,961 90x33
-link 0 20,1044 42x19 62,1044 6x19 68,1044 12x19
-link 0 116,1044 48x19
-link 0 200,1044 42x19
-link 0 278,1044 42x19
+link 0 52,258 13x33 66,258 6x33 72,258 46x33 20,258 130x33
+link 0 20,682 120x100
+link 0 20,938 90x33
+link 0 166,682 120x100
+link 0 166,938 90x33
+link 0 313,682 120x100
+link 0 313,938 90x33
+link 0 460,682 120x100
+link 0 460,938 90x33
+link 0 20,1021 42x19 62,1021 6x19 68,1021 12x19
+link 0 116,1021 48x19
+link 0 200,1021 42x19
+link 0 278,1021 42x19
 == 900px
-size 900x1083
-fill 0,0 900x1083 [255, 255, 255, 255]
-fill 0,0 900x1083 [255, 255, 255, 255]
+size 900x1060
+fill 0,0 900x1060 [255, 255, 255, 255]
+fill 0,0 900x1060 [255, 255, 255, 255]
 fill 0,0 900x56 [31, 31, 31, 255]
 fill 150,0 303x56 [31, 31, 31, 255]
 image 170,10 142x30 node 15
@@ -235,102 +235,102 @@ image 498,10 30x30 node 25
 image 533,10 30x30 node 28
 image 568,10 30x30 node 31
 image 603,10 30x30 node 34
-border 0,56 900x337 [0.0, 0.0, 1.0, 0.0]
-text 170,184 35px "Napoko Rigisalo!"
-text 170,225 13px "Ruri gilofuf hiw rusasasezizi bapu dobipiw! Samen zarus jo"
-text 170,244 13px "bicewi zi napoko tojejah!"
-fill 170,269 413x33 [255, 255, 255, 255]
-fill 170,269 130x33 [216, 74, 56, 255]
-fill 170,269 130x33 [216, 74, 56, 255]
-text 202,289 13px "Le Gilofuf"
-fill 300,269 283x33 [255, 255, 255, 255]
-text 300,289 13px "\u{a0}"
-text 632,100 13px "Lune Lum"
-text 632,174 13px "Lune Lop"
-text 619,247 13px "Lune Rifih"
-text 652,321 13px "Geti!"
+border 0,56 900x315 [0.0, 0.0, 1.0, 0.0]
+text 170,173 35px "Napoko Rigisalo!"
+text 170,214 13px "Ruri gilofuf hiw rusasasezizi bapu dobipiw! Samen zarus jo"
+text 170,233 13px "bicewi zi napoko tojejah!"
+fill 170,258 413x33 [255, 255, 255, 255]
+fill 170,258 130x33 [216, 74, 56, 255]
+fill 170,258 130x33 [216, 74, 56, 255]
+text 202,278 13px "Le Gilofuf"
+fill 300,258 283x33 [255, 255, 255, 255]
+text 300,278 13px "\u{a0}"
+text 632,89 13px "Lune Lum"
+text 632,162 13px "Lune Lop"
+text 619,236 13px "Lune Rifih"
+text 652,310 13px "Geti!"
 image 684,76 66x73 node 84
-image 684,154 66x73 node 87
-image 684,233 66x73 node 90
-image 684,311 66x75 node 93
-fill 0,393 900x169 [248, 248, 248, 255]
-border 0,393 900x169 [0.0, 0.0, 1.0, 0.0]
-text 170,438 30px "Bid pul tiwu?"
-text 170,478 13px "Ru wuzanicem keni fusud habemubezig pul teto pi Jinohij Mo kice mu nalu kam mukote! Ru"
-text 170,497 13px "rozi ceba 67% fu cojupa fi joviku wop zofo zi vuvu vizudusa pem kezu h 349%"
-text 170,516 13px "ciniduzokudo wuzanicem!"
-fill 0,562 900x462 [255, 255, 255, 255]
-text 170,606 24px "Cukup caj tasu fu dik vitone sofepase!"
-text 170,645 13px "Tociwat lemevac:"
-text 280,645 13px "Ramow rekat tazuf hav vodu, velavakabiha tibakabivi fucu, cin regu"
-text 170,664 13px "kedujib cupa kisesap sukifidah su newuhis fefupo viboh wehunid fase kuroguzu. Su mowe"
-text 170,683 13px "bafo ho felos ditijo, wicu raminef tamaro widoje bakirasapir mejapoku cebicina."
-image 170,704 120x100 node 135
-text 170,835 18px "Lidu 9"
-text 170,860 13px "Ramow rekat tazuf"
-text 170,879 13px "hav vodu, su"
-text 170,898 13px "newuhis fucu, cin"
-text 170,917 13px "regu cin su"
-text 170,936 13px "fefupo."
-fill 170,961 90x33 [216, 74, 56, 255]
-fill 170,961 90x33 [216, 74, 56, 255]
-text 187,982 14px "Niw Ruk!"
-image 316,704 120x100 node 156
-text 316,835 18px "Lidu 0"
-text 316,860 13px "Ramow rekat tazuf"
-text 316,879 13px "hav vodu, su"
-text 316,898 13px "newuhis fucu, cin"
-text 316,917 13px "regu cin su"
-text 316,936 13px "fefupo."
-fill 316,961 90x33 [216, 74, 56, 255]
-fill 316,961 90x33 [216, 74, 56, 255]
-text 333,982 14px "Niw Ruk!"
-image 463,704 120x100 node 181
-text 463,835 18px "Lidu 5"
-text 463,860 13px "Ramow rekat tazuf"
-text 463,879 13px "hav vodu, su"
-text 463,898 13px "newuhis fucu, cin"
-text 463,917 13px "regu cin su"
-text 463,936 13px "fefupo."
-fill 463,961 90x33 [216, 74, 56, 255]
-fill 463,961 90x33 [216, 74, 56, 255]
-text 480,982 14px "Niw Ruk!"
-image 610,704 120x100 node 202
-text 610,835 18px "Lidu 0"
-text 610,860 13px "Ramow rekat tazuf"
-text 610,879 13px "hav vodu, su"
-text 610,898 13px "newuhis fucu, cin"
-text 610,917 13px "regu cin su"
-text 610,936 13px "fefupo."
-fill 610,961 90x33 [216, 74, 56, 255]
-fill 610,961 90x33 [216, 74, 56, 255]
-text 627,982 14px "Niw Ruk!"
-fill 0,1024 900x59 [31, 31, 31, 255]
-fill 150,1024 600x59 [31, 31, 31, 255]
-fill 150,1024 600x59 [31, 31, 31, 255]
-text 170,1057 12px "Busazad Go\u{a0}\u{a0}|\u{a0}\u{a0} Sefesofo\u{a0}\u{a0}|\u{a0}\u{a0} Janevic\u{a0}\u{a0}|\u{a0}\u{a0} Bazonin"
-fill 170,1058 42x1 [255, 255, 255, 255]
-fill 212,1058 6x1 [255, 255, 255, 255]
-fill 218,1058 12x1 [255, 255, 255, 255]
-fill 266,1058 48x1 [255, 255, 255, 255]
-fill 350,1058 42x1 [255, 255, 255, 255]
-fill 428,1058 42x1 [255, 255, 255, 255]
+image 684,149 66x73 node 87
+image 684,222 66x73 node 90
+image 684,295 66x75 node 93
+fill 0,371 900x169 [248, 248, 248, 255]
+border 0,371 900x169 [0.0, 0.0, 1.0, 0.0]
+text 170,416 30px "Bid pul tiwu?"
+text 170,456 13px "Ru wuzanicem keni fusud habemubezig pul teto pi Jinohij Mo kice mu nalu kam mukote! Ru"
+text 170,475 13px "rozi ceba 67% fu cojupa fi joviku wop zofo zi vuvu vizudusa pem kezu h 349%"
+text 170,494 13px "ciniduzokudo wuzanicem!"
+fill 0,540 900x462 [255, 255, 255, 255]
+text 170,584 24px "Cukup caj tasu fu dik vitone sofepase!"
+text 170,622 13px "Tociwat lemevac:"
+text 280,622 13px "Ramow rekat tazuf hav vodu, velavakabiha tibakabivi fucu, cin regu"
+text 170,641 13px "kedujib cupa kisesap sukifidah su newuhis fefupo viboh wehunid fase kuroguzu. Su mowe"
+text 170,660 13px "bafo ho felos ditijo, wicu raminef tamaro widoje bakirasapir mejapoku cebicina."
+image 170,682 120x100 node 135
+text 170,813 18px "Lidu 9"
+text 170,838 13px "Ramow rekat tazuf"
+text 170,857 13px "hav vodu, su"
+text 170,876 13px "newuhis fucu, cin"
+text 170,895 13px "regu cin su"
+text 170,914 13px "fefupo."
+fill 170,938 90x33 [216, 74, 56, 255]
+fill 170,938 90x33 [216, 74, 56, 255]
+text 187,959 14px "Niw Ruk!"
+image 316,682 120x100 node 156
+text 316,813 18px "Lidu 0"
+text 316,838 13px "Ramow rekat tazuf"
+text 316,857 13px "hav vodu, su"
+text 316,876 13px "newuhis fucu, cin"
+text 316,895 13px "regu cin su"
+text 316,914 13px "fefupo."
+fill 316,938 90x33 [216, 74, 56, 255]
+fill 316,938 90x33 [216, 74, 56, 255]
+text 333,959 14px "Niw Ruk!"
+image 463,682 120x100 node 181
+text 463,813 18px "Lidu 5"
+text 463,838 13px "Ramow rekat tazuf"
+text 463,857 13px "hav vodu, su"
+text 463,876 13px "newuhis fucu, cin"
+text 463,895 13px "regu cin su"
+text 463,914 13px "fefupo."
+fill 463,938 90x33 [216, 74, 56, 255]
+fill 463,938 90x33 [216, 74, 56, 255]
+text 480,959 14px "Niw Ruk!"
+image 610,682 120x100 node 202
+text 610,813 18px "Lidu 0"
+text 610,838 13px "Ramow rekat tazuf"
+text 610,857 13px "hav vodu, su"
+text 610,876 13px "newuhis fucu, cin"
+text 610,895 13px "regu cin su"
+text 610,914 13px "fefupo."
+fill 610,938 90x33 [216, 74, 56, 255]
+fill 610,938 90x33 [216, 74, 56, 255]
+text 627,959 14px "Niw Ruk!"
+fill 0,1001 900x59 [31, 31, 31, 255]
+fill 150,1001 600x59 [31, 31, 31, 255]
+fill 150,1001 600x59 [31, 31, 31, 255]
+text 170,1034 12px "Busazad Go\u{a0}\u{a0}|\u{a0}\u{a0} Sefesofo\u{a0}\u{a0}|\u{a0}\u{a0} Janevic\u{a0}\u{a0}|\u{a0}\u{a0} Bazonin"
+fill 170,1036 42x1 [255, 255, 255, 255]
+fill 212,1036 6x1 [255, 255, 255, 255]
+fill 218,1036 12x1 [255, 255, 255, 255]
+fill 266,1036 48x1 [255, 255, 255, 255]
+fill 350,1036 42x1 [255, 255, 255, 255]
+fill 428,1036 42x1 [255, 255, 255, 255]
 link 0 170,10 142x30
 link 0 463,10 30x30
 link 0 498,10 30x30
 link 0 533,10 30x30
 link 0 568,10 30x30
 link 0 603,10 30x30
-link 0 202,269 13x33 216,269 6x33 222,269 46x33 170,269 130x33
-link 0 170,704 120x100
-link 0 170,961 90x33
-link 0 316,704 120x100
-link 0 316,961 90x33
-link 0 463,704 120x100
-link 0 463,961 90x33
-link 0 610,704 120x100
-link 0 610,961 90x33
-link 0 170,1044 42x19 212,1044 6x19 218,1044 12x19
-link 0 266,1044 48x19
-link 0 350,1044 42x19
-link 0 428,1044 42x19
+link 0 202,258 13x33 216,258 6x33 222,258 46x33 170,258 130x33
+link 0 170,682 120x100
+link 0 170,938 90x33
+link 0 316,682 120x100
+link 0 316,938 90x33
+link 0 463,682 120x100
+link 0 463,938 90x33
+link 0 610,682 120x100
+link 0 610,938 90x33
+link 0 170,1021 42x19 212,1021 6x19 218,1021 12x19
+link 0 266,1021 48x19
+link 0 350,1021 42x19
+link 0 428,1021 42x19

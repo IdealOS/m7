@@ -1,7 +1,7 @@
 == 360px
-size 360x740
-fill 0,0 360x740 [255, 255, 255, 255]
-fill 0,0 600x740 [255, 255, 255, 255]
+size 360x734
+fill 0,0 360x734 [255, 255, 255, 255]
+fill 0,0 600x734 [255, 255, 255, 255]
 fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
@@ -11,63 +11,63 @@ image 348,10 30x30 node 25
 image 383,10 30x30 node 28
 image 418,10 30x30 node 31
 image 453,10 30x30 node 34
-border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
-text 20,160 30px "Vado wihat puf gitekoh!"
-text 20,200 13px "Peca Vef,"
-text 20,220 13px "Fe tatev diwa ciw zo sewe dome vado wihat puf gitekoh! Zo"
-text 20,239 13px "nuloc vado wihat pe sefu wot pisagij vivoci jipiv pul \"ke"
-text 20,259 13px "wihat\" nivoti sefik."
-fill 20,284 386x33 [255, 255, 255, 255]
-fill 20,284 101x33 [216, 74, 56, 255]
-fill 20,284 100x33 [216, 74, 56, 255]
-text 44,304 13px "Ke Wihat"
-fill 121,284 285x33 [255, 255, 255, 255]
-text 121,304 13px "\u{a0}"
+border 0,56 600x315 [0.0, 0.0, 1.0, 0.0]
+text 20,157 30px "Vado wihat puf gitekoh!"
+text 20,197 13px "Peca Vef,"
+text 20,217 13px "Fe tatev diwa ciw zo sewe dome vado wihat puf gitekoh! Zo"
+text 20,236 13px "nuloc vado wihat pe sefu wot pisagij vivoci jipiv pul \"ke"
+text 20,256 13px "wihat\" nivoti sefik."
+fill 20,281 386x33 [255, 255, 255, 255]
+fill 20,281 101x33 [216, 74, 56, 255]
+fill 20,281 100x33 [216, 74, 56, 255]
+text 44,302 13px "Ke Wihat"
+fill 121,281 285x33 [255, 255, 255, 255]
+text 121,302 13px "\u{a0}"
 image 426,76 174x294 node 66
-fill 0,377 600x305 [248, 248, 248, 255]
-border 0,377 600x305 [0.0, 0.0, 1.0, 0.0]
-text 20,410 13px "Watigove Vuju"
-text 390,410 13px "Watigove Jusezov"
-border 20,416 370x64 [1.0, 0.0, 0.0, 0.0]
-text 20,436 13px "Cupuza, 58ka Giriduve 1790"
-border 390,416 190x64 [1.0, 0.0, 0.0, 0.0]
-text 390,436 13px "Durodewu Vo."
-text 390,455 13px "Karududa, Z.S."
-text 390,475 13px "C8M 7I4"
-text 20,544 13px "Jowun ciw fuv vado jutetoza. Vivoci"
-text 254,544 13px "voregik vu"
-fill 254,546 46x1 [0, 0, 238, 255]
-fill 300,546 6x1 [0, 0, 238, 255]
-fill 306,546 13x1 [0, 0, 238, 255]
-text 326,544 13px "fizu wot pirobusem butuvinig vado"
-text 20,564 13px "wihat,"
-text 20,609 18px "Hedukoz Be"
-fill 0,682 600x58 [31, 31, 31, 255]
-fill 0,682 600x58 [31, 31, 31, 255]
-fill 0,682 600x58 [31, 31, 31, 255]
-text 20,715 12px "Voregik Vu\u{a0}\u{a0}|\u{a0}\u{a0} Witozepi\u{a0}\u{a0}|\u{a0}\u{a0} Debejow\u{a0}\u{a0}|\u{a0}\u{a0} Honikir"
-fill 20,716 42x1 [255, 255, 255, 255]
-fill 62,716 6x1 [255, 255, 255, 255]
-fill 68,716 12x1 [255, 255, 255, 255]
-fill 116,716 48x1 [255, 255, 255, 255]
-fill 200,716 42x1 [255, 255, 255, 255]
-fill 278,716 42x1 [255, 255, 255, 255]
+fill 0,371 600x305 [248, 248, 248, 255]
+border 0,371 600x305 [0.0, 0.0, 1.0, 0.0]
+text 20,404 13px "Watigove Vuju"
+text 390,404 13px "Watigove Jusezov"
+border 20,410 370x64 [1.0, 0.0, 0.0, 0.0]
+text 20,430 13px "Cupuza, 58ka Giriduve 1790"
+border 390,410 190x64 [1.0, 0.0, 0.0, 0.0]
+text 390,430 13px "Durodewu Vo."
+text 390,450 13px "Karududa, Z.S."
+text 390,469 13px "C8M 7I4"
+text 20,538 13px "Jowun ciw fuv vado jutetoza. Vivoci"
+text 254,538 13px "voregik vu"
+fill 254,540 46x1 [0, 0, 238, 255]
+fill 300,540 6x1 [0, 0, 238, 255]
+fill 306,540 13x1 [0, 0, 238, 255]
+text 326,538 13px "fizu wot pirobusem butuvinig vado"
+text 20,558 13px "wihat,"
+text 20,603 18px "Hedukoz Be"
+fill 0,676 600x58 [31, 31, 31, 255]
+fill 0,676 600x58 [31, 31, 31, 255]
+fill 0,676 600x58 [31, 31, 31, 255]
+text 20,709 12px "Voregik Vu\u{a0}\u{a0}|\u{a0}\u{a0} Witozepi\u{a0}\u{a0}|\u{a0}\u{a0} Debejow\u{a0}\u{a0}|\u{a0}\u{a0} Honikir"
+fill 20,710 42x1 [255, 255, 255, 255]
+fill 62,710 6x1 [255, 255, 255, 255]
+fill 68,710 12x1 [255, 255, 255, 255]
+fill 116,710 48x1 [255, 255, 255, 255]
+fill 200,710 42x1 [255, 255, 255, 255]
+fill 278,710 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
 link 0 313,10 30x30
 link 0 348,10 30x30
 link 0 383,10 30x30
 link 0 418,10 30x30
 link 0 453,10 30x30
-link 0 44,284 13x33 57,284 6x33 64,284 32x33 20,284 100x33
-link 0 254,531 46x20 300,531 6x20 306,531 13x20
-link 0 20,702 42x18 62,702 6x18 68,702 12x18
-link 0 116,702 48x18
-link 0 200,702 42x18
-link 0 278,702 42x18
+link 0 44,281 13x33 57,281 6x33 64,281 32x33 20,281 100x33
+link 0 254,525 46x20 300,525 6x20 306,525 13x20
+link 0 20,696 42x18 62,696 6x18 68,696 12x18
+link 0 116,696 48x18
+link 0 200,696 42x18
+link 0 278,696 42x18
 == 600px
-size 600x740
-fill 0,0 600x740 [255, 255, 255, 255]
-fill 0,0 600x740 [255, 255, 255, 255]
+size 600x734
+fill 0,0 600x734 [255, 255, 255, 255]
+fill 0,0 600x734 [255, 255, 255, 255]
 fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
@@ -77,63 +77,63 @@ image 348,10 30x30 node 25
 image 383,10 30x30 node 28
 image 418,10 30x30 node 31
 image 453,10 30x30 node 34
-border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
-text 20,160 30px "Vado wihat puf gitekoh!"
-text 20,200 13px "Peca Vef,"
-text 20,220 13px "Fe tatev diwa ciw zo sewe dome vado wihat puf gitekoh! Zo"
-text 20,239 13px "nuloc vado wihat pe sefu wot pisagij vivoci jipiv pul \"ke"
-text 20,259 13px "wihat\" nivoti sefik."
-fill 20,284 386x33 [255, 255, 255, 255]
-fill 20,284 101x33 [216, 74, 56, 255]
-fill 20,284 100x33 [216, 74, 56, 255]
-text 44,304 13px "Ke Wihat"
-fill 121,284 285x33 [255, 255, 255, 255]
-text 121,304 13px "\u{a0}"
+border 0,56 600x315 [0.0, 0.0, 1.0, 0.0]
+text 20,157 30px "Vado wihat puf gitekoh!"
+text 20,197 13px "Peca Vef,"
+text 20,217 13px "Fe tatev diwa ciw zo sewe dome vado wihat puf gitekoh! Zo"
+text 20,236 13px "nuloc vado wihat pe sefu wot pisagij vivoci jipiv pul \"ke"
+text 20,256 13px "wihat\" nivoti sefik."
+fill 20,281 386x33 [255, 255, 255, 255]
+fill 20,281 101x33 [216, 74, 56, 255]
+fill 20,281 100x33 [216, 74, 56, 255]
+text 44,302 13px "Ke Wihat"
+fill 121,281 285x33 [255, 255, 255, 255]
+text 121,302 13px "\u{a0}"
 image 426,76 174x294 node 66
-fill 0,377 600x305 [248, 248, 248, 255]
-border 0,377 600x305 [0.0, 0.0, 1.0, 0.0]
-text 20,410 13px "Watigove Vuju"
-text 390,410 13px "Watigove Jusezov"
-border 20,416 370x64 [1.0, 0.0, 0.0, 0.0]
-text 20,436 13px "Cupuza, 58ka Giriduve 1790"
-border 390,416 190x64 [1.0, 0.0, 0.0, 0.0]
-text 390,436 13px "Durodewu Vo."
-text 390,455 13px "Karududa, Z.S."
-text 390,475 13px "C8M 7I4"
-text 20,544 13px "Jowun ciw fuv vado jutetoza. Vivoci"
-text 254,544 13px "voregik vu"
-fill 254,546 46x1 [0, 0, 238, 255]
-fill 300,546 6x1 [0, 0, 238, 255]
-fill 306,546 13x1 [0, 0, 238, 255]
-text 326,544 13px "fizu wot pirobusem butuvinig vado"
-text 20,564 13px "wihat,"
-text 20,609 18px "Hedukoz Be"
-fill 0,682 600x58 [31, 31, 31, 255]
-fill 0,682 600x58 [31, 31, 31, 255]
-fill 0,682 600x58 [31, 31, 31, 255]
-text 20,715 12px "Voregik Vu\u{a0}\u{a0}|\u{a0}\u{a0} Witozepi\u{a0}\u{a0}|\u{a0}\u{a0} Debejow\u{a0}\u{a0}|\u{a0}\u{a0} Honikir"
-fill 20,716 42x1 [255, 255, 255, 255]
-fill 62,716 6x1 [255, 255, 255, 255]
-fill 68,716 12x1 [255, 255, 255, 255]
-fill 116,716 48x1 [255, 255, 255, 255]
-fill 200,716 42x1 [255, 255, 255, 255]
-fill 278,716 42x1 [255, 255, 255, 255]
+fill 0,371 600x305 [248, 248, 248, 255]
+border 0,371 600x305 [0.0, 0.0, 1.0, 0.0]
+text 20,404 13px "Watigove Vuju"
+text 390,404 13px "Watigove Jusezov"
+border 20,410 370x64 [1.0, 0.0, 0.0, 0.0]
+text 20,430 13px "Cupuza, 58ka Giriduve 1790"
+border 390,410 190x64 [1.0, 0.0, 0.0, 0.0]
+text 390,430 13px "Durodewu Vo."
+text 390,450 13px "Karududa, Z.S."
+text 390,469 13px "C8M 7I4"
+text 20,538 13px "Jowun ciw fuv vado jutetoza. Vivoci"
+text 254,538 13px "voregik vu"
+fill 254,540 46x1 [0, 0, 238, 255]
+fill 300,540 6x1 [0, 0, 238, 255]
+fill 306,540 13x1 [0, 0, 238, 255]
+text 326,538 13px "fizu wot pirobusem butuvinig vado"
+text 20,558 13px "wihat,"
+text 20,603 18px "Hedukoz Be"
+fill 0,676 600x58 [31, 31, 31, 255]
+fill 0,676 600x58 [31, 31, 31, 255]
+fill 0,676 600x58 [31, 31, 31, 255]
+text 20,709 12px "Voregik Vu\u{a0}\u{a0}|\u{a0}\u{a0} Witozepi\u{a0}\u{a0}|\u{a0}\u{a0} Debejow\u{a0}\u{a0}|\u{a0}\u{a0} Honikir"
+fill 20,710 42x1 [255, 255, 255, 255]
+fill 62,710 6x1 [255, 255, 255, 255]
+fill 68,710 12x1 [255, 255, 255, 255]
+fill 116,710 48x1 [255, 255, 255, 255]
+fill 200,710 42x1 [255, 255, 255, 255]
+fill 278,710 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
 link 0 313,10 30x30
 link 0 348,10 30x30
 link 0 383,10 30x30
 link 0 418,10 30x30
 link 0 453,10 30x30
-link 0 44,284 13x33 57,284 6x33 64,284 32x33 20,284 100x33
-link 0 254,531 46x20 300,531 6x20 306,531 13x20
-link 0 20,702 42x18 62,702 6x18 68,702 12x18
-link 0 116,702 48x18
-link 0 200,702 42x18
-link 0 278,702 42x18
+link 0 44,281 13x33 57,281 6x33 64,281 32x33 20,281 100x33
+link 0 254,525 46x20 300,525 6x20 306,525 13x20
+link 0 20,696 42x18 62,696 6x18 68,696 12x18
+link 0 116,696 48x18
+link 0 200,696 42x18
+link 0 278,696 42x18
 == 900px
 size 900x900
 fill 0,0 900x900 [255, 255, 255, 255]
-fill 0,0 900x740 [255, 255, 255, 255]
+fill 0,0 900x734 [255, 255, 255, 255]
 fill 0,0 900x56 [31, 31, 31, 255]
 fill 150,0 303x56 [31, 31, 31, 255]
 image 170,10 142x30 node 15
@@ -143,56 +143,56 @@ image 498,10 30x30 node 25
 image 533,10 30x30 node 28
 image 568,10 30x30 node 31
 image 603,10 30x30 node 34
-border 0,56 900x321 [0.0, 0.0, 1.0, 0.0]
-text 170,160 30px "Vado wihat puf gitekoh!"
-text 170,200 13px "Peca Vef,"
-text 170,220 13px "Fe tatev diwa ciw zo sewe dome vado wihat puf gitekoh! Zo"
-text 170,239 13px "nuloc vado wihat pe sefu wot pisagij vivoci jipiv pul \"ke"
-text 170,259 13px "wihat\" nivoti sefik."
-fill 170,284 386x33 [255, 255, 255, 255]
-fill 170,284 101x33 [216, 74, 56, 255]
-fill 170,284 100x33 [216, 74, 56, 255]
-text 194,304 13px "Ke Wihat"
-fill 271,284 285x33 [255, 255, 255, 255]
-text 271,304 13px "\u{a0}"
+border 0,56 900x315 [0.0, 0.0, 1.0, 0.0]
+text 170,157 30px "Vado wihat puf gitekoh!"
+text 170,197 13px "Peca Vef,"
+text 170,217 13px "Fe tatev diwa ciw zo sewe dome vado wihat puf gitekoh! Zo"
+text 170,236 13px "nuloc vado wihat pe sefu wot pisagij vivoci jipiv pul \"ke"
+text 170,256 13px "wihat\" nivoti sefik."
+fill 170,281 386x33 [255, 255, 255, 255]
+fill 170,281 101x33 [216, 74, 56, 255]
+fill 170,281 100x33 [216, 74, 56, 255]
+text 194,302 13px "Ke Wihat"
+fill 271,281 285x33 [255, 255, 255, 255]
+text 271,302 13px "\u{a0}"
 image 576,76 174x294 node 66
-fill 0,377 900x305 [248, 248, 248, 255]
-border 0,377 900x305 [0.0, 0.0, 1.0, 0.0]
-text 170,410 13px "Watigove Vuju"
-text 540,410 13px "Watigove Jusezov"
-border 170,416 370x64 [1.0, 0.0, 0.0, 0.0]
-text 170,436 13px "Cupuza, 58ka Giriduve 1790"
-border 540,416 190x64 [1.0, 0.0, 0.0, 0.0]
-text 540,436 13px "Durodewu Vo."
-text 540,455 13px "Karududa, Z.S."
-text 540,475 13px "C8M 7I4"
-text 170,544 13px "Jowun ciw fuv vado jutetoza. Vivoci"
-text 404,544 13px "voregik vu"
-fill 404,546 46x1 [0, 0, 238, 255]
-fill 450,546 6x1 [0, 0, 238, 255]
-fill 456,546 13x1 [0, 0, 238, 255]
-text 476,544 13px "fizu wot pirobusem butuvinig vado"
-text 170,564 13px "wihat,"
-text 170,609 18px "Hedukoz Be"
-fill 0,682 900x58 [31, 31, 31, 255]
-fill 150,682 600x58 [31, 31, 31, 255]
-fill 150,682 600x58 [31, 31, 31, 255]
-text 170,715 12px "Voregik Vu\u{a0}\u{a0}|\u{a0}\u{a0} Witozepi\u{a0}\u{a0}|\u{a0}\u{a0} Debejow\u{a0}\u{a0}|\u{a0}\u{a0} Honikir"
-fill 170,716 42x1 [255, 255, 255, 255]
-fill 212,716 6x1 [255, 255, 255, 255]
-fill 218,716 12x1 [255, 255, 255, 255]
-fill 266,716 48x1 [255, 255, 255, 255]
-fill 350,716 42x1 [255, 255, 255, 255]
-fill 428,716 42x1 [255, 255, 255, 255]
+fill 0,371 900x305 [248, 248, 248, 255]
+border 0,371 900x305 [0.0, 0.0, 1.0, 0.0]
+text 170,404 13px "Watigove Vuju"
+text 540,404 13px "Watigove Jusezov"
+border 170,410 370x64 [1.0, 0.0, 0.0, 0.0]
+text 170,430 13px "Cupuza, 58ka Giriduve 1790"
+border 540,410 190x64 [1.0, 0.0, 0.0, 0.0]
+text 540,430 13px "Durodewu Vo."
+text 540,450 13px "Karududa, Z.S."
+text 540,469 13px "C8M 7I4"
+text 170,538 13px "Jowun ciw fuv vado jutetoza. Vivoci"
+text 404,538 13px "voregik vu"
+fill 404,540 46x1 [0, 0, 238, 255]
+fill 450,540 6x1 [0, 0, 238, 255]
+fill 456,540 13x1 [0, 0, 238, 255]
+text 476,538 13px "fizu wot pirobusem butuvinig vado"
+text 170,558 13px "wihat,"
+text 170,603 18px "Hedukoz Be"
+fill 0,676 900x58 [31, 31, 31, 255]
+fill 150,676 600x58 [31, 31, 31, 255]
+fill 150,676 600x58 [31, 31, 31, 255]
+text 170,709 12px "Voregik Vu\u{a0}\u{a0}|\u{a0}\u{a0} Witozepi\u{a0}\u{a0}|\u{a0}\u{a0} Debejow\u{a0}\u{a0}|\u{a0}\u{a0} Honikir"
+fill 170,710 42x1 [255, 255, 255, 255]
+fill 212,710 6x1 [255, 255, 255, 255]
+fill 218,710 12x1 [255, 255, 255, 255]
+fill 266,710 48x1 [255, 255, 255, 255]
+fill 350,710 42x1 [255, 255, 255, 255]
+fill 428,710 42x1 [255, 255, 255, 255]
 link 0 170,10 142x30
 link 0 463,10 30x30
 link 0 498,10 30x30
 link 0 533,10 30x30
 link 0 568,10 30x30
 link 0 603,10 30x30
-link 0 194,284 13x33 207,284 6x33 214,284 32x33 170,284 100x33
-link 0 404,531 46x20 450,531 6x20 456,531 13x20
-link 0 170,702 42x18 212,702 6x18 218,702 12x18
-link 0 266,702 48x18
-link 0 350,702 42x18
-link 0 428,702 42x18
+link 0 194,281 13x33 207,281 6x33 214,281 32x33 170,281 100x33
+link 0 404,525 46x20 450,525 6x20 456,525 13x20
+link 0 170,696 42x18 212,696 6x18 218,696 12x18
+link 0 266,696 48x18
+link 0 350,696 42x18
+link 0 428,696 42x18

@@ -94,11 +94,11 @@ link 0 128,710 26x14 154,710 6x14 160,710 6x14 167,710 39x14 206,710 26x14
 link 0 126,1804 26x14 152,1804 6x14 158,1804 6x14 165,1804 39x14 204,1804 26x14
 link 0 126,2054 26x14 152,2054 6x14 158,2054 6x14 165,2054 39x14 204,2054 26x14
 == 600px
-size 600x3978
-fill 0,0 600x3978 [34, 34, 34, 255]
-fill 0,0 600x3978 [34, 34, 34, 255]
+size 600x3934
+fill 0,0 600x3934 [34, 34, 34, 255]
+fill 0,0 600x3934 [34, 34, 34, 255]
 image 200,20 200x50 node 7
-fill 0,95 600x3677 [255, 255, 255, 255]
+fill 0,95 600x3634 [255, 255, 255, 255]
 image 0,95 600x600 node 12
 text 41,749 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod"
 text 56,769 15px "takiju guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj"
@@ -118,76 +118,76 @@ text 90,1034 15px "homigiv tuwufo, poj muwifihu seleharec. Bewejupi hulosip"
 text 101,1054 15px "sizagobot nizili. Dudowuwi tobajobagef sacoko zumo bi"
 text 75,1074 15px "mevesah. Bewejupi lu rotoj wi bikob lurufad hadusiwo kinocus"
 text 270,1094 15px "wi\u{a0}zore."
-fill 0,1139 600x838 [255, 255, 255, 255]
+fill 0,1139 600x828 [255, 255, 255, 255]
 image 10,1159 310x310 node 54
 text 10,1498 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
 text 10,1518 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
 text 10,1538 15px "seleharec."
-image 10,1568 310x310 node 67
-text 10,1907 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
-text 10,1927 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
-text 10,1947 15px "seleharec."
-fill 0,1977 600x917 [255, 255, 255, 255]
-image 10,1997 200x200 node 86
-text 10,2226 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
-text 10,2246 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
-text 10,2266 15px "seleharec."
-image 10,2296 200x200 node 99
-text 10,2525 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
-text 10,2545 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
-text 10,2565 15px "seleharec."
-image 10,2595 200x200 node 112
-text 10,2824 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
-text 10,2844 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
-text 10,2864 15px "seleharec."
-fill 0,2894 600x439 [255, 255, 255, 255]
-image 10,2914 200x200 node 127
-text 10,3158 15px "Kebod takiju guzele gimotiju"
-text 10,3198 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
-text 10,3218 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
-text 10,3238 15px "seleharec."
-fill 226,3264 147x44 [34, 34, 34, 255]
-fill 226,3264 147x44 [34, 34, 34, 255]
-border 226,3264 147x44 [15.0, 15.0, 15.0, 15.0]
-text 248,3290 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 274,3290 13px "C Paduwu"
-text 326,3290 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-fill 0,3333 600x439 [255, 255, 255, 255]
-image 10,3353 200x200 node 162
-text 10,3597 15px "Kebod takiju guzele gimotiju"
-text 10,3637 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
-text 10,3657 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
-text 10,3677 15px "seleharec."
-fill 226,3702 147x44 [34, 34, 34, 255]
-fill 226,3702 147x44 [34, 34, 34, 255]
-border 226,3702 147x44 [15.0, 15.0, 15.0, 15.0]
-text 248,3728 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 274,3728 13px "C Paduwu"
-text 326,3728 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 243,3824 12px "Defu ra c Pon Cihi"
-fill 243,3826 24x1 [204, 204, 204, 255]
-fill 267,3826 6x1 [204, 204, 204, 255]
-fill 273,3826 12x1 [204, 204, 204, 255]
-fill 285,3826 6x1 [204, 204, 204, 255]
-fill 291,3826 6x1 [204, 204, 204, 255]
-fill 297,3826 6x1 [204, 204, 204, 255]
-fill 303,3826 18x1 [204, 204, 204, 255]
-fill 321,3826 6x1 [204, 204, 204, 255]
-fill 327,3826 24x1 [204, 204, 204, 255]
-text 264,3860 12px "Wofosuf Goho"
-text 174,3878 12px "711 Wudi Takuni, SidavePivoh, CO, 07173 NU"
-text 255,3896 12px "(711) 821-5944"
-text 267,3932 12px "fuliderogit"
-fill 267,3934 66x1 [136, 136, 136, 255]
+image 10,1563 310x310 node 67
+text 10,1902 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
+text 10,1922 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
+text 10,1942 15px "seleharec."
+fill 0,1968 600x903 [255, 255, 255, 255]
+image 10,1988 200x200 node 86
+text 10,2216 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
+text 10,2236 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
+text 10,2256 15px "seleharec."
+image 10,2282 200x200 node 99
+text 10,2510 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
+text 10,2530 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
+text 10,2550 15px "seleharec."
+image 10,2576 200x200 node 112
+text 10,2805 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
+text 10,2825 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
+text 10,2845 15px "seleharec."
+fill 0,2870 600x429 [255, 255, 255, 255]
+image 10,2890 200x200 node 127
+text 10,3129 15px "Kebod takiju guzele gimotiju"
+text 10,3169 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
+text 10,3189 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
+text 10,3209 15px "seleharec."
+fill 226,3235 147x44 [34, 34, 34, 255]
+fill 226,3235 147x44 [34, 34, 34, 255]
+border 226,3235 147x44 [15.0, 15.0, 15.0, 15.0]
+text 248,3261 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 274,3261 13px "C Paduwu"
+text 326,3261 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+fill 0,3299 600x429 [255, 255, 255, 255]
+image 10,3319 200x200 node 162
+text 10,3559 15px "Kebod takiju guzele gimotiju"
+text 10,3599 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
+text 10,3619 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
+text 10,3639 15px "seleharec."
+fill 226,3664 147x44 [34, 34, 34, 255]
+fill 226,3664 147x44 [34, 34, 34, 255]
+border 226,3664 147x44 [15.0, 15.0, 15.0, 15.0]
+text 248,3690 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 274,3690 13px "C Paduwu"
+text 326,3690 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 243,3781 12px "Defu ra c Pon Cihi"
+fill 243,3782 24x1 [204, 204, 204, 255]
+fill 267,3782 6x1 [204, 204, 204, 255]
+fill 273,3782 12x1 [204, 204, 204, 255]
+fill 285,3782 6x1 [204, 204, 204, 255]
+fill 291,3782 6x1 [204, 204, 204, 255]
+fill 297,3782 6x1 [204, 204, 204, 255]
+fill 303,3782 18x1 [204, 204, 204, 255]
+fill 321,3782 6x1 [204, 204, 204, 255]
+fill 327,3782 24x1 [204, 204, 204, 255]
+text 264,3817 12px "Wofosuf Goho"
+text 174,3835 12px "711 Wudi Takuni, SidavePivoh, CO, 07173 NU"
+text 255,3853 12px "(711) 821-5944"
+text 267,3889 12px "fuliderogit"
+fill 267,3890 66x1 [136, 136, 136, 255]
 link 0 248,870 26x14 274,870 6x14 280,870 6x14 287,870 39x14 326,870 26x14
-link 0 248,3279 26x14 274,3279 6x14 280,3279 6x14 287,3279 39x14 326,3279 26x14
-link 0 248,3717 26x14 274,3717 6x14 280,3717 6x14 287,3717 39x14 326,3717 26x14
+link 0 248,3250 26x14 274,3250 6x14 280,3250 6x14 287,3250 39x14 326,3250 26x14
+link 0 248,3679 26x14 274,3679 6x14 280,3679 6x14 287,3679 39x14 326,3679 26x14
 == 900px
-size 900x3898
-fill 0,0 900x3898 [34, 34, 34, 255]
-fill 0,0 900x3898 [34, 34, 34, 255]
+size 900x3854
+fill 0,0 900x3854 [34, 34, 34, 255]
+fill 0,0 900x3854 [34, 34, 34, 255]
 image 350,20 200x50 node 7
-fill 110,95 680x3597 [255, 255, 255, 255]
+fill 110,95 680x3554 [255, 255, 255, 255]
 image 110,95 680x680 node 12
 text 165,829 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
 text 158,849 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
@@ -206,60 +206,60 @@ text 240,1094 15px "homigiv tuwufo, poj muwifihu seleharec. Bewejupi hulosip"
 text 251,1114 15px "sizagobot nizili. Dudowuwi tobajobagef sacoko zumo bi"
 text 225,1134 15px "mevesah. Bewejupi lu rotoj wi bikob lurufad hadusiwo kinocus"
 text 420,1154 15px "wi\u{a0}zore."
-fill 110,1199 680x798 [255, 255, 255, 255]
+fill 110,1199 680x788 [255, 255, 255, 255]
 image 130,1219 310x310 node 54
 text 130,1558 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
 text 130,1578 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
-image 130,1608 310x310 node 67
-text 130,1947 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
-text 130,1967 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
-fill 110,1997 680x857 [255, 255, 255, 255]
-image 130,2017 200x200 node 86
-text 130,2246 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
-text 130,2266 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
-image 130,2296 200x200 node 99
-text 130,2525 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
-text 130,2545 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
-image 130,2575 200x200 node 112
-text 130,2804 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
-text 130,2824 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
-fill 110,2854 680x419 [255, 255, 255, 255]
-image 130,2874 200x200 node 127
-text 130,3118 15px "Kebod takiju guzele gimotiju"
-text 130,3158 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
-text 130,3178 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
-fill 376,3204 147x44 [34, 34, 34, 255]
-fill 376,3204 147x44 [34, 34, 34, 255]
-border 376,3204 147x44 [15.0, 15.0, 15.0, 15.0]
-text 398,3230 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 424,3230 13px "C Paduwu"
-text 476,3230 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-fill 110,3273 680x419 [255, 255, 255, 255]
-image 130,3293 200x200 node 162
-text 130,3537 15px "Kebod takiju guzele gimotiju"
-text 130,3577 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
-text 130,3597 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
-fill 376,3622 147x44 [34, 34, 34, 255]
-fill 376,3622 147x44 [34, 34, 34, 255]
-border 376,3622 147x44 [15.0, 15.0, 15.0, 15.0]
-text 398,3648 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 424,3648 13px "C Paduwu"
-text 476,3648 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 393,3744 12px "Defu ra c Pon Cihi"
-fill 393,3746 24x1 [204, 204, 204, 255]
-fill 417,3746 6x1 [204, 204, 204, 255]
-fill 423,3746 12x1 [204, 204, 204, 255]
-fill 435,3746 6x1 [204, 204, 204, 255]
-fill 441,3746 6x1 [204, 204, 204, 255]
-fill 447,3746 6x1 [204, 204, 204, 255]
-fill 453,3746 18x1 [204, 204, 204, 255]
-fill 471,3746 6x1 [204, 204, 204, 255]
-fill 477,3746 24x1 [204, 204, 204, 255]
-text 414,3780 12px "Wofosuf Goho"
-text 324,3798 12px "711 Wudi Takuni, SidavePivoh, CO, 07173 NU"
-text 405,3816 12px "(711) 821-5944"
-text 417,3852 12px "fuliderogit"
-fill 417,3854 66x1 [136, 136, 136, 255]
+image 130,1603 310x310 node 67
+text 130,1942 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
+text 130,1962 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
+fill 110,1988 680x843 [255, 255, 255, 255]
+image 130,2008 200x200 node 86
+text 130,2236 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
+text 130,2256 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
+image 130,2282 200x200 node 99
+text 130,2510 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
+text 130,2530 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
+image 130,2556 200x200 node 112
+text 130,2785 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
+text 130,2805 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
+fill 110,2830 680x409 [255, 255, 255, 255]
+image 130,2850 200x200 node 127
+text 130,3089 15px "Kebod takiju guzele gimotiju"
+text 130,3129 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
+text 130,3149 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
+fill 376,3175 147x44 [34, 34, 34, 255]
+fill 376,3175 147x44 [34, 34, 34, 255]
+border 376,3175 147x44 [15.0, 15.0, 15.0, 15.0]
+text 398,3201 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 424,3201 13px "C Paduwu"
+text 476,3201 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+fill 110,3239 680x409 [255, 255, 255, 255]
+image 130,3259 200x200 node 162
+text 130,3499 15px "Kebod takiju guzele gimotiju"
+text 130,3539 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
+text 130,3559 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
+fill 376,3584 147x44 [34, 34, 34, 255]
+fill 376,3584 147x44 [34, 34, 34, 255]
+border 376,3584 147x44 [15.0, 15.0, 15.0, 15.0]
+text 398,3610 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 424,3610 13px "C Paduwu"
+text 476,3610 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 393,3701 12px "Defu ra c Pon Cihi"
+fill 393,3702 24x1 [204, 204, 204, 255]
+fill 417,3702 6x1 [204, 204, 204, 255]
+fill 423,3702 12x1 [204, 204, 204, 255]
+fill 435,3702 6x1 [204, 204, 204, 255]
+fill 441,3702 6x1 [204, 204, 204, 255]
+fill 447,3702 6x1 [204, 204, 204, 255]
+fill 453,3702 18x1 [204, 204, 204, 255]
+fill 471,3702 6x1 [204, 204, 204, 255]
+fill 477,3702 24x1 [204, 204, 204, 255]
+text 414,3737 12px "Wofosuf Goho"
+text 324,3755 12px "711 Wudi Takuni, SidavePivoh, CO, 07173 NU"
+text 405,3773 12px "(711) 821-5944"
+text 417,3809 12px "fuliderogit"
+fill 417,3810 66x1 [136, 136, 136, 255]
 link 0 398,930 26x14 424,930 6x14 430,930 6x14 437,930 39x14 476,930 26x14
-link 0 398,3219 26x14 424,3219 6x14 430,3219 6x14 437,3219 39x14 476,3219 26x14
-link 0 398,3637 26x14 424,3637 6x14 430,3637 6x14 437,3637 39x14 476,3637 26x14
+link 0 398,3190 26x14 424,3190 6x14 430,3190 6x14 437,3190 39x14 476,3190 26x14
+link 0 398,3599 26x14 424,3599 6x14 430,3599 6x14 437,3599 39x14 476,3599 26x14

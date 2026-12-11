@@ -54,4 +54,4 @@ vertical-align-baseline-009: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x34
 vertical-align-baseline-010: fail: #wpt-2 is 8,24 584x38.4, Chrome's 8,16 584x34
 vertical-align-negative-leading-001: fail: #wpt-10 is 8,118 584x10, Chrome's 8,130 584x10
 vertical-align-nested-top-001: fail: #wpt-2 is 8,13.8 24x12, Chrome's 8,12 24x12
-vertical-align-top-bottom-padding: fail: #wpt-2 is 8,58 584x32, Chrome's 8,50 584x30
+vertical-align-top-bottom-padding: pass

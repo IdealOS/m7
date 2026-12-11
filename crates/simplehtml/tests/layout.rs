@@ -261,6 +261,29 @@ fn inline_blocks_and_images_sit_on_the_line() {
 }
 
 #[test]
+fn boxes_aligned_to_the_top_or_bottom_fit_the_line_not_its_baseline() {
+    // #534: `vertical-align: top` and `bottom` were laid out as `baseline`,
+    // which made the line deeper than a browser's.
+    let line = |align: &str| {
+        let (doc, l) = lay(
+            &format!(
+                "<body style='margin:0'><div style='line-height:20px'>x <span style='display:inline-block;\
+                 width:10px;height:60px;vertical-align:{align}'>b</span></div></body>"
+            ),
+            400.0,
+        );
+        (l.height, l.boxes[&node_with_text(&doc, "b")].y, text_at(&l, "x").1)
+    };
+    let (_, plain) = lay("<body style='margin:0'><div style='line-height:20px'>x</div></body>", 400.0);
+    let x_alone = text_at(&plain, "x").1;
+    // At the top: the line is the box's height, and the text stays where it
+    // would be on its own.
+    assert_eq!(line("top"), (60.0, 0.0, x_alone));
+    // At the bottom: the text moves down to the line's bottom.
+    assert_eq!(line("bottom"), (60.0, 0.0, x_alone + 40.0));
+}
+
+#[test]
 fn images_keep_their_shape_and_fit_max_width() {
     let doc = normalize(
         "<body style='margin:0'><img src='https://x/a.png' style='width:100%;max-width:300px'></body>",
