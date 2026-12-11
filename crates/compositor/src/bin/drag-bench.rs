@@ -89,11 +89,11 @@
 use std::f32::consts::TAU;
 use std::time::{Duration, Instant};
 
+use compositor::alias::{self, PxRect};
 use compositor::damage::DamageTracker;
 use compositor::desktop::{Call, Desktop, Out};
 use compositor::headless::Offscreen;
 use compositor::input::{Input, Key, Mods};
-use compositor::alias::{self, PxRect};
 use compositor::render::{Alias, FrameStats, scissor};
 use compositor::scene::{DrawList, Rect, Rgba};
 use compositor::stats::percentile;
@@ -811,7 +811,16 @@ impl Strip {
                 "shadows" => s.shadows = true,
                 "quads" => s.quads = true,
                 "backdrop" => s.backdrop = true,
-                "all" => s = Strip { text: true, images: true, paths: true, shadows: true, quads: true, backdrop: true },
+                "all" => {
+                    s = Strip {
+                        text: true,
+                        images: true,
+                        paths: true,
+                        shadows: true,
+                        quads: true,
+                        backdrop: true,
+                    }
+                }
                 _ => usage(&format!("--strip: no kind {kind}")),
             }
         }
@@ -899,9 +908,11 @@ impl AliasTarget {
         AliasTarget {
             size,
             #[cfg(target_os = "linux")]
-            buffer: dma_heap_buffer(u64::from(size.0) * u64::from(size.1) * u64::from(alias::BYTES_PER_PIXEL))
-                .map_err(|e| println!("--aliases: {e}; a texture for each rectangle instead"))
-                .ok(),
+            buffer: dma_heap_buffer(
+                u64::from(size.0) * u64::from(size.1) * u64::from(alias::BYTES_PER_PIXEL),
+            )
+            .map_err(|e| println!("--aliases: {e}; a texture for each rectangle instead"))
+            .ok(),
             kept: Vec::new(),
         }
     }
@@ -914,7 +925,8 @@ impl AliasTarget {
         let scissors: Vec<PxRect> = region.iter().filter_map(|r| scissor(*r, 1.0, size)).collect();
         let Some(rects) = alias::plan(&scissors, size) else { return whole(gpu) };
         let views: Vec<wgpu::TextureView> = rects.iter().map(|&r| self.view(gpu, r)).collect();
-        let through: Vec<Alias> = rects.iter().zip(&views).map(|(&rect, view)| Alias { rect, view }).collect();
+        let through: Vec<Alias> =
+            rects.iter().zip(&views).map(|(&rect, view)| Alias { rect, view }).collect();
         gpu.render_aliased(&through, size, list, 1.0, Rgba::BLACK).expect("draws")
     }
 
@@ -1001,7 +1013,8 @@ fn dma_heap_buffer(len: u64) -> Result<std::os::fd::OwnedFd, String> {
                 continue;
             }
         };
-        let mut a = Allocation { len, fd: 0, fd_flags: (libc::O_RDWR | libc::O_CLOEXEC) as u32, heap_flags: 0 };
+        let mut a =
+            Allocation { len, fd: 0, fd_flags: (libc::O_RDWR | libc::O_CLOEXEC) as u32, heap_flags: 0 };
         // SAFETY: the request is DMA_HEAP_IOCTL_ALLOC, whose argument is this struct,
         // which outlives the call.
         let r = unsafe { libc::ioctl(file.as_raw_fd(), ALLOC as _, &mut a as *mut Allocation) };

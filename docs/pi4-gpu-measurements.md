@@ -762,3 +762,44 @@ R8 (#371), fewer passes and submits: each layer update is one pass on its own
 buffer, and passes on different targets each load and store their own target
 anyway, so merging submits saves nothing there. No easy cut was found; #371 stays
 open.
+
+### Where a drag frame's GPU time goes (#563)
+
+2026-12-11, on the Pi at 3440x1440, `drag-bench --desktop mail` (a Mail window,
+1180x760, an HTML email open; 25% of the screen redrawn a move frame, 26% a resize
+frame), two runs each (run 2 shown; run 1 within 2%), V3D at 550 MHz. Reports
+`drag-bench-192.168.86.51-20261211-0707*` to `-0719*`.
+
+**drag-bench overstated the GPU by about 9 ms.** Without `--aliases` it draws a
+partial frame with scissors on its whole-screen target, so every frame pays a
+whole-screen load and store (11.6 ms, see A3). The KMS backend draws partial frames
+through aliases of the scanout buffer, which `--aliases` now does too. With it, the
+same frames take 10.8 ms of GPU, not 19.8. (v3dv refuses the bench's dma-buf from
+the CMA heap, as it refused B5's, so on the Pi each damaged rectangle is a texture
+of its own; a pass costs the same on a linear or tiled target.)
+
+GPU p50, ms, as kinds of item are left out one after another (`--aliases --strip`):
+
+| Drawn | Move | Resize | So this kind costs |
+|---|---|---|---|
+| scissors on the whole screen (as before) | 19.81 | 19.86 | |
+| everything, through aliases | **10.83** | **10.92** | |
+| all but text | 9.55 | 9.54 | text 1.3 |
+| all but text, images and paths | 9.54 | 9.53 | images and paths 0 |
+| … and shadows | 8.82 | 8.85 | shadows 0.7 |
+| … and every other quad (backdrop only) | 4.33 | 4.25 | **quads 4.5** |
+| nothing: clear and store | 1.63 | 1.64 | **backdrop 2.7**, floor 1.6 |
+
+Whole frames (desktop + draw list + damage + encode + GPU, p50) through aliases:
+move **14.9 ms**, resize **20.5 ms** (desktop 5.0 of it, encode 3.2). So drawn the
+backend's way, a move already fits in 16 ms in the bench, and a resize is about
+4.5 ms over, more of it CPU (layout and encode, 8 ms) than GPU above the floor.
+`--no-shadows` (the setting) saves 1 ms of GPU; `--buffered` is cheaper to move
+(8.5 ms frame) and dearer to resize (28.9 ms, GPU 16.7).
+
+**Live, the same drags cost more than the bench says.** On the Pi's own session
+(Mail 1180x788 with a thread open, aliases on, `osctl inspect drag`, six drags
+each): move draw p50 20.4 ms, resize 26.5 ms, where `draw` is draw list + encode +
+GPU. The bench's same parts through aliases are 14.0 and 14.9. The live desktop
+differs (its own background and grain, the top bar, Mail's real content), so that
+~6 ms gap is the next thing to find, with a GPU time in the live drag line.
