@@ -46,11 +46,11 @@ pub struct Options {
     /// overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
     /// On by default; `--overlay-windows off` draws it on the GPU, to compare.
     pub overlay_windows: bool,
-    /// Wait for the GPU to finish a frame before flipping to it (the default), or
-    /// flip at once and leave the wait to the kernel's implicit fences, so the
-    /// next frame's CPU work overlaps this one's GPU work: `--gpu-wait off`. A
-    /// spike for #563.
-    pub gpu_wait: bool,
+    /// Start with the KMS backend flipping to a frame as soon as it's submitted,
+    /// leaving the wait for the GPU to the kernel, so the next frame's CPU work
+    /// overlaps this one's GPU work (`--gpu-overlap on`; off by default). The
+    /// `display.gpu_overlap` setting, once read, decides.
+    pub gpu_overlap: bool,
     /// Start with windows drawn into buffers of their own (see [`crate::buffered`]).
     /// The `display.buffered_windows` setting, once read, decides.
     pub buffered: bool,
@@ -71,11 +71,13 @@ pub struct Options {
 }
 
 impl Options {
-    /// Start `desktop` drawing buffered as these options say.
+    /// Start `desktop` drawing buffered, and overlapping CPU and GPU work, as these
+    /// options say.
     pub fn start_buffering(&self, desktop: &mut crate::desktop::Desktop) {
         desktop.set_buffered_windows(self.buffered);
         desktop.set_buffered_opaque(self.buffered_opaque);
         desktop.set_buffered_direct_resize(self.buffered_direct_resize);
+        desktop.set_gpu_overlap(self.gpu_overlap);
     }
 }
 
@@ -98,7 +100,7 @@ impl Default for Options {
             damage_alias: true,
             video_plane: true,
             overlay_windows: true,
-            gpu_wait: true,
+            gpu_overlap: false,
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,

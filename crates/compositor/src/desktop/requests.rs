@@ -44,6 +44,13 @@ impl Desktop {
                 );
                 self.set_buffered_direct_resize(on);
             }
+            Call::GpuOverlap { on } => {
+                log::info!(
+                    "desktop: CPU and GPU work {}",
+                    if on { "overlapped" } else { "one after the other" }
+                );
+                self.set_gpu_overlap(on);
+            }
             Call::Background { value } => self.set_background(Background::parse(value.as_ref())),
             Call::BackgroundGrain { grain } => self.set_background_grain(grain),
             Call::CurveTextOverlay { on } => {

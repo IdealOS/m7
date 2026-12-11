@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import {
   CANDY_CANE_KEY,
+  GPU_OVERLAP_KEY,
   shadowsOn,
   SLEEP_AFTER_KEY,
   SLEEP_CHOICES,
@@ -28,6 +29,10 @@ test("a setting turns them on or off as the compositor reads it", () => {
 
 test("the key is the one the compositor follows", () => {
   assert.equal(WINDOW_SHADOWS_KEY, "display.window_shadows");
+});
+
+test("the GPU overlap key is the one the compositor follows", () => {
+  assert.equal(GPU_OVERLAP_KEY, "display.gpu_overlap");
 });
 
 test("the candy-cane title bar key is the one the compositor follows", () => {

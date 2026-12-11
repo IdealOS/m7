@@ -132,6 +132,10 @@ pub enum Call {
     Background {
         value: Option<Value>,
     },
+    /// The `display.gpu_overlap` setting changed.
+    GpuOverlap {
+        on: bool,
+    },
     /// The `display.window_shadows` setting changed.
     WindowShadows {
         on: bool,
@@ -809,6 +813,10 @@ pub struct Desktop {
     /// While buffered, draw a window being resized straight onto the screen: the
     /// `display.buffered_direct_resize` setting, or `--buffered-resize direct`.
     buffered_direct_resize: bool,
+    /// The KMS backend flips to a frame once it's submitted, overlapping the next
+    /// frame's CPU work with its GPU work: the `display.gpu_overlap` setting, or
+    /// `--gpu-overlap on` until it's read.
+    gpu_overlap: bool,
     /// Tint text by how it's drawn (the `display.curve_text_overlay` setting).
     /// The backends' renderers follow it.
     curve_overlay: bool,
@@ -929,6 +937,7 @@ impl Desktop {
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
+            gpu_overlap: false,
             curve_overlay: false,
             curve_threshold: crate::curves::THRESHOLD,
             frame_stats: protocol::scene::FrameStats::default(),
@@ -1069,6 +1078,17 @@ impl Desktop {
             self.buffered = on;
             self.scene.mark_dirty();
         }
+    }
+
+    /// Let the next frame's CPU work overlap this one's GPU work (see [`Call::GpuOverlap`]).
+    /// The picture is the same, so nothing is redrawn for it.
+    pub fn set_gpu_overlap(&mut self, on: bool) {
+        self.gpu_overlap = on;
+    }
+
+    /// Whether the KMS backend flips to a frame once it's submitted.
+    pub fn gpu_overlap(&self) -> bool {
+        self.gpu_overlap
     }
 
     /// While buffered, copy the opaque parts of windows' buffers without blending.
