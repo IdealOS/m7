@@ -4,6 +4,7 @@
 
 import type { Doc } from "@idealos/sdk";
 import { dateFormat, dateTimeText } from "../../../sdk/src/date.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** One `Image` document, as the app reads it. */
 export interface Photo {
@@ -156,6 +157,6 @@ export function positionText(loc: { lat: number; lon: number } | undefined): str
 }
 
 /** "1 photo", "12 photos". */
-export function countText(n: number): string {
-  return n === 1 ? "1 photo" : `${n} photos`;
+export function photoCount(n: number): string {
+  return countText(n, "photo", "photos");
 }

@@ -11,6 +11,7 @@ import { blobRefs, docLinks } from "./markdown.ts";
 import { picker, type Choice } from "./picker.ts";
 import { preview } from "./preview.ts";
 import { changeBetween, counts, lineCol, onOwnLine, spliced, type Range } from "./text.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 export type Mode = "sans" | "serif" | "mono";
 export type Panel = "none" | "preview" | "history";
@@ -150,7 +151,7 @@ export function documentPane(p: PaneProps): UiNode {
     const { line, col } = lineCol(text(), selection()[1]);
     const [a, b] = selection();
     const picked = Math.abs(b - a);
-    const s = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+    const s = (n: number, one: string) => countText(n, one, `${one}s`);
     return `${s(words, "word")} · ${s(chars, "character")} · Line ${line}, Column ${col}${picked ? ` · ${s(picked, "character")} selected` : ""}`;
   };
 

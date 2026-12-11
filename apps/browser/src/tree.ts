@@ -2,6 +2,7 @@
 // open and close, worked out here, apart from the UI, so they can be tested.
 
 import type { TreeSource } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** What a row shows: an object or array (which opens), one value, a field of
  * pictures (shown as pictures, under the tree), or how many more of a long
@@ -103,7 +104,7 @@ export function cellText(f: Field, pictures: number): string {
     case "array":
       return summary(f);
     case "pictures":
-      return pictures === 1 ? "1 picture (below)" : `${pictures} pictures (below)`;
+      return `${countText(pictures, "picture", "pictures")} (below)`;
     case "more":
       return "";
     case "value":

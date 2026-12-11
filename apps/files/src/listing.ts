@@ -28,6 +28,7 @@ import {
   type UiNode,
 } from "@idealos/sdk";
 import { fileType, iconOf, importable, inside, modifiedText, progress, sizeText } from "./places.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 const IMPORT = "import";
 /** Opening a big folder or starting a big import can take a while over the network. */
@@ -157,7 +158,7 @@ export function listing(props: ListingProps): UiNode {
     hstack(
       { gap: 8, align: "center", padding: [10, 12] },
       label({ text: props.title, weight: "bold", size: 16, grow: 1, truncate: true }),
-      label({ text: () => `${top().length} item${top().length === 1 ? "" : "s"}`, color: "$muted", size: 12 }),
+      label({ text: () => countText(top().length, "item", "items"), color: "$muted", size: 12 }),
     ),
     hstack({ padding: [0, 12, 8, 12], hidden: () => !message() }, label({ text: message, color: "$muted", grow: 1 })),
     treeTable(

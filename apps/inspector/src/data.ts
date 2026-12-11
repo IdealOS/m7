@@ -2,6 +2,7 @@
 // its fields as a tree, and the inspected app's grants in a line.
 
 import type { Doc, Grant } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** Most documents the list follows, newest change first. */
 export const MAX_DOCS = 100;
@@ -59,10 +60,10 @@ export function fieldsOf(f: Field): Field[] {
 
 /** A value in its row: text's first line, a number or the like, or how much an object or array holds. */
 export function valueText(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.length} ${v.length === 1 ? "item" : "items"}]`;
+  if (Array.isArray(v)) return `[${countText(v.length, "item", "items")}]`;
   if (typeof v === "object" && v !== null) {
     const n = Object.keys(v).length;
-    return `{${n} ${n === 1 ? "field" : "fields"}}`;
+    return `{${countText(n, "field", "fields")}}`;
   }
   const text = typeof v === "string" ? v : String(JSON.stringify(v));
   const line = text.split("\n", 1)[0]!;

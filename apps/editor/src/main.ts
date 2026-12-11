@@ -17,6 +17,7 @@ import style from "./style.css";
 import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, opens, scroll, select, signal, split, textField, vstack } from "@idealos/sdk";
 import { allTags, formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 const ANY_FORMAT = "Any format";
 const ANY_TAG = "Any tag";
@@ -153,7 +154,7 @@ await openWindow({ title: "Editor", width: 1100, height: 700, style }, () => {
       text: () => {
         const n = docs().length;
         const v = visible().length;
-        return v === n ? `${n} document${n === 1 ? "" : "s"}` : `${v} of ${n} shown`;
+        return v === n ? countText(n, "document", "documents") : `${v} of ${n} shown`;
       },
       size: 12,
       color: "$muted",

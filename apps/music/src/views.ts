@@ -36,6 +36,7 @@ import type { Player } from "./player.ts";
 import { RATING_OPTIONS, ratingFrom, stars, storedMove, type Playlist } from "./playlists.ts";
 import { withSort } from "./remembered.ts";
 import type { Stored } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 
 export const TILE = 150;
 export const GAP = 18;
@@ -530,7 +531,7 @@ export function shelfList(shelves: () => Shelf[], open: (s: Shelf) => void): UiN
       label({
         text: () => {
           const n = shelf()?.albums.length ?? 0;
-          return `${n} album${n === 1 ? "" : "s"}`;
+          return countText(n, "album", "albums");
         },
         color: "$muted",
         size: 13,

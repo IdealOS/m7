@@ -38,6 +38,7 @@ import {
 import { listing } from "./listing.ts";
 import { computerKey, loginFor, reachOf, shareOn, sidebarRows, typedComputer, type Place, type SharesState } from "./places.ts";
 import { sidebar } from "./sidebar.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 const IMPORT = "import";
 /** How often to look for USB drives plugged in or taken out. */
@@ -214,7 +215,7 @@ await openWindow({ title: "Files", width: 900, height: 600 }, () => {
     if (s === undefined || s === "loading") return "Listing shares…";
     if ("failed" in s) return `Couldn't list its shares: ${s.failed}`;
     if (s.length === 0) return `It shares no folders with ${p.login.user}.`;
-    return `It shares ${s.length} folder${s.length === 1 ? "" : "s"}: choose one in the sidebar.`;
+    return `It shares ${countText(s.length, "folder", "folders")}: choose one in the sidebar.`;
   };
 
   // A computer: who you're logged in as, and logging in or out.

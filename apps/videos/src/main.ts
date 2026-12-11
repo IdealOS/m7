@@ -40,7 +40,7 @@ import { ITEM, SERVER, SERVICE, continuing, itemOf, libraries, serverOf, shelf, 
 import { detailsDialog, posterGrid, seriesPage, signInPanel } from "./library.ts";
 import { createPlayer } from "./player.ts";
 import { sidebar } from "./sidebar.ts";
-import { clipOf, countText, details, FIELDS, newestFirst } from "./videos.ts";
+import { clipOf, details, FIELDS, newestFirst, videoCount } from "./videos.ts";
 import { playerView } from "./view.ts";
 
 /** A row's poster, 16:9. */
@@ -149,7 +149,7 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
     { grow: 1, gap: 0, hidden: () => place().kind !== "device" },
     toolbar(
       { align: "center" },
-      label({ text: () => (docs.ready() ? countText(clips().length) : "Loading…"), color: "$muted", grow: 1 }),
+      label({ text: () => (docs.ready() ? videoCount(clips().length) : "Loading…"), color: "$muted", grow: 1 }),
       button({ icon: "play", label: "Play", onClick: () => open(selected()), hidden: () => clips().length === 0 }),
     ),
     vstack(

@@ -1,6 +1,7 @@
 // Times, for people, and where playback is now.
 
 import type { AudioStatus } from "@idealos/sdk";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** Seconds as m:ss, or h:mm:ss from an hour. */
 export function clock(seconds: number | undefined | null): string {
@@ -14,7 +15,7 @@ export function clock(seconds: number | undefined | null): string {
 /** "12 songs, 48 min", or "1 song, 1 hr 3 min". */
 export function totals(durations: (number | undefined)[]): string {
   const n = durations.length;
-  const songs = `${n} song${n === 1 ? "" : "s"}`;
+  const songs = countText(n, "song", "songs");
   const secs = durations.reduce<number>((sum, d) => sum + (d ?? 0), 0);
   if (secs <= 0) return songs;
   const mins = Math.round(secs / 60);

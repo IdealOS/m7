@@ -5,6 +5,7 @@
 
 import { button, checkbox, hstack, label, memo, signal, textField, vstack, type TextControl, type UiNode } from "@idealos/sdk";
 import { findAll, matchIndex, stepMatch, type Range } from "./text.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 export interface FindProps {
   hidden: () => boolean;
@@ -52,7 +53,7 @@ export function findBar(p: FindProps): UiNode {
     const n = matches().length;
     if (n === 0) return "No matches";
     const i = current();
-    return i >= 0 ? `${i + 1} of ${n}` : `${n} match${n === 1 ? "" : "es"}`;
+    return i >= 0 ? `${i + 1} of ${n}` : countText(n, "match", "matches");
   };
 
   return vstack(

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
-import { clipOf, clock, countText, details, fitted, frameAt, keyAction, newestFirst, seeker } from "../src/videos.ts";
+import { clipOf, clock, details, fitted, frameAt, keyAction, newestFirst, seeker, videoCount } from "../src/videos.ts";
 
 const doc = (id: string, data: Record<string, unknown>) => ({ id, type: "Video", data }) as unknown as Doc;
 const none = { ctrl: false, alt: false, logo: false };
@@ -43,7 +43,7 @@ test("times read as clocks, and a clip's line as length and size", () => {
   assert.equal(clock(Number.NaN), "0:00");
   assert.equal(details({ id: "x", title: "x", duration: 60, width: 1920, height: 1080 }), "1:00 · 1920×1080");
   assert.equal(details({ id: "x", title: "x" }), "");
-  assert.deepEqual([countText(0), countText(1), countText(3)], ["No videos", "1 video", "3 videos"]);
+  assert.deepEqual([videoCount(0), videoCount(1), videoCount(3)], ["No videos", "1 video", "3 videos"]);
 });
 
 test("the picture fits its box in its own shape, and a time is a frame within it", () => {

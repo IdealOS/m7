@@ -1,3 +1,4 @@
+import { countText } from "../../../sdk/src/count.ts";
 // The PDFs in the library, as the Reader lists them when it's started with
 // nothing to open: each Document's title and page count, by title. Apart from
 // the UI, so the tests can check it.
@@ -34,7 +35,7 @@ export function shelfFrom(docs: readonly DocLike[]): ShelfEntry[] {
       const title = own || nameOf(d.data.source) || "Untitled document";
       const pages = d.data.pages;
       const n = typeof pages === "number" && Number.isInteger(pages) && pages > 0 ? pages : undefined;
-      return { id: d.id, title, detail: n === undefined ? "" : n === 1 ? "1 page" : `${n} pages` };
+      return { id: d.id, title, detail: n === undefined ? "" : countText(n, "page", "pages") };
     })
     .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id));
 }

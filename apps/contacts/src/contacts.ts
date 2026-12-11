@@ -4,6 +4,7 @@
 
 import type { Doc } from "@idealos/sdk";
 import { agoText, dateFormat } from "../../../sdk/src/date.ts";
+import { countText } from "../../../sdk/src/count.ts";
 
 /** A value with a label: an email, a phone number, an address, a website. */
 export interface Labeled {
@@ -233,7 +234,7 @@ export function syncText(account: Doc | undefined, count: number, now: number): 
   if (typeof c.error === "string" && c.error) return c.error;
   const synced = typeof c.synced === "number" ? c.synced : 0;
   const when = synced === 0 ? "" : `, synced ${agoText(synced, now)}`;
-  return `${count} contact${count === 1 ? "" : "s"}${when}`;
+  return `${countText(count, "contact", "contacts")}${when}`;
 }
 
 /** A service a contact is kept in sync with, as its card shows it. */
