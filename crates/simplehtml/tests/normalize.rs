@@ -150,6 +150,19 @@ fn the_cascade_orders_origins_specificity_and_importance() {
 }
 
 #[test]
+fn a_unitless_font_size_is_px_in_quirks_mode_only() {
+    let page = "<style>.big { font-size: 24 }</style>\
+                <p class='big'>a</p><p style='font-size: 9.5 !important'>b</p><p style='font-size: 12em3'>c</p>";
+    let size = |doc: &simplehtml::Doc, t: &str| doc.style(parent_of(doc, find_text(doc, t)), 0).font_size;
+    // No doctype: quirks mode, where browsers read a bare number as px.
+    let quirks = normalize(page);
+    assert_eq!((size(&quirks, "a"), size(&quirks, "b"), size(&quirks, "c")), (24.0, 9.5, 16.0));
+    // A standards doctype: the declaration is invalid and ignored.
+    let standards = normalize(&format!("<!DOCTYPE html>{page}"));
+    assert_eq!((size(&standards, "a"), size(&standards, "b")), (16.0, 16.0));
+}
+
+#[test]
 fn em_lengths_follow_the_font_size_whatever_the_order() {
     let doc = normalize(
         "<p style='margin: 1em; font-size: 20px'>x</p><div style='font-size: 10px'><p style='font-size: 2em'>y</p></div>",

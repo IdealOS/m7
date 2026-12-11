@@ -130,6 +130,19 @@ pub fn normalize_at(html: &str, base: Option<&str>, limits: &Limits) -> Doc {
     tracing::info_span!("normalize.finish").in_scope(|| b.finish())
 }
 
+/// A bare number as a length in px, as browsers read `font-size: 12` in quirks
+/// mode: <https://quirks.spec.whatwg.org/#the-unitless-length-quirk>. Anything
+/// else is `None`.
+fn unitless_length(v: &str) -> Option<String> {
+    let t = v.trim();
+    let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
+    let number = !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        && digits.bytes().any(|b| b.is_ascii_digit())
+        && t.parse::<f32>().is_ok();
+    number.then(|| format!("{t}px"))
+}
+
 /// Every `<style>` element's sheet, in document order.
 fn collect_sheets(dom: &Dom, root: usize, rules: &mut Vec<Rule>) {
     for i in dom.descendants(root) {
@@ -823,6 +836,13 @@ impl<'a> Builder<'a> {
         // beats an important rule), then specificity, then order. The sort is
         // stable, so declarations in one place keep the order they were written in.
         decls.sort_by_key(|d| (d.important, d.origin, d.specificity, d.order));
+        if dom.quirks {
+            for d in decls.iter_mut().filter(|d| d.name == "font-size") {
+                if let Some(px) = unitless_length(&d.value) {
+                    d.value = px;
+                }
+            }
+        }
         if let Some(c) = &self.counting {
             let mut c = c.borrow_mut();
             for d in decls.iter().filter(|d| d.origin != Origin::Browser) {
