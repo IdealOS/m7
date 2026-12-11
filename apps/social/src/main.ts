@@ -19,6 +19,7 @@ import {
   memo,
   menu,
   onCleanup,
+  openHelp,
   openWindow,
   opens,
   request,
@@ -43,6 +44,9 @@ import {
   postProblem,
 } from "./social.ts";
 
+/** Bluesky's page for making app passwords, opened in the Web app. */
+const APP_PASSWORDS_URL = "https://bsky.app/settings/app-passwords";
+
 /** How long a post may take: mentions are looked up first. */
 const POST_TIMEOUT_MS = 60_000;
 
@@ -62,6 +66,10 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
   const editor = textControl();
+  /** Open a web page in the Web app. */
+  const openInWeb = (url: string) => {
+    if (url) void opens.openUrl(url).catch((e: Error) => setProblem(`Couldn’t open it in Web: ${e.message}`));
+  };
 
   const chosen = (): Account[] => accounts().filter((a) => chosenIds().includes(a.id));
 
@@ -159,9 +167,14 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
     { hidden: () => !connecting(), onCancel: closeConnect, gap: 10, padding: 20, w: 420 },
     label({ text: "Connect Bluesky", size: 18, weight: "bold" }),
     label({
-      text: "Use an app password, not your account’s own password. Make one in Bluesky under Settings, Privacy and security, App passwords.",
+      text: "Use an app password, not your account’s own password. Get one from Bluesky in the Web app, copy it, and paste it here.",
       color: "$muted",
     }),
+    hstack(
+      { gap: 8 },
+      button({ icon: "external-link", label: "Get an app password", onClick: () => openInWeb(APP_PASSWORDS_URL) }),
+      button({ icon: "circle-help", label: "How", onClick: () => void openHelp({ title: "Social Help", page: "index.html" }) }),
+    ),
     textField({ placeholder: "Handle, such as alice.bsky.social", value: handle, onChange: setHandle }),
     textField({ placeholder: "App password", secret: true, value: password, onChange: setPassword, onSubmit: () => void connect() }),
     label({ text: connectNote, class: "err", hidden: () => connectNote() === "" || connectNote() === "Connecting…" }),
@@ -201,7 +214,11 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
       color: "$muted",
       hidden: () => !loaded() || accounts().length > 0,
     }),
-    hstack({ gap: 8 }, button({ icon: "plus", label: "Connect Bluesky", onClick: () => openConnect() })),
+    hstack(
+      { gap: 8 },
+      button({ icon: "plus", label: "Connect Bluesky", onClick: () => openConnect() }),
+      button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Social Help" }) }),
+    ),
     textArea({ placeholder: "What’s happening?", value: text, onChange: setText, grow: 1, min_h: 160, control: editor }),
     hstack(
       { gap: 10, align: "center" },
@@ -228,7 +245,7 @@ await openWindow({ title: "Social", width: 980, height: 660, style }, () => {
           icon: "external-link",
           label: "Open",
           hidden: () => p().url === "",
-          onClick: () => void opens.openUrl(p().url).catch((e: Error) => setProblem(`Couldn’t open it in Web: ${e.message}`)),
+          onClick: () => openInWeb(p().url),
         }),
       ),
       label({ text: () => p().text }),
