@@ -2832,7 +2832,7 @@ pub(crate) enum Target<'a> {
 
 /// A damage rectangle (logical) as a scissor in whole physical pixels, rounded
 /// outwards and clipped to the target; `None` if nothing of it is on the target.
-pub(crate) fn scissor(r: Rect, scale: f32, (w, h): (u32, u32)) -> Option<[u32; 4]> {
+pub fn scissor(r: Rect, scale: f32, (w, h): (u32, u32)) -> Option<[u32; 4]> {
     let x0 = (r.x * scale).floor().clamp(0.0, w as f32) as u32;
     let y0 = (r.y * scale).floor().clamp(0.0, h as f32) as u32;
     let x1 = ((r.x + r.w) * scale).ceil().clamp(0.0, w as f32) as u32;
