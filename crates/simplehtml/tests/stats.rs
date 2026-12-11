@@ -1,6 +1,6 @@
 //! Work-counter snapshots: for each corpus page (`common::pages`), what laying
-//! it out does at 360, 600 and 900 pixels and in a resize frame from 600 to
-//! 590 with what layout keeps between frames ([`LayoutStats`], with fixed-width
+//! it out does at 360, 600 and 900 pixels and in a resize frame (600, 595,
+//! then 590 counted) with what layout keeps between frames ([`LayoutStats`], with fixed-width
 //! stand-in fonts), and how many allocations normalizing and layout make,
 //! written to `NAME.stats` beside the page and compared with it.
 //!
@@ -71,6 +71,7 @@ fn write_stats(out: &mut String, s: &LayoutStats) {
         intrinsic_misses,
         aside_hits,
         aside_misses,
+        cells_reused,
         table_passes,
         most_table_passes,
         lines,
@@ -84,6 +85,7 @@ fn write_stats(out: &mut String, s: &LayoutStats) {
         ("intrinsic_misses", intrinsic_misses),
         ("aside_hits", aside_hits),
         ("aside_misses", aside_misses),
+        ("cells_reused", cells_reused),
         ("table_passes", table_passes),
         ("most_table_passes", most_table_passes),
         ("lines", lines),
@@ -116,16 +118,17 @@ fn work_counters_are_current() {
             write_stats(&mut text, &l.stats);
         }
         // A resize frame, as the compositor lays a page out while its window
-        // is dragged narrower: shown at 600 px, then at 590 px with what
-        // layout kept from 600. Its work is what each frame of a resize costs.
+        // is dragged narrower: shown at 600 px and 595, then at 590 px with
+        // what layout kept. Its work is what each frame of a resize costs.
         let mut kept = Intrinsics::default();
         let show = |view: f32, kept: &mut Intrinsics| {
             let at = fitting_width(&page.doc, view, &mut FixedMeasure, &|_| None, kept);
             layout_in_view(&page.doc, at, view, &mut FixedMeasure, &|_| None, kept)
         };
         drop(show(600.0, &mut kept));
+        drop(show(595.0, &mut kept));
         let (l, n) = counted(|| show(590.0, &mut kept));
-        let _ = writeln!(text, "\n== resized 600 to 590px\nfuel {}\nallocations {n}", l.fuel_used);
+        let _ = writeln!(text, "\n== resized 600, 595, 590px\nfuel {}\nallocations {n}", l.fuel_used);
         write_stats(&mut text, &l.stats);
         let path = common::tests_dir().join(format!("{}.stats", page.name));
         if update {
