@@ -1211,7 +1211,11 @@ impl<'a> Engine<'a> {
 
     /// The children a node shows: a closed `<details>` shows only its summary.
     fn shown_children(&self, id: NodeId) -> Vec<NodeId> {
-        self.shown(id).collect()
+        // Made the size of all the children at once: collected from a filter,
+        // the list would start small and grow, allocating again each time.
+        let mut kids = Vec::with_capacity(self.node(id).children.len());
+        kids.extend(self.shown(id));
+        kids
     }
 
     /// [`Self::shown_children`], without making a list.
