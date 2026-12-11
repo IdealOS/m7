@@ -28,7 +28,7 @@ jobs:
       # Only the index is fetched; nothing is built.
       - name: Secondary lockfiles are current
         run: |
-          for dir in crates/browser-host spikes/servo-offscreen crates/simplehtml/fuzz; do
+          for dir in crates/browser-host spikes/servo-offscreen crates/simplehtml/fuzz crates/simplehtml/bench; do
             (cd "$dir" && cargo update --workspace --locked) || { echo "::error::$dir/Cargo.lock is stale: run cargo update --workspace in $dir"; exit 1; }
           done
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -188,3 +188,57 @@ jobs:
         with:
           name: fuzz-crashes
           path: crates/simplehtml/fuzz/artifacts/
+
+  # Instruction counts (Valgrind's Callgrind, through gungraun) of the HTML
+  # renderer: each corpus page normalized, laid out and resized, a feed batch,
+  # and scrolling (crates/simplehtml/bench). They repeat between runs where
+  # wall-clock times vary by 10 to 20%, so unlike the nightly benchmarks they
+  # can gate: a pull request fails when any count is more than 3% above
+  # main's, and the job summary shows the counts that changed. main's counts
+  # are kept in the Actions cache by main's own runs, by commit and rustc
+  # version: a new compiler changes every count, so it starts a new baseline
+  # rather than failing.
+  bench:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/simplehtml/bench
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends valgrind
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/simplehtml/bench
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: gungraun-runner@0.20.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - id: rustc
+        run: echo "version=$(rustc -V | tr -c 'a-zA-Z0-9.\n' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          # Only main's counts: what a run compares with.
+          path: crates/simplehtml/bench/target/gungraun/**/*.base@main
+          key: gungraun-${{ steps.rustc.outputs.version }}-${{ github.event.pull_request.base.sha || github.sha }}
+          restore-keys: gungraun-${{ steps.rustc.outputs.version }}-
+      - run: cargo bench --no-run
+      - name: Count instructions, against main's
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            set -- --baseline=main --callgrind-limits='ir=3%'
+          else
+            set -- --save-baseline=main
+          fi
+          cargo bench -- --parallel "$@" --output-format=json > target/bench.jsonl
+      - if: always()
+        run: node ../../../tools/bench-table.ts target/bench.jsonl >> "$GITHUB_STEP_SUMMARY"
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          # Only main's counts: what a run compares with.
+          path: crates/simplehtml/bench/target/gungraun/**/*.base@main
+          key: gungraun-${{ steps.rustc.outputs.version }}-${{ github.sha }}

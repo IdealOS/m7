@@ -1,0 +1,32 @@
+[package]
+name = "simplehtml-bench"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Instruction-count benchmarks of simplehtml, under Valgrind (Linux only). A
+# workspace of its own, like ../fuzz, so the device build never vendors gungraun.
+[workspace]
+
+# build.rs normalizes each page into a tree ahead of time, so the layout
+# benchmarks load JSON: normalizing in the same process makes their counts
+# vary (its seeded hash maps place the tree differently in memory each run).
+[build-dependencies]
+serde_json = "1"
+simplehtml = { path = ".." }
+
+[dev-dependencies]
+compositor = { path = "../../compositor" }
+gungraun = "0.20.1"
+protocol = { path = "../../protocol" }
+serde_json = "1"
+simplehtml = { path = ".." }
+
+[[bench]]
+name = "html"
+harness = false
+
+[[bench]]
+name = "scroll"
+harness = false
