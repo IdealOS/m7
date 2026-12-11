@@ -957,6 +957,51 @@ impl Worker {
 }
 
 /// The store's thread: runs jobs in order until the queue closes.
+/// A job on the store's thread that takes longer than this is logged when it
+/// finishes: nothing else is answered meanwhile, so callers time out.
+const SLOW_JOB: Duration = Duration::from_secs(2);
+
+/// Logs the job it was started for if that took longer than [`SLOW_JOB`].
+struct SlowJob {
+    started: std::time::Instant,
+    what: String,
+}
+
+impl SlowJob {
+    fn start(job: &Job) -> SlowJob {
+        let short = |v: &Value| {
+            let t = v.to_string();
+            match t.char_indices().nth(300) {
+                Some((at, _)) => format!("{}…", &t[..at]),
+                None => t,
+            }
+        };
+        let what = match job {
+            Job::Call { caller, method, params, .. } => format!("{method} for {caller:?}: {}", short(params)),
+            Job::Watch { caller, params, .. } => format!("watch for {caller:?}: {}", short(params)),
+            Job::Grants(_) => "grants changed".into(),
+            Job::Unwatch { .. } => "unwatch".into(),
+            Job::Flush => "refreshing live queries".into(),
+            Job::Check => "hourly check".into(),
+            Job::Compact => "compact".into(),
+            Job::AddBlob { .. } => "add blob".into(),
+            Job::GetBlob { .. } => "get blob".into(),
+            Job::BuildingIndex(_) => "building index".into(),
+            Job::IndexBuilt(index) => format!("index {} built", index.name),
+        };
+        SlowJob { started: std::time::Instant::now(), what }
+    }
+}
+
+impl Drop for SlowJob {
+    fn drop(&mut self) {
+        let took = self.started.elapsed();
+        if took >= SLOW_JOB {
+            log::warn!("dbd: slow: {:.1} s on {}", took.as_secs_f64(), self.what);
+        }
+    }
+}
+
 fn work(
     mut w: Worker,
     mut queue: mpsc::Receiver<Job>,
@@ -976,6 +1021,7 @@ fn work(
         }
     };
     while let Some(job) = queue.blocking_recv() {
+        let _slow = SlowJob::start(&job);
         match job {
             // A snapshot of a big database takes a while: copy it on a thread of its
             // own, which answers when done.
