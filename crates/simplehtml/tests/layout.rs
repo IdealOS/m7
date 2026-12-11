@@ -318,7 +318,7 @@ fn layout_stops_at_a_depth_limit_instead_of_overflowing_the_stack() {
     let seed = normalize(
         "<div><span style='display: table-row'><span style='display: table-cell'>a</span></span></div>",
     );
-    assert_eq!(MAX_DEPTH as usize, 2 * simplehtml::Limits::default().depth);
+    assert_eq!(MAX_DEPTH as usize, 3 * simplehtml::Limits::default().depth);
     let chain = |text: &str| {
         let t = seed.nodes.iter().position(|n| matches!(&n.kind, Kind::Text(s) if s == text)).unwrap();
         let cell = seed.nodes.iter().position(|n| n.children.contains(&(t as NodeId))).unwrap();
@@ -541,5 +541,47 @@ fn percentages_of_percentages_stay_within_the_longest_length() {
     for width in [1.0, 916.0] {
         let l = layout(&doc, width, &mut Fixed, &|_| None);
         l.check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
+    }
+}
+
+/// Found by fuzzing (the `layout_doc` target): inline-blocks nested as deep
+/// as the limits allow were cut off at `MAX_DEPTH`, as each one takes two
+/// levels of layout's recursion (its box, then its line). Every kind of box
+/// nested to the limit lays out whole, here on a test thread's small stack
+/// in a debug build.
+#[test]
+fn boxes_nested_as_deep_as_the_limits_allow_are_never_cut_off() {
+    let depth = simplehtml::Limits::default().depth;
+    let nests: [(&str, &str); 6] = [
+        ("<span style='display:inline-block'>", "</span>"),
+        ("<span>", "</span>"),
+        ("<div>", "</div>"),
+        ("<table><tr><td>", "</td></tr></table>"),
+        ("<ul><li>", "</li></ul>"),
+        ("<div style='display:inline-block'><table><tr><td>", "</td></tr></table></div>"),
+    ];
+    for (open, close) in nests {
+        let html = format!("{}x{}", open.repeat(depth), close.repeat(depth));
+        let doc = normalize(&html);
+        for width in [1.0, 600.0] {
+            let l = layout(&doc, width, &mut Fixed, &|_| None);
+            assert_eq!(l.cut_offs, 0, "{open} nested {depth} deep ({} nodes), at {width}px", doc.nodes.len());
+            l.check(&doc).unwrap();
+        }
+    }
+    // Normalizing keeps elements a level above the limit, for their text; a
+    // tree from another process can have an inline-block there too.
+    let html = format!("{}x{}", nests[0].0.repeat(depth), nests[0].1.repeat(depth));
+    let mut doc = normalize(&html);
+    let text = doc.nodes.iter().position(|n| matches!(n.kind, simplehtml::Kind::Text(_))).unwrap();
+    doc.nodes[text].kind = simplehtml::Kind::Element;
+    doc.nodes[text].style = doc.nodes[text - 1].style;
+    doc.validate(&simplehtml::Limits::default()).unwrap();
+    for width in [1.0, 600.0] {
+        assert_eq!(
+            layout(&doc, width, &mut Fixed, &|_| None).cut_offs,
+            0,
+            "{depth} inline-blocks, at {width}px"
+        );
     }
 }

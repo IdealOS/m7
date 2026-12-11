@@ -193,11 +193,13 @@ pub struct LayoutStats {
 
 /// How deep layout's recursion may go (content in content, inline in inline,
 /// intrinsic widths in intrinsic widths) before it stops and leaves out what's
-/// below: twice [`crate::Limits`]'s default depth, so a tree within the limits
-/// is never cut, but a bug that makes layout recurse without going down the
-/// tree (as anonymous tables did, PR 437) ends in a bad layout, not a stack
-/// overflow, which can't be caught.
-pub const MAX_DEPTH: u32 = 128;
+/// below: three times [`crate::Limits`]'s default depth. An inline-block
+/// takes two levels (its box's content, then its line's pieces), so a tree
+/// within the limits needs a little over twice its depth and is never cut;
+/// but a bug that makes layout recurse without going down the tree (as
+/// anonymous tables did, PR 437) ends in a bad layout, not a stack overflow,
+/// which can't be caught.
+pub const MAX_DEPTH: u32 = 192;
 
 /// Fuel a layout gets for each node of its tree.
 pub const FUEL_PER_NODE: u64 = 200;
