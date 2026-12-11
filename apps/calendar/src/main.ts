@@ -4,7 +4,7 @@
 //
 // The calendars down the left, each with its colour and a box to show or hide
 // it. In the middle a month, each day with its first events, or an agenda of
-// the days ahead. On the right the chosen day's events, and the chosen event's
+// the days ahead, or a week or a day as hours with the events as blocks. On the right the chosen day's events, and the chosen event's
 // details: when, where, who, its notes, and links to its video call and to
 // Google Calendar. Times are in the device's time zone (Settings' Location).
 // New event and Edit open the editor, a dialog with the date and time pickers.
@@ -29,6 +29,8 @@ import {
   openWindow,
   rect,
   scroll,
+  scrollControl,
+  layers,
   signal,
   select,
   split,
@@ -43,7 +45,11 @@ import {
 } from "@idealos/sdk";
 import {
   agenda,
+  allDayOn,
   byDay,
+  columnTitle,
+  dayLayout,
+  hourText,
   calOf,
   dayTitle,
   DEFAULT_COLOR,
@@ -63,9 +69,12 @@ import {
   timeText,
   todayIn,
   weeksIn,
+  weekDays,
+  weekTitle,
   withoutNulls,
   type CalEvent,
   type Draft,
+  type Placed,
 } from "./calendar.ts";
 
 /** Events a month's day shows before "+2 more". */
@@ -74,6 +83,14 @@ const CHIPS = 3;
 const ROW = 48;
 /** How far ahead the agenda looks, in days (maild keeps 90). */
 const AGENDA_DAYS = 90;
+/** An hour of the week and day views, in pixels. */
+const HOUR_H = 44;
+/** Where those views start scrolled to: half past seven. */
+const MORNING = 7.5 * HOUR_H;
+/** All-day events a week view's column shows before "+2 more". */
+const ALL_DAY_CHIPS = 2;
+
+type View = "month" | "week" | "day" | "agenda";
 
 await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
   const calDocs = db.live({ type: "Calendar", limit: 500 });
@@ -91,7 +108,7 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
   onCleanup(() => clearInterval(tick));
   const today = memo(() => todayIn(now(), tz));
 
-  const [view, setView] = signal<"month" | "agenda">("month");
+  const [view, setView] = signal<View>("month");
   /** Any day of the month shown. */
   const [month, setMonth] = signal(todayIn(Date.now(), tz));
   const [day, setDay] = signal(todayIn(Date.now(), tz));
@@ -133,6 +150,11 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     pickDay(today());
   };
   const step = (by: number) => {
+    if (view() === "week" || view() === "day") {
+      const d = day().add({ days: by * (view() === "week" ? 7 : 1) });
+      setMonth(d);
+      return pickDay(d);
+    }
     const m = month().with({ day: 1 }).add({ months: by });
     setMonth(m);
     pickDay(m.month === today().month && m.year === today().year ? today() : m);
@@ -154,9 +176,10 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     if (d) setDraft({ ...d, ...patch });
     setEditError("");
   };
-  const newEvent = () => {
+  /** A new event on the chosen day, or on `on` at `hour` (an empty slot clicked). */
+  const newEvent = (on?: Temporal.PlainDate, hour?: number) => {
     const cal = writable().find((c) => !c.hidden) ?? writable()[0];
-    if (cal) edit(newDraft(day(), cal.calendarId, Date.now(), tz));
+    if (cal) edit(newDraft(on ?? day(), cal.calendarId, Date.now(), tz, hour));
   };
   const save = async () => {
     const d = draft();
@@ -566,22 +589,177 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     ),
   );
 
+  // --- The week and the day ------------------------------------------------------
+  // Seven columns (or one) of 24 hours, all-day events in a strip above. Each
+  // column is a group: a button for each hour's empty slot (clicked, a new
+  // event there), the events' blocks over them, and on today a line for now.
+  const timeScroll = scrollControl();
+  const shownDays = memo(() => (view() === "day" ? [day()] : weekDays(day())));
+  const shown = (i: number) => () => i < shownDays().length;
+  const dayAt = (i: number) => shownDays()[i] ?? day();
+  // A column's layers, each a stack placed by its y and as wide as the column (a
+  // stack in a group takes the group's width): the hours' empty slots, then the
+  // events' blocks, then the line for now.
+  type Layer = { kind: "slot"; hour: number } | { kind: "block"; p: Placed } | { kind: "now" };
+  const SLOTS: Layer[] = Array.from({ length: 24 }, (_, hour) => ({ kind: "slot", hour }));
+  const layerKey = (l: Layer) => (l.kind === "slot" ? `slot${l.hour}` : l.kind === "block" ? `e${l.p.event.id}` : "now");
+  const blockOf = (l: () => Layer): Placed | null => {
+    const x = l();
+    return x.kind === "block" ? x.p : null;
+  };
+  const block = (i: number, l: () => Layer) => {
+    const p = () => blockOf(l);
+    const minutes = (f: (x: Placed) => number) => () => {
+      const x = p();
+      return x ? f(x) : 0;
+    };
+    return hstack(
+      { x: 0, y: () => (minutes((x) => x.top)() / 60) * HOUR_H, h: () => (minutes((x) => x.bottom - x.top)() / 60) * HOUR_H - 1, gap: 0, align: "stretch", padding: [0, 2] },
+      vstack({ grow: minutes((x) => x.lane), w: 0 }),
+      button({
+        label: () => {
+          const e = p()?.event;
+          return e ? `${e.title || "(No title)"} · ${timeText(e, tz).split(" – ")[0]}` : "";
+        },
+        size: 11,
+        class: () => (p()?.event.id === openId() ? "block block-open" : "block"),
+        color: () => color(p()?.event),
+        text_color: "#ffffff",
+        grow: 1,
+        w: 0,
+        min_w: 0,
+        h: "100%",
+        onClick: () => {
+          const e = p()?.event;
+          if (!e) return;
+          setDay(dayAt(i));
+          setOpenId(e.id);
+        },
+      }),
+      vstack({ grow: minutes((x) => x.lanes - x.lane - 1), w: 0 }),
+    );
+  };
+  const nowY = () => {
+    const z = Temporal.Instant.fromEpochMilliseconds(now()).toZonedDateTimeISO(tz);
+    return ((z.hour * 60 + z.minute) / 60) * HOUR_H;
+  };
+  const layer = (i: number) => (l: () => Layer): UiNode => {
+    const x = l();
+    if (x.kind === "slot") {
+      return hstack(
+        { x: 0, y: x.hour * HOUR_H, h: HOUR_H, gap: 0, align: "stretch" },
+        button({ label: "", class: "slot", grow: 1, h: "100%", onClick: () => newEvent(dayAt(i), x.hour) }),
+      );
+    }
+    if (x.kind === "now") return hstack({ x: 0, y: () => nowY() - 1, h: 2 }, rect({ grow: 1, h: 2, color: "#e5484d" }));
+    return block(i, l);
+  };
+  const column = (i: number) =>
+    layers(
+      (): Layer[] => [
+        ...SLOTS,
+        ...dayLayout(events(), dayAt(i), tz).map((p): Layer => ({ kind: "block", p })),
+        ...(dayAt(i).equals(today()) ? [{ kind: "now" } as const] : []),
+      ],
+      layerKey,
+      layer(i),
+      { grow: 1, w: 0, min_w: 0, h: 24 * HOUR_H, clip: true, hidden: () => !shown(i)(), class: () => (dayAt(i).equals(today()) ? "col col-today" : "col") },
+    );
+  const allDayChip = (i: number, n: number) => {
+    const e = () => allDayOn(events(), dayAt(i), tz)[n];
+    return button({
+      label: () => e()?.title || "(No title)",
+      hidden: () => e() === undefined,
+      size: 11,
+      class: "event-chip",
+      w: "100%",
+      min_w: 0,
+      h: 20,
+      color: () => color(e()),
+      text_color: "#ffffff",
+      onClick: () => {
+        const x = e();
+        if (!x) return;
+        setDay(dayAt(i));
+        setOpenId(x.id);
+      },
+    });
+  };
+  const head = (i: number) =>
+    vstack(
+      { grow: 1, w: 0, min_w: 0, gap: 2, padding: [0, 2, 4, 2], align: "stretch", hidden: () => !shown(i)() },
+      button({
+        label: () => columnTitle(dayAt(i)),
+        class: () => (dayAt(i).equals(today()) ? "col-head col-head-today" : "col-head"),
+        size: 13,
+        onClick: () => {
+          pickDay(dayAt(i));
+          setView("day");
+        },
+      }),
+      ...Array.from({ length: ALL_DAY_CHIPS }, (_, n) => allDayChip(i, n)),
+      label({
+        text: () => `+${allDayOn(events(), dayAt(i), tz).length - ALL_DAY_CHIPS} more`,
+        size: 11,
+        color: "$muted",
+        hidden: () => allDayOn(events(), dayAt(i), tz).length <= ALL_DAY_CHIPS,
+      }),
+    );
+  const gutter = (...children: UiNode[]) => hstack({ gap: 0, align: "stretch" }, vstack({ w: 56 }), ...children);
+  const timeView = vstack(
+    { grow: 1, align: "stretch", hidden: () => view() !== "week" && view() !== "day" },
+    gutter(...Array.from({ length: 7 }, (_, i) => head(i))),
+    scroll(
+      { grow: 1, control: timeScroll, class: "timeline" },
+      hstack(
+        { gap: 0, align: "stretch", h: 24 * HOUR_H },
+        // Each hour's label centred on its line: half a row, then a row each.
+        vstack(
+          { w: 56, gap: 0 },
+          vstack({ h: HOUR_H / 2 }),
+          ...Array.from({ length: 23 }, (_, i) =>
+            hstack({ h: HOUR_H, padding: [0, 8, 0, 0], align: "center" }, label({ text: hourText(i + 1), size: 11, color: "$muted", grow: 1, align: "right" })),
+          ),
+        ),
+        ...Array.from({ length: 7 }, (_, i) => column(i)),
+      ),
+    ),
+  );
+  const showView = (v: View) => {
+    setView(v);
+    if (v === "week" || v === "day") timeScroll.scrollTo(MORNING);
+  };
+
   // --- The window ------------------------------------------------------------------
-  const tab = (name: "month" | "agenda", text: string) =>
-    button({ label: text, class: () => (view() === name ? "primary" : ""), onClick: () => setView(name) });
+  const tab = (name: View, text: string) =>
+    button({ label: text, class: () => (view() === name ? "primary" : ""), onClick: () => showView(name) });
+  const title = () => {
+    switch (view()) {
+      case "month":
+        return monthTitle(month());
+      case "week":
+        return weekTitle(shownDays());
+      case "day":
+        return dayTitle(day(), today());
+      case "agenda":
+        return "Coming up";
+    }
+  };
   const main = vstack(
     { grow: 1 },
     toolbar(
       { padding: 10, gap: 8, align: "center" },
-      button({ icon: "plus", label: "New event", class: "primary", hidden: () => writable().length === 0, onClick: newEvent }),
+      button({ icon: "plus", label: "New event", class: "primary", hidden: () => writable().length === 0, onClick: () => newEvent() }),
       button({ label: "Today", onClick: goToday }),
-      button({ icon: "chevron-left", label: "", w: 32, onClick: () => step(-1), hidden: () => view() !== "month" }),
-      button({ icon: "chevron-right", label: "", w: 32, onClick: () => step(1), hidden: () => view() !== "month" }),
-      label({ text: () => (view() === "month" ? monthTitle(month()) : "Coming up"), size: 20, weight: "bold", grow: 1 }),
+      button({ icon: "chevron-left", label: "", w: 32, onClick: () => step(-1), hidden: () => view() === "agenda" }),
+      button({ icon: "chevron-right", label: "", w: 32, onClick: () => step(1), hidden: () => view() === "agenda" }),
+      label({ text: title, size: 18, weight: "bold", grow: 1, truncate: true }),
       tab("month", "Month"),
+      tab("week", "Week"),
+      tab("day", "Day"),
       tab("agenda", "Agenda"),
     ),
-    hstack({ grow: 1, align: "stretch", padding: [0, 10, 10, 10] }, monthView, agendaView),
+    hstack({ grow: 1, align: "stretch", padding: [0, 10, 10, 10] }, monthView, timeView, agendaView),
   );
   return vstack(
     { grow: 1 },

@@ -393,13 +393,15 @@ impl Layout {
         let mut dirty = if marks.all { out.roots.clone() } else { touched(scene, &out.roots, marks) };
         // A virtual list's rows are roots sized by the list, so lay them out after
         // the trees that size the lists, and again whenever a list's tree is. A row
-        // can hold a list too, so the outer rows go first.
+        // can hold a list too, so the outer rows go first. So too a stack in a
+        // group (or another node placed by x and y) inside a laid-out tree: it
+        // fills that node, which its tree sizes (a week view's day column).
         let (mut rows, others): (Vec<NodeId>, Vec<NodeId>) =
-            roots.into_iter().partition(|&id| in_vlist(scene, id));
+            roots.into_iter().partition(|&id| in_vlist(scene, id) || in_tree(scene, &out.roots, id));
         rows.sort_by_key(|&id| depth(scene, id));
         for &row in &rows {
-            let list = scene.parent(row).expect("in a list");
-            if root_of(scene, &out.roots, list).is_some_and(|r| dirty.contains(&r)) {
+            let parent = scene.parent(row).expect("in a list or a tree");
+            if root_of(scene, &out.roots, parent).is_some_and(|r| dirty.contains(&r)) {
                 dirty.insert(row);
             }
         }
@@ -468,7 +470,11 @@ impl Layout {
                 ..*r
             })
         } else {
-            area.or_else(|| scene.parent(root).and_then(|p| scene.local_rect(p)))
+            // Its parent as laid out just now if it was (a node in another
+            // root's tree), else as it is.
+            area.or_else(|| {
+                scene.parent(root).and_then(|p| out.rects.get(&p).copied().or_else(|| scene.local_rect(p)))
+            })
         }
         .filter(|r| r.w > 0.0 && r.h > 0.0 && !floats);
         let mut style = tree.style(top).expect("built").clone();
@@ -674,6 +680,13 @@ pub fn container_kind(kind: NodeKind) -> bool {
 }
 
 /// Whether `id` is a row of a virtual list.
+/// Whether root `id`'s parent is a node of another root's tree (not a
+/// container itself, or `id` wouldn't be a root): a stack in a group in a stack.
+fn in_tree(scene: &Scene, roots: &HashSet<NodeId>, id: NodeId) -> bool {
+    scene.parent(id).and_then(|p| scene.parent(p)).is_some_and(|g| root_of(scene, roots, g).is_some())
+        && scene.node(id).is_some_and(|n| n.kind != NodeKind::Dialog)
+}
+
 fn in_vlist(scene: &Scene, id: NodeId) -> bool {
     scene.parent(id).and_then(|p| scene.node(p)).is_some_and(|n| n.kind == NodeKind::Vlist)
 }
@@ -1707,6 +1720,31 @@ mod tests {
 
     fn rect(scene: &Scene, id: NodeId) -> Rect {
         scene.layout_rect(id).unwrap_or_else(|| panic!("node {id} wasn't laid out"))
+    }
+
+    #[test]
+    fn a_stack_in_a_group_in_a_stack_fills_the_group_its_tree_sizes() {
+        // A week view's day columns: groups sharing a row, each with stacks
+        // placed by y that should be as wide as their column.
+        let s = laid_out(json!([
+            {"op": "create", "id": 1, "type": "hstack", "props": {"w": 600, "h": 400, "gap": 0}},
+            {"op": "create", "id": 2, "type": "group", "props": {"grow": 1, "w": 0, "h": 400}},
+            {"op": "create", "id": 3, "type": "group", "props": {"grow": 1, "w": 0, "h": 400}},
+            {"op": "create", "id": 4, "type": "hstack", "props": {"y": 40, "h": 30}},
+            {"op": "create", "id": 5, "type": "button", "props": {"label": "", "grow": 1}},
+            {"op": "create", "id": 6, "type": "vstack", "props": {"y": 100, "h": 20}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1},
+            {"op": "insert", "parent": 2, "child": 4, "index": 0},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0},
+            {"op": "insert", "parent": 3, "child": 6, "index": 0}
+        ]));
+        assert_eq!(rect(&s, 3).x, 300.0);
+        let (slot, button, other) = (rect(&s, 4), rect(&s, 5), rect(&s, 6));
+        assert_eq!((slot.y, slot.w, slot.h), (40.0, 300.0, 30.0), "the column's width, its own height");
+        assert_eq!(button.w, 300.0, "and what grows in it fills it");
+        assert_eq!((other.y, other.w), (100.0, 300.0));
     }
 
     #[test]

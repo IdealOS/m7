@@ -330,3 +330,38 @@ fn a_virtual_lists_rows_span_the_list() {
     assert_eq!((row.w, row.h), (list.w, 30.0));
     assert!((time.x + time.w - (list.x + list.w)).abs() < 1.0, "time {time:?} in list {list:?}");
 }
+
+#[test]
+fn a_scroll_view_scrolls_to_a_point_the_app_asks_for() {
+    let mut d = desk();
+    let mut ops = vec![
+        json!({"op": "create", "id": 2, "type": "scroll", "props": {"h": 100}}),
+        json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+    ];
+    for i in 0..40u64 {
+        ops.push(
+            json!({"op": "create", "id": 10 + i, "type": "label", "props": {"text": format!("Row {i}")}}),
+        );
+        ops.push(json!({"op": "insert", "parent": 2, "child": 10 + i, "index": i}));
+    }
+    let window = open(&mut d, 7, Value::Array(ops));
+    let view = global(&d, window, 2);
+    d.relayout();
+    let scrolled = |d: &Desktop| prop(d, view, "_scroll").as_f64().unwrap_or(0.0);
+    let commit = |d: &mut Desktop, id: u64, props: Value| {
+        let ops = json!([{"op": "set", "id": 2, "props": props}]);
+        d.call(request(id, "commit", json!({"window": window, "ops": ops}), false));
+    };
+    commit(&mut d, 9, json!({"scroll_to_y": 240}));
+    d.relayout();
+    assert_eq!(scrolled(&d), 240.0);
+    assert_eq!(prop(&d, view, "scroll_to_y"), Value::Null, "not kept as a prop");
+    assert_eq!(prop(&d, view, "_scroll_y"), Value::Null, "done once");
+    // Past the end: as far as it goes.
+    commit(&mut d, 10, json!({"scroll_to_y": 5000}));
+    d.relayout();
+    assert!(scrolled(&d) > 240.0 && scrolled(&d) < 1000.0, "{}", scrolled(&d));
+    commit(&mut d, 11, json!({"scroll_to_y": 0}));
+    d.relayout();
+    assert_eq!(scrolled(&d), 0.0);
+}

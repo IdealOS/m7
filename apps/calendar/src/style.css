@@ -10,3 +10,11 @@
 .day-today { background: var(--accent); color: #ffffff; }
 .event-chip { border-width: 0; border-radius: 4px; }
 .err { color: var(--danger); }
+.timeline { border-top: 1px solid var(--control-border); }
+.col { border-left: 1px solid var(--control-border); }
+.col-today { background: var(--surface-alt); }
+.slot { background: transparent; border-width: 0; border-top: 1px solid var(--control-border); border-radius: 0; }
+.block { border-width: 0; border-radius: 4px; }
+.block-open { border-width: 2px; border-color: var(--text); }
+.col-head { background: transparent; border-width: 0; }
+.col-head-today { color: var(--accent); font-weight: bold; }

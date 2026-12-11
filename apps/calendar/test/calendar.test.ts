@@ -4,7 +4,13 @@ import { test } from "node:test";
 import type { Doc } from "@idealos/sdk";
 import {
   agenda,
+  allDayOn,
   byDay,
+  columnTitle,
+  dayLayout,
+  hourText,
+  weekDays,
+  weekTitle,
   calOf,
   daysOf,
   dayTitle,
@@ -168,4 +174,55 @@ test("drafts refuse an end before the start, and moving the start keeps the leng
   assert.deepEqual([moved.endDate, moved.endTime], ["2026-12-21", "01:30"], "2.5 hours, past midnight");
   const days = moveStart({ ...d, allDay: true, endDate: "2026-12-22" }, "2026-12-30", "09:00", tz);
   assert.equal(days.endDate, "2027-01-01");
+});
+
+test("a week runs Monday to Sunday and is titled by its ends", () => {
+  const days = weekDays(day("2026-12-03"));
+  assert.deepEqual([days[0]!.toString(), days[6]!.toString()], ["2026-11-30", "2026-12-06"]);
+  assert.equal(weekDays(day("2026-11-30"))[0]!.toString(), "2026-11-30", "a Monday starts its own week");
+  assert.equal(weekTitle(days, "en-US"), "Nov 30 – Dec 6, 2026");
+  assert.equal(weekTitle(weekDays(day("2026-12-09")), "en-US"), "Dec 7 – Dec 13, 2026");
+  assert.equal(weekTitle(weekDays(day("2026-12-31")), "en-GB"), "28 Dec 2026 – 3 Jan 2027");
+  assert.equal(columnTitle(day("2026-11-30"), "en-US"), "Mon 30");
+  assert.equal(hourText(9, "en-US"), "9 AM");
+  assert.equal(hourText(21, "en-GB"), "21");
+});
+
+test("timed events are placed by the clock, overlapping ones side by side", () => {
+  const tz = "UTC";
+  const on = day("2026-12-11");
+  const at = (id: string, s: string, e: string) => timed(id, `2026-12-11T${s}:00Z`, `2026-12-11T${e}:00Z`);
+  const placed = dayLayout(
+    [
+      at("standup", "09:00", "09:15"),
+      at("review", "09:00", "11:00"),
+      at("coffee", "10:00", "10:30"),
+      at("lunch", "12:00", "13:00"),
+      timed("late", "2026-12-11T23:00:00Z", "2026-12-12T01:00:00Z"),
+      timed("early", "2026-12-10T22:00:00Z", "2026-12-11T02:00:00Z"),
+      timed("other day", "2026-12-12T09:00:00Z", "2026-12-12T10:00:00Z"),
+      allDay("trip", "2026-12-11", "2026-12-12"),
+    ],
+    on,
+    tz,
+  );
+  const by = Object.fromEntries(placed.map((p) => [p.event.id, [p.top, p.bottom, p.lane, p.lanes]]));
+  assert.deepEqual(Object.keys(by).sort(), ["coffee", "early", "late", "lunch", "review", "standup"]);
+  // The longer of two starting together goes first; the short standup is drawn 20 minutes tall.
+  assert.deepEqual(by.review, [540, 660, 0, 2]);
+  assert.deepEqual(by.standup, [540, 560, 1, 2]);
+  assert.deepEqual(by.coffee, [600, 630, 1, 2], "the standup's lane is free again by ten");
+  assert.deepEqual(by.lunch, [720, 780, 0, 1], "a run of its own");
+  assert.deepEqual(by.late, [1380, 1440, 0, 1], "cut at midnight");
+  assert.deepEqual(by.early, [0, 120, 0, 1], "from midnight");
+});
+
+test("the all-day strip has all-day events and timed ones over the whole day", () => {
+  const tz = "UTC";
+  const list = allDayOn(
+    [allDay("trip", "2026-12-10", "2026-12-13"), timed("flight", "2026-12-10T20:00:00Z", "2026-12-12T06:00:00Z"), timed("lunch", "2026-12-11T12:00:00Z", "2026-12-11T13:00:00Z")],
+    day("2026-12-11"),
+    tz,
+  );
+  assert.deepEqual(list.map((e) => e.id), ["trip", "flight"]);
 });

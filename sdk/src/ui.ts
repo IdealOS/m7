@@ -331,9 +331,52 @@ export function grid(
   return node("grid", { ...props }, children);
 }
 
+/** The private hook by which a control learns the node it was given to. */
+const ATTACH = Symbol("attach");
+
+export interface ScrollProps extends StackProps {
+  /** Scrolls it from the app: see {@link scrollControl}. */
+  control?: ScrollControl;
+}
+
 /** A column that scrolls (wheel, or drag with momentum) when its content is taller. */
-export function scroll(props: StackProps, ...children: UiNode[]): UiNode {
-  return node("scroll", { ...props }, children);
+export function scroll(props: ScrollProps, ...children: UiNode[]): UiNode {
+  const { control, ...rest } = props;
+  const n = node("scroll", { ...rest }, children);
+  if (control instanceof ScrollCtl) control[ATTACH](win(), n.id);
+  return n;
+}
+
+/**
+ * Scrolls the scroll view it's given to as `control`:
+ * `const day = scrollControl(); scroll({ control: day }, ...); ... day.scrollTo(480)`.
+ * Each call is sent, even when it repeats the last one; one made before the
+ * view exists is sent once it does.
+ */
+export interface ScrollControl {
+  /** Scroll so that the point `y` pixels down its content is at the top, or as
+   * near as the content's length allows. It's done once the view is laid out,
+   * so a view just made or just shown scrolls to it too. */
+  scrollTo(y: number): void;
+}
+
+class ScrollCtl implements ScrollControl {
+  private target: { w: Win; id: number } | null = null;
+  private early: number | null = null;
+  scrollTo(y: number) {
+    if (!Number.isFinite(y)) return;
+    if (this.target) this.target.w.send({ op: "set", id: this.target.id, props: { scroll_to_y: Math.max(0, y) } });
+    else this.early = y;
+  }
+  [ATTACH](w: Win, id: number) {
+    this.target = { w, id };
+    if (this.early !== null) this.scrollTo(this.early);
+    this.early = null;
+  }
+}
+
+export function scrollControl(): ScrollControl {
+  return new ScrollCtl();
 }
 
 export interface SplitProps extends Common {
@@ -608,7 +651,6 @@ export interface TextControl {
   addUndo(changeSets: number[]): void;
 }
 
-const ATTACH = Symbol("attach");
 
 class Control implements TextControl {
   private target: { w: Win; id: number } | null = null;

@@ -620,6 +620,7 @@ export default () =>
 
 | prop | type | what it does |
 | --- | --- | --- |
+| `control` | `ScrollControl` | Scrolls it from the app: see {@link scrollControl}. |
 | `gap` | `Prop<number>` | Pixels between children. |
 | `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |

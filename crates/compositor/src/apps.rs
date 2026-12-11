@@ -879,6 +879,10 @@ impl Apps {
                 if let Some(v) = p.remove("scroll_to_row") {
                     p.insert("_scroll_row".into(), v);
                 }
+                // The same for a scroll view, to a point down its content.
+                if let Some(v) = p.remove("scroll_to_y") {
+                    p.insert("_scroll_y".into(), v);
+                }
                 if p.contains_key("columns") {
                     p.insert("_widths".into(), Value::Null);
                 }
