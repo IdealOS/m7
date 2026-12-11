@@ -29,6 +29,7 @@ pub mod schemas;
 /// SHA-256, which names blobs (in the protocol crate, which osctl uses too).
 pub use protocol::sha256;
 pub mod snapshot;
+pub mod sync;
 
 pub use blobs::{BlobInfo, Blobs};
 pub use cache::CacheUsage;
@@ -39,6 +40,7 @@ pub use reclaim::{MAX_TRIM_BATCH, Trimmed, Vacuumed};
 pub use refs::{Backlink, Link};
 pub use retention::{Compacted, Retention, compact_history};
 pub use snapshot::{SnapshotInfo, Snapshots};
+pub use sync::{Outgoing, Record};
 
 use std::path::Path;
 
@@ -176,6 +178,16 @@ const MIGRATIONS: &[&str] = &[
         doc  TEXT NOT NULL,         -- the id of the document it's for
         PRIMARY KEY (hash, doc)
     ) STRICT;",
+    // 9: sync between devices (see `sync`). For each document of a synced type,
+    // the Loro version this device last handed to sync, so the next upload is only
+    // what came after. `sync_seq` is how far through `doc_versions` sync has
+    // looked (-1: from the start, versions from before migration 6 included), and
+    // `sync_types` the synced types, a JSON array.
+    "CREATE TABLE sync_sent (
+        doc     INTEGER PRIMARY KEY REFERENCES documents (doc),
+        version BLOB NOT NULL       -- a Loro version vector, encoded
+    ) STRICT;
+    INSERT INTO meta (key, value) VALUES ('sync_seq', -1), ('sync_types', '[]');",
 ];
 
 const SCHEMA_VERSION: i64 = 1 + MIGRATIONS.len() as i64;
@@ -483,11 +495,12 @@ impl Store {
     /// search. Returns the change set, which [`Store::undo`] takes to bring it back.
     pub fn delete(&mut self, id: &str, origin: &str) -> Result<i64> {
         let tx = write_tx(&mut self.conn)?;
-        let Some((row, _, _)) = live_row(&tx, id)? else { return Err(Error::NotFound(id.into())) };
+        let Some((row, doc_type, _)) = live_row(&tx, id)? else { return Err(Error::NotFound(id.into())) };
         let now = now_ms();
         let set = change_set(&tx, now, origin, None)?;
-        let version = load(&tx, row, self.peer)?.oplog_frontiers();
-        delete_row(&tx, row, set, now, &version)?;
+        let doc = load(&tx, row, self.peer)?;
+        sync::mark_deleted(&tx, row, &doc_type, &doc, true, set)?;
+        delete_row(&tx, row, set, now, &doc.oplog_frontiers())?;
         tx.commit()?;
         Ok(set)
     }
@@ -750,7 +763,7 @@ fn live_row(tx: &Transaction, id: &str) -> Result<Option<(i64, String, i64)>> {
         .optional()?)
 }
 
-fn load(tx: &Transaction, row: i64, peer: u64) -> Result<LoroDoc> {
+fn load(tx: &Connection, row: i64, peer: u64) -> Result<LoroDoc> {
     let snapshot: Vec<u8> =
         tx.query_row("SELECT snapshot FROM doc_state WHERE doc = ?1", [row], |r| r.get(0))?;
     let mut parts = vec![snapshot];
@@ -943,9 +956,25 @@ fn log_change(
     at: i64,
 ) -> Result<()> {
     let json = checked_json(doc)?;
-    let bytes = doc.export(ExportMode::updates(&before.vv))?;
-    tx.execute("INSERT INTO changes (doc, change_set, bytes) VALUES (?1, ?2, ?3)", params![row, set, bytes])?;
+    log_state(tx, row, doc, &before.vv, set)?;
     tx.execute("UPDATE documents SET updated = ?2 WHERE doc = ?1", params![row, at])?;
+    record_version(tx, row, set, Kind::Update, &before.frontiers, &doc.oplog_frontiers())?;
+    write_views(tx, row, doc_type, &json, true)?;
+    retention::record_blobs(tx, row, set)
+}
+
+/// Log the Loro update that took `doc` from `before` to its version as part of
+/// change set `set`, folding the log into a snapshot once it's long. Only the
+/// state: the caller records the version and rewrites the views.
+fn log_state(
+    tx: &Transaction,
+    row: i64,
+    doc: &LoroDoc,
+    before: &loro::VersionVector,
+    set: i64,
+) -> Result<()> {
+    let bytes = doc.export(ExportMode::updates(before))?;
+    tx.execute("INSERT INTO changes (doc, change_set, bytes) VALUES (?1, ?2, ?3)", params![row, set, bytes])?;
     let logged: i64 = tx.query_row(
         "UPDATE doc_state SET updates = updates + 1 WHERE doc = ?1 RETURNING updates",
         [row],
@@ -954,9 +983,7 @@ fn log_change(
     if logged >= COMPACT_AFTER {
         compact(tx, row, doc)?;
     }
-    record_version(tx, row, set, Kind::Update, &before.frontiers, &doc.oplog_frontiers())?;
-    write_views(tx, row, doc_type, &json, true)?;
-    retention::record_blobs(tx, row, set)
+    Ok(())
 }
 
 /// Take a document out of queries and search, keeping its state.
