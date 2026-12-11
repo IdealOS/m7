@@ -874,13 +874,16 @@ impl Strip {
 /// scanout (`draw_direct` in `backend/kms/run.rs`): each damaged rectangle, aligned
 /// and merged by [`alias::plan`], through a render target that is only that
 /// rectangle, so a pass loads and stores only its tiles. On Linux they alias one
-/// linear dma-buf the screen's size, from `/dev/dma_heap/system`, as the backend's
-/// alias its scanout buffers, and are kept and reused the same way. Elsewhere each
-/// is a texture of its own (no dma-bufs), which costs the GPU the same.
+/// linear dma-buf the screen's size, from a dma-buf heap, as the backend's alias its
+/// scanout buffers, and are kept and reused the same way. Elsewhere, or if the
+/// driver won't import the heap's buffer, each is a texture of its own: a pass costs
+/// V3D the same on a linear or a tiled target (docs/pi4-draw-bench.md), and making
+/// one is CPU time before the frame is submitted, not the GPU's.
 struct AliasTarget {
     size: (u32, u32),
+    /// The dma-buf aliased, while its imports work.
     #[cfg(target_os = "linux")]
-    buffer: std::os::fd::OwnedFd,
+    buffer: Option<std::os::fd::OwnedFd>,
     /// Most recently used last, as `backend::kms::aliases` keeps them.
     kept: Vec<(PxRect, wgpu::Texture, wgpu::TextureView)>,
 }
@@ -897,7 +900,8 @@ impl AliasTarget {
             size,
             #[cfg(target_os = "linux")]
             buffer: dma_heap_buffer(u64::from(size.0) * u64::from(size.1) * u64::from(alias::BYTES_PER_PIXEL))
-                .unwrap_or_else(|e| usage(&format!("--aliases: {e}"))),
+                .map_err(|e| println!("--aliases: {e}; a texture for each rectangle instead"))
+                .ok(),
             kept: Vec::new(),
         }
     }
@@ -932,22 +936,34 @@ impl AliasTarget {
     }
 
     #[cfg(target_os = "linux")]
-    fn texture(&self, gpu: &Offscreen, rect: PxRect) -> wgpu::Texture {
-        let pitch = self.size.0 * alias::BYTES_PER_PIXEL;
-        let fd = self.buffer.try_clone().expect("dup the dma-buf");
-        gpu.import_dmabuf_texture(
-            fd,
-            rect[2],
-            rect[3],
-            pitch,
-            alias::offset(rect, pitch),
-            wgpu::TextureUsages::RENDER_ATTACHMENT,
-        )
-        .unwrap_or_else(|e| panic!("--aliases: {e}"))
+    fn texture(&mut self, gpu: &Offscreen, rect: PxRect) -> wgpu::Texture {
+        if let Some(buffer) = &self.buffer {
+            let pitch = self.size.0 * alias::BYTES_PER_PIXEL;
+            let fd = buffer.try_clone().expect("dup the dma-buf");
+            match gpu.import_dmabuf_texture(
+                fd,
+                rect[2],
+                rect[3],
+                pitch,
+                alias::offset(rect, pitch),
+                wgpu::TextureUsages::RENDER_ATTACHMENT,
+            ) {
+                Ok(t) => return t,
+                Err(e) => {
+                    println!("--aliases: {e}; a texture for each rectangle instead");
+                    self.buffer = None;
+                }
+            }
+        }
+        Self::own_texture(gpu, rect)
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn texture(&self, gpu: &Offscreen, rect: PxRect) -> wgpu::Texture {
+    fn texture(&mut self, gpu: &Offscreen, rect: PxRect) -> wgpu::Texture {
+        Self::own_texture(gpu, rect)
+    }
+
+    fn own_texture(gpu: &Offscreen, rect: PxRect) -> wgpu::Texture {
         gpu.device().create_texture(&wgpu::TextureDescriptor {
             label: Some("alias"),
             size: wgpu::Extent3d { width: rect[2], height: rect[3], depth_or_array_layers: 1 },
@@ -961,8 +977,8 @@ impl AliasTarget {
     }
 }
 
-/// A `len`-byte dma-buf from the kernel's system heap (pages anywhere: V3D has an
-/// MMU, and the CMA heap a scanout buffer would come from is small on the Pi).
+/// A `len`-byte dma-buf from the kernel's CMA heap, where vc4's scanout buffers
+/// come from, or failing that its system heap.
 #[cfg(target_os = "linux")]
 fn dma_heap_buffer(len: u64) -> Result<std::os::fd::OwnedFd, String> {
     use std::os::fd::{AsRawFd, FromRawFd};
@@ -976,17 +992,28 @@ fn dma_heap_buffer(len: u64) -> Result<std::os::fd::OwnedFd, String> {
     }
     /// `DMA_HEAP_IOCTL_ALLOC`: _IOWR('H', 0, struct dma_heap_allocation_data).
     const ALLOC: u32 = 0xC018_4800;
-    const HEAP: &str = "/dev/dma_heap/system";
-    let heap = std::fs::OpenOptions::new().read(true).write(true).open(HEAP).map_err(|e| format!("{HEAP}: {e}"))?;
-    let mut a = Allocation { len, fd: 0, fd_flags: (libc::O_RDWR | libc::O_CLOEXEC) as u32, heap_flags: 0 };
-    // SAFETY: the request is DMA_HEAP_IOCTL_ALLOC, whose argument is this struct, which
-    // outlives the call.
-    let r = unsafe { libc::ioctl(heap.as_raw_fd(), ALLOC as _, &mut a as *mut Allocation) };
-    if r < 0 {
-        return Err(format!("allocate {len} bytes from {HEAP}: {}", std::io::Error::last_os_error()));
+    let mut why = Vec::new();
+    for heap in ["/dev/dma_heap/linux,cma", "/dev/dma_heap/system"] {
+        let file = match std::fs::OpenOptions::new().read(true).write(true).open(heap) {
+            Ok(f) => f,
+            Err(e) => {
+                why.push(format!("{heap}: {e}"));
+                continue;
+            }
+        };
+        let mut a = Allocation { len, fd: 0, fd_flags: (libc::O_RDWR | libc::O_CLOEXEC) as u32, heap_flags: 0 };
+        // SAFETY: the request is DMA_HEAP_IOCTL_ALLOC, whose argument is this struct,
+        // which outlives the call.
+        let r = unsafe { libc::ioctl(file.as_raw_fd(), ALLOC as _, &mut a as *mut Allocation) };
+        if r < 0 {
+            why.push(format!("{len} bytes from {heap}: {}", std::io::Error::last_os_error()));
+            continue;
+        }
+        println!("--aliases: a dma-buf from {heap}");
+        // SAFETY: the kernel just made this fd for us, and nothing else owns it.
+        return Ok(unsafe { std::os::fd::OwnedFd::from_raw_fd(a.fd as i32) });
     }
-    // SAFETY: the kernel just made this fd for us, and nothing else owns it.
-    Ok(unsafe { std::os::fd::OwnedFd::from_raw_fd(a.fd as i32) })
+    Err(why.join("; "))
 }
 
 /// The format the bench draws in.
