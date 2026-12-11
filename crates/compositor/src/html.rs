@@ -970,11 +970,8 @@ pub fn draw(
     }
     // Selected text: over the page's own boxes, under its text. Measured for
     // this layout only (`_sel_for`), so a page laid out again drops it.
-    if let Some(sel) = selection(p, &[laid.width as f64, laid.items.len() as f64]) {
-        let ink = style.selection.unwrap_or_else(|| style.var("selection"));
-        for r in sel {
-            layer.quads.push(plain(at(&r), ink, shown));
-        }
+    if p.contains_key("_sel_for") {
+        draw_selection(p, laid, rect, shown, style, layer);
     }
     let focused = p.get("_focus").and_then(Value::as_bool) == Some(true);
     let link = p.get("_link").and_then(Value::as_u64);
@@ -990,6 +987,19 @@ pub fn draw(
                 ..plain(ring, Rgba::TRANSPARENT, shown)
             });
         }
+    }
+}
+
+/// Page `laid`'s selected text (see [`selection`]), at `rect`. Apart from
+/// `draw`, and never inlined, so the loop over a page's items, which runs
+/// each frame of a scroll, is compiled as it was before selections.
+#[cold]
+#[inline(never)]
+fn draw_selection(p: &Props, laid: &Laid, rect: Rect, shown: Rect, style: &Style, layer: &mut Layer) {
+    let Some(sel) = selection(p, &[laid.width as f64, laid.items.len() as f64]) else { return };
+    let ink = style.selection.unwrap_or_else(|| style.var("selection"));
+    for r in sel {
+        layer.quads.push(plain(Rect { x: r.x + rect.x, y: r.y + rect.y, ..r }, ink, shown));
     }
 }
 

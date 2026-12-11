@@ -57,13 +57,13 @@ pub fn icon_of(p: &Props) -> Option<char> {
     p.get("icon").and_then(Value::as_str).and_then(crate::fonts::icon)
 }
 
-/// A label's or text's `align` prop.
 /// What a selection in a label with props `p`, drawn in `rect`, was measured
 /// against: its width and its text's length. Either changing drops it.
 pub fn label_shape(p: &Props, rect: Rect) -> [f64; 2] {
     [rect.w as f64, label_text(p).chars().count() as f64]
 }
 
+/// A label's or text's `align` prop.
 pub fn align_of(p: &Props) -> Align {
     match p.get("align").and_then(Value::as_str) {
         Some("center") => Align::Center,
