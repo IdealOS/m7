@@ -72,6 +72,7 @@ mistakes (a window that doesn't grow, text cut off, a node sticking out), and
 | --- | --- | --- |
 | `label({ text })` | text; `runs` for rich text, `truncate` for one line with "…" | |
 | `button({ label, icon })` | a push button; `class: "primary"` for the main action | `onClick` |
+| `buttonGroup(props, ...buttons)` | buttons joined in a row (a segmented control), each given as `button`'s props | each button's `onClick` |
 | `checkbox({ label, checked })`, `toggle(...)` | a box, or a switch | `onChange(checked)` |
 | `slider({ value, min, max, step })` | a slider | `onChange(value)` |
 | `select({ options, value })` | a button that opens a menu and keeps the choice | `onChange(value)` |
@@ -84,6 +85,7 @@ mistakes (a window that doesn't grow, text cut off, a node sticking out), and
 | `path({ d, view_box })` | an SVG-style vector shape, sharp at any size | `onClick` |
 | `graph({ values, count })` | a bar graph of recent values | |
 | `progressBar({ value })` | a progress bar, with `loadWithProgress` (below) | |
+| `progress({ value })` | a bare progress bar: `value` from 0 to 1, or null while there's no telling | |
 | `html({ doc })` | a simple HTML page (an email, a help page), as app-host parses it | `onLink` |
 | `terminal({ pty })` | a terminal on a session from `pty.open()` | |
 | `surface({ service, id })` | frames another service draws: a web page, a PDF page, a video | |

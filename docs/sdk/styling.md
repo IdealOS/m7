@@ -51,6 +51,43 @@ classes can follow state).
 - **Primary buttons**: `class: "primary"` on a button gives it the accent
   colour. Use it for the one main action in a view.
 
+## Lengths and spacing
+
+Sizes in a sheet are px, `rem` (16px), or a `calc()` of them (`+ - * /` and
+brackets). A `:root` variable can hold a length, and the system sheet sets
+these, which its rules use for every control:
+
+| variable | built in | used for |
+| --- | --- | --- |
+| `--radius` | `3px` | the corners of controls, groups and progress bars |
+| `--control-height` | `26px` | how tall a button, select, menu or text field is |
+| `--control-pad-y` | `3px` | the room above and below a control's content, and between an icon and its label |
+| `--control-pad-x` | `7px` | the room either side of a control's content |
+
+An app's sheet can use them (`padding: 0 calc(var(--control-pad-x) * 2)`), and
+can set them: as with colours, the value an app sets holds everywhere inside its
+windows, in the system's rules too. So one line gives an app roomier controls:
+
+```css
+:root { --control-height: 34px; --control-pad-x: 14px; --control-pad-y: 6px; }
+```
+
+To let the user choose, make the window's `style` follow a signal (see
+[Restyling while it runs](#restyling-while-it-runs)).
+
+## Parts and groups
+
+Some widgets have parts a sheet styles by class:
+
+- **Sliders and toggles**: `.slider-thumb`, `.slider-track`, `.toggle-thumb`.
+- **Scroll bars**: `.scrollbar` and `.scrollbar-wide` (`height` is the
+  thickness, `border-radius` the ends).
+- **Progress bars**: `progress` is the track (`background`, `border-radius`, and
+  `height` for its thickness) and `.progress-fill` the part done.
+- **Button groups** (`buttonGroup`): `.segmented` is the group's outline,
+  `.segment` each button (`.segment-first`, `.segment-last` and
+  `.segment-only` round the ends), and `.segment-divider` the lines between.
+
 ## The dark theme
 
 The user picks light or dark in Settings, and every window follows at once. A
@@ -98,7 +135,26 @@ The full sheet, with the dark values, is
 
 ## Restyling while it runs
 
-`osctl style set app:com.example.readinglist style.css` replaces the app's
-sheet on the running desktop, and every window restyles at once; `osctl style
-reset app:com.example.readinglist` puts it back. The Style Editor app does the
+An app can change its own sheet while a window is open. Give `openWindow` a
+`style` that's a function of signals, and the window restyles whenever it
+changes, as if it had opened with the new sheet:
+
+```ts
+import style from "./style.css";
+
+const ROOMY = ":root { --control-height: 34px; --control-pad-x: 14px; --control-pad-y: 6px }";
+const [roomy, setRoomy] = signal(false);
+
+await openWindow({ title: "Notes", style: () => (roomy() ? `${style}\n${ROOMY}` : style) }, () =>
+  vstack({}, toggle({ label: "Roomy", checked: roomy, onChange: setRoomy }), ...));
+```
+
+The window `openWindow` resolves to also has `setStyle(css)` (null for the
+system's sheet alone), which resolves to the sheet's mistakes. The Gallery's
+Roomy toggle does this.
+
+While you work on a sheet, `osctl style set app:com.example.readinglist
+style.css` replaces the app's sheet on the running desktop, and every window
+restyles at once; `osctl style reset app:com.example.readinglist` puts it
+back. The Style Editor app does the
 same with a live preview. Copy what you settle on into `src/style.css`.
