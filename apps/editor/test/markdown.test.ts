@@ -92,6 +92,6 @@ test("a pasted picture becomes an image line the preview shows", () => {
   const hash = "ab".repeat(32);
   assert.equal(imageLine("Paris", hash), `![Paris](blob:${hash})`);
   assert.equal(imageLine(" A [big]\nday ", hash), `![A big day](blob:${hash})`, "one line, no early end");
-  assert.deepEqual(parse(imageLine("x", hash)), [{ kind: "image", alt: "x", blob: hash }]);
+  assert.ok(toHtml(imageLine("x", hash)).includes(`<p><img src="blob:${hash}" alt="x"></p>`), "the preview shows it");
   assert.deepEqual(blobRefs(`text\n${imageLine("", hash)}\n`), [hash], "kept with the document");
 });
