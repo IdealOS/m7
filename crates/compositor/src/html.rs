@@ -882,8 +882,14 @@ pub fn draw(
     let (ox, oy) = (rect.x, rect.y);
     let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
     let shown = clip.intersect(&rect);
+    // A first-party page (an app's help) follows the theme: in a dark one its
+    // colours are turned dark, as it was written for a light one. Pictures
+    // and anything from outside the app (mail, feed items) stay as they are.
+    let darken = laid.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color);
+    let fill = |c: Rgba| if darken { dark_fill(c) } else { c };
+    let ink = |c: Rgba| if darken { dark_text(c) } else { c };
     if laid.background.0[3] > 0 {
-        layer.quads.push(plain(rect, laid.background, shown));
+        layer.quads.push(plain(rect, fill(laid.background), shown));
     }
     let mut clips = vec![shown];
     for (slot, item) in laid.items.iter().enumerate() {
@@ -895,10 +901,10 @@ pub fn draw(
                     continue;
                 }
                 layer.quads.push(QuadItem {
-                    border_color: *border_color,
+                    border_color: fill(*border_color),
                     border_width: *border_width,
                     radius: *radius,
-                    ..plain(r, *color, clip)
+                    ..plain(r, fill(*color), clip)
                 });
             }
             Item::Text { rect: r, text, font, color, .. } => {
@@ -911,7 +917,7 @@ pub fn draw(
                     slot: slot as u32,
                     text: text.clone(),
                     font: font.clone(),
-                    color: *color,
+                    color: ink(*color),
                     // Each run starts where layout put it, in a rectangle a
                     // little wider than the text: right-to-left text too.
                     align: Align::FlushLeft,
@@ -1130,6 +1136,65 @@ fn plain(rect: Rect, color: Rgba, clip: Rect) -> QuadItem {
     }
 }
 
+/// Whether `c` is a light colour (its relative luminance over a half): the
+/// theme's text colour is, in a dark theme.
+fn is_light(c: Rgba) -> bool {
+    let [r, g, b, _] = c.0.map(|v| f32::from(v) / 255.0);
+    0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5
+}
+
+/// A fill or border for a dark theme: a light one (a page's background, a
+/// callout's, a rule) turned dark, keeping its hue; darker ones, such as a
+/// code block's or a button's, stay.
+fn dark_fill(c: Rgba) -> Rgba {
+    let (h, s, l) = hsl(c);
+    if l > 0.6 { from_hsl(h, s, 0.1 + 0.8 * (1.0 - l), c.0[3]) } else { c }
+}
+
+/// Text for a dark theme: dark text (the page's, a link's) turned light
+/// enough to read on the dark fills, keeping its hue; light text (on a
+/// button, in a code block) stays.
+fn dark_text(c: Rgba) -> Rgba {
+    let (h, s, l) = hsl(c);
+    if l < 0.5 { from_hsl(h, s, (0.1 + 0.8 * (1.0 - l)).max(0.75), c.0[3]) } else { c }
+}
+
+/// `c`'s hue (degrees), saturation and lightness.
+fn hsl(c: Rgba) -> (f32, f32, f32) {
+    let [r, g, b] = [c.0[0], c.0[1], c.0[2]].map(|v| f32::from(v) / 255.0);
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let l = (max + min) / 2.0;
+    let d = max - min;
+    if d == 0.0 {
+        return (0.0, 0.0, l);
+    }
+    let s = d / (1.0 - (2.0 * l - 1.0).abs());
+    let h = if max == r {
+        ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    (h * 60.0, s, l)
+}
+
+fn from_hsl(h: f32, s: f32, l: f32, a: u8) -> Rgba {
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((h / 60.0).rem_euclid(2.0) - 1.0).abs());
+    let (r, g, b) = match (h / 60.0) as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = l - c / 2.0;
+    let v = |f: f32| ((f + m).clamp(0.0, 1.0) * 255.0).round() as u8;
+    Rgba([v(r), v(g), v(b), a])
+}
+
 #[cfg(test)]
 mod tests {
     use protocol::{NodeKind, SceneOp};
@@ -1138,6 +1203,25 @@ mod tests {
     use crate::scene::{ROOT, Scene};
 
     const LISTING: &str = "<h1>Notes</h1><div data-untrusted><p>From the developer</p></div>";
+
+    /// Help pages (#741): written for a light theme, turned dark in a dark one.
+    #[test]
+    fn dark_colours_for_a_dark_theme_keep_their_hue() {
+        use super::{Rgba, dark_fill, dark_text, is_light};
+        let white = Rgba([255, 255, 255, 255]);
+        assert_eq!(dark_fill(white), Rgba([26, 26, 26, 255]), "a white background is near black");
+        assert_eq!(dark_text(Rgba([34, 34, 34, 128])), Rgba([202, 202, 202, 128]), "dark text is light");
+        // A link stays blue, and light enough to read.
+        let link = dark_text(Rgba([0, 0, 238, 255]));
+        assert!(link.0[2] > link.0[0] && is_light(link), "{link:?}");
+        // A button's: its blue and its white text stay as they are.
+        let button = Rgba([59, 111, 216, 255]);
+        assert_eq!((dark_fill(button), dark_text(white)), (button, white));
+        // A light callout turns dark, still blue.
+        let callout = dark_fill(Rgba([238, 244, 255, 255]));
+        assert!(!is_light(callout) && callout.0[2] > callout.0[0], "{callout:?}");
+        assert!(is_light(white) && !is_light(Rgba([34, 34, 34, 255])));
+    }
 
     fn scene_with_html(props: serde_json::Value) -> Scene {
         let mut scene = Scene::new();
