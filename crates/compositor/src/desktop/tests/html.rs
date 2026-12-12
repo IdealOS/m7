@@ -600,3 +600,56 @@ fn a_page_laid_out_again_finds_again() {
     let laid = d.scene.html_laid(page).unwrap();
     assert_eq!(prop(&d, page, "_found_for"), json!([laid.width as f64, laid.items.len() as f64]));
 }
+
+fn shift(d: &mut Desktop, key: Key) {
+    key_with(d, key, Mods { shift: true, ..Mods::default() });
+}
+
+fn copied(d: &mut Desktop) -> String {
+    command(d, 'c');
+    d.clipboard.text.clone()
+}
+
+#[test]
+fn shift_and_the_arrows_select_from_the_caret_a_click_leaves() {
+    let mut d = desk();
+    let (_, page) = window_of_page(&mut d, "<p>Hello brave world</p><p>Second line here</p>");
+    let r = run_rect(&mut d, page, "Hello brave world");
+    // At the very start of the line.
+    click(&mut d, (r.x + 0.5, r.y + r.h / 2.0));
+    for _ in 0..5 {
+        shift(&mut d, Key::Right);
+    }
+    assert_eq!(copied(&mut d), "Hello");
+    shift(&mut d, Key::Left);
+    assert_eq!(copied(&mut d), "Hell");
+    // A word at a time with Alt.
+    shift(&mut d, Key::Right);
+    key_with(&mut d, Key::Right, Mods { shift: true, alt: true, ..Mods::default() });
+    assert_eq!(copied(&mut d), "Hello brave");
+    // A line down: into the next paragraph, at about the same place.
+    shift(&mut d, Key::Down);
+    let text = copied(&mut d);
+    assert!(text.starts_with("Hello brave world\nSecond"), "{text:?}");
+    // Back up again.
+    shift(&mut d, Key::Up);
+    assert_eq!(copied(&mut d), "Hello brave");
+}
+
+#[test]
+fn shift_and_an_arrow_with_nothing_selected_starts_at_the_top_of_the_page() {
+    let mut d = desk();
+    let (_, page) = window_of_page(&mut d, "<p>First words</p><p>And more</p>");
+    let r = run_rect(&mut d, page, "First words");
+    // Clicked, then the selection let go of by a click elsewhere in the window.
+    click(&mut d, (r.x + 0.5, r.y + r.h / 2.0));
+    d.read_sels.clear();
+    shift(&mut d, Key::Right);
+    shift(&mut d, Key::Right);
+    assert_eq!(copied(&mut d), "Fi");
+    // Past the end of the page, the end.
+    for _ in 0..4 {
+        shift(&mut d, Key::Down);
+    }
+    assert_eq!(copied(&mut d), "First words\nAnd more");
+}

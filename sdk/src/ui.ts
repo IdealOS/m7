@@ -883,8 +883,10 @@ export interface HtmlFound {
 
 /** An HTML email or help page, laid out at the node's width and drawn by the
  * compositor. It's as tall as the page, so put it in a `scroll`. Tab moves
- * through its links. Its text can be selected with the pointer and copied with
- * Command-C (or the menu a secondary click opens). */
+ * through its links. Its text can be selected with the pointer, or with Shift
+ * and the arrow keys (Alt for words) from where a click left the caret or the
+ * top of the page, and copied with Command-C (or the menu a secondary click
+ * opens). */
 export function html(props: HtmlProps): UiNode {
   return node("html", { ...props });
 }
