@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { applyWatch } from "../src/db.ts";
-import { helpCommand, helpTarget } from "../src/help.ts";
+import { helpCommand, helpLink, helpTarget } from "../src/help.ts";
 import { frames, here } from "../src/debug.ts";
 import type { Doc, SceneOp } from "../src/protocol.ts";
 import {
@@ -1107,6 +1107,18 @@ test("help pages' buttons copy what they're for and run the app's commands", () 
   assert.deepEqual(ran, ["terminal"]);
   assert.equal(helpCommand({ command: "--unknown" }, commands), false);
   assert.equal(helpCommand({ command: "--toString" } as never, commands), false, "only the app's own");
+});
+
+test("links out of help open apps, Settings sections and web pages", () => {
+  const pages = ["index.html", "compose.html"];
+  assert.deepEqual(helpLink("compose.html#top", pages), { page: "compose.html" });
+  assert.deepEqual(helpLink("app:terminal", pages), { app: "org.idealos.terminal" });
+  assert.deepEqual(helpLink(" APP:Terminal ", pages), { app: "org.idealos.terminal" });
+  assert.deepEqual(helpLink("settings:bluetooth", pages), { url: "settings:bluetooth" });
+  assert.deepEqual(helpLink("https://example.com/a", pages), { url: "https://example.com/a" });
+  for (const nothing of ["#top", "missing.html", "app:", "app:../x", "settings:a b", "javascript:x()", "mailto:a@b.example", "https://"]) {
+    assert.equal(helpLink(nothing, pages), undefined, nothing);
+  }
 });
 
 test("a button group joins its buttons in a .segmented stack, a divider between each two", async () => {

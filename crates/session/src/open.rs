@@ -119,8 +119,8 @@ impl Opens {
         if from.is_none() {
             return refuse(id, code::PERMISSION_DENIED, "open_url needs a sender");
         }
-        let Some(scheme) = web_scheme(&url) else {
-            return refuse(id, code::BAD_REQUEST, "only https: and http: addresses can be opened");
+        let Some(scheme) = openable_scheme(&url) else {
+            return refuse(id, code::BAD_REQUEST, "only https:, http: and settings: addresses can be opened");
         };
         let job = self.next_job;
         self.next_job += 1;
@@ -263,15 +263,22 @@ fn app_for(apps: &[Doc], doc_type: &str) -> Option<String> {
     app_listing(apps, "opens", doc_type)
 }
 
-/// The scheme of `url`, lower case, if it's an `https:` or `http:` address
-/// with a host, short enough and with nothing odd in it.
-fn web_scheme(url: &str) -> Option<String> {
+/// `url`'s scheme if it can be opened: a web address (`https:` or `http:`,
+/// with a host), or a Settings section (`settings:` and its name, as help
+/// pages link to them). The app whose manifest lists the scheme hears of it.
+fn openable_scheme(url: &str) -> Option<String> {
     let url = url.trim();
     if url.len() > MAX_URL || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return None;
     }
     let (scheme, rest) = url.split_once(':')?;
     let scheme = scheme.to_ascii_lowercase();
+    if scheme == "settings" {
+        let ok = !rest.is_empty()
+            && rest.len() <= 64
+            && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        return ok.then_some(scheme);
+    }
     let host = rest.strip_prefix("//")?.split(['/', '?', '#']).next().unwrap_or("");
     (matches!(scheme.as_str(), "https" | "http") && !host.is_empty()).then_some(scheme)
 }
@@ -507,9 +514,20 @@ mod tests {
             [Do::Part { id: 7, data: json!({"doc": "", "type": "", "url": "https://a.example/post"}) }]
         );
 
-        // Anything but a web address is refused before any request.
-        for bad in ["javascript:alert(1)", "file:///etc/passwd", "https://", "https://a b", "mailto:x@y", ""]
-        {
+        // Anything but a web address or a Settings section is refused before
+        // any request.
+        for bad in [
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "https://",
+            "https://a b",
+            "mailto:x@y",
+            "",
+            "settings:",
+            "settings:Blue tooth",
+            "settings://x",
+            "app:terminal",
+        ] {
             let todo = o.open_url(2, Some(&app("org.x.a")), json!({"url": bad}));
             assert!(
                 matches!(&todo[..], [Do::Respond { result: Err(e), .. }] if e.code == code::BAD_REQUEST),
@@ -521,5 +539,30 @@ mod tests {
         let none = json!({"docs": []});
         let (todo, _) = run(&mut o, start, &[Ok(none)]);
         assert!(matches!(&todo[..], [Do::Respond { result: Err(e), .. }] if e.code == "not_found"));
+    }
+
+    #[test]
+    fn a_settings_section_opens_in_the_app_for_its_scheme() {
+        let mut o = Opens::default();
+        let apps = json!({"docs": [
+            {"id": "a1", "type": "App", "created": 1, "updated": 1,
+             "data": {"id": "org.idealos.settings", "name": "Settings", "schemes": ["settings"]}},
+            {"id": "a2", "type": "App", "created": 1, "updated": 1,
+             "data": {"id": "org.idealos.web", "name": "Web", "schemes": ["https", "http"]}}
+        ]});
+        let start = o.open_url(1, Some(&app("org.idealos.terminal")), json!({"url": "settings:bluetooth"}));
+        let (todo, _) = run(&mut o, start, &[Ok(apps)]);
+        assert_eq!(
+            todo,
+            [
+                Do::Launch("org.idealos.settings".into()),
+                Do::Respond { id: 1, result: Ok(json!({"app": "org.idealos.settings"})) }
+            ]
+        );
+        let heard = o.listen(7, Some(&app("org.idealos.settings")), true);
+        assert_eq!(
+            heard,
+            [Do::Part { id: 7, data: json!({"doc": "", "type": "", "url": "settings:bluetooth"}) }]
+        );
     }
 }

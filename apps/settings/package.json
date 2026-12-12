@@ -8,6 +8,7 @@
     "name": "Settings",
     "category": "System",
     "autostart": false,
+    "schemes": ["settings"],
     "permissions": [
       { "capability": "service:net" },
       { "capability": "service:bluetooth" },

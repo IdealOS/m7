@@ -9,7 +9,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
     "osctl"
   Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
     "Look at and control the running system from the "
-    Generic Inline
+    Link Inline {color #0000ee, underline true} -> app:terminal
       "Terminal"
     ": apps, the database, settings, the message bus and backups."
   Generic Flex {margin [Px(8.0), Px(0.0), Px(16.0), Px(0.0)]}
@@ -21,7 +21,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
     " "
     Generic Inline
     " "
-    Generic Inline
+    Link Inline {color #0000ee, underline true} -> settings:about
       "Which version am I running?"
   Navigation Flex {bg #f6f6f6, padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]} label="Commands"
     Link Inline {color #0000ee, NoWrap, underline true} -> #app
@@ -210,7 +210,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
           "desktop.background"
         Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
           "The desktop picture or gradient. Also in "
-          Generic Inline
+          Link Inline {color #0000ee, underline true} -> settings:desktop
             "Settings → Desktop"
           "."
         Term Block {weight 700, Mono}
@@ -225,7 +225,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
           "sound.output"
         Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
           "Where sound plays. Also in "
-          Generic Inline
+          Link Inline {color #0000ee, underline true} -> settings:sound
             "Settings → Sound"
           "."
     Heading(2) Block {size 18, weight 700, margin [Px(28.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0]} #bus
@@ -260,7 +260,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
         "everyone"
     Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
       "Back up to a USB drive or an offsite server. "
-      Generic Inline
+      Link Inline {color #0000ee, underline true} -> settings:backup
         "Settings → Backup"
       " does the same with buttons."
     Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
@@ -304,6 +304,6 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
     Link Inline {color #0000ee, underline true} -> terminal.html
       "Using the Terminal"
     ", "
-    Generic Inline
+    Link Inline {color #0000ee, underline true} -> app:inspector
       "the Inspector"
     "."

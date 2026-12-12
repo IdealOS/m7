@@ -26,7 +26,7 @@ th { background: #f6f6f6; }
 <body>
 <header>
 <h1>Writing help for your app</h1>
-<nav><a href="index.html">SDK guide</a><a href="widgets.html">Widgets</a><a href="idealos:app/editor">Open Editor</a></nav>
+<nav><a href="index.html">SDK guide</a><a href="widgets.html">Widgets</a><a href="app:editor">Open Editor</a></nav>
 </header>
 <main>
 <p>An app's help is a folder of HTML pages. Mail, Feeds and Social keep theirs in <code>help/</code>, beside <code>src/</code>, and <code>openHelp()</code> shows them in a window of their own, with Back and Contents buttons.</p>
@@ -64,7 +64,7 @@ button({
 // Straight to one page, at a heading:
 openHelp({ page: "sync.html" });</pre>
 </div>
-<div class="note"><strong>Note</strong><span>Links between help pages stay in the help window. Links to the web open in Web, and <code>idealos:</code> links open apps and Settings pages.</span></div>
+<div class="note"><strong>Note</strong><span>Links between help pages stay in the help window. Links to the web open in Web; <code>app:</code> links open apps and <code>settings:</code> links open Settings sections.</span></div>
 
 <h2 id="html">What HTML works</h2>
 <p>Help pages are drawn by the same renderer as email, with more allowed, since they come with the app:</p>
@@ -75,7 +75,7 @@ openHelp({ page: "sync.html" });</pre>
 <tr><td>Questions and answers</td><td><code>&lt;details&gt;</code> and <code>&lt;summary&gt;</code></td><td>Closed until chosen.</td></tr>
 <tr><td>Code</td><td><code>&lt;pre&gt;</code> and <code>&lt;code&gt;</code></td><td>Add a Copy button with <code>commandfor</code> and <code>command="--copy"</code>.</td></tr>
 <tr><td>Keys</td><td><code>&lt;kbd&gt;</code></td><td>One element per key.</td></tr>
-<tr><td>Settings and apps</td><td><code>href="idealos:settings/sound"</code></td><td>Opens that page of Settings, or the app.</td></tr>
+<tr><td>Settings and apps</td><td><code>href="settings:sound"</code></td><td>Opens that page of Settings, or the app.</td></tr>
 </table>
 <details><summary>Can help pages run scripts?</summary>
 <p>No. Scripts, forms and frames are removed. Buttons send their <code>command</code> to the help window, which handles the built-in ones (<code>--copy</code>) and passes others to your app.</p>

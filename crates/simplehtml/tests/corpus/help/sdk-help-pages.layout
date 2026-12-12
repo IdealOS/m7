@@ -11,7 +11,9 @@ fill 176,61 40x1 [0, 0, 238, 255]
 text 228,35 16px "Widgets"
 fill 228,37 56x1 [0, 0, 238, 255]
 text 296,35 16px "Open"
+fill 296,37 32x1 [0, 0, 238, 255]
 text 296,59 16px "Editor"
+fill 296,61 48x1 [0, 0, 238, 255]
 text 16,118 16px "An app's help is a folder of HTML pages."
 fill 320,128 4x18 [242, 242, 242, 255]
 text 16,142 16px "Mail, Feeds and Social keep theirs in"
@@ -95,11 +97,15 @@ border 16,1248 328x136 [0.0, 0.0, 0.0, 4.0]
 text 32,1272 16px "Note"
 text 74,1272 16px "Links between help pages stay in"
 text 74,1296 16px "the help window. Links to the"
-fill 242,1307 72x18 [242, 242, 242, 255]
-text 74,1320 16px "web open in Web, and"
-text 246,1320 16px "idealos:"
-text 74,1344 16px "links open apps and Settings"
-text 74,1368 16px "pages."
+fill 210,1307 40x18 [242, 242, 242, 255]
+text 74,1320 16px "web open in Web;"
+text 214,1320 16px "app:"
+text 258,1320 16px "links"
+fill 186,1331 80x18 [242, 242, 242, 255]
+text 74,1344 16px "open apps and"
+text 190,1344 16px "settings:"
+text 274,1344 16px "links"
+text 74,1368 16px "open Settings sections."
 text 16,1426 17px "What HTML works"
 text 16,1466 16px "Help pages are drawn by the same renderer"
 text 16,1490 16px "as email, with more allowed, since they"
@@ -107,91 +113,92 @@ text 16,1514 16px "come with the app:"
 fill 16,1537 90x34 [246, 246, 246, 255]
 border 16,1537 90x34 [1.0, 1.0, 1.0, 1.0]
 text 25,1559 16px "For"
-fill 106,1537 258x34 [246, 246, 246, 255]
-border 106,1537 258x34 [1.0, 1.0, 1.0, 1.0]
+fill 106,1537 194x34 [246, 246, 246, 255]
+border 106,1537 194x34 [1.0, 1.0, 1.0, 1.0]
 text 115,1559 16px "Use"
-fill 364,1537 162x34 [246, 246, 246, 255]
-border 364,1537 162x34 [1.0, 1.0, 1.0, 1.0]
-text 373,1559 16px "Notes"
+fill 300,1537 162x34 [246, 246, 246, 255]
+border 300,1537 162x34 [1.0, 1.0, 1.0, 1.0]
+text 309,1559 16px "Notes"
 border 16,1571 90x58 [1.0, 1.0, 1.0, 1.0]
 text 25,1593 16px "Steps"
-border 106,1571 258x58 [1.0, 1.0, 1.0, 1.0]
+border 106,1571 194x58 [1.0, 1.0, 1.0, 1.0]
 fill 115,1579 40x18 [242, 242, 242, 255]
 text 119,1593 16px "<ol>"
-border 364,1571 162x58 [1.0, 1.0, 1.0, 1.0]
-text 373,1593 16px "Keep each step to"
-text 373,1617 16px "one action."
+border 300,1571 162x58 [1.0, 1.0, 1.0, 1.0]
+text 309,1593 16px "Keep each step to"
+text 309,1617 16px "one action."
 border 16,1629 90x82 [1.0, 1.0, 1.0, 1.0]
 text 25,1651 16px "Callouts"
 text 25,1675 16px "and"
 text 25,1699 16px "toolbars"
-border 106,1629 258x82 [1.0, 1.0, 1.0, 1.0]
+border 106,1629 194x82 [1.0, 1.0, 1.0, 1.0]
 fill 115,1637 112x18 [242, 242, 242, 255]
-fill 275,1637 32x18 [242, 242, 242, 255]
+fill 275,1637 4x18 [242, 242, 242, 255]
 text 119,1651 16px "display: flex"
 text 235,1651 16px "with"
-text 279,1651 16px "gap"
-border 364,1629 162x82 [1.0, 1.0, 1.0, 1.0]
-text 373,1651 16px "Wraps on narrow"
-fill 477,1661 4x18 [242, 242, 242, 255]
-text 373,1675 16px "windows with"
-text 373,1699 16px "flex-wrap"
-text 449,1699 16px "."
+text 115,1675 16px "gap"
+border 300,1629 162x82 [1.0, 1.0, 1.0, 1.0]
+text 309,1651 16px "Wraps on narrow"
+fill 413,1661 4x18 [242, 242, 242, 255]
+text 309,1675 16px "windows with"
+text 309,1699 16px "flex-wrap"
+text 385,1699 16px "."
 border 16,1711 90x82 [1.0, 1.0, 1.0, 1.0]
 text 25,1733 16px "Questions"
 text 25,1757 16px "and"
 text 25,1781 16px "answers"
-border 106,1711 258x82 [1.0, 1.0, 1.0, 1.0]
+border 106,1711 194x82 [1.0, 1.0, 1.0, 1.0]
 fill 115,1719 80x18 [242, 242, 242, 255]
-fill 235,1719 80x18 [242, 242, 242, 255]
+fill 235,1719 4x18 [242, 242, 242, 255]
 text 119,1733 16px "<details>"
 text 203,1733 16px "and"
-text 239,1733 16px "<summary>"
-border 364,1711 162x82 [1.0, 1.0, 1.0, 1.0]
-text 373,1733 16px "Closed until"
-text 373,1757 16px "chosen."
+text 115,1757 16px "<summary>"
+border 300,1711 162x82 [1.0, 1.0, 1.0, 1.0]
+text 309,1733 16px "Closed until"
+text 309,1757 16px "chosen."
 border 16,1793 90x106 [1.0, 1.0, 1.0, 1.0]
 text 25,1815 16px "Code"
-border 106,1793 258x106 [1.0, 1.0, 1.0, 1.0]
+border 106,1793 194x106 [1.0, 1.0, 1.0, 1.0]
 fill 115,1801 48x18 [242, 242, 242, 255]
 fill 203,1801 56x18 [242, 242, 242, 255]
 text 119,1815 16px "<pre>"
 text 171,1815 16px "and"
 text 207,1815 16px "<code>"
-border 364,1793 162x106 [1.0, 1.0, 1.0, 1.0]
-text 373,1815 16px "Add a Copy button"
-fill 413,1825 88x18 [242, 242, 242, 255]
-text 373,1839 16px "with"
-text 417,1839 16px "commandfor"
-fill 405,1849 4x18 [242, 242, 242, 255]
-text 373,1863 16px "and"
-text 373,1887 16px "command=\"--copy\""
-text 505,1887 16px "."
+border 300,1793 162x106 [1.0, 1.0, 1.0, 1.0]
+text 309,1815 16px "Add a Copy button"
+fill 349,1825 88x18 [242, 242, 242, 255]
+text 309,1839 16px "with"
+text 353,1839 16px "commandfor"
+fill 341,1849 4x18 [242, 242, 242, 255]
+text 309,1863 16px "and"
+text 309,1887 16px "command=\"--copy\""
+text 441,1887 16px "."
 border 16,1899 90x58 [1.0, 1.0, 1.0, 1.0]
 text 25,1921 16px "Keys"
-border 106,1899 258x58 [1.0, 1.0, 1.0, 1.0]
+border 106,1899 194x58 [1.0, 1.0, 1.0, 1.0]
 fill 115,1907 48x18 [242, 242, 242, 255]
 text 119,1921 16px "<kbd>"
-border 364,1899 162x58 [1.0, 1.0, 1.0, 1.0]
-text 373,1921 16px "One element per"
-text 373,1945 16px "key."
+border 300,1899 162x58 [1.0, 1.0, 1.0, 1.0]
+text 309,1921 16px "One element per"
+text 309,1945 16px "key."
 border 16,1957 90x82 [1.0, 1.0, 1.0, 1.0]
 text 25,1979 16px "Settings"
 text 25,2003 16px "and apps"
-border 106,1957 258x82 [1.0, 1.0, 1.0, 1.0]
-fill 115,1965 240x18 [242, 242, 242, 255]
-text 119,1979 16px "href=\"idealos:settings/sound\""
-border 364,1957 162x82 [1.0, 1.0, 1.0, 1.0]
-text 373,1979 16px "Opens that page of"
-text 373,2003 16px "Settings, or the"
-text 373,2027 16px "app."
+border 106,1957 194x82 [1.0, 1.0, 1.0, 1.0]
+fill 115,1965 176x18 [242, 242, 242, 255]
+text 119,1979 16px "href=\"settings:sound\""
+border 300,1957 162x82 [1.0, 1.0, 1.0, 1.0]
+text 309,1979 16px "Opens that page of"
+text 309,2003 16px "Settings, or the"
+text 309,2027 16px "app."
 text 16,2068 16px "▸ Can help pages run scripts?"
 text 16,2092 16px "▸ How wide is the help window?"
 link 0 176,18 24x24 176,42 40x24
 link 1 228,18 56x24
-link 2 29,248 22x22 52,248 8x22 59,248 30x22 89,248 8x22 96,248 45x22
-link 3 29,350 52x22 82,350 8x22 89,350 30x22
-link 4 29,453 30x22 59,453 8x22 66,453 30x22 96,453 8x22 104,453 38x22
+link 2 296,18 32x24 296,42 48x24
+link 3 29,248 22x22 52,248 8x22 59,248 30x22 89,248 8x22 96,248 45x22
+link 4 29,350 52x22 82,350 8x22 89,350 30x22
+link 5 29,453 30x22 59,453 8x22 66,453 30x22 96,453 8x22 104,453 38x22
 link command 302,697 24x18
 link command 192,1011 24x18
 link command 242,1011 24x18 266,1011 6x18 272,1011 12x18 284,1011 6x18 290,1011 36x18
@@ -203,7 +210,7 @@ anchor opening 873
 anchor sample-open 1037
 anchor html 1408
 == 600px
-size 600x1751
+size 600x1679
 fill 0,0 600x55 [250, 250, 250, 255]
 border 0,0 600x55 [0.0, 0.0, 1.0, 0.0]
 text 16,33 20px "Writing help for your app"
@@ -212,6 +219,7 @@ fill 344,34 72x1 [0, 0, 238, 255]
 text 428,32 16px "Widgets"
 fill 428,34 56x1 [0, 0, 238, 255]
 text 496,32 16px "Open Editor"
+fill 496,34 88x1 [0, 0, 238, 255]
 text 16,88 16px "An app's help is a folder of HTML pages. Mail, Feeds and Social keep"
 fill 96,98 48x18 [242, 242, 242, 255]
 fill 216,98 40x18 [242, 242, 242, 255]
@@ -292,110 +300,110 @@ fill 16,1019 568x88 [238, 244, 255, 255]
 border 16,1019 568x88 [0.0, 0.0, 0.0, 4.0]
 text 32,1044 16px "Note"
 text 74,1044 16px "Links between help pages stay in the help window. Links to the"
-fill 242,1054 72x18 [242, 242, 242, 255]
-text 74,1068 16px "web open in Web, and"
-text 246,1068 16px "idealos:"
-text 322,1068 16px "links open apps and Settings"
-text 74,1092 16px "pages."
+fill 210,1054 40x18 [242, 242, 242, 255]
+fill 418,1054 80x18 [242, 242, 242, 255]
+text 74,1068 16px "web open in Web;"
+text 214,1068 16px "app:"
+text 258,1068 16px "links open apps and"
+text 422,1068 16px "settings:"
+text 506,1068 16px "links"
+text 74,1092 16px "open Settings sections."
 text 16,1149 17px "What HTML works"
 text 16,1190 16px "Help pages are drawn by the same renderer as email, with more allowed,"
 text 16,1214 16px "since they come with the app:"
-fill 16,1237 104x34 [246, 246, 246, 255]
-border 16,1237 104x34 [1.0, 1.0, 1.0, 1.0]
+fill 16,1237 117x34 [246, 246, 246, 255]
+border 16,1237 117x34 [1.0, 1.0, 1.0, 1.0]
 text 25,1259 16px "For"
-fill 120,1237 258x34 [246, 246, 246, 255]
-border 120,1237 258x34 [1.0, 1.0, 1.0, 1.0]
-text 129,1259 16px "Use"
-fill 378,1237 206x34 [246, 246, 246, 255]
-border 378,1237 206x34 [1.0, 1.0, 1.0, 1.0]
-text 387,1259 16px "Notes"
-border 16,1271 104x58 [1.0, 1.0, 1.0, 1.0]
+fill 133,1237 201x34 [246, 246, 246, 255]
+border 133,1237 201x34 [1.0, 1.0, 1.0, 1.0]
+text 142,1259 16px "Use"
+fill 334,1237 250x34 [246, 246, 246, 255]
+border 334,1237 250x34 [1.0, 1.0, 1.0, 1.0]
+text 343,1259 16px "Notes"
+border 16,1271 117x34 [1.0, 1.0, 1.0, 1.0]
 text 25,1293 16px "Steps"
-border 120,1271 258x58 [1.0, 1.0, 1.0, 1.0]
-fill 129,1279 40x18 [242, 242, 242, 255]
-text 133,1293 16px "<ol>"
-border 378,1271 206x58 [1.0, 1.0, 1.0, 1.0]
-text 387,1293 16px "Keep each step to one"
-text 387,1317 16px "action."
-border 16,1329 104x82 [1.0, 1.0, 1.0, 1.0]
-text 25,1351 16px "Callouts"
-text 25,1375 16px "and"
-text 25,1399 16px "toolbars"
-border 120,1329 258x82 [1.0, 1.0, 1.0, 1.0]
-fill 129,1337 112x18 [242, 242, 242, 255]
-fill 289,1337 32x18 [242, 242, 242, 255]
-text 133,1351 16px "display: flex"
-text 249,1351 16px "with"
-text 293,1351 16px "gap"
-border 378,1329 206x82 [1.0, 1.0, 1.0, 1.0]
-text 387,1351 16px "Wraps on narrow windows"
-fill 427,1361 80x18 [242, 242, 242, 255]
-text 387,1375 16px "with"
-text 431,1375 16px "flex-wrap"
-text 507,1375 16px "."
-border 16,1411 104x82 [1.0, 1.0, 1.0, 1.0]
-text 25,1433 16px "Questions"
-text 25,1457 16px "and"
-text 25,1481 16px "answers"
-border 120,1411 258x82 [1.0, 1.0, 1.0, 1.0]
-fill 129,1419 80x18 [242, 242, 242, 255]
-fill 249,1419 80x18 [242, 242, 242, 255]
-text 133,1433 16px "<details>"
-text 217,1433 16px "and"
-text 253,1433 16px "<summary>"
-border 378,1411 206x82 [1.0, 1.0, 1.0, 1.0]
-text 387,1433 16px "Closed until chosen."
-border 16,1493 104x82 [1.0, 1.0, 1.0, 1.0]
-text 25,1515 16px "Code"
-border 120,1493 258x82 [1.0, 1.0, 1.0, 1.0]
-fill 129,1501 48x18 [242, 242, 242, 255]
-fill 217,1501 56x18 [242, 242, 242, 255]
-text 133,1515 16px "<pre>"
-text 185,1515 16px "and"
-text 221,1515 16px "<code>"
-border 378,1493 206x82 [1.0, 1.0, 1.0, 1.0]
-fill 571,1501 4x18 [242, 242, 242, 255]
-text 387,1515 16px "Add a Copy button with"
-fill 511,1525 4x18 [242, 242, 242, 255]
-text 387,1539 16px "commandfor"
-text 479,1539 16px "and"
-text 387,1563 16px "command=\"--copy\""
-text 519,1563 16px "."
-border 16,1575 104x34 [1.0, 1.0, 1.0, 1.0]
-text 25,1597 16px "Keys"
-border 120,1575 258x34 [1.0, 1.0, 1.0, 1.0]
-fill 129,1583 48x18 [242, 242, 242, 255]
-text 133,1597 16px "<kbd>"
-border 378,1575 206x34 [1.0, 1.0, 1.0, 1.0]
-text 387,1597 16px "One element per key."
-border 16,1609 104x58 [1.0, 1.0, 1.0, 1.0]
-text 25,1631 16px "Settings"
-text 25,1655 16px "and apps"
-border 120,1609 258x58 [1.0, 1.0, 1.0, 1.0]
-fill 129,1617 240x18 [242, 242, 242, 255]
-text 133,1631 16px "href=\"idealos:settings/sound\""
-border 378,1609 206x58 [1.0, 1.0, 1.0, 1.0]
-text 387,1631 16px "Opens that page of"
-text 387,1655 16px "Settings, or the app."
-text 16,1696 16px "▸ Can help pages run scripts?"
-text 16,1720 16px "▸ How wide is the help window?"
+border 133,1271 201x34 [1.0, 1.0, 1.0, 1.0]
+fill 142,1279 40x18 [242, 242, 242, 255]
+text 146,1293 16px "<ol>"
+border 334,1271 250x34 [1.0, 1.0, 1.0, 1.0]
+text 343,1293 16px "Keep each step to one action."
+border 16,1305 117x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1327 16px "Callouts and"
+text 25,1351 16px "toolbars"
+border 133,1305 201x58 [1.0, 1.0, 1.0, 1.0]
+fill 142,1313 112x18 [242, 242, 242, 255]
+fill 302,1313 4x18 [242, 242, 242, 255]
+text 146,1327 16px "display: flex"
+text 262,1327 16px "with"
+text 142,1351 16px "gap"
+border 334,1305 250x58 [1.0, 1.0, 1.0, 1.0]
+fill 575,1313 4x18 [242, 242, 242, 255]
+text 343,1327 16px "Wraps on narrow windows with"
+text 343,1351 16px "flex-wrap"
+text 419,1351 16px "."
+border 16,1363 117x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1385 16px "Questions"
+text 25,1409 16px "and answers"
+border 133,1363 201x58 [1.0, 1.0, 1.0, 1.0]
+fill 142,1371 80x18 [242, 242, 242, 255]
+fill 262,1371 4x18 [242, 242, 242, 255]
+text 146,1385 16px "<details>"
+text 230,1385 16px "and"
+text 142,1409 16px "<summary>"
+border 334,1363 250x58 [1.0, 1.0, 1.0, 1.0]
+text 343,1385 16px "Closed until chosen."
+border 16,1421 117x82 [1.0, 1.0, 1.0, 1.0]
+text 25,1443 16px "Code"
+border 133,1421 201x82 [1.0, 1.0, 1.0, 1.0]
+fill 142,1429 48x18 [242, 242, 242, 255]
+fill 230,1429 56x18 [242, 242, 242, 255]
+text 146,1443 16px "<pre>"
+text 198,1443 16px "and"
+text 234,1443 16px "<code>"
+border 334,1421 250x82 [1.0, 1.0, 1.0, 1.0]
+fill 527,1429 4x18 [242, 242, 242, 255]
+text 343,1443 16px "Add a Copy button with"
+fill 467,1453 4x18 [242, 242, 242, 255]
+text 343,1467 16px "commandfor"
+text 435,1467 16px "and"
+text 343,1491 16px "command=\"--copy\""
+text 475,1491 16px "."
+border 16,1503 117x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1525 16px "Keys"
+border 133,1503 201x34 [1.0, 1.0, 1.0, 1.0]
+fill 142,1511 48x18 [242, 242, 242, 255]
+text 146,1525 16px "<kbd>"
+border 334,1503 250x34 [1.0, 1.0, 1.0, 1.0]
+text 343,1525 16px "One element per key."
+border 16,1537 117x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1559 16px "Settings and"
+text 25,1583 16px "apps"
+border 133,1537 201x58 [1.0, 1.0, 1.0, 1.0]
+fill 142,1545 176x18 [242, 242, 242, 255]
+text 146,1559 16px "href=\"settings:sound\""
+border 334,1537 250x58 [1.0, 1.0, 1.0, 1.0]
+text 343,1559 16px "Opens that page of Settings,"
+text 343,1583 16px "or the app."
+text 16,1624 16px "▸ Can help pages run scripts?"
+text 16,1648 16px "▸ How wide is the help window?"
 link 0 344,15 24x24 368,15 8x24 376,15 40x24
 link 1 428,15 56x24
-link 2 29,170 22x22 52,170 8x22 59,170 30x22 89,170 8x22 96,170 45x22
-link 3 319,170 52x22 372,170 8x22 379,170 30x22
-link 4 29,272 30x22 59,272 8x22 66,272 30x22 96,272 8x22 104,272 38x22
+link 2 496,15 32x24 528,15 8x24 536,15 48x24
+link 3 29,170 22x22 52,170 8x22 59,170 30x22 89,170 8x22 96,170 45x22
+link 4 319,170 52x22 372,170 8x22 379,170 30x22
+link 5 29,272 30x22 59,272 8x22 66,272 30x22 96,272 8x22 104,272 38x22
 link command 542,492 24x18
 link command 432,782 24x18
 link command 482,782 24x18 506,782 6x18 512,782 12x18 524,782 6x18 530,782 36x18
-link toggle 16,1679 568x24
-link toggle 16,1703 568x24
+link toggle 16,1607 568x24
+link toggle 16,1631 568x24
 anchor folder 355
 anchor sample-index 518
 anchor opening 669
 anchor sample-open 808
 anchor html 1131
 == 900px
-size 900x1429
+size 900x1405
 fill 0,0 900x55 [250, 250, 250, 255]
 border 0,0 900x55 [0.0, 0.0, 1.0, 0.0]
 text 16,33 20px "Writing help for your app"
@@ -404,6 +412,7 @@ fill 644,34 72x1 [0, 0, 238, 255]
 text 728,32 16px "Widgets"
 fill 728,34 56x1 [0, 0, 238, 255]
 text 796,32 16px "Open Editor"
+fill 796,34 88x1 [0, 0, 238, 255]
 fill 648,74 48x18 [242, 242, 242, 255]
 fill 768,74 40x18 [242, 242, 242, 255]
 fill 856,74 4x18 [242, 242, 242, 255]
@@ -480,96 +489,100 @@ text 29,840 13px "openHelp({ page: \"sync.html\" });"
 fill 16,866 868x64 [238, 244, 255, 255]
 border 16,866 868x64 [0.0, 0.0, 0.0, 4.0]
 text 32,891 16px "Note"
-fill 746,877 72x18 [242, 242, 242, 255]
-text 74,891 16px "Links between help pages stay in the help window. Links to the web open in Web, and"
-text 750,891 16px "idealos:"
-text 826,891 16px "links"
-text 74,915 16px "open apps and Settings pages."
+fill 714,877 40x18 [242, 242, 242, 255]
+text 74,891 16px "Links between help pages stay in the help window. Links to the web open in Web;"
+text 718,891 16px "app:"
+text 762,891 16px "links open"
+fill 146,901 80x18 [242, 242, 242, 255]
+text 74,915 16px "apps and"
+text 150,915 16px "settings:"
+text 234,915 16px "links open Settings sections."
 text 16,972 17px "What HTML works"
 text 16,1012 16px "Help pages are drawn by the same renderer as email, with more allowed, since they come with the app:"
-fill 16,1035 174x34 [246, 246, 246, 255]
-border 16,1035 174x34 [1.0, 1.0, 1.0, 1.0]
+fill 16,1035 184x34 [246, 246, 246, 255]
+border 16,1035 184x34 [1.0, 1.0, 1.0, 1.0]
 text 25,1057 16px "For"
-fill 190,1035 258x34 [246, 246, 246, 255]
-border 190,1035 258x34 [1.0, 1.0, 1.0, 1.0]
-text 199,1057 16px "Use"
-fill 448,1035 436x34 [246, 246, 246, 255]
-border 448,1035 436x34 [1.0, 1.0, 1.0, 1.0]
-text 457,1057 16px "Notes"
-border 16,1069 174x34 [1.0, 1.0, 1.0, 1.0]
+fill 200,1035 217x34 [246, 246, 246, 255]
+border 200,1035 217x34 [1.0, 1.0, 1.0, 1.0]
+text 209,1057 16px "Use"
+fill 417,1035 467x34 [246, 246, 246, 255]
+border 417,1035 467x34 [1.0, 1.0, 1.0, 1.0]
+text 426,1057 16px "Notes"
+border 16,1069 184x34 [1.0, 1.0, 1.0, 1.0]
 text 25,1091 16px "Steps"
-border 190,1069 258x34 [1.0, 1.0, 1.0, 1.0]
-fill 199,1077 40x18 [242, 242, 242, 255]
-text 203,1091 16px "<ol>"
-border 448,1069 436x34 [1.0, 1.0, 1.0, 1.0]
-text 457,1091 16px "Keep each step to one action."
-border 16,1103 174x58 [1.0, 1.0, 1.0, 1.0]
+border 200,1069 217x34 [1.0, 1.0, 1.0, 1.0]
+fill 209,1077 40x18 [242, 242, 242, 255]
+text 213,1091 16px "<ol>"
+border 417,1069 467x34 [1.0, 1.0, 1.0, 1.0]
+text 426,1091 16px "Keep each step to one action."
+border 16,1103 184x58 [1.0, 1.0, 1.0, 1.0]
 text 25,1125 16px "Callouts and"
 text 25,1149 16px "toolbars"
-border 190,1103 258x58 [1.0, 1.0, 1.0, 1.0]
-fill 199,1111 112x18 [242, 242, 242, 255]
-fill 359,1111 32x18 [242, 242, 242, 255]
-text 203,1125 16px "display: flex"
-text 319,1125 16px "with"
-text 363,1125 16px "gap"
-border 448,1103 436x58 [1.0, 1.0, 1.0, 1.0]
-fill 689,1111 80x18 [242, 242, 242, 255]
-text 457,1125 16px "Wraps on narrow windows with"
-text 693,1125 16px "flex-wrap"
-text 769,1125 16px "."
-border 16,1161 174x58 [1.0, 1.0, 1.0, 1.0]
+border 200,1103 217x58 [1.0, 1.0, 1.0, 1.0]
+fill 209,1111 112x18 [242, 242, 242, 255]
+fill 369,1111 32x18 [242, 242, 242, 255]
+text 213,1125 16px "display: flex"
+text 329,1125 16px "with"
+text 373,1125 16px "gap"
+border 417,1103 467x58 [1.0, 1.0, 1.0, 1.0]
+fill 658,1111 80x18 [242, 242, 242, 255]
+text 426,1125 16px "Wraps on narrow windows with"
+text 662,1125 16px "flex-wrap"
+text 738,1125 16px "."
+border 16,1161 184x58 [1.0, 1.0, 1.0, 1.0]
 text 25,1183 16px "Questions and"
 text 25,1207 16px "answers"
-border 190,1161 258x58 [1.0, 1.0, 1.0, 1.0]
-fill 199,1169 80x18 [242, 242, 242, 255]
-fill 319,1169 80x18 [242, 242, 242, 255]
-text 203,1183 16px "<details>"
-text 287,1183 16px "and"
-text 323,1183 16px "<summary>"
-border 448,1161 436x58 [1.0, 1.0, 1.0, 1.0]
-text 457,1183 16px "Closed until chosen."
-border 16,1219 174x58 [1.0, 1.0, 1.0, 1.0]
+border 200,1161 217x58 [1.0, 1.0, 1.0, 1.0]
+fill 209,1169 80x18 [242, 242, 242, 255]
+fill 329,1169 80x18 [242, 242, 242, 255]
+text 213,1183 16px "<details>"
+text 297,1183 16px "and"
+text 333,1183 16px "<summary>"
+border 417,1161 467x58 [1.0, 1.0, 1.0, 1.0]
+text 426,1183 16px "Closed until chosen."
+border 16,1219 184x34 [1.0, 1.0, 1.0, 1.0]
 text 25,1241 16px "Code"
-border 190,1219 258x58 [1.0, 1.0, 1.0, 1.0]
-fill 199,1227 48x18 [242, 242, 242, 255]
-fill 287,1227 56x18 [242, 242, 242, 255]
-text 203,1241 16px "<pre>"
-text 255,1241 16px "and"
-text 291,1241 16px "<code>"
-border 448,1219 436x58 [1.0, 1.0, 1.0, 1.0]
-fill 641,1227 88x18 [242, 242, 242, 255]
-fill 769,1227 4x18 [242, 242, 242, 255]
-text 457,1241 16px "Add a Copy button with"
-text 645,1241 16px "commandfor"
-text 737,1241 16px "and"
-text 457,1265 16px "command=\"--copy\""
-text 589,1265 16px "."
-border 16,1277 174x34 [1.0, 1.0, 1.0, 1.0]
-text 25,1299 16px "Keys"
-border 190,1277 258x34 [1.0, 1.0, 1.0, 1.0]
-fill 199,1285 48x18 [242, 242, 242, 255]
-text 203,1299 16px "<kbd>"
-border 448,1277 436x34 [1.0, 1.0, 1.0, 1.0]
-text 457,1299 16px "One element per key."
-border 16,1311 174x34 [1.0, 1.0, 1.0, 1.0]
-text 25,1333 16px "Settings and apps"
-border 190,1311 258x34 [1.0, 1.0, 1.0, 1.0]
-fill 199,1319 240x18 [242, 242, 242, 255]
-text 203,1333 16px "href=\"idealos:settings/sound\""
-border 448,1311 436x34 [1.0, 1.0, 1.0, 1.0]
-text 457,1333 16px "Opens that page of Settings, or the app."
-text 16,1374 16px "▸ Can help pages run scripts?"
-text 16,1398 16px "▸ How wide is the help window?"
+border 200,1219 217x34 [1.0, 1.0, 1.0, 1.0]
+fill 209,1227 48x18 [242, 242, 242, 255]
+fill 297,1227 56x18 [242, 242, 242, 255]
+text 213,1241 16px "<pre>"
+text 265,1241 16px "and"
+text 301,1241 16px "<code>"
+border 417,1219 467x34 [1.0, 1.0, 1.0, 1.0]
+fill 610,1227 88x18 [242, 242, 242, 255]
+fill 738,1227 136x18 [242, 242, 242, 255]
+text 426,1241 16px "Add a Copy button with"
+text 614,1241 16px "commandfor"
+text 706,1241 16px "and"
+text 742,1241 16px "command=\"--copy\""
+text 874,1241 16px "."
+border 16,1253 184x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1275 16px "Keys"
+border 200,1253 217x34 [1.0, 1.0, 1.0, 1.0]
+fill 209,1261 48x18 [242, 242, 242, 255]
+text 213,1275 16px "<kbd>"
+border 417,1253 467x34 [1.0, 1.0, 1.0, 1.0]
+text 426,1275 16px "One element per key."
+border 16,1287 184x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1309 16px "Settings and apps"
+border 200,1287 217x34 [1.0, 1.0, 1.0, 1.0]
+fill 209,1295 176x18 [242, 242, 242, 255]
+text 213,1309 16px "href=\"settings:sound\""
+border 417,1287 467x34 [1.0, 1.0, 1.0, 1.0]
+text 426,1309 16px "Opens that page of Settings, or the app."
+text 16,1350 16px "▸ Can help pages run scripts?"
+text 16,1374 16px "▸ How wide is the help window?"
 link 0 644,15 24x24 668,15 8x24 676,15 40x24
 link 1 728,15 56x24
-link 2 29,146 22x22 52,146 8x22 59,146 30x22 89,146 8x22 96,146 45x22
-link 3 322,146 52x22 375,146 8x22 382,146 30x22
-link 4 616,146 30x22 646,146 8x22 653,146 30x22 683,146 8x22 691,146 38x22
+link 2 796,15 32x24 828,15 8x24 836,15 48x24
+link 3 29,146 22x22 52,146 8x22 59,146 30x22 89,146 8x22 96,146 45x22
+link 4 322,146 52x22 375,146 8x22 382,146 30x22
+link 5 616,146 30x22 646,146 8x22 653,146 30x22 683,146 8x22 691,146 38x22
 link command 842,363 24x18
 link command 732,629 24x18
 link command 782,629 24x18 806,629 6x18 812,629 12x18 824,629 6x18 830,629 36x18
+link toggle 16,1333 868x24
 link toggle 16,1357 868x24
-link toggle 16,1381 868x24
 anchor folder 250
 anchor sample-index 389
 anchor opening 539

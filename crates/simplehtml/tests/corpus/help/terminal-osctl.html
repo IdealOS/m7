@@ -24,12 +24,12 @@ summary { color: #3b6fd8; }
 </style></head>
 <body>
 <h1>osctl</h1>
-<p>Look at and control the running system from the <a href="idealos:app/terminal">Terminal</a>: apps, the database, settings, the message bus and backups.</p>
+<p>Look at and control the running system from the <a href="app:terminal">Terminal</a>: apps, the database, settings, the message bus and backups.</p>
 <div class="toolbar">
 <button command="--open-terminal">Open Terminal</button>
 <button commandfor="all-examples" command="--copy">Copy all examples</button>
 <span class="spacer"></span>
-<a href="idealos:settings/about">Which version am I running?</a>
+<a href="settings:about">Which version am I running?</a>
 </div>
 <nav class="toc" aria-label="Commands">
 <a href="#app">app</a><a href="#db">db</a><a href="#config">config</a><a href="#bus">bus</a><a href="#backup">backup</a><a href="#mail">mail</a><a href="#inspect">inspect</a><a href="#bench">bench</a>
@@ -96,10 +96,10 @@ notes      0.3.1   -</span></pre>
 <details><summary>Which keys are there?</summary>
 <p><code>osctl config list</code> prints every key with its value and a line about it. The most used:</p>
 <dl>
-<dt>desktop.background</dt><dd>The desktop picture or gradient. Also in <a href="idealos:settings/desktop">Settings → Desktop</a>.</dd>
+<dt>desktop.background</dt><dd>The desktop picture or gradient. Also in <a href="settings:desktop">Settings → Desktop</a>.</dd>
 <dt>desktop.grain</dt><dd>How much film grain the desktop shows, from 0 to 1.</dd>
 <dt>mail.keepDays</dt><dd>How many days of mail to keep on this computer.</dd>
-<dt>sound.output</dt><dd>Where sound plays. Also in <a href="idealos:settings/sound">Settings → Sound</a>.</dd>
+<dt>sound.output</dt><dd>Where sound plays. Also in <a href="settings:sound">Settings → Sound</a>.</dd>
 </dl>
 </details>
 
@@ -113,7 +113,7 @@ notes      0.3.1   -</span></pre>
 <p>Print every message on the bus, of every service. There are a lot.</p>
 
 <h2 id="backup">backup <span class="tag">everyone</span></h2>
-<p>Back up to a USB drive or an offsite server. <a href="idealos:settings/backup">Settings → Backup</a> does the same with buttons.</p>
+<p>Back up to a USB drive or an offsite server. <a href="settings:backup">Settings → Backup</a> does the same with buttons.</p>
 <h3>osctl backup status</h3>
 <p>When the last backup finished, how big it is, and when the next is due.</p>
 <h3>osctl backup now</h3>
@@ -135,5 +135,5 @@ notes      0.3.1   -</span></pre>
 
 </div>
 
-<p>See also: <a href="terminal.html">Using the Terminal</a>, <a href="idealos:app/inspector">the Inspector</a>.</p>
+<p>See also: <a href="terminal.html">Using the Terminal</a>, <a href="app:inspector">the Inspector</a>.</p>
 </body></html>

@@ -77,6 +77,7 @@ import {
   type PlaceSearchResult,
   type Weather,
   WEATHER_SERVICE,
+  opens,
   type ScreenInfo,
   type ShareStatus,
   type SnapshotInfo,
@@ -129,24 +130,8 @@ import {
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
 import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
+import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 
-const SECTIONS = [
-  "Network",
-  "Bluetooth",
-  "Permissions",
-  "Display",
-  "Desktop",
-  "Sound",
-  "Input",
-  "Date & Time",
-  "Language",
-  "Location",
-  "Mail",
-  "Storage",
-  "Backup",
-  "About",
-] as const;
-type Section = (typeof SECTIONS)[number];
 
 /** Each section's icon in the sidebar (Lucide's names). */
 const SECTION_ICONS: Record<Section, string> = {
@@ -1729,6 +1714,15 @@ function aboutSection(shown: () => boolean): UiNode {
 
 await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
   const [section, setSection] = signal<Section>("Network");
+  // Links to a section (a help page's `settings:bluetooth`) open it here.
+  opens.onOpen(
+    () => {},
+    undefined,
+    (url) => {
+      const s = sectionFor(url);
+      if (s) setSection(s);
+    },
+  );
   // The sections as a list, each with its icon, the one shown selected.
   const nav = vstack(
     { padding: [10, 6] },
