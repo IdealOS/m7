@@ -21,3 +21,13 @@ config BR2_PACKAGE_IDEALOS_USERSPACE_TEST_APPS
 	  start at boot. The QEMU smoke test checks their windows, their
 	  sandbox and their permissions, and drags the Counter window. Off
 	  for devices: they aren't apps anyone uses.
+
+config BR2_PACKAGE_IDEALOS_USERSPACE_LTO
+	bool "link-time optimization (release builds)"
+	depends on BR2_PACKAGE_IDEALOS_USERSPACE
+	help
+	  Build the Rust workspace with thin LTO, which optimizes across
+	  crates when each binary is linked. On the Pi 4 it makes the
+	  HTML code (normalize, parse, layout) about 7% faster, but a
+	  clean build takes about 11.5 minutes instead of 5. For release
+	  images; off for development builds.
