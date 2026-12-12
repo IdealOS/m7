@@ -245,7 +245,7 @@ impl Desktop {
                     'c' => {
                         let text = self.edits.get(&node).map(Edit::selected_text).unwrap_or_default();
                         if !text.is_empty() {
-                            self.clipboard = Clipboard { text, doc: None };
+                            self.clipboard = Clipboard::text(text);
                         }
                     }
                     'x' => {
@@ -256,7 +256,7 @@ impl Desktop {
                             Some(splice)
                         });
                         if let Some(text) = cut {
-                            self.clipboard = Clipboard { text, doc: None };
+                            self.clipboard = Clipboard::text(text);
                         }
                     }
                     'v' => {

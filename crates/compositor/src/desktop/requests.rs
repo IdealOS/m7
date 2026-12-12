@@ -459,7 +459,7 @@ impl Desktop {
                 }
                 self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
             }
-            method::SET_CLIPBOARD => match parse::<Clipboard>(params) {
+            method::SET_CLIPBOARD => match parse::<Clipboard>(params).and_then(|c| c.check().map(|()| c)) {
                 Ok(c) => {
                     self.clipboard = c;
                     self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });

@@ -661,8 +661,37 @@ export type Clip = {
   installed: boolean;
 };
 
-/** What's on the clipboard: text, and the document it came from, if any. */
-export type Clipboard = { text: string; doc?: string | null };
+/** A picture on the clipboard. */
+export type ClipImage = {
+  /** The blob's SHA-256, as in `{"$blob": hash}`. */
+  blob: string;
+  /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`. */
+  mime: string;
+  width: number;
+  height: number;
+};
+
+/**
+ * What's on the clipboard: one item, in the forms it was copied in. `text` is
+ * always there (empty for an item that has none, such as a picture), so a
+ * paste target that takes only text still gets the best it can use; the rest
+ * are optional, for targets that understand them.
+ */
+export type Clipboard = {
+  text: string;
+  /** The document it came from, if any. */
+  doc?: string | null;
+  /**
+   * The same as styled text: an HTML fragment (no scripts run from it; a
+   * target cleans it as it would any HTML it shows).
+   */
+  html?: string | null;
+  /**
+   * A picture, as a blob db holds: by reference, so its bytes never pass
+   * through the compositor.
+   */
+  image?: ClipImage | null;
+};
 
 /** How a video frame's YCbCr values map to RGB: the matrix and the range of values. */
 export type Colour = {

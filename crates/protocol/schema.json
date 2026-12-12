@@ -1212,14 +1212,63 @@
       ],
       "type": "object"
     },
+    "ClipImage": {
+      "description": "A picture on the clipboard.",
+      "properties": {
+        "blob": {
+          "description": "The blob's SHA-256, as in `{\"$blob\": hash}`.",
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mime": {
+          "description": "`image/png`, `image/jpeg`, `image/gif` or `image/webp`.",
+          "type": "string"
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "blob",
+        "mime",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
     "Clipboard": {
-      "description": "What's on the clipboard: text, and the document it came from, if any.",
+      "description": "What's on the clipboard: one item, in the forms it was copied in. `text` is\nalways there (empty for an item that has none, such as a picture), so a\npaste target that takes only text still gets the best it can use; the rest\nare optional, for targets that understand them.",
       "properties": {
         "doc": {
+          "description": "The document it came from, if any.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "html": {
+          "description": "The same as styled text: an HTML fragment (no scripts run from it; a\ntarget cleans it as it would any HTML it shows).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "image": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClipImage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A picture, as a blob db holds: by reference, so its bytes never pass\nthrough the compositor."
         },
         "text": {
           "type": "string"

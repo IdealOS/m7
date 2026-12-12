@@ -320,10 +320,16 @@ fn cut_copy_and_paste_in_a_list_go_to_the_app_listening_with_the_selection() {
     assert_eq!(heard, [(3, "copy".to_owned(), json!({"rows": [[1, 2], [5, 5]]}))]);
     let ctrl = Mods { ctrl: true, ..Mods::default() };
     assert_eq!(shortcut(&mut d, 'x', ctrl)[0].1, "cut", "Ctrl works as Command");
-    d.clipboard = protocol::Clipboard { text: "one\ntwo".into(), doc: None };
+    d.clipboard = protocol::Clipboard::text("one\ntwo".into());
     assert_eq!(
         shortcut(&mut d, 'v', cmd),
         [(3, "paste".to_owned(), json!({"text": "one\ntwo", "doc": null}))]
+    );
+    // A paste brings every form the item has, for the app to choose from.
+    d.clipboard.html = Some("<p>one</p><p>two</p>".into());
+    assert_eq!(
+        shortcut(&mut d, 'v', cmd),
+        [(3, "paste".to_owned(), json!({"text": "one\ntwo", "doc": null, "html": "<p>one</p><p>two</p>"}))]
     );
     // With Shift or Alt it's another shortcut, and the list keeps its rows.
     assert!(shortcut(&mut d, 'c', Mods { shift: true, ..cmd }).is_empty());

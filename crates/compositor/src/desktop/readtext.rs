@@ -363,7 +363,7 @@ impl Desktop {
         let (a, b) = sel.ends();
         let text = self.read_text(node, a, b);
         if !text.is_empty() {
-            self.clipboard = Clipboard { text, doc: None };
+            self.clipboard = Clipboard::text(text);
         }
     }
 

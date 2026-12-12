@@ -134,7 +134,7 @@ impl Desktop {
                     self.set(node, json!({"_frame": key, "_iw": w, "_ih": h}));
                 }
             }
-            Ok(surface::Got::Clipboard(text)) => self.clipboard = Clipboard { text, doc: None },
+            Ok(surface::Got::Clipboard(text)) => self.clipboard = Clipboard::text(text),
             Err(e) => log::warn!("surface: {} sent {e}", view.service),
         }
     }
@@ -353,7 +353,7 @@ impl Desktop {
         if letter('c') && (mods.logo || (mods.ctrl && mods.shift)) {
             let text = view.selected_text();
             if !text.is_empty() {
-                self.clipboard = protocol::Clipboard { text, doc: None };
+                self.clipboard = protocol::Clipboard::text(text);
             }
             return;
         }

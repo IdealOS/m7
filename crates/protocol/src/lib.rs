@@ -39,4 +39,6 @@ pub mod weather;
 pub mod web;
 
 pub use bus::{BROKER, BusError, Message, Sender};
-pub use scene::{Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, WindowEvent};
+pub use scene::{
+    ClipImage, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, WindowEvent,
+};
