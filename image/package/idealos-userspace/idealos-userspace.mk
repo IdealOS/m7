@@ -21,7 +21,27 @@ IDEALOS_USERSPACE_DEPENDENCIES = host-pkgconf libinput libxkbcommon libudev alsa
 # The build stamp's branch, commit and its time (crates/protocol/build.rs), which
 # tools/_vm.sh writes beside the source, since the source here has no .git.
 IDEALOS_USERSPACE_CARGO_ENV = PKG_CONFIG_ALLOW_CROSS=1 LIBSQLITE3_FLAGS=-DSQLITE_ENABLE_DBPAGE_VTAB \
-	$(shell cat $(BR2_EXTERNAL_IDEALOS_PATH)/../build-stamp.env 2>/dev/null)
+	$(shell cat $(BR2_EXTERNAL_IDEALOS_PATH)/../build-stamp.env 2>/dev/null) \
+	$(IDEALOS_USERSPACE_RUST_OPT)
+
+# Buildroot builds Rust with the board's C optimization (opt-level 2 here, from
+# BR2_OPTIMIZE_2) and no LTO (package/pkg-cargo.mk). Build our workspace at
+# opt-level 3 instead: on the Pi 4 it made html-bench's CPU columns about 3% faster
+# and costs no build time. These come after Buildroot's on the cargo command line,
+# so they win. target-cpu=cortex-a72 measured no gain, so the code stays generic
+# aarch64 (which also keeps the binaries running on the Pi 3).
+IDEALOS_USERSPACE_RUST_OPT = CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+
+# Release images (BR2_PACKAGE_IDEALOS_USERSPACE_LTO) add thin LTO: with it the HTML
+# columns were about 7% faster than opt-level 2 on the Pi (opt-level 3 alone: 3%),
+# but a clean build takes about 11.5 minutes instead of 5, so development builds
+# leave it off. Fat LTO
+# (codegen-units 1) was faster still (12%), but six fat-LTO links at once ran the
+# 10 GB build VM out of memory; thin LTO peaked at 3.1 GB. drag-bench frames are
+# GPU-bound and no setting changed them.
+ifeq ($(BR2_PACKAGE_IDEALOS_USERSPACE_LTO),y)
+IDEALOS_USERSPACE_RUST_OPT += CARGO_PROFILE_RELEASE_LTO=thin
+endif
 
 # The device has no window system, so build the compositor with only the KMS
 # backend. `session`, `busd` and `osctl` have no features. kms-probe, db-bench,
