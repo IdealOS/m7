@@ -9,6 +9,7 @@
 //! talk over channels.
 
 mod bench;
+mod budget;
 // The GPU context pages draw into: surfman on the Mac, plain EGL and GLES on
 // Linux (see egl.rs for why).
 #[cfg(not(target_os = "linux"))]

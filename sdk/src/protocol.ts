@@ -3181,6 +3181,13 @@ export type VideoEvent =
   /** Decoding failed partway; the stream ends after this. */
   | { event: "failed"; reason: string };
 
+/**
+ * Params of `visible`: whether the surface can be seen now. It can't while its
+ * window is minimized or on another workspace; a service may stop drawing it
+ * until it can. Surfaces start out visible.
+ */
+export type VisibleParams = { id: string; visible: boolean };
+
 /** A voice speechd can speak with. */
 export type Voice = {
   /** What `speak` takes, such as `piper-lessac-medium`. */

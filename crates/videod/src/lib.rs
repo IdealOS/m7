@@ -251,6 +251,8 @@ impl Videod {
             wire::method::RELEASE => self.release(who, params),
             // Nothing in a video responds to input; the app has the controls.
             wire::method::INPUT => Ok(Value::Null),
+            // A hidden video keeps playing (its sound goes on), so frames keep coming.
+            wire::method::VISIBLE => Ok(Value::Null),
             other => Err(error(bus_code::BAD_REQUEST, format!("video has no method {other:?}"))),
         };
         self.respond(id, result).await;

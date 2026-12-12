@@ -60,6 +60,40 @@ impl Desktop {
         }
     }
 
+    /// Tell each attached surface's service when the surface stops or starts
+    /// being seen: when its window is minimized, restored, or on a workspace
+    /// switched away from or to (any hidden node above it hides it).
+    pub(super) fn show_surfaces(&mut self) {
+        if self.surfaces.is_empty() {
+            return;
+        }
+        let nodes: Vec<NodeId> = self.surfaces.keys().copied().collect();
+        for node in nodes {
+            let visible = !self.hidden_above(node);
+            let view = self.surfaces.get_mut(&node).expect("listed");
+            // Not attached yet: the service hears once it is.
+            if view.asked.is_none() || view.visible == visible {
+                continue;
+            }
+            view.visible = visible;
+            let params = view.params(json!({"visible": visible}));
+            let service = view.service.clone();
+            self.request(None, &service, protocol::surface::method::VISIBLE, params);
+        }
+    }
+
+    /// Whether node `node` or a node it's in is hidden.
+    fn hidden_above(&self, node: NodeId) -> bool {
+        let mut at = Some(node);
+        while let Some(id) = at {
+            if self.prop(id, "hidden").and_then(Value::as_bool) == Some(true) {
+                return true;
+            }
+            at = self.scene.parent(id);
+        }
+        false
+    }
+
     /// A part of surface node `node`'s attachment: new buffers, or a frame to show.
     pub(super) fn surface_part(&mut self, node: NodeId, part: Value, fds: Vec<std::os::fd::OwnedFd>) {
         let Some(view) = self.surfaces.get_mut(&node) else { return };

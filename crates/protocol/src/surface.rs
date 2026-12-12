@@ -55,11 +55,13 @@ pub const MAX_BUFFERS: u32 = 8;
 /// | `resize`  | [`SizeParams`]     | null |
 /// | `release` | [`ReleaseParams`]  | null |
 /// | `input`   | [`InputParams`]    | null |
+/// | `visible` | [`VisibleParams`]  | null |
 pub mod method {
     pub const ATTACH: &str = "attach";
     pub const RESIZE: &str = "resize";
     pub const RELEASE: &str = "release";
     pub const INPUT: &str = "input";
+    pub const VISIBLE: &str = "visible";
 }
 
 /// Params of `attach`: the session, the size it's shown at (in pixels), and
@@ -93,6 +95,16 @@ pub struct ReleaseParams {
     pub id: String,
     pub buffer: u32,
     pub seq: u64,
+}
+
+/// Params of `visible`: whether the surface can be seen now. It can't while its
+/// window is minimized or on another workspace; a service may stop drawing it
+/// until it can. Surfaces start out visible.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct VisibleParams {
+    pub id: String,
+    pub visible: bool,
 }
 
 /// A part of `attach`'s streamed answer.

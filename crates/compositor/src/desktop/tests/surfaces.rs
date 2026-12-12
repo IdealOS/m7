@@ -283,3 +283,32 @@ fn a_right_click_on_a_web_page_offers_its_edit_commands() {
     let out = d.input(Input::Key { key: Key::Enter, mods: Mods::default() }).1;
     assert_eq!(edits(&out), [json!({"kind": "edit", "action": "copy"})]);
 }
+
+#[test]
+fn a_surface_hears_when_its_window_is_hidden_and_shown_again() {
+    let mut d = desk();
+    let out = call(&mut d, 1, "open_window", json!({"title": "Web", "width": 600, "height": 400}), true);
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let window = data["window"].as_u64().unwrap();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {"grow": 1}},
+        {"op": "create", "id": 2, "type": "surface", "props": {"service": "web", "id": "p1", "grow": 1}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0}
+    ]);
+    let out = call(&mut d, 2, "commit", json!({"window": window, "ops": ops}), false);
+    assert!(out.iter().any(|o| matches!(o, Out::AttachSurface { .. })), "attaches: {out:?}");
+    let told = |d: &mut Desktop| {
+        d.relayout();
+        to_web(&d.drain(), protocol::surface::method::VISIBLE)
+            .into_iter()
+            .map(|p| (p["id"].clone(), p["visible"].clone()))
+            .collect::<Vec<_>>()
+    };
+    assert!(told(&mut d).is_empty(), "visible from the start: nothing to say");
+    d.switch_workspace(2);
+    assert_eq!(told(&mut d), [(json!("p1"), json!(false))]);
+    assert!(told(&mut d).is_empty(), "said once");
+    d.switch_workspace(1);
+    assert_eq!(told(&mut d), [(json!("p1"), json!(true))]);
+}
