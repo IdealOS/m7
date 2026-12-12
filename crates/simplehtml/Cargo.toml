@@ -8,6 +8,9 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+# UAX 9 levels for right-to-left text (#805): MIT/Apache-2.0, already in
+# the image through the text shaper.
+unicode-bidi = "0.3.18"
 html5ever = "0.40"
 serde.workspace = true
 rustc-hash.workspace = true

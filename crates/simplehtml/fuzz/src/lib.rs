@@ -297,7 +297,7 @@ fn style(u: &mut Unstructured) -> Result<Style> {
     Ok(s)
 }
 
-const WORDS: [&str; 14] = [
+const WORDS: [&str; 15] = [
     "a",
     "word",
     "longerwordwithoutanybreaks",
@@ -314,6 +314,8 @@ const WORDS: [&str; 14] = [
     // hyphens, a slash, CJK before closing punctuation.
     "self-con\u{00AD}tained/path-like",
     "です。」次",
+    // A line mixing directions, numbers and brackets is reordered (UAX 9, #805).
+    "abc مرحبا (12) שלום.",
 ];
 
 fn text(u: &mut Unstructured) -> Result<String> {
