@@ -281,6 +281,7 @@ struct Builder<'a> {
     sets: Vec<Vec<u16>>,
     set_keys: HashMap<Vec<u16>, u16>,
     links: Vec<String>,
+    commands: Vec<(NodeId, Command)>,
     link_keys: HashMap<String, u32>,
     text_bytes: usize,
     cells: usize,
@@ -323,6 +324,7 @@ impl<'a> Builder<'a> {
             sets: Vec::new(),
             set_keys: HashMap::new(),
             links: Vec::new(),
+            commands: Vec::new(),
             link_keys: HashMap::new(),
             text_bytes: 0,
             cells: 0,
@@ -376,7 +378,6 @@ impl<'a> Builder<'a> {
             title: None,
             a11y_hidden: false,
             untrusted: false,
-            command: None,
         });
         let mut children = Vec::new();
         if let Some(b) = body {
@@ -411,6 +412,7 @@ impl<'a> Builder<'a> {
             sets: self.sets,
             nodes: self.nodes,
             links: self.links,
+            commands: self.commands,
             truncated: self.truncated,
         }
     }
@@ -489,7 +491,6 @@ impl<'a> Builder<'a> {
             title: None,
             a11y_hidden: false,
             untrusted: false,
-            command: None,
         }))
     }
 
@@ -594,8 +595,7 @@ impl<'a> Builder<'a> {
         // An invoker button (#710), in the page's own content only.
         let command = (tag == local_name!("button") && self.own_content())
             .then(|| Command::new(dom.attr(i, "command")?, dom.attr(i, "commandfor")))
-            .flatten()
-            .map(Box::new);
+            .flatten();
         let is_image = matches!(kind, Kind::Image(_));
         let alt_empty = is_image && dom.attr(i, "alt").is_some_and(|a| a.trim().is_empty());
         let a11y_hidden = dom.attr(i, "aria-hidden").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
@@ -612,8 +612,10 @@ impl<'a> Builder<'a> {
             title: dom.attr(i, "title").map(short).filter(|t| !t.is_empty()),
             a11y_hidden,
             untrusted: false,
-            command,
         });
+        if let Some(c) = command {
+            self.commands.push((id, c));
+        }
         self.explicit_role[id as usize] = explicit;
         if let Some(ids) = dom.attr(i, "aria-labelledby") {
             self.labelled_by.push((id, ids.to_string()));
@@ -664,7 +666,6 @@ impl<'a> Builder<'a> {
             title: None,
             a11y_hidden: false,
             untrusted: false,
-            command: None,
         }))
     }
 
@@ -1275,6 +1276,12 @@ impl<'a> Builder<'a> {
                 n
             })
             .collect();
+        // Commands go with their buttons, and with them if they're gone.
+        self.commands.retain_mut(|(id, _)| {
+            *id = new_id[*id as usize];
+            *id != NodeId::MAX
+        });
+        self.commands.sort_by_key(|c| c.0);
     }
 
     /// `aria-labelledby`: the named elements' text becomes the label.

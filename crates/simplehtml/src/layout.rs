@@ -1244,7 +1244,7 @@ impl<'a> Engine<'a> {
         n.link.or_else(|| {
             if n.role != Role::Button {
                 None
-            } else if n.command.is_some() {
+            } else if self.doc.command(id).is_some() {
                 self.doc.first_party(id).then_some(COMMAND)
             } else {
                 self.is_summary(id).then_some(TOGGLE)

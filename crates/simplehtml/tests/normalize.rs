@@ -532,27 +532,30 @@ fn first_party_buttons_keep_custom_commands_and_untrusted_ones_dont() {
         <div data-untrusted><button command=--copy commandfor=ex>Theirs</button></div>";
     let button = |doc: &Doc, text: &str| {
         let t = find_text(doc, text);
-        doc.nodes.iter().find(|n| n.children.contains(&t)).expect(text).clone()
+        doc.nodes.iter().position(|n| n.children.contains(&t)).expect(text) as NodeId
     };
     let doc = simplehtml::normalize_first_party(page);
     doc.validate(&Limits::of(doc.profile)).unwrap();
     let copy = button(&doc, "Copy");
-    assert_eq!(copy.role, Role::Button);
-    assert_eq!(copy.command.as_deref(), simplehtml::Command::new("--copy", Some("ex")).as_ref());
-    let open = button(&doc, "Open Terminal").command.unwrap();
-    assert_eq!((open.name.as_str(), open.target), ("--open-terminal", None));
+    assert_eq!(doc.nodes[copy as usize].role, Role::Button);
+    assert_eq!(doc.command(copy), simplehtml::Command::new("--copy", Some("ex")).as_ref());
+    let open = doc.command(button(&doc, "Open Terminal")).unwrap();
+    assert_eq!((open.name.as_str(), open.target.as_deref()), ("--open-terminal", None));
     // Only custom commands; a bad name is none.
-    assert_eq!(button(&doc, "Standard").command, None);
-    assert_eq!(button(&doc, "Bad").command, None);
+    assert_eq!(doc.command(button(&doc, "Standard")), None);
+    assert_eq!(doc.command(button(&doc, "Bad")), None);
     let theirs = button(&doc, "Theirs");
-    assert_eq!((theirs.role, theirs.command), (Role::Generic, None));
+    assert_eq!((doc.nodes[theirs as usize].role, doc.command(theirs)), (Role::Generic, None));
+    assert_eq!(doc.commands.len(), 2);
 
     let doc = normalize(page);
-    assert!(doc.nodes.iter().all(|n| n.command.is_none() && n.role != Role::Button));
+    assert!(doc.commands.is_empty() && doc.nodes.iter().all(|n| n.role != Role::Button));
 
     // A tree that claims a bad command isn't taken.
     let mut doc = simplehtml::normalize_first_party(page);
-    let i = doc.nodes.iter().position(|n| n.command.is_some()).unwrap();
-    doc.nodes[i].command.as_mut().unwrap().name = "copy".into();
+    doc.commands[0].1.name = "copy".into();
     assert!(doc.validate(&Limits::of(doc.profile)).is_err());
+    let mut doc = simplehtml::normalize_first_party(page);
+    doc.commands.reverse();
+    assert!(doc.validate(&Limits::of(doc.profile)).is_err(), "out of order");
 }

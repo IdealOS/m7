@@ -635,7 +635,7 @@ fn text_under(doc: &Doc, root: simplehtml::NodeId) -> String {
             .and_then(|set| set.first())
             .and_then(|&s| doc.styles.get(s as usize))
             .is_some_and(|s| s.display == Display::None);
-        if hidden || n.command.is_some() {
+        if hidden || doc.command(id).is_some() {
             continue;
         }
         match &n.kind {

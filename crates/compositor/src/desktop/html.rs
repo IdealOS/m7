@@ -44,9 +44,7 @@ impl Desktop {
     pub(super) fn follow_link(&mut self, node: NodeId, i: usize) {
         let Some(laid) = self.scene.html_laid(node).cloned() else { return };
         if let Some(l) = laid.links.get(i).filter(|l| l.link == simplehtml::layout::COMMAND) {
-            let Some(c) = laid.doc.nodes.get(l.node as usize).and_then(|n| n.command.as_deref()) else {
-                return;
-            };
+            let Some(c) = laid.doc.command(l.node) else { return };
             let mut e = json!({"command": c.name});
             if let Some(t) = &c.target {
                 e["for"] = json!(t);
