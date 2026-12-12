@@ -27,12 +27,14 @@ const BLOCKS: [&str; 16] = [
 const INLINES: [&str; 12] = ["span", "a", "b", "i", "font", "sup", "sub", "code", "br", "img", "u", "small"];
 const CLASSES: [&str; 4] = ["a", "b", "c", "d"];
 
-const PROPERTIES: [&str; 32] = [
+const PROPERTIES: [&str; 34] = [
     "display",
     "width",
     "max-width",
     "min-width",
     "height",
+    "max-height",
+    "min-height",
     "margin",
     "margin-left",
     "padding",

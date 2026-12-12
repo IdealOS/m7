@@ -1397,6 +1397,7 @@ impl<'a> Engine<'a> {
             || s.border[2].used_width() > 0.0
             || px(s.padding[2], cw) > 0.0
             || s.height != Length::Auto
+            || height_limits(s).0 > 0.0
             || depth >= MAX_DEPTH
         {
             return own;
@@ -1532,13 +1533,25 @@ impl<'a> Engine<'a> {
         };
         // Children's negative margins can add up to less than nothing, but a
         // box's content is never less than empty.
-        let mut height = flow.height.max(0.0) + pt + pb + b[0] + b[2];
+        let edges = pt + pb + b[0] + b[2];
+        let mut height = flow.height.max(0.0) + edges;
         if let Some(f) = forced {
             height = height.max(f);
         }
+        // `min-height` and `max-height` hold a given height, or, with
+        // `overflow: hidden`, the content's: `max-height: 0` hides an
+        // email's preheader. Content that isn't clipped is never cut short,
+        // as with `height` (where Chrome lets it overflow the box).
+        let (lo, hi) =
+            if self.display(id) == Display::TableCell { (0.0, f32::INFINITY) } else { height_limits(s) };
         if let Length::Px(_) | Length::Percent(_) = s.height {
-            let want = px(s.height, w) + pt + pb + b[0] + b[2];
+            let want = px(s.height, w).min(hi).max(lo) + edges;
             height = if clip { want } else { height.max(want) };
+        } else {
+            if clip {
+                height = height.min(hi + edges);
+            }
+            height = height.max(lo + edges);
         }
         let rect = Rect { x, y, w, h: height };
         self.sink.boxes.push((id, rect, true));
@@ -1584,7 +1597,8 @@ impl<'a> Engine<'a> {
             _ if img.alt.is_empty() => 0.0,
             _ => line_height(s),
         };
-        let height = h.clamp(0.0, crate::style::MAX_LENGTH) + pt + pb + b[0] + b[2];
+        let (lo, hi) = height_limits(s);
+        let height = h.min(hi).max(lo).clamp(0.0, crate::style::MAX_LENGTH) + pt + pb + b[0] + b[2];
         let rect = Rect { x, y, w, h: height };
         // Painted straight into the sink: a list of its own for each picture
         // cost an allocation per picture per layout.
@@ -2688,6 +2702,16 @@ impl<'a> Engine<'a> {
                 w = max;
             }
         }
+        // Then its height's limits, its width following where only the
+        // height was given (CSS 2.1 10.4).
+        let (lo, hi) = height_limits(s);
+        let limited = h.min(hi).max(lo);
+        if limited != h {
+            if s.width == Length::Auto && attr_w.is_none() && h > 0.0 {
+                w *= limited / h;
+            }
+            h = limited;
+        }
         (w.clamp(0.0, crate::style::MAX_LENGTH), h.clamp(0.0, crate::style::MAX_LENGTH))
     }
 
@@ -3495,6 +3519,21 @@ fn roman(mut n: usize) -> String {
         }
     }
     s
+}
+
+/// A box's (`min-height`, `max-height`) content heights. Lengths only: a
+/// percentage of a containing block whose height is its content's is no
+/// limit, as in a browser.
+fn height_limits(s: &Style) -> (f32, f32) {
+    let lo = match s.min_height {
+        Length::Px(p) => p,
+        _ => 0.0,
+    };
+    let hi = match s.max_height {
+        Length::Px(p) => p,
+        _ => f32::INFINITY,
+    };
+    (lo, hi)
 }
 
 /// A picture's height for each unit of its width, from its own size

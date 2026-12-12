@@ -24,3 +24,4 @@ text-align: pass
 text-spacing: fail: word-spacing isn't supported
 white-space: fail: pre-wrap breaks lines differently, and pre lines' leading spaces aren't in their run
 widths: pass
+height-limits: pass

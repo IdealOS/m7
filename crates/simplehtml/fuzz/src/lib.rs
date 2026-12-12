@@ -163,7 +163,7 @@ fn style(u: &mut Unstructured) -> Result<Style> {
     )?;
     let mut s = Style { display, ..Style::default() };
     for _ in 0..u.int_in_range(0..=12)? {
-        match u.int_in_range(0..=28)? {
+        match u.int_in_range(0..=30)? {
             0 => s.color = rgba(u)?,
             1 => s.background = rgba(u)?,
             2 => s.family = pick(u, &[Family::Sans, Family::Serif, Family::Mono])?,
@@ -233,6 +233,8 @@ fn style(u: &mut Unstructured) -> Result<Style> {
             25 => s.border_collapse = u.arbitrary()?,
             26 => s.border_spacing = u.int_in_range(0..=50)? as f32,
             27 => s.flex = Some(Box::new(flex(u)?)),
+            28 => s.min_height = length(u)?,
+            29 => s.max_height = length(u)?,
             _ => s.rtl = u.arbitrary()?,
         }
     }

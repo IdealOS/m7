@@ -1,8 +1,8 @@
 == 360px
-size 360x1948
-fill 0,0 360x1948 [34, 34, 34, 255]
-fill 0,0 360x1948 [34, 34, 34, 255]
-clip 0,0 360x211
+size 360x1737
+fill 0,0 360x1737 [34, 34, 34, 255]
+fill 0,0 360x1737 [34, 34, 34, 255]
+clip 0,0 360x0
 text 0,14 16px "(Nucalami) Repa juco coge kosuda he haw nahuk"
 text 12,34 16px "sopicus, jav dol haw fotag suga. Ju vif we"
 text 4,53 16px "molu ki lavozocowo haw fotag sawikav bepu ku"
@@ -15,92 +15,92 @@ text 12,168 16px "buretahi, fotag zojukek coge pivopicarutac"
 text 8,187 16px "popevuge ju numug haw juco (kizudazuz kojeg"
 text 8,206 16px "fiv juco) da haw leraw he haw fotag'n suga."
 end clip
-fill 80,231 200x50 [221, 221, 221, 255]
-image 80,231 200x50 node 9
-fill 0,306 360x15 [255, 255, 255, 255]
-fill 0,306 360x15 [221, 221, 221, 255]
-image 0,306 360x15 node 12
-fill 0,321 360x717 [255, 255, 255, 255]
-text 20,364 25px "Gemujete fovubog"
-text 20,394 25px "fonobadac\u{a0}ceniki."
-text 20,426 17px "Koduletu bis ruzu wadikenajatu,"
-text 20,446 17px "gafedoz vaz sa, cafagesa jotul. Toteb"
-text 20,466 17px "desoha kuguwa jihafocu ji kohafo"
-text 20,486 17px "jojezawu som cukodez ledote, som"
-text 20,506 17px "duwezoca dukulusih. Gemujete fovubog"
-text 20,526 17px "fonobadac ceniki. Koduletu"
-text 20,546 17px "nadonibemif gawupa cupo do gafedoz."
-text 20,566 17px "Gemujete he nikut fe bolaj vebogeg"
-text 20,586 17px "bupekige cutovop fe\u{a0}bisa."
-fill 110,611 141x43 [34, 34, 34, 255]
-fill 110,611 141x43 [34, 34, 34, 255]
-border 110,611 141x43 [1.0, 1.0, 1.0, 1.0]
-text 128,637 15px "Gajovez Tuvevi"
-text 20,690 18px "Gemujete he nikut fe bolaj vebogeg"
-text 20,712 18px "bupekige cutovop fe\u{a0}bisa."
-text 50,742 15px "C mata peku."
-text 35,742 15px "•"
-text 50,772 15px "Fohateb mata peku medi."
-text 35,772 15px "•"
-text 50,802 15px "Jidunuve fela c mata peku, mata fewab"
-text 50,822 15px "reh jidunuve!"
-text 35,802 15px "•"
-text 20,853 17px "Koduletu bis ruzu wadikenajatu,"
-text 20,873 17px "gafedoz vaz sa, cafagesa jotul. Toteb"
-text 20,893 17px "desoha kuguwa jihafocu ji kohafo"
-text 20,913 17px "jojezawu som cukodez ledote, som"
-text 20,933 17px "duwezoca dukulusih. Gemujete fovubog"
-text 20,953 17px "fonobadac ceniki. Koduletu"
-text 20,973 17px "nadonibemif gawupa cupo do gafedoz."
-text 20,993 17px "Gemujete he nikut fe bolaj vebogeg"
-text 20,1013 17px "bupekige cutovop fe\u{a0}bisa."
-fill 0,1038 360x285 [255, 255, 255, 255]
-fill 20,1038 150x150 [221, 221, 221, 255]
-image 20,1038 150x150 node 54
-text 20,1218 17px "Koduletu bis ruzu"
-text 20,1238 17px "wadikenajatu,"
-text 20,1258 17px "gafedoz vaz sa,"
-text 20,1278 17px "cafagesa jotul."
-fill 190,1038 150x150 [221, 221, 221, 255]
-image 190,1038 150x150 node 64
-text 190,1218 17px "Koduletu bis ruzu"
-text 190,1238 17px "wadikenajatu,"
-text 190,1258 17px "gafedoz vaz sa,"
-text 190,1278 17px "cafagesa jotul."
-text 0,1348 16px "\u{a0}"
-fill 0,1363 360x220 [255, 255, 255, 255]
-text 20,1398 17px "Koduletu bis ruzu wadikenajatu,"
-text 20,1418 17px "gafedoz vaz sa, cafagesa jotul. Toteb"
-text 20,1438 17px "desoha kuguwa jihafocu ji kohafo"
-text 20,1458 17px "jojezawu som cukodez ledote, som"
-text 20,1478 17px "duwezoca dukulusih. Gemujete fovubog"
-text 20,1498 17px "fonobadac ceniki. Koduletu"
-text 20,1518 17px "nadonibemif gawupa cupo do gafedoz."
-text 20,1538 17px "Gemujete he nikut fe bolaj vebogeg"
-text 20,1558 17px "bupekige cutovop fe\u{a0}bisa."
-text 123,1614 12px "Jeda bo c Seh Naco"
-fill 123,1615 108x1 [255, 255, 255, 255]
-text 144,1644 12px "Tavawaz Wohu"
-text 54,1659 12px "532 Lufi Nonole, SapoboBonom, KU, 31481 RU"
-text 135,1674 12px "(532) 565-9570"
-text 147,1704 12px "fawucuzekah"
-fill 147,1705 66x1 [255, 255, 255, 255]
-fill 0,1728 360x220 [112, 159, 43, 255]
-text 20,1763 17px "Koduletu bis ruzu wadikenajatu,"
-text 20,1783 17px "gafedoz vaz sa, cafagesa jotul. Toteb"
-text 20,1803 17px "desoha kuguwa jihafocu ji kohafo"
-text 20,1823 17px "jojezawu som cukodez ledote, som"
-text 20,1843 17px "duwezoca dukulusih. Gemujete fovubog"
-text 20,1863 17px "fonobadac ceniki. Koduletu"
-text 20,1883 17px "nadonibemif gawupa cupo do gafedoz."
-text 20,1903 17px "Gemujete he nikut fe bolaj vebogeg"
-text 20,1923 17px "bupekige cutovop fe\u{a0}bisa."
-link 0 128,625 52x15 180,625 8x15 188,625 45x15
+fill 80,20 200x50 [221, 221, 221, 255]
+image 80,20 200x50 node 9
+fill 0,95 360x15 [255, 255, 255, 255]
+fill 0,95 360x15 [221, 221, 221, 255]
+image 0,95 360x15 node 12
+fill 0,110 360x717 [255, 255, 255, 255]
+text 20,152 25px "Gemujete fovubog"
+text 20,182 25px "fonobadac\u{a0}ceniki."
+text 20,215 17px "Koduletu bis ruzu wadikenajatu,"
+text 20,235 17px "gafedoz vaz sa, cafagesa jotul. Toteb"
+text 20,255 17px "desoha kuguwa jihafocu ji kohafo"
+text 20,275 17px "jojezawu som cukodez ledote, som"
+text 20,295 17px "duwezoca dukulusih. Gemujete fovubog"
+text 20,315 17px "fonobadac ceniki. Koduletu"
+text 20,335 17px "nadonibemif gawupa cupo do gafedoz."
+text 20,355 17px "Gemujete he nikut fe bolaj vebogeg"
+text 20,375 17px "bupekige cutovop fe\u{a0}bisa."
+fill 110,400 141x43 [34, 34, 34, 255]
+fill 110,400 141x43 [34, 34, 34, 255]
+border 110,400 141x43 [1.0, 1.0, 1.0, 1.0]
+text 128,426 15px "Gajovez Tuvevi"
+text 20,479 18px "Gemujete he nikut fe bolaj vebogeg"
+text 20,501 18px "bupekige cutovop fe\u{a0}bisa."
+text 50,531 15px "C mata peku."
+text 35,531 15px "•"
+text 50,561 15px "Fohateb mata peku medi."
+text 35,561 15px "•"
+text 50,591 15px "Jidunuve fela c mata peku, mata fewab"
+text 50,611 15px "reh jidunuve!"
+text 35,591 15px "•"
+text 20,642 17px "Koduletu bis ruzu wadikenajatu,"
+text 20,662 17px "gafedoz vaz sa, cafagesa jotul. Toteb"
+text 20,682 17px "desoha kuguwa jihafocu ji kohafo"
+text 20,702 17px "jojezawu som cukodez ledote, som"
+text 20,722 17px "duwezoca dukulusih. Gemujete fovubog"
+text 20,742 17px "fonobadac ceniki. Koduletu"
+text 20,762 17px "nadonibemif gawupa cupo do gafedoz."
+text 20,782 17px "Gemujete he nikut fe bolaj vebogeg"
+text 20,802 17px "bupekige cutovop fe\u{a0}bisa."
+fill 0,827 360x285 [255, 255, 255, 255]
+fill 20,827 150x150 [221, 221, 221, 255]
+image 20,827 150x150 node 54
+text 20,1007 17px "Koduletu bis ruzu"
+text 20,1027 17px "wadikenajatu,"
+text 20,1047 17px "gafedoz vaz sa,"
+text 20,1067 17px "cafagesa jotul."
+fill 190,827 150x150 [221, 221, 221, 255]
+image 190,827 150x150 node 64
+text 190,1007 17px "Koduletu bis ruzu"
+text 190,1027 17px "wadikenajatu,"
+text 190,1047 17px "gafedoz vaz sa,"
+text 190,1067 17px "cafagesa jotul."
+text 0,1136 16px "\u{a0}"
+fill 0,1152 360x220 [255, 255, 255, 255]
+text 20,1187 17px "Koduletu bis ruzu wadikenajatu,"
+text 20,1207 17px "gafedoz vaz sa, cafagesa jotul. Toteb"
+text 20,1227 17px "desoha kuguwa jihafocu ji kohafo"
+text 20,1247 17px "jojezawu som cukodez ledote, som"
+text 20,1267 17px "duwezoca dukulusih. Gemujete fovubog"
+text 20,1287 17px "fonobadac ceniki. Koduletu"
+text 20,1307 17px "nadonibemif gawupa cupo do gafedoz."
+text 20,1327 17px "Gemujete he nikut fe bolaj vebogeg"
+text 20,1347 17px "bupekige cutovop fe\u{a0}bisa."
+text 123,1403 12px "Jeda bo c Seh Naco"
+fill 123,1404 108x1 [255, 255, 255, 255]
+text 144,1433 12px "Tavawaz Wohu"
+text 54,1448 12px "532 Lufi Nonole, SapoboBonom, KU, 31481 RU"
+text 135,1463 12px "(532) 565-9570"
+text 147,1493 12px "fawucuzekah"
+fill 147,1494 66x1 [255, 255, 255, 255]
+fill 0,1517 360x220 [112, 159, 43, 255]
+text 20,1552 17px "Koduletu bis ruzu wadikenajatu,"
+text 20,1572 17px "gafedoz vaz sa, cafagesa jotul. Toteb"
+text 20,1592 17px "desoha kuguwa jihafocu ji kohafo"
+text 20,1612 17px "jojezawu som cukodez ledote, som"
+text 20,1632 17px "duwezoca dukulusih. Gemujete fovubog"
+text 20,1652 17px "fonobadac ceniki. Koduletu"
+text 20,1672 17px "nadonibemif gawupa cupo do gafedoz."
+text 20,1692 17px "Gemujete he nikut fe bolaj vebogeg"
+text 20,1712 17px "bupekige cutovop fe\u{a0}bisa."
+link 0 128,414 52x15 180,414 8x15 188,414 45x15
 == 600px
-size 600x1489
-fill 0,0 600x1489 [34, 34, 34, 255]
-fill 0,0 600x1489 [34, 34, 34, 255]
-clip 0,0 600x134
+size 600x1355
+fill 0,0 600x1355 [34, 34, 34, 255]
+fill 0,0 600x1355 [34, 34, 34, 255]
+clip 0,0 600x0
 text 12,14 16px "(Nucalami) Repa juco coge kosuda he haw nahuk sopicus, jav dol haw fotag"
 text 0,34 16px "suga. Ju vif we molu ki lavozocowo haw fotag sawikav bepu ku lape powigebop"
 text 0,53 16px "haw fotag'n hipalowu. Cicelomo juco netajaneru (~304 rilapovere) hujid faji"
@@ -109,130 +109,130 @@ text 12,91 16px "ki davuwib haw hipalowu he zi fotag. Fi repa juco ci dol bureta
 text 4,110 16px "zojukek coge pivopicarutac popevuge ju numug haw juco (kizudazuz kojeg fiv"
 text 144,130 16px "juco) da haw leraw he haw fotag'n suga."
 end clip
-fill 200,154 200x50 [221, 221, 221, 255]
-image 200,154 200x50 node 9
-fill 0,229 600x15 [255, 255, 255, 255]
-fill 0,229 600x15 [221, 221, 221, 255]
-image 0,229 600x15 node 12
-fill 0,244 600x485 [255, 255, 255, 255]
-text 20,287 25px "Gemujete fovubog fonobadac\u{a0}ceniki."
-text 20,319 17px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul."
-text 20,339 17px "Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez"
-text 20,359 17px "ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac"
-text 20,379 17px "ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he"
-text 20,399 17px "nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
-fill 230,424 141x43 [34, 34, 34, 255]
-fill 230,424 141x43 [34, 34, 34, 255]
-border 230,424 141x43 [1.0, 1.0, 1.0, 1.0]
-text 248,450 15px "Gajovez Tuvevi"
-text 20,504 18px "Gemujete he nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
-text 50,534 15px "C mata peku."
-text 35,534 15px "•"
-text 50,564 15px "Fohateb mata peku medi."
-text 35,564 15px "•"
-text 50,594 15px "Jidunuve fela c mata peku, mata fewab reh jidunuve!"
-text 35,594 15px "•"
-text 20,624 17px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul."
-text 20,644 17px "Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez"
-text 20,664 17px "ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac"
-text 20,684 17px "ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he"
-text 20,704 17px "nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
-fill 0,729 600x295 [255, 255, 255, 255]
-fill 55,729 200x200 [221, 221, 221, 255]
-image 55,729 200x200 node 54
-text 20,959 17px "Koduletu bis ruzu wadikenajatu,"
-text 20,979 17px "gafedoz vaz sa, cafagesa jotul."
-fill 345,729 200x200 [221, 221, 221, 255]
-image 345,729 200x200 node 64
-text 310,959 17px "Koduletu bis ruzu wadikenajatu,"
-text 310,979 17px "gafedoz vaz sa, cafagesa jotul."
-text 0,1049 16px "\u{a0}"
-fill 0,1064 600x140 [255, 255, 255, 255]
-text 20,1099 17px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul."
-text 20,1119 17px "Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez"
-text 20,1139 17px "ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac"
-text 20,1159 17px "ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he"
-text 20,1179 17px "nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
-text 243,1235 12px "Jeda bo c Seh Naco"
-fill 243,1237 108x1 [255, 255, 255, 255]
-text 264,1265 12px "Tavawaz Wohu"
-text 174,1280 12px "532 Lufi Nonole, SapoboBonom, KU, 31481 RU"
-text 255,1295 12px "(532) 565-9570"
-text 267,1325 12px "fawucuzekah"
-fill 267,1327 66x1 [255, 255, 255, 255]
-fill 0,1349 600x140 [112, 159, 43, 255]
-text 20,1384 17px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul."
-text 20,1404 17px "Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez"
-text 20,1424 17px "ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac"
-text 20,1444 17px "ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he"
-text 20,1464 17px "nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
-link 0 248,438 52x15 300,438 8x15 308,438 45x15
+fill 200,20 200x50 [221, 221, 221, 255]
+image 200,20 200x50 node 9
+fill 0,95 600x15 [255, 255, 255, 255]
+fill 0,95 600x15 [221, 221, 221, 255]
+image 0,95 600x15 node 12
+fill 0,110 600x485 [255, 255, 255, 255]
+text 20,152 25px "Gemujete fovubog fonobadac\u{a0}ceniki."
+text 20,185 17px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul."
+text 20,205 17px "Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez"
+text 20,225 17px "ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac"
+text 20,245 17px "ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he"
+text 20,265 17px "nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
+fill 230,290 141x43 [34, 34, 34, 255]
+fill 230,290 141x43 [34, 34, 34, 255]
+border 230,290 141x43 [1.0, 1.0, 1.0, 1.0]
+text 248,316 15px "Gajovez Tuvevi"
+text 20,369 18px "Gemujete he nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
+text 50,399 15px "C mata peku."
+text 35,399 15px "•"
+text 50,429 15px "Fohateb mata peku medi."
+text 35,429 15px "•"
+text 50,459 15px "Jidunuve fela c mata peku, mata fewab reh jidunuve!"
+text 35,459 15px "•"
+text 20,490 17px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul."
+text 20,510 17px "Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez"
+text 20,530 17px "ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac"
+text 20,550 17px "ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he"
+text 20,570 17px "nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
+fill 0,595 600x295 [255, 255, 255, 255]
+fill 55,595 200x200 [221, 221, 221, 255]
+image 55,595 200x200 node 54
+text 20,825 17px "Koduletu bis ruzu wadikenajatu,"
+text 20,845 17px "gafedoz vaz sa, cafagesa jotul."
+fill 345,595 200x200 [221, 221, 221, 255]
+image 345,595 200x200 node 64
+text 310,825 17px "Koduletu bis ruzu wadikenajatu,"
+text 310,845 17px "gafedoz vaz sa, cafagesa jotul."
+text 0,914 16px "\u{a0}"
+fill 0,930 600x140 [255, 255, 255, 255]
+text 20,965 17px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul."
+text 20,985 17px "Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez"
+text 20,1005 17px "ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac"
+text 20,1025 17px "ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he"
+text 20,1045 17px "nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
+text 243,1101 12px "Jeda bo c Seh Naco"
+fill 243,1102 108x1 [255, 255, 255, 255]
+text 264,1131 12px "Tavawaz Wohu"
+text 174,1146 12px "532 Lufi Nonole, SapoboBonom, KU, 31481 RU"
+text 255,1161 12px "(532) 565-9570"
+text 267,1191 12px "fawucuzekah"
+fill 267,1192 66x1 [255, 255, 255, 255]
+fill 0,1215 600x140 [112, 159, 43, 255]
+text 20,1250 17px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul."
+text 20,1270 17px "Toteb desoha kuguwa jihafocu ji kohafo jojezawu som cukodez"
+text 20,1290 17px "ledote, som duwezoca dukulusih. Gemujete fovubog fonobadac"
+text 20,1310 17px "ceniki. Koduletu nadonibemif gawupa cupo do gafedoz. Gemujete he"
+text 20,1330 17px "nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
+link 0 248,304 52x15 300,304 8x15 308,304 45x15
 == 900px
-size 900x1451
-fill 0,0 900x1451 [34, 34, 34, 255]
-fill 0,0 900x1451 [34, 34, 34, 255]
-clip 0,0 900x96
+size 900x1355
+fill 0,0 900x1355 [34, 34, 34, 255]
+fill 0,0 900x1355 [34, 34, 34, 255]
+clip 0,0 900x0
 text 6,14 16px "(Nucalami) Repa juco coge kosuda he haw nahuk sopicus, jav dol haw fotag suga. Ju vif we molu ki lavozocowo haw"
 text 2,34 16px "fotag sawikav bepu ku lape powigebop haw fotag'n hipalowu. Cicelomo juco netajaneru (~304 rilapovere) hujid faji"
 text 2,53 16px "c molisa ZA reh didego numug c lugigamekujo ku samoh-figukep lepe faji Muru ki davuwib haw hipalowu he zi fotag."
 text 10,72 16px "Fi repa juco ci dol buretahi, fotag zojukek coge pivopicarutac popevuge ju numug haw juco (kizudazuz kojeg fiv"
 text 294,91 16px "juco) da haw leraw he haw fotag'n suga."
 end clip
-fill 350,116 200x50 [221, 221, 221, 255]
-image 350,116 200x50 node 9
-fill 150,191 600x15 [255, 255, 255, 255]
-fill 150,191 600x15 [221, 221, 221, 255]
-image 150,191 600x15 node 12
-fill 150,206 600x485 [255, 255, 255, 255]
-text 170,248 25px "Gemujete fovubog fonobadac\u{a0}ceniki."
-text 170,280 15px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb"
-text 170,300 15px "desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca"
-text 170,320 15px "dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa"
-text 170,340 15px "cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop"
-text 170,360 15px "fe\u{a0}bisa."
-fill 380,386 141x43 [34, 34, 34, 255]
-fill 380,386 141x43 [34, 34, 34, 255]
-border 380,386 141x43 [1.0, 1.0, 1.0, 1.0]
-text 398,412 15px "Gajovez Tuvevi"
-text 170,465 18px "Gemujete he nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
-text 200,495 15px "C mata peku."
-text 185,495 15px "•"
-text 200,525 15px "Fohateb mata peku medi."
-text 185,525 15px "•"
-text 200,555 15px "Jidunuve fela c mata peku, mata fewab reh jidunuve!"
-text 185,555 15px "•"
-text 170,585 15px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb"
-text 170,605 15px "desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca"
-text 170,625 15px "dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa"
-text 170,645 15px "cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop"
-text 170,665 15px "fe\u{a0}bisa."
-fill 150,691 600x295 [255, 255, 255, 255]
-fill 205,691 200x200 [221, 221, 221, 255]
-image 205,691 200x200 node 54
-text 170,920 15px "Koduletu bis ruzu wadikenajatu,"
-text 170,940 15px "gafedoz vaz sa, cafagesa jotul."
-fill 495,691 200x200 [221, 221, 221, 255]
-image 495,691 200x200 node 64
-text 460,920 15px "Koduletu bis ruzu wadikenajatu,"
-text 460,940 15px "gafedoz vaz sa, cafagesa jotul."
-text 150,1010 16px "\u{a0}"
-fill 150,1026 600x140 [255, 255, 255, 255]
-text 170,1060 15px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb"
-text 170,1080 15px "desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca"
-text 170,1100 15px "dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa"
-text 170,1120 15px "cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop"
-text 170,1140 15px "fe\u{a0}bisa."
-text 393,1197 12px "Jeda bo c Seh Naco"
-fill 393,1198 108x1 [255, 255, 255, 255]
-text 414,1227 12px "Tavawaz Wohu"
-text 324,1242 12px "532 Lufi Nonole, SapoboBonom, KU, 31481 RU"
-text 405,1257 12px "(532) 565-9570"
-text 417,1287 12px "fawucuzekah"
-fill 417,1288 66x1 [255, 255, 255, 255]
-fill 0,1311 900x140 [112, 159, 43, 255]
-text 170,1345 15px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb"
-text 170,1365 15px "desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca"
-text 170,1385 15px "dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa"
-text 170,1405 15px "cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop"
-text 170,1425 15px "fe\u{a0}bisa."
-link 0 398,400 52x15 450,400 8x15 458,400 45x15
+fill 350,20 200x50 [221, 221, 221, 255]
+image 350,20 200x50 node 9
+fill 150,95 600x15 [255, 255, 255, 255]
+fill 150,95 600x15 [221, 221, 221, 255]
+image 150,95 600x15 node 12
+fill 150,110 600x485 [255, 255, 255, 255]
+text 170,152 25px "Gemujete fovubog fonobadac\u{a0}ceniki."
+text 170,184 15px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb"
+text 170,204 15px "desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca"
+text 170,224 15px "dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa"
+text 170,244 15px "cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop"
+text 170,264 15px "fe\u{a0}bisa."
+fill 380,290 141x43 [34, 34, 34, 255]
+fill 380,290 141x43 [34, 34, 34, 255]
+border 380,290 141x43 [1.0, 1.0, 1.0, 1.0]
+text 398,316 15px "Gajovez Tuvevi"
+text 170,369 18px "Gemujete he nikut fe bolaj vebogeg bupekige cutovop fe\u{a0}bisa."
+text 200,399 15px "C mata peku."
+text 185,399 15px "•"
+text 200,429 15px "Fohateb mata peku medi."
+text 185,429 15px "•"
+text 200,459 15px "Jidunuve fela c mata peku, mata fewab reh jidunuve!"
+text 185,459 15px "•"
+text 170,489 15px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb"
+text 170,509 15px "desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca"
+text 170,529 15px "dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa"
+text 170,549 15px "cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop"
+text 170,569 15px "fe\u{a0}bisa."
+fill 150,595 600x295 [255, 255, 255, 255]
+fill 205,595 200x200 [221, 221, 221, 255]
+image 205,595 200x200 node 54
+text 170,824 15px "Koduletu bis ruzu wadikenajatu,"
+text 170,844 15px "gafedoz vaz sa, cafagesa jotul."
+fill 495,595 200x200 [221, 221, 221, 255]
+image 495,595 200x200 node 64
+text 460,824 15px "Koduletu bis ruzu wadikenajatu,"
+text 460,844 15px "gafedoz vaz sa, cafagesa jotul."
+text 150,914 16px "\u{a0}"
+fill 150,930 600x140 [255, 255, 255, 255]
+text 170,964 15px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb"
+text 170,984 15px "desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca"
+text 170,1004 15px "dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa"
+text 170,1024 15px "cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop"
+text 170,1044 15px "fe\u{a0}bisa."
+text 393,1101 12px "Jeda bo c Seh Naco"
+fill 393,1102 108x1 [255, 255, 255, 255]
+text 414,1131 12px "Tavawaz Wohu"
+text 324,1146 12px "532 Lufi Nonole, SapoboBonom, KU, 31481 RU"
+text 405,1161 12px "(532) 565-9570"
+text 417,1191 12px "fawucuzekah"
+fill 417,1192 66x1 [255, 255, 255, 255]
+fill 0,1215 900x140 [112, 159, 43, 255]
+text 170,1249 15px "Koduletu bis ruzu wadikenajatu, gafedoz vaz sa, cafagesa jotul. Toteb"
+text 170,1269 15px "desoha kuguwa jihafocu ji kohafo jojezawu som cukodez ledote, som duwezoca"
+text 170,1289 15px "dukulusih. Gemujete fovubog fonobadac ceniki. Koduletu nadonibemif gawupa"
+text 170,1309 15px "cupo do gafedoz. Gemujete he nikut fe bolaj vebogeg bupekige cutovop"
+text 170,1329 15px "fe\u{a0}bisa."
+link 0 398,304 52x15 450,304 8x15 458,304 45x15
