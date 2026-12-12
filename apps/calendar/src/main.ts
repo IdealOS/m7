@@ -32,6 +32,7 @@ import {
   scrollControl,
   layers,
   signal,
+  effect,
   select,
   split,
   textArea,
@@ -77,8 +78,14 @@ import {
   type Placed,
 } from "./calendar.ts";
 
-/** Events a month's day shows before "+2 more". */
+/** The most events a month's day shows before "+2 more". */
 const CHIPS = 3;
+/** A month day's event chip, and the gap above it, in pixels. */
+const CHIP_H = 20;
+/** What a month day holds besides its chips (padding, its number, "+2 more"). */
+const CELL_REST = 4 * 2 + 24 + 2 + 16;
+/** The window's height less the month's day grid: toolbars, names of days, margins. */
+const MONTH_REST = 150;
 /** An agenda or day list row. */
 const ROW = 48;
 /** How far ahead the agenda looks, in days (maild keeps 90). */
@@ -92,7 +99,10 @@ const ALL_DAY_CHIPS = 2;
 
 type View = "month" | "week" | "day" | "agenda";
 
-await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
+// The window's size, set once it's open: how many events a month's day has room for.
+const [winSize, setWinSize] = signal({ width: 1120, height: 740 });
+
+const win = await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
   const calDocs = db.live({ type: "Calendar", limit: 500 });
   const eventDocs = db.live({ type: "Event", limit: 10_000 });
   const accountDocs = db.live({ type: "MailAccount", limit: 1 });
@@ -238,8 +248,8 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
             { gap: 2, padding: [4, 14] },
             hstack(
               { gap: 8, align: "center" },
-              rect({ w: 12, h: 12, radius: 3, color: () => c().color }),
-              checkbox({ label: () => c().name, checked: () => !c().hidden, onChange: (v) => void showCal(c().id, v), grow: 1 }),
+              rect({ w: 12, h: 12, min_w: 12, radius: 3, color: () => c().color }),
+              checkbox({ label: () => c().name, checked: () => !c().hidden, onChange: (v) => void showCal(c().id, v), grow: 1, w: 0, min_w: 0 }),
             ),
             label({ text: () => c().error, size: 11, class: "err", hidden: () => c().error === "" }),
           ),
@@ -261,6 +271,12 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     if (d.equals(day())) parts.push("day-chosen");
     return parts.join(" ");
   };
+  // As many chips as the days have room for at this window size (up to CHIPS),
+  // so a busy day's don't squash into each other.
+  const chipsFit = memo(() => {
+    const cellH = (winSize().height - MONTH_REST) / weeksIn(month());
+    return Math.max(0, Math.min(CHIPS, Math.floor((cellH - CELL_REST) / (CHIP_H + 2))));
+  });
   const chip = (i: number, n: number) => {
     const e = () => eventsOn(cells()[i]!)[n];
     return button({
@@ -269,14 +285,15 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
         if (!x) return "";
         return x.allDay ? x.title || "(No title)" : `${timeText(x, tz).split(" – ")[0]} ${x.title || "(No title)"}`;
       },
-      hidden: () => e() === undefined,
+      hidden: () => e() === undefined || n >= chipsFit(),
       size: 11,
       class: "event-chip",
       w: "100%",
       min_w: 0,
       color: () => color(e()),
       text_color: "#ffffff",
-      h: 20,
+      h: CHIP_H,
+      min_h: CHIP_H,
       onClick: () => {
         const x = e();
         if (!x) return;
@@ -301,10 +318,10 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
       ),
       ...Array.from({ length: CHIPS }, (_, n) => chip(i, n)),
       label({
-        text: () => `+${eventsOn(cells()[i]!).length - CHIPS} more`,
+        text: () => `+${eventsOn(cells()[i]!).length - chipsFit()} more`,
         size: 11,
         color: "$muted",
-        hidden: () => eventsOn(cells()[i]!).length <= CHIPS,
+        hidden: () => eventsOn(cells()[i]!).length <= chipsFit(),
       }),
     );
   const week = (w: number) =>
@@ -669,7 +686,7 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     const e = () => allDayOn(events(), dayAt(i), tz)[n];
     return button({
       label: () => e()?.title || "(No title)",
-      hidden: () => e() === undefined,
+      hidden: () => e() === undefined || n >= chipsFit(),
       size: 11,
       class: "event-chip",
       w: "100%",
@@ -748,16 +765,21 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
   const main = vstack(
     { grow: 1 },
     toolbar(
-      { padding: 10, gap: 8, align: "center" },
+      { padding: [10, 10, 4, 10], gap: 8, align: "center" },
       button({ icon: "plus", label: "New event", class: "primary", hidden: () => writable().length === 0, onClick: () => newEvent() }),
       button({ label: "Today", onClick: goToday }),
-      button({ icon: "chevron-left", label: "", w: 32, onClick: () => step(-1), hidden: () => view() === "agenda" }),
-      button({ icon: "chevron-right", label: "", w: 32, onClick: () => step(1), hidden: () => view() === "agenda" }),
-      label({ text: title, size: 18, weight: "bold", grow: 1, truncate: true }),
+      vstack({ grow: 1 }),
       tab("month", "Month"),
       tab("week", "Week"),
       tab("day", "Day"),
       tab("agenda", "Agenda"),
+    ),
+    // The title on a row of its own, with room for a week's ("Nov 30 – Dec 6, 2026").
+    hstack(
+      { padding: [4, 10, 8, 10], gap: 8, align: "center" },
+      button({ icon: "chevron-left", label: "", w: 32, onClick: () => step(-1), hidden: () => view() === "agenda" }),
+      button({ icon: "chevron-right", label: "", w: 32, onClick: () => step(1), hidden: () => view() === "agenda" }),
+      label({ text: title, size: 20, weight: "bold", grow: 1, w: 0, truncate: true }),
     ),
     hstack({ grow: 1, align: "stretch", padding: [0, 10, 10, 10] }, monthView, timeView, agendaView),
   );
@@ -769,3 +791,5 @@ await openWindow({ title: "Calendar", width: 1120, height: 740, style }, () => {
     times.node,
   );
 });
+
+effect(() => setWinSize(win.size()));
