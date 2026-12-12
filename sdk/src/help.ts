@@ -96,6 +96,8 @@ export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
         { grow: 1 },
         html({
           doc: tree,
+          // The app's own pages, normalized as first-party by helpPage.
+          firstParty: true,
           images,
           source: () => `help ${history()[history().length - 1]}`,
           hidden: () => tree() === null,

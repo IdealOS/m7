@@ -70,7 +70,8 @@ pub const PAGE_MAX_HEIGHT: u32 = 8192;
 pub fn html_page(doc: &serde_json::Value, width: u32, max_height: u32) -> Result<Image, String> {
     use protocol::{NodeKind, SceneOp};
 
-    let parsed = crate::html::parse(doc.clone())?;
+    // A tree the caller made (a tool's, a test's): as first-party as it says.
+    let parsed = crate::html::parse_as(doc.clone(), true)?;
     let mut fonts = crate::fonts::ui_only();
     let laid = crate::html::lay_out(
         &parsed,
@@ -90,7 +91,11 @@ pub fn html_page(doc: &serde_json::Value, width: u32, max_height: u32) -> Result
             props: props(serde_json::json!({"x": 0, "y": 0, "w": width, "h": height})),
         },
         SceneOp::Insert { parent: crate::scene::ROOT, child: 1, index: usize::MAX },
-        SceneOp::Create { id: 2, kind: NodeKind::Html, props: props(serde_json::json!({"doc": doc})) },
+        SceneOp::Create {
+            id: 2,
+            kind: NodeKind::Html,
+            props: props(serde_json::json!({"doc": doc, "firstParty": true})),
+        },
         SceneOp::Insert { parent: 1, child: 2, index: usize::MAX },
     ]);
     crate::layout::Layout::new(fonts).run(&mut scene);

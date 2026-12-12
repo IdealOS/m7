@@ -67,7 +67,7 @@ fn laid(doc: &Doc, width: f32) -> Layout {
 fn every_layout_holds_its_invariants() {
     for page in common::pages() {
         let doc = &page.doc;
-        doc.validate(&Limits::default()).unwrap_or_else(|e| panic!("{}: {e}", page.name));
+        doc.validate(&Limits::of(doc.profile)).unwrap_or_else(|e| panic!("{}: {e}", page.name));
         for width in WIDTHS {
             let l = laid(doc, width);
             l.check(doc).unwrap_or_else(|e| panic!("{} at {width}px: {e}", page.name));

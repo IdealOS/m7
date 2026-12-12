@@ -43,7 +43,14 @@ fn main() {
             match ext {
                 "html" => {
                     let page = std::fs::read_to_string(path.join(&name)).expect("a corpus page");
-                    let tree = serde_json::to_string(&simplehtml::normalize(&page)).expect("a tree as JSON");
+                    // As their embedders normalize them: help pages and store
+                    // listings are first-party.
+                    let profile = match *prefix {
+                        "help" | "store" => simplehtml::Profile::FirstParty,
+                        _ => simplehtml::Profile::Untrusted,
+                    };
+                    let tree = serde_json::to_string(&simplehtml::normalize_profile(&page, profile))
+                        .expect("a tree as JSON");
                     let out = trees.join(dir);
                     std::fs::create_dir_all(&out).expect("makes OUT_DIR/trees");
                     std::fs::write(out.join(format!("{name}.json")), tree).expect("writes a tree");

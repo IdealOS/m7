@@ -285,6 +285,7 @@ pub fn doc(u: &mut Unstructured) -> Result<Doc> {
             label: None,
             title: None,
             a11y_hidden: false,
+            untrusted: false,
         });
         if i == 0 {
             depth.push(0);
@@ -300,7 +301,18 @@ pub fn doc(u: &mut Unstructured) -> Result<Doc> {
         nodes[parent].children.push(i as NodeId);
         depth.push(depth[parent] + 1);
     }
-    Ok(Doc { version: VERSION, title: None, lang: None, bands, styles, sets, nodes, links, truncated: false })
+    Ok(Doc {
+        version: VERSION,
+        profile: Default::default(),
+        title: None,
+        lang: None,
+        bands,
+        styles,
+        sets,
+        nodes,
+        links,
+        truncated: false,
+    })
 }
 
 // --- Corpus pages ------------------------------------------------------------
@@ -352,7 +364,8 @@ fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 /// often across a media query band), or a fraction of a pixel off (a scaled
 /// screen). Starts at Mail's reading pane width or anywhere.
 pub fn resize_widths(u: &mut Unstructured) -> Vec<f32> {
-    let mut w: f32 = if u.arbitrary().unwrap_or(true) { 600.0 } else { u.int_in_range(1..=2400).unwrap_or(600) as f32 };
+    let mut w: f32 =
+        if u.arbitrary().unwrap_or(true) { 600.0 } else { u.int_in_range(1..=2400).unwrap_or(600) as f32 };
     let mut out = vec![w];
     for _ in 0..u.int_in_range(1..=15).unwrap_or(1) {
         w = match u.int_in_range(0..=7).unwrap_or(0) {
@@ -373,7 +386,10 @@ pub fn page_image_sizes(u: &mut Unstructured, doc: &Doc) -> Vec<Option<(f32, f32
     let mut out = vec![None; doc.nodes.len()];
     for (i, n) in doc.nodes.iter().enumerate() {
         if matches!(n.kind, Kind::Image(_)) && u.arbitrary().unwrap_or(false) {
-            out[i] = Some((u.int_in_range(0..=2000).unwrap_or(0) as f32, u.int_in_range(0..=2000).unwrap_or(0) as f32));
+            out[i] = Some((
+                u.int_in_range(0..=2000).unwrap_or(0) as f32,
+                u.int_in_range(0..=2000).unwrap_or(0) as f32,
+            ));
         }
     }
     while out.last() == Some(&None) {

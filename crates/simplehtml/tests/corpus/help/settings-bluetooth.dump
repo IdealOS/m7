@@ -1,6 +1,7 @@
 title: Some("Bluetooth headphones")
 lang: Some("en")
 bands: [0]
+profile: FirstParty
 
 == from 0px
 Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16.0)]}

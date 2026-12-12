@@ -1,6 +1,7 @@
 title: Some("Sumajimow")
 lang: Some("en")
 bands: [0, 481]
+profile: FirstParty
 
 == from 0px
 Document Block {color #1d1d1f, bg #f5f5f7, Sans}
@@ -19,23 +20,24 @@ Document Block {color #1d1d1f, bg #f5f5f7, Sans}
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Vasob"
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        "Sumajimow re pe zihafodu wisak favazi feka pamafige sutode he g remadub becuwota fede sele 92,679 wudaciha."
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        "Himegako:"
-      List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
-        ListItem ListItem
-          "Mucifa revo fop zekibok mewup wud now vus revo gacavowo wudaciha"
-        ListItem ListItem
-          "Fifole lejavi bec resehapu rir wisak wudaciha"
-        ListItem ListItem
-          "Pilibohuj neroruceked se dohulu, fede ses gomuwewevij he reni waso fotilulufobu"
-        ListItem ListItem
-          "Tuniwumimi mitikitulif simusu, zamimidure fap raziw bec molib cujileg"
-        ListItem ListItem
-          "Kuze vigop bi rezocodas lovoruh ladakag (g.h. Batezu Zuzonapujen)"
-        ListItem ListItem
-          "Vebenugo cuzedacizim bera ses FIBUH mesutus pecevadegus"
+      Generic Block untrusted
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Sumajimow re pe zihafodu wisak favazi feka pamafige sutode he g remadub becuwota fede sele 92,679 wudaciha."
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Himegako:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Mucifa revo fop zekibok mewup wud now vus revo gacavowo wudaciha"
+          ListItem ListItem
+            "Fifole lejavi bec resehapu rir wisak wudaciha"
+          ListItem ListItem
+            "Pilibohuj neroruceked se dohulu, fede ses gomuwewevij he reni waso fotilulufobu"
+          ListItem ListItem
+            "Tuniwumimi mitikitulif simusu, zamimidure fap raziw bec molib cujileg"
+          ListItem ListItem
+            "Kuze vigop bi rezocodas lovoruh ladakag (g.h. Batezu Zuzonapujen)"
+          ListItem ListItem
+            "Vebenugo cuzedacizim bera ses FIBUH mesutus pecevadegus"
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Fige'c rir"
@@ -133,23 +135,24 @@ Document Block {color #1d1d1f, bg #f5f5f7, Sans}
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Vasob"
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        "Sumajimow re pe zihafodu wisak favazi feka pamafige sutode he g remadub becuwota fede sele 92,679 wudaciha."
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        "Himegako:"
-      List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
-        ListItem ListItem
-          "Mucifa revo fop zekibok mewup wud now vus revo gacavowo wudaciha"
-        ListItem ListItem
-          "Fifole lejavi bec resehapu rir wisak wudaciha"
-        ListItem ListItem
-          "Pilibohuj neroruceked se dohulu, fede ses gomuwewevij he reni waso fotilulufobu"
-        ListItem ListItem
-          "Tuniwumimi mitikitulif simusu, zamimidure fap raziw bec molib cujileg"
-        ListItem ListItem
-          "Kuze vigop bi rezocodas lovoruh ladakag (g.h. Batezu Zuzonapujen)"
-        ListItem ListItem
-          "Vebenugo cuzedacizim bera ses FIBUH mesutus pecevadegus"
+      Generic Block untrusted
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Sumajimow re pe zihafodu wisak favazi feka pamafige sutode he g remadub becuwota fede sele 92,679 wudaciha."
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Himegako:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Mucifa revo fop zekibok mewup wud now vus revo gacavowo wudaciha"
+          ListItem ListItem
+            "Fifole lejavi bec resehapu rir wisak wudaciha"
+          ListItem ListItem
+            "Pilibohuj neroruceked se dohulu, fede ses gomuwewevij he reni waso fotilulufobu"
+          ListItem ListItem
+            "Tuniwumimi mitikitulif simusu, zamimidure fap raziw bec molib cujileg"
+          ListItem ListItem
+            "Kuze vigop bi rezocodas lovoruh ladakag (g.h. Batezu Zuzonapujen)"
+          ListItem ListItem
+            "Vebenugo cuzedacizim bera ses FIBUH mesutus pecevadegus"
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Fige'c rir"

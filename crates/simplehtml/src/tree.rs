@@ -30,6 +30,56 @@ pub struct Limits {
     pub bands: usize,
 }
 
+/// Whose content a document is, which decides what normalizing keeps and the
+/// limits it stays within. The embedder chooses it from where the HTML came
+/// from, never from the HTML.
+///
+/// A first-party page comes with the code that shows it (an app's help, the
+/// system's docs), so what it may do is bounded by what that code can do
+/// anyway: features that reach outside the page (opening apps and settings,
+/// sending commands to the app) are for the embedder to grant. Everything
+/// else, mail and feed items above all, is untrusted: today's whitelist and
+/// limits.
+///
+/// A first-party page can hold untrusted content (an app store listing's
+/// description, say) in an element with the `data-untrusted` attribute: that
+/// subtree is normalized as untrusted, its nodes are marked
+/// ([`Node::untrusted`]), and `<style>` elements in it are ignored, so it
+/// can't restyle the page around it. Untrusted content can't mark anything
+/// first-party: in an untrusted document the attribute means nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Profile {
+    #[default]
+    Untrusted,
+    FirstParty,
+}
+
+impl Profile {
+    fn is_untrusted(&self) -> bool {
+        *self == Profile::Untrusted
+    }
+}
+
+impl Limits {
+    /// The limits for a document of `profile`.
+    pub fn of(profile: Profile) -> Limits {
+        match profile {
+            Profile::Untrusted => Limits::default(),
+            // Bigger documents, as docs can be long references. Not deeper and
+            // no more bands: those bound layout's recursion and its work per
+            // resize whatever the content.
+            Profile::FirstParty => Limits {
+                nodes: 50_000,
+                cells: 20_000,
+                text_bytes: 2 * 1024 * 1024,
+                links: 5_000,
+                styles: 8_000,
+                ..Limits::default()
+            },
+        }
+    }
+}
+
 impl Default for Limits {
     fn default() -> Limits {
         Limits {
@@ -48,6 +98,12 @@ impl Default for Limits {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Doc {
     pub version: u32,
+    /// Whose content this is: see [`Profile`]. Only a first-party tree says
+    /// so, so untrusted trees are as they were before profiles. A receiver
+    /// takes a first-party tree as one only from an embedder that asked for
+    /// it ([`Doc::demote`]).
+    #[serde(default, skip_serializing_if = "Profile::is_untrusted")]
+    pub profile: Profile,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub lang: Option<String>,
@@ -103,6 +159,13 @@ pub struct Node {
     /// Kept out of the accessibility tree (`aria-hidden`, decorative images).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub a11y_hidden: bool,
+    /// In a first-party document, part of untrusted content in it
+    /// (`data-untrusted`): it gets only what an untrusted document would.
+    /// Every node of such a subtree is marked, so whoever handles a node
+    /// needn't look at its ancestors. Never set in an untrusted document,
+    /// where everything is untrusted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub untrusted: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -212,6 +275,22 @@ impl Doc {
     }
 
     /// Checks everything layout relies on, for a tree from another process.
+    /// Takes the tree as untrusted, as a receiver does with a first-party
+    /// tree from an embedder that didn't ask for one: what made it can't
+    /// choose its own profile.
+    pub fn demote(&mut self) {
+        self.profile = Profile::Untrusted;
+        for n in &mut self.nodes {
+            n.untrusted = false;
+        }
+    }
+
+    /// Whether node `id` gets first-party features: it's in a first-party
+    /// document and not in untrusted content there.
+    pub fn first_party(&self, id: NodeId) -> bool {
+        self.profile == Profile::FirstParty && self.nodes.get(id as usize).is_some_and(|n| !n.untrusted)
+    }
+
     pub fn validate(&self, limits: &Limits) -> Result<(), String> {
         if self.version != VERSION {
             return Err(format!("version {} isn't {VERSION}", self.version));
@@ -252,6 +331,12 @@ impl Doc {
             if n.link.is_some_and(|l| l as usize >= self.links.len()) {
                 return Err(format!("node {i}'s link"));
             }
+            // Untrusted content is a whole subtree: nothing in it is first-party.
+            if n.untrusted
+                && n.children.iter().any(|&c| self.nodes.get(c as usize).is_some_and(|c| !c.untrusted))
+            {
+                return Err(format!("node {i}'s untrusted content"));
+            }
             match &n.kind {
                 Kind::Text(t) | Kind::Placeholder(t) => text += t.len(),
                 Kind::Cell { colspan, rowspan } => {
@@ -287,11 +372,19 @@ impl Doc {
     /// role, kind, and the style properties that differ from the parent's.
     pub fn dump(&self, band: usize) -> String {
         let mut out = String::new();
-        self.dump_node(0, band, &Style::default(), 0, &mut out);
+        self.dump_node(0, band, &Style::default(), false, 0, &mut out);
         out
     }
 
-    fn dump_node(&self, id: NodeId, band: usize, parent: &Style, depth: usize, out: &mut String) {
+    fn dump_node(
+        &self,
+        id: NodeId,
+        band: usize,
+        parent: &Style,
+        parent_untrusted: bool,
+        depth: usize,
+        out: &mut String,
+    ) {
         let n = &self.nodes[id as usize];
         let s = self.style(id, band);
         out.push_str(&"  ".repeat(depth));
@@ -324,9 +417,12 @@ impl Doc {
         if n.a11y_hidden {
             out.push_str(" hidden");
         }
+        if n.untrusted && !parent_untrusted {
+            out.push_str(" untrusted");
+        }
         out.push('\n');
         for &c in &n.children {
-            self.dump_node(c, band, s, depth + 1, out);
+            self.dump_node(c, band, s, n.untrusted, depth + 1, out);
         }
     }
 }

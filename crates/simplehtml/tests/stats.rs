@@ -109,7 +109,7 @@ fn work_counters_are_current() {
     for page in pages {
         let mut text = String::new();
         if let Some(html) = &page.html {
-            let (_, n) = counted(|| simplehtml::normalize(html));
+            let (_, n) = counted(|| simplehtml::normalize_profile(html, page.doc.profile));
             let _ = writeln!(text, "normalize: {n} allocations");
         }
         for width in [360.0, 600.0, 900.0] {

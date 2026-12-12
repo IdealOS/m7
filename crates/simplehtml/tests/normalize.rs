@@ -3,7 +3,9 @@
 use std::time::{Duration, Instant};
 
 use simplehtml::style::{Display, Length};
-use simplehtml::{Doc, ImageSrc, Kind, Limits, NodeId, Rgba, Role, normalize, normalize_at, normalize_with};
+use simplehtml::{
+    Doc, ImageSrc, Kind, Limits, NodeId, Profile, Rgba, Role, normalize, normalize_at, normalize_with,
+};
 
 /// The first node whose text is `text`, or that holds it.
 fn find_text(doc: &Doc, text: &str) -> NodeId {
@@ -384,4 +386,83 @@ fn the_census_counts_what_normalizing_leaves_out() {
     // Not counted: what it does read, the browser's own defaults (h1's), and
     // what no page shows anyway (scripts).
     assert_eq!(census.dropped.len(), 7, "{census:?}");
+}
+
+// Profiles (#707): untrusted documents are as they were, first-party ones
+// get their own limits, and untrusted content in them stays untrusted.
+
+const LISTING: &str = "<style>p { color: #000080 }</style>\
+    <h1>Notes</h1>\
+    <div data-untrusted><style>p { color: #ff0000 } h1 { display: none }</style>\
+    <p>From the developer</p><div><p>More <b>words</b></p></div></div>\
+    <p>Install</p>";
+
+#[test]
+fn an_untrusted_document_is_as_it_was_before_profiles() {
+    let doc = normalize(LISTING);
+    assert_eq!(doc, simplehtml::normalize_profile(LISTING, Profile::Untrusted));
+    assert_eq!(doc.profile, Profile::Untrusted);
+    // `data-untrusted` means nothing there: nothing is marked, nothing is
+    // first-party, and its sheets apply as any other's.
+    assert!(doc.nodes.iter().all(|n| !n.untrusted));
+    assert!((0..doc.nodes.len() as NodeId).all(|id| !doc.first_party(id)));
+    let json = serde_json::to_string(&doc).unwrap();
+    assert!(!json.contains("profile") && !json.contains("untrusted"), "{json}");
+    assert_eq!(doc.style(find_text(&doc, "Install"), 0).color, Rgba([255, 0, 0, 255]));
+}
+
+#[test]
+fn untrusted_content_in_a_first_party_page_stays_untrusted() {
+    let doc = simplehtml::normalize_first_party(LISTING);
+    assert_eq!(doc.profile, Profile::FirstParty);
+    doc.validate(&Limits::of(Profile::FirstParty)).unwrap();
+    // Every node in the marked element is untrusted, and nothing outside it.
+    let inside = ["From the developer", "More", "words"];
+    for t in inside {
+        let id = find_text(&doc, t);
+        assert!(doc.nodes[id as usize].untrusted && !doc.first_party(id), "{t}");
+    }
+    let marked = parent_of(&doc, parent_of(&doc, find_text(&doc, "From the developer")));
+    assert!(doc.nodes[marked as usize].untrusted);
+    for t in ["Notes", "Install"] {
+        let id = find_text(&doc, t);
+        assert!(!doc.nodes[id as usize].untrusted && doc.first_party(id), "{t}");
+    }
+    assert!(doc.first_party(0));
+    // Its sheet doesn't style the page around it (nor itself): the page's does.
+    let navy = Rgba([0, 0, 128, 255]);
+    assert_eq!(doc.style(find_text(&doc, "Install"), 0).color, navy);
+    assert_eq!(doc.style(find_text(&doc, "From the developer"), 0).color, navy);
+    assert_ne!(doc.style(parent_of(&doc, find_text(&doc, "Notes")), 0).display, Display::None);
+}
+
+#[test]
+fn a_first_party_page_has_room_for_a_long_reference() {
+    // More nodes than an untrusted document may have.
+    let rows: String = (0..12_000).map(|i| format!("<p>Entry {i}</p>")).collect();
+    let untrusted = normalize(&rows);
+    assert!(untrusted.truncated);
+    let first_party = simplehtml::normalize_first_party(&rows);
+    assert!(!first_party.truncated);
+    first_party.validate(&Limits::of(Profile::FirstParty)).unwrap();
+    assert!(first_party.validate(&Limits::default()).is_err(), "too big for the untrusted limits");
+}
+
+#[test]
+fn demoting_a_first_party_tree_makes_all_of_it_untrusted() {
+    let mut doc = simplehtml::normalize_first_party(LISTING);
+    doc.demote();
+    assert_eq!(doc.profile, Profile::Untrusted);
+    assert!(doc.nodes.iter().all(|n| !n.untrusted));
+    assert!((0..doc.nodes.len() as NodeId).all(|id| !doc.first_party(id)));
+    doc.validate(&Limits::default()).unwrap();
+}
+
+#[test]
+fn validation_refuses_first_party_content_inside_untrusted_content() {
+    let mut doc = simplehtml::normalize_first_party(LISTING);
+    let words = find_text(&doc, "words");
+    doc.nodes[words as usize].untrusted = false;
+    let err = doc.validate(&Limits::of(Profile::FirstParty)).unwrap_err();
+    assert!(err.contains("untrusted content"), "{err}");
 }
