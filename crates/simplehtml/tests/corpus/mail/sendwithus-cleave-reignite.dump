@@ -3,7 +3,7 @@ lang: None
 bands: [0]
 
 == from 0px
-Document Block {color #89898d, bg #ffffff, Sans, align Left}
+Document Block {color #89898d, bg #ffffff, Arial, align Left}
   LayoutTable Table {bg #ffffff, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -69,7 +69,7 @@ Document Block {color #89898d, bg #ffffff, Sans, align Left}
                                                 LayoutTable Table {width Percent(100.0)}
                                                   Generic TableRowGroup {valign Middle}
                                                     Presentation TableRow
-                                                      Presentation cell 1x1 InlineBlock {color #ffffff, bg #48be19, width Px(150.0), valign Middle, underline false}
+                                                      Presentation cell 1x1 InlineBlock {color #ffffff, bg #48be19, Sans, width Px(150.0), valign Middle, underline false}
                                                         Generic Inline
                                                           "Sibuveju Kel!"
                                           Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}

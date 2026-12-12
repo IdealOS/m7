@@ -380,6 +380,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "unicode-script",
  "wgpu",
  "winit",
 ]

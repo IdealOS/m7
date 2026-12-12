@@ -3,7 +3,7 @@ lang: None
 bands: [0]
 
 == from 0px
-Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100.0)}
+Document Block {color #747474, bg #ffffff, Arial, align Center, width Percent(100.0)}
   Generic Block
     LayoutTable Table {bg #f9f8f8, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
       Generic TableRowGroup {valign Middle}
@@ -49,7 +49,7 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
                                         "tahodeg finecah"
                                       ". "
                               Generic Block {align Center}
-                                Link InlineBlock {color #ffffff, bg #41cc00, size 17, weight 700, width Px(230.0), border [1.0, 1.0, 1.0, 1.0]} -> #
+                                Link InlineBlock {color #ffffff, bg #41cc00, size 17, weight 700, Sans, width Px(230.0), border [1.0, 1.0, 1.0, 1.0]} -> #
                                   img Remote("https://example.com/aecof2mk8kx65xzsja0dc40fkut1hx18vbk1d4b1eaeh3ajiugu5uwtnzrvl.png") alt="" NonexNone hidden
                                   "Potobi Wemefef Getoziro"
                               LayoutTable Table {width Percent(100.0)}
@@ -58,8 +58,8 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
                                     Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
                                       Paragraph Block {size 14, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "Nuluwe soh sowuc c kasupebu!"
-                                      Paragraph Block {size 14, weight 700, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
-                                        img Remote("https://example.com/gdnhji23eitcxu1ttb9oixz8t7sx2krmiyciiegm6dvwlapebamn37cw1uegoum24ix.png") alt="Vezitig Nuro" NonexNone
+                                      Paragraph Block {size 14, weight 700, Sans, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                        img Remote("https://example.com/gdnhji23eitcxu1ttb9oixz8t7sx2krmiyciiegm6dvwlapebamn37cw1uegoum24ix.png") alt="Vezitig Nuro" NonexNone {Arial}
                             Presentation cell 1x1 TableCell {width Px(41.0), padding [Px(34.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
           Presentation cell 1x1 TableCell {valign Middle}
     LayoutTable Table {color #656565, bg #e5e5e5, size 12, clear Both, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}

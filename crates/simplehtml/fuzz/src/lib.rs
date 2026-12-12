@@ -171,7 +171,22 @@ fn style(u: &mut Unstructured) -> Result<Style> {
         match u.int_in_range(0..=40)? {
             0 => s.color = rgba(u)?,
             1 => s.background = rgba(u)?,
-            2 => s.family = pick(u, &[Family::Sans, Family::Serif, Family::Mono])?,
+            2 => {
+                s.family = pick(
+                    u,
+                    &[
+                        Family::Sans,
+                        Family::Serif,
+                        Family::Mono,
+                        Family::Arial,
+                        Family::Times,
+                        Family::Courier,
+                        Family::Georgia,
+                        Family::Calibri,
+                        Family::Cambria,
+                    ],
+                )?
+            }
             3 => s.font_size = u.int_in_range(6..=96)? as f32,
             4 => s.font_weight = u.int_in_range(100..=900)?,
             5 => s.italic = u.arbitrary()?,

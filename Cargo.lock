@@ -881,6 +881,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "unicode-script",
  "v4l2",
  "wgpu",
  "winit",

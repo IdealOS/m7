@@ -3,7 +3,7 @@ lang: None
 bands: [0]
 
 == from 0px
-Document Block {width Percent(100.0)}
+Document Block {Cambria, width Percent(100.0)}
   LayoutTable Table {width Percent(100.0)} #xdmsvvcffkjnd
     Generic TableRowGroup {valign Middle}
       Presentation TableRow

@@ -9,9 +9,9 @@ Document Block {bg #eef2f1}
       LayoutTable Table {align Start, width Percent(100.0)}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 TableCell {color #0f766e, size 24, weight 700, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 TableCell {color #0f766e, size 24, weight 700, Georgia, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
               "Weekend Walks"
-            Presentation cell 1x1 None {size 13, Sans, align Right, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 None {size 13, Arial, align Right, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
               Link Inline {color #0000ee, underline true} -> https://walks.example.org/view
                 "View online"
       Generic Block
@@ -19,7 +19,7 @@ Document Block {bg #eef2f1}
           LayoutTable Table {width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                Presentation cell 1x1 TableCell {size 15, Arial, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
                   img Remote("https://walks.example.org/img/ridge.jpg") alt="The ridge at sunrise" Some(270)xNone {width Percent(100.0)}
                   Heading(2) Block {size 18, weight 700, margin [Px(10.0), Px(0.0), Px(4.0), Px(0.0)]}
                     "The ridge loop"
@@ -29,7 +29,7 @@ Document Block {bg #eef2f1}
           LayoutTable Table {width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                Presentation cell 1x1 TableCell {size 15, Arial, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
                   img Remote("https://walks.example.org/img/river.jpg") alt="" Some(270)xNone {width Percent(100.0)} hidden
                   Heading(2) Block {size 18, weight 700, margin [Px(10.0), Px(0.0), Px(4.0), Px(0.0)]}
                     "Along the river"
@@ -44,9 +44,9 @@ Document Block {bg #eef2f1}
       LayoutTable Table {align Start, width Percent(100.0)}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 Block {color #666666, size 12, Sans, width Percent(100.0), padding [Px(10.0), Px(20.0), Px(10.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 Block {color #666666, size 12, Arial, width Percent(100.0), padding [Px(10.0), Px(20.0), Px(10.0), Px(20.0)], valign Middle}
               "Weekend Walks, 4 Mill Lane"
-            Presentation cell 1x1 Block {size 12, Sans, align Right, width Percent(100.0), padding [Px(10.0), Px(20.0), Px(10.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 Block {size 12, Arial, align Right, width Percent(100.0), padding [Px(10.0), Px(20.0), Px(10.0), Px(20.0)], valign Middle}
               Link Inline {color #666666, underline true} -> https://walks.example.org/unsubscribe
                 "Unsubscribe"
 
@@ -57,9 +57,9 @@ Document Block {bg #eef2f1}
       LayoutTable Table {align Start, width Percent(100.0)}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 TableCell {color #0f766e, size 24, weight 700, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 TableCell {color #0f766e, size 24, weight 700, Georgia, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
               "Weekend Walks"
-            Presentation cell 1x1 TableCell {size 13, Sans, align Right, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 TableCell {size 13, Arial, align Right, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
               Link Inline {color #0000ee, underline true} -> https://walks.example.org/view
                 "View online"
       Generic Block
@@ -67,7 +67,7 @@ Document Block {bg #eef2f1}
           LayoutTable Table {width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                Presentation cell 1x1 TableCell {size 15, Arial, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
                   img Remote("https://walks.example.org/img/ridge.jpg") alt="The ridge at sunrise" Some(270)xNone {width Percent(100.0)}
                   Heading(2) Block {size 18, weight 700, margin [Px(10.0), Px(0.0), Px(4.0), Px(0.0)]}
                     "The ridge loop"
@@ -77,7 +77,7 @@ Document Block {bg #eef2f1}
           LayoutTable Table {width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {size 15, Sans, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                Presentation cell 1x1 TableCell {size 15, Arial, align Left, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
                   img Remote("https://walks.example.org/img/river.jpg") alt="" Some(270)xNone {width Percent(100.0)} hidden
                   Heading(2) Block {size 18, weight 700, margin [Px(10.0), Px(0.0), Px(4.0), Px(0.0)]}
                     "Along the river"
@@ -92,8 +92,8 @@ Document Block {bg #eef2f1}
       LayoutTable Table {align Start, width Percent(100.0)}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 TableCell {color #666666, size 12, Sans, width Percent(50.0), padding [Px(10.0), Px(20.0), Px(10.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 TableCell {color #666666, size 12, Arial, width Percent(50.0), padding [Px(10.0), Px(20.0), Px(10.0), Px(20.0)], valign Middle}
               "Weekend Walks, 4 Mill Lane"
-            Presentation cell 1x1 TableCell {size 12, Sans, align Right, width Percent(50.0), padding [Px(10.0), Px(20.0), Px(10.0), Px(20.0)], valign Middle}
+            Presentation cell 1x1 TableCell {size 12, Arial, align Right, width Percent(50.0), padding [Px(10.0), Px(20.0), Px(10.0), Px(20.0)], valign Middle}
               Link Inline {color #666666, underline true} -> https://walks.example.org/unsubscribe
                 "Unsubscribe"

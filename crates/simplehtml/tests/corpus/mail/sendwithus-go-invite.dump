@@ -3,7 +3,7 @@ lang: None
 bands: [0, 600]
 
 == from 0px
-Document Block {color #5e5e5e, bg #ffffff, Sans, width Percent(100.0)}
+Document Block {color #5e5e5e, bg #ffffff, Arial, width Percent(100.0)}
   LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -105,7 +105,7 @@ Document Block {color #5e5e5e, bg #ffffff, Sans, width Percent(100.0)}
                             " © 3104 Mah Vetosi Bugomaho "
 
 == from 600px
-Document Block {color #5e5e5e, bg #ffffff, Sans, width Percent(100.0)}
+Document Block {color #5e5e5e, bg #ffffff, Arial, width Percent(100.0)}
   LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow

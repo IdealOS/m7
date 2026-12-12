@@ -26,6 +26,8 @@ bus-client.workspace = true
 tokio.workspace = true
 wgpu.workspace = true
 glyphon.workspace = true
+# The Script type cosmic-text's font fallback takes (the version it already uses).
+unicode-script = "0.5"
 swash.workspace = true
 kurbo.workspace = true
 taffy.workspace = true

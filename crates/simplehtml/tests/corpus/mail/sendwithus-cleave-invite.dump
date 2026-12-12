@@ -3,7 +3,7 @@ lang: None
 bands: [0]
 
 == from 0px
-Document Block {color #89898d, bg #ffffff, Sans, align Left}
+Document Block {color #89898d, bg #ffffff, Arial, align Left}
   LayoutTable Table {bg #ffffff, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -83,7 +83,7 @@ Document Block {color #89898d, bg #ffffff, Sans, align Left}
                                                 LayoutTable Table {width Percent(100.0)}
                                                   Generic TableRowGroup {valign Middle}
                                                     Presentation TableRow
-                                                      Presentation cell 1x1 InlineBlock {color #ffffff, bg #48be19, width Px(150.0), valign Middle, underline false}
+                                                      Presentation cell 1x1 InlineBlock {color #ffffff, bg #48be19, Sans, width Px(150.0), valign Middle, underline false}
                                                         Generic Inline
                                                           "Sori za dad!"
                                           Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
@@ -98,7 +98,7 @@ Document Block {color #89898d, bg #ffffff, Sans, align Left}
                                         Presentation TableRow
                                           Presentation cell 1x1 TableCell {align Right, width Px(130.0), padding [Px(5.0), Px(5.0), Px(5.0), Px(5.0)], valign Middle}
                                             " Sigedavo fibo: "
-                                          Presentation cell 1x1 TableCell {Mono, width Px(150.0), padding [Px(0.0), Px(0.0), Px(0.0), Px(15.0)], border [1.0, 1.0, 1.0, 1.0], valign Middle}
+                                          Presentation cell 1x1 TableCell {Courier, width Px(150.0), padding [Px(0.0), Px(0.0), Px(0.0), Px(15.0)], border [1.0, 1.0, 1.0, 1.0], valign Middle}
                                             Generic Inline {weight 700}
                                               "s86uh$z!#wu"
                                           Presentation cell 1x1 TableCell {valign Middle}

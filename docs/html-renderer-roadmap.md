@@ -78,7 +78,7 @@ The phases below are the expected order based on how marketing and notification 
 
 What stays out in every profile: JavaScript, `position: fixed`, animations, and fetching web fonts. Interaction is declarative instead, using the standard [Invoker Commands API](https://developer.mozilla.org/en-US/docs/Web/API/Invoker_Commands_API) (Baseline 2025): a `button` with `commandfor` and `command`. The renderer handles the built-in commands itself (`show-modal` and `close` on `dialog`, `show-popover`, `hide-popover` and `toggle-popover` on `popover` elements), alongside `details`. Custom `--name` commands, which on the web fire a `command` event for script, go to the embedding app as an action event with the command name and target id instead. A help page can then open a dialog, toggle a section, or send `--open-settings` to its app with no script, and the same markup still works in a browser.
 
-**Built-in fonts instead of web fonts.** Today every `font-family` folds into three families (drawn with Inter, DejaVu Serif and Space Mono), so line breaks and table widths differ from what the sender saw. Phase 2 ships open-licensed fonts whose glyph widths match the fonts email asks for, and maps names to them in `normalize`:
+**Built-in fonts instead of web fonts.** `font-family` used to fold into three families (drawn with Inter, DejaVu Serif and Space Mono), so line breaks and table widths differed from what the sender saw. Phase 2 ships open-licensed fonts whose glyph widths match the fonts email asks for, and maps names to them in `normalize` (done in #802: the first name in the list with a face wins, as in a browser, and Liberation 2.1.5 was picked over Arimo/Tinos/Cousine for being smaller):
 
 | Email asks for | Draw with |
 | --- | --- |

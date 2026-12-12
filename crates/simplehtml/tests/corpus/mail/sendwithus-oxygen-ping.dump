@@ -3,7 +3,7 @@ lang: None
 bands: [0, 481]
 
 == from 0px
-Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
+Document Block {color #676767, bg #f7f7f7, Arial, width Percent(100.0)}
   LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -146,7 +146,7 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
                     br
 
 == from 481px
-Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
+Document Block {color #676767, bg #f7f7f7, Arial, width Percent(100.0)}
   LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow

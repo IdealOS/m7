@@ -30,13 +30,13 @@ Document Block {bg #1e1e1e}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Left}
+                                          Generic Block {color #666666, size 12, Arial, align Left}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/mxpduyuvdbmsmy0ca7k1axe1nwbnn5ysxwqljd9sgv4usni5dc88nh69n.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
                                                 "\u{a0} Zes Kupicar"
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Right}
+                                          Generic Block {color #666666, size 12, Arial, align Right}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/ic1oybszhpldj6glnownroum843mdsf6jeyllf9pdagzgqkybegofg.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
@@ -70,7 +70,7 @@ Document Block {bg #1e1e1e}
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
                           Generic Block
-                            Generic Block {color #ffffff, size 12, Sans, align Center}
+                            Generic Block {color #ffffff, size 12, Arial, align Center}
                               Link Inline -> #
                                 Generic Inline
                                   "DULA"
@@ -129,14 +129,14 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Arial, align Center}
                                             "GI‘C NOKO"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #ffffff, size 60, align Center}
+                                          Generic Block {color #ffffff, size 60, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Humefeko!"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -160,14 +160,14 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             "Kijef hekef luvuc mum bude, tapodifuvef fulavacacam vele."
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 18, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 18, Arial, align Center}
                                             Strong Inline {weight 700}
                                               "SABIB "
                                               Generic Inline {color #a88123}
@@ -196,7 +196,7 @@ Document Block {bg #1e1e1e}
                                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                           "\u{a0}"
                                                                 Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
-                                                                  Generic Block {color #ffffff, Sans, align Center}
+                                                                  Generic Block {color #ffffff, Arial, align Center}
                                                                     Link Inline -> #
                                                                       Generic Inline
                                                                         "CAP'C KIPOKITUG"
@@ -224,7 +224,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Pomopa Ce"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -285,7 +285,7 @@ Document Block {bg #1e1e1e}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
-                          Generic Block {color #666666, size 12, Sans, align Center}
+                          Generic Block {color #666666, size 12, Arial, align Center}
                             " Tido Zovat Nev. 77,"
                             Generic Inline
                             " Kejumuse Jumu 5752,"
@@ -349,13 +349,13 @@ Document Block {bg #1e1e1e}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Left}
+                                          Generic Block {color #666666, size 12, Arial, align Left}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/mxpduyuvdbmsmy0ca7k1axe1nwbnn5ysxwqljd9sgv4usni5dc88nh69n.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
                                                 "\u{a0} Zes Kupicar"
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Right}
+                                          Generic Block {color #666666, size 12, Arial, align Right}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/ic1oybszhpldj6glnownroum843mdsf6jeyllf9pdagzgqkybegofg.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
@@ -389,7 +389,7 @@ Document Block {bg #1e1e1e}
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
                           Generic Block
-                            Generic Block {color #ffffff, size 12, Sans, align Center}
+                            Generic Block {color #ffffff, size 12, Arial, align Center}
                               Link Inline -> #
                                 Generic Inline
                                   "DULA"
@@ -448,14 +448,14 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Arial, align Center}
                                             "GI‘C NOKO"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #ffffff, size 60, align Center}
+                                          Generic Block {color #ffffff, size 60, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Humefeko!"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -479,14 +479,14 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             "Kijef hekef luvuc mum bude, tapodifuvef fulavacacam vele."
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 18, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 18, Arial, align Center}
                                             Strong Inline {weight 700}
                                               "SABIB "
                                               Generic Inline {color #a88123}
@@ -515,7 +515,7 @@ Document Block {bg #1e1e1e}
                                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                           "\u{a0}"
                                                                 Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
-                                                                  Generic Block {color #ffffff, Sans, align Center}
+                                                                  Generic Block {color #ffffff, Arial, align Center}
                                                                     Link Inline -> #
                                                                       Generic Inline
                                                                         "CAP'C KIPOKITUG"
@@ -543,7 +543,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Pomopa Ce"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -604,7 +604,7 @@ Document Block {bg #1e1e1e}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
-                          Generic Block {color #666666, size 12, Sans, align Center}
+                          Generic Block {color #666666, size 12, Arial, align Center}
                             " Tido Zovat Nev. 77,"
                             Generic Inline
                             " Kejumuse Jumu 5752,"

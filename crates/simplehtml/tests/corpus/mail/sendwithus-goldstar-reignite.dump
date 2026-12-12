@@ -30,13 +30,13 @@ Document Block {bg #1e1e1e}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Left}
+                                          Generic Block {color #666666, size 12, Arial, align Left}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/fq7njc013i5ip15xf5lez5bygzhqbibpnffpuuyeq40ucq4a1g569uzs0.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
                                                 "\u{a0} Nul Divubah"
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Right}
+                                          Generic Block {color #666666, size 12, Arial, align Right}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/oww2cka2ijy4pc747hbqwui6p8n9s3brlocs5azt3pnvroalmyjb9q.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
@@ -70,7 +70,7 @@ Document Block {bg #1e1e1e}
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
                           Generic Block
-                            Generic Block {color #ffffff, size 12, Sans, align Center}
+                            Generic Block {color #ffffff, size 12, Arial, align Center}
                               Link Inline -> #
                                 Generic Inline
                                   "ZADI"
@@ -129,14 +129,14 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Arial, align Center}
                                             "COLOP RIMIN"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #ffffff, size 60, align Center}
+                                          Generic Block {color #ffffff, size 60, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Di resu ziw!"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -160,7 +160,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             "Hahov "
                                             Strong Inline {weight 700}
                                               "83%"
@@ -170,7 +170,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 18, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 18, Arial, align Center}
                                             Strong Inline {weight 700}
                                               "GOJA: "
                                               Link Inline {color #a88123} -> #
@@ -199,7 +199,7 @@ Document Block {bg #1e1e1e}
                                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                           "\u{a0}"
                                                                 Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
-                                                                  Generic Block {color #ffffff, Sans, align Center}
+                                                                  Generic Block {color #ffffff, Arial, align Center}
                                                                     Link Inline -> #
                                                                       Generic Inline
                                                                         "BUNO NAT!"
@@ -242,11 +242,11 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {align Left, width Px(1.0), valign Middle}
                                                                 Presentation cell 1x1 TableCell {valign Middle}
-                                                                  Generic Block {color #1e1e1e, size 24, align Left}
+                                                                  Generic Block {color #1e1e1e, size 24, Georgia, align Left}
                                                                     Strong Inline {weight 700}
                                                                       "RETO"
                                                                     " ZORUGURA"
-                                                                  Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                                  Generic Block {color #d2973b, size 14, Arial, align Left}
                                                                     "MI PAJ FAKANU GIGI $83"
                                                                 Presentation cell 1x1 TableCell {align Left, width Px(1.0), valign Middle}
                                                         ColumnHeader cell 1x1 TableCell {align Center, width Px(100.0), valign Top}
@@ -265,11 +265,11 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {align Left, width Px(1.0), valign Middle}
                                                                 Presentation cell 1x1 TableCell {valign Middle}
-                                                                  Generic Block {color #1e1e1e, size 24, align Left}
+                                                                  Generic Block {color #1e1e1e, size 24, Georgia, align Left}
                                                                     Strong Inline {weight 700}
                                                                       "RETO"
                                                                     " VULAPAR"
-                                                                  Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                                  Generic Block {color #d2973b, size 14, Arial, align Left}
                                                                     "MI PAJ FAKANU"
                                                                 Presentation cell 1x1 TableCell {align Left, width Px(1.0), valign Middle}
                                                         ColumnHeader cell 1x1 TableCell {align Center, width Px(25.0), valign Top}
@@ -283,7 +283,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Georgia, align Left}
                                             Emphasis Inline {italic true}
                                               " Di fefe ro'l riwe tawi w wep buwaru tuj dadum ziw'sa tawi teki, di'sa podefama w fov he cibokop wam petirifo gagi di cahim ziw pozaw kibu. "
                                               br
@@ -309,7 +309,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Wekeza De"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -370,7 +370,7 @@ Document Block {bg #1e1e1e}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
-                          Generic Block {color #666666, size 12, Sans, align Center}
+                          Generic Block {color #666666, size 12, Arial, align Center}
                             " Guwa Wadir Caf. 51,"
                             Generic Inline
                             " Leparuha Huwi 1739,"
@@ -434,13 +434,13 @@ Document Block {bg #1e1e1e}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Left}
+                                          Generic Block {color #666666, size 12, Arial, align Left}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/fq7njc013i5ip15xf5lez5bygzhqbibpnffpuuyeq40ucq4a1g569uzs0.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
                                                 "\u{a0} Nul Divubah"
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Right}
+                                          Generic Block {color #666666, size 12, Arial, align Right}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/oww2cka2ijy4pc747hbqwui6p8n9s3brlocs5azt3pnvroalmyjb9q.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
@@ -474,7 +474,7 @@ Document Block {bg #1e1e1e}
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
                           Generic Block
-                            Generic Block {color #ffffff, size 12, Sans, align Center}
+                            Generic Block {color #ffffff, size 12, Arial, align Center}
                               Link Inline -> #
                                 Generic Inline
                                   "ZADI"
@@ -533,14 +533,14 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Arial, align Center}
                                             "COLOP RIMIN"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #ffffff, size 60, align Center}
+                                          Generic Block {color #ffffff, size 60, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Di resu ziw!"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -564,7 +564,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             "Hahov "
                                             Strong Inline {weight 700}
                                               "83%"
@@ -574,7 +574,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 18, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 18, Arial, align Center}
                                             Strong Inline {weight 700}
                                               "GOJA: "
                                               Link Inline {color #a88123} -> #
@@ -603,7 +603,7 @@ Document Block {bg #1e1e1e}
                                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                           "\u{a0}"
                                                                 Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
-                                                                  Generic Block {color #ffffff, Sans, align Center}
+                                                                  Generic Block {color #ffffff, Arial, align Center}
                                                                     Link Inline -> #
                                                                       Generic Inline
                                                                         "BUNO NAT!"
@@ -646,11 +646,11 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {align Left, width Px(1.0), valign Middle}
                                                                 Presentation cell 1x1 TableCell {valign Middle}
-                                                                  Generic Block {color #1e1e1e, size 24, align Left}
+                                                                  Generic Block {color #1e1e1e, size 24, Georgia, align Left}
                                                                     Strong Inline {weight 700}
                                                                       "RETO"
                                                                     " ZORUGURA"
-                                                                  Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                                  Generic Block {color #d2973b, size 14, Arial, align Left}
                                                                     "MI PAJ FAKANU GIGI $83"
                                                                 Presentation cell 1x1 TableCell {align Left, width Px(1.0), valign Middle}
                                                         ColumnHeader cell 1x1 TableCell {align Center, width Px(100.0), valign Top}
@@ -669,11 +669,11 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {align Left, width Px(1.0), valign Middle}
                                                                 Presentation cell 1x1 TableCell {valign Middle}
-                                                                  Generic Block {color #1e1e1e, size 24, align Left}
+                                                                  Generic Block {color #1e1e1e, size 24, Georgia, align Left}
                                                                     Strong Inline {weight 700}
                                                                       "RETO"
                                                                     " VULAPAR"
-                                                                  Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                                  Generic Block {color #d2973b, size 14, Arial, align Left}
                                                                     "MI PAJ FAKANU"
                                                                 Presentation cell 1x1 TableCell {align Left, width Px(1.0), valign Middle}
                                                         ColumnHeader cell 1x1 TableCell {align Center, width Px(25.0), valign Top}
@@ -687,7 +687,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Georgia, align Left}
                                             Emphasis Inline {italic true}
                                               " Di fefe ro'l riwe tawi w wep buwaru tuj dadum ziw'sa tawi teki, di'sa podefama w fov he cibokop wam petirifo gagi di cahim ziw pozaw kibu. "
                                               br
@@ -713,7 +713,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Wekeza De"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -774,7 +774,7 @@ Document Block {bg #1e1e1e}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
-                          Generic Block {color #666666, size 12, Sans, align Center}
+                          Generic Block {color #666666, size 12, Arial, align Center}
                             " Guwa Wadir Caf. 51,"
                             Generic Inline
                             " Leparuha Huwi 1739,"

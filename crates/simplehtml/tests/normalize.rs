@@ -211,7 +211,7 @@ fn legacy_attributes_become_styles() {
     let font = parent_of(&doc, find_text(&doc, "big"));
     let s = doc.style(font, 0);
     assert_eq!((s.font_size, s.color), (24.0, Rgba([0, 0, 255, 255])));
-    assert_eq!(s.family, simplehtml::style::Family::Mono);
+    assert_eq!(s.family, simplehtml::style::Family::Courier);
     let cell = parent_of(&doc, font);
     let c = doc.style(cell, 0);
     assert_eq!(c.width, Length::Percent(50.0));

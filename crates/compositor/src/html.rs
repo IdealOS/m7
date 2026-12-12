@@ -279,6 +279,12 @@ impl Cache {
                     Family::Sans => &["sans-serif"],
                     Family::Serif => &["serif", "sans-serif"],
                     Family::Mono => &["monospace"],
+                    Family::Arial => &[crate::fonts::ARIAL_FAMILY, "sans-serif"],
+                    Family::Times => &[crate::fonts::TIMES_FAMILY, "serif"],
+                    Family::Courier => &[crate::fonts::COURIER_FAMILY, "monospace"],
+                    Family::Georgia => &[crate::fonts::GEORGIA_FAMILY, "serif"],
+                    Family::Calibri => &[crate::fonts::CALIBRI_FAMILY, "sans-serif"],
+                    Family::Cambria => &[crate::fonts::CAMBRIA_FAMILY, "serif"],
                 };
                 names.iter().map(|n| n.to_string()).collect::<Vec<_>>().into()
             })
@@ -1528,7 +1534,17 @@ mod tests {
         let mut shaper = super::Shaper::default();
         let mut cache = super::Cache::default();
         use simplehtml::style::Family;
-        for family in [Family::Sans, Family::Serif, Family::Mono] {
+        for family in [
+            Family::Sans,
+            Family::Serif,
+            Family::Mono,
+            Family::Arial,
+            Family::Times,
+            Family::Courier,
+            Family::Georgia,
+            Family::Calibri,
+            Family::Cambria,
+        ] {
             for (size, weight, italic) in
                 [(9.0, 400, false), (16.0, 700, false), (13.5, 400, true), (31.0, 400, false)]
             {

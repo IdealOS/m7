@@ -15,9 +15,9 @@ Document Block {bg #eeeeee}
                   img Remote("https://cdn.example.com/logo.png") alt="Tram Co" Some(120)xSome(40) {width Px(120.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
-                  Heading(1) Block {color #1d3557, size 28, weight 700, margin [Px(18.76), Px(0.0), Px(18.76), Px(0.0)]}
+                  Heading(1) Block {color #1d3557, size 28, weight 700, Georgia, margin [Px(18.76), Px(0.0), Px(18.76), Px(0.0)]}
                     "Winter timetable"
-                  Paragraph Block {color #333333, Sans, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  Paragraph Block {color #333333, Arial, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
                     " From "
                     Strong Inline {weight 700}
                       "Monday 8 December"
@@ -27,7 +27,7 @@ Document Block {bg #eeeeee}
                     " until midnight. "
               Presentation TableRow
                 Presentation cell 1x1 Block {width Percent(100.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
-                  Generic Inline {color #666666, size 13, Sans}
+                  Generic Inline {color #666666, size 13, Arial}
                     "Left column"
                 Presentation cell 1x1 Block {width Percent(100.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
                   "Right column"
@@ -56,9 +56,9 @@ Document Block {bg #eeeeee}
                   img Remote("https://cdn.example.com/logo.png") alt="Tram Co" Some(120)xSome(40) {width Px(120.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
-                  Heading(1) Block {color #1d3557, size 28, weight 700, margin [Px(18.76), Px(0.0), Px(18.76), Px(0.0)]}
+                  Heading(1) Block {color #1d3557, size 28, weight 700, Georgia, margin [Px(18.76), Px(0.0), Px(18.76), Px(0.0)]}
                     "Winter timetable"
-                  Paragraph Block {color #333333, Sans, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  Paragraph Block {color #333333, Arial, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
                     " From "
                     Strong Inline {weight 700}
                       "Monday 8 December"
@@ -68,7 +68,7 @@ Document Block {bg #eeeeee}
                     " until midnight. "
               Presentation TableRow
                 Presentation cell 1x1 TableCell {width Percent(50.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
-                  Generic Inline {color #666666, size 13, Sans}
+                  Generic Inline {color #666666, size 13, Arial}
                     "Left column"
                 Presentation cell 1x1 TableCell {width Percent(50.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
                   "Right column"
