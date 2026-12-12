@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, syncLine, typedBackProblem } from "../src/offsite.ts";
+import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "../src/offsite.ts";
 
 // As backupd's RecoveryCode::display lays it out.
 const display = [
@@ -80,4 +80,8 @@ test("sync in a line", () => {
   assert.equal(syncLine({ on: true, types: ["Todo"], busy: false, last }, when), "Synced at 9: 1 sent, 3 received.");
   assert.equal(syncLine({ on: true, types: ["Todo"], busy: false, last: { ...last, skipped: 2 } }, when), "Synced at 9: 1 sent, 3 received, 2 couldn't be read.");
   assert.equal(syncLine({ on: true, types: ["Todo"], busy: false, last, error: "unreachable" }, when), "Sync failed: unreachable");
+});
+
+test("sync carries the Todo app's projects and areas with its to-dos", () => {
+  assert.deepEqual([...SYNC_TYPES].sort(), ["Area", "Project", "Todo"]);
 });
