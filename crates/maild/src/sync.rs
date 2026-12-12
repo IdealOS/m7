@@ -97,7 +97,7 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn query(doc_type: &str, filter: Value) -> Query {
+pub(crate) fn query(doc_type: &str, filter: Value) -> Query {
     Query { filter: filter.as_object().cloned().unwrap_or_default(), ..Query::all(doc_type) }
 }
 
@@ -657,9 +657,11 @@ impl<D: Docs> Engine<D> {
             return Ok(None);
         };
         // Its HTML as a tree, made by the sandboxed worker, off this thread.
+        let mut features = None;
         if let Some(html) = message::html_body(&msg) {
             let wanted = cids(&html);
             if let Ok(Some(tree)) = tokio::task::spawn_blocking(move || crate::html::to_doc(&html)).await {
+                features = Some(crate::tally::features(&tree.dropped));
                 data.insert("htmlTree".into(), tree.doc);
                 let images = self.inline_images(id, &msg, &wanted, tree.pictures).await?;
                 if !images.is_empty() {
@@ -671,6 +673,13 @@ impl<D: Docs> Engine<D> {
         let date = data.get("date").and_then(Value::as_i64).unwrap_or(0);
         let existing = self.one(EMAIL, json!({"gmailId": id})).await?;
         self.write_email(existing.as_ref(), data).await?;
+        // Counted once, when it's first stored (not when it's fetched
+        // again); a tally that can't be kept doesn't stop the mail.
+        if let (None, Some(features)) = (&existing, &features)
+            && let Err(e) = crate::tally::count(&self.docs, features).await
+        {
+            log::warn!("maild: the CSS tally: {e}");
+        }
         Ok(Some((thread, date)))
     }
 

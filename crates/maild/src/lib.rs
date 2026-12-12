@@ -27,6 +27,7 @@ pub mod message;
 pub mod people;
 pub mod pictures;
 pub mod sync;
+pub mod tally;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
