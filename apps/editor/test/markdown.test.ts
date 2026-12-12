@@ -1,24 +1,34 @@
-// The preview's Markdown: blocks, inline marks taken out, links kept.
+// The preview's Markdown: blocks, inline marks as HTML, and the page it makes.
 
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { blobRefs, docLinks, imageLine, inline, parse } from "../src/markdown.ts";
+import { blobRefs, docLinks, imageLine, inlineHtml, parse, toHtml } from "../src/markdown.ts";
+import { docTarget } from "../src/links.ts";
 
 const ID = "01a21a7a-007e-74b5-9e52-44e947d4b90a";
 const HASH = "a".repeat(64);
 
-test("inline marks come out and links are listed", () => {
-  assert.deepEqual(inline("some **bold**, _soft_ and `code`"), { text: "some bold, soft and code", links: [], strong: false });
-  assert.deepEqual(inline(`see [the plan](doc:${ID}) or [web](https://x.org)`).links, [
-    { text: "the plan", target: `doc:${ID}` },
-    { text: "web", target: "https://x.org" },
-  ]);
-  assert.equal(inline("**all of it**").strong, true);
-  assert.equal(inline("snake_case_name stays").text, "snake_case_name stays");
+test("inline marks become HTML", () => {
+  assert.equal(inlineHtml("some **bold**, _soft_ and `code`"), "some <strong>bold</strong>, <em>soft</em> and <code>code</code>");
+  assert.equal(
+    inlineHtml(`see [the *plan*](doc:${ID}) or [web](https://x.org)`),
+    `see <a href="doc:${ID}">the <em>plan</em></a> or <a href="https://x.org">web</a>`,
+  );
+  assert.equal(inlineHtml(`![a cat](blob:${HASH})`), `<img src="blob:${HASH}" alt="a cat">`);
+  // Marks inside code stay as written; words with underscores aren't emphasis.
+  assert.equal(inlineHtml("`a **b**` and snake_case_name"), "<code>a **b**</code> and snake_case_name");
 });
 
-test("blocks: headings, paragraphs, lists, quotes, code, rules, images", () => {
+test("what a note says is never HTML", () => {
+  assert.equal(inlineHtml(`<script>x()</script> & "q"`), "&lt;script&gt;x()&lt;/script&gt; &amp; &quot;q&quot;");
+  assert.equal(inlineHtml(`[x](a"onclick="y)`), `<a href="a&quot;onclick=&quot;y">x</a>`);
+  assert.equal(inlineHtml("`<b>`"), "<code>&lt;b&gt;</code>");
+  assert.ok(!toHtml("```\n</pre><script>\n```").includes("<script>"));
+});
+
+test("blocks: headings, paragraphs, lists, quotes, code, rules", () => {
   const md = [
     "# Title #",
     "",
@@ -36,26 +46,46 @@ test("blocks: headings, paragraphs, lists, quotes, code, rules, images", () => {
     "  # not a heading",
     "```",
     "---",
-    `![a cat](blob:${HASH})`,
   ].join("\n");
   assert.deepEqual(parse(md), [
-    { kind: "heading", level: 1, text: "Title", links: [] },
-    { kind: "paragraph", text: "A paragraph over two lines.", links: [], strong: false },
-    { kind: "item", marker: "•", depth: 0, text: "one", links: [] },
-    { kind: "item", marker: "•", depth: 1, text: "nested", links: [] },
-    { kind: "item", marker: "2.", depth: 0, text: "two", links: [] },
-    { kind: "quote", text: "quoted more", links: [] },
+    { kind: "heading", level: 1, md: "Title" },
+    { kind: "paragraph", md: "A paragraph over two lines." },
+    { kind: "item", ordered: false, depth: 0, md: "one" },
+    { kind: "item", ordered: false, depth: 1, md: "nested" },
+    { kind: "item", ordered: true, depth: 0, md: "two" },
+    { kind: "quote", md: "quoted more" },
     { kind: "code", text: "let x = 1;\n  # not a heading" },
     { kind: "rule" },
-    { kind: "image", alt: "a cat", blob: HASH },
   ]);
   assert.deepEqual(parse(""), []);
+});
+
+test("lists nest, and a different kind of list starts a new one", () => {
+  const body = toHtml("- a\n  - b\n- c\n1. d").replace(/<style>[^]*?<\/style>\n/, "");
+  assert.equal(body, ["<ul>", "<li>a", "<ul>", "<li>b", "</li></ul>", "</li>", "<li>c", "</li></ul>", "<ol>", "<li>d", "</li></ol>"].join("\n"));
+});
+
+test("tasks show their boxes", () => {
+  const body = toHtml("- [x] done\n- [ ] not yet").replace(/<style>[^]*?<\/style>\n/, "");
+  assert.ok(body.includes("<li>☑ done") && body.includes("<li>☐ not yet"), body);
 });
 
 test("document links and images are found once each", () => {
   const md = `[a](doc:${ID}) and [b](doc:${ID}) ![x](blob:${HASH}) [c](doc:nope)`;
   assert.deepEqual(docLinks(md), [ID]);
   assert.deepEqual(blobRefs(md), [HASH]);
+  assert.equal(docTarget(`doc:${ID}`), ID);
+  assert.equal(docTarget("doc:nope"), null);
+  assert.equal(docTarget("https://x.org"), null);
+});
+
+test("the corpus page is the sample note's preview", () => {
+  // simplehtml's corpus keeps it, with its dumps and a pixel snapshot; this
+  // keeps it in step with toHtml. Run with UPDATE_CORPUS=1 to rewrite it.
+  const dir = new URL("../../../crates/simplehtml/tests/corpus/editor/", import.meta.url);
+  const page = toHtml(readFileSync(new URL("sample.md", import.meta.url), "utf8"));
+  if (process.env.UPDATE_CORPUS) writeFileSync(new URL("sample.html", dir), page);
+  assert.equal(readFileSync(new URL("sample.html", dir), "utf8"), page);
 });
 
 test("a pasted picture becomes an image line the preview shows", () => {

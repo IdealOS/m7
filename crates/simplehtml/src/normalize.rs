@@ -771,7 +771,21 @@ impl<'a> Builder<'a> {
                     return None;
                 }
                 Kind::Image(Image {
-                    src: dom.attr(i, "src").map(|s| image_src(&self.resolve(s))).unwrap_or(ImageSrc::None),
+                    src: dom
+                        .attr(i, "src")
+                        .map(|s| {
+                            let s = self.resolve(s);
+                            match image_src(&s) {
+                                // The page's own pictures stored as blobs (the
+                                // Editor's `blob:<sha-256>`): found in `images`
+                                // as relative ones are.
+                                ImageSrc::None if self.profile == Profile::FirstParty && !self.untrusted => {
+                                    own_url(&s, "blob:").map_or(ImageSrc::None, ImageSrc::Relative)
+                                }
+                                src => src,
+                            }
+                        })
+                        .unwrap_or(ImageSrc::None),
                     alt: dom.attr(i, "alt").map(short).unwrap_or_default(),
                     width,
                     height,
@@ -843,7 +857,13 @@ impl<'a> Builder<'a> {
 
     /// A link's index, or `None` for a scheme that isn't allowed.
     fn link(&mut self, href: &str) -> Option<u32> {
-        let href = clean_url(&self.resolve(href))?;
+        let resolved = self.resolve(href);
+        // A first-party page's own content may also link to a document (the
+        // Editor's `doc:<id>`), which the app showing it decides what to do
+        // with.
+        let first_party = self.profile == Profile::FirstParty && !self.untrusted;
+        let href =
+            clean_url(&resolved).or_else(|| first_party.then(|| own_url(&resolved, "doc:")).flatten())?;
         if let Some(&i) = self.link_keys.get(&href) {
             return Some(i);
         }
@@ -1054,9 +1074,11 @@ impl<'a> Builder<'a> {
         let dom = self.dom;
         let mut out = Vec::new();
         let attr = |n: &str| dom.attr(i, n).map(str::trim).filter(|v| !v.is_empty());
+        let first_party =
+            self.profile == Profile::FirstParty && !self.untrusted && dom.attr(i, "data-untrusted").is_none();
         if tag == "a"
             && let Some(h) = attr("href")
-            && clean_url(h).is_some()
+            && (clean_url(h).is_some() || first_party && own_url(h, "doc:").is_some())
         {
             out.push(("color", self.link_color.clone().unwrap_or_else(|| "#0000ee".into())));
             out.push(("text-decoration", "underline".into()));
@@ -1460,6 +1482,16 @@ pub fn clean_url(href: &str) -> Option<String> {
         }
         _ => Some(url),
     }
+}
+
+/// `href` if it starts with `scheme` (any case) and goes on with nothing but
+/// what an id or a hash is made of.
+fn own_url(href: &str, scheme: &str) -> Option<String> {
+    let href = href.trim();
+    let rest = href.get(scheme.len()..).filter(|_| href[..scheme.len()].eq_ignore_ascii_case(scheme))?;
+    let ok =
+        !rest.is_empty() && rest.len() <= 128 && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    ok.then(|| format!("{scheme}{rest}"))
 }
 
 /// What a media card stands for.

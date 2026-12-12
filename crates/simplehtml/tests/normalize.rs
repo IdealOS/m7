@@ -502,3 +502,20 @@ fn validation_refuses_flexbox_in_untrusted_content() {
     let err = doc.validate(&Limits::of(Profile::FirstParty)).unwrap_err();
     assert!(err.contains("first-party style"), "{err}");
 }
+
+#[test]
+fn a_first_party_pages_own_content_links_to_documents_and_shows_blobs() {
+    let page = "<p><a href='doc:1234'>a note</a> <a href='javascript:x()'>no</a> \
+                <a href='https://example.com/'>web</a> <img src='blob:abcd' alt='pic'></p>\
+                <div data-untrusted><a href='doc:5678'>theirs</a></div>";
+    let doc = simplehtml::normalize_first_party(page);
+    assert_eq!(doc.links, vec!["doc:1234".to_string(), "https://example.com/".to_string()]);
+    let pic = doc.nodes.iter().find_map(|n| match &n.kind {
+        simplehtml::Kind::Image(i) => Some(i.src.clone()),
+        _ => None,
+    });
+    assert_eq!(pic, Some(simplehtml::ImageSrc::Relative("blob:abcd".into())));
+    // Untrusted documents keep only the usual schemes.
+    let untrusted = normalize(page);
+    assert_eq!(untrusted.links, vec!["https://example.com/".to_string()]);
+}

@@ -18,9 +18,11 @@ pub struct Page {
 }
 
 /// The profile the embedder that shows a corpus page gives it: help pages
-/// and app store listings are first-party, mail and feed items untrusted.
+/// app store listings and the Editor's Markdown previews are first-party,
+/// mail and feed items untrusted.
 pub fn profile_of(path: &Path) -> Profile {
-    let first_party = path.components().any(|c| matches!(c.as_os_str().to_str(), Some("help" | "store")));
+    let first_party =
+        path.components().any(|c| matches!(c.as_os_str().to_str(), Some("help" | "store" | "editor")));
     if first_party { Profile::FirstParty } else { Profile::Untrusted }
 }
 

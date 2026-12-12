@@ -143,6 +143,24 @@ async fn load_failures_and_uncaught_errors() {
     assert_eq!(run(&bus, script).await, Exit::Code(7));
 }
 
+/// HTML the app made (the Editor's preview) is made a first-party tree; too
+/// much of it is refused.
+#[tokio::test]
+async fn html_the_app_made_is_made_a_first_party_tree() {
+    let bus = Bus::start("html-string");
+    let script = r#"
+        const fail = (n) => __idealos.exit(n);
+        const tree = await __idealos.htmlString("<h1>Note</h1><p>See <a href='doc:1'>this</a>.<script>x()</script>");
+        if (JSON.stringify(tree.links) !== '["doc:1"]') fail(1);
+        if (tree.profile !== "FirstParty") fail(2);
+        if (JSON.stringify(tree.nodes).includes("x()")) fail(3);
+        try { await __idealos.htmlString("x".repeat(3 * 1024 * 1024)); fail(4); }
+        catch (e) { if (e.code !== "too_large") fail(5); }
+        __idealos.exit(0);
+    "#;
+    assert_eq!(run(&bus, script).await, Exit::Code(0));
+}
+
 /// A help page: a blob read as the app (from a pretend `db`), made a tree.
 #[tokio::test]
 async fn html_pages_are_read_from_blobs_and_made_trees() {

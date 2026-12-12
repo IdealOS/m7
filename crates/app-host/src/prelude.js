@@ -147,6 +147,14 @@
         host.htmlPage(id, String(hash));
       });
     },
+    /** HTML the app made, as a simple HTML tree for an `html` node (first-party). */
+    htmlString(html) {
+      return new Promise((resolve, reject) => {
+        const id = nextId++;
+        callbacks.set(id, (kind, data) => (kind === "ok" ? resolve(data) : reject(busError(data))));
+        host.htmlString(id, String(html));
+      });
+    },
     exit(code) {
       host.exit(code ?? 0);
     },
