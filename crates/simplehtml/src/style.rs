@@ -257,6 +257,13 @@ pub struct Style {
     /// `Auto` is `none`.
     #[serde(skip_serializing_if = "initial::max_width")]
     pub max_width: Length,
+    /// `Auto` is `0`.
+    #[serde(skip_serializing_if = "initial::min_height")]
+    pub min_height: Length,
+    /// `Auto` is `none`. With `overflow: hidden`, `max-height: 0` hides an
+    /// email's preheader.
+    #[serde(skip_serializing_if = "initial::max_height")]
+    pub max_height: Length,
     #[serde(skip_serializing_if = "initial::list_style")]
     pub list_style: ListStyle,
     #[serde(skip_serializing_if = "initial::visible")]
@@ -360,6 +367,12 @@ mod initial {
     pub fn max_width(v: &Length) -> bool {
         *v == style().max_width
     }
+    pub fn min_height(v: &Length) -> bool {
+        *v == style().min_height
+    }
+    pub fn max_height(v: &Length) -> bool {
+        *v == style().max_height
+    }
     pub fn list_style(v: &ListStyle) -> bool {
         *v == style().list_style
     }
@@ -413,6 +426,8 @@ impl Default for Style {
             height: Length::Auto,
             min_width: Length::Auto,
             max_width: Length::Auto,
+            min_height: Length::Auto,
+            max_height: Length::Auto,
             list_style: ListStyle::Disc,
             visible: true,
             overflow_hidden: false,
@@ -469,7 +484,7 @@ impl Style {
             within("column gap", f.column_gap, 0.0..=MAX_LENGTH)?;
             length("flex basis", f.basis, 0.0)?;
         }
-        for l in [self.width, self.height, self.min_width, self.max_width] {
+        for l in [self.width, self.height, self.min_width, self.max_width, self.min_height, self.max_height] {
             length("size", l, 0.0)?;
         }
         for i in 0..4 {
@@ -654,6 +669,11 @@ impl Style {
             "min-width" => set(&mut self.min_width, dimension(lower, size)),
             "max-width" => set(
                 &mut self.max_width,
+                if lower == "none" { Some(Length::Auto) } else { dimension(lower, size) },
+            ),
+            "min-height" => set(&mut self.min_height, dimension(lower, size)),
+            "max-height" => set(
+                &mut self.max_height,
                 if lower == "none" { Some(Length::Auto) } else { dimension(lower, size) },
             ),
             "list-style-type" => set(&mut self.list_style, list_style(lower)),
@@ -935,6 +955,8 @@ const PROPERTIES: &[&str] = &[
     "height",
     "min-width",
     "max-width",
+    "min-height",
+    "max-height",
     "list-style-type",
     "list-style",
     "visibility",
@@ -1014,6 +1036,8 @@ pub fn verdict(name: &str, value: &str) -> Verdict {
             ("height", "333px"),
             ("min-width", "33px"),
             ("max-width", "3333px"),
+            ("min-height", "33px"),
+            ("max-height", "3333px"),
             ("list-style-type", "upper-roman"),
             ("visibility", "hidden"),
             ("overflow", "hidden"),
