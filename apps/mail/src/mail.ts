@@ -150,7 +150,7 @@ export function storageText(account: Doc | undefined): string {
 /** What the status line says, from the account's document (none: no account)
  * and how far a sync has got, which maild tells as it goes (`mail.watch`). */
 export function statusText(account: Doc | undefined, now: number, progress?: Progress | null): string {
-  if (!account || account.data.signedOut === true) return "Not signed in. Run osctl mail login on a computer with a browser.";
+  if (!account || account.data.signedOut === true) return "Not signed in. Sign in to Gmail in Settings, Mail.";
   const p = progress;
   if (account.data.syncing === true) return p && p.total ? `Syncing ${p.done} of ${p.total}…` : "Syncing…";
   if (str(account.data.error)) return `Couldn't sync: ${str(account.data.error)}`;

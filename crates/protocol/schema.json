@@ -3872,6 +3872,24 @@
       ],
       "type": "object"
     },
+    "MailLoginParams": {
+      "description": "Params of `login`: the OAuth client to sign in with (a Google Cloud\n\"Desktop app\" client), for tools. Apps leave them out: maild then uses the\none it was started with (`--client FILE`), or the one kept from the last\nsign-in.",
+      "properties": {
+        "client_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "client_secret": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "MailState": {
       "description": "What maild is doing.",
       "oneOf": [
@@ -9423,6 +9441,10 @@
     "LOCATION_KEY": {
       "description": "The Setting that says where the device is, for the weather: a Place.",
       "value": "location.place"
+    },
+    "MAIL_LOGIN_TIMEOUT_SECS": {
+      "description": "How long maild's `login` waits for the user to sign in, in seconds.",
+      "value": 600
     },
     "MAIL_POLL_SECS": {
       "description": "How often maild asks Gmail what changed, in seconds.",

@@ -22,6 +22,7 @@ pub mod gcal;
 pub mod gmail;
 pub mod google;
 pub mod html;
+pub mod login;
 pub mod message;
 pub mod people;
 pub mod pictures;
@@ -37,11 +38,12 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::mail::{
-    BackfillParams, ConnectParams, MailState, MailStatus, POLL_SECS, PicturesParams, code, method,
+    BackfillParams, ConnectParams, LOGIN_TIMEOUT_SECS, LoginParams, MailState, MailStatus, POLL_SECS,
+    PicturesParams, code, method,
 };
 use protocol::{db, secrets};
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, Notify, watch};
+use tokio::sync::{Mutex, Notify, oneshot, watch};
 
 use crate::calendar::Calendar;
 use crate::contacts::Contacts;
@@ -155,6 +157,11 @@ struct Shared {
     /// How each email's pictures are coming, while they're fetched (or asked
     /// after with `pictures`): by Email id.
     pictures: RefCell<HashMap<String, pictures::Told>>,
+    /// The OAuth client `login` signs in with when it's given none (`maild
+    /// --client FILE`): its id and secret.
+    client: Option<(String, String)>,
+    /// Ends the `login` still waiting, if one is.
+    login: RefCell<Option<oneshot::Sender<()>>>,
 }
 
 fn signed_out() -> MailStatus {
@@ -271,6 +278,68 @@ impl Shared {
             self.status.send_replace(signed_out());
             let _ = sync::note(&docs, json!({"signedOut": true, "syncing": null, "progress": null})).await;
         }
+    }
+
+    /// Keep the tokens `p` in secretsd and sign in with them.
+    async fn keep(&self, p: ConnectParams) -> Result<(), BusError> {
+        let value = serde_json::to_string(&p).expect("serializes");
+        self.secret(secrets::method::PUT, json!({"name": TOKENS_SECRET, "value": value}))
+            .await
+            .map_err(|e| error(bus_code::SERVICE_GONE, format!("couldn't keep the sign-in: {e}")))?;
+        self.use_gmail(self.source.gmail(Some(&p))).await;
+        Ok(())
+    }
+
+    /// `login`: sign in to Google in the Web app (see [`login`]), with the
+    /// client in `p`, or maild's own, or the one kept from the last sign-in.
+    async fn login(&self, p: LoginParams) -> Result<(), BusError> {
+        if matches!(self.source, Source::Fake(_)) {
+            return Ok(()); // a pretend account is always signed in
+        }
+        let kept = || async {
+            match self.tokens().await {
+                Tokens::Got(Some(t)) => Some((t.client_id, t.client_secret)),
+                _ => None,
+            }
+        };
+        let client = match (p.client_id, p.client_secret) {
+            (Some(id), Some(secret)) if !id.is_empty() && !secret.is_empty() => Some((id, secret)),
+            _ => match self.client.clone() {
+                Some(c) => Some(c),
+                None => kept().await,
+            },
+        };
+        let Some((id, secret)) = client else {
+            return Err(error(
+                code::NO_CLIENT,
+                "no Google OAuth client to sign in with: start maild with --client FILE, or connect once with osctl mail login",
+            ));
+        };
+        let (stop, cancel) = oneshot::channel();
+        if let Some(earlier) = self.login.borrow_mut().replace(stop) {
+            let _ = earlier.send(());
+        }
+        let bus = self.bus.clone();
+        let open = |url: String| async move {
+            let params = json!({ "url": url });
+            bus.request(protocol::session::SERVICE, protocol::session::method::OPEN_URL, params)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        };
+        let wait = Duration::from_secs(LOGIN_TIMEOUT_SECS);
+        let signed_in = login::sign_in(id, secret, google::TOKEN_URL, wait, open, cancel).await;
+        let tokens = signed_in.map_err(|e| {
+            log::info!("maild: signing in didn't work: {e}");
+            let c = match e {
+                login::Failed::Rejected(_) => code::REJECTED,
+                login::Failed::Unreachable(_) => code::UNREACHABLE,
+                login::Failed::Abandoned(_) => code::ABANDONED,
+            };
+            error(c, e.to_string())
+        })?;
+        log::info!("maild: signed in on this device");
+        self.keep(tokens).await
     }
 
     async fn secret(&self, method: &str, params: Value) -> Result<Value, String> {
@@ -391,11 +460,12 @@ impl Shared {
                         "a client id, a client secret and a refresh token",
                     ));
                 }
-                let value = serde_json::to_string(&p).expect("serializes");
-                self.secret(secrets::method::PUT, json!({"name": TOKENS_SECRET, "value": value}))
-                    .await
-                    .map_err(|e| error(bus_code::SERVICE_GONE, format!("couldn't keep the sign-in: {e}")))?;
-                self.use_gmail(self.source.gmail(Some(&p))).await;
+                self.keep(p).await?;
+                Ok(status(self))
+            }
+            method::LOGIN => {
+                let p: LoginParams = parse(params)?;
+                self.login(p).await?;
                 Ok(status(self))
             }
             method::DISCONNECT => {
@@ -523,6 +593,12 @@ async fn follow(s: Rc<Shared>, q: Value, what: &str) {
 /// Serve on `bus`, which must already have claimed `mail`, until it closes.
 /// Call it inside a [`tokio::task::LocalSet`].
 pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
+    serve_with(bus, source, None).await
+}
+
+/// [`serve`], with the OAuth client (id, secret) `login` signs in with when
+/// it's given none.
+pub async fn serve_with(bus: Client, source: Source, client: Option<(String, String)>) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let (status, _) = watch::channel(signed_out());
     let shared = Rc::new(Shared {
@@ -537,6 +613,8 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
         push: Notify::new(),
         watchers: RefCell::new(Vec::new()),
         pictures: RefCell::new(HashMap::new()),
+        client,
+        login: RefCell::new(None),
     });
     // session starts every service at once, so at boot (or after a deploy)
     // secretsd may not be serving yet. Start without the tokens then, and keep

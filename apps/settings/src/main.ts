@@ -22,6 +22,7 @@ import {
   button,
   datePicker,
   db,
+  MAIL_LOGIN_TIMEOUT_SECS,
   MAIL_SERVICE,
   dialog,
   each,
@@ -106,7 +107,17 @@ import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./input.ts";
 import { latestOnly } from "./latest.ts";
-import { choiceParams, dayFromIso, dayIso, keepFrom, keepLabel, keepOptions, storedLine } from "./mail.ts";
+import {
+  choiceParams,
+  dayFromIso,
+  dayIso,
+  keepFrom,
+  keepLabel,
+  keepOptions,
+  signInLabel,
+  signInProblem,
+  storedLine,
+} from "./mail.ts";
 import {
   cityOf,
   detailsLine,
@@ -1255,11 +1266,36 @@ function mailSection(shown: () => boolean): UiNode {
     });
   };
   const signedIn = () => account() !== undefined && account()!.data.signedOut !== true;
+  // Signing in on this device: maild opens Google's page in Web and answers
+  // once the user has signed in there (or gives up after 10 minutes). Pressed
+  // again meanwhile, it starts over, and the older call's answer is ignored.
+  const [waiting, setWaiting] = signal(false);
+  let attempt = 0;
+  const signIn = async () => {
+    const mine = ++attempt;
+    setWaiting(true);
+    setMessage("");
+    try {
+      await request(MAIL_SERVICE, "login", {}, { timeoutMs: (MAIL_LOGIN_TIMEOUT_SECS + 30) * 1000 });
+    } catch (e) {
+      if (mine === attempt) {
+        const code = typeof (e as { code?: unknown }).code === "string" ? (e as { code: string }).code : "";
+        setMessage(signInProblem(code, errorText(e)));
+      }
+    } finally {
+      if (mine === attempt) setWaiting(false);
+    }
+  };
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Mail"),
     label({ text: () => (typeof account()?.data.address === "string" ? (account()!.data.address as string) : "No mail account is signed in.") }),
     note(() => storedLine(account()?.data)),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ label: () => signInLabel(waiting(), signedIn()), onClick: () => void signIn() }),
+    ),
+    muted(() => (waiting() ? "Sign in with Google in the Web window. This waits up to 10 minutes." : "")),
     vstack(
       { gap: 6, hidden: () => !signedIn() },
       hstack(

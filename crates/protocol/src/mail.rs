@@ -67,9 +67,11 @@
 //! Calendars need the calendar scope (sign in again).
 //!
 //! maild claims `mail` for what tools and Settings need: signing in and out, a
-//! sync now, and its status. Its tokens are kept in `secretsd`; `connect` is how
-//! they get there (`osctl mail login` runs Google's sign-in on a computer with a
-//! browser and sends them).
+//! sync now, and its status. Its tokens are kept in `secretsd`. `login` gets
+//! them on the device: it opens Google's sign-in in the Web app and takes the
+//! answer on a loopback port. `connect` takes them from elsewhere (`osctl mail
+//! login --client FILE` runs Google's sign-in on a computer with a browser and
+//! sends them).
 //!
 //!
 //! Sync: [`FULL_SYNC_MESSAGES`] messages first (the inbox, then the newest of
@@ -111,6 +113,7 @@ pub const MAX_BODY_BYTES: usize = 256 * 1024;
 /// | `status`     | none                | [`MailStatus`] |
 /// | `watch`      | none                | streamed [`MailStatus`]es: now, then each change |
 /// | `connect`    | [`ConnectParams`]   | [`MailStatus`]: signed in, and a sync started |
+/// | `login`      | [`LoginParams`]     | [`MailStatus`], once the user has signed in to Google in the Web app (up to [`LOGIN_TIMEOUT_SECS`]): send it with a longer timeout |
 /// | `disconnect` | none                | null: the tokens are forgotten (the mail stays) |
 /// | `sync`       | none                | null: a sync has started (or one is running) |
 /// | `backfill`   | [`BackfillParams`]  | null: older mail is fetched (back to `since`), or not; mail before `since` is removed here (not from Gmail) |
@@ -118,6 +121,10 @@ pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
     pub const CONNECT: &str = "connect";
+    /// Sign in on this device: maild opens Google's sign-in in the Web app,
+    /// takes Google's answer on a loopback port, and keeps the tokens as
+    /// `connect` does. A second `login` ends one still waiting.
+    pub const LOGIN: &str = "login";
     pub const DISCONNECT: &str = "disconnect";
     pub const SYNC: &str = "sync";
     pub const BACKFILL: &str = "backfill";
@@ -142,8 +149,15 @@ pub mod code {
     pub const NOT_CONNECTED: &str = "not_connected";
     /// Gmail couldn't be reached: no network, or Google is down.
     pub const UNREACHABLE: &str = "unreachable";
-    /// Gmail refused: the sign-in expired or was revoked.
+    /// Gmail refused: the sign-in expired or was revoked. From `login`: Google
+    /// said no (the user cancelled, or Google wouldn't give a token).
     pub const REJECTED: &str = "rejected";
+    /// `login` has no OAuth client to sign in with: none given, none set with
+    /// `maild --client FILE`, and none kept from an earlier sign-in.
+    pub const NO_CLIENT: &str = "no_client";
+    /// `login` ended without an answer: it waited [`super::LOGIN_TIMEOUT_SECS`],
+    /// or another `login` started.
+    pub const ABANDONED: &str = "abandoned";
 }
 
 /// What maild is doing.
@@ -199,6 +213,29 @@ pub struct BackfillParams {
 /// How many days of mail an account keeps until `backfill` says otherwise: the
 /// last year, so a big mailbox doesn't outgrow a small device.
 pub const DEFAULT_KEEP_DAYS: u32 = 365;
+
+/// How long `login` waits for the user to sign in, in seconds.
+pub const LOGIN_TIMEOUT_SECS: u64 = 600;
+
+/// Params of `login`: the OAuth client to sign in with (a Google Cloud
+/// "Desktop app" client), for tools. Apps leave them out: maild then uses the
+/// one it was started with (`--client FILE`), or the one kept from the last
+/// sign-in.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(rename = "MailLoginParams"))]
+pub struct LoginParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_secret: Option<String>,
+}
+
+impl std::fmt::Debug for LoginParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.debug_struct("LoginParams").field("client_id", &self.client_id).finish_non_exhaustive()
+    }
+}
 
 /// Params of `connect`: an OAuth client (a Google Cloud "Desktop app" client)
 /// and a refresh token it was given for the Gmail scopes.

@@ -1,6 +1,7 @@
-//! `maild [--fake] [--socket PATH]`: run the `mail` service, syncing the Gmail
-//! account whose sign-in is kept in secretsd, or with `--fake` a pretend account
-//! for development.
+//! `maild [--fake] [--client FILE] [--socket PATH]`: run the `mail` service,
+//! syncing the Gmail account whose sign-in is kept in secretsd, or with `--fake`
+//! a pretend account for development. `--client` is the Google OAuth client
+//! ("Desktop app" JSON) that `login` signs in with on this device.
 
 use std::path::PathBuf;
 
@@ -11,16 +12,27 @@ fn main() {
     service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let mut fake = false;
+    let mut client: Option<(String, String)> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--socket" => socket = args.next().map(PathBuf::from),
             "--fake" => fake = true,
+            "--client" => {
+                let file = args.next().unwrap_or_default();
+                match std::fs::read_to_string(&file)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| protocol::google_oauth::client_from(&t))
+                {
+                    Ok(c) => client = Some(c),
+                    Err(e) => log::warn!("maild: no OAuth client from {file}: {e}"),
+                }
+            }
             other => {
                 service::usage_error(
                     "maild",
                     &format!("unknown argument {other}"),
-                    "usage: maild [--fake] [--socket PATH]",
+                    "usage: maild [--fake] [--client FILE] [--socket PATH]",
                 );
             }
         }
@@ -53,6 +65,6 @@ fn main() {
         };
         let bus = service::connect_and_claim(socket, protocol::mail::SERVICE).await?;
         log::info!("maild: serving mail");
-        maild::serve(bus, source).await
+        maild::serve_with(bus, source, client).await
     });
 }

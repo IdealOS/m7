@@ -78,6 +78,9 @@ export const INSPECT_EDITABLE = ["text","label","icon","name","class","color","t
 /** The Setting that says where the device is, for the weather: a Place. */
 export const LOCATION_KEY = "location.place";
 
+/** How long maild's `login` waits for the user to sign in, in seconds. */
+export const MAIL_LOGIN_TIMEOUT_SECS = 600;
+
 /** How often maild asks Gmail what changed, in seconds. */
 export const MAIL_POLL_SECS = 60;
 
@@ -1588,6 +1591,14 @@ export type LogsParams = {
 
 /** Result of `logs`, and each part of its stream: records, oldest first. */
 export type LogsResult = { records: LogRecord[] };
+
+/**
+ * Params of `login`: the OAuth client to sign in with (a Google Cloud
+ * "Desktop app" client), for tools. Apps leave them out: maild then uses the
+ * one it was started with (`--client FILE`), or the one kept from the last
+ * sign-in.
+ */
+export type MailLoginParams = { client_id?: string | null; client_secret?: string | null };
 
 /** What maild is doing. */
 export type MailState =

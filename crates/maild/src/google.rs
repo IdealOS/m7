@@ -22,12 +22,7 @@ use crate::people::{self, People, PeoplePage};
 pub const API: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
 pub const PEOPLE_API: &str = "https://people.googleapis.com/v1";
 pub const CALENDAR_API: &str = "https://www.googleapis.com/calendar/v3";
-pub const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-/// The scopes maild asks for: Gmail's read, label, archive, trash and send (not
-/// delete for good), the contacts, read and write, and the calendars (read and
-/// write, for when events can be changed here).
-pub const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/contacts \
-                         https://www.googleapis.com/auth/calendar";
+pub use protocol::google_oauth::{SCOPE, TOKEN_URL};
 
 /// The most of one answer read: a message with its parts, or a page of history.
 const MAX_BODY: u64 = 32 * 1024 * 1024;
