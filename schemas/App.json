@@ -29,8 +29,8 @@
     },
     "schemes": {
       "type": "array",
-      "description": "The URL schemes it shows (https, http): session's open_url shows an address with one of these in it.",
-      "items": { "enum": ["https", "http"] }
+      "description": "The URL schemes it shows (https, http; settings for Settings alone, which app-host checks): session's open_url shows an address with one of these in it.",
+      "items": { "enum": ["https", "http", "settings"] }
     },
     "category": { "type": "string", "minLength": 1, "maxLength": 32, "description": "The Apps menu's submenu it's listed in, such as Games; at the top level without one." },
     "signature": { "type": "string", "description": "The developer's ed25519 signature over the manifest." }
