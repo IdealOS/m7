@@ -26,10 +26,12 @@ export interface Photo {
   favorite?: boolean;
   /** The file it was imported from. */
   file?: string;
+  /** Its picture's type, as importd read it: `image/jpeg`, `image/heic`, … */
+  mime?: string;
 }
 
 /** The fields a library query needs (not the source's hash and the rest). */
-export const FIELDS = ["blob", "thumb", "taken", "width", "height", "orientation", "camera", "location", "caption", "favorite", "source"];
+export const FIELDS = ["blob", "thumb", "taken", "width", "height", "orientation", "camera", "location", "caption", "favorite", "source", "type"];
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -57,6 +59,7 @@ export function photoOf(d: Doc): Photo | null {
   if (loc && isNum(loc.lat) && isNum(loc.lon)) p.location = { lat: loc.lat, lon: loc.lon };
   if (isStr(data.caption)) p.caption = data.caption;
   if (data.favorite === true) p.favorite = true;
+  if (isStr(data.type)) p.mime = data.type;
   const path = (data.source as { path?: unknown } | null | undefined)?.path;
   if (isStr(path)) p.file = path;
   return p;
@@ -159,4 +162,18 @@ export function positionText(loc: { lat: number; lon: number } | undefined): str
 /** "1 photo", "12 photos". */
 export function photoCount(n: number): string {
   return countText(n, "photo", "photos");
+}
+
+/** Picture types the clipboard (and every app that shows pictures) takes. */
+const CLIP_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/**
+ * Photo `p` as a clipboard item: the picture itself (by its blob), with its
+ * caption as the text for targets that take only text; or null if it can't go
+ * on the clipboard (a HEIC photo, which nothing here decodes, or one whose
+ * size isn't known).
+ */
+export function clipItem(p: Photo): { text: string; image: { blob: string; mime: string; width: number; height: number } } | null {
+  if (!p.mime || !CLIP_TYPES.includes(p.mime) || !p.width || !p.height) return null;
+  return { text: p.caption ?? "", image: { blob: p.blob, mime: p.mime, width: p.width, height: p.height } };
 }

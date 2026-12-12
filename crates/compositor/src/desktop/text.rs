@@ -259,6 +259,9 @@ impl Desktop {
                             self.clipboard = Clipboard::text(text);
                         }
                     }
+                    // A picture goes to the app, if it takes pastes here (the
+                    // Editor puts it in the document): a text widget can't.
+                    'v' if self.clipboard.image.is_some() && self.clip_key(Some(node), key, mods) => {}
                     'v' => {
                         let mut text = self.clipboard.text.clone();
                         if !multiline {

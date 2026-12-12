@@ -252,7 +252,11 @@ Redo, Cut, Copy, Paste, Select All) that does what those shortcuts do, so an
 app with `onCopy`, `onCut` or `onPaste` gets the menu items too, with nothing
 more to write. Web pages (a `surface` showing `web`) copy, cut, paste and
 select all with the same shortcuts, the Edit menu and a secondary click, through
-the same clipboard. A page's copied text has a new line between blocks and at each
+the same clipboard. The clipboard can hold a picture as well as text
+(`setClipboard({text, image})`, the picture by its blob): a paste brings every
+form in `PasteEvent`, and a text field or area with `onPaste` hears a pasted
+picture (it can't type one in), as the Editor does to put it in a document.
+Photos copies the photo it shows. A page's copied text has a new line between blocks and at each
 `<br>`, and leaves out list bullets.
 
 Where the focus isn't text (a list, a canvas, nothing), Command-C, -X and -V

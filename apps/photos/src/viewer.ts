@@ -14,6 +14,7 @@ import {
   image,
   label,
   progressBar,
+  setClipboard,
   signal,
   slider,
   textField,
@@ -23,7 +24,7 @@ import {
   type UiNode,
 } from "@idealos/sdk";
 import { setAsBackground, type Library } from "./library.ts";
-import { positionText, sizeText, takenText, type Photo } from "./photos.ts";
+import { clipItem, positionText, sizeText, takenText, type Photo } from "./photos.ts";
 
 /** The toolbar's height, which the photo leaves room for. */
 const BAR = 48;
@@ -73,6 +74,12 @@ export function viewer(lib: Library, size: () => { width: number; height: number
   const count = () => lib.photos().length;
   const shownW = () => Math.max(1, size().width - (info() ? INFO : 0));
   const shownH = () => Math.max(1, size().height - BAR);
+  // The photo shown, on the clipboard: from Copy, Command-C or the Edit menu.
+  const copy = () => {
+    const p = photo();
+    const item = p && clipItem(p);
+    if (item) setClipboard(item).catch((e: unknown) => console.error(`copy: ${e instanceof Error ? e.message : String(e)}`));
+  };
   return dialog(
     {
       hidden: () => lib.viewing() < 0,
@@ -82,6 +89,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       gap: 0,
       class: "viewer",
       onCancel: () => lib.close(),
+      onCopy: copy,
     },
     toolbar(
       { h: BAR, align: "center" },
@@ -116,6 +124,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
         },
       }),
       toggle({ label: "Info", checked: info, onChange: setInfo }),
+      button({ icon: "copy", label: "Copy", hidden: () => !photo() || clipItem(photo()!) === null, onClick: copy }),
       button({
         icon: "image",
         label: () => (photo() !== undefined && photo()?.blob === background() ? "Background set" : "Set as background"),
