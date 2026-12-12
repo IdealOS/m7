@@ -17,8 +17,8 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::{Sender, code};
 use protocol::passwords::{
-    self as pw, ChangePassphraseParams, Entry, GetParams, IdParams, ListResult, OriginParams, PutParams,
-    PutResult, SetupParams, StatusResult, UnlockParams, method,
+    self as pw, ChangePassphraseParams, GetLoginParams, LoginIdParams, OriginParams, PutLoginParams,
+    PutLoginResult, SavedLogin, SavedLoginsResult, SetupParams, UnlockParams, VaultStatus, method,
 };
 use serde_json::Value;
 
@@ -138,7 +138,7 @@ impl Service {
     ) -> Result<Value, BusError> {
         let caller = Caller::of(from);
         match method {
-            method::STATUS => Ok(to_value(StatusResult {
+            method::STATUS => Ok(to_value(VaultStatus {
                 set_up: self.vault.is_set_up().map_err(err)?,
                 locked: self.vault.is_locked(),
             })),
@@ -170,7 +170,7 @@ impl Service {
             }
             method::LIST => match caller {
                 Caller::App | Caller::Prompt => {
-                    self.vault.list().map(|entries| to_value(ListResult { entries })).map_err(err)
+                    self.vault.list().map(|entries| to_value(SavedLoginsResult { entries })).map_err(err)
                 }
                 _ => Err(denied("list every login")),
             },
@@ -178,12 +178,15 @@ impl Service {
                 Caller::App | Caller::Web => {
                     let p: OriginParams = parse(params)?;
                     let origin = origin_of(&p.origin)?;
-                    self.vault.matches(&origin).map(|entries| to_value(ListResult { entries })).map_err(err)
+                    self.vault
+                        .matches(&origin)
+                        .map(|entries| to_value(SavedLoginsResult { entries }))
+                        .map_err(err)
                 }
                 _ => Err(denied("look up logins")),
             },
             method::GET => {
-                let p: GetParams = parse(params)?;
+                let p: GetLoginParams = parse(params)?;
                 match caller {
                     Caller::App => self.vault.get(&p.id).map(to_value).map_err(err),
                     Caller::Web => {
@@ -205,7 +208,7 @@ impl Service {
                 }
             }
             method::PUT => {
-                let p: PutParams = parse(params)?;
+                let p: PutLoginParams = parse(params)?;
                 match caller {
                     Caller::App => self.put_from_app(p),
                     Caller::Web => self.put_from_web(p),
@@ -214,7 +217,7 @@ impl Service {
             }
             method::DELETE => match caller {
                 Caller::App => {
-                    let p: IdParams = parse(params)?;
+                    let p: LoginIdParams = parse(params)?;
                     self.vault.delete(&p.id).map(|()| Value::Null).map_err(err)
                 }
                 _ => Err(denied("delete a login")),
@@ -238,7 +241,7 @@ impl Service {
     }
 
     /// The Passwords app may set every field of any login.
-    fn put_from_app(&mut self, p: PutParams) -> Result<Value, BusError> {
+    fn put_from_app(&mut self, p: PutLoginParams) -> Result<Value, BusError> {
         let mut origins = Vec::with_capacity(p.origins.len());
         for o in &p.origins {
             let o = origin_of(o)?;
@@ -259,7 +262,7 @@ impl Service {
         } else {
             p.title
         };
-        let e = Entry {
+        let e = SavedLogin {
             id,
             title,
             origins,
@@ -272,13 +275,13 @@ impl Service {
             last_used,
         };
         self.vault.save(&e).map_err(err)?;
-        Ok(to_value(PutResult { id: e.id }))
+        Ok(to_value(PutLoginResult { id: e.id }))
     }
 
     /// Web saves what was typed into a page: a new login for that page's origin
     /// only, or a new username and password for a login already for it. It can't
     /// touch titles, notes, other sites or other logins.
-    fn put_from_web(&mut self, p: PutParams) -> Result<Value, BusError> {
+    fn put_from_web(&mut self, p: PutLoginParams) -> Result<Value, BusError> {
         let Some(origin) = p.origin.as_deref() else {
             return Err(error(code::BAD_REQUEST, "Web must name the page's origin"));
         };
@@ -296,7 +299,7 @@ impl Service {
                 old.last_used = Some(now);
                 old
             }
-            None => Entry {
+            None => SavedLogin {
                 id: Vault::new_id().map_err(err)?,
                 title: host_of(&origin).to_string(),
                 origins: vec![origin],
@@ -310,7 +313,7 @@ impl Service {
             },
         };
         self.vault.save(&e).map_err(err)?;
-        Ok(to_value(PutResult { id: e.id }))
+        Ok(to_value(PutLoginResult { id: e.id }))
     }
 }
 

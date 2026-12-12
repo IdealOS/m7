@@ -828,7 +828,7 @@
       "properties": {
         "entries": {
           "items": {
-            "$ref": "#/$defs/Entry2"
+            "$ref": "#/$defs/Entry"
           },
           "type": "array"
         }
@@ -1988,65 +1988,6 @@
       "type": "object"
     },
     "Entry": {
-      "description": "A whole login, as `get` gives it and as it's sealed in the vault.",
-      "properties": {
-        "created": {
-          "format": "int64",
-          "type": "integer"
-        },
-        "id": {
-          "type": "string"
-        },
-        "last_used": {
-          "format": "int64",
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "modified": {
-          "format": "int64",
-          "type": "integer"
-        },
-        "notes": {
-          "default": "",
-          "type": "string"
-        },
-        "origins": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "otp": {
-          "description": "A one-time-code setup (`otpauth://…`), kept from imports; nothing shows it yet.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "password": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "username": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "title",
-        "origins",
-        "username",
-        "password",
-        "created",
-        "modified"
-      ],
-      "type": "object"
-    },
-    "Entry2": {
       "description": "One entry of a folder.",
       "properties": {
         "kind": {
@@ -2222,7 +2163,7 @@
       ],
       "type": "object"
     },
-    "GetParams": {
+    "GetLoginParams": {
       "description": "Params of `get`. Web must name the page's `origin`, and gets the login only if\nit's for that origin.",
       "properties": {
         "id": {
@@ -2448,18 +2389,6 @@
       "type": "object"
     },
     "IdParams2": {
-      "description": "Params of `delete`.",
-      "properties": {
-        "id": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "type": "object"
-    },
-    "IdParams3": {
       "description": "Params of `attach`.",
       "properties": {
         "id": {
@@ -3675,21 +3604,6 @@
       ],
       "type": "object"
     },
-    "ListResult3": {
-      "description": "Result of `list` and `matches`, sorted by title (case ignored).",
-      "properties": {
-        "entries": {
-          "items": {
-            "$ref": "#/$defs/Summary"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "entries"
-      ],
-      "type": "object"
-    },
     "ListenParams": {
       "description": "`listen`'s params.",
       "properties": {
@@ -3913,6 +3827,18 @@
       ],
       "type": "object"
     },
+    "LoginIdParams": {
+      "description": "Params of `delete`.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "LoginParams": {
       "description": "Params of `login`: keep `password` for `user` on computer `host`.",
       "properties": {
@@ -3930,6 +3856,47 @@
         "host",
         "user",
         "password"
+      ],
+      "type": "object"
+    },
+    "LoginSummary": {
+      "description": "A login without its password, as `list` and `matches` give them.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "last_used": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "modified": {
+          "description": "Milliseconds since 1970.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "origins": {
+          "description": "Origins such as `https://accounts.google.com`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "origins",
+        "username",
+        "modified"
       ],
       "type": "object"
     },
@@ -5637,23 +5604,7 @@
       ],
       "type": "object"
     },
-    "PutParams": {
-      "description": "Params of `put`: store `value` as `name`, replacing what was there.",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "value": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "name",
-        "value"
-      ],
-      "type": "object"
-    },
-    "PutParams2": {
+    "PutLoginParams": {
       "description": "Params of `put`: a new login (no `id`), or a change to one (its `id`).\n\nFrom Web, `origin` is the page's origin: a new login is for that origin only,\nand a change may only touch a login already for it.",
       "properties": {
         "id": {
@@ -5703,7 +5654,7 @@
       ],
       "type": "object"
     },
-    "PutResult": {
+    "PutLoginResult": {
       "description": "Result of `put`: the login's id.",
       "properties": {
         "id": {
@@ -5712,6 +5663,22 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "PutParams": {
+      "description": "Params of `put`: store `value` as `name`, replacing what was there.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
       ],
       "type": "object"
     },
@@ -6269,6 +6236,80 @@
           "default": "cpu"
         }
       },
+      "type": "object"
+    },
+    "SavedLogin": {
+      "description": "A whole login, as `get` gives it and as it's sealed in the vault.",
+      "properties": {
+        "created": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "last_used": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "modified": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "notes": {
+          "default": "",
+          "type": "string"
+        },
+        "origins": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "otp": {
+          "description": "A one-time-code setup (`otpauth://…`), kept from imports; nothing shows it yet.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "password": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "origins",
+        "username",
+        "password",
+        "created",
+        "modified"
+      ],
+      "type": "object"
+    },
+    "SavedLoginsResult": {
+      "description": "Result of `list` and `matches`, sorted by title (case ignored).",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/LoginSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
       "type": "object"
     },
     "ScanParams": {
@@ -7367,23 +7408,6 @@
       ],
       "type": "object"
     },
-    "StatusResult": {
-      "description": "Result of `status`.",
-      "properties": {
-        "locked": {
-          "type": "boolean"
-        },
-        "set_up": {
-          "description": "Whether the vault has a passphrase.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "set_up",
-        "locked"
-      ],
-      "type": "object"
-    },
     "StyleError": {
       "description": "A mistake in a style sheet, and where it is (1-based).",
       "properties": {
@@ -7405,47 +7429,6 @@
         "line",
         "col",
         "message"
-      ],
-      "type": "object"
-    },
-    "Summary": {
-      "description": "A login without its password, as `list` and `matches` give them.",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "last_used": {
-          "format": "int64",
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "modified": {
-          "description": "Milliseconds since 1970.",
-          "format": "int64",
-          "type": "integer"
-        },
-        "origins": {
-          "description": "Origins such as `https://accounts.google.com`.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "title": {
-          "type": "string"
-        },
-        "username": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "title",
-        "origins",
-        "username",
-        "modified"
       ],
       "type": "object"
     },
@@ -8937,6 +8920,23 @@
       "required": [
         "bytes_before",
         "bytes_after"
+      ],
+      "type": "object"
+    },
+    "VaultStatus": {
+      "description": "Result of `status`.",
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "set_up": {
+          "description": "Whether the vault has a passphrase.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "set_up",
+        "locked"
       ],
       "type": "object"
     },

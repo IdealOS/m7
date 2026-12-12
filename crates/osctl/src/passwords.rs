@@ -8,7 +8,7 @@
 use std::io::Write;
 
 use bus_client::Client;
-use protocol::passwords::{ListResult, SERVICE, StatusResult, Summary, method};
+use protocol::passwords::{LoginSummary, SERVICE, SavedLoginsResult, VaultStatus, method};
 use serde_json::{Value, json};
 
 /// What to do.
@@ -43,7 +43,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
 }
 
 /// The vault's state, in a line.
-pub fn status_line(s: &StatusResult) -> &'static str {
+pub fn status_line(s: &VaultStatus) -> &'static str {
     match (s.set_up, s.locked) {
         (false, _) => "not set up",
         (true, true) => "locked",
@@ -52,7 +52,7 @@ pub fn status_line(s: &StatusResult) -> &'static str {
 }
 
 /// One login, in a line: title, username and sites.
-pub fn summary_line(s: &Summary) -> String {
+pub fn summary_line(s: &LoginSummary) -> String {
     format!("{}  {}  {}", s.title, s.username, s.origins.join(" "))
 }
 
@@ -79,7 +79,7 @@ pub async fn run(bus: &Client, what: Passwords, out: &mut impl Write) -> Result<
     let w = |e: std::io::Error| e.to_string();
     match what {
         Passwords::Status => {
-            let s: StatusResult = serde_json::from_value(call(method::STATUS, Value::Null).await?)
+            let s: VaultStatus = serde_json::from_value(call(method::STATUS, Value::Null).await?)
                 .map_err(|e| e.to_string())?;
             writeln!(out, "{}", status_line(&s)).map_err(w)
         }
@@ -104,7 +104,7 @@ pub async fn run(bus: &Client, what: Passwords, out: &mut impl Write) -> Result<
             writeln!(out, "passphrase changed").map_err(w)
         }
         Passwords::List => {
-            let l: ListResult =
+            let l: SavedLoginsResult =
                 serde_json::from_value(call(method::LIST, Value::Null).await?).map_err(|e| e.to_string())?;
             for s in &l.entries {
                 writeln!(out, "{}", summary_line(s)).map_err(w)?;
@@ -125,9 +125,9 @@ mod tests {
         assert!(parse("get", &[], &[]).is_err(), "osctl never shows a password");
         assert!(parse("list", &["x".into()], &[]).is_err());
         assert!(parse("lock", &[], &[("x".into(), "y".into())]).is_err());
-        assert_eq!(status_line(&StatusResult { set_up: true, locked: true }), "locked");
-        assert_eq!(status_line(&StatusResult { set_up: false, locked: true }), "not set up");
-        let s = Summary {
+        assert_eq!(status_line(&VaultStatus { set_up: true, locked: true }), "locked");
+        assert_eq!(status_line(&VaultStatus { set_up: false, locked: true }), "not set up");
+        let s = LoginSummary {
             id: "a".into(),
             title: "Bluesky".into(),
             origins: vec!["https://bsky.app".into()],

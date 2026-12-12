@@ -541,7 +541,7 @@ export type BrowseParams = {
 };
 
 /** Result of `browse`: the folder's entries, folders first, then by name. */
-export type BrowseResult = { entries: Entry2[] };
+export type BrowseResult = { entries: Entry[] };
 
 /** A device btd knows: paired, or found by a scan. */
 export type BtDevice = {
@@ -958,23 +958,8 @@ export type EditAction = "copy" | "cut" | "paste" | "select_all";
  */
 export type EnqueueParams = { tracks: string[]; next?: boolean };
 
-/** A whole login, as `get` gives it and as it's sealed in the vault. */
-export type Entry = {
-  id: string;
-  title: string;
-  origins: string[];
-  username: string;
-  password: string;
-  created: number;
-  modified: number;
-  last_used?: number | null;
-  notes?: string;
-  /** A one-time-code setup (`otpauth://…`), kept from imports; nothing shows it yet. */
-  otp?: string | null;
-};
-
 /** One entry of a folder. */
-export type Entry2 = {
+export type Entry = {
   name: string;
   kind: Kind;
   /** Bytes (0 for a folder). */
@@ -1033,7 +1018,7 @@ export type FrameStats = {
  * Params of `get`. Web must name the page's `origin`, and gets the login only if
  * it's for that origin.
  */
-export type GetParams = { id: string; origin?: string | null };
+export type GetLoginParams = { id: string; origin?: string | null };
 
 /** Result of `get`. */
 export type GetResult = { value: string };
@@ -1112,11 +1097,8 @@ export type HistoryResult = { versions: VersionInfo[] };
 /** Params of `get` and `delete`. */
 export type IdParams = { id: string };
 
-/** Params of `delete`. */
-export type IdParams2 = { id: string };
-
 /** Params of `attach`. */
-export type IdParams3 = { id: string };
+export type IdParams2 = { id: string };
 
 /** Params of `import`: copy in `paths` of `source`, files and whole folders. */
 export type ImportParams = { source: Source; paths: string[] };
@@ -1520,9 +1502,6 @@ export type ListResult = {
 /** Result of `list`: the names of the caller's secrets. */
 export type ListResult2 = { names: string[] };
 
-/** Result of `list` and `matches`, sorted by title (case ignored). */
-export type ListResult3 = { entries: Summary[] };
-
 /** `listen`'s params. */
 export type ListenParams = {
   /** A `Recognizer`'s id. */
@@ -1607,8 +1586,23 @@ export type Login = {
   user: string;
 };
 
+/** Params of `delete`. */
+export type LoginIdParams = { id: string };
+
 /** Params of `login`: keep `password` for `user` on computer `host`. */
 export type LoginParams = { host: string; user: string; password: string };
+
+/** A login without its password, as `list` and `matches` give them. */
+export type LoginSummary = {
+  id: string;
+  title: string;
+  /** Origins such as `https://accounts.google.com`. */
+  origins: string[];
+  username: string;
+  /** Milliseconds since 1970. */
+  modified: number;
+  last_used?: number | null;
+};
 
 /** Result of `logins`, by computer and then user. */
 export type LoginsResult = { logins: Login[] };
@@ -2288,16 +2282,13 @@ export type PromptParams = { app: string; name: string; asks: string[]; reason?:
 /** Result of `prompt`. */
 export type PromptResult = { allow: boolean };
 
-/** Params of `put`: store `value` as `name`, replacing what was there. */
-export type PutParams = { name: string; value: string };
-
 /**
  * Params of `put`: a new login (no `id`), or a change to one (its `id`).
  *
  * From Web, `origin` is the page's origin: a new login is for that origin only,
  * and a change may only touch a login already for it.
  */
-export type PutParams2 = {
+export type PutLoginParams = {
   password: string;
   id?: string | null;
   notes?: string;
@@ -2310,7 +2301,10 @@ export type PutParams2 = {
 };
 
 /** Result of `put`: the login's id. */
-export type PutResult = { id: string };
+export type PutLoginResult = { id: string };
+
+/** Params of `put`: store `value` as `name`, replacing what was there. */
+export type PutParams = { name: string; value: string };
 
 /** A query: documents of one type that match a filter, in order. */
 export type Query = {
@@ -2510,6 +2504,24 @@ export type SampleParams = {
   processes?: number;
   sort?: ProcessSort;
 };
+
+/** A whole login, as `get` gives it and as it's sealed in the vault. */
+export type SavedLogin = {
+  id: string;
+  title: string;
+  origins: string[];
+  username: string;
+  password: string;
+  created: number;
+  modified: number;
+  last_used?: number | null;
+  notes?: string;
+  /** A one-time-code setup (`otpauth://…`), kept from imports; nothing shows it yet. */
+  otp?: string | null;
+};
+
+/** Result of `list` and `matches`, sorted by title (case ignored). */
+export type SavedLoginsResult = { entries: LoginSummary[] };
 
 /**
  * Params of `scan`: start looking for devices (it stops by itself after
@@ -2792,27 +2804,8 @@ export type StatsResult = {
   device?: string;
 };
 
-/** Result of `status`. */
-export type StatusResult = {
-  /** Whether the vault has a passphrase. */
-  set_up: boolean;
-  locked: boolean;
-};
-
 /** A mistake in a style sheet, and where it is (1-based). */
 export type StyleError = { line: number; col: number; message: string };
-
-/** A login without its password, as `list` and `matches` give them. */
-export type Summary = {
-  id: string;
-  title: string;
-  /** Origins such as `https://accounts.google.com`. */
-  origins: string[];
-  username: string;
-  /** Milliseconds since 1970. */
-  modified: number;
-  last_used?: number | null;
-};
 
 /**
  * Something the user did to a surface. Positions are in the surface's pixels,
@@ -3333,6 +3326,13 @@ export type UsbDrive = {
  * before and after.
  */
 export type VacuumResult = { bytes_before: number; bytes_after: number };
+
+/** Result of `status`. */
+export type VaultStatus = {
+  /** Whether the vault has a passphrase. */
+  set_up: boolean;
+  locked: boolean;
+};
 
 /** One change set's effect on one document. */
 export type VersionInfo = {

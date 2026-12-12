@@ -7,7 +7,7 @@
 //!                                                                                └─ seals each login
 //! ```
 //!
-//! Each login is its whole [`Entry`] as JSON, sealed with XChaCha20-Poly1305 under
+//! Each login is its whole [`SavedLogin`] as JSON, sealed with XChaCha20-Poly1305 under
 //! the vault key, with a fresh random nonce per write and its id as associated
 //! data, so a sealed login moved to another row won't open. Nothing about a login
 //! is stored in the clear, not even its site: `list` and `matches` open them all,
@@ -24,8 +24,8 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use protocol::passwords::{
-    Entry, MAX_ENTRIES, MAX_FIELD_BYTES, MAX_NOTES_BYTES, MAX_ORIGINS, MAX_PASSPHRASE_BYTES,
-    MIN_PASSPHRASE_CHARS, Summary,
+    LoginSummary, MAX_ENTRIES, MAX_FIELD_BYTES, MAX_NOTES_BYTES, MAX_ORIGINS, MAX_PASSPHRASE_BYTES,
+    MIN_PASSPHRASE_CHARS, SavedLogin,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -158,7 +158,7 @@ fn check_new_passphrase(passphrase: &str) -> Result<()> {
 }
 
 /// Check a login's fields before it's sealed.
-pub fn check_entry(e: &Entry) -> Result<()> {
+pub fn check_entry(e: &SavedLogin) -> Result<()> {
     let fields = [("title", &e.title), ("username", &e.username), ("password", &e.password)];
     for (name, value) in fields {
         if value.len() > MAX_FIELD_BYTES {
@@ -309,7 +309,7 @@ impl Vault {
     }
 
     /// Seal and store `entry`, replacing any login with its id.
-    pub fn save(&mut self, entry: &Entry) -> Result<()> {
+    pub fn save(&mut self, entry: &SavedLogin) -> Result<()> {
         check_entry(entry)?;
         let cipher = self.cipher()?;
         let exists: bool = self
@@ -336,7 +336,7 @@ impl Vault {
         Ok(())
     }
 
-    fn unseal(&self, id: &str, nonce: &[u8], sealed: &[u8]) -> Result<Entry> {
+    fn unseal(&self, id: &str, nonce: &[u8], sealed: &[u8]) -> Result<SavedLogin> {
         let plain = self
             .cipher()?
             .decrypt(&nonce_of(nonce)?, Payload { msg: sealed, aad: &with_prefix(ENTRY_AAD, id) })
@@ -345,7 +345,7 @@ impl Vault {
         serde_json::from_slice(&plain).map_err(|e| Error::Internal(format!("login {id}: {e}")))
     }
 
-    pub fn get(&self, id: &str) -> Result<Entry> {
+    pub fn get(&self, id: &str) -> Result<SavedLogin> {
         self.cipher()?;
         let (nonce, sealed): (Vec<u8>, Vec<u8>) = self
             .conn
@@ -358,7 +358,7 @@ impl Vault {
     }
 
     /// Every login, opened.
-    pub fn all(&self) -> Result<Vec<Entry>> {
+    pub fn all(&self) -> Result<Vec<SavedLogin>> {
         self.cipher()?;
         let mut stmt = self.conn.prepare_cached("SELECT id, nonce, sealed FROM entries")?;
         let rows: Vec<(String, Vec<u8>, Vec<u8>)> = stmt
@@ -368,12 +368,12 @@ impl Vault {
     }
 
     /// Every login without its password, sorted by title.
-    pub fn list(&self) -> Result<Vec<Summary>> {
+    pub fn list(&self) -> Result<Vec<LoginSummary>> {
         Ok(summaries(self.all()?.into_iter()))
     }
 
     /// The logins for exactly `origin` (already normalised), sorted by title.
-    pub fn matches(&self, origin: &str) -> Result<Vec<Summary>> {
+    pub fn matches(&self, origin: &str) -> Result<Vec<LoginSummary>> {
         Ok(summaries(self.all()?.into_iter().filter(|e| e.origins.iter().any(|o| o == origin))))
     }
 
@@ -385,8 +385,8 @@ impl Vault {
     }
 }
 
-pub fn summary(e: &Entry) -> Summary {
-    Summary {
+pub fn summary(e: &SavedLogin) -> LoginSummary {
+    LoginSummary {
         id: e.id.clone(),
         title: e.title.clone(),
         origins: e.origins.clone(),
@@ -396,8 +396,8 @@ pub fn summary(e: &Entry) -> Summary {
     }
 }
 
-fn summaries(entries: impl Iterator<Item = Entry>) -> Vec<Summary> {
-    let mut out: Vec<Summary> = entries.map(|e| summary(&e)).collect();
+fn summaries(entries: impl Iterator<Item = SavedLogin>) -> Vec<LoginSummary> {
+    let mut out: Vec<LoginSummary> = entries.map(|e| summary(&e)).collect();
     out.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then_with(|| a.id.cmp(&b.id)));
     out
 }
@@ -406,8 +406,8 @@ fn summaries(entries: impl Iterator<Item = Entry>) -> Vec<Summary> {
 mod tests {
     use super::*;
 
-    fn entry(id: &str, title: &str, origin: &str, password: &str) -> Entry {
-        Entry {
+    fn entry(id: &str, title: &str, origin: &str, password: &str) -> SavedLogin {
+        SavedLogin {
             id: id.into(),
             title: title.into(),
             origins: vec![origin.into()],

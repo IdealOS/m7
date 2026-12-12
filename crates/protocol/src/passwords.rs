@@ -46,16 +46,16 @@ pub const MAX_NOTES_BYTES: usize = 32 * 1024;
 ///
 /// | method              | params                   | result | who |
 /// |---------------------|--------------------------|--------|-----|
-/// | `status`            | none                     | [`StatusResult`] | anyone |
+/// | `status`            | none                     | [`VaultStatus`] | anyone |
 /// | `lock`              | none                     | null | anyone |
 /// | `setup`             | [`SetupParams`]          | null; the vault is unlocked | compositor, tools |
 /// | `unlock`            | [`UnlockParams`]         | null | compositor, tools |
 /// | `change_passphrase` | [`ChangePassphraseParams`] | null | compositor, tools |
-/// | `list`              | none                     | [`ListResult`] | Passwords app, compositor, tools |
-/// | `matches`           | [`OriginParams`]         | [`ListResult`] | Passwords app, Web |
-/// | `get`               | [`GetParams`]            | [`Entry`] | Passwords app; Web with `origin` |
-/// | `put`               | [`PutParams`]            | [`PutResult`] | Passwords app; Web with `origin` |
-/// | `delete`            | [`IdParams`]             | null | Passwords app |
+/// | `list`              | none                     | [`SavedLoginsResult`] | Passwords app, compositor, tools |
+/// | `matches`           | [`OriginParams`]         | [`SavedLoginsResult`] | Passwords app, Web |
+/// | `get`               | [`GetLoginParams`]            | [`SavedLogin`] | Passwords app; Web with `origin` |
+/// | `put`               | [`PutLoginParams`]            | [`PutLoginResult`] | Passwords app; Web with `origin` |
+/// | `delete`            | [`LoginIdParams`]             | null | Passwords app |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const LOCK: &str = "lock";
@@ -88,7 +88,7 @@ pub mod code {
 /// Result of `status`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct StatusResult {
+pub struct VaultStatus {
     /// Whether the vault has a passphrase.
     pub set_up: bool,
     pub locked: bool,
@@ -139,7 +139,7 @@ pub struct OriginParams {
 /// it's for that origin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct GetParams {
+pub struct GetLoginParams {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
@@ -148,14 +148,14 @@ pub struct GetParams {
 /// Params of `delete`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct IdParams {
+pub struct LoginIdParams {
     pub id: String,
 }
 
 /// A login without its password, as `list` and `matches` give them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct Summary {
+pub struct LoginSummary {
     pub id: String,
     pub title: String,
     /// Origins such as `https://accounts.google.com`.
@@ -170,14 +170,14 @@ pub struct Summary {
 /// Result of `list` and `matches`, sorted by title (case ignored).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct ListResult {
-    pub entries: Vec<Summary>,
+pub struct SavedLoginsResult {
+    pub entries: Vec<LoginSummary>,
 }
 
 /// A whole login, as `get` gives it and as it's sealed in the vault.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct Entry {
+pub struct SavedLogin {
     pub id: String,
     pub title: String,
     pub origins: Vec<String>,
@@ -194,9 +194,12 @@ pub struct Entry {
     pub last_used: Option<i64>,
 }
 
-impl std::fmt::Debug for Entry {
+impl std::fmt::Debug for SavedLogin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Entry").field("id", &self.id).field("origins", &self.origins).finish_non_exhaustive()
+        f.debug_struct("SavedLogin")
+            .field("id", &self.id)
+            .field("origins", &self.origins)
+            .finish_non_exhaustive()
     }
 }
 
@@ -206,7 +209,7 @@ impl std::fmt::Debug for Entry {
 /// and a change may only touch a login already for it.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct PutParams {
+pub struct PutLoginParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     #[serde(default)]
@@ -225,9 +228,9 @@ pub struct PutParams {
     pub origin: Option<String>,
 }
 
-impl std::fmt::Debug for PutParams {
+impl std::fmt::Debug for PutLoginParams {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PutParams")
+        f.debug_struct("PutLoginParams")
             .field("id", &self.id)
             .field("origins", &self.origins)
             .finish_non_exhaustive()
@@ -237,7 +240,7 @@ impl std::fmt::Debug for PutParams {
 /// Result of `put`: the login's id.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct PutResult {
+pub struct PutLoginResult {
     pub id: String,
 }
 
@@ -306,7 +309,7 @@ mod tests {
     fn passphrases_and_passwords_stay_out_of_debug() {
         let p = UnlockParams { passphrase: "hunter22".into() };
         assert!(!format!("{p:?}").contains("hunter22"));
-        let put = PutParams {
+        let put = PutLoginParams {
             id: None,
             title: String::new(),
             origins: vec![],
