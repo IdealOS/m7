@@ -1,0 +1,247 @@
+//! modeld with dbd on a real broker and a stand-in OCR engine: which Documents it
+//! reads, what it writes, and that it never looks at a Document twice.
+
+use std::fs::File;
+use std::io::Read;
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use bus_client::Client;
+use busd::testing::TestBus;
+use modeld::{Config, NoEngine, Ocr};
+use serde_json::{Value, json};
+
+/// Reads every page as "words on page N", except the pages it's told fail; it
+/// keeps what it was asked, and checks it was handed the Document's bytes.
+struct Fake {
+    fail: Vec<u32>,
+    asked: Mutex<Vec<Vec<u32>>>,
+}
+
+impl Fake {
+    fn new(fail: &[u32]) -> Arc<Fake> {
+        Arc::new(Fake { fail: fail.to_vec(), asked: Mutex::new(Vec::new()) })
+    }
+}
+
+impl Ocr for Fake {
+    fn engine(&self) -> String {
+        "fake 1".into()
+    }
+    fn available(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn read(&self, pdf: OwnedFd, pages: &[u32]) -> Vec<Result<String, String>> {
+        let mut bytes = Vec::new();
+        File::from(pdf).read_to_end(&mut bytes).unwrap();
+        assert!(bytes.starts_with(b"%PDF"), "modeld should hand over the Document's bytes");
+        self.asked.lock().unwrap().push(pages.to_vec());
+        pages
+            .iter()
+            .map(|p| {
+                if self.fail.contains(p) {
+                    Err("unreadable".into())
+                } else {
+                    Ok(format!("words on page {p}\n"))
+                }
+            })
+            .collect()
+    }
+}
+
+struct Setup {
+    dir: PathBuf,
+    bus: TestBus,
+    tool: Client,
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Setup {
+    /// A broker and dbd, with no modeld yet.
+    async fn start(name: &str) -> Setup {
+        let dir = std::env::temp_dir().join(format!("modeld-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+        let db_bus = bus.system().await;
+        db_bus.claim(protocol::db::SERVICE).await.unwrap();
+        let db = dir.join("test.db");
+        tokio::task::spawn_local(dbd::serve(db_bus, db::Store::open(&db).unwrap(), dbd::Config::beside(&db)));
+        let tool = bus.system().await;
+        tool.request(protocol::db::SERVICE, "schemas", Value::Null).await.unwrap();
+        Setup { dir, bus, tool }
+    }
+
+    /// Start modeld with `ocr`; abort the handle to stop it.
+    async fn modeld(&self, ocr: Arc<dyn Ocr>) -> tokio::task::JoinHandle<Result<(), String>> {
+        let bus = self.bus.system().await;
+        // A modeld just stopped gives the name back once the broker sees it gone.
+        for _ in 0..100 {
+            if bus.claim(protocol::model::SERVICE).await.is_ok() {
+                return tokio::task::spawn_local(modeld::serve(bus, Config { ocr }));
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("model never came free");
+    }
+
+    async fn create(&self, doc_type: &str, data: Value) -> String {
+        let doc =
+            self.tool.request(protocol::db::SERVICE, "create", json!({"type": doc_type, "data": data})).await;
+        doc.unwrap()["id"].as_str().unwrap().to_owned()
+    }
+
+    /// A Document of `pages` pages, with these pages' own text as importd would
+    /// store it: its id.
+    async fn document(&self, pages: u32, text: &[(u32, &str)], extra: Value) -> String {
+        let path = self.dir.join(format!("blob-{}", rand_name()));
+        std::fs::write(&path, format!("%PDF-1.7 a stand-in {}", path.display())).unwrap();
+        let fd = OwnedFd::from(File::open(&path).unwrap());
+        let blob =
+            self.tool.request_with(protocol::db::SERVICE, "put_blob", Value::Null, vec![fd], None).await;
+        let hash = blob.unwrap().result["hash"].as_str().unwrap().to_owned();
+        let mut data = json!({"blob": {"$blob": hash}, "type": "application/pdf", "pages": pages});
+        data.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let id = self.create("Document", data).await;
+        for (page, words) in text {
+            self.create("DocumentText", json!({"document": {"$link": id}, "page": page, "text": words}))
+                .await;
+        }
+        id
+    }
+
+    async fn query(&self, doc_type: &str, filter: Value) -> Vec<Value> {
+        let found = self
+            .tool
+            .request(
+                protocol::db::SERVICE,
+                "query",
+                json!({"type": doc_type, "where": filter, "limit": 1000}),
+            )
+            .await
+            .unwrap();
+        found["docs"].as_array().unwrap().iter().map(|d| d["data"].clone()).collect()
+    }
+
+    /// The DocumentOcr for `doc`, once modeld has written it.
+    async fn ocr_record(&self, doc: &str) -> Value {
+        for _ in 0..300 {
+            if let Some(r) = self.query("DocumentOcr", json!({"document": {"$link": doc}})).await.pop() {
+                return r;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("no DocumentOcr for {doc} in 6 s");
+    }
+
+    /// The text of each page of `doc` that OCR wrote, by page.
+    async fn ocr_text(&self, doc: &str) -> Vec<(u64, String)> {
+        let mut pages: Vec<(u64, String)> = self
+            .query("DocumentText", json!({"document": {"$link": doc}, "ocr": true}))
+            .await
+            .iter()
+            .map(|t| (t["page"].as_u64().unwrap(), t["text"].as_str().unwrap().to_owned()))
+            .collect();
+        pages.sort();
+        pages
+    }
+}
+
+fn rand_name() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    N.fetch_add(1, Ordering::Relaxed)
+}
+
+fn run(f: impl Future<Output = ()>) {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    tokio::task::LocalSet::new().block_on(&runtime, f);
+}
+
+#[test]
+fn a_scan_is_read_and_a_pdf_with_text_is_left_alone() {
+    run(async {
+        let s = Setup::start("scan").await;
+        // Made before modeld starts: the backlog, found by the live query's first part.
+        let scan = s.document(2, &[], json!({})).await;
+        let text = s.document(1, &[(1, &"real words ".repeat(20))], json!({})).await;
+        let fake = Fake::new(&[]);
+        s.modeld(fake.clone()).await;
+
+        let r = s.ocr_record(&scan).await;
+        assert_eq!(r["status"], "done");
+        assert_eq!(r["pages"], json!([1, 2]));
+        assert_eq!(r["engine"], "fake 1");
+        assert!(r["seconds"].is_number());
+        let pages = s.ocr_text(&scan).await;
+        assert_eq!(pages, vec![(1, "words on page 1".into()), (2, "words on page 2".into())]);
+
+        let r = s.ocr_record(&text).await;
+        assert_eq!(r["status"], "not-needed");
+        assert!(s.ocr_text(&text).await.is_empty());
+        assert_eq!(fake.asked.lock().unwrap().clone(), vec![vec![1, 2]], "only the scan was read");
+
+        // One made while modeld runs comes through the live query's later parts.
+        let later = s.document(1, &[(1, "p. 3")], json!({})).await;
+        assert_eq!(s.ocr_record(&later).await["status"], "done");
+        assert_eq!(s.ocr_text(&later).await, vec![(1, "words on page 1".into())]);
+    });
+}
+
+#[test]
+fn a_locked_pdf_is_not_read_and_failures_are_recorded() {
+    run(async {
+        let s = Setup::start("locked").await;
+        let locked = s.document(3, &[], json!({"locked": true})).await;
+        let half = s.document(2, &[], json!({})).await;
+        let none = s.document(1, &[], json!({})).await;
+        let fake = Fake::new(&[1]);
+        s.modeld(fake.clone()).await;
+
+        assert_eq!(s.ocr_record(&locked).await["status"], "not-needed");
+
+        let r = s.ocr_record(&half).await;
+        assert_eq!(r["status"], "done", "a page read is better than none");
+        assert_eq!(r["pages"], json!([2]));
+        assert_eq!(r["error"], "page 1: unreadable");
+        assert_eq!(s.ocr_text(&half).await, vec![(2, "words on page 2".into())]);
+
+        let r = s.ocr_record(&none).await;
+        assert_eq!(r["status"], "failed");
+        assert_eq!(r["pages"], json!([]));
+    });
+}
+
+#[test]
+fn a_document_is_looked_at_once_and_waits_while_there_is_no_engine() {
+    run(async {
+        let s = Setup::start("once").await;
+        let seen = s.document(2, &[], json!({})).await;
+        s.create("DocumentOcr", json!({"document": {"$link": seen}, "status": "failed", "error": "earlier"}))
+            .await;
+        let waiting = s.document(1, &[], json!({})).await;
+
+        // With no engine, nothing is recorded: the scan waits for one.
+        let first = s.modeld(Arc::new(NoEngine("not installed".into()))).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(s.query("DocumentOcr", json!({"document": {"$link": waiting}})).await.is_empty());
+        first.abort();
+
+        // A modeld with an engine (as after an install and a restart) reads the one
+        // that waited, and leaves the one recorded earlier alone.
+        let fake = Fake::new(&[]);
+        s.modeld(fake.clone()).await;
+        assert_eq!(s.ocr_record(&waiting).await["status"], "done");
+        assert_eq!(fake.asked.lock().unwrap().clone(), vec![vec![1]]);
+        let records = s.query("DocumentOcr", json!({"document": {"$link": seen}})).await;
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0]["error"], "earlier");
+    });
+}

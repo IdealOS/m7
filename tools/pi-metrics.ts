@@ -126,7 +126,7 @@ export function memory(text: string): Metrics {
   }
   // Ours only: the services session runs, the compositor and the apps. Kernel
   // threads have no resident set and so never show up.
-  const ours = /^(app\..+|session|compositor|busd|dbd|permd|secretsd|ptyd|netd|btd|sysmond|backupd|importd|import-reader|pdfd|pdf-worker|videod|audiod|maild|html-worker|jellyfind|feedd|feed-worker|weatherd|speechd|sherpa-onnx-offline-tts|sherpa-onnx-offline|synthd|sociald|net-fetch|devd|browser-host)$/;
+  const ours = /^(app\..+|session|compositor|busd|dbd|permd|secretsd|ptyd|netd|btd|sysmond|backupd|importd|import-reader|pdfd|pdf-worker|videod|audiod|maild|html-worker|jellyfind|feedd|feed-worker|weatherd|speechd|modeld|ocr-worker|sherpa-onnx-offline-tts|sherpa-onnx-offline|synthd|sociald|net-fetch|devd|browser-host)$/;
   let sum = 0;
   for (const [name, v] of rss) {
     if (!ours.test(name)) continue;

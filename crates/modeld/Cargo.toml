@@ -1,0 +1,27 @@
+[package]
+name = "modeld"
+description = "The model service: runs on-device models over documents in the background, one at a time; first, OCR for PDFs that have no text of their own."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+protocol.workspace = true
+bus-client.workspace = true
+libc = "0.2"
+sandbox = { path = "../sandbox" }
+pdf = { path = "../pdf" }
+ocrs = "0.14"
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rayon = "1.12"
+
+[dev-dependencies]
+busd = { path = "../busd" }
+dbd = { path = "../dbd" }
+db = { path = "../db" }

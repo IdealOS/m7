@@ -1,0 +1,76 @@
+#!/bin/sh
+# Put the OCR models modeld reads scanned PDFs with (crates/modeld/src/ocr.rs) in a
+# device's models directory, /data/models/ocrs, or with --local in this Mac's,
+# ~/.local/share/idealos/models/ocrs (for make mac). They aren't in the image:
+# ocrs's text detection and recognition models (about 12 MB, ocrs 0.14), fetched
+# from the ocrs project's model host and checked against the SHA-256 sums below,
+# and kept in target/models so they're fetched once. The ocrs project says those
+# URLs may not last: if one goes, host a copy with the same sums.
+#
+# modeld looks for the models when it starts: after an install, restart it
+# (tools/deploy-one modeld, or kill it and session starts it again). Scanned PDFs
+# imported before then are read when it does.
+#
+# On a device it needs this checkout's exclusive lease (tools/pi-claim). It leaves
+# /data/models/ocrs behind (a reflash wipes /data).
+#
+# Usage: tools/install-ocr-models HOST [PORT]
+#        tools/install-ocr-models --local
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+USAGE="usage: tools/install-ocr-models HOST [PORT] | --local"
+HOST="${1:?$USAGE}"
+PORT="${2:-22}"
+
+MODELS=https://ocrs-models.s3-accelerate.amazonaws.com
+DETECTION_SHA=a917b23dbd9524b465df7e922641b3ff2981623df4ded5a0234004ef2fee7cfe
+RECOGNITION_SHA=86c145c2edb96c8caed5b1ebb8f44d706408922211451c309c625157dd6061c5
+if [ "$HOST" != --local ]; then
+	. "$REPO/tools/_device.sh"
+	require_lease exclusive
+fi
+
+CACHE="$REPO/target/models/ocrs"
+mkdir -p "$CACHE"
+
+# fetch FILE SHA: download into the cache unless it's there with the right sum.
+fetch() {
+	if [ -f "$CACHE/$1" ] && [ "$(shasum -a 256 "$CACHE/$1" | cut -d' ' -f1)" = "$2" ]; then
+		return
+	fi
+	echo "Fetching $1"
+	curl -fL --retry 4 -o "$CACHE/$1.part" "$MODELS/$1"
+	got="$(shasum -a 256 "$CACHE/$1.part" | cut -d' ' -f1)"
+	if [ "$got" != "$2" ]; then
+		rm -f "$CACHE/$1.part"
+		echo "install-ocr-models: $1 has SHA-256 $got, not $2"
+		exit 1
+	fi
+	mv "$CACHE/$1.part" "$CACHE/$1"
+}
+fetch text-detection.onnx "$DETECTION_SHA"
+fetch text-recognition.onnx "$RECOGNITION_SHA"
+
+if [ "$HOST" = --local ]; then
+	DEST="${XDG_DATA_HOME:-$HOME/.local/share}/idealos/models/ocrs"
+	mkdir -p "$DEST"
+	cp "$CACHE/text-detection.onnx" "$CACHE/text-recognition.onnx" "$DEST/"
+	echo "OCR models in $DEST"
+else
+	# Into a new directory beside the old, then swapped in, so modeld never sees
+	# half of one. Readable by all: the OCR worker runs as a user that owns nothing.
+	(cd "$CACHE" && tar cf - text-detection.onnx text-recognition.onnx) | remote 'set -e
+		mkdir -p /data/models
+		chmod 755 /data/models
+		rm -rf /data/models/ocrs.new
+		mkdir -p /data/models/ocrs.new
+		tar xf - -C /data/models/ocrs.new
+		chown -R 0:0 /data/models/ocrs.new
+		chmod -R a+rX /data/models/ocrs.new
+		rm -rf /data/models/ocrs.old
+		[ ! -e /data/models/ocrs ] || mv /data/models/ocrs /data/models/ocrs.old
+		mv /data/models/ocrs.new /data/models/ocrs
+		rm -rf /data/models/ocrs.old
+		du -sh /data/models/ocrs'
+	echo "OCR models in /data/models/ocrs on $HOST"
+fi
