@@ -169,6 +169,16 @@ pub enum DecorationStyle {
     Wavy,
 }
 
+/// What a line too wide for a box that clips its overflow shows at its end
+/// (`text-overflow`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TextOverflow {
+    /// Cut off at the box's edge.
+    Clip,
+    /// Ended with "…" where it fits.
+    Ellipsis,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TextTransform {
     None,
@@ -317,6 +327,10 @@ pub struct Style {
     pub decoration_style: DecorationStyle,
     #[serde(skip_serializing_if = "initial::text_transform")]
     pub text_transform: TextTransform,
+    /// Not inherited: it applies to the lines of the box that sets it, with
+    /// `overflow_hidden` (#804).
+    #[serde(skip_serializing_if = "initial::text_overflow")]
+    pub text_overflow: TextOverflow,
     #[serde(skip_serializing_if = "initial::white_space")]
     pub white_space: WhiteSpace,
     /// Break-word to begin with, not CSS's `normal`: mail clients set it on
@@ -448,6 +462,9 @@ mod initial {
     pub fn decoration_style(v: &DecorationStyle) -> bool {
         *v == style().decoration_style
     }
+    pub fn text_overflow(v: &TextOverflow) -> bool {
+        *v == style().text_overflow
+    }
     pub fn text_transform(v: &TextTransform) -> bool {
         *v == style().text_transform
     }
@@ -547,6 +564,7 @@ impl Default for Style {
             overline: false,
             decoration_color: None,
             decoration_style: DecorationStyle::Solid,
+            text_overflow: TextOverflow::Clip,
             text_transform: TextTransform::None,
             white_space: WhiteSpace::Normal,
             overflow_wrap: OverflowWrap::BreakWord,
@@ -803,6 +821,14 @@ impl Style {
             }
             "text-decoration-color" => set(&mut self.decoration_color, decoration_color(v)),
             "text-decoration-style" => set(&mut self.decoration_style, decoration_style(lower)),
+            "text-overflow" => set(
+                &mut self.text_overflow,
+                match lower {
+                    "clip" => Some(TextOverflow::Clip),
+                    "ellipsis" => Some(TextOverflow::Ellipsis),
+                    _ => None,
+                },
+            ),
             "text-transform" => set(
                 &mut self.text_transform,
                 match lower {
@@ -1182,6 +1208,7 @@ const PROPERTIES: &[&str] = &[
     "text-decoration-line",
     "text-decoration-color",
     "text-decoration-style",
+    "text-overflow",
     "text-transform",
     "white-space",
     "overflow-wrap",
@@ -1277,6 +1304,7 @@ pub fn verdict(name: &str, value: &str) -> Verdict {
             ("text-decoration", "underline overline line-through"),
             ("text-decoration-color", "red"),
             ("text-decoration-style", "dotted"),
+            ("text-overflow", "ellipsis"),
             ("text-transform", "capitalize"),
             ("white-space", "pre-line"),
             ("overflow-wrap", "anywhere"),
@@ -1781,6 +1809,7 @@ mod tests {
                 "text-decoration-color" => "red",
                 "text-decoration-style" => "dotted",
                 "text-transform" => "uppercase",
+                "text-overflow" => "ellipsis",
                 "white-space" => "pre",
                 "overflow-wrap" | "word-wrap" => "normal",
                 "word-break" => "break-all",
