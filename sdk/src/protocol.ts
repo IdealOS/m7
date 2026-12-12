@@ -1017,6 +1017,30 @@ export type FieldChangeInfo = {
   before?: unknown;
 };
 
+/**
+ * Params of `find`: search as the user types. The last word is a prefix unless
+ * `text` ends in a space, so "din" finds "dinner". Documents whose title (the
+ * first of `title`, `name`, `subject` or `key` that is a non-empty string)
+ * matches come first, best first; then documents with the words anywhere, once
+ * the prefix has at least `FIND_BODY_MIN_CHARS` letters or digits (or, with no
+ * prefix, the whole text has).
+ */
+export type FindParams = {
+  text: string;
+  /**
+   * Top-level fields of each hit's data to send along (none when empty), such
+   * as `from` for an Email, to show beside its title.
+   */
+  fields?: string[];
+  /** At most this many hits (default 20, at most 200). */
+  limit?: number | null;
+  /** Only documents of these types (all when empty). */
+  types?: string[];
+};
+
+/** Result of `find`. */
+export type FindResult = { hits: Hit[] };
+
 /** The compositor's frames over one second, as the top bar's readout shows them. */
 export type FrameStats = {
   /** Frames drawn (0 while nothing changed). */
@@ -1105,6 +1129,21 @@ export type HelloResult = {
 
 /** Result of `history`: every change to the document, oldest first. */
 export type HistoryResult = { versions: VersionInfo[] };
+
+/** One document `find` found: enough to list it, not the whole document. */
+export type Hit = {
+  id: string;
+  type: string;
+  /** When it last changed, in milliseconds since the Unix epoch. */
+  updated: number;
+  matched: Matched;
+  /** The fields asked for in `fields` that it has. */
+  data?: Record<string, unknown>;
+  /** For a body hit, a short piece of the text around the first match. */
+  snippet?: string | null;
+  /** Its title, if it has one. */
+  title?: string | null;
+};
 
 /** Params of `get` and `delete`. */
 export type IdParams = { id: string };
@@ -1661,6 +1700,13 @@ export type MailStatus = {
   /** A full sync's progress, while one runs. */
   progress?: Progress | null;
 };
+
+/** Where a `find` hit matched. */
+export type Matched =
+  /** In its title. */
+  | "title"
+  /** Somewhere else in it. */
+  | "body";
 
 /** The YCbCr matrix: BT.709 for HD video, BT.601 for SD. */
 export type Matrix = "bt709" | "bt601";

@@ -1256,6 +1256,7 @@ dependencies = [
  "lz4_flex",
  "protocol",
  "rusqlite",
+ "serde",
  "serde_json",
  "uuid",
  "xxhash-rust",

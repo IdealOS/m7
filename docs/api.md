@@ -1199,7 +1199,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 - **Database** (`db.`): `query(q)`, `get(id)`, `put(type, data)`, `update(id,
   patch)`, `remove(id)` (giving the change set), `undo(changeSet)`, `splice(id,
   path, at, del, insert)`, `history(id)`, `at(id, changeSet)`, `pin(id,
-  changeSet, pinned?)`, `links(id)`, `search(text, {type?, limit?})`, and
+  changeSet, pinned?)`, `links(id)`, `search(text, {type?, limit?})`, `find(text,
+  {types?, limit?, fields?})` (type-ahead hits), and
   `live(q)`: a
   signal of the query's result that stays current (`ready()`, `error()`,
   `close()`).
