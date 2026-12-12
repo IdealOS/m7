@@ -744,45 +744,24 @@ impl Display {
         let (mode, frame_size) = (self.mode_size(), self.render);
         let mut check_alpha = false;
         if let Some(atomic) = &mut self.atomic {
-            let mut req = drm::control::atomic::AtomicModeReq::new();
-            // The frame over the background on the primary (#108), or the frame alone
-            // on the primary.
-            let primary = atomic.primary_plane();
-            let frame_on = match &mut atomic.frame {
-                Some(f) if f.on() && frame_size == mode && f.background().is_some() => {
-                    let shown = Shown(&self.buffers[self.back].buffer, frame_size);
-                    let fbs = f
-                        .background()
-                        .ok_or_else(|| "no background drawn".to_string())
-                        .and_then(|bg| Ok((bg, f.alpha_fb(&self.card, self.back, &shown)?)));
-                    let mut test = drm::control::atomic::AtomicModeReq::new();
-                    let tried = fbs.and_then(|(bg, alpha)| {
-                        primary.show(&mut test, bg);
-                        f.add(&mut test, Some(alpha), frame_size, mode);
-                        self.card
-                            .atomic_commit(drm::control::AtomicCommitFlags::TEST_ONLY, test.clone())
-                            .map_err(|e| format!("test commit: {e}"))
-                    });
-                    match tried {
-                        Ok(()) => {
-                            req = test;
-                            true
-                        }
-                        Err(e) => {
-                            f.refuse(&e);
-                            false
-                        }
-                    }
-                }
-                _ => false,
-            };
-            if !frame_on {
-                atomic.primary(&mut req, fb);
-                if let Some(f) = atomic.frame.as_ref().filter(|f| f.is_committed()) {
-                    f.add(&mut req, None, frame_size, mode);
-                }
+            // The frame on its plane over the background, as `prepare_background`
+            // got ready (and tested), or alone on the primary plane. The latter is
+            // also what's committed should anything with planes fail.
+            let mut primary_only = drm::control::atomic::AtomicModeReq::new();
+            atomic.primary(&mut primary_only, fb);
+            if let Some(f) = atomic.frame.as_ref().filter(|f| f.is_committed()) {
+                f.add(&mut primary_only, None, frame_size, mode);
             }
-            let primary_only = req.clone();
+            let mut frame_on = false;
+            let mut req = primary_only.clone();
+            if let Some(f) = &atomic.frame
+                && let Some((bg, alpha)) = f.ready()
+            {
+                req = drm::control::atomic::AtomicModeReq::new();
+                atomic.primary(&mut req, bg);
+                f.add(&mut req, Some(alpha), frame_size, mode);
+                frame_on = true;
+            }
             let mut video = video;
             let mut window = window;
             if let Some(v) = &mut atomic.video {
@@ -793,9 +772,15 @@ impl Display {
             }
             let result = self.card.atomic_commit(plane::FLIP, req);
             if let Err(e) = &result
-                && (video.is_some() || window.is_some())
+                && (video.is_some() || window.is_some() || frame_on)
             {
                 log::warn!("kms: a commit with planes failed ({e}); drawing on the GPU instead");
+                if frame_on && let Some(f) = &mut atomic.frame {
+                    // This frame left the background out, so shows black where it
+                    // would be, once: the next is drawn with it.
+                    f.refuse(&format!("{e}"));
+                    frame_on = false;
+                }
                 if let (Some(p), Some(v)) = (video, &mut atomic.video) {
                     v.refuse(p, scale);
                 }
@@ -942,8 +927,29 @@ impl Display {
             log::warn!("kms: {e}");
             return false;
         }
-        let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) else { return false };
-        match f.prepare(&self.card, target, quad, scale, mode) {
+        let Some(atomic) = self.atomic.as_mut() else { return false };
+        let primary = atomic.primary_plane();
+        let Some(f) = atomic.frame.as_mut() else { return false };
+        let shown = Shown(&self.buffers[self.back].buffer, frame_size);
+        // Drawn, and the driver takes this background and this buffer's frame over
+        // it (a test commit, once for each pair): decided before the frame is drawn
+        // without its background, so a refusal shows nothing black.
+        let ready = f.prepare(&self.card, target, quad, scale, mode).and_then(|()| {
+            let bg = f.background().ok_or("no background drawn")?;
+            let alpha = f.alpha_fb(&self.card, self.back, &shown)?;
+            if !f.tested(bg, alpha) {
+                let mut test = drm::control::atomic::AtomicModeReq::new();
+                primary.show(&mut test, bg);
+                f.add(&mut test, Some(alpha), frame_size, mode);
+                self.card
+                    .atomic_commit(drm::control::AtomicCommitFlags::TEST_ONLY, test)
+                    .map_err(|e| format!("test commit: {e}"))?;
+                f.passed(bg, alpha);
+            }
+            f.set_ready(bg, alpha);
+            Ok(())
+        });
+        match ready {
             Ok(()) => true,
             Err(e) => {
                 f.refuse(&e);

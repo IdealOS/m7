@@ -67,6 +67,10 @@ pub struct FramePlane {
     committed: bool,
     /// A commit with it failed: off until the setting is turned off and on again.
     refused: bool,
+    /// The background and frame framebuffers the next commit shows, once
+    /// [`FramePlane::set_ready`] has said so; and pairs a test commit has passed.
+    ready: Option<(framebuffer::Handle, framebuffer::Handle)>,
+    tested: std::collections::HashSet<(framebuffer::Handle, framebuffer::Handle)>,
     /// The first frame on the plane has had its alpha looked at.
     pub alpha_checked: bool,
 }
@@ -147,6 +151,8 @@ impl FramePlane {
                 committed: false,
                 refused: false,
                 alpha_checked: false,
+                ready: None,
+                tested: std::collections::HashSet::new(),
             }
         }))
     }
@@ -159,6 +165,28 @@ impl FramePlane {
     /// The next commit shows no background, unless [`FramePlane::prepare`] says so.
     pub fn unprepare(&mut self) {
         self.next = None;
+        self.ready = None;
+    }
+
+    /// The background and frame framebuffers the next commit shows, if it shows
+    /// the frame on its plane.
+    pub fn ready(&self) -> Option<(framebuffer::Handle, framebuffer::Handle)> {
+        self.ready.filter(|_| self.on())
+    }
+
+    /// The next commit shows frame `alpha` over background `bg`.
+    pub fn set_ready(&mut self, bg: framebuffer::Handle, alpha: framebuffer::Handle) {
+        self.ready = Some((bg, alpha));
+    }
+
+    /// Whether a test commit has passed with frame `alpha` over background `bg`.
+    pub fn tested(&self, bg: framebuffer::Handle, alpha: framebuffer::Handle) -> bool {
+        self.tested.contains(&(bg, alpha))
+    }
+
+    /// One did.
+    pub fn passed(&mut self, bg: framebuffer::Handle, alpha: framebuffer::Handle) {
+        self.tested.insert((bg, alpha));
     }
 
     /// Whether the next commit puts the frame on its plane.
@@ -181,6 +209,7 @@ impl FramePlane {
     pub fn refuse(&mut self, e: &str) {
         log::warn!("kms: a commit with the frame on its own plane failed ({e}); one plane, as before");
         self.refused = true;
+        self.ready = None;
     }
 
     /// Whether a buffer holds `quad` at `scale`: the one on screen, or one drawn
