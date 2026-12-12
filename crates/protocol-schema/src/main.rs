@@ -47,6 +47,8 @@ fn document() -> Value {
     g.subschema_for::<db::IdParams>();
     g.subschema_for::<db::UpdateParams>();
     g.subschema_for::<db::SearchParams>();
+    g.subschema_for::<db::FindParams>();
+    g.subschema_for::<db::FindResult>();
     g.subschema_for::<db::DocsResult>();
     g.subschema_for::<db::HistoryResult>();
     g.subschema_for::<db::AtParams>();

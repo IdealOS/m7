@@ -2,7 +2,7 @@
 // type; queries filter, order and limit them (see protocol.ts `Query`).
 
 import { request, stream } from "./bus.ts";
-import type { AtResult, Doc, DocsResult, HistoryResult, LinksResult, MissingBlobsResult, Query, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
+import type { AtResult, Doc, DocsResult, FindResult, Hit, HistoryResult, LinksResult, MissingBlobsResult, Query, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
 import { signal, untrack } from "./signals.ts";
 
 export type Data = Record<string, unknown>;
@@ -72,6 +72,17 @@ export function links(id: string): Promise<LinksResult> {
 
 export function search(text: string, options: { type?: string; limit?: number } = {}): Promise<Doc[]> {
   return request<DocsResult>("db", "search", { text, ...options }).then((r) => r.docs);
+}
+
+/**
+ * Search as the user types: documents whose title starts with or contains the
+ * words come first, then (once the last word has 3 letters) documents with them
+ * anywhere. The last word is a prefix unless `text` ends in a space. Each hit
+ * has a title, a snippet for body matches and only the `fields` asked for, so it
+ * is quick enough to call on every keystroke.
+ */
+export function find(text: string, options: { types?: string[]; limit?: number; fields?: string[] } = {}): Promise<Hit[]> {
+  return request<FindResult>("db", "find", { text, ...options }).then((r) => r.hits);
 }
 
 /** A live query's current result: call it (inside an effect, to follow changes). */

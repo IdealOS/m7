@@ -61,6 +61,7 @@ pub const SERVICE: &str = "db";
 /// | `delete` | [`IdParams`]     | [`UndoResult`] (the change set, to undo it) |
 /// | `query`  | [`Query`]        | [`DocsResult`] |
 /// | `search` | [`SearchParams`] | [`DocsResult`] |
+/// | `find`   | [`FindParams`]   | [`FindResult`]: type-ahead hits, small enough for every keystroke |
 /// | `history` | [`IdParams`]    | [`HistoryResult`] |
 /// | `at`     | [`AtParams`]     | [`AtResult`]   |
 /// | `changes` | [`ChangesParams`] | [`ChangesResult`] |
@@ -129,6 +130,7 @@ pub mod method {
     pub const DELETE: &str = "delete";
     pub const QUERY: &str = "query";
     pub const SEARCH: &str = "search";
+    pub const FIND: &str = "find";
     pub const HISTORY: &str = "history";
     pub const AT: &str = "at";
     pub const CHANGES: &str = "changes";
@@ -168,6 +170,7 @@ pub const VIEW_AS_METHODS: &[&str] = &[
     method::QUERY,
     method::GET,
     method::SEARCH,
+    method::FIND,
     method::HISTORY,
     method::AT,
     method::DIFF,
@@ -233,6 +236,75 @@ pub struct SearchParams {
     /// At most this many (default 100, at most 10,000).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+}
+
+/// Params of `find`: search as the user types. The last word is a prefix unless
+/// `text` ends in a space, so "din" finds "dinner". Documents whose title (the
+/// first of `title`, `name`, `subject` or `key` that is a non-empty string)
+/// matches come first, best first; then documents with the words anywhere, once
+/// the prefix has at least [`FIND_BODY_MIN_CHARS`] letters or digits (or, with no
+/// prefix, the whole text has).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FindParams {
+    pub text: String,
+    /// Only documents of these types (all when empty).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub types: Vec<String>,
+    /// At most this many hits (default 20, at most 200).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// Top-level fields of each hit's data to send along (none when empty), such
+    /// as `from` for an Email, to show beside its title.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<String>,
+}
+
+/// The shortest prefix, in letters and digits, `find` looks for in whole
+/// documents rather than only titles: shorter ones match too many words to
+/// answer quickly (`a*` took a second over 28,000 emails on a Mac).
+pub const FIND_BODY_MIN_CHARS: usize = 3;
+
+/// Most hits `find` returns.
+pub const MAX_FIND_LIMIT: u32 = 200;
+
+/// Where a `find` hit matched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum Matched {
+    /// In its title.
+    Title,
+    /// Somewhere else in it.
+    Body,
+}
+
+/// One document `find` found: enough to list it, not the whole document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Hit {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub doc_type: String,
+    /// When it last changed, in milliseconds since the Unix epoch.
+    pub updated: i64,
+    pub matched: Matched,
+    /// Its title, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// For a body hit, a short piece of the text around the first match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippet: Option<String>,
+    /// The fields asked for in [`FindParams::fields`] that it has.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub data: Map<String, Value>,
+}
+
+/// Result of `find`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FindResult {
+    pub hits: Vec<Hit>,
 }
 
 /// Result of `query` and `search`.

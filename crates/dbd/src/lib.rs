@@ -40,13 +40,13 @@ use protocol::bus::{Sender, code as bus_code, valid_app_id};
 use protocol::db::{
     AtParams, AtResult, BacklinkInfo, BlobInfo, CacheBlobParams, CacheUsageResult, ChangeKind, ChangeSetInfo,
     ChangesParams, ChangesResult, CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult,
-    DocsResult, FieldChangeInfo, HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES,
-    MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, Query, RestoreParams,
-    RestoreResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SnapshotInfo, SnapshotsResult,
-    SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
-    SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TrimParams, TrimResult, TypesResult, UndoParams,
-    UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo,
-    WatchEvent, code, method,
+    DocsResult, FieldChangeInfo, FindParams, FindResult, HashParams, HistoryResult, IdParams, LinkInfo,
+    LinksResult, MAX_BLOB_BYTES, MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult,
+    PinParams, Query, RestoreParams, RestoreResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams,
+    SnapshotInfo, SnapshotsResult, SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing,
+    SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TrimParams,
+    TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS,
+    VacuumResult, VersionInfo, WatchEvent, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -244,6 +244,12 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             let docs = found.into_iter().filter(|d| check(store, scope, &d.id, false).is_ok()).collect();
             reply(Ok(DocsResult { docs }))
         }
+        method::FIND => {
+            // Found, then filtered, as `search` is.
+            let found = store.find(&parse::<FindParams>(params)?).map_err(err)?;
+            let hits = found.into_iter().filter(|h| check(store, scope, &h.id, false).is_ok()).collect();
+            reply(Ok(FindResult { hits }))
+        }
         method::LINKS => {
             let id = parse::<IdParams>(params.clone())?.id;
             check(store, scope, &id, false)?;
@@ -334,6 +340,7 @@ fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -
             let docs = store.search(&p.text, p.doc_type.as_deref(), p.limit.unwrap_or(DEFAULT_QUERY_LIMIT));
             reply(docs.map(|docs| DocsResult { docs }))
         }
+        method::FIND => reply(store.find(&parse::<FindParams>(params)?).map(|hits| FindResult { hits })),
         method::HISTORY => {
             let versions = store.history(&parse::<IdParams>(params)?.id).map(|versions| HistoryResult {
                 versions: versions
@@ -455,6 +462,12 @@ pub const BATCH: Duration = Duration::from_millis(16);
 pub const COMPACT_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub const COMPACT_FIRST: Duration = Duration::from_secs(10 * 60);
 
+/// How long after starting dbd begins giving documents title rows for `find`,
+/// after the migration that adds them, so it isn't part of booting; and the
+/// pause between batches, so requests get the store's thread in between.
+pub const FILL_TITLES_FIRST: Duration = Duration::from_secs(20);
+pub const FILL_TITLES_PAUSE: Duration = Duration::from_millis(10);
+
 /// Free space `vacuum` leaves on the disk beyond its copy, in bytes.
 pub const VACUUM_MARGIN: u64 = 64 << 20;
 
@@ -500,6 +513,9 @@ enum Job {
     BuildingIndex(bool),
     /// A missing schema index has been built on the builder's connection.
     IndexBuilt(db::schemas::Index),
+    /// Give a batch of documents title rows for `find`; answered with whether
+    /// there are more.
+    FillTitles(oneshot::Sender<bool>),
 }
 
 /// What the store's thread sends back for a live query.
@@ -540,6 +556,10 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
             None
         })
     };
+    let store_titles_to_fill = store.titles_to_fill().unwrap_or_else(|e| {
+        log::error!("dbd: checking for documents without titles: {e}");
+        false
+    });
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let (jobs, queue) = mpsc::channel::<Job>(256);
     let (parts_tx, mut parts) = mpsc::unbounded_channel::<(u64, Part)>();
@@ -556,6 +576,30 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
     if let Some(builder) = builder {
         let jobs = jobs.downgrade();
         std::thread::spawn(move || build_indexes(&builder, missing, &jobs));
+    }
+
+    // Documents from before `find` get their title rows, a batch at a time.
+    if store_titles_to_fill {
+        let weak_jobs = jobs.downgrade();
+        tokio::spawn(async move {
+            tokio::time::sleep(FILL_TITLES_FIRST).await;
+            log::info!("dbd: giving documents title rows for find");
+            let started = tokio::time::Instant::now();
+            loop {
+                let Some(jobs) = weak_jobs.upgrade() else { return };
+                let (more, answer) = oneshot::channel();
+                if jobs.send(Job::FillTitles(more)).await.is_err() {
+                    return;
+                }
+                drop(jobs);
+                match answer.await {
+                    Ok(true) => tokio::time::sleep(FILL_TITLES_PAUSE).await,
+                    Ok(false) => break,
+                    Err(_) => return,
+                }
+            }
+            log::info!("dbd: titles filled in in {:.1} s", started.elapsed().as_secs_f64());
+        });
     }
 
     // The hourly check for a snapshot, first a while after starting.
@@ -1065,6 +1109,7 @@ impl SlowJob {
             Job::GetBlob { .. } => "get blob".into(),
             Job::BuildingIndex(_) => "building index".into(),
             Job::IndexBuilt(index) => format!("index {} built", index.name),
+            Job::FillTitles(_) => "fill titles".into(),
         };
         SlowJob { started: std::time::Instant::now(), what }
     }
@@ -1201,6 +1246,15 @@ fn work(
                 if let Err(e) = w.store.index_built(&index) {
                     log::error!("dbd: gathering statistics on index {}: {e}", index.name);
                 }
+            }
+            Job::FillTitles(more) => {
+                let filled = w.store.fill_titles(db::find::FILL_BATCH).unwrap_or_else(|e| {
+                    // Busy (another connection is writing) is worth another try;
+                    // anything else would fail again.
+                    log::warn!("dbd: filling in titles: {e}");
+                    matches!(e, Error::Busy)
+                });
+                let _ = more.send(filled);
             }
             Job::Grants(table) => {
                 // Re-run the live queries of every app whose grants changed.

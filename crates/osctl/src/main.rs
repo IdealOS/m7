@@ -18,6 +18,7 @@
 //! osctl [--socket PATH] db delete ID
 //! osctl [--socket PATH] db query JSON                 e.g. '{"type": "Note", "where": {"done": false}}'
 //! osctl [--socket PATH] db search WORDS... [--type TYPE] [--limit N]
+//! osctl [--socket PATH] db find TEXT... [--types A,B] [--limit N] [--fields F,G]
 //! osctl [--socket PATH] db history ID                 every change to a document
 //! osctl [--socket PATH] db at ID CHANGE_SET           a document as it was then
 //! osctl [--socket PATH] db changes [--limit N]        recent change sets
@@ -702,6 +703,25 @@ fn db_command(
             }
             (method::SEARCH, params)
         }
+        "find" => {
+            if positional.is_empty() {
+                return Err("db find needs text to look for".into());
+            }
+            allowed(&["types", "limit", "fields"])?;
+            // Joined as typed, so a trailing space (a finished word) survives quoting.
+            let mut params = json!({"text": positional.join(" ")});
+            for (flag, value) in flags {
+                params[flag.as_str()] = match flag.as_str() {
+                    "limit" => json!(
+                        value
+                            .parse::<u32>()
+                            .map_err(|_| format!("--limit must be a whole number, not {value}"))?
+                    ),
+                    _ => json!(value.split(',').filter(|s| !s.is_empty()).collect::<Vec<_>>()),
+                };
+            }
+            (method::FIND, params)
+        }
         "history" => {
             arity(1, 1)?;
             allowed(&[])?;
@@ -953,6 +973,13 @@ mod tests {
             parse_str("db search quarterly report --type Email --limit 5").unwrap().1,
             db("search", json!({"text": "quarterly report", "type": "Email", "limit": 5}))
         );
+        assert_eq!(
+            parse_str("db find dinner wi --types Email,Event --fields from --limit 5").unwrap().1,
+            db(
+                "find",
+                json!({"text": "dinner wi", "types": ["Email", "Event"], "fields": ["from"], "limit": 5})
+            )
+        );
         for bad in [
             "db",
             "db get",
@@ -960,6 +987,8 @@ mod tests {
             "db create Note [1]",
             "db search",
             "db search x --limit y",
+            "db find",
+            "db find x --type Email",
             "db drop x",
             "db watch",
             "app install",

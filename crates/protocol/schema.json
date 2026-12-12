@@ -2159,6 +2159,56 @@
       ],
       "type": "object"
     },
+    "FindParams": {
+      "description": "Params of `find`: search as the user types. The last word is a prefix unless\n`text` ends in a space, so \"din\" finds \"dinner\". Documents whose title (the\nfirst of `title`, `name`, `subject` or `key` that is a non-empty string)\nmatches come first, best first; then documents with the words anywhere, once\nthe prefix has at least `FIND_BODY_MIN_CHARS` letters or digits (or, with no\nprefix, the whole text has).",
+      "properties": {
+        "fields": {
+          "description": "Top-level fields of each hit's data to send along (none when empty), such\nas `from` for an Email, to show beside its title.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "limit": {
+          "description": "At most this many hits (default 20, at most 200).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "types": {
+          "description": "Only documents of these types (all when empty).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "FindResult": {
+      "description": "Result of `find`.",
+      "properties": {
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/Hit"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "hits"
+      ],
+      "type": "object"
+    },
     "FrameStats": {
       "description": "The compositor's frames over one second, as the top bar's readout shows them.",
       "properties": {
@@ -2395,6 +2445,51 @@
       },
       "required": [
         "versions"
+      ],
+      "type": "object"
+    },
+    "Hit": {
+      "description": "One document `find` found: enough to list it, not the whole document.",
+      "properties": {
+        "data": {
+          "additionalProperties": true,
+          "description": "The fields asked for in `fields` that it has.",
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "matched": {
+          "$ref": "#/$defs/Matched"
+        },
+        "snippet": {
+          "description": "For a body hit, a short piece of the text around the first match.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Its title, if it has one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "type": "string"
+        },
+        "updated": {
+          "description": "When it last changed, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "updated",
+        "matched"
       ],
       "type": "object"
     },
@@ -4069,6 +4164,21 @@
         "state"
       ],
       "type": "object"
+    },
+    "Matched": {
+      "description": "Where a `find` hit matched.",
+      "oneOf": [
+        {
+          "const": "title",
+          "description": "In its title.",
+          "type": "string"
+        },
+        {
+          "const": "body",
+          "description": "Somewhere else in it.",
+          "type": "string"
+        }
+      ]
     },
     "Matrix": {
       "description": "The YCbCr matrix: BT.709 for HD video, BT.601 for SD.",

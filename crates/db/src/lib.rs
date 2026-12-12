@@ -6,7 +6,8 @@
 //! - the Loro snapshot (`doc_state`) and a log of incremental updates since it
 //!   (`changes`), folded back into the snapshot every [`COMPACT_AFTER`] updates;
 //! - a JSON copy of the data (`doc_json`), which queries run against;
-//! - a contentless FTS5 row of every string in the document, for search.
+//! - a contentless FTS5 row of every string in the document, for search, and one
+//!   of its title, for type-ahead search (`find`).
 //!
 //! Every write belongs to a change set, which records when it happened and who made
 //! it (`origin`); history and undo build on these.
@@ -17,6 +18,7 @@ pub mod access;
 pub mod blobs;
 mod cache;
 pub mod export;
+pub mod find;
 mod history;
 pub mod live;
 mod loro_json;
@@ -188,6 +190,10 @@ const MIGRATIONS: &[&str] = &[
         version BLOB NOT NULL       -- a Loro version vector, encoded
     ) STRICT;
     INSERT INTO meta (key, value) VALUES ('sync_seq', -1), ('sync_types', '[]');",
+    // 10: each live document's title, for type-ahead search (see `find`), with
+    // prefix indexes so a one- or two-letter prefix is quick. Documents there
+    // already are given theirs after opening, a batch at a time.
+    find::SCHEMA,
 ];
 
 const SCHEMA_VERSION: i64 = 1 + MIGRATIONS.len() as i64;
@@ -991,6 +997,7 @@ fn delete_row(tx: &Transaction, row: i64, set: i64, at: i64, version: &Frontiers
     tx.execute("UPDATE documents SET deleted = ?2, updated = ?2 WHERE doc = ?1", params![row, at])?;
     tx.execute("DELETE FROM doc_json WHERE doc = ?1", [row])?;
     tx.execute("DELETE FROM fts WHERE rowid = ?1", [row])?;
+    find::delete(tx, row)?;
     // The deleted state still refers to its blobs, for undo.
     record_version(tx, row, set, Kind::Delete, version, version)?;
     retention::record_blobs(tx, row, set)?;
@@ -1017,8 +1024,8 @@ fn checked_json(doc: &LoroDoc) -> Result<Value> {
     Ok(json)
 }
 
-/// Write everything derived from a live document's data: its JSON copy, search row,
-/// links and blob references. Checks the data against its type's system schema, if
+/// Write everything derived from a live document's data: its JSON copy, search and
+/// title rows, links and blob references. Checks the data against its type's system schema, if
 /// it has one, and its links and blob references, first.
 fn write_views(tx: &Transaction, row: i64, doc_type: &str, json: &Value, replace: bool) -> Result<()> {
     if let Some(schema) = schemas::get(doc_type) {
@@ -1036,7 +1043,7 @@ fn write_views(tx: &Transaction, row: i64, doc_type: &str, json: &Value, replace
     let mut words = Vec::new();
     loro_json::strings(json, &mut words);
     tx.execute("INSERT INTO fts (rowid, text) VALUES (?1, ?2)", params![row, words.join("\n")])?;
-    Ok(())
+    find::write(tx, row, json, replace)
 }
 
 fn doc_from_row(r: &rusqlite::Row) -> rusqlite::Result<Result<Doc>> {

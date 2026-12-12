@@ -50,6 +50,13 @@ reach inside objects with dots (`"from.address"`). Filters:
 `orderBy` also takes `$created` and `$updated`. `db.search(text)` matches
 documents whose text has every word, across all fields.
 
+For a search box that answers as the user types, use `db.find(text, {types?,
+limit?, fields?})`. The last word is a prefix (unless the text ends in a
+space), documents whose title (`title`, `name`, `subject` or `key`) matches
+come first, and each hit is small: its id, type, title, a snippet around a
+match in the body, and only the `fields` you ask for. On a Pi it answers in
+tens of milliseconds, so it can run on every keystroke.
+
 ## Live queries
 
 Most windows show the result of a query, and should keep showing it as

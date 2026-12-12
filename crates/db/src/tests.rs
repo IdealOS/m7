@@ -1858,10 +1858,10 @@ fn creators_are_recorded_and_backfilled_by_the_migration() {
         let d = s.create("Note", &obj(json!({"a": 1})), "org.x.old").unwrap();
         // Make it look like a version 3 database, from before creators (and before
         // version 5's pins and version blobs, version 6's version order and version
-        // 7's change set indexes and version 8's cache).
+        // 7's change set indexes, version 8's cache, version 9's sync and version 10's titles).
         s.connection()
             .execute_batch(
-                "DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types');
+                "DROP TABLE titles; DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types', 'titles_from');
                  DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP INDEX documents_creator; ALTER TABLE documents DROP COLUMN creator;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
@@ -2112,10 +2112,10 @@ fn upgrading_records_the_blobs_of_existing_versions() {
         let rows = rows(&s);
         assert_eq!(rows.len(), 1 + 2 + 1 + 1, "create, update, update, delete");
         // Back to schema version 4, as a database from before compaction (and
-        // version 6's version order and version 7's change set indexes, version 8's cache and version 9's sync).
+        // version 6's version order and version 7's change set indexes, version 8's cache, version 9's sync and version 10's titles).
         s.conn
             .execute_batch(
-                "DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types');
+                "DROP TABLE titles; DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types', 'titles_from');
                  DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
                  DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq'; PRAGMA user_version = 4;",
@@ -2747,4 +2747,126 @@ fn sync_carries_a_document_made_empty() {
     exchange(&mut a, &mut b);
     assert_eq!(b.get(&empty.id).unwrap().data, Map::new());
     assert!(a.sync_outgoing(10).unwrap().records.is_empty());
+}
+
+// ---- find: type-ahead search ----
+
+fn find(s: &Store, text: &str) -> Vec<(String, protocol::db::Matched)> {
+    let p = protocol::db::FindParams { text: text.into(), ..Default::default() };
+    s.find(&p).unwrap().into_iter().map(|h| (h.title.unwrap_or_default(), h.matched)).collect()
+}
+
+#[test]
+fn find_matches_prefixes_and_puts_titles_first() {
+    use protocol::db::Matched::{Body, Title};
+    let mut s = Store::open_in_memory().unwrap();
+    s.create("Mail", &obj(json!({"subject": "Lunch", "text": "then dinner with Jo"})), "t").unwrap();
+    s.create("Person", &obj(json!({"name": "Jo Dinsmore"})), "t").unwrap();
+    s.create("Plan", &obj(json!({"title": "Dinner with Sam", "notes": "bring wine"})), "t").unwrap();
+    // A two-letter prefix looks only at titles.
+    assert_eq!(find(&s, "di"), [("Dinner with Sam".to_owned(), Title), ("Jo Dinsmore".to_owned(), Title)]);
+    // Three letters look in bodies too, after the titles, without repeats.
+    let hits = find(&s, "din");
+    assert_eq!(hits.len(), 3);
+    assert_eq!(hits[2], ("Lunch".into(), Body));
+    assert!(hits[..2].iter().all(|(_, m)| *m == Title));
+    // The last word is a prefix unless the text ends in a space.
+    assert_eq!(find(&s, "dinner wi"), [("Dinner with Sam".to_owned(), Title)]);
+    assert_eq!(find(&s, "dinner wit").len(), 2);
+    assert_eq!(find(&s, "dinner wi "), []);
+    assert_eq!(find(&s, "wine"), [("Dinner with Sam".into(), Body)]);
+    for syntax in ["\"", "AND", "x*", "subject:x", "(", "NEAR(a b)", "   ", "*"] {
+        let p = protocol::db::FindParams { text: syntax.into(), ..Default::default() };
+        assert!(s.find(&p).is_ok(), "{syntax}");
+    }
+}
+
+#[test]
+fn find_returns_small_hits_with_snippets_and_asked_for_fields() {
+    let mut s = Store::open_in_memory().unwrap();
+    let long = format!(
+        "{}Shall we meet for dinner on Friday? {}",
+        "Hello there. ".repeat(20),
+        "More words. ".repeat(30)
+    );
+    let e = s
+        .create(
+            "Mail",
+            &obj(json!({"subject": "Plans", "text": long, "html": "<p>dinner</p>", "from": {"name": "Sam"}})),
+            "t",
+        )
+        .unwrap();
+    s.create("Note", &obj(json!({"title": "Dinner ideas"})), "t").unwrap();
+    let p = protocol::db::FindParams {
+        text: "dinner".into(),
+        types: vec!["Mail".into()],
+        fields: vec!["from".into(), "missing".into()],
+        limit: None,
+    };
+    let hits = s.find(&p).unwrap();
+    assert_eq!(hits.len(), 1, "only Mail");
+    let h = &hits[0];
+    assert_eq!(
+        (h.id.as_str(), h.doc_type.as_str(), h.title.as_deref()),
+        (e.id.as_str(), "Mail", Some("Plans"))
+    );
+    let snippet = h.snippet.as_deref().unwrap();
+    assert!(snippet.contains("meet for dinner on Friday"), "{snippet}");
+    assert!(snippet.starts_with('…') && snippet.ends_with('…') && snippet.len() < 140, "{snippet}");
+    assert_eq!(Value::Object(h.data.clone()), json!({"from": {"name": "Sam"}}));
+    // A limit holds across titles and bodies.
+    for i in 0..5 {
+        s.create("Note", &obj(json!({"title": format!("dinner {i}"), "text": "dinner"})), "t").unwrap();
+    }
+    let p = protocol::db::FindParams { text: "dinner".into(), limit: Some(3), ..Default::default() };
+    assert_eq!(s.find(&p).unwrap().len(), 3);
+}
+
+#[test]
+fn find_follows_updates_deletes_and_restores() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("Person", &obj(json!({"name": "Dana"})), "t").unwrap();
+    assert_eq!(find(&s, "da").len(), 1);
+    s.update(&d.id, &obj(json!({"name": "Morgan"})), "t").unwrap();
+    assert!(find(&s, "da").is_empty());
+    assert_eq!(find(&s, "mo").len(), 1);
+    let set = s.delete(&d.id, "t").unwrap();
+    assert!(find(&s, "mo").is_empty());
+    s.undo(set, "t").unwrap();
+    assert_eq!(find(&s, "mo").len(), 1);
+}
+
+/// A version 9 database (before titles) migrates, and its documents' titles
+/// are filled in after it opens.
+#[test]
+fn version_9_databases_get_titles() {
+    let dir = TempDir::new("migrate-v9");
+    let path = dir.0.join("v9.db");
+    {
+        let mut s = Store::open(&path).unwrap();
+        s.create("Person", &obj(json!({"name": "Dana"})), "t").unwrap();
+        s.create("Mail", &obj(json!({"title": {"odd": 1}, "subject": "Lunch \"today\"", "text": "x"})), "t")
+            .unwrap();
+        s.create("Note", &obj(json!({"text": "no title"})), "t").unwrap();
+        s.connection()
+            .execute_batch(
+                "DROP TABLE titles; DELETE FROM meta WHERE key = 'titles_from'; PRAGMA user_version = 9;",
+            )
+            .unwrap();
+    }
+    let mut s = Store::open(&path).unwrap();
+    // Found only once they're filled in, a batch at a time.
+    assert!(s.titles_to_fill().unwrap());
+    assert!(find(&s, "da").is_empty());
+    let mut batches = 0;
+    while s.fill_titles(1).unwrap() {
+        batches += 1;
+    }
+    assert_eq!(batches, 3, "one document each, then one that finds no more");
+    assert!(!s.titles_to_fill().unwrap());
+    assert!(!s.fill_titles(1).unwrap(), "and done stays done");
+    assert_eq!(find(&s, "da").len(), 1);
+    assert_eq!(find(&s, "lun")[0].0, "Lunch \"today\"");
+    let n: i64 = s.connection().query_row("SELECT count(*) FROM titles", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 2);
 }

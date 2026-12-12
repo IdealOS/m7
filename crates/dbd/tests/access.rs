@@ -126,6 +126,10 @@ async fn an_app_without_grants_gets_permission_denied() {
     let hits: DocsResult =
         serde_json::from_value(call(&app, "search", json!({"text": "private"})).await.unwrap()).unwrap();
     assert!(hits.docs.is_empty(), "nor does search");
+    let found = call(&app, "find", json!({"text": "priv"})).await.unwrap();
+    assert_eq!(found["hits"], json!([]), "nor find");
+    let found = call(&tool, "find", json!({"text": "priv"})).await.unwrap();
+    assert_eq!(found["hits"][0]["id"], json!(note.id), "which the system's find sees");
     // An app can't pretend to be another.
     assert!(denied(call(&app, "get", json!({"id": note.id, "as": "org.example.other"})).await));
     assert_eq!(call(&app, "schemas", Value::Null).await.map(|_| ()), Ok(()));
