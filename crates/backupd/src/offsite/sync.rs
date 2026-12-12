@@ -85,6 +85,10 @@ pub struct DbReplica {
     runtime: tokio::runtime::Handle,
 }
 
+/// How long a round waits for dbd to answer one call: an import of a full batch
+/// on the Pi takes seconds, not minutes.
+pub const DB_CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
 impl DbReplica {
     /// Call from a blocking thread (`spawn_blocking`) of `runtime`.
     pub fn new(bus: Bus, runtime: tokio::runtime::Handle) -> DbReplica {
@@ -92,9 +96,11 @@ impl DbReplica {
     }
 
     fn call<T: DeserializeOwned>(&self, method: &str, params: Value) -> Result<T> {
+        // A call that never answers would hold the round (and sync's lock) forever.
         let answer = self
             .runtime
-            .block_on(self.bus.request(wire::SERVICE, method, params))
+            .block_on(tokio::time::timeout(DB_CALL_TIMEOUT, self.bus.request(wire::SERVICE, method, params)))
+            .map_err(|_| Error::Local(format!("db {method}: no answer in {} s", DB_CALL_TIMEOUT.as_secs())))?
             .map_err(|e| Error::Local(format!("db {method}: {e}")))?;
         serde_json::from_value(answer).map_err(|e| Error::Local(format!("db {method} answered oddly: {e}")))
     }
