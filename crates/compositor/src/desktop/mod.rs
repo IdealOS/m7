@@ -1189,6 +1189,8 @@ impl Desktop {
     /// Lay out the scene if it changed, and update what depends on layout:
     /// scroll extents, split dividers, virtual lists' visible rows.
     pub fn relayout(&mut self) {
+        // Hiding a window needn't lay anything out, so before the check below.
+        self.show_surfaces();
         // While a window is being resized, html pages are laid out only as far
         // as can be seen; however the resize ends, they're laid out whole after.
         let live = matches!(self.drag, Some(Drag::Resize { .. }));

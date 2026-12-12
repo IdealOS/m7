@@ -9,7 +9,9 @@ use dpi::PhysicalSize;
 use euclid::Scale;
 use protocol::BusError;
 use protocol::bus::code;
-use protocol::surface::{self as wire, AttachParams, EditAction, InputParams, ReleaseParams, SurfaceInput};
+use protocol::surface::{
+    self as wire, AttachParams, EditAction, InputParams, ReleaseParams, SurfaceInput, VisibleParams,
+};
 use protocol::web::{self, Load, NavigateParams, OpenParams, PageEvent, PageParams};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -99,6 +101,9 @@ struct Page {
     surface: Option<Surface>,
     /// What its frames cost lately, for the log.
     stats: FrameStats,
+    /// Its window is minimized or on another workspace: Servo doesn't draw it,
+    /// and neither do we until it can be seen again.
+    hidden: bool,
 }
 
 /// How long after a page closes its memory is given back.
@@ -154,6 +159,7 @@ pub struct Host {
     /// When to give the memory of closed pages back (Servo takes a page down on
     /// its own threads, shortly after it's closed).
     trim_at: Option<Instant>,
+    budget: crate::budget::Budget,
 }
 
 fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
@@ -167,7 +173,9 @@ impl Host {
             servo::Preferences::default()
         });
         let servo = ServoBuilder::default().preferences(prefs).event_loop_waker(Box::new(waker)).build();
-        Host { servo, pages: HashMap::new(), next: 1, out, trim_at: None }
+        let budget = crate::budget::Budget::from_env();
+        log::info!("browser-host: memory budget {} MB", budget.limit >> 20);
+        Host { servo, pages: HashMap::new(), next: 1, out, trim_at: None, budget }
     }
 
     fn send(&self, id: u64, data: impl serde::Serialize) {
@@ -192,6 +200,26 @@ impl Host {
                 Err(e) => Err(e),
             },
             wire::method::RESIZE => self.resize(caller, params),
+            wire::method::VISIBLE => parse::<VisibleParams>(params).and_then(|p| {
+                let page = self.page(caller, &p.id)?;
+                if page.hidden == !p.visible {
+                    return Ok(Value::Null);
+                }
+                page.hidden = !p.visible;
+                log::info!("browser-host: page {} {}", p.id, if p.visible { "shown" } else { "hidden" });
+                if p.visible {
+                    page.view.show();
+                    // Whatever changed while hidden, drawn now.
+                    if let Some(s) = &mut page.surface {
+                        s.want_frame = true;
+                    }
+                } else {
+                    page.view.hide();
+                    // What Servo lets go of on hiding goes back to the system.
+                    self.trim_at = Some(Instant::now() + TRIM_AFTER);
+                }
+                Ok(Value::Null)
+            }),
             wire::method::RELEASE => parse::<ReleaseParams>(params).and_then(|p| {
                 let page = self.page(caller, &p.id)?;
                 if let Some(s) = &mut page.surface {
@@ -254,6 +282,10 @@ impl Host {
         if self.pages.len() >= web::MAX_PAGES {
             return Err(error(code::LIMIT_EXCEEDED, format!("{} pages are open already", web::MAX_PAGES)));
         }
+        if let Err(e) = self.budget.room() {
+            log::warn!("browser-host: no new page for {caller}: {e}");
+            return Err(error(code::LIMIT_EXCEEDED, format!("not enough memory for another page: {e}")));
+        }
         let url = match p.url.as_deref() {
             Some(typed) => {
                 web::fix_address(typed).ok_or_else(|| error(code::BAD_REQUEST, "not an address"))?
@@ -286,6 +318,7 @@ impl Host {
                 clip,
                 surface: None,
                 stats: FrameStats::new(),
+                hidden: false,
             },
         );
         self.send(req, PageEvent::Opened { id });
@@ -349,6 +382,24 @@ impl Host {
             self.trim_at = None;
             crate::malloc::trim();
         }
+        if !self.pages.is_empty()
+            && let Some(held) = self.budget.check()
+        {
+            let pages: Vec<String> = self
+                .pages
+                .iter()
+                .map(|(pid, p)| {
+                    let url = p.view.url().map(|u| u.to_string()).unwrap_or_default();
+                    format!("{pid} {url}{}", if p.hidden { " (hidden)" } else { "" })
+                })
+                .collect();
+            log::warn!(
+                "browser-host: {} MB in use, over the {} MB budget; no new pages until it's back under. Open: {}",
+                held >> 20,
+                self.budget.limit >> 20,
+                pages.join(", ")
+            );
+        }
         let mut crashed = Vec::new();
         let mut parts = Vec::new();
         for (pid, page) in &mut self.pages {
@@ -373,7 +424,8 @@ impl Host {
             {
                 s.want_frame = true;
             }
-            if page.surface.as_ref().is_some_and(|s| s.want_frame && s.has_free_buffer())
+            if !page.hidden
+                && page.surface.as_ref().is_some_and(|s| s.want_frame && s.has_free_buffer())
                 && let Some(frame) = paint(page)
             {
                 let _ = self.out.send(Out::Frame { id: frame.req, data: frame.part, fence: frame.fence });

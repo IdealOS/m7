@@ -183,6 +183,8 @@ impl Pdfd {
             wire::method::INPUT => {
                 parse::<InputParams>(params).and_then(|p| self.page(who, &p.id).map(|_| Value::Null))
             }
+            // Pages are drawn only when asked for: nothing to stop while hidden.
+            wire::method::VISIBLE => Ok(Value::Null),
             other => Err(error(bus_code::BAD_REQUEST, format!("pdf has no method {other:?}"))),
         };
         self.respond(id, result).await;

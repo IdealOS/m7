@@ -52,6 +52,9 @@ pub struct View {
     /// The dma-buf frame shown now, as (buffer, seq): held until a newer one has
     /// been drawn.
     pub shown: Option<(u32, u64)>,
+    /// Whether the service was last told the surface can be seen (see
+    /// [`protocol::surface::VisibleParams`]): yes until told otherwise.
+    pub visible: bool,
 }
 
 #[derive(Debug)]
@@ -140,6 +143,7 @@ impl View {
             asked: None,
             key: None,
             shown: None,
+            visible: true,
         }
     }
 

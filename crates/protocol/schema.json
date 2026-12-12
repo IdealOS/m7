@@ -8621,6 +8621,22 @@
         }
       ]
     },
+    "VisibleParams": {
+      "description": "Params of `visible`: whether the surface can be seen now. It can't while its\nwindow is minimized or on another workspace; a service may stop drawing it\nuntil it can. Surfaces start out visible.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "visible"
+      ],
+      "type": "object"
+    },
     "Voice": {
       "description": "A voice speechd can speak with.",
       "properties": {

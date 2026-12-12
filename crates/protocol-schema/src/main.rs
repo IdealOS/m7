@@ -149,6 +149,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::audio::OutputsResult>();
     g.subschema_for::<protocol::surface::AttachParams>();
     g.subschema_for::<protocol::surface::ReleaseParams>();
+    g.subschema_for::<protocol::surface::VisibleParams>();
     g.subschema_for::<protocol::surface::SurfacePart>();
     g.subschema_for::<protocol::surface::InputParams>();
     g.subschema_for::<protocol::surface::SurfaceInput>();
