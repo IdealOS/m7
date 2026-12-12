@@ -648,6 +648,9 @@ pub struct Desktop {
     read_sels: HashMap<NodeId, ReadSel>,
     /// What each html page is asked to find (see `find`), by node.
     finds: HashMap<NodeId, find::Finding>,
+    /// Where Shift-Up and Shift-Down keep the caret across lines in read-only
+    /// text: the node, and the x it started at.
+    read_goal: Option<(NodeId, f32)>,
     /// The last press on read-only text, for double and triple clicks.
     read_click: Option<ReadClick>,
     /// Bound text fields following their documents, and for each, how many of
@@ -869,6 +872,7 @@ impl Desktop {
             edits: HashMap::new(),
             read_sels: HashMap::new(),
             finds: HashMap::new(),
+            read_goal: None,
             read_click: None,
             follows: HashMap::new(),
             histories: HashMap::new(),
