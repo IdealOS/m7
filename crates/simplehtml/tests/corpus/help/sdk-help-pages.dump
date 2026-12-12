@@ -168,7 +168,7 @@ Document Block {color #222222, Sans}
             "Settings and apps"
           Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
             Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
-              "href=\"settings:permissions\""
+              "href=\"idealos:settings/sound\""
           Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
             "Opens that page of Settings, or the app."
     details open=false

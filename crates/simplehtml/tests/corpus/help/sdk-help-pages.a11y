@@ -147,9 +147,9 @@ Document
       Row
         Cell "Settings and apps"
           Text "Settings and apps"
-        Cell "href=\"settings:permissions\""
+        Cell "href=\"idealos:settings/sound\""
           Code
-            Text "href=\"settings:permissions\""
+            Text "href=\"idealos:settings/sound\""
         Cell "Opens that page of Settings, or the app."
           Text "Opens that page of Settings, or the app."
     Group collapsed
