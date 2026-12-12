@@ -1132,3 +1132,51 @@ fn decoration_lines_take_their_own_colour_and_style() {
         lay("<body style='margin:0'><p style='text-decoration:underline dashed blue'><b>bold</b></p>", 300.0);
     assert!(l.paints.iter().any(|p| matches!(p, Paint::Line { color, .. } if color.0 == [0, 0, 255, 255])));
 }
+
+/// `text-align: justify` (#804): lines spread to the width, but not a
+/// block's last line, nor one a <br> ends.
+#[test]
+fn justified_lines_spread_but_the_last_stays_at_the_start() {
+    let (_, l) = lay(
+        "<body style='margin:0'><p style='text-align:justify;margin:0'>aa bb cc dd ee ff gg</p>\
+         <p style='text-align:justify;margin:0'>one<br>two three four five six</p></body>",
+        100.0,
+    );
+    // 8 px a character, 100 px: "aa bb cc dd" is 88 px, its 3 spaces 4 px
+    // wider each; the last line, "ee ff gg", keeps its plain spaces.
+    assert_eq!(text_at(&l, "dd").0, 84.0);
+    assert_eq!(text_at(&l, "ee ff gg").0, 0.0);
+    // Ending in a <br>, "one" is alone; "two three" before "four" spreads.
+    assert_eq!(text_at(&l, "one").0, 0.0);
+    assert_eq!(text_at(&l, "three").0, 60.0);
+    assert_eq!(text_at(&l, "six").0, 0.0);
+}
+
+/// `text-overflow: ellipsis` (#804): a line too wide for a box that clips
+/// its overflow ends with "…" where it fits.
+#[test]
+fn text_overflow_ellipsis_ends_a_clipped_line_with_an_ellipsis() {
+    let line = |style: &str| {
+        let (_, l) = lay(
+            &format!(
+                "<body style='margin:0'><p style='margin:0;width:100px;{style}'>aaaa bbbb <b>cccc</b> dddd</p></body>"
+            ),
+            400.0,
+        );
+        texts(&l).into_iter().map(|t| t.2).collect::<Vec<_>>()
+    };
+    let clipped = "white-space:nowrap;overflow:hidden";
+    // 100 px less the ellipsis's 8 leaves 92: "aaaa bbbb " is 80, then one
+    // more letter of "cccc", bold, then "…" in the paragraph's font.
+    assert_eq!(line(&format!("{clipped};text-overflow:ellipsis")), ["aaaa bbbb", "c", "\u{2026}"]);
+    // Clip (the initial value) cuts nothing from the line.
+    assert_eq!(line(clipped), ["aaaa bbbb", "cccc", "dddd"]);
+    // Without overflow hidden, nothing is cut.
+    assert_eq!(line("white-space:nowrap;text-overflow:ellipsis"), ["aaaa bbbb", "cccc", "dddd"]);
+    // A line that fits is left alone.
+    let (_, l) = lay(
+        "<body style='margin:0'><p style='margin:0;width:100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>aaaa</p></body>",
+        400.0,
+    );
+    assert_eq!(texts(&l).into_iter().map(|t| t.2).collect::<Vec<_>>(), ["aaaa"]);
+}
