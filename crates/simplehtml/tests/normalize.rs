@@ -569,3 +569,49 @@ fn first_party_pages_link_to_apps_and_settings_and_untrusted_ones_dont() {
     assert_eq!(doc.links, ["app:terminal", "settings:date-time", "settings:bluetooth"]);
     assert!(normalize(page).links.is_empty(), "untrusted pages get none of them");
 }
+
+#[test]
+fn a_background_image_is_a_picture_node_before_the_boxs_content() {
+    let doc = normalize_at(
+        "<style>.hero{background:#123 url('img/hero.jpg') no-repeat center / cover}</style>\
+         <table><tr><td class='hero'>Hero</td><td background='cid:bg@x'>Old</td>\
+         <td style='background-image:url(https://x/a.png);background-image:none'>None</td>\
+         <td style='background-image:linear-gradient(#fff,#000)'>Gradient</td>\
+         <td style='background:url(javascript:alert(1))'>Script</td></tr></table>",
+        Some("https://news.example.com/mail/"),
+        &Limits::default(),
+    );
+    doc.validate(&Limits::default()).unwrap();
+    let background = |text: &str| {
+        let cell = &doc.nodes[parent_of(&doc, find_text(&doc, text)) as usize];
+        let first = &doc.nodes[cell.children[0] as usize];
+        match &first.kind {
+            Kind::Image(i) if i.background => {
+                assert!(first.a11y_hidden, "{text}: not read out");
+                assert!(
+                    doc.sets[first.style as usize]
+                        .iter()
+                        .all(|&s| doc.styles[s as usize].display == Display::None),
+                    "{text}: never laid out itself"
+                );
+                Some(i.src.clone())
+            }
+            _ => None,
+        }
+    };
+    assert_eq!(
+        background("Hero"),
+        Some(ImageSrc::Remote("https://news.example.com/mail/img/hero.jpg".into()))
+    );
+    assert_eq!(background("Old"), Some(ImageSrc::Cid("bg@x".into())), "HTML's background attribute");
+    assert_eq!(background("None"), None, "a later none wins");
+    assert_eq!(background("Gradient"), None);
+    assert_eq!(background("Script"), None, "only addresses a picture can come from");
+    let hero = &doc.nodes[parent_of(&doc, find_text(&doc, "Hero")) as usize];
+    let s = &doc.styles[doc.sets[hero.style as usize][0] as usize];
+    assert!(s.background_image);
+    assert_eq!(s.background_repeat, [false, false]);
+    assert_eq!(s.background_position, [Length::Percent(50.0); 2]);
+    assert_eq!(s.background_size, simplehtml::style::BackgroundSize::Cover);
+    assert_eq!(s.background, Rgba([0x11, 0x22, 0x33, 255]));
+}

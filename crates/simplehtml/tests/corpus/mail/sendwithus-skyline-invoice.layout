@@ -5,6 +5,7 @@ fill 0,0 530x994 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [139, 130, 132, 255]
+background 265,241 0x0 in 0,90 530x303 [false, false] node 17
 text 15,183 32px "DOJUR JON TOD CONU SUVORIZU"
 text 15,233 24px "Farafa nufeji conu moten huhut ja conaw"
 text 15,262 24px "jic doheje su nufeji conu kuzuzaw."
@@ -45,10 +46,10 @@ text 391,738 16px "jima jaf"
 text 15,758 16px "beranopiv tavecobum tazu hanujum."
 text 15,796 16px "Ranibof Zef"
 fill 0,839 530x155 [194, 194, 194, 255]
-image 166,869 61x51 node 148
-image 234,869 61x51 node 151
-image 304,869 61x51 node 154
-image 204,960 123x24 node 163
+image 166,869 61x51 node 149
+image 234,869 61x51 node 152
+image 304,869 61x51 node 155
+image 204,960 123x24 node 164
 link 0 58,288 13x40 70,288 6x40 77,288 46x40 15,288 150x40
 link 0 303,724 56x19 359,724 8x19 367,724 16x19
 link 0 166,869 61x51
@@ -62,6 +63,7 @@ fill 0,0 600x994 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [139, 130, 132, 255]
+background 300,241 0x0 in 0,90 600x303 [false, false] node 17
 text 50,183 32px "DOJUR JON TOD CONU SUVORIZU"
 text 50,233 24px "Farafa nufeji conu moten huhut ja conaw"
 text 50,262 24px "jic doheje su nufeji conu kuzuzaw."
@@ -102,10 +104,10 @@ text 426,738 16px "jima jaf"
 text 50,758 16px "beranopiv tavecobum tazu hanujum."
 text 50,796 16px "Ranibof Zef"
 fill 0,839 600x155 [194, 194, 194, 255]
-image 200,869 61x51 node 148
-image 270,869 61x51 node 151
-image 338,869 61x51 node 154
-image 238,960 123x24 node 163
+image 200,869 61x51 node 149
+image 270,869 61x51 node 152
+image 338,869 61x51 node 155
+image 238,960 123x24 node 164
 link 0 92,288 13x40 106,288 6x40 112,288 46x40 50,288 150x40
 link 0 338,724 56x19 394,724 8x19 402,724 16x19
 link 0 200,869 61x51
@@ -119,6 +121,7 @@ fill 0,0 900x994 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [139, 130, 132, 255]
+background 450,241 0x0 in 0,90 900x303 [false, false] node 17
 text 200,183 32px "DOJUR JON TOD CONU SUVORIZU"
 text 200,233 24px "Farafa nufeji conu moten huhut ja conaw"
 text 200,262 24px "jic doheje su nufeji conu kuzuzaw."
@@ -159,10 +162,10 @@ text 576,738 16px "jima jaf"
 text 200,758 16px "beranopiv tavecobum tazu hanujum."
 text 200,796 16px "Ranibof Zef"
 fill 0,839 900x155 [194, 194, 194, 255]
-image 350,869 61x51 node 148
-image 420,869 61x51 node 151
-image 488,869 61x51 node 154
-image 388,960 123x24 node 163
+image 350,869 61x51 node 149
+image 420,869 61x51 node 152
+image 488,869 61x51 node 155
+image 388,960 123x24 node 164
 link 0 242,288 13x40 256,288 6x40 262,288 46x40 200,288 150x40
 link 0 488,724 56x19 544,724 8x19 552,724 16x19
 link 0 350,869 61x51

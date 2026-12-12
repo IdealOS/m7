@@ -2,11 +2,13 @@
 size 360x1478
 fill 0,0 360x1478 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x616 [247, 247, 247, 255]
 text 204,185 32px "Ce govu lam!"
 text 69,219 14px "Ce mepebib lam dowim'k riju juleme kib caboma bic ce nutofe mi meh"
@@ -27,7 +29,7 @@ fill 0,717 600x628 [255, 255, 255, 255]
 border 0,717 600x628 [1.0, 0.0, 1.0, 0.0]
 text 192,794 24px "Pac zakazu tagomo!"
 border 20,831 260x437 [1.0, 1.0, 1.0, 1.0]
-image 21,832 258x258 node 87
+image 21,832 258x258 node 89
 text 36,1129 18px "Nepe Luruj"
 text 36,1150 14px "Vec momivez jugadi"
 text 36,1171 14px "puzajupo lat go cuk!"
@@ -35,7 +37,7 @@ text 222,1126 14px "$52.32"
 fill 36,1207 228x45 [255, 111, 111, 255]
 text 118,1234 14px "Tedu Cuk!"
 border 320,855 260x389 [1.0, 1.0, 1.0, 1.0]
-image 321,856 258x210 node 117
+image 321,856 258x210 node 119
 text 336,1105 18px "Sifoha Simotub"
 text 336,1126 14px "Mej koke ninov!"
 text 336,1147 14px "\u{a0}"
@@ -53,11 +55,13 @@ link 0 418,1183 28x45 446,1183 7x45 454,1183 28x45 336,1183 228x45
 size 600x1478
 fill 0,0 600x1478 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x616 [247, 247, 247, 255]
 text 204,185 32px "Ce govu lam!"
 text 69,219 14px "Ce mepebib lam dowim'k riju juleme kib caboma bic ce nutofe mi meh"
@@ -78,7 +82,7 @@ fill 0,717 600x628 [255, 255, 255, 255]
 border 0,717 600x628 [1.0, 0.0, 1.0, 0.0]
 text 192,794 24px "Pac zakazu tagomo!"
 border 20,831 260x437 [1.0, 1.0, 1.0, 1.0]
-image 21,832 258x258 node 87
+image 21,832 258x258 node 89
 text 36,1129 18px "Nepe Luruj"
 text 36,1150 14px "Vec momivez jugadi"
 text 36,1171 14px "puzajupo lat go cuk!"
@@ -86,7 +90,7 @@ text 222,1126 14px "$52.32"
 fill 36,1207 228x45 [255, 111, 111, 255]
 text 118,1234 14px "Tedu Cuk!"
 border 320,855 260x389 [1.0, 1.0, 1.0, 1.0]
-image 321,856 258x210 node 117
+image 321,856 258x210 node 119
 text 336,1105 18px "Sifoha Simotub"
 text 336,1126 14px "Mej koke ninov!"
 text 336,1147 14px "\u{a0}"
@@ -104,11 +108,13 @@ link 0 418,1183 28x45 446,1183 7x45 454,1183 28x45 336,1183 228x45
 size 900x1478
 fill 0,0 900x1478 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
-image 450,15 0x0 node 6
-image 160,34 137x47 node 17
-image 614,34 44x47 node 20
-image 665,34 38x47 node 23
-image 710,34 40x47 node 26
+background 0,0 0x0 in 0,0 900x101 [true, false] node 5
+image 450,15 0x0 node 7
+background 0,21 0x0 in 0,21 900x80 [true, true] node 9
+image 160,34 137x47 node 19
+image 614,34 44x47 node 22
+image 665,34 38x47 node 25
+image 710,34 40x47 node 28
 fill 0,101 900x616 [247, 247, 247, 255]
 text 354,185 32px "Ce govu lam!"
 text 219,219 14px "Ce mepebib lam dowim'k riju juleme kib caboma bic ce nutofe mi meh"
@@ -129,7 +135,7 @@ fill 0,717 900x628 [255, 255, 255, 255]
 border 0,717 900x628 [1.0, 0.0, 1.0, 0.0]
 text 342,794 24px "Pac zakazu tagomo!"
 border 170,831 260x437 [1.0, 1.0, 1.0, 1.0]
-image 171,832 258x258 node 87
+image 171,832 258x258 node 89
 text 186,1129 18px "Nepe Luruj"
 text 186,1150 14px "Vec momivez jugadi"
 text 186,1171 14px "puzajupo lat go cuk!"
@@ -137,7 +143,7 @@ text 372,1126 14px "$52.32"
 fill 186,1207 228x45 [255, 111, 111, 255]
 text 268,1234 14px "Tedu Cuk!"
 border 470,855 260x389 [1.0, 1.0, 1.0, 1.0]
-image 471,856 258x210 node 117
+image 471,856 258x210 node 119
 text 486,1105 18px "Sifoha Simotub"
 text 486,1126 14px "Mej koke ninov!"
 text 486,1147 14px "\u{a0}"

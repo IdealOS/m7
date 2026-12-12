@@ -2,6 +2,8 @@
 size 360x635
 fill 0,0 360x635 [255, 255, 255, 255]
 fill 0,0 500x635 [249, 248, 248, 255]
+background 0,0 0x0 in 0,0 500x635 [true, false] node 5
+background 0,0 0x0 in 0,0 500x48 [true, true] node 8
 text 198,32 16px "Hijesac Pise"
 fill 0,48 500x436 [255, 255, 255, 255]
 text 40,89 16px "Pumalan:"
@@ -18,10 +20,11 @@ text 40,255 16px "Femize Kidotus"
 text 172,255 16px "Lij 5, 1206 - Mec 5, 0036"
 text 394,255 16px "$99.03"
 fill 40,302 192x40 [65, 204, 0, 255]
+background 41,304 0x0 in 40,302 192x40 [true, true] node 68
 border 40,302 192x40 [1.0, 1.0, 1.0, 1.0]
 text 88,327 16px "Dibu Dipobaw"
 text 40,399 16px "Mugupe pe neda,"
-image 40,416 129x20 node 74
+image 40,416 129x20 node 77
 fill 0,484 500x151 [229, 229, 229, 255]
 border 0,484 500x75 [1.0, 0.0, 0.0, 0.0]
 fill 0,485 500x74 [229, 229, 229, 255]
@@ -43,6 +46,8 @@ link 0 394,585 56x24
 size 600x635
 fill 0,0 600x635 [255, 255, 255, 255]
 fill 0,0 600x635 [249, 248, 248, 255]
+background 0,0 0x0 in 0,0 600x635 [true, false] node 5
+background 0,0 0x0 in 0,0 600x48 [true, true] node 8
 text 248,32 16px "Hijesac Pise"
 fill 0,48 600x436 [255, 255, 255, 255]
 text 90,89 16px "Pumalan:"
@@ -59,10 +64,11 @@ text 90,255 16px "Femize Kidotus"
 text 222,255 16px "Lij 5, 1206 - Mec 5, 0036"
 text 444,255 16px "$99.03"
 fill 90,302 192x40 [65, 204, 0, 255]
+background 91,304 0x0 in 90,302 192x40 [true, true] node 68
 border 90,302 192x40 [1.0, 1.0, 1.0, 1.0]
 text 138,327 16px "Dibu Dipobaw"
 text 90,399 16px "Mugupe pe neda,"
-image 90,416 129x20 node 74
+image 90,416 129x20 node 77
 fill 0,484 600x151 [229, 229, 229, 255]
 border 0,484 600x75 [1.0, 0.0, 0.0, 0.0]
 fill 50,485 500x74 [229, 229, 229, 255]
@@ -84,6 +90,8 @@ link 0 444,585 56x24
 size 900x607
 fill 0,0 900x607 [255, 255, 255, 255]
 fill 0,0 900x607 [249, 248, 248, 255]
+background 0,0 0x0 in 0,0 900x607 [true, false] node 5
+background 0,0 0x0 in 0,0 900x48 [true, true] node 8
 text 398,32 16px "Hijesac Pise"
 fill 0,48 900x417 [255, 255, 255, 255]
 text 240,87 14px "Pumalan:"
@@ -100,10 +108,11 @@ text 240,241 14px "Femize Kidotus"
 text 372,241 14px "Lij 5, 1206 - Mec 5, 0036"
 text 594,241 14px "$99.03"
 fill 240,288 192x40 [65, 204, 0, 255]
+background 241,288 0x0 in 240,288 192x40 [true, true] node 68
 border 240,288 192x40 [1.0, 1.0, 1.0, 1.0]
 text 285,313 17px "Dibu Dipobaw"
 text 240,382 14px "Mugupe pe neda,"
-image 240,398 129x20 node 74
+image 240,398 129x20 node 77
 fill 0,465 900x142 [229, 229, 229, 255]
 border 0,465 900x72 [1.0, 0.0, 0.0, 0.0]
 fill 200,466 500x71 [229, 229, 229, 255]

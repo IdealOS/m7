@@ -5,13 +5,14 @@ fill 0,0 530x939 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [100, 89, 75, 255]
+background 265,241 0x0 in 0,90 530x303 [false, false] node 17
 text 15,227 32px "Dudaje Kumafire!"
 text 15,277 24px "Pojo dos pizi duci."
 border 15,393 500x174 [0.0, 0.0, 1.0, 0.0]
-image 99,433 83x69 node 44
-image 182,433 83x69 node 46
-image 265,433 83x69 node 48
-image 348,433 83x69 node 50
+image 99,433 83x69 node 45
+image 182,433 83x69 node 47
+image 265,433 83x69 node 49
+image 348,433 83x69 node 51
 text 108,521 16px "Duci Dos"
 text 192,521 16px "Duci Fit"
 text 266,521 16px "Duci Nocas"
@@ -25,10 +26,10 @@ text 54,702 13px "Soruvu rod!"
 text 165,703 16px "\u{a0}"
 text 40,754 16px "\u{a0}"
 fill 0,784 530x155 [194, 194, 194, 255]
-image 166,814 61x51 node 112
-image 234,814 61x51 node 115
-image 304,814 61x51 node 118
-image 204,905 123x24 node 127
+image 166,814 61x51 node 113
+image 234,814 61x51 node 116
+image 304,814 61x51 node 119
+image 204,905 123x24 node 128
 link 0 15,682 150x33
 link 0 166,814 61x51
 link 0 234,814 61x51
@@ -41,13 +42,14 @@ fill 0,0 600x939 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [100, 89, 75, 255]
+background 300,241 0x0 in 0,90 600x303 [false, false] node 17
 text 50,227 32px "Dudaje Kumafire!"
 text 50,277 24px "Pojo dos pizi duci."
 border 50,393 500x174 [0.0, 0.0, 1.0, 0.0]
-image 134,433 83x69 node 44
-image 217,433 83x69 node 46
-image 300,433 83x69 node 48
-image 383,433 83x69 node 50
+image 134,433 83x69 node 45
+image 217,433 83x69 node 47
+image 300,433 83x69 node 49
+image 383,433 83x69 node 51
 text 144,521 16px "Duci Dos"
 text 226,521 16px "Duci Fit"
 text 302,521 16px "Duci Nocas"
@@ -61,10 +63,10 @@ text 89,702 13px "Soruvu rod!"
 text 200,703 16px "\u{a0}"
 text 75,754 16px "\u{a0}"
 fill 0,784 600x155 [194, 194, 194, 255]
-image 200,814 61x51 node 112
-image 270,814 61x51 node 115
-image 338,814 61x51 node 118
-image 238,905 123x24 node 127
+image 200,814 61x51 node 113
+image 270,814 61x51 node 116
+image 338,814 61x51 node 119
+image 238,905 123x24 node 128
 link 0 50,682 150x33
 link 0 200,814 61x51
 link 0 270,814 61x51
@@ -77,13 +79,14 @@ fill 0,0 900x939 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [100, 89, 75, 255]
+background 450,241 0x0 in 0,90 900x303 [false, false] node 17
 text 200,227 32px "Dudaje Kumafire!"
 text 200,277 24px "Pojo dos pizi duci."
 border 200,393 500x174 [0.0, 0.0, 1.0, 0.0]
-image 284,433 83x69 node 44
-image 367,433 83x69 node 46
-image 450,433 83x69 node 48
-image 533,433 83x69 node 50
+image 284,433 83x69 node 45
+image 367,433 83x69 node 47
+image 450,433 83x69 node 49
+image 533,433 83x69 node 51
 text 294,521 16px "Duci Dos"
 text 376,521 16px "Duci Fit"
 text 452,521 16px "Duci Nocas"
@@ -97,10 +100,10 @@ text 239,702 13px "Soruvu rod!"
 text 350,703 16px "\u{a0}"
 text 225,754 16px "\u{a0}"
 fill 0,784 900x155 [194, 194, 194, 255]
-image 350,814 61x51 node 112
-image 420,814 61x51 node 115
-image 488,814 61x51 node 118
-image 388,905 123x24 node 127
+image 350,814 61x51 node 113
+image 420,814 61x51 node 116
+image 488,814 61x51 node 119
+image 388,905 123x24 node 128
 link 0 200,682 150x33
 link 0 350,814 61x51
 link 0 420,814 61x51

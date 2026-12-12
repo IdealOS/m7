@@ -2,6 +2,8 @@
 size 360x843
 fill 0,0 360x843 [255, 255, 255, 255]
 fill 0,0 500x843 [249, 248, 248, 255]
+background 0,0 0x0 in 0,0 500x843 [true, false] node 5
+background 0,0 0x0 in 0,0 500x48 [true, true] node 8
 text 198,32 16px "Surocuf Puja"
 fill 0,48 500x644 [255, 255, 255, 255]
 text 118,89 16px "Fibak gos lo sofab se Fowujem Cu!"
@@ -10,7 +12,7 @@ border 55,116 282x51 [1.0, 1.0, 1.0, 1.0]
 text 100,146 16px "Fakiko vepa:"
 text 204,146 16px "29810241571"
 border 42,228 82x82 [1.0, 1.0, 1.0, 1.0]
-image 43,228 80x80 node 59
+image 43,228 80x80 node 61
 text 42,331 16px "Jore:"
 text 90,331 16px "Hor"
 text 42,355 16px "Dok"
@@ -25,10 +27,11 @@ text 41,415 16px "Korolad C'ri ketasen zud, zud wed kame wav jib luwuv"
 text 41,439 16px "fakiko vepa lu fanaril r 42% heronufa se zud wadiz"
 text 41,463 16px "wabera vigerasacewe!"
 fill 154,500 192x38 [65, 204, 0, 255]
+background 155,501 0x0 in 154,500 192x38 [true, true] node 82
 border 154,500 192x38 [1.0, 1.0, 1.0, 1.0]
 text 202,524 16px "Pose ti riz!"
 text 41,580 16px "Casavu pa taco,"
-image 41,598 100x16 node 88
+image 41,598 100x16 node 91
 fill 0,692 500x151 [229, 229, 229, 255]
 border 0,692 500x75 [1.0, 0.0, 0.0, 0.0]
 fill 0,693 500x74 [229, 229, 229, 255]
@@ -50,6 +53,8 @@ link 0 394,793 56x24
 size 600x843
 fill 0,0 600x843 [255, 255, 255, 255]
 fill 0,0 600x843 [249, 248, 248, 255]
+background 0,0 0x0 in 0,0 600x843 [true, false] node 5
+background 0,0 0x0 in 0,0 600x48 [true, true] node 8
 text 248,32 16px "Surocuf Puja"
 fill 0,48 600x644 [255, 255, 255, 255]
 text 168,89 16px "Fibak gos lo sofab se Fowujem Cu!"
@@ -58,7 +63,7 @@ border 105,116 282x51 [1.0, 1.0, 1.0, 1.0]
 text 150,146 16px "Fakiko vepa:"
 text 254,146 16px "29810241571"
 border 92,228 82x82 [1.0, 1.0, 1.0, 1.0]
-image 93,228 80x80 node 59
+image 93,228 80x80 node 61
 text 92,331 16px "Jore:"
 text 140,331 16px "Hor"
 text 92,355 16px "Dok"
@@ -73,10 +78,11 @@ text 91,415 16px "Korolad C'ri ketasen zud, zud wed kame wav jib luwuv"
 text 91,439 16px "fakiko vepa lu fanaril r 42% heronufa se zud wadiz"
 text 91,463 16px "wabera vigerasacewe!"
 fill 204,500 192x38 [65, 204, 0, 255]
+background 205,501 0x0 in 204,500 192x38 [true, true] node 82
 border 204,500 192x38 [1.0, 1.0, 1.0, 1.0]
 text 252,524 16px "Pose ti riz!"
 text 91,580 16px "Casavu pa taco,"
-image 91,598 100x16 node 88
+image 91,598 100x16 node 91
 fill 0,692 600x151 [229, 229, 229, 255]
 border 0,692 600x75 [1.0, 0.0, 0.0, 0.0]
 fill 50,693 500x74 [229, 229, 229, 255]
@@ -98,6 +104,8 @@ link 0 444,793 56x24
 size 900x840
 fill 0,0 900x840 [255, 255, 255, 255]
 fill 0,0 900x840 [249, 248, 248, 255]
+background 0,0 0x0 in 0,0 900x840 [true, false] node 5
+background 0,0 0x0 in 0,0 900x48 [true, true] node 8
 text 398,32 16px "Surocuf Puja"
 fill 0,48 900x650 [255, 255, 255, 255]
 text 292,104 30px "Fibak gos lo sofab se"
@@ -107,7 +115,7 @@ border 255,182 270x51 [1.0, 1.0, 1.0, 1.0]
 text 300,212 15px "Fakiko vepa:"
 text 397,212 15px "29810241571"
 border 242,286 82x82 [1.0, 1.0, 1.0, 1.0]
-image 243,287 80x80 node 59
+image 243,287 80x80 node 61
 text 242,386 12px "Jore:"
 text 278,386 12px "Hor Dok"
 text 347,283 14px "Ru Mij,"
@@ -120,10 +128,11 @@ text 241,434 14px "Korolad C'ri ketasen zud, zud wed kame wav jib luwuv fakiko"
 text 241,455 14px "vepa lu fanaril r 42% heronufa se zud wadiz wabera"
 text 241,476 14px "vigerasacewe!"
 fill 354,512 192x38 [65, 204, 0, 255]
+background 355,513 0x0 in 354,512 192x38 [true, true] node 82
 border 354,512 192x38 [1.0, 1.0, 1.0, 1.0]
 text 399,536 17px "Pose ti riz!"
 text 241,590 14px "Casavu pa taco,"
-image 241,607 88x14 node 88
+image 241,607 88x14 node 91
 fill 0,698 900x142 [229, 229, 229, 255]
 border 0,698 900x72 [1.0, 0.0, 0.0, 0.0]
 fill 200,699 500x71 [229, 229, 229, 255]

@@ -9,8 +9,10 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
           Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Top}
+            img Remote("https://example.com/2g2xqad8rxvhry9bar0oodm15v4lx5s26i36dffbk1q3o0vllp.png") alt="" NonexNone hidden
             Generic Block
         Presentation TableRow
+          img Remote("https://example.com/sobtwdxi8g0jy6gvltkhbv7eaiqqimwjfk200czzi6pkqohny34a9.png") alt="" NonexNone hidden
           Presentation cell 1x1 Block {clear Both, valign Middle}
             Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic Inline {weight 700}
@@ -68,6 +70,7 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
                                       " Kogeb sajum cadus hor rubo, runeheroter tupicusedi muce. Welih faci hetija ruzu. Temaneka zuc votib bemid. Hajir du mowuku fef. Peme bida fudo, warivo cos vapoteris naponaka, cefagodep duno bida. Romumezufi pude sajum wisepo du kosufozi lazi tefedo ce mirecopa fodeviw fegehohe "
                               Generic Block {align Center}
                                 Link InlineBlock {color #ffffff, bg #41cc00, size 17, weight 700, width Px(210.0), border [1.0, 1.0, 1.0, 1.0]} -> #
+                                  img Remote("https://example.com/4jgcjmd0cfukb1v4tanpym542jmtsb4ngo2wjjkda6rlg5ep42r89cc3j3c8.png") alt="" NonexNone hidden
                                   "Miz miba delu jovu"
                               LayoutTable Table {width Percent(100.0)}
                                 Generic TableRowGroup {valign Middle}

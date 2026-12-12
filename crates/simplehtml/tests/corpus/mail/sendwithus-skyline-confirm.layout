@@ -5,6 +5,7 @@ fill 0,0 530x936 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [139, 130, 132, 255]
+background 265,241 0x0 in 0,90 530x303 [false, false] node 17
 text 15,183 32px "FEFI GICIF GAC CERUSUR"
 text 15,233 24px "Lu merej fefi gicif za zari rub gucidog"
 text 15,262 24px "mozuku pejiv jur todiwu nipez."
@@ -32,10 +33,10 @@ text 391,681 16px "soto rub"
 text 15,700 16px "jopuhanit zecovalum cale popepaz."
 text 15,738 16px "Dakutir Hac"
 fill 0,782 530x155 [194, 194, 194, 255]
-image 166,812 61x51 node 118
-image 234,812 61x51 node 121
-image 304,812 61x51 node 124
-image 204,902 123x24 node 133
+image 166,812 61x51 node 119
+image 234,812 61x51 node 122
+image 304,812 61x51 node 125
+image 204,902 123x24 node 134
 link 0 64,288 13x40 77,288 6x40 84,288 32x40 15,288 150x40
 link 0 303,666 56x19 359,666 8x19 367,666 16x19
 link 0 166,812 61x51
@@ -49,6 +50,7 @@ fill 0,0 600x936 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [139, 130, 132, 255]
+background 300,241 0x0 in 0,90 600x303 [false, false] node 17
 text 50,183 32px "FEFI GICIF GAC CERUSUR"
 text 50,233 24px "Lu merej fefi gicif za zari rub gucidog"
 text 50,262 24px "mozuku pejiv jur todiwu nipez."
@@ -76,10 +78,10 @@ text 426,681 16px "soto rub"
 text 50,700 16px "jopuhanit zecovalum cale popepaz."
 text 50,738 16px "Dakutir Hac"
 fill 0,782 600x155 [194, 194, 194, 255]
-image 200,812 61x51 node 118
-image 270,812 61x51 node 121
-image 338,812 61x51 node 124
-image 238,902 123x24 node 133
+image 200,812 61x51 node 119
+image 270,812 61x51 node 122
+image 338,812 61x51 node 125
+image 238,902 123x24 node 134
 link 0 99,288 13x40 112,288 6x40 118,288 32x40 50,288 150x40
 link 0 338,666 56x19 394,666 8x19 402,666 16x19
 link 0 200,812 61x51
@@ -93,6 +95,7 @@ fill 0,0 900x936 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [139, 130, 132, 255]
+background 450,241 0x0 in 0,90 900x303 [false, false] node 17
 text 200,183 32px "FEFI GICIF GAC CERUSUR"
 text 200,233 24px "Lu merej fefi gicif za zari rub gucidog"
 text 200,262 24px "mozuku pejiv jur todiwu nipez."
@@ -120,10 +123,10 @@ text 576,681 16px "soto rub"
 text 200,700 16px "jopuhanit zecovalum cale popepaz."
 text 200,738 16px "Dakutir Hac"
 fill 0,782 900x155 [194, 194, 194, 255]
-image 350,812 61x51 node 118
-image 420,812 61x51 node 121
-image 488,812 61x51 node 124
-image 388,902 123x24 node 133
+image 350,812 61x51 node 119
+image 420,812 61x51 node 122
+image 488,812 61x51 node 125
+image 388,902 123x24 node 134
 link 0 249,288 13x40 262,288 6x40 268,288 32x40 200,288 150x40
 link 0 488,666 56x19 544,666 8x19 552,666 16x19
 link 0 350,812 61x51

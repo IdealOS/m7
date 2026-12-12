@@ -20,6 +20,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                             img Remote("https://example.com/pjkvhea3u5n2uq91x0ma1b3z826qdrvx88n7s1nw9jb26eskix2yw81.gif") alt="" Some(250)xSome(62) {width Px(250.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {bg #64594b, valign Top}
+                  img Remote("https://example.com/7a2rqw83pw9gefbw9hzpezsftydgaaz77wmg7qk2u9psijgag8.gif") alt="" NonexNone hidden
                   Generic Block
                     Generic Block {align Center}
                       LayoutTable Table {align Start, width Px(530.0)}
@@ -127,6 +128,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                             img Remote("https://example.com/pjkvhea3u5n2uq91x0ma1b3z826qdrvx88n7s1nw9jb26eskix2yw81.gif") alt="" Some(250)xSome(62) {width Px(250.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {bg #64594b, valign Top}
+                  img Remote("https://example.com/7a2rqw83pw9gefbw9hzpezsftydgaaz77wmg7qk2u9psijgag8.gif") alt="" NonexNone hidden
                   Generic Block
                     Generic Block {align Center}
                       LayoutTable Table {align Start, width Px(530.0)}

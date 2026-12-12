@@ -8,8 +8,8 @@
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use simplehtml::layout::check_widths;
 use simplehtml::style::{
-    Border, BorderStyle, Display, Family, Length, LineHeight, ListStyle, OverflowWrap, Side, Style, TextAlign, TextTransform,
-    VerticalAlign, WhiteSpace,
+    BackgroundSize, Border, BorderStyle, Display, Family, Length, LineHeight, ListStyle, OverflowWrap, Side,
+    Style, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
 };
 use simplehtml::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Rgba, Role, VERSION};
 
@@ -117,7 +117,12 @@ fn flex(u: &mut Unstructured) -> Result<simplehtml::style::Flex> {
     Ok(simplehtml::style::Flex {
         direction: pick(
             u,
-            &[FlexDirection::Row, FlexDirection::RowReverse, FlexDirection::Column, FlexDirection::ColumnReverse],
+            &[
+                FlexDirection::Row,
+                FlexDirection::RowReverse,
+                FlexDirection::Column,
+                FlexDirection::ColumnReverse,
+            ],
         )?,
         wrap: u.arbitrary()?,
         justify: pick(
@@ -163,7 +168,7 @@ fn style(u: &mut Unstructured) -> Result<Style> {
     )?;
     let mut s = Style { display, ..Style::default() };
     for _ in 0..u.int_in_range(0..=12)? {
-        match u.int_in_range(0..=34)? {
+        match u.int_in_range(0..=38)? {
             0 => s.color = rgba(u)?,
             1 => s.background = rgba(u)?,
             2 => s.family = pick(u, &[Family::Sans, Family::Serif, Family::Mono])?,
@@ -242,6 +247,17 @@ fn style(u: &mut Unstructured) -> Result<Style> {
             31 => s.break_all = u.arbitrary()?,
             32 => s.float = pick(u, &[Side::None, Side::Left, Side::Right])?,
             33 => s.clear = pick(u, &[Side::None, Side::Left, Side::Right, Side::Both])?,
+            34 => s.background_image = u.arbitrary()?,
+            35 => {
+                s.background_size = match u.int_in_range(0..=3)? {
+                    0 => BackgroundSize::Auto,
+                    1 => BackgroundSize::Cover,
+                    2 => BackgroundSize::Contain,
+                    _ => BackgroundSize::Size(length(u)?, length(u)?),
+                }
+            }
+            36 => s.background_position = [length(u)?, length(u)?],
+            37 => s.background_repeat = [u.arbitrary()?, u.arbitrary()?],
             _ => s.rtl = u.arbitrary()?,
         }
     }
@@ -284,6 +300,7 @@ fn kind(u: &mut Unstructured) -> Result<Kind> {
             alt: text(u)?,
             width: if u.arbitrary()? { Some(u.int_in_range(0..=20_000)?) } else { None },
             height: if u.arbitrary()? { Some(u.int_in_range(0..=20_000)?) } else { None },
+            background: u.arbitrary()?,
         }),
         10 => Kind::Cell { colspan: u.int_in_range(1..=20)?, rowspan: u.int_in_range(1..=20)? },
         _ => match u.int_in_range(0..=2)? {

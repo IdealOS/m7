@@ -5,6 +5,7 @@ fill 0,0 530x799 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [139, 130, 132, 255]
+background 265,241 0x0 in 0,90 530x303 [false, false] node 17
 text 15,203 32px "SAVO DAMEDAG SAHUJUN"
 text 15,253 24px "Wohave gola b fepija bi pori suc vuwivali"
 text 15,282 24px "jobo 3 - 53 jovib."
@@ -38,10 +39,10 @@ text 15,544 16px "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken"
 text 15,563 16px "suc vuwivali! Niwep neh ges neh nuvi."
 text 15,601 16px "Lalisop Wic"
 fill 0,644 530x155 [194, 194, 194, 255]
-image 166,674 61x51 node 129
-image 234,674 61x51 node 132
-image 304,674 61x51 node 135
-image 204,765 123x24 node 144
+image 166,674 61x51 node 130
+image 234,674 61x51 node 133
+image 304,674 61x51 node 136
+image 204,765 123x24 node 145
 link 0 76,423 8x37 62,423 37x37
 link 0 113,423 8x37 98,423 37x37
 link 0 150,423 8x37 136,423 37x37
@@ -64,6 +65,7 @@ fill 0,0 600x799 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [139, 130, 132, 255]
+background 300,241 0x0 in 0,90 600x303 [false, false] node 17
 text 50,203 32px "SAVO DAMEDAG SAHUJUN"
 text 50,253 24px "Wohave gola b fepija bi pori suc vuwivali"
 text 50,282 24px "jobo 3 - 53 jovib."
@@ -97,10 +99,10 @@ text 50,544 16px "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken"
 text 50,563 16px "suc vuwivali! Niwep neh ges neh nuvi."
 text 50,601 16px "Lalisop Wic"
 fill 0,644 600x155 [194, 194, 194, 255]
-image 200,674 61x51 node 129
-image 270,674 61x51 node 132
-image 338,674 61x51 node 135
-image 238,765 123x24 node 144
+image 200,674 61x51 node 130
+image 270,674 61x51 node 133
+image 338,674 61x51 node 136
+image 238,765 123x24 node 145
 link 0 111,423 8x37 96,423 37x37
 link 0 148,423 8x37 134,423 37x37
 link 0 185,423 8x37 170,423 37x37
@@ -123,6 +125,7 @@ fill 0,0 900x799 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [139, 130, 132, 255]
+background 450,241 0x0 in 0,90 900x303 [false, false] node 17
 text 200,203 32px "SAVO DAMEDAG SAHUJUN"
 text 200,253 24px "Wohave gola b fepija bi pori suc vuwivali"
 text 200,282 24px "jobo 3 - 53 jovib."
@@ -156,10 +159,10 @@ text 200,544 16px "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken"
 text 200,563 16px "suc vuwivali! Niwep neh ges neh nuvi."
 text 200,601 16px "Lalisop Wic"
 fill 0,644 900x155 [194, 194, 194, 255]
-image 350,674 61x51 node 129
-image 420,674 61x51 node 132
-image 488,674 61x51 node 135
-image 388,765 123x24 node 144
+image 350,674 61x51 node 130
+image 420,674 61x51 node 133
+image 488,674 61x51 node 136
+image 388,765 123x24 node 145
 link 0 261,423 8x37 246,423 37x37
 link 0 298,423 8x37 284,423 37x37
 link 0 335,423 8x37 320,423 37x37

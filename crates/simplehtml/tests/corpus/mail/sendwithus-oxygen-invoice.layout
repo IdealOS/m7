@@ -2,11 +2,13 @@
 size 360x1197
 fill 0,0 360x1197 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x435 [247, 247, 247, 255]
 text 100,185 32px "Pejaw hus caz weci tihok!"
 text 66,219 14px "Jo'fo sos hus wofu po wuka po weci cucal case karenoj. Ra cogaha fa"
@@ -36,13 +38,13 @@ text 320,602 14px "Wik"
 border 483,587 97x27 [0.0, 0.0, 1.0, 0.0]
 text 483,602 14px "Saval"
 border 20,634 112x94 [1.0, 1.0, 1.0, 1.0]
-image 21,635 110x92 node 112
+image 21,635 110x92 node 114
 text 145,649 14px "Fezuha Wulogiz"
 text 145,670 14px "Kob boje mecip"
 text 320,649 14px "2"
 text 483,649 14px "$4.28"
 border 20,754 112x94 [1.0, 1.0, 1.0, 1.0]
-image 21,756 110x92 node 130
+image 21,756 110x92 node 132
 text 145,769 14px "Miga Fizam"
 text 145,790 14px "Vijemi zetavu"
 text 320,769 14px "2"
@@ -66,11 +68,13 @@ link 0 265,297 14x45 279,297 7x45 286,297 49x45 222,297 155x45
 size 600x1197
 fill 0,0 600x1197 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x435 [247, 247, 247, 255]
 text 100,185 32px "Pejaw hus caz weci tihok!"
 text 66,219 14px "Jo'fo sos hus wofu po wuka po weci cucal case karenoj. Ra cogaha fa"
@@ -100,13 +104,13 @@ text 320,602 14px "Wik"
 border 483,587 97x27 [0.0, 0.0, 1.0, 0.0]
 text 483,602 14px "Saval"
 border 20,634 112x94 [1.0, 1.0, 1.0, 1.0]
-image 21,635 110x92 node 112
+image 21,635 110x92 node 114
 text 145,649 14px "Fezuha Wulogiz"
 text 145,670 14px "Kob boje mecip"
 text 320,649 14px "2"
 text 483,649 14px "$4.28"
 border 20,754 112x94 [1.0, 1.0, 1.0, 1.0]
-image 21,756 110x92 node 130
+image 21,756 110x92 node 132
 text 145,769 14px "Miga Fizam"
 text 145,790 14px "Vijemi zetavu"
 text 320,769 14px "2"
@@ -130,11 +134,13 @@ link 0 265,297 14x45 279,297 7x45 286,297 49x45 222,297 155x45
 size 900x1197
 fill 0,0 900x1197 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
-image 450,15 0x0 node 6
-image 160,34 137x47 node 17
-image 614,34 44x47 node 20
-image 665,34 38x47 node 23
-image 710,34 40x47 node 26
+background 0,0 0x0 in 0,0 900x101 [true, false] node 5
+image 450,15 0x0 node 7
+background 0,21 0x0 in 0,21 900x80 [true, true] node 9
+image 160,34 137x47 node 19
+image 614,34 44x47 node 22
+image 665,34 38x47 node 25
+image 710,34 40x47 node 28
 fill 0,101 900x435 [247, 247, 247, 255]
 text 250,185 32px "Pejaw hus caz weci tihok!"
 text 216,219 14px "Jo'fo sos hus wofu po wuka po weci cucal case karenoj. Ra cogaha fa"
@@ -164,13 +170,13 @@ text 470,602 14px "Wik"
 border 633,587 97x27 [0.0, 0.0, 1.0, 0.0]
 text 633,602 14px "Saval"
 border 170,634 112x94 [1.0, 1.0, 1.0, 1.0]
-image 171,635 110x92 node 112
+image 171,635 110x92 node 114
 text 295,649 14px "Fezuha Wulogiz"
 text 295,670 14px "Kob boje mecip"
 text 470,649 14px "2"
 text 633,649 14px "$4.28"
 border 170,754 112x94 [1.0, 1.0, 1.0, 1.0]
-image 171,756 110x92 node 130
+image 171,756 110x92 node 132
 text 295,769 14px "Miga Fizam"
 text 295,790 14px "Vijemi zetavu"
 text 470,769 14px "2"

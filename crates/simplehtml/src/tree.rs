@@ -231,6 +231,10 @@ pub struct Image {
     pub alt: String,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// Its parent's `background-image`: not laid out itself, but drawn
+    /// behind its parent's content. Fetched as any picture is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

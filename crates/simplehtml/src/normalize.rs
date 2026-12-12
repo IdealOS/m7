@@ -266,6 +266,9 @@ struct Builder<'a> {
     legacy_align: Vec<u64>,
     /// The bands [`Self::compute`] last found that in.
     computed_legacy: std::cell::Cell<u64>,
+    /// The `background-image` address [`Self::compute`] last found (in the
+    /// first band that has one), for the picture node it makes.
+    computed_background: std::cell::RefCell<Option<String>>,
     rules: Vec<Rule>,
     /// Rules by the key of their selector's last compound: `#id`, `.class`,
     /// a tag, or `*` for the rest. Values are (rule, selector, ancestor bits).
@@ -278,6 +281,9 @@ struct Builder<'a> {
     nodes: Vec<Node>,
     styles: Vec<Style>,
     style_keys: HashMap<String, u16>,
+    /// Where each style's key is written to be looked up: one buffer for
+    /// them all, so a key costs an allocation only when it's new.
+    key: String,
     sets: Vec<Vec<u16>>,
     set_keys: HashMap<Vec<u16>, u16>,
     links: Vec<String>,
@@ -318,9 +324,11 @@ impl<'a> Builder<'a> {
             // As deep as elements may nest, so it never grows.
             legacy_align: Vec::with_capacity(limits.depth + 2),
             computed_legacy: std::cell::Cell::new(0),
+            computed_background: std::cell::RefCell::new(None),
             nodes: Vec::new(),
             styles: Vec::new(),
             style_keys: HashMap::new(),
+            key: String::new(),
             sets: Vec::new(),
             set_keys: HashMap::new(),
             links: Vec::new(),
@@ -552,6 +560,7 @@ impl<'a> Builder<'a> {
         }
         let styles = self.compute(i, parent);
         let legacy = self.computed_legacy.get();
+        let background = self.computed_background.take();
         if styles.iter().all(|s| s.display == Display::None) {
             return;
         }
@@ -628,10 +637,51 @@ impl<'a> Builder<'a> {
             self.children_into(i, &styles, depth + 1, &mut children);
             self.legacy_align.pop();
             self.tidy_whitespace(&styles, &mut children);
+            if let Some(url) = background
+                && styles.iter().any(|s| s.background_image)
+                && let Some(b) = self.background_picture(&url, &styles)
+            {
+                children.insert(0, b);
+            }
             self.nodes[id as usize].children = children;
         }
         self.untrusted = was_untrusted;
         out.push(id);
+    }
+
+    /// A box's `background-image` as a picture node, its first child: never
+    /// laid out itself (`display: none`), drawn behind the box's content,
+    /// and fetched as other pictures are (an untrusted page's after Show
+    /// pictures). None for an address no picture can come from.
+    fn background_picture(&mut self, url: &str, parent: &[Style]) -> Option<NodeId> {
+        if self.full() {
+            return None;
+        }
+        let src = image_src(&self.resolve(url));
+        if src == ImageSrc::None {
+            return None;
+        }
+        let styles: Vec<Style> = parent
+            .iter()
+            .map(|p| {
+                let mut s = p.inherit();
+                s.display = Display::None;
+                s
+            })
+            .collect();
+        let set = self.intern(&styles);
+        Some(self.push(Node {
+            kind: Kind::Image(Image { src, alt: String::new(), width: None, height: None, background: true }),
+            role: Role::Generic,
+            style: set,
+            children: Vec::new(),
+            link: None,
+            anchor: None,
+            label: None,
+            title: None,
+            a11y_hidden: true,
+            untrusted: false,
+        }))
     }
 
     /// Counts something left out, when taking the census.
@@ -799,6 +849,7 @@ impl<'a> Builder<'a> {
                     alt: dom.attr(i, "alt").map(short).unwrap_or_default(),
                     width,
                     height,
+                    background: false,
                 })
             }
             _ => Kind::Element,
@@ -899,10 +950,13 @@ impl<'a> Builder<'a> {
         let ids: Vec<u16> = styles
             .iter()
             .map(|s| {
-                let key = format!("{s:?}");
-                if let Some(&i) = self.style_keys.get(&key) {
+                use std::fmt::Write;
+                self.key.clear();
+                write!(self.key, "{s:?}").expect("writing to a String");
+                if let Some(&i) = self.style_keys.get(self.key.as_str()) {
                     return i;
                 }
+                let key = self.key.clone();
                 if self.styles.len() >= self.limits.styles {
                     // Out of room: the closest thing kept is the first style.
                     self.truncated = true;
@@ -995,6 +1049,7 @@ impl<'a> Builder<'a> {
         };
         let parent_legacy = self.legacy_align.last().copied().unwrap_or(0);
         let mut legacy_bands = 0u64;
+        let mut background: Option<&str> = None;
         let styles = self
             .bands
             .iter()
@@ -1011,8 +1066,12 @@ impl<'a> Builder<'a> {
                 for d in decls.iter().filter(applies).filter(sizes) {
                     apply(&mut s, d, p.font_size);
                 }
+                let mut picture = None;
                 for d in decls.iter().filter(applies).filter(|d| !sizes(d)) {
                     apply(&mut s, d, p.font_size);
+                    if let Some(u) = style::background_url(&d.name, &d.value) {
+                        picture = u;
+                    }
                     if d.name == "text-align"
                         && let Some(l) = legacy_text_align(&d.value)
                     {
@@ -1029,11 +1088,13 @@ impl<'a> Builder<'a> {
                 if legacy {
                     legacy_bands |= bit;
                 }
+                background = background.or(picture);
                 s.finish();
                 s
             })
             .collect();
         self.computed_legacy.set(legacy_bands);
+        *self.computed_background.borrow_mut() = background.map(str::to_string);
         styles
     }
 
@@ -1106,6 +1167,12 @@ impl<'a> Builder<'a> {
         }
         if let Some(c) = attr("bgcolor") {
             out.push(("background-color", legacy_color(c)));
+        }
+        // HTML's `background` on a table or a cell: its picture.
+        if matches!(tag, "table" | "td" | "th")
+            && let Some(u) = attr("background").map(str::trim).filter(|u| !u.is_empty())
+        {
+            out.push(("background-image", format!("url({u})")));
         }
         if tag == "body"
             && let Some(c) = attr("text")

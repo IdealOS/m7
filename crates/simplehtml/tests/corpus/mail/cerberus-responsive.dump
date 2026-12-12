@@ -42,6 +42,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                               "Jisarinu Gafubep Cihili"
         Presentation TableRow
           Presentation cell 1x1 TableCell {bg #222222, align Center, valign Middle}
+            img Remote("https://example.com/mll8rzb3rcic7zwnpuhx37nf0znwa") alt="" NonexNone hidden
             Generic Block
               Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                 Generic TableRowGroup {valign Middle}
@@ -245,6 +246,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                               "Jisarinu Gafubep Cihili"
         Presentation TableRow
           Presentation cell 1x1 TableCell {bg #222222, align Center, valign Middle}
+            img Remote("https://example.com/mll8rzb3rcic7zwnpuhx37nf0znwa") alt="" NonexNone hidden
             Generic Block
               Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                 Generic TableRowGroup {valign Middle}

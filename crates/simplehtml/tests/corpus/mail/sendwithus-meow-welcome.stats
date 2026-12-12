@@ -1,8 +1,8 @@
-normalize: 16731 allocations
+normalize: 13490 allocations
 
 == 360px
 fuel 175
-allocations 724
+allocations 706
 boxes 72
 text_runs 16
 words 57
@@ -18,7 +18,7 @@ paints 24
 
 == 600px
 fuel 138
-allocations 591
+allocations 573
 boxes 58
 text_runs 16
 words 57
@@ -34,7 +34,7 @@ paints 22
 
 == 900px
 fuel 138
-allocations 591
+allocations 573
 boxes 58
 text_runs 16
 words 57
@@ -50,7 +50,7 @@ paints 22
 
 == resized 600, 595, 590px
 fuel 97
-allocations 381
+allocations 365
 boxes 71
 text_runs 7
 words 0

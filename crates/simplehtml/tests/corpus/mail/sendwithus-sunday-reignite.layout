@@ -13,6 +13,7 @@ image 0,242 0x0 node 35
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 234x113 [255, 255, 255, 255]
+background 0,242 0x0 in 0,242 234x113 [false, false] node 48
 text 126,292 45px "30%"
 text 234,292 30px "Zasegopa wa nike"
 text 234,322 30px "fido fuvucuvo!"
@@ -25,9 +26,9 @@ fill 210,516 180x45 [245, 119, 78, 255]
 text 228,544 18px "Zubija Zasegopa!"
 fill 0,593 600x178 [54, 54, 54, 255]
 fill 0,593 600x126 [54, 54, 54, 255]
-image 191,636 62x56 node 83
-image 262,636 68x56 node 85
-image 339,636 61x56 node 87
+image 191,636 62x56 node 84
+image 262,636 68x56 node 86
+image 339,636 61x56 node 88
 text 209,732 14px "© 3565 Jiz Luzepo Tutafoti"
 text 164,752 14px "Rowa ca gubecim | Nutales | Tedutogujem"
 text 0,767 12px "\u{a0}"
@@ -51,6 +52,7 @@ image 0,242 0x0 node 35
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 234x113 [255, 255, 255, 255]
+background 0,242 0x0 in 0,242 234x113 [false, false] node 48
 text 126,292 45px "30%"
 text 234,292 30px "Zasegopa wa nike"
 text 234,322 30px "fido fuvucuvo!"
@@ -63,9 +65,9 @@ fill 210,516 180x45 [245, 119, 78, 255]
 text 228,544 18px "Zubija Zasegopa!"
 fill 0,593 600x178 [54, 54, 54, 255]
 fill 0,593 600x126 [54, 54, 54, 255]
-image 191,636 62x56 node 83
-image 262,636 68x56 node 85
-image 339,636 61x56 node 87
+image 191,636 62x56 node 84
+image 262,636 68x56 node 86
+image 339,636 61x56 node 88
 text 209,732 14px "© 3565 Jiz Luzepo Tutafoti"
 text 164,752 14px "Rowa ca gubecim | Nutales | Tedutogujem"
 text 0,767 12px "\u{a0}"
@@ -89,6 +91,7 @@ image 150,242 0x0 node 35
 fill 150,242 600x529 [255, 255, 255, 255]
 fill 150,242 600x529 [255, 255, 255, 255]
 fill 150,242 234x113 [255, 255, 255, 255]
+background 150,242 0x0 in 150,242 234x113 [false, false] node 48
 text 276,292 45px "30%"
 text 384,292 30px "Zasegopa wa nike"
 text 384,322 30px "fido fuvucuvo!"
@@ -101,9 +104,9 @@ fill 360,516 180x45 [245, 119, 78, 255]
 text 378,544 18px "Zubija Zasegopa!"
 fill 150,593 600x178 [54, 54, 54, 255]
 fill 150,593 600x126 [54, 54, 54, 255]
-image 341,636 62x56 node 83
-image 412,636 68x56 node 85
-image 489,636 61x56 node 87
+image 341,636 62x56 node 84
+image 412,636 68x56 node 86
+image 489,636 61x56 node 88
 text 359,732 14px "© 3565 Jiz Luzepo Tutafoti"
 text 314,752 14px "Rowa ca gubecim | Nutales | Tedutogujem"
 text 150,767 12px "\u{a0}"

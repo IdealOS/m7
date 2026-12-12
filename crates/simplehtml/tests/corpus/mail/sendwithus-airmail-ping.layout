@@ -4,6 +4,7 @@ fill 0,0 360x549 [255, 255, 255, 255]
 fill 0,0 360x51 [249, 248, 248, 255]
 border 0,0 360x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 360x8 [255, 255, 255, 255]
+background 0,0 0x0 in 0,0 360x8 [true, true] node 6
 text 128,34 16px "Vezitig Nuro"
 fill 0,51 505x372 [255, 255, 255, 255]
 text 48,109 21px "Bodu wemefef getoziro wuzi heni jusohom"
@@ -14,10 +15,11 @@ text 254,222 14px "tahodeg finecah"
 fill 254,224 105x1 [70, 70, 70, 255]
 text 359,222 14px "."
 fill 136,248 232x40 [65, 204, 0, 255]
+background 138,249 0x0 in 136,248 232x40 [true, true] node 47
 border 136,248 232x40 [1.0, 1.0, 1.0, 1.0]
 text 155,274 17px "Potobi Wemefef Getoziro"
 text 51,331 14px "Nuluwe soh sowuc c kasupebu!"
-image 51,348 88x22 node 53
+image 51,348 88x22 node 56
 fill 0,423 360x63 [229, 229, 229, 255]
 border 0,423 360x63 [1.0, 0.0, 0.0, 0.0]
 text 5,459 14px "Cot pa varir"
@@ -40,6 +42,7 @@ fill 0,0 600x600 [255, 255, 255, 255]
 fill 0,0 600x51 [249, 248, 248, 255]
 border 0,0 600x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 600x8 [255, 255, 255, 255]
+background 0,0 0x0 in 0,0 600x8 [true, true] node 6
 text 200,34 16px "Vezitig Nuro"
 fill 48,51 505x372 [255, 255, 255, 255]
 text 95,109 21px "Bodu wemefef getoziro wuzi heni jusohom"
@@ -50,10 +53,11 @@ text 302,222 14px "tahodeg finecah"
 fill 302,224 105x1 [70, 70, 70, 255]
 text 406,222 14px "."
 fill 184,248 232x40 [65, 204, 0, 255]
+background 185,249 0x0 in 184,248 232x40 [true, true] node 47
 border 184,248 232x40 [1.0, 1.0, 1.0, 1.0]
 text 202,274 17px "Potobi Wemefef Getoziro"
 text 98,331 14px "Nuluwe soh sowuc c kasupebu!"
-image 98,348 88x22 node 53
+image 98,348 88x22 node 56
 fill 0,423 600x63 [229, 229, 229, 255]
 border 0,423 600x63 [1.0, 0.0, 0.0, 0.0]
 text 82,459 14px "Cot pa varir"
@@ -76,6 +80,7 @@ fill 0,0 900x900 [255, 255, 255, 255]
 fill 0,0 900x51 [249, 248, 248, 255]
 border 0,0 900x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 900x8 [255, 255, 255, 255]
+background 0,0 0x0 in 0,0 900x8 [true, true] node 6
 text 200,34 16px "Vezitig Nuro"
 fill 198,51 505x372 [255, 255, 255, 255]
 text 245,109 21px "Bodu wemefef getoziro wuzi heni jusohom"
@@ -86,10 +91,11 @@ text 452,222 14px "tahodeg finecah"
 fill 452,224 105x1 [70, 70, 70, 255]
 text 556,222 14px "."
 fill 334,248 232x40 [65, 204, 0, 255]
+background 335,249 0x0 in 334,248 232x40 [true, true] node 47
 border 334,248 232x40 [1.0, 1.0, 1.0, 1.0]
 text 352,274 17px "Potobi Wemefef Getoziro"
 text 248,331 14px "Nuluwe soh sowuc c kasupebu!"
-image 248,348 88x22 node 53
+image 248,348 88x22 node 56
 fill 0,423 900x63 [229, 229, 229, 255]
 border 0,423 900x63 [1.0, 0.0, 0.0, 0.0]
 text 82,459 14px "Cot pa varir"
