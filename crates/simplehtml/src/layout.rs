@@ -1868,7 +1868,8 @@ impl<'a> Engine<'a> {
             let line_x = if n == 0 { x + indent } else { x };
             let line_w = if n == 0 { w - indent } else { w };
             let on_line = &placed[line.start..line.end];
-            let baseline = self.place_line(container, on_line, line.width, line_x, cursor, line_w, opacity);
+            let baseline =
+                self.place_line(container, on_line, line.width, line_x, cursor, line_w, w, opacity);
             out.first_baseline = out.first_baseline.or(Some(baseline.0));
             out.last_baseline = Some(baseline.0);
             cursor += baseline.1;
@@ -2243,7 +2244,11 @@ impl<'a> Engine<'a> {
     }
 
     /// Places one line: works out its height from what's on it, aligns it,
-    /// and paints it. Returns its baseline and its height.
+    /// and paints it. Returns its baseline and its height. `w` is the room
+    /// on the line, less than the block's width `of` on a first line a
+    /// `text-indent` pushes in (past the block's right edge, a large one):
+    /// boxes' percentage margins and paddings are of the block's width, as
+    /// [`Self::pieces`] took them.
     #[allow(clippy::too_many_arguments)]
     fn place_line(
         &mut self,
@@ -2253,6 +2258,7 @@ impl<'a> Engine<'a> {
         x: f32,
         y: f32,
         w: f32,
+        of: f32,
         opacity: f32,
     ) -> (f32, f32) {
         let cs = self.style(container);
@@ -2445,14 +2451,14 @@ impl<'a> Engine<'a> {
                 }
                 Piece::Atomic { node, width, height, baseline: b, link } => {
                     let s = self.style(*node);
-                    let ml = px(s.margin[3], w).max(0.0);
+                    let ml = px(s.margin[3], of).max(0.0);
                     let top = match s.vertical_align {
                         VerticalAlign::Middle => baseline - height / 2.0 - mid,
                         VerticalAlign::Top => y,
                         VerticalAlign::Bottom => y + line_h - height,
                         _ => baseline - b,
                     };
-                    let bw = width - ml - px(s.margin[1], w).max(0.0);
+                    let bw = width - ml - px(s.margin[1], of).max(0.0);
                     let rect = Rect { x: pen + ml, y: top, w: bw, h: *height };
                     self.atomic(*node, rect, opacity, &mut text_paints);
                     if let Some((ln, l)) = link {
@@ -2471,7 +2477,7 @@ impl<'a> Engine<'a> {
             let s = self.style(node);
             let f = Font::of(s);
             let (a, d) = (self.m.ascent(&f), self.m.descent(&f));
-            let (pt, pb) = (px(s.padding[0], w), px(s.padding[2], w));
+            let (pt, pb) = (px(s.padding[0], of), px(s.padding[2], of));
             let (bt, bb) = (s.border[0].used_width(), s.border[2].used_width());
             // Negative letter-spacing can draw text back over itself, past
             // where its box began: the box is then no width, not less.
@@ -3400,7 +3406,10 @@ fn share_columns(columns: &Columns, n: usize, avail: f32) -> Vec<f32> {
                 }
                 let take = over.min(room);
                 for &i in &which {
-                    w[i] -= take * (w[i] - min[i]) / room;
+                    // Rounding can take a hair more than a column has to
+                    // give, leaving it below its minimum: below nothing, for
+                    // an empty one (#730).
+                    w[i] = (w[i] - take * (w[i] - min[i]) / room).max(min[i]);
                 }
                 over -= take;
                 if over <= 0.0 {
@@ -3516,6 +3525,24 @@ mod tests {
         assert_eq!(alpha(27), "aa");
         assert_eq!(roman(14), "xiv");
         assert_eq!(roman(1999), "mcmxcix");
+    }
+
+    #[test]
+    fn shrinking_columns_leaves_none_below_its_minimum() {
+        // Fuzzing found rounding take a hair more than an empty column had,
+        // leaving it a little less than no width (#730).
+        let columns = Columns {
+            min: vec![0.0, 0.0, 30.0],
+            max: vec![0.0, 0.0, 30.0],
+            fixed: vec![None; 3],
+            pct: vec![Some(40.0), Some(40.0), None],
+        };
+        for avail in (0..2000).map(|i| i as f32 * 0.37) {
+            let w = share_columns(&columns, 3, avail);
+            for (i, w) in w.iter().enumerate() {
+                assert!(*w >= columns.min[i], "column {i} {w} at {avail}");
+            }
+        }
     }
 
     #[test]

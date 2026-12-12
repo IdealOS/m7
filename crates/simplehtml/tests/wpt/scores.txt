@@ -5,4 +5,4 @@ inline: 55 pages, 363 sizes and 71 places of 546
 lists: 64 pages, 281 sizes and 68 places of 666
 margin-collapse: 32 pages, 333 sizes and 34 places of 503
 margin-padding: 492 pages, 2943 sizes and 500 places of 3912
-tables: 604 pages, 6167 sizes and 831 places of 12212
+tables: 604 pages, 6171 sizes and 831 places of 12212
