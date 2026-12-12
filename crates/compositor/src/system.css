@@ -34,6 +34,9 @@
   --control-border: #555555;
   --focus: #ffa733;
   --selection: #ffd399;
+  /* Find in page: every match, and the current one. */
+  --found: #fff08a;
+  --found-current: #ff9f40;
   --danger: #e03131;
   --backdrop: #21252959;
   --bar: #ececece6;
@@ -292,6 +295,8 @@ terminal {
     --control-border: #777777;
     --focus: #ffa733;
     --selection: #7a4a00;
+    --found: #5c5200;
+    --found-current: #a85400;
     --danger: #ff6b6b;
     --backdrop: #00000080;
     --bar: #232323e6;

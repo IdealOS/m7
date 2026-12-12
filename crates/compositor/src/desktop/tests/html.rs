@@ -499,3 +499,104 @@ fn a_selected_page_copies_its_text_before_the_app_hears_copy() {
     assert!(events(&out).iter().all(|(_, e, _)| e != "copy"));
     assert_eq!(d.clipboard.text, "Hello world");
 }
+
+/// Ask page `page`'s window `w` (app node 3) to find `text`, match `at`
+/// current; returns the window events that came of it once laid out.
+fn find(d: &mut Desktop, w: u64, text: &str, at: usize) -> Vec<(NodeId, String, Value)> {
+    let find = json!({"text": text, "at": at});
+    let mut out = d.call(request(
+        9,
+        "commit",
+        json!({"window": w, "ops": [{"op": "set", "id": 3, "props": {"find": find}}]}),
+        false,
+    ));
+    d.relayout();
+    out.extend(d.take_outs());
+    events(&out)
+}
+
+/// What page `page` shows as found: each rectangle, and whether it's current.
+fn found(d: &Desktop, page: NodeId) -> Vec<(Rect, bool)> {
+    prop(d, page, "_found")
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|r| {
+                    let n = |i: usize| r[i].as_f64().unwrap() as f32;
+                    (Rect { x: n(0), y: n(1), w: n(2), h: n(3) }, n(4) == 1.0)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+const FIND_PAGE: &str = r#"<p>The cat sat.</p><div style="height: 2000px"></div>
+    <p>Another <b>CAT</b> here, and a category.</p>"#;
+
+#[test]
+fn find_in_page_highlights_every_match_and_scrolls_to_the_current_one() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, FIND_PAGE);
+    let scroll = d.scene.parent(page).unwrap();
+    let events = find(&mut d, w, "cat", 0);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 3, "at": 0}))]);
+    let f = found(&d, page);
+    assert_eq!(f.len(), 3, "{f:?}");
+    assert_eq!(f.iter().filter(|(_, current)| *current).count(), 1);
+    // The first is on screen: nothing scrolls.
+    assert_eq!(prop(&d, scroll, "_scroll").as_f64().unwrap_or(0.0), 0.0);
+    let cat = run_rect(&mut d, page, "The cat sat.");
+    let (at, _) = d.scene.screen_rects()[&page];
+    assert!(f[0].1 && (at.y + f[0].0.y - cat.y).abs() < 1.0, "{f:?} {cat:?}");
+    assert!(f[0].0.w > 0.0 && f[0].0.w < cat.w / 2.0, "only the word: {f:?}");
+    // The next one, in another case and in bold, far down: scrolled to.
+    let events = find(&mut d, w, "cat", 1);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 3, "at": 1}))]);
+    let (current, _) = found(&d, page)[1];
+    assert!(found(&d, page)[1].1);
+    d.relayout();
+    let rects = d.scene.screen_rects();
+    let (at, view) = (rects[&page].0, rects[&scroll].0);
+    let y = at.y + current.y;
+    assert!(y >= view.y && y + current.h <= view.y + view.h, "in view: {y} in {view:?}");
+    // Past the last is the last.
+    let events = find(&mut d, w, "cat", 7);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 3, "at": 2}))]);
+}
+
+#[test]
+fn find_matches_across_runs_and_lines_and_stops_when_asked() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, FIND_PAGE);
+    // "another cat" is two runs (plain, bold) with a space between.
+    let events = find(&mut d, w, "Another  CAT", 0);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 1, "at": 0}))]);
+    assert!(found(&d, page).len() >= 2, "a rectangle in each run");
+    let events = find(&mut d, w, "dog", 0);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 0, "at": 0}))]);
+    assert!(found(&d, page).is_empty());
+    find(&mut d, w, "cat", 0);
+    let events = find(&mut d, w, "", 0);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 0, "at": 0}))]);
+    assert_eq!(prop(&d, page, "_found"), Value::Null);
+}
+
+#[test]
+fn a_page_laid_out_again_finds_again() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, FIND_PAGE);
+    find(&mut d, w, "cat", 0);
+    let other = doc("<p>A new page about a cat.</p>");
+    let mut out = d.call(request(
+        2,
+        "commit",
+        json!({"window": w, "ops": [{"op": "set", "id": 3, "props": {"doc": other}}]}),
+        false,
+    ));
+    d.relayout();
+    out.extend(d.take_outs());
+    let events = events(&out);
+    assert_eq!(events, vec![(3, "found".into(), json!({"count": 1, "at": 0}))]);
+    let laid = d.scene.html_laid(page).unwrap();
+    assert_eq!(prop(&d, page, "_found_for"), json!([laid.width as f64, laid.items.len() as f64]));
+}

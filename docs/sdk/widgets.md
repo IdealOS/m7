@@ -980,6 +980,9 @@ No picture: It shows a page app-host parsed, such as a help page (`helpPage`) or
 | `onLoadImage` | `(picture: { src: string }) => void` | The button on a `largeImages` picture's box was pressed: fetch it (by its URL, as `largeImages` gives it) and put it in `images`. |
 | `onLink` | `(link: HtmlLink) => void` | A link was clicked, or Enter pressed on the one Tab moved to. Links to a `#name` in the page scroll there instead; the app decides what to do with the rest (open a browser, ask first). |
 | `source` | `Prop<string>` | Where the page came from, such as `mail 1234` for a message: named in the compositor's log if the page can't be laid out (it panicked, ran out of layout fuel or went too deep), so a bad page can be found again. |
+| `firstParty` | `boolean` | The page comes with the app (its help, made by `helpPage`), so it may use what first-party pages may: see simplehtml's `Profile`. Without it, every page is taken as untrusted, whatever made it says. Never set it for mail, feed items or anything else from outside the app. |
+| `find` | `Prop<HtmlFind \| null>` | Find in page: every match of `text` (ignoring case; a space matches any space or line break) is highlighted, match `at` (from 0) more strongly and scrolled into view. `null` or an empty `text` stops. |
+| `onFound` | `(found: HtmlFound) => void` | How many matches `find` found, and which is current (past the last is the last); told again when the page changes or is laid out anew. |
 
 ### terminal
 

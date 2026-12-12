@@ -92,6 +92,7 @@ const HANDLERS: Record<string, string> = {
   onDragDrop: "drag_drop",
   onLink: "link",
   onLoadImage: "load_image",
+  onFound: "found",
   onView: "view",
   onError: "error",
   onState: "state",
@@ -859,6 +860,25 @@ export interface HtmlProps extends Common {
    * page is taken as untrusted, whatever made it says. Never set it for mail,
    * feed items or anything else from outside the app. */
   firstParty?: boolean;
+  /** Find in page: every match of `text` (ignoring case; a space matches
+   * any space or line break) is highlighted, match `at` (from 0) more
+   * strongly and scrolled into view. `null` or an empty `text` stops. */
+  find?: Prop<HtmlFind | null>;
+  /** How many matches `find` found, and which is current (past the last is
+   * the last); told again when the page changes or is laid out anew. */
+  onFound?: (found: HtmlFound) => void;
+}
+
+/** What an `html` node's `find` looks for. */
+export interface HtmlFind {
+  text: string;
+  at: number;
+}
+
+/** What an `html` node's `find` found: `count` matches, `at` the current one. */
+export interface HtmlFound {
+  count: number;
+  at: number;
 }
 
 /** An HTML email or help page, laid out at the node's width and drawn by the

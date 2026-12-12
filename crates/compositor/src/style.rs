@@ -2429,6 +2429,8 @@ mod tests {
             "control",
             "focus",
             "selection",
+            "found",
+            "found-current",
         ] {
             assert!(light.vars.contains_key(name) && dark.vars.contains_key(name), "--{name}");
         }

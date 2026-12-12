@@ -69,6 +69,8 @@ pub enum Asked {
     /// Change sets the app made to a bound field's document, to undo with the
     /// field's own edits (Command-Z), as one step.
     Undoable(Vec<i64>),
+    /// Find `text` in an html page (none if empty), match `at` the current one.
+    Find { text: String, at: usize },
 }
 
 /// A window event for the app whose request opened the window.
@@ -704,7 +706,14 @@ impl Apps {
                         }
                     }
                     match &mut op {
-                        SceneOp::Create { id, .. } => created.push(*id),
+                        SceneOp::Create { id, kind, props } => {
+                            created.push(*id);
+                            if *kind == NodeKind::Html
+                                && let Some(v) = props.remove("find")
+                            {
+                                asked.push((*id, find_asked(&v)));
+                            }
+                        }
                         SceneOp::Set { id, props } => {
                             let kind = scene.node(*id).map(|n| n.kind);
                             let fetches = match kind {
@@ -749,6 +758,11 @@ impl Apps {
                                         break;
                                     }
                                 }
+                            }
+                            if kind == Some(NodeKind::Html)
+                                && let Some(v) = props.remove("find")
+                            {
+                                asked.push((*id, find_asked(&v)));
                             }
                             if props.remove("focus") == Some(Value::Bool(true)) {
                                 asked.push((*id, Asked::Focus));
@@ -1167,6 +1181,15 @@ fn create(id: NodeId, kind: NodeKind, p: Value) -> SceneOp {
 
 fn insert(parent: NodeId, child: NodeId) -> SceneOp {
     SceneOp::Insert { parent, child, index: usize::MAX }
+}
+
+/// What an html node's `find` asks: `{"text": ..., "at": n}`, or `null` to stop.
+fn find_asked(v: &Value) -> Asked {
+    let text = v.get("text").and_then(Value::as_str).unwrap_or("");
+    // Long enough for any phrase; past that it's not a search.
+    let text: String = text.chars().take(200).collect();
+    let at = v.get("at").and_then(Value::as_u64).unwrap_or(0) as usize;
+    Asked::Find { text, at }
 }
 
 #[cfg(test)]
