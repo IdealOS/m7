@@ -759,7 +759,10 @@ fn a_help_pages_command_button_sends_its_command_and_its_targets_text() {
     let at = link_point(&mut d, page, buttons[0]);
     let out = click(&mut d, at);
     let text = "osctl db query '{\"type\":\"Note\"}'\n  --fields title";
-    assert_eq!(events(&out), vec![(3, "command".into(), json!({"command": "--copy", "for": "ex", "text": text}))]);
+    assert_eq!(
+        events(&out),
+        vec![(3, "command".into(), json!({"command": "--copy", "for": "ex", "text": text}))]
+    );
     // Tab and Space, as a button: one for nothing in particular.
     d.focus = None;
     key(&mut d, Key::Tab);

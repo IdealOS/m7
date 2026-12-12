@@ -319,6 +319,11 @@ pub fn doc(u: &mut Unstructured) -> Result<Doc> {
             title: None,
             a11y_hidden: false,
             untrusted: false,
+            command: if u.ratio(1, 16)? {
+                simplehtml::Command::new("--copy", Some("x")).map(Box::new)
+            } else {
+                None
+            },
         });
         if i == 0 {
             depth.push(0);
