@@ -28,18 +28,24 @@ const LINE: f32 = 22.0;
 const BUTTON_W: f32 = 120.0;
 const BUTTON_H: f32 = 34.0;
 
-/// Which button a press or key chose.
+/// Which button (or field) a press or key chose.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Choice {
     Allow,
     Deny,
+    /// A press in text field `i`.
+    Field(usize),
 }
 
-/// Where the shown prompt's buttons are, for presses.
+/// Most text fields a prompt has (a new passphrase, typed twice).
+pub const MAX_FIELDS: usize = 2;
+
+/// Where the shown prompt's buttons and fields are, for presses.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shown {
     pub allow: Rect,
     pub deny: Rect,
+    pub fields: [Option<Rect>; MAX_FIELDS],
 }
 
 impl Shown {
@@ -50,9 +56,18 @@ impl Shown {
         } else if inside(&self.deny) {
             Some(Choice::Deny)
         } else {
-            None
+            self.fields.iter().position(|f| f.as_ref().is_some_and(inside)).map(Choice::Field)
         }
     }
+}
+
+/// A secret text field in a prompt: its label, how many characters are typed
+/// (shown as bullets, never the text), and whether it has the focus.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Field {
+    pub label: &'static str,
+    pub typed: usize,
+    pub focused: bool,
 }
 
 fn create(id: NodeId, kind: NodeKind, props: Value) -> SceneOp {
@@ -73,14 +88,17 @@ fn clip(s: &str, max: usize) -> String {
 }
 
 /// What a prompt says: a title, a line under it saying who asks, what would be
-/// allowed (one line each), a note, and its two buttons' labels (an empty `deny`
-/// leaves that button out).
+/// allowed (one line each), a note, any secret fields, a status line under them
+/// (red when it's an error), and its two buttons' labels (an empty `deny` leaves
+/// that button out).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Text {
     pub title: String,
     pub who: String,
     pub asks: Vec<String>,
     pub note: Option<String>,
+    pub fields: Vec<Field>,
+    pub status: Option<(String, bool)>,
     pub allow: &'static str,
     pub deny: &'static str,
 }
@@ -93,6 +111,8 @@ impl Text {
             who: format!("App id {}", clip(&p.app, 60)),
             asks: p.asks.iter().take(8).map(|a| format!("•  {}", clip(a, 80))).collect(),
             note: p.reason.as_deref().map(|r| format!("It says: “{}”", clip(r, 140))),
+            fields: Vec::new(),
+            status: None,
             allow: "Allow",
             deny: "Don't allow",
         }
@@ -108,6 +128,8 @@ impl Text {
                 "•  until you stop sharing from the top bar".into(),
             ],
             note: Some("If you don't know this computer, don't allow it.".into()),
+            fields: Vec::new(),
+            status: None,
             allow: "Allow",
             deny: "Don't allow",
         }
@@ -128,6 +150,8 @@ impl Text {
                 },
             ],
             note: powers_off.then(|| "To start it again, unplug its power and plug it back in.".into()),
+            fields: Vec::new(),
+            status: None,
             allow: "Shut Down",
             deny: "Cancel",
         }
@@ -141,11 +165,60 @@ impl Text {
             who: app.map_or_else(|| "Not an installed app".into(), |a| format!("App id {}", clip(a, 60))),
             asks: vec![format!("Version {}", version.map_or_else(|| "unknown".into(), |v| clip(v, 40)))],
             note: None,
+            fields: Vec::new(),
+            status: None,
             allow: "OK",
             deny: "",
         }
     }
 }
+
+impl Text {
+    /// The password vault's passphrase, asked for by `who` (an app id, or
+    /// `Web`): to unlock it, or to choose its first one (`setup`, typed twice).
+    /// `typed` is how many characters each field has; `focus`, which has the
+    /// focus; `status`, what happened last.
+    pub fn passphrase(
+        who: &str,
+        setup: bool,
+        typed: [usize; 2],
+        focus: usize,
+        status: Option<(String, bool)>,
+    ) -> Text {
+        let field = |i: usize, label| Field { label, typed: typed[i], focused: focus == i };
+        if setup {
+            Text {
+                title: "Choose a passphrase for your passwords".into(),
+                who: format!("Asked by {}", clip(who, 60)),
+                asks: vec![
+                    "•  it locks every password the vault keeps".into(),
+                    "•  at least 8 characters: a few words is best".into(),
+                ],
+                note: Some("Write it down somewhere safe: it can't be reset yet.".into()),
+                fields: vec![field(0, "Passphrase"), field(1, "Again")],
+                status,
+                allow: "Set Up",
+                deny: "Cancel",
+            }
+        } else {
+            Text {
+                title: "Unlock your passwords".into(),
+                who: format!("Asked by {}", clip(who, 60)),
+                asks: vec!["Type the passphrase for your password vault.".into()],
+                note: None,
+                fields: vec![field(0, "Passphrase")],
+                status,
+                allow: "Unlock",
+                deny: "Cancel",
+            }
+        }
+    }
+}
+
+/// How tall a field is, with its label above it.
+const FIELD_LABEL: f32 = 20.0;
+const FIELD_H: f32 = 34.0;
+const FIELD_GAP: f32 = 10.0;
 
 /// The ops that show prompt `t` on a `w` by `h` screen, with `allow_focused`
 /// saying which button has the focus, and where its buttons are.
@@ -160,6 +233,8 @@ pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Show
         + LINE * asks.len() as f32
         + 8.0
         + LINE * reason_lines
+        + (FIELD_LABEL + FIELD_H + FIELD_GAP) * t.fields.len() as f32
+        + if t.status.is_some() { LINE } else { 0.0 }
         + 16.0
         + BUTTON_H
         + PAD;
@@ -202,6 +277,32 @@ pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Show
         text(&mut ops, y, r, 13.0, "$muted");
         y += LINE * reason_lines;
     }
+    let mut fields = [None; MAX_FIELDS];
+    let mut boxes = Vec::new();
+    for (i, f) in t.fields.iter().take(MAX_FIELDS).enumerate() {
+        text(&mut ops, y, f.label, 13.0, "$muted");
+        y += FIELD_LABEL;
+        let r = Rect { x: cx + PAD, y, w: CARD_W - 2.0 * PAD, h: FIELD_H };
+        fields[i] = Some(r);
+        boxes.push((r, f.clone()));
+        y += FIELD_H + FIELD_GAP;
+    }
+    if let Some((s, error)) = &t.status {
+        text(&mut ops, y, s, 13.0, if *error { "$danger" } else { "$muted" });
+        y += LINE;
+    }
+    // Each field's box, then its bullets (one per character, up to what fits)
+    // and a caret where typing goes.
+    for (r, f) in boxes {
+        let border = if f.focused { "$focus" } else { "$control-border" };
+        ops.push(create(next, NodeKind::Rect, json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h, "color": "$control", "radius": theme::radius::S, "border_color": border, "border_width": if f.focused { 2 } else { 1 }})));
+        ops.push(insert(PROMPT, next));
+        next += 1;
+        let shown = "•".repeat(f.typed.min(40)) + if f.focused { "|" } else { "" };
+        ops.push(create(next, NodeKind::Text, json!({"x": r.x + 10.0, "y": r.y + 8.0, "w": r.w - 20.0, "h": 18, "text": shown, "size": 15, "color": "$text"})));
+        ops.push(insert(PROMPT, next));
+        next += 1;
+    }
     y += 16.0;
     let allow = Rect { x: cx + CARD_W - PAD - BUTTON_W, y, w: BUTTON_W, h: BUTTON_H };
     let deny = if t.deny.is_empty() {
@@ -209,8 +310,10 @@ pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Show
     } else {
         Rect { x: allow.x - 12.0 - BUTTON_W, y, w: BUTTON_W, h: BUTTON_H }
     };
+    // With fields, the focus is in them; Return presses the primary button.
+    let typing = !t.fields.is_empty();
     for (r, label, primary, focused) in
-        [(deny, t.deny, false, !allow_focused), (allow, t.allow, true, allow_focused)]
+        [(deny, t.deny, false, !typing && !allow_focused), (allow, t.allow, true, !typing && allow_focused)]
     {
         if label.is_empty() {
             continue;
@@ -224,7 +327,7 @@ pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Show
         ops.push(insert(PROMPT, next));
         next += 1;
     }
-    (ops, Shown { allow, deny })
+    (ops, Shown { allow, deny, fields })
 }
 
 #[cfg(test)]
@@ -284,6 +387,35 @@ mod tests {
         assert!(labels.contains(&"OK") && !labels.contains(&""));
         assert_eq!(shown.hit(shown.deny.x, shown.deny.y), Some(Choice::Allow), "no Deny to hit");
         assert_eq!(Text::about("Counter", None, None).asks, ["Version unknown"]);
+    }
+
+    #[test]
+    fn a_passphrase_shows_bullets_and_its_fields_take_presses() {
+        let t = Text::passphrase(
+            "org.idealos.passwords",
+            true,
+            [5, 0],
+            0,
+            Some(("They don't match.".into(), true)),
+        );
+        let (drawn, shown) = ops(&t, 1280.0, 800.0, false);
+        let texts: Vec<&str> = drawn
+            .iter()
+            .filter_map(|o| match o {
+                SceneOp::Create { props, .. } => props.get("text").and_then(Value::as_str),
+                _ => None,
+            })
+            .collect();
+        assert!(texts.contains(&"•••••|"), "bullets and the caret, never the text: {texts:?}");
+        assert!(texts.contains(&""), "the empty second field");
+        assert!(texts.contains(&"They don't match."));
+        let (f0, f1) = (shown.fields[0].unwrap(), shown.fields[1].unwrap());
+        assert!(f1.y > f0.y && shown.allow.y > f1.y, "fields above the buttons");
+        assert_eq!(shown.hit(f1.x + 5.0, f1.y + 5.0), Some(Choice::Field(1)));
+        let one = Text::passphrase("Web", false, [0, 0], 0, None);
+        let (_, shown) = ops(&one, 1280.0, 800.0, false);
+        assert!(shown.fields[1].is_none());
+        assert_eq!(one.allow, "Unlock");
     }
 
     #[test]

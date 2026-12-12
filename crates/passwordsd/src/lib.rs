@@ -29,6 +29,10 @@ pub use store::{Kdf, Vault};
 pub const FREE_TRIES: u32 = 3;
 /// The longest wait between tries.
 pub const MAX_WAIT: Duration = Duration::from_secs(5 * 60);
+/// How long the vault stays unlocked with nothing using it.
+pub const IDLE_LOCK: Duration = Duration::from_secs(60 * 60);
+/// How often the idle lock is checked.
+const IDLE_CHECK: Duration = Duration::from_secs(30);
 
 /// Who a request is from, as far as the vault cares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +96,8 @@ pub struct Service {
     tries: Tries,
     /// Count tools as the Passwords app (see [`Service::for_screenshots`]).
     tools_are_the_app: bool,
+    /// When the unlocked vault was last used (opened, read or changed).
+    last_used: Option<Instant>,
 }
 
 fn denied(what: &str) -> BusError {
@@ -127,7 +133,7 @@ fn host_of(origin: &str) -> &str {
 
 impl Service {
     pub fn new(vault: Vault) -> Service {
-        Service { vault, tries: Tries::default(), tools_are_the_app: false }
+        Service { vault, tries: Tries::default(), tools_are_the_app: false, last_used: None }
     }
 
     /// For app-host's app-shot only, which runs apps on connections with no app
@@ -138,8 +144,31 @@ impl Service {
         Service { tools_are_the_app: true, ..Service::new(vault) }
     }
 
+    /// Lock the vault if it's gone unused for [`IDLE_LOCK`] by `now`.
+    pub fn tick(&mut self, now: Instant) {
+        if !self.vault.is_locked() && self.last_used.is_some_and(|t| now.duration_since(t) >= IDLE_LOCK) {
+            log::info!("passwordsd: locked after an hour unused");
+            self.vault.lock();
+            self.last_used = None;
+        }
+    }
+
     /// Answer one request from `from`, at `now`.
     pub fn handle(
+        &mut self,
+        from: Option<&Sender>,
+        method: &str,
+        params: Value,
+        now: Instant,
+    ) -> Result<Value, BusError> {
+        let answer = self.answer(from, method, params, now);
+        if answer.is_ok() && method != method::STATUS && method != method::LOCK && !self.vault.is_locked() {
+            self.last_used = Some(now);
+        }
+        answer
+    }
+
+    fn answer(
         &mut self,
         from: Option<&Sender>,
         method: &str,
@@ -333,7 +362,16 @@ impl Service {
 /// Serve `service` on `bus`, which must already have claimed `passwords`.
 pub async fn serve(bus: Client, mut service: Service) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    while let Some(incoming) = requests.next().await {
+    let mut check = tokio::time::interval(IDLE_CHECK);
+    loop {
+        let incoming = tokio::select! {
+            incoming = requests.next() => incoming,
+            _ = check.tick() => {
+                service.tick(Instant::now());
+                continue;
+            }
+        };
+        let Some(incoming) = incoming else { break };
         let Incoming::Request { id, from, method, params, .. } = incoming else { continue };
         // Unlocking runs Argon2 for about a second; nothing else is waiting on the
         // vault meanwhile, so it runs here rather than on another thread.
@@ -566,6 +604,22 @@ mod tests {
             .handle(Some(&tool()), "setup", json!({"passphrase": "correct horse"}), Instant::now())
             .unwrap_err();
         assert_eq!(call(&mut shots, &tool(), "get", json!({"id": "x"})).unwrap_err().code, "locked");
+    }
+
+    #[test]
+    fn an_unused_vault_locks_itself() {
+        let mut s = unlocked();
+        let t0 = Instant::now();
+        s.handle(Some(&app()), "list", json!({}), t0).unwrap();
+        s.tick(t0 + IDLE_LOCK - Duration::from_secs(1));
+        // Asking whether it's locked doesn't count as using it.
+        s.handle(Some(&app()), "status", json!({}), t0 + IDLE_LOCK - Duration::from_secs(1)).unwrap();
+        assert!(!s.vault.is_locked());
+        s.tick(t0 + IDLE_LOCK);
+        assert!(s.vault.is_locked());
+        s.handle(Some(&tool()), "unlock", json!({"passphrase": "correct horse"}), t0 + IDLE_LOCK).unwrap();
+        s.tick(t0 + IDLE_LOCK + Duration::from_secs(60));
+        assert!(!s.vault.is_locked(), "unlocking counts as using it");
     }
 
     #[test]

@@ -407,6 +407,24 @@ impl Desktop {
                     Err(e) => self.outbox.push(fail(e)),
                 }
             }
+            method::ASK_PASSPHRASE => {
+                // The Passwords app, or Web wanting to fill a password.
+                let who = match &from {
+                    Sender::App { app, .. } if app == protocol::passwords::APP => {
+                        "the Passwords app".to_owned()
+                    }
+                    Sender::Service(name) if name == protocol::passwords::WEB => "Web".to_owned(),
+                    _ => {
+                        let message = "only the Passwords app and Web may ask for the passphrase".to_owned();
+                        let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                        return self.outbox.push(Out::Respond { id, result: Err(e) });
+                    }
+                };
+                match parse::<protocol::scene::AskPassphraseParams>(params) {
+                    Ok(p) => self.ask_passphrase(id, who, p.setup),
+                    Err(e) => self.outbox.push(fail(e)),
+                }
+            }
             method::INSPECT_WINDOWS
             | method::INSPECT_TREE
             | method::INSPECT_AT

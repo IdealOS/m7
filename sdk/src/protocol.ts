@@ -334,6 +334,15 @@ export type AppParams = {
 /** Result of `apps`: the apps session is running. */
 export type AppsResult = { running: string[] };
 
+/**
+ * Params of `ask_passphrase`: `setup` to choose the vault's first passphrase
+ * (typed twice) rather than unlock it.
+ */
+export type AskPassphraseParams = { setup?: boolean };
+
+/** Result of `ask_passphrase`: whether the vault is open now (false: cancelled). */
+export type AskPassphraseResult = { unlocked: boolean };
+
 /** Params of `at`: document `id` as it was just after change set `change_set`. */
 export type AtParams = { id: string; change_set: number };
 

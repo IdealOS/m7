@@ -128,3 +128,136 @@ fn prompts_answer_to_presses_and_go_when_perm_gives_up() {
     let (_, out) = d.input(Input::Key { key: Key::Escape, mods: Mods::default() });
     assert_eq!(out, [Out::Respond { id: 7, result: Ok(json!({"allow": false})) }]);
 }
+
+fn passwords_app() -> Option<Sender> {
+    Some(Sender::App { app: "org.idealos.passwords".into(), conn: 4 })
+}
+
+fn ask_passphrase(id: u64, from: Option<Sender>, setup: bool) -> Call {
+    Call::Request {
+        id,
+        from,
+        method: "ask_passphrase".into(),
+        params: json!({ "setup": setup }),
+        stream: false,
+    }
+}
+
+fn prompt_texts(d: &mut Desktop) -> Vec<String> {
+    d.draw_list().layers.last().unwrap().texts.iter().map(|t| t.text.clone()).collect()
+}
+
+/// The passphrase the compositor sent passwordsd, and the token its answer goes back with.
+fn sent_passphrase(out: &[Out]) -> (u64, String, String) {
+    match out {
+        [Out::Request { token, to, method, params }] if to == "passwords" => {
+            (*token, method.clone(), params["passphrase"].as_str().unwrap().to_owned())
+        }
+        other => panic!("expected one request to passwords: {other:?}"),
+    }
+}
+
+#[test]
+fn only_the_passwords_app_and_web_may_ask_for_the_passphrase() {
+    let mut d = desk();
+    for from in [app(), Some(Sender::Service("maild".into())), Some(Sender::Conn(9))] {
+        let out = d.call(ask_passphrase(1, from, false));
+        assert!(
+            matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "permission_denied"),
+            "{out:?}"
+        );
+    }
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+    assert!(d.call(ask_passphrase(2, Some(Sender::Service("web".into())), false)).is_empty());
+    assert!(prompt_texts(&mut d).contains(&"Asked by Web".to_owned()));
+}
+
+#[test]
+fn the_passphrase_is_typed_in_the_prompt_and_given_to_passwordsd() {
+    let mut d = desk();
+    assert!(d.call(ask_passphrase(5, passwords_app(), false)).is_empty(), "waits for the person");
+    assert!(prompt_texts(&mut d).contains(&"Unlock your passwords".to_owned()));
+    typed(&mut d, "correct horsf");
+    key(&mut d, Key::Backspace);
+    typed(&mut d, "e");
+    let texts = prompt_texts(&mut d);
+    assert!(texts.iter().any(|t| t == &format!("{}|", "•".repeat(13))), "bullets only: {texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("horse")), "never the text");
+
+    let (token, method, passphrase) = sent_passphrase(&key(&mut d, Key::Enter));
+    assert_eq!((method.as_str(), passphrase.as_str()), ("unlock", "correct horse"));
+    // Typing waits for the answer.
+    typed(&mut d, "x");
+    // A wrong one is asked for again, with the field emptied.
+    let e = BusError { code: "wrong_passphrase".into(), message: "no".into() };
+    assert!(d.call(Call::Reply { token, result: Err(e) }).is_empty());
+    assert!(prompt_texts(&mut d).contains(&"That passphrase didn't open the vault. Try again.".to_owned()));
+    typed(&mut d, "right one");
+    let (token, _, passphrase) = sent_passphrase(&key(&mut d, Key::Enter));
+    assert_eq!(passphrase, "right one", "nothing typed while waiting got in");
+    let out = d.call(Call::Reply { token, result: Ok(Value::Null) });
+    assert_eq!(out, [Out::Respond { id: 5, result: Ok(json!({"unlocked": true})) }]);
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+}
+
+#[test]
+fn setting_up_asks_twice_and_escape_cancels() {
+    let mut d = desk();
+    d.call(ask_passphrase(6, passwords_app(), true));
+    typed(&mut d, "short");
+    key(&mut d, Key::Enter);
+    typed(&mut d, "short");
+    assert!(key(&mut d, Key::Enter).is_empty(), "too short to send");
+    assert!(prompt_texts(&mut d).contains(&"It needs at least 8 characters.".to_owned()));
+    // Clear both and try a pair that doesn't match.
+    for _ in 0..5 {
+        key(&mut d, Key::Backspace);
+    }
+    key(&mut d, Key::Tab);
+    for _ in 0..5 {
+        key(&mut d, Key::Backspace);
+    }
+    typed(&mut d, "a long passphrase");
+    key(&mut d, Key::Tab);
+    typed(&mut d, "a long passphrasf");
+    assert!(key(&mut d, Key::Enter).is_empty());
+    assert!(prompt_texts(&mut d).contains(&"The two don't match. Type it again.".to_owned()));
+    typed(&mut d, "a long passphrase");
+    let (_, method, passphrase) = sent_passphrase(&key(&mut d, Key::Enter));
+    assert_eq!((method.as_str(), passphrase.as_str()), ("setup", "a long passphrase"));
+
+    let mut d = desk();
+    d.call(ask_passphrase(7, passwords_app(), false));
+    typed(&mut d, "whatever");
+    assert_eq!(key(&mut d, Key::Escape), [Out::Respond { id: 7, result: Ok(json!({"unlocked": false})) }]);
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+}
+
+#[test]
+fn going_to_sleep_locks_the_vault() {
+    let mut d = desk();
+    let out = d.call(Call::Request {
+        id: 1,
+        from: Some(Sender::Conn(2)),
+        method: "sleep".into(),
+        params: Value::Null,
+        stream: false,
+    });
+    assert!(
+        out.iter()
+            .any(|o| matches!(o, Out::Request { to, method, .. } if to == "passwords" && method == "lock")),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn secrets_are_zeroed_as_they_shrink() {
+    let mut s = crate::desktop::Secret::default();
+    for c in "pässword".chars() {
+        s.push(c);
+    }
+    s.pop();
+    assert_eq!(s.as_str(), "pässwor");
+    s.clear();
+    assert_eq!(s.as_str(), "");
+}

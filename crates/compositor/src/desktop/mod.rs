@@ -240,7 +240,7 @@ struct Picking {
 }
 
 /// A question in the compositor's trusted prompt layer.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 enum Ask {
     /// permd's `prompt` request `id`: may an app have what it asked for?
     Perm { id: u64, params: PromptParams },
@@ -252,6 +252,78 @@ enum Ask {
     /// An app menu's About: the app's name, id and version (`None` when it's
     /// not installed, so there's none to tell).
     About { name: String, app: Option<String>, version: Option<String> },
+    /// `ask_passphrase` request `id`: the password vault's passphrase, from the
+    /// person, handed to passwordsd here.
+    Passphrase(Box<Passphrase>),
+}
+
+/// A passphrase prompt as it's being typed into.
+pub(super) struct Passphrase {
+    pub id: u64,
+    /// Who asked, as the prompt names them.
+    pub who: String,
+    /// Choosing the first passphrase (typed twice) rather than unlocking.
+    pub setup: bool,
+    pub fields: [Secret; 2],
+    pub focus: usize,
+    /// What happened last: an error (true), or what's going on (false).
+    pub status: Option<(String, bool)>,
+    /// Sent to passwordsd, waiting for its answer: typing waits too.
+    pub busy: bool,
+}
+
+impl std::fmt::Debug for Passphrase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Passphrase").field("id", &self.id).field("setup", &self.setup).finish_non_exhaustive()
+    }
+}
+
+/// Typed secret text, zeroed when it's dropped or cleared.
+#[derive(Default)]
+pub(super) struct Secret(String);
+
+impl Secret {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+    pub fn chars(&self) -> usize {
+        self.0.chars().count()
+    }
+    pub fn push(&mut self, c: char) {
+        // Room for it first, so the String never moves its old bytes and leaves
+        // a copy behind.
+        if self.0.len() + c.len_utf8() > self.0.capacity() {
+            let mut bigger = String::with_capacity((self.0.capacity() * 2).max(64));
+            bigger.push_str(&self.0);
+            self.clear();
+            self.0 = bigger;
+        }
+        self.0.push(c);
+    }
+    pub fn pop(&mut self) {
+        let Some(c) = self.0.pop() else { return };
+        // Zero the bytes the character took, now past the end.
+        let len = self.0.len();
+        // SAFETY: the bytes after `len` are spare capacity the String no longer
+        // reads; writing zeros there (and putting the length back) keeps it valid.
+        unsafe {
+            let v = self.0.as_mut_vec();
+            v.set_len(len + c.len_utf8());
+            v[len..].fill(0);
+            v.set_len(len);
+        }
+    }
+    pub fn clear(&mut self) {
+        // SAFETY: zero bytes are valid UTF-8, and the length goes to 0 after.
+        unsafe { self.0.as_mut_vec().fill(0) };
+        self.0.clear();
+    }
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        self.clear();
+    }
 }
 
 impl Ask {
@@ -259,7 +331,7 @@ impl Ask {
     fn perm_id(&self) -> Option<u64> {
         match self {
             Ask::Perm { id, .. } => Some(*id),
-            Ask::Viewer { .. } | Ask::ShutDown | Ask::About { .. } => None,
+            Ask::Viewer { .. } | Ask::ShutDown | Ask::About { .. } | Ask::Passphrase(_) => None,
         }
     }
 }
@@ -356,6 +428,8 @@ enum Pending {
     Launcher { at: Option<(f32, f32)> },
     /// The installed app `app`, for window `window`'s About: its name and version.
     About { window: u64, app: String },
+    /// passwordsd's answer to the passphrase that `ask_passphrase` request `id` gave it.
+    Passphrase { id: u64 },
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -1674,6 +1748,7 @@ impl Desktop {
                 let name = field("name").or_else(|| self.window_title(window)).unwrap_or_else(|| app.clone());
                 self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
+            (Pending::Passphrase { id }, result) => self.passphrase_answered(id, result),
             (_, Err(e)) => log::warn!("a compositor request failed: {}: {}", e.code, e.message),
         }
     }

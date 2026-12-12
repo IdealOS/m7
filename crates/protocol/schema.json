@@ -257,6 +257,28 @@
       ],
       "type": "object"
     },
+    "AskPassphraseParams": {
+      "description": "Params of `ask_passphrase`: `setup` to choose the vault's first passphrase\n(typed twice) rather than unlock it.",
+      "properties": {
+        "setup": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "AskPassphraseResult": {
+      "description": "Result of `ask_passphrase`: whether the vault is open now (false: cancelled).",
+      "properties": {
+        "unlocked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "unlocked"
+      ],
+      "type": "object"
+    },
     "AtParams": {
       "description": "Params of `at`: document `id` as it was just after change set `change_set`.",
       "properties": {
