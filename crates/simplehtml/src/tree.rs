@@ -166,6 +166,39 @@ pub struct Node {
     /// where everything is untrusted.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untrusted: bool,
+    /// A first-party page's button's custom command (`command="--copy"`),
+    /// which choosing the button sends to the app. Ignored anywhere else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<Box<Command>>,
+}
+
+/// A button's invoker command, as `<button command="--name" commandfor="id">`
+/// gives it: only custom ones (starting `--`), which are the app's to carry
+/// out, such as Help's `--copy`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Command {
+    /// The command, with its `--`.
+    pub name: String,
+    /// The `id` of the element it's for (`commandfor`), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+impl Command {
+    /// The longest name a command may have, its `--` included.
+    pub const MAX: usize = 64;
+
+    /// A command named `name` for the element with id `target`: `None` unless
+    /// `name` is `--` then letters, digits and hyphens.
+    pub fn new(name: &str, target: Option<&str>) -> Option<Command> {
+        let name = name.trim();
+        let rest = name.strip_prefix("--")?;
+        let good = !rest.is_empty()
+            && name.len() <= Command::MAX
+            && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        let target = target.map(str::trim).filter(|t| !t.is_empty() && t.len() <= Command::MAX);
+        good.then(|| Command { name: name.to_string(), target: target.map(str::to_string) })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -311,6 +344,13 @@ impl Doc {
         if self.styles.is_empty() || self.styles.len() > limits.styles {
             return Err(format!("{} styles", self.styles.len()));
         }
+        for n in &self.nodes {
+            if let Some(c) = &n.command
+                && Command::new(&c.name, c.target.as_deref()).as_ref() != Some(c)
+            {
+                return Err(format!("command {:?}", c.name));
+            }
+        }
         if self.links.len() > limits.links {
             return Err(format!("{} links", self.links.len()));
         }
@@ -419,6 +459,12 @@ impl Doc {
         }
         if let Some(l) = n.link {
             out.push_str(&format!(" -> {}", self.links[l as usize]));
+        }
+        if let Some(c) = &n.command {
+            out.push_str(&format!(" command {}", c.name));
+            if let Some(t) = &c.target {
+                out.push_str(&format!(" for {t}"));
+            }
         }
         if let Some(a) = &n.anchor {
             out.push_str(&format!(" #{a}"));

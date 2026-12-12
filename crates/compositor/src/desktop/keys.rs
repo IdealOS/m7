@@ -166,7 +166,7 @@ impl Desktop {
                 true
             }
             // Space on a summary opens or closes its details, as on a button.
-            Some(NodeKind::Html) if key == Key::Enter || key == Key::Char(' ') && self.on_summary(node) => {
+            Some(NodeKind::Html) if key == Key::Enter || key == Key::Char(' ') && self.on_button(node) => {
                 if let Some(i) = self.prop(node, "_link").and_then(Value::as_u64) {
                     self.follow_link(node, i as usize);
                 }

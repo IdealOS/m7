@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { applyWatch } from "../src/db.ts";
-import { helpTarget } from "../src/help.ts";
+import { helpCommand, helpTarget } from "../src/help.ts";
 import { frames, here } from "../src/debug.ts";
 import type { Doc, SceneOp } from "../src/protocol.ts";
 import {
@@ -1094,6 +1094,19 @@ test("links on help pages go to the other pages, ignoring case, ./ and #fragment
   assert.equal(helpTarget("#top", pages), undefined, "the compositor scrolls to those");
   assert.equal(helpTarget("https://example.com/compose.html", pages), undefined);
   assert.equal(helpTarget("missing.html", pages), undefined);
+});
+
+test("help pages' buttons copy what they're for and run the app's commands", () => {
+  const host = fresh();
+  assert.equal(helpCommand({ command: "--copy", for: "ex", text: "osctl app list" }), true);
+  assert.deepEqual(host.requests.at(-1), { to: "compositor", method: "set_clipboard", params: { text: "osctl app list" } });
+  assert.equal(helpCommand({ command: "--copy", for: "missing" }), false, "nothing to copy");
+  const ran: string[] = [];
+  const commands = { "--open-terminal": () => ran.push("terminal") };
+  assert.equal(helpCommand({ command: "--open-terminal" }, commands), true);
+  assert.deepEqual(ran, ["terminal"]);
+  assert.equal(helpCommand({ command: "--unknown" }, commands), false);
+  assert.equal(helpCommand({ command: "--toString" } as never, commands), false, "only the app's own");
 });
 
 test("a button group joins its buttons in a .segmented stack, a divider between each two", async () => {

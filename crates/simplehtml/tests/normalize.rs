@@ -519,3 +519,40 @@ fn a_first_party_pages_own_content_links_to_documents_and_shows_blobs() {
     let untrusted = normalize(page);
     assert_eq!(untrusted.links, vec!["https://example.com/".to_string()]);
 }
+
+/// Invoker buttons (#710): a first-party page's own buttons keep a custom
+/// command and what it's for; untrusted ones are plain text, as before.
+#[test]
+fn first_party_buttons_keep_custom_commands_and_untrusted_ones_dont() {
+    let page = "<pre id=ex>osctl app list</pre>\
+        <button commandfor=ex command=--copy>Copy</button>\
+        <button command=--open-terminal>Open Terminal</button>\
+        <button command=show-modal commandfor=ex>Standard</button>\
+        <button command='--bad name'>Bad</button>\
+        <div data-untrusted><button command=--copy commandfor=ex>Theirs</button></div>";
+    let button = |doc: &Doc, text: &str| {
+        let t = find_text(doc, text);
+        doc.nodes.iter().find(|n| n.children.contains(&t)).expect(text).clone()
+    };
+    let doc = simplehtml::normalize_first_party(page);
+    doc.validate(&Limits::of(doc.profile)).unwrap();
+    let copy = button(&doc, "Copy");
+    assert_eq!(copy.role, Role::Button);
+    assert_eq!(copy.command.as_deref(), simplehtml::Command::new("--copy", Some("ex")).as_ref());
+    let open = button(&doc, "Open Terminal").command.unwrap();
+    assert_eq!((open.name.as_str(), open.target), ("--open-terminal", None));
+    // Only custom commands; a bad name is none.
+    assert_eq!(button(&doc, "Standard").command, None);
+    assert_eq!(button(&doc, "Bad").command, None);
+    let theirs = button(&doc, "Theirs");
+    assert_eq!((theirs.role, theirs.command), (Role::Generic, None));
+
+    let doc = normalize(page);
+    assert!(doc.nodes.iter().all(|n| n.command.is_none() && n.role != Role::Button));
+
+    // A tree that claims a bad command isn't taken.
+    let mut doc = simplehtml::normalize_first_party(page);
+    let i = doc.nodes.iter().position(|n| n.command.is_some()).unwrap();
+    doc.nodes[i].command.as_mut().unwrap().name = "copy".into();
+    assert!(doc.validate(&Limits::of(doc.profile)).is_err());
+}

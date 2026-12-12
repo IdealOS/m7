@@ -21,11 +21,14 @@ impl Desktop {
         self.scene.html_laid(node)?.large_at(p, x - rect.x, y - rect.y)
     }
 
-    /// Whether the keyboard is on a `<details>`'s summary in html node `node`.
-    pub(super) fn on_summary(&self, node: NodeId) -> bool {
+    /// Whether the keyboard is on something in html node `node` that's
+    /// pressed like a button (Space as well as Enter): a `<details>`'s
+    /// summary or a button with a command.
+    pub(super) fn on_button(&self, node: NodeId) -> bool {
+        use simplehtml::layout::{COMMAND, TOGGLE};
         let at = self.prop(node, "_link").and_then(Value::as_u64);
         let laid = self.scene.html_laid(node);
-        at.and_then(|i| laid?.links.get(i as usize)).is_some_and(|l| l.link == simplehtml::layout::TOGGLE)
+        at.and_then(|i| laid?.links.get(i as usize)).is_some_and(|l| l.link == TOGGLE || l.link == COMMAND)
     }
 
     /// How many links html node `node` has.
@@ -35,9 +38,24 @@ impl Desktop {
 
     /// Follow link `i` of html node `node`: a `#name` in the page scrolls
     /// there; anything else goes to the app as a `link` event. A
-    /// `<details>`'s summary opens or closes it.
+    /// `<details>`'s summary opens or closes it, and a button with a command
+    /// sends it to the app as a `command` event, with the text of what it's
+    /// for (#710).
     pub(super) fn follow_link(&mut self, node: NodeId, i: usize) {
         let Some(laid) = self.scene.html_laid(node).cloned() else { return };
+        if let Some(l) = laid.links.get(i).filter(|l| l.link == simplehtml::layout::COMMAND) {
+            let Some(c) = laid.doc.nodes.get(l.node as usize).and_then(|n| n.command.as_deref()) else { return };
+            let mut e = json!({"command": c.name});
+            if let Some(t) = &c.target {
+                e["for"] = json!(t);
+                if let Some(text) = crate::html::text_of(&laid.doc, t) {
+                    e["text"] = json!(text);
+                }
+            }
+            let reply = self.apps.event(node, "command", Some(e));
+            self.send(reply);
+            return;
+        }
         if let Some(l) = laid.links.get(i).filter(|l| l.link == simplehtml::layout::TOGGLE) {
             let details = laid.doc.nodes.iter().position(|n| n.children.contains(&l.node));
             if let Some(details) = details {

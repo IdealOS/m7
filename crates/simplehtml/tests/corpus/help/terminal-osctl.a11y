@@ -5,8 +5,10 @@ Document
     Text "Look at and control the running system from the"
     Text "Terminal"
     Text ": apps, the database, settings, the message bus and backups."
-  Text "Open Terminal"
-  Text "Copy all examples"
+  Button "Open Terminal"
+    Text "Open Terminal"
+  Button "Copy all examples"
+    Text "Copy all examples"
   Text "Which version am I running?"
   Navigation "Commands"
     Link "app" -> #app
@@ -38,7 +40,8 @@ Document
     Text "$"
     Text "osctl app list"
     Text "mail 1.4.0 running feeds 0.9.2 running notes 0.3.1 -"
-  Text "Copy"
+  Button "Copy"
+    Text "Copy"
   Heading(3) "osctl app install DIR"
     Text "osctl app install DIR"
   Paragraph
@@ -80,7 +83,8 @@ Document
     Text "$"
     Text "osctl db query '{\"type\":\"Email\",\"where\":{\"read\":false},\"limit\":3,\"fields\":[\"subject\"]}'"
     Text "{\"docs\":[{\"subject\":\"...\"},{\"subject\":\"...\"},{\"subject\":\"...\"}]}"
-  Text "Copy"
+  Button "Copy"
+    Text "Copy"
   Group collapsed
     Button "The query's fields"
       Text "The query's fields"
