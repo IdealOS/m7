@@ -1,5 +1,5 @@
 //! The corpus: each `tests/corpus/EMBEDDER/NAME.html` (EMBEDDER is mail,
-//! feeds, help or store) normalized and dumped at every
+//! feeds, help, store or editor) normalized and dumped at every
 //! width band, compared with `NAME.dump`, and laid out at 360, 600 and 900
 //! pixels (with fixed-width stand-in fonts), compared with `NAME.layout`, and
 //! its accessibility tree at 600 pixels, compared with `NAME.a11y`. A
@@ -14,7 +14,7 @@ use simplehtml::{Limits, Profile, normalize_profile};
 
 mod common;
 
-const EMBEDDERS: [&str; 4] = ["mail", "feeds", "help", "store"];
+const EMBEDDERS: [&str; 5] = ["mail", "feeds", "help", "store", "editor"];
 
 fn corpus() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus")

@@ -1,0 +1,66 @@
+title: None
+lang: None
+bands: [0]
+profile: FirstParty
+
+== from 0px
+Document Block {color #1f2328, bg #ffffff, size 14, Sans, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)]}
+  Heading(1) Block {size 26, weight 700, margin [Px(18.0), Px(0.0), Px(8.0), Px(0.0)]}
+    "Garden plan"
+  Paragraph Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+    "Notes for the "
+    Strong Inline {weight 700}
+      "spring"
+    " planting, with links to the "
+    Link Inline {color #0969da, underline true} -> doc:01a21a7a-007e-74b5-9e52-44e947d4b90a
+      "seed list"
+    " and "
+    Emphasis Inline {italic true}
+      "rough"
+    " dates. Water with "
+    Code Inline {bg #eff1f3, size 13, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+      "drip-2"
+    " on the timer."
+  Heading(2) Block {size 22, weight 700, margin [Px(18.0), Px(0.0), Px(8.0), Px(0.0)]}
+    "Beds"
+  List Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(22.0)]}
+    ListItem ListItem
+      "Tomatoes along the fence "
+    ListItem ListItem
+      "Beans, with "
+      Strong Inline {weight 700}
+        "poles"
+      " from last year "
+      List Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(22.0)]}
+        ListItem ListItem
+          "check the ties "
+        ListItem ListItem
+          "and the netting "
+    ListItem ListItem
+      "Herbs by the door "
+  List Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(22.0)]}
+    ListItem ListItem
+      "Lettuce in the shade "
+    ListItem ListItem
+      "Peas, "
+      Emphasis Inline {italic true}
+        "early"
+  Blockquote Block {color #59636e, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(12.0)], border [0.0, 0.0, 0.0, 3.0]}
+    "Plant out after the last frost, around the middle of April, and keep an eye on the forecast."
+  Code Block {bg #f6f8fa, Mono, PreWrap, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)]}
+    Code Inline {size 13}
+      "mon  water beds 1-2\nthu  water beds 3-4"
+  Separator Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+  Paragraph Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+    "See "
+    Link Inline {color #0969da, underline true} -> https://example.org/almanac
+      "the almanac"
+    " for frost dates, or the "
+    Link Inline {color #0969da, underline true} -> doc:0b5a1f62-23c4-4d5e-9f61-7a2b3c4d5e6f
+      "watering note"
+    "."
+  List Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(22.0)]}
+    ListItem ListItem
+      "☑ Order the compost "
+    ListItem ListItem
+      "☐ Fix the gate "

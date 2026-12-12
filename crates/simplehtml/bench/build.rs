@@ -18,6 +18,7 @@ const DIRS: &[(&str, &str)] = &[
     ("tests/corpus/feeds", "feeds"),
     ("tests/corpus/store", "store"),
     ("tests/corpus/help", "help"),
+    ("tests/corpus/editor", "editor"),
     ("tests/perf", "perf"),
 ];
 
@@ -43,10 +44,10 @@ fn main() {
             match ext {
                 "html" => {
                     let page = std::fs::read_to_string(path.join(&name)).expect("a corpus page");
-                    // As their embedders normalize them: help pages and store
-                    // listings are first-party.
+                    // As their embedders normalize them: help pages, store listings
+                    // and Markdown previews are first-party.
                     let profile = match *prefix {
-                        "help" | "store" => simplehtml::Profile::FirstParty,
+                        "help" | "store" | "editor" => simplehtml::Profile::FirstParty,
                         _ => simplehtml::Profile::Untrusted,
                     };
                     let tree = serde_json::to_string(&simplehtml::normalize_profile(&page, profile))

@@ -356,6 +356,24 @@ fn install_host<'js>(ctx: &rquickjs::Ctx<'js>, host: &Rc<RefCell<Host>>) -> rqui
 
     let h = host.clone();
     obj.set(
+        "htmlString",
+        // HTML the app made (the Editor's Markdown preview), normalized into a
+        // first-party simple HTML tree, as `htmlPage` does an HTML file.
+        Function::new(ctx.clone(), move |id: u64, html: String| {
+            let events = h.borrow().events.clone();
+            let task = tokio::task::spawn_local(async move {
+                let event = match html_string(html).await {
+                    Ok(tree) => Dispatch { id, kind: "ok", data: tree },
+                    Err(e) => Dispatch { id, kind: "err", data: e },
+                };
+                let _ = events.send(event);
+            });
+            h.borrow_mut().tasks.insert(id, task);
+        })?,
+    )?;
+
+    let h = host.clone();
+    obj.set(
         "cancel",
         Function::new(ctx.clone(), move |id: u64| {
             // Aborting drops the request or stream, which tells the broker.
@@ -402,6 +420,23 @@ async fn html_page(bus: &Client, hash: &str) -> Result<String, String> {
         // The app's own page (its help): first-party, as the page comes with
         // the code that shows it and gets nothing that code couldn't do.
         let doc = simplehtml::normalize_first_party(&String::from_utf8_lossy(&html));
+        serde_json::to_string(&doc).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| failed(e.to_string()))?
+    .map_err(failed)
+}
+
+/// HTML the app made as a simple HTML tree's JSON, or an error's: first-party,
+/// as the app made it, and no more of it than `htmlPage` reads of a file.
+async fn html_string(html: String) -> Result<String, String> {
+    let failed = |message: String| serde_json::json!({"code": "internal", "message": message}).to_string();
+    if html.len() as u64 > MAX_PAGE_BYTES {
+        let message = format!("the page is {} bytes; at most {MAX_PAGE_BYTES}", html.len());
+        return Err(serde_json::json!({"code": "too_large", "message": message}).to_string());
+    }
+    tokio::task::spawn_blocking(move || {
+        let doc = simplehtml::normalize_first_party(&html);
         serde_json::to_string(&doc).map_err(|e| e.to_string())
     })
     .await

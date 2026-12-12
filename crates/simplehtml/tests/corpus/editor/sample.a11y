@@ -1,0 +1,60 @@
+Document
+  Heading(1) "Garden plan"
+    Text "Garden plan"
+  Paragraph
+    Text "Notes for the"
+    Strong
+      Text "spring"
+    Text "planting, with links to the"
+    Link "seed list" -> doc:01a21a7a-007e-74b5-9e52-44e947d4b90a
+      Text "seed list"
+    Text "and"
+    Emphasis
+      Text "rough"
+    Text "dates. Water with"
+    Code
+      Text "drip-2"
+    Text "on the timer."
+  Heading(2) "Beds"
+    Text "Beds"
+  List
+    ListItem "Tomatoes along the fence"
+      Text "Tomatoes along the fence"
+    ListItem "Beans, with poles from last year check the ties and the netting"
+      Text "Beans, with"
+      Strong
+        Text "poles"
+      Text "from last year"
+      List
+        ListItem "check the ties"
+          Text "check the ties"
+        ListItem "and the netting"
+          Text "and the netting"
+    ListItem "Herbs by the door"
+      Text "Herbs by the door"
+  List
+    ListItem "Lettuce in the shade"
+      Text "Lettuce in the shade"
+    ListItem "Peas, early"
+      Text "Peas,"
+      Emphasis
+        Text "early"
+  Blockquote
+    Text "Plant out after the last frost, around the middle of April, and keep an eye on the forecast."
+  Code
+    Code
+      Text "mon water beds 1-2 thu water beds 3-4"
+  Separator
+  Paragraph
+    Text "See"
+    Link "the almanac" -> https://example.org/almanac
+      Text "the almanac"
+    Text "for frost dates, or the"
+    Link "watering note" -> doc:0b5a1f62-23c4-4d5e-9f61-7a2b3c4d5e6f
+      Text "watering note"
+    Text "."
+  List
+    ListItem "☑ Order the compost"
+      Text "☑ Order the compost"
+    ListItem "☐ Fix the gate"
+      Text "☐ Fix the gate"

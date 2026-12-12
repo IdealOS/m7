@@ -1,0 +1,41 @@
+{
+  "docs": [
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Groceries",
+        "body": "Milk\nBread\nOranges\nCoffee beans\n",
+        "format": "plain",
+        "tags": [
+          "home"
+        ]
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "counter.rs",
+        "body": "// A tiny counter that saves itself.\nuse std::fs;\n\nstruct Counter {\n    count: u64,\n}\n\nimpl Counter {\n    fn bump(&mut self) -> u64 {\n        self.count += 1;\n        self.count\n    }\n}\n\nfn main() {\n    let mut c = Counter { count: 0 };\n    let n = c.bump();\n    fs::write(\"count.txt\", n.to_string()).expect(\"saved\");\n}\n",
+        "format": "rust",
+        "tags": [
+          "code"
+        ]
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Lisbon trip",
+        "body": "# Lisbon trip\n\nThree days in **Lisbon**, mostly on foot. Pack _good shoes_.\n\n## Plan\n\n- [x] Book the flat in Alfama\n- [ ] Tram 28 early, before the queues\n- [ ] Pastéis at `Manteigaria`\n\n> The light at Miradouro da Graça at sunset is worth the climb.\n\n## Budget\n\n```rust\nfn total(days: u32) -> u32 {\n    days * 85 // flat, food, trams\n}\n```\n\nSee the [tram map](https://carris.pt) before going.\n",
+        "format": "markdown",
+        "tags": [
+          "travel"
+        ]
+      }
+    }
+  ],
+  "steps": [
+    "Lisbon trip",
+    "Preview"
+  ]
+}

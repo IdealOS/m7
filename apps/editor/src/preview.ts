@@ -1,10 +1,11 @@
-// A Markdown document's preview, beside its text: each block as widgets, with
-// the documents it links to as buttons to open them, and the documents that link
-// to it ("Linked from") at the end. Inline marks are shown as plain text until
-// text widgets can mix styles in a run.
+// A Markdown document's preview, beside its text: the Markdown as an HTML page
+// in an `html` node, with inline marks and links in place, and the documents
+// that link to it ("Linked from") at the end. Following a `doc:` link opens that
+// document; pictures stored as blobs (`blob:<sha-256>`) are drawn from the blob.
 
-import { button, db, each, effect, hstack, image, label, onCleanup, rect, scroll, signal, vstack, type Doc, type UiNode } from "@idealos/sdk";
-import { parse, type Block, type Link } from "./markdown.ts";
+import { button, db, each, effect, html, label, onCleanup, scroll, signal, vstack, type Doc, type UiNode } from "@idealos/sdk";
+import { docTarget } from "./links.ts";
+import { blobRefs, toHtml } from "./markdown.ts";
 import { titleOf, TYPE } from "./library.ts";
 
 export interface PreviewProps {
@@ -17,17 +18,39 @@ export interface PreviewProps {
   fail: (e: Error) => void;
 }
 
-const SIZES = [26, 22, 19, 17, 15, 14];
+/** Markdown's HTML as a page for an `html` node: normalized by app-host, as
+ * first-party content (the Editor wrote all of its HTML; the note's own text is
+ * escaped into it). */
+function page(md: string): Promise<unknown> {
+  const h = (globalThis as { __idealos?: { htmlString?(html: string): Promise<unknown> } }).__idealos;
+  if (!h?.htmlString) return Promise.reject(new Error("the preview needs app-host"));
+  return h.htmlString(toHtml(md));
+}
 
 export function preview(p: PreviewProps): UiNode {
-  // Parse a moment after typing settles, not on every key.
-  const [blocks, setBlocks] = signal<Block[]>([]);
+  // Made a moment after typing settles, not on every key. A page made for text
+  // that has changed since is dropped.
+  const [tree, setTree] = signal<unknown>(null);
+  const [empty, setEmpty] = signal(true);
+  const [images, setImages] = signal<Record<string, string>>({});
   let timer = -1;
+  let asked = 0;
   effect(() => {
     const text = p.text();
     if (p.hidden()) return;
     clearTimeout(timer);
-    timer = setTimeout(() => setBlocks(parse(text)), blocks().length === 0 ? 0 : 250);
+    timer = setTimeout(
+      () => {
+        const n = ++asked;
+        page(text).then((t) => {
+          if (n !== asked) return;
+          setTree(t);
+          setEmpty(text.trim() === "");
+          setImages(Object.fromEntries(blobRefs(text).map((h) => [`blob:${h}`, h])));
+        }, p.fail);
+      },
+      tree() === null ? 0 : 250,
+    );
   });
   onCleanup(() => clearTimeout(timer));
 
@@ -43,59 +66,24 @@ export function preview(p: PreviewProps): UiNode {
     const d = p.docs().find((x) => x.id === id);
     return d ? titleOf(d) : "a document that's gone";
   };
-  const docLink = (l: Link) => (l.target.startsWith("doc:") ? l.target.slice(4) : null);
-
-  const linkButtons = (links: () => Link[]) =>
-    each(
-      () => links().flatMap((l) => (docLink(l) ? [docLink(l)!] : [])),
-      (id) => id,
-      (id) => button({ label: () => `→ ${titleFor(id())}`, onClick: () => p.open(id()) }),
-      { gap: 4 },
-    );
-
-  const render = (b: () => Block): UiNode => {
-    const first = b();
-    const text = () => ("text" in b() ? (b() as { text: string }).text : "");
-    const links = () => ("links" in b() ? (b() as { links: Link[] }).links : []);
-    let main: UiNode;
-    switch (first.kind) {
-      case "heading":
-        main = label({ text, weight: "bold", size: () => SIZES[(b() as { level: number }).level - 1] ?? 14 });
-        break;
-      case "paragraph":
-        main = label({ text, weight: () => ((b() as { strong: boolean }).strong ? "bold" : "normal") });
-        break;
-      case "item":
-        main = hstack(
-          { gap: 6 },
-          rect({ w: () => (b() as { depth: number }).depth * 18, h: 1 }),
-          label({ text: () => (b() as { marker: string }).marker, color: "$muted" }),
-          label({ text, grow: 1 }),
-        );
-        break;
-      case "quote":
-        main = hstack({ gap: 10 }, rect({ w: 3, h: "fill", color: "$muted", radius: 1 }), label({ text, color: "$muted", grow: 1 }));
-        break;
-      case "code":
-        main = label({ text, class: "mono" });
-        break;
-      case "image":
-        main = image({ blob: () => (b() as { blob: string }).blob, radius: 4 });
-        break;
-      case "rule":
-        main = rect({ h: 1, w: "fill", color: "$muted" });
-        break;
-    }
-    return vstack({ gap: 4 }, main, linkButtons(links));
-  };
 
   return scroll(
-    { padding: 16, gap: 10, w: 380, hidden: p.hidden },
-    // Rows by position and kind: an edit inside a block updates its row in place.
-    each(() => blocks().map((b, i) => ({ key: `${i}:${b.kind}`, b })), (r) => r.key, (r) => render(() => r().b), { gap: 10 }),
-    label({ text: "Nothing to preview yet.", color: "$muted", hidden: () => blocks().length > 0 }),
+    { gap: 10, w: 380, hidden: p.hidden },
+    html({
+      doc: tree,
+      // The Editor's own HTML, normalized as first-party by htmlString.
+      firstParty: true,
+      images,
+      source: () => `editor ${p.id}`,
+      hidden: () => tree() === null || empty(),
+      onLink: (l) => {
+        const id = docTarget(l.href);
+        if (id) p.open(id);
+      },
+    }),
+    vstack({ padding: 16, hidden: () => !empty() }, label({ text: "Nothing to preview yet.", color: "$muted" })),
     vstack(
-      { gap: 4, hidden: () => backlinks().length === 0 },
+      { gap: 4, padding: [0, 16, 16, 16], hidden: () => backlinks().length === 0 },
       label({ text: "Linked from", size: 12, color: "$muted" }),
       each(backlinks, (id) => id, (id) => button({ label: () => `← ${titleFor(id())}`, onClick: () => p.open(id()) }), { gap: 4 }),
     ),

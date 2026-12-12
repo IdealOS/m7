@@ -42,3 +42,4 @@ feeds/rust-06
 store/calculator
 store/fractal
 store/weather
+editor/sample

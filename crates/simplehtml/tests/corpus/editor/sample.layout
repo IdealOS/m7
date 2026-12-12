@@ -1,0 +1,188 @@
+== 360px
+size 360x656
+fill 0,0 360x656 [255, 255, 255, 255]
+text 16,58 26px "Garden plan"
+text 16,89 14px "Notes for the"
+text 114,89 14px "spring"
+text 163,89 14px "planting, with links to"
+fill 310,99 4x15 [239, 241, 243, 255]
+text 16,110 14px "the"
+text 44,110 14px "seed list"
+fill 44,112 28x1 [9, 105, 218, 255]
+fill 72,112 7x1 [9, 105, 218, 255]
+fill 79,112 28x1 [9, 105, 218, 255]
+text 114,110 14px "and"
+text 142,110 14px "rough"
+text 184,110 14px "dates. Water with"
+text 16,131 13px "drip-2"
+text 66,131 14px "on the timer."
+text 16,176 22px "Beds"
+text 38,206 14px "Tomatoes along the fence"
+text 17,206 14px "1."
+text 38,227 14px "Beans, with"
+text 122,227 14px "poles"
+text 164,227 14px "from last year"
+text 60,248 14px "check the ties"
+text 46,248 14px "•"
+text 60,269 14px "and the netting"
+text 46,269 14px "•"
+text 17,227 14px "2."
+text 38,300 14px "Herbs by the door"
+text 17,300 14px "3."
+text 38,331 14px "Lettuce in the shade"
+text 24,331 14px "•"
+text 38,352 14px "Peas,"
+text 80,352 14px "early"
+text 24,352 14px "•"
+border 16,368 328x63 [0.0, 0.0, 0.0, 3.0]
+text 31,383 14px "Plant out after the last frost, around the"
+text 31,404 14px "middle of April, and keep an eye on the"
+text 31,425 14px "forecast."
+fill 16,441 328x62 [246, 248, 250, 255]
+text 28,466 13px "mon"
+text 60,466 13px "water beds 1-2"
+text 28,487 13px "thu"
+text 60,487 13px "water beds 3-4"
+border 16,519 328x1 [1.0, 0.0, 0.0, 0.0]
+text 16,551 14px "See"
+text 44,551 14px "the almanac"
+fill 44,552 21x1 [9, 105, 218, 255]
+fill 65,552 7x1 [9, 105, 218, 255]
+fill 72,552 49x1 [9, 105, 218, 255]
+text 128,551 14px "for frost dates, or the"
+text 16,572 14px "watering note"
+fill 16,573 56x1 [9, 105, 218, 255]
+fill 72,573 7x1 [9, 105, 218, 255]
+fill 79,573 28x1 [9, 105, 218, 255]
+text 107,572 14px "."
+text 38,603 14px "☑ Order the compost"
+text 24,603 14px "•"
+text 38,624 14px "☐ Fix the gate"
+text 24,624 14px "•"
+link 0 44,96 28x21 72,96 7x21 79,96 28x21
+link 1 44,536 21x21 65,536 7x21 72,536 49x21
+link 2 16,557 56x21 72,557 7x21 79,557 28x21
+== 600px
+size 600x593
+fill 0,0 600x593 [255, 255, 255, 255]
+text 16,58 26px "Garden plan"
+text 16,89 14px "Notes for the"
+text 114,89 14px "spring"
+text 163,89 14px "planting, with links to the"
+text 359,89 14px "seed list"
+fill 359,91 28x1 [9, 105, 218, 255]
+fill 387,91 7x1 [9, 105, 218, 255]
+fill 394,91 28x1 [9, 105, 218, 255]
+text 429,89 14px "and"
+text 457,89 14px "rough"
+text 499,89 14px "dates. Water"
+fill 51,99 47x15 [239, 241, 243, 255]
+text 16,110 14px "with"
+text 55,110 13px "drip-2"
+text 105,110 14px "on the timer."
+text 16,155 22px "Beds"
+text 38,185 14px "Tomatoes along the fence"
+text 17,185 14px "1."
+text 38,206 14px "Beans, with"
+text 122,206 14px "poles"
+text 164,206 14px "from last year"
+text 60,227 14px "check the ties"
+text 46,227 14px "•"
+text 60,248 14px "and the netting"
+text 46,248 14px "•"
+text 17,206 14px "2."
+text 38,279 14px "Herbs by the door"
+text 17,279 14px "3."
+text 38,310 14px "Lettuce in the shade"
+text 24,310 14px "•"
+text 38,331 14px "Peas,"
+text 80,331 14px "early"
+text 24,331 14px "•"
+border 16,347 568x42 [0.0, 0.0, 0.0, 3.0]
+text 31,362 14px "Plant out after the last frost, around the middle of April, and keep an eye on"
+text 31,383 14px "the forecast."
+fill 16,399 568x62 [246, 248, 250, 255]
+text 28,424 13px "mon"
+text 60,424 13px "water beds 1-2"
+text 28,445 13px "thu"
+text 60,445 13px "water beds 3-4"
+border 16,477 568x1 [1.0, 0.0, 0.0, 0.0]
+text 16,509 14px "See"
+text 44,509 14px "the almanac"
+fill 44,510 21x1 [9, 105, 218, 255]
+fill 65,510 7x1 [9, 105, 218, 255]
+fill 72,510 49x1 [9, 105, 218, 255]
+text 128,509 14px "for frost dates, or the"
+text 296,509 14px "watering note"
+fill 296,510 56x1 [9, 105, 218, 255]
+fill 352,510 7x1 [9, 105, 218, 255]
+fill 359,510 28x1 [9, 105, 218, 255]
+text 387,509 14px "."
+text 38,540 14px "☑ Order the compost"
+text 24,540 14px "•"
+text 38,561 14px "☐ Fix the gate"
+text 24,561 14px "•"
+link 0 359,74 28x21 387,74 7x21 394,74 28x21
+link 1 44,494 21x21 65,494 7x21 72,494 49x21
+link 2 296,494 56x21 352,494 7x21 359,494 28x21
+== 900px
+size 900x551
+fill 0,0 900x551 [255, 255, 255, 255]
+text 16,58 26px "Garden plan"
+fill 625,78 47x15 [239, 241, 243, 255]
+text 16,89 14px "Notes for the"
+text 114,89 14px "spring"
+text 163,89 14px "planting, with links to the"
+text 359,89 14px "seed list"
+fill 359,91 28x1 [9, 105, 218, 255]
+fill 387,91 7x1 [9, 105, 218, 255]
+fill 394,91 28x1 [9, 105, 218, 255]
+text 429,89 14px "and"
+text 457,89 14px "rough"
+text 499,89 14px "dates. Water with"
+text 629,89 13px "drip-2"
+text 679,89 14px "on the timer."
+text 16,134 22px "Beds"
+text 38,164 14px "Tomatoes along the fence"
+text 17,164 14px "1."
+text 38,185 14px "Beans, with"
+text 122,185 14px "poles"
+text 164,185 14px "from last year"
+text 60,206 14px "check the ties"
+text 46,206 14px "•"
+text 60,227 14px "and the netting"
+text 46,227 14px "•"
+text 17,185 14px "2."
+text 38,258 14px "Herbs by the door"
+text 17,258 14px "3."
+text 38,289 14px "Lettuce in the shade"
+text 24,289 14px "•"
+text 38,310 14px "Peas,"
+text 80,310 14px "early"
+text 24,310 14px "•"
+border 16,326 868x21 [0.0, 0.0, 0.0, 3.0]
+text 31,341 14px "Plant out after the last frost, around the middle of April, and keep an eye on the forecast."
+fill 16,357 868x62 [246, 248, 250, 255]
+text 28,382 13px "mon"
+text 60,382 13px "water beds 1-2"
+text 28,403 13px "thu"
+text 60,403 13px "water beds 3-4"
+border 16,435 868x1 [1.0, 0.0, 0.0, 0.0]
+text 16,467 14px "See"
+text 44,467 14px "the almanac"
+fill 44,468 21x1 [9, 105, 218, 255]
+fill 65,468 7x1 [9, 105, 218, 255]
+fill 72,468 49x1 [9, 105, 218, 255]
+text 128,467 14px "for frost dates, or the"
+text 296,467 14px "watering note"
+fill 296,468 56x1 [9, 105, 218, 255]
+fill 352,468 7x1 [9, 105, 218, 255]
+fill 359,468 28x1 [9, 105, 218, 255]
+text 387,467 14px "."
+text 38,498 14px "☑ Order the compost"
+text 24,498 14px "•"
+text 38,519 14px "☐ Fix the gate"
+text 24,519 14px "•"
+link 0 359,74 28x21 387,74 7x21 394,74 28x21
+link 1 44,452 21x21 65,452 7x21 72,452 49x21
+link 2 296,452 56x21 352,452 7x21 359,452 28x21

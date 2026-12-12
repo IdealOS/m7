@@ -110,8 +110,9 @@ fn html_pages_draw_as_their_snapshots() {
     for page in pages() {
         let html = std::fs::read_to_string(corpus.join(format!("{page}.html")))
             .unwrap_or_else(|e| panic!("pages.txt names {page}: {e}"));
-        // Help pages and store listings as their embedders normalize them.
-        let first_party = page.starts_with("help/") || page.starts_with("store/");
+        // Help pages, store listings and Markdown previews as their
+        // embedders normalize them.
+        let first_party = ["help/", "store/", "editor/"].iter().any(|e| page.starts_with(e));
         let profile =
             if first_party { simplehtml::Profile::FirstParty } else { simplehtml::Profile::Untrusted };
         let doc = serde_json::to_value(simplehtml::normalize_profile(&html, profile)).unwrap();
