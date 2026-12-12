@@ -7,7 +7,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
   LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
-        Presentation cell 1x1 TableCell {bg #ffffff, size 13, Sans, align Left, width Percent(100.0), valign Top}
+        Presentation cell 1x1 TableCell {bg #ffffff, size 13, Arial, align Left, width Percent(100.0), valign Top}
           LayoutTable Table {width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
@@ -58,7 +58,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {bg #d84a38, width Px(130.0), valign Middle}
                                     Generic Block
-                                      Link InlineBlock {color #ffffff, bg #d84a38, weight 700, align Center, width Px(130.0)} -> #
+                                      Link InlineBlock {color #ffffff, bg #d84a38, weight 700, Sans, align Center, width Px(130.0)} -> #
                                         "Jonirica!"
                                   Presentation cell 1x1 TableCell {bg #ffffff, width Px(316.0), valign Middle}
                                     "\u{a0}"
@@ -114,7 +114,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
   LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
-        Presentation cell 1x1 TableCell {bg #ffffff, size 13, Sans, align Left, width Percent(100.0), valign Top}
+        Presentation cell 1x1 TableCell {bg #ffffff, size 13, Arial, align Left, width Percent(100.0), valign Top}
           LayoutTable Table {width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
@@ -165,7 +165,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {bg #d84a38, width Px(130.0), valign Middle}
                                     Generic Block
-                                      Link InlineBlock {color #ffffff, bg #d84a38, weight 700, align Center, width Px(130.0)} -> #
+                                      Link InlineBlock {color #ffffff, bg #d84a38, weight 700, Sans, align Center, width Px(130.0)} -> #
                                         "Jonirica!"
                                   Presentation cell 1x1 TableCell {bg #ffffff, width Px(316.0), valign Middle}
                                     "\u{a0}"

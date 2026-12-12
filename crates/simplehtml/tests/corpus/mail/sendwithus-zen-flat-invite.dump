@@ -3,7 +3,7 @@ lang: None
 bands: [0, 601]
 
 == from 0px
-Document Block {color #333333, bg #333333, size 15, Sans}
+Document Block {color #333333, bg #333333, size 15, Arial}
   LayoutTable Table {bg #333333, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -59,7 +59,7 @@ Document Block {color #333333, bg #333333, size 15, Sans}
                                         Presentation TableRow
                                           Presentation cell 1x1 TableCell {bg #008000, width Px(200.0), valign Top}
                                             Generic Block
-                                              Link InlineBlock {color #ffffff, bg #008000, size 18, align Center, width Px(200.0)} -> #
+                                              Link InlineBlock {color #ffffff, bg #008000, size 18, Sans, align Center, width Px(200.0)} -> #
                                                 "Feka wu zaj!"
                                           Presentation cell 1x1 TableCell {bg #ffffff, width Px(360.0), valign Top}
                                             "\u{a0}"
@@ -75,7 +75,7 @@ Document Block {color #333333, bg #333333, size 15, Sans}
                             " la Fojabob Ve Dimigunukilo, ZIL likamov "
 
 == from 601px
-Document Block {color #333333, bg #333333, size 15, Sans}
+Document Block {color #333333, bg #333333, size 15, Arial}
   LayoutTable Table {bg #333333, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -131,7 +131,7 @@ Document Block {color #333333, bg #333333, size 15, Sans}
                                         Presentation TableRow
                                           Presentation cell 1x1 TableCell {bg #008000, width Px(200.0), valign Top}
                                             Generic Block
-                                              Link InlineBlock {color #ffffff, bg #008000, size 18, align Center, width Px(200.0)} -> #
+                                              Link InlineBlock {color #ffffff, bg #008000, size 18, Sans, align Center, width Px(200.0)} -> #
                                                 "Feka wu zaj!"
                                           Presentation cell 1x1 TableCell {bg #ffffff, width Px(360.0), valign Top}
                                             "\u{a0}"

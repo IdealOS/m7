@@ -42,6 +42,45 @@ const EXTRA: [&[u8]; 5] = [
     include_bytes!("../fonts/SpaceMono-Italic.ttf"),
     include_bytes!("../fonts/SpaceMono-BoldItalic.ttf"),
 ];
+/// Fonts for HTML (#802) whose glyphs are as wide as the faces email names
+/// most, so lines break and columns fit as the sender saw them: Liberation
+/// Sans, Serif and Mono for Arial, Times and Courier, Carlito for Calibri,
+/// Caladea for Cambria and Gelasio for Georgia, as their makers ship them
+/// (each under the SIL Open Font License 1.1; see fonts/html/). About 7.5 MB,
+/// mapped in place like the others: a face costs memory only once drawn.
+const HTML: [&[u8]; 22] = [
+    include_bytes!("../fonts/html/LiberationSans-Regular.ttf"),
+    include_bytes!("../fonts/html/LiberationSans-Bold.ttf"),
+    include_bytes!("../fonts/html/LiberationSans-Italic.ttf"),
+    include_bytes!("../fonts/html/LiberationSans-BoldItalic.ttf"),
+    include_bytes!("../fonts/html/LiberationSerif-Regular.ttf"),
+    include_bytes!("../fonts/html/LiberationSerif-Bold.ttf"),
+    include_bytes!("../fonts/html/LiberationSerif-Italic.ttf"),
+    include_bytes!("../fonts/html/LiberationSerif-BoldItalic.ttf"),
+    include_bytes!("../fonts/html/LiberationMono-Regular.ttf"),
+    include_bytes!("../fonts/html/LiberationMono-Bold.ttf"),
+    include_bytes!("../fonts/html/LiberationMono-Italic.ttf"),
+    include_bytes!("../fonts/html/LiberationMono-BoldItalic.ttf"),
+    include_bytes!("../fonts/html/Carlito-Regular.ttf"),
+    include_bytes!("../fonts/html/Carlito-Bold.ttf"),
+    include_bytes!("../fonts/html/Carlito-Italic.ttf"),
+    include_bytes!("../fonts/html/Carlito-BoldItalic.ttf"),
+    include_bytes!("../fonts/html/Caladea-Regular.ttf"),
+    include_bytes!("../fonts/html/Caladea-Bold.ttf"),
+    include_bytes!("../fonts/html/Caladea-Italic.ttf"),
+    include_bytes!("../fonts/html/Caladea-BoldItalic.ttf"),
+    include_bytes!("../fonts/html/Gelasio-Variable.ttf"),
+    include_bytes!("../fonts/html/Gelasio-Italic-Variable.ttf"),
+];
+/// The family names inside the HTML fonts' files.
+pub const ARIAL_FAMILY: &str = "Liberation Sans";
+pub const TIMES_FAMILY: &str = "Liberation Serif";
+pub const COURIER_FAMILY: &str = "Liberation Mono";
+pub const CALIBRI_FAMILY: &str = "Carlito";
+pub const CAMBRIA_FAMILY: &str = "Caladea";
+pub const GEORGIA_FAMILY: &str = "Gelasio";
+const HTML_FAMILIES: [&str; 6] =
+    [ARIAL_FAMILY, TIMES_FAMILY, COURIER_FAMILY, CALIBRI_FAMILY, CAMBRIA_FAMILY, GEORGIA_FAMILY];
 /// Space Grotesk's family name inside its file.
 pub const GROTESK_FAMILY: &str = "Space Grotesk";
 /// The built-in monospace family, what `monospace` means.
@@ -141,7 +180,33 @@ pub fn system() -> FontSystem {
     if has_family(fonts.db(), "DejaVu Serif") {
         fonts.db_mut().set_serif_family("DejaVu Serif");
     }
-    fonts
+    let (locale, db) = fonts.into_locale_and_db();
+    FontSystem::new_with_locale_and_db_and_fallback(locale, db, Fallbacks)
+}
+
+/// The platform's font fallback, but never to the HTML fonts. They cover only
+/// what Inter covers (Latin, Greek and Cyrillic), so they're never the font a
+/// missing character is found in; and when no font has it (Arabic or CJK with
+/// only the built-in fonts), cosmic-text's last resort shapes the text with
+/// every face in turn, which 22 more faces made 3 ms slower per page (#802).
+struct Fallbacks;
+
+impl glyphon::cosmic_text::Fallback for Fallbacks {
+    fn common_fallback(&self) -> &[&'static str] {
+        glyphon::cosmic_text::PlatformFallback.common_fallback()
+    }
+
+    fn forbidden_fallback(&self) -> &[&'static str] {
+        static FORBIDDEN: OnceLock<Vec<&'static str>> = OnceLock::new();
+        FORBIDDEN.get_or_init(|| {
+            let platform = glyphon::cosmic_text::PlatformFallback.forbidden_fallback().iter().copied();
+            platform.chain(HTML_FAMILIES).collect()
+        })
+    }
+
+    fn script_fallback(&self, script: unicode_script::Script, locale: &str) -> &[&'static str] {
+        glyphon::cosmic_text::PlatformFallback.script_fallback(script, locale)
+    }
 }
 
 /// Whether a font of `family` is installed.
@@ -175,14 +240,15 @@ pub fn attrs<'a>(db: &Database, font: &'a Font) -> Attrs<'a> {
 pub fn ui_only() -> FontSystem {
     let mut db = Database::new();
     add_ui_font(&mut db);
-    FontSystem::new_with_locale_and_db("en-US".into(), db)
+    FontSystem::new_with_locale_and_db_and_fallback("en-US".into(), db, Fallbacks)
 }
 
 /// Load the built-in fonts into `db`: Inter as what `Family::SansSerif`
-/// resolves to, Space Mono as `Family::Monospace`, the icon font, and Space Grotesk.
+/// resolves to, Space Mono as `Family::Monospace`, the icon font, Space Grotesk,
+/// and the HTML fonts.
 fn add_ui_font(db: &mut Database) {
-    // Borrowed static slices, so the fonts (about 2.5 MB in all) aren't copied.
-    for font in [INTER, LUCIDE].into_iter().chain(EXTRA) {
+    // Borrowed static slices, so the fonts (about 10 MB in all) aren't copied.
+    for font in [INTER, LUCIDE].into_iter().chain(EXTRA).chain(HTML) {
         db.load_font_source(Source::Binary(Arc::new(font)));
     }
     db.set_sans_serif_family(UI_FAMILY);
@@ -202,6 +268,53 @@ mod tests {
         buffer.shape_until_scroll(fonts, false);
         let ids: Vec<_> = buffer.layout_runs().flat_map(|run| run.glyphs.iter().map(|g| g.font_id)).collect();
         ids.iter().map(|id| fonts.db().face(*id).map_or("?".into(), |f| f.families[0].0.clone())).collect()
+    }
+
+    /// Each HTML face is built in, in all four styles (Gelasio's weights are a
+    /// variable axis), and is what its text is shaped with: not a fallback.
+    #[test]
+    fn the_html_fonts_shape_in_every_style() {
+        let mut fonts = ui_only();
+        for family in
+            [ARIAL_FAMILY, TIMES_FAMILY, COURIER_FAMILY, CALIBRI_FAMILY, CAMBRIA_FAMILY, GEORGIA_FAMILY]
+        {
+            let mut faces = std::collections::BTreeSet::new();
+            for (weight, italic) in [(400, false), (700, false), (400, true), (700, true)] {
+                let mut buffer = Buffer::new(&mut fonts, Metrics::new(16.0, 20.0));
+                let attrs = Attrs::new().family(Family::Name(family)).weight(Weight(weight));
+                let attrs = if italic { attrs.style(glyphon::Style::Italic) } else { attrs };
+                buffer.set_text("Hamburgefonstiv", &attrs, Shaping::Advanced, None);
+                buffer.shape_until_scroll(&mut fonts, false);
+                let glyphs: Vec<_> = buffer.layout_runs().flat_map(|r| r.glyphs.to_vec()).collect();
+                assert!(glyphs.len() >= 13, "{family}: {} glyphs (some faces join letters)", glyphs.len());
+                for g in &glyphs {
+                    let face = fonts.db().face(g.font_id).unwrap();
+                    assert_eq!(face.families[0].0, family, "{weight} {italic}");
+                    assert_eq!(
+                        face.style == glyphon::fontdb::Style::Italic,
+                        italic,
+                        "{family} {weight} italic {italic}"
+                    );
+                }
+                faces.insert((glyphs[0].font_id, (glyphs.iter().map(|g| g.w).sum::<f32>() * 100.0) as i32));
+            }
+            assert_eq!(faces.len(), 4, "{family}: four different styles");
+        }
+    }
+
+    /// Liberation Sans and Mono are as wide as Arial and Courier New, glyph by
+    /// glyph: at 2048 px (their units per em), Arial's advance widths.
+    #[test]
+    fn liberation_has_arial_and_courier_widths() {
+        let mut fonts = ui_only();
+        let widths = |fonts: &mut FontSystem, family: &str, text: &str| -> Vec<f32> {
+            let mut buffer = Buffer::new(fonts, Metrics::new(2048.0, 2400.0));
+            buffer.set_text(text, &Attrs::new().family(Family::Name(family)), Shaping::Advanced, None);
+            buffer.shape_until_scroll(fonts, false);
+            buffer.layout_runs().flat_map(|r| r.glyphs.iter().map(|g| g.w.round())).collect()
+        };
+        assert_eq!(widths(&mut fonts, ARIAL_FAMILY, "Hamr"), [1479.0, 1139.0, 1706.0, 682.0]);
+        assert_eq!(widths(&mut fonts, COURIER_FAMILY, "iW."), [1229.0; 3]);
     }
 
     #[test]

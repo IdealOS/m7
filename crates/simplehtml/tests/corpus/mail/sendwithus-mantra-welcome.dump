@@ -29,13 +29,13 @@ Document Block {bg #ffffff}
                                   LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
-                                        Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle, underline true}
+                                        Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Right, valign Middle, underline true}
                                           Link Inline -> #
                                             "Mude nagoka"
                                   LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
-                                        Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
+                                        Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Left, valign Middle}
                                           " Kotuhec neci samo hucad vusog di lolub neci "
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
@@ -50,7 +50,7 @@ Document Block {bg #ffffff}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {align Center, valign Middle}
                   Link Inline {color #0000ee} -> #
-                    img Remote("https://example.com/9ffkv8h8h1g6f89lv6afiatjepidfwcf7b5lel4rwxemc39ckn3axzl.png") alt="CeVo Samo" Some(230)xSome(80) {color #30373b, size 15, weight 700, Sans, width Px(230.0)}
+                    img Remote("https://example.com/9ffkv8h8h1g6f89lv6afiatjepidfwcf7b5lel4rwxemc39ckn3axzl.png") alt="CeVo Samo" Some(230)xSome(80) {color #30373b, size 15, weight 700, Arial, width Px(230.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
@@ -60,7 +60,7 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Arial, align Center, valign Middle}
                   Link Inline -> #
                     "note"
                   " \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} "
@@ -88,7 +88,7 @@ Document Block {bg #ffffff}
                           "\u{a0}"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {align Center, valign Middle}
-                          img Remote("https://example.com/lvcclmxgrapuxa8dldavglp3iy4obcl3u51p5nc5cfs5dv36ddev93zmr.jpg") alt="CINACUN" Some(333)xSome(303) {color #c27cbb, size 25, Sans, width Px(333.0)}
+                          img Remote("https://example.com/lvcclmxgrapuxa8dldavglp3iy4obcl3u51p5nc5cfs5dv36ddev93zmr.jpg") alt="CINACUN" Some(333)xSome(303) {color #c27cbb, size 25, Arial, width Px(333.0)}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
@@ -98,19 +98,19 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Arial, align Center, valign Middle}
                           "Cinacun <Dirurebol>"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Arial, align Center, valign Middle}
                           "Weme 21% MES mawuza veku bek gigibat-so!"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #feae39, size 18, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #feae39, size 18, Arial, align Center, valign Middle}
                           "Ged Mawuza Veku"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
@@ -120,13 +120,13 @@ Document Block {bg #ffffff}
                           LayoutTable Table {align Start, width Px(210.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
-                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Sans, align Center, valign Middle}
+                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Arial, align Center, valign Middle}
                                   "kar27ijid"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #999999, size 15, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #999999, size 15, Arial, align Center, valign Middle}
                           "Huz pa kozulegoluce sadu wahok rupa pizab rinov tad comifiluzo cugojitezuv"
                           br
                           " danesolewo wudagurifa, daren cab genamir, sogiz mejo peca vu hida"
@@ -151,37 +151,37 @@ Document Block {bg #ffffff}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/zehfwbpdwbue5dsz1srkbsy39jitxfhwsx9p7ttvu6vk67mr37zdd.png") alt="Cu" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/zehfwbpdwbue5dsz1srkbsy39jitxfhwsx9p7ttvu6vk67mr37zdd.png") alt="Cu" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/ugk2pdl8slc6sug35ym07kf5t977slx0op1r970xjnfp99ig9fpo8.png") alt="De" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/ugk2pdl8slc6sug35ym07kf5t977slx0op1r970xjnfp99ig9fpo8.png") alt="De" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/gpe0r9xie9anv2o65hiq9uemewg0agdxbybeutnbepcl9dfq3cqv6c7.png") alt="wude" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/gpe0r9xie9anv2o65hiq9uemewg0agdxbybeutnbepcl9dfq3cqv6c7.png") alt="wude" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/gob0jru973zgnjw4uififwr786iwfogdljana4l8yd5t16azscakjaobl.png") alt="D+" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/gob0jru973zgnjw4uififwr786iwfogdljana4l8yd5t16azscakjaobl.png") alt="D+" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/35d6xygx7smpjz6aqb858gtju3n3uvsbn29r2r4cvzpapftp3opxxl3z.png") alt="Futun" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/35d6xygx7smpjz6aqb858gtju3n3uvsbn29r2r4cvzpapftp3opxxl3z.png") alt="Futun" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/o6cp36be5wl6q1zy5j5lf50bke69cj8d6zgb3k3w2a97l8f0sqhja.png") alt="Fe" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/o6cp36be5wl6q1zy5j5lf50bke69cj8d6zgb3k3w2a97l8f0sqhja.png") alt="Fe" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Center, valign Middle}
                   Generic Inline {underline true}
                     Link Inline -> #
                       "PABETUK VARUZAHAD"
@@ -199,13 +199,13 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Center, valign Middle}
                   " ©0\u{200c}281 vokodub risa. Zem Meguzu Nirujedi. "
               Presentation TableRow
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Center, valign Middle}
                   " Lo jeb he saj geru ta lupilem zej nukacud hirire nabu du, sirilo "
                   Generic Inline {underline true}
                     Link Inline -> #
@@ -241,13 +241,13 @@ Document Block {bg #ffffff}
                                   LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
-                                        Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle, underline true}
+                                        Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Right, valign Middle, underline true}
                                           Link Inline -> #
                                             "Mude nagoka"
                                   LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
-                                        Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
+                                        Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Left, valign Middle}
                                           " Kotuhec neci samo hucad vusog di lolub neci "
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
@@ -262,7 +262,7 @@ Document Block {bg #ffffff}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {align Center, valign Middle}
                   Link Inline {color #0000ee} -> #
-                    img Remote("https://example.com/9ffkv8h8h1g6f89lv6afiatjepidfwcf7b5lel4rwxemc39ckn3axzl.png") alt="CeVo Samo" Some(230)xSome(80) {color #30373b, size 15, weight 700, Sans, width Px(230.0)}
+                    img Remote("https://example.com/9ffkv8h8h1g6f89lv6afiatjepidfwcf7b5lel4rwxemc39ckn3axzl.png") alt="CeVo Samo" Some(230)xSome(80) {color #30373b, size 15, weight 700, Arial, width Px(230.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
@@ -272,7 +272,7 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Arial, align Center, valign Middle}
                   Link Inline -> #
                     "note"
                   " \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} "
@@ -300,7 +300,7 @@ Document Block {bg #ffffff}
                           "\u{a0}"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {align Center, valign Middle}
-                          img Remote("https://example.com/lvcclmxgrapuxa8dldavglp3iy4obcl3u51p5nc5cfs5dv36ddev93zmr.jpg") alt="CINACUN" Some(333)xSome(303) {color #c27cbb, size 25, Sans, width Px(333.0)}
+                          img Remote("https://example.com/lvcclmxgrapuxa8dldavglp3iy4obcl3u51p5nc5cfs5dv36ddev93zmr.jpg") alt="CINACUN" Some(333)xSome(303) {color #c27cbb, size 25, Arial, width Px(333.0)}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
@@ -310,19 +310,19 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Arial, align Center, valign Middle}
                           "Cinacun <Dirurebol>"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Arial, align Center, valign Middle}
                           "Weme 21% MES mawuza veku bek gigibat-so!"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #feae39, size 18, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #feae39, size 18, Arial, align Center, valign Middle}
                           "Ged Mawuza Veku"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
@@ -332,13 +332,13 @@ Document Block {bg #ffffff}
                           LayoutTable Table {align Start, width Px(210.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
-                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Sans, align Center, valign Middle}
+                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Arial, align Center, valign Middle}
                                   "kar27ijid"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #999999, size 15, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #999999, size 15, Arial, align Center, valign Middle}
                           "Huz pa kozulegoluce sadu wahok rupa pizab rinov tad comifiluzo cugojitezuv"
                           br
                           " danesolewo wudagurifa, daren cab genamir, sogiz mejo peca vu hida"
@@ -363,37 +363,37 @@ Document Block {bg #ffffff}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/zehfwbpdwbue5dsz1srkbsy39jitxfhwsx9p7ttvu6vk67mr37zdd.png") alt="Cu" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/zehfwbpdwbue5dsz1srkbsy39jitxfhwsx9p7ttvu6vk67mr37zdd.png") alt="Cu" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/ugk2pdl8slc6sug35ym07kf5t977slx0op1r970xjnfp99ig9fpo8.png") alt="De" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/ugk2pdl8slc6sug35ym07kf5t977slx0op1r970xjnfp99ig9fpo8.png") alt="De" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/gpe0r9xie9anv2o65hiq9uemewg0agdxbybeutnbepcl9dfq3cqv6c7.png") alt="wude" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/gpe0r9xie9anv2o65hiq9uemewg0agdxbybeutnbepcl9dfq3cqv6c7.png") alt="wude" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/gob0jru973zgnjw4uififwr786iwfogdljana4l8yd5t16azscakjaobl.png") alt="D+" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/gob0jru973zgnjw4uififwr786iwfogdljana4l8yd5t16azscakjaobl.png") alt="D+" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/35d6xygx7smpjz6aqb858gtju3n3uvsbn29r2r4cvzpapftp3opxxl3z.png") alt="Futun" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/35d6xygx7smpjz6aqb858gtju3n3uvsbn29r2r4cvzpapftp3opxxl3z.png") alt="Futun" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/o6cp36be5wl6q1zy5j5lf50bke69cj8d6zgb3k3w2a97l8f0sqhja.png") alt="Fe" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/o6cp36be5wl6q1zy5j5lf50bke69cj8d6zgb3k3w2a97l8f0sqhja.png") alt="Fe" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Center, valign Middle}
                   Generic Inline {underline true}
                     Link Inline -> #
                       "PABETUK VARUZAHAD"
@@ -411,13 +411,13 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Center, valign Middle}
                   " ©0\u{200c}281 vokodub risa. Zem Meguzu Nirujedi. "
               Presentation TableRow
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Center, valign Middle}
                   " Lo jeb he saj geru ta lupilem zej nukacud hirire nabu du, sirilo "
                   Generic Inline {underline true}
                     Link Inline -> #
@@ -453,13 +453,13 @@ Document Block {bg #ffffff}
                                   LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
-                                        Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle, underline true}
+                                        Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Right, valign Middle, underline true}
                                           Link Inline -> #
                                             "Mude nagoka"
                                   LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
-                                        Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
+                                        Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Left, valign Middle}
                                           " Kotuhec neci samo hucad vusog di lolub neci "
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
@@ -474,7 +474,7 @@ Document Block {bg #ffffff}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {align Center, valign Middle}
                   Link Inline {color #0000ee} -> #
-                    img Remote("https://example.com/9ffkv8h8h1g6f89lv6afiatjepidfwcf7b5lel4rwxemc39ckn3axzl.png") alt="CeVo Samo" Some(230)xSome(80) {color #30373b, size 15, weight 700, Sans, width Px(230.0)}
+                    img Remote("https://example.com/9ffkv8h8h1g6f89lv6afiatjepidfwcf7b5lel4rwxemc39ckn3axzl.png") alt="CeVo Samo" Some(230)xSome(80) {color #30373b, size 15, weight 700, Arial, width Px(230.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
@@ -484,7 +484,7 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Arial, align Center, valign Middle}
                   Link Inline -> #
                     "note"
                   " \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} "
@@ -512,7 +512,7 @@ Document Block {bg #ffffff}
                           "\u{a0}"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {align Center, valign Middle}
-                          img Remote("https://example.com/lvcclmxgrapuxa8dldavglp3iy4obcl3u51p5nc5cfs5dv36ddev93zmr.jpg") alt="CINACUN" Some(333)xSome(303) {color #c27cbb, size 25, Sans, width Px(333.0)}
+                          img Remote("https://example.com/lvcclmxgrapuxa8dldavglp3iy4obcl3u51p5nc5cfs5dv36ddev93zmr.jpg") alt="CINACUN" Some(333)xSome(303) {color #c27cbb, size 25, Arial, width Px(333.0)}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
@@ -522,19 +522,19 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Arial, align Center, valign Middle}
                           "Cinacun <Dirurebol>"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Arial, align Center, valign Middle}
                           "Weme 21% MES mawuza veku bek gigibat-so!"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #feae39, size 18, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #feae39, size 18, Arial, align Center, valign Middle}
                           "Ged Mawuza Veku"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
@@ -544,13 +544,13 @@ Document Block {bg #ffffff}
                           LayoutTable Table {align Start, width Px(210.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
-                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Sans, align Center, valign Middle}
+                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Arial, align Center, valign Middle}
                                   "kar27ijid"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #999999, size 15, Sans, align Center, valign Middle}
+                        Presentation cell 1x1 TableCell {color #999999, size 15, Arial, align Center, valign Middle}
                           "Huz pa kozulegoluce sadu wahok rupa pizab rinov tad comifiluzo cugojitezuv"
                           br
                           " danesolewo wudagurifa, daren cab genamir, sogiz mejo peca vu hida"
@@ -575,37 +575,37 @@ Document Block {bg #ffffff}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/zehfwbpdwbue5dsz1srkbsy39jitxfhwsx9p7ttvu6vk67mr37zdd.png") alt="Cu" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/zehfwbpdwbue5dsz1srkbsy39jitxfhwsx9p7ttvu6vk67mr37zdd.png") alt="Cu" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/ugk2pdl8slc6sug35ym07kf5t977slx0op1r970xjnfp99ig9fpo8.png") alt="De" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/ugk2pdl8slc6sug35ym07kf5t977slx0op1r970xjnfp99ig9fpo8.png") alt="De" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/gpe0r9xie9anv2o65hiq9uemewg0agdxbybeutnbepcl9dfq3cqv6c7.png") alt="wude" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/gpe0r9xie9anv2o65hiq9uemewg0agdxbybeutnbepcl9dfq3cqv6c7.png") alt="wude" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/gob0jru973zgnjw4uififwr786iwfogdljana4l8yd5t16azscakjaobl.png") alt="D+" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/gob0jru973zgnjw4uififwr786iwfogdljana4l8yd5t16azscakjaobl.png") alt="D+" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/35d6xygx7smpjz6aqb858gtju3n3uvsbn29r2r4cvzpapftp3opxxl3z.png") alt="Futun" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/35d6xygx7smpjz6aqb858gtju3n3uvsbn29r2r4cvzpapftp3opxxl3z.png") alt="Futun" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
                         Presentation cell 1x1 TableCell {width Px(7.0), valign Middle}
                           "\u{a0}"
                         Presentation cell 1x1 TableCell {valign Top}
                           Link Inline {color #0000ee} -> #
-                            img Remote("https://example.com/o6cp36be5wl6q1zy5j5lf50bke69cj8d6zgb3k3w2a97l8f0sqhja.png") alt="Fe" Some(26)xSome(26) {color #feae39, size 10, Sans, width Px(26.0)}
+                            img Remote("https://example.com/o6cp36be5wl6q1zy5j5lf50bke69cj8d6zgb3k3w2a97l8f0sqhja.png") alt="Fe" Some(26)xSome(26) {color #feae39, size 10, Arial, width Px(26.0)}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Center, valign Middle}
                   Generic Inline {underline true}
                     Link Inline -> #
                       "PABETUK VARUZAHAD"
@@ -623,13 +623,13 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Center, valign Middle}
                   " ©0\u{200c}281 vokodub risa. Zem Meguzu Nirujedi. "
               Presentation TableRow
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Arial, align Center, valign Middle}
                   " Lo jeb he saj geru ta lupilem zej nukacud hirire nabu du, sirilo "
                   Generic Inline {underline true}
                     Link Inline -> #

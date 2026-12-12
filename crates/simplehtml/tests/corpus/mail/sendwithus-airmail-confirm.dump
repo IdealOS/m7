@@ -3,7 +3,7 @@ lang: None
 bands: [0, 651]
 
 == from 0px
-Document Block {color #464646, bg #ffffff, Sans, align Left}
+Document Block {color #464646, bg #ffffff, Arial, align Left}
   LayoutTable Table {width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -86,7 +86,7 @@ Document Block {color #464646, bg #ffffff, Sans, align Left}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {padding [Px(40.0), Px(0.0), Px(40.0), Px(0.0)], valign Middle}
                                       Generic Block
-                                        Link InlineBlock {color #ffffff, bg #41cc00, weight 700, align Center, width Px(190.0), border [1.0, 1.0, 1.0, 1.0]} -> #
+                                        Link InlineBlock {color #ffffff, bg #41cc00, weight 700, Sans, align Center, width Px(190.0), border [1.0, 1.0, 1.0, 1.0]} -> #
                                           img Remote("https://example.com/5aee3pyofqizk69vtrm92uvlrxzi4ge2qjive1mg8ny4jvjpgqep2p44xf6o.png") alt="" NonexNone hidden
                                           "Ca Tatof"
                               LayoutTable Table {width Percent(100.0)}
@@ -139,7 +139,7 @@ Document Block {color #464646, bg #ffffff, Sans, align Left}
                                           "Zawehom"
 
 == from 651px
-Document Block {color #464646, bg #ffffff, size 14, Sans, align Left}
+Document Block {color #464646, bg #ffffff, size 14, Arial, align Left}
   LayoutTable Table {width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -222,7 +222,7 @@ Document Block {color #464646, bg #ffffff, size 14, Sans, align Left}
                                   Presentation TableRow
                                     Presentation cell 1x1 TableCell {padding [Px(40.0), Px(0.0), Px(40.0), Px(0.0)], valign Middle}
                                       Generic Block
-                                        Link InlineBlock {color #ffffff, bg #41cc00, size 17, weight 700, align Center, width Px(190.0), border [1.0, 1.0, 1.0, 1.0]} -> #
+                                        Link InlineBlock {color #ffffff, bg #41cc00, size 17, weight 700, Sans, align Center, width Px(190.0), border [1.0, 1.0, 1.0, 1.0]} -> #
                                           img Remote("https://example.com/5aee3pyofqizk69vtrm92uvlrxzi4ge2qjive1mg8ny4jvjpgqep2p44xf6o.png") alt="" NonexNone hidden
                                           "Ca Tatof"
                               LayoutTable Table {width Percent(100.0)}

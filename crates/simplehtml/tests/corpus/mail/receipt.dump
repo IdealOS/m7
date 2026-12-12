@@ -11,17 +11,17 @@ Document Block {bg #f6f6f6}
           Presentation Table {bg #ffffff, align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {Sans, padding [Px(24.0), Px(24.0), Px(8.0), Px(24.0)], valign Middle}
+                Presentation cell 1x1 TableCell {Arial, padding [Px(24.0), Px(24.0), Px(8.0), Px(24.0)], valign Middle}
                   img Cid("logo@shop") alt="Corner Bookshop" Some(140)xSome(40) {width Px(140.0)}
               Presentation TableRow
-                Presentation cell 1x1 TableCell {Sans, padding [Px(8.0), Px(24.0), Px(8.0), Px(24.0)], valign Middle}
+                Presentation cell 1x1 TableCell {Arial, padding [Px(8.0), Px(24.0), Px(8.0), Px(24.0)], valign Middle}
                   Heading(1) Block {size 22, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
                     "Thanks for your order, Sam"
                   Paragraph Block {color #8a8a8a, size 13}
                     "Order #10482 · 7 December 2026"
               Presentation TableRow
                 Presentation cell 1x1 TableCell {padding [Px(16.0), Px(24.0), Px(16.0), Px(24.0)], valign Middle}
-                  Table Table {size 14, Sans, width Percent(100.0)}
+                  Table Table {size 14, Arial, width Percent(100.0)}
                     Generic TableRowGroup {valign Middle}
                       Row TableRow
                         ColumnHeader cell 1x1 TableCell {weight 700, align Left, padding [Px(8.0), Px(8.0), Px(8.0), Px(8.0)], valign Middle}
@@ -51,7 +51,7 @@ Document Block {bg #f6f6f6}
                         Cell cell 1x1 TableCell {weight 700, align Right, NoWrap, padding [Px(8.0), Px(8.0), Px(8.0), Px(8.0)], border [2.0, 0.0, 0.0, 0.0], valign Middle}
                           "£31.99"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #8a8a8a, size 13, Sans, padding [Px(8.0), Px(24.0), Px(24.0), Px(24.0)], valign Middle}
+                Presentation cell 1x1 TableCell {color #8a8a8a, size 13, Arial, padding [Px(8.0), Px(24.0), Px(24.0), Px(24.0)], valign Middle}
                   " Questions? Reply to this email or visit "
                   Link Inline {color #1a73e8, underline true} -> https://shop.example.com/help
                     "our help pages"

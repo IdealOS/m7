@@ -3,7 +3,7 @@ lang: None
 bands: [0, 641]
 
 == from 0px
-Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
+Document Block {bg #f6f6f6, size 14, Arial, width Percent(100.0)}
   LayoutTable Table {bg #f6f6f6, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -46,7 +46,7 @@ Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
         Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
 
 == from 641px
-Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
+Document Block {bg #f6f6f6, size 14, Arial, width Percent(100.0)}
   LayoutTable Table {bg #f6f6f6, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow

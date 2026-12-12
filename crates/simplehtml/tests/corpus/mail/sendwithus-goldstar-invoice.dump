@@ -30,13 +30,13 @@ Document Block {bg #1e1e1e}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Left}
+                                          Generic Block {color #666666, size 12, Arial, align Left}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/cigz5oo0x11jfqnl42bok8h4d3v7twu7vhysk70dgz01u2byskwf1naqm.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
                                                 "\u{a0} Rer Kisivot"
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Right}
+                                          Generic Block {color #666666, size 12, Arial, align Right}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/329wuyn06n0muddrtc8hs3t7z9cqdjdazz9ov6jsa209kvqmvg4lpf.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
@@ -70,7 +70,7 @@ Document Block {bg #1e1e1e}
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
                           Generic Block
-                            Generic Block {color #ffffff, size 12, Sans, align Center}
+                            Generic Block {color #ffffff, size 12, Arial, align Center}
                               Link Inline -> #
                                 Generic Inline
                                   "VISI"
@@ -129,7 +129,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #ffffff, size 60, align Center}
+                                          Generic Block {color #ffffff, size 60, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Sofas lif"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -137,7 +137,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Arial, align Center}
                                             "ZIF NUKO LOMIB!"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -156,7 +156,7 @@ Document Block {bg #1e1e1e}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                           "\u{a0}"
-                                  Generic Block {color #1e1e1e, size 20, align Center}
+                                  Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                     "Jiku ziwu ci polowi nuko kavugim cewot li wamut vod veduso ci fufa lif telewaz."
                                   LayoutTable Table {align Center, width Percent(100.0)}
                                     Generic TableRowGroup {valign Middle}
@@ -181,7 +181,7 @@ Document Block {bg #1e1e1e}
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
                                                         Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
-                                                          Generic Block {color #ffffff, Sans, align Center}
+                                                          Generic Block {color #ffffff, Arial, align Center}
                                                             Link Inline -> #
                                                               Generic Inline
                                                                 "FI TELEWAZ"
@@ -209,7 +209,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                          Generic Block {color #d2973b, size 14, Arial, align Left}
                                                             Strong Inline {weight 700}
                                                               "VIRERADA WIFISUG:"
                                                           LayoutTable Table {width Percent(100.0)}
@@ -228,7 +228,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                             Strong Inline {weight 700}
                                                               "Wafi Gin"
                                                             " "
@@ -265,7 +265,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                          Generic Block {color #d2973b, size 14, Arial, align Left}
                                                             Strong Inline {weight 700}
                                                               "LOMIB KIVIGI:"
                                                             " "
@@ -292,7 +292,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                          Generic Block {color #d2973b, size 14, Arial, align Left}
                                                             Strong Inline {weight 700}
                                                               "MEZE ZIZUKOP:"
                                                           LayoutTable Table {width Percent(100.0)}
@@ -311,7 +311,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                             " Hemifib 62, 7550 "
                                                           LayoutTable Table {width Percent(100.0)}
                                                             Generic TableRowGroup {valign Middle}
@@ -334,7 +334,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             Strong Inline {weight 700}
                                               "Zuji"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -349,7 +349,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             Strong Inline {weight 700}
                                               "Sag"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -364,7 +364,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Center}
                                             Strong Inline {weight 700}
                                               "Resoh"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -382,7 +382,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             "Tekaga Wicuv Wolinu"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -397,7 +397,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             "4"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -412,7 +412,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Center}
                                             "$27.08"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -430,7 +430,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             "Barevu Duvo Canovufu"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -445,7 +445,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             "4"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -460,7 +460,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Center}
                                             "$23.99"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -498,7 +498,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Right}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Right}
                                                     "Sesezowi:"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
                                                     Generic TableRowGroup {valign Middle}
@@ -512,7 +512,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                     "$905.55"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
                                                     Generic TableRowGroup {valign Middle}
@@ -529,7 +529,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Right}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Right}
                                                     "Virerada:"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
                                                     Generic TableRowGroup {valign Middle}
@@ -544,7 +544,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                     "$53.46"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
                                                     Generic TableRowGroup {valign Middle}
@@ -562,7 +562,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Right}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Right}
                                                     Strong Inline {weight 700}
                                                       "RESOH:"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
@@ -578,7 +578,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                     Strong Inline {weight 700}
                                                       "$567.55"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
@@ -608,7 +608,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Dehugi Fi"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -669,7 +669,7 @@ Document Block {bg #1e1e1e}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
-                          Generic Block {color #666666, size 12, Sans, align Center}
+                          Generic Block {color #666666, size 12, Arial, align Center}
                             " Wifo Gifev Jis. 91,"
                             Generic Inline
                             " Foneloza Zemo 8078,"
@@ -733,13 +733,13 @@ Document Block {bg #1e1e1e}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Left}
+                                          Generic Block {color #666666, size 12, Arial, align Left}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/cigz5oo0x11jfqnl42bok8h4d3v7twu7vhysk70dgz01u2byskwf1naqm.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
                                                 "\u{a0} Rer Kisivot"
                                         Presentation cell 1x1 TableCell {valign Middle}
-                                          Generic Block {color #666666, size 12, Sans, align Right}
+                                          Generic Block {color #666666, size 12, Arial, align Right}
                                             Link Inline -> #
                                               Generic Inline
                                                 img Remote("https://example.com/329wuyn06n0muddrtc8hs3t7z9cqdjdazz9ov6jsa209kvqmvg4lpf.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
@@ -773,7 +773,7 @@ Document Block {bg #1e1e1e}
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
                           Generic Block
-                            Generic Block {color #ffffff, size 12, Sans, align Center}
+                            Generic Block {color #ffffff, size 12, Arial, align Center}
                               Link Inline -> #
                                 Generic Inline
                                   "VISI"
@@ -832,7 +832,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #ffffff, size 60, align Center}
+                                          Generic Block {color #ffffff, size 60, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Sofas lif"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -840,7 +840,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Arial, align Center}
                                             "ZIF NUKO LOMIB!"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -859,7 +859,7 @@ Document Block {bg #1e1e1e}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                           "\u{a0}"
-                                  Generic Block {color #1e1e1e, size 20, align Center}
+                                  Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                     "Jiku ziwu ci polowi nuko kavugim cewot li wamut vod veduso ci fufa lif telewaz."
                                   LayoutTable Table {align Center, width Percent(100.0)}
                                     Generic TableRowGroup {valign Middle}
@@ -884,7 +884,7 @@ Document Block {bg #1e1e1e}
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
                                                         Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
-                                                          Generic Block {color #ffffff, Sans, align Center}
+                                                          Generic Block {color #ffffff, Arial, align Center}
                                                             Link Inline -> #
                                                               Generic Inline
                                                                 "FI TELEWAZ"
@@ -912,7 +912,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                          Generic Block {color #d2973b, size 14, Arial, align Left}
                                                             Strong Inline {weight 700}
                                                               "VIRERADA WIFISUG:"
                                                           LayoutTable Table {width Percent(100.0)}
@@ -931,7 +931,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                             Strong Inline {weight 700}
                                                               "Wafi Gin"
                                                             " "
@@ -968,7 +968,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                          Generic Block {color #d2973b, size 14, Arial, align Left}
                                                             Strong Inline {weight 700}
                                                               "LOMIB KIVIGI:"
                                                             " "
@@ -995,7 +995,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #d2973b, size 14, Sans, align Left}
+                                                          Generic Block {color #d2973b, size 14, Arial, align Left}
                                                             Strong Inline {weight 700}
                                                               "MEZE ZIZUKOP:"
                                                           LayoutTable Table {width Percent(100.0)}
@@ -1014,7 +1014,7 @@ Document Block {bg #1e1e1e}
                                                               Presentation TableRow
                                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                                   "\u{a0}"
-                                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                             " Hemifib 62, 7550 "
                                                           LayoutTable Table {width Percent(100.0)}
                                                             Generic TableRowGroup {valign Middle}
@@ -1037,7 +1037,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             Strong Inline {weight 700}
                                               "Zuji"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -1052,7 +1052,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             Strong Inline {weight 700}
                                               "Sag"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -1067,7 +1067,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Center}
                                             Strong Inline {weight 700}
                                               "Resoh"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -1085,7 +1085,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             "Tekaga Wicuv Wolinu"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -1100,7 +1100,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             "4"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -1115,7 +1115,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Center}
                                             "$27.08"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -1133,7 +1133,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             "Barevu Duvo Canovufu"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -1148,7 +1148,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                             "4"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -1163,7 +1163,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 14, Sans, align Center}
+                                          Generic Block {color #1e1e1e, size 14, Arial, align Center}
                                             "$23.99"
                                           LayoutTable Table {align Center, width Percent(100.0)}
                                             Generic TableRowGroup {valign Middle}
@@ -1201,7 +1201,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Right}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Right}
                                                     "Sesezowi:"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
                                                     Generic TableRowGroup {valign Middle}
@@ -1215,7 +1215,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                     "$905.55"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
                                                     Generic TableRowGroup {valign Middle}
@@ -1232,7 +1232,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Right}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Right}
                                                     "Virerada:"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
                                                     Generic TableRowGroup {valign Middle}
@@ -1247,7 +1247,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                     "$53.46"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
                                                     Generic TableRowGroup {valign Middle}
@@ -1265,7 +1265,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Right}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Right}
                                                     Strong Inline {weight 700}
                                                       "RESOH:"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
@@ -1281,7 +1281,7 @@ Document Block {bg #1e1e1e}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                           "\u{a0}"
-                                                  Generic Block {color #1e1e1e, size 14, Sans, align Left}
+                                                  Generic Block {color #1e1e1e, size 14, Arial, align Left}
                                                     Strong Inline {weight 700}
                                                       "$567.55"
                                                   LayoutTable Table {align Center, width Percent(100.0)}
@@ -1311,7 +1311,7 @@ Document Block {bg #1e1e1e}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                                   "\u{a0}"
-                                          Generic Block {color #1e1e1e, size 20, align Center}
+                                          Generic Block {color #1e1e1e, size 20, Georgia, align Center}
                                             Emphasis Inline {italic true}
                                               "Dehugi Fi"
                                           LayoutTable Table {align Center, width Percent(100.0)}
@@ -1372,7 +1372,7 @@ Document Block {bg #1e1e1e}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
                                   "\u{a0}"
-                          Generic Block {color #666666, size 12, Sans, align Center}
+                          Generic Block {color #666666, size 12, Arial, align Center}
                             " Wifo Gifev Jis. 91,"
                             Generic Inline
                             " Foneloza Zemo 8078,"

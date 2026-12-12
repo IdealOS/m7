@@ -3,7 +3,7 @@ lang: None
 bands: [0, 601]
 
 == from 0px
-Document Block {color #333333, bg #333333, size 15, Sans}
+Document Block {color #333333, bg #333333, size 15, Arial}
   LayoutTable Table {bg #333333, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -74,7 +74,7 @@ Document Block {color #333333, bg #333333, size 15, Sans}
                             " mu Herozof Hu Jujimohogewi, SAH sezeveb "
 
 == from 601px
-Document Block {color #333333, bg #333333, size 15, Sans}
+Document Block {color #333333, bg #333333, size 15, Arial}
   LayoutTable Table {bg #333333, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow

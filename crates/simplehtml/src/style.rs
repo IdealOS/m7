@@ -114,6 +114,21 @@ pub enum Family {
     Sans,
     Serif,
     Mono,
+    // The faces email names most, each drawn with a built-in font whose glyphs
+    // are as wide as the named one's, so lines break and columns fit as the
+    // sender saw them. Added after version 1 of the tree format, at the end.
+    /// Arial or Helvetica (drawn with Liberation Sans).
+    Arial,
+    /// Times or Times New Roman (Liberation Serif).
+    Times,
+    /// Courier or Courier New (Liberation Mono).
+    Courier,
+    /// Georgia (Gelasio).
+    Georgia,
+    /// Calibri (Carlito).
+    Calibri,
+    /// Cambria (Caladea).
+    Cambria,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -1567,16 +1582,29 @@ fn line_height(v: &str, size: f32) -> Option<LineHeight> {
 }
 
 fn family(v: &str) -> Family {
-    for name in v.split(',') {
-        let name = name.trim().trim_matches(|c| c == '"' || c == '\'').trim();
-        match name {
-            "monospace" | "ui-monospace" => return Family::Mono,
-            "serif" | "ui-serif" => return Family::Serif,
+    let names = || v.split(',').map(|n| n.trim().trim_matches(|c| c == '"' || c == '\'').trim());
+    // As a browser does: the first name there's a face for, a generic one
+    // included.
+    for name in names() {
+        let found = match name {
+            "monospace" | "ui-monospace" => Family::Mono,
+            "serif" | "ui-serif" => Family::Serif,
             "sans-serif" | "system-ui" | "ui-sans-serif" | "-apple-system" | "blinkmacsystemfont" => {
-                return Family::Sans;
+                Family::Sans
             }
-            _ => {}
-        }
+            "arial" | "helvetica" => Family::Arial,
+            "times" | "times new roman" => Family::Times,
+            "courier" | "courier new" => Family::Courier,
+            "georgia" => Family::Georgia,
+            "calibri" => Family::Calibri,
+            "cambria" => Family::Cambria,
+            _ => continue,
+        };
+        return found;
+    }
+    // None: the first named face's kind (a browser would fall back to its
+    // default font, but the kind is closer to what the sender saw).
+    for name in names() {
         const MONO: [&str; 6] = ["mono", "courier", "consolas", "menlo", "monaco", "fixed"];
         const SERIF: [&str; 8] =
             ["times", "georgia", "garamond", "palatino", "cambria", "baskerville", "book antiqua", "didot"];
@@ -1586,7 +1614,7 @@ fn family(v: &str) -> Family {
         if SERIF.iter().any(|s| name.contains(s)) {
             return Family::Serif;
         }
-        // Any other named face (Arial, Helvetica, Roboto, ...) reads as sans-serif.
+        // Any other named face (Verdana, Roboto, ...) reads as sans-serif.
         if !name.is_empty() {
             return Family::Sans;
         }
@@ -1832,13 +1860,25 @@ mod tests {
 
     #[test]
     fn fonts_from_their_families_and_the_shorthand() {
-        assert_eq!(styled(&[("font-family", "'Helvetica Neue', Arial, sans-serif")]).family, Family::Sans);
-        assert_eq!(styled(&[("font-family", "Georgia, serif")]).family, Family::Serif);
-        assert_eq!(styled(&[("font-family", "\"Courier New\", monospace")]).family, Family::Mono);
+        // The first name there's a face for: a face email names most, or a
+        // generic family.
+        assert_eq!(styled(&[("font-family", "'Helvetica Neue', Arial, sans-serif")]).family, Family::Arial);
+        assert_eq!(styled(&[("font-family", "Georgia, serif")]).family, Family::Georgia);
+        assert_eq!(styled(&[("font-family", "\"Courier New\", monospace")]).family, Family::Courier);
+        assert_eq!(styled(&[("font-family", "Helvetica")]).family, Family::Arial);
+        assert_eq!(styled(&[("font-family", "'Times New Roman', Times, serif")]).family, Family::Times);
+        assert_eq!(styled(&[("font-family", "Calibri, Candara, sans-serif")]).family, Family::Calibri);
+        assert_eq!(styled(&[("font-family", "Cambria")]).family, Family::Cambria);
+        assert_eq!(styled(&[("font-family", "Verdana, sans-serif")]).family, Family::Sans);
+        assert_eq!(styled(&[("font-family", "-apple-system, Helvetica, Arial")]).family, Family::Sans);
+        assert_eq!(styled(&[("font-family", "'Segoe UI', Roboto, Helvetica, Arial")]).family, Family::Arial);
+        // No face for any name: the first one's kind, as before.
+        assert_eq!(styled(&[("font-family", "Garamond, 'Some Font'")]).family, Family::Serif);
+        assert_eq!(styled(&[("font-family", "Consolas")]).family, Family::Mono);
         let s = styled(&[("font", "italic bold 14px/20px Arial, sans-serif")]);
         assert!(s.italic);
         assert_eq!((s.font_weight, s.font_size, s.line_height), (700, 14.0, LineHeight::Px(20.0)));
-        assert_eq!(s.family, Family::Sans);
+        assert_eq!(s.family, Family::Arial);
         assert_eq!(styled(&[("background", "#fff url(x.png) no-repeat")]).background, Rgba([255; 4]));
     }
 

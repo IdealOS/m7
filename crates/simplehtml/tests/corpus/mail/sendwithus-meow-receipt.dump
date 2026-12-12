@@ -3,7 +3,7 @@ lang: Some("en")
 bands: [0, 597]
 
 == from 0px
-Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Percent(100.0)}
+Document Block {color #0a0a0a, bg #f0f0f0, size 15, Arial, align Left, width Percent(100.0)}
   LayoutTable Table {bg #f0f0f0, width Percent(100.0), valign Top}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow {valign Top}
@@ -255,7 +255,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                       br
                                       br
                                       Generic Block
-                                        Link InlineBlock {color #ffffff, bg #f7931d, size 16, weight 700, width Px(160.0)} -> #
+                                        Link InlineBlock {color #ffffff, bg #f7931d, size 16, weight 700, Sans, width Px(160.0)} -> #
                                           "Hotu Jeno Tacejid"
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
@@ -285,7 +285,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                         ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
 
 == from 597px
-Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Percent(100.0)}
+Document Block {color #0a0a0a, bg #f0f0f0, size 15, Arial, align Left, width Percent(100.0)}
   LayoutTable Table {bg #f0f0f0, width Percent(100.0), valign Top}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow {valign Top}
@@ -537,7 +537,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                       br
                                       br
                                       Generic Block
-                                        Link InlineBlock {color #ffffff, bg #f7931d, size 16, weight 700, width Px(160.0)} -> #
+                                        Link InlineBlock {color #ffffff, bg #f7931d, size 16, weight 700, Sans, width Px(160.0)} -> #
                                           "Hotu Jeno Tacejid"
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}

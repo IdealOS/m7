@@ -3,7 +3,7 @@ lang: Some("en")
 bands: [0, 641]
 
 == from 0px
-Document Block {bg #f4f5f6, Sans}
+Document Block {bg #f4f5f6, Arial}
   Presentation Table {bg #f4f5f6, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -55,7 +55,7 @@ Document Block {bg #f4f5f6, Sans}
           "\u{a0}"
 
 == from 641px
-Document Block {bg #f4f5f6, Sans}
+Document Block {bg #f4f5f6, Arial}
   Presentation Table {bg #f4f5f6, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow

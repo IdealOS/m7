@@ -3,7 +3,7 @@ lang: None
 bands: [0, 501, 601]
 
 == from 0px
-Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+Document Block {color #51545e, bg #f4f4f7, Arial, width Percent(100.0)}
   Presentation Table {bg #f4f4f7, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -116,7 +116,7 @@ Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
                             "Kicib 5910 "
 
 == from 501px
-Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+Document Block {color #51545e, bg #f4f4f7, Arial, width Percent(100.0)}
   Presentation Table {bg #f4f4f7, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
@@ -229,7 +229,7 @@ Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
                             "Kicib 5910 "
 
 == from 601px
-Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+Document Block {color #51545e, bg #f4f4f7, Arial, width Percent(100.0)}
   Presentation Table {bg #f4f4f7, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
