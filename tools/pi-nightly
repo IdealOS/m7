@@ -16,8 +16,10 @@
 #    the build VM; --no-deploy measures what's there), so the Pi runs main afterwards.
 # 3. Waits for the desktop to settle, then records memory in use and each of our
 #    processes' resident set.
-# 4. Runs drag-bench (moving and resizing a window on the real desktop, 3440x1440)
-#    and html-bench, as tools/pi-bench and tools/pi-html-bench do.
+# 4. Runs drag-bench (moving and resizing a window on the real desktop, 3440x1440),
+#    html-bench and servo-bench, as tools/pi-bench, tools/pi-html-bench and
+#    tools/pi-servo-bench do. Of servo-bench, only the local article's numbers are
+#    recorded: the live sites change from day to day.
 # 5. Turns the reports into numbers (tools/pi-metrics.ts), notes those that moved
 #    more than 10% from their 7-night median (tools/pi-alert.ts, into moved.md),
 #    and records them.
@@ -71,6 +73,8 @@ echo "== drag-bench"
 "$REPO/tools/pi-bench" drag-bench "$HOST" "$PORT" --runs 2 --size 3440x1440 --desktop real | tee "$OUT/drag-bench.md" || echo "drag-bench failed"
 echo "== html-bench"
 "$REPO/tools/pi-html-bench" "$HOST" "$PORT" | tee "$OUT/html-bench.md" || echo "html-bench failed"
+echo "== servo-bench"
+"$REPO/tools/pi-servo-bench" "$HOST" "$PORT" | tee "$OUT/servo-bench.md" || echo "servo-bench failed"
 
 node "$REPO/tools/pi-metrics.ts" "$OUT" >"$OUT/metrics.txt"
 echo "== Numbers"

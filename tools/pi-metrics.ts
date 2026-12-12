@@ -9,6 +9,8 @@
 //                  runs, each number is the median over the runs.
 //   html-bench.md  tools/pi-html-bench's report: the largest page's normalize, parse,
 //                  cold layout and draw times, and peak memory.
+//   servo-bench.md tools/pi-servo-bench's report: the local article's first frame,
+//                  load, scrolling and memory (the live sites change daily, so not them).
 //   memory.txt     /proc/meminfo, a line "---", then "NAME RSS_KIB CMDLINE" for each
 //                  process: memory in use, and each service's and app's resident set.
 //
@@ -138,9 +140,55 @@ export function memory(text: string): Metrics {
   return m;
 }
 
+/** What a `BENCH {json}` line says, by the names it uses there. */
+const BENCH_KEYS = [
+  "first_frame_ms",
+  "load_ms",
+  "wheel_to_frame_p50_ms",
+  "scroll_paint_p50_ms",
+  "rss_mb",
+  "threads",
+] as const;
+
+/**
+ * servo-bench: the local article's `BENCH {json}` line (the one page that's the
+ * same every run), and its resident memory once closed and trimmed, from the
+ * "- then trimmed: RSS N MB" line after it.
+ */
+export function servoBench(text: string): Metrics {
+  const m: Metrics = {};
+  const lines = text.split("\n");
+  const at = lines.findIndex((l) => l.startsWith("BENCH ") && l.includes("/servo-bench/article.html"));
+  if (at < 0) return m;
+  let bench: Record<string, unknown>;
+  try {
+    bench = JSON.parse(lines[at].slice("BENCH ".length));
+  } catch {
+    return m;
+  }
+  for (const key of BENCH_KEYS) {
+    const v = bench[key];
+    if (typeof v === "number" && Number.isFinite(v)) m[`pi.servo.article.${key}`] = round(v, 1);
+  }
+  for (const l of lines.slice(at + 1)) {
+    if (l.startsWith("BENCH ")) break;
+    const closed = /^- then trimmed: RSS (\d+) MB/.exec(l);
+    if (closed) {
+      m["pi.servo.article.closed_rss_mb"] = Number(closed[1]);
+      break;
+    }
+  }
+  return m;
+}
+
 export function collect(dir: string): Metrics {
   const read = (f: string) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "");
-  return { ...dragBench(read("drag-bench.md")), ...htmlBench(read("html-bench.md")), ...memory(read("memory.txt")) };
+  return {
+    ...dragBench(read("drag-bench.md")),
+    ...htmlBench(read("html-bench.md")),
+    ...servoBench(read("servo-bench.md")),
+    ...memory(read("memory.txt")),
+  };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
