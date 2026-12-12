@@ -37,7 +37,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Block {align Center, width Percent(100.0)}
                                       Link Inline {color #f7931d, align Left} -> https://example.com/gwhv9
-                                        img Remote("https://example.com/ymfmr8axx2vo2dsmhfpr6ag9qk6t4ywxsf0falmhok218eeoc3dfbo3biwdebjh8rof5g3.png") alt="Vogi Vikil" NonexNone {padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                        img Remote("https://example.com/ymfmr8axx2vo2dsmhfpr6ag9qk6t4ywxsf0falmhok218eeoc3dfbo3biwdebjh8rof5g3.png") alt="Vogi Vikil" NonexNone {clear Both, padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {bg #212121, width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -50,7 +50,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Bipenorere Bekug-Topup"
                                     Generic Block {align Center, width Percent(100.0)}
-                                      img Remote("https://example.com/y3wgo1b3vr46bg0s2fqn2xwbfmt9x8evyebx3pk0n5etkg6htp7t54yi70rw7h3xs4l33.png") alt="Bugatake Vikil" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                      img Remote("https://example.com/y3wgo1b3vr46bg0s2fqn2xwbfmt9x8evyebx3pk0n5etkg6htp7t54yi70rw7h3xs4l33.png") alt="Bugatake Vikil" NonexNone {clear Both, margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -84,8 +84,8 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Link Inline {color #f7931d} -> #
-                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone
-                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone {clear Both}
+                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
                         Row TableRow {valign Top}
@@ -108,8 +108,8 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Link Inline {color #f7931d} -> #
-                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone
-                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone {clear Both}
+                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
                         Row TableRow {valign Top}
@@ -179,7 +179,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Block {align Center, width Percent(100.0)}
                                       Link Inline {color #f7931d, align Left} -> https://example.com/gwhv9
-                                        img Remote("https://example.com/ymfmr8axx2vo2dsmhfpr6ag9qk6t4ywxsf0falmhok218eeoc3dfbo3biwdebjh8rof5g3.png") alt="Vogi Vikil" NonexNone {width Px(170.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                        img Remote("https://example.com/ymfmr8axx2vo2dsmhfpr6ag9qk6t4ywxsf0falmhok218eeoc3dfbo3biwdebjh8rof5g3.png") alt="Vogi Vikil" NonexNone {clear Both, width Px(170.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {bg #212121, width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -192,7 +192,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Bipenorere Bekug-Topup"
                                     Generic Block {align Center, width Percent(100.0)}
-                                      img Remote("https://example.com/y3wgo1b3vr46bg0s2fqn2xwbfmt9x8evyebx3pk0n5etkg6htp7t54yi70rw7h3xs4l33.png") alt="Bugatake Vikil" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                      img Remote("https://example.com/y3wgo1b3vr46bg0s2fqn2xwbfmt9x8evyebx3pk0n5etkg6htp7t54yi70rw7h3xs4l33.png") alt="Bugatake Vikil" NonexNone {clear Both, margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -226,8 +226,8 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Link Inline {color #f7931d} -> #
-                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone
-                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone {clear Both}
+                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
                         Row TableRow {valign Top}
@@ -250,8 +250,8 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Link Inline {color #f7931d} -> #
-                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone
-                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                                      img Remote("https://example.com/3iyy2nkl") alt="Pobizor Vikil" NonexNone {clear Both}
+                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
                         Row TableRow {valign Top}

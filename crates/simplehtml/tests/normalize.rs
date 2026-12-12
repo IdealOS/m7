@@ -369,14 +369,14 @@ fn a_page_with_a_base_has_its_relative_links_and_pictures_resolved() {
 #[test]
 fn the_census_counts_what_normalizing_leaves_out() {
     use simplehtml::{Dropped, normalize_census};
-    let html = "<style>.a { float: left; display: flex } .b { color: red }</style>\
+    let html = "<style>.a { position: absolute; display: flex } .b { color: red }</style>\
         <div class='a'>x</div><div class='a'>y</div><p class='b' style='width: calc(50% - 1px)'>z</p>\
         <form><input name='q'><textarea></textarea></form><svg><path d=''/></svg>\
         <iframe src='https://x.example'></iframe><script>1</script><h1>Title</h1>";
     let (doc, census) = normalize_census(html, &Limits::default());
     assert_eq!(doc, normalize(html), "the same tree as without counting");
     let n = |d: Dropped| census.dropped.get(&d).copied().unwrap_or(0);
-    assert_eq!(n(Dropped::Property("float".into())), 2, "once for each element it's on: {census:?}");
+    assert_eq!(n(Dropped::Property("position".into())), 2, "once for each element it's on: {census:?}");
     assert_eq!(n(Dropped::Approximated("display".into(), "flex".into())), 2);
     assert_eq!(n(Dropped::Value("width".into(), "calc()".into())), 1);
     assert_eq!(n(Dropped::Element("input".into())), 1);

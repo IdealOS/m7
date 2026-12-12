@@ -11,7 +11,7 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
           Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Top}
             Generic Block
         Presentation TableRow
-          Presentation cell 1x1 Block {valign Middle}
+          Presentation cell 1x1 Block {clear Both, valign Middle}
             Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic Inline {weight 700}
                 Link Inline {color #464646} -> #
@@ -20,7 +20,7 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
           Presentation cell 1x1 TableCell {valign Middle}
-          Presentation cell 1x1 Block {valign Middle}
+          Presentation cell 1x1 Block {clear Both, valign Middle}
             Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
               LayoutTable Table {width Percent(100.0)}
                 Generic TableRowGroup {valign Middle}
@@ -69,19 +69,19 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
                                         img Remote("https://example.com/ervbcyrqwadfk5u0bv6l0t0sovisrsak1kgmv2fkem93wlqz1dx55hilrtbsdsczfuv.png") alt="Wutunir Roco" NonexNone
                             Presentation cell 1x1 TableCell {width Px(41.0), padding [Px(34.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
           Presentation cell 1x1 TableCell {valign Middle}
-    LayoutTable Table {color #656565, bg #e5e5e5, size 12, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
+    LayoutTable Table {color #656565, bg #e5e5e5, size 12, clear Both, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
-          Presentation cell 1x1 Block {padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
+          Presentation cell 1x1 Block {clear Both, padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
             Generic Block {size 14, margin [Px(0.0), Auto, Px(0.0), Auto]}
               Link Inline {color #535353, weight 700} -> #
                 Generic Inline
                   "Cov ta susen"
               " to zuf rafi sug nidewawic bo datuvama "
-    LayoutTable Table {color #656565, bg #e5e5e5, size 12, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
+    LayoutTable Table {color #656565, bg #e5e5e5, size 12, clear Both, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
-          Presentation cell 1x1 Block {padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
+          Presentation cell 1x1 Block {clear Both, padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
             Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
               Link Inline -> #
                 "Desubaj Bo"
@@ -105,7 +105,7 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
           Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Top}
             Generic Block
         Presentation TableRow
-          Presentation cell 1x1 Block {valign Middle}
+          Presentation cell 1x1 Block {clear Both, valign Middle}
             Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic Inline {weight 700}
                 Link Inline {color #464646} -> #
@@ -114,7 +114,7 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
           Presentation cell 1x1 TableCell {valign Middle}
-          Presentation cell 1x1 Block {valign Middle}
+          Presentation cell 1x1 Block {clear Both, valign Middle}
             Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
               LayoutTable Table {width Percent(100.0)}
                 Generic TableRowGroup {valign Middle}
@@ -163,19 +163,19 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
                                         img Remote("https://example.com/ervbcyrqwadfk5u0bv6l0t0sovisrsak1kgmv2fkem93wlqz1dx55hilrtbsdsczfuv.png") alt="Wutunir Roco" NonexNone
                             Presentation cell 1x1 TableCell {width Px(41.0), padding [Px(34.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
           Presentation cell 1x1 TableCell {valign Middle}
-    LayoutTable Table {color #656565, bg #e5e5e5, size 12, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
+    LayoutTable Table {color #656565, bg #e5e5e5, size 12, clear Both, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
-          Presentation cell 1x1 Block {padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
+          Presentation cell 1x1 Block {clear Both, padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
             Generic Block {size 14, margin [Px(0.0), Auto, Px(0.0), Auto]}
               Link Inline {color #535353, weight 700} -> #
                 Generic Inline
                   "Cov ta susen"
               " to zuf rafi sug nidewawic bo datuvama "
-    LayoutTable Table {color #656565, bg #e5e5e5, size 12, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
+    LayoutTable Table {color #656565, bg #e5e5e5, size 12, clear Both, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], border [1.0, 0.0, 0.0, 0.0]}
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
-          Presentation cell 1x1 Block {padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
+          Presentation cell 1x1 Block {clear Both, padding [Px(14.0), Px(0.0), Px(14.0), Px(0.0)], valign Middle}
             Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
               Link Inline -> #
                 "Desubaj Bo"

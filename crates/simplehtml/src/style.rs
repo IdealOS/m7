@@ -173,6 +173,16 @@ pub enum OverflowWrap {
     Anywhere,
 }
 
+/// Which side a box floats to (`float`), or which floats a box goes below
+/// (`clear`): `Both` is only a clear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Side {
+    None,
+    Left,
+    Right,
+    Both,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ListStyle {
     None,
@@ -292,6 +302,12 @@ pub struct Style {
     pub visible: bool,
     #[serde(skip_serializing_if = "initial::overflow_hidden")]
     pub overflow_hidden: bool,
+    /// `float`: `None`, `Left` or `Right`. From HTML's `align` on a picture
+    /// or a table too.
+    #[serde(skip_serializing_if = "initial::float")]
+    pub float: Side,
+    #[serde(skip_serializing_if = "initial::clear")]
+    pub clear: Side,
     #[serde(skip_serializing_if = "initial::opacity")]
     pub opacity: f32,
     #[serde(skip_serializing_if = "initial::border_collapse")]
@@ -410,6 +426,12 @@ mod initial {
     pub fn overflow_hidden(v: &bool) -> bool {
         *v == style().overflow_hidden
     }
+    pub fn float(v: &Side) -> bool {
+        *v == style().float
+    }
+    pub fn clear(v: &Side) -> bool {
+        *v == style().clear
+    }
     pub fn opacity(v: &f32) -> bool {
         *v == style().opacity
     }
@@ -461,6 +483,8 @@ impl Default for Style {
             list_style: ListStyle::Disc,
             visible: true,
             overflow_hidden: false,
+            float: Side::None,
+            clear: Side::None,
             opacity: 1.0,
             border_collapse: false,
             border_spacing: 2.0,
@@ -737,6 +761,25 @@ impl Style {
             }
             "visibility" => self.visible = lower == "visible",
             "overflow" | "overflow-x" | "overflow-y" => self.overflow_hidden = lower != "visible",
+            "float" => set(
+                &mut self.float,
+                match lower {
+                    "none" => Some(Side::None),
+                    "left" => Some(Side::Left),
+                    "right" => Some(Side::Right),
+                    _ => None,
+                },
+            ),
+            "clear" => set(
+                &mut self.clear,
+                match lower {
+                    "none" => Some(Side::None),
+                    "left" => Some(Side::Left),
+                    "right" => Some(Side::Right),
+                    "both" => Some(Side::Both),
+                    _ => None,
+                },
+            ),
             "opacity" => {
                 if let Some(o) = number(lower) {
                     self.opacity = o.clamp(0.0, 1.0);
@@ -1017,6 +1060,8 @@ const PROPERTIES: &[&str] = &[
     "list-style",
     "visibility",
     "overflow",
+    "float",
+    "clear",
     "overflow-x",
     "overflow-y",
     "opacity",
@@ -1099,6 +1144,8 @@ pub fn verdict(name: &str, value: &str) -> Verdict {
             ("list-style-type", "upper-roman"),
             ("visibility", "hidden"),
             ("overflow", "hidden"),
+            ("float", "left"),
+            ("clear", "both"),
             ("opacity", "0.33"),
             ("border-collapse", "collapse"),
             ("border-spacing", "3px"),
@@ -1461,6 +1508,8 @@ mod tests {
                 "list-style-type" | "list-style" => "square",
                 "visibility" => "hidden",
                 "overflow" | "overflow-x" | "overflow-y" => "hidden",
+                "float" => "left",
+                "clear" => "both",
                 "opacity" => "0.5",
                 "border-collapse" => "collapse",
                 "direction" => "rtl",
@@ -1470,7 +1519,7 @@ mod tests {
         }
         assert_eq!(verdict("margin-left", "7px"), Verdict::Applied);
         assert_eq!(verdict("border-top-color", "red"), Verdict::Applied);
-        assert_eq!(verdict("float", "left"), Verdict::UnknownProperty);
+        assert_eq!(verdict("position", "absolute"), Verdict::UnknownProperty);
         assert_eq!(verdict("border-top-left-radius", "4px"), Verdict::UnknownProperty);
         assert_eq!(verdict("display", "flex"), Verdict::Approximated);
         assert_eq!(verdict("display", "-webkit-box"), Verdict::UnusedValue);

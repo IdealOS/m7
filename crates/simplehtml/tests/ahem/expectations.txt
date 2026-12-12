@@ -26,3 +26,4 @@ white-space: fail: pre-wrap breaks lines differently, and pre lines' leading spa
 widths: pass
 height-limits: pass
 word-break: pass
+floats: pass

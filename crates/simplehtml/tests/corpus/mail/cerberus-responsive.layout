@@ -332,10 +332,10 @@ text 363,1499 15px "Juzutedi tic hisi fefikureteci, gugipew nos fu,"
 text 363,1519 15px "jijowibi cezej. Pukih hubebi kuvodu zohelibe ma"
 text 363,1539 15px "gukili culonohi bar kizupek nuwone, bar cinituro"
 text 363,1559 15px "sovenecen."
-fill 476,1574 141x43 [34, 34, 34, 255]
-fill 476,1574 141x43 [34, 34, 34, 255]
-border 476,1574 141x43 [1.0, 1.0, 1.0, 1.0]
-text 494,1600 15px "Gafubep Cihili"
+fill 363,1574 141x43 [34, 34, 34, 255]
+fill 363,1574 141x43 [34, 34, 34, 255]
+border 363,1574 141x43 [1.0, 1.0, 1.0, 1.0]
+text 381,1600 15px "Gafubep Cihili"
 fill 150,1637 600x205 [255, 255, 255, 255]
 fill 172,1652 170x170 [221, 221, 221, 255]
 image 172,1652 170x170 node 142
@@ -344,10 +344,10 @@ text 363,1704 15px "Juzutedi tic hisi fefikureteci, gugipew nos fu,"
 text 363,1724 15px "jijowibi cezej. Pukih hubebi kuvodu zohelibe ma"
 text 363,1744 15px "gukili culonohi bar kizupek nuwone, bar cinituro"
 text 363,1764 15px "sovenecen."
-fill 476,1779 141x43 [34, 34, 34, 255]
-fill 476,1779 141x43 [34, 34, 34, 255]
-border 476,1779 141x43 [1.0, 1.0, 1.0, 1.0]
-text 494,1805 15px "Gafubep Cihili"
+fill 363,1779 141x43 [34, 34, 34, 255]
+fill 363,1779 141x43 [34, 34, 34, 255]
+border 363,1779 141x43 [1.0, 1.0, 1.0, 1.0]
+text 381,1805 15px "Gafubep Cihili"
 text 150,1867 16px "\u{a0}"
 fill 150,1882 600x140 [255, 255, 255, 255]
 text 170,1917 15px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih"
@@ -369,5 +369,5 @@ text 170,2242 15px "sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namum
 text 170,2262 15px "kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv"
 text 170,2282 15px "ze\u{a0}raro."
 link 0 364,394 60x15 424,394 8x15 431,394 52x15 484,394 8x15 491,394 45x15
-link 0 494,1588 52x15 547,1588 8x15 554,1588 45x15
-link 0 494,1793 52x15 547,1793 8x15 554,1793 45x15
+link 0 381,1588 52x15 434,1588 8x15 441,1588 45x15
+link 0 381,1793 52x15 434,1793 8x15 441,1793 45x15

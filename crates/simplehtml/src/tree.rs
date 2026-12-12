@@ -538,6 +538,12 @@ fn style_diff(s: &Style, p: &Style) -> String {
     if s.break_all != p.break_all {
         parts.push(format!("break-all {}", s.break_all));
     }
+    if s.float != crate::style::Side::None {
+        parts.push(format!("float {:?}", s.float));
+    }
+    if s.clear != crate::style::Side::None {
+        parts.push(format!("clear {:?}", s.clear));
+    }
     if s.width != crate::style::Length::Auto {
         parts.push(format!("width {:?}", s.width));
     }

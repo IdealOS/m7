@@ -8,7 +8,7 @@ Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
-        Presentation cell 1x1 Block {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
+        Presentation cell 1x1 Block {clear Both, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
           Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
             LayoutTable Table {bg #ffffff, width Percent(100.0), border [1.0, 1.0, 1.0, 1.0]}
               Generic TableRowGroup {valign Middle}
@@ -35,7 +35,7 @@ Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
                             " Zamovi baz hizokizi Bidi Sem. "
-            Generic Block {color #999999, width Percent(100.0), padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+            Generic Block {color #999999, clear Both, width Percent(100.0), padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
               LayoutTable Table {width Percent(100.0)}
                 Generic TableRowGroup {valign Middle}
                   Presentation TableRow
@@ -51,7 +51,7 @@ Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
-        Presentation cell 1x1 Block {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
+        Presentation cell 1x1 Block {clear Both, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
           Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
             LayoutTable Table {bg #ffffff, width Percent(100.0), border [1.0, 1.0, 1.0, 1.0]}
               Generic TableRowGroup {valign Middle}
@@ -78,7 +78,7 @@ Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
                             " Zamovi baz hizokizi Bidi Sem. "
-            Generic Block {color #999999, width Percent(100.0), padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+            Generic Block {color #999999, clear Both, width Percent(100.0), padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
               LayoutTable Table {width Percent(100.0)}
                 Generic TableRowGroup {valign Middle}
                   Presentation TableRow

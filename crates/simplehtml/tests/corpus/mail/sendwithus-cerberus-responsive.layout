@@ -234,24 +234,24 @@ text 363,2003 15px "Wugazide daw caho kasuvitinabu, fetezah kal se,"
 text 363,2023 15px "gamihopo dohir. Cugik zekavi gitalo parodomu wo"
 text 363,2043 15px "gogigu nevireru bet betorer batolo, bet rehufezo"
 text 363,2063 15px "sejikupel."
-fill 473,2089 147x44 [34, 34, 34, 255]
-fill 473,2089 147x44 [34, 34, 34, 255]
-border 473,2089 147x44 [15.0, 15.0, 15.0, 15.0]
-text 495,2115 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 521,2115 13px "M Gecupo"
-text 573,2115 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+fill 363,2089 147x44 [34, 34, 34, 255]
+fill 363,2089 147x44 [34, 34, 34, 255]
+border 363,2089 147x44 [15.0, 15.0, 15.0, 15.0]
+text 385,2115 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 411,2115 13px "M Gecupo"
+text 463,2115 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 image 170,2178 170x170 node 133
 text 363,2188 15px "Cugik zekavi gitalo parodomu"
 text 363,2228 15px "Wugazide daw caho kasuvitinabu, fetezah kal se,"
 text 363,2248 15px "gamihopo dohir. Cugik zekavi gitalo parodomu wo"
 text 363,2268 15px "gogigu nevireru bet betorer batolo, bet rehufezo"
 text 363,2288 15px "sejikupel."
-fill 473,2313 147x44 [34, 34, 34, 255]
-fill 473,2313 147x44 [34, 34, 34, 255]
-border 473,2313 147x44 [15.0, 15.0, 15.0, 15.0]
-text 495,2339 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-text 521,2339 13px "M Gecupo"
-text 573,2339 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+fill 363,2313 147x44 [34, 34, 34, 255]
+fill 363,2313 147x44 [34, 34, 34, 255]
+border 363,2313 147x44 [15.0, 15.0, 15.0, 15.0]
+text 385,2339 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
+text 411,2339 13px "M Gecupo"
+text 463,2339 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 393,2430 12px "Baho va m Pog Rono"
 fill 393,2431 108x1 [204, 204, 204, 255]
 text 414,2466 12px "Nusohev Towe"
@@ -260,5 +260,5 @@ text 405,2502 12px "(657) 138-6683"
 text 417,2538 12px "zibikuzogij"
 fill 417,2539 66x1 [136, 136, 136, 255]
 link 0 398,870 26x14 424,870 6x14 430,870 6x14 437,870 39x14 476,870 26x14
-link 0 495,2104 26x14 521,2104 6x14 527,2104 6x14 534,2104 39x14 573,2104 26x14
-link 0 495,2328 26x14 521,2328 6x14 527,2328 6x14 534,2328 39x14 573,2328 26x14
+link 0 385,2104 26x14 411,2104 6x14 417,2104 6x14 424,2104 39x14 463,2104 26x14
+link 0 385,2328 26x14 411,2328 6x14 417,2328 6x14 424,2328 39x14 463,2328 26x14

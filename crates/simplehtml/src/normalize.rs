@@ -19,7 +19,7 @@ use crate::tree::{Command, Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Pro
 /// Something normalizing a page left out, for the dropped-feature census.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Dropped {
-    /// A CSS property the renderer doesn't read (`float`, `position`).
+    /// A CSS property the renderer doesn't read (`position`).
     Property(String),
     /// A property it reads, with a kind of value it can't use (`display:
     /// flex`, `width: calc()`): see [`style::value_class`].
@@ -1131,6 +1131,11 @@ impl<'a> Builder<'a> {
                 "table" if a == "center" => {
                     out.push(("margin-left", "auto".into()));
                     out.push(("margin-right", "auto".into()));
+                }
+                // `align=left` and `align=right` float a picture or a table
+                // (HTML's rendering section, 15.4.3 and 15.3.8).
+                "img" | "table" if a == "left" || a == "right" => {
+                    out.push(("float", a));
                 }
                 "img" => {
                     if let Some(v) = style::vertical_align(&a) {
