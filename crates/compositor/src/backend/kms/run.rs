@@ -350,6 +350,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // while nothing covers it: drawn into the plane's buffer (once, unless it
             // changes), and out of what's drawn. One the plane can't show is put
             // back. Not with video on a plane (it may be in the window) or sharing.
+            display.want_background_plane(desktop.background_plane());
             let lifted =
                 if opts.overlay_windows && video.is_none() && share.is_none() && display.has_window_plane() {
                     crate::overlay::take_window(&mut list, desktop.wm.dragged(), 1.0).and_then(|lifted| {

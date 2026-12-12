@@ -316,6 +316,10 @@ pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
 /// KMS backend flips to a frame once it's submitted, and the kernel waits for the
 /// GPU. `true` or `false`; off without it.
 pub const GPU_OVERLAP_KEY: &str = "display.gpu_overlap";
+/// The setting that shows the desktop frame on an overlay plane, over the
+/// background on the primary plane (KMS only, #108): `true` or `false`; off
+/// without it.
+pub const BACKGROUND_PLANE_KEY: &str = "display.background_plane";
 /// The setting that draws a soft shadow under app windows: `true` or `false`. On
 /// without it.
 pub const WINDOW_SHADOWS_KEY: &str = "display.window_shadows";
@@ -355,7 +359,7 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 10] = [
+const SWITCHES: [Switch; 11] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
@@ -366,6 +370,7 @@ const SWITCHES: [Switch; 10] = [
     (CAPS_LOCK_CTRL_KEY, |on| Call::CapsLockControl { on }),
     (CANDY_CANE_KEY, |on| Call::CandyCaneTitleBars { on }),
     (CURVE_OVERLAY_KEY, |on| Call::CurveTextOverlay { on }),
+    (BACKGROUND_PLANE_KEY, |on| Call::BackgroundPlane { on }),
 ];
 
 /// A name setting's value (`time.zone`'s zone, `language.locale`'s tag): a

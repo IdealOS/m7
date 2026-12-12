@@ -558,6 +558,23 @@ impl Display {
             .collect()
     }
 
+    /// Say how much of the frame just committed (in the back buffer) isn't opaque, on
+    /// a grid of points: on the frame plane those pixels show the background (#108).
+    fn log_frame_alpha(&mut self, (w, h): (u32, u32)) {
+        let points: Vec<(u32, u32)> =
+            (0..32).flat_map(|i| (0..32).map(move |j| (i * w / 32 + w / 64, j * h / 32 + h / 64))).collect();
+        match self.read_pixels(self.back, &points) {
+            Ok(px) => {
+                let clear = px.iter().filter(|p| *p >> 24 != 0xff).count();
+                log::info!(
+                    "kms: the frame is on its own plane; {clear} of {} sampled pixels aren't opaque",
+                    px.len()
+                );
+            }
+            Err(e) => log::warn!("kms: reading the frame's alpha: {e}"),
+        }
+    }
+
     /// The DRM device, to poll for page-flip events alongside other input.
     pub fn fd(&self) -> BorrowedFd<'_> {
         self.card.as_fd()
@@ -724,9 +741,46 @@ impl Display {
         let waited = self.wait_for_flip()?;
         let fb = self.buffers[self.back].fb;
         let scale = self.video_scale();
+        let (mode, frame_size) = (self.mode_size(), self.render);
+        let mut check_alpha = false;
         if let Some(atomic) = &mut self.atomic {
             let mut req = drm::control::atomic::AtomicModeReq::new();
-            atomic.primary(&mut req, fb);
+            // The frame over the background on the primary (#108), or the frame alone
+            // on the primary.
+            let primary = atomic.primary_plane();
+            let frame_on = match &mut atomic.frame {
+                Some(f) if f.on() && frame_size == mode => {
+                    let shown = Shown(&self.buffers[self.back].buffer, frame_size);
+                    let fbs = f
+                        .background(&self.card, mode)
+                        .and_then(|bg| Ok((bg, f.alpha_fb(&self.card, self.back, &shown)?)));
+                    let mut test = drm::control::atomic::AtomicModeReq::new();
+                    let tried = fbs.and_then(|(bg, alpha)| {
+                        primary.show(&mut test, bg);
+                        f.add(&mut test, Some(alpha), frame_size, mode);
+                        self.card
+                            .atomic_commit(drm::control::AtomicCommitFlags::TEST_ONLY, test.clone())
+                            .map_err(|e| format!("test commit: {e}"))
+                    });
+                    match tried {
+                        Ok(()) => {
+                            req = test;
+                            true
+                        }
+                        Err(e) => {
+                            f.refuse(&e);
+                            false
+                        }
+                    }
+                }
+                _ => false,
+            };
+            if !frame_on {
+                atomic.primary(&mut req, fb);
+                if let Some(f) = atomic.frame.as_ref().filter(|f| f.committed) {
+                    f.add(&mut req, None, frame_size, mode);
+                }
+            }
             let primary_only = req.clone();
             let mut video = video;
             let mut window = window;
@@ -765,6 +819,10 @@ impl Display {
             if let Some(w) = &mut atomic.window {
                 w.committed(window);
             }
+            if let Some(f) = &mut atomic.frame {
+                f.committed = frame_on;
+                check_alpha = frame_on && !std::mem::replace(&mut f.alpha_checked, true);
+            }
             self.pending = true;
             self.flips_queued += 1;
         } else if self.shown {
@@ -786,6 +844,9 @@ impl Display {
                 .map_err(|e| format!("set CRTC (is another process DRM master?): {e}"))?;
             self.shown = true;
             self.start_atomic(fb);
+        }
+        if check_alpha {
+            self.log_frame_alpha(frame_size);
         }
         self.back = (self.back + 1) % self.buffers.len();
         Ok(waited)
@@ -848,6 +909,14 @@ impl Display {
     pub fn video_changes(&self, video: Option<&Placement>) -> bool {
         let scale = self.video_scale();
         self.atomic.as_ref().and_then(|a| a.video.as_ref()).is_some_and(|v| v.changes(video, scale))
+    }
+
+    /// Put the frame on an overlay plane over the background (the
+    /// `display.background_plane` setting, #108) from the next frame, or back.
+    pub fn want_background_plane(&mut self, on: bool) {
+        if let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) {
+            f.want(on);
+        }
     }
 
     /// Whether there's a plane windows can go on.
@@ -960,6 +1029,20 @@ impl Drop for Display {
             w.add(&mut req, None);
             let _ = self.card.atomic_commit(drm::control::AtomicCommitFlags::empty(), req);
             w.close(&self.card);
+        }
+        let (mode, frame_size) = (self.mode_size(), self.render);
+        if let Some(atomic) = &self.atomic
+            && let Some(f) = atomic.frame.as_ref().filter(|f| f.committed)
+            && let Some(b) = self.buffers.get(self.back)
+        {
+            // The frame back on the primary before the background goes.
+            let mut req = drm::control::atomic::AtomicModeReq::new();
+            atomic.primary(&mut req, b.fb);
+            f.add(&mut req, None, frame_size, mode);
+            let _ = self.card.atomic_commit(drm::control::AtomicCommitFlags::empty(), req);
+        }
+        if let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) {
+            f.close(&self.card);
         }
         if let Some(cursor) = self.cursor.take() {
             #[allow(deprecated)] // see show_cursor

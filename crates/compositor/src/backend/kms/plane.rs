@@ -75,6 +75,8 @@ pub struct Atomic {
     pub video: Option<VideoPlane>,
     /// The plane a window goes on (`--overlay-windows on`), where there's one.
     pub window: Option<super::window_plane::WindowPlane>,
+    /// The plane the frame goes on over the background (`display.background_plane`).
+    pub frame: Option<super::frame_plane::FramePlane>,
 }
 
 impl Atomic {
@@ -105,12 +107,35 @@ impl Atomic {
             log::warn!("kms: no window plane ({e})");
             None
         });
-        Ok(Atomic { primary, primary_fb, video, window })
+        let taken: Vec<plane::Handle> =
+            [not, window.as_ref().map(|w| w.plane())].into_iter().flatten().collect();
+        let frame =
+            super::frame_plane::FramePlane::find(card, crtc, &planes, &taken, not).unwrap_or_else(|e| {
+                log::warn!("kms: no plane for the frame ({e})");
+                None
+            });
+        Ok(Atomic { primary, primary_fb, video, window, frame })
     }
 
     /// Show `fb` on the primary plane, in `req`.
     pub fn primary(&self, req: &mut AtomicModeReq, fb: framebuffer::Handle) {
-        req.add_raw_property(self.primary.into(), self.primary_fb, u64::from(u32::from(fb)));
+        self.primary_plane().show(req, fb);
+    }
+
+    /// The primary plane, to show a buffer on while another field is borrowed.
+    pub fn primary_plane(&self) -> PrimaryPlane {
+        PrimaryPlane(self.primary, self.primary_fb)
+    }
+}
+
+/// The primary plane and its `FB_ID` property.
+#[derive(Clone, Copy)]
+pub struct PrimaryPlane(plane::Handle, property::Handle);
+
+impl PrimaryPlane {
+    /// Show `fb` on it, in `req`.
+    pub fn show(self, req: &mut AtomicModeReq, fb: framebuffer::Handle) {
+        req.add_raw_property(self.0.into(), self.1, u64::from(u32::from(fb)));
     }
 }
 
