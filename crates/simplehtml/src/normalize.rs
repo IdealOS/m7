@@ -14,7 +14,7 @@ use html5ever::{LocalName, local_name};
 use crate::css::{self, Media, Rule, Selector};
 use crate::dom::{DOCUMENT, Data, Dom};
 use crate::style::{self, Display, Length, Style, TextAlign, WhiteSpace};
-use crate::tree::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Role, VERSION};
+use crate::tree::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Profile, Role, VERSION};
 
 /// Something normalizing a page left out, for the dropped-feature census.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,7 +92,7 @@ impl Counting {
 pub fn normalize_census(html: &str, limits: &Limits) -> (Doc, Census) {
     let dom = Dom::parse(html);
     let mut rules = Vec::new();
-    collect_sheets(&dom, DOCUMENT, &mut rules);
+    collect_sheets(&dom, DOCUMENT, Profile::Untrusted, &mut rules);
     let bands = bands(&rules, limits.bands);
     let mut b = Builder::new(&dom, rules, bands, limits);
     b.counting = Some(std::cell::RefCell::new(Counting::default()));
@@ -116,14 +116,30 @@ pub fn normalize_with(html: &str, limits: &Limits) -> Doc {
 /// `#name` in the page stay as they are. A base that isn't an absolute web
 /// URL is ignored.
 pub fn normalize_at(html: &str, base: Option<&str>, limits: &Limits) -> Doc {
+    normalize_inner(html, base, Profile::Untrusted, limits)
+}
+
+/// A first-party page (an app's help, the system's docs: see [`Profile`]),
+/// within the first-party limits.
+pub fn normalize_first_party(html: &str) -> Doc {
+    normalize_profile(html, Profile::FirstParty)
+}
+
+/// A document of `profile`, within that profile's limits.
+pub fn normalize_profile(html: &str, profile: Profile) -> Doc {
+    normalize_inner(html, None, profile, &Limits::of(profile))
+}
+
+fn normalize_inner(html: &str, base: Option<&str>, profile: Profile, limits: &Limits) -> Doc {
     let _span = tracing::info_span!("normalize").entered();
     let dom = tracing::info_span!("normalize.parse").in_scope(|| Dom::parse(html));
     let mut rules = Vec::new();
     let bands = tracing::info_span!("normalize.style_sheets").in_scope(|| {
-        collect_sheets(&dom, DOCUMENT, &mut rules);
+        collect_sheets(&dom, DOCUMENT, profile, &mut rules);
         bands(&rules, limits.bands)
     });
     let mut b = Builder::new(&dom, rules, bands, limits);
+    b.profile = profile;
     b.base = base.and_then(crate::url::Base::parse);
     // The cascade, as each element's computed style, and the tree built with it.
     tracing::info_span!("normalize.cascade").in_scope(|| b.build());
@@ -168,14 +184,30 @@ fn legacy_text_align(v: &str) -> Option<bool> {
 }
 
 /// Every `<style>` element's sheet, in document order.
-fn collect_sheets(dom: &Dom, root: usize, rules: &mut Vec<Rule>) {
+/// The rules of the `<style>` elements under `root`. In a first-party
+/// document, not those in untrusted content (`data-untrusted`): its sheets
+/// would style the page around it.
+fn collect_sheets(dom: &Dom, root: usize, profile: Profile, rules: &mut Vec<Rule>) {
     for i in dom.descendants(root) {
-        if dom.is_element(i, local_name!("style")) {
+        if dom.is_element(i, local_name!("style"))
+            && !(profile == Profile::FirstParty && in_untrusted(dom, i))
+        {
             let mut text = String::new();
             dom.text(i, &mut text);
             css::parse_sheet(&text, rules);
         }
     }
+}
+
+/// Whether element `i` is in a `data-untrusted` element.
+fn in_untrusted(dom: &Dom, mut i: usize) -> bool {
+    while let Some(p) = dom.nodes[i].parent {
+        if dom.attr(p, "data-untrusted").is_some() {
+            return true;
+        }
+        i = p;
+    }
+    false
 }
 
 /// Where the width bands start: 0, then each width at which a media rule
@@ -261,6 +293,10 @@ struct Builder<'a> {
     counting: Option<std::cell::RefCell<Counting>>,
     /// What relative URLs resolve against, if anything.
     base: Option<crate::url::Base>,
+    /// The document's profile, and whether what's being built is untrusted
+    /// content in a first-party document (inside a `data-untrusted` element).
+    profile: Profile,
+    untrusted: bool,
 }
 
 impl<'a> Builder<'a> {
@@ -296,6 +332,8 @@ impl<'a> Builder<'a> {
             link_color: None,
             counting: None,
             base: None,
+            profile: Profile::Untrusted,
+            untrusted: false,
         }
     }
 
@@ -337,6 +375,7 @@ impl<'a> Builder<'a> {
             label: None,
             title: None,
             a11y_hidden: false,
+            untrusted: false,
         });
         let mut children = Vec::new();
         if let Some(b) = body {
@@ -363,6 +402,7 @@ impl<'a> Builder<'a> {
         let lang = dom.find(DOCUMENT, &local_name!("html")).and_then(|h| dom.attr(h, "lang")).map(short);
         Doc {
             version: VERSION,
+            profile: self.profile,
             title: title.filter(|t| !t.is_empty()),
             lang,
             bands: self.bands,
@@ -374,7 +414,8 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn push(&mut self, node: Node) -> NodeId {
+    fn push(&mut self, mut node: Node) -> NodeId {
+        node.untrusted = self.untrusted;
         self.nodes.push(node);
         self.explicit_role.push(false);
         (self.nodes.len() - 1) as NodeId
@@ -446,6 +487,7 @@ impl<'a> Builder<'a> {
             label: None,
             title: None,
             a11y_hidden: false,
+            untrusted: false,
         }))
     }
 
@@ -530,6 +572,11 @@ impl<'a> Builder<'a> {
             self.cells += 1;
         }
         let set = self.intern(&styles);
+        // Untrusted content in a first-party page: this element and all in it.
+        let was_untrusted = self.untrusted;
+        if self.profile == Profile::FirstParty && dom.attr(i, "data-untrusted").is_some() {
+            self.untrusted = true;
+        }
         let (role, explicit) = self.role(i, &tag);
         let link =
             if tag == local_name!("a") { dom.attr(i, "href").and_then(|h| self.link(h)) } else { None };
@@ -557,6 +604,7 @@ impl<'a> Builder<'a> {
             label: dom.attr(i, "aria-label").map(short).filter(|l| !l.is_empty()),
             title: dom.attr(i, "title").map(short).filter(|t| !t.is_empty()),
             a11y_hidden,
+            untrusted: false,
         });
         self.explicit_role[id as usize] = explicit;
         if let Some(ids) = dom.attr(i, "aria-labelledby") {
@@ -572,6 +620,7 @@ impl<'a> Builder<'a> {
             self.tidy_whitespace(&styles, &mut children);
             self.nodes[id as usize].children = children;
         }
+        self.untrusted = was_untrusted;
         out.push(id);
     }
 
@@ -606,6 +655,7 @@ impl<'a> Builder<'a> {
             label: None,
             title: None,
             a11y_hidden: false,
+            untrusted: false,
         }))
     }
 

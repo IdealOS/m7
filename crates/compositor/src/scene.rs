@@ -2089,7 +2089,8 @@ impl Scene {
 
     /// Take an html node's `doc` out of `props` and keep it parsed: the tree
     /// can be large, and only layout reads it. One that isn't valid is
-    /// dropped, and the node draws nothing.
+    /// dropped, and the node draws nothing. It's first-party only if the node
+    /// says `firstParty`, as set with the doc or before it.
     fn set_doc(&mut self, id: NodeId, props: &mut Props) {
         let Some(doc) = props.remove("doc") else { return };
         self.html_laid.remove(&id);
@@ -2098,7 +2099,12 @@ impl Scene {
             self.html_docs.remove(&id);
             return;
         }
-        match crate::html::parse(doc) {
+        let first_party = props
+            .get("firstParty")
+            .or_else(|| self.nodes.get(&id).and_then(|n| n.props.get("firstParty")))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        match crate::html::parse_as(doc, first_party) {
             Ok(doc) => {
                 self.html_docs.insert(id, doc);
             }

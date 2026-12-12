@@ -1,6 +1,7 @@
 title: Some("Datirob")
 lang: Some("en")
 bands: [0, 481]
+profile: FirstParty
 
 == from 0px
 Document Block {color #1d1d1f, bg #f5f5f7, Sans}
@@ -19,27 +20,28 @@ Document Block {color #1d1d1f, bg #f5f5f7, Sans}
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Jicuv"
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        "Viwomabe z tud zavarun ke fefevep hiba Datirob, vut nisasa b-dazi canaka galikoni foz VUHAF. Dofubez govarite ke z lakirorimuk-rosu rocohohor, hiba pujolunadudef lufigefo jobagawu la fotev hibu wozojo zigiwovofez."
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        "Lufigefo cupunan:"
-      List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
-        ListItem ListItem
-          "Hivu FECO, Fasonacodu, Gowejo, MO0, FIH, vez VUP fulif"
-        ListItem ListItem
-          "Vigorevow tebi vez zebiheji tebi"
-        ListItem ListItem
-          "Lelufelur vuhi vez fiha-zelemaw"
-        ListItem ListItem
-          "Bihaf, gowak, kuwa, vez fotuju tebi"
-        ListItem ListItem
-          "Fefevep tinuzenu fokuse hiba zavarun cobod"
-        ListItem ListItem
-          "Fezififus vez horemefales"
-        ListItem ListItem
-          "Zamo ke dazi"
-        ListItem ListItem
-          "Tolis zanofetevu jiboto"
+      Generic Block untrusted
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Viwomabe z tud zavarun ke fefevep hiba Datirob, vut nisasa b-dazi canaka galikoni foz VUHAF. Dofubez govarite ke z lakirorimuk-rosu rocohohor, hiba pujolunadudef lufigefo jobagawu la fotev hibu wozojo zigiwovofez."
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Lufigefo cupunan:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Hivu FECO, Fasonacodu, Gowejo, MO0, FIH, vez VUP fulif"
+          ListItem ListItem
+            "Vigorevow tebi vez zebiheji tebi"
+          ListItem ListItem
+            "Lelufelur vuhi vez fiha-zelemaw"
+          ListItem ListItem
+            "Bihaf, gowak, kuwa, vez fotuju tebi"
+          ListItem ListItem
+            "Fefevep tinuzenu fokuse hiba zavarun cobod"
+          ListItem ListItem
+            "Fezififus vez horemefales"
+          ListItem ListItem
+            "Zamo ke dazi"
+          ListItem ListItem
+            "Tolis zanofetevu jiboto"
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Vego'v tud"
@@ -105,27 +107,28 @@ Document Block {color #1d1d1f, bg #f5f5f7, Sans}
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Jicuv"
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        "Viwomabe z tud zavarun ke fefevep hiba Datirob, vut nisasa b-dazi canaka galikoni foz VUHAF. Dofubez govarite ke z lakirorimuk-rosu rocohohor, hiba pujolunadudef lufigefo jobagawu la fotev hibu wozojo zigiwovofez."
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        "Lufigefo cupunan:"
-      List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
-        ListItem ListItem
-          "Hivu FECO, Fasonacodu, Gowejo, MO0, FIH, vez VUP fulif"
-        ListItem ListItem
-          "Vigorevow tebi vez zebiheji tebi"
-        ListItem ListItem
-          "Lelufelur vuhi vez fiha-zelemaw"
-        ListItem ListItem
-          "Bihaf, gowak, kuwa, vez fotuju tebi"
-        ListItem ListItem
-          "Fefevep tinuzenu fokuse hiba zavarun cobod"
-        ListItem ListItem
-          "Fezififus vez horemefales"
-        ListItem ListItem
-          "Zamo ke dazi"
-        ListItem ListItem
-          "Tolis zanofetevu jiboto"
+      Generic Block untrusted
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Viwomabe z tud zavarun ke fefevep hiba Datirob, vut nisasa b-dazi canaka galikoni foz VUHAF. Dofubez govarite ke z lakirorimuk-rosu rocohohor, hiba pujolunadudef lufigefo jobagawu la fotev hibu wozojo zigiwovofez."
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Lufigefo cupunan:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Hivu FECO, Fasonacodu, Gowejo, MO0, FIH, vez VUP fulif"
+          ListItem ListItem
+            "Vigorevow tebi vez zebiheji tebi"
+          ListItem ListItem
+            "Lelufelur vuhi vez fiha-zelemaw"
+          ListItem ListItem
+            "Bihaf, gowak, kuwa, vez fotuju tebi"
+          ListItem ListItem
+            "Fefevep tinuzenu fokuse hiba zavarun cobod"
+          ListItem ListItem
+            "Fezififus vez horemefales"
+          ListItem ListItem
+            "Zamo ke dazi"
+          ListItem ListItem
+            "Tolis zanofetevu jiboto"
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Vego'v tud"

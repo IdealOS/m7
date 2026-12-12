@@ -23,13 +23,25 @@ use simplehtml::{Doc, Limits};
 use crate::scene::{Align, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
 use crate::style::{Font, Style};
 
-/// A node's `doc` prop as a tree, if it is one and within the limits.
+/// A node's `doc` prop as a tree, if it is one and within the limits, taken
+/// as untrusted whatever it says ([`parse_as`]).
 pub fn parse(value: Value) -> Result<Arc<Doc>, String> {
-    let doc: Doc = serde_json::from_value(value).map_err(|e| format!("html: {e}"))?;
+    parse_as(value, false)
+}
+
+/// [`parse`], keeping a first-party tree first-party only if `first_party`:
+/// the node asked for one (its `firstParty` prop). What made the tree can't
+/// choose: a mail worker's tree that says it's first-party, in Mail's node,
+/// is taken as untrusted, and held to the untrusted limits.
+pub fn parse_as(value: Value, first_party: bool) -> Result<Arc<Doc>, String> {
+    let mut doc: Doc = serde_json::from_value(value).map_err(|e| format!("html: {e}"))?;
     if doc.version != simplehtml::VERSION {
         return Err(format!("html: version {} (this compositor reads {})", doc.version, simplehtml::VERSION));
     }
-    doc.validate(&Limits::default()).map_err(|e| format!("html: {e}"))?;
+    if !first_party {
+        doc.demote();
+    }
+    doc.validate(&Limits::of(doc.profile)).map_err(|e| format!("html: {e}"))?;
     Ok(Arc::new(doc))
 }
 
@@ -1069,6 +1081,55 @@ mod tests {
     use serde_json::json;
 
     use crate::scene::{ROOT, Scene};
+
+    const LISTING: &str = "<h1>Notes</h1><div data-untrusted><p>From the developer</p></div>";
+
+    fn scene_with_html(props: serde_json::Value) -> Scene {
+        let mut scene = Scene::new();
+        scene.apply_all([
+            SceneOp::Create { id: 2, kind: NodeKind::Html, props: props.as_object().unwrap().clone() },
+            SceneOp::Insert { parent: ROOT, child: 2, index: usize::MAX },
+        ]);
+        scene
+    }
+
+    /// What made a tree can't make it first-party: only the node can (#707).
+    #[test]
+    fn a_tree_is_first_party_only_in_a_node_that_asks_for_one() {
+        let tree = serde_json::to_value(simplehtml::normalize_first_party(LISTING)).unwrap();
+        // Mail's node, say, given a tree that claims to be first-party.
+        let doc = super::parse(tree.clone()).unwrap();
+        assert_eq!(doc.profile, simplehtml::Profile::Untrusted);
+        assert!(!doc.first_party(0));
+        let scene = scene_with_html(json!({"doc": tree.clone()}));
+        assert_eq!(scene.html_doc(2).unwrap().profile, simplehtml::Profile::Untrusted);
+        // The help window's node.
+        let scene = scene_with_html(json!({"doc": tree.clone(), "firstParty": true}));
+        let doc = scene.html_doc(2).unwrap();
+        assert_eq!(doc.profile, simplehtml::Profile::FirstParty);
+        assert!(doc.first_party(0));
+        // Its untrusted part stays untrusted.
+        let from_dev = doc
+            .nodes
+            .iter()
+            .position(|n| matches!(&n.kind, simplehtml::Kind::Text(t) if t == "From the developer"))
+            .unwrap();
+        assert!(!doc.first_party(from_dev as simplehtml::NodeId));
+        // `firstParty` set before the doc (a help page still loading) counts too.
+        let mut scene = scene_with_html(json!({"doc": null, "firstParty": true}));
+        scene.apply(SceneOp::Set { id: 2, props: json!({"doc": tree}).as_object().unwrap().clone() });
+        assert_eq!(scene.html_doc(2).unwrap().profile, simplehtml::Profile::FirstParty);
+    }
+
+    /// A tree claiming first-party to get first-party limits is held to the
+    /// untrusted ones, and refused if it's bigger.
+    #[test]
+    fn a_big_tree_in_a_node_that_didnt_ask_is_refused() {
+        let rows: String = (0..12_000).map(|i| format!("<p>Entry {i}</p>")).collect();
+        let tree = serde_json::to_value(simplehtml::normalize_first_party(&rows)).unwrap();
+        assert!(super::parse(tree.clone()).is_err());
+        assert!(super::parse_as(tree, true).is_ok());
+    }
 
     #[test]
     fn runs_of_text_sit_on_the_baselines_layout_gave_them() {

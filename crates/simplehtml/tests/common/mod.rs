@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use simplehtml::{Doc, normalize};
+use simplehtml::{Doc, Profile, normalize_profile};
 
 pub struct Page {
     /// Its path from `tests/`, without the extension: `corpus/help`.
@@ -15,6 +15,13 @@ pub struct Page {
     /// Its HTML, or None for a tree checked in as JSON.
     pub html: Option<String>,
     pub doc: Doc,
+}
+
+/// The profile the embedder that shows a corpus page gives it: help pages
+/// and app store listings are first-party, mail and feed items untrusted.
+pub fn profile_of(path: &Path) -> Profile {
+    let first_party = path.components().any(|c| matches!(c.as_os_str().to_str(), Some("help" | "store")));
+    if first_party { Profile::FirstParty } else { Profile::Untrusted }
 }
 
 fn files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -51,7 +58,7 @@ pub fn pages() -> Vec<Page> {
                 let doc = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
                 Page { name, html: None, doc }
             } else {
-                let doc = normalize(&text);
+                let doc = normalize_profile(&text, profile_of(&path));
                 Page { name, html: Some(text), doc }
             }
         })

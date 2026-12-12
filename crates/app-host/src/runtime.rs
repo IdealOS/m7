@@ -399,7 +399,9 @@ async fn html_page(bus: &Client, hash: &str) -> Result<String, String> {
         use std::io::Read;
         let mut html = Vec::new();
         std::fs::File::from(fd).take(MAX_PAGE_BYTES).read_to_end(&mut html).map_err(|e| e.to_string())?;
-        let doc = simplehtml::normalize(&String::from_utf8_lossy(&html));
+        // The app's own page (its help): first-party, as the page comes with
+        // the code that shows it and gets nothing that code couldn't do.
+        let doc = simplehtml::normalize_first_party(&String::from_utf8_lossy(&html));
         serde_json::to_string(&doc).map_err(|e| e.to_string())
     })
     .await

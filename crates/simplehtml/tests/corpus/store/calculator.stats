@@ -1,9 +1,9 @@
-normalize: 3301 allocations
+normalize: 3335 allocations
 
 == 360px
-fuel 137
-allocations 271
-boxes 42
+fuel 138
+allocations 273
+boxes 43
 text_runs 31
 words 157
 intrinsic_hits 2
@@ -17,9 +17,9 @@ lines 54
 paints 68
 
 == 600px
-fuel 122
-allocations 255
-boxes 42
+fuel 123
+allocations 257
+boxes 43
 text_runs 31
 words 157
 intrinsic_hits 2
@@ -33,9 +33,9 @@ lines 39
 paints 53
 
 == 900px
-fuel 116
-allocations 248
-boxes 42
+fuel 117
+allocations 250
+boxes 43
 text_runs 31
 words 157
 intrinsic_hits 2
@@ -49,9 +49,9 @@ lines 33
 paints 47
 
 == resized 600, 595, 590px
-fuel 105
-allocations 172
-boxes 39
+fuel 106
+allocations 174
+boxes 40
 text_runs 21
 words 0
 intrinsic_hits 4

@@ -240,7 +240,11 @@ fn main() {
     let mut ours = Vec::new();
     for c in &all {
         let html = std::fs::read_to_string(&c.html).unwrap_or_else(|e| panic!("{}: {e}", c.html.display()));
-        let doc = serde_json::to_value(simplehtml::normalize(&html)).expect("a tree");
+        // Help pages and store listings as their embedders normalize them.
+        let first_party = c.name.starts_with("help/") || c.name.starts_with("store/");
+        let profile =
+            if first_party { simplehtml::Profile::FirstParty } else { simplehtml::Profile::Untrusted };
+        let doc = serde_json::to_value(simplehtml::normalize_profile(&html, profile)).expect("a tree");
         let img = headless::html_page(&doc, width, headless::PAGE_MAX_HEIGHT);
         if let Ok(img) = &img {
             img.save_png(&out.join("simplehtml").join(file_of(&c.name))).expect("writes");

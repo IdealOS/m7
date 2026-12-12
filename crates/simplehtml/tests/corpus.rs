@@ -10,7 +10,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use simplehtml::layout::{FixedMeasure, layout};
-use simplehtml::{Limits, normalize};
+use simplehtml::{Limits, Profile, normalize_profile};
+
+mod common;
 
 const EMBEDDERS: [&str; 4] = ["mail", "feeds", "help", "store"];
 
@@ -81,9 +83,13 @@ fn corpus_dumps_are_current() {
     let mut stale = Vec::new();
     let names = pages();
     for html in &names {
-        let doc = normalize(&fs::read_to_string(html).unwrap());
-        doc.validate(&Limits::default()).unwrap_or_else(|e| panic!("{}: {e}", html.display()));
+        let doc = normalize_profile(&fs::read_to_string(html).unwrap(), common::profile_of(html));
+        doc.validate(&Limits::of(doc.profile)).unwrap_or_else(|e| panic!("{}: {e}", html.display()));
         let mut dump = format!("title: {:?}\nlang: {:?}\nbands: {:?}\n", doc.title, doc.lang, doc.bands);
+        // Only first-party pages say so, so mail and feeds dumps are as before.
+        if doc.profile != Profile::Untrusted {
+            dump.push_str(&format!("profile: {:?}\n", doc.profile));
+        }
         for (b, start) in doc.bands.iter().enumerate() {
             dump.push_str(&format!("\n== from {start}px\n"));
             dump.push_str(&doc.dump(b));

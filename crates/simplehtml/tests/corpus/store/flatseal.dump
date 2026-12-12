@@ -1,6 +1,7 @@
 title: Some("Rijicipu")
 lang: Some("en")
 bands: [0, 481]
+profile: FirstParty
 
 == from 0px
 Document Block {color #1d1d1f, bg #f5f5f7, Sans}
@@ -19,8 +20,9 @@ Document Block {color #1d1d1f, bg #f5f5f7, Sans}
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Visem"
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        " Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf ziho fuko Bepezob lituserazive. "
+      Generic Block untrusted
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          " Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf ziho fuko Bepezob lituserazive. "
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Fula'c mav"
@@ -63,8 +65,9 @@ Document Block {color #1d1d1f, bg #f5f5f7, Sans}
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Visem"
-      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
-        " Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf ziho fuko Bepezob lituserazive. "
+      Generic Block untrusted
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          " Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf ziho fuko Bepezob lituserazive. "
     Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
         "Fula'c mav"

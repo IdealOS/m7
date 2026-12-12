@@ -20,5 +20,8 @@ mod tree;
 pub mod url;
 
 pub use color::Rgba;
-pub use normalize::{Census, Dropped, clean_url, normalize, normalize_at, normalize_census, normalize_with};
-pub use tree::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Role, VERSION};
+pub use normalize::{
+    Census, Dropped, clean_url, normalize, normalize_at, normalize_census, normalize_first_party,
+    normalize_profile, normalize_with,
+};
+pub use tree::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Profile, Role, VERSION};

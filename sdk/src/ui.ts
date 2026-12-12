@@ -847,6 +847,11 @@ export interface HtmlProps extends Common {
    * compositor's log if the page can't be laid out (it panicked, ran out of
    * layout fuel or went too deep), so a bad page can be found again. */
   source?: Prop<string>;
+  /** The page comes with the app (its help, made by `helpPage`), so it may use
+   * what first-party pages may: see simplehtml's `Profile`. Without it, every
+   * page is taken as untrusted, whatever made it says. Never set it for mail,
+   * feed items or anything else from outside the app. */
+  firstParty?: boolean;
 }
 
 /** An HTML email or help page, laid out at the node's width and drawn by the
