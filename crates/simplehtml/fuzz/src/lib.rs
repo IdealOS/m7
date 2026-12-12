@@ -8,8 +8,8 @@
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use simplehtml::layout::check_widths;
 use simplehtml::style::{
-    BackgroundSize, Border, BorderStyle, Display, Family, Length, LineHeight, ListStyle, OverflowWrap, Side,
-    Style, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
+    BackgroundSize, Border, BorderStyle, DecorationStyle, Display, Family, Length, LineHeight, ListStyle,
+    OverflowWrap, Side, Style, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
 };
 use simplehtml::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Rgba, Role, VERSION};
 
@@ -168,7 +168,7 @@ fn style(u: &mut Unstructured) -> Result<Style> {
     )?;
     let mut s = Style { display, ..Style::default() };
     for _ in 0..u.int_in_range(0..=12)? {
-        match u.int_in_range(0..=38)? {
+        match u.int_in_range(0..=40)? {
             0 => s.color = rgba(u)?,
             1 => s.background = rgba(u)?,
             2 => s.family = pick(u, &[Family::Sans, Family::Serif, Family::Mono])?,
@@ -258,6 +258,19 @@ fn style(u: &mut Unstructured) -> Result<Style> {
             }
             36 => s.background_position = [length(u)?, length(u)?],
             37 => s.background_repeat = [u.arbitrary()?, u.arbitrary()?],
+            38 => s.decoration_color = if u.arbitrary()? { Some(rgba(u)?) } else { Option::None },
+            39 => {
+                s.decoration_style = pick(
+                    u,
+                    &[
+                        DecorationStyle::Solid,
+                        DecorationStyle::Double,
+                        DecorationStyle::Dotted,
+                        DecorationStyle::Dashed,
+                        DecorationStyle::Wavy,
+                    ],
+                )?
+            }
             _ => s.rtl = u.arbitrary()?,
         }
     }
