@@ -4,7 +4,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -125,8 +125,8 @@ impl Runtime {
             unsafe { cmd.pre_exec(move || sb.enter()) };
         }
         let started = Instant::now();
-        let mut child =
-            cmd.spawn().map_err(|e| Failed::Runtime(format!("can't start {}: {e}", program.display())))?;
+        let mut child = spawn(&mut cmd)
+            .map_err(|e| Failed::Runtime(format!("can't start {}: {e}", program.display())))?;
         // It prints its timings on one stream and its errors on the other: keep both.
         let mut out = child.stdout.take().expect("piped");
         let mut err = child.stderr.take().expect("piped");
@@ -245,6 +245,25 @@ pub fn runnable(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
+/// Starts `cmd`, trying again for a moment while its program is "Text file
+/// busy" (ETXTBSY). Linux refuses to run a file that something has open for
+/// writing, and another thread's fork, between fork and exec, briefly holds a
+/// copy of every descriptor this process has open, including one a moment ago
+/// writing the program (as the tests do with their pretend runtimes).
+fn spawn(cmd: &mut Command) -> std::io::Result<Child> {
+    const ETXTBSY: i32 = 26;
+    let mut tries = 0;
+    loop {
+        match cmd.spawn() {
+            Err(e) if e.raw_os_error() == Some(ETXTBSY) && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            result => return result,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,6 +315,28 @@ mod tests {
         assert_eq!(body, "RIFF");
         assert!(!dir.join("scratch/utterance").exists(), "its directory is cleared");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn starts_a_program_that_was_still_open_for_writing_a_moment_ago() {
+        // On Linux, running a file open for writing fails with "Text file busy":
+        // keep it open for a moment, as another thread's fork can, and start it.
+        let dir = std::env::temp_dir().join(format!("speechd-text-busy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let program = dir.join("busy");
+        let mut file = std::fs::File::create(&program).unwrap();
+        use std::io::Write;
+        file.write_all(b"#!/bin/sh\necho started\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let held = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(file);
+        });
+        let out = spawn(Command::new(&program).stdout(Stdio::piped())).unwrap().wait_with_output().unwrap();
+        held.join().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "started\n");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
