@@ -2,7 +2,11 @@ normalize: 6039 allocations
 
 == 360px
 fuel 373
+<<<<<<< HEAD
 allocations 721
+=======
+allocations 652
+>>>>>>> 8f5e5dbc (Flex rows lay their items out in place)
 boxes 65
 text_runs 129
 words 331
@@ -18,7 +22,11 @@ paints 191
 
 == 600px
 fuel 358
+<<<<<<< HEAD
 allocations 701
+=======
+allocations 638
+>>>>>>> 8f5e5dbc (Flex rows lay their items out in place)
 boxes 65
 text_runs 129
 words 331
@@ -34,7 +42,11 @@ paints 181
 
 == 900px
 fuel 347
+<<<<<<< HEAD
 allocations 687
+=======
+allocations 625
+>>>>>>> 8f5e5dbc (Flex rows lay their items out in place)
 boxes 65
 text_runs 129
 words 331
@@ -50,7 +62,11 @@ paints 170
 
 == resized 600, 595, 590px
 fuel 248
+<<<<<<< HEAD
 allocations 454
+=======
+allocations 391
+>>>>>>> 8f5e5dbc (Flex rows lay their items out in place)
 boxes 58
 text_runs 64
 words 0

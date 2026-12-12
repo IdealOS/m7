@@ -8,12 +8,18 @@
 
 use super::*;
 use crate::style::{Align, Flex, FlexDirection, Justify};
+use std::ops::Range;
+
+/// What a flex item is made of: an element, or a run of the container's
+/// children (text between elements).
+type Source = (Option<NodeId>, Range<usize>);
 
 /// One flex item: an element child, or a run of text between them.
 struct Item {
-    /// The element, or none for a run of text (`run`).
+    /// The element, or none for a run of text (`run`, of the container's
+    /// children).
     node: Option<NodeId>,
-    run: Vec<NodeId>,
+    run: Range<usize>,
     /// Main-axis sizes of its border box: its flex base size and its
     /// automatic or given limits.
     base: f32,
@@ -35,6 +41,15 @@ struct Item {
     /// Its cross size: its height in a row, its width in a column.
     cross: f32,
     stretch: bool,
+    /// While its main size is resolved: whether it's settled, and how far
+    /// its limits moved it last time round.
+    frozen: bool,
+    clamped: f32,
+    /// Where a row's item was laid out in place: what it put in the sink,
+    /// and where.
+    from: Mark,
+    to: Mark,
+    at: (f32, f32),
 }
 
 impl Item {
@@ -55,36 +70,48 @@ impl Engine<'_> {
         self.style(id).flex.as_deref().unwrap_or(&NO_FLEX)
     }
 
-    /// The items flex container `id` makes of `kids`: each element its own,
+    /// The items a flex container makes of `kids`: each element its own,
     /// and each run of text between them one, unless it's only spaces.
-    fn flex_items(&self, kids: &[NodeId]) -> Vec<(Option<NodeId>, Vec<NodeId>)> {
-        let mut out = Vec::new();
-        let mut run: Vec<NodeId> = Vec::new();
-        let flush = |run: &mut Vec<NodeId>, out: &mut Vec<_>| {
-            let shows = run.iter().any(|&c| match &self.node(c).kind {
-                Kind::Text(t) => !t.trim().is_empty(),
-                _ => false,
-            });
-            if shows {
-                out.push((None, std::mem::take(run)));
-            }
-            run.clear();
-        };
-        for &c in kids {
-            if matches!(self.node(c).kind, Kind::Text(_) | Kind::Break) {
-                run.push(c);
-            } else {
-                flush(&mut run, &mut out);
-                out.push((Some(c), Vec::new()));
+    fn flex_items(&self, kids: &[NodeId]) -> Vec<Source> {
+        let mut out = Vec::with_capacity(kids.len());
+        let mut start = 0;
+        let mut shows = false;
+        for (i, &c) in kids.iter().enumerate() {
+            match &self.node(c).kind {
+                Kind::Text(t) => shows |= !t.trim().is_empty(),
+                Kind::Break => {}
+                _ => {
+                    if shows {
+                        out.push((None, start..i));
+                    }
+                    out.push((Some(c), 0..0));
+                    (start, shows) = (i + 1, false);
+                }
             }
         }
-        flush(&mut run, &mut out);
+        if shows {
+            out.push((None, start..kids.len()));
+        }
         out
     }
 
     /// A run of text's (min-content, max-content) widths, without the spaces
     /// at its ends: they hang at the ends of its lines, as in a browser.
+    /// Kept with elements' intrinsic widths, by the run's first node (a text
+    /// node or a break, never an element, so never one of theirs).
     fn run_intrinsic(&mut self, run: &[NodeId]) -> (f32, f32) {
+        let Some(&first) = run.first() else { return (0.0, 0.0) };
+        if let Some(&v) = self.intrinsic.get(&first) {
+            self.stats.intrinsic_hits += 1;
+            return v;
+        }
+        self.stats.intrinsic_misses += 1;
+        let v = self.run_widths(run);
+        self.intrinsic.insert(first, v);
+        v
+    }
+
+    fn run_widths(&mut self, run: &[NodeId]) -> (f32, f32) {
         let mut pieces = Vec::new();
         let was = std::mem::replace(&mut self.widths_only, true);
         for &c in run {
@@ -112,30 +139,68 @@ impl Engine<'_> {
     fn flex_item_box(
         &mut self,
         container: NodeId,
-        item: &(Option<NodeId>, Vec<NodeId>),
+        kids: &[NodeId],
+        item: &Source,
         link: Option<(NodeId, u32)>,
         w: f32,
         forced: Option<f32>,
         opacity: f32,
     ) -> (Laid, Sink) {
-        self.flex_aside(|e| match item {
+        self.flex_aside(|e| e.flex_item_at(container, kids, item, link, 0.0, 0.0, w, forced, opacity))
+    }
+
+    /// Lays out an item `w` wide at (`x`, `y`) in the sink, its border box at
+    /// least `forced` high.
+    #[allow(clippy::too_many_arguments)]
+    fn flex_item_at(
+        &mut self,
+        container: NodeId,
+        kids: &[NodeId],
+        item: &Source,
+        link: Option<(NodeId, u32)>,
+        x: f32,
+        y: f32,
+        w: f32,
+        forced: Option<f32>,
+        opacity: f32,
+    ) -> Laid {
+        match item {
             (Some(c), _) => {
-                e.forced_height = forced;
-                let before = e.sink.links.len();
-                let laid = e.block_box(*c, 0.0, 0.0, w, opacity);
-                e.forced_height = None;
+                self.forced_height = forced;
+                let before = self.sink.links.len();
+                let laid = self.block_box(*c, x, y, w, opacity);
+                self.forced_height = None;
                 if let Some((ln, l)) = link
-                    && e.node(*c).link.is_none()
+                    && self.node(*c).link.is_none()
                 {
                     // An item inside a link: all of it is the link, as a
                     // block inside one is.
-                    e.sink.links.truncate(before);
-                    e.sink.links.push((ln, l, Rect { x: 0.0, y: 0.0, w, h: laid.height }));
+                    self.sink.links.truncate(before);
+                    self.sink.links.push((ln, l, Rect { x, y, w, h: laid.height }));
                 }
                 laid
             }
-            (None, run) => e.content(container, run, link, 0.0, 0.0, w, opacity),
-        })
+            (None, run) => self.content(container, &kids[run.clone()], link, x, y, w, opacity),
+        }
+    }
+
+    /// Puts `sink`, laid out aside at (0, 0), in place of what the sink has
+    /// between `from` and `to`, moved to (`dx`, `dy`): where a row's item laid
+    /// out in place is laid out again. The new `to`.
+    fn flex_replace(&mut self, from: Mark, to: Mark, mut sink: Sink, dx: f32, dy: f32) -> Mark {
+        let end = sink.mark();
+        sink.offset_between(Mark::default(), end, dx, dy);
+        let s = &mut self.sink;
+        s.paints.splice(from.paints..to.paints, sink.paints);
+        s.links.splice(from.links..to.links, sink.links);
+        s.anchors.splice(from.anchors..to.anchors, sink.anchors);
+        s.boxes.splice(from.boxes..to.boxes, sink.boxes);
+        Mark {
+            paints: from.paints + end.paints,
+            links: from.links + end.links,
+            anchors: from.anchors + end.anchors,
+            boxes: from.boxes + end.boxes,
+        }
     }
 
     /// Adds a sink laid out aside, moved to (`dx`, `dy`).
@@ -213,96 +278,111 @@ impl Engine<'_> {
         if reverse {
             sources.reverse();
         }
-        let mut items: Vec<Item> = sources.iter().map(|src| self.row_item(src, w, f.align_items)).collect();
-        // Lines: as many items as fit on each, if it wraps.
-        let mut lines: Vec<std::ops::Range<usize>> = Vec::new();
-        let mut start = 0;
-        let mut used = 0.0;
-        for (i, it) in items.iter().enumerate() {
-            let outer = it.outer_hypothetical();
-            let gap = if i > start { f.column_gap } else { 0.0 };
-            if f.wrap && i > start && used + gap + outer > w {
-                lines.push(start..i);
-                (start, used) = (i, outer);
-            } else {
-                used += gap + outer;
-            }
-        }
-        if start < items.len() || lines.is_empty() {
-            lines.push(start..items.len());
-        }
-        let single = lines.len() == 1 && !f.wrap;
+        let mut items: Vec<Item> =
+            sources.iter().map(|src| self.row_item(kids, src, w, f.align_items)).collect();
+        let single = !f.wrap;
         let mut cursor = 0.0;
         let mut out = Laid::default();
-        for (li, line) in lines.iter().enumerate() {
-            let line = &mut items[line.clone()];
-            resolve(line, w, f.column_gap);
-            for it in line.iter_mut() {
-                let src = (it.node, std::mem::take(&mut it.run));
-                let (laid, sink) = self.flex_item_box(id, &src, link, it.main, None, opacity);
-                it.run = src.1;
-                (it.laid, it.sink, it.cross) = (laid, sink, laid.height);
-            }
-            let mut cross =
-                line.iter().map(|it| it.cross + it.cross_before + it.cross_after).fold(0.0, f32::max);
-            if single && let Some(h) = height {
-                cross = h;
-            }
-            // Stretched items are laid out again as high as their line.
-            for it in line.iter_mut() {
-                let src = (it.node, std::mem::take(&mut it.run));
-                let want = cross - it.cross_before - it.cross_after;
-                if it.stretch
-                    && it.align == Align::Stretch
-                    && want > it.cross
-                    && let Some(c) = it.node
-                {
-                    if self.box_paints(self.style(c), Rect::default(), 1.0).is_empty() {
-                        // Nothing drawn at its height: only its box is taller.
-                        for (n, r, _) in &mut it.sink.boxes {
-                            if *n == c {
-                                r.h = want;
-                            }
-                        }
-                        (it.laid.height, it.cross) = (want, want);
-                    } else {
-                        let (laid, sink) = self.flex_item_box(id, &src, link, it.main, Some(want), opacity);
-                        (it.laid, it.sink, it.cross) = (laid, sink, laid.height);
-                    }
+        // Each line's items are laid out in place, where their main sizes put
+        // them, then moved down to their places across the line once its
+        // height is known: nothing is laid out aside and copied over.
+        let until = std::mem::replace(&mut self.until, f32::INFINITY);
+        let mut start = 0;
+        while start < items.len() || start == 0 {
+            // A line: as many items as fit, if it wraps.
+            let mut end = start;
+            let mut used = 0.0;
+            while end < items.len() {
+                let outer = items[end].outer_hypothetical();
+                let gap = if end > start { f.column_gap } else { 0.0 };
+                if f.wrap && end > start && used + gap + outer > w {
+                    break;
                 }
-                it.run = src.1;
+                used += gap + outer;
+                end += 1;
             }
+            let li = start;
+            let line = &mut items[start..end];
+            start = end.max(1);
+            resolve(line, w, f.column_gap);
             let (mut at, between) = justify(line, w, f.column_gap, f.justify, reverse);
             if li > 0 {
                 cursor += f.row_gap;
             }
             for it in line.iter_mut() {
                 at += it.margin_start.unwrap_or(0.0);
+                let src = (it.node, it.run.clone());
+                it.at = (x + at, y + cursor + it.cross_before);
+                it.from = self.sink.mark();
+                let laid = self.flex_item_at(id, kids, &src, link, it.at.0, it.at.1, it.main, None, opacity);
+                it.to = self.sink.mark();
+                (it.laid, it.cross) = (laid, laid.height);
+                at += it.main + it.margin_end.unwrap_or(0.0) + between;
+            }
+            let mut cross =
+                line.iter().map(|it| it.cross + it.cross_before + it.cross_after).fold(0.0, f32::max);
+            if single && let Some(h) = height {
+                cross = h;
+            }
+            // Stretched items as high as their line.
+            for i in 0..line.len() {
+                let it = &line[i];
+                let want = cross - it.cross_before - it.cross_after;
+                let Some(c) = it.node.filter(|_| it.stretch && it.align == Align::Stretch && want > it.cross)
+                else {
+                    continue;
+                };
+                let s = self.style(c);
+                let draws = s.visible
+                    && (!s.background.is_transparent() || s.border.iter().any(|b| b.used_width() > 0.0));
+                if !draws {
+                    // Nothing drawn at its height: only its box is taller.
+                    let (from, to) = (line[i].from.boxes, line[i].to.boxes);
+                    for (n, r, _) in &mut self.sink.boxes[from..to] {
+                        if *n == c {
+                            r.h = want;
+                        }
+                    }
+                    (line[i].laid.height, line[i].cross) = (want, want);
+                    continue;
+                }
+                let it = &line[i];
+                let (from, to, (ix, iy), main) = (it.from, it.to, it.at, it.main);
+                let (laid, sink) =
+                    self.flex_item_box(id, kids, &(Some(c), 0..0), link, main, Some(want), opacity);
+                let new_to = self.flex_replace(from, to, sink, ix, iy);
+                // Later items' marks move by what this one's changed by.
+                for later in &mut line[i + 1..] {
+                    later.from = shift(later.from, to, new_to);
+                    later.to = shift(later.to, to, new_to);
+                }
+                (line[i].to, line[i].laid, line[i].cross) = (new_to, laid, laid.height);
+            }
+            for it in line.iter() {
                 let room = cross - it.cross - it.cross_before - it.cross_after;
-                let dy = cursor
-                    + it.cross_before
-                    + match it.align {
-                        Align::Start | Align::Stretch => 0.0,
-                        Align::End => room,
-                        Align::Center => room / 2.0,
-                    };
-                let (ix, iy) = (x + at, y + dy);
+                let dy = match it.align {
+                    Align::Start | Align::Stretch => 0.0,
+                    Align::End => room,
+                    Align::Center => room / 2.0,
+                };
+                if dy != 0.0 {
+                    self.sink.offset_between(it.from, it.to, 0.0, dy);
+                }
+                let iy = it.at.1 + dy;
                 if out.first_baseline.is_none() {
                     out.first_baseline = it.laid.first_baseline.map(|b| b + iy);
                 }
                 out.last_baseline = it.laid.last_baseline.map(|b| b + iy).or(out.last_baseline);
-                let sink = std::mem::take(&mut it.sink);
-                self.flex_place(sink, ix, iy);
-                at += it.main + it.margin_end.unwrap_or(0.0) + between;
             }
             cursor += cross;
         }
+        self.until = until;
         out.height = cursor;
         out
     }
 
     /// An item of a row, `cw` its container's width.
-    fn row_item(&mut self, src: &(Option<NodeId>, Vec<NodeId>), cw: f32, align_items: Align) -> Item {
+    fn row_item(&mut self, kids: &[NodeId], src: &Source, cw: f32, align_items: Align) -> Item {
         let mut it = Item {
             node: src.0,
             run: src.1.clone(),
@@ -321,9 +401,14 @@ impl Engine<'_> {
             sink: Sink::default(),
             cross: 0.0,
             stretch: false,
+            frozen: false,
+            clamped: 0.0,
+            from: Mark::default(),
+            to: Mark::default(),
+            at: (0.0, 0.0),
         };
         let Some(c) = src.0 else {
-            let (min, max) = self.run_intrinsic(&src.1);
+            let (min, max) = self.run_intrinsic(&kids[src.1.clone()]);
             (it.base, it.min) = (max, min);
             return it;
         };
@@ -374,7 +459,7 @@ impl Engine<'_> {
         }
         let mut items = Vec::with_capacity(sources.len());
         for src in &sources {
-            let it = self.column_item(id, src, link, w, f.align_items, opacity);
+            let it = self.column_item(id, kids, src, link, w, f.align_items, opacity);
             items.push(it);
         }
         // Without a height, the column is as high as its items: nothing to
@@ -388,7 +473,7 @@ impl Engine<'_> {
         let mut out = Laid::default();
         for (it, src) in items.iter_mut().zip(&sources) {
             if it.node.is_some() && it.main > it.laid.height + 0.01 {
-                let (laid, sink) = self.flex_item_box(id, src, link, it.cross, Some(it.main), opacity);
+                let (laid, sink) = self.flex_item_box(id, kids, src, link, it.cross, Some(it.main), opacity);
                 (it.laid, it.sink) = (laid, sink);
             }
             at += it.margin_start.unwrap_or(0.0);
@@ -416,10 +501,12 @@ impl Engine<'_> {
     }
 
     /// An item of a column `cw` wide, laid out at its width.
+    #[allow(clippy::too_many_arguments)]
     fn column_item(
         &mut self,
         container: NodeId,
-        src: &(Option<NodeId>, Vec<NodeId>),
+        kids: &[NodeId],
+        src: &Source,
         link: Option<(NodeId, u32)>,
         cw: f32,
         align_items: Align,
@@ -443,6 +530,11 @@ impl Engine<'_> {
             sink: Sink::default(),
             cross: cw,
             stretch: true,
+            frozen: false,
+            clamped: 0.0,
+            from: Mark::default(),
+            to: Mark::default(),
+            at: (0.0, 0.0),
         };
         let mut basis = Length::Auto;
         let mut given_height = None;
@@ -486,7 +578,7 @@ impl Engine<'_> {
                 it.cross = it.cross.max(m);
             }
         }
-        let (laid, sink) = self.flex_item_box(container, src, link, it.cross, None, opacity);
+        let (laid, sink) = self.flex_item_box(container, kids, src, link, it.cross, None, opacity);
         it.base = match basis {
             Length::Px(b) => b,
             _ => given_height.unwrap_or(laid.height),
@@ -506,7 +598,7 @@ impl Engine<'_> {
         for (node, run) in &items {
             widths.push(match node {
                 Some(c) => self.contribution(*c),
-                None => self.run_intrinsic(run),
+                None => self.run_intrinsic(&kids[run.clone()]),
             });
         }
         let (mins, maxes) = (widths.iter().map(|w| w.0), widths.iter().map(|w| w.1));
@@ -521,6 +613,17 @@ impl Engine<'_> {
     }
 }
 
+/// `m` moved by how far the mark `old` moved to `new`.
+fn shift(m: Mark, old: Mark, new: Mark) -> Mark {
+    let by = |m: usize, o: usize, n: usize| (m + n).saturating_sub(o);
+    Mark {
+        paints: by(m.paints, old.paints, new.paints),
+        links: by(m.links, old.links, new.links),
+        anchors: by(m.anchors, old.anchors, new.anchors),
+        boxes: by(m.boxes, old.boxes, new.boxes),
+    }
+}
+
 /// Resolves the items' main sizes in a line `avail` long (CSS Flexbox 9.7):
 /// grown or shrunk by their factors, frozen at their limits.
 fn resolve(items: &mut [Item], avail: f32, gap: f32) {
@@ -529,66 +632,45 @@ fn resolve(items: &mut [Item], avail: f32, gap: f32) {
         items.iter().map(|it| it.margin_start.unwrap_or(0.0) + it.margin_end.unwrap_or(0.0)).sum();
     let hypothetical: f32 = items.iter().map(Item::outer_hypothetical).sum::<f32>() + gaps;
     let growing = hypothetical < avail;
-    let mut frozen = vec![false; items.len()];
-    for (i, it) in items.iter_mut().enumerate() {
+    for it in items.iter_mut() {
         let hypo = it.base.clamp(it.min, it.max.max(it.min));
         it.main = hypo;
         let factor = if growing { it.grow } else { it.shrink };
-        if factor == 0.0 || (growing && it.base > hypo) || (!growing && it.base < hypo) {
-            frozen[i] = true;
-        }
+        it.frozen = factor == 0.0 || (growing && it.base > hypo) || (!growing && it.base < hypo);
     }
-    let free_of = |items: &[Item], frozen: &[bool]| {
-        avail
-            - gaps
-            - margins
-            - items.iter().zip(frozen).map(|(it, &f)| if f { it.main } else { it.base }).sum::<f32>()
+    let free_of = |items: &[Item]| {
+        avail - gaps - margins - items.iter().map(|it| if it.frozen { it.main } else { it.base }).sum::<f32>()
     };
-    let initial = free_of(items, &frozen);
+    let initial = free_of(items);
     for _ in 0..=items.len() {
-        if frozen.iter().all(|&f| f) {
+        if items.iter().all(|it| it.frozen) {
             break;
         }
-        let mut free = free_of(items, &frozen);
-        let factors: f32 = items
-            .iter()
-            .zip(&frozen)
-            .filter(|(_, f)| !**f)
-            .map(|(it, _)| if growing { it.grow } else { it.shrink })
-            .sum();
+        let mut free = free_of(items);
+        let factors: f32 =
+            items.iter().filter(|it| !it.frozen).map(|it| if growing { it.grow } else { it.shrink }).sum();
         // Factors adding up to less than one take only that share of it.
         if factors < 1.0 && (initial * factors).abs() < free.abs() {
             free = initial * factors;
         }
         let scaled: f32 = items
             .iter()
-            .zip(&frozen)
-            .filter(|(_, f)| !**f)
-            .map(|(it, _)| if growing { it.grow } else { it.shrink * it.base })
+            .filter(|it| !it.frozen)
+            .map(|it| if growing { it.grow } else { it.shrink * it.base })
             .sum();
         let mut violation = 0.0;
-        let mut clamped = vec![0.0f32; items.len()];
-        for (i, it) in items.iter_mut().enumerate() {
-            if frozen[i] {
-                continue;
-            }
+        for it in items.iter_mut().filter(|it| !it.frozen) {
             let share = if growing { it.grow } else { it.shrink * it.base };
             let target = if scaled > 0.0 { it.base + free * share / scaled } else { it.base };
             let c = target.clamp(it.min, it.max.max(it.min));
-            clamped[i] = c - target;
+            it.clamped = c - target;
             violation += c - target;
             it.main = c;
         }
-        for i in 0..items.len() {
-            if frozen[i] {
-                continue;
-            }
-            if violation == 0.0
-                || (violation > 0.0 && clamped[i] > 0.0)
-                || (violation < 0.0 && clamped[i] < 0.0)
-            {
-                frozen[i] = true;
-            }
+        for it in items.iter_mut().filter(|it| !it.frozen) {
+            it.frozen = violation == 0.0
+                || (violation > 0.0 && it.clamped > 0.0)
+                || (violation < 0.0 && it.clamped < 0.0);
         }
     }
     for it in items.iter_mut() {

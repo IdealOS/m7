@@ -756,7 +756,7 @@ struct Held {
 }
 
 /// Where a [`Sink`]'s lists had got to.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Mark {
     paints: usize,
     links: usize,
