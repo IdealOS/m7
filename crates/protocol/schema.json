@@ -1081,6 +1081,22 @@
         }
       ]
     },
+    "ChangePassphraseParams": {
+      "description": "Params of `change_passphrase`.",
+      "properties": {
+        "new": {
+          "type": "string"
+        },
+        "old": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "old",
+        "new"
+      ],
+      "type": "object"
+    },
     "ChangeSetInfo": {
       "description": "One write, possibly to several documents.",
       "properties": {
@@ -2144,6 +2160,24 @@
         "fps",
         "avg_ms",
         "max_ms"
+      ],
+      "type": "object"
+    },
+    "GetLoginParams": {
+      "description": "Params of `get`. Web must name the page's `origin`, and gets the login only if\nit's for that origin.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },
@@ -3793,6 +3827,18 @@
       ],
       "type": "object"
     },
+    "LoginIdParams": {
+      "description": "Params of `delete`.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "LoginParams": {
       "description": "Params of `login`: keep `password` for `user` on computer `host`.",
       "properties": {
@@ -3810,6 +3856,47 @@
         "host",
         "user",
         "password"
+      ],
+      "type": "object"
+    },
+    "LoginSummary": {
+      "description": "A login without its password, as `list` and `matches` give them.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "last_used": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "modified": {
+          "description": "Milliseconds since 1970.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "origins": {
+          "description": "Origins such as `https://accounts.google.com`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "origins",
+        "username",
+        "modified"
       ],
       "type": "object"
     },
@@ -4942,6 +5029,18 @@
       ],
       "type": "object"
     },
+    "OriginParams": {
+      "description": "Params of `matches`: a page's origin, such as `https://bsky.app`.",
+      "properties": {
+        "origin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin"
+      ],
+      "type": "object"
+    },
     "OutputDevice": {
       "description": "A sound output audiod can play to.",
       "properties": {
@@ -5523,6 +5622,68 @@
       ],
       "type": "object"
     },
+    "PutLoginParams": {
+      "description": "Params of `put`: a new login (no `id`), or a change to one (its `id`).\n\nFrom Web, `origin` is the page's origin: a new login is for that origin only,\nand a change may only touch a login already for it.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notes": {
+          "default": "",
+          "type": "string"
+        },
+        "origin": {
+          "description": "Web only: the page the login was typed into.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "origins": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "otp": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "password": {
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "type": "string"
+        },
+        "username": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "password"
+      ],
+      "type": "object"
+    },
+    "PutLoginResult": {
+      "description": "Result of `put`: the login's id.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "PutParams": {
       "description": "Params of `put`: store `value` as `name`, replacing what was there.",
       "properties": {
@@ -6095,6 +6256,80 @@
       },
       "type": "object"
     },
+    "SavedLogin": {
+      "description": "A whole login, as `get` gives it and as it's sealed in the vault.",
+      "properties": {
+        "created": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "last_used": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "modified": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "notes": {
+          "default": "",
+          "type": "string"
+        },
+        "origins": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "otp": {
+          "description": "A one-time-code setup (`otpauth://…`), kept from imports; nothing shows it yet.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "password": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "origins",
+        "username",
+        "password",
+        "created",
+        "modified"
+      ],
+      "type": "object"
+    },
+    "SavedLoginsResult": {
+      "description": "Result of `list` and `matches`, sorted by title (case ignored).",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/LoginSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
     "ScanParams": {
       "description": "Params of `scan`: start looking for devices (it stops by itself after\n`SCAN_SECONDS`), or stop.",
       "properties": {
@@ -6662,6 +6897,18 @@
         "windows",
         "area",
         "deepest"
+      ],
+      "type": "object"
+    },
+    "SetupParams": {
+      "description": "Params of `setup`: the vault's first passphrase.",
+      "properties": {
+        "passphrase": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "passphrase"
       ],
       "type": "object"
     },
@@ -8583,6 +8830,18 @@
       ],
       "type": "object"
     },
+    "UnlockParams": {
+      "description": "Params of `unlock`.",
+      "properties": {
+        "passphrase": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "passphrase"
+      ],
+      "type": "object"
+    },
     "UpdateParams": {
       "description": "Params of `update`: a JSON merge patch (RFC 7396) for document `id`. A key set\nto null is removed, an object merges into the object there, and anything else\nreplaces the old value.",
       "properties": {
@@ -8679,6 +8938,23 @@
       "required": [
         "bytes_before",
         "bytes_after"
+      ],
+      "type": "object"
+    },
+    "VaultStatus": {
+      "description": "Result of `status`.",
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "set_up": {
+          "description": "Whether the vault has a passphrase.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "set_up",
+        "locked"
       ],
       "type": "object"
     },
@@ -9569,6 +9845,14 @@
     "NET_SERVICE": {
       "description": "The name netd claims.",
       "value": "net"
+    },
+    "PASSWORDS_APP": {
+      "description": "The one app that may manage the password vault.",
+      "value": "org.idealos.passwords"
+    },
+    "PASSWORDS_SERVICE": {
+      "description": "The name passwordsd claims.",
+      "value": "passwords"
     },
     "PDF_SERVICE": {
       "description": "The name pdfd claims.",

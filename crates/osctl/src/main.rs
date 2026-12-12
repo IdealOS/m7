@@ -87,6 +87,11 @@
 //! osctl [--socket PATH] jellyfin login ADDRESS USER   sign in (the password read from standard input)
 //! osctl [--socket PATH] jellyfin sync                 sync the library now
 //! osctl [--socket PATH] jellyfin logout               sign out, deleting the library's documents
+//! osctl [--socket PATH] passwords status              whether the password vault is set up and unlocked
+//! osctl [--socket PATH] passwords setup               give the vault its passphrase (read from standard input)
+//! osctl [--socket PATH] passwords unlock | lock       unlock the vault (the passphrase read from standard input), or lock it
+//! osctl [--socket PATH] passwords passphrase          change the vault's passphrase
+//! osctl [--socket PATH] passwords list                every login's title, username and sites; never a password
 //! osctl [--socket PATH] mail status                   the account, and how syncing goes
 //! osctl [--socket PATH] mail sync                     sync now
 //! osctl [--socket PATH] mail login [--client FILE [--print yes]]   sign in to Gmail: on the device in Web, or with --client in this computer's browser (see mail.rs)
@@ -121,6 +126,7 @@ mod inspect;
 mod jellyfin;
 mod lint;
 mod mail;
+mod passwords;
 mod pdf;
 mod style;
 
@@ -150,6 +156,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
        osctl [--socket PATH] bluetooth (status | watch | scan [--seconds N] | power on|off \
 | pair DEVICE | connect DEVICE | disconnect DEVICE | forget DEVICE)
+       osctl [--socket PATH] passwords (status | setup | unlock | lock | passphrase | list)
        osctl [--socket PATH] mail (status | sync | login [--client FILE [--print yes]] | connect | disconnect \
 | backfill on|off [--since YYYY-MM-DD | --days N])
        osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...] \
@@ -250,6 +257,7 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
                 "bluetooth",
                 "mail",
                 "jellyfin",
+                "passwords",
                 "inspect",
             ]
             .contains(&g.as_str()) =>
@@ -385,6 +393,9 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     if group == "mail" {
         return Ok((socket, Command::Mail(mail::parse(&sub, &positional, &flags)?)));
+    }
+    if group == "passwords" {
+        return Ok((socket, Command::Passwords(passwords::parse(&sub, &positional, &flags)?)));
     }
     if group == "jellyfin" {
         return Ok((socket, Command::Jellyfin(jellyfin::parse(&sub, &positional, &flags)?)));

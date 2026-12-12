@@ -9,7 +9,7 @@
 #![recursion_limit = "256"]
 
 use protocol::bus::{self, code};
-use protocol::{backup, broker, db, net, perm, pty, secrets};
+use protocol::{backup, broker, db, net, passwords, perm, pty, secrets};
 use serde_json::{Value, json};
 
 fn document() -> Value {
@@ -99,6 +99,17 @@ fn document() -> Value {
     g.subschema_for::<secrets::NameParams>();
     g.subschema_for::<secrets::GetResult>();
     g.subschema_for::<secrets::ListResult>();
+    g.subschema_for::<passwords::VaultStatus>();
+    g.subschema_for::<passwords::SetupParams>();
+    g.subschema_for::<passwords::UnlockParams>();
+    g.subschema_for::<passwords::ChangePassphraseParams>();
+    g.subschema_for::<passwords::OriginParams>();
+    g.subschema_for::<passwords::GetLoginParams>();
+    g.subschema_for::<passwords::LoginIdParams>();
+    g.subschema_for::<passwords::SavedLoginsResult>();
+    g.subschema_for::<passwords::SavedLogin>();
+    g.subschema_for::<passwords::PutLoginParams>();
+    g.subschema_for::<passwords::PutLoginResult>();
     g.subschema_for::<pty::OpenParams>();
     g.subschema_for::<pty::SessionEvent>();
     g.subschema_for::<pty::IdParams>();
@@ -263,6 +274,8 @@ fn document() -> Value {
         "PERM_SERVICE": constant(perm::SERVICE.into(), "The name permd claims."),
         "GRANTS_TOPIC": constant(perm::GRANTS_TOPIC.into(), "Where permd publishes every grant whenever they change."),
         "SECRETS_SERVICE": constant(secrets::SERVICE.into(), "The name secretsd claims."),
+        "PASSWORDS_SERVICE": constant(passwords::SERVICE.into(), "The name passwordsd claims."),
+        "PASSWORDS_APP": constant(passwords::APP.into(), "The one app that may manage the password vault."),
         "PTY_SERVICE": constant(pty::SERVICE.into(), "The name ptyd claims."),
         "NET_SERVICE": constant(net::SERVICE.into(), "The name netd claims."),
         "BLUETOOTH_SERVICE": constant(protocol::bluetooth::SERVICE.into(), "The name btd claims."),

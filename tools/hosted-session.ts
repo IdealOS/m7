@@ -7,7 +7,7 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, feedd, weatherd, speechd, synthd, modeld, secretsd, sociald and the
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, feedd, weatherd, speechd, synthd, modeld, secretsd, passwordsd, sociald and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
 // too, allowed to import from LIBRARY (the demo library demo-content writes).
@@ -62,6 +62,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     // Secrets, sealed in DIR/secrets (not the user's ~/.local/share, which a
     // fresh hosted directory shouldn't share), for sociald's sign-ins.
     `secrets     always  bus=system  ${bin}/secretsd --dir ${join(dir, "secrets")}`,
+    // The password vault, likewise in DIR/passwords.
+    `passwords   always  bus=system  ${bin}/passwordsd --dir ${join(dir, "passwords")}`,
     // Social accounts on the real Bluesky, signed in with secretsd as on the device.
     `social      always  bus=system  ${bin}/sociald`,
     // Demo mode: imports from the demo library's folder only. Its scratch

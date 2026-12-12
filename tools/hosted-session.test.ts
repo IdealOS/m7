@@ -6,14 +6,14 @@ import { test } from "node:test";
 
 import { appNames, hostedManifest, parseArgs, sessionConf, stale } from "./hosted-session.ts";
 
-test("session.conf runs the broker, permd before dbd, pdfd, feedd, weatherd, speechd, synthd, modeld, secretsd before sociald, devd, and the compositor through its wrapper, taking injected input", () => {
+test("session.conf runs the broker, permd before dbd, pdfd, feedd, weatherd, speechd, synthd, modeld, secretsd and passwordsd before sociald, devd, and the compositor through its wrapper, taking injected input", () => {
   const conf = sessionConf("/r", "/r/target/hosted", "/n/node");
   const lines = conf.split("\n").filter((l) => l && !l.startsWith("#"));
   assert.equal(lines[0], "log /r/target/hosted/session.log");
   const services = lines.slice(1).map((l) => l.split(/\s+/));
   assert.deepEqual(
     services.map((s) => s[0]),
-    ["bus", "perm", "db", "audio", "mail", "bluetooth", "pdf", "feed", "weather", "speech", "synth", "model", "secrets", "social", "dev", "compositor"],
+    ["bus", "perm", "db", "audio", "mail", "bluetooth", "pdf", "feed", "weather", "speech", "synth", "model", "secrets", "passwords", "social", "dev", "compositor"],
   );
   assert.deepEqual(services[0], ["bus", "always", "bus=broker", "/r/target/debug/busd"]);
   for (const s of services.slice(1)) assert.equal(s[2], "bus=system", `${s[0]} gets a system connection`);
@@ -31,6 +31,7 @@ test("session.conf runs the broker, permd before dbd, pdfd, feedd, weatherd, spe
   assert.deepEqual(services[6].slice(3), ["/r/target/debug/pdfd"]);
   const at = (name: string) => services.find((s) => s[0] === name)!.slice(3);
   assert.equal(at("secrets")[0], "/r/target/debug/secretsd");
+  assert.equal(at("passwords")[0], "/r/target/debug/passwordsd");
   assert.match(at("secrets")[2]!, /secrets$/, "secrets kept in the hosted directory");
   assert.deepEqual(at("social"), ["/r/target/debug/sociald"], "the real Bluesky, not --fake");
   assert.ok(services.findIndex((s) => s[0] === "secrets") < services.findIndex((s) => s[0] === "social"), "secrets first");
@@ -39,7 +40,7 @@ test("session.conf runs the broker, permd before dbd, pdfd, feedd, weatherd, spe
   assert.deepEqual(services[9].slice(3), ["/r/target/debug/speechd"]);
   assert.deepEqual(services[10].slice(3), ["/r/target/debug/synthd"]);
   assert.deepEqual(services[11].slice(3), ["/r/target/debug/modeld"]);
-  assert.deepEqual(services[14].slice(3), ["/r/target/debug/devd", "--repo", "/r", "--node", "/n/node"]);
+  assert.deepEqual(services[15].slice(3), ["/r/target/debug/devd", "--repo", "/r", "--node", "/n/node"]);
 });
 
 test("in demo mode, session.conf runs importd too, allowed the demo library's folder", () => {

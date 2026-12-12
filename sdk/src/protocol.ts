@@ -180,6 +180,12 @@ export const MAX_WINDOW_NODES = 20000;
 /** The name netd claims. */
 export const NET_SERVICE = "net";
 
+/** The one app that may manage the password vault. */
+export const PASSWORDS_APP = "org.idealos.passwords";
+
+/** The name passwordsd claims. */
+export const PASSWORDS_SERVICE = "passwords";
+
 /** The name pdfd claims. */
 export const PDF_SERVICE = "pdf";
 
@@ -630,6 +636,9 @@ export type ChangeKind =
   /** Undoing a delete brought it back. */
   | "restore";
 
+/** Params of `change_passphrase`. */
+export type ChangePassphraseParams = { old: string; new: string };
+
 /** One write, possibly to several documents. */
 export type ChangeSetInfo = {
   id: number;
@@ -1007,6 +1016,12 @@ export type FrameStats = {
   avg_ms: number;
   max_ms: number;
 };
+
+/**
+ * Params of `get`. Web must name the page's `origin`, and gets the login only if
+ * it's for that origin.
+ */
+export type GetLoginParams = { id: string; origin?: string | null };
 
 /** Result of `get`. */
 export type GetResult = { value: string };
@@ -1574,8 +1589,23 @@ export type Login = {
   user: string;
 };
 
+/** Params of `delete`. */
+export type LoginIdParams = { id: string };
+
 /** Params of `login`: keep `password` for `user` on computer `host`. */
 export type LoginParams = { host: string; user: string; password: string };
+
+/** A login without its password, as `list` and `matches` give them. */
+export type LoginSummary = {
+  id: string;
+  title: string;
+  /** Origins such as `https://accounts.google.com`. */
+  origins: string[];
+  username: string;
+  /** Milliseconds since 1970. */
+  modified: number;
+  last_used?: number | null;
+};
 
 /** Result of `logins`, by computer and then user. */
 export type LoginsResult = { logins: Login[] };
@@ -2058,6 +2088,9 @@ export type Origin = {
   imported: number;
 };
 
+/** Params of `matches`: a page's origin, such as `https://bsky.app`. */
+export type OriginParams = { origin: string };
+
 /** A sound output audiod can play to. */
 export type OutputDevice = {
   /** What the `audio.output` setting holds to choose it. */
@@ -2259,6 +2292,27 @@ export type PromptParams = { app: string; name: string; asks: string[]; reason?:
 
 /** Result of `prompt`. */
 export type PromptResult = { allow: boolean };
+
+/**
+ * Params of `put`: a new login (no `id`), or a change to one (its `id`).
+ *
+ * From Web, `origin` is the page's origin: a new login is for that origin only,
+ * and a change may only touch a login already for it.
+ */
+export type PutLoginParams = {
+  password: string;
+  id?: string | null;
+  notes?: string;
+  /** Web only: the page the login was typed into. */
+  origin?: string | null;
+  origins?: string[];
+  otp?: string | null;
+  title?: string;
+  username?: string;
+};
+
+/** Result of `put`: the login's id. */
+export type PutLoginResult = { id: string };
 
 /** Params of `put`: store `value` as `name`, replacing what was there. */
 export type PutParams = { name: string; value: string };
@@ -2462,6 +2516,24 @@ export type SampleParams = {
   sort?: ProcessSort;
 };
 
+/** A whole login, as `get` gives it and as it's sealed in the vault. */
+export type SavedLogin = {
+  id: string;
+  title: string;
+  origins: string[];
+  username: string;
+  password: string;
+  created: number;
+  modified: number;
+  last_used?: number | null;
+  notes?: string;
+  /** A one-time-code setup (`otpauth://…`), kept from imports; nothing shows it yet. */
+  otp?: string | null;
+};
+
+/** Result of `list` and `matches`, sorted by title (case ignored). */
+export type SavedLoginsResult = { entries: LoginSummary[] };
+
 /**
  * Params of `scan`: start looking for devices (it stops by itself after
  * `SCAN_SECONDS`), or stop.
@@ -2583,6 +2655,9 @@ export type SettledSnow = {
   /** The deepest anywhere, logical pixels. */
   deepest: number;
 };
+
+/** Params of `setup`: the vault's first passphrase. */
+export type SetupParams = { passphrase: string };
 
 /** Whether screen sharing is on (see the compositor's `share_*` methods). */
 export type ShareState =
@@ -3217,6 +3292,9 @@ export type UndoParams = { change_set: number };
 /** Result of `undo`: the change set the undo made. */
 export type UndoResult = { change_set: number };
 
+/** Params of `unlock`. */
+export type UnlockParams = { passphrase: string };
+
 /**
  * Params of `update`: a JSON merge patch (RFC 7396) for document `id`. A key set
  * to null is removed, an object merges into the object there, and anything else
@@ -3259,6 +3337,13 @@ export type UsbDrive = {
  * before and after.
  */
 export type VacuumResult = { bytes_before: number; bytes_after: number };
+
+/** Result of `status`. */
+export type VaultStatus = {
+  /** Whether the vault has a passphrase. */
+  set_up: boolean;
+  locked: boolean;
+};
 
 /** One change set's effect on one document. */
 export type VersionInfo = {
