@@ -29,6 +29,7 @@ fill 88,527 8x1 [0, 0, 238, 255]
 text 8,544 16px "decoration"
 link 0 48,16 72x19
 link 1 48,35 48x19
+link toggle 8,278 344x19
 link 2 88,510 8x19
 anchor archive 194
 anchor lbl 510
@@ -62,6 +63,7 @@ fill 88,507 8x1 [0, 0, 238, 255]
 text 8,525 16px "decoration"
 link 0 48,16 72x19
 link 1 48,35 48x19
+link toggle 8,259 584x19
 link 2 88,491 8x19
 anchor archive 175
 anchor lbl 491
@@ -95,6 +97,7 @@ fill 88,507 8x1 [0, 0, 238, 255]
 text 8,525 16px "decoration"
 link 0 48,16 72x19
 link 1 48,35 48x19
+link toggle 8,259 884x19
 link 2 88,491 8x19
 anchor archive 175
 anchor lbl 491

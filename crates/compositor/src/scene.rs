@@ -2116,6 +2116,22 @@ impl Scene {
         }
     }
 
+    /// Opens or closes `<details>` node `details` of html node `id`'s page,
+    /// as choosing its summary does. The page's tree is the app's, so this
+    /// changes a copy, which the page is laid out again from; setting the
+    /// doc again starts from the app's tree.
+    fn toggle_details(&mut self, id: NodeId, details: u64) {
+        let Some(doc) = self.html_docs.get_mut(&id) else { return };
+        let Ok(i) = usize::try_from(details) else { return };
+        if !matches!(doc.nodes.get(i).map(|n| &n.kind), Some(simplehtml::Kind::Details { .. })) {
+            return;
+        }
+        if let simplehtml::Kind::Details { open } = &mut Arc::make_mut(doc).nodes[i].kind {
+            *open = !*open;
+        }
+        self.html_laid.remove(&id);
+    }
+
     /// A scroll view's content size, from the last layout pass.
     pub fn scroll_content(&self, id: NodeId) -> Option<(f32, f32)> {
         self.content.get(&id).copied()
@@ -2380,6 +2396,9 @@ impl Scene {
             SceneOp::Set { id, mut props } => {
                 if self.nodes.get(&id).is_some_and(|n| n.kind == NodeKind::Html) {
                     self.set_doc(id, &mut props);
+                    if let Some(details) = props.remove("_toggle").and_then(|v| v.as_u64()) {
+                        self.toggle_details(id, details);
+                    }
                 }
                 match self.nodes.get_mut(&id) {
                     Some(node) => node.props.extend(props),
