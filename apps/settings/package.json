@@ -20,7 +20,7 @@
       { "capability": "storage" },
       { "capability": "share" },
       { "type": "App", "access": ["read"] },
-      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["appearance.theme", "appearance.reduce_motion", "display.buffered_windows", "display.buffered_opaque", "display.buffered_direct_resize", "display.gpu_overlap", "display.window_shadows", "display.sleep_after_minutes", "appearance.candy_cane_title_bars", "desktop.background", "desktop.grain", "audio.output", "audio.leveling", "input.reverse_scroll", "input.scroll_speed", "input.caps_lock_is_control", "time.zone", "language.locale", "location.place", "weather.fahrenheit"] } } },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["appearance.theme", "appearance.reduce_motion", "display.buffered_windows", "display.buffered_opaque", "display.buffered_direct_resize", "display.gpu_overlap", "display.background_plane", "display.window_shadows", "display.sleep_after_minutes", "appearance.candy_cane_title_bars", "desktop.background", "desktop.grain", "audio.output", "audio.leveling", "input.reverse_scroll", "input.scroll_speed", "input.caps_lock_is_control", "time.zone", "language.locale", "location.place", "weather.fahrenheit"] } } },
       { "type": "Image", "access": ["read"] },
       { "type": "MailAccount", "access": ["read"] }
     ]

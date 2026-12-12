@@ -21,6 +21,11 @@ export function shadowsOn(doc: { data: { value?: unknown } } | undefined): boole
  * for the value `true`. */
 export const GPU_OVERLAP_KEY = "display.gpu_overlap";
 
+/** Whether the compositor shows the desktop background on a display layer of its
+ * own, under the windows, so frames needn't draw it. Off with no document; on only
+ * for the value `true`. */
+export const BACKGROUND_PLANE_KEY = "display.background_plane";
+
 /** How long without input before the display sleeps by itself, in whole minutes;
  * `0` is never. The compositor sleeps after `DEFAULT_SLEEP_MINUTES` without it. */
 export const SLEEP_AFTER_KEY = "display.sleep_after_minutes";
