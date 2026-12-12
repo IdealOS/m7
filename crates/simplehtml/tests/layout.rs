@@ -1033,3 +1033,18 @@ fn a_text_indent_past_the_edge_keeps_inline_padding_a_share_of_the_block() {
     assert_eq!(pushed.boxes[&span].h, plain.boxes[&span].h);
     assert!(plain.boxes[&span].h >= 40.0, "{:?}", plain.boxes[&span]);
 }
+
+#[test]
+fn a_word_broken_anywhere_is_no_narrower_than_its_widest_letter() {
+    // Accented and CJK letters take more than one byte each: the narrowest
+    // a cell can go is still one letter (8 px at 16 px), not less.
+    for word in ["ééééé", "漢字漢字漢", "abcde"] {
+        let html = format!(
+            "<table style='border-spacing:0'><tr><td style='width:1px;padding:0;overflow-wrap:anywhere'>{word}</td></tr></table>"
+        );
+        let (doc, l) = lay(&html, 300.0);
+        let cell = l.boxes[&node_with_text(&doc, word)];
+        assert!(cell.w >= 8.0, "{word}: a cell {} wide", cell.w);
+        assert_eq!(texts(&l).len(), 5, "{word}: a letter a line: {:?}", texts(&l));
+    }
+}

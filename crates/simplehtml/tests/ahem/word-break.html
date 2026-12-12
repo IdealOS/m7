@@ -1,0 +1,11 @@
+<!DOCTYPE html><html><head><style>body{font-size:20px;line-height:24px} p{width:200px;margin:0 0 4px}</style></head><body>
+<p id="a" style="overflow-wrap:normal">An overflowingwordthatneverbreaks then</p>
+<p id="b" style="overflow-wrap:break-word">A brokenwordwiderthanitsbox then</p>
+<p id="c" style="word-wrap:break-word">Old name withalongwordinside too</p>
+<p id="d" style="word-break:break-all">Break all fills each line to the edge</p>
+<table id="e" style="width:120px;border-spacing:0"><tr><td id="f" style="word-break:break-word">https://example.com/a/long/path</td></tr></table>
+<table id="g" style="width:120px;border-spacing:0"><tr><td id="h" style="overflow-wrap:anywhere">anywhereinsideacell</td></tr></table>
+<table style="border-spacing:0"><tr><td id="i" style="width:1px;overflow-wrap:anywhere">ab cdefg</td><td id="l" style="width:1px">ab cdefg</td></tr></table>
+<p id="j" style="word-break:keep-all">Keep all is normal here</p>
+<div id="k">After</div>
+</body></html>

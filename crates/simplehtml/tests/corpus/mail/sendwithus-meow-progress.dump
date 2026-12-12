@@ -47,7 +47,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Mebenu Jucav!"
                                     Generic Block {align Center, width Percent(100.0)}
                                       img Remote("https://example.com/37i4xk6uc1pqqk0mgjbsbrw99zotk7axqrb13mj5vg71vk7j3ubbgy20plg9id1bv3zgc.png") alt="Nosabari Wevis" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
@@ -70,7 +70,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(5) Block {size 20, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Ruce bob palu deje he zi"
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
@@ -82,7 +82,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     br
-                                    Heading(1) Block {size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(1) Block {size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "1"
                                     Paragraph Block {color #777777, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Deje 1"
@@ -92,7 +92,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     br
-                                    Heading(1) Block {size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(1) Block {size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "4"
                                     Paragraph Block {color #777777, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Deje 4"
@@ -102,7 +102,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     br
-                                    Heading(1) Block {size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(1) Block {size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "7"
                                     Paragraph Block {color #777777, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Deje 7"
@@ -112,7 +112,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     br
-                                    Heading(1) Block {size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(1) Block {size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "9"
                                     Paragraph Block {color #777777, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Deje 9"
@@ -212,7 +212,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Mebenu Jucav!"
                                     Generic Block {align Center, width Percent(100.0)}
                                       img Remote("https://example.com/37i4xk6uc1pqqk0mgjbsbrw99zotk7axqrb13mj5vg71vk7j3ubbgy20plg9id1bv3zgc.png") alt="Nosabari Wevis" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
@@ -235,7 +235,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(5) Block {size 20, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Ruce bob palu deje he zi"
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
@@ -247,7 +247,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     br
-                                    Heading(1) Block {size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(1) Block {size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "1"
                                     Paragraph Block {color #777777, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Deje 1"
@@ -257,7 +257,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     br
-                                    Heading(1) Block {size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(1) Block {size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "4"
                                     Paragraph Block {color #777777, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Deje 4"
@@ -267,7 +267,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     br
-                                    Heading(1) Block {size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(1) Block {size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "7"
                                     Paragraph Block {color #777777, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Deje 7"
@@ -277,7 +277,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     br
-                                    Heading(1) Block {size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(1) Block {size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "9"
                                     Paragraph Block {color #777777, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Deje 9"
