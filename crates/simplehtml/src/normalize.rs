@@ -17,7 +17,7 @@ use crate::style::{self, Display, Length, Style, TextAlign, WhiteSpace};
 use crate::tree::{Command, Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Profile, Role, VERSION};
 
 /// Something normalizing a page left out, for the dropped-feature census.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Dropped {
     /// A CSS property the renderer doesn't read (`position`).
     Property(String),

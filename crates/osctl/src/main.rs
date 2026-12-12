@@ -98,6 +98,7 @@
 //! osctl [--socket PATH] mail connect                  sign in with login --print's JSON, from standard input
 //! osctl [--socket PATH] mail disconnect               forget the sign-in (the mail stays)
 //! osctl [--socket PATH] mail backfill on|off [--since YYYY-MM-DD | --days N]   fetch older mail (back to a date, or the last N days), or stop
+//! osctl [--socket PATH] mail css                    how many emails use each CSS feature the renderer leaves out (counts only)
 //! osctl [--socket PATH] inspect windows               app windows, frontmost first
 //! osctl [--socket PATH] inspect background            the desktop background and what animating it costs
 //! osctl [--socket PATH] inspect tree [--window N | --app ID]   a window's nodes and where layout put them

@@ -352,7 +352,7 @@ impl Fake {
         self.deliver_at(from, subject, text, newest + 60_000, &["INBOX", "UNREAD"], None)
     }
 
-    fn deliver_html_at(&self, from: &str, subject: &str, html: &str, date: i64, labels: &[&str]) -> Msg {
+    pub fn deliver_html_at(&self, from: &str, subject: &str, html: &str, date: i64, labels: &[&str]) -> Msg {
         let m = self.deliver_at(from, subject, "", date, labels, None);
         let mut s = self.state.lock().unwrap();
         let stored = s.messages.iter_mut().find(|x| x.id == m.id).expect("just added");

@@ -43,6 +43,9 @@ pub enum Mail {
     /// Connect with a client and token read from standard input (`login --print`'s output).
     Connect,
     Disconnect,
+    /// How many emails use each CSS feature the renderer leaves out (maild's
+    /// counts-only tally).
+    Css,
     /// Fetch older mail (back to `since`, ms since the epoch, or the last `days`
     /// days), or stop.
     Backfill {
@@ -104,6 +107,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
         }
         "connect" => Mail::Connect,
         "disconnect" => Mail::Disconnect,
+        "css" => Mail::Css,
         other => return Err(format!("unknown mail subcommand {other}")),
     })
 }
@@ -313,7 +317,42 @@ pub async fn run(bus: &Client, what: Mail, out: &mut impl Write) -> Result<(), S
             call(method::DISCONNECT, Value::Null).await?;
             writeln!(out, "signed out").map_err(w)
         }
+        Mail::Css => {
+            let q = serde_json::json!({"type": "MailCssTally", "limit": 1});
+            let docs = bus
+                .request(protocol::db::SERVICE, protocol::db::method::QUERY, q)
+                .await
+                .map_err(|e| e.to_string())?;
+            let tally = docs.get("docs").and_then(|d| d.get(0)).and_then(|d| d.get("data"));
+            for l in tally_lines(tally) {
+                writeln!(out, "{l}").map_err(w)?;
+            }
+            Ok(())
+        }
     }
+}
+
+/// The CSS tally's document (its data) as lines: since when, how many
+/// emails, then each feature, the most used first, with its count and share.
+pub fn tally_lines(tally: Option<&Value>) -> Vec<String> {
+    let Some(t) = tally else {
+        return vec!["no emails counted yet (maild counts each new email with HTML)".into()];
+    };
+    let emails = t.get("emails").and_then(Value::as_u64).unwrap_or(0);
+    let since = t.get("since").and_then(Value::as_i64).map(date).unwrap_or_else(|| "?".into());
+    let mut out = vec![format!("{emails} emails with HTML since {since}"), String::new()];
+    let mut rows: Vec<(u64, &str)> = t
+        .get("features")
+        .and_then(Value::as_object)
+        .map(|m| m.iter().filter_map(|(k, v)| Some((v.as_u64()?, k.as_str()))).collect())
+        .unwrap_or_default();
+    rows.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+    out.push(format!("{:>7}  {:>5}  feature left out", "emails", "share"));
+    for (n, f) in rows {
+        let share = if emails > 0 { n as f64 * 100.0 / emails as f64 } else { 0.0 };
+        out.push(format!("{n:>7}  {share:>4.0}%  {f}"));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -335,6 +374,28 @@ mod tests {
         assert!(parse("fly", &[], &[]).is_err());
         assert!(Mail::Login { client: Some(String::new()), print: true }.offline());
         assert!(!Mail::Status.offline());
+    }
+
+    #[test]
+    fn the_css_tally_reads_most_used_first() {
+        assert_eq!(parse("css", &[], &[]), Ok(Mail::Css));
+        assert!(parse("css", &["x".into()], &[]).is_err());
+        assert!(tally_lines(None)[0].contains("no emails counted yet"));
+        let t = serde_json::json!({
+            "since": 1_765_497_600_000_i64,
+            "emails": 40,
+            "features": {"property `text-shadow`": 4, "property `box-shadow`": 10, "value `width: calc()`": 4}
+        });
+        let lines = tally_lines(Some(&t));
+        assert_eq!(lines[0], "40 emails with HTML since 2025-12-12");
+        assert_eq!(
+            &lines[3..],
+            [
+                "     10    25%  property `box-shadow`",
+                "      4    10%  property `text-shadow`",
+                "      4    10%  value `width: calc()`",
+            ]
+        );
     }
 
     #[test]
