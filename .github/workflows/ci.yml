@@ -11,6 +11,8 @@ on:
 jobs:
   rust:
     runs-on: ubuntu-latest
+    # A hung test otherwise holds the runner for GitHub's 6 hour default.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       # kms-probe turns on the compositor's KMS backend, which links libinput,
@@ -39,6 +41,7 @@ jobs:
 
   typescript:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -64,6 +67,7 @@ jobs:
   # used locally.
   shell:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -80,6 +84,7 @@ jobs:
   # "screenshots" artifact, and the videos scenes ask for as "desktop-videos".
   screenshots:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     # A newer push's run replaces an older one still going.
@@ -163,6 +168,7 @@ jobs:
   # growing corpus are in nightly.yml.
   fuzz:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
@@ -201,6 +207,7 @@ jobs:
   bench:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: crates/simplehtml/bench
