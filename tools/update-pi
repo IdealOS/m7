@@ -1,0 +1,250 @@
+#!/bin/sh
+# shellcheck disable=SC2016,SC2046 # remote commands expand on the Pi; state is two words
+# Update a dev Pi 4's whole system image (kernel, firmware config, root file
+# system) without reflashing, so /data (the database, mail, settings) is kept.
+#
+# The card has two root slots: a (mmcblk0p2) and b (mmcblk0p3). The Pi runs
+# from one; this writes the image to the other, puts that build's kernel, device
+# tree, overlays and cmdline.txt in a folder of the boot partition named for the
+# slot (a/ or b/, which os_prefix selects), and reboots into it once with the
+# firmware's tryboot: tryboot.txt is read instead of config.txt for that boot
+# only. If the new system comes up healthy (SSH, session, busd, dbd answering,
+# the compositor), config.txt is made to point at it. If it doesn't, the next
+# restart (or pulling the power, if it hangs) is back on the old slot, whose
+# files are untouched.
+#
+# Before the switch it takes a database snapshot (osctl db snapshot), and moves
+# the dev overlay (/data/dev-overlay, the binaries deploy-one pushed to
+# /opt/idealos) and /data/session.conf aside to /data/*.before-SLOT, so the new
+# image runs its own binaries and service list. --keep-overlay keeps them.
+# After a failed try, --restore puts them back (and reboots).
+#
+# Needs the exclusive lease (tools/pi-claim), and an image built by
+# tools/build-image rpi4 (or --images DIR, a copy of image/output/rpi4). The
+# running system needs `osctl boot` (main since #732): if it hasn't,
+# tools/deploy-one osctl first.
+#
+# Usage: tools/update-pi HOST [PORT] [--images DIR] [--keep-overlay]
+#        tools/update-pi HOST [PORT] --status
+#        tools/update-pi HOST [PORT] --restore
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+USAGE="usage: tools/update-pi HOST [PORT] [--images DIR] [--keep-overlay] | --status | --restore"
+HOST="${1:?$USAGE}"
+shift
+PORT=22
+case "${1:-}" in [0-9]*) PORT="$1" && shift ;; esac
+IMAGES="$REPO/image/output/rpi4"
+MODE=update
+KEEP_OVERLAY=no
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--images) IMAGES="${2:?--images needs a directory}" && shift 2 ;;
+	--keep-overlay) KEEP_OVERLAY=yes && shift ;;
+	--status) MODE=status && shift ;;
+	--restore) MODE=restore && shift ;;
+	*) echo "$USAGE" && exit 2 ;;
+	esac
+done
+. "$REPO/tools/_device.sh"
+BOOT=/run/idealos-boot
+# osctl as session runs it: the overlay's (deploy-one) before the image's.
+OSCTL='o=/opt/idealos/bin/osctl; [ -x $o ] || o=/usr/bin/osctl;'
+
+# The slot the Pi is running from, and whether this boot is a tryboot.
+state() {
+	remote 'root=$(tr " " "\n" </proc/cmdline | grep "^root=" | tail -1)
+		case "$root" in root=/dev/mmcblk0p2) s=a ;; root=/dev/mmcblk0p3) s=b ;; *) s=unknown ;; esac
+		t=$(od -An -tu1 /sys/firmware/devicetree/base/chosen/bootloader/tryboot 2>/dev/null | tr -d " \n")
+		[ "$t" = 0001 ] && t=yes || t=no
+		echo "$s $t"' </dev/null
+}
+
+# Mount the boot partition writable (it isn't mounted while running).
+mount_boot='mkdir -p '$BOOT' && { grep -q " '$BOOT' " /proc/mounts || mount -t vfat -o rw,noatime /dev/mmcblk0p1 '$BOOT'; }'
+
+if [ "$MODE" = status ]; then
+	require_lease shared
+	set -- $(state)
+	echo "$HOST runs slot $1$([ "$2" = yes ] && echo ' (this boot was a tryboot; config.txt below says what boots next)')."
+	remote "$mount_boot"' && cd '$BOOT' && echo "config.txt: $(grep "^os_prefix" config.txt || echo "no os_prefix (the image as flashed: slot a)")";
+		[ -f tryboot.txt ] && echo "tryboot.txt: $(grep "^os_prefix" tryboot.txt)"; ls -d a b 2>/dev/null | sed "s/^/folder: /"; df -h . | tail -1;
+		ls -d /data/dev-overlay.before-* /data/session.conf.before-* 2>/dev/null | sed "s/^/set aside: /"; cd /; umount '$BOOT'' </dev/null
+	exit 0
+fi
+
+require_lease exclusive
+
+if [ "$MODE" = restore ]; then
+	set -- $(state)
+	other=$([ "$1" = a ] && echo b || echo a)
+	if ! remote "[ -e /data/dev-overlay.before-$other ] || [ -e /data/session.conf.before-$other ]" </dev/null; then
+		echo "Nothing set aside for a try of slot $other: nothing to restore."
+		exit 1
+	fi
+	# The overlay is in use: swap the directories, and the next boot mounts the old one.
+	remote "set -e
+		if [ -e /data/dev-overlay.before-$other ]; then rm -rf /data/dev-overlay.discard; mv /data/dev-overlay /data/dev-overlay.discard; mv /data/dev-overlay.before-$other /data/dev-overlay; fi
+		if [ -e /data/session.conf.before-$other ]; then mv /data/session.conf.before-$other /data/session.conf; fi
+		(sleep 1; reboot) >/dev/null 2>&1 &" </dev/null
+	echo "Put back the overlay and session.conf set aside for slot $other; rebooting slot $1 to use them."
+	exit 0
+fi
+
+for f in rootfs.ext4 Image bcm2711-rpi-4-b.dtb rpi-firmware/config.txt rpi-firmware/cmdline.txt rpi-firmware/overlays; do
+	[ -e "$IMAGES/$f" ] || { echo "No $IMAGES/$f: build with tools/build-image rpi4, or name a directory with --images."; exit 1; }
+done
+# The new system must let this key in, or nothing can reach it once it's up (and
+# only pulling the power brings the old one back). The key is in the image as
+# plain text (/root/.ssh/authorized_keys), so the image's bytes are searched.
+pub="$(cut -d' ' -f2 "$KEY.pub" 2>/dev/null || ssh-keygen -y -f "$KEY" | cut -d' ' -f2)"
+if ! LC_ALL=C grep -q -a -F "$pub" "$IMAGES/rootfs.ext4"; then
+	echo "The image's root file system doesn't hold $KEY.pub: the Pi would boot it and refuse SSH."
+	echo "Rebuild it (tools/build-image rpi4), and check no other build syncs the VM meanwhile."
+	exit 1
+fi
+remote "$OSCTL"' $o boot status >/dev/null 2>&1' </dev/null || {
+	echo "The Pi's osctl has no boot command: tools/deploy-one osctl $HOST $PORT first."
+	exit 1
+}
+
+set -- $(state)
+FROM="$1"
+if [ "$2" = yes ]; then
+	echo "$HOST is on a tryboot of slot $FROM: reboot it first (it boots whatever config.txt names)."
+	exit 1
+fi
+case "$FROM" in
+a) TO=b DEV=/dev/mmcblk0p3 ;;
+b) TO=a DEV=/dev/mmcblk0p2 ;;
+*) echo "Can't tell which slot $HOST runs from (its root= isn't mmcblk0p2 or p3)."; exit 1 ;;
+esac
+if remote "grep -q '^$DEV ' /proc/mounts" </dev/null; then
+	echo "$DEV is mounted: not writing over it."
+	exit 1
+fi
+echo "Running slot $FROM; writing slot $TO ($DEV)."
+
+# The boot files for the new slot: the kernel gzipped (the firmware unpacks it; two
+# plain kernels don't fit in the 64 MiB boot partition), the device tree, the
+# overlays, and a cmdline.txt naming the slot's root.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$STAGE/$TO"
+gzip -9 -c "$IMAGES/Image" >"$STAGE/$TO/Image.gz"
+cp "$IMAGES/bcm2711-rpi-4-b.dtb" "$STAGE/$TO/"
+cp -R "$IMAGES/rpi-firmware/overlays" "$STAGE/$TO/overlays"
+sed "s|root=/dev/mmcblk0p[0-9]*|root=$DEV|" "$IMAGES/rpi-firmware/cmdline.txt" >"$STAGE/$TO/cmdline.txt"
+grep -q "root=$DEV" "$STAGE/$TO/cmdline.txt" || { echo "The image's cmdline.txt names no root=/dev/mmcblk0pN."; exit 1; }
+{
+	grep -v -e '^kernel=' -e '^os_prefix=' "$IMAGES/rpi-firmware/config.txt"
+	echo "# Slot $TO, written by tools/update-pi."
+	echo "os_prefix=$TO/"
+	echo "kernel=Image.gz"
+} >"$STAGE/tryboot.txt"
+need_kb=$(du -sk "$STAGE" | cut -f1)
+
+size=$(wc -c <"$IMAGES/rootfs.ext4" | tr -d ' ')
+want=$(shasum -a 256 <"$IMAGES/rootfs.ext4" | cut -d' ' -f1)
+start=$(date +%s)
+# A slot that already holds this image (a retry) isn't written again.
+if [ "$(remote "head -c $size $DEV | sha256sum | cut -d' ' -f1" </dev/null)" = "$want" ]; then
+	echo "Slot $TO already holds this root file system."
+else
+	echo "Writing the root file system ($((size / 1048576)) MiB, compressed on the way)..."
+	got=$(gzip -1 -c "$IMAGES/rootfs.ext4" | remote "set -e; gunzip -c | dd of=$DEV bs=1M conv=fsync 2>/dev/null; head -c $size $DEV | sha256sum | cut -d' ' -f1")
+	if [ "$got" != "$want" ]; then
+		echo "Slot $TO doesn't read back as the image (SHA-256 $got, not $want). Nothing switched."
+		exit 1
+	fi
+	echo "Written and checked in $(($(date +%s) - start)) s."
+fi
+
+# The boot files go into a new folder, swapped in, so a half-copied folder is never
+# the one a tryboot reads. If there's no room, the image as first flashed keeps its
+# kernel at the top of the partition: once config.txt names a slot folder, those
+# files are no longer used.
+remote "set -e; $mount_boot
+	cd $BOOT
+	free=\$(df -k . | tail -1 | awk '{print \$4}')
+	have=\$(du -sk $TO 2>/dev/null | cut -f1)
+	if [ \$((free + \${have:-0})) -lt $((need_kb + 1024)) ] && grep -q '^os_prefix=' config.txt && [ -f Image ]; then
+		echo 'Removing the first-flashed kernel at the top of the boot partition: config.txt no longer uses it.'
+		rm -rf Image bcm2711-rpi-4-b.dtb overlays cmdline.txt
+	fi
+	rm -rf $TO.new
+	mkdir $TO.new" </dev/null
+# Owned by root and without macOS's ._ files: the FAT partition can't take others.
+(cd "$STAGE/$TO" && COPYFILE_DISABLE=1 tar --uid 0 --gid 0 -cf - .) | remote "set -e; cd $BOOT; tar xof - -C $TO.new; rm -rf $TO; mv $TO.new $TO"
+remote "set -e; cd $BOOT; cat > tryboot.txt.new; mv tryboot.txt.new tryboot.txt; sync; cd /; umount $BOOT" <"$STAGE/tryboot.txt"
+echo "Boot files for slot $TO in place."
+
+echo "Taking a database snapshot first..."
+if ! remote "$OSCTL"' $o db snapshot' </dev/null >/dev/null 2>"$STAGE/snapshot.err"; then
+	echo "No snapshot ($(head -c 200 "$STAGE/snapshot.err")). Going on: if the new dbd migrates the database, the old slot may not open it."
+fi
+if [ "$KEEP_OVERLAY" = no ]; then
+	remote "set -e
+		rm -rf /data/dev-overlay.before-$TO /data/session.conf.before-$TO
+		[ ! -e /data/dev-overlay ] || mv /data/dev-overlay /data/dev-overlay.before-$TO
+		[ ! -e /data/session.conf ] || mv /data/session.conf /data/session.conf.before-$TO" </dev/null
+	echo "Set aside the dev overlay and session.conf (in /data/*.before-$TO)."
+fi
+
+echo "Rebooting into slot $TO, once..."
+remote "set -e; $OSCTL"' $o boot tryboot; (sleep 1; reboot) >/dev/null 2>&1 &' </dev/null
+# Down, then up again.
+i=0
+while remote true </dev/null >/dev/null 2>&1; do
+	i=$((i + 1))
+	[ $i -lt 60 ] || { echo "$HOST didn't go down in 60 s."; exit 1; }
+	sleep 1
+done
+i=0
+until remote true </dev/null >/dev/null 2>&1; do
+	i=$((i + 1))
+	if [ $i -ge 36 ]; then
+		if remote true </dev/null 2>&1 | grep -q "Permission denied"; then
+			echo "$HOST is up but refuses the dev key: the new system doesn't have it."
+		fi
+		echo "$HOST hasn't let SSH in for 3 minutes. Pull its power and plug it back in: it boots slot $FROM again."
+		echo "Then: tools/update-pi $HOST $PORT --restore (puts the overlay and session.conf back)."
+		exit 1
+	fi
+	sleep 5
+done
+
+set -- $(state)
+if [ "$1" != "$TO" ] || [ "$2" != yes ]; then
+	echo "$HOST came back on slot $1 (tryboot: $2), not a tryboot of slot $TO: the firmware didn't take it."
+	echo "It's on the old system. tools/update-pi $HOST $PORT --restore puts the overlay back."
+	exit 1
+fi
+echo "Up on slot $TO. Checking it..."
+healthy=no
+i=0
+while [ $i -lt 24 ]; do
+	if remote 'for p in session busd dbd compositor; do pidof $p >/dev/null || exit 1; done
+		'"$OSCTL"' $o db query "{\"type\": \"Document\", \"limit\": 1}" >/dev/null' </dev/null >/dev/null 2>&1; then
+		healthy=yes
+		break
+	fi
+	i=$((i + 1))
+	sleep 5
+done
+if [ "$healthy" = no ]; then
+	remote 'for p in session busd dbd compositor; do printf "%s: %s\n" $p "$(pidof $p || echo not running)"; done; tail -15 /data/log/session.log' </dev/null || true
+	echo "Slot $TO isn't healthy after 2 minutes. Rebooting back to slot $FROM..."
+	remote "(sleep 1; reboot) >/dev/null 2>&1 &" </dev/null || true
+	echo "Once it's up: tools/update-pi $HOST $PORT --restore (puts the overlay and session.conf back)."
+	exit 1
+fi
+
+remote "set -e; $mount_boot; cd $BOOT
+	cp config.txt config.txt.prev
+	cp tryboot.txt config.txt.new
+	mv config.txt.new config.txt
+	rm tryboot.txt
+	sync; cd /; umount $BOOT" </dev/null
+echo "Slot $TO is healthy, and now the default (the old config.txt is config.txt.prev)."
+[ "$KEEP_OVERLAY" = yes ] || echo "The old overlay and session.conf are in /data/*.before-$TO; delete them once you're happy."

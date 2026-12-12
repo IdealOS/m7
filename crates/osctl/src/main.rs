@@ -1,6 +1,8 @@
 //! `osctl`: command-line tool for a running idealos system.
 //!
 //! ```text
+//! osctl boot status                                  this Pi's root slot and tryboot state
+//! osctl boot tryboot                                 make the next boot (only) boot tryboot.txt
 //! osctl [--socket PATH] bus list                      services and connection count
 //! osctl [--socket PATH] bus hello                     this connection's number and identity
 //! osctl [--socket PATH] bus call TO METHOD [JSON] [--timeout MS]
@@ -111,6 +113,7 @@ mod apps;
 mod audio;
 mod bench;
 mod bluetooth;
+mod boot;
 mod commands;
 mod drive;
 mod import;
@@ -154,10 +157,26 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] inspect (click (X Y | --node N | --text T) [--right yes] [--double yes] [--mods cmd,shift,...] \
 | move (X Y | --node N | --text T) | type TEXT... | key KEY [--mods ...] | scroll DX DY [X Y | --node N | --text T] \
 | drag X1 Y1 X2 Y2 [--steps N] [--pace MS]) [--window N | --app ID] [--settle MS]
-       osctl [--socket PATH] screenshot OUT.png [--app ID]";
+       osctl [--socket PATH] screenshot OUT.png [--app ID]
+       osctl boot (status | tryboot)";
 
 fn main() {
-    let (socket, command) = match parse(std::env::args().skip(1).collect()) {
+    // The Pi's boot slots need no bus: tools/update-pi uses them around reboots.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("boot") {
+        let mut out = std::io::stdout().lock();
+        let result = match args.get(1).map(String::as_str) {
+            Some("status") if args.len() == 2 => boot::status(&mut out),
+            Some("tryboot") if args.len() == 2 => boot::tryboot(&mut out),
+            _ => Err("boot takes status or tryboot".into()),
+        };
+        if let Err(e) = result {
+            eprintln!("osctl: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let (socket, command) = match parse(args) {
         Ok(parsed) => parsed,
         Err(e) => {
             eprintln!("osctl: {e}\n{USAGE}");
