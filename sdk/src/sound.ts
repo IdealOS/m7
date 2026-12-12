@@ -14,7 +14,7 @@
 //   sound.define(sounds);
 
 import { request } from "./bus.ts";
-import type { SynthMelody, SynthPlayResult, SynthSound } from "./protocol.ts";
+import type { SynthMelody, SynthPlayParams, SynthPlayResult, SynthSound } from "./protocol.ts";
 
 /** Something to play: a sound (an oscillator, filters and gains), or a melody
  * (a voice and its notes). */
@@ -36,17 +36,25 @@ export function undefineAll(): void {
   own.clear();
 }
 
+export interface PlayOptions {
+  /** Play it as an alarm: music quiets under it, and with the "Play alarms
+   * when the volume is zero" setting on, it's heard at volume 0. A saved sound
+   * (such as the `alarm` starter) can be an alarm itself. */
+  alarm?: boolean;
+}
+
 /** What `play(what)` sends synthd: the app's own sound by that name, a
  * name for synthd to look up, or the sound or melody itself. */
-export function playParams(what: string | Playable): Playable | { name: string } {
-  if (typeof what !== "string") return what;
-  return own.get(what) ?? { name: what };
+export function playParams(what: string | Playable, options: PlayOptions = {}): SynthPlayParams {
+  const p: SynthPlayParams = typeof what !== "string" ? { ...what } : { ...(own.get(what) ?? { name: what }) };
+  if (options.alarm) p.alarm = true;
+  return p;
 }
 
 /** Play `what` now, over anything playing. Resolves as it starts, with the id
  * `stop` takes and how long it plays (its release included), in seconds. */
-export function play(what: string | Playable): Promise<SynthPlayResult> {
-  return request<SynthPlayResult>("synth", "play", playParams(what));
+export function play(what: string | Playable, options?: PlayOptions): Promise<SynthPlayResult> {
+  return request<SynthPlayResult>("synth", "play", playParams(what, options));
 }
 
 /** Stop sound `id` early: it fades over its release. */

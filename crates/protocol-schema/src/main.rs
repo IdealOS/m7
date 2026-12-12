@@ -275,6 +275,8 @@ fn document() -> Value {
         "AUDIO_OUTPUT_KEY": constant(protocol::audio::OUTPUT_KEY.into(), "The Setting that picks audiod's sound output: an id from `outputs`, or null for the default."),
         "AUDIO_LEVELING_KEY": constant(protocol::audio::LEVELING_KEY.into(), "The Setting that picks how audiod levels loudness: off, track or album."),
         "AUDIO_AUTO_SWITCH_KEY": constant(protocol::audio::AUTO_SWITCH_KEY.into(), "The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the default) or false."),
+        "AUDIO_ALARMS_AT_ZERO_KEY": constant(protocol::audio::ALARMS_AT_ZERO_KEY.into(), "The Setting that says whether alarms are heard at volume 0: true, or false (the default)."),
+        "AUDIO_ALARM_FLOOR": constant(protocol::audio::ALARM_FLOOR.into(), "The volume (0 to 1) alarms play at at least with audio.alarms_at_zero on."),
         "WEATHER_SERVICE": constant(protocol::weather::SERVICE.into(), "The name weatherd claims."),
         "SOCIAL_SERVICE": constant(protocol::social::SERVICE.into(), "The name sociald claims."),
         "MAX_TIMELINE_LIMIT": constant(protocol::social::MAX_TIMELINE_LIMIT.into(), "The most posts one social timeline page has."),

@@ -63,7 +63,8 @@ fn readable(fd: &OwnedFd, timeout: Duration) -> bool {
 }
 
 fn read(pipe: OwnedFd, mut ring: rtrb::Producer<f32>, rate: u32, stop: &AtomicBool) -> rtrb::Producer<f32> {
-    let most = 2 * (rate as f64 * QUEUED) as usize;
+    // Frames of four: the effects' stereo and the alarms'.
+    let most = 4 * (rate as f64 * QUEUED) as usize;
     let capacity = ring.buffer().capacity();
     let mut file = std::fs::File::from(pipe.try_clone().expect("dup the synth pipe"));
     let mut buf = [0u8; 4096];
@@ -149,7 +150,7 @@ mod tests {
         });
         std::thread::sleep(Duration::from_millis(100));
         let queued = consumer.slots();
-        assert!(queued <= 2 * (48_000.0 * QUEUED) as usize + 1024, "queued {queued}");
+        assert!(queued <= 4 * (48_000.0 * QUEUED) as usize + 1024, "queued {queued}");
         assert!(queued > 0);
         let _ring = link.stop();
         // The reader's gone, so the writer's write fails and it ends.

@@ -9,6 +9,10 @@
 //! at a given moment can be told to the frame.
 //!
 //! Pausing and volume changes ramp over [`RAMP`], so they don't click.
+//!
+//! synthd's sound comes as effects and alarms side by side ([`SynthVoice`]).
+//! While alarms are heard, and for [`DUCK_HOLD`] after (alarms beep with
+//! gaps), the music and a video's sound play at [`DUCKED`] of their gain.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
@@ -20,6 +24,11 @@ use protocol::audio::{OutputDevice, OutputKind};
 pub const RING_SECONDS: f64 = 2.0;
 /// How long a change of gain takes.
 const RAMP: f64 = 0.01;
+/// How loud the music and a video's sound are while an alarm plays, as a
+/// share of their gain (about -14 dB).
+pub const DUCKED: f32 = 0.2;
+/// How long the music stays ducked after an alarm was last heard, in seconds.
+pub const DUCK_HOLD: f64 = 1.0;
 /// The rate used when there's no device to ask.
 pub const DEFAULT_RATE: u32 = 48_000;
 
@@ -36,6 +45,9 @@ pub struct Shared {
     pub paused: AtomicBool,
     /// The volume, 0 to 1, as `f32` bits.
     volume: AtomicU32,
+    /// Whether alarms are heard at volume 0 (at `protocol::audio::ALARM_FLOOR`):
+    /// the `audio.alarms_at_zero` setting. Kept on the music's.
+    pub alarms_at_zero: AtomicBool,
     /// Times the ring ran dry while playing.
     pub underruns: AtomicU64,
     /// Times the output asked the mixer for frames, playing or not: a device
@@ -180,14 +192,56 @@ impl Voice {
     }
 }
 
+/// synthd's sound: frames of four, the effects' stereo then the alarms', each
+/// with its own gain ramp.
+struct SynthVoice {
+    ring: rtrb::Consumer<f32>,
+    effects: f32,
+    alarms: f32,
+}
+
+impl SynthVoice {
+    /// Add what's queued, up to `out.len() / 2` frames, into `out`: the
+    /// effects at `effects` and the alarms at `alarms` (both already
+    /// squared). Returns whether an alarm was heard.
+    fn add(&mut self, out: &mut [f32], effects: f32, alarms: f32, step: f32) -> bool {
+        let mut heard = false;
+        for frame in out.as_chunks_mut::<2>().0 {
+            let Ok(chunk) = self.ring.read_chunk(4) else { break };
+            let (a, b) = chunk.as_slices();
+            let mut s = [0.0f32; 4];
+            for (slot, v) in s.iter_mut().zip(a.iter().chain(b)) {
+                *slot = *v;
+            }
+            chunk.commit_all();
+            self.effects = towards(self.effects, effects, step);
+            self.alarms = towards(self.alarms, alarms, step);
+            frame[0] += s[0] * self.effects + s[2] * self.alarms;
+            frame[1] += s[1] * self.effects + s[3] * self.alarms;
+            heard |= s[2] != 0.0 || s[3] != 0.0;
+        }
+        heard
+    }
+}
+
+/// `gain` a `step` nearer `target`.
+fn towards(gain: f32, target: f32, step: f32) -> f32 {
+    if gain < target { (gain + step).min(target) } else { (gain - step).max(target) }
+}
+
 pub struct Mixer {
     music: Voice,
     sound: Voice,
     /// Short sounds of audiod's own, such as the chime (see [`crate::chime`]).
     chime: Voice,
     /// What synthd plays (see [`crate::synth`]).
-    synth: Voice,
+    synth: SynthVoice,
     step: f32,
+    /// Frames until the music comes back up: [`DUCK_HOLD`] from when an
+    /// alarm was last heard.
+    ducking: u64,
+    /// [`DUCK_HOLD`] in frames.
+    hold: u64,
     /// The voices summed in stereo, before they're laid out in the output's channels.
     stereo: Vec<f32>,
 }
@@ -206,9 +260,12 @@ pub fn rings(rate: u32, music: Arc<Shared>, sound: Arc<Shared>) -> (Producers, M
     let (music_in, music) = Voice::new(rate, music);
     let (sound_in, sound) = Voice::new(rate, sound);
     let (chime_in, chime) = Voice::new(rate, Shared::new(0.0));
-    let (synth_in, synth) = Voice::new(rate, Shared::new(0.0));
+    let (synth_in, ring) = rtrb::RingBuffer::new(4 * (rate as f64 * RING_SECONDS) as usize);
+    let synth = SynthVoice { ring, effects: 0.0, alarms: 0.0 };
     let step = 1.0 / (rate as f64 * RAMP) as f32;
-    let mixer = Mixer { music, sound, chime, synth, step, stereo: Vec::with_capacity(2 * 32_768) };
+    let hold = (rate as f64 * DUCK_HOLD) as u64;
+    let stereo = Vec::with_capacity(2 * 32_768);
+    let mixer = Mixer { music, sound, chime, synth, step, ducking: 0, hold, stereo };
     (Producers { music: music_in, sound: sound_in, chime: chime_in, synth: synth_in }, mixer)
 }
 
@@ -232,25 +289,33 @@ impl Mixer {
         self.music.begin(now, latency);
         self.sound.begin(now, latency);
         self.chime.begin(now, latency);
-        self.synth.begin(now, latency);
         let v = self.music.shared.volume();
         // Loudness follows the square of the setting more closely than the setting.
         let volume = v * v;
+        let a = if self.music.shared.alarms_at_zero.load(Ordering::Relaxed) {
+            v.max(protocol::audio::ALARM_FLOOR)
+        } else {
+            v
+        };
+        let alarms = a * a;
         let frames = out.len() / channels;
         // Never more than the capacity reserved up front, so the callback doesn't
         // allocate (outputs ask for a period, far less).
         let frames = frames.min(self.stereo.capacity() / 2);
         self.stereo.clear();
         self.stereo.resize(frames * 2, 0.0);
-        self.music.add(&mut self.stereo, volume, self.step);
-        self.sound.add(&mut self.stereo, volume, self.step);
+        // synthd's sound first, to know whether alarms are heard: its ring is
+        // empty while nothing plays.
+        let heard =
+            self.synth.ring.slots() >= 4 && self.synth.add(&mut self.stereo, volume, alarms, self.step);
+        self.ducking = if heard { self.hold } else { self.ducking.saturating_sub(frames as u64) };
+        // Under an alarm the music ducks, over the usual ramp.
+        let under = if self.ducking > 0 { volume * DUCKED } else { volume };
+        self.music.add(&mut self.stereo, under, self.step);
+        self.sound.add(&mut self.stereo, under, self.step);
         // The chime only plays now and then: its ring is empty, not starved, between.
         if self.chime.ring.slots() > 0 {
             self.chime.add(&mut self.stereo, volume, self.step);
-        }
-        // synthd's sound too: its ring is empty while nothing plays.
-        if self.synth.ring.slots() > 0 {
-            self.synth.add(&mut self.stereo, volume, self.step);
         }
         let mixed = self.stereo.as_chunks::<2>().0.iter().chain(std::iter::repeat(&[0.0, 0.0]));
         for (frame, [l, r]) in out.chunks_exact_mut(channels).zip(mixed) {
@@ -876,5 +941,73 @@ mod tests {
         assert_eq!(out[4 * 40 + 3], 0.0);
         shared.set_volume(7.0);
         assert_eq!(shared.volume(), 1.0);
+    }
+
+    /// Music of constant 1.0 for `n` frames, a mixer at 1 kHz, and the synth ring.
+    fn with_synth(n: usize) -> (rtrb::Producer<f32>, rtrb::Producer<f32>, Mixer, Arc<Shared>) {
+        let shared = Shared::new(1.0);
+        let (p, m) = rings(1000, shared.clone(), Shared::new(0.0));
+        let mut music = p.music;
+        for _ in 0..n {
+            music.push(1.0).unwrap();
+            music.push(1.0).unwrap();
+        }
+        (music, p.synth, m, shared)
+    }
+
+    /// `n` synth frames: effects of `effect`, alarms of `alarm`, both channels.
+    fn synth_frames(p: &mut rtrb::Producer<f32>, n: usize, effect: f32, alarm: f32) {
+        for _ in 0..n {
+            for s in [effect, effect, alarm, alarm] {
+                p.push(s).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn music_ducks_under_an_alarm_and_comes_back() {
+        let (_music, mut synth, mut m, _shared) = with_synth(1900);
+        let mut out = vec![0.0; 2 * 100];
+        m.fill(&mut out, 2);
+        assert_eq!(out[2 * 99], 1.0, "music at full");
+        // An effect doesn't duck the music.
+        synth_frames(&mut synth, 100, 0.5, 0.0);
+        m.fill(&mut out, 2);
+        assert_eq!(out[2 * 99], 1.5);
+        // An alarm does, over the 10 ms ramp, and is heard over it.
+        synth_frames(&mut synth, 100, 0.0, 0.5);
+        m.fill(&mut out, 2);
+        assert!(out[2 * 5] > DUCKED + 0.5, "ramping down: {}", out[2 * 5]);
+        assert!((out[2 * 99] - (DUCKED + 0.5)).abs() < 1e-6, "{}", out[2 * 99]);
+        // It stays down for DUCK_HOLD (1000 frames here) after the alarm.
+        for _ in 0..9 {
+            m.fill(&mut out, 2);
+            assert!((out[2 * 99] - DUCKED).abs() < 1e-6, "{}", out[2 * 99]);
+        }
+        m.fill(&mut out, 2);
+        m.fill(&mut out, 2);
+        assert_eq!(out[2 * 99], 1.0, "back up");
+    }
+
+    #[test]
+    fn alarms_at_volume_zero_only_with_the_setting() {
+        let (_music, mut synth, mut m, shared) = with_synth(1900);
+        shared.set_volume(0.0);
+        let mut out = vec![0.0; 2 * 100];
+        synth_frames(&mut synth, 100, 0.5, 0.5);
+        m.fill(&mut out, 2);
+        assert!(out.iter().all(|&s| s == 0.0), "silent at volume 0");
+        shared.alarms_at_zero.store(true, Ordering::Relaxed);
+        synth_frames(&mut synth, 100, 0.5, 0.5);
+        m.fill(&mut out, 2);
+        let floor = protocol::audio::ALARM_FLOOR * protocol::audio::ALARM_FLOOR;
+        // The alarm at the floor; the music and the effect still silent.
+        assert!((out[2 * 99] - 0.5 * floor).abs() < 1e-6, "{}", out[2 * 99]);
+        // Above the floor, alarms follow the volume.
+        shared.set_volume(0.9);
+        synth_frames(&mut synth, 100, 0.0, 0.5);
+        m.fill(&mut out, 2);
+        let v = 0.9f32 * 0.9;
+        assert!((out[2 * 99] - (0.5 * v + v * DUCKED)).abs() < 1e-5, "{}", out[2 * 99]);
     }
 }

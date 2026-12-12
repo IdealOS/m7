@@ -65,9 +65,15 @@ pub fn envelope(param: &AudioParam, peak: f32, e: &Envelope, t0: f64, length: f6
     off + e.release
 }
 
-/// Build `sound` in `ctx`, playing into `out` from `t0` (on the context's
-/// clock). The sound must have passed [`Sound::check`].
-pub fn build<C: BaseAudioContext>(ctx: &C, sound: &Sound, out: &dyn AudioNode, t0: f64) -> Built {
+/// Build `sound` in `ctx`, playing into `out`'s input `input` from `t0` (on
+/// the context's clock). The sound must have passed [`Sound::check`].
+pub fn build<C: BaseAudioContext>(
+    ctx: &C,
+    sound: &Sound,
+    out: &dyn AudioNode,
+    input: usize,
+    t0: f64,
+) -> Built {
     let Node::Oscillator { wave: w, frequency, detune } = sound.nodes[0] else {
         unreachable!("checked: the first node is an oscillator")
     };
@@ -108,7 +114,7 @@ pub fn build<C: BaseAudioContext>(ctx: &C, sound: &Sound, out: &dyn AudioNode, t
         prev.connect(step.node());
         prev = step.node();
     }
-    prev.connect(out);
+    prev.connect_from_output_to_input(out, 0, input);
     let end = t0 + sound.duration();
     source.start_at(t0);
     source.stop_at(end);

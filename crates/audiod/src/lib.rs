@@ -34,9 +34,9 @@ use std::time::{Duration, Instant};
 
 use bus_client::{CallError, Client, Incoming};
 use protocol::audio::{
-    AUTO_SWITCH_KEY, AudioStatus, EnqueueParams, IndexParams, LEVELING_KEY, Leveling, MAX_QUEUE, OUTPUT_KEY,
-    OutputsResult, PlayParams, PlayState, QueueItem, Repeat, RepeatParams, SeekParams, ShuffleParams,
-    SoundEvent, SoundParams, SoundSetParams, VolumeParams, code, method,
+    ALARMS_AT_ZERO_KEY, AUTO_SWITCH_KEY, AudioStatus, EnqueueParams, IndexParams, LEVELING_KEY, Leveling,
+    MAX_QUEUE, OUTPUT_KEY, OutputsResult, PlayParams, PlayState, QueueItem, Repeat, RepeatParams, SeekParams,
+    ShuffleParams, SoundEvent, SoundParams, SoundSetParams, VolumeParams, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, DocsResult};
@@ -338,6 +338,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
             Some(change) = settings.recv() => match change {
                 Setting::Leveling(l) => s.set_leveling(l).await,
                 Setting::AutoSwitch(on) => s.auto_switch = on,
+                Setting::AlarmsAtZero(on) => s.shared.alarms_at_zero.store(on, Ordering::Relaxed),
                 Setting::Output(id) => {
                     // With no setting at first, stay on the output audiod started with.
                     let started = s.chosen.is_none() && id.is_none();
@@ -1266,16 +1267,17 @@ enum Setting {
     Output(Option<String>),
     Leveling(Leveling),
     AutoSwitch(bool),
+    AlarmsAtZero(bool),
 }
 
-/// Follow the `audio.output`, `audio.leveling` and `audio.auto_switch` settings with a live query,
+/// Follow the `audio.output`, `audio.leveling`, `audio.auto_switch` and
+/// `audio.alarms_at_zero` settings with a live query,
 /// sending each change (the output also when there's no setting, so the first
 /// report says so). If dbd isn't there (yet, or any more), try again a little
 /// later.
 async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSender<Setting>) {
     use protocol::db::{Doc, WatchEvent};
-    let query =
-        json!({"type": "Setting", "where": {"key": {"$in": [OUTPUT_KEY, LEVELING_KEY, AUTO_SWITCH_KEY]}}});
+    let query = json!({"type": "Setting", "where": {"key": {"$in": [OUTPUT_KEY, LEVELING_KEY, AUTO_SWITCH_KEY, ALARMS_AT_ZERO_KEY]}}});
     loop {
         let mut stream = match bus.request_stream(db::SERVICE, "watch", query.clone()).await {
             Ok(s) => s,
@@ -1285,7 +1287,8 @@ async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSende
             }
         };
         let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
-        let mut last: (Option<Option<String>>, Option<Leveling>, Option<bool>) = (None, None, None);
+        let mut last: (Option<Option<String>>, Option<Leveling>, Option<bool>, Option<bool>) =
+            (None, None, None, None);
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
                 Ok(WatchEvent::Initial { docs: all, .. }) => {
@@ -1329,6 +1332,14 @@ async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSende
             if last.2 != Some(auto_switch) {
                 last.2 = Some(auto_switch);
                 if changes.send(Setting::AutoSwitch(auto_switch)).is_err() {
+                    return;
+                }
+            }
+            // Off unless switched on.
+            let at_zero = value(ALARMS_AT_ZERO_KEY).and_then(|v| v.as_bool()).unwrap_or(false);
+            if last.3 != Some(at_zero) {
+                last.3 = Some(at_zero);
+                if changes.send(Setting::AlarmsAtZero(at_zero)).is_err() {
                     return;
                 }
             }

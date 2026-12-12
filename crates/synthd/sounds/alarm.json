@@ -1,4 +1,5 @@
 {
+  "alarm": true,
   "melody": {
     "voice": [
       {"node": "oscillator", "type": "square", "frequency": 440},
