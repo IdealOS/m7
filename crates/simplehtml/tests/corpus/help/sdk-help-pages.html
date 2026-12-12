@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>Writing help for your app</title>
+<style>
+body { font-family: sans-serif; margin: 0; color: #222; line-height: 1.5; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #ddd; background: #fafafa; }
+header h1 { font-size: 20px; margin: 0; }
+header nav { display: flex; gap: 12px; }
+main { padding: 0 16px 24px; }
+h2 { font-size: 17px; margin: 24px 0 8px; }
+code { font-family: monospace; background: #f2f2f2; padding: 1px 4px; border-radius: 3px; }
+.sample { border: 1px solid #ddd; border-radius: 6px; margin: 12px 0; }
+.sample .bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #ddd; background: #f6f6f6; font-size: 13px; color: #555; }
+.sample .bar .name { flex: 1; font-family: monospace; }
+.sample pre { margin: 0; padding: 8px 12px; font-family: monospace; font-size: 13px; line-height: 1.4; white-space: pre; }
+.sample button { font-size: 12px; padding: 2px 8px; }
+.cards { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.card { flex: 1 1 180px; border: 1px solid #ddd; border-radius: 6px; padding: 10px 12px; }
+.card h3 { font-size: 15px; margin: 0 0 4px; }
+.card p { margin: 0; font-size: 14px; color: #555; }
+.note { display: flex; gap: 10px; padding: 8px 12px; border-left: 4px solid #3b6fd8; background: #eef4ff; margin: 12px 0; }
+.note strong { flex: none; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+th, td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; vertical-align: top; }
+th { background: #f6f6f6; }
+</style></head>
+<body>
+<header>
+<h1>Writing help for your app</h1>
+<nav><a href="index.html">SDK guide</a><a href="widgets.html">Widgets</a><a href="idealos:app/editor">Open Editor</a></nav>
+</header>
+<main>
+<p>An app's help is a folder of HTML pages. Mail, Feeds and Social keep theirs in <code>help/</code>, beside <code>src/</code>, and <code>openHelp()</code> shows them in a window of their own, with Back and Contents buttons.</p>
+
+<div class="cards">
+<div class="card"><h3><a href="#folder">The help folder</a></h3><p>Where pages and their pictures go, and how they're shipped.</p></div>
+<div class="card"><h3><a href="#opening">Opening help</a></h3><p>A Help button, a menu item, or a page of its own.</p></div>
+<div class="card"><h3><a href="#html">What HTML works</a></h3><p>The tags and styles help pages can use.</p></div>
+</div>
+
+<h2 id="folder">The help folder</h2>
+<p>Put <code>index.html</code> in <code>help/</code>, and any other pages beside it. Pictures go in the same folder and are drawn from the app's assets. The build ships every file in it.</p>
+<div class="sample">
+<div class="bar"><span class="name">apps/notes/help/index.html</span><button commandfor="sample-index" command="--copy">Copy</button></div>
+<pre id="sample-index">&lt;h1&gt;Notes Help&lt;/h1&gt;
+&lt;p&gt;Notes keeps short notes, saved as you type.&lt;/p&gt;
+&lt;ul&gt;
+  &lt;li&gt;&lt;a href="writing.html"&gt;Writing notes&lt;/a&gt;&lt;/li&gt;
+  &lt;li&gt;&lt;a href="sync.html"&gt;Notes on other computers&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</pre>
+</div>
+
+<h2 id="opening">Opening help</h2>
+<p>Call <code>openHelp()</code> from a button or a menu item. It opens <code>index.html</code>, or the page you name:</p>
+<div class="sample">
+<div class="bar"><span class="name">src/main.ts</span><button commandfor="sample-open" command="--copy">Copy</button><button commandfor="sample-open" command="--open-in-editor">Open in Editor</button></div>
+<pre id="sample-open">import { button, openHelp } from "@idealos/sdk";
+
+button({
+  icon: "circle-help",
+  label: "Help",
+  onClick: () =&gt; openHelp({ title: "Notes Help" }),
+});
+
+// Straight to one page, at a heading:
+openHelp({ page: "sync.html" });</pre>
+</div>
+<div class="note"><strong>Note</strong><span>Links between help pages stay in the help window. Links to the web open in Web, and <code>idealos:</code> links open apps and Settings pages.</span></div>
+
+<h2 id="html">What HTML works</h2>
+<p>Help pages are drawn by the same renderer as email, with more allowed, since they come with the app:</p>
+<table>
+<tr><th>For</th><th>Use</th><th>Notes</th></tr>
+<tr><td>Steps</td><td><code>&lt;ol&gt;</code></td><td>Keep each step to one action.</td></tr>
+<tr><td>Callouts and toolbars</td><td><code>display: flex</code> with <code>gap</code></td><td>Wraps on narrow windows with <code>flex-wrap</code>.</td></tr>
+<tr><td>Questions and answers</td><td><code>&lt;details&gt;</code> and <code>&lt;summary&gt;</code></td><td>Closed until chosen.</td></tr>
+<tr><td>Code</td><td><code>&lt;pre&gt;</code> and <code>&lt;code&gt;</code></td><td>Add a Copy button with <code>commandfor</code> and <code>command="--copy"</code>.</td></tr>
+<tr><td>Keys</td><td><code>&lt;kbd&gt;</code></td><td>One element per key.</td></tr>
+<tr><td>Settings and apps</td><td><code>href="idealos:settings/sound"</code></td><td>Opens that page of Settings, or the app.</td></tr>
+</table>
+<details><summary>Can help pages run scripts?</summary>
+<p>No. Scripts, forms and frames are removed. Buttons send their <code>command</code> to the help window, which handles the built-in ones (<code>--copy</code>) and passes others to your app.</p>
+</details>
+<details><summary>How wide is the help window?</summary>
+<p>It opens at 640 pixels wide, and people can make it narrower or wider. Check your pages at 360 pixels too.</p>
+</details>
+</main>
+</body></html>

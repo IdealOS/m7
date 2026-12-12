@@ -1,0 +1,115 @@
+title: Some("Bluetooth headphones")
+lang: Some("en")
+bands: [0]
+
+== from 0px
+Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16.0)]}
+  Heading(1) Block {size 24, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+    "Bluetooth headphones"
+  Paragraph Block {color #555555, margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Play sound through wireless headphones and speakers. Pair a device once, and it connects again by itself whenever it's turned on nearby."
+  Generic Block {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)]}
+    Generic InlineBlock {color #ffffff, bg #3b6fd8, padding [Px(6.0), Px(12.0), Px(6.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+      "Open Bluetooth settings"
+    " "
+    Generic InlineBlock {bg #f6f6f6, padding [Px(6.0), Px(12.0), Px(6.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+      "Sound settings"
+  Heading(2) Block {size 17, weight 700, margin [Px(24.0), Px(0.0), Px(8.0), Px(0.0)]} #pair
+    "Pairing a device"
+  List Block
+    ListItem Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+      Generic Inline {color #ffffff, bg #222222, size 13, align Center, width Px(24.0)}
+        "1"
+      Generic Inline
+        "Put the headphones in pairing mode. On most, you hold the power button until a light flashes blue; the box they came in says how."
+    ListItem Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+      Generic Inline {color #ffffff, bg #222222, size 13, align Center, width Px(24.0)}
+        "2"
+      Generic Inline
+        "Open "
+        Generic Inline
+          "Settings → Bluetooth"
+        " and choose "
+        Generic Inline {weight 700}
+          "Search"
+        ". Devices nearby appear in the list within a few seconds."
+    ListItem Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+      Generic Inline {color #ffffff, bg #222222, size 13, align Center, width Px(24.0)}
+        "3"
+      Generic Inline
+        "Choose your headphones. Some ask you to confirm a six-digit code: check it's the same on both, then choose "
+        Generic Inline {weight 700}
+          "Pair"
+        "."
+    ListItem Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+      Generic Inline {color #ffffff, bg #222222, size 13, align Center, width Px(24.0)}
+        "4"
+      Generic Inline
+        "When the list says "
+        Generic Inline {weight 700}
+          "Connected"
+        ", sound plays through them. Choose the speaker icon in the top bar to switch back to the built-in speakers."
+  Generic Block {bg #eef4ff, margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+    Generic Inline {color #ffffff, bg #3b6fd8, size 13, weight 700, align Center, width Px(20.0)}
+      "i"
+    Paragraph Block
+      "Paired devices are remembered across restarts. You only pair a device again after choosing "
+      Generic Inline {weight 700}
+        "Forget"
+      " for it, or after pairing it with too many other computers."
+  Heading(2) Block {size 17, weight 700, margin [Px(24.0), Px(0.0), Px(8.0), Px(0.0)]} #switch
+    "Switching between outputs"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "The speaker icon in the top bar lists every output: the built-in speakers, HDMI, and each connected Bluetooth device. The volume slider under it sets the volume for the output that's chosen, and each output keeps its own volume."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Press "
+    Code Inline {bg #fafafa, Mono, padding [Px(0.0), Px(4.0), Px(0.0), Px(4.0)], border [1.0, 1.0, 2.0, 1.0]}
+      "Fn"
+    " "
+    Code Inline {bg #fafafa, Mono, padding [Px(0.0), Px(4.0), Px(0.0), Px(4.0)], border [1.0, 1.0, 2.0, 1.0]}
+      "F12"
+    " to turn the volume up and "
+    Code Inline {bg #fafafa, Mono, padding [Px(0.0), Px(4.0), Px(0.0), Px(4.0)], border [1.0, 1.0, 2.0, 1.0]}
+      "Fn"
+    " "
+    Code Inline {bg #fafafa, Mono, padding [Px(0.0), Px(4.0), Px(0.0), Px(4.0)], border [1.0, 1.0, 2.0, 1.0]}
+      "F11"
+    " to turn it down."
+  Generic Block {bg #fff6e5, margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+    Generic Inline {color #ffffff, bg #c98a12, size 13, weight 700, align Center, width Px(20.0)}
+      "!"
+    Paragraph Block
+      "Only one Bluetooth device plays at a time. Connecting a second pair of headphones moves the sound to them."
+  Heading(2) Block {size 17, weight 700, margin [Px(24.0), Px(0.0), Px(8.0), Px(0.0)]} #problems
+    "If something goes wrong"
+  details open=false {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+    Button Block {weight 700}
+      "My headphones don't show up when I search"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Most headphones only show up while in pairing mode, which usually ends after a minute or two. Put them in pairing mode again and choose "
+      Generic Inline {weight 700}
+        "Search"
+      " again. If they're still connected to a phone, turn Bluetooth off on the phone first."
+  details open=false {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+    Button Block {weight 700}
+      "The sound cuts in and out"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Bluetooth reaches about ten metres through open air, much less through walls. Move closer, and keep the computer's case clear of metal objects."
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Wi-Fi on the 2.4 GHz band shares the same radio. If your network has a 5 GHz band, connecting to that instead often helps: see "
+      Generic Inline
+        "Network settings"
+      "."
+  details open=false {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+    Button Block {weight 700}
+      "The microphone doesn't work"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Headphones play sound in high quality or record from their microphone, not both. Recording is not supported yet."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "See also: "
+    Link Inline {color #0000ee, underline true} -> sound.html
+      "Sound and volume"
+    ", "
+    Link Inline {color #0000ee, underline true} -> index.html
+      "all Settings help"
+    "."

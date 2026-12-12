@@ -1,0 +1,156 @@
+Document
+  Banner
+    Heading(1) "Writing help for your app"
+      Text "Writing help for your app"
+    Navigation
+      Link "SDK guide" -> index.html
+        Text "SDK guide"
+      Link "Widgets" -> widgets.html
+        Text "Widgets"
+      Text "Open Editor"
+  Main
+    Paragraph
+      Text "An app's help is a folder of HTML pages. Mail, Feeds and Social keep theirs in"
+      Code
+        Text "help/"
+      Text ", beside"
+      Code
+        Text "src/"
+      Text ", and"
+      Code
+        Text "openHelp()"
+      Text "shows them in a window of their own, with Back and Contents buttons."
+    Heading(3) "The help folder"
+      Link "The help folder" -> #folder
+        Text "The help folder"
+    Paragraph
+      Text "Where pages and their pictures go, and how they're shipped."
+    Heading(3) "Opening help"
+      Link "Opening help" -> #opening
+        Text "Opening help"
+    Paragraph
+      Text "A Help button, a menu item, or a page of its own."
+    Heading(3) "What HTML works"
+      Link "What HTML works" -> #html
+        Text "What HTML works"
+    Paragraph
+      Text "The tags and styles help pages can use."
+    Heading(2) "The help folder"
+      Text "The help folder"
+    Paragraph
+      Text "Put"
+      Code
+        Text "index.html"
+      Text "in"
+      Code
+        Text "help/"
+      Text ", and any other pages beside it. Pictures go in the same folder and are drawn from the app's assets. The build ships every file in it."
+    Text "apps/notes/help/index.html"
+    Text "Copy"
+    Code
+      Text "<h1>Notes Help</h1> <p>Notes keeps short notes, saved as you type.</p> <ul> <li><a href=\"writing.html\">Writing notes</a></li> <li><a href=\"sync.html\">Notes on other computers</a></li> </ul>"
+    Heading(2) "Opening help"
+      Text "Opening help"
+    Paragraph
+      Text "Call"
+      Code
+        Text "openHelp()"
+      Text "from a button or a menu item. It opens"
+      Code
+        Text "index.html"
+      Text ", or the page you name:"
+    Text "src/main.ts"
+    Text "Copy"
+    Text "Open in Editor"
+    Code
+      Text "import { button, openHelp } from \"@idealos/sdk\"; button({ icon: \"circle-help\", label: \"Help\", onClick: () => openHelp({ title: \"Notes Help\" }), }); // Straight to one page, at a heading: openHelp({ page: \"sync.html\" });"
+    Strong
+      Text "Note"
+    Text "Links between help pages stay in the help window. Links to the web open in Web, and"
+    Code
+      Text "idealos:"
+    Text "links open apps and Settings pages."
+    Heading(2) "What HTML works"
+      Text "What HTML works"
+    Paragraph
+      Text "Help pages are drawn by the same renderer as email, with more allowed, since they come with the app:"
+    Table
+      Row
+        ColumnHeader "For"
+          Text "For"
+        ColumnHeader "Use"
+          Text "Use"
+        ColumnHeader "Notes"
+          Text "Notes"
+      Row
+        Cell "Steps"
+          Text "Steps"
+        Cell "<ol>"
+          Code
+            Text "<ol>"
+        Cell "Keep each step to one action."
+          Text "Keep each step to one action."
+      Row
+        Cell "Callouts and toolbars"
+          Text "Callouts and toolbars"
+        Cell "display: flex with gap"
+          Code
+            Text "display: flex"
+          Text "with"
+          Code
+            Text "gap"
+        Cell "Wraps on narrow windows with flex-wrap."
+          Text "Wraps on narrow windows with"
+          Code
+            Text "flex-wrap"
+          Text "."
+      Row
+        Cell "Questions and answers"
+          Text "Questions and answers"
+        Cell "<details> and <summary>"
+          Code
+            Text "<details>"
+          Text "and"
+          Code
+            Text "<summary>"
+        Cell "Closed until chosen."
+          Text "Closed until chosen."
+      Row
+        Cell "Code"
+          Text "Code"
+        Cell "<pre> and <code>"
+          Code
+            Text "<pre>"
+          Text "and"
+          Code
+            Text "<code>"
+        Cell "Add a Copy button with commandfor and command=\"--copy\"."
+          Text "Add a Copy button with"
+          Code
+            Text "commandfor"
+          Text "and"
+          Code
+            Text "command=\"--copy\""
+          Text "."
+      Row
+        Cell "Keys"
+          Text "Keys"
+        Cell "<kbd>"
+          Code
+            Text "<kbd>"
+        Cell "One element per key."
+          Text "One element per key."
+      Row
+        Cell "Settings and apps"
+          Text "Settings and apps"
+        Cell "href=\"idealos:settings/sound\""
+          Code
+            Text "href=\"idealos:settings/sound\""
+        Cell "Opens that page of Settings, or the app."
+          Text "Opens that page of Settings, or the app."
+    Group collapsed
+      Button "Can help pages run scripts?"
+        Text "Can help pages run scripts?"
+    Group collapsed
+      Button "How wide is the help window?"
+        Text "How wide is the help window?"

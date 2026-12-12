@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>osctl reference</title>
+<style>
+body { font-family: sans-serif; margin: 16px; color: #222; line-height: 1.45; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 28px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #ddd; }
+h3 { font-size: 15px; margin: 16px 0 4px; font-family: monospace; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 16px; }
+.toolbar .spacer { flex: 1; }
+.toc { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 12px; background: #f6f6f6; border-radius: 6px; }
+.toc a { white-space: nowrap; }
+pre { font-family: monospace; font-size: 13px; background: #1e1e1e; color: #e6e6e6; padding: 8px 12px; border-radius: 6px; line-height: 1.4; overflow-x: auto; }
+pre .prompt { color: #7fbf7f; }
+pre .out { color: #a0a0a0; }
+code { font-family: monospace; background: #f2f2f2; padding: 1px 4px; border-radius: 3px; }
+dl { margin: 8px 0; }
+dt { font-family: monospace; font-weight: bold; }
+dd { margin: 0 0 8px 24px; }
+.copyrow { display: flex; justify-content: flex-end; margin: -4px 0 0; }
+.tag { display: inline-block; font-size: 12px; padding: 0 6px; border-radius: 8px; background: #e7f2e7; color: #2c6b2c; vertical-align: middle; }
+.tag.dev { background: #fdeaea; color: #8a2525; }
+details { margin: 8px 0; }
+summary { color: #3b6fd8; }
+</style></head>
+<body>
+<h1>osctl</h1>
+<p>Look at and control the running system from the <a href="idealos:app/terminal">Terminal</a>: apps, the database, settings, the message bus and backups.</p>
+<div class="toolbar">
+<button command="--open-terminal">Open Terminal</button>
+<button commandfor="all-examples" command="--copy">Copy all examples</button>
+<span class="spacer"></span>
+<a href="idealos:settings/about">Which version am I running?</a>
+</div>
+<nav class="toc" aria-label="Commands">
+<a href="#app">app</a><a href="#db">db</a><a href="#config">config</a><a href="#bus">bus</a><a href="#backup">backup</a><a href="#mail">mail</a><a href="#inspect">inspect</a><a href="#bench">bench</a>
+</nav>
+
+<div id="all-examples">
+
+<h2 id="app">app <span class="tag">everyone</span></h2>
+<p>Install, list, open and stop apps.</p>
+<h3>osctl app list</h3>
+<p>Every installed app, with its version and whether it's running.</p>
+<pre><span class="prompt">$</span> osctl app list
+<span class="out">mail       1.4.0   running
+feeds      0.9.2   running
+notes      0.3.1   -</span></pre>
+<div class="copyrow"><button commandfor="ex-app-list" command="--copy">Copy</button></div>
+<h3>osctl app install DIR</h3>
+<p>Install an app from a built folder, replacing any older version. The app's windows open as they would at startup.</p>
+<pre id="ex-app-install"><span class="prompt">$</span> osctl app install ~/apps/notes/dist</pre>
+<h3>osctl app open NAME</h3>
+<p>Open an app, as choosing it in the launcher would.</p>
+<h3>osctl app stop NAME</h3>
+<p>Stop a running app. Its windows close without asking to save.</p>
+<h3>osctl app logs NAME</h3>
+<p>What the app printed with <code>console.log</code>, newest last.</p>
+<details><summary>Options</summary>
+<dl>
+<dt>--follow</dt><dd>Keep printing new lines as they come.</dd>
+<dt>--since TIME</dt><dd>Only lines after TIME, such as <code>10m</code> or <code>2026-12-01</code>.</dd>
+<dt>--json</dt><dd>One JSON object per line, with its time and level.</dd>
+</dl>
+</details>
+
+<h2 id="db">db <span class="tag">everyone</span></h2>
+<p>Read documents from the database. Apps only see their own documents and those shared with them; <code>osctl</code> sees everything.</p>
+<h3>osctl db query JSON</h3>
+<p>Documents of a type, filtered and sorted:</p>
+<pre><span class="prompt">$</span> osctl db query '{"type":"Email","where":{"read":false},"limit":3,"fields":["subject"]}'
+<span class="out">{"docs":[{"subject":"..."},{"subject":"..."},{"subject":"..."}]}</span></pre>
+<div class="copyrow"><button commandfor="ex-db-query" command="--copy">Copy</button></div>
+<details><summary>The query's fields</summary>
+<dl>
+<dt>type</dt><dd>The document type, such as <code>Email</code>, <code>Feed</code> or <code>Note</code>.</dd>
+<dt>where</dt><dd>Field values to match. A list matches any of its values.</dd>
+<dt>orderBy</dt><dd>A list of <code>[field, "asc" | "desc"]</code> pairs. <code>$updated</code> is when the document last changed.</dd>
+<dt>limit</dt><dd>At most this many documents. Without it, at most 100.</dd>
+<dt>fields</dt><dd>Only these fields of each document, to keep the answer small.</dd>
+</dl>
+</details>
+<h3>osctl db get ID</h3>
+<p>One document by its id, with every field.</p>
+<h3>osctl db get-blob HASH</h3>
+<p>A stored file (a picture, an attachment) by its hash, written to standard output.</p>
+
+<h2 id="config">config <span class="tag">everyone</span></h2>
+<p>Settings, as the Settings app stores them. Changing one here changes it in Settings too.</p>
+<h3>osctl config get KEY</h3>
+<pre><span class="prompt">$</span> osctl config get desktop.grain
+<span class="out">0.35</span></pre>
+<h3>osctl config set KEY VALUE</h3>
+<pre><span class="prompt">$</span> osctl config set mail.keepDays 365</pre>
+<h3>osctl config reset KEY</h3>
+<p>Back to the built-in value.</p>
+<details><summary>Which keys are there?</summary>
+<p><code>osctl config list</code> prints every key with its value and a line about it. The most used:</p>
+<dl>
+<dt>desktop.background</dt><dd>The desktop picture or gradient. Also in <a href="idealos:settings/desktop">Settings → Desktop</a>.</dd>
+<dt>desktop.grain</dt><dd>How much film grain the desktop shows, from 0 to 1.</dd>
+<dt>mail.keepDays</dt><dd>How many days of mail to keep on this computer.</dd>
+<dt>sound.output</dt><dd>Where sound plays. Also in <a href="idealos:settings/sound">Settings → Sound</a>.</dd>
+</dl>
+</details>
+
+<h2 id="bus">bus <span class="tag dev">developers</span></h2>
+<p>Talk to services on the message bus directly. Mostly for building and debugging apps and services.</p>
+<h3>osctl bus call SERVICE METHOD [JSON]</h3>
+<pre><span class="prompt">$</span> osctl bus call weather now '{"place":"home"}'</pre>
+<h3>osctl bus sub TOPIC</h3>
+<p>Print every message published on a topic until you press <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+<h3>osctl bus tap</h3>
+<p>Print every message on the bus, of every service. There are a lot.</p>
+
+<h2 id="backup">backup <span class="tag">everyone</span></h2>
+<p>Back up to a USB drive or an offsite server. <a href="idealos:settings/backup">Settings → Backup</a> does the same with buttons.</p>
+<h3>osctl backup status</h3>
+<p>When the last backup finished, how big it is, and when the next is due.</p>
+<h3>osctl backup now</h3>
+<p>Back up now instead of waiting.</p>
+<h3>osctl backup restore</h3>
+<p>Restore from the newest backup. This replaces everything on this computer, so it asks first.</p>
+
+<h2 id="mail">mail <span class="tag">everyone</span></h2>
+<h3>osctl mail status</h3>
+<pre><span class="prompt">$</span> osctl mail status
+<span class="out">signed in, synced 2 minutes ago
+  2,000 emails, 14 unread</span></pre>
+
+<h2 id="inspect">inspect <span class="tag dev">developers</span></h2>
+<p>The window and widget tree of a running app, as the Inspector shows it.</p>
+
+<h2 id="bench">bench <span class="tag dev">developers</span></h2>
+<p>Time the compositor drawing a fixed scene, for comparing builds on the same computer.</p>
+
+</div>
+
+<p>See also: <a href="terminal.html">Using the Terminal</a>, <a href="idealos:app/inspector">the Inspector</a>.</p>
+</body></html>

@@ -55,6 +55,8 @@ fn shown(path: &str) -> (Scene, Layout) {
 #[bench::perf_stories_400(shown("tests/perf/stories-400.html"))]
 #[bench::perf_digest(shown("tests/perf/digest.html"))]
 #[bench::mail_newsletter(shown("tests/corpus/mail/newsletter.html"))]
+// A long help page, as the help window shows it (#706).
+#[bench::help_terminal_osctl(shown("tests/corpus/help/terminal-osctl.html"))]
 fn scroll((mut scene, mut layout): (Scene, Layout)) -> usize {
     let mut items = 0;
     for frame in 1..=FRAMES {

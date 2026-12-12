@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>Bluetooth headphones</title>
+<style>
+body { font-family: sans-serif; margin: 16px; color: #222; line-height: 1.45; }
+h1 { font-size: 24px; margin: 0 0 8px; }
+h2 { font-size: 17px; margin: 24px 0 8px; }
+.lede { color: #555; margin: 0 0 16px; }
+.callout { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 6px; background: #eef4ff; border: 1px solid #c9dbff; margin: 12px 0; }
+.callout.warn { background: #fff6e5; border-color: #f2d49b; }
+.callout .icon { flex: none; width: 20px; height: 20px; border-radius: 10px; background: #3b6fd8; color: white; text-align: center; font-weight: bold; font-size: 13px; line-height: 20px; }
+.callout.warn .icon { background: #c98a12; }
+.callout p { margin: 0; flex: 1; }
+ol.steps { list-style: none; padding: 0; margin: 0; }
+ol.steps li { display: flex; gap: 12px; align-items: baseline; margin: 0 0 10px; }
+ol.steps .n { flex: none; width: 24px; height: 24px; border-radius: 12px; background: #222; color: white; text-align: center; font-size: 13px; line-height: 24px; }
+ol.steps .body { flex: 1 1 auto; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.button { display: inline-block; padding: 6px 12px; border-radius: 6px; border: 1px solid #bbb; background: #f6f6f6; color: #222; text-decoration: none; }
+.button.primary { background: #3b6fd8; border-color: #3b6fd8; color: white; }
+details { border: 1px solid #ddd; border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+summary { font-weight: bold; }
+kbd { font-family: monospace; border: 1px solid #ccc; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #fafafa; }
+</style></head>
+<body>
+<h1>Bluetooth headphones</h1>
+<p class="lede">Play sound through wireless headphones and speakers. Pair a device once, and it connects again by itself whenever it's turned on nearby.</p>
+
+<div class="actions">
+<a class="button primary" href="idealos:settings/bluetooth">Open Bluetooth settings</a>
+<a class="button" href="idealos:settings/sound">Sound settings</a>
+</div>
+
+<h2 id="pair">Pairing a device</h2>
+<ol class="steps">
+<li><span class="n">1</span><span class="body">Put the headphones in pairing mode. On most, you hold the power button until a light flashes blue; the box they came in says how.</span></li>
+<li><span class="n">2</span><span class="body">Open <a href="idealos:settings/bluetooth">Settings → Bluetooth</a> and choose <b>Search</b>. Devices nearby appear in the list within a few seconds.</span></li>
+<li><span class="n">3</span><span class="body">Choose your headphones. Some ask you to confirm a six-digit code: check it's the same on both, then choose <b>Pair</b>.</span></li>
+<li><span class="n">4</span><span class="body">When the list says <b>Connected</b>, sound plays through them. Choose the speaker icon in the top bar to switch back to the built-in speakers.</span></li>
+</ol>
+
+<div class="callout"><span class="icon">i</span><p>Paired devices are remembered across restarts. You only pair a device again after choosing <b>Forget</b> for it, or after pairing it with too many other computers.</p></div>
+
+<h2 id="switch">Switching between outputs</h2>
+<p>The speaker icon in the top bar lists every output: the built-in speakers, HDMI, and each connected Bluetooth device. The volume slider under it sets the volume for the output that's chosen, and each output keeps its own volume.</p>
+<p>Press <kbd>Fn</kbd> <kbd>F12</kbd> to turn the volume up and <kbd>Fn</kbd> <kbd>F11</kbd> to turn it down.</p>
+
+<div class="callout warn"><span class="icon">!</span><p>Only one Bluetooth device plays at a time. Connecting a second pair of headphones moves the sound to them.</p></div>
+
+<h2 id="problems">If something goes wrong</h2>
+<details><summary>My headphones don't show up when I search</summary>
+<p>Most headphones only show up while in pairing mode, which usually ends after a minute or two. Put them in pairing mode again and choose <b>Search</b> again. If they're still connected to a phone, turn Bluetooth off on the phone first.</p>
+</details>
+<details><summary>The sound cuts in and out</summary>
+<p>Bluetooth reaches about ten metres through open air, much less through walls. Move closer, and keep the computer's case clear of metal objects.</p>
+<p>Wi-Fi on the 2.4 GHz band shares the same radio. If your network has a 5 GHz band, connecting to that instead often helps: see <a href="idealos:settings/network">Network settings</a>.</p>
+</details>
+<details><summary>The microphone doesn't work</summary>
+<p>Headphones play sound in high quality or record from their microphone, not both. Recording is not supported yet.</p>
+</details>
+
+<p>See also: <a href="sound.html">Sound and volume</a>, <a href="index.html">all Settings help</a>.</p>
+</body></html>
