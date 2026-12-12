@@ -140,7 +140,7 @@ const ATTRIBUTES: [&str; 10] = [
 ];
 const ATTRIBUTE_VALUES: [&str; 10] =
     ["0", "1", "100%", "600", "-1", "99999", "center", "#ff0000", "2", "abc"];
-const TEXTS: [&str; 8] = [
+const TEXTS: [&str; 9] = [
     "Hello",
     "a long line of words that will wrap at some width",
     "Unbreakablewordthatisverylongindeed",
@@ -149,6 +149,7 @@ const TEXTS: [&str; 8] = [
     "日本語",
     "  spaced  \n  out  ",
     "&amp;&lt;x&gt;",
+    "well-known hy&shy;phen&shy;ation 日本語です。",
 ];
 
 fn pick<'a>(u: &mut Unstructured, from: &[&'a str]) -> Result<&'a str> {

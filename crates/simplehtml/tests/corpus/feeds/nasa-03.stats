@@ -2,10 +2,10 @@ normalize: 3571 allocations
 
 == 360px
 fuel 245
-allocations 363
+allocations 364
 boxes 88
 text_runs 38
-words 409
+words 411
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0

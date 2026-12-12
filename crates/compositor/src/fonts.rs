@@ -317,6 +317,22 @@ mod tests {
         assert_eq!(widths(&mut fonts, COURIER_FAMILY, "iW."), [1229.0; 3]);
     }
 
+    /// A soft hyphen (`&shy;`) takes no room where a line doesn't break at
+    /// it, as simplehtml's layout assumes (#803).
+    #[test]
+    fn a_soft_hyphen_is_drawn_only_where_a_line_breaks() {
+        let mut fonts = ui_only();
+        let width = |fonts: &mut FontSystem, text: &str| {
+            let mut buffer = Buffer::new(fonts, Metrics::new(16.0, 20.0));
+            buffer.set_text(text, &Attrs::new(), Shaping::Advanced, None);
+            buffer.shape_until_scroll(fonts, false);
+            buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max)
+        };
+        let plain = width(&mut fonts, "hyphenation");
+        assert!(plain > 0.0);
+        assert!((width(&mut fonts, "hy\u{ad}phen\u{ad}ation") - plain).abs() < 0.01);
+    }
+
     #[test]
     fn icons_are_characters_of_the_built_in_icon_font() {
         let mut fonts = ui_only();

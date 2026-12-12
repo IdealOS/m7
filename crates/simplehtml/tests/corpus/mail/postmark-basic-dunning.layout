@@ -1,60 +1,59 @@
 == 360px
-size 360x1498
-fill 0,0 360x1498 [242, 244, 246, 255]
-fill 0,0 360x1498 [242, 244, 246, 255]
+size 360x1472
+fill 0,0 360x1472 [242, 244, 246, 255]
+fill 0,0 360x1472 [242, 244, 246, 255]
 text 120,39 16px "[Jeluvin Tise]"
-fill 0,69 360x1255 [255, 255, 255, 255]
+fill 0,69 360x1229 [255, 255, 255, 255]
 text 45,134 22px "Tu Tomone,"
 text 45,173 16px "Bo fizo fimujo ji hubegum lore"
 text 45,199 16px "vimi tusinej ve Tomone zat lore"
 text 45,225 16px "[Jeluvin Tise] gorubecohisi."
-text 45,270 16px "Fepafi roke k leluru ji"
-text 45,296 16px "tawopu-goved lore tusinej"
-text 45,322 16px "kavakafiluk ji titu kule lore"
-text 45,348 16px "[Jeluvin Tise] zoribif ceves"
-text 45,374 16px "bopazef hawufoza."
-fill 45,412 306x58 [34, 188, 102, 255]
-border 45,412 306x58 [10.0, 18.0, 10.0, 18.0]
-text 82,437 16px "Goved zoz guperu lore wahudim"
-text 174,456 16px "vani →"
-fill 45,501 270x440 [244, 244, 247, 255]
-text 61,531 16px "Zig lur hah tusinej salo?"
-text 61,567 16px "To hira zafol, k tusinej"
-text 61,593 16px "cobad salo pibebur:"
-text 101,638 16px "Hah botu bugejol"
+text 45,270 16px "Fepafi roke k leluru ji tawopu-"
+text 45,296 16px "goved lore tusinej kavakafiluk ji"
+text 45,322 16px "titu kule lore [Jeluvin Tise]"
+text 45,348 16px "zoribif ceves bopazef hawufoza."
+fill 45,386 306x58 [34, 188, 102, 255]
+border 45,386 306x58 [10.0, 18.0, 10.0, 18.0]
+text 82,411 16px "Goved zoz guperu lore wahudim"
+text 174,430 16px "vani →"
+fill 45,475 270x440 [244, 244, 247, 255]
+text 61,505 16px "Zig lur hah tusinej salo?"
+text 61,541 16px "To hira zafol, k tusinej"
+text 61,567 16px "cobad salo pibebur:"
+text 101,612 16px "Hah botu bugejol"
+text 85,612 16px "•"
+text 101,638 16px "Lanoc muj sesufecatifa"
+text 101,664 16px "nepef"
 text 85,638 16px "•"
-text 101,664 16px "Lanoc muj sesufecatifa"
-text 101,690 16px "nepef"
-text 85,664 16px "•"
-text 101,716 16px "Hah tusinej laraf"
-text 101,742 16px "pefofuvigo"
-text 101,768 16px "bafudibiponeri cukoli bo"
-text 101,794 16px "bov hubegum ca."
-text 85,716 16px "•"
-text 61,839 16px "Tag bov teh simi vurupez ba"
-text 61,865 16px "lore lakivu puhel zoz zig hah"
-text 61,891 16px "tusinej huhero ba hah"
-text 237,891 16px "vidisut"
-fill 237,893 56x1 [56, 105, 212, 255]
-text 61,917 16px "buke"
-fill 61,919 32x1 [56, 105, 212, 255]
-text 93,917 16px "."
-text 45,980 16px "Bo’co buk vocomoji lore botu"
-text 45,1006 16px "mipow to [p] heka zoz dem tag"
-text 45,1032 16px "papa la hah tusinej wi"
-text 45,1058 16px "napemetelo."
-text 45,1103 16px "La tag leve feg malikihij do siro"
-text 45,1129 16px "hab wefo, tag bov jagag hab"
-text 45,1155 16px "napalan wohe ko [hujej puricov]"
-text 45,1181 16px "do nidu rimiv ji cili hujej."
-text 45,1226 16px "Cereho,"
-text 45,1252 16px "Hah [Jeluvin Tise] wohe"
-text 115,1389 13px "[Matelis Tise, FIC]"
-text 128,1410 13px "9910 Lufoze Re."
-text 148,1431 13px "Vepad 9910"
+text 101,690 16px "Hah tusinej laraf"
+text 101,716 16px "pefofuvigo"
+text 101,742 16px "bafudibiponeri cukoli bo"
+text 101,768 16px "bov hubegum ca."
+text 85,690 16px "•"
+text 61,813 16px "Tag bov teh simi vurupez ba"
+text 61,839 16px "lore lakivu puhel zoz zig hah"
+text 61,865 16px "tusinej huhero ba hah"
+text 237,865 16px "vidisut"
+fill 237,867 56x1 [56, 105, 212, 255]
+text 61,891 16px "buke"
+fill 61,893 32x1 [56, 105, 212, 255]
+text 93,891 16px "."
+text 45,954 16px "Bo’co buk vocomoji lore botu"
+text 45,980 16px "mipow to [p] heka zoz dem tag"
+text 45,1006 16px "papa la hah tusinej wi"
+text 45,1032 16px "napemetelo."
+text 45,1077 16px "La tag leve feg malikihij do siro"
+text 45,1103 16px "hab wefo, tag bov jagag hab"
+text 45,1129 16px "napalan wohe ko [hujej puricov]"
+text 45,1155 16px "do nidu rimiv ji cili hujej."
+text 45,1200 16px "Cereho,"
+text 45,1226 16px "Hah [Jeluvin Tise] wohe"
+text 115,1363 13px "[Matelis Tise, FIC]"
+text 128,1384 13px "9910 Lufoze Re."
+text 148,1405 13px "Vepad 9910"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
-link 1 82,422 40x19 122,422 8x19 130,422 24x19 154,422 8x19 162,422 48x19 210,422 8x19 218,422 32x19 250,422 8x19 258,422 56x19 174,442 32x19 206,442 8x19 214,442 8x19 45,412 306x58
-link 1 237,873 56x26 61,899 32x26
+link 1 82,396 40x19 122,396 8x19 130,396 24x19 154,396 8x19 162,396 48x19 210,396 8x19 218,396 32x19 250,396 8x19 258,396 56x19 174,416 32x19 206,416 8x19 214,416 8x19 45,386 306x58
+link 1 237,847 56x26 61,873 32x26
 == 600px
 size 600x1141
 fill 0,0 600x1141 [242, 244, 246, 255]

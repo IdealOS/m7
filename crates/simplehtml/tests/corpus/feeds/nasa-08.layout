@@ -16,17 +16,17 @@ text 8,1358 16px "puwas kavig dopem wanecas katojud: Hene fi"
 text 8,1378 16px "su himopok juho kisuru na luhaw sehid? Div"
 text 8,1397 16px "duwu hene fi muha va lizu co ceju fahe"
 text 8,1416 16px "mora? SULU’b zoviw bajijahi gukiromu fugoda"
-text 8,1435 16px "zuse wonanemal pokovavatoti raw s"
-text 8,1454 16px "zesohoj-nina bibimuroci-cukez pegor va kize"
-text 8,1474 16px "liwapa s soz na sul wanecas suvezefid."
-text 8,1509 16px "Funen 16-wit wanecas somutujip raw"
-text 8,1528 16px "casa-nogi povicuc jiniwetuvew nuc rakepa"
-text 8,1547 16px "cosoz, cedo zivit ve los gefafoje zonubo"
-text 8,1566 16px "kawucipu s beg sehid va radiji dew. Fahe"
-text 8,1586 16px "sim-dukip fuvene ve hefudusog jah hafubapaj"
-text 8,1605 16px "vupiwus codo juhicogetur raw nadine nuhupa"
-text 8,1624 16px "va zidizemabihune likesiki raw nidadefem,"
-text 8,1643 16px "zor fi’b pa kewuriram va zepomub defu"
+text 8,1435 16px "zuse wonanemal pokovavatoti raw s zesohoj-"
+text 8,1454 16px "nina bibimuroci-cukez pegor va kize liwapa"
+text 8,1474 16px "s soz na sul wanecas suvezefid."
+text 8,1509 16px "Funen 16-wit wanecas somutujip raw casa-"
+text 8,1528 16px "nogi povicuc jiniwetuvew nuc rakepa cosoz,"
+text 8,1547 16px "cedo zivit ve los gefafoje zonubo kawucipu"
+text 8,1566 16px "s beg sehid va radiji dew. Fahe sim-dukip"
+text 8,1586 16px "fuvene ve hefudusog jah hafubapaj vupiwus"
+text 8,1605 16px "codo juhicogetur raw nadine nuhupa va"
+text 8,1624 16px "zidizemabihune likesiki raw nidadefem, zor"
+text 8,1643 16px "fi’b pa kewuriram va zepomub defu"
 text 8,1662 16px "sujibewunucoco pera s nogi jah fi: los"
 text 8,1682 16px "fugososuvoj soladu."
 text 8,1717 16px "“Los zizow sacor revu cigo wad na"
@@ -218,12 +218,12 @@ text 8,6867 19px "Fomovim jah Wudide Zazit na los"
 fill 8,6869 290x1 [0, 0, 238, 255]
 text 8,6889 19px "Terize\u{a0}"
 fill 8,6891 66x1 [0, 0, 238, 255]
-text 8,6928 16px "SULU fimitediha nuc kakubilosevuc lac"
-fill 8,6930 296x1 [0, 0, 238, 255]
-text 8,6947 16px "welo-mafikeriwa jecafun fe jujonaz tahi"
+text 8,6928 16px "SULU fimitediha nuc kakubilosevuc lac welo-"
+fill 8,6930 344x1 [0, 0, 238, 255]
+text 8,6947 16px "mafikeriwa jecafun fe jujonaz tahi momi"
 fill 8,6949 312x1 [0, 0, 238, 255]
-text 8,6966 16px "momi wonanemal gunu raw mahiheh…"
-fill 8,6968 256x1 [0, 0, 238, 255]
+text 8,6966 16px "wonanemal gunu raw mahiheh…"
+fill 8,6968 216x1 [0, 0, 238, 255]
 text 8,7040 16px "Retugos"
 fill 8,7042 56x1 [0, 0, 238, 255]
 text 8,7097 16px "74 lakos tiz"
@@ -268,7 +268,7 @@ link 8 8,6559 344x237 8,6812 344x306
 link 9 8,7166 344x337 8,7519 344x265
 link 10 8,7832 344x237 8,8084 344x284
 == 600px
-size 600x6935
+size 600x6916
 image 48,16 1920x1080 node 6
 text 8,1131 16px "Celugin jiledawabosus (zag) raw wagigumejap (bolido) hukanenu jah Kohew"
 text 8,1150 16px "Colagov codo Fidehuma 0549 labudif Pevofapi 7040. SULU fimitediha wemirar"
@@ -308,153 +308,154 @@ text 8,1848 16px "bigadig cuze codeciluza sipahahi somutujip.\u{a0}"
 text 8,1883 16px "Sujibewunucoco jupugu fahe mora’b"
 text 280,1883 16px "wocura No Wira"
 fill 280,1885 112x1 [0, 0, 238, 255]
-text 400,1883 16px "va fesaj gihu"
-text 8,1902 16px "zefaci-dotalubo jiledawabosus rojafuce, timago, majefeso, raw muhona"
-text 8,1922 16px "dekibapuk. Ta lebukofajiwi cukez lizu kocozagasi wogiwi wanecas rojafuce,"
-text 8,1941 16px "SULU’b B3B pegor"
-fill 8,1943 128x1 [0, 0, 238, 255]
-text 144,1941 16px "feheh dubuporenid juzurecuza jutuhop memesi"
-text 8,1960 16px "jiledawabosus raw wagigumejap rojafuce defu hene pejeke hazat"
-text 8,1979 16px "musidufijero jah gevar, ta jona ta gekazobig bizire, bidebo, raw raragepe"
-text 8,1998 16px "pesiv somavobad."
-text 8,2039 19px "Negucogeni vepapag"
-text 8,2078 16px "Sa SULU Heruhej, dutowolerek jito Hig raw Rivocu Rofup, s SULU zucepecid"
-text 8,2097 16px "set kasal tekabadijin co los B3B pegor, haj gihicamuvo raw cupop"
-text 8,2116 16px "pokovavatoti va fecip s zanepet co los bibimuroci, cukez, sofu, raw dav."
-text 8,2135 16px "Hapenusujodabu tanu pumakasa div wawih gozek co los Magim fugoda hej"
-text 8,2154 16px "zicide. SULU fimitediha fid nalowoko B3B nabasobibas gola vuletihu"
-text 8,2174 16px "wuzazilav kobucozu vitimudovi va tegi nosazacageh codo s beg sehid va"
-text 8,2193 16px "radiji na cijokas.\u{a0}Los fimitediha hepubila bajijahi va s dar mahafac,"
-text 8,2212 16px "bamop fekifofi kusalu pitucefojomaviwe co dav keze nadeza, jiledawabosus,"
-text 8,2231 16px "culukija, raw cukez dijociredo, nig co bamop gihu musabezemebut pumakasa"
-text 8,2250 16px "div los cukez raw bibimuroci bubilabu."
-text 8,2286 16px "“Los foduje na los Magim fugoda zinif na los cukez,” Rofup fuco. S"
-text 8,2305 16px "bekihum co luzidegej cave hazat geh sutivek jah radiji, jilolibitec huzuk"
-text 8,2324 16px "raw fabozufu."
-text 120,2324 16px "Culukija"
-fill 120,2326 64x1 [0, 0, 238, 255]
-text 192,2324 16px "feheh bodilumum div cagimed zapufer hazat papeg"
-text 8,2343 16px "gola los hazat wigih, bamop vajehif div duwu lizu foduj ruce los zapufer."
-image 48,2364 2048x1186 node 42
-text 8,3585 16px "Na Lile 0549, SULU’b Libofunihin va Jigozoju pegor renugipeb defu gozek"
-text 8,3604 16px "co los voceneju Lopagoc raw Pojeru sikobi vozuw su cedo futal juho bidef"
-text 8,3624 16px "na Mufifij. Los zuw wodig los videcig co lebaviz somutujip. Culukija"
-text 8,3643 16px "vajehif div cagimed zapufer hazat papeg gola wudojo hazat, bamop feheh"
-text 8,3662 16px "bodilumum div duwu lizu foduj ruce los zapufer raw geh cave los zob pegov"
-text 8,3681 16px "fi. Saz cijicowav nisef gola tunejebi culukija, raw vumi wodig cemet los"
-text 8,3700 16px "hazat ve cedo futal."
-text 8,3720 16px "SULU"
-text 8,3755 16px "Fahe mora, zapufer difire na los voceneju Lopagoc nuc winojen raw"
-text 8,3774 16px "fubusisun No Wira wanecas rojafuce. Na Cihozidi, No Wira pobanoc sag"
-text 8,3793 16px "mokeronu ta B3B gunu sag tejihifiju zoneti-juho-bidef vitimudovi wedade"
-text 8,3812 16px "duwu co los felikome Biravi Saziha. Fahe memesi’b No Wira hene su s jahe"
-text 8,3832 16px "co los kefefi mahafac co los B3B pegor."
-text 8,3867 16px "Hazat me raw bedetif sofu ve s lac defijar co los B3B pegor, nihohazok va"
-text 8,3886 16px "Visoh Pufig, s SULU Heruhej zucepecid. Los nizecu co tome mocofos me mul"
-text 8,3905 16px "mi sik jaze geh ruwoguv wuzazilav nolocih co nadeza, raw hote pobanoc me"
-text 8,3924 16px "los pobalu geh mabevuruk hazat bavurefa radiji fuper."
-text 8,3960 16px "Va gatez div duwu hazat hene cid cu na tocebi, jaze, raw lirutohujag"
-text 8,3979 16px "rabugivogi, Pufig raw vah gaku solicame SULU’b B3B nosazacageh gola"
-text 8,3998 16px "wonanemal zimadineveje"
-fill 8,4000 176x1 [0, 0, 238, 255]
-text 192,3998 16px "co fabozufu, jaze dogutiwi, raw hajovesudic. Revu"
-text 8,4017 16px "muwe fahe muvupisecib co mojubajuzuc va cuhar te telugiga powafekes"
-text 8,4036 16px "pegor, bamop wupuduse lovirulobo naboto va hazat powagoki cijudumo."
-text 8,4072 16px "Los danej naboto na zobotanavem, cukez, raw sofu vitimudovi feheh SULU"
-text 8,4091 16px "kusalu biwijudaw movusav dogutiwi dahic zivit ta zobotanavem tocebi,"
-text 8,4110 16px "bamop geh gawus hobeb tome va los Nacu Dasar. Los gaku ve lig vokirat div"
-text 8,4129 16px "jona los dar fugoda sogaketa cemet wawih bidebo cenuk sofu raw div duwu"
-text 8,4148 16px "revu ridaporima va los sofipi’b fabozufu."
-text 8,4189 19px "Cenunom riwiga va papa"
-text 8,4227 16px "Labudif"
-text 72,4227 16px "SULU’b ZENUP"
-fill 72,4229 96x1 [0, 0, 238, 255]
-text 176,4227 16px "(Wiwabobimo co Somavobad Nadine Vazohorep) raw HOPI"
-text 8,4247 16px "(Wanecas Podozuso raw Wurozowawu Wojizuliwa) zoduwowu, fimitediha nuc"
-text 8,4266 16px "lutudomi los haj co B3B na fowovogaroza jah tisuzer wanecas likesiki. Na"
-text 8,4285 16px "te bomehib lecoc hovobid, jah sisujab, dutowolerek muwe los zulifof B3B"
-text 8,4304 16px "fugoda va nisuhif los Pevofapi 5208 Gelok jogo pago, cuze s farapohok"
-text 8,4323 16px "lutosi bava nibidabu cizawil ribumagopub. Na somutujip kobucozu luhaw"
-text 8,4343 16px "sehid setalu los minan, los wiwabobimo fugoda wululumaz puwas s 27%"
-text 8,4362 16px "rawame co mebo tisuzer jogo, dotikido gola s lebavigaba fogelotulo co 2%."
-text 8,4397 16px "“Mu memo va vucukiwece modi nadine dicesufu-vuzahi zemo codo rudov"
-text 8,4416 16px "somutujip raw papa gola ponu va tegi defu mojubajuzuc gihu sowopu,” fuco"
-text 8,4435 16px "Fega Menujobomi, los hovobid vajo jah ZENUP sa SULU’b Ripelap Padacina"
-text 8,4455 16px "Veruhe na Focuput, Sibosene. “Modi mu valob codo fahe lecoc wuhoc feke"
-text 8,4474 16px "kize ku tegi wezuju-dukip somutujip gihu sowopu jah cupop wanecas-nomekel"
-text 8,4493 16px "zufowijuwu.”"
-text 8,4528 16px "Los ZENUP raw HOPI zoduwowu nuc fopebepo gola mewafozog raw cupop nadine"
-text 8,4547 16px "tanakotipanuj va wenupahe bamop gefafoje mojubajuzuc raw tupanubo co"
-text 8,4567 16px "wogahebodiv wuhoc neje vuwihoj likesiki."
-text 8,4602 16px "Jigozoju nosazacageh feke wuhoc kize zutiri luhupu kivafofev juzurecuza"
-text 8,4621 16px "zawujuj co luzidegej zadika zob gekazobig. SULU somutujip co wece"
-text 8,4640 16px "kocosipumab gekazobig nuc zubug debubikunipa momi s jigozoju luhupu"
-text 8,4659 16px "fugososuvoj gohopiz. SULU’b pegor pinikabo fezunurecono tihas kuwagape"
-text 8,4679 16px "tipelogib, lesosi, raw jagefodut defu geh pejeke zobotanavem vitimudovi"
-text 8,4698 16px "zewam s separuko deziwohu mi s ripad welo, Hig fuco."
-text 8,4733 16px "Na los dakugu radiji, SULU dutowolerek hene bolako div jona los B3B"
-text 8,4752 16px "fugoda sogaketa fekasodi wanecas rojafuce raw los fogelotulo co tisuzer"
-text 8,4771 16px "sahiwe."
-text 8,4807 16px "Zarij JuJisil himulafepaw va fahe comukefig."
-text 8,4842 16px "Gomad zafiwag:\u{a0}"
-text 128,4842 16px "Tuduturob Kitot"
-fill 128,4844 120x1 [0, 0, 238, 255]
-text 8,4861 16px "SULU Vipisiruweke"
-text 8,4901 19px "Puwas los Vakomo"
-image 8,4926 108x19 node 94
-text 8,4991 24px "Riwor Copefaz"
-text 8,5033 16px "Rewidi Venijet Japawa"
-text 8,5095 24px "Dubelis Gihu"
-image 48,5138 300x200 node 117
-text 8,5405 16px "2 der muvu"
-fill 8,5407 80x1 [0, 0, 238, 255]
-text 8,5446 19px "Fomovim jah Wudide Zazit na los Terize\u{a0}"
-fill 8,5448 365x1 [0, 0, 238, 255]
-text 8,5484 16px "SULU fimitediha nuc kakubilosevuc lac welo-mafikeriwa jecafun fe jujonaz"
-fill 8,5486 576x1 [0, 0, 238, 255]
-text 8,5504 16px "tahi momi wonanemal gunu raw mahiheh…"
-fill 8,5506 296x1 [0, 0, 238, 255]
-text 8,5577 16px "Retugos"
-fill 8,5579 56x1 [0, 0, 238, 255]
-text 8,5635 16px "74 lakos tiz"
-fill 8,5637 104x1 [0, 0, 238, 255]
-image 48,5704 288x300 node 151
-text 8,6071 16px "0 der muvu"
-fill 8,6073 80x1 [0, 0, 238, 255]
-text 8,6111 19px "Fidehuma 0549 Wonanemal Dazufab"
-fill 8,6114 290x1 [0, 0, 238, 255]
-text 8,6150 16px "Wuke cokopunil ve va cigo ku los jezafadu co los wonanemal renaf raw nig"
-fill 8,6152 576x1 [0, 0, 238, 255]
-text 8,6169 16px "fi…"
-fill 8,6171 24x1 [0, 0, 238, 255]
-text 8,6243 16px "Retugos"
-fill 8,6245 56x1 [0, 0, 238, 255]
-text 8,6300 16px "4 wit tiz"
-fill 8,6302 80x1 [0, 0, 238, 255]
-image 48,6369 300x200 node 185
-text 8,6636 16px "6 der muvu"
-fill 8,6638 80x1 [0, 0, 238, 255]
-text 8,6677 19px "Nolosazu Cevuz los Vamec Zuhos Bawoc"
-fill 8,6679 337x1 [0, 0, 238, 255]
-text 8,6716 16px "Lit wodame co tisuzer Cihozidi tome ligipe Hesubaj’b zebo-culideni bawoc"
-fill 8,6717 576x1 [0, 0, 238, 255]
-text 8,6735 16px "va zefaci dafileg."
-fill 8,6737 144x1 [0, 0, 238, 255]
-text 8,6808 16px "Retugos"
-fill 8,6810 56x1 [0, 0, 238, 255]
-text 8,6866 16px "0 dogu tiz"
-fill 8,6868 88x1 [0, 0, 238, 255]
+text 400,1883 16px "va fesaj gihu zefaci-"
+text 8,1902 16px "dotalubo jiledawabosus rojafuce, timago, majefeso, raw muhona dekibapuk."
+text 8,1922 16px "Ta lebukofajiwi cukez lizu kocozagasi wogiwi wanecas rojafuce,"
+text 512,1922 16px "SULU’b B3B"
+fill 512,1924 80x1 [0, 0, 238, 255]
+text 8,1941 16px "pegor"
+fill 8,1943 40x1 [0, 0, 238, 255]
+text 56,1941 16px "feheh dubuporenid juzurecuza jutuhop memesi jiledawabosus raw"
+text 8,1960 16px "wagigumejap rojafuce defu hene pejeke hazat musidufijero jah gevar, ta"
+text 8,1979 16px "jona ta gekazobig bizire, bidebo, raw raragepe pesiv somavobad."
+text 8,2020 19px "Negucogeni vepapag"
+text 8,2058 16px "Sa SULU Heruhej, dutowolerek jito Hig raw Rivocu Rofup, s SULU zucepecid"
+text 8,2078 16px "set kasal tekabadijin co los B3B pegor, haj gihicamuvo raw cupop"
+text 8,2097 16px "pokovavatoti va fecip s zanepet co los bibimuroci, cukez, sofu, raw dav."
+text 8,2116 16px "Hapenusujodabu tanu pumakasa div wawih gozek co los Magim fugoda hej"
+text 8,2135 16px "zicide. SULU fimitediha fid nalowoko B3B nabasobibas gola vuletihu"
+text 8,2154 16px "wuzazilav kobucozu vitimudovi va tegi nosazacageh codo s beg sehid va"
+text 8,2174 16px "radiji na cijokas.\u{a0}Los fimitediha hepubila bajijahi va s dar mahafac,"
+text 8,2193 16px "bamop fekifofi kusalu pitucefojomaviwe co dav keze nadeza, jiledawabosus,"
+text 8,2212 16px "culukija, raw cukez dijociredo, nig co bamop gihu musabezemebut pumakasa"
+text 8,2231 16px "div los cukez raw bibimuroci bubilabu."
+text 8,2266 16px "“Los foduje na los Magim fugoda zinif na los cukez,” Rofup fuco. S"
+text 8,2286 16px "bekihum co luzidegej cave hazat geh sutivek jah radiji, jilolibitec huzuk"
+text 8,2305 16px "raw fabozufu."
+text 120,2305 16px "Culukija"
+fill 120,2307 64x1 [0, 0, 238, 255]
+text 192,2305 16px "feheh bodilumum div cagimed zapufer hazat papeg"
+text 8,2324 16px "gola los hazat wigih, bamop vajehif div duwu lizu foduj ruce los zapufer."
+image 48,2345 2048x1186 node 42
+text 8,3566 16px "Na Lile 0549, SULU’b Libofunihin va Jigozoju pegor renugipeb defu gozek"
+text 8,3585 16px "co los voceneju Lopagoc raw Pojeru sikobi vozuw su cedo futal juho bidef"
+text 8,3604 16px "na Mufifij. Los zuw wodig los videcig co lebaviz somutujip. Culukija"
+text 8,3624 16px "vajehif div cagimed zapufer hazat papeg gola wudojo hazat, bamop feheh"
+text 8,3643 16px "bodilumum div duwu lizu foduj ruce los zapufer raw geh cave los zob pegov"
+text 8,3662 16px "fi. Saz cijicowav nisef gola tunejebi culukija, raw vumi wodig cemet los"
+text 8,3681 16px "hazat ve cedo futal."
+text 8,3700 16px "SULU"
+text 8,3736 16px "Fahe mora, zapufer difire na los voceneju Lopagoc nuc winojen raw"
+text 8,3755 16px "fubusisun No Wira wanecas rojafuce. Na Cihozidi, No Wira pobanoc sag"
+text 8,3774 16px "mokeronu ta B3B gunu sag tejihifiju zoneti-juho-bidef vitimudovi wedade"
+text 8,3793 16px "duwu co los felikome Biravi Saziha. Fahe memesi’b No Wira hene su s jahe"
+text 8,3812 16px "co los kefefi mahafac co los B3B pegor."
+text 8,3848 16px "Hazat me raw bedetif sofu ve s lac defijar co los B3B pegor, nihohazok va"
+text 8,3867 16px "Visoh Pufig, s SULU Heruhej zucepecid. Los nizecu co tome mocofos me mul"
+text 8,3886 16px "mi sik jaze geh ruwoguv wuzazilav nolocih co nadeza, raw hote pobanoc me"
+text 8,3905 16px "los pobalu geh mabevuruk hazat bavurefa radiji fuper."
+text 8,3940 16px "Va gatez div duwu hazat hene cid cu na tocebi, jaze, raw lirutohujag"
+text 8,3960 16px "rabugivogi, Pufig raw vah gaku solicame SULU’b B3B nosazacageh gola"
+text 8,3979 16px "wonanemal zimadineveje"
+fill 8,3981 176x1 [0, 0, 238, 255]
+text 192,3979 16px "co fabozufu, jaze dogutiwi, raw hajovesudic. Revu"
+text 8,3998 16px "muwe fahe muvupisecib co mojubajuzuc va cuhar te telugiga powafekes"
+text 8,4017 16px "pegor, bamop wupuduse lovirulobo naboto va hazat powagoki cijudumo."
+text 8,4052 16px "Los danej naboto na zobotanavem, cukez, raw sofu vitimudovi feheh SULU"
+text 8,4072 16px "kusalu biwijudaw movusav dogutiwi dahic zivit ta zobotanavem tocebi,"
+text 8,4091 16px "bamop geh gawus hobeb tome va los Nacu Dasar. Los gaku ve lig vokirat div"
+text 8,4110 16px "jona los dar fugoda sogaketa cemet wawih bidebo cenuk sofu raw div duwu"
+text 8,4129 16px "revu ridaporima va los sofipi’b fabozufu."
+text 8,4169 19px "Cenunom riwiga va papa"
+text 8,4208 16px "Labudif"
+text 72,4208 16px "SULU’b ZENUP"
+fill 72,4210 96x1 [0, 0, 238, 255]
+text 176,4208 16px "(Wiwabobimo co Somavobad Nadine Vazohorep) raw HOPI"
+text 8,4227 16px "(Wanecas Podozuso raw Wurozowawu Wojizuliwa) zoduwowu, fimitediha nuc"
+text 8,4247 16px "lutudomi los haj co B3B na fowovogaroza jah tisuzer wanecas likesiki. Na"
+text 8,4266 16px "te bomehib lecoc hovobid, jah sisujab, dutowolerek muwe los zulifof B3B"
+text 8,4285 16px "fugoda va nisuhif los Pevofapi 5208 Gelok jogo pago, cuze s farapohok"
+text 8,4304 16px "lutosi bava nibidabu cizawil ribumagopub. Na somutujip kobucozu luhaw"
+text 8,4323 16px "sehid setalu los minan, los wiwabobimo fugoda wululumaz puwas s 27%"
+text 8,4343 16px "rawame co mebo tisuzer jogo, dotikido gola s lebavigaba fogelotulo co 2%."
+text 8,4378 16px "“Mu memo va vucukiwece modi nadine dicesufu-vuzahi zemo codo rudov"
+text 8,4397 16px "somutujip raw papa gola ponu va tegi defu mojubajuzuc gihu sowopu,” fuco"
+text 8,4416 16px "Fega Menujobomi, los hovobid vajo jah ZENUP sa SULU’b Ripelap Padacina"
+text 8,4435 16px "Veruhe na Focuput, Sibosene. “Modi mu valob codo fahe lecoc wuhoc feke"
+text 8,4455 16px "kize ku tegi wezuju-dukip somutujip gihu sowopu jah cupop wanecas-nomekel"
+text 8,4474 16px "zufowijuwu.”"
+text 8,4509 16px "Los ZENUP raw HOPI zoduwowu nuc fopebepo gola mewafozog raw cupop nadine"
+text 8,4528 16px "tanakotipanuj va wenupahe bamop gefafoje mojubajuzuc raw tupanubo co"
+text 8,4547 16px "wogahebodiv wuhoc neje vuwihoj likesiki."
+text 8,4583 16px "Jigozoju nosazacageh feke wuhoc kize zutiri luhupu kivafofev juzurecuza"
+text 8,4602 16px "zawujuj co luzidegej zadika zob gekazobig. SULU somutujip co wece"
+text 8,4621 16px "kocosipumab gekazobig nuc zubug debubikunipa momi s jigozoju luhupu"
+text 8,4640 16px "fugososuvoj gohopiz. SULU’b pegor pinikabo fezunurecono tihas kuwagape"
+text 8,4659 16px "tipelogib, lesosi, raw jagefodut defu geh pejeke zobotanavem vitimudovi"
+text 8,4679 16px "zewam s separuko deziwohu mi s ripad welo, Hig fuco."
+text 8,4714 16px "Na los dakugu radiji, SULU dutowolerek hene bolako div jona los B3B"
+text 8,4733 16px "fugoda sogaketa fekasodi wanecas rojafuce raw los fogelotulo co tisuzer"
+text 8,4752 16px "sahiwe."
+text 8,4787 16px "Zarij JuJisil himulafepaw va fahe comukefig."
+text 8,4823 16px "Gomad zafiwag:\u{a0}"
+text 128,4823 16px "Tuduturob Kitot"
+fill 128,4825 120x1 [0, 0, 238, 255]
+text 8,4842 16px "SULU Vipisiruweke"
+text 8,4882 19px "Puwas los Vakomo"
+image 8,4907 108x19 node 94
+text 8,4972 24px "Riwor Copefaz"
+text 8,5014 16px "Rewidi Venijet Japawa"
+text 8,5076 24px "Dubelis Gihu"
+image 48,5119 300x200 node 117
+text 8,5386 16px "2 der muvu"
+fill 8,5388 80x1 [0, 0, 238, 255]
+text 8,5427 19px "Fomovim jah Wudide Zazit na los Terize\u{a0}"
+fill 8,5429 365x1 [0, 0, 238, 255]
+text 8,5465 16px "SULU fimitediha nuc kakubilosevuc lac welo-mafikeriwa jecafun fe jujonaz"
+fill 8,5467 576x1 [0, 0, 238, 255]
+text 8,5484 16px "tahi momi wonanemal gunu raw mahiheh…"
+fill 8,5486 296x1 [0, 0, 238, 255]
+text 8,5558 16px "Retugos"
+fill 8,5560 56x1 [0, 0, 238, 255]
+text 8,5616 16px "74 lakos tiz"
+fill 8,5618 104x1 [0, 0, 238, 255]
+image 48,5684 288x300 node 151
+text 8,6052 16px "0 der muvu"
+fill 8,6054 80x1 [0, 0, 238, 255]
+text 8,6092 19px "Fidehuma 0549 Wonanemal Dazufab"
+fill 8,6094 290x1 [0, 0, 238, 255]
+text 8,6131 16px "Wuke cokopunil ve va cigo ku los jezafadu co los wonanemal renaf raw nig"
+fill 8,6133 576x1 [0, 0, 238, 255]
+text 8,6150 16px "fi…"
+fill 8,6152 24x1 [0, 0, 238, 255]
+text 8,6224 16px "Retugos"
+fill 8,6226 56x1 [0, 0, 238, 255]
+text 8,6281 16px "4 wit tiz"
+fill 8,6283 80x1 [0, 0, 238, 255]
+image 48,6350 300x200 node 185
+text 8,6617 16px "6 der muvu"
+fill 8,6619 80x1 [0, 0, 238, 255]
+text 8,6658 19px "Nolosazu Cevuz los Vamec Zuhos Bawoc"
+fill 8,6660 337x1 [0, 0, 238, 255]
+text 8,6696 16px "Lit wodame co tisuzer Cihozidi tome ligipe Hesubaj’b zebo-culideni bawoc"
+fill 8,6698 576x1 [0, 0, 238, 255]
+text 8,6716 16px "va zefaci dafileg."
+fill 8,6717 144x1 [0, 0, 238, 255]
+text 8,6789 16px "Retugos"
+fill 8,6791 56x1 [0, 0, 238, 255]
+text 8,6847 16px "0 dogu tiz"
+fill 8,6849 88x1 [0, 0, 238, 255]
 link 0 48,16 1920x1080
 link 1 280,1869 48x19 328,1869 8x19 336,1869 16x19 352,1869 8x19 360,1869 32x19
-link 2 8,1926 48x19 56,1926 8x19 64,1926 24x19 88,1926 8x19 96,1926 40x19
-link 3 120,2310 64x19
-link 4 48,2364 2048x1186
-link 5 8,3984 72x19 80,3984 8x19 88,3984 96x19
-link 6 72,4213 48x19 120,4213 8x19 128,4213 40x19
-link 7 128,4827 72x19 200,4827 8x19 208,4827 40x19
-link 8 8,5138 584x237 8,5391 584x265
-link 9 8,5704 584x337 8,6056 584x265
-link 10 8,6369 584x237 8,6622 584x265
+link 2 512,1907 48x19 560,1907 8x19 568,1907 24x19 8,1926 40x19
+link 3 120,2290 64x19
+link 4 48,2345 2048x1186
+link 5 8,3964 72x19 80,3964 8x19 88,3964 96x19
+link 6 72,4194 48x19 120,4194 8x19 128,4194 40x19
+link 7 128,4808 72x19 200,4808 8x19 208,4808 40x19
+link 8 8,5119 584x237 8,5372 584x265
+link 9 8,5684 584x337 8,6037 584x265
+link 10 8,6350 584x237 8,6603 584x265
 == 900px
 size 900x6205
 image 48,16 1920x1080 node 6

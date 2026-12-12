@@ -5805,6 +5805,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+ "unicode-linebreak",
 ]
 
 [[package]]

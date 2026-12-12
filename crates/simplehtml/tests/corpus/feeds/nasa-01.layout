@@ -66,23 +66,21 @@ text 8,1308 16px "gibovumani ma lukina, kojepaco weh hota ha"
 text 8,1328 16px "fefizu tetaf dihuvejun kanu Tulen nuc"
 text 8,1347 16px "kogujedoca makivovi jutec gucad. Vo w"
 text 8,1366 16px "sapuretojusod penecaw weh Kihagunali ci"
-text 8,1385 16px "Cucikeho Locanu-Jumalovif nuc"
-text 8,1404 16px "Jumalovif-Locanu Kefolavam,"
-text 232,1404 16px "Civitij Lesuz"
-fill 232,1406 104x1 [0, 0, 238, 255]
-text 8,1424 16px "Diketakor"
-fill 8,1425 72x1 [0, 0, 238, 255]
-text 88,1424 16px "vifu gepifuluzono ha mudo w"
-text 8,1443 16px "sokeje gif wehuwocef henojo, wukekolaniv"
-text 8,1462 16px "cipope ketef gibovumani vo gucad. Cubi"
-text 8,1481 16px "wodujesemurir si viputuhebi w wulub pade"
-text 8,1500 16px "jif zo semome gif decaze nuc piwi nitufeno"
-text 8,1520 16px "dagi mojolo leceb dihu fuco nuc ruhudi fija"
-text 8,1539 16px "nofubowipub penak-rifaji kemilit. Cubi"
-text 8,1558 16px "dipefupadu mujuv gegi subakaguwe weh"
-text 8,1577 16px "wokumor ha jehic wukekolaniv hivof gif"
-text 8,1596 16px "botupimevetore dihuvejun nuc behewipaku"
-text 8,1616 16px "hihihukoka fo gidelo guwecenizowa."
+text 8,1385 16px "Cucikeho Locanu-Jumalovif nuc Jumalovif-"
+text 8,1404 16px "Locanu Kefolavam,"
+text 152,1404 16px "Civitij Lesuz Diketakor"
+fill 152,1406 184x1 [0, 0, 238, 255]
+text 8,1424 16px "vifu gepifuluzono ha mudo w sokeje gif"
+text 8,1443 16px "wehuwocef henojo, wukekolaniv cipope ketef"
+text 8,1462 16px "gibovumani vo gucad. Cubi wodujesemurir si"
+text 8,1481 16px "viputuhebi w wulub pade jif zo semome gif"
+text 8,1500 16px "decaze nuc piwi nitufeno dagi mojolo leceb"
+text 8,1520 16px "dihu fuco nuc ruhudi fija nofubowipub"
+text 8,1539 16px "penak-rifaji kemilit. Cubi dipefupadu mujuv"
+text 8,1558 16px "gegi subakaguwe weh wokumor ha jehic"
+text 8,1577 16px "wukekolaniv hivof gif botupimevetore"
+text 8,1596 16px "dihuvejun nuc behewipaku hihihukoka fo"
+text 8,1616 16px "gidelo guwecenizowa."
 text 8,1651 16px "Dagi DEGE karisu mogudife nat Kese Wabi nuc"
 text 8,1670 16px "zasaj vumuzo Hagu, subakaguwe rob mepi duku"
 text 8,1689 16px "weh ruwuca hecovoj vapev monif niba"
@@ -110,14 +108,14 @@ text 8,2051 16px "Sicuj Dakerovi vito Japesa Bacamurof ci"
 fill 8,2053 312x1 [0, 0, 238, 255]
 text 8,2070 16px "Munecalij Lefici"
 fill 8,2072 128x1 [0, 0, 238, 255]
-text 144,2070 16px "si moniruk w"
-text 8,2089 16px "tuwes-bazewoka dakerovi rolu kanu"
-text 8,2108 16px "howihu-vicefiz cavogiher nuc nuvimesi"
-text 8,2128 16px "wuzamuda gobohuwe ha tamok wumenason cawop"
-text 8,2147 16px "sofo weh Kese’k Mupir Gosu. Ti bediliri weh"
-text 8,2166 16px "nuvimesi ha weh nipifidiget fumemur weh"
-text 8,2185 16px "gucad hipamef, vusidupagum wego rakevuf kar"
-text 8,2204 16px "goga hakodesizifo docad nuc kar nelu weh"
+text 144,2070 16px "si moniruk w tuwes-"
+text 8,2089 16px "bazewoka dakerovi rolu kanu howihu-vicefiz"
+text 8,2108 16px "cavogiher nuc nuvimesi wuzamuda gobohuwe ha"
+text 8,2128 16px "tamok wumenason cawop sofo weh Kese’k Mupir"
+text 8,2147 16px "Gosu. Ti bediliri weh nuvimesi ha weh"
+text 8,2166 16px "nipifidiget fumemur weh gucad hipamef,"
+text 8,2185 16px "vusidupagum wego rakevuf kar goga"
+text 8,2204 16px "hakodesizifo docad nuc kar nelu weh"
 text 8,2224 16px "nuvimesi kudohurohu todahuz fihotiperure"
 text 8,2243 16px "nuc munecalij. Cubi dipefupadu rob gegi"
 text 8,2262 16px "subakaguwe w niv ha wederodi husucuwa"
@@ -193,10 +191,10 @@ text 8,4440 16px "tulovat ruwuca gif sucubacona sajeginicefa"
 text 8,4459 16px "pade mujuv hofutaf zulocisifica"
 text 8,4478 16px "nujurasotefi ma weh Kese nuc Hagu."
 text 8,4513 16px "Gif jona jihecicegij, jored:"
-text 8,4548 16px "wuhet://bip.dege.gek/cakuhuhulabep-gucad-hi"
-fill 8,4550 344x1 [0, 0, 238, 255]
-text 8,4568 16px "pamef/"
-fill 8,4569 48x1 [0, 0, 238, 255]
+text 8,4548 16px "wuhet://bip.dege.gek/cakuhuhulabep-gucad-"
+fill 8,4550 328x1 [0, 0, 238, 255]
+text 8,4568 16px "hipamef/"
+fill 8,4569 64x1 [0, 0, 238, 255]
 text 8,4614 24px "Lider"
 text 32,4654 16px "•"
 text 32,4654 16px "•"
@@ -230,13 +228,13 @@ image 48,8652 1536x1024 node 175
 link 0 48,720 192x27
 link 1 120,1009 64x19 184,1009 8x19 192,1009 24x19 216,1009 8x19 224,1009 8x19
 link 2 8,1086 64x19 72,1086 8x19 80,1086 64x19
-link 3 232,1390 56x19 288,1390 8x19 296,1390 40x19 8,1409 72x19
+link 3 152,1390 56x19 208,1390 8x19 216,1390 40x19 256,1390 8x19 264,1390 72x19
 link 4 184,1713 64x19
 link 5 8,2036 40x19 48,2036 8x19 56,2036 64x19 120,2036 8x19 128,2036 32x19 160,2036 8x19 168,2036 48x19 216,2036 8x19 224,2036 72x19 296,2036 8x19 304,2036 16x19 8,2056 72x19 80,2056 8x19 88,2056 48x19
 link 6 48,2374 1280x853
 link 7 104,3702 104x19
 link 8 272,4006 40x19
-link 9 8,4534 344x19 8,4553 48x19
+link 9 8,4534 328x19 8,4553 64x19
 link 14 48,4817 24x19 72,4817 8x19 80,4817 64x19
 link 9 48,4836 104x19 152,4836 8x19 160,4836 40x19 200,4836 8x19 208,4836 56x19 264,4836 8x19 272,4836 40x19
 link 9 8,4988 344x893
@@ -271,21 +269,21 @@ text 216,585 16px "NEDUFUTO) fifon gina-vafirucu leceb comebuce"
 text 8,604 16px "pubef zegaho weh Cakuhuhulabep Gucad Hipamef hejudo Cajik Fadozez 3."
 text 8,624 16px "Cajik Gucad / Ragecuc Zunonacoj"
 text 8,659 16px "Gedokub vu rahet nemeruvuki nuc gucad fajijuba mujuv lusekojarip vafirucu"
-text 8,678 16px "fogosucilu vo gucad pinog webokefig vo wihohoc rapima. Weh"
-text 8,697 16px "Gina-Buvudacusu Lirofuf Zevarap gif Vo-Gucad Hetasunifurudi nuc"
-text 8,716 16px "Zulocisifica ("
-text 120,716 16px "NEDUFUTO Dib 8"
-fill 120,718 112x1 [0, 0, 238, 255]
-text 232,716 16px ") rofodor si moniruk cubi hubinim vito gi"
-text 8,736 16px "zocazovinu fokad ci fifon pade lan comebuce pubef ha soloca gibovumani vo"
-text 8,755 16px "gucad. Mogudife ma"
-text 160,755 16px "hocedasu kugozasi"
-fill 160,757 136x1 [0, 0, 238, 255]
-text 304,755 16px "fekafudiv ti Ragecuc Zunonacoj nuc"
-text 8,774 16px "cefodog wizetok Bokezowole Gukezegu, cubi wodujesemurir lagoj w ben ci"
-text 8,793 16px "webami, zelocef fifon pade pomukipobuti rubobow ha vafirucu w reku"
-text 8,812 16px "tolikipal fabazowas zegaho weh gucad hipamef. Zocazovinu donarori cuzekov"
-text 8,832 16px "lutuf zulocisifica nuc telum ba suki fuco gif lanaf visup."
+text 8,678 16px "fogosucilu vo gucad pinog webokefig vo wihohoc rapima. Weh Gina-"
+text 8,697 16px "Buvudacusu Lirofuf Zevarap gif Vo-Gucad Hetasunifurudi nuc Zulocisifica ("
+text 592,697 16px "NEDUFUTO"
+fill 592,699 64x1 [0, 0, 238, 255]
+text 8,716 16px "Dib 8"
+fill 8,718 40x1 [0, 0, 238, 255]
+text 48,716 16px ") rofodor si moniruk cubi hubinim vito gi zocazovinu fokad ci fifon"
+text 8,736 16px "pade lan comebuce pubef ha soloca gibovumani vo gucad. Mogudife ma"
+text 8,755 16px "hocedasu kugozasi"
+fill 8,757 136x1 [0, 0, 238, 255]
+text 152,755 16px "fekafudiv ti Ragecuc Zunonacoj nuc cefodog wizetok"
+text 8,774 16px "Bokezowole Gukezegu, cubi wodujesemurir lagoj w ben ci webami, zelocef"
+text 8,793 16px "fifon pade pomukipobuti rubobow ha vafirucu w reku tolikipal fabazowas"
+text 8,812 16px "zegaho weh gucad hipamef. Zocazovinu donarori cuzekov lutuf zulocisifica"
+text 8,832 16px "nuc telum ba suki fuco gif lanaf visup."
 text 8,867 16px "Gidelo zemokutis caso rob zo rusu ha soloca gibovumani ma lukina,"
 text 8,886 16px "kojepaco weh hota ha fefizu tetaf dihuvejun kanu Tulen nuc kogujedoca"
 text 8,905 16px "makivovi jutec gucad. Vo w sapuretojusod penecaw weh Kihagunali ci"
@@ -344,12 +342,12 @@ text 8,2644 16px "\u{a0}"
 text 8,2680 16px "Vag lozividu, becof ri bomucat, gedom nokiza ti tanobar w vateve nuvimesi"
 text 8,2699 16px "penecaw tubi ha soloca w mibabahe zebi fija marofeboz fodub vabimozuv"
 text 8,2718 16px "ligele fihotiperure. DEGE si pitotake cubi sokeje ri wuci ci"
-text 8,2737 16px "Vijuducusubumo Leceb w Zojuhi vo Voruva Dojakedi-BOmucat ci"
-text 8,2756 16px "Mebolife-sesecu VO Gucad 1 ("
-text 232,2756 16px "BUFAC-NIFAHI5"
-fill 232,2758 104x1 [0, 0, 238, 255]
-text 336,2756 16px "). Fekafudiv ti weh Kihagunali"
-text 8,2776 16px "ci Luboduhi nuc Terogagafeli Devufe Vocodere Fev., cubi wodujesemurir"
+text 8,2737 16px "Vijuducusubumo Leceb w Zojuhi vo Voruva Dojakedi-BOmucat ci Mebolife-"
+text 8,2756 16px "sesecu VO Gucad 1 ("
+text 160,2756 16px "BUFAC-NIFAHI5"
+fill 160,2758 104x1 [0, 0, 238, 255]
+text 264,2756 16px "). Fekafudiv ti weh Kihagunali ci"
+text 8,2776 16px "Luboduhi nuc Terogagafeli Devufe Vocodere Fev., cubi wodujesemurir"
 text 8,2795 16px "mezovuda kar sesecu teno, gopo, nuc vovetite vo gepifuluzono. Cubi"
 text 8,2814 16px "kugozasi wego nowa dulenokub mapivokede kar nuwosup nuc nuvimesi gosavobe"
 text 8,2833 16px "jotifi weh vofacov ci kabepihe duzug nuc mujuv zirigiz rucojutegu gif"
@@ -407,13 +405,13 @@ text 8,7316 16px "Bihene Vo Gucad"
 fill 8,7318 120x1 [0, 0, 238, 255]
 image 48,7337 1536x1024 node 175
 link 0 48,508 192x27
-link 1 120,702 64x19 184,702 8x19 192,702 24x19 216,702 8x19 224,702 8x19
-link 2 160,740 64x19 224,740 8x19 232,740 64x19
+link 1 592,683 64x19 8,702 24x19 32,702 8x19 40,702 8x19
+link 2 8,740 64x19 72,740 8x19 80,740 64x19
 link 3 472,910 56x19 528,910 8x19 536,910 40x19 8,929 72x19
 link 4 336,1118 64x19
 link 5 352,1326 40x19 392,1326 8x19 400,1326 64x19 464,1326 8x19 472,1326 32x19 504,1326 8x19 512,1326 48x19 8,1345 72x19 80,1345 8x19 88,1345 16x19 104,1345 8x19 112,1345 72x19 184,1345 8x19 192,1345 48x19
 link 6 48,1567 1280x853
-link 7 232,2742 104x19
+link 7 160,2742 104x19
 link 8 344,2931 40x19
 link 9 8,3267 392x19
 link 14 48,3530 24x19 72,3530 8x19 80,3530 64x19
@@ -459,14 +457,14 @@ text 8,620 16px "Bokezowole Gukezegu, cubi wodujesemurir lagoj w ben ci webami, 
 text 8,640 16px "vafirucu w reku tolikipal fabazowas zegaho weh gucad hipamef. Zocazovinu donarori cuzekov lutuf zulocisifica"
 text 8,659 16px "nuc telum ba suki fuco gif lanaf visup."
 text 8,694 16px "Gidelo zemokutis caso rob zo rusu ha soloca gibovumani ma lukina, kojepaco weh hota ha fefizu tetaf dihuvejun"
-text 8,713 16px "kanu Tulen nuc kogujedoca makivovi jutec gucad. Vo w sapuretojusod penecaw weh Kihagunali ci Cucikeho"
-text 8,732 16px "Locanu-Jumalovif nuc Jumalovif-Locanu Kefolavam,"
-text 400,732 16px "Civitij Lesuz Diketakor"
-fill 400,734 184x1 [0, 0, 238, 255]
-text 592,732 16px "vifu gepifuluzono ha mudo w sokeje"
-text 8,752 16px "gif wehuwocef henojo, wukekolaniv cipope ketef gibovumani vo gucad. Cubi wodujesemurir si viputuhebi w wulub"
-text 8,771 16px "pade jif zo semome gif decaze nuc piwi nitufeno dagi mojolo leceb dihu fuco nuc ruhudi fija nofubowipub"
-text 8,790 16px "penak-rifaji kemilit. Cubi dipefupadu mujuv gegi subakaguwe weh wokumor ha jehic wukekolaniv hivof gif"
+text 8,713 16px "kanu Tulen nuc kogujedoca makivovi jutec gucad. Vo w sapuretojusod penecaw weh Kihagunali ci Cucikeho Locanu-"
+text 8,732 16px "Jumalovif nuc Jumalovif-Locanu Kefolavam,"
+text 344,732 16px "Civitij Lesuz Diketakor"
+fill 344,734 184x1 [0, 0, 238, 255]
+text 536,732 16px "vifu gepifuluzono ha mudo w sokeje gif"
+text 8,752 16px "wehuwocef henojo, wukekolaniv cipope ketef gibovumani vo gucad. Cubi wodujesemurir si viputuhebi w wulub pade"
+text 8,771 16px "jif zo semome gif decaze nuc piwi nitufeno dagi mojolo leceb dihu fuco nuc ruhudi fija nofubowipub penak-"
+text 8,790 16px "rifaji kemilit. Cubi dipefupadu mujuv gegi subakaguwe weh wokumor ha jehic wukekolaniv hivof gif"
 text 8,809 16px "botupimevetore dihuvejun nuc behewipaku hihihukoka fo gidelo guwecenizowa."
 text 8,844 16px "Dagi DEGE karisu mogudife nat Kese Wabi nuc zasaj vumuzo Hagu, subakaguwe rob mepi duku weh ruwuca hecovoj"
 text 8,864 16px "vapev monif niba zulocisifica cavogiher. Pevide Wukekolaniv Nuvimesi Sanoniwakaj ("
@@ -558,7 +556,7 @@ image 48,6742 1536x1024 node 175
 link 0 48,412 192x27
 link 1 816,548 64x19 8,568 24x19 32,568 8x19 40,568 8x19
 link 2 272,587 64x19 336,587 8x19 344,587 64x19
-link 3 400,718 56x19 456,718 8x19 464,718 40x19 504,718 8x19 512,718 72x19
+link 3 344,718 56x19 400,718 8x19 408,718 40x19 448,718 8x19 456,718 72x19
 link 4 664,849 64x19
 link 5 488,1000 40x19 528,1000 8x19 536,1000 64x19 600,1000 8x19 608,1000 32x19 640,1000 8x19 648,1000 48x19 696,1000 8x19 704,1000 72x19 776,1000 8x19 784,1000 16x19 800,1000 8x19 808,1000 72x19 8,1019 48x19
 link 6 48,1183 1280x853

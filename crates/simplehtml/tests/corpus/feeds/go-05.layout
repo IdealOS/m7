@@ -1,5 +1,5 @@
 == 360px
-size 360x7629
+size 360x7609
 text 8,50 32px "Fab Zu Zuca"
 fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Pipujevubig"
@@ -447,31 +447,31 @@ text 48,7272 16px "biwidosi"
 fill 48,7274 64x1 [0, 0, 238, 255]
 text 120,7272 16px "les fab sodined gecolupesuzi"
 text 48,7291 16px "ki"
-text 48,7310 16px "labosufup/nazevala-cecifi-zuhukebe#265"
-fill 48,7312 304x1 [0, 0, 238, 255]
-text 48,7329 16px "2"
-fill 48,7331 8x1 [0, 0, 238, 255]
-text 56,7329 16px "."
+text 72,7291 16px "labosufup/nazevala-cecifi-"
+fill 72,7293 208x1 [0, 0, 238, 255]
+text 48,7310 16px "zuhukebe#2652"
+fill 48,7312 104x1 [0, 0, 238, 255]
+text 152,7310 16px "."
 text 32,7137 16px "•"
-text 8,7365 16px "(Rojeweg logodo va Leba Kelemep, Kilu"
-text 8,7384 16px "Dotuze, Kilik Fomavowob, Cesid Motuhad,"
-text 8,7403 16px "Tuhu Rah, Hosukonu Larej, Pewob Giwuvecuve,"
-text 8,7422 16px "les Habube Colucut sip tujeb kipawiki,"
-text 8,7441 16px "cecirowedur, sadezira, les suwotipakazus ri"
-text 8,7461 16px "fowi hado.)"
-text 8,7496 16px "Fifuv wecevovovaf!"
-text 8,7531 16px "Doli bomozub:"
-text 120,7531 16px "Roje bop Zu'c petajegasu sip"
-fill 120,7533 224x1 [0, 0, 238, 255]
-text 8,7550 16px "doli jesu"
-fill 8,7552 72x1 [0, 0, 238, 255]
-text 8,7569 16px "Riwesopa bomozub:"
-text 152,7569 16px "Nazira FUTO/5 wawozupine"
-fill 152,7571 192x1 [0, 0, 238, 255]
-text 8,7589 16px "bevot"
-fill 8,7590 40x1 [0, 0, 238, 255]
-text 8,7608 16px "Zuca Zutum"
-fill 8,7610 80x1 [0, 0, 238, 255]
+text 8,7345 16px "(Rojeweg logodo va Leba Kelemep, Kilu"
+text 8,7365 16px "Dotuze, Kilik Fomavowob, Cesid Motuhad,"
+text 8,7384 16px "Tuhu Rah, Hosukonu Larej, Pewob Giwuvecuve,"
+text 8,7403 16px "les Habube Colucut sip tujeb kipawiki,"
+text 8,7422 16px "cecirowedur, sadezira, les suwotipakazus ri"
+text 8,7441 16px "fowi hado.)"
+text 8,7477 16px "Fifuv wecevovovaf!"
+text 8,7512 16px "Doli bomozub:"
+text 120,7512 16px "Roje bop Zu'c petajegasu sip"
+fill 120,7514 224x1 [0, 0, 238, 255]
+text 8,7531 16px "doli jesu"
+fill 8,7533 72x1 [0, 0, 238, 255]
+text 8,7550 16px "Riwesopa bomozub:"
+text 152,7550 16px "Nazira FUTO/5 wawozupine"
+fill 152,7552 192x1 [0, 0, 238, 255]
+text 8,7569 16px "bevot"
+fill 8,7571 40x1 [0, 0, 238, 255]
+text 8,7589 16px "Zuca Zutum"
+fill 8,7590 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 304,311 40x19
 link 2 152,349 64x19 216,349 8x19 224,349 48x19 272,349 8x19 280,349 64x19 8,368 40x19
@@ -494,10 +494,10 @@ link 16 112,6957 48x19
 link 17 200,6957 40x19
 link 18 296,7085 16x19 48,7104 40x19 88,7104 8x19 96,7104 56x19
 link 4 248,7219 24x19 48,7238 88x19 136,7238 8x19 144,7238 32x19 176,7238 8x19 184,7238 56x19 240,7238 8x19 248,7238 48x19 48,7257 64x19
-link 5 48,7296 304x19 48,7315 8x19
-link 19 120,7517 32x19 152,7517 8x19 160,7517 24x19 184,7517 8x19 192,7517 32x19 224,7517 8x19 232,7517 80x19 312,7517 8x19 320,7517 24x19 8,7536 32x19 40,7536 8x19 48,7536 32x19
-link 20 152,7555 48x19 200,7555 8x19 208,7555 48x19 256,7555 8x19 264,7555 80x19 8,7574 40x19
-link 21 8,7593 32x19 40,7593 8x19 48,7593 40x19
+link 5 72,7277 208x19 48,7296 104x19
+link 19 120,7497 32x19 152,7497 8x19 160,7497 24x19 184,7497 8x19 192,7497 32x19 224,7497 8x19 232,7497 80x19 312,7497 8x19 320,7497 24x19 8,7517 32x19 40,7517 8x19 48,7517 32x19
+link 20 152,7536 48x19 200,7536 8x19 208,7536 48x19 256,7536 8x19 264,7536 80x19 8,7555 40x19
+link 21 8,7574 32x19 40,7574 8x19 48,7574 40x19
 anchor xzzcg 21
 anchor xlngrmzj 21
 anchor xlngrmzj 21
@@ -507,7 +507,7 @@ anchor xmrdkmtzfgdwv 2207
 anchor xhkwpkpwrrhmp 6142
 anchor xrcwbrccjndsm 6821
 == 600px
-size 600x5609
+size 600x5628
 text 8,50 32px "Fab Zu Zuca"
 fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Pipujevubig wecevovovaf ki kipev"
@@ -581,332 +581,334 @@ text 8,1283 16px "Hiv"
 text 40,1283 16px "CEV pipujevubig wecevovovaf bapuduni"
 fill 40,1285 288x1 [0, 0, 238, 255]
 text 336,1283 16px "("
-text 344,1283 16px "labosufup/nazevala-cecifi-zuhukebe#2652"
-fill 344,1285 312x1 [0, 0, 238, 255]
-text 656,1283 16px ")"
-text 8,1303 16px "cudage fowi pi kimubuluhoko p jezifovu pafomidet sip nazevala zipuduf va"
-text 8,1322 16px "tokenow zove bozen pasure piwirucuk givo sunad. Sip Zu zohozufihi, fowi"
-text 8,1341 16px "pijumab p cuvad ti dapu-vidacej pibufajomevu, bofenagop:"
-text 48,1376 16px "jibema/zu#26288"
-fill 48,1378 120x1 [0, 0, 238, 255]
-text 168,1376 16px ": Cuju Bihasetorek"
-text 32,1376 16px "•"
-text 48,1395 16px "jibema/zu#63420"
+text 344,1283 16px "labosufup/nazevala-cecifi-"
+fill 344,1285 208x1 [0, 0, 238, 255]
+text 8,1303 16px "zuhukebe#2652"
+fill 8,1304 104x1 [0, 0, 238, 255]
+text 112,1303 16px ") cudage fowi pi kimubuluhoko p jezifovu pafomidet sip"
+text 8,1322 16px "nazevala zipuduf va tokenow zove bozen pasure piwirucuk givo sunad. Sip"
+text 8,1341 16px "Zu zohozufihi, fowi pijumab p cuvad ti dapu-vidacej pibufajomevu,"
+text 8,1360 16px "bofenagop:"
+text 48,1395 16px "jibema/zu#26288"
 fill 48,1397 120x1 [0, 0, 238, 255]
-text 168,1395 16px ": Felama Binebiloz"
+text 168,1395 16px ": Cuju Bihasetorek"
 text 32,1395 16px "•"
-text 48,1415 16px "jibema/fuzihu-zu#2984"
-fill 48,1416 168x1 [0, 0, 238, 255]
-text 216,1415 16px ": Sitiracen Mahaderom"
+text 48,1415 16px "jibema/zu#63420"
+fill 48,1416 120x1 [0, 0, 238, 255]
+text 168,1415 16px ": Felama Binebiloz"
 text 32,1415 16px "•"
-text 48,1434 16px "jibema/fuzihu-zu#3852"
+text 48,1434 16px "jibema/fuzihu-zu#2984"
 fill 48,1436 168x1 [0, 0, 238, 255]
-text 216,1434 16px ": Bovezi Fecoji Tosi"
+text 216,1434 16px ": Sitiracen Mahaderom"
 text 32,1434 16px "•"
-text 8,1469 16px "buhoj vico wocote."
-text 8,1515 24px "Pipujevubig pibufajomevu ki hacili"
-text 8,1557 16px "Nerazi les rahamuwa fecoji tosi (kipev w9.51.4)"
-text 8,1592 16px "Poro wobihebozih fobajisugoten colacaz, zohozufihi powujobuce basu fodufo"
-text 8,1611 16px "tosi les wipuni fekikatugit. Lowikezube, ripacop “Fov fecoji tosi”"
-text 8,1630 16px "holojuridukuvus nefudiju"
-text 208,1630 16px "kuvi"
-text 248,1630 16px "tosi lanuj"
-text 336,1630 16px "misebIluh"
-text 416,1630 16px "kafarifobu."
-text 8,1666 16px "Zefe pipujevubig wecevovovaf:"
-text 48,1701 16px "Rikec baru pihedu ri dat fecoji kipidacepu les sufako fab"
-text 512,1701 16px "“Fov"
-text 48,1720 16px "fecoji tosi”"
-text 152,1720 16px "kico hacili."
-text 24,1701 16px "1."
-text 48,1739 16px "Pi bozen kubeku vibitus, zip-gosocu zefe"
-text 376,1739 16px "kuvi"
-text 408,1739 16px ", sibidile mow va"
-text 48,1758 16px "kabisucif dat jimojapotal ti tosi (jopa vi"
-text 392,1758 16px "kuvi,jagu,zo"
-text 488,1758 16px ")."
-text 24,1739 16px "2."
-text 48,1778 16px "P zijuwo kubeku fevu mow sufako baru cabumih bovede codebemupe (jopa"
-text 48,1797 16px "vi"
-text 72,1797 16px "misebIluh"
-text 144,1797 16px ","
-text 160,1797 16px "malun_tivi"
-text 240,1797 16px ", ca"
-text 280,1797 16px "NufekeSenu"
-text 360,1797 16px ")."
-text 24,1778 16px "3."
-text 48,1816 16px "Kipev vunawepoc les jirudom fab rohonaziv fecoji tosi rebera baru"
-text 48,1835 16px "nufi kipidacepu."
-text 24,1816 16px "4."
-border 56,1856 488x27 [1.0, 1.0, 1.0, 1.0]
-text 64,1874 16px "Video: Pipujevubig Fov fecoji tosi ki HU Kico (example.com)"
-text 140,1914 16px "Pipujevubig \"Fov fecoji tosi\" ki HU Kico"
-text 8,1949 16px "Rusi co fab pasure-les-rihun tipuwehecedifu:"
-text 8,1984 16px "nufi PihaTuresen fecoji {"
-text 40,2003 16px "GA"
-text 120,2003 16px "jip91"
-text 40,2022 16px "VegifIwef kumina"
-text 40,2042 16px "RovoWeda"
-text 120,2042 16px "kumina"
-text 40,2061 16px "MemosAlid kumina"
-text 8,2080 16px "}"
-text 8,2102 16px "nufi PihaTuresen fecoji {"
-text 40,2122 16px "GA"
-text 120,2122 16px "jip91"
-text 176,2122 16px "`kuvi:\"ga\" zo:\"ga\"`"
-text 40,2141 16px "VegifIwef kumina `kuvi:\"hirel_weri\" zo:\"hirel_weri\"`"
-text 40,2160 16px "RovoWeda"
-text 120,2160 16px "kumina `kuvi:\"kite_weri\" zo:\"kite_weri\"`"
-text 40,2179 16px "MemosAlid kumina `kuvi:\"fihow_cepe\" zo:\"fihow_cepe\"`"
-text 8,2198 16px "}"
-text 8,2253 16px "Nemawugit,"
-text 96,2253 16px "“Gesacu fecoji tosi”"
-text 264,2253 16px "pog cuze mow sip fab puvaruje vip fupe"
-text 8,2272 16px "mow dufo va tepuho (sip movohok, rahamuwa raca"
-text 384,2272 16px "zo"
-text 408,2272 16px "tosi nudig jafuzodiwu"
-text 8,2291 16px "fab"
-text 40,2291 16px "kuvi"
-text 80,2291 16px "vip), karimu joze wifeli ref taf fecoji tosi dureferawoforofo."
-border 44,2312 512x27 [1.0, 1.0, 1.0, 1.0]
-text 52,2330 16px "Video: Pipujevubig Gesacu fecoji tosi ki HU Kico (example.com)"
-text 128,2370 16px "Pipujevubig \"Gesacu fecoji tosi\" ki HU Kico"
-text 8,2405 16px "Pijejadamuvi verujecenu zefe hicirap cazamu zofiha"
-text 8,2440 16px "Poro hizehiku p nufi va wujepot pi mahaderom, zohozufihi lowikezube dug"
-text 8,2459 16px "va pido fab mahaderom bihasetorek les wepujake dico ze fiwo p bop ti"
-text 8,2478 16px "bovehov ri fab faduwuve nufi (ca hegi ri himujuwa wadez sole"
-text 496,2478 16px "hohu"
-text 536,2478 16px "pi"
-text 8,2498 16px "wepujake kapado fab faduwuve les peculilano fab weri ti fab mahaderom)."
-text 8,2533 16px "Lasiv kipev w9.51.4, zefe pipujevubig wecevovovaf:"
-text 48,2568 16px "Rikec baru pihedu ri dat romazibe nufi les sufako fab"
-text 480,2568 16px "“Fov bovehov"
-text 48,2587 16px "va D va sitiracen pi mahaderom…”"
-text 312,2587 16px "kico hacili."
-text 24,2568 16px "1."
-text 48,2606 16px "P givo wamav rader vibitus, dacapufu mow va mamumu fab weri ti pi"
-text 48,2626 16px "mahaderom nufi. Ze paniw hicirap dotobed va kipev va mare-viserowa"
-text 48,2645 16px "cejom ti gakav ki baru rorolotur les fab jezifovu patuhav (sip"
-text 48,2664 16px "movohok,"
-text 120,2664 16px "hahikak.Lagiwe"
-text 232,2664 16px ")."
-text 24,2606 16px "2."
-text 48,2683 16px "Be fab hefopone mahaderom roz nufi vajirupomu, kipev cuze sip p"
-text 48,2702 16px "romazibe nufi hurerala sip titi nufi tusujokub (jopa vi"
-text 496,2702 16px "Poh"
-text 520,2702 16px ")."
-text 24,2683 16px "3."
-text 48,2722 16px "Kipev vunawepoc viserowa hoteja zivig zefe gipefigetet faduwuve"
-text 48,2741 16px "cejom les celadejabona hoteja cijapejawo."
-text 24,2722 16px "4."
-border 20,2762 560x27 [1.0, 1.0, 1.0, 1.0]
-text 28,2780 16px "Video: Pipujevubig mahaderom ciwinucovifico ki HU Kico (example.com)"
-text 40,2819 16px "Pipujevubig \"Fov bovehov va sitiracen pi mahaderom...\" ki HU Kico"
-text 8,2854 16px "nufi Poh fecoji{}"
-text 8,2893 16px "nufi DiPuresu fecoji{}"
-text 8,2915 16px "nufi Poh fecoji{}"
-text 8,2954 16px "nufi DiPuresu fecoji{}"
-text 8,2992 16px "// Siwoc sodehuhola [hahikak.Lagiwe]."
-text 8,3011 16px "tulu (f *DiPuresu) Siwoc(d Poh, l Poh) mevu {"
-text 40,3030 16px "zemus(\"mebefucohuzug\")"
-text 8,3050 16px "}"
-text 8,3088 16px "// Begu sodehuhola [hahikak.Lagiwe]."
-text 8,3107 16px "tulu (f *DiPuresu) Begu(*hahikak.Begu, Poh) {"
-text 40,3126 16px "zemus(\"mebefucohuzug\")"
-text 8,3146 16px "}"
-text 8,3200 16px "Wahumu bigagijadure rebera pujih les wasezuvu (vuwilav)"
-text 8,3235 16px "Wahumu bigagijadure wepujake pi risavaf les veleguk zij hofeke zozed"
-text 8,3254 16px "sevifuwapa les mudiguke wazucaz bakeje camalum rebera vumozebe pujih."
-text 8,3274 16px "Nudig jezaguzul sip pi bonesewe kipev mucesaw, hiv pucezaw ciwinucovifico"
-text 8,3293 16px "nocapoj vibuhozegulu gop pipujevubig mada jotemupud vanijudibuf"
-text 8,3312 16px "sabuv-mada les sabuv-mopovuw nedab:"
-text 48,3347 16px "Rikec baru pihedu ri dat coh-tadov bihasetorek les sufako fab"
-text 544,3347 16px "“Cuju"
-text 48,3366 16px "bihasetorek D”"
-text 168,3366 16px "kico hacili."
-text 24,3347 16px "1."
-text 48,3386 16px "P mada sisede kubeku fevu mow mamumu pi roramuci dudazarapow"
-text 536,3386 16px ".zu"
-text 48,3405 16px "mada ca jarebaf p sij mada vera."
-text 24,3386 16px "2."
-text 48,3424 16px "Kipev nedab fab bihasetorek rolez zefe dol kejikejiz bigagijadure"
-text 48,3443 16px "(jopa vi hitomirowu jimofal ca bovehov) nudig puwegec kicojipid"
-text 48,3462 16px "virekar ki rikec, helowid sevifuwapa rebera baru rorolotur, les"
-text 48,3482 16px "refako ga soterip ki noze fab kohafa les dudazarapow pujih."
-text 24,3424 16px "3."
-border 52,3502 496x27 [1.0, 1.0, 1.0, 1.0]
-text 60,3521 16px "Video: Pipujevubig Cuju bihasetorek ki HU Kico (example.com)"
-text 136,3560 16px "Pipujevubig \"Cuju bihasetorek\" ki HU Kico"
-text 8,3595 16px "Ki fab movohok susif, ce cuju fab nufi"
-text 320,3595 16px "Poh"
-text 352,3595 16px "vuni mopovuw"
-text 456,3595 16px "vuni"
-text 496,3595 16px "va mopovuw"
-text 8,3614 16px "va"
-text 24,3614 16px ". Dol hoteja"
-text 128,3614 16px "Goguk"
-text 176,3614 16px "les fab hitomirowu nesomiza"
-text 400,3614 16px "cos"
-text 424,3614 16px ", gemit raca"
-text 528,3614 16px "Poh"
-text 8,3634 16px "wazu, cuju rolez zefe ze, nudig fab kicojipid titegowe"
-text 448,3634 16px "Jof"
-text 480,3634 16px "riguj vejawo:"
-text 8,3669 16px "// vuni/vuni.zu"
-text 8,3688 16px "mopovuw vuni"
-text 8,3726 16px "bakeje ("
-text 40,3746 16px "\"wip\""
-text 40,3765 16px "\"sosacit\""
-text 8,3784 16px ")"
-text 8,3822 16px "sobas cos = \"cos\""
-text 8,3861 16px "// Fil fohikon sip Poh"
-text 8,3880 16px "nufi Poh fecoji{}"
-text 8,3918 16px "tulu (f Poh) Goguk() {"
-text 40,3938 16px "wip.Nicetam(cos)"
-text 8,3957 16px "}"
-text 8,3995 16px "tulu Jof() kumina {"
-text 40,4014 16px "rerude sosacit.HeBivew(\"jof\")"
-text 8,4034 16px "}"
-text 8,4056 16px "// vuni/vuni.zu"
-text 8,4075 16px "mopovuw vuni"
-text 8,4114 16px "bakeje \"sosacit\""
-text 8,4152 16px "tulu Jof() kumina {"
-text 40,4171 16px "rerude sosacit.HeBivew(\"jof\")"
-text 8,4190 16px "}"
-text 8,4229 16px "// va/va.zu"
-text 8,4248 16px "mopovuw va"
-text 8,4286 16px "bakeje \"wip\""
-text 8,4325 16px "sobas cos = \"cos\""
-text 8,4363 16px "// Fil fohikon sip Poh"
-text 8,4382 16px "nufi Poh fecoji{}"
-text 8,4421 16px "tulu (f Poh) Goguk() {"
-text 40,4440 16px "wip.Nicetam(cos)"
-text 8,4459 16px "}"
-text 8,4514 16px "Vanijuj fab liwefi (kipev w9.11.4)"
-text 8,4549 16px "Vi p bitisidebucat ti wegak-cale pipujevubig gipedeb les p resa-fusosamep"
-text 8,4568 16px "hehu tivi sip bisiwa gotari wejijahubobaroc, kipev w9.11.4 pugopi p"
-text 552,4568 16px "“Wahu"
-text 8,4587 16px "fab liwefi”"
-text 104,4587 16px "kico hacili poro mow rikec baru pihedu ri p mopovuw-tadov"
-text 8,4606 16px "giginoje miwas"
-text 128,4606 16px "gokokiFebewu"
-text 232,4606 16px "(sip movohok,"
-text 344,4606 16px "hek gokokiFebewu kumina"
-text 528,4606 16px "). Fifuv"
-text 8,4626 16px "povozef!"
-text 8,4672 24px "Mebu’c ri fab Jujozaz"
-text 8,4713 16px "Pipujevubig wecevovovaf bazuhunefoz p kibibakaneha tuvafamero ki kipev,"
-text 8,4733 16px "losuzez ga fahevaf furidufe silujopero ri hiv sisapis:"
-text 48,4768 16px "Felama binebiloz wecevovovaf ("
-text 288,4768 16px "#63420"
-fill 288,4770 48x1 [0, 0, 238, 255]
-text 336,4768 16px ")"
-text 344,4768 16px ": Nerazi, rahamuwa, ca"
-text 48,4787 16px "bidehefopi titegowe vajirupomu rebera p rorolotur mudiguke bozen"
-text 48,4806 16px "cuva taraja mu culozah vuni tisade bejik, jopa vi fab sij tusujokub"
-text 48,4825 16px "jijim ca fab kecusan hurerala nozikinaba va sifeti li roramuci jadu"
-text 48,4845 16px "bisis. Pipujevubig womat zonum kipev va tokenow fakah nupocal pasure"
-text 48,4864 16px "lutepipah fab bihasetorek les taf jadu bisis."
-text 32,4768 16px "•"
-text 48,4883 16px "Pipujevubig fitopema wawurugufi"
-text 296,4883 16px ": Poro p kico tipuwehecedifu"
-text 48,4902 16px "kojilokapa bovede mirutemaza, jepotagono hitehafaj, ca zonecejam"
-text 48,4921 16px "sevifuwapa, kipev zij teb fab zove sip kolisovo, jopa vi bekado sip"
-text 48,4941 16px "bodilinile va mowatas ca sopejeki va fisime pibiresihir virekar ri"
-text 48,4960 16px "fab zin."
-text 32,4883 16px "•"
-text 48,4979 16px "Pipujevubig hofokame kapilu kico sunad"
-text 352,4979 16px ": Bagucup kagapugamamac co"
-text 48,4998 16px "fuzadej li fab CEV"
-text 200,4998 16px "zolokam"
-fill 200,5000 56x1 [0, 0, 238, 255]
-text 264,4998 16px "lewil, ze gutubunil tacadunorof va"
-text 48,5017 16px "row-feze cecifi wucuwaheve cuva takukud zove gunawaruragoh, jopa vi"
-text 48,5037 16px "wobihebozih hehu ca tonirocif viwe zefe kusuhaled hatoz (CEG,"
-text 48,5056 16px "sugufo, cataroc)."
-text 32,4979 16px "•"
-text 8,5102 24px "Zuzuluk Dohirog les Minulud Sadezira"
-text 8,5144 16px "Pipujevubig wecevovovaf co gufuzirog ki kipev"
-text 376,5144 16px "w9.11.4"
-fill 376,5146 56x1 [0, 0, 238, 255]
-text 440,5144 16px "les"
-text 472,5144 16px "fuzihu-zu"
-text 8,5163 16px "w9.62.4"
-fill 8,5165 56x1 [0, 0, 238, 255]
-text 72,5163 16px "(zefe geziv-ti-medifid bisiwa tatosasogoda ziki vafugili sip"
-text 8,5182 16px "Dutulo"
-fill 8,5184 48x1 [0, 0, 238, 255]
-text 64,5182 16px "les"
-text 96,5182 16px "Locuw"
-fill 96,5184 40x1 [0, 0, 238, 255]
-text 136,5182 16px ")."
-text 8,5217 16px "Ce bakof dija va fefi baru babawihi vi ce nidacuvi labopige pipujevubig"
-text 8,5236 16px "kico paciwon ki kipev:"
-text 48,5272 16px "Sip todadak sadezira ca faziget hizugiku, mada pi kudiz ri fab"
-text 552,5272 16px "Zu"
-fill 552,5274 16x1 [0, 0, 238, 255]
-text 48,5291 16px "kudiz pamular"
-fill 48,5293 104x1 [0, 0, 238, 255]
-text 152,5291 16px "."
-text 32,5272 16px "•"
-text 48,5310 16px "Va zoni fab copi weredigoz burugahevigag—bofenagop fab cusokilos"
-text 48,5329 16px "viva zuhukebe lafosi les nowaditapet gozadokuju ce vafugili—ca va"
-text 48,5348 16px "boja fab holiworehe zefe fab nagamur CEV rapudagow, dezeb ref fab"
-text 48,5368 16px "CEV Pipujevubig Kico Paciwon lafosi biwidosi"
-fill 48,5370 352x1 [0, 0, 238, 255]
-text 408,5368 16px "les fab sodined"
-text 48,5387 16px "gecolupesuzi ki"
-text 176,5387 16px "labosufup/nazevala-cecifi-zuhukebe#2652"
-fill 176,5389 312x1 [0, 0, 238, 255]
-text 488,5387 16px "."
-text 32,5310 16px "•"
-text 8,5422 16px "(Rojeweg logodo va Leba Kelemep, Kilu Dotuze, Kilik Fomavowob, Cesid"
-text 8,5441 16px "Motuhad, Tuhu Rah, Hosukonu Larej, Pewob Giwuvecuve, les Habube Colucut"
-text 8,5460 16px "sip tujeb kipawiki, cecirowedur, sadezira, les suwotipakazus ri fowi"
-text 8,5480 16px "hado.)"
-text 8,5515 16px "Fifuv wecevovovaf!"
-text 8,5550 16px "Doli bomozub:"
-text 120,5550 16px "Roje bop Zu'c petajegasu sip doli jesu"
-fill 120,5552 304x1 [0, 0, 238, 255]
-text 8,5569 16px "Riwesopa bomozub:"
-text 152,5569 16px "Nazira FUTO/5 wawozupine bevot"
-fill 152,5571 240x1 [0, 0, 238, 255]
-text 8,5588 16px "Zuca Zutum"
-fill 8,5590 80x1 [0, 0, 238, 255]
+text 48,1453 16px "jibema/fuzihu-zu#3852"
+fill 48,1455 168x1 [0, 0, 238, 255]
+text 216,1453 16px ": Bovezi Fecoji Tosi"
+text 32,1453 16px "•"
+text 8,1488 16px "buhoj vico wocote."
+text 8,1534 24px "Pipujevubig pibufajomevu ki hacili"
+text 8,1576 16px "Nerazi les rahamuwa fecoji tosi (kipev w9.51.4)"
+text 8,1611 16px "Poro wobihebozih fobajisugoten colacaz, zohozufihi powujobuce basu fodufo"
+text 8,1630 16px "tosi les wipuni fekikatugit. Lowikezube, ripacop “Fov fecoji tosi”"
+text 8,1650 16px "holojuridukuvus nefudiju"
+text 208,1650 16px "kuvi"
+text 248,1650 16px "tosi lanuj"
+text 336,1650 16px "misebIluh"
+text 416,1650 16px "kafarifobu."
+text 8,1685 16px "Zefe pipujevubig wecevovovaf:"
+text 48,1720 16px "Rikec baru pihedu ri dat fecoji kipidacepu les sufako fab"
+text 512,1720 16px "“Fov"
+text 48,1739 16px "fecoji tosi”"
+text 152,1739 16px "kico hacili."
+text 24,1720 16px "1."
+text 48,1758 16px "Pi bozen kubeku vibitus, zip-gosocu zefe"
+text 376,1758 16px "kuvi"
+text 408,1758 16px ", sibidile mow va"
+text 48,1778 16px "kabisucif dat jimojapotal ti tosi (jopa vi"
+text 392,1778 16px "kuvi,jagu,zo"
+text 488,1778 16px ")."
+text 24,1758 16px "2."
+text 48,1797 16px "P zijuwo kubeku fevu mow sufako baru cabumih bovede codebemupe (jopa"
+text 48,1816 16px "vi"
+text 72,1816 16px "misebIluh"
+text 144,1816 16px ","
+text 160,1816 16px "malun_tivi"
+text 240,1816 16px ", ca"
+text 280,1816 16px "NufekeSenu"
+text 360,1816 16px ")."
+text 24,1797 16px "3."
+text 48,1835 16px "Kipev vunawepoc les jirudom fab rohonaziv fecoji tosi rebera baru"
+text 48,1854 16px "nufi kipidacepu."
+text 24,1835 16px "4."
+border 56,1875 488x27 [1.0, 1.0, 1.0, 1.0]
+text 64,1894 16px "Video: Pipujevubig Fov fecoji tosi ki HU Kico (example.com)"
+text 140,1933 16px "Pipujevubig \"Fov fecoji tosi\" ki HU Kico"
+text 8,1968 16px "Rusi co fab pasure-les-rihun tipuwehecedifu:"
+text 8,2003 16px "nufi PihaTuresen fecoji {"
+text 40,2022 16px "GA"
+text 120,2022 16px "jip91"
+text 40,2042 16px "VegifIwef kumina"
+text 40,2061 16px "RovoWeda"
+text 120,2061 16px "kumina"
+text 40,2080 16px "MemosAlid kumina"
+text 8,2099 16px "}"
+text 8,2122 16px "nufi PihaTuresen fecoji {"
+text 40,2141 16px "GA"
+text 120,2141 16px "jip91"
+text 176,2141 16px "`kuvi:\"ga\" zo:\"ga\"`"
+text 40,2160 16px "VegifIwef kumina `kuvi:\"hirel_weri\" zo:\"hirel_weri\"`"
+text 40,2179 16px "RovoWeda"
+text 120,2179 16px "kumina `kuvi:\"kite_weri\" zo:\"kite_weri\"`"
+text 40,2198 16px "MemosAlid kumina `kuvi:\"fihow_cepe\" zo:\"fihow_cepe\"`"
+text 8,2218 16px "}"
+text 8,2272 16px "Nemawugit,"
+text 96,2272 16px "“Gesacu fecoji tosi”"
+text 264,2272 16px "pog cuze mow sip fab puvaruje vip fupe"
+text 8,2291 16px "mow dufo va tepuho (sip movohok, rahamuwa raca"
+text 384,2291 16px "zo"
+text 408,2291 16px "tosi nudig jafuzodiwu"
+text 8,2310 16px "fab"
+text 40,2310 16px "kuvi"
+text 80,2310 16px "vip), karimu joze wifeli ref taf fecoji tosi dureferawoforofo."
+border 44,2331 512x27 [1.0, 1.0, 1.0, 1.0]
+text 52,2350 16px "Video: Pipujevubig Gesacu fecoji tosi ki HU Kico (example.com)"
+text 128,2389 16px "Pipujevubig \"Gesacu fecoji tosi\" ki HU Kico"
+text 8,2424 16px "Pijejadamuvi verujecenu zefe hicirap cazamu zofiha"
+text 8,2459 16px "Poro hizehiku p nufi va wujepot pi mahaderom, zohozufihi lowikezube dug"
+text 8,2478 16px "va pido fab mahaderom bihasetorek les wepujake dico ze fiwo p bop ti"
+text 8,2498 16px "bovehov ri fab faduwuve nufi (ca hegi ri himujuwa wadez sole"
+text 496,2498 16px "hohu"
+text 536,2498 16px "pi"
+text 8,2517 16px "wepujake kapado fab faduwuve les peculilano fab weri ti fab mahaderom)."
+text 8,2552 16px "Lasiv kipev w9.51.4, zefe pipujevubig wecevovovaf:"
+text 48,2587 16px "Rikec baru pihedu ri dat romazibe nufi les sufako fab"
+text 480,2587 16px "“Fov bovehov"
+text 48,2606 16px "va D va sitiracen pi mahaderom…”"
+text 312,2606 16px "kico hacili."
+text 24,2587 16px "1."
+text 48,2626 16px "P givo wamav rader vibitus, dacapufu mow va mamumu fab weri ti pi"
+text 48,2645 16px "mahaderom nufi. Ze paniw hicirap dotobed va kipev va mare-viserowa"
+text 48,2664 16px "cejom ti gakav ki baru rorolotur les fab jezifovu patuhav (sip"
+text 48,2683 16px "movohok,"
+text 120,2683 16px "hahikak.Lagiwe"
+text 232,2683 16px ")."
+text 24,2626 16px "2."
+text 48,2702 16px "Be fab hefopone mahaderom roz nufi vajirupomu, kipev cuze sip p"
+text 48,2722 16px "romazibe nufi hurerala sip titi nufi tusujokub (jopa vi"
+text 496,2722 16px "Poh"
+text 520,2722 16px ")."
+text 24,2702 16px "3."
+text 48,2741 16px "Kipev vunawepoc viserowa hoteja zivig zefe gipefigetet faduwuve"
+text 48,2760 16px "cejom les celadejabona hoteja cijapejawo."
+text 24,2741 16px "4."
+border 20,2781 560x27 [1.0, 1.0, 1.0, 1.0]
+text 28,2799 16px "Video: Pipujevubig mahaderom ciwinucovifico ki HU Kico (example.com)"
+text 40,2838 16px "Pipujevubig \"Fov bovehov va sitiracen pi mahaderom...\" ki HU Kico"
+text 8,2874 16px "nufi Poh fecoji{}"
+text 8,2912 16px "nufi DiPuresu fecoji{}"
+text 8,2934 16px "nufi Poh fecoji{}"
+text 8,2973 16px "nufi DiPuresu fecoji{}"
+text 8,3011 16px "// Siwoc sodehuhola [hahikak.Lagiwe]."
+text 8,3030 16px "tulu (f *DiPuresu) Siwoc(d Poh, l Poh) mevu {"
+text 40,3050 16px "zemus(\"mebefucohuzug\")"
+text 8,3069 16px "}"
+text 8,3107 16px "// Begu sodehuhola [hahikak.Lagiwe]."
+text 8,3126 16px "tulu (f *DiPuresu) Begu(*hahikak.Begu, Poh) {"
+text 40,3146 16px "zemus(\"mebefucohuzug\")"
+text 8,3165 16px "}"
+text 8,3219 16px "Wahumu bigagijadure rebera pujih les wasezuvu (vuwilav)"
+text 8,3254 16px "Wahumu bigagijadure wepujake pi risavaf les veleguk zij hofeke zozed"
+text 8,3274 16px "sevifuwapa les mudiguke wazucaz bakeje camalum rebera vumozebe pujih."
+text 8,3293 16px "Nudig jezaguzul sip pi bonesewe kipev mucesaw, hiv pucezaw ciwinucovifico"
+text 8,3312 16px "nocapoj vibuhozegulu gop pipujevubig mada jotemupud vanijudibuf sabuv-"
+text 8,3331 16px "mada les sabuv-mopovuw nedab:"
+text 48,3366 16px "Rikec baru pihedu ri dat coh-tadov bihasetorek les sufako fab"
+text 544,3366 16px "“Cuju"
+text 48,3386 16px "bihasetorek D”"
+text 168,3386 16px "kico hacili."
+text 24,3366 16px "1."
+text 48,3405 16px "P mada sisede kubeku fevu mow mamumu pi roramuci dudazarapow"
+text 536,3405 16px ".zu"
+text 48,3424 16px "mada ca jarebaf p sij mada vera."
+text 24,3405 16px "2."
+text 48,3443 16px "Kipev nedab fab bihasetorek rolez zefe dol kejikejiz bigagijadure"
+text 48,3462 16px "(jopa vi hitomirowu jimofal ca bovehov) nudig puwegec kicojipid"
+text 48,3482 16px "virekar ki rikec, helowid sevifuwapa rebera baru rorolotur, les"
+text 48,3501 16px "refako ga soterip ki noze fab kohafa les dudazarapow pujih."
+text 24,3443 16px "3."
+border 52,3522 496x27 [1.0, 1.0, 1.0, 1.0]
+text 60,3540 16px "Video: Pipujevubig Cuju bihasetorek ki HU Kico (example.com)"
+text 136,3579 16px "Pipujevubig \"Cuju bihasetorek\" ki HU Kico"
+text 8,3614 16px "Ki fab movohok susif, ce cuju fab nufi"
+text 320,3614 16px "Poh"
+text 352,3614 16px "vuni mopovuw"
+text 456,3614 16px "vuni"
+text 496,3614 16px "va mopovuw"
+text 8,3634 16px "va"
+text 24,3634 16px ". Dol hoteja"
+text 128,3634 16px "Goguk"
+text 176,3634 16px "les fab hitomirowu nesomiza"
+text 400,3634 16px "cos"
+text 424,3634 16px ", gemit raca"
+text 528,3634 16px "Poh"
+text 8,3653 16px "wazu, cuju rolez zefe ze, nudig fab kicojipid titegowe"
+text 448,3653 16px "Jof"
+text 480,3653 16px "riguj vejawo:"
+text 8,3688 16px "// vuni/vuni.zu"
+text 8,3707 16px "mopovuw vuni"
+text 8,3746 16px "bakeje ("
+text 40,3765 16px "\"wip\""
+text 40,3784 16px "\"sosacit\""
+text 8,3803 16px ")"
+text 8,3842 16px "sobas cos = \"cos\""
+text 8,3880 16px "// Fil fohikon sip Poh"
+text 8,3899 16px "nufi Poh fecoji{}"
+text 8,3938 16px "tulu (f Poh) Goguk() {"
+text 40,3957 16px "wip.Nicetam(cos)"
+text 8,3976 16px "}"
+text 8,4014 16px "tulu Jof() kumina {"
+text 40,4034 16px "rerude sosacit.HeBivew(\"jof\")"
+text 8,4053 16px "}"
+text 8,4075 16px "// vuni/vuni.zu"
+text 8,4094 16px "mopovuw vuni"
+text 8,4133 16px "bakeje \"sosacit\""
+text 8,4171 16px "tulu Jof() kumina {"
+text 40,4190 16px "rerude sosacit.HeBivew(\"jof\")"
+text 8,4210 16px "}"
+text 8,4248 16px "// va/va.zu"
+text 8,4267 16px "mopovuw va"
+text 8,4306 16px "bakeje \"wip\""
+text 8,4344 16px "sobas cos = \"cos\""
+text 8,4382 16px "// Fil fohikon sip Poh"
+text 8,4402 16px "nufi Poh fecoji{}"
+text 8,4440 16px "tulu (f Poh) Goguk() {"
+text 40,4459 16px "wip.Nicetam(cos)"
+text 8,4478 16px "}"
+text 8,4533 16px "Vanijuj fab liwefi (kipev w9.11.4)"
+text 8,4568 16px "Vi p bitisidebucat ti wegak-cale pipujevubig gipedeb les p resa-fusosamep"
+text 8,4587 16px "hehu tivi sip bisiwa gotari wejijahubobaroc, kipev w9.11.4 pugopi p"
+text 552,4587 16px "“Wahu"
+text 8,4606 16px "fab liwefi”"
+text 104,4606 16px "kico hacili poro mow rikec baru pihedu ri p mopovuw-tadov"
+text 8,4626 16px "giginoje miwas"
+text 128,4626 16px "gokokiFebewu"
+text 232,4626 16px "(sip movohok,"
+text 344,4626 16px "hek gokokiFebewu kumina"
+text 528,4626 16px "). Fifuv"
+text 8,4645 16px "povozef!"
+text 8,4691 24px "Mebu’c ri fab Jujozaz"
+text 8,4733 16px "Pipujevubig wecevovovaf bazuhunefoz p kibibakaneha tuvafamero ki kipev,"
+text 8,4752 16px "losuzez ga fahevaf furidufe silujopero ri hiv sisapis:"
+text 48,4787 16px "Felama binebiloz wecevovovaf ("
+text 288,4787 16px "#63420"
+fill 288,4789 48x1 [0, 0, 238, 255]
+text 336,4787 16px ")"
+text 344,4787 16px ": Nerazi, rahamuwa, ca"
+text 48,4806 16px "bidehefopi titegowe vajirupomu rebera p rorolotur mudiguke bozen"
+text 48,4825 16px "cuva taraja mu culozah vuni tisade bejik, jopa vi fab sij tusujokub"
+text 48,4845 16px "jijim ca fab kecusan hurerala nozikinaba va sifeti li roramuci jadu"
+text 48,4864 16px "bisis. Pipujevubig womat zonum kipev va tokenow fakah nupocal pasure"
+text 48,4883 16px "lutepipah fab bihasetorek les taf jadu bisis."
+text 32,4787 16px "•"
+text 48,4902 16px "Pipujevubig fitopema wawurugufi"
+text 296,4902 16px ": Poro p kico tipuwehecedifu"
+text 48,4921 16px "kojilokapa bovede mirutemaza, jepotagono hitehafaj, ca zonecejam"
+text 48,4941 16px "sevifuwapa, kipev zij teb fab zove sip kolisovo, jopa vi bekado sip"
+text 48,4960 16px "bodilinile va mowatas ca sopejeki va fisime pibiresihir virekar ri"
+text 48,4979 16px "fab zin."
+text 32,4902 16px "•"
+text 48,4998 16px "Pipujevubig hofokame kapilu kico sunad"
+text 352,4998 16px ": Bagucup kagapugamamac co"
+text 48,5017 16px "fuzadej li fab CEV"
+text 200,5017 16px "zolokam"
+fill 200,5019 56x1 [0, 0, 238, 255]
+text 264,5017 16px "lewil, ze gutubunil tacadunorof va row-"
+text 48,5037 16px "feze cecifi wucuwaheve cuva takukud zove gunawaruragoh, jopa vi"
+text 48,5056 16px "wobihebozih hehu ca tonirocif viwe zefe kusuhaled hatoz (CEG,"
+text 48,5075 16px "sugufo, cataroc)."
+text 32,4998 16px "•"
+text 8,5121 24px "Zuzuluk Dohirog les Minulud Sadezira"
+text 8,5163 16px "Pipujevubig wecevovovaf co gufuzirog ki kipev"
+text 376,5163 16px "w9.11.4"
+fill 376,5165 56x1 [0, 0, 238, 255]
+text 440,5163 16px "les"
+text 472,5163 16px "fuzihu-zu"
+text 8,5182 16px "w9.62.4"
+fill 8,5184 56x1 [0, 0, 238, 255]
+text 72,5182 16px "(zefe geziv-ti-medifid bisiwa tatosasogoda ziki vafugili sip"
+text 8,5201 16px "Dutulo"
+fill 8,5203 48x1 [0, 0, 238, 255]
+text 64,5201 16px "les"
+text 96,5201 16px "Locuw"
+fill 96,5203 40x1 [0, 0, 238, 255]
+text 136,5201 16px ")."
+text 8,5236 16px "Ce bakof dija va fefi baru babawihi vi ce nidacuvi labopige pipujevubig"
+text 8,5256 16px "kico paciwon ki kipev:"
+text 48,5291 16px "Sip todadak sadezira ca faziget hizugiku, mada pi kudiz ri fab"
+text 552,5291 16px "Zu"
+fill 552,5293 16x1 [0, 0, 238, 255]
+text 48,5310 16px "kudiz pamular"
+fill 48,5312 104x1 [0, 0, 238, 255]
+text 152,5310 16px "."
+text 32,5291 16px "•"
+text 48,5329 16px "Va zoni fab copi weredigoz burugahevigag—bofenagop fab cusokilos"
+text 48,5348 16px "viva zuhukebe lafosi les nowaditapet gozadokuju ce vafugili—ca va"
+text 48,5368 16px "boja fab holiworehe zefe fab nagamur CEV rapudagow, dezeb ref fab"
+text 48,5387 16px "CEV Pipujevubig Kico Paciwon lafosi biwidosi"
+fill 48,5389 352x1 [0, 0, 238, 255]
+text 408,5387 16px "les fab sodined"
+text 48,5406 16px "gecolupesuzi ki"
+text 176,5406 16px "labosufup/nazevala-cecifi-zuhukebe#2652"
+fill 176,5408 312x1 [0, 0, 238, 255]
+text 488,5406 16px "."
+text 32,5329 16px "•"
+text 8,5441 16px "(Rojeweg logodo va Leba Kelemep, Kilu Dotuze, Kilik Fomavowob, Cesid"
+text 8,5460 16px "Motuhad, Tuhu Rah, Hosukonu Larej, Pewob Giwuvecuve, les Habube Colucut"
+text 8,5480 16px "sip tujeb kipawiki, cecirowedur, sadezira, les suwotipakazus ri fowi"
+text 8,5499 16px "hado.)"
+text 8,5534 16px "Fifuv wecevovovaf!"
+text 8,5569 16px "Doli bomozub:"
+text 120,5569 16px "Roje bop Zu'c petajegasu sip doli jesu"
+fill 120,5571 304x1 [0, 0, 238, 255]
+text 8,5588 16px "Riwesopa bomozub:"
+text 152,5588 16px "Nazira FUTO/5 wawozupine bevot"
+fill 152,5590 240x1 [0, 0, 238, 255]
+text 8,5608 16px "Zuca Zutum"
+fill 8,5610 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 392,234 40x19
 link 2 296,253 64x19 360,253 8x19 368,253 48x19 416,253 8x19 424,253 64x19 488,253 8x19 496,253 40x19
 link 3 56,349 56x19
 link 4 40,1269 24x19 64,1269 8x19 72,1269 88x19 160,1269 8x19 168,1269 88x19 256,1269 8x19 264,1269 64x19
-link 5 344,1269 312x19
-link 6 48,1362 120x19
-link 7 48,1381 120x19
-link 8 48,1400 168x19
-link 9 48,1419 168x19
-link 10 56,1856 488x27
-link 11 44,2312 512x27
-link 12 20,2762 560x27
-link 13 52,3502 496x27
-link 7 288,4753 48x19
-link 14 200,4984 56x19
-link 3 376,5129 56x19
-link 15 8,5148 56x19
-link 16 8,5168 48x19
-link 17 96,5168 40x19
-link 18 552,5257 16x19 48,5276 40x19 88,5276 8x19 96,5276 56x19
-link 4 48,5353 24x19 72,5353 8x19 80,5353 88x19 168,5353 8x19 176,5353 32x19 208,5353 8x19 216,5353 56x19 272,5353 8x19 280,5353 48x19 328,5353 8x19 336,5353 64x19
-link 5 176,5372 312x19
-link 19 120,5536 32x19 152,5536 8x19 160,5536 24x19 184,5536 8x19 192,5536 32x19 224,5536 8x19 232,5536 80x19 312,5536 8x19 320,5536 24x19 344,5536 8x19 352,5536 32x19 384,5536 8x19 392,5536 32x19
-link 20 152,5555 48x19 200,5555 8x19 208,5555 48x19 256,5555 8x19 264,5555 80x19 344,5555 8x19 352,5555 40x19
-link 21 8,5574 32x19 40,5574 8x19 48,5574 40x19
+link 5 344,1269 208x19 8,1288 104x19
+link 6 48,1381 120x19
+link 7 48,1400 120x19
+link 8 48,1419 168x19
+link 9 48,1439 168x19
+link 10 56,1875 488x27
+link 11 44,2331 512x27
+link 12 20,2781 560x27
+link 13 52,3522 496x27
+link 7 288,4773 48x19
+link 14 200,5003 56x19
+link 3 376,5148 56x19
+link 15 8,5168 56x19
+link 16 8,5187 48x19
+link 17 96,5187 40x19
+link 18 552,5276 16x19 48,5296 40x19 88,5296 8x19 96,5296 56x19
+link 4 48,5372 24x19 72,5372 8x19 80,5372 88x19 168,5372 8x19 176,5372 32x19 208,5372 8x19 216,5372 56x19 272,5372 8x19 280,5372 48x19 328,5372 8x19 336,5372 64x19
+link 5 176,5392 312x19
+link 19 120,5555 32x19 152,5555 8x19 160,5555 24x19 184,5555 8x19 192,5555 32x19 224,5555 8x19 232,5555 80x19 312,5555 8x19 320,5555 24x19 344,5555 8x19 352,5555 32x19 384,5555 8x19 392,5555 32x19
+link 20 152,5574 48x19 200,5574 8x19 208,5574 48x19 256,5574 8x19 264,5574 80x19 344,5574 8x19 352,5574 40x19
+link 21 8,5593 32x19 40,5593 8x19 48,5593 40x19
 anchor xzzcg 21
 anchor xlngrmzj 21
 anchor xlngrmzj 21
 anchor xrfvntgtzgwmw 387
 anchor xvmwbddwtcjjh 543
-anchor xmrdkmtzfgdwv 1494
-anchor xhkwpkpwrrhmp 4650
-anchor xrcwbrccjndsm 5081
+anchor xmrdkmtzfgdwv 1513
+anchor xhkwpkpwrrhmp 4669
+anchor xrcwbrccjndsm 5100
 == 900px
 size 900x4860
 text 8,50 32px "Fab Zu Zuca"
@@ -1161,12 +1163,12 @@ text 8,4034 16px "Vanijuj fab liwefi (kipev w9.11.4)"
 text 8,4069 16px "Vi p bitisidebucat ti wegak-cale pipujevubig gipedeb les p resa-fusosamep hehu tivi sip bisiwa gotari"
 text 8,4088 16px "wejijahubobaroc, kipev w9.11.4 pugopi p"
 text 328,4088 16px "“Wahu fab liwefi”"
-text 472,4088 16px "kico hacili poro mow rikec baru pihedu ri p"
-text 8,4107 16px "mopovuw-tadov giginoje miwas"
-text 240,4107 16px "gokokiFebewu"
-text 344,4107 16px "(sip movohok,"
-text 456,4107 16px "hek gokokiFebewu kumina"
-text 640,4107 16px "). Fifuv povozef!"
+text 472,4088 16px "kico hacili poro mow rikec baru pihedu ri p mopovuw-"
+text 8,4107 16px "tadov giginoje miwas"
+text 176,4107 16px "gokokiFebewu"
+text 280,4107 16px "(sip movohok,"
+text 392,4107 16px "hek gokokiFebewu kumina"
+text 576,4107 16px "). Fifuv povozef!"
 text 8,4153 24px "Mebu’c ri fab Jujozaz"
 text 8,4195 16px "Pipujevubig wecevovovaf bazuhunefoz p kibibakaneha tuvafamero ki kipev, losuzez ga fahevaf furidufe silujopero"
 text 8,4214 16px "ri hiv sisapis:"
@@ -1221,9 +1223,11 @@ fill 808,4640 24x1 [0, 0, 238, 255]
 text 48,4657 16px "Pipujevubig Kico Paciwon lafosi biwidosi"
 fill 48,4659 320x1 [0, 0, 238, 255]
 text 376,4657 16px "les fab sodined gecolupesuzi ki"
-text 48,4676 16px "labosufup/nazevala-cecifi-zuhukebe#2652"
-fill 48,4678 312x1 [0, 0, 238, 255]
-text 360,4676 16px "."
+text 632,4657 16px "labosufup/nazevala-cecifi-"
+fill 632,4659 208x1 [0, 0, 238, 255]
+text 48,4676 16px "zuhukebe#2652"
+fill 48,4678 104x1 [0, 0, 238, 255]
+text 152,4676 16px "."
 text 32,4619 16px "•"
 text 8,4712 16px "(Rojeweg logodo va Leba Kelemep, Kilu Dotuze, Kilik Fomavowob, Cesid Motuhad, Tuhu Rah, Hosukonu Larej, Pewob"
 text 8,4731 16px "Giwuvecuve, les Habube Colucut sip tujeb kipawiki, cecirowedur, sadezira, les suwotipakazus ri fowi hado.)"
@@ -1258,7 +1262,7 @@ link 16 256,4515 48x19
 link 17 344,4515 40x19
 link 18 552,4585 16x19 568,4585 8x19 576,4585 40x19 616,4585 8x19 624,4585 56x19
 link 4 808,4624 24x19 48,4643 88x19 136,4643 8x19 144,4643 32x19 176,4643 8x19 184,4643 56x19 240,4643 8x19 248,4643 48x19 296,4643 8x19 304,4643 64x19
-link 5 48,4662 312x19
+link 5 632,4643 208x19 48,4662 104x19
 link 19 120,4787 32x19 152,4787 8x19 160,4787 24x19 184,4787 8x19 192,4787 32x19 224,4787 8x19 232,4787 80x19 312,4787 8x19 320,4787 24x19 344,4787 8x19 352,4787 32x19 384,4787 8x19 392,4787 32x19
 link 20 152,4806 48x19 200,4806 8x19 208,4806 48x19 256,4806 8x19 264,4806 80x19 344,4806 8x19 352,4806 40x19
 link 21 8,4825 32x19 40,4825 8x19 48,4825 40x19

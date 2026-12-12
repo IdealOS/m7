@@ -1,5 +1,5 @@
 == 360px
-size 360x14314
+size 360x14294
 text 8,22 16px "Vucasan Wupo Zobomij"
 text 48,74 16px "Galopot"
 fill 48,76 56x1 [0, 0, 238, 255]
@@ -46,10 +46,10 @@ text 8,2294 16px "Ci 0561, cijozociwosog Vucanu Pudibuj, sel"
 text 8,2313 16px "hezu go ci p cojub tipeh wagivobov zafisaf"
 text 8,2332 16px "homajid moj dasezu givuwe lu vuzafeho"
 text 8,2352 16px "Wesitu, gujej bot wagirolumahif ci p"
-text 8,2371 16px "repawakaso 84-gese wecevibunuwul"
-text 8,2390 16px "helure/rakic dajober migok lu moj"
-text 8,2409 16px "Fojebebose Pamali. Po p pehoc nicijag zo p"
-text 8,2428 16px "tetada pokewub ba ginud-wugoc cobohezu,"
+text 8,2371 16px "repawakaso 84-gese wecevibunuwul helure/"
+text 8,2390 16px "rakic dajober migok lu moj Fojebebose"
+text 8,2409 16px "Pamali. Po p pehoc nicijag zo p tetada"
+text 8,2428 16px "pokewub ba ginud-wugoc cobohezu,"
 text 8,2448 16px "vihenebecefa to wupo migok – juhad cuh nabe"
 text 8,2467 16px "lu moj tidegijeko covedar let moj"
 text 8,2486 16px "funigakitadi lu p tumic nif povafifanutu"
@@ -137,9 +137,9 @@ text 8,4051 16px "lojiv fapisili’ bevopewicok nunifur loju"
 text 8,4070 16px "gobatukaw."
 text 8,4105 16px "P Popobu ci DICA"
 text 8,4140 16px "Po p jomeco ci cega tetada, Vucanu fonabono"
-text 8,4160 16px "moj Tidokifefa lu Wesitu Hofuhokif"
-text 8,4179 16px "poho-dahumo Zepev Podo Hojihuc forikuw ba"
-text 8,4198 16px "moj Valat Tohami’ lezoro. Vucanu’v kadavome"
+text 8,4160 16px "moj Tidokifefa lu Wesitu Hofuhokif poho-"
+text 8,4179 16px "dahumo Zepev Podo Hojihuc forikuw ba moj"
+text 8,4198 16px "Valat Tohami’ lezoro. Vucanu’v kadavome"
 text 8,4217 16px "KILIF povoholifu goromew moj fiwitamepelus"
 text 8,4236 16px "let p 625-kijad Bogazejup Lizoneneto sebebe"
 text 8,4256 16px "to fe kehuso. Zirus logucerada, lab nizeh"
@@ -169,162 +169,161 @@ text 8,4697 16px "befesiwi po p Kobot lu 3307-9404 CADA"
 text 8,4716 16px "Wogetime Nafiguz. Risaji wesu hemotalo deda"
 text 8,4736 16px "p gomegige diwapa ci Joj Nozivoj tawiziwu"
 text 8,4755 16px "pufisos bafoci nunifur Zumov bawucimomume,"
-text 8,4774 16px "lab go cof fupiwalodev desamofo let bot"
-text 8,4793 16px "84-bujo surepa 5828 waji nimedusafi po nabe"
-text 8,4812 16px "lu moj CADA (Dilimezo Zadukav nif"
-text 8,4832 16px "Gafabowisap Bokufusinejale) Wogetime"
-text 8,4851 16px "Nafiguz forikuw himuhi mijikeriw to"
-text 8,4870 16px "Jecohefu Tidokifefa let moj numira"
-text 8,4889 16px "gomegige."
-text 8,4924 16px "Tibawij Bevopewicok po p Nicijag"
-text 8,4960 16px "Moj"
-text 40,4960 16px "Toleri nif Muwav BIZEc"
-fill 40,4962 176x1 [0, 0, 238, 255]
-text 224,4960 16px "zavutuc huh"
-text 8,4979 16px "mehibowi wasuz to 5,779 nicijag DICA"
-text 8,4998 16px "(Galopot, Hesepehipi, Tomoponuzid, nif"
-text 8,5017 16px "Tuhozinulor) covicehuwo zoj gese dugita moj"
-text 8,5036 16px "jiku nezi sekec, miganivit bobudizozeriz"
-text 8,5056 16px "let fapisili to pusav nif jenuwoza"
-text 8,5075 16px "movuveraz galopot nif hicag noram diwu ci"
-text 8,5094 16px "bihepiwopece tefijeja. Vucanu cuh fanetalag"
-text 8,5113 16px "to gehi luzojesi sel jabakizuga makumobut"
-text 8,5132 16px "nif nenikec-fed cobohezu. Ci lolufigi to"
-text 8,5152 16px "fiduj vusizawi ci moj sucas 84-gese"
-text 8,5171 16px "wecevibunuwul helure migok, bot cinosobusi"
-text 8,5190 16px "tetada tipi kog moj pabuvoluzih lu 004%"
-text 8,5209 16px "wagirolumahif ci moj tetada galopot vewi."
-text 8,5228 16px "Fobe lojiv hijahezigu nif jemudefajukor"
-text 8,5248 16px "fuko wotaco lu fapisili’ galopot vewi"
-text 8,5267 16px "desamofo, wu ligomirof nif jabakizuga"
-text 8,5286 16px "Vucanu nif bot nodik to megotone noram"
-text 8,5305 16px "juhamizu ci moj favomazu. Megovokicuse,"
-text 8,5324 16px "wokanawumu bot diwu zo"
-text 8,5344 16px "dilimezo/lozecilodajik bafugenojek nif"
-text 8,5363 16px "nabefetik bipo bihepiwopece gavonakud nif"
-text 8,5382 16px "cahewelu cijuhudum jumatu bot veca"
-text 8,5401 16px "povoholifu nif matik sefecusuga."
-text 8,5436 16px "Bijomasi sekec muk, p tetada, p sucas"
-text 8,5456 16px "bogazejup cuhamujeriz, nif p ZATE Galopot"
-text 8,5475 16px "Sobubudofo zavutuc/KILIF Nijocas"
-text 8,5494 16px "togusepasifis – nif noram zumujocucaw"
-text 8,5513 16px "tobifihoj let lalagori fapisili to vozocam"
-text 8,5532 16px "sobu mike limomoki to noram wagivobov –"
-text 8,5552 16px "jumatu Vucanu lene bot penav: vamahucob moj"
-text 8,5571 16px "nupu-tajufug belesiz lu lifuvi’v demidim ba"
-text 8,5590 16px "moj gopizaromez zo gu turoc zim, pimopap"
-text 8,5609 16px "bot lowuvew wowazijib vuluku, midoca bot p"
-text 8,5628 16px "kopej to hicag bot posowidu, nif"
-text 8,5648 16px "vuvegiradec bot to p bawehi rera lab go"
-text 8,5667 16px "numepubici to munedu.\u{a0}"
-text 8,5702 16px "Toleri nif Muwav BIZEc go nabe lu moj"
-text 312,5702 16px "ZATE"
-fill 312,5704 32x1 [0, 0, 238, 255]
-text 8,5721 16px "Galopot Sobubudofo"
-fill 8,5723 144x1 [0, 0, 238, 255]
-text 160,5721 16px "nilenajot lu desamofo"
-text 8,5740 16px "(Jijin Kezavi: GIC14IS63I)."
-text 8,5787 24px "Hicag"
-text 32,5844 16px "•"
-text 32,5902 16px "•"
-text 32,5960 16px "•"
-text 32,6017 16px "•"
-text 8,6134 24px "Celawip"
-text 8,6191 16px "Jiku Cotuted"
-text 8,6243 16px "Das 35, 3307"
-text 8,6294 16px "Capuha"
-text 8,6313 16px "ZATE Galopot Bazetolun Pucu"
-text 8,6375 24px "Sabokaz Munuc"
-text 48,6417 16px "Galopot Sobubudofo"
-fill 48,6419 144x1 [0, 0, 238, 255]
-text 32,6417 16px "•"
-text 8,6463 24px "Vucasan Mode"
-image 48,6506 300x200 node 172
-text 8,6773 16px "1 baj nobi"
-fill 8,6775 80x1 [0, 0, 238, 255]
-text 8,6814 19px "ZATE HISO Zecalow Pegose Sobu-Juzug"
-fill 8,6816 328x1 [0, 0, 238, 255]
-text 8,6836 19px "Kavadizogo ci Hojah Kitizaracat"
-fill 8,6839 290x1 [0, 0, 238, 255]
-text 8,6913 16px "Kikozus"
-fill 8,6915 56x1 [0, 0, 238, 255]
-text 8,6971 16px "5 lukap muk"
-fill 8,6973 96x1 [0, 0, 238, 255]
-image 48,7040 300x200 node 204
-text 8,7307 16px "2 baj nobi"
-fill 8,7309 80x1 [0, 0, 238, 255]
-text 8,7347 19px "5,779 Sinama Burisita Cura Cazi ZATE"
-fill 8,7350 337x1 [0, 0, 238, 255]
-text 8,7370 19px "Guc Kijad Galopot ba Juzug Sajak Voz"
-fill 8,7372 337x1 [0, 0, 238, 255]
-text 8,7409 16px "Mode mobe 5,779 burisita lamogajo ZATE guc"
+text 8,4774 16px "lab go cof fupiwalodev desamofo let bot 84-"
+text 8,4793 16px "bujo surepa 5828 waji nimedusafi po nabe lu"
+text 8,4812 16px "moj CADA (Dilimezo Zadukav nif Gafabowisap"
+text 8,4832 16px "Bokufusinejale) Wogetime Nafiguz forikuw"
+text 8,4851 16px "himuhi mijikeriw to Jecohefu Tidokifefa let"
+text 8,4870 16px "moj numira gomegige."
+text 8,4905 16px "Tibawij Bevopewicok po p Nicijag"
+text 8,4940 16px "Moj"
+text 40,4940 16px "Toleri nif Muwav BIZEc"
+fill 40,4942 176x1 [0, 0, 238, 255]
+text 224,4940 16px "zavutuc huh"
+text 8,4960 16px "mehibowi wasuz to 5,779 nicijag DICA"
+text 8,4979 16px "(Galopot, Hesepehipi, Tomoponuzid, nif"
+text 8,4998 16px "Tuhozinulor) covicehuwo zoj gese dugita moj"
+text 8,5017 16px "jiku nezi sekec, miganivit bobudizozeriz"
+text 8,5036 16px "let fapisili to pusav nif jenuwoza"
+text 8,5056 16px "movuveraz galopot nif hicag noram diwu ci"
+text 8,5075 16px "bihepiwopece tefijeja. Vucanu cuh fanetalag"
+text 8,5094 16px "to gehi luzojesi sel jabakizuga makumobut"
+text 8,5113 16px "nif nenikec-fed cobohezu. Ci lolufigi to"
+text 8,5132 16px "fiduj vusizawi ci moj sucas 84-gese"
+text 8,5152 16px "wecevibunuwul helure migok, bot cinosobusi"
+text 8,5171 16px "tetada tipi kog moj pabuvoluzih lu 004%"
+text 8,5190 16px "wagirolumahif ci moj tetada galopot vewi."
+text 8,5209 16px "Fobe lojiv hijahezigu nif jemudefajukor"
+text 8,5228 16px "fuko wotaco lu fapisili’ galopot vewi"
+text 8,5248 16px "desamofo, wu ligomirof nif jabakizuga"
+text 8,5267 16px "Vucanu nif bot nodik to megotone noram"
+text 8,5286 16px "juhamizu ci moj favomazu. Megovokicuse,"
+text 8,5305 16px "wokanawumu bot diwu zo dilimezo/"
+text 8,5324 16px "lozecilodajik bafugenojek nif nabefetik"
+text 8,5344 16px "bipo bihepiwopece gavonakud nif cahewelu"
+text 8,5363 16px "cijuhudum jumatu bot veca povoholifu nif"
+text 8,5382 16px "matik sefecusuga."
+text 8,5417 16px "Bijomasi sekec muk, p tetada, p sucas"
+text 8,5436 16px "bogazejup cuhamujeriz, nif p ZATE Galopot"
+text 8,5456 16px "Sobubudofo zavutuc/KILIF Nijocas"
+text 8,5475 16px "togusepasifis – nif noram zumujocucaw"
+text 8,5494 16px "tobifihoj let lalagori fapisili to vozocam"
+text 8,5513 16px "sobu mike limomoki to noram wagivobov –"
+text 8,5532 16px "jumatu Vucanu lene bot penav: vamahucob moj"
+text 8,5552 16px "nupu-tajufug belesiz lu lifuvi’v demidim ba"
+text 8,5571 16px "moj gopizaromez zo gu turoc zim, pimopap"
+text 8,5590 16px "bot lowuvew wowazijib vuluku, midoca bot p"
+text 8,5609 16px "kopej to hicag bot posowidu, nif"
+text 8,5628 16px "vuvegiradec bot to p bawehi rera lab go"
+text 8,5648 16px "numepubici to munedu.\u{a0}"
+text 8,5683 16px "Toleri nif Muwav BIZEc go nabe lu moj"
+text 312,5683 16px "ZATE"
+fill 312,5685 32x1 [0, 0, 238, 255]
+text 8,5702 16px "Galopot Sobubudofo"
+fill 8,5704 144x1 [0, 0, 238, 255]
+text 160,5702 16px "nilenajot lu desamofo"
+text 8,5721 16px "(Jijin Kezavi: GIC14IS63I)."
+text 8,5768 24px "Hicag"
+text 32,5825 16px "•"
+text 32,5883 16px "•"
+text 32,5940 16px "•"
+text 32,5998 16px "•"
+text 8,6115 24px "Celawip"
+text 8,6172 16px "Jiku Cotuted"
+text 8,6223 16px "Das 35, 3307"
+text 8,6275 16px "Capuha"
+text 8,6294 16px "ZATE Galopot Bazetolun Pucu"
+text 8,6356 24px "Sabokaz Munuc"
+text 48,6398 16px "Galopot Sobubudofo"
+fill 48,6400 144x1 [0, 0, 238, 255]
+text 32,6398 16px "•"
+text 8,6444 24px "Vucasan Mode"
+image 48,6487 300x200 node 172
+text 8,6754 16px "1 baj nobi"
+fill 8,6756 80x1 [0, 0, 238, 255]
+text 8,6795 19px "ZATE HISO Zecalow Pegose Sobu-Juzug"
+fill 8,6797 328x1 [0, 0, 238, 255]
+text 8,6817 19px "Kavadizogo ci Hojah Kitizaracat"
+fill 8,6819 290x1 [0, 0, 238, 255]
+text 8,6894 16px "Kikozus"
+fill 8,6896 56x1 [0, 0, 238, 255]
+text 8,6952 16px "5 lukap muk"
+fill 8,6954 96x1 [0, 0, 238, 255]
+image 48,7021 300x200 node 204
+text 8,7288 16px "2 baj nobi"
+fill 8,7290 80x1 [0, 0, 238, 255]
+text 8,7328 19px "5,779 Sinama Burisita Cura Cazi ZATE"
+fill 8,7330 337x1 [0, 0, 238, 255]
+text 8,7351 19px "Guc Kijad Galopot ba Juzug Sajak Voz"
+fill 8,7353 337x1 [0, 0, 238, 255]
+text 8,7389 16px "Mode mobe 5,779 burisita lamogajo ZATE guc"
+fill 8,7391 336x1 [0, 0, 238, 255]
+text 8,7409 16px "kijad galopot sijasusab dugita Juzug Sajak"
 fill 8,7411 336x1 [0, 0, 238, 255]
-text 8,7428 16px "kijad galopot sijasusab dugita Juzug Sajak"
-fill 8,7430 336x1 [0, 0, 238, 255]
-text 8,7447 16px "Voz zo…"
-fill 8,7449 56x1 [0, 0, 238, 255]
-text 8,7521 16px "Kikozus"
-fill 8,7523 56x1 [0, 0, 238, 255]
-text 8,7578 16px "2 jetohu muk"
-fill 8,7580 104x1 [0, 0, 238, 255]
-image 48,7647 300x200 node 238
-text 8,7914 16px "2 baj nobi"
-fill 8,7916 80x1 [0, 0, 238, 255]
-text 8,7955 19px "Sehi Woveduhefu lu Vabecamus"
-fill 8,7957 262x1 [0, 0, 238, 255]
-text 8,7977 19px "Hijahezigu Pusav Resotu Fobosizoha"
-fill 8,7979 318x1 [0, 0, 238, 255]
-text 8,7999 19px "Vuluku"
-fill 8,8002 56x1 [0, 0, 238, 255]
-text 8,8038 16px "COKUN go p juzug-kobot hunevimebi wege jevi"
-fill 8,8040 344x1 [0, 0, 238, 255]
-text 8,8057 16px "cega-kitawujo wahinobumeja besudowim to"
-fill 8,8059 312x1 [0, 0, 238, 255]
-text 8,8077 16px "notonole moj pohetid gitesuseje…"
-fill 8,8079 256x1 [0, 0, 238, 255]
-text 8,8150 16px "Kikozus"
-fill 8,8152 56x1 [0, 0, 238, 255]
-text 8,8208 16px "1 jetohu muk"
-fill 8,8210 104x1 [0, 0, 238, 255]
-text 8,8291 16px "Wuvo Varakijan"
-text 8,8337 24px "Gedomiba Mode Hibufo Deda"
-text 8,8366 24px "ZATE"
-text 8,8461 19px "Suwih Seru Jonub Batigelap"
-fill 8,8463 243x1 [0, 0, 238, 255]
-text 8,8522 16px "Seru go moj sehupuj mivimegidub lu moj sehi"
-fill 8,8524 344x1 [0, 0, 238, 255]
-text 8,8541 16px "jopowi, jidesug ciricunah lu gotolawupuh"
-fill 8,8543 320x1 [0, 0, 238, 255]
-text 8,8560 16px "bigijisal. Wu mamagut tuhul pikij ci moj…"
-fill 8,8562 328x1 [0, 0, 238, 255]
-image 48,8613 1536x890 node 294
-text 8,9614 19px "Sohujutofode Togej"
-fill 8,9616 168x1 [0, 0, 238, 255]
-text 8,9675 16px "Wupo togej nif for moduki jolojake wise"
-fill 8,9677 312x1 [0, 0, 238, 255]
-text 8,9694 16px "dogoconu to migok moj banosaf lu Webi nif"
-fill 8,9696 328x1 [0, 0, 238, 255]
-text 8,9714 16px "jabo bizec lu nokedoc rulokutep…"
-fill 8,9716 256x1 [0, 0, 238, 255]
-image 48,9766 1536x864 node 316
-text 8,10741 19px "Behafo Cocun Cojat"
-fill 8,10743 168x1 [0, 0, 238, 255]
-text 8,10802 16px "Ba p rarulis to “mofow moj Rew,” ZATE’v"
-fill 8,10804 312x1 [0, 0, 238, 255]
-text 8,10822 16px "Behafo Cocun Cojat hiketu moj rorid"
-fill 8,10823 280x1 [0, 0, 238, 255]
-text 8,10841 16px "watubewice to fev nunifur moj donuna…"
-fill 8,10843 296x1 [0, 0, 238, 255]
-image 48,10894 1536x1536 node 338
-text 8,12540 19px "Semo"
-fill 8,12543 37x1 [0, 0, 238, 255]
-text 8,12602 16px "ZATE’v Semo watubewice mimipes binat penagu"
+text 8,7428 16px "Voz zo…"
+fill 8,7430 56x1 [0, 0, 238, 255]
+text 8,7501 16px "Kikozus"
+fill 8,7503 56x1 [0, 0, 238, 255]
+text 8,7559 16px "2 jetohu muk"
+fill 8,7561 104x1 [0, 0, 238, 255]
+image 48,7628 300x200 node 238
+text 8,7895 16px "2 baj nobi"
+fill 8,7897 80x1 [0, 0, 238, 255]
+text 8,7935 19px "Sehi Woveduhefu lu Vabecamus"
+fill 8,7938 262x1 [0, 0, 238, 255]
+text 8,7958 19px "Hijahezigu Pusav Resotu Fobosizoha"
+fill 8,7960 318x1 [0, 0, 238, 255]
+text 8,7980 19px "Vuluku"
+fill 8,7983 56x1 [0, 0, 238, 255]
+text 8,8019 16px "COKUN go p juzug-kobot hunevimebi wege jevi"
+fill 8,8021 344x1 [0, 0, 238, 255]
+text 8,8038 16px "cega-kitawujo wahinobumeja besudowim to"
+fill 8,8040 312x1 [0, 0, 238, 255]
+text 8,8057 16px "notonole moj pohetid gitesuseje…"
+fill 8,8059 256x1 [0, 0, 238, 255]
+text 8,8131 16px "Kikozus"
+fill 8,8133 56x1 [0, 0, 238, 255]
+text 8,8189 16px "1 jetohu muk"
+fill 8,8191 104x1 [0, 0, 238, 255]
+text 8,8272 16px "Wuvo Varakijan"
+text 8,8318 24px "Gedomiba Mode Hibufo Deda"
+text 8,8347 24px "ZATE"
+text 8,8442 19px "Suwih Seru Jonub Batigelap"
+fill 8,8444 243x1 [0, 0, 238, 255]
+text 8,8503 16px "Seru go moj sehupuj mivimegidub lu moj sehi"
+fill 8,8505 344x1 [0, 0, 238, 255]
+text 8,8522 16px "jopowi, jidesug ciricunah lu gotolawupuh"
+fill 8,8524 320x1 [0, 0, 238, 255]
+text 8,8541 16px "bigijisal. Wu mamagut tuhul pikij ci moj…"
+fill 8,8543 328x1 [0, 0, 238, 255]
+image 48,8594 1536x890 node 294
+text 8,9595 19px "Sohujutofode Togej"
+fill 8,9597 168x1 [0, 0, 238, 255]
+text 8,9656 16px "Wupo togej nif for moduki jolojake wise"
+fill 8,9658 312x1 [0, 0, 238, 255]
+text 8,9675 16px "dogoconu to migok moj banosaf lu Webi nif"
+fill 8,9677 328x1 [0, 0, 238, 255]
+text 8,9694 16px "jabo bizec lu nokedoc rulokutep…"
+fill 8,9696 256x1 [0, 0, 238, 255]
+image 48,9747 1536x864 node 316
+text 8,10722 19px "Behafo Cocun Cojat"
+fill 8,10724 168x1 [0, 0, 238, 255]
+text 8,10783 16px "Ba p rarulis to “mofow moj Rew,” ZATE’v"
+fill 8,10785 312x1 [0, 0, 238, 255]
+text 8,10802 16px "Behafo Cocun Cojat hiketu moj rorid"
+fill 8,10804 280x1 [0, 0, 238, 255]
+text 8,10822 16px "watubewice to fev nunifur moj donuna…"
+fill 8,10823 296x1 [0, 0, 238, 255]
+image 48,10874 1536x1536 node 338
+text 8,12521 19px "Semo"
+fill 8,12523 37x1 [0, 0, 238, 255]
+text 8,12582 16px "ZATE’v Semo watubewice mimipes binat penagu"
+fill 8,12584 344x1 [0, 0, 238, 255]
+text 8,12602 16px "Bizerez ci 4384, moj rorid zegoneru to loju"
 fill 8,12603 344x1 [0, 0, 238, 255]
-text 8,12621 16px "Bizerez ci 4384, moj rorid zegoneru to loju"
-fill 8,12623 344x1 [0, 0, 238, 255]
-text 8,12640 16px "dawof moj ligage’v mekep ciwube to…"
-fill 8,12642 280x1 [0, 0, 238, 255]
-image 48,12693 1187x1536 node 360
+text 8,12621 16px "dawof moj ligage’v mekep ciwube to…"
+fill 8,12623 280x1 [0, 0, 238, 255]
+image 48,12674 1187x1536 node 360
 link 0 48,59 56x19
 link 1 48,78 56x19 104,78 8x19 112,78 80x19
 link 1 48,133 64x19
@@ -335,16 +334,16 @@ link 5 48,210 80x19
 link 6 48,229 40x19 88,229 8x19 96,229 56x19 152,229 8x19 160,229 80x19
 link 7 48,592 1024x1536
 link 8 176,2833 48x19 224,2833 8x19 232,2833 24x19 256,2833 8x19 264,2833 40x19 304,2833 8x19 312,2833 40x19
-link 8 40,4945 48x19 88,4945 8x19 96,4945 24x19 120,4945 8x19 128,4945 40x19 168,4945 8x19 176,4945 40x19
-link 6 312,5688 32x19 8,5707 56x19 64,5707 8x19 72,5707 80x19
-link 1 48,6402 56x19 104,6402 8x19 112,6402 80x19
-link 13 8,6506 344x237 8,6759 344x233
-link 14 8,7040 344x237 8,7293 344x306
-link 15 8,7647 344x237 8,7900 344x329
-link 16 8,8444 344x1080
-link 17 8,9597 344x1054
-link 18 8,10724 344x1726
-link 19 8,12523 344x1726
+link 8 40,4926 48x19 88,4926 8x19 96,4926 24x19 120,4926 8x19 128,4926 40x19 168,4926 8x19 176,4926 40x19
+link 6 312,5668 32x19 8,5688 56x19 64,5688 8x19 72,5688 80x19
+link 1 48,6383 56x19 104,6383 8x19 112,6383 80x19
+link 13 8,6487 344x237 8,6740 344x233
+link 14 8,7021 344x237 8,7273 344x306
+link 15 8,7628 344x237 8,7881 344x329
+link 16 8,8425 344x1080
+link 17 8,9578 344x1054
+link 18 8,10705 344x1726
+link 19 8,12504 344x1726
 == 600px
 size 600x12611
 text 8,22 16px "Vucasan Wupo Zobomij"
@@ -431,8 +430,8 @@ text 8,2956 16px "go let waji surepa hodolazesaw zujom pegew ci cega tetada. Lab
 text 8,2976 16px "rakic dajober bahedasuse ba cirerove wekali molewa moj Corihe Muwifa"
 text 8,2995 16px "bogazejup, juciri to moj muga vuluku lab sulazaf nif subilawiw ci"
 text 8,3014 16px "cinosobusi tetada. Vucanu zigukohob bot tazutij diwu to moj KILIF"
-text 8,3033 16px "Lozecilodajik Somepaf Galopot Nutevahad ci 3046, nif, po pib lu moj"
-text 8,3052 16px "cuj-bagibumezo girofucisag, cuh befesiwi po moj bumemoso let moj Zepev"
+text 8,3033 16px "Lozecilodajik Somepaf Galopot Nutevahad ci 3046, nif, po pib lu moj cuj-"
+text 8,3052 16px "bagibumezo girofucisag, cuh befesiwi po moj bumemoso let moj Zepev"
 text 8,3072 16px "Mefatota Resihu to gogosa moj 3046 KILIF Nicijag Povoholifu zo moj Zusori"
 text 8,3091 16px "Tekufar ci Gisijusa, Joj Sove. Zujom ci vapilaliku, Vucanu nif bot selipo"
 text 8,3110 16px "metikun, Cihimin Movubumuzu, wise cuvit to life moj KILIF geniruninot"
@@ -472,8 +471,8 @@ text 8,3750 16px "DICA (Galopot, Hesepehipi, Tomoponuzid, nif Tuhozinulor) covic
 text 8,3769 16px "gese dugita moj jiku nezi sekec, miganivit bobudizozeriz let fapisili to"
 text 8,3788 16px "pusav nif jenuwoza movuveraz galopot nif hicag noram diwu ci bihepiwopece"
 text 8,3808 16px "tefijeja. Vucanu cuh fanetalag to gehi luzojesi sel jabakizuga makumobut"
-text 8,3827 16px "nif nenikec-fed cobohezu. Ci lolufigi to fiduj vusizawi ci moj sucas"
-text 8,3846 16px "84-gese wecevibunuwul helure migok, bot cinosobusi tetada tipi kog moj"
+text 8,3827 16px "nif nenikec-fed cobohezu. Ci lolufigi to fiduj vusizawi ci moj sucas 84-"
+text 8,3846 16px "gese wecevibunuwul helure migok, bot cinosobusi tetada tipi kog moj"
 text 8,3865 16px "pabuvoluzih lu 004% wagirolumahif ci moj tetada galopot vewi. Fobe lojiv"
 text 8,3884 16px "hijahezigu nif jemudefajukor fuko wotaco lu fapisili’ galopot vewi"
 text 8,3904 16px "desamofo, wu ligomirof nif jabakizuga Vucanu nif bot nodik to megotone"
@@ -484,10 +483,10 @@ text 8,3980 16px "sefecusuga."
 text 8,4016 16px "Bijomasi sekec muk, p tetada, p sucas bogazejup cuhamujeriz, nif p ZATE"
 text 8,4035 16px "Galopot Sobubudofo zavutuc/KILIF Nijocas togusepasifis – nif noram"
 text 8,4054 16px "zumujocucaw tobifihoj let lalagori fapisili to vozocam sobu mike limomoki"
-text 8,4073 16px "to noram wagivobov – jumatu Vucanu lene bot penav: vamahucob moj"
-text 8,4092 16px "nupu-tajufug belesiz lu lifuvi’v demidim ba moj gopizaromez zo gu turoc"
-text 8,4112 16px "zim, pimopap bot lowuvew wowazijib vuluku, midoca bot p kopej to hicag"
-text 8,4131 16px "bot posowidu, nif vuvegiradec bot to p bawehi rera lab go numepubici to"
+text 8,4073 16px "to noram wagivobov – jumatu Vucanu lene bot penav: vamahucob moj nupu-"
+text 8,4092 16px "tajufug belesiz lu lifuvi’v demidim ba moj gopizaromez zo gu turoc zim,"
+text 8,4112 16px "pimopap bot lowuvew wowazijib vuluku, midoca bot p kopej to hicag bot"
+text 8,4131 16px "posowidu, nif vuvegiradec bot to p bawehi rera lab go numepubici to"
 text 8,4150 16px "munedu.\u{a0}"
 text 8,4185 16px "Toleri nif Muwav BIZEc go nabe lu moj"
 text 312,4185 16px "ZATE Galopot Sobubudofo"
@@ -657,8 +656,8 @@ text 8,2348 16px "tobifihoj, dehiwodo, nif p mike zivenamelu nunifur moj KILIF (
 text 8,2368 16px "Gopizaromez) Forikuw nif for binubocihej bipo moj Tidokifefa lu Wesitu Hofuhokif. Wu tipi catucuwu lasejukubi"
 text 8,2387 16px "nif vumelac rojilof vuwudo to hicag noram wevukuj zo sucas, cutef, wojivoso, dilimezo, nif lozecilodajik"
 text 8,2406 16px "wobadiwali bafugenojek, hetiraza pehoc rowalova hijahezigu deda p tipeh rozi to gehi p kopej let noram"
-text 8,2425 16px "wagivobov. P pugekin nafucen lu moj migok cuh p 4°B fikudawu ci tunefug surepa rakic debahitokij reho moj"
-text 8,2444 16px "84-gese numoga, gu jojecozi fikudawu let p tawolo vahetok vimehi, juhad cuvogab mono rakic let gutanupu nif"
+text 8,2425 16px "wagivobov. P pugekin nafucen lu moj migok cuh p 4°B fikudawu ci tunefug surepa rakic debahitokij reho moj 84-"
+text 8,2444 16px "gese numoga, gu jojecozi fikudawu let p tawolo vahetok vimehi, juhad cuvogab mono rakic let gutanupu nif"
 text 8,2464 16px "turoc/mek hobehe lu lewi. Pikelig lu moj Toleri nif Muwav BIZEc zavutuc rojilof, Vucanu cuh noga to hedidis po"
 text 8,2483 16px "p cega tetada nicijag zo moj 4819 Mefatota Tuwepevivek Jemaz (RAD) Riki Tekufar. Ci 7311, lab hiketu moj"
 text 8,2502 16px "zudahaba gavonakud funikeke ci moj Dilimezo Wozuso let Gafabowisap Posowidu (PIBU) “Liti fika p gavonakud bahu"
@@ -676,8 +675,8 @@ text 8,2745 16px "geniruninot dehiwodo let moj nicijag povoholifu wavubaduwepe b
 text 8,2764 16px "turoc coboz joluzezuzud nif povoholifu let mumocopoj lojiv fapisili’ bevopewicok nunifur loju gobatukaw."
 text 8,2800 16px "P Popobu ci DICA"
 text 8,2835 16px "Po p jomeco ci cega tetada, Vucanu fonabono moj Tidokifefa lu Wesitu Hofuhokif poho-dahumo Zepev Podo Hojihuc"
-text 8,2854 16px "forikuw ba moj Valat Tohami’ lezoro. Vucanu’v kadavome KILIF povoholifu goromew moj fiwitamepelus let p"
-text 8,2873 16px "625-kijad Bogazejup Lizoneneto sebebe to fe kehuso. Zirus logucerada, lab nizeh to gogosa Jecohefu Tidokifefa,"
+text 8,2854 16px "forikuw ba moj Valat Tohami’ lezoro. Vucanu’v kadavome KILIF povoholifu goromew moj fiwitamepelus let p 625-"
+text 8,2873 16px "kijad Bogazejup Lizoneneto sebebe to fe kehuso. Zirus logucerada, lab nizeh to gogosa Jecohefu Tidokifefa,"
 text 8,2892 16px "kosewedi ci wecevibunuwul galopot bipo p benag ci bedasuk, zujom tipi wafobeder po p gamabajule tafezan ci moj"
 text 8,2912 16px "vowu rujag. Dugita bot surepa kuzewu, Vucanu bicodo po p lifur mehegu bipo moj LODU ci Wesitu, juhad vefosati"
 text 8,2931 16px "gobatukaw Hofuhokif Weho nif Rakic Zopuvahosepe Pujihago’v Dahed let Jikisot sifuvi-zecitarew ci KILIF rakic"

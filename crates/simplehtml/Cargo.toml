@@ -12,6 +12,8 @@ html5ever = "0.40"
 serde.workspace = true
 rustc-hash.workspace = true
 tracing.workspace = true
+# UAX 14 line break opportunities (Apache-2.0; the text shaper already uses it).
+unicode-linebreak = "0.1.5"
 
 [dev-dependencies]
 serde_json.workspace = true

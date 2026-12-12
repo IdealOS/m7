@@ -1,11 +1,11 @@
 normalize: 5314 allocations
 
 == 360px
-fuel 970
-allocations 1387
+fuel 969
+allocations 1397
 boxes 49
 text_runs 296
-words 2756
+words 2822
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
@@ -13,15 +13,15 @@ aside_misses 0
 cells_reused 0
 table_passes 0
 most_table_passes 0
-lines 470
-paints 763
+lines 469
+paints 771
 
 == 600px
 fuel 779
-allocations 1185
+allocations 1187
 boxes 49
 text_runs 296
-words 2756
+words 2793
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
@@ -30,14 +30,14 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 279
-paints 585
+paints 583
 
 == 900px
 fuel 695
-allocations 1080
+allocations 1079
 boxes 49
 text_runs 296
-words 2756
+words 2782
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
@@ -46,14 +46,14 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 195
-paints 495
+paints 494
 
 == resized 600, 595, 590px
-fuel 789
-allocations 1179
+fuel 788
+allocations 1180
 boxes 49
 text_runs 296
-words 0
+words 35
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
@@ -61,5 +61,5 @@ aside_misses 0
 cells_reused 0
 table_passes 0
 most_table_passes 0
-lines 289
-paints 597
+lines 288
+paints 600

@@ -50,10 +50,10 @@ paints 12
 
 == resized 600, 595, 590px
 fuel 27
-allocations 63
+allocations 64
 boxes 11
 text_runs 6
-words 0
+words 2
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
