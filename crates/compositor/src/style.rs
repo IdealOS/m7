@@ -97,9 +97,11 @@
 //! as in CSS.
 //!
 //! The cascade: the system sheet ([`SYSTEM`]), then the app's own sheet for nodes
-//! in its windows. A rule's specificity is 1 for a kind and 10 for a class or a
-//! state; the more specific rule wins, then the app's over the system's, then the
-//! later one. A node's own colour props (`color`, `text_color`, ...) beat both.
+//! in its windows. As on the web, the app's rules beat the system's, however
+//! specific: an app that sets a button's background sets its hover and pressed
+//! ones too. Within a sheet, the more specific rule wins (1 for a kind, 10 for a
+//! class or a state), then the later one. A node's own colour props (`color`,
+//! `text_color`, ...) beat both.
 //!
 //! Mistakes: as in a browser, a mistake leaves out only what it's in, and the rest
 //! of the sheet applies. A bad declaration is dropped up to its `;`, a bad selector
@@ -1920,7 +1922,9 @@ impl Scope {
                 matched.push((spec, origin, order, rule));
             }
         }
-        matched.sort_by_key(|&(spec, origin, order, _)| (spec, origin, order));
+        // As on the web: the app's sheet over the system's whatever their
+        // specificity, then the more specific rule, then the later one.
+        matched.sort_by_key(|&(spec, origin, order, _)| (origin, spec, order));
         let mut style = inherit(parent);
         let mut late = Late::default();
         for (_, _, _, rule) in matched {
@@ -2455,7 +2459,7 @@ mod tests {
     }
 
     #[test]
-    fn specificity_then_origin_then_order_decide() {
+    fn origin_then_specificity_then_order_decide() {
         let system = Arc::new(
             Sheet::parse(
                 ":root { --a: #111111; --b: #222222 }
@@ -2476,8 +2480,8 @@ mod tests {
             hex("#444444"),
             "a class beats a kind"
         );
-        // An app's rule beats the system's at the same specificity, and its
-        // variables replace the system's inside its windows.
+        // An app's rule beats the system's, and its variables replace the
+        // system's inside its windows.
         let app =
             Arc::new(Sheet::parse(":root { --a: #aaaaaa } button { color: #bbbbbb }").strict().unwrap());
         let a = s.with_app(app);
@@ -2491,10 +2495,15 @@ mod tests {
         let top = Scope::system(system, false);
         let inside = top.with_app(app).root(Some(&top.root(None)));
         assert_eq!((top.root(None).accent, inside.accent), (hex("#0000ff"), hex("#ff8800")));
-        // ...but not a more specific system rule.
+        // ...even a more specific system rule, as on the web: an app that sets a
+        // button's background sets its pressed one too, or it stays the same.
         let app = Arc::new(Sheet::parse("button { background: #cccccc }").strict().unwrap());
         let pressed = style_of(&s.with_app(app), NodeKind::Button, json!({"pressed": true}));
-        assert_eq!(pressed.background, Some(hex("#333333")));
+        assert_eq!(pressed.background, Some(hex("#cccccc")));
+        // What the app doesn't set still comes from the system's rules.
+        let app = Arc::new(Sheet::parse("button { color: #cccccc }").strict().unwrap());
+        let pressed = style_of(&s.with_app(app), NodeKind::Button, json!({"pressed": true}));
+        assert_eq!((pressed.background, pressed.color), (Some(hex("#333333")), hex("#cccccc")));
     }
 
     #[test]

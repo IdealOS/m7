@@ -9,3 +9,4 @@
 /* A poster's name, under it: a button, so it opens it from the keyboard too. */
 .caption { background: transparent; border-color: transparent; font-weight: bold; font-size: 13px; }
 .caption:hover { background: var(--control-hover); border-color: transparent; }
+.caption:pressed { background: var(--control-pressed); border-color: transparent; }

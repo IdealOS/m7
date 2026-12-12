@@ -909,9 +909,11 @@ own, sent with `open_window`. Layout stays in props.
   (any colour, used when the variable isn't set) looks up a variable; variables
   (set in `:root`) hold colours, but not `currentcolor`. `font-family` is a list
   of installed families ending in `sans-serif`, `serif` or `monospace`.
-- **Cascade**: the more specific rule wins (1 for a kind, 10 for a class or a
-  state), then the app's over the system's, then the later one. A node's own
-  colour props beat both. `color`, `accent-color` and fonts inherit.
+- **Cascade**: as on the web, the app's sheet beats the system's whatever the
+  specificity, so an app that restyles a widget's resting look restyles its
+  states too. Within a sheet, the more specific rule wins (1 for a kind, 10
+  for a class or a state), then the later one. A node's own colour props beat
+  both. `color`, `accent-color` and fonts inherit.
 - <a id="mistakes"></a>**Mistakes**: as in a browser, a mistake leaves out only
   what it's in, and the rest of the sheet applies. A bad declaration (an unknown
   property, a value this dialect doesn't take) is dropped up to its `;`. A bad

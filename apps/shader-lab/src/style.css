@@ -20,5 +20,7 @@
 .segment { border-radius: 0px; }
 .segment-on, .segment-on:hover, .segment-on:pressed { border-radius: 0px; background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .mini { background: transparent; border-color: transparent; color: var(--muted); }
+.mini:hover { background: var(--control-hover); }
+.mini:pressed { background: var(--control-pressed); }
 .changed { color: var(--accent); border-color: var(--accent); }
 .hint { color: var(--muted); font-size: 12px; }

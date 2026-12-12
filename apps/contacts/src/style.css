@@ -14,4 +14,6 @@
 .avatar-text { color: var(--avatar-text); }
 .err { color: var(--danger); }
 .danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+.danger:hover { background: #c92a2a; border-color: #c92a2a; }
+.danger:pressed { background: #a51d1d; border-color: #a51d1d; }
 .chip { background: var(--surface-alt); border-color: var(--control-border); border-width: 1px; border-radius: 999px; }

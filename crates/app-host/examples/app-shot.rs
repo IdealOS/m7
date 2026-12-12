@@ -75,7 +75,8 @@ struct Args {
 ///
 /// `steps` are done once the window is drawn, in order, waiting for the app to
 /// settle after each: a string clicks the text that says it (a document's title,
-/// to open it), and `{"type": "..."}` types into what has the focus.
+/// to open it), `{"type": "..."}` types into what has the focus, and
+/// `{"hover": "..."}` leaves the pointer over the text that says it, last of all.
 ///
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
 /// database (other apps would see it, so only an app that asks gets it).
@@ -111,6 +112,8 @@ impl Default for Setup {
 enum Step {
     Click(String),
     Type(String),
+    /// Leave the pointer over the text that says it, to show a hover look.
+    Hover(String),
 }
 
 impl Setup {
@@ -128,7 +131,10 @@ impl Setup {
             .map(|v| match (&v, v.get("type").and_then(Value::as_str)) {
                 (Value::String(s), _) => Ok(Step::Click(s.clone())),
                 (_, Some(t)) => Ok(Step::Type(t.to_owned())),
-                _ => Err(at(&"a step is text to click or {\"type\": \"...\"}")),
+                _ if v.get("hover").and_then(Value::as_str).is_some() => {
+                    Ok(Step::Hover(v["hover"].as_str().unwrap_or_default().to_owned()))
+                }
+                _ => Err(at(&"a step is text to click, {\"type\": \"...\"} or {\"hover\": \"...\"}")),
             })
             .collect::<Result<_, _>>()?;
         let mail = match file.get("mail") {
@@ -276,25 +282,15 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // and serve until it's quiet again.
     let started = Instant::now();
     serve_until_quiet(&mut desktop, &bridge, started)?;
+    let mut hover = None;
     for step in &setup.steps {
         match step {
             Step::Click(label) => {
-                // The topmost text that says it (a dialog's, over what's behind it),
-                // waited for while the app keeps working: on a slow machine what's
-                // to click (a list from the database) can come after a quiet spell.
-                let deadline = Instant::now() + TIMEOUT;
-                let r = loop {
-                    let list = desktop.draw_list();
-                    if let Some(t) = list.layers.iter().flat_map(|l| &l.texts).rfind(|t| &t.text == label) {
-                        break t.rect;
-                    }
-                    if Instant::now() > deadline {
-                        return Err(format!("nothing says {label:?} to click").into());
-                    }
-                    serve_for(&mut desktop, &bridge, Duration::from_millis(50));
-                };
+                let r = find_text(&mut desktop, &bridge, label)?;
                 click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
             }
+            // Last of all, once the window has its final size.
+            Step::Hover(label) => hover = Some(label),
             Step::Type(text) => {
                 for c in text.chars() {
                     let key = Input::Key { key: Key::Char(c), mods: Mods::default() };
@@ -316,6 +312,11 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         bridge.send(desktop.fit_window_to_content(window));
     }
     serve_until_quiet(&mut desktop, &bridge, started)?;
+    if let Some(label) = hover {
+        let r = find_text(&mut desktop, &bridge, label)?;
+        bridge.send(desktop.input(Input::MotionTo { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }).1);
+        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
+    }
 
     // Render a screen big enough for the window and crop to it.
     let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
@@ -769,6 +770,23 @@ fn serve_for(desktop: &mut Desktop, bridge: &bus::Bridge, time: Duration) {
         }
         desktop.tick(Instant::now());
         std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Where the topmost text that says `label` is (a dialog's, over what's behind
+/// it), waited for while the app keeps working: on a slow machine it (a list
+/// from the database) can come after a quiet spell.
+fn find_text(desktop: &mut Desktop, bridge: &bus::Bridge, label: &str) -> Result<Rect, String> {
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        let list = desktop.draw_list();
+        if let Some(t) = list.layers.iter().flat_map(|l| &l.texts).rfind(|t| t.text == label) {
+            return Ok(t.rect);
+        }
+        if Instant::now() > deadline {
+            return Err(format!("nothing says {label:?}"));
+        }
+        serve_for(desktop, bridge, Duration::from_millis(50));
     }
 }
 
