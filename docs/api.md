@@ -905,14 +905,17 @@ own, sent with `open_window`. Layout stays in props.
 - <a id="mistakes"></a>**Mistakes**: as in a browser, a mistake leaves out only
   what it's in, and the rest of the sheet applies. A bad declaration (an unknown
   property, a value this dialect doesn't take) is dropped up to its `;`. A bad
-  selector drops its rule, block and all. An at-rule other than `@dark` and its
-  `@media` is skipped, up to its `;` or past its block. A rule left open at the
+  selector drops its rule, block and all. An at-rule other than `@dark`, `@light` and
+  their `@media` is skipped, up to its `;` or past its block. A rule left open at the
   end keeps what it has. Only a sheet over 64 KB is dropped whole, and rules past
   the 2000th are left out. Each mistake (up to 100, then how many more) is
   reported with its line and column:
   by `check_style`, in `open_window`'s `style_errors`, and by `osctl style`.
-- **Themes**: a sheet's `@dark` section applies in the dark theme;
-  `@media (prefers-color-scheme: dark)` is the same, spelled as on the web.
+- **Themes**: a sheet's `@dark` section applies only in the dark theme, and its
+  `@light` section only in the light theme; `@media (prefers-color-scheme: dark)`
+  (or `light`) is the same, spelled as on the web. A theme section's variables
+  win over the sheet's plain `:root` ones wherever they sit, so light and dark
+  may be written as two sections side by side.
   The compositor follows the `Setting` documents with keys `appearance.theme`
   (value `"dark"` or `"light"`), `appearance.reduce_motion` and
   `display.buffered_windows` (`true` draws each window into a buffer of its own

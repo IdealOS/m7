@@ -9,7 +9,8 @@
 // editable boxes on the page: the preview restyles as you type, translating the
 // idealos dialect to browser CSS (kind selectors become classes, `:pressed` is
 // `:active`, `@dark` or
-// `@media (prefers-color-scheme: dark)` is the Dark switch). Copy your edits back with
+// `@media (prefers-color-scheme: dark)` is the Dark switch, and `@light` or its
+// `@media` applies with it off). Copy your edits back with
 // `osctl style set system FILE` or `make style-watch`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -134,14 +135,16 @@ h3 { margin: 6px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; }
 // as plain elements), and a few properties become variables the structure reads.
 const STATE = { hover: ":is(:hover,.is-hover)", pressed: ":is(:active,.is-pressed)", active: ":is(:active,.is-pressed)", focus: ":is(:focus,.is-focus)", disabled: ":is(:disabled,.is-disabled)", checked: ".is-checked" };
 const PROPS = { "selection-color": "--w-selection", "placeholder-color": "--w-placeholder", "accent-color": "--w-accent" };
-function selector(sel, dark) {
+// A theme block's rules apply with the Dark switch on (dark) or off (light).
+const THEME = { dark: "html.dark", light: "html:not(.dark)" };
+function selector(sel, theme) {
   return sel.split(",").map((s) => {
     s = s.trim();
-    if (s === ":root") return dark ? "html.dark" : ":root";
+    if (s === ":root") return theme ? THEME[theme] : ":root";
     const m = s.match(/^([a-z_]+)?(\\.[a-z0-9-]+)?(?::([a-z]+))?$/i);
     if (!m) throw new Error("can't read selector " + s);
     const out = (m[1] ? ".w-" + m[1] : "") + (m[2] || "") + (m[3] ? STATE[m[3]] || ":" + m[3] : "");
-    return (dark ? "html.dark " : "") + out;
+    return (theme ? THEME[theme] + " " : "") + out;
   }).join(", ");
 }
 function declarations(body) {
@@ -160,22 +163,23 @@ function declarations(body) {
 function translate(css) {
   css = css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, "");
   let out = "", i = 0;
-  const rules = (text, dark) => {
+  const rules = (text, theme) => {
     const re = /([^{}]+)\\{([^{}]*)\\}/g; let m, r = "";
-    while ((m = re.exec(text))) r += selector(m[1], dark) + " { " + declarations(m[2]) + " }\\n";
+    while ((m = re.exec(text))) r += selector(m[1], theme) + " { " + declarations(m[2]) + " }\\n";
     return r;
   };
   while (i < css.length) {
-    // @dark, or its web spelling @media (prefers-color-scheme: dark).
-    const darkAt = /@(dark\\b|media\\s*\\(\\s*prefers-color-scheme\\s*:\\s*dark\\s*\\))/g;
-    darkAt.lastIndex = i;
-    const at = darkAt.exec(css)?.index ?? -1;
-    if (at < 0) { out += rules(css.slice(i), false); break; }
-    out += rules(css.slice(i, at), false);
+    // @dark or @light, or its web spelling @media (prefers-color-scheme: …).
+    const themeAt = /@(?:(dark|light)\\b|media\\s*\\(\\s*prefers-color-scheme\\s*:\\s*(dark|light)\\s*\\))/g;
+    themeAt.lastIndex = i;
+    const found = themeAt.exec(css);
+    if (!found) { out += rules(css.slice(i), null); break; }
+    const at = found.index, theme = found[1] || found[2];
+    out += rules(css.slice(i, at), null);
     let j = css.indexOf("{", at) + 1, depth = 1;
     const start = j;
     while (depth && j < css.length) { if (css[j] === "{") depth++; else if (css[j] === "}") depth--; j++; }
-    out += rules(css.slice(start, j - 1), true);
+    out += rules(css.slice(start, j - 1), theme);
     i = j;
   }
   return out;
