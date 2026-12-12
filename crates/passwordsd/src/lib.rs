@@ -90,6 +90,8 @@ impl Tries {
 pub struct Service {
     vault: Vault,
     tries: Tries,
+    /// Count tools as the Passwords app (see [`Service::for_screenshots`]).
+    tools_are_the_app: bool,
 }
 
 fn denied(what: &str) -> BusError {
@@ -125,7 +127,15 @@ fn host_of(origin: &str) -> &str {
 
 impl Service {
     pub fn new(vault: Vault) -> Service {
-        Service { vault, tries: Tries::default() }
+        Service { vault, tries: Tries::default(), tools_are_the_app: false }
+    }
+
+    /// For app-host's app-shot only, which runs apps on connections with no app
+    /// identity: those count as the Passwords app, so its pictures show what it
+    /// shows on a device. Never on a device, where any tool could then read
+    /// every password.
+    pub fn for_screenshots(vault: Vault) -> Service {
+        Service { tools_are_the_app: true, ..Service::new(vault) }
     }
 
     /// Answer one request from `from`, at `now`.
@@ -136,7 +146,10 @@ impl Service {
         params: Value,
         now: Instant,
     ) -> Result<Value, BusError> {
-        let caller = Caller::of(from);
+        let caller = match Caller::of(from) {
+            Caller::Prompt if self.tools_are_the_app && matches!(from, Some(Sender::Conn(_))) => Caller::App,
+            c => c,
+        };
         match method {
             method::STATUS => Ok(to_value(VaultStatus {
                 set_up: self.vault.is_set_up().map_err(err)?,
@@ -539,6 +552,20 @@ mod tests {
         let t2 = t1 + Duration::from_secs(3);
         assert_eq!(try_at(&mut s, "nope nope 5", t2), Err("wrong_passphrase".into()));
         assert_eq!(try_at(&mut s, "correct horse", t2), Ok(Value::Null));
+    }
+
+    #[test]
+    fn only_screenshots_count_tools_as_the_app() {
+        let mut s = unlocked();
+        assert_eq!(
+            call(&mut s, &tool(), "get", json!({"id": "x"})).unwrap_err().code,
+            code::PERMISSION_DENIED
+        );
+        let mut shots = Service::for_screenshots(Vault::open_in_memory(Kdf::TEST).unwrap());
+        shots
+            .handle(Some(&tool()), "setup", json!({"passphrase": "correct horse"}), Instant::now())
+            .unwrap_err();
+        assert_eq!(call(&mut shots, &tool(), "get", json!({"id": "x"})).unwrap_err().code, "locked");
     }
 
     #[test]

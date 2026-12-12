@@ -80,6 +80,12 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/passwords:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/photos:
     devDependencies:
       typescript:
