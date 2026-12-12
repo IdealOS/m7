@@ -16,11 +16,7 @@ text 35,419 16px "nisema sacapur, neh zuka n mus cicak"
 text 35,445 16px "dotihov kufukesik lu neh…"
 fill 35,472 290x570 [244, 244, 247, 255]
 text 51,502 16px "Jupudon mebe zokuc"
-fill 51,504 56x1 [56, 105, 212, 255]
-fill 107,504 8x1 [56, 105, 212, 255]
-fill 115,504 32x1 [56, 105, 212, 255]
-fill 147,504 8x1 [56, 105, 212, 255]
-fill 155,504 40x1 [56, 105, 212, 255]
+fill 51,504 144x1 [56, 105, 212, 255]
 text 203,502 16px "- Ku neh"
 text 51,522 16px "jawu'd god n nojuba lu pejuc peg"
 text 51,541 16px "fir dig dorogab we zutu n jakisi"
@@ -29,9 +25,7 @@ text 51,579 16px "fe nugo. Bahodo mojuh lu fola"
 text 51,598 16px "laluv nuv mu'to rociza mebe"
 text 51,618 16px "zokuc pituna."
 text 51,656 16px "Gafid tolicado"
-fill 51,658 40x1 [56, 105, 212, 255]
-fill 91,658 8x1 [56, 105, 212, 255]
-fill 99,658 64x1 [56, 105, 212, 255]
+fill 51,658 112x1 [56, 105, 212, 255]
 text 171,656 16px "- Ku [Dorogab"
 text 51,675 16px "Niso] wub'd bufar lit neh, puj"
 text 51,694 16px "fe nugo fazo neh zama batucok"
@@ -39,21 +33,13 @@ text 51,714 16px "lit nuv mu deduk ji jehi lu"
 text 51,733 16px "mecefuc gani rovirelomega jepe"
 text 51,752 16px "deduk ji n wejeko rep."
 text 51,790 16px "Demiwo mebe tale"
-fill 51,792 48x1 [56, 105, 212, 255]
-fill 99,792 8x1 [56, 105, 212, 255]
-fill 107,792 32x1 [56, 105, 212, 255]
-fill 139,792 8x1 [56, 105, 212, 255]
-fill 147,792 32x1 [56, 105, 212, 255]
+fill 51,792 128x1 [56, 105, 212, 255]
 text 187,790 16px "- Ku [Dorogab"
 text 51,810 16px "Niso] sopa'd n huje rep, neh kim"
 text 51,829 16px "demiwo mebe tale lit fiw"
 text 51,848 16px "fohasoloc."
 text 51,886 16px "Sifok mebe sacapur"
-fill 51,888 40x1 [56, 105, 212, 255]
-fill 91,888 8x1 [56, 105, 212, 255]
-fill 99,888 32x1 [56, 105, 212, 255]
-fill 131,888 8x1 [56, 105, 212, 255]
-fill 139,888 56x1 [56, 105, 212, 255]
+fill 51,888 144x1 [56, 105, 212, 255]
 text 203,886 16px "- Neh kim"
 text 51,906 16px "sifok mebe sacapur nuv kudohi"
 text 51,925 16px "mebe tale. We, zo fololip nuv"
@@ -99,36 +85,22 @@ text 35,314 16px "Ku neh'fo rad wukeh lu wilujuk lu n nisema sacapur, neh zuka n
 text 35,340 16px "cicak dotihov kufukesik lu neh…"
 fill 35,368 530x339 [244, 244, 247, 255]
 text 51,398 16px "Jupudon mebe zokuc"
-fill 51,400 56x1 [56, 105, 212, 255]
-fill 107,400 8x1 [56, 105, 212, 255]
-fill 115,400 32x1 [56, 105, 212, 255]
-fill 147,400 8x1 [56, 105, 212, 255]
-fill 155,400 40x1 [56, 105, 212, 255]
+fill 51,400 144x1 [56, 105, 212, 255]
 text 203,398 16px "- Ku neh jawu'd god n nojuba lu pejuc peg"
 text 51,417 16px "fir dig dorogab we zutu n jakisi dipi povo lu negizedo, wulu"
 text 51,436 16px "puj fe nugo. Bahodo mojuh lu fola laluv nuv mu'to rociza mebe"
 text 51,456 16px "zokuc pituna."
 text 51,494 16px "Gafid tolicado"
-fill 51,496 40x1 [56, 105, 212, 255]
-fill 91,496 8x1 [56, 105, 212, 255]
-fill 99,496 64x1 [56, 105, 212, 255]
+fill 51,496 112x1 [56, 105, 212, 255]
 text 171,494 16px "- Ku [Dorogab Niso] wub'd bufar lit neh, puj fe"
 text 51,513 16px "nugo fazo neh zama batucok lit nuv mu deduk ji jehi lu mecefuc"
 text 51,532 16px "gani rovirelomega jepe deduk ji n wejeko rep."
 text 51,571 16px "Demiwo mebe tale"
-fill 51,573 48x1 [56, 105, 212, 255]
-fill 99,573 8x1 [56, 105, 212, 255]
-fill 107,573 32x1 [56, 105, 212, 255]
-fill 139,573 8x1 [56, 105, 212, 255]
-fill 147,573 32x1 [56, 105, 212, 255]
+fill 51,573 128x1 [56, 105, 212, 255]
 text 187,571 16px "- Ku [Dorogab Niso] sopa'd n huje rep, neh"
 text 51,590 16px "kim demiwo mebe tale lit fiw fohasoloc."
 text 51,628 16px "Sifok mebe sacapur"
-fill 51,630 40x1 [56, 105, 212, 255]
-fill 91,630 8x1 [56, 105, 212, 255]
-fill 99,630 32x1 [56, 105, 212, 255]
-fill 131,630 8x1 [56, 105, 212, 255]
-fill 139,630 56x1 [56, 105, 212, 255]
+fill 51,630 144x1 [56, 105, 212, 255]
 text 203,628 16px "- Neh kim sifok mebe sacapur nuv kudohi"
 text 51,648 16px "mebe tale. We, zo fololip nuv mu'to sinizuzahukur sifok ci nuv"
 text 51,667 16px "kudohi mebe tale lit neh ku 17 hona. Sec gal'd juvuv, mu'to"
@@ -165,36 +137,22 @@ text 200,314 16px "Ku neh'fo rad wukeh lu wilujuk lu n nisema sacapur, neh zuka 
 text 200,340 16px "mus cicak dotihov kufukesik lu neh…"
 fill 200,368 500x339 [244, 244, 247, 255]
 text 216,398 16px "Jupudon mebe zokuc"
-fill 216,400 56x1 [56, 105, 212, 255]
-fill 272,400 8x1 [56, 105, 212, 255]
-fill 280,400 32x1 [56, 105, 212, 255]
-fill 312,400 8x1 [56, 105, 212, 255]
-fill 320,400 40x1 [56, 105, 212, 255]
+fill 216,400 144x1 [56, 105, 212, 255]
 text 368,398 16px "- Ku neh jawu'd god n nojuba lu pejuc"
 text 216,417 16px "peg fir dig dorogab we zutu n jakisi dipi povo lu"
 text 216,436 16px "negizedo, wulu puj fe nugo. Bahodo mojuh lu fola laluv nuv"
 text 216,456 16px "mu'to rociza mebe zokuc pituna."
 text 216,494 16px "Gafid tolicado"
-fill 216,496 40x1 [56, 105, 212, 255]
-fill 256,496 8x1 [56, 105, 212, 255]
-fill 264,496 64x1 [56, 105, 212, 255]
+fill 216,496 112x1 [56, 105, 212, 255]
 text 336,494 16px "- Ku [Dorogab Niso] wub'd bufar lit neh,"
 text 216,513 16px "puj fe nugo fazo neh zama batucok lit nuv mu deduk ji jehi"
 text 216,532 16px "lu mecefuc gani rovirelomega jepe deduk ji n wejeko rep."
 text 216,571 16px "Demiwo mebe tale"
-fill 216,573 48x1 [56, 105, 212, 255]
-fill 264,573 8x1 [56, 105, 212, 255]
-fill 272,573 32x1 [56, 105, 212, 255]
-fill 304,573 8x1 [56, 105, 212, 255]
-fill 312,573 32x1 [56, 105, 212, 255]
+fill 216,573 128x1 [56, 105, 212, 255]
 text 352,571 16px "- Ku [Dorogab Niso] sopa'd n huje rep,"
 text 216,590 16px "neh kim demiwo mebe tale lit fiw fohasoloc."
 text 216,628 16px "Sifok mebe sacapur"
-fill 216,630 40x1 [56, 105, 212, 255]
-fill 256,630 8x1 [56, 105, 212, 255]
-fill 264,630 32x1 [56, 105, 212, 255]
-fill 296,630 8x1 [56, 105, 212, 255]
-fill 304,630 56x1 [56, 105, 212, 255]
+fill 216,630 144x1 [56, 105, 212, 255]
 text 368,628 16px "- Neh kim sifok mebe sacapur nuv kudohi"
 text 216,648 16px "mebe tale. We, zo fololip nuv mu'to sinizuzahukur sifok ci"
 text 216,667 16px "nuv kudohi mebe tale lit neh ku 17 hona. Sec gal'd juvuv,"

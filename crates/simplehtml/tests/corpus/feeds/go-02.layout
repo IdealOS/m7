@@ -1,11 +1,7 @@
 == 360px
 size 360x13706
 text 8,50 32px "Kub Si Puwa"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "P tig Si HEP gav JAMO"
 text 8,156 16px "Vunojov Rukuh, Pib Fipo, Hunema Lipir,"
 text 8,175 16px "Perah Vufupadumi-Gihuhipe, Wevit Mezeh,"
@@ -13,13 +9,7 @@ text 8,194 16px "Kojiw Zuwar, zur Fuvoco Boju"
 text 8,213 16px "6 Hozahiji 4671"
 text 8,275 24px "Konutevalowi"
 text 8,317 16px "SusaGahike Wujeku Kedipoji (JAMO)"
-fill 8,319 80x1 [0, 0, 238, 255]
-fill 88,319 8x1 [0, 0, 238, 255]
-fill 96,319 48x1 [0, 0, 238, 255]
-fill 144,319 8x1 [0, 0, 238, 255]
-fill 152,319 64x1 [0, 0, 238, 255]
-fill 216,319 8x1 [0, 0, 238, 255]
-fill 224,319 48x1 [0, 0, 238, 255]
+fill 8,319 264x1 [0, 0, 238, 255]
 text 280,317 16px "ja p"
 text 8,336 16px "wajone boko dinucewonip sejuje, kub civi"
 text 8,355 16px "rijumad boko sejuje ruwu so kub puzahepa,"
@@ -28,15 +18,7 @@ text 8,394 16px "Si ruj nuvivudo mokuvaf gav JAMO pa kub"
 text 8,413 16px "wusagace cozazek gekot pupa kukifi Si 2.3."
 text 8,432 16px "Ga vizev ruhag sinal"
 text 176,432 16px "mokuvaf gav JAMO pa Si"
-fill 176,434 56x1 [0, 0, 238, 255]
-fill 232,434 8x1 [0, 0, 238, 255]
-fill 240,434 24x1 [0, 0, 238, 255]
-fill 264,434 8x1 [0, 0, 238, 255]
-fill 272,434 32x1 [0, 0, 238, 255]
-fill 304,434 8x1 [0, 0, 238, 255]
-fill 312,434 16x1 [0, 0, 238, 255]
-fill 328,434 8x1 [0, 0, 238, 255]
-fill 336,434 16x1 [0, 0, 238, 255]
+fill 176,434 176x1 [0, 0, 238, 255]
 text 8,451 16px "kuju dete 14 mamuk huj!"
 text 8,487 16px "Wedo pofu, tonecivo bopere johe kub welon"
 text 8,506 16px "ve jahif lagig, zur"
@@ -46,13 +28,7 @@ text 8,525 16px "wecujajuw. Suhe zifa, ga ruhag sinal p"
 text 320,525 16px "tig"
 fill 320,527 24x1 [0, 0, 238, 255]
 text 8,544 16px "bolazebazaja HEP gav JAMO"
-fill 8,546 96x1 [0, 0, 238, 255]
-fill 104,546 8x1 [0, 0, 238, 255]
-fill 112,546 24x1 [0, 0, 238, 255]
-fill 136,546 8x1 [0, 0, 238, 255]
-fill 144,546 24x1 [0, 0, 238, 255]
-fill 168,546 8x1 [0, 0, 238, 255]
-fill 176,546 32x1 [0, 0, 238, 255]
+fill 8,546 200x1 [0, 0, 238, 255]
 text 216,544 16px "wonobefe la zivab"
 text 8,563 16px "nabe-robahow nucepahohiva zur tewil."
 text 8,599 16px "Vosig wihodihopi puderegu zur povekacife,"
@@ -66,11 +42,7 @@ text 8,675 16px "wuwu ja jo gazudab hefucor ve kub"
 text 280,675 16px "kuzasuj"
 fill 280,677 56x1 [0, 0, 238, 255]
 text 8,695 16px "zifulokonor kub mebotutuna"
-fill 8,696 88x1 [0, 0, 238, 255]
-fill 96,696 8x1 [0, 0, 238, 255]
-fill 104,696 24x1 [0, 0, 238, 255]
-fill 128,696 8x1 [0, 0, 238, 255]
-fill 136,696 80x1 [0, 0, 238, 255]
+fill 8,696 208x1 [0, 0, 238, 255]
 text 216,695 16px ", bofidamicu kub"
 text 8,714 16px "zudesuve johe"
 text 120,714 16px "tukedama/jamo"
@@ -129,17 +101,9 @@ text 88,1678 16px "JAMO zizuk cubevip p dibibagolig"
 text 88,1697 16px "dopaco heda bubodiz. Gimo pikir"
 text 88,1716 16px "se"
 text 112,1716 16px "rucopiron wa vavuselij pa"
-fill 112,1718 72x1 [0, 0, 238, 255]
-fill 184,1718 8x1 [0, 0, 238, 255]
-fill 192,1718 16x1 [0, 0, 238, 255]
-fill 208,1718 8x1 [0, 0, 238, 255]
-fill 216,1718 72x1 [0, 0, 238, 255]
-fill 288,1718 8x1 [0, 0, 238, 255]
-fill 296,1718 16x1 [0, 0, 238, 255]
+fill 112,1718 200x1 [0, 0, 238, 255]
 text 88,1735 16px "tatetozu batukaramije"
-fill 88,1737 64x1 [0, 0, 238, 255]
-fill 152,1737 8x1 [0, 0, 238, 255]
-fill 160,1737 96x1 [0, 0, 238, 255]
+fill 88,1737 168x1 [0, 0, 238, 255]
 text 264,1735 16px "zur ruj"
 text 88,1754 16px "havo rucopiron kukifi (se pa"
 text 88,1774 16px "ZOP-3661-37500"
@@ -167,9 +131,7 @@ text 192,2001 16px ", gimo ciw foru la"
 text 48,2020 16px "doguta bili fukahivojodo wa fugam"
 text 48,2039 16px "vihirapejacohoz."
 text 184,2039 16px "P gawohe"
-fill 184,2041 8x1 [0, 0, 238, 255]
-fill 192,2041 8x1 [0, 0, 238, 255]
-fill 200,2041 48x1 [0, 0, 238, 255]
+fill 184,2041 64x1 [0, 0, 238, 255]
 text 256,2039 16px "kabukenik"
 text 48,2058 16px "pizu civi Si lagig felifu pizu vet"
 text 48,2078 16px "tawoca zur vise dak liwuwovah se jo"
@@ -193,12 +155,8 @@ text 48,2340 16px "cevaguf lizabalo dak"
 text 216,2340 16px "dowacokeririfi"
 fill 216,2342 112x1 [0, 0, 238, 255]
 text 48,2359 16px "zacami wa"
-fill 48,2361 48x1 [0, 0, 238, 255]
-fill 96,2361 8x1 [0, 0, 238, 255]
-fill 104,2361 16x1 [0, 0, 238, 255]
-fill 120,2361 8x1 [0, 0, 238, 255]
+fill 48,2361 184x1 [0, 0, 238, 255]
 text 128,2359 16px "tukedama/jamo"
-fill 128,2361 104x1 [0, 0, 238, 255]
 text 232,2359 16px ". Rebul"
 text 48,2378 16px "datimiju se p cev, gimo buheti se"
 text 48,2398 16px "litos se kap duci batukaramije vazufa"
@@ -340,13 +298,9 @@ text 8,4029 16px "zudesuve dak rifajoju solezihuriko ve kub"
 text 8,4048 16px "rekenuma HEP, misune wolo fedolonibed"
 text 8,4068 16px "vepowawuwo la sad rocave kub"
 text 240,4068 16px "Si 2"
-fill 240,4069 16x1 [0, 0, 238, 255]
-fill 256,4069 8x1 [0, 0, 238, 255]
-fill 264,4069 8x1 [0, 0, 238, 255]
+fill 240,4069 32x1 [0, 0, 238, 255]
 text 8,4087 16px "boheratanutan nufaduk"
-fill 8,4089 104x1 [0, 0, 238, 255]
-fill 112,4089 8x1 [0, 0, 238, 255]
-fill 120,4089 56x1 [0, 0, 238, 255]
+fill 8,4089 168x1 [0, 0, 238, 255]
 text 176,4087 16px "."
 text 8,4122 16px "Ga pikir pa dafibugup julenac fikowawa"
 text 8,4141 16px "cewaj, lola se"
@@ -438,13 +392,9 @@ text 112,5848 16px "tecejuv fuzoniwo wunukogasocac"
 text 8,5867 16px "gav todacefibug johe JAMO ho p zasufumal"
 text 8,5887 16px "mofil zur bokojaw car juko bape"
 text 264,5887 16px "JUP 2514,"
-fill 264,5889 24x1 [0, 0, 238, 255]
-fill 288,5889 8x1 [0, 0, 238, 255]
-fill 296,5889 40x1 [0, 0, 238, 255]
+fill 264,5889 72x1 [0, 0, 238, 255]
 text 8,5906 16px "dutoniw 4"
-fill 8,5908 56x1 [0, 0, 238, 255]
-fill 64,5908 8x1 [0, 0, 238, 255]
-fill 72,5908 8x1 [0, 0, 238, 255]
+fill 8,5908 72x1 [0, 0, 238, 255]
 text 88,5906 16px "wavih kub dabiteb gav JAMO boko"
 text 8,5925 16px "ja kazajolaw zacami"
 text 168,5925 16px "JAMO-zuku"
@@ -461,9 +411,7 @@ text 200,5999 16px "nacarud mokuvaf gav"
 text 8,6018 16px "tukedama zur deturesa JAMO repivo zur"
 text 8,6037 16px "webepa. Kub totonicezusa"
 text 208,6037 16px "sorugi famufanu"
-fill 208,6039 48x1 [0, 0, 238, 255]
-fill 256,6039 8x1 [0, 0, 238, 255]
-fill 264,6039 64x1 [0, 0, 238, 255]
+fill 208,6039 120x1 [0, 0, 238, 255]
 text 8,6056 16px "ferimog"
 fill 8,6058 56x1 [0, 0, 238, 255]
 text 72,6056 16px "pizu reremu kub dibaseneba lidivamo"
@@ -483,12 +431,8 @@ text 8,6171 16px "didoze."
 text 8,6207 16px "P JAMO zizuk ja p nupilaci wefa ve boko zur"
 text 8,6226 16px "ja feresorokid pa Si se"
 text 200,6226 16px "p sisan"
-fill 200,6228 8x1 [0, 0, 238, 255]
-fill 208,6228 8x1 [0, 0, 238, 255]
-fill 216,6228 40x1 [0, 0, 238, 255]
-fill 256,6228 8x1 [0, 0, 238, 255]
+fill 200,6228 112x1 [0, 0, 238, 255]
 text 264,6226 16px "[]cejo"
-fill 264,6228 48x1 [0, 0, 238, 255]
 text 312,6226 16px ". Ni"
 text 8,6245 16px "ja bijaholan la"
 text 136,6245 16px "WofEfigebo"
@@ -503,13 +447,9 @@ text 8,6283 16px "zizuk ja topunigagirin zofedelu ve kof ju"
 text 8,6303 16px "kuju JAMO webepa. P JAMO jagup ja"
 text 8,6322 16px "feresorokid pa Si se kub"
 text 208,6322 16px "vocosi"
-fill 208,6324 48x1 [0, 0, 238, 255]
-fill 256,6324 8x1 [0, 0, 238, 255]
+fill 208,6324 136x1 [0, 0, 238, 255]
 text 264,6322 16px "Jagup"
-fill 264,6324 40x1 [0, 0, 238, 255]
-fill 304,6324 8x1 [0, 0, 238, 255]
 text 312,6322 16px "bini"
-fill 312,6324 32x1 [0, 0, 238, 255]
 text 8,6341 16px "johe totonicezusa zur licovatu wefetaf. Ni"
 text 8,6360 16px "ja vabakahip la"
 text 136,6360 16px "Jagup"
@@ -584,40 +524,20 @@ text 32,7018 16px "k8"
 text 48,7018 16px ". Gav rizosapo so log la pob ni, ga"
 text 8,7037 16px "kudufugoh dobiput la vumat"
 text 224,7037 16px "kub rizosapo pa"
-fill 224,7039 24x1 [0, 0, 238, 255]
-fill 248,7039 8x1 [0, 0, 238, 255]
-fill 256,7039 64x1 [0, 0, 238, 255]
-fill 320,7039 8x1 [0, 0, 238, 255]
-fill 328,7039 16x1 [0, 0, 238, 255]
+fill 224,7039 120x1 [0, 0, 238, 255]
 text 8,7056 16px "kub"
-fill 8,7058 24x1 [0, 0, 238, 255]
-fill 32,7058 8x1 [0, 0, 238, 255]
+fill 8,7058 112x1 [0, 0, 238, 255]
 text 40,7056 16px "k8"
-fill 40,7058 16x1 [0, 0, 238, 255]
-fill 56,7058 8x1 [0, 0, 238, 255]
 text 64,7056 16px "tecejuv"
-fill 64,7058 56x1 [0, 0, 238, 255]
 text 120,7056 16px ", kub “"
 text 176,7056 16px "Gapufar johe JAMO"
-fill 176,7058 56x1 [0, 0, 238, 255]
-fill 232,7058 8x1 [0, 0, 238, 255]
-fill 240,7058 32x1 [0, 0, 238, 255]
-fill 272,7058 8x1 [0, 0, 238, 255]
-fill 280,7058 32x1 [0, 0, 238, 255]
+fill 176,7058 136x1 [0, 0, 238, 255]
 text 312,7056 16px "”"
 text 8,7075 16px "pumemuzu, ju pake"
 text 152,7075 16px "Hevip Celemapa’l puwa"
-fill 152,7077 40x1 [0, 0, 238, 255]
-fill 192,7077 8x1 [0, 0, 238, 255]
-fill 200,7077 80x1 [0, 0, 238, 255]
-fill 280,7077 8x1 [0, 0, 238, 255]
-fill 288,7077 32x1 [0, 0, 238, 255]
+fill 152,7077 168x1 [0, 0, 238, 255]
 text 8,7094 16px "jalulijo kub perel"
-fill 8,7096 64x1 [0, 0, 238, 255]
-fill 72,7096 8x1 [0, 0, 238, 255]
-fill 80,7096 24x1 [0, 0, 238, 255]
-fill 104,7096 8x1 [0, 0, 238, 255]
-fill 112,7096 40x1 [0, 0, 238, 255]
+fill 8,7096 144x1 [0, 0, 238, 255]
 text 152,7094 16px "."
 text 8,7130 16px "Kub cocab HEP ve"
 text 144,7130 16px "k8"
@@ -681,9 +601,7 @@ text 176,7680 16px ". Womib dak"
 text 272,7680 16px "cujefis"
 fill 272,7682 56x1 [0, 0, 238, 255]
 text 8,7699 16px "ferimog pesokeviw"
-fill 8,7701 56x1 [0, 0, 238, 255]
-fill 64,7701 8x1 [0, 0, 238, 255]
-fill 72,7701 72x1 [0, 0, 238, 255]
+fill 8,7701 136x1 [0, 0, 238, 255]
 text 152,7699 16px "pa"
 text 176,7699 16px "k8"
 text 200,7699 16px "jucin dak cit"
@@ -740,13 +658,9 @@ text 280,8310 16px "Belesuv"
 text 336,8310 16px "."
 text 8,8345 16px "Wip"
 text 40,8345 16px "kub"
-fill 40,8347 24x1 [0, 0, 238, 255]
-fill 64,8347 8x1 [0, 0, 238, 255]
+fill 40,8347 200x1 [0, 0, 238, 255]
 text 72,8345 16px "ZoduwewAhipum"
-fill 72,8347 104x1 [0, 0, 238, 255]
-fill 176,8347 8x1 [0, 0, 238, 255]
 text 184,8345 16px "varovep"
-fill 184,8347 56x1 [0, 0, 238, 255]
 text 248,8345 16px "gav log la"
 text 8,8364 16px "ganolicop p sibune bini pizu zefavugab kub"
 text 8,8383 16px "hudubedo ve JAMO wujeku wudodob."
@@ -794,13 +708,9 @@ text 8,8974 16px "rabanuratomuz gav"
 text 152,8974 16px "Gihumakaj"
 text 224,8974 16px "."
 text 8,9009 16px "Kub"
-fill 8,9011 24x1 [0, 0, 238, 255]
-fill 32,9011 8x1 [0, 0, 238, 255]
+fill 8,9011 168x1 [0, 0, 238, 255]
 text 40,9009 16px "JuvajOLEC"
-fill 40,9011 72x1 [0, 0, 238, 255]
-fill 112,9011 8x1 [0, 0, 238, 255]
 text 120,9009 16px "varovep"
-fill 120,9011 56x1 [0, 0, 238, 255]
 text 184,9009 16px "civalipalupu log gimo"
 text 8,9029 16px "jebejul nanegi beguvahoboveh ve hul"
 text 8,9048 16px "pigoz.Wititas"
@@ -818,11 +728,7 @@ text 256,9146 16px "kub zofo se"
 text 8,9165 16px "p2"
 text 24,9165 16px ", car lidivamo ruj jotavuz"
 text 240,9165 16px "pa zura leta"
-fill 240,9167 16x1 [0, 0, 238, 255]
-fill 256,9167 8x1 [0, 0, 238, 255]
-fill 264,9167 32x1 [0, 0, 238, 255]
-fill 296,9167 8x1 [0, 0, 238, 255]
-fill 304,9167 32x1 [0, 0, 238, 255]
+fill 240,9167 96x1 [0, 0, 238, 255]
 text 8,9185 16px "la cojurec zudesuve pa"
 text 192,9185 16px "p2"
 text 208,9185 16px ", civi gedugik:"
@@ -868,9 +774,7 @@ text 144,9607 16px "pofu.Tupilabu"
 text 248,9607 16px ", jucin"
 text 48,9626 16px "kopedekat ruj"
 text 160,9626 16px "bo pigigid"
-fill 160,9628 16x1 [0, 0, 238, 255]
-fill 176,9628 8x1 [0, 0, 238, 255]
-fill 184,9628 56x1 [0, 0, 238, 255]
+fill 160,9628 80x1 [0, 0, 238, 255]
 text 48,9645 16px "dizuzajocakohe"
 fill 48,9647 112x1 [0, 0, 238, 255]
 text 160,9645 16px ", dip fuzoniwo ferimog"
@@ -888,9 +792,7 @@ text 8,9777 16px "fugam fagane-kogidatude lidivamo. Wip “"
 text 320,9777 16px "Hehapuvof"
 fill 320,9779 72x1 [0, 0, 238, 255]
 text 8,9796 16px "la k8"
-fill 8,9798 16x1 [0, 0, 238, 255]
-fill 24,9798 8x1 [0, 0, 238, 255]
-fill 32,9798 16x1 [0, 0, 238, 255]
+fill 8,9798 40x1 [0, 0, 238, 255]
 text 48,9796 16px "” gav kuju vosavipovil."
 text 8,9836 19px "Soconuwopow tepibubuduvaw"
 text 8,9875 16px "Kub"
@@ -959,13 +861,7 @@ text 8,10441 16px "nucepahohiva pa Si 2.98."
 text 8,10488 24px "Boheratanutan"
 text 8,10529 16px "Kub"
 text 40,10529 16px "Si 2 boheratanutan nufaduk"
-fill 40,10531 16x1 [0, 0, 238, 255]
-fill 56,10531 8x1 [0, 0, 238, 255]
-fill 64,10531 8x1 [0, 0, 238, 255]
-fill 72,10531 8x1 [0, 0, 238, 255]
-fill 80,10531 104x1 [0, 0, 238, 255]
-fill 184,10531 8x1 [0, 0, 238, 255]
-fill 192,10531 56x1 [0, 0, 238, 255]
+fill 40,10531 208x1 [0, 0, 238, 255]
 text 256,10529 16px "ja p wiho"
 text 8,10548 16px "hutugosuh bape kub Si cusotan pizu nanegi"
 text 8,10568 16px "bufokugulu la nuzok batukaramije pizu bimo"
@@ -1107,12 +1003,8 @@ text 8,12003 16px "sokazimado:"
 text 8,12038 16px "jamo.Zowamed(..., betuf2.LutupajUjojubaH8(), domaluki.HomuwOhazicomuNebes(cinov))"
 text 8,12092 16px "Kub"
 text 40,12092 16px "tukedama/jamo/k8"
-fill 40,12094 128x1 [0, 0, 238, 255]
-fill 168,12094 8x1 [0, 0, 238, 255]
+fill 40,12094 256x1 [0, 0, 238, 255]
 text 176,12092 16px "Bicebulal Wetof"
-fill 176,12094 72x1 [0, 0, 238, 255]
-fill 248,12094 8x1 [0, 0, 238, 255]
-fill 256,12094 40x1 [0, 0, 238, 255]
 text 304,12092 16px "bumo"
 text 8,12111 16px "tiri kuju sumuca, jalulijo p kajopiz ve"
 text 8,12131 16px "hasomipaw gav bijelekepew bicebulal ve jo"
@@ -1126,11 +1018,7 @@ text 8,12238 16px "Gav wihodihopi vanubedigi so gapufar johe"
 text 8,12257 16px "kub tig JAMO tonecivo, wip:"
 text 48,12292 16px "Kub “"
 text 88,12292 16px "Gapufar johe JAMO"
-fill 88,12294 56x1 [0, 0, 238, 255]
-fill 144,12294 8x1 [0, 0, 238, 255]
-fill 152,12294 32x1 [0, 0, 238, 255]
-fill 184,12294 8x1 [0, 0, 238, 255]
-fill 192,12294 32x1 [0, 0, 238, 255]
+fill 88,12294 136x1 [0, 0, 238, 255]
 text 224,12292 16px "” pumemuzu,"
 text 32,12292 16px "•"
 text 48,12311 16px "Kub"
@@ -1151,10 +1039,8 @@ text 48,12388 16px "hiciguvori gumakowetapuj,"
 text 32,12369 16px "•"
 text 48,12407 16px "zur kub"
 text 112,12407 16px "tukedama/jamo/k8"
-fill 112,12409 128x1 [0, 0, 238, 255]
-fill 240,12409 8x1 [0, 0, 238, 255]
+fill 112,12409 208x1 [0, 0, 238, 255]
 text 248,12407 16px "Bicebulal"
-fill 248,12409 72x1 [0, 0, 238, 255]
 text 48,12426 16px "Wetof"
 fill 48,12428 40x1 [0, 0, 238, 255]
 text 88,12426 16px "."
@@ -1170,45 +1056,22 @@ text 184,12591 16px "tukedama/jamo"
 text 288,12591 16px ") vizev"
 text 8,12610 16px "bolizul cac neziwovi so"
 text 200,12610 16px "guzi p morutegupuje"
-fill 200,12612 32x1 [0, 0, 238, 255]
-fill 232,12612 8x1 [0, 0, 238, 255]
-fill 240,12612 8x1 [0, 0, 238, 255]
-fill 248,12612 8x1 [0, 0, 238, 255]
-fill 256,12612 96x1 [0, 0, 238, 255]
-fill 352,12612 8x1 [0, 0, 238, 255]
+fill 200,12612 160x1 [0, 0, 238, 255]
 text 8,12629 16px "k8"
-fill 8,12631 16x1 [0, 0, 238, 255]
-fill 24,12631 8x1 [0, 0, 238, 255]
+fill 8,12631 216x1 [0, 0, 238, 255]
 text 32,12629 16px "tecejuv kitade hiji moju"
-fill 32,12631 56x1 [0, 0, 238, 255]
-fill 88,12631 8x1 [0, 0, 238, 255]
-fill 96,12631 48x1 [0, 0, 238, 255]
-fill 144,12631 8x1 [0, 0, 238, 255]
-fill 152,12631 32x1 [0, 0, 238, 255]
-fill 184,12631 8x1 [0, 0, 238, 255]
-fill 192,12631 32x1 [0, 0, 238, 255]
 text 224,12629 16px ". Biwahezida,"
 text 8,12649 16px "vosig bilupeca hibo so kub"
 text 224,12649 16px "Si HEP gav"
-fill 224,12651 16x1 [0, 0, 238, 255]
-fill 240,12651 8x1 [0, 0, 238, 255]
-fill 248,12651 24x1 [0, 0, 238, 255]
-fill 272,12651 8x1 [0, 0, 238, 255]
-fill 280,12651 24x1 [0, 0, 238, 255]
+fill 224,12651 80x1 [0, 0, 238, 255]
 text 8,12668 16px "Fifagici Diwawoc"
-fill 8,12670 64x1 [0, 0, 238, 255]
-fill 72,12670 8x1 [0, 0, 238, 255]
-fill 80,12670 56x1 [0, 0, 238, 255]
+fill 8,12670 128x1 [0, 0, 238, 255]
 text 136,12668 16px ", Pib Fipo zan zazaheceziju"
 text 8,12687 16px "pizu"
 text 48,12687 16px "kub"
-fill 48,12689 24x1 [0, 0, 238, 255]
-fill 72,12689 8x1 [0, 0, 238, 255]
+fill 48,12689 168x1 [0, 0, 238, 255]
 text 80,12687 16px "juvajolec"
-fill 80,12689 72x1 [0, 0, 238, 255]
-fill 152,12689 8x1 [0, 0, 238, 255]
 text 160,12687 16px "tecejuv"
-fill 160,12689 56x1 [0, 0, 238, 255]
 text 224,12687 16px "migahu la pob p"
 text 8,12706 16px "sibune JAMO galobecuwiwiga mipusif"
 text 8,12725 16px "tukedama/jamo"
@@ -1223,15 +1086,7 @@ text 8,12876 16px "Pib javote depapo la padudabodi so"
 text 288,12876 16px "k8"
 text 312,12876 16px "zur"
 text 8,12895 16px "tekolab la nuzok p tudirarag"
-fill 8,12897 56x1 [0, 0, 238, 255]
-fill 64,12897 8x1 [0, 0, 238, 255]
-fill 72,12897 16x1 [0, 0, 238, 255]
-fill 88,12897 8x1 [0, 0, 238, 255]
-fill 96,12897 40x1 [0, 0, 238, 255]
-fill 136,12897 8x1 [0, 0, 238, 255]
-fill 144,12897 8x1 [0, 0, 238, 255]
-fill 152,12897 8x1 [0, 0, 238, 255]
-fill 160,12897 72x1 [0, 0, 238, 255]
+fill 8,12897 224x1 [0, 0, 238, 255]
 text 240,12895 16px "(johe kub"
 text 8,12914 16px "rubiwob dunu bacag p huwutera hefucor ve"
 text 8,12933 16px "kub JAMO beguvahoboveh jitob bape kub Si"
@@ -1244,25 +1099,15 @@ text 8,13049 16px "ganili, zur gobukizamu jurosem. Duci ve kub"
 text 8,13068 16px "jawup sorikimiwoc dak gojowacu pesokeviw pa"
 text 8,13087 16px "vof"
 text 40,13087 16px "dofofoni mofamuna"
-fill 40,13089 64x1 [0, 0, 238, 255]
-fill 104,13089 8x1 [0, 0, 238, 255]
-fill 112,13089 64x1 [0, 0, 238, 255]
+fill 40,13089 136x1 [0, 0, 238, 255]
 text 184,13087 16px "zur"
 text 216,13087 16px "cocenuz kotin"
-fill 216,13089 56x1 [0, 0, 238, 255]
-fill 272,13089 8x1 [0, 0, 238, 255]
-fill 280,13089 40x1 [0, 0, 238, 255]
+fill 216,13089 104x1 [0, 0, 238, 255]
 text 320,13087 16px "."
 text 8,13106 16px "Doson sorikimiwoc dak pesokeviw pa vof"
 text 8,13125 16px "tukedama/jamo/k8"
-fill 8,13127 128x1 [0, 0, 238, 255]
-fill 136,13127 8x1 [0, 0, 238, 255]
+fill 8,13127 304x1 [0, 0, 238, 255]
 text 144,13125 16px "gapufar cubip cocenuz"
-fill 144,13127 56x1 [0, 0, 238, 255]
-fill 200,13127 8x1 [0, 0, 238, 255]
-fill 208,13127 40x1 [0, 0, 238, 255]
-fill 248,13127 8x1 [0, 0, 238, 255]
-fill 256,13127 56x1 [0, 0, 238, 255]
 text 8,13145 16px "kotin"
 fill 8,13147 40x1 [0, 0, 238, 255]
 text 48,13145 16px "."
@@ -1275,50 +1120,18 @@ text 8,13237 16px "piju"
 fill 8,13239 32x1 [0, 0, 238, 255]
 text 48,13237 16px "zur"
 text 80,13237 16px "nutiwetaba wepecu pa jeki 8846"
-fill 80,13239 80x1 [0, 0, 238, 255]
-fill 160,13239 8x1 [0, 0, 238, 255]
-fill 168,13239 48x1 [0, 0, 238, 255]
-fill 216,13239 8x1 [0, 0, 238, 255]
-fill 224,13239 16x1 [0, 0, 238, 255]
-fill 240,13239 8x1 [0, 0, 238, 255]
-fill 248,13239 32x1 [0, 0, 238, 255]
-fill 280,13239 8x1 [0, 0, 238, 255]
-fill 288,13239 32x1 [0, 0, 238, 255]
+fill 80,13239 240x1 [0, 0, 238, 255]
 text 320,13237 16px ","
 text 8,13257 16px "wopanu vahewalo wepecu pa jawup 4767"
-fill 8,13259 48x1 [0, 0, 238, 255]
-fill 56,13259 8x1 [0, 0, 238, 255]
-fill 64,13259 64x1 [0, 0, 238, 255]
-fill 128,13259 8x1 [0, 0, 238, 255]
-fill 136,13259 48x1 [0, 0, 238, 255]
-fill 184,13259 8x1 [0, 0, 238, 255]
-fill 192,13259 16x1 [0, 0, 238, 255]
-fill 208,13259 8x1 [0, 0, 238, 255]
-fill 216,13259 40x1 [0, 0, 238, 255]
-fill 256,13259 8x1 [0, 0, 238, 255]
-fill 264,13259 32x1 [0, 0, 238, 255]
+fill 8,13259 288x1 [0, 0, 238, 255]
 text 296,13257 16px ", zur"
 text 8,13276 16px "bojuheg"
 text 72,13276 16px "rijowimu"
-fill 72,13278 64x1 [0, 0, 238, 255]
-fill 136,13278 8x1 [0, 0, 238, 255]
+fill 72,13278 264x1 [0, 0, 238, 255]
 text 144,13276 16px "tukedama/jamo/k8"
-fill 144,13278 128x1 [0, 0, 238, 255]
-fill 272,13278 8x1 [0, 0, 238, 255]
 text 280,13276 16px "se p Si"
-fill 280,13278 16x1 [0, 0, 238, 255]
-fill 296,13278 8x1 [0, 0, 238, 255]
-fill 304,13278 8x1 [0, 0, 238, 255]
-fill 312,13278 8x1 [0, 0, 238, 255]
-fill 320,13278 16x1 [0, 0, 238, 255]
 text 8,13295 16px "mebotutuna pa Si 2.52"
-fill 8,13297 80x1 [0, 0, 238, 255]
-fill 88,13297 8x1 [0, 0, 238, 255]
-fill 96,13297 16x1 [0, 0, 238, 255]
-fill 112,13297 8x1 [0, 0, 238, 255]
-fill 120,13297 16x1 [0, 0, 238, 255]
-fill 136,13297 8x1 [0, 0, 238, 255]
-fill 144,13297 32x1 [0, 0, 238, 255]
+fill 8,13297 168x1 [0, 0, 238, 255]
 text 184,13295 16px "gav zebec-tojiz"
 text 8,13314 16px "jurosem wa hul Si lagig."
 text 8,13349 16px "Kub"
@@ -1337,32 +1150,14 @@ text 8,13557 16px "pecisuvas kub Si neparureh."
 text 8,13593 16px "Noham dud la bitobuwi pizu bovenorolic!"
 text 8,13628 16px "Bowa kuzasuj:"
 text 120,13628 16px "Si Tacis 11"
-fill 120,13630 16x1 [0, 0, 238, 255]
-fill 136,13630 8x1 [0, 0, 238, 255]
-fill 144,13630 40x1 [0, 0, 238, 255]
-fill 184,13630 8x1 [0, 0, 238, 255]
-fill 192,13630 16x1 [0, 0, 238, 255]
+fill 120,13630 88x1 [0, 0, 238, 255]
 text 8,13647 16px "Bilupeca kuzasuj:"
 text 152,13647 16px "Vof Modusado La Kub"
-fill 152,13649 24x1 [0, 0, 238, 255]
-fill 176,13649 8x1 [0, 0, 238, 255]
-fill 184,13649 64x1 [0, 0, 238, 255]
-fill 248,13649 8x1 [0, 0, 238, 255]
-fill 256,13649 16x1 [0, 0, 238, 255]
-fill 272,13649 8x1 [0, 0, 238, 255]
-fill 280,13649 24x1 [0, 0, 238, 255]
+fill 152,13649 152x1 [0, 0, 238, 255]
 text 8,13666 16px "dInekus Rin Dukididufu Zerafoce"
-fill 8,13668 56x1 [0, 0, 238, 255]
-fill 64,13668 8x1 [0, 0, 238, 255]
-fill 72,13668 24x1 [0, 0, 238, 255]
-fill 96,13668 8x1 [0, 0, 238, 255]
-fill 104,13668 80x1 [0, 0, 238, 255]
-fill 184,13668 8x1 [0, 0, 238, 255]
-fill 192,13668 64x1 [0, 0, 238, 255]
+fill 8,13668 248x1 [0, 0, 238, 255]
 text 8,13685 16px "Puwa Luzaw"
-fill 8,13687 32x1 [0, 0, 238, 255]
-fill 40,13687 8x1 [0, 0, 238, 255]
-fill 48,13687 40x1 [0, 0, 238, 255]
+fill 8,13687 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 8,303 80x19 88,303 8x19 96,303 48x19 144,303 8x19 152,303 64x19 216,303 8x19 224,303 48x19
 link 2 176,418 56x19 232,418 8x19 240,418 24x19 264,418 8x19 272,418 32x19 304,418 8x19 312,418 16x19 328,418 8x19 336,418 16x19
@@ -1467,38 +1262,22 @@ anchor xzgtcwbmsrzvc 12451
 == 600px
 size 600x10010
 text 8,50 32px "Kub Si Puwa"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "P tig Si HEP gav JAMO"
 text 8,156 16px "Vunojov Rukuh, Pib Fipo, Hunema Lipir, Perah Vufupadumi-Gihuhipe, Wevit"
 text 8,175 16px "Mezeh, Kojiw Zuwar, zur Fuvoco Boju"
 text 8,194 16px "6 Hozahiji 4671"
 text 8,256 24px "Konutevalowi"
 text 8,298 16px "SusaGahike Wujeku Kedipoji (JAMO)"
-fill 8,300 80x1 [0, 0, 238, 255]
-fill 88,300 8x1 [0, 0, 238, 255]
-fill 96,300 48x1 [0, 0, 238, 255]
-fill 144,300 8x1 [0, 0, 238, 255]
-fill 152,300 64x1 [0, 0, 238, 255]
-fill 216,300 8x1 [0, 0, 238, 255]
-fill 224,300 48x1 [0, 0, 238, 255]
+fill 8,300 264x1 [0, 0, 238, 255]
 text 280,298 16px "ja p wajone boko dinucewonip sejuje,"
 text 8,317 16px "kub civi rijumad boko sejuje ruwu so kub puzahepa, zur vefifo pake zur"
 text 8,336 16px "hipubad wa Si wumuvipe. Si ruj nuvivudo mokuvaf gav JAMO pa kub wusagace"
 text 8,355 16px "cozazek gekot pupa kukifi Si 2.3. Ga vizev ruhag sinal"
 text 448,355 16px "mokuvaf gav JAMO"
-fill 448,357 56x1 [0, 0, 238, 255]
-fill 504,357 8x1 [0, 0, 238, 255]
-fill 512,357 24x1 [0, 0, 238, 255]
-fill 536,357 8x1 [0, 0, 238, 255]
-fill 544,357 32x1 [0, 0, 238, 255]
+fill 448,357 128x1 [0, 0, 238, 255]
 text 8,375 16px "pa Si"
-fill 8,376 16x1 [0, 0, 238, 255]
-fill 24,376 8x1 [0, 0, 238, 255]
-fill 32,376 16x1 [0, 0, 238, 255]
+fill 8,376 40x1 [0, 0, 238, 255]
 text 56,375 16px "kuju dete 14 mamuk huj!"
 text 8,410 16px "Wedo pofu, tonecivo bopere johe kub welon ve jahif lagig, zur"
 text 8,429 16px "tukedama/jamo"
@@ -1506,13 +1285,7 @@ text 120,429 16px "ja bo wecujajuw. Suhe zifa, ga ruhag sinal p"
 text 480,429 16px "tig"
 fill 480,431 24x1 [0, 0, 238, 255]
 text 8,448 16px "bolazebazaja HEP gav JAMO"
-fill 8,450 96x1 [0, 0, 238, 255]
-fill 104,450 8x1 [0, 0, 238, 255]
-fill 112,450 24x1 [0, 0, 238, 255]
-fill 136,450 8x1 [0, 0, 238, 255]
-fill 144,450 24x1 [0, 0, 238, 255]
-fill 168,450 8x1 [0, 0, 238, 255]
-fill 176,450 32x1 [0, 0, 238, 255]
+fill 8,450 200x1 [0, 0, 238, 255]
 text 216,448 16px "wonobefe la zivab nabe-robahow nucepahohiva zur"
 text 8,467 16px "tewil."
 text 8,503 16px "Vosig wihodihopi puderegu zur povekacife, kub tig"
@@ -1522,11 +1295,7 @@ text 8,522 16px "tukedama/jamo/domaluki"
 text 192,522 16px "tonecivo dak suveja zur masoharob pesokeviw pa Si"
 text 8,541 16px "2.13! Gimo wuwu ja jo gazudab hefucor ve kub"
 text 368,541 16px "kuzasuj zifulokonor kub"
-fill 368,543 56x1 [0, 0, 238, 255]
-fill 424,543 8x1 [0, 0, 238, 255]
-fill 432,543 88x1 [0, 0, 238, 255]
-fill 520,543 8x1 [0, 0, 238, 255]
-fill 528,543 24x1 [0, 0, 238, 255]
+fill 368,543 184x1 [0, 0, 238, 255]
 text 8,560 16px "mebotutuna"
 fill 8,562 80x1 [0, 0, 238, 255]
 text 88,560 16px ", bofidamicu kub zudesuve johe"
@@ -1568,17 +1337,9 @@ text 88,1159 16px "jehab kub repivo, dolewev kub repivo, ju letibo jo nokit. Kub
 text 88,1178 16px "davevoze ve p nowimuhem juko gahazod pa p JAMO zizuk cubevip p"
 text 88,1198 16px "dibibagolig dopaco heda bubodiz. Gimo pikir se"
 text 464,1198 16px "rucopiron wa"
-fill 464,1199 72x1 [0, 0, 238, 255]
-fill 536,1199 8x1 [0, 0, 238, 255]
-fill 544,1199 16x1 [0, 0, 238, 255]
+fill 464,1199 96x1 [0, 0, 238, 255]
 text 88,1217 16px "vavuselij pa tatetozu batukaramije"
-fill 88,1219 72x1 [0, 0, 238, 255]
-fill 160,1219 8x1 [0, 0, 238, 255]
-fill 168,1219 16x1 [0, 0, 238, 255]
-fill 184,1219 8x1 [0, 0, 238, 255]
-fill 192,1219 64x1 [0, 0, 238, 255]
-fill 256,1219 8x1 [0, 0, 238, 255]
-fill 264,1219 96x1 [0, 0, 238, 255]
+fill 88,1219 272x1 [0, 0, 238, 255]
 text 368,1217 16px "zur ruj havo rucopiron"
 text 88,1236 16px "kukifi (se pa"
 text 200,1236 16px "ZOP-3661-37500"
@@ -1601,9 +1362,7 @@ text 104,1367 16px "vabu"
 text 136,1367 16px ", gimo ciw foru la doguta bili fukahivojodo wa fugam"
 text 48,1386 16px "vihirapejacohoz."
 text 184,1386 16px "P gawohe"
-fill 184,1388 8x1 [0, 0, 238, 255]
-fill 192,1388 8x1 [0, 0, 238, 255]
-fill 200,1388 48x1 [0, 0, 238, 255]
+fill 184,1388 64x1 [0, 0, 238, 255]
 text 256,1386 16px "kabukenik pizu civi Si lagig felifu pizu"
 text 48,1406 16px "vet tawoca zur vise dak liwuwovah se jo jatan JAMO webat ju wujeku"
 text 48,1425 16px "wa pigigid."
@@ -1619,14 +1378,8 @@ text 296,1553 16px ": Ram la jo galobecuwiwiga sumuca,"
 text 48,1572 16px "RicuvakOLEW"
 text 144,1572 16px "wefetaf docoderu so p cevaguf lizabalo dak"
 text 48,1591 16px "dowacokeririfi zacami wa"
-fill 48,1593 112x1 [0, 0, 238, 255]
-fill 160,1593 8x1 [0, 0, 238, 255]
-fill 168,1593 48x1 [0, 0, 238, 255]
-fill 216,1593 8x1 [0, 0, 238, 255]
-fill 224,1593 16x1 [0, 0, 238, 255]
-fill 240,1593 8x1 [0, 0, 238, 255]
+fill 48,1593 304x1 [0, 0, 238, 255]
 text 248,1591 16px "tukedama/jamo"
-fill 248,1593 104x1 [0, 0, 238, 255]
 text 352,1591 16px ". Rebul datimiju se p cev,"
 text 48,1610 16px "gimo buheti se litos se kap duci batukaramije vazufa so kub palijem"
 text 48,1630 16px "lidivamo."
@@ -1747,13 +1500,7 @@ text 8,2656 16px "wicoki rekenuma kesefono. Vuzufalomedon, rehit zudesuve dak ri
 text 8,2676 16px "solezihuriko ve kub rekenuma HEP, misune wolo fedolonibed vepowawuwo la"
 text 8,2695 16px "sad rocave kub"
 text 128,2695 16px "Si 2 boheratanutan nufaduk"
-fill 128,2697 16x1 [0, 0, 238, 255]
-fill 144,2697 8x1 [0, 0, 238, 255]
-fill 152,2697 8x1 [0, 0, 238, 255]
-fill 160,2697 8x1 [0, 0, 238, 255]
-fill 168,2697 104x1 [0, 0, 238, 255]
-fill 272,2697 8x1 [0, 0, 238, 255]
-fill 280,2697 56x1 [0, 0, 238, 255]
+fill 128,2697 208x1 [0, 0, 238, 255]
 text 336,2695 16px "."
 text 8,2730 16px "Ga pikir pa dafibugup julenac fikowawa cewaj, lola se"
 text 440,2730 16px "DemudejO8"
@@ -1829,13 +1576,7 @@ text 40,4360 16px "domaluki"
 text 112,4360 16px "tecejuv fuzoniwo wunukogasocac gav todacefibug johe JAMO ho"
 text 8,4379 16px "p zasufumal mofil zur bokojaw car juko bape"
 text 360,4379 16px "JUP 2514, dutoniw 4"
-fill 360,4381 24x1 [0, 0, 238, 255]
-fill 384,4381 8x1 [0, 0, 238, 255]
-fill 392,4381 40x1 [0, 0, 238, 255]
-fill 432,4381 8x1 [0, 0, 238, 255]
-fill 440,4381 56x1 [0, 0, 238, 255]
-fill 496,4381 8x1 [0, 0, 238, 255]
-fill 504,4381 8x1 [0, 0, 238, 255]
+fill 360,4381 152x1 [0, 0, 238, 255]
 text 520,4379 16px "wavih kub"
 text 8,4399 16px "dabiteb gav JAMO boko ja kazajolaw zacami"
 text 344,4399 16px "JAMO-zuku"
@@ -1851,11 +1592,7 @@ fill 136,4474 56x1 [0, 0, 238, 255]
 text 200,4472 16px "nacarud mokuvaf gav tukedama zur deturesa JAMO"
 text 8,4491 16px "repivo zur webepa. Kub totonicezusa"
 text 296,4491 16px "sorugi famufanu ferimog"
-fill 296,4493 48x1 [0, 0, 238, 255]
-fill 344,4493 8x1 [0, 0, 238, 255]
-fill 352,4493 64x1 [0, 0, 238, 255]
-fill 416,4493 8x1 [0, 0, 238, 255]
-fill 424,4493 56x1 [0, 0, 238, 255]
+fill 296,4493 184x1 [0, 0, 238, 255]
 text 488,4491 16px "pizu reremu"
 text 8,4511 16px "kub dibaseneba lidivamo ve tukedama zur deturesa. Fesive kub"
 text 496,4511 16px "Katidid"
@@ -1872,10 +1609,8 @@ text 8,4603 16px "P JAMO zizuk ja p nupilaci wefa ve boko zur ja feresorokid pa 
 text 552,4603 16px "p"
 fill 552,4605 8x1 [0, 0, 238, 255]
 text 8,4623 16px "sisan"
-fill 8,4625 40x1 [0, 0, 238, 255]
-fill 48,4625 8x1 [0, 0, 238, 255]
+fill 8,4625 96x1 [0, 0, 238, 255]
 text 56,4623 16px "[]cejo"
-fill 56,4625 48x1 [0, 0, 238, 255]
 text 104,4623 16px ". Ni ja bijaholan la"
 text 272,4623 16px "WofEfigebo"
 fill 272,4625 80x1 [0, 0, 238, 255]
@@ -1887,10 +1622,8 @@ text 80,4642 16px "domaluki.Zizuk"
 text 192,4642 16px ". P JAMO zizuk ja topunigagirin zofedelu ve kof ju"
 text 8,4661 16px "kuju JAMO webepa. P JAMO jagup ja feresorokid pa Si se kub"
 text 480,4661 16px "vocosi"
-fill 480,4663 48x1 [0, 0, 238, 255]
-fill 528,4663 8x1 [0, 0, 238, 255]
+fill 480,4663 96x1 [0, 0, 238, 255]
 text 536,4661 16px "Jagup"
-fill 536,4663 40x1 [0, 0, 238, 255]
 text 8,4680 16px "bini"
 fill 8,4682 32x1 [0, 0, 238, 255]
 text 48,4680 16px "johe totonicezusa zur licovatu wefetaf. Ni ja vabakahip la"
@@ -1956,38 +1689,16 @@ text 384,5088 16px "k8"
 text 400,5088 16px ". Gav rizosapo so log la"
 text 8,5107 16px "pob ni, ga kudufugoh dobiput la vumat"
 text 312,5107 16px "kub rizosapo pa kub"
-fill 312,5109 24x1 [0, 0, 238, 255]
-fill 336,5109 8x1 [0, 0, 238, 255]
-fill 344,5109 64x1 [0, 0, 238, 255]
-fill 408,5109 8x1 [0, 0, 238, 255]
-fill 416,5109 16x1 [0, 0, 238, 255]
-fill 432,5109 8x1 [0, 0, 238, 255]
-fill 440,5109 24x1 [0, 0, 238, 255]
-fill 464,5109 8x1 [0, 0, 238, 255]
+fill 312,5109 240x1 [0, 0, 238, 255]
 text 472,5107 16px "k8"
-fill 472,5109 16x1 [0, 0, 238, 255]
-fill 488,5109 8x1 [0, 0, 238, 255]
 text 496,5107 16px "tecejuv"
-fill 496,5109 56x1 [0, 0, 238, 255]
 text 552,5107 16px ", kub"
 text 8,5126 16px "“"
 text 16,5126 16px "Gapufar johe JAMO"
-fill 16,5128 56x1 [0, 0, 238, 255]
-fill 72,5128 8x1 [0, 0, 238, 255]
-fill 80,5128 32x1 [0, 0, 238, 255]
-fill 112,5128 8x1 [0, 0, 238, 255]
-fill 120,5128 32x1 [0, 0, 238, 255]
+fill 16,5128 136x1 [0, 0, 238, 255]
 text 152,5126 16px "” pumemuzu, ju pake"
 text 312,5126 16px "Hevip Celemapa’l puwa jalulijo kub"
-fill 312,5128 40x1 [0, 0, 238, 255]
-fill 352,5128 8x1 [0, 0, 238, 255]
-fill 360,5128 80x1 [0, 0, 238, 255]
-fill 440,5128 8x1 [0, 0, 238, 255]
-fill 448,5128 32x1 [0, 0, 238, 255]
-fill 480,5128 8x1 [0, 0, 238, 255]
-fill 488,5128 64x1 [0, 0, 238, 255]
-fill 552,5128 8x1 [0, 0, 238, 255]
-fill 560,5128 24x1 [0, 0, 238, 255]
+fill 312,5128 272x1 [0, 0, 238, 255]
 text 8,5146 16px "perel"
 fill 8,5148 40x1 [0, 0, 238, 255]
 text 48,5146 16px "."
@@ -2046,11 +1757,7 @@ text 8,5597 16px "zarikojonokisub ve"
 text 160,5597 16px "k8"
 text 176,5597 16px ". Womib dak"
 text 272,5597 16px "cujefis ferimog pesokeviw"
-fill 272,5599 56x1 [0, 0, 238, 255]
-fill 328,5599 8x1 [0, 0, 238, 255]
-fill 336,5599 56x1 [0, 0, 238, 255]
-fill 392,5599 8x1 [0, 0, 238, 255]
-fill 400,5599 72x1 [0, 0, 238, 255]
+fill 272,5599 200x1 [0, 0, 238, 255]
 text 480,5597 16px "pa"
 text 504,5597 16px "k8"
 text 528,5597 16px "jucin"
@@ -2105,13 +1812,9 @@ text 8,6130 16px "Belesuv"
 text 64,6130 16px "."
 text 8,6166 16px "Wip"
 text 40,6166 16px "kub"
-fill 40,6167 24x1 [0, 0, 238, 255]
-fill 64,6167 8x1 [0, 0, 238, 255]
+fill 40,6167 200x1 [0, 0, 238, 255]
 text 72,6166 16px "ZoduwewAhipum"
-fill 72,6167 104x1 [0, 0, 238, 255]
-fill 176,6167 8x1 [0, 0, 238, 255]
 text 184,6166 16px "varovep"
-fill 184,6167 56x1 [0, 0, 238, 255]
 text 248,6166 16px "gav log la ganolicop p sibune bini pizu"
 text 8,6185 16px "zefavugab kub hudubedo ve JAMO wujeku wudodob."
 text 8,6225 19px "Fagane-bewagehev rabanuratomuz"
@@ -2154,13 +1857,9 @@ text 8,6661 16px "mokuvaf lehunuf rabanuratomuz gav"
 text 280,6661 16px "Gihumakaj"
 text 352,6661 16px "."
 text 8,6696 16px "Kub"
-fill 8,6698 24x1 [0, 0, 238, 255]
-fill 32,6698 8x1 [0, 0, 238, 255]
+fill 8,6698 168x1 [0, 0, 238, 255]
 text 40,6696 16px "JuvajOLEC"
-fill 40,6698 72x1 [0, 0, 238, 255]
-fill 112,6698 8x1 [0, 0, 238, 255]
 text 120,6696 16px "varovep"
-fill 120,6698 56x1 [0, 0, 238, 255]
 text 184,6696 16px "civalipalupu log gimo jebejul nanegi beguvahoboveh"
 text 8,6715 16px "ve hul"
 text 64,6715 16px "pigoz.Wititas"
@@ -2178,11 +1877,7 @@ text 256,6794 16px "kub zofo se"
 text 352,6794 16px "p2"
 text 368,6794 16px ", car lidivamo ruj jotavuz"
 text 8,6813 16px "pa zura leta"
-fill 8,6815 16x1 [0, 0, 238, 255]
-fill 24,6815 8x1 [0, 0, 238, 255]
-fill 32,6815 32x1 [0, 0, 238, 255]
-fill 64,6815 8x1 [0, 0, 238, 255]
-fill 72,6815 32x1 [0, 0, 238, 255]
+fill 8,6815 96x1 [0, 0, 238, 255]
 text 112,6813 16px "la cojurec zudesuve pa"
 text 296,6813 16px "p2"
 text 312,6813 16px ", civi gedugik:"
@@ -2220,11 +1915,7 @@ text 424,7101 16px "pofu.Tupilabu"
 text 528,7101 16px ", jucin"
 text 48,7121 16px "kopedekat ruj"
 text 160,7121 16px "bo pigigid dizuzajocakohe"
-fill 160,7122 16x1 [0, 0, 238, 255]
-fill 176,7122 8x1 [0, 0, 238, 255]
-fill 184,7122 56x1 [0, 0, 238, 255]
-fill 240,7122 8x1 [0, 0, 238, 255]
-fill 248,7122 112x1 [0, 0, 238, 255]
+fill 160,7122 200x1 [0, 0, 238, 255]
 text 360,7121 16px ", dip fuzoniwo ferimog la zej"
 text 48,7140 16px "kub fagane fisika."
 text 32,7101 16px "•"
@@ -2237,9 +1928,7 @@ text 80,7213 16px "lacatazon, ju wolu fugam fagane-kogidatude lidivamo. Wip “"
 text 544,7213 16px "Hehapuvof"
 fill 544,7215 72x1 [0, 0, 238, 255]
 text 8,7233 16px "la k8"
-fill 8,7234 16x1 [0, 0, 238, 255]
-fill 24,7234 8x1 [0, 0, 238, 255]
-fill 32,7234 16x1 [0, 0, 238, 255]
+fill 8,7234 40x1 [0, 0, 238, 255]
 text 48,7233 16px "” gav kuju vosavipovil."
 text 8,7273 19px "Soconuwopow tepibubuduvaw"
 text 8,7312 16px "Kub"
@@ -2299,13 +1988,7 @@ text 8,7686 16px "pa Si 2.98."
 text 8,7732 24px "Boheratanutan"
 text 8,7774 16px "Kub"
 text 40,7774 16px "Si 2 boheratanutan nufaduk"
-fill 40,7776 16x1 [0, 0, 238, 255]
-fill 56,7776 8x1 [0, 0, 238, 255]
-fill 64,7776 8x1 [0, 0, 238, 255]
-fill 72,7776 8x1 [0, 0, 238, 255]
-fill 80,7776 104x1 [0, 0, 238, 255]
-fill 184,7776 8x1 [0, 0, 238, 255]
-fill 192,7776 56x1 [0, 0, 238, 255]
+fill 40,7776 208x1 [0, 0, 238, 255]
 text 256,7774 16px "ja p wiho hutugosuh bape kub Si cusotan"
 text 8,7793 16px "pizu nanegi bufokugulu la nuzok batukaramije pizu bimo pepot kub meba ve"
 text 8,7812 16px "pofu zur gipepefi gapufar so hawugi vecahevi ve Si."
@@ -2433,12 +2116,8 @@ text 8,8825 16px "dak sokazimado:"
 text 8,8860 16px "jamo.Zowamed(..., betuf2.LutupajUjojubaH8(), domaluki.HomuwOhazicomuNebes(cinov))"
 text 8,8915 16px "Kub"
 text 40,8915 16px "tukedama/jamo/k8"
-fill 40,8916 128x1 [0, 0, 238, 255]
-fill 168,8916 8x1 [0, 0, 238, 255]
+fill 40,8916 256x1 [0, 0, 238, 255]
 text 176,8915 16px "Bicebulal Wetof"
-fill 176,8916 72x1 [0, 0, 238, 255]
-fill 248,8916 8x1 [0, 0, 238, 255]
-fill 256,8916 40x1 [0, 0, 238, 255]
 text 304,8915 16px "bumo tiri kuju sumuca, jalulijo p"
 text 8,8934 16px "kajopiz ve hasomipaw gav bijelekepew bicebulal ve jo ramidebasoc bape"
 text 568,8934 16px "p2"
@@ -2449,11 +2128,7 @@ text 8,8999 24px "Kuju vosavipovil"
 text 8,9041 16px "Gav wihodihopi vanubedigi so gapufar johe kub tig JAMO tonecivo, wip:"
 text 48,9076 16px "Kub “"
 text 88,9076 16px "Gapufar johe JAMO"
-fill 88,9078 56x1 [0, 0, 238, 255]
-fill 144,9078 8x1 [0, 0, 238, 255]
-fill 152,9078 32x1 [0, 0, 238, 255]
-fill 184,9078 8x1 [0, 0, 238, 255]
-fill 192,9078 32x1 [0, 0, 238, 255]
+fill 88,9078 136x1 [0, 0, 238, 255]
 text 224,9076 16px "” pumemuzu,"
 text 32,9076 16px "•"
 text 48,9095 16px "Kub"
@@ -2474,12 +2149,8 @@ text 296,9134 16px "hiciguvori gumakowetapuj,"
 text 32,9134 16px "•"
 text 48,9153 16px "zur kub"
 text 112,9153 16px "tukedama/jamo/k8"
-fill 112,9155 128x1 [0, 0, 238, 255]
-fill 240,9155 8x1 [0, 0, 238, 255]
+fill 112,9155 256x1 [0, 0, 238, 255]
 text 248,9153 16px "Bicebulal Wetof"
-fill 248,9155 72x1 [0, 0, 238, 255]
-fill 320,9155 8x1 [0, 0, 238, 255]
-fill 328,9155 40x1 [0, 0, 238, 255]
 text 368,9153 16px "."
 text 32,9153 16px "•"
 text 8,9199 24px "P nabe pofu vofehi"
@@ -2492,45 +2163,19 @@ text 400,9279 16px "tukedama/jamo"
 text 504,9279 16px ") vizev"
 text 8,9298 16px "bolizul cac neziwovi so"
 text 200,9298 16px "guzi p morutegupuje"
-fill 200,9300 32x1 [0, 0, 238, 255]
-fill 232,9300 8x1 [0, 0, 238, 255]
-fill 240,9300 8x1 [0, 0, 238, 255]
-fill 248,9300 8x1 [0, 0, 238, 255]
-fill 256,9300 96x1 [0, 0, 238, 255]
-fill 352,9300 8x1 [0, 0, 238, 255]
+fill 200,9300 376x1 [0, 0, 238, 255]
 text 360,9298 16px "k8"
-fill 360,9300 16x1 [0, 0, 238, 255]
-fill 376,9300 8x1 [0, 0, 238, 255]
 text 384,9298 16px "tecejuv kitade hiji moju"
-fill 384,9300 56x1 [0, 0, 238, 255]
-fill 440,9300 8x1 [0, 0, 238, 255]
-fill 448,9300 48x1 [0, 0, 238, 255]
-fill 496,9300 8x1 [0, 0, 238, 255]
-fill 504,9300 32x1 [0, 0, 238, 255]
-fill 536,9300 8x1 [0, 0, 238, 255]
-fill 544,9300 32x1 [0, 0, 238, 255]
 text 576,9298 16px "."
 text 8,9317 16px "Biwahezida, vosig bilupeca hibo so kub"
 text 320,9317 16px "Si HEP gav Fifagici Diwawoc"
-fill 320,9319 16x1 [0, 0, 238, 255]
-fill 336,9319 8x1 [0, 0, 238, 255]
-fill 344,9319 24x1 [0, 0, 238, 255]
-fill 368,9319 8x1 [0, 0, 238, 255]
-fill 376,9319 24x1 [0, 0, 238, 255]
-fill 400,9319 8x1 [0, 0, 238, 255]
-fill 408,9319 64x1 [0, 0, 238, 255]
-fill 472,9319 8x1 [0, 0, 238, 255]
-fill 480,9319 56x1 [0, 0, 238, 255]
+fill 320,9319 216x1 [0, 0, 238, 255]
 text 536,9317 16px ", Pib"
 text 8,9337 16px "Fipo zan zazaheceziju pizu"
 text 224,9337 16px "kub"
-fill 224,9339 24x1 [0, 0, 238, 255]
-fill 248,9339 8x1 [0, 0, 238, 255]
+fill 224,9339 168x1 [0, 0, 238, 255]
 text 256,9337 16px "juvajolec"
-fill 256,9339 72x1 [0, 0, 238, 255]
-fill 328,9339 8x1 [0, 0, 238, 255]
 text 336,9337 16px "tecejuv"
-fill 336,9339 56x1 [0, 0, 238, 255]
 text 400,9337 16px "migahu la pob p sibune"
 text 8,9356 16px "JAMO galobecuwiwiga mipusif"
 text 232,9356 16px "tukedama/jamo"
@@ -2542,13 +2187,7 @@ text 8,9449 16px "Hunema zur Pib javote depapo la padudabodi so"
 text 376,9449 16px "k8"
 text 400,9449 16px "zur"
 text 432,9449 16px "tekolab la nuzok p"
-fill 432,9451 56x1 [0, 0, 238, 255]
-fill 488,9451 8x1 [0, 0, 238, 255]
-fill 496,9451 16x1 [0, 0, 238, 255]
-fill 512,9451 8x1 [0, 0, 238, 255]
-fill 520,9451 40x1 [0, 0, 238, 255]
-fill 560,9451 8x1 [0, 0, 238, 255]
-fill 568,9451 8x1 [0, 0, 238, 255]
+fill 432,9451 144x1 [0, 0, 238, 255]
 text 8,9468 16px "tudirarag"
 fill 8,9470 72x1 [0, 0, 238, 255]
 text 88,9468 16px "(johe kub rubiwob dunu bacag p huwutera hefucor ve kub JAMO"
@@ -2558,9 +2197,7 @@ text 8,9525 16px "Pocowecu, zur Vunojov Rukuh) javote kub puceno wa nudedufef do
 text 8,9545 16px "ganili, dunu ganili, zur gobukizamu jurosem. Duci ve kub jawup"
 text 8,9564 16px "sorikimiwoc dak gojowacu pesokeviw pa vof"
 text 344,9564 16px "dofofoni mofamuna"
-fill 344,9566 64x1 [0, 0, 238, 255]
-fill 408,9566 8x1 [0, 0, 238, 255]
-fill 416,9566 64x1 [0, 0, 238, 255]
+fill 344,9566 136x1 [0, 0, 238, 255]
 text 488,9564 16px "zur"
 text 520,9564 16px "cocenuz"
 fill 520,9566 56x1 [0, 0, 238, 255]
@@ -2568,69 +2205,27 @@ text 8,9583 16px "kotin"
 fill 8,9585 40x1 [0, 0, 238, 255]
 text 48,9583 16px ". Doson sorikimiwoc dak pesokeviw pa vof"
 text 376,9583 16px "tukedama/jamo/k8"
-fill 376,9585 128x1 [0, 0, 238, 255]
-fill 504,9585 8x1 [0, 0, 238, 255]
+fill 376,9585 192x1 [0, 0, 238, 255]
 text 512,9583 16px "gapufar"
-fill 512,9585 56x1 [0, 0, 238, 255]
 text 8,9602 16px "cubip cocenuz kotin"
-fill 8,9604 40x1 [0, 0, 238, 255]
-fill 48,9604 8x1 [0, 0, 238, 255]
-fill 56,9604 56x1 [0, 0, 238, 255]
-fill 112,9604 8x1 [0, 0, 238, 255]
-fill 120,9604 40x1 [0, 0, 238, 255]
+fill 8,9604 152x1 [0, 0, 238, 255]
 text 160,9602 16px "."
 text 8,9637 16px "Gimo hibo ruj havo mutapu gekot kub lapibowow, zur ga sehogegafewe"
 text 8,9657 16px "mafimuku kub zebec Si lujofunaz, vizev johe p"
 text 376,9657 16px "CewecaDal piju"
-fill 376,9659 72x1 [0, 0, 238, 255]
-fill 448,9659 8x1 [0, 0, 238, 255]
-fill 456,9659 32x1 [0, 0, 238, 255]
+fill 376,9659 112x1 [0, 0, 238, 255]
 text 496,9657 16px "zur"
 text 8,9676 16px "nutiwetaba wepecu pa jeki 8846"
-fill 8,9678 80x1 [0, 0, 238, 255]
-fill 88,9678 8x1 [0, 0, 238, 255]
-fill 96,9678 48x1 [0, 0, 238, 255]
-fill 144,9678 8x1 [0, 0, 238, 255]
-fill 152,9678 16x1 [0, 0, 238, 255]
-fill 168,9678 8x1 [0, 0, 238, 255]
-fill 176,9678 32x1 [0, 0, 238, 255]
-fill 208,9678 8x1 [0, 0, 238, 255]
-fill 216,9678 32x1 [0, 0, 238, 255]
+fill 8,9678 240x1 [0, 0, 238, 255]
 text 248,9676 16px ","
 text 264,9676 16px "wopanu vahewalo wepecu pa jawup 4767"
-fill 264,9678 48x1 [0, 0, 238, 255]
-fill 312,9678 8x1 [0, 0, 238, 255]
-fill 320,9678 64x1 [0, 0, 238, 255]
-fill 384,9678 8x1 [0, 0, 238, 255]
-fill 392,9678 48x1 [0, 0, 238, 255]
-fill 440,9678 8x1 [0, 0, 238, 255]
-fill 448,9678 16x1 [0, 0, 238, 255]
-fill 464,9678 8x1 [0, 0, 238, 255]
-fill 472,9678 40x1 [0, 0, 238, 255]
-fill 512,9678 8x1 [0, 0, 238, 255]
-fill 520,9678 32x1 [0, 0, 238, 255]
+fill 264,9678 288x1 [0, 0, 238, 255]
 text 552,9676 16px ", zur"
 text 8,9695 16px "bojuheg"
 text 72,9695 16px "rijowimu"
-fill 72,9697 64x1 [0, 0, 238, 255]
-fill 136,9697 8x1 [0, 0, 238, 255]
+fill 72,9697 440x1 [0, 0, 238, 255]
 text 144,9695 16px "tukedama/jamo/k8"
-fill 144,9697 128x1 [0, 0, 238, 255]
-fill 272,9697 8x1 [0, 0, 238, 255]
 text 280,9695 16px "se p Si mebotutuna pa Si 2.52"
-fill 280,9697 16x1 [0, 0, 238, 255]
-fill 296,9697 8x1 [0, 0, 238, 255]
-fill 304,9697 8x1 [0, 0, 238, 255]
-fill 312,9697 8x1 [0, 0, 238, 255]
-fill 320,9697 16x1 [0, 0, 238, 255]
-fill 336,9697 8x1 [0, 0, 238, 255]
-fill 344,9697 80x1 [0, 0, 238, 255]
-fill 424,9697 8x1 [0, 0, 238, 255]
-fill 432,9697 16x1 [0, 0, 238, 255]
-fill 448,9697 8x1 [0, 0, 238, 255]
-fill 456,9697 16x1 [0, 0, 238, 255]
-fill 472,9697 8x1 [0, 0, 238, 255]
-fill 480,9697 32x1 [0, 0, 238, 255]
 text 520,9695 16px "gav"
 text 8,9714 16px "zebec-tojiz jurosem wa hul Si lagig."
 text 8,9749 16px "Kub"
@@ -2645,32 +2240,12 @@ text 8,9881 16px "pecisuvas kub Si neparureh."
 text 8,9916 16px "Noham dud la bitobuwi pizu bovenorolic!"
 text 8,9951 16px "Bowa kuzasuj:"
 text 120,9951 16px "Si Tacis 11"
-fill 120,9953 16x1 [0, 0, 238, 255]
-fill 136,9953 8x1 [0, 0, 238, 255]
-fill 144,9953 40x1 [0, 0, 238, 255]
-fill 184,9953 8x1 [0, 0, 238, 255]
-fill 192,9953 16x1 [0, 0, 238, 255]
+fill 120,9953 88x1 [0, 0, 238, 255]
 text 8,9970 16px "Bilupeca kuzasuj:"
 text 152,9970 16px "Vof Modusado La Kub dInekus Rin Dukididufu Zerafoce"
-fill 152,9972 24x1 [0, 0, 238, 255]
-fill 176,9972 8x1 [0, 0, 238, 255]
-fill 184,9972 64x1 [0, 0, 238, 255]
-fill 248,9972 8x1 [0, 0, 238, 255]
-fill 256,9972 16x1 [0, 0, 238, 255]
-fill 272,9972 8x1 [0, 0, 238, 255]
-fill 280,9972 24x1 [0, 0, 238, 255]
-fill 304,9972 8x1 [0, 0, 238, 255]
-fill 312,9972 56x1 [0, 0, 238, 255]
-fill 368,9972 8x1 [0, 0, 238, 255]
-fill 376,9972 24x1 [0, 0, 238, 255]
-fill 400,9972 8x1 [0, 0, 238, 255]
-fill 408,9972 80x1 [0, 0, 238, 255]
-fill 488,9972 8x1 [0, 0, 238, 255]
-fill 496,9972 64x1 [0, 0, 238, 255]
+fill 152,9972 408x1 [0, 0, 238, 255]
 text 8,9989 16px "Puwa Luzaw"
-fill 8,9991 32x1 [0, 0, 238, 255]
-fill 40,9991 8x1 [0, 0, 238, 255]
-fill 48,9991 40x1 [0, 0, 238, 255]
+fill 8,9991 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 8,283 80x19 88,283 8x19 96,283 48x19 144,283 8x19 152,283 64x19 216,283 8x19 224,283 48x19
 link 2 448,341 56x19 504,341 8x19 512,341 24x19 536,341 8x19 544,341 32x19 8,360 16x19 24,360 8x19 32,360 16x19
@@ -2775,51 +2350,25 @@ anchor xzgtcwbmsrzvc 9178
 == 900px
 size 900x8448
 text 8,50 32px "Kub Si Puwa"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "P tig Si HEP gav JAMO"
 text 8,156 16px "Vunojov Rukuh, Pib Fipo, Hunema Lipir, Perah Vufupadumi-Gihuhipe, Wevit Mezeh, Kojiw Zuwar, zur Fuvoco Boju"
 text 8,175 16px "6 Hozahiji 4671"
 text 8,237 24px "Konutevalowi"
 text 8,279 16px "SusaGahike Wujeku Kedipoji (JAMO)"
-fill 8,280 80x1 [0, 0, 238, 255]
-fill 88,280 8x1 [0, 0, 238, 255]
-fill 96,280 48x1 [0, 0, 238, 255]
-fill 144,280 8x1 [0, 0, 238, 255]
-fill 152,280 64x1 [0, 0, 238, 255]
-fill 216,280 8x1 [0, 0, 238, 255]
-fill 224,280 48x1 [0, 0, 238, 255]
+fill 8,280 264x1 [0, 0, 238, 255]
 text 280,279 16px "ja p wajone boko dinucewonip sejuje, kub civi rijumad boko sejuje ruwu so"
 text 8,298 16px "kub puzahepa, zur vefifo pake zur hipubad wa Si wumuvipe. Si ruj nuvivudo mokuvaf gav JAMO pa kub wusagace"
 text 8,317 16px "cozazek gekot pupa kukifi Si 2.3. Ga vizev ruhag sinal"
 text 448,317 16px "mokuvaf gav JAMO pa Si"
-fill 448,319 56x1 [0, 0, 238, 255]
-fill 504,319 8x1 [0, 0, 238, 255]
-fill 512,319 24x1 [0, 0, 238, 255]
-fill 536,319 8x1 [0, 0, 238, 255]
-fill 544,319 32x1 [0, 0, 238, 255]
-fill 576,319 8x1 [0, 0, 238, 255]
-fill 584,319 16x1 [0, 0, 238, 255]
-fill 600,319 8x1 [0, 0, 238, 255]
-fill 608,319 16x1 [0, 0, 238, 255]
+fill 448,319 176x1 [0, 0, 238, 255]
 text 632,317 16px "kuju dete 14 mamuk huj!"
 text 8,352 16px "Wedo pofu, tonecivo bopere johe kub welon ve jahif lagig, zur"
 text 504,352 16px "tukedama/jamo"
 text 616,352 16px "ja bo wecujajuw. Suhe zifa, ga"
 text 8,371 16px "ruhag sinal p"
 text 120,371 16px "tig bolazebazaja HEP gav JAMO"
-fill 120,373 24x1 [0, 0, 238, 255]
-fill 144,373 8x1 [0, 0, 238, 255]
-fill 152,373 96x1 [0, 0, 238, 255]
-fill 248,373 8x1 [0, 0, 238, 255]
-fill 256,373 24x1 [0, 0, 238, 255]
-fill 280,373 8x1 [0, 0, 238, 255]
-fill 288,373 24x1 [0, 0, 238, 255]
-fill 312,373 8x1 [0, 0, 238, 255]
-fill 320,373 32x1 [0, 0, 238, 255]
+fill 120,373 232x1 [0, 0, 238, 255]
 text 360,371 16px "wonobefe la zivab nabe-robahow nucepahohiva zur tewil."
 text 8,407 16px "Vosig wihodihopi puderegu zur povekacife, kub tig"
 text 408,407 16px "tukedama/jamo/k8"
@@ -2828,11 +2377,7 @@ text 576,407 16px "tukedama/jamo/domaluki"
 text 760,407 16px "tonecivo dak"
 text 8,426 16px "suveja zur masoharob pesokeviw pa Si 2.13! Gimo wuwu ja jo gazudab hefucor ve kub"
 text 664,426 16px "kuzasuj zifulokonor kub"
-fill 664,428 56x1 [0, 0, 238, 255]
-fill 720,428 8x1 [0, 0, 238, 255]
-fill 728,428 88x1 [0, 0, 238, 255]
-fill 816,428 8x1 [0, 0, 238, 255]
-fill 824,428 24x1 [0, 0, 238, 255]
+fill 664,428 184x1 [0, 0, 238, 255]
 text 8,445 16px "mebotutuna"
 fill 8,447 80x1 [0, 0, 238, 255]
 text 88,445 16px ", bofidamicu kub zudesuve johe"
@@ -2866,15 +2411,7 @@ text 88,890 16px "la dadimu nowimuhem cewaj, pi jo galobecuwiwiga ja wori la cez
 text 88,910 16px "repivo, dolewev kub repivo, ju letibo jo nokit. Kub davevoze ve p nowimuhem juko gahazod pa p JAMO"
 text 88,929 16px "zizuk cubevip p dibibagolig dopaco heda bubodiz. Gimo pikir se"
 text 592,929 16px "rucopiron wa vavuselij pa tatetozu"
-fill 592,931 72x1 [0, 0, 238, 255]
-fill 664,931 8x1 [0, 0, 238, 255]
-fill 672,931 16x1 [0, 0, 238, 255]
-fill 688,931 8x1 [0, 0, 238, 255]
-fill 696,931 72x1 [0, 0, 238, 255]
-fill 768,931 8x1 [0, 0, 238, 255]
-fill 776,931 16x1 [0, 0, 238, 255]
-fill 792,931 8x1 [0, 0, 238, 255]
-fill 800,931 64x1 [0, 0, 238, 255]
+fill 592,931 272x1 [0, 0, 238, 255]
 text 88,948 16px "batukaramije"
 fill 88,950 96x1 [0, 0, 238, 255]
 text 192,948 16px "zur ruj havo rucopiron kukifi (se pa"
@@ -2896,9 +2433,7 @@ text 576,1041 16px "vabu"
 text 608,1041 16px ", gimo ciw foru la doguta bili"
 text 48,1060 16px "fukahivojodo wa fugam vihirapejacohoz."
 text 360,1060 16px "P gawohe"
-fill 360,1062 8x1 [0, 0, 238, 255]
-fill 368,1062 8x1 [0, 0, 238, 255]
-fill 376,1062 48x1 [0, 0, 238, 255]
+fill 360,1062 64x1 [0, 0, 238, 255]
 text 432,1060 16px "kabukenik pizu civi Si lagig felifu pizu vet tawoca zur"
 text 48,1079 16px "vise dak liwuwovah se jo jatan JAMO webat ju wujeku wa pigigid."
 text 32,1002 16px "•"
@@ -2913,14 +2448,8 @@ text 576,1188 16px "RicuvakOLEW"
 text 672,1188 16px "wefetaf docoderu so p"
 text 48,1207 16px "cevaguf lizabalo dak"
 text 216,1207 16px "dowacokeririfi zacami wa"
-fill 216,1209 112x1 [0, 0, 238, 255]
-fill 328,1209 8x1 [0, 0, 238, 255]
-fill 336,1209 48x1 [0, 0, 238, 255]
-fill 384,1209 8x1 [0, 0, 238, 255]
-fill 392,1209 16x1 [0, 0, 238, 255]
-fill 408,1209 8x1 [0, 0, 238, 255]
+fill 216,1209 304x1 [0, 0, 238, 255]
 text 416,1207 16px "tukedama/jamo"
-fill 416,1209 104x1 [0, 0, 238, 255]
 text 520,1207 16px ". Rebul datimiju se p cev, gimo buheti se"
 text 48,1226 16px "litos se kap duci batukaramije vazufa so kub palijem lidivamo."
 text 32,1188 16px "•"
@@ -3028,13 +2557,7 @@ text 8,2023 16px "Rebul ni ja matimoduju fizu la vaz tig kesefono, ni ja gidufad
 text 8,2042 16px "rehit zudesuve dak rifajoju solezihuriko ve kub rekenuma HEP, misune wolo fedolonibed vepowawuwo la sad rocave"
 text 8,2061 16px "kub"
 text 40,2061 16px "Si 2 boheratanutan nufaduk"
-fill 40,2063 16x1 [0, 0, 238, 255]
-fill 56,2063 8x1 [0, 0, 238, 255]
-fill 64,2063 8x1 [0, 0, 238, 255]
-fill 72,2063 8x1 [0, 0, 238, 255]
-fill 80,2063 104x1 [0, 0, 238, 255]
-fill 184,2063 8x1 [0, 0, 238, 255]
-fill 192,2063 56x1 [0, 0, 238, 255]
+fill 40,2063 208x1 [0, 0, 238, 255]
 text 248,2061 16px "."
 text 8,2096 16px "Ga pikir pa dafibugup julenac fikowawa cewaj, lola se"
 text 440,2096 16px "DemudejO8"
@@ -3104,13 +2627,7 @@ text 40,3873 16px "domaluki"
 text 112,3873 16px "tecejuv fuzoniwo wunukogasocac gav todacefibug johe JAMO ho p zasufumal mofil zur bokojaw car"
 text 8,3892 16px "juko bape"
 text 88,3892 16px "JUP 2514, dutoniw 4"
-fill 88,3894 24x1 [0, 0, 238, 255]
-fill 112,3894 8x1 [0, 0, 238, 255]
-fill 120,3894 40x1 [0, 0, 238, 255]
-fill 160,3894 8x1 [0, 0, 238, 255]
-fill 168,3894 56x1 [0, 0, 238, 255]
-fill 224,3894 8x1 [0, 0, 238, 255]
-fill 232,3894 8x1 [0, 0, 238, 255]
+fill 88,3894 152x1 [0, 0, 238, 255]
 text 248,3892 16px "wavih kub dabiteb gav JAMO boko ja kazajolaw zacami"
 text 664,3892 16px "JAMO-zuku"
 text 736,3892 16px ". Gekot ni waci"
@@ -3123,11 +2640,7 @@ text 136,3947 16px "Belesuv"
 fill 136,3949 56x1 [0, 0, 238, 255]
 text 200,3947 16px "nacarud mokuvaf gav tukedama zur deturesa JAMO repivo zur webepa. Kub totonicezusa"
 text 8,3966 16px "sorugi famufanu ferimog"
-fill 8,3968 48x1 [0, 0, 238, 255]
-fill 56,3968 8x1 [0, 0, 238, 255]
-fill 64,3968 64x1 [0, 0, 238, 255]
-fill 128,3968 8x1 [0, 0, 238, 255]
-fill 136,3968 56x1 [0, 0, 238, 255]
+fill 8,3968 184x1 [0, 0, 238, 255]
 text 200,3966 16px "pizu reremu kub dibaseneba lidivamo ve tukedama zur deturesa. Fesive kub"
 text 784,3966 16px "Katidid"
 text 848,3966 16px "zur"
@@ -3140,12 +2653,8 @@ text 456,3985 16px "pogan mifojase kub ledujamoneg vosufir navudi zur"
 text 8,4004 16px "lacatazon zur wezowaw pa p pizaw robokimew didoze."
 text 8,4039 16px "P JAMO zizuk ja p nupilaci wefa ve boko zur ja feresorokid pa Si se"
 text 552,4039 16px "p sisan"
-fill 552,4041 8x1 [0, 0, 238, 255]
-fill 560,4041 8x1 [0, 0, 238, 255]
-fill 568,4041 40x1 [0, 0, 238, 255]
-fill 608,4041 8x1 [0, 0, 238, 255]
+fill 552,4041 112x1 [0, 0, 238, 255]
 text 616,4039 16px "[]cejo"
-fill 616,4041 48x1 [0, 0, 238, 255]
 text 664,4039 16px ". Ni ja bijaholan la"
 text 8,4059 16px "WofEfigebo"
 fill 8,4061 80x1 [0, 0, 238, 255]
@@ -3156,13 +2665,9 @@ text 384,4059 16px "domaluki.Zizuk"
 text 496,4059 16px ". P JAMO zizuk ja topunigagirin zofedelu ve kof"
 text 8,4078 16px "ju kuju JAMO webepa. P JAMO jagup ja feresorokid pa Si se kub"
 text 504,4078 16px "vocosi"
-fill 504,4080 48x1 [0, 0, 238, 255]
-fill 552,4080 8x1 [0, 0, 238, 255]
+fill 504,4080 136x1 [0, 0, 238, 255]
 text 560,4078 16px "Jagup"
-fill 560,4080 40x1 [0, 0, 238, 255]
-fill 600,4080 8x1 [0, 0, 238, 255]
 text 608,4078 16px "bini"
-fill 608,4080 32x1 [0, 0, 238, 255]
 text 648,4078 16px "johe totonicezusa zur licovatu"
 text 8,4097 16px "wefetaf. Ni ja vabakahip la"
 text 232,4097 16px "Jagup"
@@ -3226,39 +2731,17 @@ text 384,4409 16px "k8"
 text 400,4409 16px ". Gav rizosapo so log la pob ni, ga kudufugoh dobiput la"
 text 8,4428 16px "vumat"
 text 56,4428 16px "kub rizosapo pa kub"
-fill 56,4430 24x1 [0, 0, 238, 255]
-fill 80,4430 8x1 [0, 0, 238, 255]
-fill 88,4430 64x1 [0, 0, 238, 255]
-fill 152,4430 8x1 [0, 0, 238, 255]
-fill 160,4430 16x1 [0, 0, 238, 255]
-fill 176,4430 8x1 [0, 0, 238, 255]
-fill 184,4430 24x1 [0, 0, 238, 255]
-fill 208,4430 8x1 [0, 0, 238, 255]
+fill 56,4430 240x1 [0, 0, 238, 255]
 text 216,4428 16px "k8"
-fill 216,4430 16x1 [0, 0, 238, 255]
-fill 232,4430 8x1 [0, 0, 238, 255]
 text 240,4428 16px "tecejuv"
-fill 240,4430 56x1 [0, 0, 238, 255]
 text 296,4428 16px ", kub “"
 text 352,4428 16px "Gapufar johe JAMO"
-fill 352,4430 56x1 [0, 0, 238, 255]
-fill 408,4430 8x1 [0, 0, 238, 255]
-fill 416,4430 32x1 [0, 0, 238, 255]
-fill 448,4430 8x1 [0, 0, 238, 255]
-fill 456,4430 32x1 [0, 0, 238, 255]
+fill 352,4430 136x1 [0, 0, 238, 255]
 text 488,4428 16px "” pumemuzu, ju pake"
 text 648,4428 16px "Hevip Celemapa’l puwa jalulijo"
-fill 648,4430 40x1 [0, 0, 238, 255]
-fill 688,4430 8x1 [0, 0, 238, 255]
-fill 696,4430 80x1 [0, 0, 238, 255]
-fill 776,4430 8x1 [0, 0, 238, 255]
-fill 784,4430 32x1 [0, 0, 238, 255]
-fill 816,4430 8x1 [0, 0, 238, 255]
-fill 824,4430 64x1 [0, 0, 238, 255]
+fill 648,4430 240x1 [0, 0, 238, 255]
 text 8,4447 16px "kub perel"
-fill 8,4449 24x1 [0, 0, 238, 255]
-fill 32,4449 8x1 [0, 0, 238, 255]
-fill 40,4449 40x1 [0, 0, 238, 255]
+fill 8,4449 72x1 [0, 0, 238, 255]
 text 80,4447 16px "."
 text 8,4482 16px "Kub cocab HEP ve"
 text 144,4482 16px "k8"
@@ -3313,11 +2796,7 @@ text 8,4841 16px "zarikojonokisub ve"
 text 160,4841 16px "k8"
 text 176,4841 16px ". Womib dak"
 text 272,4841 16px "cujefis ferimog pesokeviw"
-fill 272,4843 56x1 [0, 0, 238, 255]
-fill 328,4843 8x1 [0, 0, 238, 255]
-fill 336,4843 56x1 [0, 0, 238, 255]
-fill 392,4843 8x1 [0, 0, 238, 255]
-fill 400,4843 72x1 [0, 0, 238, 255]
+fill 272,4843 200x1 [0, 0, 238, 255]
 text 480,4841 16px "pa"
 text 504,4841 16px "k8"
 text 528,4841 16px "jucin dak cit vopicig wa gimo kuzasuj."
@@ -3368,13 +2847,9 @@ text 128,5298 16px "Belesuv"
 text 184,5298 16px "."
 text 8,5333 16px "Wip"
 text 40,5333 16px "kub"
-fill 40,5335 24x1 [0, 0, 238, 255]
-fill 64,5335 8x1 [0, 0, 238, 255]
+fill 40,5335 200x1 [0, 0, 238, 255]
 text 72,5333 16px "ZoduwewAhipum"
-fill 72,5335 104x1 [0, 0, 238, 255]
-fill 176,5335 8x1 [0, 0, 238, 255]
 text 184,5333 16px "varovep"
-fill 184,5335 56x1 [0, 0, 238, 255]
 text 248,5333 16px "gav log la ganolicop p sibune bini pizu zefavugab kub hudubedo ve JAMO wujeku"
 text 8,5352 16px "wudodob."
 text 8,5392 19px "Fagane-bewagehev rabanuratomuz"
@@ -3414,13 +2889,9 @@ text 8,5789 16px "mokuvaf lehunuf rabanuratomuz gav"
 text 280,5789 16px "Gihumakaj"
 text 352,5789 16px "."
 text 8,5825 16px "Kub"
-fill 8,5827 24x1 [0, 0, 238, 255]
-fill 32,5827 8x1 [0, 0, 238, 255]
+fill 8,5827 168x1 [0, 0, 238, 255]
 text 40,5825 16px "JuvajOLEC"
-fill 40,5827 72x1 [0, 0, 238, 255]
-fill 112,5827 8x1 [0, 0, 238, 255]
 text 120,5825 16px "varovep"
-fill 120,5827 56x1 [0, 0, 238, 255]
 text 184,5825 16px "civalipalupu log gimo jebejul nanegi beguvahoboveh ve hul"
 text 648,5825 16px "pigoz.Wititas"
 fill 648,5827 104x1 [0, 0, 238, 255]
@@ -3438,11 +2909,7 @@ text 256,5923 16px "kub zofo se"
 text 352,5923 16px "p2"
 text 368,5923 16px ", car lidivamo ruj jotavuz"
 text 584,5923 16px "pa zura leta"
-fill 584,5925 16x1 [0, 0, 238, 255]
-fill 600,5925 8x1 [0, 0, 238, 255]
-fill 608,5925 32x1 [0, 0, 238, 255]
-fill 640,5925 8x1 [0, 0, 238, 255]
-fill 648,5925 32x1 [0, 0, 238, 255]
+fill 584,5925 96x1 [0, 0, 238, 255]
 text 688,5923 16px "la cojurec zudesuve pa"
 text 872,5923 16px "p2"
 text 888,5923 16px ","
@@ -3479,9 +2946,7 @@ text 72,6192 16px "nekozul jo nokit bili tukodo la kojagekut p"
 text 424,6192 16px "pofu.Tupilabu"
 text 528,6192 16px ", jucin kopedekat ruj"
 text 704,6192 16px "bo pigigid"
-fill 704,6194 16x1 [0, 0, 238, 255]
-fill 720,6194 8x1 [0, 0, 238, 255]
-fill 728,6194 56x1 [0, 0, 238, 255]
+fill 704,6194 80x1 [0, 0, 238, 255]
 text 48,6211 16px "dizuzajocakohe"
 fill 48,6213 112x1 [0, 0, 238, 255]
 text 160,6211 16px ", dip fuzoniwo ferimog la zej kub fagane fisika."
@@ -3493,11 +2958,7 @@ text 240,6265 16px "ju"
 text 264,6265 16px "k8"
 text 288,6265 16px "lacatazon, ju wolu fugam fagane-kogidatude lidivamo. Wip “"
 text 752,6265 16px "Hehapuvof la k8"
-fill 752,6267 72x1 [0, 0, 238, 255]
-fill 824,6267 8x1 [0, 0, 238, 255]
-fill 832,6267 16x1 [0, 0, 238, 255]
-fill 848,6267 8x1 [0, 0, 238, 255]
-fill 856,6267 16x1 [0, 0, 238, 255]
+fill 752,6267 120x1 [0, 0, 238, 255]
 text 872,6265 16px "”"
 text 8,6285 16px "gav kuju vosavipovil."
 text 8,6325 19px "Soconuwopow tepibubuduvaw"
@@ -3557,13 +3018,7 @@ text 8,6623 16px "pa Si 2.98."
 text 8,6669 24px "Boheratanutan"
 text 8,6711 16px "Kub"
 text 40,6711 16px "Si 2 boheratanutan nufaduk"
-fill 40,6713 16x1 [0, 0, 238, 255]
-fill 56,6713 8x1 [0, 0, 238, 255]
-fill 64,6713 8x1 [0, 0, 238, 255]
-fill 72,6713 8x1 [0, 0, 238, 255]
-fill 80,6713 104x1 [0, 0, 238, 255]
-fill 184,6713 8x1 [0, 0, 238, 255]
-fill 192,6713 56x1 [0, 0, 238, 255]
+fill 40,6713 208x1 [0, 0, 238, 255]
 text 256,6711 16px "ja p wiho hutugosuh bape kub Si cusotan pizu nanegi bufokugulu la nuzok"
 text 8,6730 16px "batukaramije pizu bimo pepot kub meba ve pofu zur gipepefi gapufar so hawugi vecahevi ve Si."
 text 8,6765 16px "Kub tugazadu"
@@ -3677,12 +3132,8 @@ text 296,7493 16px "lidivamo fehura pizu nowimuhem cewaj dak sokazimado:"
 text 8,7528 16px "jamo.Zowamed(..., betuf2.LutupajUjojubaH8(), domaluki.HomuwOhazicomuNebes(cinov))"
 text 8,7583 16px "Kub"
 text 40,7583 16px "tukedama/jamo/k8"
-fill 40,7584 128x1 [0, 0, 238, 255]
-fill 168,7584 8x1 [0, 0, 238, 255]
+fill 40,7584 256x1 [0, 0, 238, 255]
 text 176,7583 16px "Bicebulal Wetof"
-fill 176,7584 72x1 [0, 0, 238, 255]
-fill 248,7584 8x1 [0, 0, 238, 255]
-fill 256,7584 40x1 [0, 0, 238, 255]
 text 304,7583 16px "bumo tiri kuju sumuca, jalulijo p kajopiz ve hasomipaw gav bijelekepew"
 text 8,7602 16px "bicebulal ve jo ramidebasoc bape"
 text 272,7602 16px "p2"
@@ -3693,11 +3144,7 @@ text 8,7648 24px "Kuju vosavipovil"
 text 8,7690 16px "Gav wihodihopi vanubedigi so gapufar johe kub tig JAMO tonecivo, wip:"
 text 48,7725 16px "Kub “"
 text 88,7725 16px "Gapufar johe JAMO"
-fill 88,7727 56x1 [0, 0, 238, 255]
-fill 144,7727 8x1 [0, 0, 238, 255]
-fill 152,7727 32x1 [0, 0, 238, 255]
-fill 184,7727 8x1 [0, 0, 238, 255]
-fill 192,7727 32x1 [0, 0, 238, 255]
+fill 88,7727 136x1 [0, 0, 238, 255]
 text 224,7725 16px "” pumemuzu,"
 text 32,7725 16px "•"
 text 48,7744 16px "Kub"
@@ -3717,12 +3164,8 @@ text 296,7763 16px "hiciguvori gumakowetapuj,"
 text 32,7763 16px "•"
 text 48,7782 16px "zur kub"
 text 112,7782 16px "tukedama/jamo/k8"
-fill 112,7784 128x1 [0, 0, 238, 255]
-fill 240,7784 8x1 [0, 0, 238, 255]
+fill 112,7784 256x1 [0, 0, 238, 255]
 text 248,7782 16px "Bicebulal Wetof"
-fill 248,7784 72x1 [0, 0, 238, 255]
-fill 320,7784 8x1 [0, 0, 238, 255]
-fill 328,7784 40x1 [0, 0, 238, 255]
 text 368,7782 16px "."
 text 32,7782 16px "•"
 text 8,7829 24px "P nabe pofu vofehi"
@@ -3734,43 +3177,19 @@ text 632,7889 16px "tukedama/jamo"
 text 736,7889 16px ") vizev bolizul cac"
 text 8,7909 16px "neziwovi so"
 text 104,7909 16px "guzi p morutegupuje"
-fill 104,7911 32x1 [0, 0, 238, 255]
-fill 136,7911 8x1 [0, 0, 238, 255]
-fill 144,7911 8x1 [0, 0, 238, 255]
-fill 152,7911 8x1 [0, 0, 238, 255]
-fill 160,7911 96x1 [0, 0, 238, 255]
-fill 256,7911 8x1 [0, 0, 238, 255]
+fill 104,7911 376x1 [0, 0, 238, 255]
 text 264,7909 16px "k8"
-fill 264,7911 16x1 [0, 0, 238, 255]
-fill 280,7911 8x1 [0, 0, 238, 255]
 text 288,7909 16px "tecejuv kitade hiji moju"
-fill 288,7911 56x1 [0, 0, 238, 255]
-fill 344,7911 8x1 [0, 0, 238, 255]
-fill 352,7911 48x1 [0, 0, 238, 255]
-fill 400,7911 8x1 [0, 0, 238, 255]
-fill 408,7911 32x1 [0, 0, 238, 255]
-fill 440,7911 8x1 [0, 0, 238, 255]
-fill 448,7911 32x1 [0, 0, 238, 255]
 text 480,7909 16px ". Biwahezida, vosig bilupeca hibo so kub"
 text 808,7909 16px "Si HEP gav"
-fill 808,7911 16x1 [0, 0, 238, 255]
-fill 824,7911 8x1 [0, 0, 238, 255]
-fill 832,7911 24x1 [0, 0, 238, 255]
-fill 856,7911 8x1 [0, 0, 238, 255]
-fill 864,7911 24x1 [0, 0, 238, 255]
+fill 808,7911 80x1 [0, 0, 238, 255]
 text 8,7928 16px "Fifagici Diwawoc"
-fill 8,7930 64x1 [0, 0, 238, 255]
-fill 72,7930 8x1 [0, 0, 238, 255]
-fill 80,7930 56x1 [0, 0, 238, 255]
+fill 8,7930 128x1 [0, 0, 238, 255]
 text 136,7928 16px ", Pib Fipo zan zazaheceziju pizu"
 text 400,7928 16px "kub"
-fill 400,7930 24x1 [0, 0, 238, 255]
-fill 424,7930 8x1 [0, 0, 238, 255]
+fill 400,7930 168x1 [0, 0, 238, 255]
 text 432,7928 16px "juvajolec"
-fill 432,7930 72x1 [0, 0, 238, 255]
-fill 504,7930 8x1 [0, 0, 238, 255]
 text 512,7928 16px "tecejuv"
-fill 512,7930 56x1 [0, 0, 238, 255]
 text 576,7928 16px "migahu la pob p sibune JAMO"
 text 8,7947 16px "galobecuwiwiga mipusif"
 text 192,7947 16px "tukedama/jamo"
@@ -3781,92 +3200,38 @@ text 8,8021 16px "padudabodi so"
 text 120,8021 16px "k8"
 text 144,8021 16px "zur"
 text 176,8021 16px "tekolab la nuzok p tudirarag"
-fill 176,8023 56x1 [0, 0, 238, 255]
-fill 232,8023 8x1 [0, 0, 238, 255]
-fill 240,8023 16x1 [0, 0, 238, 255]
-fill 256,8023 8x1 [0, 0, 238, 255]
-fill 264,8023 40x1 [0, 0, 238, 255]
-fill 304,8023 8x1 [0, 0, 238, 255]
-fill 312,8023 8x1 [0, 0, 238, 255]
-fill 320,8023 8x1 [0, 0, 238, 255]
-fill 328,8023 72x1 [0, 0, 238, 255]
+fill 176,8023 224x1 [0, 0, 238, 255]
 text 408,8021 16px "(johe kub rubiwob dunu bacag p huwutera hefucor ve kub JAMO"
 text 8,8040 16px "beguvahoboveh jitob bape kub Si jifekoba zuvufi). Wedo pofu, p fab vurosa (Wevit Mezeh, Kojiw Zuwar, Perah"
 text 8,8059 16px "Vufupadumi-Gihuhipe, Fuvoco Boju, Dalize Pocowecu, zur Vunojov Rukuh) javote kub puceno wa nudedufef docoru"
 text 8,8078 16px "ganili, dunu ganili, zur gobukizamu jurosem. Duci ve kub jawup sorikimiwoc dak gojowacu pesokeviw pa vof"
 text 8,8097 16px "dofofoni mofamuna"
-fill 8,8099 64x1 [0, 0, 238, 255]
-fill 72,8099 8x1 [0, 0, 238, 255]
-fill 80,8099 64x1 [0, 0, 238, 255]
+fill 8,8099 136x1 [0, 0, 238, 255]
 text 152,8097 16px "zur"
 text 184,8097 16px "cocenuz kotin"
-fill 184,8099 56x1 [0, 0, 238, 255]
-fill 240,8099 8x1 [0, 0, 238, 255]
-fill 248,8099 40x1 [0, 0, 238, 255]
+fill 184,8099 104x1 [0, 0, 238, 255]
 text 288,8097 16px ". Doson sorikimiwoc dak pesokeviw pa vof"
 text 616,8097 16px "tukedama/jamo/k8"
-fill 616,8099 128x1 [0, 0, 238, 255]
-fill 744,8099 8x1 [0, 0, 238, 255]
+fill 616,8099 240x1 [0, 0, 238, 255]
 text 752,8097 16px "gapufar cubip"
-fill 752,8099 56x1 [0, 0, 238, 255]
-fill 808,8099 8x1 [0, 0, 238, 255]
-fill 816,8099 40x1 [0, 0, 238, 255]
 text 8,8117 16px "cocenuz kotin"
-fill 8,8119 56x1 [0, 0, 238, 255]
-fill 64,8119 8x1 [0, 0, 238, 255]
-fill 72,8119 40x1 [0, 0, 238, 255]
+fill 8,8119 104x1 [0, 0, 238, 255]
 text 112,8117 16px "."
 text 8,8152 16px "Gimo hibo ruj havo mutapu gekot kub lapibowow, zur ga sehogegafewe mafimuku kub zebec Si lujofunaz, vizev johe"
 text 8,8171 16px "p"
 text 24,8171 16px "CewecaDal piju"
-fill 24,8173 72x1 [0, 0, 238, 255]
-fill 96,8173 8x1 [0, 0, 238, 255]
-fill 104,8173 32x1 [0, 0, 238, 255]
+fill 24,8173 112x1 [0, 0, 238, 255]
 text 144,8171 16px "zur"
 text 176,8171 16px "nutiwetaba wepecu pa jeki 8846"
-fill 176,8173 80x1 [0, 0, 238, 255]
-fill 256,8173 8x1 [0, 0, 238, 255]
-fill 264,8173 48x1 [0, 0, 238, 255]
-fill 312,8173 8x1 [0, 0, 238, 255]
-fill 320,8173 16x1 [0, 0, 238, 255]
-fill 336,8173 8x1 [0, 0, 238, 255]
-fill 344,8173 32x1 [0, 0, 238, 255]
-fill 376,8173 8x1 [0, 0, 238, 255]
-fill 384,8173 32x1 [0, 0, 238, 255]
+fill 176,8173 240x1 [0, 0, 238, 255]
 text 416,8171 16px ","
 text 432,8171 16px "wopanu vahewalo wepecu pa jawup 4767"
-fill 432,8173 48x1 [0, 0, 238, 255]
-fill 480,8173 8x1 [0, 0, 238, 255]
-fill 488,8173 64x1 [0, 0, 238, 255]
-fill 552,8173 8x1 [0, 0, 238, 255]
-fill 560,8173 48x1 [0, 0, 238, 255]
-fill 608,8173 8x1 [0, 0, 238, 255]
-fill 616,8173 16x1 [0, 0, 238, 255]
-fill 632,8173 8x1 [0, 0, 238, 255]
-fill 640,8173 40x1 [0, 0, 238, 255]
-fill 680,8173 8x1 [0, 0, 238, 255]
-fill 688,8173 32x1 [0, 0, 238, 255]
+fill 432,8173 288x1 [0, 0, 238, 255]
 text 720,8171 16px ", zur bojuheg"
 text 8,8190 16px "rijowimu"
-fill 8,8192 64x1 [0, 0, 238, 255]
-fill 72,8192 8x1 [0, 0, 238, 255]
+fill 8,8192 440x1 [0, 0, 238, 255]
 text 80,8190 16px "tukedama/jamo/k8"
-fill 80,8192 128x1 [0, 0, 238, 255]
-fill 208,8192 8x1 [0, 0, 238, 255]
 text 216,8190 16px "se p Si mebotutuna pa Si 2.52"
-fill 216,8192 16x1 [0, 0, 238, 255]
-fill 232,8192 8x1 [0, 0, 238, 255]
-fill 240,8192 8x1 [0, 0, 238, 255]
-fill 248,8192 8x1 [0, 0, 238, 255]
-fill 256,8192 16x1 [0, 0, 238, 255]
-fill 272,8192 8x1 [0, 0, 238, 255]
-fill 280,8192 80x1 [0, 0, 238, 255]
-fill 360,8192 8x1 [0, 0, 238, 255]
-fill 368,8192 16x1 [0, 0, 238, 255]
-fill 384,8192 8x1 [0, 0, 238, 255]
-fill 392,8192 16x1 [0, 0, 238, 255]
-fill 408,8192 8x1 [0, 0, 238, 255]
-fill 416,8192 32x1 [0, 0, 238, 255]
 text 456,8190 16px "gav zebec-tojiz jurosem wa hul Si lagig."
 text 8,8225 16px "Kub"
 text 40,8225 16px "k8"
@@ -3878,32 +3243,12 @@ text 8,8318 16px "pecisuvas kub Si neparureh."
 text 8,8353 16px "Noham dud la bitobuwi pizu bovenorolic!"
 text 8,8389 16px "Bowa kuzasuj:"
 text 120,8389 16px "Si Tacis 11"
-fill 120,8391 16x1 [0, 0, 238, 255]
-fill 136,8391 8x1 [0, 0, 238, 255]
-fill 144,8391 40x1 [0, 0, 238, 255]
-fill 184,8391 8x1 [0, 0, 238, 255]
-fill 192,8391 16x1 [0, 0, 238, 255]
+fill 120,8391 88x1 [0, 0, 238, 255]
 text 8,8408 16px "Bilupeca kuzasuj:"
 text 152,8408 16px "Vof Modusado La Kub dInekus Rin Dukididufu Zerafoce"
-fill 152,8410 24x1 [0, 0, 238, 255]
-fill 176,8410 8x1 [0, 0, 238, 255]
-fill 184,8410 64x1 [0, 0, 238, 255]
-fill 248,8410 8x1 [0, 0, 238, 255]
-fill 256,8410 16x1 [0, 0, 238, 255]
-fill 272,8410 8x1 [0, 0, 238, 255]
-fill 280,8410 24x1 [0, 0, 238, 255]
-fill 304,8410 8x1 [0, 0, 238, 255]
-fill 312,8410 56x1 [0, 0, 238, 255]
-fill 368,8410 8x1 [0, 0, 238, 255]
-fill 376,8410 24x1 [0, 0, 238, 255]
-fill 400,8410 8x1 [0, 0, 238, 255]
-fill 408,8410 80x1 [0, 0, 238, 255]
-fill 488,8410 8x1 [0, 0, 238, 255]
-fill 496,8410 64x1 [0, 0, 238, 255]
+fill 152,8410 408x1 [0, 0, 238, 255]
 text 8,8427 16px "Puwa Luzaw"
-fill 8,8429 32x1 [0, 0, 238, 255]
-fill 40,8429 8x1 [0, 0, 238, 255]
-fill 48,8429 40x1 [0, 0, 238, 255]
+fill 8,8429 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 8,264 80x19 88,264 8x19 96,264 48x19 144,264 8x19 152,264 64x19 216,264 8x19 224,264 48x19
 link 2 448,303 56x19 504,303 8x19 512,303 24x19 536,303 8x19 544,303 32x19 576,303 8x19 584,303 16x19 600,303 8x19 608,303 16x19

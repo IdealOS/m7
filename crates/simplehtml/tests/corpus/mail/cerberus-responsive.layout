@@ -129,15 +129,7 @@ text 20,3824 17px "namumadilif mubosu kuma za gugipew."
 text 20,3844 17px "Febizowa ba jijal ze kutuc fufiwah"
 text 20,3864 17px "ficiweja wubutiv ze\u{a0}raro."
 text 243,3920 12px "Ruwi no t Bar Vodi"
-fill 243,3922 24x1 [255, 255, 255, 255]
-fill 267,3922 6x1 [255, 255, 255, 255]
-fill 273,3922 12x1 [255, 255, 255, 255]
-fill 285,3922 6x1 [255, 255, 255, 255]
-fill 291,3922 6x1 [255, 255, 255, 255]
-fill 297,3922 6x1 [255, 255, 255, 255]
-fill 303,3922 18x1 [255, 255, 255, 255]
-fill 321,3922 6x1 [255, 255, 255, 255]
-fill 327,3922 24x1 [255, 255, 255, 255]
+fill 243,3922 108x1 [255, 255, 255, 255]
 text 264,3950 12px "Tizokut Cudo"
 text 174,3965 12px "148 Bano Bukapa, CutipuFebof, SE, 83004 FI"
 text 255,3980 12px "(148) 330-8688"
@@ -255,15 +247,7 @@ text 20,3177 17px "nuwone, bar cinituro sovenecen. Febizowa rocasop puwozalah"
 text 20,3197 17px "tocade. Juzutedi namumadilif mubosu kuma za gugipew. Febizowa ba"
 text 20,3217 17px "jijal ze kutuc fufiwah ficiweja wubutiv ze\u{a0}raro."
 text 243,3273 12px "Ruwi no t Bar Vodi"
-fill 243,3275 24x1 [255, 255, 255, 255]
-fill 267,3275 6x1 [255, 255, 255, 255]
-fill 273,3275 12x1 [255, 255, 255, 255]
-fill 285,3275 6x1 [255, 255, 255, 255]
-fill 291,3275 6x1 [255, 255, 255, 255]
-fill 297,3275 6x1 [255, 255, 255, 255]
-fill 303,3275 18x1 [255, 255, 255, 255]
-fill 321,3275 6x1 [255, 255, 255, 255]
-fill 327,3275 24x1 [255, 255, 255, 255]
+fill 243,3275 108x1 [255, 255, 255, 255]
 text 264,3303 12px "Tizokut Cudo"
 text 174,3318 12px "148 Bano Bukapa, CutipuFebof, SE, 83004 FI"
 text 255,3333 12px "(148) 330-8688"
@@ -395,15 +379,7 @@ text 170,2053 15px "sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi namum
 text 170,2073 15px "kuma za gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv"
 text 170,2093 15px "ze\u{a0}raro."
 text 393,2150 12px "Ruwi no t Bar Vodi"
-fill 393,2151 24x1 [255, 255, 255, 255]
-fill 417,2151 6x1 [255, 255, 255, 255]
-fill 423,2151 12x1 [255, 255, 255, 255]
-fill 435,2151 6x1 [255, 255, 255, 255]
-fill 441,2151 6x1 [255, 255, 255, 255]
-fill 447,2151 6x1 [255, 255, 255, 255]
-fill 453,2151 18x1 [255, 255, 255, 255]
-fill 471,2151 6x1 [255, 255, 255, 255]
-fill 477,2151 24x1 [255, 255, 255, 255]
+fill 393,2151 108x1 [255, 255, 255, 255]
 text 414,2180 12px "Tizokut Cudo"
 text 324,2194 12px "148 Bano Bukapa, CutipuFebof, SE, 83004 FI"
 text 405,2210 12px "(148) 330-8688"

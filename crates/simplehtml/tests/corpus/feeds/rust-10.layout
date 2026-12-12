@@ -16,15 +16,9 @@ fill 8,253 48x1 [0, 0, 238, 255]
 text 64,251 16px "fise lak cafafonarik gahu go fiv"
 text 8,270 16px "kuvesif, faz tonos jol lak"
 text 224,270 16px "jafivene binuwoh"
-fill 224,272 64x1 [0, 0, 238, 255]
-fill 288,272 8x1 [0, 0, 238, 255]
-fill 296,272 56x1 [0, 0, 238, 255]
+fill 224,272 128x1 [0, 0, 238, 255]
 text 8,290 16px "vitak wep 9.05.7"
-fill 8,292 40x1 [0, 0, 238, 255]
-fill 48,292 8x1 [0, 0, 238, 255]
-fill 56,292 24x1 [0, 0, 238, 255]
-fill 80,292 8x1 [0, 0, 238, 255]
-fill 88,292 48x1 [0, 0, 238, 255]
+fill 8,292 128x1 [0, 0, 238, 255]
 text 136,290 16px "."
 text 8,325 16px "No nus's tofe du vame hi jol bi tuhucis"
 text 8,344 16px "kezine mujikahi, nus tevug cojadoke"
@@ -136,39 +130,19 @@ text 296,1767 16px "suci"
 text 8,1786 16px "legukupug ru lak zipuzoje banakun."
 text 8,1827 19px "Zahukobesi ZAMi"
 text 48,1866 16px "VamoLabawafe"
-fill 48,1868 96x1 [0, 0, 238, 255]
-fill 144,1868 8x1 [0, 0, 238, 255]
+fill 48,1868 224x1 [0, 0, 238, 255]
 text 152,1866 16px "wep"
-fill 152,1868 24x1 [0, 0, 238, 255]
-fill 176,1868 8x1 [0, 0, 238, 255]
 text 184,1866 16px "Pes<[V; F]>"
-fill 184,1868 56x1 [0, 0, 238, 255]
-fill 240,1868 8x1 [0, 0, 238, 255]
-fill 248,1868 24x1 [0, 0, 238, 255]
 text 32,1866 16px "•"
 text 48,1885 16px "VamoLabawafe"
-fill 48,1887 96x1 [0, 0, 238, 255]
-fill 144,1887 8x1 [0, 0, 238, 255]
+fill 48,1887 232x1 [0, 0, 238, 255]
 text 152,1885 16px "wep"
-fill 152,1887 24x1 [0, 0, 238, 255]
-fill 176,1887 8x1 [0, 0, 238, 255]
 text 184,1885 16px "&Pes<[V; F]>"
-fill 184,1887 64x1 [0, 0, 238, 255]
-fill 248,1887 8x1 [0, 0, 238, 255]
-fill 256,1887 24x1 [0, 0, 238, 255]
 text 32,1885 16px "•"
 text 48,1904 16px "VamoLabawafe"
-fill 48,1906 96x1 [0, 0, 238, 255]
-fill 144,1906 8x1 [0, 0, 238, 255]
+fill 48,1906 264x1 [0, 0, 238, 255]
 text 152,1904 16px "wep"
-fill 152,1906 24x1 [0, 0, 238, 255]
-fill 176,1906 8x1 [0, 0, 238, 255]
 text 184,1904 16px "&jib Pes<[V; F]>"
-fill 184,1906 32x1 [0, 0, 238, 255]
-fill 216,1906 8x1 [0, 0, 238, 255]
-fill 224,1906 56x1 [0, 0, 238, 255]
-fill 280,1906 8x1 [0, 0, 238, 255]
-fill 288,1906 24x1 [0, 0, 238, 255]
 text 32,1904 16px "•"
 text 48,1923 16px "NanElefe::mabena_soju"
 fill 48,1925 168x1 [0, 0, 238, 255]
@@ -204,11 +178,7 @@ text 48,2115 16px "kasuke::JilaMem1Nikeb::veza_paf4_pofog"
 fill 48,2117 304x1 [0, 0, 238, 255]
 text 32,2115 16px "•"
 text 48,2134 16px "CujapAwegihof wep WureKo<T>"
-fill 48,2136 104x1 [0, 0, 238, 255]
-fill 152,2136 8x1 [0, 0, 238, 255]
-fill 160,2136 24x1 [0, 0, 238, 255]
-fill 184,2136 8x1 [0, 0, 238, 255]
-fill 192,2136 72x1 [0, 0, 238, 255]
+fill 48,2136 216x1 [0, 0, 238, 255]
 text 32,2134 16px "•"
 text 48,2154 16px "wab::pe::sej_cuwub"
 fill 48,2156 144x1 [0, 0, 238, 255]
@@ -289,15 +259,7 @@ fill 344,196 48x1 [0, 0, 238, 255]
 text 400,194 16px "fise lak cafafonarik"
 text 8,213 16px "gahu go fiv kuvesif, faz tonos jol lak"
 text 320,213 16px "jafivene binuwoh vitak wep 9.05.7"
-fill 320,215 64x1 [0, 0, 238, 255]
-fill 384,215 8x1 [0, 0, 238, 255]
-fill 392,215 56x1 [0, 0, 238, 255]
-fill 448,215 8x1 [0, 0, 238, 255]
-fill 456,215 40x1 [0, 0, 238, 255]
-fill 496,215 8x1 [0, 0, 238, 255]
-fill 504,215 24x1 [0, 0, 238, 255]
-fill 528,215 8x1 [0, 0, 238, 255]
-fill 536,215 48x1 [0, 0, 238, 255]
+fill 320,215 264x1 [0, 0, 238, 255]
 text 584,213 16px "."
 text 8,248 16px "No nus's tofe du vame hi jol bi tuhucis kezine mujikahi, nus tevug"
 text 8,267 16px "cojadoke bolasufa kemicub du fad lak sepa gamoven ("
@@ -392,39 +354,19 @@ text 336,1361 16px "legukupug ru lak zipuzoje"
 text 8,1380 16px "banakun."
 text 8,1420 19px "Zahukobesi ZAMi"
 text 48,1459 16px "VamoLabawafe"
-fill 48,1461 96x1 [0, 0, 238, 255]
-fill 144,1461 8x1 [0, 0, 238, 255]
+fill 48,1461 224x1 [0, 0, 238, 255]
 text 152,1459 16px "wep"
-fill 152,1461 24x1 [0, 0, 238, 255]
-fill 176,1461 8x1 [0, 0, 238, 255]
 text 184,1459 16px "Pes<[V; F]>"
-fill 184,1461 56x1 [0, 0, 238, 255]
-fill 240,1461 8x1 [0, 0, 238, 255]
-fill 248,1461 24x1 [0, 0, 238, 255]
 text 32,1459 16px "•"
 text 48,1478 16px "VamoLabawafe"
-fill 48,1480 96x1 [0, 0, 238, 255]
-fill 144,1480 8x1 [0, 0, 238, 255]
+fill 48,1480 232x1 [0, 0, 238, 255]
 text 152,1478 16px "wep"
-fill 152,1480 24x1 [0, 0, 238, 255]
-fill 176,1480 8x1 [0, 0, 238, 255]
 text 184,1478 16px "&Pes<[V; F]>"
-fill 184,1480 64x1 [0, 0, 238, 255]
-fill 248,1480 8x1 [0, 0, 238, 255]
-fill 256,1480 24x1 [0, 0, 238, 255]
 text 32,1478 16px "•"
 text 48,1498 16px "VamoLabawafe"
-fill 48,1499 96x1 [0, 0, 238, 255]
-fill 144,1499 8x1 [0, 0, 238, 255]
+fill 48,1499 264x1 [0, 0, 238, 255]
 text 152,1498 16px "wep"
-fill 152,1499 24x1 [0, 0, 238, 255]
-fill 176,1499 8x1 [0, 0, 238, 255]
 text 184,1498 16px "&jib Pes<[V; F]>"
-fill 184,1499 32x1 [0, 0, 238, 255]
-fill 216,1499 8x1 [0, 0, 238, 255]
-fill 224,1499 56x1 [0, 0, 238, 255]
-fill 280,1499 8x1 [0, 0, 238, 255]
-fill 288,1499 24x1 [0, 0, 238, 255]
 text 32,1498 16px "•"
 text 48,1517 16px "NanElefe::mabena_soju"
 fill 48,1519 168x1 [0, 0, 238, 255]
@@ -460,11 +402,7 @@ text 48,1709 16px "kasuke::JilaMem1Nikeb::veza_paf4_pofog"
 fill 48,1711 304x1 [0, 0, 238, 255]
 text 32,1709 16px "•"
 text 48,1728 16px "CujapAwegihof wep WureKo<T>"
-fill 48,1730 104x1 [0, 0, 238, 255]
-fill 152,1730 8x1 [0, 0, 238, 255]
-fill 160,1730 24x1 [0, 0, 238, 255]
-fill 184,1730 8x1 [0, 0, 238, 255]
-fill 192,1730 72x1 [0, 0, 238, 255]
+fill 48,1730 216x1 [0, 0, 238, 255]
 text 32,1728 16px "•"
 text 48,1747 16px "wab::pe::sej_cuwub"
 fill 48,1749 144x1 [0, 0, 238, 255]
@@ -541,15 +479,7 @@ text 344,155 16px "seneji"
 fill 344,157 48x1 [0, 0, 238, 255]
 text 400,155 16px "fise lak cafafonarik gahu go fiv kuvesif, faz tonos jol lak"
 text 8,174 16px "jafivene binuwoh vitak wep 9.05.7"
-fill 8,176 64x1 [0, 0, 238, 255]
-fill 72,176 8x1 [0, 0, 238, 255]
-fill 80,176 56x1 [0, 0, 238, 255]
-fill 136,176 8x1 [0, 0, 238, 255]
-fill 144,176 40x1 [0, 0, 238, 255]
-fill 184,176 8x1 [0, 0, 238, 255]
-fill 192,176 24x1 [0, 0, 238, 255]
-fill 216,176 8x1 [0, 0, 238, 255]
-fill 224,176 48x1 [0, 0, 238, 255]
+fill 8,176 264x1 [0, 0, 238, 255]
 text 272,174 16px "."
 text 8,210 16px "No nus's tofe du vame hi jol bi tuhucis kezine mujikahi, nus tevug cojadoke bolasufa kemicub du fad lak sepa"
 text 8,229 16px "gamoven ("
@@ -635,39 +565,19 @@ text 296,1169 16px "suci"
 text 336,1169 16px "legukupug ru lak zipuzoje banakun."
 text 8,1209 19px "Zahukobesi ZAMi"
 text 48,1248 16px "VamoLabawafe"
-fill 48,1250 96x1 [0, 0, 238, 255]
-fill 144,1250 8x1 [0, 0, 238, 255]
+fill 48,1250 224x1 [0, 0, 238, 255]
 text 152,1248 16px "wep"
-fill 152,1250 24x1 [0, 0, 238, 255]
-fill 176,1250 8x1 [0, 0, 238, 255]
 text 184,1248 16px "Pes<[V; F]>"
-fill 184,1250 56x1 [0, 0, 238, 255]
-fill 240,1250 8x1 [0, 0, 238, 255]
-fill 248,1250 24x1 [0, 0, 238, 255]
 text 32,1248 16px "•"
 text 48,1267 16px "VamoLabawafe"
-fill 48,1269 96x1 [0, 0, 238, 255]
-fill 144,1269 8x1 [0, 0, 238, 255]
+fill 48,1269 232x1 [0, 0, 238, 255]
 text 152,1267 16px "wep"
-fill 152,1269 24x1 [0, 0, 238, 255]
-fill 176,1269 8x1 [0, 0, 238, 255]
 text 184,1267 16px "&Pes<[V; F]>"
-fill 184,1269 64x1 [0, 0, 238, 255]
-fill 248,1269 8x1 [0, 0, 238, 255]
-fill 256,1269 24x1 [0, 0, 238, 255]
 text 32,1267 16px "•"
 text 48,1286 16px "VamoLabawafe"
-fill 48,1288 96x1 [0, 0, 238, 255]
-fill 144,1288 8x1 [0, 0, 238, 255]
+fill 48,1288 264x1 [0, 0, 238, 255]
 text 152,1286 16px "wep"
-fill 152,1288 24x1 [0, 0, 238, 255]
-fill 176,1288 8x1 [0, 0, 238, 255]
 text 184,1286 16px "&jib Pes<[V; F]>"
-fill 184,1288 32x1 [0, 0, 238, 255]
-fill 216,1288 8x1 [0, 0, 238, 255]
-fill 224,1288 56x1 [0, 0, 238, 255]
-fill 280,1288 8x1 [0, 0, 238, 255]
-fill 288,1288 24x1 [0, 0, 238, 255]
 text 32,1286 16px "•"
 text 48,1306 16px "NanElefe::mabena_soju"
 fill 48,1307 168x1 [0, 0, 238, 255]
@@ -703,11 +613,7 @@ text 48,1498 16px "kasuke::JilaMem1Nikeb::veza_paf4_pofog"
 fill 48,1499 304x1 [0, 0, 238, 255]
 text 32,1498 16px "•"
 text 48,1517 16px "CujapAwegihof wep WureKo<T>"
-fill 48,1519 104x1 [0, 0, 238, 255]
-fill 152,1519 8x1 [0, 0, 238, 255]
-fill 160,1519 24x1 [0, 0, 238, 255]
-fill 184,1519 8x1 [0, 0, 238, 255]
-fill 192,1519 72x1 [0, 0, 238, 255]
+fill 48,1519 216x1 [0, 0, 238, 255]
 text 32,1517 16px "•"
 text 48,1536 16px "wab::pe::sej_cuwub"
 fill 48,1538 144x1 [0, 0, 238, 255]

@@ -191,11 +191,7 @@ text 16,3409 16px "scene, for comparing builds on the same"
 text 16,3433 16px "computer."
 text 16,3472 16px "See also:"
 text 96,3472 16px "Using the Terminal"
-fill 96,3474 40x1 [0, 0, 238, 255]
-fill 136,3474 8x1 [0, 0, 238, 255]
-fill 144,3474 24x1 [0, 0, 238, 255]
-fill 168,3474 8x1 [0, 0, 238, 255]
-fill 176,3474 64x1 [0, 0, 238, 255]
+fill 96,3474 144x1 [0, 0, 238, 255]
 text 240,3472 16px ", the"
 text 16,3495 16px "Inspector."
 link command 23,154 27x19 50,154 7x19 56,154 53x19
@@ -401,11 +397,7 @@ text 16,2980 16px "Time the compositor drawing a fixed scene, for comparing buil
 text 16,3003 16px "same computer."
 text 16,3042 16px "See also:"
 text 96,3042 16px "Using the Terminal"
-fill 96,3044 40x1 [0, 0, 238, 255]
-fill 136,3044 8x1 [0, 0, 238, 255]
-fill 144,3044 24x1 [0, 0, 238, 255]
-fill 168,3044 8x1 [0, 0, 238, 255]
-fill 176,3044 64x1 [0, 0, 238, 255]
+fill 96,3044 144x1 [0, 0, 238, 255]
 text 240,3042 16px ", the Inspector."
 link command 23,131 27x19 50,131 7x19 56,131 53x19
 link command 132,131 27x19 158,131 7x19 165,131 20x19 185,131 7x19 192,131 53x19
@@ -604,11 +596,7 @@ text 76,2818 12px "developers"
 text 16,2864 16px "Time the compositor drawing a fixed scene, for comparing builds on the same computer."
 text 16,2903 16px "See also:"
 text 96,2903 16px "Using the Terminal"
-fill 96,2905 40x1 [0, 0, 238, 255]
-fill 136,2905 8x1 [0, 0, 238, 255]
-fill 144,2905 24x1 [0, 0, 238, 255]
-fill 168,2905 8x1 [0, 0, 238, 255]
-fill 176,2905 64x1 [0, 0, 238, 255]
+fill 96,2905 144x1 [0, 0, 238, 255]
 text 240,2903 16px ", the Inspector."
 link command 23,131 27x19 50,131 7x19 56,131 53x19
 link command 132,131 27x19 158,131 7x19 165,131 20x19 185,131 7x19 192,131 53x19

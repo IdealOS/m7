@@ -26,9 +26,7 @@ fill 0,0 600x561 [238, 242, 241, 255]
 fill 0,0 600x561 [255, 255, 255, 255]
 text 20,42 24px "Weekend Walks"
 text 508,38 13px "View online"
-fill 508,40 26x1 [0, 0, 238, 255]
-fill 534,40 6x1 [0, 0, 238, 255]
-fill 541,40 39x1 [0, 0, 238, 255]
+fill 508,40 72x1 [0, 0, 238, 255]
 image 22,81 266x266 node 17
 text 22,378 18px "The ridge loop"
 text 22,400 15px "Eleven kilometres, one steep climb,"
@@ -52,9 +50,7 @@ fill 0,0 900x561 [238, 242, 241, 255]
 fill 150,0 600x561 [255, 255, 255, 255]
 text 170,42 24px "Weekend Walks"
 text 658,38 13px "View online"
-fill 658,40 26x1 [0, 0, 238, 255]
-fill 684,40 6x1 [0, 0, 238, 255]
-fill 691,40 39x1 [0, 0, 238, 255]
+fill 658,40 72x1 [0, 0, 238, 255]
 image 172,81 266x266 node 17
 text 172,378 18px "The ridge loop"
 text 172,400 15px "Eleven kilometres, one steep climb,"

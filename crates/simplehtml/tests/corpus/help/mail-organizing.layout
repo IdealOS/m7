@@ -36,13 +36,7 @@ text 288,599 16px "appears"
 text 16,622 16px "for a few seconds and puts the"
 text 16,646 16px "conversation back where it was."
 text 16,685 16px "Back to Mail Help"
-fill 16,687 32x1 [0, 0, 238, 255]
-fill 48,687 8x1 [0, 0, 238, 255]
-fill 56,687 16x1 [0, 0, 238, 255]
-fill 72,687 8x1 [0, 0, 238, 255]
-fill 80,687 32x1 [0, 0, 238, 255]
-fill 112,687 8x1 [0, 0, 238, 255]
-fill 120,687 32x1 [0, 0, 238, 255]
+fill 16,687 136x1 [0, 0, 238, 255]
 link 0 16,668 32x23 48,668 8x23 56,668 16x23 72,668 8x23 80,668 32x23 112,668 8x23 120,668 32x23
 == 600px
 size 600x565
@@ -74,13 +68,7 @@ text 248,480 16px "Undo"
 text 288,480 16px "appears for a few seconds and puts"
 text 16,503 16px "the conversation back where it was."
 text 16,542 16px "Back to Mail Help"
-fill 16,544 32x1 [0, 0, 238, 255]
-fill 48,544 8x1 [0, 0, 238, 255]
-fill 56,544 16x1 [0, 0, 238, 255]
-fill 72,544 8x1 [0, 0, 238, 255]
-fill 80,544 32x1 [0, 0, 238, 255]
-fill 112,544 8x1 [0, 0, 238, 255]
-fill 120,544 32x1 [0, 0, 238, 255]
+fill 16,544 136x1 [0, 0, 238, 255]
 link 0 16,526 32x23 48,526 8x23 56,526 16x23 72,526 8x23 80,526 32x23 112,526 8x23 120,526 32x23
 == 900px
 size 900x484
@@ -108,11 +96,5 @@ text 16,422 16px "After archiving or trashing,"
 text 248,422 16px "Undo"
 text 288,422 16px "appears for a few seconds and puts the conversation back where it was."
 text 16,462 16px "Back to Mail Help"
-fill 16,464 32x1 [0, 0, 238, 255]
-fill 48,464 8x1 [0, 0, 238, 255]
-fill 56,464 16x1 [0, 0, 238, 255]
-fill 72,464 8x1 [0, 0, 238, 255]
-fill 80,464 32x1 [0, 0, 238, 255]
-fill 112,464 8x1 [0, 0, 238, 255]
-fill 120,464 32x1 [0, 0, 238, 255]
+fill 16,464 136x1 [0, 0, 238, 255]
 link 0 16,445 32x23 48,445 8x23 56,445 16x23 72,445 8x23 80,445 32x23 112,445 8x23 120,445 32x23

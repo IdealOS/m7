@@ -6,9 +6,7 @@ text 16,100 16px "computer and in step with Google: what"
 text 16,124 16px "you read, archive or send here shows up"
 text 16,147 16px "in Gmail too, and the other way round."
 text 56,186 16px "Reading mail"
-fill 56,188 56x1 [0, 0, 238, 255]
-fill 112,188 8x1 [0, 0, 238, 255]
-fill 120,188 32x1 [0, 0, 238, 255]
+fill 56,188 96x1 [0, 0, 238, 255]
 text 152,186 16px ": mailboxes,"
 text 56,209 16px "conversations and search"
 text 40,186 16px "•"
@@ -44,9 +42,7 @@ text 16,77 16px "Mail keeps your Gmail account on this computer and in step with
 text 16,100 16px "what you read, archive or send here shows up in Gmail too, and the"
 text 16,124 16px "other way round."
 text 56,163 16px "Reading mail"
-fill 56,165 56x1 [0, 0, 238, 255]
-fill 112,165 8x1 [0, 0, 238, 255]
-fill 120,165 32x1 [0, 0, 238, 255]
+fill 56,165 96x1 [0, 0, 238, 255]
 text 152,163 16px ": mailboxes, conversations and search"
 text 40,163 16px "•"
 text 56,186 16px "Organizing"
@@ -74,9 +70,7 @@ text 16,38 24px "Mail Help"
 text 16,77 16px "Mail keeps your Gmail account on this computer and in step with Google: what you read, archive or send here"
 text 16,100 16px "shows up in Gmail too, and the other way round."
 text 56,140 16px "Reading mail"
-fill 56,142 56x1 [0, 0, 238, 255]
-fill 112,142 8x1 [0, 0, 238, 255]
-fill 120,142 32x1 [0, 0, 238, 255]
+fill 56,142 96x1 [0, 0, 238, 255]
 text 152,140 16px ": mailboxes, conversations and search"
 text 40,140 16px "•"
 text 56,163 16px "Organizing"

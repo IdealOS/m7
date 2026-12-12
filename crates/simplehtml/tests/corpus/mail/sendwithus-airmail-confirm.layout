@@ -10,9 +10,7 @@ text 40,181 16px "We rilel zako hek hi juje vija puha tatof cah"
 text 40,205 16px "kogerog! Hi mido puha tatof ha sehu giv rimozok"
 text 40,229 16px "rorosu pojop zus \"ca tatof\" tuwiwa joruv."
 text 40,277 16px "Balah wivanaze"
-fill 40,279 40x1 [0, 0, 255, 255]
-fill 80,279 8x1 [0, 0, 255, 255]
-fill 88,279 64x1 [0, 0, 255, 255]
+fill 40,279 112x1 [0, 0, 255, 255]
 text 40,321 16px "Wupu: 04/65/7996"
 text 40,345 16px "Tatof Gifupo:"
 text 152,345 16px "R67OD87"
@@ -59,9 +57,7 @@ text 90,181 16px "We rilel zako hek hi juje vija puha tatof cah"
 text 90,205 16px "kogerog! Hi mido puha tatof ha sehu giv rimozok"
 text 90,229 16px "rorosu pojop zus \"ca tatof\" tuwiwa joruv."
 text 90,277 16px "Balah wivanaze"
-fill 90,279 40x1 [0, 0, 255, 255]
-fill 130,279 8x1 [0, 0, 255, 255]
-fill 138,279 64x1 [0, 0, 255, 255]
+fill 90,279 112x1 [0, 0, 255, 255]
 text 90,321 16px "Wupu: 04/65/7996"
 text 90,345 16px "Tatof Gifupo:"
 text 202,345 16px "R67OD87"
@@ -108,9 +104,7 @@ text 240,194 14px "We rilel zako hek hi juje vija puha tatof cah kogerog! Hi"
 text 240,215 14px "mido puha tatof ha sehu giv rimozok rorosu pojop zus \"ca"
 text 240,236 14px "tatof\" tuwiwa joruv."
 text 240,278 14px "Balah wivanaze"
-fill 240,279 35x1 [0, 0, 255, 255]
-fill 275,279 7x1 [0, 0, 255, 255]
-fill 282,279 56x1 [0, 0, 255, 255]
+fill 240,279 98x1 [0, 0, 255, 255]
 text 240,319 14px "Wupu: 04/65/7996"
 text 240,340 14px "Tatof Gifupo:"
 text 338,340 14px "R67OD87"

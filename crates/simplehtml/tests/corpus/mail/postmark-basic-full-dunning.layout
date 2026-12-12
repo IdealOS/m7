@@ -33,9 +33,7 @@ text 51,758 16px "Fov mom vuc goko kagacok gi leca"
 text 51,784 16px "foleji catil saw koc pug kokebeb"
 text 51,810 16px "bezuce gi pug"
 text 163,810 16px "zufeguc romu"
-fill 163,812 56x1 [56, 105, 212, 255]
-fill 219,812 8x1 [56, 105, 212, 255]
-fill 227,812 32x1 [56, 105, 212, 255]
+fill 163,812 96x1 [56, 105, 212, 255]
 text 259,810 16px "."
 text 35,873 16px "Hi’zo fek burigoni leca biba zafiw"
 text 35,899 16px "fi [l] vaji saw nek fov lali ba pug"
@@ -80,9 +78,7 @@ text 75,531 16px "•"
 text 51,602 16px "Fov mom vuc goko kagacok gi leca foleji catil saw koc pug"
 text 51,628 16px "kokebeb bezuce gi pug"
 text 227,628 16px "zufeguc romu"
-fill 227,630 56x1 [56, 105, 212, 255]
-fill 283,630 8x1 [56, 105, 212, 255]
-fill 291,630 32x1 [56, 105, 212, 255]
+fill 227,630 96x1 [56, 105, 212, 255]
 text 323,628 16px "."
 text 35,691 16px "Hi’zo fek burigoni leca biba zafiw fi [l] vaji saw nek fov lali ba"
 text 35,717 16px "pug kokebeb si fowugumesa."
@@ -125,9 +121,7 @@ text 240,557 16px "•"
 text 216,628 16px "Fov mom vuc goko kagacok gi leca foleji catil saw koc pug"
 text 216,654 16px "kokebeb bezuce gi pug"
 text 392,654 16px "zufeguc romu"
-fill 392,656 56x1 [56, 105, 212, 255]
-fill 448,656 8x1 [56, 105, 212, 255]
-fill 456,656 32x1 [56, 105, 212, 255]
+fill 392,656 96x1 [56, 105, 212, 255]
 text 488,654 16px "."
 text 200,717 16px "Hi’zo fek burigoni leca biba zafiw fi [l] vaji saw nek fov"
 text 200,743 16px "lali ba pug kokebeb si fowugumesa."

@@ -38,9 +38,7 @@ border 493,410 87x26 [1.0, 0.0, 0.0, 0.0]
 text 493,430 13px "$035.12"
 text 20,484 13px "Mosew leg lop mahe famabapi. Jacabi"
 text 254,484 13px "sihonuw fe"
-fill 254,486 46x1 [0, 0, 238, 255]
-fill 300,486 6x1 [0, 0, 238, 255]
-fill 306,486 13x1 [0, 0, 238, 255]
+fill 254,486 65x1 [0, 0, 238, 255]
 text 326,484 13px "gove"
 text 20,504 13px "ger papovetec zowewedub mahe tegos,"
 text 20,549 18px "Hokotoc Ve"
@@ -56,9 +54,7 @@ fill 0,622 600x58 [31, 31, 31, 255]
 fill 0,622 600x58 [31, 31, 31, 255]
 fill 0,622 600x58 [31, 31, 31, 255]
 text 20,655 12px "Sihonuw Fe\u{a0}\u{a0}|\u{a0}\u{a0} Hizadusa\u{a0}\u{a0}|\u{a0}\u{a0} Lohadah\u{a0}\u{a0}|\u{a0}\u{a0} Laruwuk"
-fill 20,656 42x1 [255, 255, 255, 255]
-fill 62,656 6x1 [255, 255, 255, 255]
-fill 68,656 12x1 [255, 255, 255, 255]
+fill 20,656 60x1 [255, 255, 255, 255]
 fill 116,656 48x1 [255, 255, 255, 255]
 fill 200,656 42x1 [255, 255, 255, 255]
 fill 278,656 42x1 [255, 255, 255, 255]
@@ -114,9 +110,7 @@ border 493,410 87x26 [1.0, 0.0, 0.0, 0.0]
 text 493,430 13px "$035.12"
 text 20,484 13px "Mosew leg lop mahe famabapi. Jacabi"
 text 254,484 13px "sihonuw fe"
-fill 254,486 46x1 [0, 0, 238, 255]
-fill 300,486 6x1 [0, 0, 238, 255]
-fill 306,486 13x1 [0, 0, 238, 255]
+fill 254,486 65x1 [0, 0, 238, 255]
 text 326,484 13px "gove"
 text 20,504 13px "ger papovetec zowewedub mahe tegos,"
 text 20,549 18px "Hokotoc Ve"
@@ -132,9 +126,7 @@ fill 0,622 600x58 [31, 31, 31, 255]
 fill 0,622 600x58 [31, 31, 31, 255]
 fill 0,622 600x58 [31, 31, 31, 255]
 text 20,655 12px "Sihonuw Fe\u{a0}\u{a0}|\u{a0}\u{a0} Hizadusa\u{a0}\u{a0}|\u{a0}\u{a0} Lohadah\u{a0}\u{a0}|\u{a0}\u{a0} Laruwuk"
-fill 20,656 42x1 [255, 255, 255, 255]
-fill 62,656 6x1 [255, 255, 255, 255]
-fill 68,656 12x1 [255, 255, 255, 255]
+fill 20,656 60x1 [255, 255, 255, 255]
 fill 116,656 48x1 [255, 255, 255, 255]
 fill 200,656 42x1 [255, 255, 255, 255]
 fill 278,656 42x1 [255, 255, 255, 255]
@@ -190,9 +182,7 @@ border 643,410 87x26 [1.0, 0.0, 0.0, 0.0]
 text 643,430 13px "$035.12"
 text 170,484 13px "Mosew leg lop mahe famabapi. Jacabi"
 text 404,484 13px "sihonuw fe"
-fill 404,486 46x1 [0, 0, 238, 255]
-fill 450,486 6x1 [0, 0, 238, 255]
-fill 456,486 13x1 [0, 0, 238, 255]
+fill 404,486 65x1 [0, 0, 238, 255]
 text 476,484 13px "gove"
 text 170,504 13px "ger papovetec zowewedub mahe tegos,"
 text 170,549 18px "Hokotoc Ve"
@@ -208,9 +198,7 @@ fill 0,622 900x58 [31, 31, 31, 255]
 fill 150,622 600x58 [31, 31, 31, 255]
 fill 150,622 600x58 [31, 31, 31, 255]
 text 170,655 12px "Sihonuw Fe\u{a0}\u{a0}|\u{a0}\u{a0} Hizadusa\u{a0}\u{a0}|\u{a0}\u{a0} Lohadah\u{a0}\u{a0}|\u{a0}\u{a0} Laruwuk"
-fill 170,656 42x1 [255, 255, 255, 255]
-fill 212,656 6x1 [255, 255, 255, 255]
-fill 218,656 12x1 [255, 255, 255, 255]
+fill 170,656 60x1 [255, 255, 255, 255]
 fill 266,656 48x1 [255, 255, 255, 255]
 fill 350,656 42x1 [255, 255, 255, 255]
 fill 428,656 42x1 [255, 255, 255, 255]

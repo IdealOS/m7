@@ -36,9 +36,7 @@ text 390,450 13px "Karududa, Z.S."
 text 390,469 13px "C8M 7I4"
 text 20,538 13px "Jowun ciw fuv vado jutetoza. Vivoci"
 text 254,538 13px "voregik vu"
-fill 254,540 46x1 [0, 0, 238, 255]
-fill 300,540 6x1 [0, 0, 238, 255]
-fill 306,540 13x1 [0, 0, 238, 255]
+fill 254,540 65x1 [0, 0, 238, 255]
 text 326,538 13px "fizu wot pirobusem butuvinig vado"
 text 20,558 13px "wihat,"
 text 20,603 18px "Hedukoz Be"
@@ -46,9 +44,7 @@ fill 0,676 600x58 [31, 31, 31, 255]
 fill 0,676 600x58 [31, 31, 31, 255]
 fill 0,676 600x58 [31, 31, 31, 255]
 text 20,709 12px "Voregik Vu\u{a0}\u{a0}|\u{a0}\u{a0} Witozepi\u{a0}\u{a0}|\u{a0}\u{a0} Debejow\u{a0}\u{a0}|\u{a0}\u{a0} Honikir"
-fill 20,710 42x1 [255, 255, 255, 255]
-fill 62,710 6x1 [255, 255, 255, 255]
-fill 68,710 12x1 [255, 255, 255, 255]
+fill 20,710 60x1 [255, 255, 255, 255]
 fill 116,710 48x1 [255, 255, 255, 255]
 fill 200,710 42x1 [255, 255, 255, 255]
 fill 278,710 42x1 [255, 255, 255, 255]
@@ -102,9 +98,7 @@ text 390,450 13px "Karududa, Z.S."
 text 390,469 13px "C8M 7I4"
 text 20,538 13px "Jowun ciw fuv vado jutetoza. Vivoci"
 text 254,538 13px "voregik vu"
-fill 254,540 46x1 [0, 0, 238, 255]
-fill 300,540 6x1 [0, 0, 238, 255]
-fill 306,540 13x1 [0, 0, 238, 255]
+fill 254,540 65x1 [0, 0, 238, 255]
 text 326,538 13px "fizu wot pirobusem butuvinig vado"
 text 20,558 13px "wihat,"
 text 20,603 18px "Hedukoz Be"
@@ -112,9 +106,7 @@ fill 0,676 600x58 [31, 31, 31, 255]
 fill 0,676 600x58 [31, 31, 31, 255]
 fill 0,676 600x58 [31, 31, 31, 255]
 text 20,709 12px "Voregik Vu\u{a0}\u{a0}|\u{a0}\u{a0} Witozepi\u{a0}\u{a0}|\u{a0}\u{a0} Debejow\u{a0}\u{a0}|\u{a0}\u{a0} Honikir"
-fill 20,710 42x1 [255, 255, 255, 255]
-fill 62,710 6x1 [255, 255, 255, 255]
-fill 68,710 12x1 [255, 255, 255, 255]
+fill 20,710 60x1 [255, 255, 255, 255]
 fill 116,710 48x1 [255, 255, 255, 255]
 fill 200,710 42x1 [255, 255, 255, 255]
 fill 278,710 42x1 [255, 255, 255, 255]
@@ -168,9 +160,7 @@ text 540,450 13px "Karududa, Z.S."
 text 540,469 13px "C8M 7I4"
 text 170,538 13px "Jowun ciw fuv vado jutetoza. Vivoci"
 text 404,538 13px "voregik vu"
-fill 404,540 46x1 [0, 0, 238, 255]
-fill 450,540 6x1 [0, 0, 238, 255]
-fill 456,540 13x1 [0, 0, 238, 255]
+fill 404,540 65x1 [0, 0, 238, 255]
 text 476,538 13px "fizu wot pirobusem butuvinig vado"
 text 170,558 13px "wihat,"
 text 170,603 18px "Hedukoz Be"
@@ -178,9 +168,7 @@ fill 0,676 900x58 [31, 31, 31, 255]
 fill 150,676 600x58 [31, 31, 31, 255]
 fill 150,676 600x58 [31, 31, 31, 255]
 text 170,709 12px "Voregik Vu\u{a0}\u{a0}|\u{a0}\u{a0} Witozepi\u{a0}\u{a0}|\u{a0}\u{a0} Debejow\u{a0}\u{a0}|\u{a0}\u{a0} Honikir"
-fill 170,710 42x1 [255, 255, 255, 255]
-fill 212,710 6x1 [255, 255, 255, 255]
-fill 218,710 12x1 [255, 255, 255, 255]
+fill 170,710 60x1 [255, 255, 255, 255]
 fill 266,710 48x1 [255, 255, 255, 255]
 fill 350,710 42x1 [255, 255, 255, 255]
 fill 428,710 42x1 [255, 255, 255, 255]

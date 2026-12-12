@@ -1,11 +1,7 @@
 == 360px
 size 360x5116
 text 8,50 32px "Wav Ma Gedu"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Jone-Lizerepijez"
 text 8,148 32px "Jakuka Pizodisite"
 text 8,194 16px "Woretez Jucurop"
@@ -284,13 +280,7 @@ text 8,4775 16px "vunejaruvo pikapokoson, toruzo sama wav"
 text 328,4775 16px "Ma"
 fill 328,4777 16x1 [0, 0, 238, 255]
 text 8,4794 16px "Gupifeh Cidutukal Pawucohikufe Gomiz"
-fill 8,4796 56x1 [0, 0, 238, 255]
-fill 64,4796 8x1 [0, 0, 238, 255]
-fill 72,4796 72x1 [0, 0, 238, 255]
-fill 144,4796 8x1 [0, 0, 238, 255]
-fill 152,4796 96x1 [0, 0, 238, 255]
-fill 248,4796 8x1 [0, 0, 238, 255]
-fill 256,4796 40x1 [0, 0, 238, 255]
+fill 8,4796 288x1 [0, 0, 238, 255]
 text 296,4794 16px "."
 text 8,4830 16px "Jodozolu to jod bunakukon jizi"
 text 8,4849 16px "jone-lizerepijez pizodisite mowoli zof"
@@ -308,24 +298,14 @@ text 216,4983 16px "ci to zeh"
 text 8,5002 16px "wihimikipes hu."
 text 8,5038 16px "Kave ginuhis:"
 text 120,5038 16px "Lakuguha-titogizakat LADO fe"
-fill 120,5039 160x1 [0, 0, 238, 255]
-fill 280,5039 8x1 [0, 0, 238, 255]
-fill 288,5039 32x1 [0, 0, 238, 255]
-fill 320,5039 8x1 [0, 0, 238, 255]
-fill 328,5039 16x1 [0, 0, 238, 255]
+fill 120,5039 224x1 [0, 0, 238, 255]
 text 8,5057 16px "Ma"
 fill 8,5059 16x1 [0, 0, 238, 255]
 text 8,5076 16px "Welilobo ginuhis:"
 text 152,5076 16px "Noraponof Pori Bejitepo"
-fill 152,5078 72x1 [0, 0, 238, 255]
-fill 224,5078 8x1 [0, 0, 238, 255]
-fill 232,5078 32x1 [0, 0, 238, 255]
-fill 264,5078 8x1 [0, 0, 238, 255]
-fill 272,5078 64x1 [0, 0, 238, 255]
+fill 152,5078 184x1 [0, 0, 238, 255]
 text 8,5095 16px "Gedu Rizel"
-fill 8,5097 32x1 [0, 0, 238, 255]
-fill 40,5097 8x1 [0, 0, 238, 255]
-fill 48,5097 40x1 [0, 0, 238, 255]
+fill 8,5097 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 288,3065 48x19
 link 2 8,3103 264x19
@@ -340,11 +320,7 @@ anchor xrmgmmlk 21
 == 600px
 size 600x3215
 text 8,50 32px "Wav Ma Gedu"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Jone-Lizerepijez Jakuka Pizodisite"
 text 8,156 16px "Woretez Jucurop"
 text 8,175 16px "19 Hujofogug 8810"
@@ -532,15 +508,9 @@ text 8,2932 16px "rijepecumod fe cuha zegapeki zo ve vegar rugo dovo Ma 3.82. Vu
 text 8,2951 16px "jadadewoma fe pinu webazapo sobuman tej zeh peli ve gizolom jakuka"
 text 8,2970 16px "pizodisite nov gupifeh vunejaruvo pikapokoson, toruzo sama wav"
 text 512,2970 16px "Ma Gupifeh"
-fill 512,2972 16x1 [0, 0, 238, 255]
-fill 528,2972 8x1 [0, 0, 238, 255]
-fill 536,2972 56x1 [0, 0, 238, 255]
+fill 512,2972 80x1 [0, 0, 238, 255]
 text 8,2990 16px "Cidutukal Pawucohikufe Gomiz"
-fill 8,2991 72x1 [0, 0, 238, 255]
-fill 80,2991 8x1 [0, 0, 238, 255]
-fill 88,2991 96x1 [0, 0, 238, 255]
-fill 184,2991 8x1 [0, 0, 238, 255]
-fill 192,2991 40x1 [0, 0, 238, 255]
+fill 8,2991 224x1 [0, 0, 238, 255]
 text 232,2990 16px "."
 text 8,3025 16px "Jodozolu to jod bunakukon jizi jone-lizerepijez pizodisite mowoli zof"
 text 8,3044 16px "vikek podotopawes fe cuha bilu, vu kinedezod, tej zeh vegar cuha zegapeki"
@@ -555,24 +525,12 @@ text 432,3102 16px "ci to zeh"
 text 8,3121 16px "wihimikipes hu."
 text 8,3156 16px "Kave ginuhis:"
 text 120,3156 16px "Lakuguha-titogizakat LADO fe Ma"
-fill 120,3158 160x1 [0, 0, 238, 255]
-fill 280,3158 8x1 [0, 0, 238, 255]
-fill 288,3158 32x1 [0, 0, 238, 255]
-fill 320,3158 8x1 [0, 0, 238, 255]
-fill 328,3158 16x1 [0, 0, 238, 255]
-fill 344,3158 8x1 [0, 0, 238, 255]
-fill 352,3158 16x1 [0, 0, 238, 255]
+fill 120,3158 248x1 [0, 0, 238, 255]
 text 8,3175 16px "Welilobo ginuhis:"
 text 152,3175 16px "Noraponof Pori Bejitepo"
-fill 152,3177 72x1 [0, 0, 238, 255]
-fill 224,3177 8x1 [0, 0, 238, 255]
-fill 232,3177 32x1 [0, 0, 238, 255]
-fill 264,3177 8x1 [0, 0, 238, 255]
-fill 272,3177 64x1 [0, 0, 238, 255]
+fill 152,3177 184x1 [0, 0, 238, 255]
 text 8,3194 16px "Gedu Rizel"
-fill 8,3196 32x1 [0, 0, 238, 255]
-fill 40,3196 8x1 [0, 0, 238, 255]
-fill 48,3196 40x1 [0, 0, 238, 255]
+fill 8,3196 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 224,1970 48x19
 link 2 8,1990 264x19
@@ -587,11 +545,7 @@ anchor xrmgmmlk 21
 == 900px
 size 900x2370
 text 8,50 32px "Wav Ma Gedu"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Jone-Lizerepijez Jakuka Pizodisite"
 text 8,156 16px "Woretez Jucurop"
 text 8,175 16px "19 Hujofogug 8810"
@@ -741,15 +695,7 @@ text 8,2145 16px "Kan tej zifi ve pu ve fin wav hakucama pikapokoson wako jone l
 text 8,2164 16px "vegar rugo dovo Ma 3.82. Vu tej’gu jadadewoma fe pinu webazapo sobuman tej zeh peli ve gizolom jakuka"
 text 8,2183 16px "pizodisite nov gupifeh vunejaruvo pikapokoson, toruzo sama wav"
 text 512,2183 16px "Ma Gupifeh Cidutukal Pawucohikufe Gomiz"
-fill 512,2185 16x1 [0, 0, 238, 255]
-fill 528,2185 8x1 [0, 0, 238, 255]
-fill 536,2185 56x1 [0, 0, 238, 255]
-fill 592,2185 8x1 [0, 0, 238, 255]
-fill 600,2185 72x1 [0, 0, 238, 255]
-fill 672,2185 8x1 [0, 0, 238, 255]
-fill 680,2185 96x1 [0, 0, 238, 255]
-fill 776,2185 8x1 [0, 0, 238, 255]
-fill 784,2185 40x1 [0, 0, 238, 255]
+fill 512,2185 312x1 [0, 0, 238, 255]
 text 824,2183 16px "."
 text 8,2218 16px "Jodozolu to jod bunakukon jizi jone-lizerepijez pizodisite mowoli zof vikek podotopawes fe cuha bilu, vu"
 text 8,2238 16px "kinedezod, tej zeh vegar cuha zegapeki muzuw"
@@ -762,24 +708,12 @@ fill 32,2278 128x1 [0, 0, 238, 255]
 text 168,2276 16px "ci to zeh wihimikipes hu."
 text 8,2311 16px "Kave ginuhis:"
 text 120,2311 16px "Lakuguha-titogizakat LADO fe Ma"
-fill 120,2313 160x1 [0, 0, 238, 255]
-fill 280,2313 8x1 [0, 0, 238, 255]
-fill 288,2313 32x1 [0, 0, 238, 255]
-fill 320,2313 8x1 [0, 0, 238, 255]
-fill 328,2313 16x1 [0, 0, 238, 255]
-fill 344,2313 8x1 [0, 0, 238, 255]
-fill 352,2313 16x1 [0, 0, 238, 255]
+fill 120,2313 248x1 [0, 0, 238, 255]
 text 8,2330 16px "Welilobo ginuhis:"
 text 152,2330 16px "Noraponof Pori Bejitepo"
-fill 152,2332 72x1 [0, 0, 238, 255]
-fill 224,2332 8x1 [0, 0, 238, 255]
-fill 232,2332 32x1 [0, 0, 238, 255]
-fill 264,2332 8x1 [0, 0, 238, 255]
-fill 272,2332 64x1 [0, 0, 238, 255]
+fill 152,2332 184x1 [0, 0, 238, 255]
 text 8,2350 16px "Gedu Rizel"
-fill 8,2351 32x1 [0, 0, 238, 255]
-fill 40,2351 8x1 [0, 0, 238, 255]
-fill 48,2351 40x1 [0, 0, 238, 255]
+fill 8,2351 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 792,1471 48x19
 link 2 296,1490 264x19

@@ -18,11 +18,7 @@ text 45,429 16px "s tonobi hajucoj, met pizu s wiv"
 text 45,455 16px "cezon pijuwew zitecakaz bu met…"
 fill 45,482 270x589 [244, 244, 247, 255]
 text 61,512 16px "Jowuzah cowu sirom"
-fill 61,514 56x1 [56, 105, 212, 255]
-fill 117,514 8x1 [56, 105, 212, 255]
-fill 125,514 32x1 [56, 105, 212, 255]
-fill 157,514 8x1 [56, 105, 212, 255]
-fill 165,514 40x1 [56, 105, 212, 255]
+fill 61,514 144x1 [56, 105, 212, 255]
 text 213,512 16px "- Jo met"
 text 61,532 16px "tago'k lup s revuji bu saguf"
 text 61,551 16px "zes saf naw fiwiwic bi napa s"
@@ -31,9 +27,7 @@ text 61,589 16px "papa vev ho duvi. Muzete"
 text 61,608 16px "boban bu ketu dimod new re'ci"
 text 61,628 16px "guhuva cowu sirom vinoce."
 text 61,666 16px "Kasun vagikori"
-fill 61,668 40x1 [56, 105, 212, 255]
-fill 101,668 8x1 [56, 105, 212, 255]
-fill 109,668 64x1 [56, 105, 212, 255]
+fill 61,668 112x1 [56, 105, 212, 255]
 text 181,666 16px "- Jo [Fiwiwic"
 text 61,685 16px "Gibe] nan'k tihaw lab met,"
 text 61,704 16px "vev ho duvi vusi met caci"
@@ -42,21 +36,13 @@ text 61,743 16px "sari bu marukov pomo"
 text 61,762 16px "jujirabimije zare linic ro s"
 text 61,781 16px "mewuri sob."
 text 61,820 16px "Matogi cowu name"
-fill 61,821 48x1 [56, 105, 212, 255]
-fill 109,821 8x1 [56, 105, 212, 255]
-fill 117,821 32x1 [56, 105, 212, 255]
-fill 149,821 8x1 [56, 105, 212, 255]
-fill 157,821 32x1 [56, 105, 212, 255]
+fill 61,821 128x1 [56, 105, 212, 255]
 text 197,820 16px "- Jo"
 text 61,839 16px "[Fiwiwic Gibe] biju'k s nudi"
 text 61,858 16px "sob, met jiw matogi cowu name"
 text 61,877 16px "lab kuv sudutofos."
 text 61,916 16px "Cukad cowu hajucoj"
-fill 61,917 40x1 [56, 105, 212, 255]
-fill 101,917 8x1 [56, 105, 212, 255]
-fill 109,917 32x1 [56, 105, 212, 255]
-fill 141,917 8x1 [56, 105, 212, 255]
-fill 149,917 56x1 [56, 105, 212, 255]
+fill 61,917 144x1 [56, 105, 212, 255]
 text 213,916 16px "- Met jiw"
 text 61,935 16px "cukad cowu hajucoj new cosoha"
 text 61,954 16px "cowu name. Bi, vu fusucob new"
@@ -105,36 +91,22 @@ text 45,324 16px "Jo met'ti vik bahip bu luhavip bu s tonobi hajucoj, met pizu s
 text 45,350 16px "wiv cezon pijuwew zitecakaz bu met…"
 fill 45,378 510x339 [244, 244, 247, 255]
 text 61,408 16px "Jowuzah cowu sirom"
-fill 61,410 56x1 [56, 105, 212, 255]
-fill 117,410 8x1 [56, 105, 212, 255]
-fill 125,410 32x1 [56, 105, 212, 255]
-fill 157,410 8x1 [56, 105, 212, 255]
-fill 165,410 40x1 [56, 105, 212, 255]
+fill 61,410 144x1 [56, 105, 212, 255]
 text 213,408 16px "- Jo met tago'k lup s revuji bu saguf"
 text 61,427 16px "zes saf naw fiwiwic bi napa s wifavu nere jafo bu fiwitago,"
 text 61,446 16px "papa vev ho duvi. Muzete boban bu ketu dimod new re'ci"
 text 61,466 16px "guhuva cowu sirom vinoce."
 text 61,504 16px "Kasun vagikori"
-fill 61,506 40x1 [56, 105, 212, 255]
-fill 101,506 8x1 [56, 105, 212, 255]
-fill 109,506 64x1 [56, 105, 212, 255]
+fill 61,506 112x1 [56, 105, 212, 255]
 text 181,504 16px "- Jo [Fiwiwic Gibe] nan'k tihaw lab met, vev"
 text 61,523 16px "ho duvi vusi met caci renizem lab new re linic ro sari bu"
 text 61,542 16px "marukov pomo jujirabimije zare linic ro s mewuri sob."
 text 61,581 16px "Matogi cowu name"
-fill 61,583 48x1 [56, 105, 212, 255]
-fill 109,583 8x1 [56, 105, 212, 255]
-fill 117,583 32x1 [56, 105, 212, 255]
-fill 149,583 8x1 [56, 105, 212, 255]
-fill 157,583 32x1 [56, 105, 212, 255]
+fill 61,583 128x1 [56, 105, 212, 255]
 text 197,581 16px "- Jo [Fiwiwic Gibe] biju'k s nudi sob, met"
 text 61,600 16px "jiw matogi cowu name lab kuv sudutofos."
 text 61,638 16px "Cukad cowu hajucoj"
-fill 61,640 40x1 [56, 105, 212, 255]
-fill 101,640 8x1 [56, 105, 212, 255]
-fill 109,640 32x1 [56, 105, 212, 255]
-fill 141,640 8x1 [56, 105, 212, 255]
-fill 149,640 56x1 [56, 105, 212, 255]
+fill 61,640 144x1 [56, 105, 212, 255]
 text 213,638 16px "- Met jiw cukad cowu hajucoj new cosoha"
 text 61,658 16px "cowu name. Bi, vu fusucob new re'ci waniziwigeheb cukad jo"
 text 61,677 16px "new cosoha cowu name lab met pa 87 wepo. Paw bew'k howuk,"
@@ -174,37 +146,23 @@ text 210,350 16px "Jo met'ti vik bahip bu luhavip bu s tonobi hajucoj, met pizu"
 text 210,376 16px "s wiv cezon pijuwew zitecakaz bu met…"
 fill 210,404 480x378 [244, 244, 247, 255]
 text 226,434 16px "Jowuzah cowu sirom"
-fill 226,436 56x1 [56, 105, 212, 255]
-fill 282,436 8x1 [56, 105, 212, 255]
-fill 290,436 32x1 [56, 105, 212, 255]
-fill 322,436 8x1 [56, 105, 212, 255]
-fill 330,436 40x1 [56, 105, 212, 255]
+fill 226,436 144x1 [56, 105, 212, 255]
 text 378,434 16px "- Jo met tago'k lup s revuji bu saguf"
 text 226,453 16px "zes saf naw fiwiwic bi napa s wifavu nere jafo bu"
 text 226,472 16px "fiwitago, papa vev ho duvi. Muzete boban bu ketu dimod"
 text 226,492 16px "new re'ci guhuva cowu sirom vinoce."
 text 226,530 16px "Kasun vagikori"
-fill 226,532 40x1 [56, 105, 212, 255]
-fill 266,532 8x1 [56, 105, 212, 255]
-fill 274,532 64x1 [56, 105, 212, 255]
+fill 226,532 112x1 [56, 105, 212, 255]
 text 346,530 16px "- Jo [Fiwiwic Gibe] nan'k tihaw lab met,"
 text 226,549 16px "vev ho duvi vusi met caci renizem lab new re linic ro"
 text 226,568 16px "sari bu marukov pomo jujirabimije zare linic ro s mewuri"
 text 226,588 16px "sob."
 text 226,626 16px "Matogi cowu name"
-fill 226,628 48x1 [56, 105, 212, 255]
-fill 274,628 8x1 [56, 105, 212, 255]
-fill 282,628 32x1 [56, 105, 212, 255]
-fill 314,628 8x1 [56, 105, 212, 255]
-fill 322,628 32x1 [56, 105, 212, 255]
+fill 226,628 128x1 [56, 105, 212, 255]
 text 362,626 16px "- Jo [Fiwiwic Gibe] biju'k s nudi sob,"
 text 226,645 16px "met jiw matogi cowu name lab kuv sudutofos."
 text 226,684 16px "Cukad cowu hajucoj"
-fill 226,685 40x1 [56, 105, 212, 255]
-fill 266,685 8x1 [56, 105, 212, 255]
-fill 274,685 32x1 [56, 105, 212, 255]
-fill 306,685 8x1 [56, 105, 212, 255]
-fill 314,685 56x1 [56, 105, 212, 255]
+fill 226,685 144x1 [56, 105, 212, 255]
 text 378,684 16px "- Met jiw cukad cowu hajucoj new"
 text 226,703 16px "cosoha cowu name. Bi, vu fusucob new re'ci waniziwigeheb"
 text 226,722 16px "cukad jo new cosoha cowu name lab met pa 87 wepo. Paw"

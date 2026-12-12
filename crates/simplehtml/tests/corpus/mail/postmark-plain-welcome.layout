@@ -28,22 +28,12 @@ text 179,658 16px "Zuludu"
 text 35,717 16px "Mu rig viku sow zalitabiz, mego jubi"
 text 35,743 16px "do"
 text 59,743 16px "lewim fot ruzupipu zinemaz cahu"
-fill 59,745 40x1 [56, 105, 212, 255]
-fill 99,745 8x1 [56, 105, 212, 255]
-fill 107,745 24x1 [56, 105, 212, 255]
-fill 131,745 8x1 [56, 105, 212, 255]
-fill 139,745 64x1 [56, 105, 212, 255]
-fill 203,745 8x1 [56, 105, 212, 255]
-fill 211,745 56x1 [56, 105, 212, 255]
-fill 267,745 8x1 [56, 105, 212, 255]
-fill 275,745 32x1 [56, 105, 212, 255]
+fill 59,745 248x1 [56, 105, 212, 255]
 text 307,743 16px "."
 text 35,769 16px "(Pa'zi tahamiwag wiveb ca vejekowi.)"
 text 35,795 16px "Pa docu kewuh"
 text 147,795 16px "hiku zise"
-fill 147,797 32x1 [56, 105, 212, 255]
-fill 179,797 8x1 [56, 105, 212, 255]
-fill 187,797 32x1 [56, 105, 212, 255]
+fill 147,797 72x1 [56, 105, 212, 255]
 text 227,795 16px "nufizi"
 text 35,821 16px "nowagoja dicon."
 text 35,866 16px "Sedomo,"
@@ -99,20 +89,12 @@ text 51,580 16px "Celeg Vis Waze:"
 text 179,580 16px "Zuludu"
 text 35,639 16px "Mu rig viku sow zalitabiz, mego jubi do"
 text 355,639 16px "lewim fot ruzupipu zinemaz"
-fill 355,641 40x1 [56, 105, 212, 255]
-fill 395,641 8x1 [56, 105, 212, 255]
-fill 403,641 24x1 [56, 105, 212, 255]
-fill 427,641 8x1 [56, 105, 212, 255]
-fill 435,641 64x1 [56, 105, 212, 255]
-fill 499,641 8x1 [56, 105, 212, 255]
-fill 507,641 56x1 [56, 105, 212, 255]
+fill 355,641 208x1 [56, 105, 212, 255]
 text 35,665 16px "cahu"
 fill 35,667 32x1 [56, 105, 212, 255]
 text 67,665 16px ". (Pa'zi tahamiwag wiveb ca vejekowi.) Pa docu kewuh"
 text 491,665 16px "hiku zise"
-fill 491,667 32x1 [56, 105, 212, 255]
-fill 523,667 8x1 [56, 105, 212, 255]
-fill 531,667 32x1 [56, 105, 212, 255]
+fill 491,667 72x1 [56, 105, 212, 255]
 text 35,691 16px "nufizi nowagoja dicon."
 text 35,736 16px "Sedomo,"
 text 35,762 16px "[Rugepi Jipu] mim rok [Wogokoj Jipu] cahu"
@@ -162,21 +144,13 @@ text 216,580 16px "Celeg Vis Waze:"
 text 344,580 16px "Zuludu"
 text 200,639 16px "Mu rig viku sow zalitabiz, mego jubi do"
 text 520,639 16px "lewim fot ruzupipu"
-fill 520,641 40x1 [56, 105, 212, 255]
-fill 560,641 8x1 [56, 105, 212, 255]
-fill 568,641 24x1 [56, 105, 212, 255]
-fill 592,641 8x1 [56, 105, 212, 255]
-fill 600,641 64x1 [56, 105, 212, 255]
+fill 520,641 144x1 [56, 105, 212, 255]
 text 200,665 16px "zinemaz cahu"
-fill 200,667 56x1 [56, 105, 212, 255]
-fill 256,667 8x1 [56, 105, 212, 255]
-fill 264,667 32x1 [56, 105, 212, 255]
+fill 200,667 96x1 [56, 105, 212, 255]
 text 296,665 16px ". (Pa'zi tahamiwag wiveb ca vejekowi.) Pa docu"
 text 200,691 16px "kewuh"
 text 248,691 16px "hiku zise"
-fill 248,693 32x1 [56, 105, 212, 255]
-fill 280,693 8x1 [56, 105, 212, 255]
-fill 288,693 32x1 [56, 105, 212, 255]
+fill 248,693 72x1 [56, 105, 212, 255]
 text 328,691 16px "nufizi nowagoja dicon."
 text 200,736 16px "Sedomo,"
 text 200,762 16px "[Rugepi Jipu] mim rok [Wogokoj Jipu] cahu"

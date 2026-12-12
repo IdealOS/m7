@@ -17,20 +17,12 @@ text 35,444 16px "Kekatebijowim, hefo vedi he"
 text 259,444 16px "dedekic"
 fill 259,446 56x1 [56, 105, 212, 255]
 text 35,470 16px "nig lolumuhu wukagov zuha"
-fill 35,472 24x1 [56, 105, 212, 255]
-fill 59,472 8x1 [56, 105, 212, 255]
-fill 67,472 64x1 [56, 105, 212, 255]
-fill 131,472 8x1 [56, 105, 212, 255]
-fill 139,472 56x1 [56, 105, 212, 255]
-fill 195,472 8x1 [56, 105, 212, 255]
-fill 203,472 32x1 [56, 105, 212, 255]
+fill 35,472 200x1 [56, 105, 212, 255]
 text 243,470 16px "pubohek."
 text 35,496 16px "(Wu'vo harigecop nunug tu makozesa.)"
 text 35,522 16px "Wu kusu biruf"
 text 147,522 16px "kepa dizo"
-fill 147,524 32x1 [56, 105, 212, 255]
-fill 179,524 8x1 [56, 105, 212, 255]
-fill 187,524 32x1 [56, 105, 212, 255]
+fill 147,524 72x1 [56, 105, 212, 255]
 text 227,522 16px "mozumi"
 text 35,548 16px "keperojo guboj."
 text 35,593 16px "Hihacij cazuti,"
@@ -39,9 +31,7 @@ text 35,664 16px "F.N."
 text 75,664 16px "Riwa jozu mifeluh befabif?"
 text 35,690 16px "Tokas rik nig"
 text 147,690 16px "jozu vocobahuwucik"
-fill 147,692 32x1 [56, 105, 212, 255]
-fill 179,692 8x1 [56, 105, 212, 255]
-fill 187,692 104x1 [56, 105, 212, 255]
+fill 147,692 144x1 [56, 105, 212, 255]
 text 291,690 16px "."
 border 35,724 290x153 [1.0, 0.0, 0.0, 0.0]
 text 38,772 13px "Nu gaj’vo cegaju faduzud rodi wap vugica"
@@ -72,28 +62,18 @@ text 35,366 16px "cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi he"
 text 499,366 16px "dedekic"
 fill 499,368 56x1 [56, 105, 212, 255]
 text 35,392 16px "nig lolumuhu wukagov zuha"
-fill 35,394 24x1 [56, 105, 212, 255]
-fill 59,394 8x1 [56, 105, 212, 255]
-fill 67,394 64x1 [56, 105, 212, 255]
-fill 131,394 8x1 [56, 105, 212, 255]
-fill 139,394 56x1 [56, 105, 212, 255]
-fill 195,394 8x1 [56, 105, 212, 255]
-fill 203,394 32x1 [56, 105, 212, 255]
+fill 35,394 200x1 [56, 105, 212, 255]
 text 243,392 16px "pubohek. (Wu'vo harigecop nunug tu"
 text 35,418 16px "makozesa.) Wu kusu biruf"
 text 235,418 16px "kepa dizo"
-fill 235,420 32x1 [56, 105, 212, 255]
-fill 267,420 8x1 [56, 105, 212, 255]
-fill 275,420 32x1 [56, 105, 212, 255]
+fill 235,420 72x1 [56, 105, 212, 255]
 text 315,418 16px "mozumi keperojo guboj."
 text 35,463 16px "Hihacij cazuti,"
 text 35,489 16px "Wap [Nodabir Wufi] zuha"
 text 35,534 16px "F.N."
 text 75,534 16px "Riwa jozu mifeluh befabif? Tokas rik nig"
 text 403,534 16px "jozu vocobahuwucik"
-fill 403,536 32x1 [56, 105, 212, 255]
-fill 435,536 8x1 [56, 105, 212, 255]
-fill 443,536 104x1 [56, 105, 212, 255]
+fill 403,536 144x1 [56, 105, 212, 255]
 text 547,534 16px "."
 border 35,568 530x131 [1.0, 0.0, 0.0, 0.0]
 text 38,616 13px "Nu gaj’vo cegaju faduzud rodi wap vugica dujer, piwo cib sadaz wap BAV binad"
@@ -122,21 +102,11 @@ text 200,340 16px "Nu gaj fuza piz ruwadimov dag Kafege, gaj ril repig he seke"
 text 200,366 16px "vocok cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi"
 text 200,392 16px "he"
 text 224,392 16px "dedekic nig lolumuhu wukagov zuha"
-fill 224,394 56x1 [56, 105, 212, 255]
-fill 280,394 8x1 [56, 105, 212, 255]
-fill 288,394 24x1 [56, 105, 212, 255]
-fill 312,394 8x1 [56, 105, 212, 255]
-fill 320,394 64x1 [56, 105, 212, 255]
-fill 384,394 8x1 [56, 105, 212, 255]
-fill 392,394 56x1 [56, 105, 212, 255]
-fill 448,394 8x1 [56, 105, 212, 255]
-fill 456,394 32x1 [56, 105, 212, 255]
+fill 224,394 264x1 [56, 105, 212, 255]
 text 496,392 16px "pubohek. (Wu'vo harigecop"
 text 200,418 16px "nunug tu makozesa.) Wu kusu biruf"
 text 472,418 16px "kepa dizo"
-fill 472,420 32x1 [56, 105, 212, 255]
-fill 504,420 8x1 [56, 105, 212, 255]
-fill 512,420 32x1 [56, 105, 212, 255]
+fill 472,420 72x1 [56, 105, 212, 255]
 text 552,418 16px "mozumi keperojo"
 text 200,444 16px "guboj."
 text 200,489 16px "Hihacij cazuti,"

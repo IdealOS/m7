@@ -26,27 +26,17 @@ text 16,190 16px "shows them in a window of their own, with"
 text 16,214 16px "Back and Contents buttons."
 border 16,237 328x90 [1.0, 1.0, 1.0, 1.0]
 text 29,264 15px "The help folder"
-fill 29,266 22x1 [0, 0, 238, 255]
-fill 52,266 8x1 [0, 0, 238, 255]
-fill 59,266 30x1 [0, 0, 238, 255]
-fill 89,266 8x1 [0, 0, 238, 255]
-fill 96,266 45x1 [0, 0, 238, 255]
+fill 29,266 112x1 [0, 0, 238, 255]
 text 29,289 14px "Where pages and their pictures go, and how"
 text 29,310 14px "they're shipped."
 border 16,340 328x90 [1.0, 1.0, 1.0, 1.0]
 text 29,366 15px "Opening help"
-fill 29,368 52x1 [0, 0, 238, 255]
-fill 82,368 8x1 [0, 0, 238, 255]
-fill 89,368 30x1 [0, 0, 238, 255]
+fill 29,368 90x1 [0, 0, 238, 255]
 text 29,392 14px "A Help button, a menu item, or a page of"
 text 29,413 14px "its own."
 border 16,442 328x70 [1.0, 1.0, 1.0, 1.0]
 text 29,469 15px "What HTML works"
-fill 29,471 30x1 [0, 0, 238, 255]
-fill 59,471 8x1 [0, 0, 238, 255]
-fill 66,471 30x1 [0, 0, 238, 255]
-fill 96,471 8x1 [0, 0, 238, 255]
-fill 104,471 38x1 [0, 0, 238, 255]
+fill 29,471 112x1 [0, 0, 238, 255]
 text 29,494 14px "The tags and styles help pages can use."
 text 16,553 17px "The help folder"
 fill 48,580 88x18 [242, 242, 242, 255]
@@ -218,9 +208,7 @@ fill 0,0 600x55 [250, 250, 250, 255]
 border 0,0 600x55 [0.0, 0.0, 1.0, 0.0]
 text 16,33 20px "Writing help for your app"
 text 344,32 16px "SDK guide"
-fill 344,34 24x1 [0, 0, 238, 255]
-fill 368,34 8x1 [0, 0, 238, 255]
-fill 376,34 40x1 [0, 0, 238, 255]
+fill 344,34 72x1 [0, 0, 238, 255]
 text 428,32 16px "Widgets"
 fill 428,34 56x1 [0, 0, 238, 255]
 text 496,32 16px "Open Editor"
@@ -238,27 +226,17 @@ text 400,112 16px "shows them in a window"
 text 16,136 16px "of their own, with Back and Contents buttons."
 border 16,159 278x90 [1.0, 1.0, 1.0, 1.0]
 text 29,186 15px "The help folder"
-fill 29,188 22x1 [0, 0, 238, 255]
-fill 52,188 8x1 [0, 0, 238, 255]
-fill 59,188 30x1 [0, 0, 238, 255]
-fill 89,188 8x1 [0, 0, 238, 255]
-fill 96,188 45x1 [0, 0, 238, 255]
+fill 29,188 112x1 [0, 0, 238, 255]
 text 29,211 14px "Where pages and their pictures go,"
 text 29,232 14px "and how they're shipped."
 border 306,159 278x90 [1.0, 1.0, 1.0, 1.0]
 text 319,186 15px "Opening help"
-fill 319,188 52x1 [0, 0, 238, 255]
-fill 372,188 8x1 [0, 0, 238, 255]
-fill 379,188 30x1 [0, 0, 238, 255]
+fill 319,188 90x1 [0, 0, 238, 255]
 text 319,211 14px "A Help button, a menu item, or a"
 text 319,232 14px "page of its own."
 border 16,262 568x70 [1.0, 1.0, 1.0, 1.0]
 text 29,288 15px "What HTML works"
-fill 29,290 30x1 [0, 0, 238, 255]
-fill 59,290 8x1 [0, 0, 238, 255]
-fill 66,290 30x1 [0, 0, 238, 255]
-fill 96,290 8x1 [0, 0, 238, 255]
-fill 104,290 38x1 [0, 0, 238, 255]
+fill 29,290 112x1 [0, 0, 238, 255]
 text 29,314 14px "The tags and styles help pages can use."
 text 16,373 17px "The help folder"
 fill 48,400 88x18 [242, 242, 242, 255]
@@ -422,9 +400,7 @@ fill 0,0 900x55 [250, 250, 250, 255]
 border 0,0 900x55 [0.0, 0.0, 1.0, 0.0]
 text 16,33 20px "Writing help for your app"
 text 644,32 16px "SDK guide"
-fill 644,34 24x1 [0, 0, 238, 255]
-fill 668,34 8x1 [0, 0, 238, 255]
-fill 676,34 40x1 [0, 0, 238, 255]
+fill 644,34 72x1 [0, 0, 238, 255]
 text 728,32 16px "Widgets"
 fill 728,34 56x1 [0, 0, 238, 255]
 text 796,32 16px "Open Editor"
@@ -440,27 +416,17 @@ text 16,112 16px "openHelp()"
 text 108,112 16px "shows them in a window of their own, with Back and Contents buttons."
 border 16,135 281x90 [1.0, 1.0, 1.0, 1.0]
 text 29,162 15px "The help folder"
-fill 29,164 22x1 [0, 0, 238, 255]
-fill 52,164 8x1 [0, 0, 238, 255]
-fill 59,164 30x1 [0, 0, 238, 255]
-fill 89,164 8x1 [0, 0, 238, 255]
-fill 96,164 45x1 [0, 0, 238, 255]
+fill 29,164 112x1 [0, 0, 238, 255]
 text 29,187 14px "Where pages and their pictures go,"
 text 29,208 14px "and how they're shipped."
 border 309,135 281x90 [1.0, 1.0, 1.0, 1.0]
 text 322,162 15px "Opening help"
-fill 322,164 52x1 [0, 0, 238, 255]
-fill 375,164 8x1 [0, 0, 238, 255]
-fill 382,164 30x1 [0, 0, 238, 255]
+fill 322,164 90x1 [0, 0, 238, 255]
 text 322,187 14px "A Help button, a menu item, or a"
 text 322,208 14px "page of its own."
 border 603,135 281x90 [1.0, 1.0, 1.0, 1.0]
 text 616,162 15px "What HTML works"
-fill 616,164 30x1 [0, 0, 238, 255]
-fill 646,164 8x1 [0, 0, 238, 255]
-fill 653,164 30x1 [0, 0, 238, 255]
-fill 683,164 8x1 [0, 0, 238, 255]
-fill 691,164 38x1 [0, 0, 238, 255]
+fill 616,164 112x1 [0, 0, 238, 255]
 text 616,187 14px "The tags and styles help pages can"
 text 616,208 14px "use."
 text 16,267 17px "The help folder"

@@ -85,11 +85,7 @@ text 35,1822 16px "hatu tonu rihirogef jagel. Haho hatu"
 text 35,1848 16px "jid wiju kofetu su didoza nebu"
 text 35,1874 16px "pawudocugi pusabiw zaj rawaw."
 text 35,1915 16px "Gigipij weha samad"
-fill 35,1917 56x1 [56, 105, 212, 255]
-fill 91,1917 8x1 [56, 105, 212, 255]
-fill 99,1917 32x1 [56, 105, 212, 255]
-fill 131,1917 8x1 [56, 105, 212, 255]
-fill 139,1917 40x1 [56, 105, 212, 255]
+fill 35,1917 144x1 [56, 105, 212, 255]
 text 187,1915 16px "- Lu sib covu'h"
 text 35,1934 16px "law f kunufi su fofet pek daw zaj"
 text 35,1954 16px "rugepig ha kinu f tozodi podu keju"
@@ -97,9 +93,7 @@ text 35,1973 16px "su warehebe, hatu puf bo macu."
 text 35,1992 16px "Fipupe manez su cije hohir les cu'he"
 text 35,2011 16px "wugivo weha samad cufeba."
 text 35,2050 16px "Bovac rojocuho"
-fill 35,2051 40x1 [56, 105, 212, 255]
-fill 75,2051 8x1 [56, 105, 212, 255]
-fill 83,2051 64x1 [56, 105, 212, 255]
+fill 35,2051 112x1 [56, 105, 212, 255]
 text 155,2050 16px "- Lu [Rugepig Furu]"
 text 35,2069 16px "rez'h widuh lul sib, puf bo macu"
 text 35,2088 16px "sivo sib rima wolunor lul les cu"
@@ -234,19 +228,13 @@ text 35,1535 16px "Lul zaj cato noba, zesuko jagel pov hatu tonu rihirogef jagel
 text 35,1561 16px "Haho hatu jid wiju kofetu su didoza nebu pawudocugi pusabiw zaj"
 text 35,1587 16px "rawaw."
 text 35,1629 16px "Gigipij weha samad"
-fill 35,1631 56x1 [56, 105, 212, 255]
-fill 91,1631 8x1 [56, 105, 212, 255]
-fill 99,1631 32x1 [56, 105, 212, 255]
-fill 131,1631 8x1 [56, 105, 212, 255]
-fill 139,1631 40x1 [56, 105, 212, 255]
+fill 35,1631 144x1 [56, 105, 212, 255]
 text 187,1629 16px "- Lu sib covu'h law f kunufi su fofet pek daw"
 text 35,1648 16px "zaj rugepig ha kinu f tozodi podu keju su warehebe, hatu puf bo"
 text 35,1667 16px "macu. Fipupe manez su cije hohir les cu'he wugivo weha samad"
 text 35,1686 16px "cufeba."
 text 35,1725 16px "Bovac rojocuho"
-fill 35,1727 40x1 [56, 105, 212, 255]
-fill 75,1727 8x1 [56, 105, 212, 255]
-fill 83,1727 64x1 [56, 105, 212, 255]
+fill 35,1727 112x1 [56, 105, 212, 255]
 text 155,1725 16px "- Lu [Rugepig Furu] rez'h widuh lul sib, puf bo"
 text 35,1744 16px "macu sivo sib rima wolunor lul les cu bedek si ciki su zobavuk"
 text 35,1763 16px "nebu hutowedavuco vupa bedek si f puluca jir."
@@ -370,19 +358,13 @@ text 200,1535 16px "Lul zaj cato noba, zesuko jagel pov hatu tonu rihirogef jage
 text 200,1561 16px "Haho hatu jid wiju kofetu su didoza nebu pawudocugi pusabiw"
 text 200,1587 16px "zaj rawaw."
 text 200,1629 16px "Gigipij weha samad"
-fill 200,1631 56x1 [56, 105, 212, 255]
-fill 256,1631 8x1 [56, 105, 212, 255]
-fill 264,1631 32x1 [56, 105, 212, 255]
-fill 296,1631 8x1 [56, 105, 212, 255]
-fill 304,1631 40x1 [56, 105, 212, 255]
+fill 200,1631 144x1 [56, 105, 212, 255]
 text 352,1629 16px "- Lu sib covu'h law f kunufi su fofet pek"
 text 200,1648 16px "daw zaj rugepig ha kinu f tozodi podu keju su warehebe, hatu"
 text 200,1667 16px "puf bo macu. Fipupe manez su cije hohir les cu'he wugivo weha"
 text 200,1686 16px "samad cufeba."
 text 200,1725 16px "Bovac rojocuho"
-fill 200,1727 40x1 [56, 105, 212, 255]
-fill 240,1727 8x1 [56, 105, 212, 255]
-fill 248,1727 64x1 [56, 105, 212, 255]
+fill 200,1727 112x1 [56, 105, 212, 255]
 text 320,1725 16px "- Lu [Rugepig Furu] rez'h widuh lul sib, puf bo"
 text 200,1744 16px "macu sivo sib rima wolunor lul les cu bedek si ciki su zobavuk"
 text 200,1763 16px "nebu hutowedavuco vupa bedek si f puluca jir."

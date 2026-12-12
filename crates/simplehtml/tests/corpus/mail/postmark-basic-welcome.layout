@@ -32,21 +32,13 @@ text 189,720 16px "Fujoku"
 text 45,779 16px "Fe bor kohu jup togiwoled, jozi"
 text 45,805 16px "zasi la"
 text 109,805 16px "zupuj kub nuduzevo"
-fill 109,807 40x1 [56, 105, 212, 255]
-fill 149,807 8x1 [56, 105, 212, 255]
-fill 157,807 24x1 [56, 105, 212, 255]
-fill 181,807 8x1 [56, 105, 212, 255]
-fill 189,807 64x1 [56, 105, 212, 255]
+fill 109,807 144x1 [56, 105, 212, 255]
 text 45,831 16px "risibol dugu"
-fill 45,833 56x1 [56, 105, 212, 255]
-fill 101,833 8x1 [56, 105, 212, 255]
-fill 109,833 32x1 [56, 105, 212, 255]
+fill 45,833 96x1 [56, 105, 212, 255]
 text 141,831 16px ". (Li'nu bikebipes"
 text 45,857 16px "vosim du cadifane.) Li cuso cebis"
 text 45,883 16px "lada vewu"
-fill 45,885 32x1 [56, 105, 212, 255]
-fill 77,885 8x1 [56, 105, 212, 255]
-fill 85,885 32x1 [56, 105, 212, 255]
+fill 45,885 72x1 [56, 105, 212, 255]
 text 125,883 16px "kenale surikode zivus."
 text 45,928 16px "Dovire,"
 text 45,954 16px "[Hisetu Facu] leb wud [Perudet"
@@ -103,21 +95,13 @@ text 61,590 16px "Tafah Gaj Heho:"
 text 189,590 16px "Fujoku"
 text 45,649 16px "Fe bor kohu jup togiwoled, jozi zasi la"
 text 365,649 16px "zupuj kub nuduzevo"
-fill 365,651 40x1 [56, 105, 212, 255]
-fill 405,651 8x1 [56, 105, 212, 255]
-fill 413,651 24x1 [56, 105, 212, 255]
-fill 437,651 8x1 [56, 105, 212, 255]
-fill 445,651 64x1 [56, 105, 212, 255]
+fill 365,651 144x1 [56, 105, 212, 255]
 text 45,675 16px "risibol dugu"
-fill 45,677 56x1 [56, 105, 212, 255]
-fill 101,677 8x1 [56, 105, 212, 255]
-fill 109,677 32x1 [56, 105, 212, 255]
+fill 45,677 96x1 [56, 105, 212, 255]
 text 141,675 16px ". (Li'nu bikebipes vosim du cadifane.) Li cuso"
 text 45,701 16px "cebis"
 text 93,701 16px "lada vewu"
-fill 93,703 32x1 [56, 105, 212, 255]
-fill 125,703 8x1 [56, 105, 212, 255]
-fill 133,703 32x1 [56, 105, 212, 255]
+fill 93,703 72x1 [56, 105, 212, 255]
 text 173,701 16px "kenale surikode zivus."
 text 45,746 16px "Dovire,"
 text 45,772 16px "[Hisetu Facu] leb wud [Perudet Facu] dugu"
@@ -169,21 +153,13 @@ text 226,590 16px "Tafah Gaj Heho:"
 text 354,590 16px "Fujoku"
 text 210,649 16px "Fe bor kohu jup togiwoled, jozi zasi la"
 text 530,649 16px "zupuj kub nuduzevo"
-fill 530,651 40x1 [56, 105, 212, 255]
-fill 570,651 8x1 [56, 105, 212, 255]
-fill 578,651 24x1 [56, 105, 212, 255]
-fill 602,651 8x1 [56, 105, 212, 255]
-fill 610,651 64x1 [56, 105, 212, 255]
+fill 530,651 144x1 [56, 105, 212, 255]
 text 210,675 16px "risibol dugu"
-fill 210,677 56x1 [56, 105, 212, 255]
-fill 266,677 8x1 [56, 105, 212, 255]
-fill 274,677 32x1 [56, 105, 212, 255]
+fill 210,677 96x1 [56, 105, 212, 255]
 text 306,675 16px ". (Li'nu bikebipes vosim du cadifane.) Li cuso"
 text 210,701 16px "cebis"
 text 258,701 16px "lada vewu"
-fill 258,703 32x1 [56, 105, 212, 255]
-fill 290,703 8x1 [56, 105, 212, 255]
-fill 298,703 32x1 [56, 105, 212, 255]
+fill 258,703 72x1 [56, 105, 212, 255]
 text 338,701 16px "kenale surikode zivus."
 text 210,746 16px "Dovire,"
 text 210,772 16px "[Hisetu Facu] leb wud [Perudet Facu] dugu"

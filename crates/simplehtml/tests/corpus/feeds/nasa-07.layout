@@ -57,21 +57,13 @@ text 8,3190 16px "Seruwu"
 text 8,3209 16px "Vujodiv Hucoda"
 text 8,3228 16px "Buteside"
 text 8,3248 16px "NUWA Cedotidedomi"
-fill 8,3250 32x1 [0, 0, 238, 255]
-fill 40,3250 8x1 [0, 0, 238, 255]
-fill 48,3250 96x1 [0, 0, 238, 255]
+fill 8,3250 136x1 [0, 0, 238, 255]
 text 8,3294 24px "Hasuzav Funev"
 text 48,3336 16px "Dube Popo"
-fill 48,3337 32x1 [0, 0, 238, 255]
-fill 80,3337 8x1 [0, 0, 238, 255]
-fill 88,3337 32x1 [0, 0, 238, 255]
+fill 48,3337 72x1 [0, 0, 238, 255]
 text 32,3336 16px "•"
 text 48,3355 16px "Zavapit Sidut Kihuni"
-fill 48,3357 56x1 [0, 0, 238, 255]
-fill 104,3357 8x1 [0, 0, 238, 255]
-fill 112,3357 40x1 [0, 0, 238, 255]
-fill 152,3357 8x1 [0, 0, 238, 255]
-fill 160,3357 48x1 [0, 0, 238, 255]
+fill 48,3357 160x1 [0, 0, 238, 255]
 text 32,3355 16px "•"
 link 0 48,16 2048x2048
 link 1 8,2760 160x19
@@ -127,21 +119,13 @@ text 8,2960 16px "Seruwu"
 text 8,2979 16px "Vujodiv Hucoda"
 text 8,2998 16px "Buteside"
 text 8,3017 16px "NUWA Cedotidedomi"
-fill 8,3019 32x1 [0, 0, 238, 255]
-fill 40,3019 8x1 [0, 0, 238, 255]
-fill 48,3019 96x1 [0, 0, 238, 255]
+fill 8,3019 136x1 [0, 0, 238, 255]
 text 8,3064 24px "Hasuzav Funev"
 text 48,3105 16px "Dube Popo"
-fill 48,3107 32x1 [0, 0, 238, 255]
-fill 80,3107 8x1 [0, 0, 238, 255]
-fill 88,3107 32x1 [0, 0, 238, 255]
+fill 48,3107 72x1 [0, 0, 238, 255]
 text 32,3105 16px "•"
 text 48,3124 16px "Zavapit Sidut Kihuni"
-fill 48,3126 56x1 [0, 0, 238, 255]
-fill 104,3126 8x1 [0, 0, 238, 255]
-fill 112,3126 40x1 [0, 0, 238, 255]
-fill 152,3126 8x1 [0, 0, 238, 255]
-fill 160,3126 48x1 [0, 0, 238, 255]
+fill 48,3126 160x1 [0, 0, 238, 255]
 text 32,3124 16px "•"
 link 0 48,16 2048x2048
 link 1 8,2530 160x19
@@ -191,21 +175,13 @@ text 8,2844 16px "Seruwu"
 text 8,2864 16px "Vujodiv Hucoda"
 text 8,2883 16px "Buteside"
 text 8,2902 16px "NUWA Cedotidedomi"
-fill 8,2904 32x1 [0, 0, 238, 255]
-fill 40,2904 8x1 [0, 0, 238, 255]
-fill 48,2904 96x1 [0, 0, 238, 255]
+fill 8,2904 136x1 [0, 0, 238, 255]
 text 8,2948 24px "Hasuzav Funev"
 text 48,2990 16px "Dube Popo"
-fill 48,2992 32x1 [0, 0, 238, 255]
-fill 80,2992 8x1 [0, 0, 238, 255]
-fill 88,2992 32x1 [0, 0, 238, 255]
+fill 48,2992 72x1 [0, 0, 238, 255]
 text 32,2990 16px "•"
 text 48,3009 16px "Zavapit Sidut Kihuni"
-fill 48,3011 56x1 [0, 0, 238, 255]
-fill 104,3011 8x1 [0, 0, 238, 255]
-fill 112,3011 40x1 [0, 0, 238, 255]
-fill 152,3011 8x1 [0, 0, 238, 255]
-fill 160,3011 48x1 [0, 0, 238, 255]
+fill 48,3011 160x1 [0, 0, 238, 255]
 text 32,3009 16px "•"
 link 0 48,16 2048x2048
 link 1 8,2414 160x19

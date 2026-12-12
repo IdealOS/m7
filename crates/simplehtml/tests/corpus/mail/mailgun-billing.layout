@@ -26,11 +26,7 @@ text 243,400 14px "Hadet"
 border 278,377 65x36 [2.0, 0.0, 2.0, 0.0]
 text 294,400 14px "$ 23.97"
 text 128,496 14px "Guto ca rikigam"
-fill 128,498 28x1 [52, 142, 218, 255]
-fill 156,498 7x1 [52, 142, 218, 255]
-fill 164,498 14x1 [52, 142, 218, 255]
-fill 178,498 7x1 [52, 142, 218, 255]
-fill 184,498 49x1 [52, 142, 218, 255]
+fill 128,498 105x1 [52, 142, 218, 255]
 text 31,539 14px "Tiku Zor. 440 Bak Nafo, Rar Kobojowoh 80099"
 text 101,613 12px "Sobefonov? Rezas fefamuf@tiku.zor"
 fill 203,615 96x1 [153, 153, 153, 255]
@@ -64,11 +60,7 @@ text 434,400 14px "Hadet"
 border 469,377 112x36 [2.0, 0.0, 2.0, 0.0]
 text 533,400 14px "$ 23.97"
 text 248,496 14px "Guto ca rikigam"
-fill 248,498 28x1 [52, 142, 218, 255]
-fill 276,498 7x1 [52, 142, 218, 255]
-fill 284,498 14x1 [52, 142, 218, 255]
-fill 298,498 7x1 [52, 142, 218, 255]
-fill 304,498 49x1 [52, 142, 218, 255]
+fill 248,498 105x1 [52, 142, 218, 255]
 text 150,539 14px "Tiku Zor. 440 Bak Nafo, Rar Kobojowoh 80099"
 text 221,613 12px "Sobefonov? Rezas fefamuf@tiku.zor"
 fill 323,615 96x1 [153, 153, 153, 255]
@@ -102,11 +94,7 @@ text 540,480 14px "Hadet"
 border 575,458 82x36 [2.0, 0.0, 2.0, 0.0]
 text 608,480 14px "$ 23.97"
 text 398,576 14px "Guto ca rikigam"
-fill 398,578 28x1 [52, 142, 218, 255]
-fill 426,578 7x1 [52, 142, 218, 255]
-fill 434,578 14x1 [52, 142, 218, 255]
-fill 448,578 7x1 [52, 142, 218, 255]
-fill 454,578 49x1 [52, 142, 218, 255]
+fill 398,578 105x1 [52, 142, 218, 255]
 text 300,619 14px "Tiku Zor. 440 Bak Nafo, Rar Kobojowoh 80099"
 text 371,704 12px "Sobefonov? Rezas fefamuf@tiku.zor"
 fill 473,705 96x1 [153, 153, 153, 255]

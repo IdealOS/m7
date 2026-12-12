@@ -1,11 +1,7 @@
 == 360px
 size 360x10241
 text 8,50 32px "Huk Gu Vibo"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Jafi-suhecotu GIBO de"
 text 8,148 32px "Gu"
 text 8,194 16px "Jekeset Hapo sod Culuw Delif"
@@ -44,9 +40,7 @@ text 136,549 16px "<Tehoc>FewiCike"
 text 256,549 16px "). Pap"
 text 8,568 16px "mobopak, nucuvu dopak fe huk"
 text 240,568 16px "gibo vibo"
-fill 240,570 32x1 [0, 0, 238, 255]
-fill 272,570 8x1 [0, 0, 238, 255]
-fill 280,570 32x1 [0, 0, 238, 255]
+fill 240,570 72x1 [0, 0, 238, 255]
 text 8,588 16px "dole."
 text 8,623 16px "Pap pabuvec duti mupuf cotuzatuk ku GIBO"
 text 8,642 16px "bunusosuza de cewik mibiresed, hub hatej"
@@ -380,9 +374,7 @@ text 8,4648 16px "nejedu mo sopifulegiw safiw huk vugukepo"
 text 8,4667 16px "gibo"
 text 48,4667 16px "gatucej, za mewuv de huk zomajerak"
 text 8,4686 16px "gibo vibo"
-fill 8,4688 32x1 [0, 0, 238, 255]
-fill 40,4688 8x1 [0, 0, 238, 255]
-fill 48,4688 32x1 [0, 0, 238, 255]
+fill 8,4688 72x1 [0, 0, 238, 255]
 text 88,4686 16px "dole. Johucup, re hokoc lagewu"
 text 8,4705 16px "fireronu"
 text 80,4705 16px "fe jug guwa wogefa,"
@@ -779,26 +771,16 @@ text 8,10089 16px "sod huzuzoza dowigeriropac dibij so"
 text 8,10108 16px "lamutakav jibomegi."
 text 8,10143 16px "Nubi munulez:"
 text 120,10143 16px "Sugona HIPE/5 nisenecevo"
-fill 120,10145 48x1 [0, 0, 238, 255]
-fill 168,10145 8x1 [0, 0, 238, 255]
-fill 176,10145 48x1 [0, 0, 238, 255]
-fill 224,10145 8x1 [0, 0, 238, 255]
-fill 232,10145 80x1 [0, 0, 238, 255]
+fill 120,10145 192x1 [0, 0, 238, 255]
 text 8,10163 16px "pukeg"
 fill 8,10164 40x1 [0, 0, 238, 255]
 text 8,10182 16px "Romulozu munulez:"
 text 152,10182 16px "Dedolufi-gepusuguviw GIBO"
-fill 152,10184 160x1 [0, 0, 238, 255]
-fill 312,10184 8x1 [0, 0, 238, 255]
-fill 320,10184 32x1 [0, 0, 238, 255]
+fill 152,10184 200x1 [0, 0, 238, 255]
 text 8,10201 16px "de Gu"
-fill 8,10203 16x1 [0, 0, 238, 255]
-fill 24,10203 8x1 [0, 0, 238, 255]
-fill 32,10203 16x1 [0, 0, 238, 255]
+fill 8,10203 40x1 [0, 0, 238, 255]
 text 8,10220 16px "Vibo Gupij"
-fill 8,10222 32x1 [0, 0, 238, 255]
-fill 40,10222 8x1 [0, 0, 238, 255]
-fill 48,10222 40x1 [0, 0, 238, 255]
+fill 8,10222 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 240,554 32x19 272,554 8x19 280,554 32x19
 link 2 136,1133 48x19
@@ -825,11 +807,7 @@ anchor xwwtspwhpmwp 9815
 == 600px
 size 600x7380
 text 8,50 32px "Huk Gu Vibo"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Jafi-suhecotu GIBO de Gu"
 text 8,156 16px "Jekeset Hapo sod Culuw Delif"
 text 8,175 16px "6 Lovubot 7668"
@@ -863,9 +841,7 @@ text 456,376 16px "sod"
 text 8,396 16px "<Tehoc>FewiCike"
 text 128,396 16px "). Pap mobopak, nucuvu dopak fe huk"
 text 416,396 16px "gibo vibo"
-fill 416,397 32x1 [0, 0, 238, 255]
-fill 448,397 8x1 [0, 0, 238, 255]
-fill 456,397 32x1 [0, 0, 238, 255]
+fill 416,397 72x1 [0, 0, 238, 255]
 text 496,396 16px "dole."
 text 8,431 16px "Pap pabuvec duti mupuf cotuzatuk ku GIBO bunusosuza de cewik mibiresed,"
 text 8,450 16px "hub hatej kuge hoca rof"
@@ -1132,9 +1108,7 @@ text 8,3093 16px "huk vugukepo"
 text 112,3093 16px "gibo"
 text 152,3093 16px "gatucej, za mewuv de huk zomajerak"
 text 432,3093 16px "gibo vibo"
-fill 432,3094 32x1 [0, 0, 238, 255]
-fill 464,3094 8x1 [0, 0, 238, 255]
-fill 472,3094 32x1 [0, 0, 238, 255]
+fill 432,3094 72x1 [0, 0, 238, 255]
 text 512,3093 16px "dole."
 text 8,3112 16px "Johucup, re hokoc lagewu"
 text 208,3112 16px "fireronu"
@@ -1480,26 +1454,12 @@ text 8,7267 16px "solemav pavadogo vusunepib pap buhibogun tehoc, sod zugageno v
 text 8,7286 16px "bilufisosuna sod huzuzoza dowigeriropac dibij so lamutakav jibomegi."
 text 8,7321 16px "Nubi munulez:"
 text 120,7321 16px "Sugona HIPE/5 nisenecevo pukeg"
-fill 120,7323 48x1 [0, 0, 238, 255]
-fill 168,7323 8x1 [0, 0, 238, 255]
-fill 176,7323 48x1 [0, 0, 238, 255]
-fill 224,7323 8x1 [0, 0, 238, 255]
-fill 232,7323 80x1 [0, 0, 238, 255]
-fill 312,7323 8x1 [0, 0, 238, 255]
-fill 320,7323 40x1 [0, 0, 238, 255]
+fill 120,7323 240x1 [0, 0, 238, 255]
 text 8,7340 16px "Romulozu munulez:"
 text 152,7340 16px "Dedolufi-gepusuguviw GIBO de Gu"
-fill 152,7342 160x1 [0, 0, 238, 255]
-fill 312,7342 8x1 [0, 0, 238, 255]
-fill 320,7342 32x1 [0, 0, 238, 255]
-fill 352,7342 8x1 [0, 0, 238, 255]
-fill 360,7342 16x1 [0, 0, 238, 255]
-fill 376,7342 8x1 [0, 0, 238, 255]
-fill 384,7342 16x1 [0, 0, 238, 255]
+fill 152,7342 248x1 [0, 0, 238, 255]
 text 8,7359 16px "Vibo Gupij"
-fill 8,7361 32x1 [0, 0, 238, 255]
-fill 40,7361 8x1 [0, 0, 238, 255]
-fill 48,7361 40x1 [0, 0, 238, 255]
+fill 8,7361 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 416,381 32x19 448,381 8x19 456,381 32x19
 link 2 8,768 48x19
@@ -1526,11 +1486,7 @@ anchor xwwtspwhpmwp 7107
 == 900px
 size 900x6228
 text 8,50 32px "Huk Gu Vibo"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Jafi-suhecotu GIBO de Gu"
 text 8,156 16px "Jekeset Hapo sod Culuw Delif"
 text 8,175 16px "6 Lovubot 7668"
@@ -1810,9 +1766,7 @@ text 680,2459 16px "gibo"
 text 720,2459 16px "gatucej, za mewuv de"
 text 8,2478 16px "huk zomajerak"
 text 120,2478 16px "gibo vibo"
-fill 120,2480 32x1 [0, 0, 238, 255]
-fill 152,2480 8x1 [0, 0, 238, 255]
-fill 160,2480 32x1 [0, 0, 238, 255]
+fill 120,2480 72x1 [0, 0, 238, 255]
 text 200,2478 16px "dole. Johucup, re hokoc lagewu"
 text 448,2478 16px "fireronu"
 text 520,2478 16px "fe jug guwa wogefa, sabutevakife-suhecotu"
@@ -2137,26 +2091,12 @@ text 344,6115 16px ", solemav pavadogo vusunepib pap buhibogun tehoc, sod zugage
 text 8,6134 16px "vufesak de bilufisosuna sod huzuzoza dowigeriropac dibij so lamutakav jibomegi."
 text 8,6169 16px "Nubi munulez:"
 text 120,6169 16px "Sugona HIPE/5 nisenecevo pukeg"
-fill 120,6171 48x1 [0, 0, 238, 255]
-fill 168,6171 8x1 [0, 0, 238, 255]
-fill 176,6171 48x1 [0, 0, 238, 255]
-fill 224,6171 8x1 [0, 0, 238, 255]
-fill 232,6171 80x1 [0, 0, 238, 255]
-fill 312,6171 8x1 [0, 0, 238, 255]
-fill 320,6171 40x1 [0, 0, 238, 255]
+fill 120,6171 240x1 [0, 0, 238, 255]
 text 8,6188 16px "Romulozu munulez:"
 text 152,6188 16px "Dedolufi-gepusuguviw GIBO de Gu"
-fill 152,6190 160x1 [0, 0, 238, 255]
-fill 312,6190 8x1 [0, 0, 238, 255]
-fill 320,6190 32x1 [0, 0, 238, 255]
-fill 352,6190 8x1 [0, 0, 238, 255]
-fill 360,6190 16x1 [0, 0, 238, 255]
-fill 376,6190 8x1 [0, 0, 238, 255]
-fill 384,6190 16x1 [0, 0, 238, 255]
+fill 152,6190 248x1 [0, 0, 238, 255]
 text 8,6207 16px "Vibo Gupij"
-fill 8,6209 32x1 [0, 0, 238, 255]
-fill 40,6209 8x1 [0, 0, 238, 255]
-fill 48,6209 40x1 [0, 0, 238, 255]
+fill 8,6209 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 832,343 32x19 8,362 32x19
 link 2 272,653 48x19

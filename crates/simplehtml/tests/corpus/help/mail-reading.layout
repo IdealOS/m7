@@ -61,13 +61,7 @@ text 16,1131 16px "conversations to show only those whose"
 text 16,1154 16px "senders, subject or first lines hold"
 text 16,1177 16px "every word you type."
 text 16,1216 16px "Back to Mail Help"
-fill 16,1218 32x1 [0, 0, 238, 255]
-fill 48,1218 8x1 [0, 0, 238, 255]
-fill 56,1218 16x1 [0, 0, 238, 255]
-fill 72,1218 8x1 [0, 0, 238, 255]
-fill 80,1218 32x1 [0, 0, 238, 255]
-fill 112,1218 8x1 [0, 0, 238, 255]
-fill 120,1218 32x1 [0, 0, 238, 255]
+fill 16,1218 136x1 [0, 0, 238, 255]
 link 0 16,1200 32x23 48,1200 8x23 56,1200 16x23 72,1200 8x23 80,1200 32x23 112,1200 8x23 120,1200 32x23
 == 600px
 size 600x891
@@ -118,13 +112,7 @@ text 112,806 16px "Search"
 text 168,806 16px "box above the conversations to show only those whose"
 text 16,829 16px "senders, subject or first lines hold every word you type."
 text 16,868 16px "Back to Mail Help"
-fill 16,870 32x1 [0, 0, 238, 255]
-fill 48,870 8x1 [0, 0, 238, 255]
-fill 56,870 16x1 [0, 0, 238, 255]
-fill 72,870 8x1 [0, 0, 238, 255]
-fill 80,870 32x1 [0, 0, 238, 255]
-fill 112,870 8x1 [0, 0, 238, 255]
-fill 120,870 32x1 [0, 0, 238, 255]
+fill 16,870 136x1 [0, 0, 238, 255]
 link 0 16,852 32x23 48,852 8x23 56,852 16x23 72,852 8x23 80,852 32x23 112,852 8x23 120,852 32x23
 == 900px
 size 900x729
@@ -168,11 +156,5 @@ text 112,644 16px "Search"
 text 168,644 16px "box above the conversations to show only those whose senders, subject or first lines hold"
 text 16,667 16px "every word you type."
 text 16,706 16px "Back to Mail Help"
-fill 16,708 32x1 [0, 0, 238, 255]
-fill 48,708 8x1 [0, 0, 238, 255]
-fill 56,708 16x1 [0, 0, 238, 255]
-fill 72,708 8x1 [0, 0, 238, 255]
-fill 80,708 32x1 [0, 0, 238, 255]
-fill 112,708 8x1 [0, 0, 238, 255]
-fill 120,708 32x1 [0, 0, 238, 255]
+fill 16,708 136x1 [0, 0, 238, 255]
 link 0 16,690 32x23 48,690 8x23 56,690 16x23 72,690 8x23 80,690 32x23 112,690 8x23 120,690 32x23

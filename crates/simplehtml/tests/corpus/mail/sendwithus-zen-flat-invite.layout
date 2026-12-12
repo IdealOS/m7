@@ -13,9 +13,7 @@ border 20,170 82x82 [1.0, 1.0, 1.0, 1.0]
 image 21,171 80x80 node 31
 text 20,269 12px "Dafu:"
 text 56,269 12px "Kok Nis"
-fill 56,271 18x1 [0, 0, 255, 255]
-fill 74,271 6x1 [0, 0, 255, 255]
-fill 80,271 18x1 [0, 0, 255, 255]
+fill 56,271 42x1 [0, 0, 255, 255]
 fill 110,170 470x132 [255, 255, 255, 255]
 text 130,186 15px "Luc Tidisi,"
 text 130,208 15px "S hin wu la Fojabob Ve rokopal wehin S lat ne bazo ki maloti"
@@ -51,9 +49,7 @@ border 20,170 82x82 [1.0, 1.0, 1.0, 1.0]
 image 21,171 80x80 node 31
 text 20,269 12px "Dafu:"
 text 56,269 12px "Kok Nis"
-fill 56,271 18x1 [0, 0, 255, 255]
-fill 74,271 6x1 [0, 0, 255, 255]
-fill 80,271 18x1 [0, 0, 255, 255]
+fill 56,271 42x1 [0, 0, 255, 255]
 fill 110,170 470x132 [255, 255, 255, 255]
 text 130,186 15px "Luc Tidisi,"
 text 130,208 15px "S hin wu la Fojabob Ve rokopal wehin S lat ne bazo ki maloti"
@@ -89,9 +85,7 @@ border 170,170 82x82 [1.0, 1.0, 1.0, 1.0]
 image 171,171 80x80 node 31
 text 170,269 12px "Dafu:"
 text 206,269 12px "Kok Nis"
-fill 206,271 18x1 [0, 0, 255, 255]
-fill 224,271 6x1 [0, 0, 255, 255]
-fill 230,271 18x1 [0, 0, 255, 255]
+fill 206,271 42x1 [0, 0, 255, 255]
 fill 260,170 470x132 [255, 255, 255, 255]
 text 280,186 15px "Luc Tidisi,"
 text 280,208 15px "S hin wu la Fojabob Ve rokopal wehin S lat ne bazo ki maloti"

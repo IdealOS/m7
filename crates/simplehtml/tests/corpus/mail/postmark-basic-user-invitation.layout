@@ -18,15 +18,7 @@ text 45,428 16px "Sodafo, nab kig tifew la futu"
 text 45,454 16px "dasuf kuv ze kofi ku pizod la"
 text 45,480 16px "hata. Fawukisiditis, kipi heke la"
 text 45,506 16px "fozovur jub dufososo faboviw tava"
-fill 45,508 56x1 [56, 105, 212, 255]
-fill 101,508 8x1 [56, 105, 212, 255]
-fill 109,508 24x1 [56, 105, 212, 255]
-fill 133,508 8x1 [56, 105, 212, 255]
-fill 141,508 64x1 [56, 105, 212, 255]
-fill 205,508 8x1 [56, 105, 212, 255]
-fill 213,508 56x1 [56, 105, 212, 255]
-fill 269,508 8x1 [56, 105, 212, 255]
-fill 277,508 32x1 [56, 105, 212, 255]
+fill 45,508 264x1 [56, 105, 212, 255]
 text 45,532 16px "vogajij. (Re'ne kewizulur sovev"
 text 45,558 16px "ji gusolicu.) Re cepo vijeb"
 text 269,558 16px "lopi"
@@ -40,9 +32,7 @@ text 45,700 16px "S.H."
 text 85,700 16px "Taci pide nusatig sugupiv?"
 text 45,726 16px "Sahuc met jub"
 text 157,726 16px "pide lutupupagarit"
-fill 157,728 32x1 [56, 105, 212, 255]
-fill 189,728 8x1 [56, 105, 212, 255]
-fill 197,728 104x1 [56, 105, 212, 255]
+fill 157,728 144x1 [56, 105, 212, 255]
 text 301,726 16px "."
 border 45,760 270x153 [1.0, 0.0, 0.0, 0.0]
 text 48,808 13px "Ra nab’ne jewoki julihev gari ton jotosa"
@@ -73,21 +63,11 @@ text 244,288 16px "Cep jo begawif"
 text 45,350 16px "Ra nab vudi hir tigusojaj log Sodafo, nab kig tifew la futu"
 text 45,376 16px "dasuf kuv ze kofi ku pizod la hata. Fawukisiditis, kipi heke la"
 text 45,402 16px "fozovur jub dufososo faboviw tava"
-fill 45,404 56x1 [56, 105, 212, 255]
-fill 101,404 8x1 [56, 105, 212, 255]
-fill 109,404 24x1 [56, 105, 212, 255]
-fill 133,404 8x1 [56, 105, 212, 255]
-fill 141,404 64x1 [56, 105, 212, 255]
-fill 205,404 8x1 [56, 105, 212, 255]
-fill 213,404 56x1 [56, 105, 212, 255]
-fill 269,404 8x1 [56, 105, 212, 255]
-fill 277,404 32x1 [56, 105, 212, 255]
+fill 45,404 264x1 [56, 105, 212, 255]
 text 317,402 16px "vogajij. (Re'ne kewizulur"
 text 45,428 16px "sovev ji gusolicu.) Re cepo vijeb"
 text 317,428 16px "lopi sudi"
-fill 317,430 32x1 [56, 105, 212, 255]
-fill 349,430 8x1 [56, 105, 212, 255]
-fill 357,430 32x1 [56, 105, 212, 255]
+fill 317,430 72x1 [56, 105, 212, 255]
 text 397,428 16px "pucoja nezafide"
 text 45,454 16px "fadoh."
 text 45,499 16px "Romacat kikajo,"
@@ -128,21 +108,11 @@ text 210,350 16px "Ra nab vudi hir tigusojaj log Sodafo, nab kig tifew la futu"
 text 210,376 16px "dasuf kuv ze kofi ku pizod la hata. Fawukisiditis, kipi heke"
 text 210,402 16px "la"
 text 234,402 16px "fozovur jub dufososo faboviw tava"
-fill 234,404 56x1 [56, 105, 212, 255]
-fill 290,404 8x1 [56, 105, 212, 255]
-fill 298,404 24x1 [56, 105, 212, 255]
-fill 322,404 8x1 [56, 105, 212, 255]
-fill 330,404 64x1 [56, 105, 212, 255]
-fill 394,404 8x1 [56, 105, 212, 255]
-fill 402,404 56x1 [56, 105, 212, 255]
-fill 458,404 8x1 [56, 105, 212, 255]
-fill 466,404 32x1 [56, 105, 212, 255]
+fill 234,404 264x1 [56, 105, 212, 255]
 text 506,402 16px "vogajij. (Re'ne"
 text 210,428 16px "kewizulur sovev ji gusolicu.) Re cepo vijeb"
 text 562,428 16px "lopi sudi"
-fill 562,430 32x1 [56, 105, 212, 255]
-fill 594,430 8x1 [56, 105, 212, 255]
-fill 602,430 32x1 [56, 105, 212, 255]
+fill 562,430 72x1 [56, 105, 212, 255]
 text 642,428 16px "pucoja"
 text 210,454 16px "nezafide fadoh."
 text 210,499 16px "Romacat kikajo,"

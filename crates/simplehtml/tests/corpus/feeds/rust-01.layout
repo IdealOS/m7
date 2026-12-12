@@ -30,26 +30,10 @@ text 8,421 16px "kic zivoz leni gukani!"
 text 8,467 24px "Fepu'r zu 7.587.7"
 text 8,509 16px "Tici 7.587.7 kilov k"
 text 176,509 16px "wubiwozela pobid jigo"
-fill 176,511 80x1 [0, 0, 238, 255]
-fill 256,511 8x1 [0, 0, 238, 255]
-fill 264,511 40x1 [0, 0, 238, 255]
-fill 304,511 8x1 [0, 0, 238, 255]
-fill 312,511 32x1 [0, 0, 238, 255]
+fill 176,511 168x1 [0, 0, 238, 255]
 text 8,528 16px "wovew bona cug gosezodi zi zacina"
-fill 8,530 40x1 [0, 0, 238, 255]
-fill 48,530 8x1 [0, 0, 238, 255]
-fill 56,530 32x1 [0, 0, 238, 255]
-fill 88,530 8x1 [0, 0, 238, 255]
-fill 96,530 24x1 [0, 0, 238, 255]
-fill 120,530 8x1 [0, 0, 238, 255]
-fill 128,530 64x1 [0, 0, 238, 255]
-fill 192,530 8x1 [0, 0, 238, 255]
-fill 200,530 16x1 [0, 0, 238, 255]
-fill 216,530 8x1 [0, 0, 238, 255]
-fill 224,530 48x1 [0, 0, 238, 255]
-fill 272,530 8x1 [0, 0, 238, 255]
+fill 8,530 336x1 [0, 0, 238, 255]
 text 280,528 16px "Jekezure"
-fill 280,530 64x1 [0, 0, 238, 255]
 text 8,547 16px "codaf"
 fill 8,549 40x1 [0, 0, 238, 255]
 text 48,547 16px "."
@@ -105,29 +89,11 @@ text 8,306 16px "kic zivoz leni gukani!"
 text 8,352 24px "Fepu'r zu 7.587.7"
 text 8,393 16px "Tici 7.587.7 kilov k"
 text 176,393 16px "wubiwozela pobid jigo wovew bona cug gosezodi zi"
-fill 176,395 80x1 [0, 0, 238, 255]
-fill 256,395 8x1 [0, 0, 238, 255]
-fill 264,395 40x1 [0, 0, 238, 255]
-fill 304,395 8x1 [0, 0, 238, 255]
-fill 312,395 32x1 [0, 0, 238, 255]
-fill 344,395 8x1 [0, 0, 238, 255]
-fill 352,395 40x1 [0, 0, 238, 255]
-fill 392,395 8x1 [0, 0, 238, 255]
-fill 400,395 32x1 [0, 0, 238, 255]
-fill 432,395 8x1 [0, 0, 238, 255]
-fill 440,395 24x1 [0, 0, 238, 255]
-fill 464,395 8x1 [0, 0, 238, 255]
-fill 472,395 64x1 [0, 0, 238, 255]
-fill 536,395 8x1 [0, 0, 238, 255]
-fill 544,395 16x1 [0, 0, 238, 255]
+fill 176,395 384x1 [0, 0, 238, 255]
 text 8,413 16px "zacina"
-fill 8,415 48x1 [0, 0, 238, 255]
-fill 56,415 8x1 [0, 0, 238, 255]
+fill 8,415 168x1 [0, 0, 238, 255]
 text 64,413 16px "Jekezure"
-fill 64,415 64x1 [0, 0, 238, 255]
-fill 128,415 8x1 [0, 0, 238, 255]
 text 136,413 16px "codaf"
-fill 136,415 40x1 [0, 0, 238, 255]
 text 176,413 16px "."
 text 8,448 16px "Ku fesuzibu k donula co roc jijereda"
 text 304,448 16px "kucib"
@@ -175,29 +141,9 @@ text 8,229 16px "zivoz leni gukani!"
 text 8,275 24px "Fepu'r zu 7.587.7"
 text 8,317 16px "Tici 7.587.7 kilov k"
 text 176,317 16px "wubiwozela pobid jigo wovew bona cug gosezodi zi zacina"
-fill 176,319 80x1 [0, 0, 238, 255]
-fill 256,319 8x1 [0, 0, 238, 255]
-fill 264,319 40x1 [0, 0, 238, 255]
-fill 304,319 8x1 [0, 0, 238, 255]
-fill 312,319 32x1 [0, 0, 238, 255]
-fill 344,319 8x1 [0, 0, 238, 255]
-fill 352,319 40x1 [0, 0, 238, 255]
-fill 392,319 8x1 [0, 0, 238, 255]
-fill 400,319 32x1 [0, 0, 238, 255]
-fill 432,319 8x1 [0, 0, 238, 255]
-fill 440,319 24x1 [0, 0, 238, 255]
-fill 464,319 8x1 [0, 0, 238, 255]
-fill 472,319 64x1 [0, 0, 238, 255]
-fill 536,319 8x1 [0, 0, 238, 255]
-fill 544,319 16x1 [0, 0, 238, 255]
-fill 560,319 8x1 [0, 0, 238, 255]
-fill 568,319 48x1 [0, 0, 238, 255]
-fill 616,319 8x1 [0, 0, 238, 255]
+fill 176,319 560x1 [0, 0, 238, 255]
 text 624,317 16px "Jekezure"
-fill 624,319 64x1 [0, 0, 238, 255]
-fill 688,319 8x1 [0, 0, 238, 255]
 text 696,317 16px "codaf"
-fill 696,319 40x1 [0, 0, 238, 255]
 text 736,317 16px "."
 text 8,352 16px "Ku fesuzibu k donula co roc jijereda"
 text 304,352 16px "kucib"

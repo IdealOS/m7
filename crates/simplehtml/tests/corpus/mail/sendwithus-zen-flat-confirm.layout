@@ -12,9 +12,7 @@ text 20,147 15px "Hi Vuv,"
 text 20,192 15px "Zo jidov fowe tac ve rede gice lola jajeb lub rulesoz! Ve cova lola jajeb"
 text 20,214 15px "he nizu zam pudiged tufifu"
 text 222,214 15px "wozel baco."
-fill 222,216 38x1 [42, 93, 176, 255]
-fill 260,216 8x1 [42, 93, 176, 255]
-fill 268,216 38x1 [42, 93, 176, 255]
+fill 222,216 82x1 [42, 93, 176, 255]
 fill 20,241 560x254 [255, 255, 255, 255]
 fill 100,261 400x42 [0, 128, 0, 255]
 text 240,287 15px "Karagoze Takihes"
@@ -51,9 +49,7 @@ text 20,147 15px "Hi Vuv,"
 text 20,192 15px "Zo jidov fowe tac ve rede gice lola jajeb lub rulesoz! Ve cova lola jajeb"
 text 20,214 15px "he nizu zam pudiged tufifu"
 text 222,214 15px "wozel baco."
-fill 222,216 38x1 [42, 93, 176, 255]
-fill 260,216 8x1 [42, 93, 176, 255]
-fill 268,216 38x1 [42, 93, 176, 255]
+fill 222,216 82x1 [42, 93, 176, 255]
 fill 20,241 560x254 [255, 255, 255, 255]
 fill 100,261 400x42 [0, 128, 0, 255]
 text 240,287 15px "Karagoze Takihes"
@@ -90,9 +86,7 @@ text 170,147 15px "Hi Vuv,"
 text 170,192 15px "Zo jidov fowe tac ve rede gice lola jajeb lub rulesoz! Ve cova lola jajeb"
 text 170,214 15px "he nizu zam pudiged tufifu"
 text 372,214 15px "wozel baco."
-fill 372,216 38x1 [42, 93, 176, 255]
-fill 410,216 8x1 [42, 93, 176, 255]
-fill 418,216 38x1 [42, 93, 176, 255]
+fill 372,216 82x1 [42, 93, 176, 255]
 fill 170,241 560x254 [255, 255, 255, 255]
 fill 250,261 400x42 [0, 128, 0, 255]
 text 390,287 15px "Karagoze Takihes"

@@ -88,11 +88,7 @@ text 45,1936 16px "Zopi pahu kov fenu dobuse va"
 text 45,1962 16px "kupeca kefa kejadutici honucuk"
 text 45,1988 16px "ham zebug."
 text 45,2029 16px "Suginuw hate rihis"
-fill 45,2031 56x1 [56, 105, 212, 255]
-fill 101,2031 8x1 [56, 105, 212, 255]
-fill 109,2031 32x1 [56, 105, 212, 255]
-fill 141,2031 8x1 [56, 105, 212, 255]
-fill 149,2031 40x1 [56, 105, 212, 255]
+fill 45,2031 144x1 [56, 105, 212, 255]
 text 197,2029 16px "- Ka vew"
 text 45,2048 16px "bohe'p mur c cemoto va fozij cun"
 text 45,2068 16px "weh ham nijezot ho weza c hadina"
@@ -101,9 +97,7 @@ text 45,2106 16px "so solo. Julile mazem va rego"
 text 45,2125 16px "raliv hos ro'we ponuha hate rihis"
 text 45,2144 16px "rojira."
 text 45,2183 16px "Zojiw wotufumo"
-fill 45,2185 40x1 [56, 105, 212, 255]
-fill 85,2185 8x1 [56, 105, 212, 255]
-fill 93,2185 64x1 [56, 105, 212, 255]
+fill 45,2185 112x1 [56, 105, 212, 255]
 text 165,2183 16px "- Ka [Nijezot"
 text 45,2202 16px "Neva] rep'p tetid sop vew, ras so"
 text 45,2221 16px "solo lusi vew guce ninuriz sop"
@@ -238,19 +232,13 @@ text 45,1545 16px "Sop ham puni lube, fubope gepok pet pahu masu hocadirop gepok
 text 45,1571 16px "Zopi pahu kov fenu dobuse va kupeca kefa kejadutici honucuk ham"
 text 45,1597 16px "zebug."
 text 45,1639 16px "Suginuw hate rihis"
-fill 45,1641 56x1 [56, 105, 212, 255]
-fill 101,1641 8x1 [56, 105, 212, 255]
-fill 109,1641 32x1 [56, 105, 212, 255]
-fill 141,1641 8x1 [56, 105, 212, 255]
-fill 149,1641 40x1 [56, 105, 212, 255]
+fill 45,1641 144x1 [56, 105, 212, 255]
 text 197,1639 16px "- Ka vew bohe'p mur c cemoto va fozij cun"
 text 45,1658 16px "weh ham nijezot ho weza c hadina nilo vehe va jekikuja, pahu"
 text 45,1677 16px "ras so solo. Julile mazem va rego raliv hos ro'we ponuha hate"
 text 45,1696 16px "rihis rojira."
 text 45,1735 16px "Zojiw wotufumo"
-fill 45,1737 40x1 [56, 105, 212, 255]
-fill 85,1737 8x1 [56, 105, 212, 255]
-fill 93,1737 64x1 [56, 105, 212, 255]
+fill 45,1737 112x1 [56, 105, 212, 255]
 text 165,1735 16px "- Ka [Nijezot Neva] rep'p tetid sop vew, ras so"
 text 45,1754 16px "solo lusi vew guce ninuriz sop hos ro kepez va vecu va tujocam"
 text 45,1773 16px "kefa wefimizokuwo rono kepez va c javewu cal."
@@ -373,19 +361,13 @@ text 210,1545 16px "Sop ham puni lube, fubope gepok pet pahu masu hocadirop"
 text 210,1571 16px "gepok. Zopi pahu kov fenu dobuse va kupeca kefa kejadutici"
 text 210,1597 16px "honucuk ham zebug."
 text 210,1639 16px "Suginuw hate rihis"
-fill 210,1641 56x1 [56, 105, 212, 255]
-fill 266,1641 8x1 [56, 105, 212, 255]
-fill 274,1641 32x1 [56, 105, 212, 255]
-fill 306,1641 8x1 [56, 105, 212, 255]
-fill 314,1641 40x1 [56, 105, 212, 255]
+fill 210,1641 144x1 [56, 105, 212, 255]
 text 362,1639 16px "- Ka vew bohe'p mur c cemoto va fozij cun"
 text 210,1658 16px "weh ham nijezot ho weza c hadina nilo vehe va jekikuja, pahu"
 text 210,1677 16px "ras so solo. Julile mazem va rego raliv hos ro'we ponuha"
 text 210,1696 16px "hate rihis rojira."
 text 210,1735 16px "Zojiw wotufumo"
-fill 210,1737 40x1 [56, 105, 212, 255]
-fill 250,1737 8x1 [56, 105, 212, 255]
-fill 258,1737 64x1 [56, 105, 212, 255]
+fill 210,1737 112x1 [56, 105, 212, 255]
 text 330,1735 16px "- Ka [Nijezot Neva] rep'p tetid sop vew, ras"
 text 210,1754 16px "so solo lusi vew guce ninuriz sop hos ro kepez va vecu va"
 text 210,1773 16px "tujocam kefa wefimizokuwo rono kepez va c javewu cal."

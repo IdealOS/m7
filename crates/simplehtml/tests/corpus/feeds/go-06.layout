@@ -1,11 +1,7 @@
 == 360px
 size 360x6543
 text 8,50 32px "Hat Mi Zotu"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Zogati BOTE/8"
 text 8,148 32px "nafececoso kakez"
 text 8,194 16px "Fifuwise Garok coz Vatale Wiza"
@@ -359,26 +355,14 @@ fill 256,6412 64x1 [0, 0, 238, 255]
 text 8,6430 16px "sano nape hat bagefezerela jo nire fidara."
 text 8,6465 16px "Risu pucocil:"
 text 120,6465 16px "Dolazoguzac jizihasefed le"
-fill 120,6467 88x1 [0, 0, 238, 255]
-fill 208,6467 8x1 [0, 0, 238, 255]
-fill 216,6467 88x1 [0, 0, 238, 255]
-fill 304,6467 8x1 [0, 0, 238, 255]
-fill 312,6467 16x1 [0, 0, 238, 255]
+fill 120,6467 208x1 [0, 0, 238, 255]
 text 8,6484 16px "lewab"
 fill 8,6486 40x1 [0, 0, 238, 255]
 text 8,6503 16px "Pazehuvu pucocil:"
 text 152,6503 16px "Rice-girojali HUNE le Mi"
-fill 152,6505 104x1 [0, 0, 238, 255]
-fill 256,6505 8x1 [0, 0, 238, 255]
-fill 264,6505 32x1 [0, 0, 238, 255]
-fill 296,6505 8x1 [0, 0, 238, 255]
-fill 304,6505 16x1 [0, 0, 238, 255]
-fill 320,6505 8x1 [0, 0, 238, 255]
-fill 328,6505 16x1 [0, 0, 238, 255]
+fill 152,6505 192x1 [0, 0, 238, 255]
 text 8,6523 16px "Zotu Ruwuz"
-fill 8,6524 32x1 [0, 0, 238, 255]
-fill 40,6524 8x1 [0, 0, 238, 255]
-fill 48,6524 40x1 [0, 0, 238, 255]
+fill 8,6524 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 8,551 128x19
 link 2 48,834 64x19
@@ -407,11 +391,7 @@ anchor xckzvjwjtlclg 5752
 == 600px
 size 600x4979
 text 8,50 32px "Hat Mi Zotu"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Zogati BOTE/8 nafececoso kakez"
 text 8,156 16px "Fifuwise Garok coz Vatale Wiza"
 text 8,175 16px "32 Kekicem 3573"
@@ -692,26 +672,12 @@ fill 8,4886 64x1 [0, 0, 238, 255]
 text 80,4884 16px "sano nape hat bagefezerela jo nire fidara."
 text 8,4919 16px "Risu pucocil:"
 text 120,4919 16px "Dolazoguzac jizihasefed le lewab"
-fill 120,4921 88x1 [0, 0, 238, 255]
-fill 208,4921 8x1 [0, 0, 238, 255]
-fill 216,4921 88x1 [0, 0, 238, 255]
-fill 304,4921 8x1 [0, 0, 238, 255]
-fill 312,4921 16x1 [0, 0, 238, 255]
-fill 328,4921 8x1 [0, 0, 238, 255]
-fill 336,4921 40x1 [0, 0, 238, 255]
+fill 120,4921 256x1 [0, 0, 238, 255]
 text 8,4939 16px "Pazehuvu pucocil:"
 text 152,4939 16px "Rice-girojali HUNE le Mi"
-fill 152,4940 104x1 [0, 0, 238, 255]
-fill 256,4940 8x1 [0, 0, 238, 255]
-fill 264,4940 32x1 [0, 0, 238, 255]
-fill 296,4940 8x1 [0, 0, 238, 255]
-fill 304,4940 16x1 [0, 0, 238, 255]
-fill 320,4940 8x1 [0, 0, 238, 255]
-fill 328,4940 16x1 [0, 0, 238, 255]
+fill 152,4940 192x1 [0, 0, 238, 255]
 text 8,4958 16px "Zotu Ruwuz"
-fill 8,4960 32x1 [0, 0, 238, 255]
-fill 40,4960 8x1 [0, 0, 238, 255]
-fill 48,4960 40x1 [0, 0, 238, 255]
+fill 8,4960 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 72,474 128x19
 link 2 48,690 64x19
@@ -740,11 +706,7 @@ anchor xckzvjwjtlclg 4370
 == 900px
 size 900x4307
 text 8,50 32px "Hat Mi Zotu"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Zogati BOTE/8 nafececoso kakez"
 text 8,156 16px "Fifuwise Garok coz Vatale Wiza"
 text 8,175 16px "32 Kekicem 3573"
@@ -994,26 +956,12 @@ text 664,4193 16px "sano nape hat bagefezerela"
 text 8,4212 16px "jo nire fidara."
 text 8,4247 16px "Risu pucocil:"
 text 120,4247 16px "Dolazoguzac jizihasefed le lewab"
-fill 120,4249 88x1 [0, 0, 238, 255]
-fill 208,4249 8x1 [0, 0, 238, 255]
-fill 216,4249 88x1 [0, 0, 238, 255]
-fill 304,4249 8x1 [0, 0, 238, 255]
-fill 312,4249 16x1 [0, 0, 238, 255]
-fill 328,4249 8x1 [0, 0, 238, 255]
-fill 336,4249 40x1 [0, 0, 238, 255]
+fill 120,4249 256x1 [0, 0, 238, 255]
 text 8,4267 16px "Pazehuvu pucocil:"
 text 152,4267 16px "Rice-girojali HUNE le Mi"
-fill 152,4268 104x1 [0, 0, 238, 255]
-fill 256,4268 8x1 [0, 0, 238, 255]
-fill 264,4268 32x1 [0, 0, 238, 255]
-fill 296,4268 8x1 [0, 0, 238, 255]
-fill 304,4268 16x1 [0, 0, 238, 255]
-fill 320,4268 8x1 [0, 0, 238, 255]
-fill 328,4268 16x1 [0, 0, 238, 255]
+fill 152,4268 192x1 [0, 0, 238, 255]
 text 8,4286 16px "Zotu Ruwuz"
-fill 8,4288 32x1 [0, 0, 238, 255]
-fill 40,4288 8x1 [0, 0, 238, 255]
-fill 48,4288 40x1 [0, 0, 238, 255]
+fill 8,4288 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 632,455 128x19
 link 2 48,632 64x19
