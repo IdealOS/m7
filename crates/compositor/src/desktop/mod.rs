@@ -136,6 +136,10 @@ pub enum Call {
     GpuOverlap {
         on: bool,
     },
+    /// The `display.background_plane` setting changed.
+    BackgroundPlane {
+        on: bool,
+    },
     /// The `display.window_shadows` setting changed.
     WindowShadows {
         on: bool,
@@ -817,6 +821,9 @@ pub struct Desktop {
     /// frame's CPU work with its GPU work: the `display.gpu_overlap` setting, or
     /// `--gpu-overlap on` until it's read.
     gpu_overlap: bool,
+    /// The KMS backend shows the frame on an overlay plane over the background (the
+    /// `display.background_plane` setting, or `--background-plane on` until it's read).
+    background_plane: bool,
     /// Tint text by how it's drawn (the `display.curve_text_overlay` setting).
     /// The backends' renderers follow it.
     curve_overlay: bool,
@@ -938,6 +945,7 @@ impl Desktop {
             buffered_opaque: false,
             buffered_direct_resize: false,
             gpu_overlap: false,
+            background_plane: false,
             curve_overlay: false,
             curve_threshold: crate::curves::THRESHOLD,
             frame_stats: protocol::scene::FrameStats::default(),
@@ -1089,6 +1097,17 @@ impl Desktop {
     /// Whether the KMS backend flips to a frame once it's submitted.
     pub fn gpu_overlap(&self) -> bool {
         self.gpu_overlap
+    }
+
+    /// Show the frame on an overlay plane over the background (see
+    /// [`Call::BackgroundPlane`]). The picture is the same, so nothing is redrawn.
+    pub fn set_background_plane(&mut self, on: bool) {
+        self.background_plane = on;
+    }
+
+    /// Whether the KMS backend shows the frame over a background plane.
+    pub fn background_plane(&self) -> bool {
+        self.background_plane
     }
 
     /// While buffered, copy the opaque parts of windows' buffers without blending.

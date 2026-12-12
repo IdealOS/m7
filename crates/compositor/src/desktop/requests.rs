@@ -51,6 +51,13 @@ impl Desktop {
                 );
                 self.set_gpu_overlap(on);
             }
+            Call::BackgroundPlane { on } => {
+                log::info!(
+                    "desktop: the background {}",
+                    if on { "on a plane of its own" } else { "drawn with the frame" }
+                );
+                self.set_background_plane(on);
+            }
             Call::Background { value } => self.set_background(Background::parse(value.as_ref())),
             Call::BackgroundGrain { grain } => self.set_background_grain(grain),
             Call::CurveTextOverlay { on } => {

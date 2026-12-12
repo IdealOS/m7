@@ -355,3 +355,16 @@ fn set_style_restyles_a_window_with_a_new_sheet_at_once() {
     let out = d.call(request(6, "set_style", json!({"window": 12345}), false));
     assert!(matches!(&out[..], [Out::Respond { result: Err(_), .. }]), "no such window");
 }
+
+#[test]
+fn the_background_plane_setting_is_off_until_turned_on_and_redraws_nothing() {
+    let mut d = desk();
+    assert!(!d.background_plane(), "off unless turned on");
+    d.relayout();
+    d.scene.clear_dirty();
+    d.call(Call::BackgroundPlane { on: true });
+    assert!(d.background_plane());
+    assert!(!d.scene.is_dirty(), "the same picture, so no frame for it");
+    d.call(Call::BackgroundPlane { on: false });
+    assert!(!d.background_plane());
+}

@@ -256,6 +256,11 @@ impl WindowPlane {
         self.tested.insert((show.src, show.dest), false);
     }
 
+    /// The plane.
+    pub fn plane(&self) -> plane::Handle {
+        self.plane
+    }
+
     /// Whether showing `show` (or nothing) changes what the plane shows.
     pub fn changes(&self, show: Option<&WindowShow>) -> bool {
         self.committed.as_ref() != show

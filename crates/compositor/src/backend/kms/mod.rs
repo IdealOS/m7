@@ -58,6 +58,8 @@ mod cec;
 mod console;
 #[cfg(target_os = "linux")]
 pub mod display;
+/// The frame on an overlay plane, the background on the primary under it (#108).
+mod frame_plane;
 #[cfg(target_os = "linux")]
 pub mod input;
 #[cfg(target_os = "linux")]
