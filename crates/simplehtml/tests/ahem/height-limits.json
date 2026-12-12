@@ -17,13 +17,6 @@
  },
  "texts": [
   {
-   "text": "Preheader text that should never show",
-   "rects": [
-    [8, 10, 512, 16],
-    [8, 30, 64, 16]
-   ]
-  },
-  {
    "text": "Four short lines of words here",
    "rects": [
     [8, 10, 64, 16],

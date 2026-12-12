@@ -135,6 +135,13 @@ document.fonts.load("16px Ahem").then(() => document.fonts.ready).then(() => {
   const r = (b) => [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 100) / 100);
   const out = { width: innerWidth, boxes: {}, texts: [] };
   for (const el of document.body.querySelectorAll("[id]")) out.boxes[el.id] = r(el.getBoundingClientRect());
+  const shut = (el) => {
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      const st = getComputedStyle(e);
+      if (st.overflow !== "visible" && e.clientHeight === 0 && parseFloat(st.paddingBottom) === 0) return true;
+    }
+    return false;
+  };
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = walk.nextNode()); ) {
     if (!n.data.trim()) continue;
@@ -145,7 +152,11 @@ document.fonts.load("16px Ahem").then(() => document.fonts.ready).then(() => {
     const range = document.createRange();
     range.setStart(n, n.data.search(/\\S/));
     range.setEnd(n, n.data.trimEnd().length);
-    const rects = [...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0).map(r);
+    const all = [...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+    // Nor has text inside an overflow-clipping box with no room at all (an
+    // email's preheader, kept 0 high), which simplehtml doesn't lay out.
+    if (all.length && shut(n.parentElement)) continue;
+    const rects = all.map(r);
     if (rects.length) out.texts.push({ text: n.data.replace(/\\s+/g, " ").trim().slice(0, 40), rects });
   }
   document.body.innerHTML = '<pre id="ahem-result"></pre>';

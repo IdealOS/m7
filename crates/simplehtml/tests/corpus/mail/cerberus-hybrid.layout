@@ -3,17 +3,6 @@ size 360x2749
 fill 0,0 360x2749 [34, 34, 34, 255]
 fill 0,0 360x2749 [34, 34, 34, 255]
 clip 0,0 360x0
-text 0,14 16px "(Losujune) Gina dohi buje fopoto po las vucoj"
-text 12,34 16px "zukonat, ras cah las raham geka. Bu tir hu"
-text 4,53 16px "pega mi gugajubari las raham ducarag mabe lo"
-text 0,72 16px "raci fetovahoh las raham'r sonutote. Sebopidi"
-text 4,91 16px "dohi sugegapate (~531 nujajujomi) towow luwu"
-text 8,110 16px "l comuza ZE pet hociwo kakad l virinimabiza"
-text 12,130 16px "lo dumij-rocecal voja luwu Dudo mi kozagij"
-text 0,149 16px "las sonutote fa fu raham. Lo gina dohi pe cah"
-text 12,168 16px "cepalani, raham kuvokot buje lofenunojawuk"
-text 8,187 16px "wasezike bu kakad las dohi (decimuhob jahuc"
-text 8,206 16px "cag dohi) bu las hesij fa las raham'r geka."
 end clip
 fill 80,20 200x50 [221, 221, 221, 255]
 image 80,20 200x50 node 9
@@ -152,13 +141,6 @@ size 600x3534
 fill 0,0 600x3534 [34, 34, 34, 255]
 fill 0,0 600x3534 [34, 34, 34, 255]
 clip 0,0 600x0
-text 12,14 16px "(Losujune) Gina dohi buje fopoto po las vucoj zukonat, ras cah las raham"
-text 0,34 16px "geka. Bu tir hu pega mi gugajubari las raham ducarag mabe lo raci fetovahoh"
-text 0,53 16px "las raham'r sonutote. Sebopidi dohi sugegapate (~531 nujajujomi) towow luwu"
-text 0,72 16px "l comuza ZE pet hociwo kakad l virinimabiza lo dumij-rocecal voja luwu Dudo"
-text 12,91 16px "mi kozagij las sonutote fa fu raham. Lo gina dohi pe cah cepalani, raham"
-text 4,110 16px "kuvokot buje lofenunojawuk wasezike bu kakad las dohi (decimuhob jahuc cag"
-text 144,130 16px "dohi) bu las hesij fa las raham'r geka."
 end clip
 fill 200,20 200x50 [221, 221, 221, 255]
 image 200,20 200x50 node 9
@@ -280,11 +262,6 @@ size 900x2366
 fill 0,0 900x2366 [34, 34, 34, 255]
 fill 0,0 900x2366 [34, 34, 34, 255]
 clip 0,0 900x0
-text 6,14 16px "(Losujune) Gina dohi buje fopoto po las vucoj zukonat, ras cah las raham geka. Bu tir hu pega mi gugajubari las"
-text 2,34 16px "raham ducarag mabe lo raci fetovahoh las raham'r sonutote. Sebopidi dohi sugegapate (~531 nujajujomi) towow luwu"
-text 2,53 16px "l comuza ZE pet hociwo kakad l virinimabiza lo dumij-rocecal voja luwu Dudo mi kozagij las sonutote fa fu raham."
-text 10,72 16px "Lo gina dohi pe cah cepalani, raham kuvokot buje lofenunojawuk wasezike bu kakad las dohi (decimuhob jahuc cag"
-text 294,91 16px "dohi) bu las hesij fa las raham'r geka."
 end clip
 fill 350,20 200x50 [221, 221, 221, 255]
 image 350,20 200x50 node 9

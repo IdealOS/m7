@@ -1520,7 +1520,20 @@ impl<'a> Engine<'a> {
         if clip {
             self.sink.paints.push(Paint::EndClip);
         }
-        let kids = self.shown_children(id);
+        // `min-height` and `max-height` hold a given height, or, with
+        // `overflow: hidden`, the content's: `max-height: 0` hides an
+        // email's preheader. Content that isn't clipped is never cut short,
+        // as with `height` (where Chrome lets it overflow the box).
+        let cell = self.display(id) == Display::TableCell;
+        let (lo, hi) = if cell { (0.0, f32::INFINITY) } else { height_limits(s) };
+        let cap = match s.height {
+            Length::Px(_) | Length::Percent(_) => px(s.height, w).min(hi).max(lo),
+            _ => hi.max(lo),
+        };
+        // Clipped to nothing (a preheader), with no padding below for it to
+        // show in: what's inside can't be seen, so isn't laid out.
+        let shut = clip && cap <= 0.0 && pb <= 0.0 && forced.is_none() && !cell;
+        let kids = if shut { Vec::new() } else { self.shown_children(id) };
         let link = self.link_of(id).map(|l| (id, l));
         let flow = if self.display(id) == Display::Flex {
             let given = match s.height {
@@ -1538,12 +1551,6 @@ impl<'a> Engine<'a> {
         if let Some(f) = forced {
             height = height.max(f);
         }
-        // `min-height` and `max-height` hold a given height, or, with
-        // `overflow: hidden`, the content's: `max-height: 0` hides an
-        // email's preheader. Content that isn't clipped is never cut short,
-        // as with `height` (where Chrome lets it overflow the box).
-        let (lo, hi) =
-            if self.display(id) == Display::TableCell { (0.0, f32::INFINITY) } else { height_limits(s) };
         if let Length::Px(_) | Length::Percent(_) = s.height {
             let want = px(s.height, w).min(hi).max(lo) + edges;
             height = if clip { want } else { height.max(want) };

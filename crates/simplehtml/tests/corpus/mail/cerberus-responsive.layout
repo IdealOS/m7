@@ -3,17 +3,6 @@ size 360x4043
 fill 0,0 360x4043 [34, 34, 34, 255]
 fill 0,0 360x4043 [34, 34, 34, 255]
 clip 0,0 360x0
-text 0,14 16px "(Hovizepa) Zopo muto furu cafane ba tec nomit"
-text 12,34 16px "dekinij, bew don tec sewag timu. Gi zuw za"
-text 4,53 16px "fubi fi nivejiloco tec sewag woviwuk jeri se"
-text 0,72 16px "nuwi bavezubap tec sewag'd wicedose. Basegire"
-text 4,91 16px "muto lowofetane (~127 jiludacavu) vopal matu"
-text 8,110 16px "t miweto TU den pinube lecir t coralimosife"
-text 12,130 16px "se deneg-samemum gulo matu Lewe fi zifelul"
-text 0,149 16px "tec wicedose do wu sewag. Du zopo muto ma don"
-text 12,168 16px "dukubopo, sewag pivufol furu johucezomadot"
-text 8,187 16px "sitabare gi lecir tec muto (mewizulol hirav"
-text 8,206 16px "voc muto) go tec mahuz do tec sewag'd timu."
 end clip
 fill 80,20 200x50 [221, 221, 221, 255]
 image 80,20 200x50 node 8
@@ -153,13 +142,6 @@ size 600x3393
 fill 0,0 600x3393 [34, 34, 34, 255]
 fill 0,0 600x3393 [34, 34, 34, 255]
 clip 0,0 600x0
-text 12,14 16px "(Hovizepa) Zopo muto furu cafane ba tec nomit dekinij, bew don tec sewag"
-text 0,34 16px "timu. Gi zuw za fubi fi nivejiloco tec sewag woviwuk jeri se nuwi bavezubap"
-text 0,53 16px "tec sewag'd wicedose. Basegire muto lowofetane (~127 jiludacavu) vopal matu"
-text 0,72 16px "t miweto TU den pinube lecir t coralimosife se deneg-samemum gulo matu Lewe"
-text 12,91 16px "fi zifelul tec wicedose do wu sewag. Du zopo muto ma don dukubopo, sewag"
-text 4,110 16px "pivufol furu johucezomadot sitabare gi lecir tec muto (mewizulol hirav voc"
-text 144,130 16px "muto) go tec mahuz do tec sewag'd timu."
 end clip
 fill 200,20 200x50 [221, 221, 221, 255]
 image 200,20 200x50 node 8
@@ -267,11 +249,6 @@ size 900x2307
 fill 0,0 900x2307 [34, 34, 34, 255]
 fill 0,0 900x2307 [34, 34, 34, 255]
 clip 0,0 900x0
-text 6,14 16px "(Hovizepa) Zopo muto furu cafane ba tec nomit dekinij, bew don tec sewag timu. Gi zuw za fubi fi nivejiloco tec"
-text 2,34 16px "sewag woviwuk jeri se nuwi bavezubap tec sewag'd wicedose. Basegire muto lowofetane (~127 jiludacavu) vopal matu"
-text 2,53 16px "t miweto TU den pinube lecir t coralimosife se deneg-samemum gulo matu Lewe fi zifelul tec wicedose do wu sewag."
-text 10,72 16px "Du zopo muto ma don dukubopo, sewag pivufol furu johucezomadot sitabare gi lecir tec muto (mewizulol hirav voc"
-text 294,91 16px "muto) go tec mahuz do tec sewag'd timu."
 end clip
 fill 350,20 200x50 [221, 221, 221, 255]
 image 350,20 200x50 node 8

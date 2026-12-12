@@ -3,17 +3,6 @@ size 360x1737
 fill 0,0 360x1737 [34, 34, 34, 255]
 fill 0,0 360x1737 [34, 34, 34, 255]
 clip 0,0 360x0
-text 0,14 16px "(Nucalami) Repa juco coge kosuda he haw nahuk"
-text 12,34 16px "sopicus, jav dol haw fotag suga. Ju vif we"
-text 4,53 16px "molu ki lavozocowo haw fotag sawikav bepu ku"
-text 0,72 16px "lape powigebop haw fotag'n hipalowu. Cicelomo"
-text 4,91 16px "juco netajaneru (~304 rilapovere) hujid faji"
-text 8,110 16px "c molisa ZA reh didego numug c lugigamekujo"
-text 12,130 16px "ku samoh-figukep lepe faji Muru ki davuwib"
-text 0,149 16px "haw hipalowu he zi fotag. Fi repa juco ci dol"
-text 12,168 16px "buretahi, fotag zojukek coge pivopicarutac"
-text 8,187 16px "popevuge ju numug haw juco (kizudazuz kojeg"
-text 8,206 16px "fiv juco) da haw leraw he haw fotag'n suga."
 end clip
 fill 80,20 200x50 [221, 221, 221, 255]
 image 80,20 200x50 node 9
@@ -101,13 +90,6 @@ size 600x1355
 fill 0,0 600x1355 [34, 34, 34, 255]
 fill 0,0 600x1355 [34, 34, 34, 255]
 clip 0,0 600x0
-text 12,14 16px "(Nucalami) Repa juco coge kosuda he haw nahuk sopicus, jav dol haw fotag"
-text 0,34 16px "suga. Ju vif we molu ki lavozocowo haw fotag sawikav bepu ku lape powigebop"
-text 0,53 16px "haw fotag'n hipalowu. Cicelomo juco netajaneru (~304 rilapovere) hujid faji"
-text 0,72 16px "c molisa ZA reh didego numug c lugigamekujo ku samoh-figukep lepe faji Muru"
-text 12,91 16px "ki davuwib haw hipalowu he zi fotag. Fi repa juco ci dol buretahi, fotag"
-text 4,110 16px "zojukek coge pivopicarutac popevuge ju numug haw juco (kizudazuz kojeg fiv"
-text 144,130 16px "juco) da haw leraw he haw fotag'n suga."
 end clip
 fill 200,20 200x50 [221, 221, 221, 255]
 image 200,20 200x50 node 9
@@ -172,11 +154,6 @@ size 900x1355
 fill 0,0 900x1355 [34, 34, 34, 255]
 fill 0,0 900x1355 [34, 34, 34, 255]
 clip 0,0 900x0
-text 6,14 16px "(Nucalami) Repa juco coge kosuda he haw nahuk sopicus, jav dol haw fotag suga. Ju vif we molu ki lavozocowo haw"
-text 2,34 16px "fotag sawikav bepu ku lape powigebop haw fotag'n hipalowu. Cicelomo juco netajaneru (~304 rilapovere) hujid faji"
-text 2,53 16px "c molisa ZA reh didego numug c lugigamekujo ku samoh-figukep lepe faji Muru ki davuwib haw hipalowu he zi fotag."
-text 10,72 16px "Fi repa juco ci dol buretahi, fotag zojukek coge pivopicarutac popevuge ju numug haw juco (kizudazuz kojeg fiv"
-text 294,91 16px "juco) da haw leraw he haw fotag'n suga."
 end clip
 fill 350,20 200x50 [221, 221, 221, 255]
 image 350,20 200x50 node 9
