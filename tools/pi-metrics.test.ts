@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dragBench, htmlBench, memory, processName } from "./pi-metrics.ts";
+import { dragBench, htmlBench, memory, processName, servoBench } from "./pi-metrics.ts";
 
 // Trimmed from real reports on the Pi 4.
 const DRAG = `# Run 1 of 2
@@ -81,4 +81,38 @@ test("processName: apps by their id", () => {
   assert.equal(processName("app-host", "app-host --app org.idealos.notes"), "app.notes");
   assert.equal(processName("app-host", "app-host notes"), "app-host");
   assert.equal(processName("dbd", "/opt/idealos/bin/dbd"), "dbd");
+});
+
+// Trimmed from a real report on the Pi 4: the article, then a live site.
+const SERVO = `# Servo on 192.168.86.51, 20261211-150500 (browser-host 2accd7f2df1b)
+
+## file:///data/main/servo-bench/article.html
+- scroll: 40 wheels, 0 without a frame in 50 ms; wheel to frame p50 50.7 ms
+
+BENCH {"url":"file:///data/main/servo-bench/article.html","servo_start_ms":21.3,"first_frame_ms":68.24,"load_ms":290.1,"idle_fps":0.0,"wheel_to_frame_p50_ms":50.71,"wheel_to_frame_p90_ms":54.8,"wheel_to_ready_p50_ms":33.9,"scroll_paint_p50_ms":16.23,"scroll_paint_p90_ms":20.9,"scroll_missed":0,"rss_mb":111.4,"anon_mb":52.0,"peak_mb":111.4,"threads":38}
+- 2 s after closing it: RSS 105 MB (anon 45, file 60, shmem 0), peak 110 MB, 30 threads
+- then trimmed: RSS 87 MB (anon 23, file 64, shmem 0), peak 120 MB, 30 threads
+
+## https://news.ycombinator.com/
+BENCH {"url":"https://news.ycombinator.com/","first_frame_ms":322,"load_ms":652,"rss_mb":95,"threads":39}
+- then trimmed: RSS 89 MB (anon 21, file 68, shmem 0), peak 100 MB, 31 threads
+`;
+
+test("servo-bench gives the local article's numbers, not the live sites'", () => {
+  assert.deepEqual(servoBench(SERVO), {
+    "pi.servo.article.first_frame_ms": 68.2,
+    "pi.servo.article.load_ms": 290.1,
+    "pi.servo.article.wheel_to_frame_p50_ms": 50.7,
+    "pi.servo.article.scroll_paint_p50_ms": 16.2,
+    "pi.servo.article.rss_mb": 111.4,
+    "pi.servo.article.threads": 38,
+    "pi.servo.article.closed_rss_mb": 87,
+  });
+});
+
+test("servo-bench without the article, or with a NaN, adds what it can", () => {
+  assert.deepEqual(servoBench(""), {});
+  assert.deepEqual(servoBench("BENCH {broken"), {});
+  const noScroll = SERVO.replace('"scroll_paint_p50_ms":16.23', '"scroll_paint_p50_ms":null');
+  assert.equal(servoBench(noScroll)["pi.servo.article.scroll_paint_p50_ms"], undefined);
 });

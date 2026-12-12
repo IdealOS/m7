@@ -289,9 +289,15 @@ const DEVICE = [
     series: [{ key: "pi.html.big_page.normalize_ms", label: "Normalize" }, { key: "pi.html.big_page.layout_cold_ms", label: "Layout, cold" }, { key: "pi.html.big_page.draw_ms", label: "Draw" }], fmt: ms },
   { title: "HTML: a typical email", note: "The median page's cold layout.", series: [{ key: "pi.html.layout_cold_median_ms", label: "Layout, cold" }], fmt: ms, zero: false },
   { title: "HTML: peak memory", note: "html-bench's whole run.", series: [{ key: "pi.html.peak_memory_mb", label: "Peak" }], fmt: (v) => compact(v) + " MB", zero: false },
+  { title: "Web: loading a page", note: "Servo on servo-bench's local 130 KB article, offscreen at 1280×800.",
+    series: [{ key: "pi.servo.article.first_frame_ms", label: "First frame" }, { key: "pi.servo.article.load_ms", label: "Loaded" }], fmt: ms },
+  { title: "Web: scrolling", note: "The article, a wheel event every 50 ms: medians.",
+    series: [{ key: "pi.servo.article.wheel_to_frame_p50_ms", label: "Wheel to frame" }, { key: "pi.servo.article.scroll_paint_p50_ms", label: "Paint" }], fmt: ms },
+  { title: "Web: memory", note: "browser-host's resident set with the article open, and once it's closed and trimmed.",
+    series: [{ key: "pi.servo.article.rss_mb", label: "Open" }, { key: "pi.servo.article.closed_rss_mb", label: "Closed" }], fmt: (v) => compact(v) + " MB", zero: false },
 ];
 // Charted above, or too many to chart one by one (they're in the table).
-const KNOWN = /^(loc|files|tests|bundle|bin|repo|deps)\.|^(crates|apps|services|image\.rpi4_bytes)$|^pi\.(rss|drag|mem|html)\./;
+const KNOWN = /^(loc|files|tests|bundle|bin|repo|deps)\.|^(crates|apps|services|image\.rpi4_bytes)$|^pi\.(rss|drag|mem|html|servo)\./;
 const unit = (k) => /_bytes$/.test(k) ? bytes : /_kib$/.test(k) ? kib : /_ms$/.test(k) ? ms : compact;
 
 let ALL = [];
