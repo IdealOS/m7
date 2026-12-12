@@ -67,6 +67,9 @@ impl Desktop {
     /// Focus moves only within the frontmost window, so an app behind can't take
     /// the keyboard.
     pub(super) fn do_asked(&mut self, node: NodeId, asked: Asked) {
+        if let Asked::Find { text, at } = asked {
+            return self.find_in_page(node, text, at);
+        }
         let keyed_list = asked == Asked::Focus && (self.scroll_keys(node) || self.selectable(node).is_some());
         if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea)) && !keyed_list {
             return;
@@ -77,6 +80,7 @@ impl Desktop {
                 None
             }),
             Asked::Undoable(sets) => self.histories.entry(node).or_default().add(sets),
+            Asked::Find { .. } => {}
             Asked::Focus => {
                 let mut at = Some(node);
                 while let Some(n) = at {

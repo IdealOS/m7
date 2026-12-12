@@ -83,7 +83,7 @@ impl Desktop {
 
     /// What a selection in `node` is measured against now: a page's width and
     /// number of items, a label's width and length.
-    fn read_shape(&self, node: NodeId) -> Option<[f64; 2]> {
+    pub(super) fn read_shape(&self, node: NodeId) -> Option<[f64; 2]> {
         if self.kind(node)? == NodeKind::Html {
             let laid = self.scene.html_laid(node)?;
             return Some([laid.width as f64, laid.items.len() as f64]);
@@ -136,7 +136,7 @@ impl Desktop {
 
     /// The rectangles of `a..b` in read-only text `node`, drawn `width` wide,
     /// from its top left.
-    fn read_rects(&mut self, node: NodeId, width: f32, a: Spot, b: Spot) -> Vec<Rect> {
+    pub(super) fn read_rects(&mut self, node: NodeId, width: f32, a: Spot, b: Spot) -> Vec<Rect> {
         if a >= b {
             return Vec::new();
         }
@@ -458,7 +458,7 @@ fn nearest_run(items: &[Item], x: f32, y: f32) -> Option<usize> {
 }
 
 /// What goes between items `a` and then `b` of page `laid`, both runs of text.
-fn join(flow: &TextFlow, laid: &crate::html::Laid, a: usize, b: usize) -> Join {
+pub(super) fn join(flow: &TextFlow, laid: &crate::html::Laid, a: usize, b: usize) -> Join {
     let (Some(Item::Text { rect: ra, font: fa, .. }), Some(Item::Text { rect: rb, .. })) =
         (laid.items.get(a), laid.items.get(b))
     else {

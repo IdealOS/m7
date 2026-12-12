@@ -66,7 +66,7 @@ impl Desktop {
     /// Scroll the scroll view html node `node` is in so the part of it from
     /// `top` to `bottom` (in the node's coordinates) shows: at the top of the
     /// view with `to_top`, otherwise only as far as it takes.
-    fn reveal_in_scroll(&mut self, node: NodeId, top: f32, bottom: f32, to_top: bool) {
+    pub(super) fn reveal_in_scroll(&mut self, node: NodeId, top: f32, bottom: f32, to_top: bool) {
         let mut scroll = self.scene.parent(node);
         while let Some(s) = scroll.filter(|&s| self.kind(s) != Some(NodeKind::Scroll)) {
             scroll = self.scene.parent(s);

@@ -8,7 +8,7 @@
 
 import { asset, assetNames } from "./assets.ts";
 import { signal } from "./signals.ts";
-import { button, html, label, openWindow, scroll, toolbar, vstack, type AppWindow } from "./ui.ts";
+import { button, hstack, html, label, openWindow, scroll, textField, toolbar, vstack, type AppWindow } from "./ui.ts";
 
 const PREFIX = "help-";
 
@@ -59,8 +59,17 @@ export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
   const [history, setHistory] = signal<string[]>([start]);
   const [tree, setTree] = signal<unknown>(null);
   const [problem, setProblem] = signal("");
+  // Find in page: what to find, which match is current, and what was found.
+  const [query, setQuery] = signal("");
+  const [at, setAt] = signal(0);
+  const [found, setFound] = signal({ count: 0, at: 0 });
+  const step = (by: number) => {
+    const { count } = found();
+    if (count > 0) setAt((found().at + by + count) % count);
+  };
   const show = (page: string) => {
     setProblem("");
+    setAt(0);
     helpPage(page).then(
       (t) => {
         const now = history();
@@ -84,12 +93,28 @@ export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
   return openWindow({ title: options.title ?? "Help", width: 640, height: 720 }, () =>
     vstack(
       { grow: 1 },
-      // Only once there's somewhere to go back to: on the first page both
-      // buttons are hidden, and an empty bar is a stray strip under the title.
       toolbar(
-        { gap: 8, padding: 8, align: "center", hidden: () => history().length < 2 },
+        { gap: 8, padding: 8, align: "center" },
+        // Only once there's somewhere to go back to.
         button({ icon: "arrow-left", label: "Back", onClick: back, hidden: () => history().length < 2 }),
         button({ label: "Contents", onClick: () => go(start), hidden: () => history()[history().length - 1] === start }),
+        hstack({ grow: 1 }),
+        textField({
+          placeholder: "Find in page",
+          w: 180,
+          onChange: (text) => {
+            setQuery(text);
+            setAt(0);
+          },
+          // Return goes to the next match.
+          onSubmit: () => step(1),
+        }),
+        label({
+          text: () => (query().trim() === "" ? "" : found().count === 0 ? "Not found" : `${found().at + 1} of ${found().count}`),
+          hidden: () => query().trim() === "",
+        }),
+        button({ label: "Previous", onClick: () => step(-1), hidden: () => found().count < 2 }),
+        button({ label: "Next", onClick: () => step(1), hidden: () => found().count < 2 }),
       ),
       vstack({ padding: 12, hidden: () => problem() === "" }, label({ text: problem })),
       scroll(
@@ -101,6 +126,8 @@ export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
           images,
           source: () => `help ${history()[history().length - 1]}`,
           hidden: () => tree() === null,
+          find: () => ({ text: query(), at: at() }),
+          onFound: setFound,
           onLink: (l) => {
             const page = helpTarget(l.href, pages);
             if (page) go(page);

@@ -58,6 +58,7 @@ use readtext::{ReadClick, ReadSel, Spot, Unit};
 mod bound;
 mod editmenu;
 mod effects;
+mod find;
 mod focus;
 mod frames;
 mod html;
@@ -645,6 +646,8 @@ pub struct Desktop {
     edits: HashMap<NodeId, Edit>,
     /// Read-only text's selections (see `readtext`), by node.
     read_sels: HashMap<NodeId, ReadSel>,
+    /// What each html page is asked to find (see `find`), by node.
+    finds: HashMap<NodeId, find::Finding>,
     /// The last press on read-only text, for double and triple clicks.
     read_click: Option<ReadClick>,
     /// Bound text fields following their documents, and for each, how many of
@@ -865,6 +868,7 @@ impl Desktop {
             focus: None,
             edits: HashMap::new(),
             read_sels: HashMap::new(),
+            finds: HashMap::new(),
             read_click: None,
             follows: HashMap::new(),
             histories: HashMap::new(),
@@ -1239,6 +1243,8 @@ impl Desktop {
         self.size_terminals();
         self.size_surfaces();
         self.size_images();
+        // Pages laid out again find again what they were asked to find.
+        self.refind();
         // The focused text widget may have been focused before it was laid out (a
         // dialog's first field, as the dialog opens), or changed size: put its
         // caret and scroll right for the size it has now.

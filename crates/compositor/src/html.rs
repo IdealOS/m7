@@ -982,6 +982,9 @@ pub fn draw(
     }
     // Selected text: over the page's own boxes, under its text. Measured for
     // this layout only (`_sel_for`), so a page laid out again drops it.
+    if p.contains_key("_found_for") {
+        draw_found(p, laid, rect, shown, style, layer);
+    }
     if p.contains_key("_sel_for") {
         draw_selection(p, laid, rect, shown, style, layer);
     }
@@ -1012,6 +1015,31 @@ fn draw_selection(p: &Props, laid: &Laid, rect: Rect, shown: Rect, style: &Style
     let ink = style.selection.unwrap_or_else(|| style.var("selection"));
     for r in sel {
         layer.quads.push(plain(Rect { x: r.x + rect.x, y: r.y + rect.y, ..r }, ink, shown));
+    }
+}
+
+/// What find in page found in page `laid` (`_found`, measured against
+/// `_found_for` as a selection is), at `rect`: every match in the theme's
+/// `found` colour, the current one in `found-current`.
+#[cold]
+#[inline(never)]
+fn draw_found(p: &Props, laid: &Laid, rect: Rect, shown: Rect, style: &Style, layer: &mut Layer) {
+    let shape = [laid.width as f64, laid.items.len() as f64];
+    let Some(measured) = p.get("_found_for").and_then(Value::as_array) else { return };
+    if measured.len() != 2
+        || measured.iter().zip(shape).any(|(m, s)| m.as_f64().is_none_or(|m| (m - s).abs() > 0.5))
+    {
+        return;
+    }
+    let Some(found) = p.get("_found").and_then(Value::as_array) else { return };
+    let (other, current) = (style.var("found"), style.var("found-current"));
+    for r in found {
+        let n = |i: usize| r.get(i).and_then(Value::as_f64).map(|v| v as f32);
+        let (Some(x), Some(y), Some(w), Some(h)) = (n(0), n(1), n(2), n(3)) else { continue };
+        let ink = if n(4) == Some(1.0) { current } else { other };
+        layer
+            .quads
+            .push(QuadItem { radius: 2.0, ..plain(Rect { x: x + rect.x, y: y + rect.y, w, h }, ink, shown) });
     }
 }
 
