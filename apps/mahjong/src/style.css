@@ -1,0 +1,14 @@
+/* Mahjong's look: the table, in a light and a dark shade, and tiles drawn
+ * without the image placeholder's frame, as their pictures have their own. */
+:root {
+  --table: #3f8a72;
+  --table-end: #2b6a56;
+}
+@dark {
+  :root {
+    --table: #1f4a3e;
+    --table-end: #10281f;
+  }
+}
+
+.tile { background: transparent; border-color: transparent; border-width: 0; }
