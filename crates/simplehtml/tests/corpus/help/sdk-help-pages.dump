@@ -88,13 +88,10 @@ Document Block {color #222222, Sans}
       Strong Inline {weight 700}
         "Note"
       Generic Inline
-        "Links between help pages stay in the help window. Links to the web open in Web; "
+        "Links between help pages stay in the help window. Links to the web open in Web, and "
         Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
           "app:"
-        " links open apps and "
-        Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
-          "settings:"
-        " links open Settings sections."
+        " links open apps and Settings pages."
     Heading(2) Block {size 17, weight 700, margin [Px(24.0), Px(0.0), Px(8.0), Px(0.0)]} #html
       "What HTML works"
     Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
@@ -171,7 +168,7 @@ Document Block {color #222222, Sans}
             "Settings and apps"
           Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
             Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
-              "href=\"settings:sound\""
+              "href=\"settings:permissions\""
           Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
             "Opens that page of Settings, or the app."
     details open=false

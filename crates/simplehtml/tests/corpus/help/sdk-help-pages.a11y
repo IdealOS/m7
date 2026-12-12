@@ -70,13 +70,10 @@ Document
       Text "import { button, openHelp } from \"@idealos/sdk\"; button({ icon: \"circle-help\", label: \"Help\", onClick: () => openHelp({ title: \"Notes Help\" }), }); // Straight to one page, at a heading: openHelp({ page: \"sync.html\" });"
     Strong
       Text "Note"
-    Text "Links between help pages stay in the help window. Links to the web open in Web;"
+    Text "Links between help pages stay in the help window. Links to the web open in Web, and"
     Code
       Text "app:"
-    Text "links open apps and"
-    Code
-      Text "settings:"
-    Text "links open Settings sections."
+    Text "links open apps and Settings pages."
     Heading(2) "What HTML works"
       Text "What HTML works"
     Paragraph
@@ -150,9 +147,9 @@ Document
       Row
         Cell "Settings and apps"
           Text "Settings and apps"
-        Cell "href=\"settings:sound\""
+        Cell "href=\"settings:permissions\""
           Code
-            Text "href=\"settings:sound\""
+            Text "href=\"settings:permissions\""
         Cell "Opens that page of Settings, or the app."
           Text "Opens that page of Settings, or the app."
     Group collapsed
