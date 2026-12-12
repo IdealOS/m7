@@ -2,11 +2,13 @@
 size 360x1164
 fill 0,0 360x1164 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x301 [247, 247, 247, 255]
 text 92,185 32px "He'zo zocajil fofe pujowem"
 text 62,219 14px "He dejufes nir tabijige ju fofe pujowem, ra vum sivow. Co vum'g vuta"
@@ -20,7 +22,7 @@ fill 0,402 600x628 [255, 255, 255, 255]
 border 0,402 600x628 [1.0, 0.0, 1.0, 0.0]
 text 114,480 24px "Koni vum tima nir jokosu codal?"
 border 20,517 260x437 [1.0, 1.0, 1.0, 1.0]
-image 21,518 258x258 node 73
+image 21,518 258x258 node 75
 text 36,815 18px "Behu Canin"
 text 36,836 14px "Nir sowacup rokana"
 text 36,857 14px "popejinu gub va job!"
@@ -28,7 +30,7 @@ text 222,812 14px "$44.64"
 fill 36,893 228x45 [255, 111, 111, 255]
 text 118,920 14px "Jije Job!"
 border 320,541 260x389 [1.0, 1.0, 1.0, 1.0]
-image 321,542 258x210 node 102
+image 321,542 258x210 node 104
 text 336,791 18px "Vovede Dikulus"
 text 336,812 14px "Nus ripo pujac!"
 text 336,833 14px "\u{a0}"
@@ -46,11 +48,13 @@ link 0 418,869 28x45 446,869 7x45 454,869 28x45 336,869 228x45
 size 600x1164
 fill 0,0 600x1164 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x301 [247, 247, 247, 255]
 text 92,185 32px "He'zo zocajil fofe pujowem"
 text 62,219 14px "He dejufes nir tabijige ju fofe pujowem, ra vum sivow. Co vum'g vuta"
@@ -64,7 +68,7 @@ fill 0,402 600x628 [255, 255, 255, 255]
 border 0,402 600x628 [1.0, 0.0, 1.0, 0.0]
 text 114,480 24px "Koni vum tima nir jokosu codal?"
 border 20,517 260x437 [1.0, 1.0, 1.0, 1.0]
-image 21,518 258x258 node 73
+image 21,518 258x258 node 75
 text 36,815 18px "Behu Canin"
 text 36,836 14px "Nir sowacup rokana"
 text 36,857 14px "popejinu gub va job!"
@@ -72,7 +76,7 @@ text 222,812 14px "$44.64"
 fill 36,893 228x45 [255, 111, 111, 255]
 text 118,920 14px "Jije Job!"
 border 320,541 260x389 [1.0, 1.0, 1.0, 1.0]
-image 321,542 258x210 node 102
+image 321,542 258x210 node 104
 text 336,791 18px "Vovede Dikulus"
 text 336,812 14px "Nus ripo pujac!"
 text 336,833 14px "\u{a0}"
@@ -90,11 +94,13 @@ link 0 418,869 28x45 446,869 7x45 454,869 28x45 336,869 228x45
 size 900x1164
 fill 0,0 900x1164 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
-image 450,15 0x0 node 6
-image 160,34 137x47 node 17
-image 614,34 44x47 node 20
-image 665,34 38x47 node 23
-image 710,34 40x47 node 26
+background 0,0 0x0 in 0,0 900x101 [true, false] node 5
+image 450,15 0x0 node 7
+background 0,21 0x0 in 0,21 900x80 [true, true] node 9
+image 160,34 137x47 node 19
+image 614,34 44x47 node 22
+image 665,34 38x47 node 25
+image 710,34 40x47 node 28
 fill 0,101 900x301 [247, 247, 247, 255]
 text 242,185 32px "He'zo zocajil fofe pujowem"
 text 212,219 14px "He dejufes nir tabijige ju fofe pujowem, ra vum sivow. Co vum'g vuta"
@@ -108,7 +114,7 @@ fill 0,402 900x628 [255, 255, 255, 255]
 border 0,402 900x628 [1.0, 0.0, 1.0, 0.0]
 text 264,480 24px "Koni vum tima nir jokosu codal?"
 border 170,517 260x437 [1.0, 1.0, 1.0, 1.0]
-image 171,518 258x258 node 73
+image 171,518 258x258 node 75
 text 186,815 18px "Behu Canin"
 text 186,836 14px "Nir sowacup rokana"
 text 186,857 14px "popejinu gub va job!"
@@ -116,7 +122,7 @@ text 372,812 14px "$44.64"
 fill 186,893 228x45 [255, 111, 111, 255]
 text 268,920 14px "Jije Job!"
 border 470,541 260x389 [1.0, 1.0, 1.0, 1.0]
-image 471,542 258x210 node 102
+image 471,542 258x210 node 104
 text 486,791 18px "Vovede Dikulus"
 text 486,812 14px "Nus ripo pujac!"
 text 486,833 14px "\u{a0}"

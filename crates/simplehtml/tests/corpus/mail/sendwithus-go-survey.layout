@@ -24,26 +24,37 @@ text 99,339 16px "Rosahifisas"
 text 397,339 16px "Honitohul"
 text 30,362 16px "\u{a0}"
 fill 130,344 31x27 [235, 235, 235, 255]
+background 130,344 0x0 in 130,344 31x27 [true, true] node 71
 text 142,361 13px "\u{a0}"
 fill 160,344 31x27 [235, 235, 235, 255]
+background 160,344 0x0 in 160,344 31x27 [true, true] node 76
 text 173,361 13px "\u{a0}"
 fill 192,344 31x27 [235, 235, 235, 255]
+background 192,344 0x0 in 192,344 31x27 [true, true] node 81
 text 204,361 13px "\u{a0}"
 fill 222,344 31x27 [235, 235, 235, 255]
+background 222,344 0x0 in 222,344 31x27 [true, true] node 86
 text 235,361 13px "\u{a0}"
 fill 254,344 31x27 [235, 235, 235, 255]
+background 254,344 0x0 in 254,344 31x27 [true, true] node 91
 text 266,361 13px "\u{a0}"
 fill 284,344 31x27 [235, 235, 235, 255]
+background 284,344 0x0 in 284,344 31x27 [true, true] node 96
 text 297,361 13px "\u{a0}"
 fill 316,344 31x27 [235, 235, 235, 255]
+background 316,344 0x0 in 316,344 31x27 [true, true] node 101
 text 328,361 13px "\u{a0}"
 fill 346,344 31x27 [235, 235, 235, 255]
+background 346,344 0x0 in 346,344 31x27 [true, true] node 106
 text 359,361 13px "\u{a0}"
 fill 378,344 31x27 [235, 235, 235, 255]
+background 378,344 0x0 in 378,344 31x27 [true, true] node 111
 text 390,361 13px "\u{a0}"
 fill 408,344 31x27 [235, 235, 235, 255]
+background 408,344 0x0 in 408,344 31x27 [true, true] node 116
 text 421,361 13px "\u{a0}"
 fill 440,344 31x27 [235, 235, 235, 255]
+background 440,344 0x0 in 440,344 31x27 [true, true] node 121
 text 452,361 13px "\u{a0}"
 text 470,362 16px "\u{a0}"
 text 30,385 16px "\u{a0}"
@@ -106,26 +117,37 @@ text 99,339 16px "Rosahifisas"
 text 397,339 16px "Honitohul"
 text 30,362 16px "\u{a0}"
 fill 130,344 31x27 [235, 235, 235, 255]
+background 130,344 0x0 in 130,344 31x27 [true, true] node 71
 text 142,361 13px "\u{a0}"
 fill 160,344 31x27 [235, 235, 235, 255]
+background 160,344 0x0 in 160,344 31x27 [true, true] node 76
 text 173,361 13px "\u{a0}"
 fill 192,344 31x27 [235, 235, 235, 255]
+background 192,344 0x0 in 192,344 31x27 [true, true] node 81
 text 204,361 13px "\u{a0}"
 fill 222,344 31x27 [235, 235, 235, 255]
+background 222,344 0x0 in 222,344 31x27 [true, true] node 86
 text 235,361 13px "\u{a0}"
 fill 254,344 31x27 [235, 235, 235, 255]
+background 254,344 0x0 in 254,344 31x27 [true, true] node 91
 text 266,361 13px "\u{a0}"
 fill 284,344 31x27 [235, 235, 235, 255]
+background 284,344 0x0 in 284,344 31x27 [true, true] node 96
 text 297,361 13px "\u{a0}"
 fill 316,344 31x27 [235, 235, 235, 255]
+background 316,344 0x0 in 316,344 31x27 [true, true] node 101
 text 328,361 13px "\u{a0}"
 fill 346,344 31x27 [235, 235, 235, 255]
+background 346,344 0x0 in 346,344 31x27 [true, true] node 106
 text 359,361 13px "\u{a0}"
 fill 378,344 31x27 [235, 235, 235, 255]
+background 378,344 0x0 in 378,344 31x27 [true, true] node 111
 text 390,361 13px "\u{a0}"
 fill 408,344 31x27 [235, 235, 235, 255]
+background 408,344 0x0 in 408,344 31x27 [true, true] node 116
 text 421,361 13px "\u{a0}"
 fill 440,344 31x27 [235, 235, 235, 255]
+background 440,344 0x0 in 440,344 31x27 [true, true] node 121
 text 452,361 13px "\u{a0}"
 text 470,362 16px "\u{a0}"
 text 30,385 16px "\u{a0}"
@@ -188,26 +210,37 @@ text 249,339 16px "Rosahifisas"
 text 547,339 16px "Honitohul"
 text 180,362 16px "\u{a0}"
 fill 280,344 31x27 [235, 235, 235, 255]
+background 280,344 0x0 in 280,344 31x27 [true, true] node 71
 text 292,361 13px "\u{a0}"
 fill 310,344 31x27 [235, 235, 235, 255]
+background 310,344 0x0 in 310,344 31x27 [true, true] node 76
 text 323,361 13px "\u{a0}"
 fill 342,344 31x27 [235, 235, 235, 255]
+background 342,344 0x0 in 342,344 31x27 [true, true] node 81
 text 354,361 13px "\u{a0}"
 fill 372,344 31x27 [235, 235, 235, 255]
+background 372,344 0x0 in 372,344 31x27 [true, true] node 86
 text 385,361 13px "\u{a0}"
 fill 404,344 31x27 [235, 235, 235, 255]
+background 404,344 0x0 in 404,344 31x27 [true, true] node 91
 text 416,361 13px "\u{a0}"
 fill 434,344 31x27 [235, 235, 235, 255]
+background 434,344 0x0 in 434,344 31x27 [true, true] node 96
 text 447,361 13px "\u{a0}"
 fill 466,344 31x27 [235, 235, 235, 255]
+background 466,344 0x0 in 466,344 31x27 [true, true] node 101
 text 478,361 13px "\u{a0}"
 fill 496,344 31x27 [235, 235, 235, 255]
+background 496,344 0x0 in 496,344 31x27 [true, true] node 106
 text 509,361 13px "\u{a0}"
 fill 528,344 31x27 [235, 235, 235, 255]
+background 528,344 0x0 in 528,344 31x27 [true, true] node 111
 text 540,361 13px "\u{a0}"
 fill 558,344 31x27 [235, 235, 235, 255]
+background 558,344 0x0 in 558,344 31x27 [true, true] node 116
 text 571,361 13px "\u{a0}"
 fill 590,344 31x27 [235, 235, 235, 255]
+background 590,344 0x0 in 590,344 31x27 [true, true] node 121
 text 602,361 13px "\u{a0}"
 text 620,362 16px "\u{a0}"
 text 180,385 16px "\u{a0}"

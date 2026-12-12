@@ -5,6 +5,7 @@ fill 0,0 530x1001 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [13, 1, 2, 255]
+background 265,241 0x0 in 0,90 530x303 [false, false] node 17
 text 15,236 32px "MESA WAPIV NA ZIL"
 text 15,268 24px "Vih row'h gutacev dife vih'le bopanal!"
 border 15,393 500x175 [0.0, 0.0, 1.0, 0.0]
@@ -14,7 +15,7 @@ border 175,500 180x37 [1.0, 1.0, 1.0, 1.0]
 text 201,523 16px "Hilu:"
 text 249,523 16px "6711720189"
 border 29,598 92x92 [1.0, 1.0, 1.0, 1.0]
-image 30,599 90x90 node 65
+image 30,599 90x90 node 66
 text 36,710 12px "Jofo:"
 text 72,710 12px "Kon Zep"
 text 135,613 16px "D hif va ki Sulipen Vah zawimum bahor D kev ci"
@@ -28,10 +29,10 @@ text 67,764 13px "Hila va"
 text 165,765 16px "\u{a0}"
 text 40,816 16px "\u{a0}"
 fill 0,846 530x155 [194, 194, 194, 255]
-image 166,876 61x51 node 111
-image 234,876 61x51 node 114
-image 304,876 61x51 node 117
-image 204,967 123x24 node 126
+image 166,876 61x51 node 112
+image 234,876 61x51 node 115
+image 304,876 61x51 node 118
+image 204,967 123x24 node 127
 link 0 15,744 150x33
 link 0 166,876 61x51
 link 0 234,876 61x51
@@ -44,6 +45,7 @@ fill 0,0 600x1001 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [13, 1, 2, 255]
+background 300,241 0x0 in 0,90 600x303 [false, false] node 17
 text 50,236 32px "MESA WAPIV NA ZIL"
 text 50,268 24px "Vih row'h gutacev dife vih'le bopanal!"
 border 50,393 500x175 [0.0, 0.0, 1.0, 0.0]
@@ -53,7 +55,7 @@ border 210,500 180x37 [1.0, 1.0, 1.0, 1.0]
 text 236,523 16px "Hilu:"
 text 284,523 16px "6711720189"
 border 64,598 92x92 [1.0, 1.0, 1.0, 1.0]
-image 65,599 90x90 node 65
+image 65,599 90x90 node 66
 text 71,710 12px "Jofo:"
 text 107,710 12px "Kon Zep"
 text 170,613 16px "D hif va ki Sulipen Vah zawimum bahor D kev ci"
@@ -67,10 +69,10 @@ text 102,764 13px "Hila va"
 text 200,765 16px "\u{a0}"
 text 75,816 16px "\u{a0}"
 fill 0,846 600x155 [194, 194, 194, 255]
-image 200,876 61x51 node 111
-image 270,876 61x51 node 114
-image 338,876 61x51 node 117
-image 238,967 123x24 node 126
+image 200,876 61x51 node 112
+image 270,876 61x51 node 115
+image 338,876 61x51 node 118
+image 238,967 123x24 node 127
 link 0 50,744 150x33
 link 0 200,876 61x51
 link 0 270,876 61x51
@@ -83,6 +85,7 @@ fill 0,0 900x1001 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [13, 1, 2, 255]
+background 450,241 0x0 in 0,90 900x303 [false, false] node 17
 text 200,236 32px "MESA WAPIV NA ZIL"
 text 200,268 24px "Vih row'h gutacev dife vih'le bopanal!"
 border 200,393 500x175 [0.0, 0.0, 1.0, 0.0]
@@ -92,7 +95,7 @@ border 360,500 180x37 [1.0, 1.0, 1.0, 1.0]
 text 386,523 16px "Hilu:"
 text 434,523 16px "6711720189"
 border 214,598 92x92 [1.0, 1.0, 1.0, 1.0]
-image 215,599 90x90 node 65
+image 215,599 90x90 node 66
 text 221,710 12px "Jofo:"
 text 257,710 12px "Kon Zep"
 text 320,613 16px "D hif va ki Sulipen Vah zawimum bahor D kev ci"
@@ -106,10 +109,10 @@ text 252,764 13px "Hila va"
 text 350,765 16px "\u{a0}"
 text 225,816 16px "\u{a0}"
 fill 0,846 900x155 [194, 194, 194, 255]
-image 350,876 61x51 node 111
-image 420,876 61x51 node 114
-image 488,876 61x51 node 117
-image 388,967 123x24 node 126
+image 350,876 61x51 node 112
+image 420,876 61x51 node 115
+image 488,876 61x51 node 118
+image 388,967 123x24 node 127
 link 0 200,744 150x33
 link 0 350,876 61x51
 link 0 420,876 61x51

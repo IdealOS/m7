@@ -2,11 +2,13 @@
 size 360x1176
 fill 0,0 360x1176 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x414 [247, 247, 247, 255]
 text 116,185 32px "Jiga sasim zok wujekas!"
 text 60,219 14px "Hu rudahi tu vop loh dace ruwe hu vedi wujekas bod jiga sasim"
@@ -37,13 +39,13 @@ text 320,581 14px "Cit"
 border 483,566 97x27 [0.0, 0.0, 1.0, 0.0]
 text 483,581 14px "Puvor"
 border 20,613 112x94 [1.0, 1.0, 1.0, 1.0]
-image 21,614 110x92 node 114
+image 21,614 110x92 node 116
 text 145,628 14px "Govohu Kefelun"
 text 145,649 14px "Zam potu lolam"
 text 320,628 14px "9"
 text 483,628 14px "$0.53"
 border 20,734 112x94 [1.0, 1.0, 1.0, 1.0]
-image 21,734 110x92 node 131
+image 21,734 110x92 node 133
 text 145,748 14px "Raju Hulis"
 text 145,769 14px "Toresa gosili"
 text 320,748 14px "9"
@@ -67,11 +69,13 @@ link 0 262,276 35x45 296,276 7x45 304,276 35x45 222,276 155x45
 size 600x1176
 fill 0,0 600x1176 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x414 [247, 247, 247, 255]
 text 116,185 32px "Jiga sasim zok wujekas!"
 text 60,219 14px "Hu rudahi tu vop loh dace ruwe hu vedi wujekas bod jiga sasim"
@@ -102,13 +106,13 @@ text 320,581 14px "Cit"
 border 483,566 97x27 [0.0, 0.0, 1.0, 0.0]
 text 483,581 14px "Puvor"
 border 20,613 112x94 [1.0, 1.0, 1.0, 1.0]
-image 21,614 110x92 node 114
+image 21,614 110x92 node 116
 text 145,628 14px "Govohu Kefelun"
 text 145,649 14px "Zam potu lolam"
 text 320,628 14px "9"
 text 483,628 14px "$0.53"
 border 20,734 112x94 [1.0, 1.0, 1.0, 1.0]
-image 21,734 110x92 node 131
+image 21,734 110x92 node 133
 text 145,748 14px "Raju Hulis"
 text 145,769 14px "Toresa gosili"
 text 320,748 14px "9"
@@ -132,11 +136,13 @@ link 0 262,276 35x45 296,276 7x45 304,276 35x45 222,276 155x45
 size 900x1176
 fill 0,0 900x1176 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
-image 450,15 0x0 node 6
-image 160,34 137x47 node 17
-image 614,34 44x47 node 20
-image 665,34 38x47 node 23
-image 710,34 40x47 node 26
+background 0,0 0x0 in 0,0 900x101 [true, false] node 5
+image 450,15 0x0 node 7
+background 0,21 0x0 in 0,21 900x80 [true, true] node 9
+image 160,34 137x47 node 19
+image 614,34 44x47 node 22
+image 665,34 38x47 node 25
+image 710,34 40x47 node 28
 fill 0,101 900x414 [247, 247, 247, 255]
 text 266,185 32px "Jiga sasim zok wujekas!"
 text 210,219 14px "Hu rudahi tu vop loh dace ruwe hu vedi wujekas bod jiga sasim"
@@ -167,13 +173,13 @@ text 470,581 14px "Cit"
 border 633,566 97x27 [0.0, 0.0, 1.0, 0.0]
 text 633,581 14px "Puvor"
 border 170,613 112x94 [1.0, 1.0, 1.0, 1.0]
-image 171,614 110x92 node 114
+image 171,614 110x92 node 116
 text 295,628 14px "Govohu Kefelun"
 text 295,649 14px "Zam potu lolam"
 text 470,628 14px "9"
 text 633,628 14px "$0.53"
 border 170,734 112x94 [1.0, 1.0, 1.0, 1.0]
-image 171,734 110x92 node 131
+image 171,734 110x92 node 133
 text 295,748 14px "Raju Hulis"
 text 295,769 14px "Toresa gosili"
 text 470,748 14px "9"

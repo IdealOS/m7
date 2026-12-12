@@ -2,11 +2,13 @@
 size 360x686
 fill 0,0 360x686 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x450 [247, 247, 247, 255]
 text 84,185 32px "Ken do palu vini bij suzub!"
 text 76,219 14px "Fato domanir va safu dajokamev mo do wim juk mefo do marevuf tin"
@@ -15,11 +17,11 @@ text 237,261 14px "lepi tin gozifake."
 fill 50,297 500x194 [255, 255, 255, 255]
 border 50,297 500x194 [1.0, 1.0, 1.0, 1.0]
 text 152,346 18px "Juhuk r ladu mo wola tin gozifake"
-image 143,382 11x21 node 56
-image 219,382 11x21 node 59
-image 294,382 11x21 node 62
-image 370,382 11x21 node 65
-image 446,382 11x21 node 68
+image 143,382 11x21 node 58
+image 219,382 11x21 node 61
+image 294,382 11x21 node 64
+image 370,382 11x21 node 67
+image 446,382 11x21 node 70
 text 111,424 14px "Mawogaviwew"
 text 278,424 14px "Zezefod"
 text 426,424 14px "Bivasulot"
@@ -32,11 +34,13 @@ text 262,634 14px "Zafiselowu"
 size 600x686
 fill 0,0 600x686 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x450 [247, 247, 247, 255]
 text 84,185 32px "Ken do palu vini bij suzub!"
 text 76,219 14px "Fato domanir va safu dajokamev mo do wim juk mefo do marevuf tin"
@@ -45,11 +49,11 @@ text 237,261 14px "lepi tin gozifake."
 fill 50,297 500x194 [255, 255, 255, 255]
 border 50,297 500x194 [1.0, 1.0, 1.0, 1.0]
 text 152,346 18px "Juhuk r ladu mo wola tin gozifake"
-image 143,382 11x21 node 56
-image 219,382 11x21 node 59
-image 294,382 11x21 node 62
-image 370,382 11x21 node 65
-image 446,382 11x21 node 68
+image 143,382 11x21 node 58
+image 219,382 11x21 node 61
+image 294,382 11x21 node 64
+image 370,382 11x21 node 67
+image 446,382 11x21 node 70
 text 111,424 14px "Mawogaviwew"
 text 278,424 14px "Zezefod"
 text 426,424 14px "Bivasulot"
@@ -62,11 +66,13 @@ text 262,634 14px "Zafiselowu"
 size 900x900
 fill 0,0 900x900 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
-image 450,15 0x0 node 6
-image 160,34 137x47 node 17
-image 614,34 44x47 node 20
-image 665,34 38x47 node 23
-image 710,34 40x47 node 26
+background 0,0 0x0 in 0,0 900x101 [true, false] node 5
+image 450,15 0x0 node 7
+background 0,21 0x0 in 0,21 900x80 [true, true] node 9
+image 160,34 137x47 node 19
+image 614,34 44x47 node 22
+image 665,34 38x47 node 25
+image 710,34 40x47 node 28
 fill 0,101 900x450 [247, 247, 247, 255]
 text 234,185 32px "Ken do palu vini bij suzub!"
 text 226,219 14px "Fato domanir va safu dajokamev mo do wim juk mefo do marevuf tin"
@@ -75,11 +81,11 @@ text 387,261 14px "lepi tin gozifake."
 fill 200,297 500x194 [255, 255, 255, 255]
 border 200,297 500x194 [1.0, 1.0, 1.0, 1.0]
 text 302,346 18px "Juhuk r ladu mo wola tin gozifake"
-image 293,382 11x21 node 56
-image 369,382 11x21 node 59
-image 444,382 11x21 node 62
-image 520,382 11x21 node 65
-image 596,382 11x21 node 68
+image 293,382 11x21 node 58
+image 369,382 11x21 node 61
+image 444,382 11x21 node 64
+image 520,382 11x21 node 67
+image 596,382 11x21 node 70
 text 261,424 14px "Mawogaviwew"
 text 428,424 14px "Zezefod"
 text 576,424 14px "Bivasulot"

@@ -1,7 +1,7 @@
 
 == 360px
 fuel 994
-allocations 2734
+allocations 2668
 boxes 323
 text_runs 242
 words 772
@@ -17,7 +17,7 @@ paints 226
 
 == 600px
 fuel 994
-allocations 2734
+allocations 2668
 boxes 323
 text_runs 242
 words 772
@@ -33,7 +33,7 @@ paints 226
 
 == 900px
 fuel 996
-allocations 2721
+allocations 2655
 boxes 324
 text_runs 242
 words 773
@@ -49,7 +49,7 @@ paints 241
 
 == resized 600, 595, 590px
 fuel 565
-allocations 357
+allocations 323
 boxes 28
 text_runs 9
 words 0

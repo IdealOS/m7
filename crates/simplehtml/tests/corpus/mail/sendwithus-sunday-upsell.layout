@@ -14,6 +14,7 @@ image 0,271 0x0 node 35
 fill 0,271 600x529 [255, 255, 255, 255]
 fill 0,271 600x529 [255, 255, 255, 255]
 fill 0,271 234x113 [255, 255, 255, 255]
+background 0,271 0x0 in 0,271 234x113 [false, false] node 48
 text 126,321 45px "98%"
 text 234,306 30px "Legojuz tan rif"
 text 234,336 30px "gafabum d 98%"
@@ -26,9 +27,9 @@ fill 210,545 180x45 [245, 119, 78, 255]
 text 268,573 18px "Legojuz"
 fill 0,622 600x178 [54, 54, 54, 255]
 fill 0,622 600x126 [54, 54, 54, 255]
-image 191,665 62x56 node 90
-image 262,665 68x56 node 92
-image 339,665 61x56 node 94
+image 191,665 62x56 node 91
+image 262,665 68x56 node 93
+image 339,665 61x56 node 95
 text 209,760 14px "© 3896 Wik Nelaca Podowiva"
 text 164,781 14px "Hawi le juvosuv | Nivujum | Rurakigifer"
 text 0,796 12px "\u{a0}"
@@ -53,6 +54,7 @@ image 0,271 0x0 node 35
 fill 0,271 600x529 [255, 255, 255, 255]
 fill 0,271 600x529 [255, 255, 255, 255]
 fill 0,271 234x113 [255, 255, 255, 255]
+background 0,271 0x0 in 0,271 234x113 [false, false] node 48
 text 126,321 45px "98%"
 text 234,306 30px "Legojuz tan rif"
 text 234,336 30px "gafabum d 98%"
@@ -65,9 +67,9 @@ fill 210,545 180x45 [245, 119, 78, 255]
 text 268,573 18px "Legojuz"
 fill 0,622 600x178 [54, 54, 54, 255]
 fill 0,622 600x126 [54, 54, 54, 255]
-image 191,665 62x56 node 90
-image 262,665 68x56 node 92
-image 339,665 61x56 node 94
+image 191,665 62x56 node 91
+image 262,665 68x56 node 93
+image 339,665 61x56 node 95
 text 209,760 14px "© 3896 Wik Nelaca Podowiva"
 text 164,781 14px "Hawi le juvosuv | Nivujum | Rurakigifer"
 text 0,796 12px "\u{a0}"
@@ -92,6 +94,7 @@ image 150,271 0x0 node 35
 fill 150,271 600x529 [255, 255, 255, 255]
 fill 150,271 600x529 [255, 255, 255, 255]
 fill 150,271 234x113 [255, 255, 255, 255]
+background 150,271 0x0 in 150,271 234x113 [false, false] node 48
 text 276,321 45px "98%"
 text 384,306 30px "Legojuz tan rif"
 text 384,336 30px "gafabum d 98%"
@@ -104,9 +107,9 @@ fill 360,545 180x45 [245, 119, 78, 255]
 text 418,573 18px "Legojuz"
 fill 150,622 600x178 [54, 54, 54, 255]
 fill 150,622 600x126 [54, 54, 54, 255]
-image 341,665 62x56 node 90
-image 412,665 68x56 node 92
-image 489,665 61x56 node 94
+image 341,665 62x56 node 91
+image 412,665 68x56 node 93
+image 489,665 61x56 node 95
 text 359,760 14px "© 3896 Wik Nelaca Podowiva"
 text 314,781 14px "Hawi le juvosuv | Nivujum | Rurakigifer"
 text 150,796 12px "\u{a0}"

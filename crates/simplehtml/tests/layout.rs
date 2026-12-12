@@ -1048,3 +1048,40 @@ fn a_word_broken_anywhere_is_no_narrower_than_its_widest_letter() {
         assert_eq!(texts(&l).len(), 5, "{word}: a letter a line: {:?}", texts(&l));
     }
 }
+
+#[test]
+fn a_background_picture_is_placed_in_its_box_by_size_and_position() {
+    // A 200x100 picture in a 400x200 cell (no padding, no border).
+    let html = |style: &str| {
+        format!(
+            "<table style='border-spacing:0'><tr><td style='width:400px;height:200px;padding:0;\
+             background:url(https://x/a.png) {style}'>x</td></tr></table>"
+        )
+    };
+    let placed = |style: &str, known: bool| {
+        let doc = normalize(&html(style));
+        let size = |_| known.then_some((200.0, 100.0));
+        let l = layout(&doc, 600.0, &mut Fixed, &size);
+        let found = l.paints.iter().find_map(|p| match p {
+            Paint::Background { clip, rect, repeat, node, .. } => Some((*clip, *rect, *repeat, *node)),
+            _ => None,
+        });
+        let (clip, rect, repeat, node) = found.expect("a background");
+        assert!(matches!(&doc.nodes[node as usize].kind, simplehtml::Kind::Image(i) if i.background));
+        assert_eq!((clip.w, clip.h), (400.0, 200.0), "{style}: cut to the cell");
+        ((rect.x - clip.x, rect.y - clip.y, rect.w, rect.h), repeat)
+    };
+    assert_eq!(
+        placed("", true),
+        ((0.0, 0.0, 200.0, 100.0), [true, true]),
+        "its own size, top left, repeated"
+    );
+    assert_eq!(placed("no-repeat center", true), ((100.0, 50.0, 200.0, 100.0), [false, false]));
+    assert_eq!(placed("no-repeat right bottom", true).0, (200.0, 100.0, 200.0, 100.0));
+    assert_eq!(placed("no-repeat 10px 20px", true).0, (10.0, 20.0, 200.0, 100.0));
+    assert_eq!(placed("center / cover", true).0, (0.0, 0.0, 400.0, 200.0), "as small as covers it");
+    assert_eq!(placed("0 0 / contain", true).0, (0.0, 0.0, 400.0, 200.0), "as large as fits");
+    assert_eq!(placed("0 0 / 100px", true).0, (0.0, 0.0, 100.0, 50.0), "a width keeps its proportions");
+    assert_eq!(placed("repeat-x", true).1, [true, false]);
+    assert_eq!(placed("center", false).0.2, 0.0, "nowhere until its size is known");
+}

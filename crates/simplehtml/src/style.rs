@@ -183,6 +183,20 @@ pub enum Side {
     Both,
 }
 
+/// `background-size`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum BackgroundSize {
+    /// The picture's own size.
+    Auto,
+    /// As small as covers the box.
+    Cover,
+    /// As large as fits in it.
+    Contain,
+    /// A width and height, either `Auto` (from the other, by the picture's
+    /// proportions).
+    Size(Length, Length),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ListStyle {
     None,
@@ -235,6 +249,19 @@ pub struct Style {
     pub color: Rgba,
     #[serde(skip_serializing_if = "initial::background")]
     pub background: Rgba,
+    /// A `background-image` in this band. The picture itself is the box's
+    /// first child: an image node marked as its background.
+    #[serde(skip_serializing_if = "initial::background_image")]
+    pub background_image: bool,
+    #[serde(skip_serializing_if = "initial::background_size")]
+    pub background_size: BackgroundSize,
+    /// Across and down, from the padding box's top left: a percentage puts
+    /// that point of the picture at that point of the box.
+    #[serde(skip_serializing_if = "initial::background_position")]
+    pub background_position: [Length; 2],
+    /// Repeated across, and down.
+    #[serde(skip_serializing_if = "initial::background_repeat")]
+    pub background_repeat: [bool; 2],
     #[serde(skip_serializing_if = "initial::family")]
     pub family: Family,
     #[serde(skip_serializing_if = "initial::font_size")]
@@ -338,6 +365,18 @@ mod initial {
     }
     pub fn background(v: &Rgba) -> bool {
         *v == style().background
+    }
+    pub fn background_image(v: &bool) -> bool {
+        *v == style().background_image
+    }
+    pub fn background_size(v: &BackgroundSize) -> bool {
+        *v == style().background_size
+    }
+    pub fn background_position(v: &[Length; 2]) -> bool {
+        *v == style().background_position
+    }
+    pub fn background_repeat(v: &[bool; 2]) -> bool {
+        *v == style().background_repeat
     }
     pub fn family(v: &Family) -> bool {
         *v == style().family
@@ -454,6 +493,10 @@ impl Default for Style {
             display: Display::Inline,
             color: Rgba::BLACK,
             background: Rgba::TRANSPARENT,
+            background_image: false,
+            background_size: BackgroundSize::Auto,
+            background_position: [Length::Percent(0.0); 2],
+            background_repeat: [true; 2],
             family: Family::Serif,
             font_size: 16.0,
             font_weight: 400,
@@ -540,6 +583,13 @@ impl Style {
         }
         for l in [self.width, self.height, self.min_width, self.max_width, self.min_height, self.max_height] {
             length("size", l, 0.0)?;
+        }
+        if let BackgroundSize::Size(w, h) = self.background_size {
+            length("background size", w, 0.0)?;
+            length("background size", h, 0.0)?;
+        }
+        for l in self.background_position {
+            length("background position", l, -MAX_LENGTH)?;
         }
         for i in 0..4 {
             length("margin", self.margin[i], -MAX_LENGTH)?;
@@ -636,6 +686,40 @@ impl Style {
                 } else if let Some(c) = tokens(v).find_map(color::parse) {
                     self.background = c;
                 }
+                // The shorthand sets the picture's properties too, to their
+                // initial values where it doesn't give them.
+                self.background_image = tokens(v).any(|t| url_of(t).is_some());
+                // `position / size`: the slash outside `url(…)`, which may
+                // have slashes of its own.
+                let (mut at, mut sized) = (Vec::new(), String::new());
+                for t in tokens(lower) {
+                    if !sized.is_empty() || (t.contains('/') && !t.contains('(')) {
+                        let (before, after) = t.split_once('/').unwrap_or(("", t));
+                        if sized.is_empty() {
+                            if !before.is_empty() {
+                                at.push(before);
+                            }
+                            sized.push(' ');
+                        }
+                        sized.push_str(after);
+                        sized.push(' ');
+                    } else {
+                        at.push(t);
+                    }
+                }
+                self.background_repeat = at.iter().copied().find_map(repeat).unwrap_or([true; 2]);
+                self.background_position = position(at.iter().copied(), |t: &str| length(t, size))
+                    .unwrap_or([Length::Percent(0.0); 2]);
+                self.background_size =
+                    background_size(&sized, |t: &str| dimension(t, size)).unwrap_or(BackgroundSize::Auto);
+            }
+            "background-image" => self.background_image = tokens(v).any(|t| url_of(t).is_some()),
+            "background-repeat" => set(&mut self.background_repeat, tokens(lower).find_map(repeat)),
+            "background-position" => {
+                set(&mut self.background_position, position(tokens(lower), |t: &str| length(t, size)))
+            }
+            "background-size" => {
+                set(&mut self.background_size, background_size(lower, |t: &str| dimension(t, size)))
             }
             "font-family" => self.family = family(lower),
             "font-size" => set(&mut self.font_size, font_size(lower, parent_size)),
@@ -1026,6 +1110,10 @@ const PROPERTIES: &[&str] = &[
     "color",
     "background-color",
     "background",
+    "background-image",
+    "background-repeat",
+    "background-position",
+    "background-size",
     "font-family",
     "font-size",
     "font-weight",
@@ -1117,6 +1205,10 @@ pub fn verdict(name: &str, value: &str) -> Verdict {
             ("display", "inline-block"),
             ("color", "#123456"),
             ("background-color", "#654321"),
+            ("background-image", "url(a.png)"),
+            ("background-repeat", "no-repeat"),
+            ("background-position", "center"),
+            ("background-size", "cover"),
             ("font-family", "monospace"),
             ("font-size", "31px"),
             ("font-weight", "900"),
@@ -1190,6 +1282,91 @@ fn set<T>(slot: &mut T, value: Option<T>) {
 }
 
 /// Space-separated words, keeping functions such as `rgb(1, 2, 3)` whole.
+/// A `background` or `background-image` value's picture, if it has one:
+/// `Some(None)` where it sets none (`none`, a gradient, a colour alone).
+/// `None` for any other property, or a value that keeps what was there.
+pub fn background_url<'v>(name: &str, value: &'v str) -> Option<Option<&'v str>> {
+    let keeps = |v: &str| {
+        matches!(v.trim().to_ascii_lowercase().as_str(), "inherit" | "initial" | "unset" | "revert")
+    };
+    match name {
+        "background" | "background-image" if !keeps(value) => Some(tokens(value).find_map(url_of)),
+        _ => None,
+    }
+}
+
+/// `url(…)`'s address, unquoted.
+fn url_of(t: &str) -> Option<&str> {
+    t.get(..4).filter(|p| p.eq_ignore_ascii_case("url("))?;
+    let rest = t[4..].strip_suffix(')')?.trim();
+    let rest = rest
+        .strip_prefix('"')
+        .and_then(|r| r.strip_suffix('"'))
+        .or_else(|| rest.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
+        .unwrap_or(rest)
+        .trim();
+    (!rest.is_empty()).then_some(rest)
+}
+
+fn repeat(t: &str) -> Option<[bool; 2]> {
+    match t {
+        "repeat" => Some([true, true]),
+        "no-repeat" => Some([false, false]),
+        "repeat-x" => Some([true, false]),
+        "repeat-y" => Some([false, true]),
+        _ => None,
+    }
+}
+
+/// `background-position` from its words: up to two, keywords or lengths.
+/// With one, the other is `center`.
+fn position<'v>(
+    words: impl Iterator<Item = &'v str>,
+    size: impl Fn(&str) -> Option<Length>,
+) -> Option<[Length; 2]> {
+    let (mut x, mut y) = (None, None);
+    let mut lengths = Vec::new();
+    let mut any = false;
+    for w in words {
+        match w {
+            "left" => x = Some(Length::Percent(0.0)),
+            "right" => x = Some(Length::Percent(100.0)),
+            "top" => y = Some(Length::Percent(0.0)),
+            "bottom" => y = Some(Length::Percent(100.0)),
+            "center" => lengths.push(Length::Percent(50.0)),
+            _ => match size(w) {
+                Some(l) if l != Length::Auto => lengths.push(l),
+                _ => continue,
+            },
+        }
+        any = true;
+    }
+    if !any {
+        return None;
+    }
+    let mut more = lengths.into_iter();
+    let x = x.or_else(|| more.next());
+    let y = y.or_else(|| more.next());
+    Some([x.unwrap_or(Length::Percent(50.0)), y.unwrap_or(Length::Percent(50.0))])
+}
+
+fn background_size(v: &str, size: impl Fn(&str) -> Option<Length>) -> Option<BackgroundSize> {
+    let mut words = tokens(v);
+    let first = words.next()?;
+    match first {
+        "cover" => return Some(BackgroundSize::Cover),
+        "contain" => return Some(BackgroundSize::Contain),
+        _ => {}
+    }
+    let w = size(first)?;
+    let h = words.next().map_or(Some(Length::Auto), &size)?;
+    Some(if (w, h) == (Length::Auto, Length::Auto) {
+        BackgroundSize::Auto
+    } else {
+        BackgroundSize::Size(w, h)
+    })
+}
+
 fn tokens(v: &str) -> impl Iterator<Item = &str> {
     let mut rest = v.trim();
     std::iter::from_fn(move || {
@@ -1492,6 +1669,10 @@ mod tests {
             let value = match p {
                 "display" => "inline",
                 "color" | "background-color" | "background" | "border-color" => "#abcdef",
+                "background-image" => "url(a.png)",
+                "background-repeat" => "no-repeat",
+                "background-position" => "center",
+                "background-size" => "cover",
                 "font-family" => "serif",
                 "font" => "italic 20px serif",
                 "font-weight" => "bold",

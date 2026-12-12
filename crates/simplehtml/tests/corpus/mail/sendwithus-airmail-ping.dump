@@ -9,8 +9,10 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
           Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Top}
+            img Remote("https://example.com/buf22s3b4503psmmbdrzopbno04bthfatzc7s0ixl8b4c3l3ck.png") alt="" NonexNone hidden
             Generic Block
         Presentation TableRow
+          img Remote("https://example.com/f0824qpz99v0mga5nki8dui3o31tt2sc9wgv4t3p0tb5wg7mfsts1.png") alt="" NonexNone hidden
           Presentation cell 1x1 Block {clear Both, valign Middle}
             Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic Inline {weight 700}
@@ -48,6 +50,7 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
                                       ". "
                               Generic Block {align Center}
                                 Link InlineBlock {color #ffffff, bg #41cc00, size 17, weight 700, width Px(230.0), border [1.0, 1.0, 1.0, 1.0]} -> #
+                                  img Remote("https://example.com/aecof2mk8kx65xzsja0dc40fkut1hx18vbk1d4b1eaeh3ajiugu5uwtnzrvl.png") alt="" NonexNone hidden
                                   "Potobi Wemefef Getoziro"
                               LayoutTable Table {width Percent(100.0)}
                                 Generic TableRowGroup {valign Middle}

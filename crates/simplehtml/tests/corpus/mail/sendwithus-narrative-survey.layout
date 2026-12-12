@@ -24,26 +24,37 @@ text 54,424 13px "Suf zureco"
 text 444,424 13px "Cadu zureco"
 text 20,445 13px "\u{a0}"
 fill 90,430 34x23 [248, 248, 248, 255]
+background 90,430 0x0 in 90,430 34x23 [true, true] node 81
 text 104,445 13px "\u{a0}"
 fill 128,430 34x23 [248, 248, 248, 255]
+background 128,430 0x0 in 128,430 34x23 [true, true] node 86
 text 142,445 13px "\u{a0}"
 fill 166,430 34x23 [248, 248, 248, 255]
+background 166,430 0x0 in 166,430 34x23 [true, true] node 91
 text 180,445 13px "\u{a0}"
 fill 205,430 34x23 [248, 248, 248, 255]
+background 205,430 0x0 in 205,430 34x23 [true, true] node 96
 text 218,445 13px "\u{a0}"
 fill 243,430 34x23 [248, 248, 248, 255]
+background 243,430 0x0 in 243,430 34x23 [true, true] node 101
 text 256,445 13px "\u{a0}"
 fill 281,430 34x23 [248, 248, 248, 255]
+background 281,430 0x0 in 281,430 34x23 [true, true] node 106
 text 295,445 13px "\u{a0}"
 fill 319,430 34x23 [248, 248, 248, 255]
+background 319,430 0x0 in 319,430 34x23 [true, true] node 111
 text 333,445 13px "\u{a0}"
 fill 357,430 34x23 [248, 248, 248, 255]
+background 357,430 0x0 in 357,430 34x23 [true, true] node 116
 text 371,445 13px "\u{a0}"
 fill 395,430 34x23 [248, 248, 248, 255]
+background 395,430 0x0 in 395,430 34x23 [true, true] node 121
 text 409,445 13px "\u{a0}"
 fill 434,430 34x23 [248, 248, 248, 255]
+background 434,430 0x0 in 434,430 34x23 [true, true] node 126
 text 447,445 13px "\u{a0}"
 fill 472,430 34x23 [248, 248, 248, 255]
+background 472,430 0x0 in 472,430 34x23 [true, true] node 131
 text 486,445 13px "\u{a0}"
 text 510,445 13px "\u{a0}"
 text 20,466 13px "\u{a0}"
@@ -116,26 +127,37 @@ text 54,424 13px "Suf zureco"
 text 444,424 13px "Cadu zureco"
 text 20,445 13px "\u{a0}"
 fill 90,430 34x23 [248, 248, 248, 255]
+background 90,430 0x0 in 90,430 34x23 [true, true] node 81
 text 104,445 13px "\u{a0}"
 fill 128,430 34x23 [248, 248, 248, 255]
+background 128,430 0x0 in 128,430 34x23 [true, true] node 86
 text 142,445 13px "\u{a0}"
 fill 166,430 34x23 [248, 248, 248, 255]
+background 166,430 0x0 in 166,430 34x23 [true, true] node 91
 text 180,445 13px "\u{a0}"
 fill 205,430 34x23 [248, 248, 248, 255]
+background 205,430 0x0 in 205,430 34x23 [true, true] node 96
 text 218,445 13px "\u{a0}"
 fill 243,430 34x23 [248, 248, 248, 255]
+background 243,430 0x0 in 243,430 34x23 [true, true] node 101
 text 256,445 13px "\u{a0}"
 fill 281,430 34x23 [248, 248, 248, 255]
+background 281,430 0x0 in 281,430 34x23 [true, true] node 106
 text 295,445 13px "\u{a0}"
 fill 319,430 34x23 [248, 248, 248, 255]
+background 319,430 0x0 in 319,430 34x23 [true, true] node 111
 text 333,445 13px "\u{a0}"
 fill 357,430 34x23 [248, 248, 248, 255]
+background 357,430 0x0 in 357,430 34x23 [true, true] node 116
 text 371,445 13px "\u{a0}"
 fill 395,430 34x23 [248, 248, 248, 255]
+background 395,430 0x0 in 395,430 34x23 [true, true] node 121
 text 409,445 13px "\u{a0}"
 fill 434,430 34x23 [248, 248, 248, 255]
+background 434,430 0x0 in 434,430 34x23 [true, true] node 126
 text 447,445 13px "\u{a0}"
 fill 472,430 34x23 [248, 248, 248, 255]
+background 472,430 0x0 in 472,430 34x23 [true, true] node 131
 text 486,445 13px "\u{a0}"
 text 510,445 13px "\u{a0}"
 text 20,466 13px "\u{a0}"
@@ -208,26 +230,37 @@ text 204,424 13px "Suf zureco"
 text 594,424 13px "Cadu zureco"
 text 170,445 13px "\u{a0}"
 fill 240,430 34x23 [248, 248, 248, 255]
+background 240,430 0x0 in 240,430 34x23 [true, true] node 81
 text 254,445 13px "\u{a0}"
 fill 278,430 34x23 [248, 248, 248, 255]
+background 278,430 0x0 in 278,430 34x23 [true, true] node 86
 text 292,445 13px "\u{a0}"
 fill 316,430 34x23 [248, 248, 248, 255]
+background 316,430 0x0 in 316,430 34x23 [true, true] node 91
 text 330,445 13px "\u{a0}"
 fill 355,430 34x23 [248, 248, 248, 255]
+background 355,430 0x0 in 355,430 34x23 [true, true] node 96
 text 368,445 13px "\u{a0}"
 fill 393,430 34x23 [248, 248, 248, 255]
+background 393,430 0x0 in 393,430 34x23 [true, true] node 101
 text 406,445 13px "\u{a0}"
 fill 431,430 34x23 [248, 248, 248, 255]
+background 431,430 0x0 in 431,430 34x23 [true, true] node 106
 text 445,445 13px "\u{a0}"
 fill 469,430 34x23 [248, 248, 248, 255]
+background 469,430 0x0 in 469,430 34x23 [true, true] node 111
 text 483,445 13px "\u{a0}"
 fill 507,430 34x23 [248, 248, 248, 255]
+background 507,430 0x0 in 507,430 34x23 [true, true] node 116
 text 521,445 13px "\u{a0}"
 fill 545,430 34x23 [248, 248, 248, 255]
+background 545,430 0x0 in 545,430 34x23 [true, true] node 121
 text 559,445 13px "\u{a0}"
 fill 584,430 34x23 [248, 248, 248, 255]
+background 584,430 0x0 in 584,430 34x23 [true, true] node 126
 text 597,445 13px "\u{a0}"
 fill 622,430 34x23 [248, 248, 248, 255]
+background 622,430 0x0 in 622,430 34x23 [true, true] node 131
 text 636,445 13px "\u{a0}"
 text 660,445 13px "\u{a0}"
 text 170,466 13px "\u{a0}"

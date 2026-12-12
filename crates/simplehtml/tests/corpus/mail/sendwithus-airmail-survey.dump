@@ -8,8 +8,10 @@ Document Block {color #464646, bg #ffffff, Sans, align Left}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #f9f8f8, width Percent(100.0), valign Top}
+          img Remote("https://example.com/5zzry3ct55x3vfnob45gkvfp24c8terz023i42z5zvc0ay7pga.gif") alt="" NonexNone hidden
           Generic Block {align Center}
             LayoutTable Table {align Start, width Percent(100.0)}
+              img Remote("https://example.com/5zzry3ct55x3vfnob45gkvfp24c8terz023i42z5zvc0ay7pga.gif") alt="" NonexNone hidden
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
                   Presentation cell 1x1 TableCell {align Left, width Percent(100.0), valign Top}
@@ -140,8 +142,10 @@ Document Block {color #464646, bg #ffffff, size 14, Sans, align Left}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #f9f8f8, width Percent(100.0), valign Top}
+          img Remote("https://example.com/5zzry3ct55x3vfnob45gkvfp24c8terz023i42z5zvc0ay7pga.gif") alt="" NonexNone hidden
           Generic Block {align Center}
             LayoutTable Table {align Start, width Percent(100.0)}
+              img Remote("https://example.com/5zzry3ct55x3vfnob45gkvfp24c8terz023i42z5zvc0ay7pga.gif") alt="" NonexNone hidden
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
                   Presentation cell 1x1 TableCell {align Left, width Percent(100.0), valign Top}

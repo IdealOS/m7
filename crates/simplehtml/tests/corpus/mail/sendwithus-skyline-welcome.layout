@@ -5,6 +5,7 @@ fill 0,0 530x901 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [100, 89, 75, 255]
+background 265,241 0x0 in 0,90 530x303 [false, false] node 17
 text 15,212 32px "BIJIZUS SA KALEMAC LOR!"
 text 15,263 24px "Pi tana bog faha hare"
 text 15,292 24px "be Kalemac tade!"
@@ -22,10 +23,10 @@ text 51,665 13px "Zidodesi Biv"
 text 165,666 16px "\u{a0}"
 text 40,717 16px "\u{a0}"
 fill 0,747 530x155 [194, 194, 194, 255]
-image 166,777 61x51 node 100
-image 234,777 61x51 node 103
-image 304,777 61x51 node 106
-image 204,868 123x24 node 115
+image 166,777 61x51 node 101
+image 234,777 61x51 node 104
+image 304,777 61x51 node 107
+image 204,868 123x24 node 116
 link 0 15,645 150x33
 link 0 166,777 61x51
 link 0 234,777 61x51
@@ -38,6 +39,7 @@ fill 0,0 600x901 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [100, 89, 75, 255]
+background 300,241 0x0 in 0,90 600x303 [false, false] node 17
 text 50,212 32px "BIJIZUS SA KALEMAC LOR!"
 text 50,263 24px "Pi tana bog faha hare"
 text 50,292 24px "be Kalemac tade!"
@@ -55,10 +57,10 @@ text 86,665 13px "Zidodesi Biv"
 text 200,666 16px "\u{a0}"
 text 75,717 16px "\u{a0}"
 fill 0,747 600x155 [194, 194, 194, 255]
-image 200,777 61x51 node 100
-image 270,777 61x51 node 103
-image 338,777 61x51 node 106
-image 238,868 123x24 node 115
+image 200,777 61x51 node 101
+image 270,777 61x51 node 104
+image 338,777 61x51 node 107
+image 238,868 123x24 node 116
 link 0 50,645 150x33
 link 0 200,777 61x51
 link 0 270,777 61x51
@@ -71,6 +73,7 @@ fill 0,0 900x901 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [100, 89, 75, 255]
+background 450,241 0x0 in 0,90 900x303 [false, false] node 17
 text 200,212 32px "BIJIZUS SA KALEMAC LOR!"
 text 200,263 24px "Pi tana bog faha hare"
 text 200,292 24px "be Kalemac tade!"
@@ -88,10 +91,10 @@ text 236,665 13px "Zidodesi Biv"
 text 350,666 16px "\u{a0}"
 text 225,717 16px "\u{a0}"
 fill 0,747 900x155 [194, 194, 194, 255]
-image 350,777 61x51 node 100
-image 420,777 61x51 node 103
-image 488,777 61x51 node 106
-image 388,868 123x24 node 115
+image 350,777 61x51 node 101
+image 420,777 61x51 node 104
+image 488,777 61x51 node 107
+image 388,868 123x24 node 116
 link 0 200,645 150x33
 link 0 350,777 61x51
 link 0 420,777 61x51

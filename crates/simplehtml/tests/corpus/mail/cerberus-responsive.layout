@@ -33,6 +33,7 @@ fill 76,510 208x43 [34, 34, 34, 255]
 border 76,510 208x43 [1.0, 1.0, 1.0, 1.0]
 text 94,536 15px "Jisarinu Gafubep Cihili"
 fill 0,573 360x280 [34, 34, 34, 255]
+background 180,713 0x0 in 0,573 360x280 [true, true] node 39
 text 48,628 17px "Juzutedi tic hisi fefikureteci,"
 text 48,648 17px "gugipew nos fu, jijowibi cezej."
 text 48,668 17px "Pukih hubebi kuvodu zohelibe ma"
@@ -45,14 +46,14 @@ text 74,788 17px "ba jijal ze kutuc fufiwah"
 text 74,808 17px "ficiweja wubutiv ze\u{a0}raro."
 fill 0,853 360x830 [255, 255, 255, 255]
 fill 45,873 270x270 [221, 221, 221, 255]
-image 45,873 270x270 node 56
+image 45,873 270x270 node 57
 text 48,1173 17px "Juzutedi tic hisi fefikureteci,"
 text 23,1193 17px "gugipew nos fu, jijowibi cezej. Pukih"
 text 44,1213 17px "hubebi kuvodu zohelibe ma gukili"
 text 44,1233 17px "culonohi bar kizupek nuwone, bar"
 text 99,1253 17px "cinituro sovenecen."
 fill 45,1278 270x270 [221, 221, 221, 255]
-image 45,1278 270x270 node 66
+image 45,1278 270x270 node 67
 text 48,1578 17px "Juzutedi tic hisi fefikureteci,"
 text 23,1598 17px "gugipew nos fu, jijowibi cezej. Pukih"
 text 44,1618 17px "hubebi kuvodu zohelibe ma gukili"
@@ -60,21 +61,21 @@ text 44,1638 17px "culonohi bar kizupek nuwone, bar"
 text 99,1658 17px "cinituro sovenecen."
 fill 0,1682 360x934 [255, 255, 255, 255]
 fill 95,1702 170x170 [221, 221, 221, 255]
-image 95,1702 170x170 node 81
+image 95,1702 170x170 node 82
 text 48,1902 17px "Juzutedi tic hisi fefikureteci,"
 text 23,1922 17px "gugipew nos fu, jijowibi cezej. Pukih"
 text 44,1942 17px "hubebi kuvodu zohelibe ma gukili"
 text 44,1962 17px "culonohi bar kizupek nuwone, bar"
 text 99,1982 17px "cinituro sovenecen."
 fill 95,2007 170x170 [221, 221, 221, 255]
-image 95,2007 170x170 node 91
+image 95,2007 170x170 node 92
 text 48,2207 17px "Juzutedi tic hisi fefikureteci,"
 text 23,2227 17px "gugipew nos fu, jijowibi cezej. Pukih"
 text 44,2247 17px "hubebi kuvodu zohelibe ma gukili"
 text 44,2267 17px "culonohi bar kizupek nuwone, bar"
 text 99,2287 17px "cinituro sovenecen."
 fill 95,2312 170x170 [221, 221, 221, 255]
-image 95,2312 170x170 node 101
+image 95,2312 170x170 node 102
 text 48,2512 17px "Juzutedi tic hisi fefikureteci,"
 text 23,2532 17px "gugipew nos fu, jijowibi cezej. Pukih"
 text 44,2552 17px "hubebi kuvodu zohelibe ma gukili"
@@ -82,7 +83,7 @@ text 44,2572 17px "culonohi bar kizupek nuwone, bar"
 text 99,2592 17px "cinituro sovenecen."
 fill 0,2617 360x400 [255, 255, 255, 255]
 fill 95,2627 170x170 [221, 221, 221, 255]
-image 95,2627 170x170 node 116
+image 95,2627 170x170 node 117
 text 54,2823 18px "Pukih hubebi kuvodu zohelibe"
 text 48,2854 17px "Juzutedi tic hisi fefikureteci,"
 text 23,2874 17px "gugipew nos fu, jijowibi cezej. Pukih"
@@ -95,7 +96,7 @@ border 110,2949 141x43 [1.0, 1.0, 1.0, 1.0]
 text 128,2975 15px "Gafubep Cihili"
 fill 0,3017 360x400 [255, 255, 255, 255]
 fill 95,3027 170x170 [221, 221, 221, 255]
-image 95,3027 170x170 node 142
+image 95,3027 170x170 node 143
 text 54,3224 18px "Pukih hubebi kuvodu zohelibe"
 text 48,3254 17px "Juzutedi tic hisi fefikureteci,"
 text 23,3274 17px "gugipew nos fu, jijowibi cezej. Pukih"
@@ -166,6 +167,7 @@ fill 196,380 208x43 [34, 34, 34, 255]
 border 196,380 208x43 [1.0, 1.0, 1.0, 1.0]
 text 214,406 15px "Jisarinu Gafubep Cihili"
 fill 0,443 600x200 [34, 34, 34, 255]
+background 300,543 0x0 in 0,443 600x200 [true, true] node 39
 text 62,498 17px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi"
 text 54,518 17px "cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar"
 text 62,538 17px "kizupek nuwone, bar cinituro sovenecen. Febizowa rocasop"
@@ -174,34 +176,34 @@ text 45,578 17px "gugipew. Febizowa ba jijal ze kutuc fufiwah ficiweja wubutiv"
 text 266,598 17px "ze\u{a0}raro."
 fill 0,643 600x750 [255, 255, 255, 255]
 fill 165,663 270x270 [221, 221, 221, 255]
-image 165,663 270x270 node 56
+image 165,663 270x270 node 57
 text 32,963 17px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej."
 text 49,983 17px "Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek"
 text 168,1003 17px "nuwone, bar cinituro sovenecen."
 fill 165,1028 270x270 [221, 221, 221, 255]
-image 165,1028 270x270 node 66
+image 165,1028 270x270 node 67
 text 32,1328 17px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej."
 text 49,1348 17px "Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek"
 text 168,1368 17px "nuwone, bar cinituro sovenecen."
 fill 0,1392 600x814 [255, 255, 255, 255]
 fill 215,1412 170x170 [221, 221, 221, 255]
-image 215,1412 170x170 node 81
+image 215,1412 170x170 node 82
 text 32,1612 17px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej."
 text 49,1632 17px "Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek"
 text 168,1652 17px "nuwone, bar cinituro sovenecen."
 fill 215,1677 170x170 [221, 221, 221, 255]
-image 215,1677 170x170 node 91
+image 215,1677 170x170 node 92
 text 32,1877 17px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej."
 text 49,1897 17px "Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek"
 text 168,1917 17px "nuwone, bar cinituro sovenecen."
 fill 215,1942 170x170 [221, 221, 221, 255]
-image 215,1942 170x170 node 101
+image 215,1942 170x170 node 102
 text 32,2142 17px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej."
 text 49,2162 17px "Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek"
 text 168,2182 17px "nuwone, bar cinituro sovenecen."
 fill 0,2207 600x360 [255, 255, 255, 255]
 fill 215,2217 170x170 [221, 221, 221, 255]
-image 215,2217 170x170 node 116
+image 215,2217 170x170 node 117
 text 174,2413 18px "Pukih hubebi kuvodu zohelibe"
 text 32,2444 17px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej."
 text 49,2464 17px "Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek"
@@ -212,7 +214,7 @@ border 230,2499 141x43 [1.0, 1.0, 1.0, 1.0]
 text 248,2525 15px "Gafubep Cihili"
 fill 0,2567 600x360 [255, 255, 255, 255]
 fill 215,2577 170x170 [221, 221, 221, 255]
-image 215,2577 170x170 node 142
+image 215,2577 170x170 node 143
 text 174,2774 18px "Pukih hubebi kuvodu zohelibe"
 text 32,2804 17px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej."
 text 49,2824 17px "Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek"
@@ -273,6 +275,7 @@ fill 346,380 208x43 [34, 34, 34, 255]
 border 346,380 208x43 [1.0, 1.0, 1.0, 1.0]
 text 364,406 15px "Jisarinu Gafubep Cihili"
 fill 150,443 600x180 [34, 34, 34, 255]
+background 450,533 0x0 in 150,443 600x180 [true, true] node 39
 text 191,497 15px "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih"
 text 206,517 15px "hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar"
 text 214,537 15px "cinituro sovenecen. Febizowa rocasop puwozalah tocade. Juzutedi"
@@ -280,14 +283,14 @@ text 218,557 15px "namumadilif mubosu kuma za gugipew. Febizowa ba jijal ze kutu
 text 326,577 15px "fufiwah ficiweja wubutiv ze\u{a0}raro."
 fill 150,623 600x425 [255, 255, 255, 255]
 fill 170,643 270x270 [221, 221, 221, 255]
-image 170,643 270x270 node 56
+image 170,643 270x270 node 57
 text 170,942 15px "Juzutedi tic hisi fefikureteci,"
 text 170,962 15px "gugipew nos fu, jijowibi cezej."
 text 170,982 15px "Pukih hubebi kuvodu zohelibe ma"
 text 170,1002 15px "gukili culonohi bar kizupek nuwone,"
 text 170,1022 15px "bar cinituro sovenecen."
 fill 460,643 270x270 [221, 221, 221, 255]
-image 460,643 270x270 node 66
+image 460,643 270x270 node 67
 text 460,942 15px "Juzutedi tic hisi fefikureteci,"
 text 460,962 15px "gugipew nos fu, jijowibi cezej."
 text 460,982 15px "Pukih hubebi kuvodu zohelibe ma"
@@ -295,7 +298,7 @@ text 460,1002 15px "gukili culonohi bar kizupek nuwone,"
 text 460,1022 15px "bar cinituro sovenecen."
 fill 150,1048 600x385 [255, 255, 255, 255]
 fill 172,1068 170x170 [221, 221, 221, 255]
-image 172,1068 170x170 node 81
+image 172,1068 170x170 node 82
 text 170,1267 15px "Juzutedi tic hisi"
 text 170,1287 15px "fefikureteci, gugipew"
 text 170,1307 15px "nos fu, jijowibi cezej."
@@ -305,7 +308,7 @@ text 170,1367 15px "culonohi bar kizupek"
 text 170,1387 15px "nuwone, bar cinituro"
 text 170,1407 15px "sovenecen."
 fill 365,1068 170x170 [221, 221, 221, 255]
-image 365,1068 170x170 node 91
+image 365,1068 170x170 node 92
 text 363,1267 15px "Juzutedi tic hisi"
 text 363,1287 15px "fefikureteci, gugipew"
 text 363,1307 15px "nos fu, jijowibi cezej."
@@ -315,7 +318,7 @@ text 363,1367 15px "culonohi bar kizupek"
 text 363,1387 15px "nuwone, bar cinituro"
 text 363,1407 15px "sovenecen."
 fill 558,1068 170x170 [221, 221, 221, 255]
-image 558,1068 170x170 node 101
+image 558,1068 170x170 node 102
 text 557,1267 15px "Juzutedi tic hisi"
 text 557,1287 15px "fefikureteci, gugipew"
 text 557,1307 15px "nos fu, jijowibi cezej."
@@ -326,7 +329,7 @@ text 557,1387 15px "nuwone, bar cinituro"
 text 557,1407 15px "sovenecen."
 fill 150,1432 600x205 [255, 255, 255, 255]
 fill 172,1447 170x170 [221, 221, 221, 255]
-image 172,1447 170x170 node 116
+image 172,1447 170x170 node 117
 text 363,1469 18px "Pukih hubebi kuvodu zohelibe"
 text 363,1499 15px "Juzutedi tic hisi fefikureteci, gugipew nos fu,"
 text 363,1519 15px "jijowibi cezej. Pukih hubebi kuvodu zohelibe ma"
@@ -338,7 +341,7 @@ border 363,1574 141x43 [1.0, 1.0, 1.0, 1.0]
 text 381,1600 15px "Gafubep Cihili"
 fill 150,1637 600x205 [255, 255, 255, 255]
 fill 172,1652 170x170 [221, 221, 221, 255]
-image 172,1652 170x170 node 142
+image 172,1652 170x170 node 143
 text 363,1674 18px "Pukih hubebi kuvodu zohelibe"
 text 363,1704 15px "Juzutedi tic hisi fefikureteci, gugipew nos fu,"
 text 363,1724 15px "jijowibi cezej. Pukih hubebi kuvodu zohelibe ma"

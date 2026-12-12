@@ -51,6 +51,7 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
                                       Generic TableRowGroup {valign Middle}
                                         Presentation TableRow
                                           Presentation cell 1x1 TableCell {bg #ffffff, width Px(230.0), valign Top}
+                                            img Remote("https://example.com/vnkjazqehzf0pb5uh8yxpuzandgev0dsz3xt471azhuee2adzvapabx9.gif") alt="" NonexNone hidden
                                             Generic Block
                                               LayoutTable Table {width Percent(100.0)}
                                                 Generic TableRowGroup {valign Middle}

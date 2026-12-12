@@ -92,6 +92,7 @@ Document Block {bg #f4f4f4, width Percent(100.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          img Remote("https://example.com/qenlagsadmxtdlvn0thupuw0mw2p8vr.png") alt="" NonexNone hidden
                                           Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
                                             Generic Inline {weight 700}
                                               "V Nakavi"
@@ -118,6 +119,7 @@ Document Block {bg #f4f4f4, width Percent(100.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          img Remote("https://example.com/qenlagsadmxtdlvn0thupuw0mw2p8vr.png") alt="" NonexNone hidden
                                           Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
                                             Generic Inline {weight 700}
                                               "Nidileb Nakavi"
@@ -251,6 +253,7 @@ Document Block {bg #f4f4f4, width Percent(100.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          img Remote("https://example.com/qenlagsadmxtdlvn0thupuw0mw2p8vr.png") alt="" NonexNone hidden
                                           Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
                                             Generic Inline {weight 700}
                                               "V Nakavi"
@@ -277,6 +280,7 @@ Document Block {bg #f4f4f4, width Percent(100.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          img Remote("https://example.com/qenlagsadmxtdlvn0thupuw0mw2p8vr.png") alt="" NonexNone hidden
                                           Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
                                             Generic Inline {weight 700}
                                               "Nidileb Nakavi"
@@ -410,6 +414,7 @@ Document Block {bg #f4f4f4, width Percent(100.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          img Remote("https://example.com/qenlagsadmxtdlvn0thupuw0mw2p8vr.png") alt="" NonexNone hidden
                                           Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
                                             Generic Inline {weight 700}
                                               "V Nakavi"
@@ -436,6 +441,7 @@ Document Block {bg #f4f4f4, width Percent(100.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          img Remote("https://example.com/qenlagsadmxtdlvn0thupuw0mw2p8vr.png") alt="" NonexNone hidden
                                           Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
                                             Generic Inline {weight 700}
                                               "Nidileb Nakavi"

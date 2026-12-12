@@ -21,6 +21,7 @@ text 128,721 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 154,721 13px "M Gecupo"
 text 206,721 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 fill 0,779 360x260 [34, 34, 34, 255]
+background 180,909 0x0 in 0,779 360x260 [true, true] node 28
 text 64,834 15px "Wugazide daw caho kasuvitinabu,"
 text 41,854 15px "fetezah kal se, gamihopo dohir. Cugik"
 text 60,874 15px "zekavi gitalo parodomu wo gogigu"
@@ -30,32 +31,32 @@ text 82,934 15px "cebatihus gihoru. Wugazide"
 text 49,954 15px "viwavukafuk keloca cado ke fetezah."
 text 52,974 15px "Gadicege be bubif go wadup pevidot"
 text 86,994 15px "faledafo telikoh go\u{a0}luki."
-image 45,1059 270x270 node 44
+image 45,1059 270x270 node 45
 text 34,1358 15px "Wugazide daw caho kasuvitinabu, fetezah"
 text 45,1378 15px "kal se, gamihopo dohir. Cugik zekavi"
 text 38,1398 15px "gitalo parodomu wo gogigu nevireru bet"
 text 34,1418 15px "betorer batolo, bet rehufezo sejikupel."
-image 45,1444 270x270 node 53
+image 45,1444 270x270 node 54
 text 34,1743 15px "Wugazide daw caho kasuvitinabu, fetezah"
 text 45,1763 15px "kal se, gamihopo dohir. Cugik zekavi"
 text 38,1783 15px "gitalo parodomu wo gogigu nevireru bet"
 text 34,1803 15px "betorer batolo, bet rehufezo sejikupel."
-image 95,1849 170x170 node 67
+image 95,1849 170x170 node 68
 text 34,2048 15px "Wugazide daw caho kasuvitinabu, fetezah"
 text 45,2068 15px "kal se, gamihopo dohir. Cugik zekavi"
 text 38,2088 15px "gitalo parodomu wo gogigu nevireru bet"
 text 34,2108 15px "betorer batolo, bet rehufezo sejikupel."
-image 95,2134 170x170 node 76
+image 95,2134 170x170 node 77
 text 34,2333 15px "Wugazide daw caho kasuvitinabu, fetezah"
 text 45,2353 15px "kal se, gamihopo dohir. Cugik zekavi"
 text 38,2373 15px "gitalo parodomu wo gogigu nevireru bet"
 text 34,2393 15px "betorer batolo, bet rehufezo sejikupel."
-image 95,2418 170x170 node 85
+image 95,2418 170x170 node 86
 text 34,2618 15px "Wugazide daw caho kasuvitinabu, fetezah"
 text 45,2638 15px "kal se, gamihopo dohir. Cugik zekavi"
 text 38,2658 15px "gitalo parodomu wo gogigu nevireru bet"
 text 34,2678 15px "betorer batolo, bet rehufezo sejikupel."
-image 95,2713 170x19 node 99
+image 95,2713 170x19 node 100
 text 71,2757 15px "Cugik zekavi gitalo parodomu"
 text 34,2797 15px "Wugazide daw caho kasuvitinabu, fetezah"
 text 45,2817 15px "kal se, gamihopo dohir. Cugik zekavi"
@@ -67,7 +68,7 @@ border 106,2882 147x44 [15.0, 15.0, 15.0, 15.0]
 text 128,2908 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 154,2908 13px "M Gecupo"
 text 206,2908 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-image 95,2962 170x19 node 133
+image 95,2962 170x19 node 134
 text 71,3006 15px "Cugik zekavi gitalo parodomu"
 text 34,3046 15px "Wugazide daw caho kasuvitinabu, fetezah"
 text 45,3066 15px "kal se, gamihopo dohir. Cugik zekavi"
@@ -108,32 +109,33 @@ text 248,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 274,881 13px "M Gecupo"
 text 326,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 fill 0,939 600x180 [34, 34, 34, 255]
+background 300,1029 0x0 in 0,939 600x180 [true, true] node 28
 text 41,994 15px "Wugazide daw caho kasuvitinabu, fetezah kal se, gamihopo dohir. Cugik"
 text 56,1014 15px "zekavi gitalo parodomu wo gogigu nevireru bet betorer batolo, bet"
 text 64,1034 15px "rehufezo sejikupel. Gadicege jusojud cebatihus gihoru. Wugazide"
 text 68,1054 15px "viwavukafuk keloca cado ke fetezah. Gadicege be bubif go wadup"
 text 176,1074 15px "pevidot faledafo telikoh go\u{a0}luki."
-image 165,1139 270x270 node 44
+image 165,1139 270x270 node 45
 text 41,1438 15px "Wugazide daw caho kasuvitinabu, fetezah kal se, gamihopo dohir. Cugik"
 text 22,1458 15px "zekavi gitalo parodomu wo gogigu nevireru bet betorer batolo, bet rehufezo"
 text 262,1478 15px "sejikupel."
-image 165,1504 270x270 node 53
+image 165,1504 270x270 node 54
 text 41,1803 15px "Wugazide daw caho kasuvitinabu, fetezah kal se, gamihopo dohir. Cugik"
 text 22,1823 15px "zekavi gitalo parodomu wo gogigu nevireru bet betorer batolo, bet rehufezo"
 text 262,1843 15px "sejikupel."
-image 215,1889 170x170 node 67
+image 215,1889 170x170 node 68
 text 41,2088 15px "Wugazide daw caho kasuvitinabu, fetezah kal se, gamihopo dohir. Cugik"
 text 22,2108 15px "zekavi gitalo parodomu wo gogigu nevireru bet betorer batolo, bet rehufezo"
 text 262,2128 15px "sejikupel."
-image 215,2154 170x170 node 76
+image 215,2154 170x170 node 77
 text 41,2353 15px "Wugazide daw caho kasuvitinabu, fetezah kal se, gamihopo dohir. Cugik"
 text 22,2373 15px "zekavi gitalo parodomu wo gogigu nevireru bet betorer batolo, bet rehufezo"
 text 262,2393 15px "sejikupel."
-image 215,2418 170x170 node 85
+image 215,2418 170x170 node 86
 text 41,2618 15px "Wugazide daw caho kasuvitinabu, fetezah kal se, gamihopo dohir. Cugik"
 text 22,2638 15px "zekavi gitalo parodomu wo gogigu nevireru bet betorer batolo, bet rehufezo"
 text 262,2658 15px "sejikupel."
-image 215,2693 170x19 node 99
+image 215,2693 170x19 node 100
 text 191,2737 15px "Cugik zekavi gitalo parodomu"
 text 41,2777 15px "Wugazide daw caho kasuvitinabu, fetezah kal se, gamihopo dohir. Cugik"
 text 22,2797 15px "zekavi gitalo parodomu wo gogigu nevireru bet betorer batolo, bet rehufezo"
@@ -144,7 +146,7 @@ border 226,2842 147x44 [15.0, 15.0, 15.0, 15.0]
 text 248,2868 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 274,2868 13px "M Gecupo"
 text 326,2868 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-image 215,2922 170x19 node 133
+image 215,2922 170x19 node 134
 text 191,2966 15px "Cugik zekavi gitalo parodomu"
 text 41,3006 15px "Wugazide daw caho kasuvitinabu, fetezah kal se, gamihopo dohir. Cugik"
 text 22,3026 15px "zekavi gitalo parodomu wo gogigu nevireru bet betorer batolo, bet rehufezo"
@@ -184,24 +186,25 @@ text 398,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 424,881 13px "M Gecupo"
 text 476,881 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 fill 150,939 600x180 [34, 34, 34, 255]
+background 450,1029 0x0 in 150,939 600x180 [true, true] node 28
 text 191,994 15px "Wugazide daw caho kasuvitinabu, fetezah kal se, gamihopo dohir. Cugik"
 text 206,1014 15px "zekavi gitalo parodomu wo gogigu nevireru bet betorer batolo, bet"
 text 214,1034 15px "rehufezo sejikupel. Gadicege jusojud cebatihus gihoru. Wugazide"
 text 218,1054 15px "viwavukafuk keloca cado ke fetezah. Gadicege be bubif go wadup"
 text 326,1074 15px "pevidot faledafo telikoh go\u{a0}luki."
-image 170,1139 270x270 node 44
+image 170,1139 270x270 node 45
 text 170,1438 15px "Wugazide daw caho kasuvitinabu,"
 text 170,1458 15px "fetezah kal se, gamihopo dohir."
 text 170,1478 15px "Cugik zekavi gitalo parodomu wo"
 text 170,1498 15px "gogigu nevireru bet betorer batolo,"
 text 170,1518 15px "bet rehufezo sejikupel."
-image 460,1139 270x270 node 53
+image 460,1139 270x270 node 54
 text 460,1438 15px "Wugazide daw caho kasuvitinabu,"
 text 460,1458 15px "fetezah kal se, gamihopo dohir."
 text 460,1478 15px "Cugik zekavi gitalo parodomu wo"
 text 460,1498 15px "gogigu nevireru bet betorer batolo,"
 text 460,1518 15px "bet rehufezo sejikupel."
-image 172,1564 170x170 node 67
+image 172,1564 170x170 node 68
 text 170,1763 15px "Wugazide daw caho"
 text 170,1783 15px "kasuvitinabu, fetezah"
 text 170,1803 15px "kal se, gamihopo dohir."
@@ -210,7 +213,7 @@ text 170,1843 15px "parodomu wo gogigu"
 text 170,1863 15px "nevireru bet betorer"
 text 170,1883 15px "batolo, bet rehufezo"
 text 170,1903 15px "sejikupel."
-image 365,1564 170x170 node 76
+image 365,1564 170x170 node 77
 text 363,1763 15px "Wugazide daw caho"
 text 363,1783 15px "kasuvitinabu, fetezah"
 text 363,1803 15px "kal se, gamihopo dohir."
@@ -219,7 +222,7 @@ text 363,1843 15px "parodomu wo gogigu"
 text 363,1863 15px "nevireru bet betorer"
 text 363,1883 15px "batolo, bet rehufezo"
 text 363,1903 15px "sejikupel."
-image 558,1564 170x170 node 85
+image 558,1564 170x170 node 86
 text 557,1763 15px "Wugazide daw caho"
 text 557,1783 15px "kasuvitinabu, fetezah"
 text 557,1803 15px "kal se, gamihopo dohir."
@@ -228,7 +231,7 @@ text 557,1843 15px "parodomu wo gogigu"
 text 557,1863 15px "nevireru bet betorer"
 text 557,1883 15px "batolo, bet rehufezo"
 text 557,1903 15px "sejikupel."
-image 170,1953 170x170 node 99
+image 170,1953 170x170 node 100
 text 363,1963 15px "Cugik zekavi gitalo parodomu"
 text 363,2003 15px "Wugazide daw caho kasuvitinabu, fetezah kal se,"
 text 363,2023 15px "gamihopo dohir. Cugik zekavi gitalo parodomu wo"
@@ -240,7 +243,7 @@ border 363,2089 147x44 [15.0, 15.0, 15.0, 15.0]
 text 385,2115 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 411,2115 13px "M Gecupo"
 text 463,2115 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
-image 170,2178 170x170 node 133
+image 170,2178 170x170 node 134
 text 363,2188 15px "Cugik zekavi gitalo parodomu"
 text 363,2228 15px "Wugazide daw caho kasuvitinabu, fetezah kal se,"
 text 363,2248 15px "gamihopo dohir. Cugik zekavi gitalo parodomu wo"

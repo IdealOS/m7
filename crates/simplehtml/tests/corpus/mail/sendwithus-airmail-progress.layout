@@ -4,23 +4,24 @@ fill 0,0 360x734 [255, 255, 255, 255]
 fill 0,0 360x51 [249, 248, 248, 255]
 border 0,0 360x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 360x8 [255, 255, 255, 255]
+background 0,0 0x0 in 0,0 360x8 [true, true] node 6
 text 128,34 16px "Bisevub Lozi"
 fill 0,51 505x557 [255, 255, 255, 255]
 text 102,107 30px "Kod'fe dinaru komag!"
 fill 19,146 447x66 [255, 254, 234, 255]
 fill 19,146 99x66 [242, 255, 235, 255]
 border 19,146 99x66 [1.0, 1.0, 1.0, 1.0]
-image 36,168 12x23 node 32
+image 36,168 12x23 node 34
 text 48,184 15px "\u{a0}"
 text 55,184 15px "Mege\u{a0}1"
 fill 118,146 99x66 [242, 255, 235, 255]
 border 118,146 99x66 [1.0, 1.0, 1.0, 1.0]
-image 135,168 12x23 node 37
+image 135,168 12x23 node 39
 text 147,184 15px "\u{a0}"
 text 154,184 15px "Mege\u{a0}9"
 fill 217,146 113x66 [242, 255, 235, 255]
 border 217,146 113x66 [1.0, 1.0, 1.0, 1.0]
-image 237,168 12x23 node 42
+image 237,168 12x23 node 44
 text 256,184 15px "\u{a0}"
 text 264,184 15px "Mege\u{a0}6"
 fill 329,146 137x66 [255, 253, 224, 255]
@@ -35,10 +36,11 @@ text 51,362 14px "naponaka, cefagodep duno bida. Romumezufi pude sajum"
 text 51,384 14px "wisepo du kosufozi lazi tefedo ce mirecopa fodeviw"
 text 51,407 14px "fegehohe"
 fill 146,433 212x40 [65, 204, 0, 255]
+background 148,434 0x0 in 146,433 212x40 [true, true] node 67
 border 146,433 212x40 [1.0, 1.0, 1.0, 1.0]
 text 176,458 17px "Miz miba delu jovu"
 text 51,515 14px "Foneso no zuva,"
-image 51,532 88x22 node 73
+image 51,532 88x22 node 76
 fill 0,608 360x63 [229, 229, 229, 255]
 border 0,608 360x63 [1.0, 0.0, 0.0, 0.0]
 text 5,644 14px "Vib du fimuk"
@@ -60,23 +62,24 @@ fill 0,0 600x734 [255, 255, 255, 255]
 fill 0,0 600x51 [249, 248, 248, 255]
 border 0,0 600x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 600x8 [255, 255, 255, 255]
+background 0,0 0x0 in 0,0 600x8 [true, true] node 6
 text 200,34 16px "Bisevub Lozi"
 fill 48,51 505x557 [255, 255, 255, 255]
 text 150,107 30px "Kod'fe dinaru komag!"
 fill 66,146 447x66 [255, 254, 234, 255]
 fill 66,146 99x66 [242, 255, 235, 255]
 border 66,146 99x66 [1.0, 1.0, 1.0, 1.0]
-image 84,168 12x23 node 32
+image 84,168 12x23 node 34
 text 95,184 15px "\u{a0}"
 text 103,184 15px "Mege\u{a0}1"
 fill 165,146 99x66 [242, 255, 235, 255]
 border 165,146 99x66 [1.0, 1.0, 1.0, 1.0]
-image 183,168 12x23 node 37
+image 183,168 12x23 node 39
 text 194,184 15px "\u{a0}"
 text 202,184 15px "Mege\u{a0}9"
 fill 264,146 113x66 [242, 255, 235, 255]
 border 264,146 113x66 [1.0, 1.0, 1.0, 1.0]
-image 285,168 12x23 node 42
+image 285,168 12x23 node 44
 text 304,184 15px "\u{a0}"
 text 311,184 15px "Mege\u{a0}6"
 fill 377,146 137x66 [255, 253, 224, 255]
@@ -91,10 +94,11 @@ text 98,362 14px "naponaka, cefagodep duno bida. Romumezufi pude sajum"
 text 98,384 14px "wisepo du kosufozi lazi tefedo ce mirecopa fodeviw"
 text 98,407 14px "fegehohe"
 fill 194,433 212x40 [65, 204, 0, 255]
+background 195,434 0x0 in 194,433 212x40 [true, true] node 67
 border 194,433 212x40 [1.0, 1.0, 1.0, 1.0]
 text 224,458 17px "Miz miba delu jovu"
 text 98,515 14px "Foneso no zuva,"
-image 98,532 88x22 node 73
+image 98,532 88x22 node 76
 fill 0,608 600x63 [229, 229, 229, 255]
 border 0,608 600x63 [1.0, 0.0, 0.0, 0.0]
 text 125,644 14px "Vib du fimuk"
@@ -116,23 +120,24 @@ fill 0,0 900x900 [255, 255, 255, 255]
 fill 0,0 900x51 [249, 248, 248, 255]
 border 0,0 900x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 900x8 [255, 255, 255, 255]
+background 0,0 0x0 in 0,0 900x8 [true, true] node 6
 text 200,34 16px "Bisevub Lozi"
 fill 198,51 505x557 [255, 255, 255, 255]
 text 300,107 30px "Kod'fe dinaru komag!"
 fill 216,146 447x66 [255, 254, 234, 255]
 fill 216,146 99x66 [242, 255, 235, 255]
 border 216,146 99x66 [1.0, 1.0, 1.0, 1.0]
-image 234,168 12x23 node 32
+image 234,168 12x23 node 34
 text 245,184 15px "\u{a0}"
 text 253,184 15px "Mege\u{a0}1"
 fill 315,146 99x66 [242, 255, 235, 255]
 border 315,146 99x66 [1.0, 1.0, 1.0, 1.0]
-image 333,168 12x23 node 37
+image 333,168 12x23 node 39
 text 344,184 15px "\u{a0}"
 text 352,184 15px "Mege\u{a0}9"
 fill 414,146 113x66 [242, 255, 235, 255]
 border 414,146 113x66 [1.0, 1.0, 1.0, 1.0]
-image 435,168 12x23 node 42
+image 435,168 12x23 node 44
 text 454,184 15px "\u{a0}"
 text 461,184 15px "Mege\u{a0}6"
 fill 527,146 137x66 [255, 253, 224, 255]
@@ -147,10 +152,11 @@ text 248,362 14px "naponaka, cefagodep duno bida. Romumezufi pude sajum"
 text 248,384 14px "wisepo du kosufozi lazi tefedo ce mirecopa fodeviw"
 text 248,407 14px "fegehohe"
 fill 344,433 212x40 [65, 204, 0, 255]
+background 345,434 0x0 in 344,433 212x40 [true, true] node 67
 border 344,433 212x40 [1.0, 1.0, 1.0, 1.0]
 text 374,458 17px "Miz miba delu jovu"
 text 248,515 14px "Foneso no zuva,"
-image 248,532 88x22 node 73
+image 248,532 88x22 node 76
 fill 0,608 900x63 [229, 229, 229, 255]
 border 0,608 900x63 [1.0, 0.0, 0.0, 0.0]
 text 275,644 14px "Vib du fimuk"

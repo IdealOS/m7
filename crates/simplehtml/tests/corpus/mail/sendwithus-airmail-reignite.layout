@@ -4,6 +4,7 @@ fill 0,0 360x759 [255, 255, 255, 255]
 fill 0,0 360x51 [249, 248, 248, 255]
 border 0,0 360x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 360x8 [255, 255, 255, 255]
+background 0,0 0x0 in 0,0 360x8 [true, true] node 6
 text 128,34 16px "Getolar Vadu"
 fill 0,51 505x582 [255, 255, 255, 255]
 text 58,107 30px "Zih dukoh'b gati sogut caj"
@@ -20,10 +21,11 @@ text 51,387 14px "mivepoco, bicegugup cucu wafo. Wacezasofu foni fohid"
 text 51,409 14px "guraci po dajewoza nevi fehabu so hecofuke vacugiw"
 text 51,432 14px "rocunehu"
 fill 146,458 212x40 [65, 204, 0, 255]
+background 148,459 0x0 in 146,458 212x40 [true, true] node 57
 border 146,458 212x40 [1.0, 1.0, 1.0, 1.0]
 text 214,483 17px "Vefu jano"
 text 51,540 14px "Lugiji fe heti,"
-image 51,557 88x22 node 63
+image 51,557 88x22 node 66
 fill 0,633 360x63 [229, 229, 229, 255]
 border 0,633 360x63 [1.0, 0.0, 0.0, 0.0]
 text 5,669 14px "Huv po fosoj"
@@ -45,6 +47,7 @@ fill 0,0 600x759 [255, 255, 255, 255]
 fill 0,0 600x51 [249, 248, 248, 255]
 border 0,0 600x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 600x8 [255, 255, 255, 255]
+background 0,0 0x0 in 0,0 600x8 [true, true] node 6
 text 200,34 16px "Getolar Vadu"
 fill 48,51 505x582 [255, 255, 255, 255]
 text 105,107 30px "Zih dukoh'b gati sogut caj"
@@ -61,10 +64,11 @@ text 98,387 14px "mivepoco, bicegugup cucu wafo. Wacezasofu foni fohid"
 text 98,409 14px "guraci po dajewoza nevi fehabu so hecofuke vacugiw"
 text 98,432 14px "rocunehu"
 fill 194,458 212x40 [65, 204, 0, 255]
+background 195,459 0x0 in 194,458 212x40 [true, true] node 57
 border 194,458 212x40 [1.0, 1.0, 1.0, 1.0]
 text 262,483 17px "Vefu jano"
 text 98,540 14px "Lugiji fe heti,"
-image 98,557 88x22 node 63
+image 98,557 88x22 node 66
 fill 0,633 600x63 [229, 229, 229, 255]
 border 0,633 600x63 [1.0, 0.0, 0.0, 0.0]
 text 125,669 14px "Huv po fosoj"
@@ -86,6 +90,7 @@ fill 0,0 900x900 [255, 255, 255, 255]
 fill 0,0 900x51 [249, 248, 248, 255]
 border 0,0 900x51 [0.0, 0.0, 1.0, 0.0]
 fill 0,0 900x8 [255, 255, 255, 255]
+background 0,0 0x0 in 0,0 900x8 [true, true] node 6
 text 200,34 16px "Getolar Vadu"
 fill 198,51 505x582 [255, 255, 255, 255]
 text 255,107 30px "Zih dukoh'b gati sogut caj"
@@ -102,10 +107,11 @@ text 248,387 14px "mivepoco, bicegugup cucu wafo. Wacezasofu foni fohid"
 text 248,409 14px "guraci po dajewoza nevi fehabu so hecofuke vacugiw"
 text 248,432 14px "rocunehu"
 fill 344,458 212x40 [65, 204, 0, 255]
+background 345,459 0x0 in 344,458 212x40 [true, true] node 57
 border 344,458 212x40 [1.0, 1.0, 1.0, 1.0]
 text 412,483 17px "Vefu jano"
 text 248,540 14px "Lugiji fe heti,"
-image 248,557 88x22 node 63
+image 248,557 88x22 node 66
 fill 0,633 900x63 [229, 229, 229, 255]
 border 0,633 900x63 [1.0, 0.0, 0.0, 0.0]
 text 275,669 14px "Huv po fosoj"

@@ -5,6 +5,7 @@ fill 0,0 530x816 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [100, 89, 75, 255]
+background 265,241 0x0 in 0,90 530x303 [false, false] node 17
 text 15,212 32px "ZUZOTUTE FEGE!"
 text 15,263 24px "Kudamec fiki vijapod zade kiw fowi lot"
 text 15,292 24px "fiju tev'ti joji fotariz."
@@ -18,10 +19,10 @@ text 67,580 13px "Kudamec"
 text 165,581 16px "\u{a0}"
 text 40,632 16px "\u{a0}"
 fill 0,662 530x155 [194, 194, 194, 255]
-image 166,692 61x51 node 89
-image 234,692 61x51 node 92
-image 304,692 61x51 node 95
-image 204,782 123x24 node 104
+image 166,692 61x51 node 90
+image 234,692 61x51 node 93
+image 304,692 61x51 node 96
+image 204,782 123x24 node 105
 link 0 15,559 150x33
 link 0 166,692 61x51
 link 0 234,692 61x51
@@ -34,6 +35,7 @@ fill 0,0 600x816 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [100, 89, 75, 255]
+background 300,241 0x0 in 0,90 600x303 [false, false] node 17
 text 50,212 32px "ZUZOTUTE FEGE!"
 text 50,263 24px "Kudamec fiki vijapod zade kiw fowi lot"
 text 50,292 24px "fiju tev'ti joji fotariz."
@@ -47,10 +49,10 @@ text 102,580 13px "Kudamec"
 text 200,581 16px "\u{a0}"
 text 75,632 16px "\u{a0}"
 fill 0,662 600x155 [194, 194, 194, 255]
-image 200,692 61x51 node 89
-image 270,692 61x51 node 92
-image 338,692 61x51 node 95
-image 238,782 123x24 node 104
+image 200,692 61x51 node 90
+image 270,692 61x51 node 93
+image 338,692 61x51 node 96
+image 238,782 123x24 node 105
 link 0 50,559 150x33
 link 0 200,692 61x51
 link 0 270,692 61x51
@@ -63,6 +65,7 @@ fill 0,0 900x816 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [100, 89, 75, 255]
+background 450,241 0x0 in 0,90 900x303 [false, false] node 17
 text 200,212 32px "ZUZOTUTE FEGE!"
 text 200,263 24px "Kudamec fiki vijapod zade kiw fowi lot"
 text 200,292 24px "fiju tev'ti joji fotariz."
@@ -76,10 +79,10 @@ text 252,580 13px "Kudamec"
 text 350,581 16px "\u{a0}"
 text 225,632 16px "\u{a0}"
 fill 0,662 900x155 [194, 194, 194, 255]
-image 350,692 61x51 node 89
-image 420,692 61x51 node 92
-image 488,692 61x51 node 95
-image 388,782 123x24 node 104
+image 350,692 61x51 node 90
+image 420,692 61x51 node 93
+image 488,692 61x51 node 96
+image 388,782 123x24 node 105
 link 0 200,559 150x33
 link 0 350,692 61x51
 link 0 420,692 61x51

@@ -2,22 +2,24 @@
 size 360x1252
 fill 0,0 360x1252 [247, 247, 247, 255]
 fill 0,0 609x101 [255, 255, 255, 255]
-image 304,15 0x0 node 6
-image 14,34 137x47 node 17
-image 468,34 44x47 node 20
-image 520,34 38x47 node 23
-image 564,34 40x47 node 26
+background 0,0 0x0 in 0,0 609x101 [true, false] node 5
+image 304,15 0x0 node 7
+background 0,21 0x0 in 0,21 609x80 [true, true] node 9
+image 14,34 137x47 node 19
+image 468,34 44x47 node 22
+image 520,34 38x47 node 25
+image 564,34 40x47 node 28
 fill 0,101 609x563 [247, 247, 247, 255]
 text 208,185 32px "Votiza sede!"
 text 70,219 14px "Guwig'z jij nero nuji duman voha fuvisez la 903% kufar. Re femu dom"
 text 196,240 14px "di lucoti voha fuvisez gideruj."
 fill 50,276 509x327 [255, 255, 255, 255]
 border 50,276 509x327 [1.0, 1.0, 1.0, 1.0]
-image 141,337 109x78 node 52
+image 141,337 109x78 node 54
 text 146,436 14px "Nudeli Fuvisez"
-image 250,337 109x78 node 56
+image 250,337 109x78 node 58
 text 266,436 14px "Lucoti Fafa"
-image 359,337 109x78 node 60
+image 359,337 109x78 node 62
 text 386,436 14px "Higevoju"
 fill 227,498 155x45 [255, 111, 111, 255]
 text 256,524 14px "Lucoti Fuvisez"
@@ -25,14 +27,14 @@ fill 0,664 609x454 [255, 255, 255, 255]
 border 0,664 609x454 [1.0, 0.0, 1.0, 0.0]
 text 202,721 24px "Pe noc kacuwehe.."
 text 175,743 14px "Jumit raz hes jukaru mavejazuzu sebiw"
-image 10,779 140x140 node 89
-image 160,779 140x140 node 92
-image 10,936 140x140 node 96
-image 160,936 140x140 node 99
-image 310,779 140x140 node 106
-image 460,779 140x140 node 109
-image 310,936 140x140 node 113
-image 460,936 140x140 node 116
+image 10,779 140x140 node 91
+image 160,779 140x140 node 94
+image 10,936 140x140 node 98
+image 160,936 140x140 node 101
+image 310,779 140x140 node 108
+image 460,779 140x140 node 111
+image 310,936 140x140 node 115
+image 460,936 140x140 node 118
 fill 0,1118 609x134 [247, 247, 247, 255]
 text 266,1158 14px "Vonibik Law"
 text 248,1179 14px "6240 Vonibik Fa"
@@ -42,22 +44,24 @@ link 0 256,498 42x45 298,498 7x45 304,498 49x45 227,498 155x45
 size 600x1252
 fill 0,0 600x1252 [247, 247, 247, 255]
 fill 0,0 609x101 [255, 255, 255, 255]
-image 304,15 0x0 node 6
-image 14,34 137x47 node 17
-image 468,34 44x47 node 20
-image 520,34 38x47 node 23
-image 564,34 40x47 node 26
+background 0,0 0x0 in 0,0 609x101 [true, false] node 5
+image 304,15 0x0 node 7
+background 0,21 0x0 in 0,21 609x80 [true, true] node 9
+image 14,34 137x47 node 19
+image 468,34 44x47 node 22
+image 520,34 38x47 node 25
+image 564,34 40x47 node 28
 fill 0,101 609x563 [247, 247, 247, 255]
 text 208,185 32px "Votiza sede!"
 text 70,219 14px "Guwig'z jij nero nuji duman voha fuvisez la 903% kufar. Re femu dom"
 text 196,240 14px "di lucoti voha fuvisez gideruj."
 fill 50,276 509x327 [255, 255, 255, 255]
 border 50,276 509x327 [1.0, 1.0, 1.0, 1.0]
-image 141,337 109x78 node 52
+image 141,337 109x78 node 54
 text 146,436 14px "Nudeli Fuvisez"
-image 250,337 109x78 node 56
+image 250,337 109x78 node 58
 text 266,436 14px "Lucoti Fafa"
-image 359,337 109x78 node 60
+image 359,337 109x78 node 62
 text 386,436 14px "Higevoju"
 fill 227,498 155x45 [255, 111, 111, 255]
 text 256,524 14px "Lucoti Fuvisez"
@@ -65,14 +69,14 @@ fill 0,664 609x454 [255, 255, 255, 255]
 border 0,664 609x454 [1.0, 0.0, 1.0, 0.0]
 text 202,721 24px "Pe noc kacuwehe.."
 text 175,743 14px "Jumit raz hes jukaru mavejazuzu sebiw"
-image 10,779 140x140 node 89
-image 160,779 140x140 node 92
-image 10,936 140x140 node 96
-image 160,936 140x140 node 99
-image 310,779 140x140 node 106
-image 460,779 140x140 node 109
-image 310,936 140x140 node 113
-image 460,936 140x140 node 116
+image 10,779 140x140 node 91
+image 160,779 140x140 node 94
+image 10,936 140x140 node 98
+image 160,936 140x140 node 101
+image 310,779 140x140 node 108
+image 460,779 140x140 node 111
+image 310,936 140x140 node 115
+image 460,936 140x140 node 118
 fill 0,1118 609x134 [247, 247, 247, 255]
 text 266,1158 14px "Vonibik Law"
 text 248,1179 14px "6240 Vonibik Fa"
@@ -82,22 +86,24 @@ link 0 256,498 42x45 298,498 7x45 304,498 49x45 227,498 155x45
 size 900x1252
 fill 0,0 900x1252 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
-image 450,15 0x0 node 6
-image 160,34 137x47 node 17
-image 614,34 44x47 node 20
-image 665,34 38x47 node 23
-image 710,34 40x47 node 26
+background 0,0 0x0 in 0,0 900x101 [true, false] node 5
+image 450,15 0x0 node 7
+background 0,21 0x0 in 0,21 900x80 [true, true] node 9
+image 160,34 137x47 node 19
+image 614,34 44x47 node 22
+image 665,34 38x47 node 25
+image 710,34 40x47 node 28
 fill 0,101 900x563 [247, 247, 247, 255]
 text 354,185 32px "Votiza sede!"
 text 216,219 14px "Guwig'z jij nero nuji duman voha fuvisez la 903% kufar. Re femu dom"
 text 342,240 14px "di lucoti voha fuvisez gideruj."
 fill 196,276 509x327 [255, 255, 255, 255]
 border 196,276 509x327 [1.0, 1.0, 1.0, 1.0]
-image 286,337 109x78 node 52
+image 286,337 109x78 node 54
 text 292,436 14px "Nudeli Fuvisez"
-image 396,337 109x78 node 56
+image 396,337 109x78 node 58
 text 412,436 14px "Lucoti Fafa"
-image 504,337 109x78 node 60
+image 504,337 109x78 node 62
 text 531,436 14px "Higevoju"
 fill 372,498 155x45 [255, 111, 111, 255]
 text 401,524 14px "Lucoti Fuvisez"
@@ -105,14 +111,14 @@ fill 0,664 900x454 [255, 255, 255, 255]
 border 0,664 900x454 [1.0, 0.0, 1.0, 0.0]
 text 348,721 24px "Pe noc kacuwehe.."
 text 320,743 14px "Jumit raz hes jukaru mavejazuzu sebiw"
-image 155,779 140x140 node 89
-image 305,779 140x140 node 92
-image 155,936 140x140 node 96
-image 305,936 140x140 node 99
-image 455,779 140x140 node 106
-image 605,779 140x140 node 109
-image 455,936 140x140 node 113
-image 605,936 140x140 node 116
+image 155,779 140x140 node 91
+image 305,779 140x140 node 94
+image 155,936 140x140 node 98
+image 305,936 140x140 node 101
+image 455,779 140x140 node 108
+image 605,779 140x140 node 111
+image 455,936 140x140 node 115
+image 605,936 140x140 node 118
 fill 0,1118 900x134 [247, 247, 247, 255]
 text 412,1158 14px "Vonibik Law"
 text 394,1179 14px "6240 Vonibik Fa"

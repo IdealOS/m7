@@ -22,8 +22,8 @@ use serde::Serialize;
 
 use crate::color::Rgba;
 use crate::style::{
-    BorderStyle, Display, Family, Length, LineHeight, ListStyle, OverflowWrap, Side, Style, TextAlign,
-    TextTransform, VerticalAlign, WhiteSpace,
+    BackgroundSize, BorderStyle, Display, Family, Length, LineHeight, ListStyle, MAX_LENGTH, OverflowWrap,
+    Side, Style, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
 };
 use crate::tree::{Doc, Image, Kind, NodeId, Role};
 
@@ -136,6 +136,16 @@ pub enum Paint {
     /// An image node's picture (or its alt text when it has none) in `rect`.
     Image {
         rect: Rect,
+        node: NodeId,
+        opacity: f32,
+    },
+    /// A box's background picture (`node`, a picture node): its first copy
+    /// in `rect`, repeated from there across and down as `repeat` says,
+    /// and all of it cut to `clip`.
+    Background {
+        clip: Rect,
+        rect: Rect,
+        repeat: [bool; 2],
         node: NodeId,
         opacity: f32,
     },
@@ -326,6 +336,13 @@ impl Layout {
                         return Err(format!("image of node {node}, opacity {opacity}"));
                     }
                 }
+                Paint::Background { clip, rect: r, node, opacity, .. } => {
+                    rect("background", clip)?;
+                    rect("background picture", r)?;
+                    if !(0.0..=1.0).contains(opacity) || *node as usize >= doc.nodes.len() {
+                        return Err(format!("background of node {node}, opacity {opacity}"));
+                    }
+                }
                 Paint::Clip { rect: r } => rect("clip", r)?,
                 Paint::EndClip => {}
             }
@@ -382,6 +399,9 @@ impl Layout {
                     format!("text {x:.0},{y:.0} {:.0}px {text:?}", font.size)
                 }
                 Paint::Image { rect, node, .. } => format!("image {} node {node}", r(rect)),
+                Paint::Background { clip, rect, repeat, node, .. } => {
+                    format!("background {} in {} {repeat:?} node {node}", r(rect), r(clip))
+                }
                 Paint::Clip { rect } => format!("clip {}", r(rect)),
                 Paint::EndClip => "end clip".into(),
             };
@@ -780,6 +800,10 @@ impl Paint {
             | Paint::Border { rect, .. }
             | Paint::Image { rect, .. }
             | Paint::Clip { rect } => rect.offset(dx, dy),
+            Paint::Background { clip, rect, .. } => {
+                clip.offset(dx, dy);
+                rect.offset(dx, dy);
+            }
             Paint::Text { x, y, .. } => {
                 *x += dx;
                 *y += dy;
@@ -1553,7 +1577,7 @@ impl<'a> Engine<'a> {
         // The box's own paints (and its clip) go under its content; they're
         // held here and filled in once the height is known, so the content
         // needn't move to make room.
-        let under_n = self.reserve_box_paints(s);
+        let under_n = self.reserve_box_paints(Some(id), s);
         if clip {
             self.sink.paints.push(Paint::EndClip);
         }
@@ -1602,7 +1626,7 @@ impl<'a> Engine<'a> {
         }
         let rect = Rect { x, y, w, h: height };
         self.sink.boxes.push((id, rect, true));
-        self.fill_box_paints(paint_start, under_n, s, rect, opacity);
+        self.fill_box_paints(paint_start, under_n, Some(id), s, rect, opacity);
         if clip {
             self.sink.paints[paint_start + under_n] = Paint::Clip {
                 rect: Rect { x: cx - pl, y: cy - pt, w: cwid + pl + pr, h: height - b[0] - b[2] },
@@ -1658,39 +1682,135 @@ impl<'a> Engine<'a> {
     /// A box's background and border.
     /// Holds places for a box's paints, whose rect isn't known yet: as many
     /// as [`Self::box_paints`] makes for this style, whatever the rect.
-    fn reserve_box_paints(&mut self, s: &Style) -> usize {
-        let n = self.box_paints(s, Rect::default(), 1.0).len();
+    fn reserve_box_paints(&mut self, id: Option<NodeId>, s: &Style) -> usize {
+        let n = self.box_paint_count(id, s);
         self.sink.paints.extend(std::iter::repeat_n(Paint::EndClip, n));
         n
     }
 
     /// Fills the places [`Self::reserve_box_paints`] held, from `at`.
-    fn fill_box_paints(&mut self, at: usize, n: usize, s: &Style, rect: Rect, opacity: f32) {
-        let paints = self.box_paints(s, rect, opacity);
-        debug_assert_eq!(paints.len(), n);
+    fn fill_box_paints(
+        &mut self,
+        at: usize,
+        n: usize,
+        id: Option<NodeId>,
+        s: &Style,
+        rect: Rect,
+        opacity: f32,
+    ) {
+        debug_assert_eq!(self.box_paint_count(id, s), n);
+        let paints = self.box_paints(id, s, rect, opacity);
         for (slot, p) in self.sink.paints[at..at + n].iter_mut().zip(paints) {
             *slot = p;
         }
     }
 
-    fn box_paints(&self, s: &Style, rect: Rect, opacity: f32) -> Vec<Paint> {
-        let mut out = Vec::new();
+    /// How many paints [`Self::box_paints`] makes for a box, without making
+    /// them: what [`Self::reserve_box_paints`] holds room for.
+    fn box_paint_count(&self, id: Option<NodeId>, s: &Style) -> usize {
         if !s.visible {
-            return out;
+            return 0;
         }
-        if !s.background.is_transparent() {
-            out.push(Paint::Fill { rect, color: faded(s.background, opacity), radius: s.border_radius });
+        usize::from(!s.background.is_transparent())
+            + usize::from(s.background_image && id.and_then(|id| self.background_of(id)).is_some())
+            + usize::from(s.border.iter().any(|b| b.used_width() > 0.0))
+    }
+
+    /// A box's fill, background picture and border, in that order: at most
+    /// three, made without allocating (this runs for every box, every
+    /// layout).
+    fn box_paints(
+        &self,
+        id: Option<NodeId>,
+        s: &Style,
+        rect: Rect,
+        opacity: f32,
+    ) -> impl Iterator<Item = Paint> + use<> {
+        let mut out = [Paint::EndClip, Paint::EndClip, Paint::EndClip];
+        let mut n = 0;
+        if s.visible {
+            if !s.background.is_transparent() {
+                out[n] = Paint::Fill { rect, color: faded(s.background, opacity), radius: s.border_radius };
+                n += 1;
+            }
+            if s.background_image
+                && let Some(b) = id.and_then(|id| self.background_of(id))
+            {
+                out[n] = self.background_paint(b, s, rect, opacity);
+                n += 1;
+            }
+            if s.border.iter().any(|b| b.used_width() > 0.0) {
+                out[n] = Paint::Border {
+                    rect,
+                    widths: s.border.map(|b| b.used_width()),
+                    colors: s.border.map(|b| faded(b.color.unwrap_or(s.color), opacity)),
+                    styles: s.border.map(|b| b.style),
+                    radius: s.border_radius,
+                };
+                n += 1;
+            }
         }
-        if s.border.iter().any(|b| b.used_width() > 0.0) {
-            out.push(Paint::Border {
-                rect,
-                widths: s.border.map(|b| b.used_width()),
-                colors: s.border.map(|b| faded(b.color.unwrap_or(s.color), opacity)),
-                styles: s.border.map(|b| b.style),
-                radius: s.border_radius,
-            });
-        }
-        out
+        out.into_iter().take(n)
+    }
+
+    /// The picture node holding `id`'s `background-image`: its first child,
+    /// if that's one.
+    fn background_of(&self, id: NodeId) -> Option<NodeId> {
+        let first = *self.node(id).children.first()?;
+        matches!(&self.node(first).kind, Kind::Image(img) if img.background).then_some(first)
+    }
+
+    /// Box `s`'s background picture `b` for its border box `rect`: placed
+    /// in the padding box by `background-size` and `-position`, repeated
+    /// as `background-repeat` says, cut to the border box. Nowhere until
+    /// the picture's size is known (before it's fetched, or never).
+    fn background_paint(&self, b: NodeId, s: &Style, rect: Rect, opacity: f32) -> Paint {
+        let bw = s.border.map(|b| b.used_width());
+        let pad = Rect {
+            x: rect.x + bw[3],
+            y: rect.y + bw[0],
+            w: (rect.w - bw[1] - bw[3]).max(0.0),
+            h: (rect.h - bw[0] - bw[2]).max(0.0),
+        };
+        let natural =
+            (self.image_size)(b).filter(|&(w, h)| w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite());
+        let (tw, th) = match (natural, s.background_size) {
+            (None, _) => (0.0, 0.0),
+            (Some(n), BackgroundSize::Auto) => n,
+            (Some((w, h)), BackgroundSize::Cover) => {
+                let k = (pad.w / w).max(pad.h / h);
+                (w * k, h * k)
+            }
+            (Some((w, h)), BackgroundSize::Contain) => {
+                let k = (pad.w / w).min(pad.h / h);
+                (w * k, h * k)
+            }
+            (Some((w, h)), BackgroundSize::Size(sw, sh)) => match (sw, sh) {
+                (Length::Auto, Length::Auto) => (w, h),
+                (Length::Auto, sh) => {
+                    let th = px(sh, pad.h);
+                    (w * th / h, th)
+                }
+                (sw, Length::Auto) => {
+                    let tw = px(sw, pad.w);
+                    (tw, h * tw / w)
+                }
+                (sw, sh) => (px(sw, pad.w), px(sh, pad.h)),
+            },
+        };
+        let (tw, th) = (tw.clamp(0.0, MAX_LENGTH), th.clamp(0.0, MAX_LENGTH));
+        let at = |l: Length, room: f32| match l {
+            Length::Px(p) => p,
+            Length::Percent(p) => room * p / 100.0,
+            Length::Auto => 0.0,
+        };
+        let placed = Rect {
+            x: pad.x + at(s.background_position[0], pad.w - tw),
+            y: pad.y + at(s.background_position[1], pad.h - th),
+            w: tw,
+            h: th,
+        };
+        Paint::Background { clip: rect, rect: placed, repeat: s.background_repeat, node: b, opacity }
     }
 
     /// A list item's marker, outside its box (`left` to `right`): to the
@@ -2760,7 +2880,7 @@ impl<'a> Engine<'a> {
             {
                 self.sink.anchors.push((name.clone(), y));
             }
-            let under = self.box_paints(s, rect, opacity);
+            let under = self.box_paints(Some(node), s, rect, opacity);
             self.sink.paints.extend(under);
         }
         self.sink.paints.append(&mut text_paints);
@@ -2823,7 +2943,7 @@ impl<'a> Engine<'a> {
         self.sink.boxes.push((node, rect, true));
         match &self.node(node).kind {
             Kind::Image(_) => {
-                out.extend(self.box_paints(s, rect, opacity));
+                out.extend(self.box_paints(Some(node), s, rect, opacity));
                 let b = s.border.map(|b| b.used_width());
                 let (pt, pl) = (px(s.padding[0], rect.w), px(s.padding[3], rect.w));
                 let inner = Rect {
@@ -3195,7 +3315,7 @@ impl<'a> Engine<'a> {
         let grid = &shape.grid;
         // The table's own paints go first, filled in once its height is known.
         let paint_start = self.sink.paints.len();
-        let table_n = if anonymous { 0 } else { self.reserve_box_paints(s) };
+        let table_n = if anonymous { 0 } else { self.reserve_box_paints(Some(id), s) };
         let inner_x = x + b[3] + pad[3];
         let inner_w = (w - b[1] - b[3] - pad[1] - pad[3]).max(0.0);
         let mut cursor = y + b[0] + pad[0];
@@ -3250,7 +3370,7 @@ impl<'a> Engine<'a> {
                 let cw = widths[slot.col..slot.col + slot.colspan].iter().sum::<f32>()
                     + spacing * (slot.colspan as f32 - 1.0);
                 let under_at = self.sink.paints.len();
-                let under_n = slot.node.map_or(0, |n| self.reserve_box_paints(self.style(n)));
+                let under_n = slot.node.map_or(0, |n| self.reserve_box_paints(Some(n), self.style(n)));
                 let from = self.sink.mark();
                 let laid = self.cell(slot, cw, opacity);
                 let to = self.sink.mark();
@@ -3322,7 +3442,7 @@ impl<'a> Engine<'a> {
             .max(0.0);
             if let Some(n) = slot.node {
                 self.sink.boxes.push((n, rect, true));
-                self.fill_box_paints(under_at, under_n, self.style(n), rect, opacity);
+                self.fill_box_paints(under_at, under_n, Some(n), self.style(n), rect, opacity);
             }
             if ri == 0 {
                 first_baseline = first_baseline.or(laid.first_baseline.map(|b| b + rect.y + dy));
@@ -3334,7 +3454,7 @@ impl<'a> Engine<'a> {
         if !anonymous {
             let rect = Rect { x, y, w, h: height };
             self.sink.boxes.push((id, rect, true));
-            self.fill_box_paints(paint_start, table_n, s, rect, opacity);
+            self.fill_box_paints(paint_start, table_n, Some(id), s, rect, opacity);
         }
         Laid { height, first_baseline, last_baseline: None }
     }
@@ -3761,7 +3881,7 @@ fn fade_all(paints: &mut [Paint], opacity: f32) {
         match p {
             Paint::Fill { color, .. } | Paint::Text { color, .. } => *color = faded(*color, opacity),
             Paint::Border { colors, .. } => *colors = colors.map(|c| faded(c, opacity)),
-            Paint::Image { opacity: o, .. } => *o *= opacity,
+            Paint::Image { opacity: o, .. } | Paint::Background { opacity: o, .. } => *o *= opacity,
             Paint::Clip { .. } | Paint::EndClip => {}
         }
     }

@@ -572,6 +572,11 @@ pub fn lay_out_until(
                     radius: 0.0,
                 },
             }),
+            Paint::Background { clip, rect: r, repeat, node, .. } => {
+                if let Some(cid) = cid(node) {
+                    background(&mut items, rect(clip), rect(r), repeat, &cid);
+                }
+            }
             Paint::Clip { rect: r } => items.push(Item::Clip(rect(r))),
             Paint::EndClip => items.push(Item::EndClip),
         }
@@ -600,13 +605,67 @@ pub fn lay_out_until(
         partial: laid.partial,
         dark: Default::default(),
     };
+    // What's inside a clip reaches no further than its clip (a background
+    // picture's copies run past its box).
+    let mut clips: Vec<f32> = Vec::new();
     out.wide = out.items.iter().fold(boxes_right, |r, i| match i {
-        Item::Quad { rect, .. } | Item::Image { rect, .. } => r.max(rect.x + rect.w),
+        Item::Clip(c) => {
+            clips.push(clips.last().map_or(c.x + c.w, |&o| o.min(c.x + c.w)));
+            r
+        }
+        Item::EndClip => {
+            clips.pop();
+            r
+        }
+        Item::Quad { rect, .. } | Item::Image { rect, .. } => {
+            r.max(clips.last().map_or(rect.x + rect.w, |&c| c.min(rect.x + rect.w)))
+        }
         // A run's rectangle has room to spare; its text ends a font size sooner.
         Item::Text { rect, font, .. } => r.max(rect.x + rect.w - font.size),
-        _ => r,
     });
     out
+}
+
+/// The most copies of a background picture drawn: past this, one copy is
+/// stretched across the box instead, which for the 1-pixel strips such
+/// pictures usually are (a gradient, a rule) looks the same.
+const MOST_TILES: usize = 256;
+
+/// A box's background picture `cid`, first copy at `first`, repeated
+/// across and down as `repeat` says, all cut to `clip`.
+fn background(items: &mut Vec<Item>, clip: Rect, first: Rect, repeat: [bool; 2], cid: &str) {
+    if first.w <= 0.0 || first.h <= 0.0 || clip.w <= 0.0 || clip.h <= 0.0 {
+        return;
+    }
+    // Where copies start and how many go, along one axis.
+    let span = |at: f32, size: f32, lo: f32, len: f32, repeats: bool| -> (f32, usize) {
+        if !repeats {
+            return (at, 1);
+        }
+        let start = at - ((at - lo) / size).ceil().max(0.0) * size;
+        (start, (((lo + len - start) / size).ceil().max(1.0) as usize).min(MOST_TILES + 1))
+    };
+    let (x0, nx) = span(first.x, first.w, clip.x, clip.w, repeat[0]);
+    let (y0, ny) = span(first.y, first.h, clip.y, clip.h, repeat[1]);
+    items.push(Item::Clip(clip));
+    if nx.saturating_mul(ny) > MOST_TILES {
+        let rect = Rect {
+            x: if repeat[0] { clip.x } else { first.x },
+            y: if repeat[1] { clip.y } else { first.y },
+            w: if repeat[0] { clip.w } else { first.w },
+            h: if repeat[1] { clip.h } else { first.h },
+        };
+        items.push(Item::Image { rect, cid: cid.to_string() });
+    } else {
+        for j in 0..ny {
+            for i in 0..nx {
+                let rect =
+                    Rect { x: x0 + i as f32 * first.w, y: y0 + j as f32 * first.h, w: first.w, h: first.h };
+                items.push(Item::Image { rect, cid: cid.to_string() });
+            }
+        }
+    }
+    items.push(Item::EndClip);
 }
 
 /// A caught panic's message, for the log.
@@ -1250,6 +1309,41 @@ mod tests {
     use crate::scene::{ROOT, Scene};
 
     const LISTING: &str = "<h1>Notes</h1><div data-untrusted><p>From the developer</p></div>";
+
+    /// A background picture's copies: as many as cover the box, from where
+    /// the first goes, and one stretched copy past [`super::MOST_TILES`].
+    #[test]
+    fn background_copies_cover_the_box() {
+        use super::{Item, Rect, background};
+        let rects = |clip: Rect, first: Rect, repeat: [bool; 2]| {
+            let mut items = Vec::new();
+            background(&mut items, clip, first, repeat, "bg");
+            assert!(matches!(items.first(), Some(Item::Clip(c)) if *c == clip));
+            assert!(matches!(items.last(), Some(Item::EndClip)));
+            items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Image { rect, .. } => Some((rect.x, rect.y, rect.w, rect.h)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let clip = Rect { x: 0.0, y: 0.0, w: 100.0, h: 40.0 };
+        let tile = |x: f32, y: f32| Rect { x, y, w: 30.0, h: 20.0 };
+        assert_eq!(rects(clip, tile(10.0, 10.0), [false, false]), [(10.0, 10.0, 30.0, 20.0)]);
+        // Across from x = 10: one to its left starts at -20, and copies run to 100.
+        let row = rects(clip, tile(10.0, 10.0), [true, false]);
+        assert_eq!(row.iter().map(|r| r.0).collect::<Vec<_>>(), [-20.0, 10.0, 40.0, 70.0]);
+        assert_eq!(rects(clip, tile(10.0, 10.0), [true, true]).len(), 4 * 3);
+        // A 1-pixel strip across a wide box: stretched, not 2000 copies.
+        let strip = Rect { x: 0.0, y: 0.0, w: 1.0, h: 40.0 };
+        let wide = Rect { x: 0.0, y: 0.0, w: 2000.0, h: 40.0 };
+        assert_eq!(rects(wide, strip, [true, false]), [(0.0, 0.0, 2000.0, 40.0)]);
+        // Nothing for a picture of no size (not fetched yet).
+        let mut items = Vec::new();
+        background(&mut items, clip, Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, [true, true], "bg");
+        assert!(items.is_empty());
+    }
 
     /// Help pages (#741): written for a light theme, turned dark in a dark one.
     #[test]

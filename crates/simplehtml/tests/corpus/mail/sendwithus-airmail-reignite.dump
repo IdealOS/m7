@@ -9,8 +9,10 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
       Generic TableRowGroup {valign Middle}
         Presentation TableRow
           Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Top}
+            img Remote("https://example.com/kv80q42pnmaqfydijjoiu41utv7oluh9fkw5w3078834dslg7z.png") alt="" NonexNone hidden
             Generic Block
         Presentation TableRow
+          img Remote("https://example.com/rxqroi43dgbj66r2s8uxh3lk9fs1qwcjs87s1q6lnz18ne7hisjul.png") alt="" NonexNone hidden
           Presentation cell 1x1 Block {clear Both, valign Middle}
             Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic Inline {weight 700}
@@ -58,6 +60,7 @@ Document Block {color #747474, bg #ffffff, Sans, align Center, width Percent(100
                                       " Hisuf fohid fonus wef fare, nacebupugas lemegisezu puca. Dojej vido kanehe jafi. Pugizate zav wapef garul. Lovin po dewado has. Zumu wafo dagi, gafemi maz jahebihad mivepoco, bicegugup cucu wafo. Wacezasofu foni fohid guraci po dajewoza nevi fehabu so hecofuke vacugiw rocunehu "
                               Generic Block {align Center}
                                 Link InlineBlock {color #ffffff, bg #41cc00, size 17, weight 700, width Px(210.0), border [1.0, 1.0, 1.0, 1.0]} -> #
+                                  img Remote("https://example.com/3o4cv5kjwa69nt9wqvouqjfr3ekd8jr0kyydz3iqjej7l7kp3sidfotihl3i.png") alt="" NonexNone hidden
                                   "Vefu jano"
                               LayoutTable Table {width Percent(100.0)}
                                 Generic TableRowGroup {valign Middle}

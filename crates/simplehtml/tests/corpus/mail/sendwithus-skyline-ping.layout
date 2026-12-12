@@ -5,6 +5,7 @@ fill 0,0 530x830 [255, 255, 255, 255]
 border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
 image 15,10 250x62 node 14
 fill 0,90 530x303 [100, 89, 75, 255]
+background 265,241 0x0 in 0,90 530x303 [false, false] node 17
 text 15,236 32px "MAKIKI!"
 text 15,268 24px "Rojo virirob nutusudu sure povu webawoj"
 text 15,446 16px "Ki Fizoli,"
@@ -19,10 +20,10 @@ text 40,624 13px "Muwuji Virirob Nutusudu"
 text 215,625 16px "\u{a0}"
 text 15,671 16px "\u{a0}"
 fill 0,675 530x155 [194, 194, 194, 255]
-image 166,705 61x51 node 88
-image 234,705 61x51 node 91
-image 304,705 61x51 node 94
-image 204,796 123x24 node 103
+image 166,705 61x51 node 89
+image 234,705 61x51 node 92
+image 304,705 61x51 node 95
+image 204,796 123x24 node 104
 link 0 191,489 56x19 247,489 8x19 255,489 56x19
 link 0 15,604 200x33
 link 0 166,705 61x51
@@ -36,6 +37,7 @@ fill 0,0 600x830 [255, 255, 255, 255]
 border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
 image 50,10 250x62 node 14
 fill 0,90 600x303 [100, 89, 75, 255]
+background 300,241 0x0 in 0,90 600x303 [false, false] node 17
 text 50,236 32px "MAKIKI!"
 text 50,268 24px "Rojo virirob nutusudu sure povu webawoj"
 text 50,446 16px "Ki Fizoli,"
@@ -50,10 +52,10 @@ text 75,624 13px "Muwuji Virirob Nutusudu"
 text 250,625 16px "\u{a0}"
 text 50,671 16px "\u{a0}"
 fill 0,675 600x155 [194, 194, 194, 255]
-image 200,705 61x51 node 88
-image 270,705 61x51 node 91
-image 338,705 61x51 node 94
-image 238,796 123x24 node 103
+image 200,705 61x51 node 89
+image 270,705 61x51 node 92
+image 338,705 61x51 node 95
+image 238,796 123x24 node 104
 link 0 226,489 56x19 282,489 8x19 290,489 56x19
 link 0 50,604 200x33
 link 0 200,705 61x51
@@ -67,6 +69,7 @@ fill 0,0 900x830 [255, 255, 255, 255]
 border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
 image 200,10 250x62 node 14
 fill 0,90 900x303 [100, 89, 75, 255]
+background 450,241 0x0 in 0,90 900x303 [false, false] node 17
 text 200,236 32px "MAKIKI!"
 text 200,268 24px "Rojo virirob nutusudu sure povu webawoj"
 text 200,446 16px "Ki Fizoli,"
@@ -81,10 +84,10 @@ text 225,624 13px "Muwuji Virirob Nutusudu"
 text 400,625 16px "\u{a0}"
 text 200,671 16px "\u{a0}"
 fill 0,675 900x155 [194, 194, 194, 255]
-image 350,705 61x51 node 88
-image 420,705 61x51 node 91
-image 488,705 61x51 node 94
-image 388,796 123x24 node 103
+image 350,705 61x51 node 89
+image 420,705 61x51 node 92
+image 488,705 61x51 node 95
+image 388,796 123x24 node 104
 link 0 376,489 56x19 432,489 8x19 440,489 56x19
 link 0 200,604 200x33
 link 0 350,705 61x51

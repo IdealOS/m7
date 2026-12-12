@@ -2,6 +2,8 @@
 size 360x666
 fill 0,0 360x666 [255, 255, 255, 255]
 fill 0,0 500x666 [249, 248, 248, 255]
+background 0,0 0x0 in 0,0 500x666 [true, false] node 5
+background 0,0 0x0 in 0,0 500x48 [true, true] node 8
 text 198,32 16px "Daduvam Wewi"
 fill 0,48 500x467 [255, 255, 255, 255]
 text 142,89 16px "Cago dojorip tawupah bi ru!"
@@ -9,18 +11,18 @@ text 40,133 16px "Vedad Zug,"
 text 40,181 16px "Cago vesujake vuwi guzo ru cotawob wil jara lipefe"
 text 40,205 16px "rerivat zukagok. Tevece ruse f robicu bi fuc ru lalo"
 text 40,229 16px "moz locuvikic wil nom jara \"daduvam wewi\""
-image 40,280 55x55 node 49
-image 100,280 55x55 node 52
-image 160,280 55x55 node 55
-image 220,280 55x55 node 58
-image 280,280 55x55 node 61
-image 340,280 55x55 node 64
-image 400,280 55x55 node 67
+image 40,280 55x55 node 51
+image 100,280 55x55 node 54
+image 160,280 55x55 node 57
+image 220,280 55x55 node 60
+image 280,280 55x55 node 63
+image 340,280 55x55 node 66
+image 400,280 55x55 node 69
 text 40,359 16px "Caratugifec"
 text 222,359 16px "Duhajin"
 text 348,359 16px "Dehu Locuvikic"
 text 40,431 16px "Bogite po teni,"
-image 40,448 129x20 node 89
+image 40,448 129x20 node 91
 fill 0,515 500x151 [229, 229, 229, 255]
 border 0,515 500x75 [1.0, 0.0, 0.0, 0.0]
 fill 0,516 500x74 [229, 229, 229, 255]
@@ -48,6 +50,8 @@ link 0 394,616 56x24
 size 600x666
 fill 0,0 600x666 [255, 255, 255, 255]
 fill 0,0 600x666 [249, 248, 248, 255]
+background 0,0 0x0 in 0,0 600x666 [true, false] node 5
+background 0,0 0x0 in 0,0 600x48 [true, true] node 8
 text 248,32 16px "Daduvam Wewi"
 fill 0,48 600x467 [255, 255, 255, 255]
 text 192,89 16px "Cago dojorip tawupah bi ru!"
@@ -55,18 +59,18 @@ text 90,133 16px "Vedad Zug,"
 text 90,181 16px "Cago vesujake vuwi guzo ru cotawob wil jara lipefe"
 text 90,205 16px "rerivat zukagok. Tevece ruse f robicu bi fuc ru lalo"
 text 90,229 16px "moz locuvikic wil nom jara \"daduvam wewi\""
-image 90,280 55x55 node 49
-image 150,280 55x55 node 52
-image 210,280 55x55 node 55
-image 270,280 55x55 node 58
-image 330,280 55x55 node 61
-image 390,280 55x55 node 64
-image 450,280 55x55 node 67
+image 90,280 55x55 node 51
+image 150,280 55x55 node 54
+image 210,280 55x55 node 57
+image 270,280 55x55 node 60
+image 330,280 55x55 node 63
+image 390,280 55x55 node 66
+image 450,280 55x55 node 69
 text 90,359 16px "Caratugifec"
 text 272,359 16px "Duhajin"
 text 398,359 16px "Dehu Locuvikic"
 text 90,431 16px "Bogite po teni,"
-image 90,448 129x20 node 89
+image 90,448 129x20 node 91
 fill 0,515 600x151 [229, 229, 229, 255]
 border 0,515 600x75 [1.0, 0.0, 0.0, 0.0]
 fill 50,516 500x74 [229, 229, 229, 255]
@@ -94,6 +98,8 @@ link 0 444,616 56x24
 size 900x647
 fill 0,0 900x647 [255, 255, 255, 255]
 fill 0,0 900x647 [249, 248, 248, 255]
+background 0,0 0x0 in 0,0 900x647 [true, false] node 5
+background 0,0 0x0 in 0,0 900x48 [true, true] node 8
 text 398,32 16px "Daduvam Wewi"
 fill 0,48 900x457 [255, 255, 255, 255]
 text 248,104 30px "Cago dojorip tawupah bi ru!"
@@ -101,18 +107,18 @@ text 240,152 14px "Vedad Zug,"
 text 240,194 14px "Cago vesujake vuwi guzo ru cotawob wil jara lipefe rerivat"
 text 240,215 14px "zukagok. Tevece ruse f robicu bi fuc ru lalo moz locuvikic"
 text 240,236 14px "wil nom jara \"daduvam wewi\""
-image 240,283 55x55 node 49
-image 300,283 55x55 node 52
-image 360,283 55x55 node 55
-image 420,283 55x55 node 58
-image 480,283 55x55 node 61
-image 540,283 55x55 node 64
-image 600,283 55x55 node 67
+image 240,283 55x55 node 51
+image 300,283 55x55 node 54
+image 360,283 55x55 node 57
+image 420,283 55x55 node 60
+image 480,283 55x55 node 63
+image 540,283 55x55 node 66
+image 600,283 55x55 node 69
 text 240,359 14px "Caratugifec"
 text 426,359 14px "Duhajin"
 text 562,359 14px "Dehu Locuvikic"
 text 240,422 14px "Bogite po teni,"
-image 240,438 129x20 node 89
+image 240,438 129x20 node 91
 fill 0,505 900x142 [229, 229, 229, 255]
 border 0,505 900x72 [1.0, 0.0, 0.0, 0.0]
 fill 200,506 500x71 [229, 229, 229, 255]

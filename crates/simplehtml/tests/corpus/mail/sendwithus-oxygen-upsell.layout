@@ -2,11 +2,13 @@
 size 360x1202
 fill 0,0 360x1202 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x340 [247, 247, 247, 255]
 text 204,185 32px "Cobazuf jok"
 text 140,223 32px "red vewebol"
@@ -23,7 +25,7 @@ fill 0,441 600x628 [255, 255, 255, 255]
 border 0,441 600x628 [1.0, 0.0, 1.0, 0.0]
 text 78,518 24px "Kolub gop tase lu nit mowidono duhid!"
 border 20,556 260x437 [1.0, 1.0, 1.0, 1.0]
-image 21,557 258x258 node 78
+image 21,557 258x258 node 80
 text 36,853 18px "Dave Lehub"
 text 36,874 14px "Fag vaputod puceji"
 text 36,895 14px "nuwufisa sem ca jok!"
@@ -31,7 +33,7 @@ text 222,851 14px "$10.86"
 fill 36,931 228x45 [255, 111, 111, 255]
 text 118,958 14px "Wolo Jok!"
 border 320,580 260x389 [1.0, 1.0, 1.0, 1.0]
-image 321,581 258x210 node 108
+image 321,581 258x210 node 110
 text 336,829 18px "Hesima Tifeget"
 text 336,850 14px "Cil loze coteh!"
 text 336,871 14px "\u{a0}"
@@ -49,11 +51,13 @@ link 0 418,907 28x45 446,907 7x45 454,907 28x45 336,907 228x45
 size 600x1202
 fill 0,0 600x1202 [247, 247, 247, 255]
 fill 0,0 600x101 [255, 255, 255, 255]
-image 300,15 0x0 node 6
-image 10,34 137x47 node 17
-image 464,34 44x47 node 20
-image 515,34 38x47 node 23
-image 560,34 40x47 node 26
+background 0,0 0x0 in 0,0 600x101 [true, false] node 5
+image 300,15 0x0 node 7
+background 0,21 0x0 in 0,21 600x80 [true, true] node 9
+image 10,34 137x47 node 19
+image 464,34 44x47 node 22
+image 515,34 38x47 node 25
+image 560,34 40x47 node 28
 fill 0,101 600x340 [247, 247, 247, 255]
 text 204,185 32px "Cobazuf jok"
 text 140,223 32px "red vewebol"
@@ -70,7 +74,7 @@ fill 0,441 600x628 [255, 255, 255, 255]
 border 0,441 600x628 [1.0, 0.0, 1.0, 0.0]
 text 78,518 24px "Kolub gop tase lu nit mowidono duhid!"
 border 20,556 260x437 [1.0, 1.0, 1.0, 1.0]
-image 21,557 258x258 node 78
+image 21,557 258x258 node 80
 text 36,853 18px "Dave Lehub"
 text 36,874 14px "Fag vaputod puceji"
 text 36,895 14px "nuwufisa sem ca jok!"
@@ -78,7 +82,7 @@ text 222,851 14px "$10.86"
 fill 36,931 228x45 [255, 111, 111, 255]
 text 118,958 14px "Wolo Jok!"
 border 320,580 260x389 [1.0, 1.0, 1.0, 1.0]
-image 321,581 258x210 node 108
+image 321,581 258x210 node 110
 text 336,829 18px "Hesima Tifeget"
 text 336,850 14px "Cil loze coteh!"
 text 336,871 14px "\u{a0}"
@@ -96,11 +100,13 @@ link 0 418,907 28x45 446,907 7x45 454,907 28x45 336,907 228x45
 size 900x1202
 fill 0,0 900x1202 [247, 247, 247, 255]
 fill 0,0 900x101 [255, 255, 255, 255]
-image 450,15 0x0 node 6
-image 160,34 137x47 node 17
-image 614,34 44x47 node 20
-image 665,34 38x47 node 23
-image 710,34 40x47 node 26
+background 0,0 0x0 in 0,0 900x101 [true, false] node 5
+image 450,15 0x0 node 7
+background 0,21 0x0 in 0,21 900x80 [true, true] node 9
+image 160,34 137x47 node 19
+image 614,34 44x47 node 22
+image 665,34 38x47 node 25
+image 710,34 40x47 node 28
 fill 0,101 900x340 [247, 247, 247, 255]
 text 354,185 32px "Cobazuf jok"
 text 290,223 32px "red vewebol"
@@ -117,7 +123,7 @@ fill 0,441 900x628 [255, 255, 255, 255]
 border 0,441 900x628 [1.0, 0.0, 1.0, 0.0]
 text 228,518 24px "Kolub gop tase lu nit mowidono duhid!"
 border 170,556 260x437 [1.0, 1.0, 1.0, 1.0]
-image 171,557 258x258 node 78
+image 171,557 258x258 node 80
 text 186,853 18px "Dave Lehub"
 text 186,874 14px "Fag vaputod puceji"
 text 186,895 14px "nuwufisa sem ca jok!"
@@ -125,7 +131,7 @@ text 372,851 14px "$10.86"
 fill 186,931 228x45 [255, 111, 111, 255]
 text 268,958 14px "Wolo Jok!"
 border 470,580 260x389 [1.0, 1.0, 1.0, 1.0]
-image 471,581 258x210 node 108
+image 471,581 258x210 node 110
 text 486,829 18px "Hesima Tifeget"
 text 486,850 14px "Cil loze coteh!"
 text 486,871 14px "\u{a0}"

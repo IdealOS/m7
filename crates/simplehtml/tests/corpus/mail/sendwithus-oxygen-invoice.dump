@@ -8,9 +8,11 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), valign Top}
+          img Remote("https://example.com/7sqfsle6vy069c7sop9jmurntktls2nw6gq27waznno2t4ew6te0.jpg") alt="" NonexNone hidden
           Generic Block
             img Remote("https://example.com/abm9xxn417x2tku3f3waahl4thcagp0sl0hetjrxvrm58qhd3d96bj.png") alt="" NonexNone {size 6}
             LayoutTable Table {align Start, width Percent(100.0)}
+              img Remote("https://example.com/7sqfsle6vy069c7sop9jmurntktls2nw6gq27waznno2t4ew6te0.jpg") alt="" NonexNone hidden
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
                   Presentation cell 1x1 TableCell {align Center, width Percent(100.0), valign Middle}
@@ -208,9 +210,11 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), valign Top}
+          img Remote("https://example.com/7sqfsle6vy069c7sop9jmurntktls2nw6gq27waznno2t4ew6te0.jpg") alt="" NonexNone hidden
           Generic Block
             img Remote("https://example.com/abm9xxn417x2tku3f3waahl4thcagp0sl0hetjrxvrm58qhd3d96bj.png") alt="" NonexNone {size 6}
             LayoutTable Table {align Start, width Percent(100.0)}
+              img Remote("https://example.com/7sqfsle6vy069c7sop9jmurntktls2nw6gq27waznno2t4ew6te0.jpg") alt="" NonexNone hidden
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
                   Presentation cell 1x1 TableCell {align Center, width Percent(100.0), valign Middle}
