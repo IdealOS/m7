@@ -1,0 +1,23 @@
+{
+  "name": "@idealos/app-synth-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.synth-lab",
+    "name": "Synth Lab",
+    "category": "Developer",
+    "autostart": false,
+    "permissions": [
+      { "type": "Sound", "access": ["read", "write", "create"] },
+      { "capability": "service:synth" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

@@ -350,6 +350,11 @@ on its own clock, with no sound device, and streams to audiod (see `synth` in
 [audio](#audio-playing-music)); with nothing playing for two seconds it stops
 rendering.
 
+Synth Lab (a developer tool, #655) designs sounds: a voice's waveform, filter
+and envelope, a melody, and Randomize for sfxr-style blips. It saves them as
+`Sound` documents, keeping its own design under `lab` to open them again, and
+copies the JSON an app ships for `sound.define`.
+
 ## speech: text to speech and speech to text
 
 `speechd` turns text into speech on the device and has audiod play it, as its
