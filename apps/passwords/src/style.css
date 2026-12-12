@@ -1,0 +1,22 @@
+/* Passwords' look: a soft key-coloured badge per login, a hint chip for the
+   terminal command, a bar for copied and deleted, and a red Delete. */
+:root {
+  --badge: #fef3c7;
+  --badge-text: #b45309;
+}
+@dark {
+  :root {
+    --badge: #78350f;
+    --badge-text: #fef3c7;
+  }
+}
+
+.badge { background: var(--badge); border-radius: 10px; }
+.badge-text { color: var(--badge-text); }
+.mono { font-family: "DejaVu Sans Mono", monospace; font-size: 13px; }
+.hint { background: var(--surface-alt); border-color: var(--control-border); border-width: 1px; border-radius: 8px; }
+.bar { background: var(--surface-alt); }
+.err { color: var(--danger); }
+.danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+.danger:hover { background: #c92a2a; border-color: #c92a2a; }
+.danger:pressed { background: #a51d1d; border-color: #a51d1d; }

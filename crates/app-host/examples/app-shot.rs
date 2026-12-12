@@ -80,10 +80,14 @@ struct Args {
 ///
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
 /// database (other apps would see it, so only an app that asks gets it).
+///
+/// The password vault always holds a few made-up logins, unlocked;
+/// `"vault": "locked"` locks it and `"vault": "empty"` leaves it not set up.
 struct Setup {
     docs: Vec<Value>,
     steps: Vec<Step>,
     mail: bool,
+    vault: Vault,
     /// Which window to capture: the first the app opened, or (`"window":
     /// "last"`) the last, such as a document opened from a list.
     last_window: bool,
@@ -95,12 +99,21 @@ struct Setup {
     dir: PathBuf,
 }
 
+/// How the password vault starts.
+#[derive(Clone, Copy, PartialEq)]
+enum Vault {
+    Unlocked,
+    Locked,
+    Empty,
+}
+
 impl Default for Setup {
     fn default() -> Setup {
         Setup {
             docs: Vec::new(),
             steps: Vec::new(),
             mail: false,
+            vault: Vault::Unlocked,
             last_window: false,
             fit: true,
             dir: PathBuf::from("."),
@@ -142,6 +155,12 @@ impl Setup {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(at(&"\"mail\" is true or false")),
         };
+        let vault = match file.get("vault").map(Value::as_str) {
+            None | Some(Some("unlocked")) => Vault::Unlocked,
+            Some(Some("locked")) => Vault::Locked,
+            Some(Some("empty")) => Vault::Empty,
+            Some(_) => return Err(at(&"\"vault\" is \"unlocked\", \"locked\" or \"empty\"")),
+        };
         let last_window = match file.get("window").map(Value::as_str) {
             None | Some(Some("first")) => false,
             Some(Some("last")) => true,
@@ -156,6 +175,7 @@ impl Setup {
             docs: list("docs")?,
             steps,
             mail,
+            vault,
             last_window,
             fit,
             dir: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
@@ -236,7 +256,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // directory.
     let (ready_tx, ready) = std::sync::mpsc::channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
-    let (docs, docs_dir, mail) = (setup.docs, setup.dir, setup.mail);
+    let (docs, docs_dir, mail, vault) = (setup.docs, setup.dir, setup.mail, setup.vault);
     // The images the app ships with, beside its bundle, as installing stores them.
     let assets = args.bundle.parent().map(|d| d.join("assets")).unwrap_or_default();
     std::thread::spawn(move || {
@@ -244,7 +264,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
             let started =
-                start_services(&services_socket, &services_dir, &docs, &docs_dir, &assets, mail).await;
+                start_services(&services_socket, &services_dir, &docs, &docs_dir, &assets, mail, vault).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -360,6 +380,7 @@ async fn start_services(
     docs_dir: &Path,
     assets: &Path,
     mail: bool,
+    vault: Vault,
 ) -> Result<(), String> {
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
@@ -424,6 +445,9 @@ async fn start_services(
     tokio::task::spawn_local(speechd::serve(speech_bus, speech));
     let social: std::sync::Arc<dyn sociald::http::Http> = std::sync::Arc::new(sociald::fake::Fake::default());
     tokio::task::spawn_local(sociald::serve(claim(protocol::social::SERVICE).await?, social, true));
+    // The app connects without an identity here, so it's let in as the Passwords app.
+    let passwords = passwordsd::Service::for_screenshots(sample_vault(vault)?);
+    tokio::task::spawn_local(passwordsd::serve(claim(protocol::passwords::SERVICE).await?, passwords));
     let network = netd::Backend::Fake(Default::default());
     tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
     let bluetooth = btd::Backend::Fake(Default::default());
@@ -576,6 +600,60 @@ fn settle(store: &db::Store, id: &str, new: &str, at: i64) -> rusqlite::Result<(
 /// Stand in for sysmond: every `watch` gets a minute of the pretend device's
 /// samples a second apart, at once, and stays open; a `sample` gets the last.
 /// sysmond's own readings follow the clock, so they'd differ from run to run.
+/// A password vault of made-up logins, changed and used at fixed times before
+/// [`NOW`], in the state `how` asks for.
+fn sample_vault(how: Vault) -> Result<passwordsd::Vault, String> {
+    let mut v = passwordsd::Vault::open_in_memory(passwordsd::Kdf::TEST).map_err(|e| e.to_string())?;
+    if how == Vault::Empty {
+        return Ok(v);
+    }
+    v.setup("app-shot passphrase").map_err(|e| e.to_string())?;
+    let day = 86_400_000;
+    let logins = [
+        ("Bluesky", &["https://bsky.app"][..], "rosa.example.com", "tidal-ferns-40-quiet", "", 2, Some(0)),
+        (
+            "Google",
+            &["https://accounts.google.com"][..],
+            "rosa@example.com",
+            "Kx7#pWq2!vLm9zRt",
+            "Recovery codes are in the safe.",
+            40,
+            Some(1),
+        ),
+        ("GitHub", &["https://github.com"][..], "rosamendes", "orbit-lantern-cobalt-88", "", 12, Some(5)),
+        ("Library card", &[][..], "29900 1234 5678", "4417", "Lisbon city libraries.", 200, None),
+        ("Jellyfin", &["http://192.168.1.20:8096"][..], "rosa", "popcorn-sunday", "", 90, Some(3)),
+        (
+            "Wikipedia",
+            &["https://en.wikipedia.org", "https://www.wikipedia.org"][..],
+            "RosaM",
+            "mosaic-river-1907",
+            "",
+            300,
+            Some(60),
+        ),
+    ];
+    for (i, (title, origins, username, password, notes, changed, used)) in logins.into_iter().enumerate() {
+        let entry = protocol::passwords::SavedLogin {
+            id: format!("0000000000000000000000000000000{}", i + 1),
+            title: title.into(),
+            origins: origins.iter().map(|o| o.to_string()).collect(),
+            username: username.into(),
+            password: password.into(),
+            notes: notes.into(),
+            otp: None,
+            created: NOW - (changed + 30) * day,
+            modified: NOW - changed * day,
+            last_used: used.map(|d| NOW - d * day),
+        };
+        v.save(&entry).map_err(|e| e.to_string())?;
+    }
+    if how == Vault::Locked {
+        v.lock();
+    }
+    Ok(v)
+}
+
 async fn serve_sysmon(bus: Client) {
     use protocol::sysmon::{SampleParams, method};
     let Some(mut requests) = bus.take_requests() else { return };
