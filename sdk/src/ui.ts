@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { CheckStyleResult, NodeKind, SceneOp, StyleError, WindowEvent } from "./protocol.ts";
+import type { CheckStyleResult, ClipImage, Clipboard, NodeKind, SceneOp, StyleError, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 
 /** Where this module starts, so debug names pass over its frames. */
@@ -46,11 +46,18 @@ export interface CopyEvent {
   readonly rows?: readonly (readonly [number, number])[];
 }
 
-/** A paste heard by `onPaste`: what's on the clipboard. */
+/** A paste heard by `onPaste`: what's on the clipboard, in every form it has.
+ * `text` is always there; take `html` or `image` if the app understands them. */
 export interface PasteEvent {
   readonly text: string;
   readonly doc?: string | null;
+  /** The same as styled text: an HTML fragment. */
+  readonly html?: string;
+  /** A picture, by the blob db holds it in (`{"$blob": image.blob}`). */
+  readonly image?: ClipImage;
 }
+
+export type { ClipImage, Clipboard };
 
 /** A node's place among the nodes that can be dragged (see `Common.drag`). */
 export interface DragKey {
@@ -1693,13 +1700,17 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
   });
 }
 
-/** What's on the compositor's clipboard: text, and the document it came from, if any. */
-export function clipboard(): Promise<{ text: string; doc?: string }> {
+/** What's on the compositor's clipboard: its text, the document it came from,
+ * and its other forms (`html`, `image`) if it has them. Needs `clipboard`. */
+export function clipboard(): Promise<Clipboard> {
   return request("compositor", "get_clipboard");
 }
 
-export function setClipboard(text: string, doc?: string): Promise<void> {
-  return request("compositor", "set_clipboard", doc ? { text, doc } : { text }).then(() => undefined);
+/** Copy `text` (from document `doc`, if given), or an item in several forms:
+ * `{text, html?, image?, doc?}`. A picture goes by a blob db already holds. */
+export function setClipboard(item: string | Clipboard, doc?: string): Promise<void> {
+  const params = typeof item === "string" ? (doc ? { text: item, doc } : { text: item }) : item;
+  return request("compositor", "set_clipboard", params).then(() => undefined);
 }
 
 sdkCode(FROM, here());

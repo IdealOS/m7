@@ -14,6 +14,12 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/calendar:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/cards:
     devDependencies:
       typescript:
@@ -98,6 +104,12 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/social:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/styles:
     devDependencies:
       typescript:
@@ -123,6 +135,12 @@ importers:
         version: 5.9.3
 
   apps/videos:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  apps/voice-lab:
     devDependencies:
       typescript:
         specifier: ~5.9.0

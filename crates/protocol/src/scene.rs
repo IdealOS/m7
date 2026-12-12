@@ -897,13 +897,72 @@ pub struct PromptResult {
     pub allow: bool,
 }
 
-/// What's on the clipboard: text, and the document it came from, if any.
+/// What's on the clipboard: one item, in the forms it was copied in. `text` is
+/// always there (empty for an item that has none, such as a picture), so a
+/// paste target that takes only text still gets the best it can use; the rest
+/// are optional, for targets that understand them.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Clipboard {
     pub text: String,
+    /// The document it came from, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doc: Option<String>,
+    /// The same as styled text: an HTML fragment (no scripts run from it; a
+    /// target cleans it as it would any HTML it shows).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub html: Option<String>,
+    /// A picture, as a blob db holds: by reference, so its bytes never pass
+    /// through the compositor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ClipImage>,
+}
+
+/// A picture on the clipboard.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ClipImage {
+    /// The blob's SHA-256, as in `{"$blob": hash}`.
+    pub blob: String,
+    /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`.
+    pub mime: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Most bytes of `text` or `html` on the clipboard.
+pub const MAX_CLIP_TEXT: usize = 8 << 20;
+
+/// Widest or tallest picture on the clipboard, in pixels.
+pub const MAX_CLIP_SIDE: u32 = 32_768;
+
+impl Clipboard {
+    /// Plain text, with no other forms.
+    pub fn text(text: String) -> Clipboard {
+        Clipboard { text, ..Clipboard::default() }
+    }
+
+    /// Whether it's one the clipboard takes: text and HTML no longer than
+    /// [`MAX_CLIP_TEXT`], and a picture with a blob's hash, a picture type and a
+    /// size.
+    pub fn check(&self) -> Result<(), String> {
+        if self.text.len() > MAX_CLIP_TEXT || self.html.as_ref().is_some_and(|h| h.len() > MAX_CLIP_TEXT) {
+            return Err(format!("clipboard text is at most {MAX_CLIP_TEXT} bytes"));
+        }
+        if let Some(i) = &self.image {
+            if i.blob.len() != 64 || !i.blob.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err("an image's blob is a SHA-256 in lowercase hex".into());
+            }
+            if !matches!(i.mime.as_str(), "image/png" | "image/jpeg" | "image/gif" | "image/webp") {
+                return Err(format!("a clipboard image can't be {:?}", i.mime));
+            }
+            if i.width == 0 || i.height == 0 || i.width > MAX_CLIP_SIDE || i.height > MAX_CLIP_SIDE {
+                return Err(format!("a {}x{} image", i.width, i.height));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The node id of a window's content area in that window's commits.
@@ -991,6 +1050,30 @@ pub struct Commit {
 mod tests {
     use super::*;
     use crate::bus::Message;
+
+    #[test]
+    fn a_clipboard_item_reads_with_its_forms_and_is_checked() {
+        // An old caller's: text alone.
+        let c: Clipboard = serde_json::from_value(serde_json::json!({"text": "hi"})).unwrap();
+        assert_eq!((c.check(), c), (Ok(()), Clipboard::text("hi".into())));
+        let hash = "ab".repeat(32);
+        let c: Clipboard = serde_json::from_value(serde_json::json!({
+            "text": "", "html": "<b>hi</b>",
+            "image": {"blob": hash, "mime": "image/png", "width": 4, "height": 3}
+        }))
+        .unwrap();
+        assert_eq!(c.check(), Ok(()));
+        let with = |f: &dyn Fn(&mut ClipImage)| {
+            let mut c = c.clone();
+            f(c.image.as_mut().unwrap());
+            c.check()
+        };
+        assert!(with(&|i| i.blob = "AB".repeat(32)).is_err(), "lowercase hex");
+        assert!(with(&|i| i.blob.truncate(10)).is_err());
+        assert!(with(&|i| i.mime = "text/html".into()).is_err());
+        assert!(with(&|i| i.width = 0).is_err());
+        assert!(Clipboard::text("x".repeat(MAX_CLIP_TEXT + 1)).check().is_err());
+    }
 
     #[test]
     fn input_events_read_as_tools_write_them() {

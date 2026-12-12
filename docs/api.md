@@ -657,13 +657,23 @@ itself, so typing, scrolling and dragging never wait on an app.
 | --- | --- | --- |
 | `open_window` | `{title, width?, height?, style?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
 | `commit` | `{window, ops}` | null |
-| `get_clipboard` | none | `{text, doc?}` (needs `clipboard`) |
-| `set_clipboard` | `{text, doc?}` | null |
+| `get_clipboard` | none | `{text, doc?, html?, image?}` (needs `clipboard`) |
+| `set_clipboard` | `{text, doc?, html?, image?}` | null |
 | `screen` | none | `{width, height, workspace, workspaces}` |
 | `check_style` | `{css}` | `{error?, errors?}`: each mistake as `{line, col, message}`, `error` the first |
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |
 | `system_style` | none | `{css}`: the built-in system sheet |
 | `prompt` | for permd only | the user's answer |
+
+The clipboard holds one item in the forms it was copied in. `text` is always
+there (empty for a picture with no words), so a target that takes only text
+still gets something; `html` is the same as styled text, and `image` is a
+picture by reference, `{blob, mime, width, height}`: the blob's SHA-256 (db
+must already hold it), and `image/png`, `image/jpeg`, `image/gif` or
+`image/webp`. Text and HTML are at most 8 MB each. A paste event carries every
+form, and a target takes the best it understands. Pasting a picture gives the
+app its blob's hash, which lets it refer to the blob from its own documents (and
+so read it): the person chose to paste it there.
 
 A window lasts as long as its `open_window` request. Its events are `event`
 (a node the app listens to was clicked, changed, submitted ...), `resized` and
@@ -1118,7 +1128,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `onCut` and `onPaste` (Command or Ctrl with C, X or V where the focus isn't
   text: the compositor's `copy`, `cut` and `paste` events, heard by the nearest
   listening node as keys are; a copy or cut from a selectable list carries
-  `{rows}`, its selected ranges, and a paste `{text, doc}`, the clipboard,
+  `{rows}`, its selected ranges, and a paste `{text, doc, html?, image?}`, the clipboard,
   which needs no `clipboard` capability), and a node that
   takes `onClick` can take `drag` (`{group, rank}`), with `onDragDrop(target)`
   hearing the `dropTarget` it was let go on. A text widget given a `control` from

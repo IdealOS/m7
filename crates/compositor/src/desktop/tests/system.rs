@@ -298,6 +298,21 @@ fn the_clipboard_is_shared_with_apps_and_bad_requests_get_errors() {
     d.call(request(1, "set_clipboard", json!({"text": "copied", "doc": "d9"}), false));
     let out = d.call(request(2, "get_clipboard", Value::Null, false));
     assert_eq!(out, [Out::Respond { id: 2, result: Ok(json!({"text": "copied", "doc": "d9"})) }]);
+    // Styled text and a picture (by its blob) go along with the text.
+    let image = json!({"blob": "0f".repeat(32), "mime": "image/jpeg", "width": 640, "height": 480});
+    let item = json!({"text": "A cat", "html": "<p>A <b>cat</b></p>", "image": image});
+    d.call(request(7, "set_clipboard", item.clone(), false));
+    let out = d.call(request(8, "get_clipboard", Value::Null, false));
+    assert_eq!(out, [Out::Respond { id: 8, result: Ok(item) }]);
+    // A picture that isn't a blob's hash is refused, and the clipboard kept.
+    let bad =
+        json!({"text": "", "image": {"blob": "../etc/passwd", "mime": "image/png", "width": 1, "height": 1}});
+    let out = d.call(request(9, "set_clipboard", bad, false));
+    assert!(
+        matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.message.contains("SHA-256")),
+        "{out:?}"
+    );
+    assert_eq!(d.clipboard.text, "A cat");
     let err = |out: Vec<Out>| match &out[..] {
         [Out::Respond { result: Err(e), .. }] => e.message.clone(),
         other => panic!("{other:?}"),

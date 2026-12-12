@@ -305,7 +305,10 @@ impl Desktop {
             return false;
         };
         let value = if event == "paste" {
-            json!({"text": self.clipboard.text, "doc": self.clipboard.doc})
+            // Every form it holds: the app takes the best it understands.
+            let mut value = serde_json::to_value(&self.clipboard).expect("serializes");
+            value["doc"] = json!(self.clipboard.doc);
+            value
         } else {
             let list = from.or(Some(target)).filter(|&f| self.kind(f) == Some(NodeKind::Vlist));
             match list.and_then(|l| self.list_selection(l)) {
