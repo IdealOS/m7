@@ -165,10 +165,11 @@ text 373,1791 16px "Add a Copy button"
 fill 413,1801 88x18 [242, 242, 242, 255]
 text 373,1815 16px "with"
 text 417,1815 16px "commandfor"
-fill 405,1825 4x18 [242, 242, 242, 255]
+fill 405,1825 92x18 [242, 242, 242, 255]
 text 373,1839 16px "and"
-text 373,1863 16px "command=\"--copy\""
-text 505,1863 16px "."
+text 409,1839 16px "command=\"--"
+text 373,1863 16px "copy\""
+text 417,1863 16px "."
 border 16,1875 90x58 [1.0, 1.0, 1.0, 1.0]
 text 25,1897 16px "Keys"
 border 106,1875 258x58 [1.0, 1.0, 1.0, 1.0]
@@ -543,12 +544,13 @@ text 255,1241 16px "and"
 text 291,1241 16px "<code>"
 border 448,1219 436x58 [1.0, 1.0, 1.0, 1.0]
 fill 641,1227 88x18 [242, 242, 242, 255]
-fill 769,1227 4x18 [242, 242, 242, 255]
+fill 769,1227 92x18 [242, 242, 242, 255]
 text 457,1241 16px "Add a Copy button with"
 text 645,1241 16px "commandfor"
 text 737,1241 16px "and"
-text 457,1265 16px "command=\"--copy\""
-text 589,1265 16px "."
+text 773,1241 16px "command=\"--"
+text 457,1265 16px "copy\""
+text 501,1265 16px "."
 border 16,1277 174x34 [1.0, 1.0, 1.0, 1.0]
 text 25,1299 16px "Keys"
 border 190,1277 258x34 [1.0, 1.0, 1.0, 1.0]

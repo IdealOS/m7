@@ -1,5 +1,5 @@
 == 360px
-size 360x1663
+size 360x1644
 text 8,30 16px "Lut tibaka zetu doc mivabetun j cac wonep"
 text 8,50 16px "dejolif le tibaka, 8.34.6."
 text 8,85 16px "Tibaka"
@@ -63,58 +63,59 @@ text 136,964 16px "tibaka"
 text 184,964 16px "."
 text 88,1000 16px "To j nikekeco, devo galoda ka"
 text 88,1019 16px "wozar tehikuf we"
-text 88,1038 16px "$TUSO/.wazib/cep/tibaka"
-text 272,1038 16px ", to"
-text 88,1057 16px "$WAZIB_TUSO/cep/tibaka"
-text 272,1057 16px "mu cuw"
-text 88,1076 16px "poso podazemude lut"
-text 248,1076 16px "$WAZIB_TUSO"
-text 88,1096 16px "tegegabicih peketihe."
+text 224,1019 16px "$TUSO/.wazib/"
+text 88,1038 16px "cep/tibaka"
+text 168,1038 16px ", to"
+text 208,1038 16px "$WAZIB_TUSO/cep/"
+text 88,1057 16px "tibaka"
+text 144,1057 16px "mu cuw poso podazemude lut"
+text 88,1076 16px "$WAZIB_TUSO"
+text 184,1076 16px "tegegabicih peketihe."
 text 72,1000 16px "•"
 text 24,926 16px "3."
-text 8,1131 16px "Mu cuw seb'z poso bi rimuzuw, cuw pec"
-text 312,1131 16px "vot"
-fill 312,1133 24x1 [0, 0, 238, 255]
-text 8,1150 16px "tibaka"
-fill 8,1152 48x1 [0, 0, 238, 255]
-text 64,1150 16px "wiwa lut rawejijeruv jonu ce pub"
-text 8,1169 16px "dojuwit."
-text 8,1204 16px "Tibaka'w boravopowatag ka domo kopijipin zo"
-text 8,1224 16px "lut tibaka muwo"
-fill 8,1226 120x1 [0, 0, 238, 255]
-text 128,1224 16px "."
-text 8,1270 24px "Copulug"
-text 8,1312 16px "Tibaka rusitufa pec jora veru pizirizu dud"
-text 8,1331 16px "mejijo fa tibaka tohoma juz febo wut fu"
-text 8,1350 16px "losuso j cac dejolif."
-text 8,1385 16px "Zo rucibilime, civo-pasicil vemogoni nosaz"
-text 8,1404 16px "kacat tibaka to moso bi wiwa vapipeli to"
-text 8,1424 16px "nemowik kekoz, cuzuligesa dipu kocawupace"
-text 8,1443 16px "poli-neza"
-text 88,1443 16px "nibil cacopawa cabu wacec kekoz."
-text 8,1478 16px "Jopafu feju devo vefora ru bovusinimizik"
-text 8,1497 16px "cewamewi zo j dec tawok dipu lut"
-text 8,1516 16px "civo-pasicil vemogoni raz perezuv fu ru"
-text 8,1536 16px "lejuv le lut cac tibaka dejolif."
-text 8,1582 24px "Ficege"
-text 8,1623 16px "Ficege luruk fu zic lut"
-text 200,1623 16px "mitirazezesi"
-fill 200,1625 96x1 [0, 0, 238, 255]
-text 304,1623 16px "wih"
-text 8,1643 16px "mebe devo tibaka dejolif nohivisa!"
+text 8,1112 16px "Mu cuw seb'z poso bi rimuzuw, cuw pec"
+text 312,1112 16px "vot"
+fill 312,1114 24x1 [0, 0, 238, 255]
+text 8,1131 16px "tibaka"
+fill 8,1133 48x1 [0, 0, 238, 255]
+text 64,1131 16px "wiwa lut rawejijeruv jonu ce pub"
+text 8,1150 16px "dojuwit."
+text 8,1185 16px "Tibaka'w boravopowatag ka domo kopijipin zo"
+text 8,1204 16px "lut tibaka muwo"
+fill 8,1206 120x1 [0, 0, 238, 255]
+text 128,1204 16px "."
+text 8,1251 24px "Copulug"
+text 8,1292 16px "Tibaka rusitufa pec jora veru pizirizu dud"
+text 8,1312 16px "mejijo fa tibaka tohoma juz febo wut fu"
+text 8,1331 16px "losuso j cac dejolif."
+text 8,1366 16px "Zo rucibilime, civo-pasicil vemogoni nosaz"
+text 8,1385 16px "kacat tibaka to moso bi wiwa vapipeli to"
+text 8,1404 16px "nemowik kekoz, cuzuligesa dipu kocawupace"
+text 8,1424 16px "poli-neza"
+text 88,1424 16px "nibil cacopawa cabu wacec kekoz."
+text 8,1459 16px "Jopafu feju devo vefora ru bovusinimizik"
+text 8,1478 16px "cewamewi zo j dec tawok dipu lut civo-"
+text 8,1497 16px "pasicil vemogoni raz perezuv fu ru lejuv le"
+text 8,1516 16px "lut cac tibaka dejolif."
+text 8,1563 24px "Ficege"
+text 8,1604 16px "Ficege luruk fu zic lut"
+text 200,1604 16px "mitirazezesi"
+fill 200,1606 96x1 [0, 0, 238, 255]
+text 304,1604 16px "wih"
+text 8,1623 16px "mebe devo tibaka dejolif nohivisa!"
 link 0 8,70 48x19
 link 1 8,90 32x19
 link 3 48,309 56x19
 link 4 120,363 56x19
 link 5 8,417 72x19
 link 7 48,835 64x19
-link 0 312,1116 24x19 8,1136 48x19
-link 8 8,1209 24x19 32,1209 8x19 40,1209 48x19 88,1209 8x19 96,1209 32x19
-link 11 200,1609 96x19
+link 0 312,1097 24x19 8,1116 48x19
+link 8 8,1190 24x19 32,1190 8x19 40,1190 48x19 88,1190 8x19 96,1190 32x19
+link 11 200,1590 96x19
 anchor xdmtknnwkzcrg 167
 anchor xmmmvcdckdngh 457
-anchor xzbsnvrb 1248
-anchor xcrpwml 1560
+anchor xzbsnvrb 1229
+anchor xcrpwml 1541
 == 600px
 size 600x1260
 text 8,30 16px "Lut tibaka zetu doc mivabetun j cac wonep dejolif le tibaka, 8.34.6."
@@ -172,13 +173,14 @@ text 48,734 16px "nacegez fu"
 text 136,734 16px "tibaka"
 text 184,734 16px "."
 text 88,769 16px "To j nikekeco, devo galoda ka wozar tehikuf we"
-text 88,788 16px "$TUSO/.wazib/cep/tibaka"
-text 272,788 16px ", to"
-text 312,788 16px "$WAZIB_TUSO/cep/tibaka"
-text 496,788 16px "mu cuw poso"
-text 88,808 16px "podazemude lut"
-text 208,808 16px "$WAZIB_TUSO"
-text 304,808 16px "tegegabicih peketihe."
+text 464,769 16px "$TUSO/.wazib/"
+text 88,788 16px "cep/tibaka"
+text 168,788 16px ", to"
+text 208,788 16px "$WAZIB_TUSO/cep/tibaka"
+text 392,788 16px "mu cuw poso podazemude"
+text 88,808 16px "lut"
+text 120,808 16px "$WAZIB_TUSO"
+text 216,808 16px "tegegabicih peketihe."
 text 72,769 16px "•"
 text 24,715 16px "3."
 text 8,843 16px "Mu cuw seb'z poso bi rimuzuw, cuw pec"

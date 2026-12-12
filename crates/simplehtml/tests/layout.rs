@@ -71,6 +71,37 @@ fn a_word_longer_than_the_line_breaks_between_letters() {
     assert!(t.iter().all(|t| t.2.chars().count() <= 10), "{t:?}");
 }
 
+/// UAX 14 (#803): a line breaks inside a word where a browser would, as much
+/// of the word as fits ending the line.
+#[test]
+fn lines_break_inside_words_where_unicode_allows() {
+    let lines = |html: &str, width: f32| {
+        let (_, l) = lay(&format!("<body style='margin:0'><p style='margin:0'>{html}</p></body>"), width);
+        texts(&l).into_iter().map(|t| t.2).collect::<Vec<_>>()
+    };
+    // 8 px a character. After a hyphen: "aa self-" fits 80 px.
+    assert_eq!(lines("aa self-contained bb", 80.0), ["aa self-", "contained", "bb"]);
+    // Only where it fits: "aaaa self-" doesn't fit 72 px, so the line ends
+    // before the word, and the word breaks on the next.
+    assert_eq!(lines("aaaa self-contained", 72.0), ["aaaa", "self-", "contained"]);
+    // A soft hyphen shows only where the line breaks at it, as a hyphen.
+    assert_eq!(lines("aa hy&shy;phen&shy;ation", 64.0), ["aa hy-", "phen-", "ation"]);
+    assert_eq!(lines("aa hy&shy;phen&shy;ation", 400.0), ["aa hy\u{ad}phen\u{ad}ation"]);
+    // CJK breaks between characters.
+    assert_eq!(lines("日本語のテキストです", 40.0), ["日本語のテ", "キストです"]);
+    // But never before closing punctuation (UAX 14's CL): す stays with 。.
+    assert_eq!(lines("日本語です。", 40.0), ["日本語で", "す。"]);
+    // A word with no place to break still breaks between letters, longer
+    // than the line (overflow-wrap is break-word by default).
+    assert_eq!(lines("aaaaaaaaaaaa", 64.0), ["aaaaaaaa", "aaaa"]);
+    // nowrap keeps it all on one line.
+    let (_, l) = lay(
+        "<body style='margin:0'><p style='white-space:nowrap;margin:0'>aa self-contained</p></body>",
+        64.0,
+    );
+    assert_eq!(texts(&l).into_iter().map(|t| t.2).collect::<Vec<_>>(), ["aa self-contained"]);
+}
+
 #[test]
 fn nowrap_and_pre_keep_their_lines() {
     let (_, l) = lay(

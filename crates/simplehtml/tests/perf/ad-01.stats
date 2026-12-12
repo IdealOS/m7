@@ -1,10 +1,10 @@
 
 == 360px
 fuel 930
-allocations 3329
+allocations 3330
 boxes 330
 text_runs 150
-words 271
+words 273
 intrinsic_hits 121
 intrinsic_misses 297
 aside_hits 4
@@ -33,10 +33,10 @@ paints 183
 
 == 900px
 fuel 953
-allocations 3263
+allocations 3264
 boxes 344
 text_runs 164
-words 280
+words 283
 intrinsic_hits 128
 intrinsic_misses 295
 aside_hits 6

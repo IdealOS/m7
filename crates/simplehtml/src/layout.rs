@@ -87,7 +87,8 @@ pub struct FixedMeasure;
 
 impl Measure for FixedMeasure {
     fn width(&mut self, text: &str, font: &Font) -> f32 {
-        text.chars().count() as f32 * font.size * 0.5
+        // A soft hyphen is drawn only where a line breaks at it.
+        text.chars().filter(|&c| c != SOFT_HYPHEN).count() as f32 * font.size * 0.5
     }
 }
 
@@ -98,7 +99,7 @@ pub struct AhemMeasure;
 
 impl Measure for AhemMeasure {
     fn width(&mut self, text: &str, font: &Font) -> f32 {
-        text.chars().count() as f32 * font.size
+        text.chars().filter(|&c| c != SOFT_HYPHEN).count() as f32 * font.size
     }
     fn x_height(&mut self, font: &Font) -> f32 {
         font.size * 0.8
@@ -528,6 +529,9 @@ pub struct Intrinsics {
     /// A space's width in each font measured, found by looking through:
     /// pages use a few fonts.
     spaces: Vec<(FontKey, f32)>,
+    /// A list for where a line may break inside a word, kept so breaking
+    /// lines inside words allocates nothing.
+    breaks: Vec<usize>,
     /// Each node's parent, and the bytes of text in the page: they depend on
     /// the page alone, so they're worked out in its first layout.
     parents: Vec<NodeId>,
@@ -932,6 +936,8 @@ struct Engine<'a> {
     runs: Runs,
     measured: Measured,
     spaces: Vec<(FontKey, f32)>,
+    /// See [`Intrinsics`]'s list of the same name.
+    breaks: Vec<usize>,
     parents: Vec<NodeId>,
     /// Each node's style in this band, as its index in [`Doc::styles`].
     styles: Vec<u16>,
@@ -1008,6 +1014,57 @@ fn collapse(a: f32, b: f32) -> f32 {
 /// Whether text in `s` may wrap at its spaces.
 fn wraps_in(s: &Style) -> bool {
     matches!(s.white_space, WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine)
+}
+
+/// The soft hyphen (`&shy;`): a place a word may break, showing a hyphen
+/// only if it does.
+const SOFT_HYPHEN: char = '\u{ad}';
+
+/// Whether a word might have places inside it a line may break, by a quick
+/// look: letters, digits and the punctuation that never breaks between them
+/// (UAX 14's AL, NU, IS and QU) don't. Most words are these.
+fn may_break_inside(word: &str) -> bool {
+    !word.bytes().all(|b| b.is_ascii_alphanumeric() || b".,;:'\"".contains(&b))
+}
+
+/// Where a line may break inside `word` (UAX 14), as byte offsets into
+/// `out`: each the end of a part that may end a line. Not its ends.
+fn breaks_inside(word: &str, out: &mut Vec<usize>) {
+    out.clear();
+    out.extend(unicode_linebreak::linebreaks(word).map(|(at, _)| at).filter(|&at| at > 0 && at < word.len()));
+}
+
+/// What to do with a word that doesn't fit the room left on its line,
+/// breaking it inside where UAX 14 allows ([`Engine::break_inside`]).
+enum Found<'a> {
+    /// Its first part, up to a byte offset, ends the line: drawn so, so wide.
+    Fits((usize, Cow<'a, str>, f32)),
+    /// End the line before the word, and try it again on the next.
+    EndLine,
+    /// It has nowhere to break inside: placed as any word is.
+    NoBreak,
+    /// No part fits even a line of its own: broken between letters instead.
+    Letters,
+}
+
+/// `word` up to byte `end` as a line ends with it: drawn as it is, or at a
+/// soft hyphen, with a hyphen in its place. And its width, by `measure`.
+fn part_of<'a>(word: &Cow<'a, str>, end: usize, measure: impl FnOnce(&str) -> f32) -> (Cow<'a, str>, f32) {
+    let part = slice(word, 0..end);
+    let part = match part.strip_suffix(SOFT_HYPHEN) {
+        Some(before) => Cow::Owned(format!("{before}-")),
+        None => part,
+    };
+    let w = measure(&part);
+    (part, w)
+}
+
+/// Bytes `range` of `text`, still borrowed from the page if `text` is.
+fn slice<'a>(text: &Cow<'a, str>, range: std::ops::Range<usize>) -> Cow<'a, str> {
+    match text {
+        Cow::Borrowed(t) => Cow::Borrowed(&t[range]),
+        Cow::Owned(t) => Cow::Owned(t[range].to_owned()),
+    }
 }
 
 fn line_height(s: &Style) -> f32 {
@@ -1145,6 +1202,7 @@ impl<'a> Engine<'a> {
             runs,
             measured: std::mem::take(&mut kept.measured),
             spaces: std::mem::take(&mut kept.spaces),
+            breaks: std::mem::take(&mut kept.breaks),
             parents,
             styles,
             cells: std::mem::take(&mut kept.cells),
@@ -1208,6 +1266,7 @@ impl<'a> Engine<'a> {
         kept.runs = std::mem::take(&mut self.runs);
         kept.measured = std::mem::take(&mut self.measured);
         kept.spaces = std::mem::take(&mut self.spaces);
+        kept.breaks = std::mem::take(&mut self.breaks);
         kept.parents = std::mem::take(&mut self.parents);
         kept.styles = std::mem::take(&mut self.styles);
         kept.holds = std::mem::take(&mut self.holds);
@@ -2541,7 +2600,7 @@ impl<'a> Engine<'a> {
                     filled += width;
                     placed.push(p);
                 }
-                Piece::Word { node, ref text, width, link } => {
+                Piece::Word { node, mut text, mut width, link } => {
                     let room = avail(lines.len());
                     // One look at the style per word: this is every word's path.
                     let s = self.style(node);
@@ -2549,6 +2608,50 @@ impl<'a> Engine<'a> {
                     // `word-break: break-all` fills the line between letters
                     // instead of starting another.
                     let break_all = wraps && s.break_all && text.chars().nth(1).is_some();
+                    // A word that doesn't fit and has places inside it a line
+                    // may break (UAX 14: after a hyphen or a soft hyphen,
+                    // between CJK characters): as much of it as fits ends
+                    // this line, and the rest goes on to the next. Only the
+                    // word at the end of a line is looked at, so other words
+                    // cost nothing.
+                    if wraps && !break_all && filled + width > room + 0.01 && may_break_inside(&text) {
+                        let font = Font::of(s);
+                        let ls = s.letter_spacing;
+                        loop {
+                            let left = avail(lines.len()) - filled;
+                            if width <= left + 0.01 {
+                                break;
+                            }
+                            let mut breaks = std::mem::take(&mut self.breaks);
+                            breaks_inside(&text, &mut breaks);
+                            let found = self.break_inside(
+                                &mut breaks,
+                                &text,
+                                left,
+                                has_content,
+                                &placed[start..],
+                                &font,
+                                ls,
+                                s,
+                            );
+                            self.breaks = breaks;
+                            let fit = match found {
+                                Found::Fits(f) => f,
+                                Found::NoBreak | Found::Letters => break,
+                                Found::EndLine => {
+                                    finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                                    continue;
+                                }
+                            };
+                            let (end, drawn, w) = fit;
+                            placed.push(Piece::Word { node, text: drawn, width: w, link });
+                            filled += w;
+                            has_content = true;
+                            finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                            text = slice(&text, end..text.len());
+                            width = self.measure(&text, &font) + ls * text.chars().count() as f32;
+                        }
+                    }
                     if has_content
                         && wraps
                         && !break_all
@@ -2599,7 +2702,7 @@ impl<'a> Engine<'a> {
                         continue;
                     }
                     filled += width;
-                    placed.push(p);
+                    placed.push(Piece::Word { node, text, width, link });
                     has_content = true;
                 }
                 Piece::Atomic { node, width, .. } => {
@@ -2621,6 +2724,52 @@ impl<'a> Engine<'a> {
             finish(placed, &mut start, &mut filled, lines, &mut has_content);
         }
         // A trailing <br> ends its line; it doesn't start an empty one.
+    }
+
+    /// Where `word`, `left` too wide for the room left on its line, breaks
+    /// at one of `breaks`: the longest part that fits (a part grows with its
+    /// end, so it's found by halves), or else the line ends before the word,
+    /// or on a line of its own where not even the shortest part fits, that
+    /// part sticks out (or with overflow-wrap, the word breaks between
+    /// letters).
+    #[allow(clippy::too_many_arguments)]
+    fn break_inside(
+        &mut self,
+        breaks: &mut [usize],
+        word: &Cow<'a, str>,
+        left: f32,
+        has_content: bool,
+        line: &[Piece],
+        font: &Font,
+        ls: f32,
+        s: &Style,
+    ) -> Found<'a> {
+        if breaks.is_empty() {
+            return Found::NoBreak;
+        }
+        let part = |e: &mut Self, end: usize| {
+            part_of(word, end, |t| e.measure(t, font) + ls * t.chars().count() as f32)
+        };
+        let (mut lo, mut hi, mut fit) = (0, breaks.len(), None);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let (drawn, w) = part(self, breaks[mid]);
+            if w <= left + 0.01 {
+                fit = Some((breaks[mid], drawn, w));
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        match fit {
+            Some(f) => Found::Fits(f),
+            None if has_content && self.break_allowed(line) => Found::EndLine,
+            None if s.overflow_wrap != OverflowWrap::Normal => Found::Letters,
+            None => {
+                let (drawn, w) = part(self, breaks[0]);
+                Found::Fits((breaks[0], drawn, w))
+            }
+        }
     }
 
     fn parent_wraps(&self, node: NodeId) -> bool {

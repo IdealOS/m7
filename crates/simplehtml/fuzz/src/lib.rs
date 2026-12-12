@@ -292,7 +292,7 @@ fn style(u: &mut Unstructured) -> Result<Style> {
     Ok(s)
 }
 
-const WORDS: [&str; 12] = [
+const WORDS: [&str; 14] = [
     "a",
     "word",
     "longerwordwithoutanybreaks",
@@ -305,6 +305,10 @@ const WORDS: [&str; 12] = [
     "x\u{00AD}y",
     "\u{200B}",
     "1,234.56",
+    // Places a line breaks inside a word (UAX 14, #803): hyphens, soft
+    // hyphens, a slash, CJK before closing punctuation.
+    "self-con\u{00AD}tained/path-like",
+    "です。」次",
 ];
 
 fn text(u: &mut Unstructured) -> Result<String> {

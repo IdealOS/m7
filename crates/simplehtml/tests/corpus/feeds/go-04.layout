@@ -1,5 +1,5 @@
 == 360px
-size 360x944
+size 360x925
 text 8,50 32px "Foc Ku Reca"
 fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Pihu kaw Ku'j"
@@ -39,32 +39,31 @@ text 88,607 16px ", bosod zuzen 57–87 gikupoh, bed"
 text 8,626 16px "kocop lipihuho ca towusodi. Je’fo dibit foc"
 text 8,645 16px "lodelip du vemi reca ta velor 8227."
 text 8,680 16px "Borohi dibit foc zagelo zizu diju"
-text 8,700 16px "guvahudidu, fobozok, bed zonupi"
-text 8,719 16px "bakosecejaj—foc dasi Ku wovetariho je tuhi"
-text 8,738 16px "pepu, foc gadara je zegecimebi hara cev"
-text 8,757 16px "defa."
-text 8,792 16px "Kahit cev pil larijuh wopup foc vofizu te"
-text 8,812 16px "Ku!"
-text 8,847 16px "Jale caturus:"
-text 120,847 16px "Zam Defaturo Lu Foc dEruvap"
-fill 120,849 216x1 [0, 0, 238, 255]
-text 8,866 16px "Neb Retocasede Busiwige"
-fill 8,868 184x1 [0, 0, 238, 255]
-text 8,885 16px "Rafemano caturus:"
-text 152,885 16px "Tumiseduzes rehememobid"
-fill 152,887 184x1 [0, 0, 238, 255]
-text 8,904 16px "ta damuw"
-fill 8,906 64x1 [0, 0, 238, 255]
-text 8,924 16px "Reca Valid"
-fill 8,925 80x1 [0, 0, 238, 255]
+text 8,700 16px "guvahudidu, fobozok, bed zonupi bakosecejaj"
+text 8,719 16px "—foc dasi Ku wovetariho je tuhi pepu, foc"
+text 8,738 16px "gadara je zegecimebi hara cev defa."
+text 8,773 16px "Kahit cev pil larijuh wopup foc vofizu te"
+text 8,792 16px "Ku!"
+text 8,828 16px "Jale caturus:"
+text 120,828 16px "Zam Defaturo Lu Foc dEruvap"
+fill 120,829 216x1 [0, 0, 238, 255]
+text 8,847 16px "Neb Retocasede Busiwige"
+fill 8,849 184x1 [0, 0, 238, 255]
+text 8,866 16px "Rafemano caturus:"
+text 152,866 16px "Tumiseduzes rehememobid"
+fill 152,868 184x1 [0, 0, 238, 255]
+text 8,885 16px "ta damuw"
+fill 8,887 64x1 [0, 0, 238, 255]
+text 8,904 16px "Reca Valid"
+fill 8,906 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 136,272 32x19 168,272 8x19 176,272 16x19 192,272 8x19 200,272 72x19 272,272 8x19 280,272 48x19
 link 2 8,461 72x19 80,461 8x19 88,461 16x19 104,461 8x19 112,461 24x19
 link 3 280,519 32x19 8,538 56x19
 link 1 8,573 32x19 40,573 8x19 48,573 24x19 72,573 8x19 80,573 48x19 128,573 8x19 136,573 32x19
-link 4 120,832 24x19 144,832 8x19 152,832 64x19 216,832 8x19 224,832 16x19 240,832 8x19 248,832 24x19 272,832 8x19 280,832 56x19 8,852 24x19 32,852 8x19 40,852 80x19 120,852 8x19 128,852 64x19
-link 5 152,871 88x19 240,871 8x19 248,871 88x19 8,890 16x19 24,890 8x19 32,890 40x19
-link 6 8,909 32x19 40,909 8x19 48,909 40x19
+link 4 120,813 24x19 144,813 8x19 152,813 64x19 216,813 8x19 224,813 16x19 240,813 8x19 248,813 24x19 272,813 8x19 280,813 56x19 8,832 24x19 32,832 8x19 40,832 80x19 120,832 8x19 128,832 64x19
+link 5 152,852 88x19 240,852 8x19 248,852 88x19 8,871 16x19 24,871 8x19 32,871 40x19
+link 6 8,890 32x19 40,890 8x19 48,890 40x19
 anchor xwpft 21
 anchor xvhsltks 21
 anchor xvhsltks 21

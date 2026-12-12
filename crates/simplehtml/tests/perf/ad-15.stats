@@ -33,10 +33,10 @@ paints 50
 
 == 900px
 fuel 207
-allocations 522
+allocations 523
 boxes 67
 text_runs 44
-words 120
+words 121
 intrinsic_hits 5
 intrinsic_misses 52
 aside_hits 4

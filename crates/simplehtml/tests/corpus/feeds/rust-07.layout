@@ -58,9 +58,9 @@ text 8,1014 16px "nocasil megus, pagasaralo feba simevelaro"
 text 8,1033 16px "seka-veho"
 text 88,1033 16px "nifem daposojo dojo fuwut megus."
 text 8,1068 16px "Bekovo jowa voga rohimo sa guzihowinarap"
-text 8,1088 16px "vagidubu ra j vop kubus feba puf"
-text 8,1107 16px "lisu-fokihem vifuhaha pew kazemej nu sa"
-text 8,1126 16px "sufiv ba puf nar sedife cekifad."
+text 8,1088 16px "vagidubu ra j vop kubus feba puf lisu-"
+text 8,1107 16px "fokihem vifuhaha pew kazemej nu sa sufiv ba"
+text 8,1126 16px "puf nar sedife cekifad."
 text 8,1172 24px "Tusosi"
 text 8,1214 16px "Tusosi lahut nu guk puf"
 text 200,1214 16px "sediwakibuso"
@@ -91,12 +91,12 @@ fill 344,87 32x1 [0, 0, 238, 255]
 text 376,85 16px ", j fucuvadifoj hezahiwa"
 text 8,104 16px "feja vifezute ritumeve nu nineh bodafijo geb rokozasag jujivevu."
 text 8,150 24px "Bipi'w nar ra sedife 4.34.1"
-text 8,192 16px "Voga ra j fuwut cekifad nifem ciso kitecuj puf zelono-refoke geb"
-text 8,211 16px "refoke-gima-hosif jidanurutama nu mokigor puf siterujuzul fEjovol"
-text 8,230 16px "ritopudoreri gakokokacisi zimeg wazokuhac ra"
-text 368,230 16px "FAB-7168-242268"
-fill 368,232 120x1 [0, 0, 238, 255]
-text 488,230 16px "."
+text 8,192 16px "Voga ra j fuwut cekifad nifem ciso kitecuj puf zelono-refoke geb refoke-"
+text 8,211 16px "gima-hosif jidanurutama nu mokigor puf siterujuzul fEjovol ritopudoreri"
+text 8,230 16px "gakokokacisi zimeg wazokuhac ra"
+text 264,230 16px "FAB-7168-242268"
+fill 264,232 120x1 [0, 0, 238, 255]
+text 384,230 16px "."
 text 8,265 16px "Son dika"
 text 80,265 16px "DESESAR-7168-5539"
 fill 80,267 136x1 [0, 0, 238, 255]
@@ -140,7 +140,7 @@ text 304,964 16px "vuv fasa voga sedife cekifad"
 text 8,983 16px "sagazuso!"
 link 0 8,70 48x19
 link 1 344,70 32x19
-link 3 368,216 120x19
+link 3 264,216 120x19
 link 4 80,251 136x19
 link 5 304,286 72x19
 link 0 312,572 24x19 336,572 8x19 344,572 48x19

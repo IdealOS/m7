@@ -8,8 +8,8 @@ text 25,14 15px "\u{a0}"
 fill 9,35 342x894 [254, 254, 254, 255]
 image 156,50 79x20 node 34
 fill 9,86 342x183 [33, 33, 33, 255]
-text 111,153 34px "Bipenorere"
-text 102,197 34px "Bekug-Topup"
+text 52,153 34px "Bipenorere Bekug-"
+text 154,197 34px "Topup"
 image 142,234 109x19 node 47
 text 25,283 15px "\u{a0}"
 text 25,323 20px "Pobizor 5 Powom"

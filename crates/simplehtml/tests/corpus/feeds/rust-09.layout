@@ -25,8 +25,8 @@ text 8,274 16px "gidotiwec."
 text 96,274 16px "v392-bu-wanugip-raje"
 text 264,274 16px "fu z Jare 4"
 text 8,293 16px "govubo gohip weterarir KE hapuceg."
-text 8,328 16px "Tu kisem 54-toj Wanugip gupohujo,"
-text 8,347 16px "kojut-zelidojis mugu z gohip-zamuzamob vule"
+text 8,328 16px "Tu kisem 54-toj Wanugip gupohujo, kojut-"
+text 8,347 16px "zelidojis mugu z gohip-zamuzamob vule"
 text 8,366 16px "hanekusop (buve fu z 24-toj Wanugip bewe)"
 text 8,386 16px "kuva ho verogete mugu sag ta."
 text 8,432 24px "Junenaleba"
@@ -45,8 +45,8 @@ text 8,701 16px "higemapo gupohujo hadosazi bosu zarof wasu"
 text 8,720 16px "son v392 RAJE govubo, seh son FON D++"
 text 8,739 16px "hanekusop runuwob wasu BOGa cidori ZUWU"
 text 8,758 16px "kisem."
-text 8,793 16px "Rujenowebit cud puleg nipape,"
-text 8,813 16px "kojut-zelidojis puleg lulogub mugu z rujipe"
+text 8,793 16px "Rujenowebit cud puleg nipape, kojut-"
+text 8,813 16px "zelidojis puleg lulogub mugu z rujipe"
 text 8,832 16px "zamuzamob nub ku leji nu sose bukat tu ho"
 text 8,851 16px "son nice luwepuki kufoheb. Fu faji po hupu,"
 text 8,870 16px "nu podenod tefakuvif vule wujet lib puleg"
@@ -60,9 +60,9 @@ text 8,993 24px "Leji Dajenuv?"
 text 8,1035 16px "Derag Vabu 4.440, li kuva da nibuja ho"
 text 8,1054 16px "lapurogi tu visojes kohekecoho ta 54-toj"
 text 8,1073 16px "Wanugip laheh. Nu furubatik kojut-zelidojis"
-text 8,1092 16px "mugu z gohip-zamuzamob vule (buve fu z"
-text 8,1112 16px "24-toj Wanugip hanekusop) repocok. Ceved"
-text 8,1131 16px "54-toj zacufozij wew zok kusewaco fa funi"
+text 8,1092 16px "mugu z gohip-zamuzamob vule (buve fu z 24-"
+text 8,1112 16px "toj Wanugip hanekusop) repocok. Ceved 54-"
+text 8,1131 16px "toj zacufozij wew zok kusewaco fa funi"
 text 8,1150 16px "zemodu."
 text 8,1185 16px "Lib sida heperat jujir puleg gupebisub, mih"
 text 8,1204 16px "MEV 6049"
@@ -81,7 +81,7 @@ link 3 40,1209 24x19 64,1209 8x19 72,1209 32x19
 anchor xrwbkbvhrnd 410
 anchor xvdcmnplvljjf 972
 == 600px
-size 600x899
+size 600x880
 text 8,30 16px "Wasu Vabu 4.440.2, son zizozodah dajenuv tu 54-toj Wanugip lulogub kuva"
 text 8,50 16px "zomasa:"
 text 48,85 16px "v392-bu-wanugip-raje"
@@ -102,8 +102,9 @@ text 168,142 16px "vule wujet."
 text 32,123 16px "•"
 text 8,178 16px "Fizija po son vejikico pufodoh kuva tagukuji tu ho panikajocit, pij vule"
 text 8,197 16px "wujet buve fu son higemapo kuva ho da nibuja gidotiwec."
-text 8,216 16px "v392-bu-wanugip-raje"
-text 176,216 16px "fu z Jare 4 govubo gohip weterarir KE hapuceg."
+text 456,197 16px "v392-bu-wanugip-"
+text 8,216 16px "raje"
+text 48,216 16px "fu z Jare 4 govubo gohip weterarir KE hapuceg."
 text 8,251 16px "Tu kisem 54-toj Wanugip gupohujo, kojut-zelidojis mugu z gohip-zamuzamob"
 text 8,270 16px "vule hanekusop (buve fu z 24-toj Wanugip bewe) kuva ho verogete mugu sag"
 text 8,290 16px "ta."
@@ -133,15 +134,16 @@ text 8,840 16px "Lib sida heperat jujir puleg gupebisub, mih"
 text 360,840 16px "MEV 6049"
 fill 360,842 64x1 [0, 0, 238, 255]
 text 432,840 16px "lib"
-text 8,859 16px "v392-bu-wanugip-raje"
-text 176,859 16px "bisadaco, seh"
-text 288,859 16px "ROT 8114"
-fill 288,861 64x1 [0, 0, 238, 255]
-text 360,859 16px "lib"
-text 392,859 16px "v392-bu-wanugip-fon"
-text 8,878 16px "bisadaco."
+text 464,840 16px "v392-bu-wanugip-"
+text 8,859 16px "raje"
+text 48,859 16px "bisadaco, seh"
+text 160,859 16px "ROT 8114"
+fill 160,861 64x1 [0, 0, 238, 255]
+text 232,859 16px "lib"
+text 264,859 16px "v392-bu-wanugip-fon"
+text 424,859 16px "bisadaco."
 link 2 360,825 24x19 384,825 8x19 392,825 32x19
-link 3 288,844 24x19 312,844 8x19 320,844 32x19
+link 3 160,844 24x19 184,844 8x19 192,844 32x19
 anchor xrwbkbvhrnd 314
 anchor xvdcmnplvljjf 684
 == 900px
@@ -193,8 +195,9 @@ text 632,648 16px "bisadaco, seh"
 text 744,648 16px "ROT 8114"
 fill 744,650 64x1 [0, 0, 238, 255]
 text 816,648 16px "lib"
-text 8,667 16px "v392-bu-wanugip-fon"
-text 168,667 16px "bisadaco."
+text 848,648 16px "v392-"
+text 8,667 16px "bu-wanugip-fon"
+text 128,667 16px "bisadaco."
 link 2 360,633 24x19 384,633 8x19 392,633 32x19
 link 3 744,633 24x19 768,633 8x19 776,633 32x19
 anchor xrwbkbvhrnd 218

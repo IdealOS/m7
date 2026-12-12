@@ -5,7 +5,7 @@ fuel 372
 allocations 497
 boxes 50
 text_runs 74
-words 1290
+words 1298
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
@@ -14,14 +14,14 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 218
-paints 254
+paints 253
 
 == 600px
 fuel 292
-allocations 414
+allocations 415
 boxes 50
 text_runs 74
-words 1290
+words 1291
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
@@ -34,10 +34,10 @@ paints 173
 
 == 900px
 fuel 256
-allocations 378
+allocations 379
 boxes 50
 text_runs 74
-words 1290
+words 1294
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
@@ -53,7 +53,7 @@ fuel 285
 allocations 397
 boxes 50
 text_runs 74
-words 0
+words 5
 intrinsic_hits 0
 intrinsic_misses 0
 aside_hits 0
