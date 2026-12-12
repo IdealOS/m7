@@ -519,3 +519,43 @@ fn a_first_party_pages_own_content_links_to_documents_and_shows_blobs() {
     let untrusted = normalize(page);
     assert_eq!(untrusted.links, vec!["https://example.com/".to_string()]);
 }
+
+/// Invoker buttons (#710): a first-party page's own buttons keep a custom
+/// command and what it's for; untrusted ones are plain text, as before.
+#[test]
+fn first_party_buttons_keep_custom_commands_and_untrusted_ones_dont() {
+    let page = "<pre id=ex>osctl app list</pre>\
+        <button commandfor=ex command=--copy>Copy</button>\
+        <button command=--open-terminal>Open Terminal</button>\
+        <button command=show-modal commandfor=ex>Standard</button>\
+        <button command='--bad name'>Bad</button>\
+        <div data-untrusted><button command=--copy commandfor=ex>Theirs</button></div>";
+    let button = |doc: &Doc, text: &str| {
+        let t = find_text(doc, text);
+        doc.nodes.iter().position(|n| n.children.contains(&t)).expect(text) as NodeId
+    };
+    let doc = simplehtml::normalize_first_party(page);
+    doc.validate(&Limits::of(doc.profile)).unwrap();
+    let copy = button(&doc, "Copy");
+    assert_eq!(doc.nodes[copy as usize].role, Role::Button);
+    assert_eq!(doc.command(copy), simplehtml::Command::new("--copy", Some("ex")).as_ref());
+    let open = doc.command(button(&doc, "Open Terminal")).unwrap();
+    assert_eq!((open.name.as_str(), open.target.as_deref()), ("--open-terminal", None));
+    // Only custom commands; a bad name is none.
+    assert_eq!(doc.command(button(&doc, "Standard")), None);
+    assert_eq!(doc.command(button(&doc, "Bad")), None);
+    let theirs = button(&doc, "Theirs");
+    assert_eq!((doc.nodes[theirs as usize].role, doc.command(theirs)), (Role::Generic, None));
+    assert_eq!(doc.commands.len(), 2);
+
+    let doc = normalize(page);
+    assert!(doc.commands.is_empty() && doc.nodes.iter().all(|n| n.role != Role::Button));
+
+    // A tree that claims a bad command isn't taken.
+    let mut doc = simplehtml::normalize_first_party(page);
+    doc.commands[0].1.name = "copy".into();
+    assert!(doc.validate(&Limits::of(doc.profile)).is_err());
+    let mut doc = simplehtml::normalize_first_party(page);
+    doc.commands.reverse();
+    assert!(doc.validate(&Limits::of(doc.profile)).is_err(), "out of order");
+}

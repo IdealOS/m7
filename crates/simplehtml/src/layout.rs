@@ -151,6 +151,10 @@ pub enum Paint {
 /// closes its `<details>`, the summary's parent.
 pub const TOGGLE: u32 = u32::MAX;
 
+/// A [`LinkArea`]'s `link` for a button with a command (its node's
+/// `command`), chosen like a link: choosing it sends the command to the app.
+pub const COMMAND: u32 = u32::MAX - 1;
+
 /// A link's boxes, for clicks, focus and the accessibility tree. Also a
 /// `<details>`'s summary's, with `link` [`TOGGLE`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -338,7 +342,7 @@ impl Layout {
             return Err(format!("{open} clips left open"));
         }
         for l in &self.links {
-            if l.link != TOGGLE && l.link as usize >= doc.links.len() {
+            if l.link != TOGGLE && l.link != COMMAND && l.link as usize >= doc.links.len() {
                 return Err(format!("link {}", l.link));
             }
             for r in &l.rects {
@@ -385,7 +389,11 @@ impl Layout {
             out.push('\n');
         }
         for l in &self.links {
-            let what = if l.link == TOGGLE { "toggle".to_string() } else { l.link.to_string() };
+            let what = match l.link {
+                TOGGLE => "toggle".to_string(),
+                COMMAND => "command".to_string(),
+                l => l.to_string(),
+            };
             out.push_str(&format!("link {what} {}\n", l.rects.iter().map(r).collect::<Vec<_>>().join(" ")));
         }
         for (name, y) in &self.anchors {
@@ -1229,10 +1237,19 @@ impl<'a> Engine<'a> {
     }
 
     /// What choosing node `id` does, if anything: the link it is, or for a
-    /// `<details>`'s summary, [`TOGGLE`].
+    /// `<details>`'s summary, [`TOGGLE`]; for a first-party page's button
+    /// with a command, [`COMMAND`].
     fn link_of(&self, id: NodeId) -> Option<u32> {
         let n = self.node(id);
-        n.link.or_else(|| (n.role == Role::Button && self.is_summary(id)).then_some(TOGGLE))
+        n.link.or_else(|| {
+            if n.role != Role::Button {
+                None
+            } else if self.doc.command(id).is_some() {
+                self.doc.first_party(id).then_some(COMMAND)
+            } else {
+                self.is_summary(id).then_some(TOGGLE)
+            }
+        })
     }
 
     /// Whether `id` is the summary of the `<details>` it's in: its first

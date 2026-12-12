@@ -13,10 +13,10 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
       "Terminal"
     ": apps, the database, settings, the message bus and backups."
   Generic Flex {margin [Px(8.0), Px(0.0), Px(16.0), Px(0.0)]}
-    Generic Inline
+    Button InlineBlock {bg #efefef, size 13.333, align Center, padding [Px(1.0), Px(6.0), Px(1.0), Px(6.0)], border [1.0, 1.0, 1.0, 1.0]} command --open-terminal
       "Open Terminal"
     " "
-    Generic Inline
+    Button InlineBlock {bg #efefef, size 13.333, align Center, padding [Px(1.0), Px(6.0), Px(1.0), Px(6.0)], border [1.0, 1.0, 1.0, 1.0]} command --copy for all-examples
       "Copy all examples"
     " "
     Generic Inline
@@ -58,7 +58,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
       Generic Inline {color #a0a0a0}
         "mail       1.4.0   running\nfeeds      0.9.2   running\nnotes      0.3.1   -"
     Generic Flex {margin [Px(-4.0), Px(0.0), Px(0.0), Px(0.0)]}
-      Generic Inline
+      Button InlineBlock {bg #efefef, size 13.333, align Center, padding [Px(1.0), Px(6.0), Px(1.0), Px(6.0)], border [1.0, 1.0, 1.0, 1.0]} command --copy for ex-app-list
         "Copy"
     Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
       "osctl app install DIR"
@@ -125,7 +125,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
       Generic Inline {color #a0a0a0}
         "{\"docs\":[{\"subject\":\"...\"},{\"subject\":\"...\"},{\"subject\":\"...\"}]}"
     Generic Flex {margin [Px(-4.0), Px(0.0), Px(0.0), Px(0.0)]}
-      Generic Inline
+      Button InlineBlock {bg #efefef, size 13.333, align Center, padding [Px(1.0), Px(6.0), Px(1.0), Px(6.0)], border [1.0, 1.0, 1.0, 1.0]} command --copy for ex-db-query
         "Copy"
     details open=false {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)]}
       Button Block {color #3b6fd8}

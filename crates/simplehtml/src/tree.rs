@@ -115,6 +115,12 @@ pub struct Doc {
     pub sets: Vec<Vec<u16>>,
     pub nodes: Vec<Node>,
     pub links: Vec<String>,
+    /// First-party pages' buttons' custom commands (`command="--copy"`), by
+    /// button, in node order: choosing one sends its command to the app.
+    /// Ignored outside first-party content. Kept apart from the nodes, so
+    /// pages without any (every untrusted one) pay nothing for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<(NodeId, Command)>,
     /// Something was left out to stay within the limits.
     pub truncated: bool,
 }
@@ -166,6 +172,35 @@ pub struct Node {
     /// where everything is untrusted.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untrusted: bool,
+}
+
+/// A button's invoker command, as `<button command="--name" commandfor="id">`
+/// gives it: only custom ones (starting `--`), which are the app's to carry
+/// out, such as Help's `--copy`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Command {
+    /// The command, with its `--`.
+    pub name: String,
+    /// The `id` of the element it's for (`commandfor`), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+impl Command {
+    /// The longest name a command may have, its `--` included.
+    pub const MAX: usize = 64;
+
+    /// A command named `name` for the element with id `target`: `None` unless
+    /// `name` is `--` then letters, digits and hyphens.
+    pub fn new(name: &str, target: Option<&str>) -> Option<Command> {
+        let name = name.trim();
+        let rest = name.strip_prefix("--")?;
+        let good = !rest.is_empty()
+            && name.len() <= Command::MAX
+            && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        let target = target.map(str::trim).filter(|t| !t.is_empty() && t.len() <= Command::MAX);
+        good.then(|| Command { name: name.to_string(), target: target.map(str::to_string) })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -289,6 +324,12 @@ impl Doc {
         }
     }
 
+    /// Button `id`'s command, if it has one.
+    pub fn command(&self, id: NodeId) -> Option<&Command> {
+        let i = self.commands.binary_search_by_key(&id, |c| c.0).ok()?;
+        Some(&self.commands[i].1)
+    }
+
     /// Whether node `id` gets first-party features: it's in a first-party
     /// document and not in untrusted content there.
     pub fn first_party(&self, id: NodeId) -> bool {
@@ -310,6 +351,16 @@ impl Doc {
         }
         if self.styles.is_empty() || self.styles.len() > limits.styles {
             return Err(format!("{} styles", self.styles.len()));
+        }
+        if !self.commands.windows(2).all(|w| w[0].0 < w[1].0) {
+            return Err("commands out of order".into());
+        }
+        for (id, c) in &self.commands {
+            if *id as usize >= self.nodes.len()
+                || Command::new(&c.name, c.target.as_deref()).as_ref() != Some(c)
+            {
+                return Err(format!("command {:?}", c.name));
+            }
         }
         if self.links.len() > limits.links {
             return Err(format!("{} links", self.links.len()));
@@ -419,6 +470,12 @@ impl Doc {
         }
         if let Some(l) = n.link {
             out.push_str(&format!(" -> {}", self.links[l as usize]));
+        }
+        if let Some(c) = self.command(id) {
+            out.push_str(&format!(" command {}", c.name));
+            if let Some(t) = &c.target {
+                out.push_str(&format!(" for {t}"));
+            }
         }
         if let Some(a) = &n.anchor {
             out.push_str(&format!(" #{a}"));

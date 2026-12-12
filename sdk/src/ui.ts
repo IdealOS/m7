@@ -93,6 +93,7 @@ const HANDLERS: Record<string, string> = {
   onLink: "link",
   onLoadImage: "load_image",
   onFound: "found",
+  onCommand: "command",
   onView: "view",
   onError: "error",
   onState: "state",
@@ -828,6 +829,18 @@ export interface HtmlLink {
   readonly index: number;
 }
 
+/** A first-party page's button with a custom command was chosen:
+ * `<button command="--copy" commandfor="ex">`. */
+export interface HtmlCommand {
+  /** The command, with its `--`. */
+  readonly command: string;
+  /** The `id` of the element it's for (its `commandfor`), if any. */
+  readonly for?: string;
+  /** That element's text, its blocks on lines of their own (code keeps its
+   * indents), if there is one. */
+  readonly text?: string;
+}
+
 export interface HtmlProps extends Common {
   /** The page as a simple HTML tree, made from HTML by a sandboxed worker
    * (the `simplehtml` crate's `Doc`, as JSON): an email's body or a help page. */
@@ -867,6 +880,9 @@ export interface HtmlProps extends Common {
   /** How many matches `find` found, and which is current (past the last is
    * the last); told again when the page changes or is laid out anew. */
   onFound?: (found: HtmlFound) => void;
+  /** A button with a custom command (`command="--name"`) was chosen, in a
+   * `firstParty` page only: the app carries it out. */
+  onCommand?: (command: HtmlCommand) => void;
 }
 
 /** What an `html` node's `find` looks for. */

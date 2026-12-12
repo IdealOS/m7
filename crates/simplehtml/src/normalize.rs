@@ -14,7 +14,7 @@ use html5ever::{LocalName, local_name};
 use crate::css::{self, Media, Rule, Selector};
 use crate::dom::{DOCUMENT, Data, Dom};
 use crate::style::{self, Display, Length, Style, TextAlign, WhiteSpace};
-use crate::tree::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Profile, Role, VERSION};
+use crate::tree::{Command, Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Profile, Role, VERSION};
 
 /// Something normalizing a page left out, for the dropped-feature census.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -281,6 +281,7 @@ struct Builder<'a> {
     sets: Vec<Vec<u16>>,
     set_keys: HashMap<Vec<u16>, u16>,
     links: Vec<String>,
+    commands: Vec<(NodeId, Command)>,
     link_keys: HashMap<String, u32>,
     text_bytes: usize,
     cells: usize,
@@ -323,6 +324,7 @@ impl<'a> Builder<'a> {
             sets: Vec::new(),
             set_keys: HashMap::new(),
             links: Vec::new(),
+            commands: Vec::new(),
             link_keys: HashMap::new(),
             text_bytes: 0,
             cells: 0,
@@ -410,6 +412,7 @@ impl<'a> Builder<'a> {
             sets: self.sets,
             nodes: self.nodes,
             links: self.links,
+            commands: self.commands,
             truncated: self.truncated,
         }
     }
@@ -589,6 +592,10 @@ impl<'a> Builder<'a> {
             Role::Link if link.is_none() => Role::Generic,
             r => r,
         };
+        // An invoker button (#710), in the page's own content only.
+        let command = (tag == local_name!("button") && self.own_content())
+            .then(|| Command::new(dom.attr(i, "command")?, dom.attr(i, "commandfor")))
+            .flatten();
         let is_image = matches!(kind, Kind::Image(_));
         let alt_empty = is_image && dom.attr(i, "alt").is_some_and(|a| a.trim().is_empty());
         let a11y_hidden = dom.attr(i, "aria-hidden").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
@@ -606,6 +613,9 @@ impl<'a> Builder<'a> {
             a11y_hidden,
             untrusted: false,
         });
+        if let Some(c) = command {
+            self.commands.push((id, c));
+        }
         self.explicit_role[id as usize] = explicit;
         if let Some(ids) = dom.attr(i, "aria-labelledby") {
             self.labelled_by.push((id, ids.to_string()));
@@ -795,6 +805,12 @@ impl<'a> Builder<'a> {
         })
     }
 
+    /// Whether what's being added is a first-party page's own content, not
+    /// untrusted content in one (`data-untrusted`) or an untrusted page.
+    fn own_content(&self) -> bool {
+        self.profile == Profile::FirstParty && !self.untrusted
+    }
+
     fn role(&self, i: usize, tag: &LocalName) -> (Role, bool) {
         if let Some(r) = self.dom.attr(i, "role").and_then(|r| aria_role(r, self.dom.attr(i, "aria-level"))) {
             return (r, true);
@@ -834,6 +850,7 @@ impl<'a> Builder<'a> {
             "figure" => Role::Figure,
             "details" => Role::Group,
             "summary" => Role::Button,
+            "button" if self.own_content() => Role::Button,
             "em" => Role::Emphasis,
             "strong" => Role::Strong,
             "del" | "s" | "strike" => Role::Deletion,
@@ -919,7 +936,10 @@ impl<'a> Builder<'a> {
             media: None,
         };
         let mut decls: Vec<Declared> = Vec::new();
-        for (n, v) in browser_defaults(&tag) {
+        // Buttons are drawn as buttons only in a first-party page's own
+        // content, where they can do something (#710).
+        let defaults = if tag == "button" && !self.own_content() { &[] } else { browser_defaults(&tag) };
+        for (n, v) in defaults {
             decls.push(plain(Origin::Browser, n, v.to_string()));
         }
         for (n, v) in self.attribute_decls(i, &tag) {
@@ -1256,6 +1276,12 @@ impl<'a> Builder<'a> {
                 n
             })
             .collect();
+        // Commands go with their buttons, and with them if they're gone.
+        self.commands.retain_mut(|(id, _)| {
+            *id = new_id[*id as usize];
+            *id != NodeId::MAX
+        });
+        self.commands.sort_by_key(|c| c.0);
     }
 
     /// `aria-labelledby`: the named elements' text becomes the label.
@@ -1396,6 +1422,16 @@ fn browser_defaults(tag: &str) -> &'static [(&'static str, &'static str)] {
             ("list-style-type", "decimal"),
         ],
         "li" => &[("display", "list-item")],
+        // As Chrome draws one, near enough.
+        "button" => &[
+            ("display", "inline-block"),
+            ("padding", "1px 6px"),
+            ("border", "1px solid #767676"),
+            ("border-radius", "3px"),
+            ("background-color", "#efefef"),
+            ("font-size", "13.333px"),
+            ("text-align", "center"),
+        ],
         "dl" => &[("display", "block"), ("margin", "1em 0")],
         "dt" => BLOCK,
         "dd" => &[("display", "block"), ("margin-inline-start", "40px")],

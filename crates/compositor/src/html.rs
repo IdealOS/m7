@@ -80,7 +80,8 @@ pub enum Item {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinkBox {
     /// Its index in the document's `links`, or `simplehtml::layout::TOGGLE`
-    /// for a `<details>`'s summary.
+    /// for a `<details>`'s summary, or `simplehtml::layout::COMMAND` for a
+    /// button with a command.
     pub link: u32,
     /// The node that's the link (or the summary).
     pub node: simplehtml::NodeId,
@@ -584,12 +585,28 @@ pub fn plain_page(doc: &Doc) -> Doc {
 
 /// `doc`'s text, its blocks on lines of their own.
 pub fn plain_text(doc: &Doc) -> String {
+    // Lines trimmed, and no more than one blank line in a row.
+    tidy(&text_under(doc, 0), str::trim)
+}
+
+/// The text of element `id` (one with that `id`) in `doc`, as a button's
+/// command for it is given it (#710): its blocks on lines of their own, and
+/// its lines as they are but for spaces at their ends, so code copied keeps
+/// its indents. Buttons with commands in it are left out (a code sample's
+/// Copy button isn't part of it). `None` if there's no such element.
+pub fn text_of(doc: &Doc, id: &str) -> Option<String> {
+    let node = doc.nodes.iter().position(|n| n.anchor.as_deref() == Some(id))?;
+    Some(tidy(&text_under(doc, node as simplehtml::NodeId), str::trim_end))
+}
+
+/// The text under node `root`, untidied (see [`plain_text`]).
+fn text_under(doc: &Doc, root: simplehtml::NodeId) -> String {
     use simplehtml::Kind;
     use simplehtml::style::Display;
     let mut out = String::new();
     let mut seen = vec![false; doc.nodes.len()];
     // (node, leaving): each block opens and closes a line.
-    let mut stack = vec![(0 as simplehtml::NodeId, false)];
+    let mut stack = vec![(root, false)];
     while let Some((id, leaving)) = stack.pop() {
         let Some(n) = doc.nodes.get(id as usize) else { continue };
         let block = || {
@@ -618,7 +635,7 @@ pub fn plain_text(doc: &Doc) -> String {
             .and_then(|set| set.first())
             .and_then(|&s| doc.styles.get(s as usize))
             .is_some_and(|s| s.display == Display::None);
-        if hidden {
+        if hidden || doc.command(id).is_some() {
             continue;
         }
         match &n.kind {
@@ -633,10 +650,15 @@ pub fn plain_text(doc: &Doc) -> String {
         }
         stack.extend(n.children.iter().rev().map(|&c| (c, false)));
     }
-    // Lines trimmed, and no more than one blank line in a row.
-    let mut tidy = String::with_capacity(out.len());
+    out
+}
+
+/// `text`'s lines, each `trim`med, with no more than one blank line in a row
+/// and none at the ends.
+fn tidy(text: &str, trim: fn(&str) -> &str) -> String {
+    let mut tidy = String::with_capacity(text.len());
     let mut blank = 0;
-    for line in out.lines().map(str::trim) {
+    for line in text.lines().map(trim) {
         if line.is_empty() {
             blank += 1;
             if blank > 1 || tidy.is_empty() {

@@ -728,3 +728,51 @@ fn choosing_a_summary_opens_and_closes_its_details() {
     commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(DETAILS)}}]));
     assert!(!drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")));
 }
+
+/// Invoker buttons (#710): in a help page, a button with a custom command
+/// sends it to the app, with the text of what it's for; an untrusted page's
+/// buttons are only text.
+#[test]
+fn a_help_pages_command_button_sends_its_command_and_its_targets_text() {
+    const PAGE: &str = "<pre id=ex>osctl db query '{\"type\":\"Note\"}'\n  --fields title</pre>\
+        <p><button commandfor=ex command=--copy>Copy</button> \
+        <button command=--open-terminal>Open Terminal</button></p>";
+    let first_party = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": first_party, "firstParty": true}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    let page = global(&d, w, 3);
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    let buttons: Vec<usize> =
+        (0..laid.links.len()).filter(|&i| laid.links[i].link == simplehtml::layout::COMMAND).collect();
+    assert_eq!(buttons.len(), 2);
+    // A click: the command, what it's for, and its text, indents kept.
+    let at = link_point(&mut d, page, buttons[0]);
+    let out = click(&mut d, at);
+    let text = "osctl db query '{\"type\":\"Note\"}'\n  --fields title";
+    assert_eq!(
+        events(&out),
+        vec![(3, "command".into(), json!({"command": "--copy", "for": "ex", "text": text}))]
+    );
+    // Tab and Space, as a button: one for nothing in particular.
+    d.focus = None;
+    key(&mut d, Key::Tab);
+    key(&mut d, Key::Tab);
+    assert_eq!(prop(&d, page, "_link"), json!(buttons[1]));
+    let out = key(&mut d, Key::Char(' '));
+    assert_eq!(events(&out), vec![(3, "command".into(), json!({"command": "--open-terminal"}))]);
+
+    // The same page, untrusted: nothing to choose.
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(PAGE), "firstParty": false}}]));
+    d.relayout();
+    assert!(d.scene.html_laid(page).unwrap().links.is_empty());
+}

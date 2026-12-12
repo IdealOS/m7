@@ -3,12 +3,28 @@
 // window of their own, starting at index.html; links between them go from page
 // to page, Back goes back, and pictures they show by a relative path (such as
 // `<img src="compose.png">`, a file in help/ too) are drawn from their assets.
+// A button `<button command="--copy" commandfor="ID">` copies the text of the
+// element with that id, such as a code sample; other custom commands go to the
+// app's `commands`.
 //
 //   button({ label: "Help", onClick: () => openHelp({ title: "Mail Help" }) })
 
 import { asset, assetNames } from "./assets.ts";
 import { signal } from "./signals.ts";
-import { button, hstack, html, label, openWindow, scroll, textField, toolbar, vstack, type AppWindow } from "./ui.ts";
+import {
+  button,
+  hstack,
+  html,
+  label,
+  openWindow,
+  scroll,
+  setClipboard,
+  textField,
+  toolbar,
+  vstack,
+  type AppWindow,
+  type HtmlCommand,
+} from "./ui.ts";
 
 const PREFIX = "help-";
 
@@ -48,6 +64,22 @@ export interface HelpOptions {
   title?: string;
   /** The page to start at. Defaults to `index.html`. */
   page?: string;
+  /** What the pages' buttons' custom commands do, by name with its `--`,
+   * such as `{"--open-terminal": () => ...}`. `--copy` is Help's own. */
+  commands?: Record<string, (command: HtmlCommand) => void>;
+}
+
+/** Carry out command `c` from a help page's button: `--copy` copies the text
+ * it's for, and the rest are `commands`'. False if nothing does it. */
+export function helpCommand(c: HtmlCommand, commands: HelpOptions["commands"] = {}): boolean {
+  if (c.command === "--copy") {
+    if (c.text === undefined) return false;
+    void setClipboard(c.text);
+    return true;
+  }
+  const run = Object.hasOwn(commands, c.command) ? commands[c.command] : undefined;
+  run?.(c);
+  return run !== undefined;
 }
 
 /** Open the app's help in a window of its own. */
@@ -128,6 +160,9 @@ export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
           hidden: () => tree() === null,
           find: () => ({ text: query(), at: at() }),
           onFound: setFound,
+          onCommand: (c) => {
+            if (!helpCommand(c, options.commands)) setProblem(`This button does nothing here (${c.command}).`);
+          },
           onLink: (l) => {
             const page = helpTarget(l.href, pages);
             if (page) go(page);

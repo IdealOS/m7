@@ -343,6 +343,14 @@ pub fn doc(u: &mut Unstructured) -> Result<Doc> {
         bands,
         styles,
         sets,
+        // Now and then a command on a node, as a first-party page's button
+        // has (layout ignores it here, in an untrusted tree).
+        commands: if count > 1 && u.ratio(1, 8)? {
+            let id = u.int_in_range(1..=count as NodeId - 1)?;
+            simplehtml::Command::new("--copy", Some("x")).map(|c| vec![(id, c)]).unwrap_or_default()
+        } else {
+            Vec::new()
+        },
         nodes,
         links,
         truncated: false,
