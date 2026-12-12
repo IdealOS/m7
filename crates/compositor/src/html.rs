@@ -882,32 +882,43 @@ pub fn draw(
     // A first-party page (an app's help) follows the theme: in a dark one its
     // colours are turned dark, as it was written for a light one. Pictures
     // and anything from outside the app (mail, feed items) stay as they are.
-    // Two copies of the drawing, so the usual one (every page in a light
-    // theme, every untrusted one) does no more per item than before.
-    if laid.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color) {
-        draw_toned::<true>(id, p, laid, rect, clip, style, layer);
-    } else {
-        draw_toned::<false>(id, p, laid, rect, clip, style, layer);
+    // That's done to what's drawn afterwards, so drawing every other page
+    // (every untrusted one, every page in a light theme) is as it was.
+    let dark = laid.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color);
+    let before = (layer.quads.len(), layer.texts.len());
+    draw_items(id, p, laid, rect, clip, style, layer);
+    if dark {
+        darken(layer, before);
+    }
+    draw_marks(p, laid, rect, clip, style, layer);
+}
+
+/// Turn the quads and texts `layer` has from `before` on dark, as [`draw`]
+/// does for a first-party page in a dark theme. Pictures' boxes, drawn in
+/// the same colours in either theme, stay.
+#[cold]
+#[inline(never)]
+fn darken(layer: &mut Layer, (quads, texts): (usize, usize)) {
+    for q in &mut layer.quads[quads..] {
+        if q.color != IMAGE_FILL {
+            q.color = dark_fill(q.color);
+        }
+        if q.border_color != IMAGE_EDGE {
+            q.border_color = dark_fill(q.border_color);
+        }
+    }
+    for t in &mut layer.texts[texts..] {
+        t.color = dark_text(t.color);
     }
 }
 
-/// [`draw`], with its colours for a dark theme if `DARK`.
-fn draw_toned<const DARK: bool>(
-    id: NodeId,
-    p: &Props,
-    laid: &Laid,
-    rect: Rect,
-    clip: Rect,
-    style: &Style,
-    layer: &mut Layer,
-) {
+/// [`draw`]'s drawing, in the page's own colours.
+fn draw_items(id: NodeId, p: &Props, laid: &Laid, rect: Rect, clip: Rect, style: &Style, layer: &mut Layer) {
     let (ox, oy) = (rect.x, rect.y);
     let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
     let shown = clip.intersect(&rect);
-    let fill = |c: Rgba| if DARK { dark_fill(c) } else { c };
-    let ink = |c: Rgba| if DARK { dark_text(c) } else { c };
     if laid.background.0[3] > 0 {
-        layer.quads.push(plain(rect, fill(laid.background), shown));
+        layer.quads.push(plain(rect, laid.background, shown));
     }
     let mut clips = vec![shown];
     for (slot, item) in laid.items.iter().enumerate() {
@@ -919,10 +930,10 @@ fn draw_toned<const DARK: bool>(
                     continue;
                 }
                 layer.quads.push(QuadItem {
-                    border_color: fill(*border_color),
+                    border_color: *border_color,
                     border_width: *border_width,
                     radius: *radius,
-                    ..plain(r, fill(*color), clip)
+                    ..plain(r, *color, clip)
                 });
             }
             Item::Text { rect: r, text, font, color, .. } => {
@@ -935,7 +946,7 @@ fn draw_toned<const DARK: bool>(
                     slot: slot as u32,
                     text: text.clone(),
                     font: font.clone(),
-                    color: ink(*color),
+                    color: *color,
                     // Each run starts where layout put it, in a rectangle a
                     // little wider than the text: right-to-left text too.
                     align: Align::FlushLeft,
@@ -1031,6 +1042,13 @@ fn draw_toned<const DARK: bool>(
             }
         }
     }
+}
+
+/// What [`draw`] puts over the page in the theme's colours: found and
+/// selected text, and the focus ring.
+fn draw_marks(p: &Props, laid: &Laid, rect: Rect, clip: Rect, style: &Style, layer: &mut Layer) {
+    let at = |r: &Rect| Rect { x: r.x + rect.x, y: r.y + rect.y, ..*r };
+    let shown = clip.intersect(&rect);
     // Selected text: over the page's own boxes, under its text. Measured for
     // this layout only (`_sel_for`), so a page laid out again drops it.
     if p.contains_key("_found_for") {
