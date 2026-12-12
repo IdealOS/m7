@@ -401,16 +401,37 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
     assert_eq!(report.objects_uploaded, 1, "{report:?}");
 }
 
-/// A round of sync, waiting out one already running (turning sync on starts one).
+/// How long the sync test waits for a round before calling it stuck.
+const ROUND_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A round of sync, waiting out one already running, up to [`ROUND_LIMIT`].
 async fn sync_now(c: &Client) -> protocol::backup::SyncRun {
+    let until = tokio::time::Instant::now() + ROUND_LIMIT;
     loop {
         match call(c, "sync_now", Value::Null).await {
             Ok(v) => return serde_json::from_value(v).unwrap(),
-            Err(e) if e.code() == code::BUSY => {
+            Err(e) if e.code() == code::BUSY && tokio::time::Instant::now() < until => {
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await
             }
             Err(e) => panic!("sync_now: {e}"),
         }
+    }
+}
+
+/// Wait for the round that turning sync on starts in the background, so it can't
+/// run later and take a change the test's own round should have sent.
+async fn first_round_done(c: &Client) {
+    let until = tokio::time::Instant::now() + ROUND_LIMIT;
+    loop {
+        let status: BackupStatus =
+            serde_json::from_value(call(c, "status", Value::Null).await.unwrap()).unwrap();
+        let y = &status.sync;
+        if !y.busy && (y.last.is_some() || y.error.is_some()) {
+            assert!(y.error.is_none(), "the first round failed: {:?}", y.error);
+            return;
+        }
+        assert!(tokio::time::Instant::now() < until, "the first round didn't finish: {y:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 }
 
@@ -422,6 +443,13 @@ async fn db_call(c: &Client, method: &str, params: Value) -> Value {
 /// Pi's recovery code and an invite of its own, and then to-dos sync both ways.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_second_device_joins_with_the_recovery_code_and_todos_sync() {
+    // A stuck round fails the test rather than hanging CI.
+    tokio::time::timeout(std::time::Duration::from_secs(300), two_devices_sync())
+        .await
+        .expect("the two-device sync test took over 5 minutes");
+}
+
+async fn two_devices_sync() {
     let tmp = temp("sync");
     let server = BackupServer::start(tmp.0.join("server"));
     let vault = server.vault(1 << 30);
@@ -447,6 +475,7 @@ async fn a_second_device_joins_with_the_recovery_code_and_todos_sync() {
     for c in [&pi, &mac] {
         let status = call(c, "sync_settings", on.clone()).await.unwrap();
         assert_eq!((status["on"].clone(), status["types"].clone()), (json!(true), json!(["Todo"])));
+        first_round_done(c).await;
     }
     let todo = db_call(&pi, "create", json!({"type": "Todo", "data": {"title": "Buy milk"}})).await;
     db_call(&pi, "create", json!({"type": "Note", "data": {"title": "stays on the Pi"}})).await;

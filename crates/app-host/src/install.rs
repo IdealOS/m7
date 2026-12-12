@@ -39,8 +39,8 @@ pub struct Manifest {
     /// of these in it, granting it read access to that document alone.
     #[serde(default)]
     pub opens: Vec<String>,
-    /// The URL schemes it shows (`https`, `http`): session's `open_url`
-    /// opens an address with one of these in it.
+    /// The URL schemes it shows (`https`, `http`; `settings` for Settings
+    /// alone): session's `open_url` opens an address with one of these in it.
     #[serde(default)]
     pub schemes: Vec<String>,
     /// The Apps menu's submenu it's listed in, such as `Games`; at the top level
@@ -48,6 +48,9 @@ pub struct Manifest {
     #[serde(default)]
     pub category: Option<String>,
 }
+
+/// Settings: the one app that may show `settings:` addresses.
+const SETTINGS_ID: &str = "org.idealos.settings";
 
 impl Manifest {
     /// Read `manifest.json`, or the `idealos` section of a `package.json`.
@@ -66,9 +69,12 @@ impl Manifest {
         if let Some(bad) = m.opens.iter().find(|t| !protocol::db::valid_type(t)) {
             return Err(format!("{}: opens {bad:?}, which is not a document type", path.display()));
         }
-        if let Some(bad) = m.schemes.iter().find(|s| !matches!(s.as_str(), "https" | "http")) {
+        // `settings:` (help pages' links to Settings sections) is Settings'
+        // alone, as tools/build-app.ts says too.
+        let allowed = |s: &str| matches!(s, "https" | "http") || (s == "settings" && m.id == SETTINGS_ID);
+        if let Some(bad) = m.schemes.iter().find(|s| !allowed(s)) {
             return Err(format!(
-                "{}: schemes {bad:?}: only \"https\" and \"http\" can be opened",
+                "{}: schemes {bad:?}: only \"https\" and \"http\" can be opened (\"settings\" by Settings)",
                 path.display()
             ));
         }
@@ -302,6 +308,29 @@ fn local(message: String) -> CallError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Settings' own manifest lists `settings`, for help pages' links to its
+    /// sections; any other app's that does is refused, like any other scheme.
+    #[test]
+    fn only_settings_may_show_settings_addresses() {
+        let dir = std::env::temp_dir().join(format!("app-host-schemes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let read = |id: &str, schemes: &str| {
+            let path = dir.join("manifest.json");
+            std::fs::write(&path, format!(r#"{{"id": "{id}", "name": "X", "schemes": {schemes}}}"#)).unwrap();
+            Manifest::read(&path)
+        };
+        assert_eq!(read("org.idealos.settings", r#"["settings"]"#).unwrap().schemes, ["settings"]);
+        assert_eq!(read("org.idealos.web", r#"["https", "http"]"#).unwrap().schemes, ["https", "http"]);
+        for (id, schemes) in [
+            ("org.idealos.web", r#"["settings"]"#),
+            ("org.example.settings", r#"["settings"]"#),
+            ("org.idealos.settings", r#"["file"]"#),
+        ] {
+            assert!(read(id, schemes).is_err(), "{id} {schemes}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn assets_are_the_plain_files_in_the_folder_in_name_order() {

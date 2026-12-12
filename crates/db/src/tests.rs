@@ -1500,6 +1500,18 @@ fn a_query_can_ask_for_only_some_fields() {
     assert!(part.contains("Hello") && part.len() < 1000, "{part}");
 }
 
+/// An installed app's `schemes`: web addresses, and `settings:` (which
+/// app-host lets only Settings list). Nothing else.
+#[test]
+fn an_apps_schemes_are_web_and_settings_addresses() {
+    let mut s = Store::open_in_memory().unwrap();
+    let app =
+        |schemes: Value| obj(json!({"id": "org.idealos.settings", "name": "Settings", "schemes": schemes}));
+    s.create("App", &app(json!(["settings"])), "t").unwrap();
+    s.create("App", &app(json!(["https", "http"])), "t").unwrap();
+    assert!(matches!(s.create("App", &app(json!(["file"])), "t"), Err(Error::Invalid(_))));
+}
+
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
