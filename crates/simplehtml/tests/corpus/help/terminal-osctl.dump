@@ -12,7 +12,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
     Generic Inline
       "Terminal"
     ": apps, the database, settings, the message bus and backups."
-  Generic Block {margin [Px(8.0), Px(0.0), Px(16.0), Px(0.0)]}
+  Generic Flex {margin [Px(8.0), Px(0.0), Px(16.0), Px(0.0)]}
     Generic Inline
       "Open Terminal"
     " "
@@ -23,7 +23,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
     " "
     Generic Inline
       "Which version am I running?"
-  Navigation Block {bg #f6f6f6, padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]} label="Commands"
+  Navigation Flex {bg #f6f6f6, padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]} label="Commands"
     Link Inline {color #0000ee, NoWrap, underline true} -> #app
       "app"
     Link Inline {color #0000ee, NoWrap, underline true} -> #db
@@ -57,7 +57,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
       " osctl app list\n"
       Generic Inline {color #a0a0a0}
         "mail       1.4.0   running\nfeeds      0.9.2   running\nnotes      0.3.1   -"
-    Generic Block {margin [Px(-4.0), Px(0.0), Px(0.0), Px(0.0)]}
+    Generic Flex {margin [Px(-4.0), Px(0.0), Px(0.0), Px(0.0)]}
       Generic Inline
         "Copy"
     Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
@@ -124,7 +124,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
       " osctl db query '{\"type\":\"Email\",\"where\":{\"read\":false},\"limit\":3,\"fields\":[\"subject\"]}'\n"
       Generic Inline {color #a0a0a0}
         "{\"docs\":[{\"subject\":\"...\"},{\"subject\":\"...\"},{\"subject\":\"...\"}]}"
-    Generic Block {margin [Px(-4.0), Px(0.0), Px(0.0), Px(0.0)]}
+    Generic Flex {margin [Px(-4.0), Px(0.0), Px(0.0), Px(0.0)]}
       Generic Inline
         "Copy"
     details open=false {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)]}

@@ -1,5 +1,5 @@
 == 360px
-size 360x1527
+size 360x1553
 text 16,41 24px "Bluetooth headphones"
 text 16,75 16px "Play sound through wireless headphones"
 text 16,98 16px "and speakers. Pair a device once, and it"
@@ -8,110 +8,111 @@ text 16,145 16px "turned on nearby."
 fill 16,168 210x37 [59, 111, 216, 255]
 border 16,168 210x37 [1.0, 1.0, 1.0, 1.0]
 text 29,191 16px "Open Bluetooth settings"
-fill 16,205 138x37 [246, 246, 246, 255]
-border 16,205 138x37 [1.0, 1.0, 1.0, 1.0]
-text 29,228 16px "Sound settings"
-text 16,283 17px "Pairing a device"
-fill 16,305 6x13 [34, 34, 34, 255]
-text 16,315 13px "1"
-text 22,315 16px "Put the headphones in pairing mode. On"
-text 16,340 16px "most, you hold the power button until a"
-text 16,363 16px "light flashes blue; the box they came in"
-text 16,386 16px "says how."
-fill 16,409 6x13 [34, 34, 34, 255]
-text 16,419 13px "2"
-text 22,419 16px "Open Settings → Bluetooth and choose"
-text 16,444 16px "Search"
-text 64,444 16px ". Devices nearby appear in the list"
-text 16,467 16px "within a few seconds."
-fill 16,490 6x13 [34, 34, 34, 255]
-text 16,500 13px "3"
-text 22,500 16px "Choose your headphones. Some ask you to"
-text 16,525 16px "confirm a six-digit code: check it's the"
-text 16,548 16px "same on both, then choose"
-text 224,548 16px "Pair"
-text 256,548 16px "."
-fill 16,571 6x13 [34, 34, 34, 255]
-text 16,581 13px "4"
-text 22,581 16px "When the list says"
-text 174,581 16px "Connected"
-text 246,581 16px ", sound"
-text 16,605 16px "plays through them. Choose the speaker"
-text 16,629 16px "icon in the top bar to switch back to the"
-text 16,652 16px "built-in speakers."
-fill 16,671 328x161 [238, 244, 255, 255]
-border 16,671 328x161 [1.0, 1.0, 1.0, 1.0]
-fill 29,688 6x13 [59, 111, 216, 255]
-text 29,698 13px "i"
-text 29,721 16px "Paired devices are remembered across"
-text 29,744 16px "restarts. You only pair a device"
-text 29,768 16px "again after choosing"
-text 197,768 16px "Forget"
-text 253,768 16px "for it,"
-text 29,791 16px "or after pairing it with too many"
-text 29,814 16px "other computers."
-text 16,873 17px "Switching between outputs"
-text 16,913 16px "The speaker icon in the top bar lists"
-text 16,936 16px "every output: the built-in speakers,"
-text 16,959 16px "HDMI, and each connected Bluetooth"
-text 16,983 16px "device. The volume slider under it sets"
-text 16,1006 16px "the volume for the output that's chosen,"
-text 16,1029 16px "and each output keeps its own volume."
-fill 64,1054 26x19 [250, 250, 250, 255]
-border 64,1054 26x19 [1.0, 1.0, 2.0, 1.0]
-fill 98,1054 34x19 [250, 250, 250, 255]
-border 98,1054 34x19 [1.0, 1.0, 2.0, 1.0]
-fill 348,1054 5x19 [250, 250, 250, 255]
-border 348,1054 5x19 [1.0, 1.0, 2.0, 1.0]
-text 16,1068 16px "Press"
-text 69,1068 16px "Fn"
-text 103,1068 16px "F12"
-text 140,1068 16px "to turn the volume up and"
-fill 45,1078 34x19 [250, 250, 250, 255]
-border 45,1078 34x19 [1.0, 1.0, 2.0, 1.0]
-text 16,1091 16px "Fn"
-text 50,1091 16px "F11"
-text 87,1091 16px "to turn it down."
-fill 16,1114 328x115 [255, 246, 229, 255]
-border 16,1114 328x115 [1.0, 1.0, 1.0, 1.0]
-fill 29,1131 6x13 [201, 138, 18, 255]
-text 29,1142 13px "!"
-text 29,1165 16px "Only one Bluetooth device plays at a"
-text 29,1188 16px "time. Connecting a second pair of"
-text 29,1211 16px "headphones moves the sound to them."
-text 16,1270 17px "If something goes wrong"
-border 16,1286 328x64 [1.0, 1.0, 1.0, 1.0]
-text 29,1311 16px "▸ My headphones don't show up when I"
-text 29,1334 16px "search"
-border 16,1358 328x41 [1.0, 1.0, 1.0, 1.0]
-text 29,1383 16px "▸ The sound cuts in and out"
-border 16,1407 328x41 [1.0, 1.0, 1.0, 1.0]
-text 29,1433 16px "▸ The microphone doesn't work"
-text 16,1481 16px "See also:"
-text 96,1481 16px "Sound and volume"
-fill 96,1483 40x1 [0, 0, 238, 255]
-fill 136,1483 8x1 [0, 0, 238, 255]
-fill 144,1483 24x1 [0, 0, 238, 255]
-fill 168,1483 8x1 [0, 0, 238, 255]
-fill 176,1483 48x1 [0, 0, 238, 255]
-text 224,1481 16px ","
-text 240,1481 16px "all Settings"
-fill 240,1483 24x1 [0, 0, 238, 255]
-fill 264,1483 8x1 [0, 0, 238, 255]
-fill 272,1483 64x1 [0, 0, 238, 255]
-text 16,1504 16px "help"
-fill 16,1506 32x1 [0, 0, 238, 255]
-text 48,1504 16px "."
-link toggle 29,1295 302x46
-link toggle 29,1367 302x23
-link toggle 29,1416 302x23
-link 0 96,1464 40x23 136,1464 8x23 144,1464 24x23 168,1464 8x23 176,1464 48x23
-link 1 240,1464 24x23 264,1464 8x23 272,1464 64x23 16,1488 32x23
-anchor pair 266
-anchor switch 856
-anchor problems 1253
+fill 16,213 138x37 [246, 246, 246, 255]
+border 16,213 138x37 [1.0, 1.0, 1.0, 1.0]
+text 29,236 16px "Sound settings"
+text 16,291 17px "Pairing a device"
+fill 16,307 24x24 [34, 34, 34, 255]
+text 25,323 13px "1"
+text 52,323 16px "Put the headphones in pairing mode."
+text 52,346 16px "On most, you hold the power button"
+text 52,369 16px "until a light flashes blue; the box"
+text 52,393 16px "they came in says how."
+fill 16,409 24x24 [34, 34, 34, 255]
+text 25,425 13px "2"
+text 52,426 16px "Open Settings → Bluetooth and choose"
+text 52,449 16px "Search"
+text 100,449 16px ". Devices nearby appear in the"
+text 52,472 16px "list within a few seconds."
+fill 16,489 24x24 [34, 34, 34, 255]
+text 25,505 13px "3"
+text 52,505 16px "Choose your headphones. Some ask you"
+text 52,529 16px "to confirm a six-digit code: check"
+text 52,552 16px "it's the same on both, then choose"
+text 52,575 16px "Pair"
+text 84,575 16px "."
+fill 16,592 24x24 [34, 34, 34, 255]
+text 25,608 13px "4"
+text 52,608 16px "When the list says"
+text 204,608 16px "Connected"
+text 276,608 16px ", sound"
+text 52,631 16px "plays through them. Choose the"
+text 52,655 16px "speaker icon in the top bar to"
+text 52,678 16px "switch back to the built-in"
+text 52,701 16px "speakers."
+fill 16,720 328x138 [238, 244, 255, 255]
+border 16,720 328x138 [1.0, 1.0, 1.0, 1.0]
+fill 29,731 20x20 [59, 111, 216, 255]
+text 36,745 13px "i"
+text 61,747 16px "Paired devices are remembered"
+text 61,770 16px "across restarts. You only pair a"
+text 61,794 16px "device again after choosing"
+text 61,817 16px "Forget"
+text 117,817 16px "for it, or after pairing"
+text 61,840 16px "it with too many other computers."
+text 16,899 17px "Switching between outputs"
+text 16,939 16px "The speaker icon in the top bar lists"
+text 16,962 16px "every output: the built-in speakers,"
+text 16,985 16px "HDMI, and each connected Bluetooth"
+text 16,1009 16px "device. The volume slider under it sets"
+text 16,1032 16px "the volume for the output that's chosen,"
+text 16,1055 16px "and each output keeps its own volume."
+fill 64,1080 26x19 [250, 250, 250, 255]
+border 64,1080 26x19 [1.0, 1.0, 2.0, 1.0]
+fill 98,1080 34x19 [250, 250, 250, 255]
+border 98,1080 34x19 [1.0, 1.0, 2.0, 1.0]
+fill 348,1080 5x19 [250, 250, 250, 255]
+border 348,1080 5x19 [1.0, 1.0, 2.0, 1.0]
+text 16,1094 16px "Press"
+text 69,1094 16px "Fn"
+text 103,1094 16px "F12"
+text 140,1094 16px "to turn the volume up and"
+fill 45,1104 34x19 [250, 250, 250, 255]
+border 45,1104 34x19 [1.0, 1.0, 2.0, 1.0]
+text 16,1117 16px "Fn"
+text 50,1117 16px "F11"
+text 87,1117 16px "to turn it down."
+fill 16,1140 328x115 [255, 246, 229, 255]
+border 16,1140 328x115 [1.0, 1.0, 1.0, 1.0]
+fill 29,1151 20x20 [201, 138, 18, 255]
+text 36,1165 13px "!"
+text 61,1168 16px "Only one Bluetooth device plays"
+text 61,1191 16px "at a time. Connecting a second"
+text 61,1214 16px "pair of headphones moves the"
+text 61,1237 16px "sound to them."
+text 16,1296 17px "If something goes wrong"
+border 16,1312 328x64 [1.0, 1.0, 1.0, 1.0]
+text 29,1337 16px "▸ My headphones don't show up when I"
+text 29,1360 16px "search"
+border 16,1384 328x41 [1.0, 1.0, 1.0, 1.0]
+text 29,1409 16px "▸ The sound cuts in and out"
+border 16,1433 328x41 [1.0, 1.0, 1.0, 1.0]
+text 29,1459 16px "▸ The microphone doesn't work"
+text 16,1507 16px "See also:"
+text 96,1507 16px "Sound and volume"
+fill 96,1509 40x1 [0, 0, 238, 255]
+fill 136,1509 8x1 [0, 0, 238, 255]
+fill 144,1509 24x1 [0, 0, 238, 255]
+fill 168,1509 8x1 [0, 0, 238, 255]
+fill 176,1509 48x1 [0, 0, 238, 255]
+text 224,1507 16px ","
+text 240,1507 16px "all Settings"
+fill 240,1509 24x1 [0, 0, 238, 255]
+fill 264,1509 8x1 [0, 0, 238, 255]
+fill 272,1509 64x1 [0, 0, 238, 255]
+text 16,1530 16px "help"
+fill 16,1532 32x1 [0, 0, 238, 255]
+text 48,1530 16px "."
+link toggle 29,1321 302x46
+link toggle 29,1393 302x23
+link toggle 29,1442 302x23
+link 0 96,1490 40x23 136,1490 8x23 144,1490 24x23 168,1490 8x23 176,1490 48x23
+link 1 240,1490 24x23 264,1490 8x23 272,1490 64x23 16,1514 32x23
+anchor pair 274
+anchor switch 882
+anchor problems 1279
 == 600px
-size 600x1118
+size 600x1090
 text 16,41 24px "Bluetooth headphones"
 text 16,75 16px "Play sound through wireless headphones and speakers. Pair a device"
 text 16,98 16px "once, and it connects again by itself whenever it's turned on nearby."
@@ -122,95 +123,96 @@ fill 234,121 138x37 [246, 246, 246, 255]
 border 234,121 138x37 [1.0, 1.0, 1.0, 1.0]
 text 247,145 16px "Sound settings"
 text 16,200 17px "Pairing a device"
-fill 16,221 6x13 [34, 34, 34, 255]
-text 16,231 13px "1"
-text 22,231 16px "Put the headphones in pairing mode. On most, you hold the power button"
-text 16,256 16px "until a light flashes blue; the box they came in says how."
-fill 16,279 6x13 [34, 34, 34, 255]
-text 16,289 13px "2"
-text 22,289 16px "Open Settings → Bluetooth and choose"
-text 318,289 16px "Search"
-text 366,289 16px ". Devices nearby appear in"
-text 16,314 16px "the list within a few seconds."
-fill 16,336 6x13 [34, 34, 34, 255]
-text 16,347 13px "3"
-text 22,347 16px "Choose your headphones. Some ask you to confirm a six-digit code:"
-text 16,371 16px "check it's the same on both, then choose"
-text 344,371 16px "Pair"
-text 376,371 16px "."
-fill 16,394 6x13 [34, 34, 34, 255]
-text 16,405 13px "4"
-text 22,405 16px "When the list says"
-text 174,405 16px "Connected"
-text 246,405 16px ", sound plays through them. Choose the"
-text 16,429 16px "speaker icon in the top bar to switch back to the built-in speakers."
-fill 16,448 568x115 [238, 244, 255, 255]
-border 16,448 568x115 [1.0, 1.0, 1.0, 1.0]
-fill 29,465 6x13 [59, 111, 216, 255]
-text 29,475 13px "i"
-text 29,498 16px "Paired devices are remembered across restarts. You only pair a"
-text 29,522 16px "device again after choosing"
-text 253,522 16px "Forget"
-text 309,522 16px "for it, or after pairing it with"
-text 29,545 16px "too many other computers."
-text 16,604 17px "Switching between outputs"
-text 16,644 16px "The speaker icon in the top bar lists every output: the built-in"
-text 16,667 16px "speakers, HDMI, and each connected Bluetooth device. The volume slider"
-text 16,690 16px "under it sets the volume for the output that's chosen, and each output"
-text 16,713 16px "keeps its own volume."
-fill 64,739 26x19 [250, 250, 250, 255]
-border 64,739 26x19 [1.0, 1.0, 2.0, 1.0]
-fill 98,739 34x19 [250, 250, 250, 255]
-border 98,739 34x19 [1.0, 1.0, 2.0, 1.0]
-fill 348,739 26x19 [250, 250, 250, 255]
-border 348,739 26x19 [1.0, 1.0, 2.0, 1.0]
-fill 382,739 34x19 [250, 250, 250, 255]
-border 382,739 34x19 [1.0, 1.0, 2.0, 1.0]
-text 16,753 16px "Press"
-text 69,753 16px "Fn"
-text 103,753 16px "F12"
-text 140,753 16px "to turn the volume up and"
-text 353,753 16px "Fn"
-text 387,753 16px "F11"
-text 424,753 16px "to turn it down."
-fill 16,775 568x92 [255, 246, 229, 255]
-border 16,775 568x92 [1.0, 1.0, 1.0, 1.0]
-fill 29,792 6x13 [201, 138, 18, 255]
-text 29,803 13px "!"
-text 29,826 16px "Only one Bluetooth device plays at a time. Connecting a second pair"
-text 29,849 16px "of headphones moves the sound to them."
-text 16,908 17px "If something goes wrong"
-border 16,924 568x41 [1.0, 1.0, 1.0, 1.0]
-text 29,949 16px "▸ My headphones don't show up when I search"
-border 16,973 568x41 [1.0, 1.0, 1.0, 1.0]
-text 29,998 16px "▸ The sound cuts in and out"
-border 16,1022 568x41 [1.0, 1.0, 1.0, 1.0]
-text 29,1047 16px "▸ The microphone doesn't work"
-text 16,1096 16px "See also:"
-text 96,1096 16px "Sound and volume"
-fill 96,1097 40x1 [0, 0, 238, 255]
-fill 136,1097 8x1 [0, 0, 238, 255]
-fill 144,1097 24x1 [0, 0, 238, 255]
-fill 168,1097 8x1 [0, 0, 238, 255]
-fill 176,1097 48x1 [0, 0, 238, 255]
-text 224,1096 16px ","
-text 240,1096 16px "all Settings help"
-fill 240,1097 24x1 [0, 0, 238, 255]
-fill 264,1097 8x1 [0, 0, 238, 255]
-fill 272,1097 64x1 [0, 0, 238, 255]
-fill 336,1097 8x1 [0, 0, 238, 255]
-fill 344,1097 32x1 [0, 0, 238, 255]
-text 376,1096 16px "."
-link toggle 29,933 542x23
-link toggle 29,982 542x23
-link toggle 29,1031 542x23
-link 0 96,1079 40x23 136,1079 8x23 144,1079 24x23 168,1079 8x23 176,1079 48x23
-link 1 240,1079 24x23 264,1079 8x23 272,1079 64x23 336,1079 8x23 344,1079 32x23
+fill 16,215 24x24 [34, 34, 34, 255]
+text 25,231 13px "1"
+text 52,231 16px "Put the headphones in pairing mode. On most, you hold the power"
+text 52,255 16px "button until a light flashes blue; the box they came in says how."
+fill 16,271 24x24 [34, 34, 34, 255]
+text 25,287 13px "2"
+text 52,288 16px "Open Settings → Bluetooth and choose"
+text 348,288 16px "Search"
+text 396,288 16px ". Devices nearby appear"
+text 52,311 16px "in the list within a few seconds."
+fill 16,328 24x24 [34, 34, 34, 255]
+text 25,344 13px "3"
+text 52,344 16px "Choose your headphones. Some ask you to confirm a six-digit code:"
+text 52,367 16px "check it's the same on both, then choose"
+text 380,367 16px "Pair"
+text 412,367 16px "."
+fill 16,384 24x24 [34, 34, 34, 255]
+text 25,400 13px "4"
+text 52,401 16px "When the list says"
+text 204,401 16px "Connected"
+text 276,401 16px ", sound plays through them. Choose the"
+text 52,424 16px "speaker icon in the top bar to switch back to the built-in"
+text 52,447 16px "speakers."
+fill 16,466 568x92 [238, 244, 255, 255]
+border 16,466 568x92 [1.0, 1.0, 1.0, 1.0]
+fill 29,477 20x20 [59, 111, 216, 255]
+text 36,491 13px "i"
+text 61,493 16px "Paired devices are remembered across restarts. You only pair a"
+text 61,516 16px "device again after choosing"
+text 285,516 16px "Forget"
+text 341,516 16px "for it, or after pairing it"
+text 61,540 16px "with too many other computers."
+text 16,599 17px "Switching between outputs"
+text 16,638 16px "The speaker icon in the top bar lists every output: the built-in"
+text 16,662 16px "speakers, HDMI, and each connected Bluetooth device. The volume slider"
+text 16,685 16px "under it sets the volume for the output that's chosen, and each output"
+text 16,708 16px "keeps its own volume."
+fill 64,734 26x19 [250, 250, 250, 255]
+border 64,734 26x19 [1.0, 1.0, 2.0, 1.0]
+fill 98,734 34x19 [250, 250, 250, 255]
+border 98,734 34x19 [1.0, 1.0, 2.0, 1.0]
+fill 348,734 26x19 [250, 250, 250, 255]
+border 348,734 26x19 [1.0, 1.0, 2.0, 1.0]
+fill 382,734 34x19 [250, 250, 250, 255]
+border 382,734 34x19 [1.0, 1.0, 2.0, 1.0]
+text 16,747 16px "Press"
+text 69,747 16px "Fn"
+text 103,747 16px "F12"
+text 140,747 16px "to turn the volume up and"
+text 353,747 16px "Fn"
+text 387,747 16px "F11"
+text 424,747 16px "to turn it down."
+fill 16,770 568x68 [255, 246, 229, 255]
+border 16,770 568x68 [1.0, 1.0, 1.0, 1.0]
+fill 29,781 20x20 [201, 138, 18, 255]
+text 36,795 13px "!"
+text 61,798 16px "Only one Bluetooth device plays at a time. Connecting a second"
+text 61,821 16px "pair of headphones moves the sound to them."
+text 16,880 17px "If something goes wrong"
+border 16,895 568x41 [1.0, 1.0, 1.0, 1.0]
+text 29,921 16px "▸ My headphones don't show up when I search"
+border 16,944 568x41 [1.0, 1.0, 1.0, 1.0]
+text 29,970 16px "▸ The sound cuts in and out"
+border 16,994 568x41 [1.0, 1.0, 1.0, 1.0]
+text 29,1019 16px "▸ The microphone doesn't work"
+text 16,1067 16px "See also:"
+text 96,1067 16px "Sound and volume"
+fill 96,1069 40x1 [0, 0, 238, 255]
+fill 136,1069 8x1 [0, 0, 238, 255]
+fill 144,1069 24x1 [0, 0, 238, 255]
+fill 168,1069 8x1 [0, 0, 238, 255]
+fill 176,1069 48x1 [0, 0, 238, 255]
+text 224,1067 16px ","
+text 240,1067 16px "all Settings help"
+fill 240,1069 24x1 [0, 0, 238, 255]
+fill 264,1069 8x1 [0, 0, 238, 255]
+fill 272,1069 64x1 [0, 0, 238, 255]
+fill 336,1069 8x1 [0, 0, 238, 255]
+fill 344,1069 32x1 [0, 0, 238, 255]
+text 376,1067 16px "."
+link toggle 29,904 542x23
+link toggle 29,953 542x23
+link toggle 29,1003 542x23
+link 0 96,1051 40x23 136,1051 8x23 144,1051 24x23 168,1051 8x23 176,1051 48x23
+link 1 240,1051 24x23 264,1051 8x23 272,1051 64x23 336,1051 8x23 344,1051 32x23
 anchor pair 182
-anchor switch 587
-anchor problems 891
+anchor switch 581
+anchor problems 863
 == 900px
-size 900x1049
+size 900x998
 text 16,41 24px "Bluetooth headphones"
 text 16,75 16px "Play sound through wireless headphones and speakers. Pair a device once, and it connects again by itself"
 text 16,98 16px "whenever it's turned on nearby."
@@ -221,86 +223,87 @@ fill 234,121 138x37 [246, 246, 246, 255]
 border 234,121 138x37 [1.0, 1.0, 1.0, 1.0]
 text 247,145 16px "Sound settings"
 text 16,200 17px "Pairing a device"
-fill 16,221 6x13 [34, 34, 34, 255]
-text 16,231 13px "1"
-text 22,231 16px "Put the headphones in pairing mode. On most, you hold the power button until a light flashes blue; the box"
-text 16,256 16px "they came in says how."
-fill 16,279 6x13 [34, 34, 34, 255]
-text 16,289 13px "2"
-text 22,289 16px "Open Settings → Bluetooth and choose"
-text 318,289 16px "Search"
-text 366,289 16px ". Devices nearby appear in the list within a few seconds."
-fill 16,313 6x13 [34, 34, 34, 255]
-text 16,324 13px "3"
-text 22,324 16px "Choose your headphones. Some ask you to confirm a six-digit code: check it's the same on both, then choose"
-text 16,348 16px "Pair"
-text 48,348 16px "."
-fill 16,371 6x13 [34, 34, 34, 255]
-text 16,381 13px "4"
-text 22,381 16px "When the list says"
-text 174,381 16px "Connected"
-text 246,381 16px ", sound plays through them. Choose the speaker icon in the top bar to switch"
-text 16,406 16px "back to the built-in speakers."
-fill 16,425 868x92 [238, 244, 255, 255]
-border 16,425 868x92 [1.0, 1.0, 1.0, 1.0]
-fill 29,442 6x13 [59, 111, 216, 255]
-text 29,452 13px "i"
-text 29,475 16px "Paired devices are remembered across restarts. You only pair a device again after choosing"
-text 757,475 16px "Forget"
-text 813,475 16px "for it,"
-text 29,498 16px "or after pairing it with too many other computers."
-text 16,558 17px "Switching between outputs"
-text 16,597 16px "The speaker icon in the top bar lists every output: the built-in speakers, HDMI, and each connected"
-text 16,621 16px "Bluetooth device. The volume slider under it sets the volume for the output that's chosen, and each output"
-text 16,644 16px "keeps its own volume."
-fill 64,669 26x19 [250, 250, 250, 255]
-border 64,669 26x19 [1.0, 1.0, 2.0, 1.0]
-fill 98,669 34x19 [250, 250, 250, 255]
-border 98,669 34x19 [1.0, 1.0, 2.0, 1.0]
-fill 348,669 26x19 [250, 250, 250, 255]
-border 348,669 26x19 [1.0, 1.0, 2.0, 1.0]
-fill 382,669 34x19 [250, 250, 250, 255]
-border 382,669 34x19 [1.0, 1.0, 2.0, 1.0]
-text 16,683 16px "Press"
-text 69,683 16px "Fn"
-text 103,683 16px "F12"
-text 140,683 16px "to turn the volume up and"
-text 353,683 16px "Fn"
-text 387,683 16px "F11"
-text 424,683 16px "to turn it down."
-fill 16,706 868x92 [255, 246, 229, 255]
-border 16,706 868x92 [1.0, 1.0, 1.0, 1.0]
-fill 29,723 6x13 [201, 138, 18, 255]
-text 29,733 13px "!"
-text 29,756 16px "Only one Bluetooth device plays at a time. Connecting a second pair of headphones moves the sound to"
-text 29,780 16px "them."
-text 16,839 17px "If something goes wrong"
-border 16,854 868x41 [1.0, 1.0, 1.0, 1.0]
-text 29,879 16px "▸ My headphones don't show up when I search"
-border 16,903 868x41 [1.0, 1.0, 1.0, 1.0]
-text 29,929 16px "▸ The sound cuts in and out"
-border 16,952 868x41 [1.0, 1.0, 1.0, 1.0]
-text 29,978 16px "▸ The microphone doesn't work"
-text 16,1026 16px "See also:"
-text 96,1026 16px "Sound and volume"
-fill 96,1028 40x1 [0, 0, 238, 255]
-fill 136,1028 8x1 [0, 0, 238, 255]
-fill 144,1028 24x1 [0, 0, 238, 255]
-fill 168,1028 8x1 [0, 0, 238, 255]
-fill 176,1028 48x1 [0, 0, 238, 255]
-text 224,1026 16px ","
-text 240,1026 16px "all Settings help"
-fill 240,1028 24x1 [0, 0, 238, 255]
-fill 264,1028 8x1 [0, 0, 238, 255]
-fill 272,1028 64x1 [0, 0, 238, 255]
-fill 336,1028 8x1 [0, 0, 238, 255]
-fill 344,1028 32x1 [0, 0, 238, 255]
-text 376,1026 16px "."
-link toggle 29,863 842x23
-link toggle 29,912 842x23
-link toggle 29,961 842x23
-link 0 96,1010 40x23 136,1010 8x23 144,1010 24x23 168,1010 8x23 176,1010 48x23
-link 1 240,1010 24x23 264,1010 8x23 272,1010 64x23 336,1010 8x23 344,1010 32x23
+fill 16,215 24x24 [34, 34, 34, 255]
+text 25,231 13px "1"
+text 52,231 16px "Put the headphones in pairing mode. On most, you hold the power button until a light flashes blue; the"
+text 52,255 16px "box they came in says how."
+fill 16,271 24x24 [34, 34, 34, 255]
+text 25,287 13px "2"
+text 52,288 16px "Open Settings → Bluetooth and choose"
+text 348,288 16px "Search"
+text 396,288 16px ". Devices nearby appear in the list within a few seconds."
+fill 16,305 24x24 [34, 34, 34, 255]
+text 25,321 13px "3"
+text 52,322 16px "Choose your headphones. Some ask you to confirm a six-digit code: check it's the same on both, then"
+text 52,345 16px "choose"
+text 108,345 16px "Pair"
+text 140,345 16px "."
+fill 16,362 24x24 [34, 34, 34, 255]
+text 25,378 13px "4"
+text 52,378 16px "When the list says"
+text 204,378 16px "Connected"
+text 276,378 16px ", sound plays through them. Choose the speaker icon in the top bar to switch"
+text 52,401 16px "back to the built-in speakers."
+fill 16,420 868x68 [238, 244, 255, 255]
+border 16,420 868x68 [1.0, 1.0, 1.0, 1.0]
+fill 29,431 20x20 [59, 111, 216, 255]
+text 36,445 13px "i"
+text 61,448 16px "Paired devices are remembered across restarts. You only pair a device again after choosing"
+text 789,448 16px "Forget"
+text 845,448 16px "for"
+text 61,471 16px "it, or after pairing it with too many other computers."
+text 16,530 17px "Switching between outputs"
+text 16,570 16px "The speaker icon in the top bar lists every output: the built-in speakers, HDMI, and each connected"
+text 16,593 16px "Bluetooth device. The volume slider under it sets the volume for the output that's chosen, and each output"
+text 16,616 16px "keeps its own volume."
+fill 64,642 26x19 [250, 250, 250, 255]
+border 64,642 26x19 [1.0, 1.0, 2.0, 1.0]
+fill 98,642 34x19 [250, 250, 250, 255]
+border 98,642 34x19 [1.0, 1.0, 2.0, 1.0]
+fill 348,642 26x19 [250, 250, 250, 255]
+border 348,642 26x19 [1.0, 1.0, 2.0, 1.0]
+fill 382,642 34x19 [250, 250, 250, 255]
+border 382,642 34x19 [1.0, 1.0, 2.0, 1.0]
+text 16,655 16px "Press"
+text 69,655 16px "Fn"
+text 103,655 16px "F12"
+text 140,655 16px "to turn the volume up and"
+text 353,655 16px "Fn"
+text 387,655 16px "F11"
+text 424,655 16px "to turn it down."
+fill 16,678 868x68 [255, 246, 229, 255]
+border 16,678 868x68 [1.0, 1.0, 1.0, 1.0]
+fill 29,689 20x20 [201, 138, 18, 255]
+text 36,703 13px "!"
+text 61,706 16px "Only one Bluetooth device plays at a time. Connecting a second pair of headphones moves the sound to"
+text 61,729 16px "them."
+text 16,788 17px "If something goes wrong"
+border 16,803 868x41 [1.0, 1.0, 1.0, 1.0]
+text 29,829 16px "▸ My headphones don't show up when I search"
+border 16,852 868x41 [1.0, 1.0, 1.0, 1.0]
+text 29,878 16px "▸ The sound cuts in and out"
+border 16,902 868x41 [1.0, 1.0, 1.0, 1.0]
+text 29,927 16px "▸ The microphone doesn't work"
+text 16,975 16px "See also:"
+text 96,975 16px "Sound and volume"
+fill 96,977 40x1 [0, 0, 238, 255]
+fill 136,977 8x1 [0, 0, 238, 255]
+fill 144,977 24x1 [0, 0, 238, 255]
+fill 168,977 8x1 [0, 0, 238, 255]
+fill 176,977 48x1 [0, 0, 238, 255]
+text 224,975 16px ","
+text 240,975 16px "all Settings help"
+fill 240,977 24x1 [0, 0, 238, 255]
+fill 264,977 8x1 [0, 0, 238, 255]
+fill 272,977 64x1 [0, 0, 238, 255]
+fill 336,977 8x1 [0, 0, 238, 255]
+fill 344,977 32x1 [0, 0, 238, 255]
+text 376,975 16px "."
+link toggle 29,812 842x23
+link toggle 29,861 842x23
+link toggle 29,911 842x23
+link 0 96,959 40x23 136,959 8x23 144,959 24x23 168,959 8x23 176,959 48x23
+link 1 240,959 24x23 264,959 8x23 272,959 64x23 336,959 8x23 344,959 32x23
 anchor pair 182
-anchor switch 540
-anchor problems 821
+anchor switch 513
+anchor problems 771

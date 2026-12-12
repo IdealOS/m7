@@ -805,3 +805,186 @@ fn a_block_level_picture_is_as_high_as_its_picture() {
     );
     assert_eq!((b.x, b.w), (300.0, 100.0));
 }
+
+// ---- Flexbox, in first-party pages ----
+
+fn lay_first_party(html: &str, width: f32) -> (Doc, Layout) {
+    let doc = simplehtml::normalize_first_party(html);
+    let l = layout(&doc, width, &mut Fixed, &|_| None);
+    (doc, l)
+}
+
+fn box_of(doc: &Doc, l: &Layout, id: &str) -> Rect {
+    let n = doc.nodes.iter().position(|n| n.anchor.as_deref() == Some(id)).unwrap_or_else(|| panic!("#{id}"));
+    l.boxes[&(n as NodeId)]
+}
+
+#[test]
+fn flex_items_sit_in_a_row_and_grow_into_the_room_left() {
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div style='display:flex'>\
+         <div id=a style='width:100px'>a</div><div id=b style='flex:1'>b</div>\
+         <div id=c style='width:50px'>c</div></div></body>",
+        600.0,
+    );
+    let (a, b, c) = (box_of(&doc, &l, "a"), box_of(&doc, &l, "b"), box_of(&doc, &l, "c"));
+    assert_eq!((a.x, a.w), (0.0, 100.0));
+    assert_eq!((b.x, b.w), (100.0, 450.0));
+    assert_eq!((c.x, c.w), (550.0, 50.0));
+    assert_eq!((a.y, b.y, c.y), (0.0, 0.0, 0.0));
+}
+
+#[test]
+fn flex_grow_shares_room_by_factor_and_respects_max_width() {
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div style='display:flex'>\
+         <div id=a style='flex:1'>a</div><div id=b style='flex:2'>b</div>\
+         <div id=c style='flex:1;max-width:50px'>c</div></div></body>",
+        650.0,
+    );
+    // c stops at 50; a and b share the other 600 one to two.
+    assert_eq!(box_of(&doc, &l, "c").w, 50.0);
+    assert_eq!(box_of(&doc, &l, "a").w, 200.0);
+    assert_eq!(box_of(&doc, &l, "b").w, 400.0);
+}
+
+#[test]
+fn flex_items_shrink_but_not_below_their_longest_word() {
+    // Each item wants 30 characters (240 px) and has a 10-character word.
+    let words = "aaaaaaaaaa b c d e f g h i j";
+    let (doc, l) = lay_first_party(
+        &format!(
+            "<body style='margin:0'><div style='display:flex'>\
+             <div id=a>{words}</div><div id=b>{words}</div></div></body>"
+        ),
+        300.0,
+    );
+    let (a, b) = (box_of(&doc, &l, "a"), box_of(&doc, &l, "b"));
+    assert_eq!((a.w, b.w), (150.0, 150.0));
+    let (doc, l) = lay_first_party(
+        &format!(
+            "<body style='margin:0'><div style='display:flex'>\
+             <div id=a>{words}</div><div id=b>{words}</div></div></body>"
+        ),
+        100.0,
+    );
+    // Too narrow: each keeps its 80 px word and the row overflows.
+    assert_eq!(box_of(&doc, &l, "a").w, 80.0);
+    assert_eq!(box_of(&doc, &l, "b").x, 80.0);
+}
+
+#[test]
+fn justify_content_and_align_items_place_items() {
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div style='display:flex;justify-content:space-between;align-items:center'>\
+         <div id=a style='width:100px;height:40px'></div><div id=b style='width:100px;height:20px'></div>\
+         <div id=c style='width:100px;height:10px'></div></div></body>",
+        500.0,
+    );
+    let (a, b, c) = (box_of(&doc, &l, "a"), box_of(&doc, &l, "b"), box_of(&doc, &l, "c"));
+    assert_eq!((a.x, b.x, c.x), (0.0, 200.0, 400.0));
+    assert_eq!((a.y, b.y, c.y), (0.0, 10.0, 15.0));
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div style='display:flex;justify-content:center'>\
+         <div id=a style='width:100px'>a</div><div id=b style='width:100px'>b</div></div></body>",
+        500.0,
+    );
+    assert_eq!((box_of(&doc, &l, "a").x, box_of(&doc, &l, "b").x), (150.0, 250.0));
+}
+
+#[test]
+fn flex_items_stretch_to_their_line() {
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div style='display:flex'>\
+         <div id=a style='height:60px;width:50px'></div>\
+         <div id=b style='background:red;width:50px'>b</div>\
+         <div id=c style='align-self:flex-start;width:50px'>c</div></div></body>",
+        500.0,
+    );
+    assert_eq!(box_of(&doc, &l, "b").h, 60.0);
+    assert!(box_of(&doc, &l, "c").h < 60.0);
+    // Its background is drawn as high as it is.
+    let fill = l.paints.iter().find_map(|p| match p {
+        Paint::Fill { rect, .. } => Some(*rect),
+        _ => None,
+    });
+    assert_eq!(fill.map(|r| r.h), Some(60.0));
+}
+
+#[test]
+fn flex_wrap_and_gap() {
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div style='display:flex;flex-wrap:wrap;gap:10px 20px'>\
+         <div id=a style='width:250px;height:30px'></div><div id=b style='width:250px;height:30px'></div>\
+         <div id=c style='width:250px;height:30px'></div></div></body>",
+        600.0,
+    );
+    let (a, b, c) = (box_of(&doc, &l, "a"), box_of(&doc, &l, "b"), box_of(&doc, &l, "c"));
+    assert_eq!((a.x, a.y), (0.0, 0.0));
+    assert_eq!((b.x, b.y), (270.0, 0.0));
+    assert_eq!((c.x, c.y), (0.0, 40.0));
+}
+
+#[test]
+fn an_auto_margin_pushes_flex_items_apart() {
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div style='display:flex'>\
+         <div id=a style='width:100px'>a</div><div id=b style='width:100px;margin-left:auto'>b</div></div></body>",
+        500.0,
+    );
+    assert_eq!(box_of(&doc, &l, "b").x, 400.0);
+}
+
+#[test]
+fn flex_columns_grow_into_a_given_height() {
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div id=col style='display:flex;flex-direction:column;height:300px'>\
+         <div id=a style='height:50px'></div><div id=b style='flex:1'></div>\
+         <div id=c style='height:50px'></div></div></body>",
+        500.0,
+    );
+    let (a, b, c) = (box_of(&doc, &l, "a"), box_of(&doc, &l, "b"), box_of(&doc, &l, "c"));
+    assert_eq!((b.y, b.h, b.w), (50.0, 200.0, 500.0));
+    assert_eq!(c.y, 250.0);
+    assert_eq!(a.w, 500.0);
+    assert_eq!(box_of(&doc, &l, "col").h, 300.0);
+}
+
+#[test]
+fn text_beside_elements_in_a_flex_row_is_an_item_of_its_own() {
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div style='display:flex'>hello <b id=b>bold</b> world</div></body>",
+        500.0,
+    );
+    // "hello" (5 characters, 40 px), then the bold item, then "world".
+    assert_eq!(box_of(&doc, &l, "b").x, 40.0);
+    assert_eq!(text_at(&l, "world").0, 72.0);
+}
+
+#[test]
+fn flex_is_a_block_in_untrusted_documents_and_parts() {
+    let page = "<body style='margin:0'><div style='display:flex'>\
+                <div id=a>a</div><div id=b>b</div></div></body>";
+    let (doc, l) = lay(page, 500.0);
+    assert!(box_of(&doc, &l, "b").y > 0.0, "stacked as blocks");
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><div data-untrusted><div style='display:flex'>\
+         <div id=a>a</div><div id=b>b</div></div></div></body>",
+        500.0,
+    );
+    assert!(box_of(&doc, &l, "b").y > 0.0, "stacked inside untrusted content too");
+    let (doc, l) = lay_first_party(page, 500.0);
+    assert_eq!(box_of(&doc, &l, "b").y, 0.0);
+}
+
+#[test]
+fn a_flex_rows_intrinsic_width_is_its_items_side_by_side() {
+    // A flex row in a shrink-to-fit table cell: as wide as both items.
+    let (doc, l) = lay_first_party(
+        "<body style='margin:0'><table cellspacing=0 cellpadding=0><tr><td>\
+         <div id=row style='display:flex;gap:10px'><span>aaaa</span><span>bbbb</span></div>\
+         </td></tr></table></body>",
+        500.0,
+    );
+    assert_eq!(box_of(&doc, &l, "row").w, 74.0);
+}

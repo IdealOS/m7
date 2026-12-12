@@ -7,8 +7,10 @@
 //! the compositor measures with the fonts it draws with and tests measure
 //! with a fixed-width stand-in.
 //!
-//! Not supported, by design: floats, positioning, flex and grid (laid out as
-//! blocks), and bidirectional text.
+//! Flexbox in first-party pages ([`flex`]). Not supported, by design: floats,
+//! positioning, grid (laid out as blocks), and bidirectional text.
+
+mod flex;
 
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -501,7 +503,8 @@ pub struct Intrinsics {
     holds: Vec<Cell<u8>>,
 }
 
-/// A table cell as last laid out: only the width and opacity, or all of it.
+/// A table cell (or a flex row's item) as last laid out: only the width and
+/// opacity, or all of it.
 #[derive(Debug, Clone)]
 enum KeptCell {
     Seen { w: u32, opacity: u32 },
@@ -754,7 +757,7 @@ struct Held {
 }
 
 /// Where a [`Sink`]'s lists had got to.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Mark {
     paints: usize,
     links: usize,
@@ -912,6 +915,9 @@ struct Engine<'a> {
     /// Making pieces only for their widths (intrinsic widths): inline-blocks
     /// aren't laid out to learn their heights.
     widths_only: bool,
+    /// The height the next [`Engine::block_box`] is at least: a stretched
+    /// flex item's.
+    forced_height: Option<f32>,
 }
 
 /// `l` in pixels, a percentage of `of`: within [`MAX_LENGTH`] either way, as
@@ -1089,6 +1095,7 @@ impl<'a> Engine<'a> {
             holds,
             scratch: Scratch::default(),
             widths_only: false,
+            forced_height: None,
         }
     }
 
@@ -1393,7 +1400,11 @@ impl<'a> Engine<'a> {
         self.style(id).overflow_hidden
             || matches!(
                 self.display(id),
-                Display::Table | Display::TableCell | Display::InlineBlock | Display::TableCaption
+                Display::Table
+                    | Display::TableCell
+                    | Display::InlineBlock
+                    | Display::TableCaption
+                    | Display::Flex
             )
             || matches!(self.node(id).kind, Kind::Image(_) | Kind::Placeholder(_))
     }
@@ -1464,6 +1475,7 @@ impl<'a> Engine<'a> {
     /// Lays out block-level `id` with its border box at (`x`, `y`), `w` wide.
     fn block_box(&mut self, id: NodeId, x: f32, y: f32, w: f32, opacity: f32) -> Laid {
         self.stats.boxes += 1;
+        let forced = self.forced_height.take();
         let s = self.style(id);
         let opacity = opacity * s.opacity;
         if self.display(id) == Display::Table {
@@ -1492,10 +1504,21 @@ impl<'a> Engine<'a> {
         }
         let kids = self.shown_children(id);
         let link = self.link_of(id).map(|l| (id, l));
-        let flow = self.content(id, &kids, link, cx, cy, cwid, opacity);
+        let flow = if self.display(id) == Display::Flex {
+            let given = match s.height {
+                Length::Px(h) => Some(h),
+                _ => forced.map(|f| (f - pt - pb - b[0] - b[2]).max(0.0)),
+            };
+            self.flex(id, &kids, link, cx, cy, cwid, given, opacity)
+        } else {
+            self.content(id, &kids, link, cx, cy, cwid, opacity)
+        };
         // Children's negative margins can add up to less than nothing, but a
         // box's content is never less than empty.
         let mut height = flow.height.max(0.0) + pt + pb + b[0] + b[2];
+        if let Some(f) = forced {
+            height = height.max(f);
+        }
         if let Length::Px(_) | Length::Percent(_) = s.height {
             let want = px(s.height, w) + pt + pb + b[0] + b[2];
             height = if clip { want } else { height.max(want) };
@@ -2651,6 +2674,8 @@ impl<'a> Engine<'a> {
             let Columns { min, max, .. } = &shape.columns;
             let spacing = self.spacing(id) * (shape.grid.ncols as f32 + 1.0);
             (min.iter().sum::<f32>() + spacing, max.iter().sum::<f32>() + spacing)
+        } else if self.display(id) == Display::Flex {
+            self.flex_intrinsic(id)
         } else {
             let kids = self.shown_children(id);
             self.content_intrinsic(&kids)

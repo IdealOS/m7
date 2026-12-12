@@ -941,6 +941,17 @@ impl<'a> Builder<'a> {
                 c.declaration(&d.name, &d.value);
             }
         }
+        // A first-party page's own elements get first-party CSS (flexbox);
+        // untrusted content in it, and untrusted documents, don't.
+        let first_party =
+            self.profile == Profile::FirstParty && !self.untrusted && dom.attr(i, "data-untrusted").is_none();
+        let apply = |s: &mut Style, d: &Declared, size: f32| {
+            if first_party {
+                s.apply_first_party(&d.name, &d.value, size)
+            } else {
+                s.apply(&d.name, &d.value, size)
+            }
+        };
         let parent_legacy = self.legacy_align.last().copied().unwrap_or(0);
         let mut legacy_bands = 0u64;
         let styles = self
@@ -957,10 +968,10 @@ impl<'a> Builder<'a> {
                 // Font sizes first: other lengths in `em` depend on them. And
                 // the direction: logical sides (`padding-inline-start`) do.
                 for d in decls.iter().filter(applies).filter(sizes) {
-                    s.apply(&d.name, &d.value, p.font_size);
+                    apply(&mut s, d, p.font_size);
                 }
                 for d in decls.iter().filter(applies).filter(|d| !sizes(d)) {
-                    s.apply(&d.name, &d.value, p.font_size);
+                    apply(&mut s, d, p.font_size);
                     if d.name == "text-align"
                         && let Some(l) = legacy_text_align(&d.value)
                     {

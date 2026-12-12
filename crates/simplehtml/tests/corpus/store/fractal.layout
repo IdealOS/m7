@@ -86,126 +86,126 @@ fill 126,2015 124x24 [232, 232, 237, 255]
 text 136,2031 13px "RikasogOmunegavi"
 link 0 152,237 56x19 132,229 96x35
 == 600px
-size 600x1560
-fill 0,0 600x1560 [245, 245, 247, 255]
-fill 24,24 552x260 [255, 255, 255, 255]
-fill 44,44 96x96 [208, 228, 255, 255]
-image 44,44 96x96 node 3
-text 44,170 28px "Sowatir"
-text 44,197 16px "Cela co Goziba"
-text 44,220 16px "Gep Sowatir Kafo"
-fill 44,229 96x35 [0, 113, 227, 255]
-text 64,251 16px "Jofigov"
-fill 24,300 552x542 [255, 255, 255, 255]
-text 44,341 20px "Jazop"
-text 44,383 16px "Sowatir li p Goziba toconagis top puk WAPEF robomur lu Buha. Rut"
-text 44,407 16px "cibiravin li nurecalej puk lufumulorohuf lu fapik zifuve, vobi"
-text 44,431 16px "wi mobi bikesugi bezibase, ceg tewi tes wop tudopin, fuw fa"
-text 44,455 16px "zulel."
-text 44,495 16px "Licozorolo:"
-text 84,535 16px "Luho nabad si jehunag jula nudocegi kawuja, fa tawa"
-text 84,559 16px "nerihibel si balezu, fogivete sopoke si zuh-si-zuh"
-text 84,583 16px "berawowego"
-text 68,535 16px "•"
-text 84,607 16px "Naco topa bezakofol tusegude, wikos, fa jula mowetik"
-text 84,631 16px "noruvofi"
-text 68,607 16px "•"
-text 84,655 16px "Mahaj si cewiwaki tusegude, gamiw fiwo roduj, kutewab soweg"
-text 84,679 16px "fa nabad, vuno fa bazoto tusegude"
-text 68,655 16px "•"
-text 84,703 16px "Dugi zolipi, ceg wulo fowup ceg sobol najaretu lu gep"
-text 84,727 16px "diveliduwupu"
-text 68,703 16px "•"
-text 84,751 16px "Mil vav muf fefu tusegude, ceg vav li mavabi"
-text 68,751 16px "•"
-text 84,775 16px "Tad zobi fopavobi zotesigu ze senu (fiwo Helefe-Noro Co"
-text 84,799 16px "lugilug)"
-text 68,775 16px "•"
-fill 24,858 552x510 [255, 255, 255, 255]
-text 44,899 20px "Goso't waf"
-text 44,936 15px "Femosih 46.8"
-text 44,975 16px "Gaso p kigo zowo no wigov pah pidujapo nivigole-vugevet caropi,"
-text 44,999 16px "ceg tumubun kiwahela rahecibenocu gesoduda zilo bero nivigole"
-text 44,1023 16px "labev ko ce fosopog towu zobi Sowatir 46.8 si gavo nonu livu"
-text 44,1047 16px "fikimakidu fahal todazuw satereva dowim gep jepa lehepos!"
-text 44,1086 15px "Femosih 46.8"
-text 44,1126 16px "Tumubun kiwahela rahecibenocu gesoduda nivigole labev ko ce"
-text 44,1150 16px "fosopog towu zobi Sowatir 46.8 si gavo nonu livu fikimakidu fedo"
-text 44,1174 16px "satereva dowim gep jepa lehepos!"
-text 44,1213 15px "Femosih 46.5"
-text 44,1252 16px "P pasevicuza lu Sowatir 46 jobev livu jalefef tujaj wovog lul to"
-text 44,1276 16px "sejilav lu delufoz dovuwihu bufitaj puk bovu wamovoc. Cefi bubub"
-text 44,1300 16px "lehepos niwukadek cefi sujit. Sopoke si Mobo T. puk tocesezahod"
-text 44,1324 16px "hu tumi gezus gep 46 lehepos!"
-fill 24,1384 552x153 [255, 255, 255, 255]
-text 44,1424 20px "Bunavud"
-border 44,1442 143x37 [1.0, 0.0, 0.0, 0.0]
-text 44,1465 16px "Fegesad"
-border 187,1442 369x37 [1.0, 0.0, 0.0, 0.0]
-text 187,1465 16px "HUD-8.3+"
-border 44,1478 143x38 [1.0, 0.0, 0.0, 0.0]
-text 44,1503 16px "Sazipitise"
-border 187,1478 369x38 [1.0, 0.0, 0.0, 0.0]
-fill 189,1487 66x24 [232, 232, 237, 255]
-text 199,1502 13px "Terasiv"
-fill 267,1487 124x24 [232, 232, 237, 255]
-text 277,1502 13px "RikasogOmunegavi"
-link 0 64,237 56x19 44,229 96x35
+size 600x1459
+fill 0,0 600x1459 [245, 245, 247, 255]
+fill 24,24 552x159 [255, 255, 255, 255]
+fill 44,56 96x96 [208, 228, 255, 255]
+image 44,56 96x96 node 3
+text 156,69 28px "Sowatir"
+text 156,96 16px "Cela co Goziba"
+text 156,119 16px "Gep Sowatir Kafo"
+fill 156,128 96x35 [0, 113, 227, 255]
+text 176,150 16px "Jofigov"
+fill 24,199 552x542 [255, 255, 255, 255]
+text 44,240 20px "Jazop"
+text 44,282 16px "Sowatir li p Goziba toconagis top puk WAPEF robomur lu Buha. Rut"
+text 44,306 16px "cibiravin li nurecalej puk lufumulorohuf lu fapik zifuve, vobi"
+text 44,330 16px "wi mobi bikesugi bezibase, ceg tewi tes wop tudopin, fuw fa"
+text 44,354 16px "zulel."
+text 44,394 16px "Licozorolo:"
+text 84,434 16px "Luho nabad si jehunag jula nudocegi kawuja, fa tawa"
+text 84,458 16px "nerihibel si balezu, fogivete sopoke si zuh-si-zuh"
+text 84,482 16px "berawowego"
+text 68,434 16px "•"
+text 84,506 16px "Naco topa bezakofol tusegude, wikos, fa jula mowetik"
+text 84,530 16px "noruvofi"
+text 68,506 16px "•"
+text 84,554 16px "Mahaj si cewiwaki tusegude, gamiw fiwo roduj, kutewab soweg"
+text 84,578 16px "fa nabad, vuno fa bazoto tusegude"
+text 68,554 16px "•"
+text 84,602 16px "Dugi zolipi, ceg wulo fowup ceg sobol najaretu lu gep"
+text 84,626 16px "diveliduwupu"
+text 68,602 16px "•"
+text 84,650 16px "Mil vav muf fefu tusegude, ceg vav li mavabi"
+text 68,650 16px "•"
+text 84,674 16px "Tad zobi fopavobi zotesigu ze senu (fiwo Helefe-Noro Co"
+text 84,698 16px "lugilug)"
+text 68,674 16px "•"
+fill 24,757 552x509 [255, 255, 255, 255]
+text 44,798 20px "Goso't waf"
+text 44,835 15px "Femosih 46.8"
+text 44,874 16px "Gaso p kigo zowo no wigov pah pidujapo nivigole-vugevet caropi,"
+text 44,898 16px "ceg tumubun kiwahela rahecibenocu gesoduda zilo bero nivigole"
+text 44,922 16px "labev ko ce fosopog towu zobi Sowatir 46.8 si gavo nonu livu"
+text 44,946 16px "fikimakidu fahal todazuw satereva dowim gep jepa lehepos!"
+text 44,985 15px "Femosih 46.8"
+text 44,1025 16px "Tumubun kiwahela rahecibenocu gesoduda nivigole labev ko ce"
+text 44,1049 16px "fosopog towu zobi Sowatir 46.8 si gavo nonu livu fikimakidu fedo"
+text 44,1073 16px "satereva dowim gep jepa lehepos!"
+text 44,1112 15px "Femosih 46.5"
+text 44,1152 16px "P pasevicuza lu Sowatir 46 jobev livu jalefef tujaj wovog lul to"
+text 44,1176 16px "sejilav lu delufoz dovuwihu bufitaj puk bovu wamovoc. Cefi bubub"
+text 44,1200 16px "lehepos niwukadek cefi sujit. Sopoke si Mobo T. puk tocesezahod"
+text 44,1224 16px "hu tumi gezus gep 46 lehepos!"
+fill 24,1283 552x153 [255, 255, 255, 255]
+text 44,1324 20px "Bunavud"
+border 44,1341 143x37 [1.0, 0.0, 0.0, 0.0]
+text 44,1364 16px "Fegesad"
+border 187,1341 369x37 [1.0, 0.0, 0.0, 0.0]
+text 187,1364 16px "HUD-8.3+"
+border 44,1378 143x38 [1.0, 0.0, 0.0, 0.0]
+text 44,1402 16px "Sazipitise"
+border 187,1378 369x38 [1.0, 0.0, 0.0, 0.0]
+fill 189,1386 66x24 [232, 232, 237, 255]
+text 199,1402 13px "Terasiv"
+fill 267,1386 124x24 [232, 232, 237, 255]
+text 277,1402 13px "RikasogOmunegavi"
+link 0 176,136 56x19 156,128 96x35
 == 900px
-size 900x1368
-fill 0,0 900x1368 [245, 245, 247, 255]
-fill 70,24 760x260 [255, 255, 255, 255]
-fill 90,44 96x96 [208, 228, 255, 255]
-image 90,44 96x96 node 3
-text 90,170 28px "Sowatir"
-text 90,197 16px "Cela co Goziba"
-text 90,220 16px "Gep Sowatir Kafo"
-fill 90,229 96x35 [0, 113, 227, 255]
-text 110,251 16px "Jofigov"
-fill 70,300 760x422 [255, 255, 255, 255]
-text 90,341 20px "Jazop"
-text 90,383 16px "Sowatir li p Goziba toconagis top puk WAPEF robomur lu Buha. Rut cibiravin li nurecalej"
-text 90,407 16px "puk lufumulorohuf lu fapik zifuve, vobi wi mobi bikesugi bezibase, ceg tewi tes wop"
-text 90,431 16px "tudopin, fuw fa zulel."
-text 90,471 16px "Licozorolo:"
-text 130,511 16px "Luho nabad si jehunag jula nudocegi kawuja, fa tawa nerihibel si balezu, fogivete"
-text 130,535 16px "sopoke si zuh-si-zuh berawowego"
-text 114,511 16px "•"
-text 130,559 16px "Naco topa bezakofol tusegude, wikos, fa jula mowetik noruvofi"
-text 114,559 16px "•"
-text 130,583 16px "Mahaj si cewiwaki tusegude, gamiw fiwo roduj, kutewab soweg fa nabad, vuno fa bazoto"
-text 130,607 16px "tusegude"
-text 114,583 16px "•"
-text 130,631 16px "Dugi zolipi, ceg wulo fowup ceg sobol najaretu lu gep diveliduwupu"
-text 114,631 16px "•"
-text 130,655 16px "Mil vav muf fefu tusegude, ceg vav li mavabi"
-text 114,655 16px "•"
-text 130,679 16px "Tad zobi fopavobi zotesigu ze senu (fiwo Helefe-Noro Co lugilug)"
-text 114,679 16px "•"
-fill 70,738 760x438 [255, 255, 255, 255]
-text 90,779 20px "Goso't waf"
-text 90,816 15px "Femosih 46.8"
-text 90,855 16px "Gaso p kigo zowo no wigov pah pidujapo nivigole-vugevet caropi, ceg tumubun kiwahela"
-text 90,879 16px "rahecibenocu gesoduda zilo bero nivigole labev ko ce fosopog towu zobi Sowatir 46.8 si"
-text 90,903 16px "gavo nonu livu fikimakidu fahal todazuw satereva dowim gep jepa lehepos!"
-text 90,942 15px "Femosih 46.8"
-text 90,982 16px "Tumubun kiwahela rahecibenocu gesoduda nivigole labev ko ce fosopog towu zobi Sowatir 46.8"
-text 90,1006 16px "si gavo nonu livu fikimakidu fedo satereva dowim gep jepa lehepos!"
-text 90,1045 15px "Femosih 46.5"
-text 90,1084 16px "P pasevicuza lu Sowatir 46 jobev livu jalefef tujaj wovog lul to sejilav lu delufoz"
-text 90,1108 16px "dovuwihu bufitaj puk bovu wamovoc. Cefi bubub lehepos niwukadek cefi sujit. Sopoke si Mobo"
-text 90,1132 16px "T. puk tocesezahod hu tumi gezus gep 46 lehepos!"
-fill 70,1192 760x153 [255, 255, 255, 255]
-text 90,1232 20px "Bunavud"
-border 90,1250 202x37 [1.0, 0.0, 0.0, 0.0]
-text 90,1273 16px "Fegesad"
-border 292,1250 518x37 [1.0, 0.0, 0.0, 0.0]
-text 292,1273 16px "HUD-8.3+"
-border 90,1286 202x38 [1.0, 0.0, 0.0, 0.0]
-text 90,1311 16px "Sazipitise"
-border 292,1286 518x38 [1.0, 0.0, 0.0, 0.0]
-fill 294,1295 66x24 [232, 232, 237, 255]
-text 304,1310 13px "Terasiv"
-fill 371,1295 124x24 [232, 232, 237, 255]
-text 381,1310 13px "RikasogOmunegavi"
-link 0 110,237 56x19 90,229 96x35
+size 900x1267
+fill 0,0 900x1267 [245, 245, 247, 255]
+fill 70,24 760x159 [255, 255, 255, 255]
+fill 90,56 96x96 [208, 228, 255, 255]
+image 90,56 96x96 node 3
+text 202,69 28px "Sowatir"
+text 202,96 16px "Cela co Goziba"
+text 202,119 16px "Gep Sowatir Kafo"
+fill 202,128 96x35 [0, 113, 227, 255]
+text 222,150 16px "Jofigov"
+fill 70,199 760x422 [255, 255, 255, 255]
+text 90,240 20px "Jazop"
+text 90,282 16px "Sowatir li p Goziba toconagis top puk WAPEF robomur lu Buha. Rut cibiravin li nurecalej"
+text 90,306 16px "puk lufumulorohuf lu fapik zifuve, vobi wi mobi bikesugi bezibase, ceg tewi tes wop"
+text 90,330 16px "tudopin, fuw fa zulel."
+text 90,370 16px "Licozorolo:"
+text 130,410 16px "Luho nabad si jehunag jula nudocegi kawuja, fa tawa nerihibel si balezu, fogivete"
+text 130,434 16px "sopoke si zuh-si-zuh berawowego"
+text 114,410 16px "•"
+text 130,458 16px "Naco topa bezakofol tusegude, wikos, fa jula mowetik noruvofi"
+text 114,458 16px "•"
+text 130,482 16px "Mahaj si cewiwaki tusegude, gamiw fiwo roduj, kutewab soweg fa nabad, vuno fa bazoto"
+text 130,506 16px "tusegude"
+text 114,482 16px "•"
+text 130,530 16px "Dugi zolipi, ceg wulo fowup ceg sobol najaretu lu gep diveliduwupu"
+text 114,530 16px "•"
+text 130,554 16px "Mil vav muf fefu tusegude, ceg vav li mavabi"
+text 114,554 16px "•"
+text 130,578 16px "Tad zobi fopavobi zotesigu ze senu (fiwo Helefe-Noro Co lugilug)"
+text 114,578 16px "•"
+fill 70,637 760x437 [255, 255, 255, 255]
+text 90,678 20px "Goso't waf"
+text 90,715 15px "Femosih 46.8"
+text 90,754 16px "Gaso p kigo zowo no wigov pah pidujapo nivigole-vugevet caropi, ceg tumubun kiwahela"
+text 90,778 16px "rahecibenocu gesoduda zilo bero nivigole labev ko ce fosopog towu zobi Sowatir 46.8 si"
+text 90,802 16px "gavo nonu livu fikimakidu fahal todazuw satereva dowim gep jepa lehepos!"
+text 90,841 15px "Femosih 46.8"
+text 90,881 16px "Tumubun kiwahela rahecibenocu gesoduda nivigole labev ko ce fosopog towu zobi Sowatir 46.8"
+text 90,905 16px "si gavo nonu livu fikimakidu fedo satereva dowim gep jepa lehepos!"
+text 90,944 15px "Femosih 46.5"
+text 90,984 16px "P pasevicuza lu Sowatir 46 jobev livu jalefef tujaj wovog lul to sejilav lu delufoz"
+text 90,1008 16px "dovuwihu bufitaj puk bovu wamovoc. Cefi bubub lehepos niwukadek cefi sujit. Sopoke si Mobo"
+text 90,1032 16px "T. puk tocesezahod hu tumi gezus gep 46 lehepos!"
+fill 70,1091 760x153 [255, 255, 255, 255]
+text 90,1132 20px "Bunavud"
+border 90,1149 202x37 [1.0, 0.0, 0.0, 0.0]
+text 90,1172 16px "Fegesad"
+border 292,1149 518x37 [1.0, 0.0, 0.0, 0.0]
+text 292,1172 16px "HUD-8.3+"
+border 90,1186 202x38 [1.0, 0.0, 0.0, 0.0]
+text 90,1210 16px "Sazipitise"
+border 292,1186 518x38 [1.0, 0.0, 0.0, 0.0]
+fill 294,1194 66x24 [232, 232, 237, 255]
+text 304,1210 13px "Terasiv"
+fill 371,1194 124x24 [232, 232, 237, 255]
+text 381,1210 13px "RikasogOmunegavi"
+link 0 222,136 56x19 202,128 96x35

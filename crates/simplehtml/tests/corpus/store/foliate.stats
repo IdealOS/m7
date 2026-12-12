@@ -1,4 +1,4 @@
-normalize: 3938 allocations
+normalize: 4265 allocations
 
 == 360px
 fuel 156
@@ -17,42 +17,42 @@ lines 54
 paints 79
 
 == 600px
-fuel 142
-allocations 287
-boxes 52
-text_runs 40
+fuel 148
+allocations 301
+boxes 53
+text_runs 43
 words 151
-intrinsic_hits 2
-intrinsic_misses 8
+intrinsic_hits 3
+intrinsic_misses 12
 aside_hits 3
-aside_misses 3
+aside_misses 5
 cells_reused 0
 table_passes 2
 most_table_passes 2
-lines 40
+lines 39
 paints 65
 
 == 900px
-fuel 140
-allocations 284
-boxes 52
-text_runs 40
+fuel 146
+allocations 298
+boxes 53
+text_runs 43
 words 151
-intrinsic_hits 2
-intrinsic_misses 8
+intrinsic_hits 3
+intrinsic_misses 12
 aside_hits 3
-aside_misses 3
+aside_misses 5
 cells_reused 0
 table_passes 2
 most_table_passes 2
-lines 38
+lines 37
 paints 63
 
 == resized 600, 595, 590px
-fuel 125
-allocations 203
-boxes 49
-text_runs 30
+fuel 123
+allocations 187
+boxes 43
+text_runs 27
 words 0
 intrinsic_hits 4
 intrinsic_misses 0
@@ -61,5 +61,5 @@ aside_misses 0
 cells_reused 0
 table_passes 1
 most_table_passes 1
-lines 37
+lines 32
 paints 65
