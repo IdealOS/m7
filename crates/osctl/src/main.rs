@@ -89,7 +89,7 @@
 //! osctl [--socket PATH] jellyfin logout               sign out, deleting the library's documents
 //! osctl [--socket PATH] mail status                   the account, and how syncing goes
 //! osctl [--socket PATH] mail sync                     sync now
-//! osctl [--socket PATH] mail login --client FILE [--print yes]   sign in to Gmail in the browser (see mail.rs)
+//! osctl [--socket PATH] mail login [--client FILE [--print yes]]   sign in to Gmail: on the device in Web, or with --client in this computer's browser (see mail.rs)
 //! osctl [--socket PATH] mail connect                  sign in with login --print's JSON, from standard input
 //! osctl [--socket PATH] mail disconnect               forget the sign-in (the mail stays)
 //! osctl [--socket PATH] mail backfill on|off [--since YYYY-MM-DD | --days N]   fetch older mail (back to a date, or the last N days), or stop
@@ -150,7 +150,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
        osctl [--socket PATH] bluetooth (status | watch | scan [--seconds N] | power on|off \
 | pair DEVICE | connect DEVICE | disconnect DEVICE | forget DEVICE)
-       osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect \
+       osctl [--socket PATH] mail (status | sync | login [--client FILE [--print yes]] | connect | disconnect \
 | backfill on|off [--since YYYY-MM-DD | --days N])
        osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...] \
 | set NODE PROP=VALUE... [--window N | --app ID] | reset [NODE [PROP...]] [--window N | --app ID]) [--json yes]
