@@ -144,7 +144,13 @@ pub enum Paint {
     EndClip,
 }
 
-/// A link's boxes, for clicks, focus and the accessibility tree.
+/// A [`LinkArea`]'s `link` for a `<details>`'s summary, which isn't a link
+/// but is chosen like one (clicked, or Tab and Enter): choosing it opens or
+/// closes its `<details>`, the summary's parent.
+pub const TOGGLE: u32 = u32::MAX;
+
+/// A link's boxes, for clicks, focus and the accessibility tree. Also a
+/// `<details>`'s summary's, with `link` [`TOGGLE`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LinkArea {
     pub node: NodeId,
@@ -330,7 +336,7 @@ impl Layout {
             return Err(format!("{open} clips left open"));
         }
         for l in &self.links {
-            if l.link as usize >= doc.links.len() {
+            if l.link != TOGGLE && l.link as usize >= doc.links.len() {
                 return Err(format!("link {}", l.link));
             }
             for r in &l.rects {
@@ -377,11 +383,8 @@ impl Layout {
             out.push('\n');
         }
         for l in &self.links {
-            out.push_str(&format!(
-                "link {} {}\n",
-                l.link,
-                l.rects.iter().map(r).collect::<Vec<_>>().join(" ")
-            ));
+            let what = if l.link == TOGGLE { "toggle".to_string() } else { l.link.to_string() };
+            out.push_str(&format!("link {what} {}\n", l.rects.iter().map(r).collect::<Vec<_>>().join(" ")));
         }
         for (name, y) in &self.anchors {
             out.push_str(&format!("anchor {name} {y:.0}\n"));
@@ -1215,6 +1218,23 @@ impl<'a> Engine<'a> {
         &self.doc.nodes[id as usize]
     }
 
+    /// What choosing node `id` does, if anything: the link it is, or for a
+    /// `<details>`'s summary, [`TOGGLE`].
+    fn link_of(&self, id: NodeId) -> Option<u32> {
+        let n = self.node(id);
+        n.link.or_else(|| (n.role == Role::Button && self.is_summary(id)).then_some(TOGGLE))
+    }
+
+    /// Whether `id` is the summary of the `<details>` it's in: its first
+    /// child that's one, as it's the one a closed `<details>` shows.
+    #[cold]
+    fn is_summary(&self, id: NodeId) -> bool {
+        let Some(&parent) = self.parents.get(id as usize).filter(|_| id != 0) else { return false };
+        let p = self.node(parent);
+        matches!(p.kind, Kind::Details { .. })
+            && p.children.iter().copied().find(|&c| self.node(c).role == Role::Button) == Some(id)
+    }
+
     fn display(&self, id: NodeId) -> Display {
         match self.node(id).kind {
             Kind::Text(_) | Kind::Break => Display::Inline,
@@ -1304,7 +1324,7 @@ impl<'a> Engine<'a> {
         depth: u32,
     ) {
         for c in children {
-            let link = self.node(c).link.map(|l| (c, l)).or(link);
+            let link = self.link_of(c).map(|l| (c, l)).or(link);
             if self.is_block(c) {
                 out.push(Flow::Block(c, link));
             } else if depth < MAX_DEPTH && self.holds_block(c, 0) {
@@ -1468,7 +1488,7 @@ impl<'a> Engine<'a> {
             self.sink.paints.push(Paint::EndClip);
         }
         let kids = self.shown_children(id);
-        let link = self.node(id).link.map(|l| (id, l));
+        let link = self.link_of(id).map(|l| (id, l));
         let flow = self.content(id, &kids, link, cx, cy, cwid, opacity);
         // Children's negative margins can add up to less than nothing, but a
         // box's content is never less than empty.
@@ -1703,11 +1723,21 @@ impl<'a> Engine<'a> {
                     let before = self.sink.links.len();
                     let laid = self.block_box(c, x + left, at, bw, opacity);
                     if let Some((ln, l)) = blink
-                        && self.node(c).link.is_none()
+                        && self.link_of(c).is_none()
                     {
                         // A block inside a link: all of it is the link.
                         self.sink.links.truncate(before);
                         self.sink.links.push((ln, l, Rect { x: x + left, y: at, w: bw, h: laid.height }));
+                    } else if self.link_of(c) == Some(TOGGLE) {
+                        // A summary: its whole row opens and closes its
+                        // details, as in a browser, not only its words. Links
+                        // inside it stay links.
+                        let mut k = 0;
+                        self.sink.links.retain(|l| {
+                            k += 1;
+                            k <= before || l.0 != c
+                        });
+                        self.sink.links.push((c, TOGGLE, Rect { x: x + left, y: at, w: bw, h: laid.height }));
                     }
                     out.first_baseline = out.first_baseline.or(laid.first_baseline);
                     out.last_baseline = laid.last_baseline.or(out.last_baseline);
@@ -1825,7 +1855,7 @@ impl<'a> Engine<'a> {
     ) {
         let n = self.node(id);
         let s = self.style(id);
-        let link = n.link.map(|l| (id, l)).or(link);
+        let link = self.link_of(id).map(|l| (id, l)).or(link);
         match &n.kind {
             Kind::Text(t) => self.words(id, t, s, link, out),
             Kind::Break => out.push(Piece::Break),
@@ -2991,7 +3021,7 @@ impl<'a> Engine<'a> {
                 let s = self.style(n);
                 let b = s.border.map(|b| b.used_width());
                 let pad = s.padding.map(|p| px(p, w));
-                let link = self.node(n).link.map(|l| (n, l));
+                let link = self.link_of(n).map(|l| (n, l));
                 let kids = self.shown_children(n);
                 let cw = (w - b[1] - b[3] - pad[1] - pad[3]).max(0.0);
                 if let Some(a) = &self.node(n).anchor {

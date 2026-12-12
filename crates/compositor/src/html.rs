@@ -79,8 +79,11 @@ pub enum Item {
 /// A link's boxes, in the node's coordinates.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinkBox {
-    /// Its index in the document's `links`.
+    /// Its index in the document's `links`, or `simplehtml::layout::TOGGLE`
+    /// for a `<details>`'s summary.
     pub link: u32,
+    /// The node that's the link (or the summary).
+    pub node: simplehtml::NodeId,
     pub rects: Vec<Rect>,
 }
 
@@ -122,9 +125,11 @@ impl Laid {
         simplehtml::a11y::tree(&self.doc, &layout)
     }
 
-    /// The link (its index in `links`) under (`x`, `y`), in the node's coordinates.
+    /// The link (its index in `links`) under (`x`, `y`), in the node's
+    /// coordinates: the innermost, which comes last, as a link inside a
+    /// `<summary>` lies over the summary's row.
     pub fn link_at(&self, x: f32, y: f32) -> Option<usize> {
-        self.links.iter().position(|l| l.rects.iter().any(|r| r.contains(x, y)))
+        self.links.iter().rposition(|l| l.rects.iter().any(|r| r.contains(x, y)))
     }
 
     /// Link `i`'s address.
@@ -533,7 +538,7 @@ pub fn lay_out_until(
         links: laid
             .links
             .into_iter()
-            .map(|l| LinkBox { link: l.link, rects: l.rects.into_iter().map(rect).collect() })
+            .map(|l| LinkBox { link: l.link, node: l.node, rects: l.rects.into_iter().map(rect).collect() })
             .collect(),
         anchors: laid.anchors,
         boxes,

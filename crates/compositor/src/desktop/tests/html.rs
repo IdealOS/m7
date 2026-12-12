@@ -653,3 +653,78 @@ fn shift_and_an_arrow_with_nothing_selected_starts_at_the_top_of_the_page() {
     }
     assert_eq!(copied(&mut d), "First words\nAnd more");
 }
+
+/// A page with a closed and an open `<details>` (#708).
+const DETAILS: &str = r##"<details><summary>Why is the sky blue?</summary><p>Scattering.</p></details>
+    <details open><summary>Read <a href="https://example.com/more">more</a></summary><p>Open already.</p></details>
+    <p>After</p>"##;
+
+/// The texts html node `page` draws.
+fn drawn_texts(d: &mut Desktop, page: NodeId) -> Vec<String> {
+    d.relayout();
+    d.scene
+        .html_laid(page)
+        .unwrap()
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            crate::html::Item::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn choosing_a_summary_opens_and_closes_its_details() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": doc(DETAILS)}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    let page = global(&d, w, 3);
+    assert!(!drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "closed");
+    let height = d.scene.layout_rect(page).unwrap().h;
+    // A click anywhere on the summary's row opens it, telling the app nothing.
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    let summary = laid.links.iter().position(|l| l.link == simplehtml::layout::TOGGLE).unwrap();
+    let (at, _) = d.scene.screen_rects()[&page];
+    let row = laid.links[summary].rects[0];
+    let out = click(&mut d, (at.x + row.x + row.w - 4.0, at.y + row.y + row.h / 2.0));
+    assert!(events(&out).is_empty(), "{out:?}");
+    assert!(drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "opened");
+    assert!(d.scene.layout_rect(page).unwrap().h > height, "and the page grew");
+    // And again closes it.
+    let out = click(&mut d, (at.x + row.x + 4.0, at.y + row.y + row.h / 2.0));
+    assert!(events(&out).is_empty(), "{out:?}");
+    assert!(!drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "closed again");
+    // Tab reaches the summary like a link; Space and Enter open and close it.
+    // (Clicking put the keyboard in the page, so take it out first: Shift-Tab
+    // there only goes round the page's own links.)
+    d.focus = None;
+    key(&mut d, Key::Tab);
+    assert_eq!((d.focus, prop(&d, page, "_link")), (Some(page), json!(summary)));
+    key(&mut d, Key::Char(' '));
+    assert!(drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "Space opened it");
+    key(&mut d, Key::Enter);
+    assert!(!drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")), "Enter closed it");
+    // A link in a summary is still a link: it's followed, and doesn't close
+    // the open details around it.
+    let more = d.scene.html_laid(page).unwrap().links.iter().position(|l| l.link == 0).unwrap();
+    let at = link_point(&mut d, page, more);
+    let out = click(&mut d, at);
+    assert_eq!(
+        events(&out),
+        vec![(3, "link".into(), json!({"href": "https://example.com/more", "index": more}))]
+    );
+    assert!(drawn_texts(&mut d, page).iter().any(|t| t.contains("Open already")));
+    // A new doc from the app starts from its own tree again.
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": doc(DETAILS)}}]));
+    assert!(!drawn_texts(&mut d, page).iter().any(|t| t.contains("Scattering")));
+}
