@@ -122,3 +122,10 @@ export function blobRefs(md: string): string[] {
   const hashes = [...md.matchAll(/\]\(blob:([0-9a-f]{64})\)/g)].map((m) => m[1]);
   return [...new Set(hashes)];
 }
+
+/** The line that shows blob `hash` as an image, with `alt` as its text (on
+ * one line, without the brackets that would end it early). */
+export function imageLine(alt: string, hash: string): string {
+  const clean = alt.replace(/[\r\n]+/g, " ").replace(/[[\]]/g, "").trim();
+  return `![${clean}](blob:${hash})`;
+}

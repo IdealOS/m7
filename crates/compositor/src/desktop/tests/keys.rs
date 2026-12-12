@@ -353,3 +353,38 @@ fn a_text_field_keeps_its_shortcuts_and_apps_hear_only_what_they_listen_for() {
     assert_eq!(shortcut(&mut d, 'c', cmd), [(3, "copy".to_owned(), json!({}))]);
     assert!(shortcut(&mut d, 'v', cmd).is_empty(), "not listening for paste");
 }
+
+/// A picture pasted into a text field goes to the app listening for pastes
+/// there (it can't be typed in); text still goes into the field, and with no
+/// listener a picture does nothing.
+#[test]
+fn a_picture_pasted_in_a_text_field_goes_to_the_app() {
+    let mut d = desk();
+    let w = clip_window(&mut d, json!(["paste"]));
+    let field = global(&d, w, 4);
+    d.set_focus(Some(field));
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let image = protocol::ClipImage { blob: "0f".repeat(32), mime: "image/jpeg".into(), width: 4, height: 3 };
+    d.clipboard = protocol::Clipboard { text: "A cat".into(), image: Some(image), ..Default::default() };
+    let heard = shortcut(&mut d, 'v', cmd);
+    assert_eq!(heard.len(), 1);
+    assert_eq!((heard[0].1.as_str(), &heard[0].2["image"]["blob"]), ("paste", &json!("0f".repeat(32))));
+    assert_eq!(d.text_value(field), "", "not typed in as well");
+    // Text alone is the field's.
+    d.clipboard = protocol::Clipboard::text("hello".into());
+    assert!(!shortcut(&mut d, 'v', cmd).iter().any(|(_, e, _)| e == "paste"));
+    assert_eq!(d.text_value(field), "hello");
+}
+
+#[test]
+fn a_picture_with_no_app_to_take_it_pastes_its_text() {
+    let mut d = desk();
+    let w = clip_window(&mut d, json!([]));
+    let field = global(&d, w, 4);
+    d.set_focus(Some(field));
+    let image = protocol::ClipImage { blob: "0f".repeat(32), mime: "image/png".into(), width: 4, height: 3 };
+    d.clipboard = protocol::Clipboard { text: "A cat".into(), image: Some(image), ..Default::default() };
+    let heard = shortcut(&mut d, 'v', Mods { logo: true, ..Mods::default() });
+    assert!(!heard.iter().any(|(_, e, _)| e == "paste"));
+    assert_eq!(d.text_value(field), "A cat");
+}

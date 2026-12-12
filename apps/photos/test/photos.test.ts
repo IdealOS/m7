@@ -15,6 +15,7 @@ import {
   positionText,
   rowOf,
   rowsByMonth,
+  clipItem,
   sizeText,
   stepped,
   takenText,
@@ -39,6 +40,7 @@ test("a document becomes a photo, with only the fields that make sense", () => {
       caption: "Paris",
       favorite: true,
       source: { from: "smb://x/Photos", path: "2024/IMG_1.jpg", hash: "aa" },
+      type: "image/jpeg",
     }),
   );
   assert.deepEqual(p, {
@@ -54,6 +56,7 @@ test("a document becomes a photo, with only the fields that make sense", () => {
     caption: "Paris",
     favorite: true,
     file: "2024/IMG_1.jpg",
+    mime: "image/jpeg",
   });
   assert.equal(photoOf(doc("2", { caption: "no picture" })), null, "nothing to show");
   assert.equal(photoOf(doc("3", { blob: { $blob: "" } })), null);
@@ -124,4 +127,16 @@ test("the info panel's words", () => {
   assert.equal(positionText(undefined), "Unknown");
   assert.equal(photoCount(1), "1 photo");
   assert.equal(photoCount(12), "12 photos");
+});
+
+test("a photo goes on the clipboard as its picture, with its caption as text", () => {
+  const p: Photo = { id: "1", blob: "ab".repeat(32), mime: "image/jpeg", width: 4032, height: 3024, caption: "Paris" };
+  assert.deepEqual(clipItem(p), {
+    text: "Paris",
+    image: { blob: "ab".repeat(32), mime: "image/jpeg", width: 4032, height: 3024 },
+  });
+  assert.equal(clipItem({ ...p, caption: undefined })?.text, "", "no caption, no text");
+  assert.equal(clipItem({ ...p, mime: "image/heic" }), null, "nothing here shows HEIC");
+  assert.equal(clipItem({ ...p, mime: undefined }), null);
+  assert.equal(clipItem({ ...p, width: undefined }), null, "its size is needed");
 });

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { blobRefs, docLinks, inline, parse } from "../src/markdown.ts";
+import { blobRefs, docLinks, imageLine, inline, parse } from "../src/markdown.ts";
 
 const ID = "01a21a7a-007e-74b5-9e52-44e947d4b90a";
 const HASH = "a".repeat(64);
@@ -56,4 +56,12 @@ test("document links and images are found once each", () => {
   const md = `[a](doc:${ID}) and [b](doc:${ID}) ![x](blob:${HASH}) [c](doc:nope)`;
   assert.deepEqual(docLinks(md), [ID]);
   assert.deepEqual(blobRefs(md), [HASH]);
+});
+
+test("a pasted picture becomes an image line the preview shows", () => {
+  const hash = "ab".repeat(32);
+  assert.equal(imageLine("Paris", hash), `![Paris](blob:${hash})`);
+  assert.equal(imageLine(" A [big]\nday ", hash), `![A big day](blob:${hash})`, "one line, no early end");
+  assert.deepEqual(parse(imageLine("x", hash)), [{ kind: "image", alt: "x", blob: hash }]);
+  assert.deepEqual(blobRefs(`text\n${imageLine("", hash)}\n`), [hash], "kept with the document");
 });
