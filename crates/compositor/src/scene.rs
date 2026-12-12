@@ -2749,7 +2749,7 @@ impl Scene {
                 let style = moving.as_ref().unwrap_or(style);
                 let before = (layer.quads.len(), layer.texts.len(), layer.images.len(), layer.paths.len());
                 if node.kind == NodeKind::Html {
-                    let laid = self.html_laid.get(&id).map(|l| &**l);
+                    let laid = self.html_laid.get(&id).map(|l| l.for_theme(style));
                     crate::html::draw(id, &node.props, laid, rect, clip, style, &mut layer)
                 } else {
                     let parts = self.parts(id, node);

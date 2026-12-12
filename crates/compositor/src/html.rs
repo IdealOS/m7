@@ -116,16 +116,30 @@ pub struct Laid {
     /// ([`lay_out_until`]): what's below is left out, and `height` is the
     /// page's when last laid out whole.
     pub partial: bool,
-    /// Its background and items for a dark theme, made the first time it's
-    /// drawn in one (a first-party page: see [`draw`]).
-    pub dark: std::sync::OnceLock<(Rgba, Vec<Item>)>,
+    /// The page in a dark theme's colours, made the first time it's drawn
+    /// in one (a first-party page: see [`Laid::for_theme`]).
+    pub dark: std::sync::OnceLock<Box<Laid>>,
 }
 
 impl Laid {
-    /// [`Laid::dark`]: the page's colours turned dark, keeping their hues.
-    /// Pictures' boxes, drawn alike in either theme, stay.
+    /// What to draw for a page in a theme whose text is `style`'s: a
+    /// first-party page (an app's help) follows the theme, so in a dark one
+    /// its colours are turned dark ([`Laid::dark`]), as it was written for a
+    /// light one. Pictures and anything from outside the app (mail, feed
+    /// items) stay as they are. Chosen before [`draw`], which is the same for
+    /// either.
+    pub fn for_theme(&self, style: &Style) -> &Laid {
+        if self.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color) {
+            self.dark()
+        } else {
+            self
+        }
+    }
+
+    /// [`Laid::dark`]: the page with its colours turned dark, keeping their
+    /// hues. Pictures' boxes, drawn alike in either theme, stay.
     #[cold]
-    fn dark(&self) -> &(Rgba, Vec<Item>) {
+    fn dark(&self) -> &Laid {
         self.dark.get_or_init(|| {
             let items = self
                 .items
@@ -147,7 +161,12 @@ impl Laid {
                     other => other.clone(),
                 })
                 .collect();
-            (dark_fill(self.background), items)
+            Box::new(Laid {
+                background: dark_fill(self.background),
+                items,
+                dark: Default::default(),
+                ..self.clone()
+            })
         })
     }
 
@@ -916,21 +935,11 @@ pub fn draw(
     let (ox, oy) = (rect.x, rect.y);
     let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
     let shown = clip.intersect(&rect);
-    // A first-party page (an app's help) follows the theme: in a dark one its
-    // colours are turned dark, as it was written for a light one. Pictures
-    // and anything from outside the app (mail, feed items) stay as they are.
-    let (background, items) = if laid.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color)
-    {
-        let (b, items) = laid.dark();
-        (*b, &items[..])
-    } else {
-        (laid.background, &laid.items[..])
-    };
-    if background.0[3] > 0 {
-        layer.quads.push(plain(rect, background, shown));
+    if laid.background.0[3] > 0 {
+        layer.quads.push(plain(rect, laid.background, shown));
     }
     let mut clips = vec![shown];
-    for (slot, item) in items.iter().enumerate() {
+    for (slot, item) in laid.items.iter().enumerate() {
         let clip = *clips.last().expect("never empty");
         match item {
             Item::Quad { rect: r, color, border_color, border_width, radius } => {
