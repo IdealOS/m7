@@ -1699,10 +1699,16 @@ impl<'a> Engine<'a> {
         opacity: f32,
     ) {
         debug_assert_eq!(self.box_paint_count(id, s), n);
-        let paints = self.box_paints(id, s, rect, opacity);
-        for (slot, p) in self.sink.paints[at..at + n].iter_mut().zip(paints) {
-            *slot = p;
-        }
+        // Out of the sink while they're made: making them reads the
+        // engine, and they go straight into their places.
+        let mut paints = std::mem::take(&mut self.sink.paints);
+        let mut i = at;
+        self.box_paints(id, s, rect, opacity, |p| {
+            paints[i] = p;
+            i += 1;
+        });
+        debug_assert_eq!(i, at + n);
+        self.sink.paints = paints;
     }
 
     /// How many paints [`Self::box_paints`] makes for a box, without making
@@ -1716,41 +1722,37 @@ impl<'a> Engine<'a> {
             + usize::from(s.border.iter().any(|b| b.used_width() > 0.0))
     }
 
-    /// A box's fill, background picture and border, in that order: at most
-    /// three, made without allocating (this runs for every box, every
-    /// layout).
+    /// A box's fill, background picture and border, in that order, each
+    /// handed to `put` as it's made: this runs for every box, every layout,
+    /// so there's nothing in between to allocate or copy.
     fn box_paints(
         &self,
         id: Option<NodeId>,
         s: &Style,
         rect: Rect,
         opacity: f32,
-    ) -> impl Iterator<Item = Paint> + use<> {
-        let mut out = [Paint::EndClip, Paint::EndClip, Paint::EndClip];
-        let mut n = 0;
-        if s.visible {
-            if !s.background.is_transparent() {
-                out[n] = Paint::Fill { rect, color: faded(s.background, opacity), radius: s.border_radius };
-                n += 1;
-            }
-            if s.background_image
-                && let Some(b) = id.and_then(|id| self.background_of(id))
-            {
-                out[n] = self.background_paint(b, s, rect, opacity);
-                n += 1;
-            }
-            if s.border.iter().any(|b| b.used_width() > 0.0) {
-                out[n] = Paint::Border {
-                    rect,
-                    widths: s.border.map(|b| b.used_width()),
-                    colors: s.border.map(|b| faded(b.color.unwrap_or(s.color), opacity)),
-                    styles: s.border.map(|b| b.style),
-                    radius: s.border_radius,
-                };
-                n += 1;
-            }
+        mut put: impl FnMut(Paint),
+    ) {
+        if !s.visible {
+            return;
         }
-        out.into_iter().take(n)
+        if !s.background.is_transparent() {
+            put(Paint::Fill { rect, color: faded(s.background, opacity), radius: s.border_radius });
+        }
+        if s.background_image
+            && let Some(b) = id.and_then(|id| self.background_of(id))
+        {
+            put(self.background_paint(b, s, rect, opacity));
+        }
+        if s.border.iter().any(|b| b.used_width() > 0.0) {
+            put(Paint::Border {
+                rect,
+                widths: s.border.map(|b| b.used_width()),
+                colors: s.border.map(|b| faded(b.color.unwrap_or(s.color), opacity)),
+                styles: s.border.map(|b| b.style),
+                radius: s.border_radius,
+            });
+        }
     }
 
     /// The picture node holding `id`'s `background-image`: its first child,
@@ -2880,8 +2882,9 @@ impl<'a> Engine<'a> {
             {
                 self.sink.anchors.push((name.clone(), y));
             }
-            let under = self.box_paints(Some(node), s, rect, opacity);
-            self.sink.paints.extend(under);
+            let mut paints = std::mem::take(&mut self.sink.paints);
+            self.box_paints(Some(node), s, rect, opacity, |p| paints.push(p));
+            self.sink.paints = paints;
         }
         self.sink.paints.append(&mut text_paints);
         self.scratch.text_paints = text_paints;
@@ -2943,7 +2946,7 @@ impl<'a> Engine<'a> {
         self.sink.boxes.push((node, rect, true));
         match &self.node(node).kind {
             Kind::Image(_) => {
-                out.extend(self.box_paints(Some(node), s, rect, opacity));
+                self.box_paints(Some(node), s, rect, opacity, |p| out.push(p));
                 let b = s.border.map(|b| b.used_width());
                 let (pt, pl) = (px(s.padding[0], rect.w), px(s.padding[3], rect.w));
                 let inner = Rect {
