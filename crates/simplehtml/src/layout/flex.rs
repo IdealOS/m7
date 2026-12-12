@@ -184,6 +184,51 @@ impl Engine<'_> {
         }
     }
 
+    /// Element item `c` of a row laid out at (0, 0) in the sink, `w` wide: as
+    /// a table's cells are, copied from last time if it was laid out at that
+    /// width then (an icon, a button, anything its content sizes), and kept
+    /// the second time it's seen at a width.
+    fn flex_item_kept(
+        &mut self,
+        container: NodeId,
+        c: NodeId,
+        link: Option<(NodeId, u32)>,
+        w: f32,
+        opacity: f32,
+    ) -> Laid {
+        if self.cells.len() < self.doc.nodes.len() {
+            self.cells.resize(self.doc.nodes.len(), None);
+        }
+        let item = (Some(c), 0..0);
+        let seen = match &self.cells[c as usize] {
+            Some(KeptCell::Laid(f)) => {
+                let f = f.clone();
+                if self.reusable(&f, w, opacity, true) {
+                    self.stats.aside_hits += 1;
+                    let s = &f.sink;
+                    self.sink.paints.extend_from_slice(&s.paints);
+                    self.sink.links.extend_from_slice(&s.links);
+                    self.sink.anchors.extend_from_slice(&s.anchors);
+                    self.sink.boxes.extend_from_slice(&s.boxes);
+                    return f.laid;
+                }
+                false
+            }
+            Some(KeptCell::Seen { w: sw, opacity: so }) => *sw == w.to_bits() && *so == opacity.to_bits(),
+            None => false,
+        };
+        self.stats.aside_misses += 1;
+        if !seen {
+            self.cells[c as usize] = Some(KeptCell::Seen { w: w.to_bits(), opacity: opacity.to_bits() });
+            return self.flex_item_at(container, &[], &item, link, 0.0, 0.0, w, None, opacity);
+        }
+        let (laid, fragment) = self.fragment(w, opacity, true, |e| {
+            e.flex_item_at(container, &[], &item, link, 0.0, 0.0, w, None, opacity)
+        });
+        self.cells[c as usize] = fragment.map(|f| KeptCell::Laid(Arc::new(f)));
+        laid
+    }
+
     /// Puts `sink`, laid out aside at (0, 0), in place of what the sink has
     /// between `from` and `to`, moved to (`dx`, `dy`): where a row's item laid
     /// out in place is laid out again. The new `to`.
@@ -311,10 +356,21 @@ impl Engine<'_> {
             }
             for it in line.iter_mut() {
                 at += it.margin_start.unwrap_or(0.0);
-                let src = (it.node, it.run.clone());
                 it.at = (x + at, y + cursor + it.cross_before);
                 it.from = self.sink.mark();
-                let laid = self.flex_item_at(id, kids, &src, link, it.at.0, it.at.1, it.main, None, opacity);
+                let laid = match it.node {
+                    // Laid out at (0, 0) or copied from last time, then moved.
+                    Some(c) => {
+                        let laid = self.flex_item_kept(id, c, link, it.main, opacity);
+                        let to = self.sink.mark();
+                        self.sink.offset_between(it.from, to, it.at.0, it.at.1);
+                        laid
+                    }
+                    None => {
+                        let src = (None, it.run.clone());
+                        self.flex_item_at(id, kids, &src, link, it.at.0, it.at.1, it.main, None, opacity)
+                    }
+                };
                 it.to = self.sink.mark();
                 (it.laid, it.cross) = (laid, laid.height);
                 at += it.main + it.margin_end.unwrap_or(0.0) + between;

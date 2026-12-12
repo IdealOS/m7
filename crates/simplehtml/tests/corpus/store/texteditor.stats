@@ -25,7 +25,7 @@ words 42
 intrinsic_hits 3
 intrinsic_misses 12
 aside_hits 3
-aside_misses 3
+aside_misses 5
 cells_reused 0
 table_passes 2
 most_table_passes 2
@@ -41,7 +41,7 @@ words 42
 intrinsic_hits 3
 intrinsic_misses 12
 aside_hits 3
-aside_misses 3
+aside_misses 5
 cells_reused 0
 table_passes 2
 most_table_passes 2
@@ -50,16 +50,16 @@ paints 29
 
 == resized 600, 595, 590px
 fuel 63
-allocations 125
-boxes 28
-text_runs 13
+allocations 107
+boxes 21
+text_runs 10
 words 0
-intrinsic_hits 5
+intrinsic_hits 4
 intrinsic_misses 0
 aside_hits 6
 aside_misses 0
 cells_reused 0
 table_passes 1
 most_table_passes 1
-lines 15
+lines 11
 paints 30

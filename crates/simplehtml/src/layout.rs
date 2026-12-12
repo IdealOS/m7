@@ -503,7 +503,8 @@ pub struct Intrinsics {
     holds: Vec<Cell<u8>>,
 }
 
-/// A table cell as last laid out: only the width and opacity, or all of it.
+/// A table cell (or a flex row's item) as last laid out: only the width and
+/// opacity, or all of it.
 #[derive(Debug, Clone)]
 enum KeptCell {
     Seen { w: u32, opacity: u32 },
