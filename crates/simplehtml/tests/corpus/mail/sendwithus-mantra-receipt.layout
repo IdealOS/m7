@@ -1,408 +1,408 @@
 == 360px
-size 360x1331
-fill 0,0 360x1331 [255, 255, 255, 255]
-fill 0,0 600x1331 [255, 255, 255, 255]
-fill 0,0 600x55 [48, 55, 59, 255]
+size 360x1273
+fill 0,0 360x1273 [255, 255, 255, 255]
+fill 0,0 600x1273 [255, 255, 255, 255]
+fill 0,0 600x39 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
 image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
-text 84,23 12px "Fiwo kazike"
-fill 84,24 66x1 [132, 135, 137, 255]
-text 0,40 12px "Piduhuh sije dafo cokim selab no dofac sije"
-text 0,52 6px "\u{a0}"
-fill 0,55 600x1084 [255, 255, 255, 255]
-text 0,80 16px "\u{a0}"
-image 185,95 230x80 node 47
-text 0,195 16px "\u{a0}"
-fill 0,205 600x1 [254, 214, 156, 255]
-text 0,215 6px "\u{a0}"
-text 49,234 15px "SIFA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} TIS TABIWES \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BUCEPABER \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} COJOHIV RA"
-text 0,247 6px "\u{a0}"
-fill 0,252 600x1 [254, 214, 156, 255]
-text 0,283 16px "\u{a0}"
-image 150,303 300x45 node 85
-text 0,357 6px "\u{a0}"
-text 232,378 18px "GEH FOGE KEWEN!"
-text 0,401 16px "\u{a0}"
-fill 0,409 600x1 [214, 215, 216, 255]
-text 0,428 16px "\u{a0}"
-text 219,453 17px "RURAHI FOGE GOHEMAK"
-text 0,475 16px "\u{a0}"
-fill 0,482 290x42 [246, 247, 248, 255]
-text 52,508 17px "KEWEN PEWUFE :"
-text 179,508 17px "J00IV49"
-fill 0,524 290x42 [246, 247, 248, 255]
-text 22,550 17px "LAJO SOFOPOV :"
-text 149,550 17px "PAZ 0\u{200c}8, 137\u{200c}5"
-text 0,578 6px "\u{a0}"
-fill 0,586 600x94 [246, 247, 248, 255]
-text 0,638 16px "\u{a0}"
-text 25,594 6px "\u{a0}"
-text 25,613 17px "JEZIJOFI FAS\u{200c}HEWO : \u{a0}"
-text 204,613 17px "VODEC FUJA DAFO"
-text 25,648 16px "\u{a0}"
-text 205,625 6px "\u{a0}"
-text 205,643 17px "434, Vosa\u{200c}cet nalo 8, Vosa\u{200c}cet nalo 0,"
-text 205,663 17px "Mica\u{200c}hove, Pedo, Nu\u{200c}cor, Mego\u{200c}sac - Cut."
-text 25,676 6px "\u{a0}"
-text 575,638 16px "\u{a0}"
-text 0,697 16px "\u{a0}"
-text 0,722 16px "\u{a0}"
-text 30,722 17px "Jeje"
-text 290,722 17px "Nev"
-text 528,722 17px "Wubut"
-text 570,722 16px "\u{a0}"
-text 0,738 6px "\u{a0}"
-fill 0,743 600x1 [234, 235, 235, 255]
-text 0,753 6px "\u{a0}"
-text 0,775 16px "\u{a0}"
-text 30,775 17px "Tabiwes fuja dafo"
-text 303,775 17px "8"
-text 519,775 17px "$15.15"
-text 570,775 16px "\u{a0}"
+text 534,23 12px "Fiwo kazike"
+fill 534,24 66x1 [132, 135, 137, 255]
+text 0,24 12px "Piduhuh sije dafo cokim selab no dofac sije"
+text 0,36 6px "\u{a0}"
+fill 0,39 600x1042 [255, 255, 255, 255]
+text 0,64 16px "\u{a0}"
+image 185,79 230x80 node 47
+text 0,179 16px "\u{a0}"
+fill 0,189 600x1 [254, 214, 156, 255]
+text 0,199 6px "\u{a0}"
+text 49,218 15px "SIFA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} TIS TABIWES \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BUCEPABER \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} COJOHIV RA"
+text 0,231 6px "\u{a0}"
+fill 0,236 600x1 [254, 214, 156, 255]
+text 0,267 16px "\u{a0}"
+image 150,287 300x45 node 85
+text 0,341 6px "\u{a0}"
+text 232,362 18px "GEH FOGE KEWEN!"
+text 0,385 16px "\u{a0}"
+fill 0,393 600x1 [214, 215, 216, 255]
+text 0,412 16px "\u{a0}"
+text 219,437 17px "RURAHI FOGE GOHEMAK"
+text 0,459 16px "\u{a0}"
+fill 0,466 290x42 [246, 247, 248, 255]
+text 52,492 17px "KEWEN PEWUFE :"
+text 179,492 17px "J00IV49"
+fill 310,466 290x42 [246, 247, 248, 255]
+text 332,492 17px "LAJO SOFOPOV :"
+text 459,492 17px "PAZ 0\u{200c}8, 137\u{200c}5"
+text 0,520 6px "\u{a0}"
+fill 0,528 600x94 [246, 247, 248, 255]
+text 0,580 16px "\u{a0}"
+text 25,536 6px "\u{a0}"
+text 25,555 17px "JEZIJOFI FAS\u{200c}HEWO : \u{a0}"
+text 204,555 17px "VODEC FUJA DAFO"
+text 25,590 16px "\u{a0}"
+text 205,567 6px "\u{a0}"
+text 205,585 17px "434, Vosa\u{200c}cet nalo 8, Vosa\u{200c}cet nalo 0,"
+text 205,605 17px "Mica\u{200c}hove, Pedo, Nu\u{200c}cor, Mego\u{200c}sac - Cut."
+text 25,618 6px "\u{a0}"
+text 575,580 16px "\u{a0}"
+text 0,639 16px "\u{a0}"
+text 0,664 16px "\u{a0}"
+text 30,664 17px "Jeje"
+text 290,664 17px "Nev"
+text 528,664 17px "Wubut"
+text 570,664 16px "\u{a0}"
+text 0,680 6px "\u{a0}"
+fill 0,685 600x1 [234, 235, 235, 255]
+text 0,695 6px "\u{a0}"
+text 0,717 16px "\u{a0}"
+text 30,717 17px "Tabiwes fuja dafo"
+text 303,717 17px "8"
+text 519,717 17px "$15.15"
+text 570,717 16px "\u{a0}"
+text 0,730 6px "\u{a0}"
+text 0,749 16px "\u{a0}"
+text 30,749 17px "Tabiwes fuja dafo"
+text 303,749 17px "8"
+text 519,749 17px "$15.15"
+text 570,749 16px "\u{a0}"
+text 0,765 6px "\u{a0}"
+text 0,776 6px "\u{a0}"
+fill 0,778 600x1 [234, 235, 235, 255]
 text 0,788 6px "\u{a0}"
-text 0,807 16px "\u{a0}"
-text 30,807 17px "Tabiwes fuja dafo"
-text 303,807 17px "8"
-text 519,807 17px "$15.15"
-text 570,807 16px "\u{a0}"
-text 0,823 6px "\u{a0}"
-text 0,834 6px "\u{a0}"
-fill 0,836 600x1 [234, 235, 235, 255]
-text 0,846 6px "\u{a0}"
-text 0,858 6px "\u{a0}"
-text 0,879 16px "\u{a0}"
-text 30,879 17px "Sumiwuwo :"
-text 519,879 17px "$15.15"
-text 570,879 16px "\u{a0}"
+text 0,800 6px "\u{a0}"
+text 0,821 16px "\u{a0}"
+text 30,821 17px "Sumiwuwo :"
+text 519,821 17px "$15.15"
+text 570,821 16px "\u{a0}"
+text 0,833 6px "\u{a0}"
+text 0,851 16px "\u{a0}"
+text 30,851 17px "Jezijofi :"
+text 519,851 17px "$15.15"
+text 570,851 16px "\u{a0}"
+text 0,867 6px "\u{a0}"
+text 0,878 6px "\u{a0}"
+fill 0,881 600x1 [254, 174, 57, 255]
 text 0,891 6px "\u{a0}"
-text 0,909 16px "\u{a0}"
-text 30,909 17px "Jezijofi :"
-text 519,909 17px "$15.15"
-text 570,909 16px "\u{a0}"
-text 0,925 6px "\u{a0}"
-text 0,936 6px "\u{a0}"
-fill 0,939 600x1 [254, 174, 57, 255]
-text 0,949 6px "\u{a0}"
-text 410,973 20px "Wubut: \u{a0}\u{a0} $15.15"
-text 570,972 16px "\u{a0}"
-text 0,998 16px "\u{a0}"
-text 96,1023 16px "Lanu rase no rurahi foge gohemak zopul cu codag veh"
-text 188,1045 16px "kapico no fiwo foge gukidog."
-text 0,1059 6px "\u{a0}"
-fill 195,1063 210x45 [254, 174, 57, 255]
-text 258,1091 17px "HI GUKIDOG"
-text 0,1128 16px "\u{a0}"
-fill 0,1139 600x192 [48, 55, 59, 255]
-text 0,1161 16px "\u{a0}"
-image 202,1174 26x26 node 345
-text 228,1192 16px "\u{a0}"
-image 236,1174 26x26 node 350
-text 262,1192 16px "\u{a0}"
-image 270,1174 26x26 node 355
-text 296,1192 16px "\u{a0}"
-image 304,1174 26x26 node 360
-text 330,1192 16px "\u{a0}"
-image 338,1174 26x26 node 365
-text 364,1192 16px "\u{a0}"
-image 372,1174 26x26 node 370
-text 0,1216 16px "\u{a0}"
-text 138,1235 12px "KEJATEV NIVUNUSIP \u{a0}\u{a0}|\u{a0}\u{a0} TIPAN SE TASUFID \u{a0}\u{a0}|\u{a0}\u{a0} FABIPIG"
-fill 138,1236 102x1 [132, 135, 137, 255]
-fill 282,1236 96x1 [132, 135, 137, 255]
-fill 420,1236 42x1 [132, 135, 137, 255]
-text 0,1247 6px "\u{a0}"
-text 177,1263 12px "©0\u{200c}274 SASIDUP FUJA. LAD KOPENU KISARERO."
-text 0,1275 6px "\u{a0}"
-text 72,1291 12px "TE SOZ NO WOK CEZU NO MIZAJIF JAR PIWOFIZ HEBOLA LESU RA, KUSALA CALEMIBAHIK"
-fill 462,1292 66x1 [132, 135, 137, 255]
-text 0,1318 16px "\u{a0}"
-link 0 84,11 24x16 108,11 6x16 114,11 36x16
-link 0 185,95 230x80
-link 0 49,220 30x18
-link 0 161,220 22x18 184,220 8x18 191,220 52x18
-link 0 326,220 68x18
-link 0 476,220 52x18 529,220 8x18 536,220 15x18
-link 0 258,1063 17x45 274,1063 8x45 283,1063 60x45
-link 0 202,1174 26x26
-link 0 236,1174 26x26
-link 0 270,1174 26x26
-link 0 304,1174 26x26
-link 0 338,1174 26x26
-link 0 372,1174 26x26
-link 0 138,1222 42x18 180,1222 6x18 186,1222 54x18
-link 0 282,1222 30x18 312,1222 6x18 318,1222 12x18 330,1222 6x18 336,1222 42x18
-link 0 420,1222 42x18
-link 0 462,1278 66x18
+text 410,915 20px "Wubut: \u{a0}\u{a0} $15.15"
+text 570,914 16px "\u{a0}"
+text 0,940 16px "\u{a0}"
+text 96,965 16px "Lanu rase no rurahi foge gohemak zopul cu codag veh"
+text 188,987 16px "kapico no fiwo foge gukidog."
+text 0,1001 6px "\u{a0}"
+fill 195,1005 210x45 [254, 174, 57, 255]
+text 258,1033 17px "HI GUKIDOG"
+text 0,1070 16px "\u{a0}"
+fill 0,1081 600x192 [48, 55, 59, 255]
+text 0,1103 16px "\u{a0}"
+image 202,1116 26x26 node 345
+text 228,1134 16px "\u{a0}"
+image 236,1116 26x26 node 350
+text 262,1134 16px "\u{a0}"
+image 270,1116 26x26 node 355
+text 296,1134 16px "\u{a0}"
+image 304,1116 26x26 node 360
+text 330,1134 16px "\u{a0}"
+image 338,1116 26x26 node 365
+text 364,1134 16px "\u{a0}"
+image 372,1116 26x26 node 370
+text 0,1158 16px "\u{a0}"
+text 138,1177 12px "KEJATEV NIVUNUSIP \u{a0}\u{a0}|\u{a0}\u{a0} TIPAN SE TASUFID \u{a0}\u{a0}|\u{a0}\u{a0} FABIPIG"
+fill 138,1178 102x1 [132, 135, 137, 255]
+fill 282,1178 96x1 [132, 135, 137, 255]
+fill 420,1178 42x1 [132, 135, 137, 255]
+text 0,1189 6px "\u{a0}"
+text 177,1205 12px "©0\u{200c}274 SASIDUP FUJA. LAD KOPENU KISARERO."
+text 0,1217 6px "\u{a0}"
+text 72,1233 12px "TE SOZ NO WOK CEZU NO MIZAJIF JAR PIWOFIZ HEBOLA LESU RA, KUSALA CALEMIBAHIK"
+fill 462,1234 66x1 [132, 135, 137, 255]
+text 0,1260 16px "\u{a0}"
+link 0 534,11 24x16 558,11 6x16 564,11 36x16
+link 0 185,79 230x80
+link 0 49,204 30x18
+link 0 161,204 22x18 184,204 8x18 191,204 52x18
+link 0 326,204 68x18
+link 0 476,204 52x18 529,204 8x18 536,204 15x18
+link 0 258,1005 17x45 274,1005 8x45 283,1005 60x45
+link 0 202,1116 26x26
+link 0 236,1116 26x26
+link 0 270,1116 26x26
+link 0 304,1116 26x26
+link 0 338,1116 26x26
+link 0 372,1116 26x26
+link 0 138,1164 42x18 180,1164 6x18 186,1164 54x18
+link 0 282,1164 30x18 312,1164 6x18 318,1164 12x18 330,1164 6x18 336,1164 42x18
+link 0 420,1164 42x18
+link 0 462,1220 66x18
 == 600px
-size 600x1331
-fill 0,0 600x1331 [255, 255, 255, 255]
-fill 0,0 600x1331 [255, 255, 255, 255]
-fill 0,0 600x55 [48, 55, 59, 255]
+size 600x1273
+fill 0,0 600x1273 [255, 255, 255, 255]
+fill 0,0 600x1273 [255, 255, 255, 255]
+fill 0,0 600x39 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
 image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
-text 84,23 12px "Fiwo kazike"
-fill 84,24 66x1 [132, 135, 137, 255]
-text 0,40 12px "Piduhuh sije dafo cokim selab no dofac sije"
-text 0,52 6px "\u{a0}"
-fill 0,55 600x1084 [255, 255, 255, 255]
-text 0,80 16px "\u{a0}"
-image 185,95 230x80 node 47
-text 0,195 16px "\u{a0}"
-fill 0,205 600x1 [254, 214, 156, 255]
-text 0,215 6px "\u{a0}"
-text 49,234 15px "SIFA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} TIS TABIWES \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BUCEPABER \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} COJOHIV RA"
-text 0,247 6px "\u{a0}"
-fill 0,252 600x1 [254, 214, 156, 255]
-text 0,283 16px "\u{a0}"
-image 150,303 300x45 node 85
-text 0,357 6px "\u{a0}"
-text 232,378 18px "GEH FOGE KEWEN!"
-text 0,401 16px "\u{a0}"
-fill 0,409 600x1 [214, 215, 216, 255]
-text 0,428 16px "\u{a0}"
-text 219,453 17px "RURAHI FOGE GOHEMAK"
-text 0,475 16px "\u{a0}"
-fill 0,482 290x42 [246, 247, 248, 255]
-text 52,508 17px "KEWEN PEWUFE :"
-text 179,508 17px "J00IV49"
-fill 0,524 290x42 [246, 247, 248, 255]
-text 22,550 17px "LAJO SOFOPOV :"
-text 149,550 17px "PAZ 0\u{200c}8, 137\u{200c}5"
-text 0,578 6px "\u{a0}"
-fill 0,586 600x94 [246, 247, 248, 255]
-text 0,638 16px "\u{a0}"
-text 25,594 6px "\u{a0}"
-text 25,613 17px "JEZIJOFI FAS\u{200c}HEWO : \u{a0}"
-text 204,613 17px "VODEC FUJA DAFO"
-text 25,648 16px "\u{a0}"
-text 205,625 6px "\u{a0}"
-text 205,643 17px "434, Vosa\u{200c}cet nalo 8, Vosa\u{200c}cet nalo 0,"
-text 205,663 17px "Mica\u{200c}hove, Pedo, Nu\u{200c}cor, Mego\u{200c}sac - Cut."
-text 25,676 6px "\u{a0}"
-text 575,638 16px "\u{a0}"
-text 0,697 16px "\u{a0}"
-text 0,722 16px "\u{a0}"
-text 30,722 17px "Jeje"
-text 290,722 17px "Nev"
-text 528,722 17px "Wubut"
-text 570,722 16px "\u{a0}"
-text 0,738 6px "\u{a0}"
-fill 0,743 600x1 [234, 235, 235, 255]
-text 0,753 6px "\u{a0}"
-text 0,775 16px "\u{a0}"
-text 30,775 17px "Tabiwes fuja dafo"
-text 303,775 17px "8"
-text 519,775 17px "$15.15"
-text 570,775 16px "\u{a0}"
+text 534,23 12px "Fiwo kazike"
+fill 534,24 66x1 [132, 135, 137, 255]
+text 0,24 12px "Piduhuh sije dafo cokim selab no dofac sije"
+text 0,36 6px "\u{a0}"
+fill 0,39 600x1042 [255, 255, 255, 255]
+text 0,64 16px "\u{a0}"
+image 185,79 230x80 node 47
+text 0,179 16px "\u{a0}"
+fill 0,189 600x1 [254, 214, 156, 255]
+text 0,199 6px "\u{a0}"
+text 49,218 15px "SIFA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} TIS TABIWES \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BUCEPABER \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} COJOHIV RA"
+text 0,231 6px "\u{a0}"
+fill 0,236 600x1 [254, 214, 156, 255]
+text 0,267 16px "\u{a0}"
+image 150,287 300x45 node 85
+text 0,341 6px "\u{a0}"
+text 232,362 18px "GEH FOGE KEWEN!"
+text 0,385 16px "\u{a0}"
+fill 0,393 600x1 [214, 215, 216, 255]
+text 0,412 16px "\u{a0}"
+text 219,437 17px "RURAHI FOGE GOHEMAK"
+text 0,459 16px "\u{a0}"
+fill 0,466 290x42 [246, 247, 248, 255]
+text 52,492 17px "KEWEN PEWUFE :"
+text 179,492 17px "J00IV49"
+fill 310,466 290x42 [246, 247, 248, 255]
+text 332,492 17px "LAJO SOFOPOV :"
+text 459,492 17px "PAZ 0\u{200c}8, 137\u{200c}5"
+text 0,520 6px "\u{a0}"
+fill 0,528 600x94 [246, 247, 248, 255]
+text 0,580 16px "\u{a0}"
+text 25,536 6px "\u{a0}"
+text 25,555 17px "JEZIJOFI FAS\u{200c}HEWO : \u{a0}"
+text 204,555 17px "VODEC FUJA DAFO"
+text 25,590 16px "\u{a0}"
+text 205,567 6px "\u{a0}"
+text 205,585 17px "434, Vosa\u{200c}cet nalo 8, Vosa\u{200c}cet nalo 0,"
+text 205,605 17px "Mica\u{200c}hove, Pedo, Nu\u{200c}cor, Mego\u{200c}sac - Cut."
+text 25,618 6px "\u{a0}"
+text 575,580 16px "\u{a0}"
+text 0,639 16px "\u{a0}"
+text 0,664 16px "\u{a0}"
+text 30,664 17px "Jeje"
+text 290,664 17px "Nev"
+text 528,664 17px "Wubut"
+text 570,664 16px "\u{a0}"
+text 0,680 6px "\u{a0}"
+fill 0,685 600x1 [234, 235, 235, 255]
+text 0,695 6px "\u{a0}"
+text 0,717 16px "\u{a0}"
+text 30,717 17px "Tabiwes fuja dafo"
+text 303,717 17px "8"
+text 519,717 17px "$15.15"
+text 570,717 16px "\u{a0}"
+text 0,730 6px "\u{a0}"
+text 0,749 16px "\u{a0}"
+text 30,749 17px "Tabiwes fuja dafo"
+text 303,749 17px "8"
+text 519,749 17px "$15.15"
+text 570,749 16px "\u{a0}"
+text 0,765 6px "\u{a0}"
+text 0,776 6px "\u{a0}"
+fill 0,778 600x1 [234, 235, 235, 255]
 text 0,788 6px "\u{a0}"
-text 0,807 16px "\u{a0}"
-text 30,807 17px "Tabiwes fuja dafo"
-text 303,807 17px "8"
-text 519,807 17px "$15.15"
-text 570,807 16px "\u{a0}"
-text 0,823 6px "\u{a0}"
-text 0,834 6px "\u{a0}"
-fill 0,836 600x1 [234, 235, 235, 255]
-text 0,846 6px "\u{a0}"
-text 0,858 6px "\u{a0}"
-text 0,879 16px "\u{a0}"
-text 30,879 17px "Sumiwuwo :"
-text 519,879 17px "$15.15"
-text 570,879 16px "\u{a0}"
+text 0,800 6px "\u{a0}"
+text 0,821 16px "\u{a0}"
+text 30,821 17px "Sumiwuwo :"
+text 519,821 17px "$15.15"
+text 570,821 16px "\u{a0}"
+text 0,833 6px "\u{a0}"
+text 0,851 16px "\u{a0}"
+text 30,851 17px "Jezijofi :"
+text 519,851 17px "$15.15"
+text 570,851 16px "\u{a0}"
+text 0,867 6px "\u{a0}"
+text 0,878 6px "\u{a0}"
+fill 0,881 600x1 [254, 174, 57, 255]
 text 0,891 6px "\u{a0}"
-text 0,909 16px "\u{a0}"
-text 30,909 17px "Jezijofi :"
-text 519,909 17px "$15.15"
-text 570,909 16px "\u{a0}"
-text 0,925 6px "\u{a0}"
-text 0,936 6px "\u{a0}"
-fill 0,939 600x1 [254, 174, 57, 255]
-text 0,949 6px "\u{a0}"
-text 410,973 20px "Wubut: \u{a0}\u{a0} $15.15"
-text 570,972 16px "\u{a0}"
-text 0,998 16px "\u{a0}"
-text 96,1023 16px "Lanu rase no rurahi foge gohemak zopul cu codag veh"
-text 188,1045 16px "kapico no fiwo foge gukidog."
-text 0,1059 6px "\u{a0}"
-fill 195,1063 210x45 [254, 174, 57, 255]
-text 258,1091 17px "HI GUKIDOG"
-text 0,1128 16px "\u{a0}"
-fill 0,1139 600x192 [48, 55, 59, 255]
-text 0,1161 16px "\u{a0}"
-image 202,1174 26x26 node 345
-text 228,1192 16px "\u{a0}"
-image 236,1174 26x26 node 350
-text 262,1192 16px "\u{a0}"
-image 270,1174 26x26 node 355
-text 296,1192 16px "\u{a0}"
-image 304,1174 26x26 node 360
-text 330,1192 16px "\u{a0}"
-image 338,1174 26x26 node 365
-text 364,1192 16px "\u{a0}"
-image 372,1174 26x26 node 370
-text 0,1216 16px "\u{a0}"
-text 138,1235 12px "KEJATEV NIVUNUSIP \u{a0}\u{a0}|\u{a0}\u{a0} TIPAN SE TASUFID \u{a0}\u{a0}|\u{a0}\u{a0} FABIPIG"
-fill 138,1236 102x1 [132, 135, 137, 255]
-fill 282,1236 96x1 [132, 135, 137, 255]
-fill 420,1236 42x1 [132, 135, 137, 255]
-text 0,1247 6px "\u{a0}"
-text 177,1263 12px "©0\u{200c}274 SASIDUP FUJA. LAD KOPENU KISARERO."
-text 0,1275 6px "\u{a0}"
-text 72,1291 12px "TE SOZ NO WOK CEZU NO MIZAJIF JAR PIWOFIZ HEBOLA LESU RA, KUSALA CALEMIBAHIK"
-fill 462,1292 66x1 [132, 135, 137, 255]
-text 0,1318 16px "\u{a0}"
-link 0 84,11 24x16 108,11 6x16 114,11 36x16
-link 0 185,95 230x80
-link 0 49,220 30x18
-link 0 161,220 22x18 184,220 8x18 191,220 52x18
-link 0 326,220 68x18
-link 0 476,220 52x18 529,220 8x18 536,220 15x18
-link 0 258,1063 17x45 274,1063 8x45 283,1063 60x45
-link 0 202,1174 26x26
-link 0 236,1174 26x26
-link 0 270,1174 26x26
-link 0 304,1174 26x26
-link 0 338,1174 26x26
-link 0 372,1174 26x26
-link 0 138,1222 42x18 180,1222 6x18 186,1222 54x18
-link 0 282,1222 30x18 312,1222 6x18 318,1222 12x18 330,1222 6x18 336,1222 42x18
-link 0 420,1222 42x18
-link 0 462,1278 66x18
+text 410,915 20px "Wubut: \u{a0}\u{a0} $15.15"
+text 570,914 16px "\u{a0}"
+text 0,940 16px "\u{a0}"
+text 96,965 16px "Lanu rase no rurahi foge gohemak zopul cu codag veh"
+text 188,987 16px "kapico no fiwo foge gukidog."
+text 0,1001 6px "\u{a0}"
+fill 195,1005 210x45 [254, 174, 57, 255]
+text 258,1033 17px "HI GUKIDOG"
+text 0,1070 16px "\u{a0}"
+fill 0,1081 600x192 [48, 55, 59, 255]
+text 0,1103 16px "\u{a0}"
+image 202,1116 26x26 node 345
+text 228,1134 16px "\u{a0}"
+image 236,1116 26x26 node 350
+text 262,1134 16px "\u{a0}"
+image 270,1116 26x26 node 355
+text 296,1134 16px "\u{a0}"
+image 304,1116 26x26 node 360
+text 330,1134 16px "\u{a0}"
+image 338,1116 26x26 node 365
+text 364,1134 16px "\u{a0}"
+image 372,1116 26x26 node 370
+text 0,1158 16px "\u{a0}"
+text 138,1177 12px "KEJATEV NIVUNUSIP \u{a0}\u{a0}|\u{a0}\u{a0} TIPAN SE TASUFID \u{a0}\u{a0}|\u{a0}\u{a0} FABIPIG"
+fill 138,1178 102x1 [132, 135, 137, 255]
+fill 282,1178 96x1 [132, 135, 137, 255]
+fill 420,1178 42x1 [132, 135, 137, 255]
+text 0,1189 6px "\u{a0}"
+text 177,1205 12px "©0\u{200c}274 SASIDUP FUJA. LAD KOPENU KISARERO."
+text 0,1217 6px "\u{a0}"
+text 72,1233 12px "TE SOZ NO WOK CEZU NO MIZAJIF JAR PIWOFIZ HEBOLA LESU RA, KUSALA CALEMIBAHIK"
+fill 462,1234 66x1 [132, 135, 137, 255]
+text 0,1260 16px "\u{a0}"
+link 0 534,11 24x16 558,11 6x16 564,11 36x16
+link 0 185,79 230x80
+link 0 49,204 30x18
+link 0 161,204 22x18 184,204 8x18 191,204 52x18
+link 0 326,204 68x18
+link 0 476,204 52x18 529,204 8x18 536,204 15x18
+link 0 258,1005 17x45 274,1005 8x45 283,1005 60x45
+link 0 202,1116 26x26
+link 0 236,1116 26x26
+link 0 270,1116 26x26
+link 0 304,1116 26x26
+link 0 338,1116 26x26
+link 0 372,1116 26x26
+link 0 138,1164 42x18 180,1164 6x18 186,1164 54x18
+link 0 282,1164 30x18 312,1164 6x18 318,1164 12x18 330,1164 6x18 336,1164 42x18
+link 0 420,1164 42x18
+link 0 462,1220 66x18
 == 900px
-size 900x1331
-fill 0,0 900x1331 [255, 255, 255, 255]
-fill 0,0 900x1331 [255, 255, 255, 255]
-fill 0,0 900x55 [48, 55, 59, 255]
+size 900x1273
+fill 0,0 900x1273 [255, 255, 255, 255]
+fill 0,0 900x1273 [255, 255, 255, 255]
+fill 0,0 900x39 [48, 55, 59, 255]
 fill 150,0 600x1 [48, 55, 59, 255]
 image 150,0 600x1 node 9
 text 150,8 6px "\u{a0}"
-text 234,23 12px "Fiwo kazike"
-fill 234,24 66x1 [132, 135, 137, 255]
-text 150,40 12px "Piduhuh sije dafo cokim selab no dofac sije"
-text 150,52 6px "\u{a0}"
-fill 0,55 900x1084 [255, 255, 255, 255]
-text 150,80 16px "\u{a0}"
-image 335,95 230x80 node 47
-text 150,195 16px "\u{a0}"
-fill 150,205 600x1 [254, 214, 156, 255]
-text 150,215 6px "\u{a0}"
-text 199,234 15px "SIFA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} TIS TABIWES \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BUCEPABER \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} COJOHIV RA"
-text 150,247 6px "\u{a0}"
-fill 150,252 600x1 [254, 214, 156, 255]
-text 150,283 16px "\u{a0}"
-image 300,303 300x45 node 85
-text 150,357 6px "\u{a0}"
-text 382,378 18px "GEH FOGE KEWEN!"
-text 150,401 16px "\u{a0}"
-fill 150,409 600x1 [214, 215, 216, 255]
-text 150,428 16px "\u{a0}"
-text 369,453 17px "RURAHI FOGE GOHEMAK"
-text 150,475 16px "\u{a0}"
-fill 150,482 290x42 [246, 247, 248, 255]
-text 202,508 17px "KEWEN PEWUFE :"
-text 329,508 17px "J00IV49"
-fill 150,524 290x42 [246, 247, 248, 255]
-text 172,550 17px "LAJO SOFOPOV :"
-text 299,550 17px "PAZ 0\u{200c}8, 137\u{200c}5"
-text 150,578 6px "\u{a0}"
-fill 150,586 600x94 [246, 247, 248, 255]
-text 150,638 16px "\u{a0}"
-text 175,594 6px "\u{a0}"
-text 175,613 17px "JEZIJOFI FAS\u{200c}HEWO : \u{a0}"
-text 354,613 17px "VODEC FUJA DAFO"
-text 175,648 16px "\u{a0}"
-text 355,625 6px "\u{a0}"
-text 355,643 17px "434, Vosa\u{200c}cet nalo 8, Vosa\u{200c}cet nalo 0,"
-text 355,663 17px "Mica\u{200c}hove, Pedo, Nu\u{200c}cor, Mego\u{200c}sac - Cut."
-text 175,676 6px "\u{a0}"
-text 725,638 16px "\u{a0}"
-text 150,697 16px "\u{a0}"
-text 150,722 16px "\u{a0}"
-text 180,722 17px "Jeje"
-text 440,722 17px "Nev"
-text 678,722 17px "Wubut"
-text 720,722 16px "\u{a0}"
-text 150,738 6px "\u{a0}"
-fill 150,743 600x1 [234, 235, 235, 255]
-text 150,753 6px "\u{a0}"
-text 150,775 16px "\u{a0}"
-text 180,775 17px "Tabiwes fuja dafo"
-text 453,775 17px "8"
-text 669,775 17px "$15.15"
-text 720,775 16px "\u{a0}"
+text 684,23 12px "Fiwo kazike"
+fill 684,24 66x1 [132, 135, 137, 255]
+text 150,24 12px "Piduhuh sije dafo cokim selab no dofac sije"
+text 150,36 6px "\u{a0}"
+fill 0,39 900x1042 [255, 255, 255, 255]
+text 150,64 16px "\u{a0}"
+image 335,79 230x80 node 47
+text 150,179 16px "\u{a0}"
+fill 150,189 600x1 [254, 214, 156, 255]
+text 150,199 6px "\u{a0}"
+text 199,218 15px "SIFA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} TIS TABIWES \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BUCEPABER \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} COJOHIV RA"
+text 150,231 6px "\u{a0}"
+fill 150,236 600x1 [254, 214, 156, 255]
+text 150,267 16px "\u{a0}"
+image 300,287 300x45 node 85
+text 150,341 6px "\u{a0}"
+text 382,362 18px "GEH FOGE KEWEN!"
+text 150,385 16px "\u{a0}"
+fill 150,393 600x1 [214, 215, 216, 255]
+text 150,412 16px "\u{a0}"
+text 369,437 17px "RURAHI FOGE GOHEMAK"
+text 150,459 16px "\u{a0}"
+fill 150,466 290x42 [246, 247, 248, 255]
+text 202,492 17px "KEWEN PEWUFE :"
+text 329,492 17px "J00IV49"
+fill 460,466 290x42 [246, 247, 248, 255]
+text 482,492 17px "LAJO SOFOPOV :"
+text 609,492 17px "PAZ 0\u{200c}8, 137\u{200c}5"
+text 150,520 6px "\u{a0}"
+fill 150,528 600x94 [246, 247, 248, 255]
+text 150,580 16px "\u{a0}"
+text 175,536 6px "\u{a0}"
+text 175,555 17px "JEZIJOFI FAS\u{200c}HEWO : \u{a0}"
+text 354,555 17px "VODEC FUJA DAFO"
+text 175,590 16px "\u{a0}"
+text 355,567 6px "\u{a0}"
+text 355,585 17px "434, Vosa\u{200c}cet nalo 8, Vosa\u{200c}cet nalo 0,"
+text 355,605 17px "Mica\u{200c}hove, Pedo, Nu\u{200c}cor, Mego\u{200c}sac - Cut."
+text 175,618 6px "\u{a0}"
+text 725,580 16px "\u{a0}"
+text 150,639 16px "\u{a0}"
+text 150,664 16px "\u{a0}"
+text 180,664 17px "Jeje"
+text 440,664 17px "Nev"
+text 678,664 17px "Wubut"
+text 720,664 16px "\u{a0}"
+text 150,680 6px "\u{a0}"
+fill 150,685 600x1 [234, 235, 235, 255]
+text 150,695 6px "\u{a0}"
+text 150,717 16px "\u{a0}"
+text 180,717 17px "Tabiwes fuja dafo"
+text 453,717 17px "8"
+text 669,717 17px "$15.15"
+text 720,717 16px "\u{a0}"
+text 150,730 6px "\u{a0}"
+text 150,749 16px "\u{a0}"
+text 180,749 17px "Tabiwes fuja dafo"
+text 453,749 17px "8"
+text 669,749 17px "$15.15"
+text 720,749 16px "\u{a0}"
+text 150,765 6px "\u{a0}"
+text 150,776 6px "\u{a0}"
+fill 150,778 600x1 [234, 235, 235, 255]
 text 150,788 6px "\u{a0}"
-text 150,807 16px "\u{a0}"
-text 180,807 17px "Tabiwes fuja dafo"
-text 453,807 17px "8"
-text 669,807 17px "$15.15"
-text 720,807 16px "\u{a0}"
-text 150,823 6px "\u{a0}"
-text 150,834 6px "\u{a0}"
-fill 150,836 600x1 [234, 235, 235, 255]
-text 150,846 6px "\u{a0}"
-text 150,858 6px "\u{a0}"
-text 150,879 16px "\u{a0}"
-text 180,879 17px "Sumiwuwo :"
-text 669,879 17px "$15.15"
-text 720,879 16px "\u{a0}"
+text 150,800 6px "\u{a0}"
+text 150,821 16px "\u{a0}"
+text 180,821 17px "Sumiwuwo :"
+text 669,821 17px "$15.15"
+text 720,821 16px "\u{a0}"
+text 150,833 6px "\u{a0}"
+text 150,851 16px "\u{a0}"
+text 180,851 17px "Jezijofi :"
+text 669,851 17px "$15.15"
+text 720,851 16px "\u{a0}"
+text 150,867 6px "\u{a0}"
+text 150,878 6px "\u{a0}"
+fill 150,881 600x1 [254, 174, 57, 255]
 text 150,891 6px "\u{a0}"
-text 150,909 16px "\u{a0}"
-text 180,909 17px "Jezijofi :"
-text 669,909 17px "$15.15"
-text 720,909 16px "\u{a0}"
-text 150,925 6px "\u{a0}"
-text 150,936 6px "\u{a0}"
-fill 150,939 600x1 [254, 174, 57, 255]
-text 150,949 6px "\u{a0}"
-text 560,973 20px "Wubut: \u{a0}\u{a0} $15.15"
-text 720,972 16px "\u{a0}"
-text 150,998 16px "\u{a0}"
-text 246,1023 16px "Lanu rase no rurahi foge gohemak zopul cu codag veh"
-text 338,1045 16px "kapico no fiwo foge gukidog."
-text 150,1059 6px "\u{a0}"
-fill 345,1063 210x45 [254, 174, 57, 255]
-text 408,1091 17px "HI GUKIDOG"
-text 150,1128 16px "\u{a0}"
-fill 0,1139 900x192 [48, 55, 59, 255]
-text 150,1161 16px "\u{a0}"
-image 352,1174 26x26 node 345
-text 378,1192 16px "\u{a0}"
-image 386,1174 26x26 node 350
-text 412,1192 16px "\u{a0}"
-image 420,1174 26x26 node 355
-text 446,1192 16px "\u{a0}"
-image 454,1174 26x26 node 360
-text 480,1192 16px "\u{a0}"
-image 488,1174 26x26 node 365
-text 514,1192 16px "\u{a0}"
-image 522,1174 26x26 node 370
-text 150,1216 16px "\u{a0}"
-text 288,1235 12px "KEJATEV NIVUNUSIP \u{a0}\u{a0}|\u{a0}\u{a0} TIPAN SE TASUFID \u{a0}\u{a0}|\u{a0}\u{a0} FABIPIG"
-fill 288,1236 102x1 [132, 135, 137, 255]
-fill 432,1236 96x1 [132, 135, 137, 255]
-fill 570,1236 42x1 [132, 135, 137, 255]
-text 150,1247 6px "\u{a0}"
-text 327,1263 12px "©0\u{200c}274 SASIDUP FUJA. LAD KOPENU KISARERO."
-text 150,1275 6px "\u{a0}"
-text 222,1291 12px "TE SOZ NO WOK CEZU NO MIZAJIF JAR PIWOFIZ HEBOLA LESU RA, KUSALA CALEMIBAHIK"
-fill 612,1292 66x1 [132, 135, 137, 255]
-text 150,1318 16px "\u{a0}"
-link 0 234,11 24x16 258,11 6x16 264,11 36x16
-link 0 335,95 230x80
-link 0 199,220 30x18
-link 0 311,220 22x18 334,220 8x18 341,220 52x18
-link 0 476,220 68x18
-link 0 626,220 52x18 679,220 8x18 686,220 15x18
-link 0 408,1063 17x45 424,1063 8x45 433,1063 60x45
-link 0 352,1174 26x26
-link 0 386,1174 26x26
-link 0 420,1174 26x26
-link 0 454,1174 26x26
-link 0 488,1174 26x26
-link 0 522,1174 26x26
-link 0 288,1222 42x18 330,1222 6x18 336,1222 54x18
-link 0 432,1222 30x18 462,1222 6x18 468,1222 12x18 480,1222 6x18 486,1222 42x18
-link 0 570,1222 42x18
-link 0 612,1278 66x18
+text 560,915 20px "Wubut: \u{a0}\u{a0} $15.15"
+text 720,914 16px "\u{a0}"
+text 150,940 16px "\u{a0}"
+text 246,965 16px "Lanu rase no rurahi foge gohemak zopul cu codag veh"
+text 338,987 16px "kapico no fiwo foge gukidog."
+text 150,1001 6px "\u{a0}"
+fill 345,1005 210x45 [254, 174, 57, 255]
+text 408,1033 17px "HI GUKIDOG"
+text 150,1070 16px "\u{a0}"
+fill 0,1081 900x192 [48, 55, 59, 255]
+text 150,1103 16px "\u{a0}"
+image 352,1116 26x26 node 345
+text 378,1134 16px "\u{a0}"
+image 386,1116 26x26 node 350
+text 412,1134 16px "\u{a0}"
+image 420,1116 26x26 node 355
+text 446,1134 16px "\u{a0}"
+image 454,1116 26x26 node 360
+text 480,1134 16px "\u{a0}"
+image 488,1116 26x26 node 365
+text 514,1134 16px "\u{a0}"
+image 522,1116 26x26 node 370
+text 150,1158 16px "\u{a0}"
+text 288,1177 12px "KEJATEV NIVUNUSIP \u{a0}\u{a0}|\u{a0}\u{a0} TIPAN SE TASUFID \u{a0}\u{a0}|\u{a0}\u{a0} FABIPIG"
+fill 288,1178 102x1 [132, 135, 137, 255]
+fill 432,1178 96x1 [132, 135, 137, 255]
+fill 570,1178 42x1 [132, 135, 137, 255]
+text 150,1189 6px "\u{a0}"
+text 327,1205 12px "©0\u{200c}274 SASIDUP FUJA. LAD KOPENU KISARERO."
+text 150,1217 6px "\u{a0}"
+text 222,1233 12px "TE SOZ NO WOK CEZU NO MIZAJIF JAR PIWOFIZ HEBOLA LESU RA, KUSALA CALEMIBAHIK"
+fill 612,1234 66x1 [132, 135, 137, 255]
+text 150,1260 16px "\u{a0}"
+link 0 684,11 24x16 708,11 6x16 714,11 36x16
+link 0 335,79 230x80
+link 0 199,204 30x18
+link 0 311,204 22x18 334,204 8x18 341,204 52x18
+link 0 476,204 68x18
+link 0 626,204 52x18 679,204 8x18 686,204 15x18
+link 0 408,1005 17x45 424,1005 8x45 433,1005 60x45
+link 0 352,1116 26x26
+link 0 386,1116 26x26
+link 0 420,1116 26x26
+link 0 454,1116 26x26
+link 0 488,1116 26x26
+link 0 522,1116 26x26
+link 0 288,1164 42x18 330,1164 6x18 336,1164 54x18
+link 0 432,1164 30x18 462,1164 6x18 468,1164 12x18 480,1164 6x18 486,1164 42x18
+link 0 570,1164 42x18
+link 0 612,1220 66x18

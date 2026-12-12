@@ -37,7 +37,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Block {align Center, width Percent(100.0)}
                                       Link Inline {color #f7931d, align Left} -> https://example.com/j7d7w
-                                        img Remote("https://example.com/svdr3f90iyo4y08862r8ubmfv5hlbjbhh9twgl4fw2nyf4v9bwi8iv4fc011jjlsc50qgx.png") alt="Zolu Sijaw" NonexNone {padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                        img Remote("https://example.com/svdr3f90iyo4y08862r8ubmfv5hlbjbhh9twgl4fw2nyf4v9bwi8iv4fc011jjlsc50qgx.png") alt="Zolu Sijaw" NonexNone {clear Both, padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {bg #212121, width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -50,7 +50,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Kipijivahu Hoha-Pumuj"
                                     Generic Block {align Center, width Percent(100.0)}
-                                      img Remote("https://example.com/8hx5d6ffpullh18y1rxvbpvpxk5qxtckcuok1znv178r8hiq8bei027f0h85c46jq26i4.png") alt="Gudozoki Sijaw" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                      img Remote("https://example.com/8hx5d6ffpullh18y1rxvbpvpxk5qxtckcuok1znv178r8hiq8bei027f0h85c46jq26i4.png") alt="Gudozoki Sijaw" NonexNone {clear Both, margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -71,7 +71,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Link Inline {color #f7931d} -> #
-                                      img Remote("https://example.com/vrv8si00") alt="Potehoj Sijaw" NonexNone
+                                      img Remote("https://example.com/vrv8si00") alt="Potehoj Sijaw" NonexNone {clear Both}
                           ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
                               Generic TableRowGroup {valign Middle}
@@ -85,7 +85,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       Link Inline {color #f7931d} -> #
                                         "Nalig Kave ›"
-                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
                         Row TableRow {valign Top}
@@ -95,7 +95,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Link Inline {color #f7931d} -> #
-                                      img Remote("https://example.com/vrv8si00") alt="Potehoj Sijaw" NonexNone
+                                      img Remote("https://example.com/vrv8si00") alt="Potehoj Sijaw" NonexNone {clear Both}
                           ColumnHeader cell 1x1 InlineBlock {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
                               Generic TableRowGroup {valign Middle}
@@ -109,7 +109,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       Link Inline {color #f7931d} -> #
                                         "Nalig Kave ›"
-                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
                         Row TableRow {valign Top}
@@ -179,7 +179,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Block {align Center, width Percent(100.0)}
                                       Link Inline {color #f7931d, align Left} -> https://example.com/j7d7w
-                                        img Remote("https://example.com/svdr3f90iyo4y08862r8ubmfv5hlbjbhh9twgl4fw2nyf4v9bwi8iv4fc011jjlsc50qgx.png") alt="Zolu Sijaw" NonexNone {width Px(170.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                        img Remote("https://example.com/svdr3f90iyo4y08862r8ubmfv5hlbjbhh9twgl4fw2nyf4v9bwi8iv4fc011jjlsc50qgx.png") alt="Zolu Sijaw" NonexNone {clear Both, width Px(170.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {bg #212121, width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -192,7 +192,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Kipijivahu Hoha-Pumuj"
                                     Generic Block {align Center, width Percent(100.0)}
-                                      img Remote("https://example.com/8hx5d6ffpullh18y1rxvbpvpxk5qxtckcuok1znv178r8hiq8bei027f0h85c46jq26i4.png") alt="Gudozoki Sijaw" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                      img Remote("https://example.com/8hx5d6ffpullh18y1rxvbpvpxk5qxtckcuok1znv178r8hiq8bei027f0h85c46jq26i4.png") alt="Gudozoki Sijaw" NonexNone {clear Both, margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -213,7 +213,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Link Inline {color #f7931d} -> #
-                                      img Remote("https://example.com/vrv8si00") alt="Potehoj Sijaw" NonexNone
+                                      img Remote("https://example.com/vrv8si00") alt="Potehoj Sijaw" NonexNone {clear Both}
                           ColumnHeader cell 1x1 TableCell {width Px(370.66666), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
                               Generic TableRowGroup {valign Middle}
@@ -227,7 +227,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       Link Inline {color #f7931d} -> #
                                         "Nalig Kave ›"
-                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
                         Row TableRow {valign Top}
@@ -237,7 +237,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Link Inline {color #f7931d} -> #
-                                      img Remote("https://example.com/vrv8si00") alt="Potehoj Sijaw" NonexNone
+                                      img Remote("https://example.com/vrv8si00") alt="Potehoj Sijaw" NonexNone {clear Both}
                           ColumnHeader cell 1x1 TableCell {width Px(370.66666), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
                               Generic TableRowGroup {valign Middle}
@@ -251,7 +251,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       Link Inline {color #f7931d} -> #
                                         "Nalig Kave ›"
-                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
                         Row TableRow {valign Top}

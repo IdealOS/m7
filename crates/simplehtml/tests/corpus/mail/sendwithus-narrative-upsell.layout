@@ -6,11 +6,11 @@ fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
 fill 303,0 297x56 [31, 31, 31, 255]
-image 313,10 30x30 node 22
-image 348,10 30x30 node 25
-image 383,10 30x30 node 28
-image 418,10 30x30 node 31
-image 453,10 30x30 node 34
+image 415,10 30x30 node 22
+image 450,10 30x30 node 25
+image 485,10 30x30 node 28
+image 520,10 30x30 node 31
+image 555,10 30x30 node 34
 border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
 text 20,124 35px "Vefezul bu m fake"
 text 20,163 35px "fovilaz!"
@@ -39,11 +39,11 @@ fill 116,561 48x1 [255, 255, 255, 255]
 fill 200,561 42x1 [255, 255, 255, 255]
 fill 278,561 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
-link 0 313,10 30x30
-link 0 348,10 30x30
-link 0 383,10 30x30
-link 0 418,10 30x30
-link 0 453,10 30x30
+link 0 415,10 30x30
+link 0 450,10 30x30
+link 0 485,10 30x30
+link 0 520,10 30x30
+link 0 555,10 30x30
 link 0 59,305 52x33 20,305 130x33
 link 0 20,547 42x19 62,547 6x19 68,547 12x19
 link 0 116,547 48x19
@@ -57,11 +57,11 @@ fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
 fill 303,0 297x56 [31, 31, 31, 255]
-image 313,10 30x30 node 22
-image 348,10 30x30 node 25
-image 383,10 30x30 node 28
-image 418,10 30x30 node 31
-image 453,10 30x30 node 34
+image 415,10 30x30 node 22
+image 450,10 30x30 node 25
+image 485,10 30x30 node 28
+image 520,10 30x30 node 31
+image 555,10 30x30 node 34
 border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
 text 20,124 35px "Vefezul bu m fake"
 text 20,163 35px "fovilaz!"
@@ -90,11 +90,11 @@ fill 116,561 48x1 [255, 255, 255, 255]
 fill 200,561 42x1 [255, 255, 255, 255]
 fill 278,561 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
-link 0 313,10 30x30
-link 0 348,10 30x30
-link 0 383,10 30x30
-link 0 418,10 30x30
-link 0 453,10 30x30
+link 0 415,10 30x30
+link 0 450,10 30x30
+link 0 485,10 30x30
+link 0 520,10 30x30
+link 0 555,10 30x30
 link 0 59,305 52x33 20,305 130x33
 link 0 20,547 42x19 62,547 6x19 68,547 12x19
 link 0 116,547 48x19
@@ -108,11 +108,11 @@ fill 0,0 900x56 [31, 31, 31, 255]
 fill 150,0 303x56 [31, 31, 31, 255]
 image 170,10 142x30 node 15
 fill 453,0 297x56 [31, 31, 31, 255]
-image 463,10 30x30 node 22
-image 498,10 30x30 node 25
-image 533,10 30x30 node 28
-image 568,10 30x30 node 31
-image 603,10 30x30 node 34
+image 565,10 30x30 node 22
+image 600,10 30x30 node 25
+image 635,10 30x30 node 28
+image 670,10 30x30 node 31
+image 705,10 30x30 node 34
 border 0,56 900x321 [0.0, 0.0, 1.0, 0.0]
 text 170,124 35px "Vefezul bu m fake"
 text 170,163 35px "fovilaz!"
@@ -141,11 +141,11 @@ fill 266,561 48x1 [255, 255, 255, 255]
 fill 350,561 42x1 [255, 255, 255, 255]
 fill 428,561 42x1 [255, 255, 255, 255]
 link 0 170,10 142x30
-link 0 463,10 30x30
-link 0 498,10 30x30
-link 0 533,10 30x30
-link 0 568,10 30x30
-link 0 603,10 30x30
+link 0 565,10 30x30
+link 0 600,10 30x30
+link 0 635,10 30x30
+link 0 670,10 30x30
+link 0 705,10 30x30
 link 0 209,305 52x33 170,305 130x33
 link 0 170,547 42x19 212,547 6x19 218,547 12x19
 link 0 266,547 48x19

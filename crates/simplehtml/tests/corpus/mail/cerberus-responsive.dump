@@ -332,7 +332,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                               "Pukih hubebi kuvodu zohelibe"
                             Paragraph Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                               "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
-                            Presentation Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                            Presentation Table {float Left, margin [Px(0.0), Auto, Px(0.0), Auto]}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {bg #222222, valign Middle}
@@ -358,7 +358,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                               "Pukih hubebi kuvodu zohelibe"
                             Paragraph Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                               "Juzutedi tic hisi fefikureteci, gugipew nos fu, jijowibi cezej. Pukih hubebi kuvodu zohelibe ma gukili culonohi bar kizupek nuwone, bar cinituro sovenecen."
-                            Presentation Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                            Presentation Table {float Left, margin [Px(0.0), Auto, Px(0.0), Auto]}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {bg #222222, valign Middle}

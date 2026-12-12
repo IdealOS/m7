@@ -37,7 +37,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Block {align Center, width Percent(100.0)}
                                       Link Inline {color #f7931d, align Left} -> https://example.com/vjw9b
-                                        img Remote("https://example.com/v9p9oeikqpp10uemtlud5vkwi62cfs2yg2fiqyplsj5hc8jp5genzef34pu5qcev8n7ziv.png") alt="Boto Wacad" NonexNone {padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                        img Remote("https://example.com/v9p9oeikqpp10uemtlud5vkwi62cfs2yg2fiqyplsj5hc8jp5genzef34pu5qcev8n7ziv.png") alt="Boto Wacad" NonexNone {clear Both, padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {bg #212121, width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -50,7 +50,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Zise junuk vez bomarop!"
                                     Generic Block {align Center, width Percent(100.0)}
-                                      img Remote("https://example.com/fbvtbqdwle0x9nl9iik98ook0sqryh0mntmyqd50w4csh0pe2z6ny8oyydq60gb34je30.png") alt="Zaganibe Wacad" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                      img Remote("https://example.com/fbvtbqdwle0x9nl9iik98ook0sqryh0mntmyqd50w4csh0pe2z6ny8oyydq60gb34je30.png") alt="Zaganibe Wacad" NonexNone {clear Both, margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -85,7 +85,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                                     "\u{a0} "
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
@@ -130,7 +130,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     " \u{a0}"
-                                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -204,7 +204,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Block {align Center, width Percent(100.0)}
                                       Link Inline {color #f7931d, align Left} -> https://example.com/vjw9b
-                                        img Remote("https://example.com/v9p9oeikqpp10uemtlud5vkwi62cfs2yg2fiqyplsj5hc8jp5genzef34pu5qcev8n7ziv.png") alt="Boto Wacad" NonexNone {width Px(170.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                        img Remote("https://example.com/v9p9oeikqpp10uemtlud5vkwi62cfs2yg2fiqyplsj5hc8jp5genzef34pu5qcev8n7ziv.png") alt="Boto Wacad" NonexNone {clear Both, width Px(170.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {bg #212121, width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -217,7 +217,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Zise junuk vez bomarop!"
                                     Generic Block {align Center, width Percent(100.0)}
-                                      img Remote("https://example.com/fbvtbqdwle0x9nl9iik98ook0sqryh0mntmyqd50w4csh0pe2z6ny8oyydq60gb34je30.png") alt="Zaganibe Wacad" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                      img Remote("https://example.com/fbvtbqdwle0x9nl9iik98ook0sqryh0mntmyqd50w4csh0pe2z6ny8oyydq60gb34je30.png") alt="Zaganibe Wacad" NonexNone {clear Both, margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -252,7 +252,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                                     "\u{a0} "
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
@@ -297,7 +297,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     " \u{a0}"
-                                    Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
+                                    Separator Block {clear Both, margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}

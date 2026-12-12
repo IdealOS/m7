@@ -26,13 +26,13 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(150.0)}
+                                  LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle, underline true}
                                           Link Inline -> #
                                             "Pido rutevo"
-                                  LayoutTable Table {width Px(400.0)}
+                                  LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
@@ -128,14 +128,14 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {bg #f6f7f8, width Px(290.0)}
+                                  LayoutTable Table {bg #f6f7f8, float Left, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #30373b, size 17, weight 700, Sans, align Center, valign Middle}
                                           Generic Inline {color #feae39}
                                             "tupuh retadu :"
                                           " J3\u{200c}7EG97 "
-                                  LayoutTable Table {width Px(290.0)}
+                                  LayoutTable Table {float Right, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Top}
@@ -303,13 +303,13 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(150.0)}
+                                  LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle, underline true}
                                           Link Inline -> #
                                             "Pido rutevo"
-                                  LayoutTable Table {width Px(400.0)}
+                                  LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
@@ -405,14 +405,14 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {bg #f6f7f8, width Px(290.0)}
+                                  LayoutTable Table {bg #f6f7f8, float Left, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #30373b, size 17, weight 700, Sans, align Center, valign Middle}
                                           Generic Inline {color #feae39}
                                             "tupuh retadu :"
                                           " J3\u{200c}7EG97 "
-                                  LayoutTable Table {width Px(290.0)}
+                                  LayoutTable Table {float Right, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Top}
@@ -580,13 +580,13 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(150.0)}
+                                  LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle, underline true}
                                           Link Inline -> #
                                             "Pido rutevo"
-                                  LayoutTable Table {width Px(400.0)}
+                                  LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
@@ -682,14 +682,14 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {bg #f6f7f8, width Px(290.0)}
+                                  LayoutTable Table {bg #f6f7f8, float Left, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #30373b, size 17, weight 700, Sans, align Center, valign Middle}
                                           Generic Inline {color #feae39}
                                             "tupuh retadu :"
                                           " J3\u{200c}7EG97 "
-                                  LayoutTable Table {width Px(290.0)}
+                                  LayoutTable Table {float Right, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Top}

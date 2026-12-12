@@ -8,7 +8,7 @@
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use simplehtml::layout::check_widths;
 use simplehtml::style::{
-    Border, BorderStyle, Display, Family, Length, LineHeight, ListStyle, OverflowWrap, Style, TextAlign, TextTransform,
+    Border, BorderStyle, Display, Family, Length, LineHeight, ListStyle, OverflowWrap, Side, Style, TextAlign, TextTransform,
     VerticalAlign, WhiteSpace,
 };
 use simplehtml::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Rgba, Role, VERSION};
@@ -163,7 +163,7 @@ fn style(u: &mut Unstructured) -> Result<Style> {
     )?;
     let mut s = Style { display, ..Style::default() };
     for _ in 0..u.int_in_range(0..=12)? {
-        match u.int_in_range(0..=32)? {
+        match u.int_in_range(0..=34)? {
             0 => s.color = rgba(u)?,
             1 => s.background = rgba(u)?,
             2 => s.family = pick(u, &[Family::Sans, Family::Serif, Family::Mono])?,
@@ -240,6 +240,8 @@ fn style(u: &mut Unstructured) -> Result<Style> {
                 s.overflow_wrap = pick(u, &[Normal, BreakWord, Anywhere])?
             }
             31 => s.break_all = u.arbitrary()?,
+            32 => s.float = pick(u, &[Side::None, Side::Left, Side::Right])?,
+            33 => s.clear = pick(u, &[Side::None, Side::Left, Side::Right, Side::Both])?,
             _ => s.rtl = u.arbitrary()?,
         }
     }

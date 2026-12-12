@@ -97,3 +97,26 @@ fn every_email_in_the_perf_corpus_normalizes_and_lays_out() {
     assert_eq!(n, 25, "every email tools/gen-email-corpus writes, and the 15 ads");
     println!("most fuel any email used: {:.1}% of its budget", most * 100.0);
 }
+
+#[test]
+fn floats_stay_cheap_however_many() {
+    // A float as high as can be with paragraphs beside it, each of which
+    // finds its lines' room; then thousands of floats side by side.
+    let mut html = String::from("<div style='float:left;width:100px;height:99999px'></div>");
+    for i in 0..2000 {
+        html.push_str(&format!("<p>Paragraph {i} beside a tall float, with a few words to wrap.</p>"));
+    }
+    for i in 0..3000 {
+        html.push_str(&format!(
+            "<div style='float:left;width:{}px;height:{}px'>{i}</div>",
+            10 + i % 7,
+            5 + i % 11
+        ));
+    }
+    let doc = normalize(&html);
+    let started = Instant::now();
+    let laid = layout(&doc, 600.0, &mut FixedMeasure, &|_| None);
+    let laid_out = started.elapsed();
+    assert!(laid.height >= 99999.0, "the page holds its floats: {}", laid.height);
+    assert!(laid_out.as_secs_f32() < 3.0, "layout took {laid_out:?}");
+}

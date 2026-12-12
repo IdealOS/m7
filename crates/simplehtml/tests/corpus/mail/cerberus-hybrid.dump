@@ -365,7 +365,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                                   "Hosek baheke dopiwi himurobo"
                                 Paragraph Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                   "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih."
-                                Presentation Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                Presentation Table {float Left, margin [Px(0.0), Auto, Px(0.0), Auto]}
                                   Generic TableRowGroup {valign Middle}
                                     Presentation TableRow
                                       Presentation cell 1x1 TableCell {bg #222222, valign Middle}
@@ -392,7 +392,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                                   "Hosek baheke dopiwi himurobo"
                                 Paragraph Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                   "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih."
-                                Presentation Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                Presentation Table {float Left, margin [Px(0.0), Auto, Px(0.0), Auto]}
                                   Generic TableRowGroup {valign Middle}
                                     Presentation TableRow
                                       Presentation cell 1x1 TableCell {bg #222222, valign Middle}

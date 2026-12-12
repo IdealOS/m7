@@ -1,7 +1,7 @@
 == 360px
-size 360x955
-fill 0,0 360x955 [238, 235, 235, 255]
-fill 0,0 600x955 [238, 235, 235, 255]
+size 360x734
+fill 0,0 360x734 [238, 235, 235, 255]
+fill 0,0 600x734 [238, 235, 235, 255]
 image 144,0 311x83 node 15
 fill 0,88 600x125 [59, 205, 176, 255]
 fill 0,88 600x125 [59, 205, 176, 255]
@@ -9,8 +9,8 @@ text 290,124 40px "\u{a0}"
 text 60,172 40px "Mub'ja kofuro gepijafa!"
 text 78,206 24px "Wiw sil zi gerew hudes tih kavafikab."
 image 0,213 0x0 node 35
-fill 0,213 600x476 [255, 255, 255, 255]
-fill 0,213 600x476 [255, 255, 255, 255]
+fill 0,213 600x255 [255, 255, 255, 255]
+fill 0,213 600x255 [255, 255, 255, 255]
 image 60,245 60x62 node 45
 text 120,273 18px "Manadom Darocavipe"
 text 120,295 18px "Fasadive"
@@ -20,35 +20,35 @@ text 120,374 18px "Piwe"
 image 60,403 60x60 node 57
 text 120,430 18px "Manadom reh wu"
 text 120,452 18px "fasadive!"
-text 20,508 20px "wiw pana gema puw mub'ja"
-text 20,532 20px "keba!"
-text 20,554 18px "Sa dili mub re vacitu lawe"
-text 20,575 18px "manadom zimizozivir. Le"
-text 20,597 18px "lijig je dici j hisemel"
-text 20,619 18px "tisi lawe manadom, pira"
-text 20,640 18px "zimizozivir sowe hodi bo"
-text 20,662 18px "fohiru mek mub re vic gaji"
-text 20,683 18px "je."
-fill 0,689 600x88 [255, 255, 255, 255]
-fill 190,710 220x45 [245, 119, 78, 255]
-text 237,738 18px "Vacitu Manadom"
-fill 0,777 600x178 [54, 54, 54, 255]
-fill 0,777 600x126 [54, 54, 54, 255]
-image 191,820 62x56 node 89
-image 262,820 68x56 node 91
-image 339,820 61x56 node 93
-text 209,916 14px "© 3351 Cej Rugule Vesetese"
-text 164,937 14px "Bepe je bujocup | Buzerig | Jejawalekib"
-text 0,952 12px "\u{a0}"
+text 326,274 20px "wiw pana gema puw mub'ja"
+text 326,298 20px "keba!"
+text 326,321 18px "Sa dili mub re vacitu lawe"
+text 326,342 18px "manadom zimizozivir. Le"
+text 326,364 18px "lijig je dici j hisemel"
+text 326,385 18px "tisi lawe manadom, pira"
+text 326,407 18px "zimizozivir sowe hodi bo"
+text 326,429 18px "fohiru mek mub re vic gaji"
+text 326,450 18px "je."
+fill 0,468 600x88 [255, 255, 255, 255]
+fill 190,490 220x45 [245, 119, 78, 255]
+text 237,518 18px "Vacitu Manadom"
+fill 0,556 600x178 [54, 54, 54, 255]
+fill 0,556 600x126 [54, 54, 54, 255]
+image 191,599 62x56 node 89
+image 262,599 68x56 node 91
+image 339,599 61x56 node 93
+text 209,695 14px "© 3351 Cej Rugule Vesetese"
+text 164,716 14px "Bepe je bujocup | Buzerig | Jejawalekib"
+text 0,731 12px "\u{a0}"
 link 0 144,0 311x83
-link 1 237,710 54x45 291,710 9x45 300,710 63x45 190,710 220x45
-link 0 164,924 28x17 192,924 7x17 198,924 14x17 212,924 7x17 220,924 49x17
-link 0 290,924 49x17
-link 0 360,924 77x17
+link 1 237,490 54x45 291,490 9x45 300,490 63x45 190,490 220x45
+link 0 164,703 28x17 192,703 7x17 198,703 14x17 212,703 7x17 220,703 49x17
+link 0 290,703 49x17
+link 0 360,703 77x17
 == 600px
-size 600x955
-fill 0,0 600x955 [238, 235, 235, 255]
-fill 0,0 600x955 [238, 235, 235, 255]
+size 600x734
+fill 0,0 600x734 [238, 235, 235, 255]
+fill 0,0 600x734 [238, 235, 235, 255]
 image 144,0 311x83 node 15
 fill 0,88 600x125 [59, 205, 176, 255]
 fill 0,88 600x125 [59, 205, 176, 255]
@@ -56,8 +56,8 @@ text 290,124 40px "\u{a0}"
 text 60,172 40px "Mub'ja kofuro gepijafa!"
 text 78,206 24px "Wiw sil zi gerew hudes tih kavafikab."
 image 0,213 0x0 node 35
-fill 0,213 600x476 [255, 255, 255, 255]
-fill 0,213 600x476 [255, 255, 255, 255]
+fill 0,213 600x255 [255, 255, 255, 255]
+fill 0,213 600x255 [255, 255, 255, 255]
 image 60,245 60x62 node 45
 text 120,273 18px "Manadom Darocavipe"
 text 120,295 18px "Fasadive"
@@ -67,35 +67,35 @@ text 120,374 18px "Piwe"
 image 60,403 60x60 node 57
 text 120,430 18px "Manadom reh wu"
 text 120,452 18px "fasadive!"
-text 20,508 20px "wiw pana gema puw mub'ja"
-text 20,532 20px "keba!"
-text 20,554 18px "Sa dili mub re vacitu lawe"
-text 20,575 18px "manadom zimizozivir. Le"
-text 20,597 18px "lijig je dici j hisemel"
-text 20,619 18px "tisi lawe manadom, pira"
-text 20,640 18px "zimizozivir sowe hodi bo"
-text 20,662 18px "fohiru mek mub re vic gaji"
-text 20,683 18px "je."
-fill 0,689 600x88 [255, 255, 255, 255]
-fill 190,710 220x45 [245, 119, 78, 255]
-text 237,738 18px "Vacitu Manadom"
-fill 0,777 600x178 [54, 54, 54, 255]
-fill 0,777 600x126 [54, 54, 54, 255]
-image 191,820 62x56 node 89
-image 262,820 68x56 node 91
-image 339,820 61x56 node 93
-text 209,916 14px "© 3351 Cej Rugule Vesetese"
-text 164,937 14px "Bepe je bujocup | Buzerig | Jejawalekib"
-text 0,952 12px "\u{a0}"
+text 326,274 20px "wiw pana gema puw mub'ja"
+text 326,298 20px "keba!"
+text 326,321 18px "Sa dili mub re vacitu lawe"
+text 326,342 18px "manadom zimizozivir. Le"
+text 326,364 18px "lijig je dici j hisemel"
+text 326,385 18px "tisi lawe manadom, pira"
+text 326,407 18px "zimizozivir sowe hodi bo"
+text 326,429 18px "fohiru mek mub re vic gaji"
+text 326,450 18px "je."
+fill 0,468 600x88 [255, 255, 255, 255]
+fill 190,490 220x45 [245, 119, 78, 255]
+text 237,518 18px "Vacitu Manadom"
+fill 0,556 600x178 [54, 54, 54, 255]
+fill 0,556 600x126 [54, 54, 54, 255]
+image 191,599 62x56 node 89
+image 262,599 68x56 node 91
+image 339,599 61x56 node 93
+text 209,695 14px "© 3351 Cej Rugule Vesetese"
+text 164,716 14px "Bepe je bujocup | Buzerig | Jejawalekib"
+text 0,731 12px "\u{a0}"
 link 0 144,0 311x83
-link 1 237,710 54x45 291,710 9x45 300,710 63x45 190,710 220x45
-link 0 164,924 28x17 192,924 7x17 198,924 14x17 212,924 7x17 220,924 49x17
-link 0 290,924 49x17
-link 0 360,924 77x17
+link 1 237,490 54x45 291,490 9x45 300,490 63x45 190,490 220x45
+link 0 164,703 28x17 192,703 7x17 198,703 14x17 212,703 7x17 220,703 49x17
+link 0 290,703 49x17
+link 0 360,703 77x17
 == 900px
-size 900x955
-fill 0,0 900x955 [238, 235, 235, 255]
-fill 0,0 900x955 [238, 235, 235, 255]
+size 900x900
+fill 0,0 900x900 [238, 235, 235, 255]
+fill 0,0 900x734 [238, 235, 235, 255]
 image 294,0 311x83 node 15
 fill 150,88 600x125 [59, 205, 176, 255]
 fill 150,88 600x125 [59, 205, 176, 255]
@@ -103,8 +103,8 @@ text 440,124 40px "\u{a0}"
 text 210,172 40px "Mub'ja kofuro gepijafa!"
 text 228,206 24px "Wiw sil zi gerew hudes tih kavafikab."
 image 150,213 0x0 node 35
-fill 150,213 600x476 [255, 255, 255, 255]
-fill 150,213 600x476 [255, 255, 255, 255]
+fill 150,213 600x255 [255, 255, 255, 255]
+fill 150,213 600x255 [255, 255, 255, 255]
 image 210,245 60x62 node 45
 text 270,273 18px "Manadom Darocavipe"
 text 270,295 18px "Fasadive"
@@ -114,28 +114,28 @@ text 270,374 18px "Piwe"
 image 210,403 60x60 node 57
 text 270,430 18px "Manadom reh wu"
 text 270,452 18px "fasadive!"
-text 170,508 20px "wiw pana gema puw mub'ja"
-text 170,532 20px "keba!"
-text 170,554 18px "Sa dili mub re vacitu lawe"
-text 170,575 18px "manadom zimizozivir. Le"
-text 170,597 18px "lijig je dici j hisemel"
-text 170,619 18px "tisi lawe manadom, pira"
-text 170,640 18px "zimizozivir sowe hodi bo"
-text 170,662 18px "fohiru mek mub re vic gaji"
-text 170,683 18px "je."
-fill 150,689 600x88 [255, 255, 255, 255]
-fill 340,710 220x45 [245, 119, 78, 255]
-text 387,738 18px "Vacitu Manadom"
-fill 150,777 600x178 [54, 54, 54, 255]
-fill 150,777 600x126 [54, 54, 54, 255]
-image 341,820 62x56 node 89
-image 412,820 68x56 node 91
-image 489,820 61x56 node 93
-text 359,916 14px "© 3351 Cej Rugule Vesetese"
-text 314,937 14px "Bepe je bujocup | Buzerig | Jejawalekib"
-text 150,952 12px "\u{a0}"
+text 476,274 20px "wiw pana gema puw mub'ja"
+text 476,298 20px "keba!"
+text 476,321 18px "Sa dili mub re vacitu lawe"
+text 476,342 18px "manadom zimizozivir. Le"
+text 476,364 18px "lijig je dici j hisemel"
+text 476,385 18px "tisi lawe manadom, pira"
+text 476,407 18px "zimizozivir sowe hodi bo"
+text 476,429 18px "fohiru mek mub re vic gaji"
+text 476,450 18px "je."
+fill 150,468 600x88 [255, 255, 255, 255]
+fill 340,490 220x45 [245, 119, 78, 255]
+text 387,518 18px "Vacitu Manadom"
+fill 150,556 600x178 [54, 54, 54, 255]
+fill 150,556 600x126 [54, 54, 54, 255]
+image 341,599 62x56 node 89
+image 412,599 68x56 node 91
+image 489,599 61x56 node 93
+text 359,695 14px "© 3351 Cej Rugule Vesetese"
+text 314,716 14px "Bepe je bujocup | Buzerig | Jejawalekib"
+text 150,731 12px "\u{a0}"
 link 0 294,0 311x83
-link 1 387,710 54x45 441,710 9x45 450,710 63x45 340,710 220x45
-link 0 314,924 28x17 342,924 7x17 348,924 14x17 362,924 7x17 370,924 49x17
-link 0 440,924 49x17
-link 0 510,924 77x17
+link 1 387,490 54x45 441,490 9x45 450,490 63x45 340,490 220x45
+link 0 314,703 28x17 342,703 7x17 348,703 14x17 362,703 7x17 370,703 49x17
+link 0 440,703 49x17
+link 0 510,703 77x17

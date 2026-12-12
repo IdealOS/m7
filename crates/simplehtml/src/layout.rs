@@ -22,7 +22,7 @@ use serde::Serialize;
 
 use crate::color::Rgba;
 use crate::style::{
-    BorderStyle, Display, Family, Length, LineHeight, ListStyle, OverflowWrap, Style, TextAlign,
+    BorderStyle, Display, Family, Length, LineHeight, ListStyle, OverflowWrap, Side, Style, TextAlign,
     TextTransform, VerticalAlign, WhiteSpace,
 };
 use crate::tree::{Doc, Image, Kind, NodeId, Role};
@@ -854,6 +854,22 @@ struct Laid {
     last_baseline: Option<f32>,
 }
 
+/// The most floats beside one another: more are laid out as blocks, so
+/// placing each stays cheap.
+const MAX_FLOATS: usize = 64;
+
+/// A float's margin box, placed in the block formatting context being laid
+/// out: lines beside it are shortened, and boxes that can't go under it
+/// (tables, pictures) are narrowed.
+#[derive(Clone, Copy, Debug)]
+struct Float {
+    left: bool,
+    x0: f32,
+    x1: f32,
+    top: f32,
+    bottom: f32,
+}
+
 /// A child of a block in flow order, with the link it's inside (if the link
 /// is an inline that holds blocks, as `<a><div>…</div></a>` does).
 #[derive(Clone, Copy)]
@@ -926,6 +942,9 @@ struct Engine<'a> {
     /// The height the next [`Engine::block_box`] is at least: a stretched
     /// flex item's.
     forced_height: Option<f32>,
+    /// The floats placed so far in the block formatting context being laid
+    /// out, in the coordinates of what's being laid out now.
+    floats: Vec<Float>,
 }
 
 /// `l` in pixels, a percentage of `of`: within [`MAX_LENGTH`] either way, as
@@ -1109,6 +1128,7 @@ impl<'a> Engine<'a> {
             scratch: Scratch::default(),
             widths_only: false,
             forced_height: None,
+            floats: Vec::new(),
         }
     }
 
@@ -1276,6 +1296,17 @@ impl<'a> Engine<'a> {
 
     fn is_block(&self, id: NodeId) -> bool {
         !matches!(self.display(id), Display::Inline | Display::InlineBlock | Display::None)
+            || self.is_float(id)
+    }
+
+    /// A float: laid out as a block (CSS 2.1 9.7), beside what follows.
+    fn is_float(&self, id: NodeId) -> bool {
+        !matches!(self.node(id).kind, Kind::Text(_) | Kind::Break)
+            && self.style(id).float != Side::None
+            && !matches!(
+                self.display(id),
+                Display::None | Display::TableRowGroup | Display::TableRow | Display::TableCell
+            )
     }
 
     /// The children a node shows: a closed `<details>` shows only its summary.
@@ -1421,6 +1452,7 @@ impl<'a> Engine<'a> {
     /// the formatting context.
     fn is_bfc(&self, id: NodeId) -> bool {
         self.style(id).overflow_hidden
+            || self.is_float(id)
             || matches!(
                 self.display(id),
                 Display::Table
@@ -1545,7 +1577,10 @@ impl<'a> Engine<'a> {
                 Length::Px(h) => Some(h),
                 _ => forced.map(|f| (f - pt - pb - b[0] - b[2]).max(0.0)),
             };
-            self.flex(id, &kids, link, cx, cy, cwid, given, opacity)
+            let outer = std::mem::take(&mut self.floats);
+            let laid = self.flex(id, &kids, link, cx, cy, cwid, given, opacity);
+            self.floats = outer;
+            laid
         } else {
             self.content(id, &kids, link, cx, cy, cwid, opacity)
         };
@@ -1736,6 +1771,10 @@ impl<'a> Engine<'a> {
     ) -> Laid {
         let mut flow = Vec::new();
         self.flow(kids, link, &mut flow);
+        // A formatting context of its own (and the page's) keeps the floats
+        // inside it to itself, and is as high as they are.
+        let outer_floats =
+            (container == 0 || self.is_bfc(container)).then(|| std::mem::take(&mut self.floats));
         let s = self.style(container);
         let through_top =
             !self.is_bfc(container) && s.border[0].used_width() == 0.0 && px(s.padding[0], w) == 0.0;
@@ -1778,6 +1817,13 @@ impl<'a> Engine<'a> {
                     first = false;
                     continue;
                 }
+                Flow::Block(c, blink) if self.is_float(c) && self.floats.len() < MAX_FLOATS => {
+                    // Floats above this are done with: nothing below is beside them.
+                    self.floats.retain(|f| f.bottom > cursor);
+                    let at = cursor + pending.map_or(0.0, |p| self.collapsed_bottom(p, w));
+                    self.place_float(c, blink, x, at, w, opacity);
+                    i += 1;
+                }
                 Flow::Block(c, blink) => {
                     // A first child's top margin shows outside, where the
                     // container lets it through: then it isn't needed here.
@@ -1787,8 +1833,19 @@ impl<'a> Engine<'a> {
                         let before = pending.take().map_or(0.0, |p| self.collapsed_bottom(p, w));
                         collapse(before, self.collapsed_top(c, w))
                     };
-                    let (bw, left) = self.block_width(c, w, align);
-                    let at = cursor + m;
+                    let mut at = cursor + m;
+                    let clear = self.style(c).clear;
+                    if clear != Side::None {
+                        at = at.max(self.cleared(clear));
+                    }
+                    // Boxes that can't go under a float (tables, pictures,
+                    // `overflow: hidden`) go beside it, or below.
+                    let (mut bx, mut room) = (x, w);
+                    if !self.floats.is_empty() && self.is_bfc(c) {
+                        (at, bx, room) = self.beside_floats(c, at, x, w);
+                    }
+                    let (bw, left) = self.block_width(c, room, align);
+                    let x = bx;
                     let before = self.sink.links.len();
                     let laid = self.block_box(c, x + left, at, bw, opacity);
                     let own = self.link_of(c);
@@ -1835,7 +1892,156 @@ impl<'a> Engine<'a> {
         if !through_bottom && let Some(p) = pending {
             cursor += self.collapsed_bottom(p, w);
         }
+        if let Some(outer) = outer_floats {
+            cursor = self.floats.iter().map(|f| f.bottom).fold(cursor, f32::max);
+            self.floats = outer;
+        }
         out.height = cursor - y;
+        out
+    }
+
+    /// Lays float `c` out at `y` or below, as far left (or right) in the
+    /// line `x`..`x + w` as the floats already there let it go.
+    #[allow(clippy::too_many_arguments)]
+    fn place_float(&mut self, c: NodeId, link: Option<(NodeId, u32)>, x: f32, y: f32, w: f32, opacity: f32) {
+        let s = self.style(c);
+        let left = s.float == Side::Left;
+        let m = |l: Length| if l == Length::Auto { 0.0 } else { px(l, w) };
+        let (mt, mr, mb, ml) = (m(s.margin[0]), m(s.margin[1]), m(s.margin[2]), m(s.margin[3]));
+        // As wide as its content, within the line (shrink-to-fit, 10.3.5),
+        // unless it has a width.
+        let shrinks = s.width == Length::Auto
+            && self.display(c) != Display::Table
+            && !matches!(self.node(c).kind, Kind::Image(_));
+        let bw = if shrinks {
+            let (lo, hi) = self.contribution(c);
+            (hi.min(w).max(lo) - ml.max(0.0) - mr.max(0.0)).max(0.0)
+        } else {
+            self.block_width(c, w, TextAlign::Start).0
+        };
+        let outer = (bw + ml + mr).max(0.0);
+        let mut top = y;
+        if s.clear != Side::None {
+            top = top.max(self.cleared(s.clear));
+        }
+        // Never above an earlier float (CSS 2.1 9.5.1, rule 5).
+        if let Some(f) = self.floats.last() {
+            top = top.max(f.top);
+        }
+        let fx = loop {
+            let (l, r) = self.room(x, w, top, top);
+            let at = if left { l } else { (r - outer).max(x) };
+            if r - l + 0.01 >= outer {
+                break at;
+            }
+            match self.next_bottom(top) {
+                Some(b) => top = b,
+                None => break at,
+            }
+        };
+        let before = self.sink.links.len();
+        let laid = self.block_box(c, fx + ml, top + mt, bw, opacity);
+        if let Some((ln, l)) = link
+            && self.link_of(c).is_none()
+        {
+            // A picture inside a link: all of it is the link.
+            self.sink.links.truncate(before);
+            self.sink.links.push((ln, l, Rect { x: fx + ml, y: top + mt, w: bw, h: laid.height }));
+        }
+        let bottom = top + (mt + laid.height + mb).max(0.0);
+        self.floats.push(Float { left, x0: fx, x1: fx + outer, top, bottom });
+    }
+
+    /// Where block `c`, at `at` in the line `x`..`x + w`, goes beside the
+    /// floats there: its top (lower, if it doesn't fit beside them), and
+    /// the left and width of the room it has.
+    fn beside_floats(&mut self, c: NodeId, at: f32, x: f32, w: f32) -> (f32, f32, f32) {
+        let s = self.style(c);
+        let need = match (&self.node(c).kind, self.display(c)) {
+            (Kind::Image(_), _) => self.block_width(c, w, TextAlign::Start).0,
+            (_, Display::Table) => {
+                let pb = self.h_padding_border(s, w);
+                let min = self.intrinsic_of(c).0 + pb;
+                if let Length::Px(p) = s.width { min.max(p + pb) } else { min }
+            }
+            _ => 0.0,
+        };
+        let mut at = at;
+        loop {
+            let (l, r) = self.room(x, w, at, at);
+            if r - l + 0.01 >= need {
+                return (at, l, r - l);
+            }
+            match self.next_bottom(at) {
+                Some(b) => at = b,
+                None => return (at, l, r - l),
+            }
+        }
+    }
+
+    /// The room floats leave in the line `x`..`x + w` from `top` to
+    /// `bottom`: its left and right.
+    fn room(&self, x: f32, w: f32, top: f32, bottom: f32) -> (f32, f32) {
+        let (mut l, mut r) = (x, x + w);
+        for f in &self.floats {
+            if f.top < bottom.max(top + 0.01) && f.bottom > top + 0.01 {
+                if f.left {
+                    l = l.max(f.x1);
+                } else {
+                    r = r.min(f.x0);
+                }
+            }
+        }
+        (l, r.max(l))
+    }
+
+    /// The nearest bottom of a float below `y`.
+    fn next_bottom(&self, y: f32) -> Option<f32> {
+        self.floats.iter().map(|f| f.bottom).filter(|&b| b > y + 0.01).min_by(f32::total_cmp)
+    }
+
+    /// The bottom of the floats on `side`, which `clear: side` goes below.
+    fn cleared(&self, side: Side) -> f32 {
+        self.floats
+            .iter()
+            .filter(|f| side == Side::Both || f.left == (side == Side::Left))
+            .map(|f| f.bottom)
+            .fold(f32::NEG_INFINITY, f32::max)
+    }
+
+    /// Each line's room (left, from `x`, and width) beside the floats, for
+    /// a run at `y` made of `pieces`: moved down (`y`) past floats its
+    /// widest word doesn't fit beside. Lines past the floats are `w` wide.
+    fn bands(&self, pieces: &[Piece], container: NodeId, x: f32, w: f32, y: &mut f32) -> Vec<(f32, f32)> {
+        let lh = line_height(self.style(container)).max(1.0);
+        let need = pieces
+            .iter()
+            .map(|p| match p {
+                Piece::Word { width, .. } | Piece::Atomic { width, .. } => *width,
+                _ => 0.0,
+            })
+            .fold(0.0, f32::max)
+            .min(w);
+        loop {
+            let (l, r) = self.room(x, w, *y, *y + lh);
+            if r - l + 0.01 >= need {
+                break;
+            }
+            match self.next_bottom(*y) {
+                Some(b) => *y = b,
+                None => break,
+            }
+        }
+        let end = self.floats.iter().map(|f| f.bottom).fold(*y, f32::max);
+        // No more lines than pieces.
+        let most = pieces.len() + 1;
+        let mut out = Vec::new();
+        let mut t = *y;
+        while t < end && out.len() < most {
+            let (l, r) = self.room(x, w, t, t + lh);
+            out.push((l - x, r - l));
+            t += lh;
+        }
         out
     }
 
@@ -1875,12 +2081,19 @@ impl<'a> Engine<'a> {
         }
         let cs = self.style(container);
         let indent = if first_in_block { px(cs.text_indent, w) } else { 0.0 };
+        // Beside floats, lines are shorter, and the run may start lower.
+        let mut top = y;
+        let bands = if self.floats.iter().any(|f| f.bottom > y + 0.01) {
+            self.bands(&pieces, container, x, w, &mut top)
+        } else {
+            Vec::new()
+        };
         let mut placed = std::mem::take(&mut self.scratch.placed);
         let mut lines = std::mem::take(&mut self.scratch.lines);
         placed.clear();
         lines.clear();
-        self.break_lines(&mut pieces, w, indent, &mut placed, &mut lines);
-        let mut cursor = y;
+        self.break_lines(&mut pieces, w, indent, &bands, &mut placed, &mut lines);
+        let mut cursor = top;
         let mut out = Laid::default();
         for (n, line) in lines.iter().enumerate() {
             if cursor > self.until {
@@ -1891,8 +2104,9 @@ impl<'a> Engine<'a> {
                 break;
             }
             self.stats.lines += 1;
-            let line_x = if n == 0 { x + indent } else { x };
-            let line_w = if n == 0 { w - indent } else { w };
+            let (bx, bw) = bands.get(n).copied().unwrap_or((0.0, w));
+            let line_x = if n == 0 { x + bx + indent } else { x + bx };
+            let line_w = if n == 0 { bw - indent } else { bw };
             let on_line = &placed[line.start..line.end];
             let baseline =
                 self.place_line(container, on_line, line.width, line_x, cursor, line_w, w, opacity);
@@ -2135,6 +2349,7 @@ impl<'a> Engine<'a> {
         pieces: &mut Vec<Piece<'a>>,
         w: f32,
         indent: f32,
+        bands: &[(f32, f32)],
         placed: &mut Vec<Piece<'a>>,
         lines: &mut Vec<Line>,
     ) {
@@ -2144,7 +2359,10 @@ impl<'a> Engine<'a> {
         let mut start = placed.len();
         let mut filled = 0.0f32;
         let mut has_content = false;
-        let avail = |n: usize| if n == 0 { w - indent } else { w };
+        let avail = |n: usize| {
+            let full = bands.get(n).map_or(w, |b| b.1);
+            if n == 0 { full - indent } else { full }
+        };
         let finish = |placed: &mut Vec<Piece<'a>>,
                       start: &mut usize,
                       filled: &mut f32,
@@ -2799,13 +3017,21 @@ impl<'a> Engine<'a> {
         let mut flow = Vec::new();
         self.flow(kids, None, &mut flow);
         let (mut min, mut max) = (0.0f32, 0.0f32);
+        // Floats side by side, and what's beside them, add up.
+        let mut beside = 0.0f32;
         let mut i = 0;
         while i < flow.len() {
             match flow[i] {
                 Flow::Block(c, _) => {
                     let (a, b) = self.contribution(c);
+                    if self.style(c).clear != Side::None {
+                        beside = 0.0;
+                    }
                     min = min.max(a);
-                    max = max.max(b);
+                    max = max.max(beside + b);
+                    if self.is_float(c) {
+                        beside += b;
+                    }
                     i += 1;
                 }
                 Flow::Inline(..) => {
@@ -2823,7 +3049,7 @@ impl<'a> Engine<'a> {
                     self.widths_only = was;
                     let (a, b) = self.pieces_intrinsic(&pieces);
                     min = min.max(a);
-                    max = max.max(b);
+                    max = max.max(beside + b);
                 }
             }
         }
