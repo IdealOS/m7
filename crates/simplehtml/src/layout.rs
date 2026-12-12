@@ -711,8 +711,11 @@ pub fn layout_until(
 }
 
 fn group_links(areas: Vec<(NodeId, u32, Rect)>) -> Vec<LinkArea> {
-    let mut out: Vec<LinkArea> = Vec::new();
-    let mut at: FxHashMap<NodeId, usize> = FxHashMap::default();
+    // Made the size they can come to at once, not grown (and rehashed) as
+    // areas are added.
+    let mut out: Vec<LinkArea> = Vec::with_capacity(areas.len());
+    let mut at: FxHashMap<NodeId, usize> =
+        FxHashMap::with_capacity_and_hasher(areas.len(), Default::default());
     for (node, link, rect) in areas {
         if rect.w <= 0.0 || rect.h <= 0.0 {
             continue;
@@ -1722,13 +1725,14 @@ impl<'a> Engine<'a> {
                     let at = cursor + m;
                     let before = self.sink.links.len();
                     let laid = self.block_box(c, x + left, at, bw, opacity);
+                    let own = self.link_of(c);
                     if let Some((ln, l)) = blink
-                        && self.link_of(c).is_none()
+                        && own.is_none()
                     {
                         // A block inside a link: all of it is the link.
                         self.sink.links.truncate(before);
                         self.sink.links.push((ln, l, Rect { x: x + left, y: at, w: bw, h: laid.height }));
-                    } else if self.link_of(c) == Some(TOGGLE) {
+                    } else if own == Some(TOGGLE) {
                         // A summary: its whole row opens and closes its
                         // details, as in a browser, not only its words. Links
                         // inside it stay links.
