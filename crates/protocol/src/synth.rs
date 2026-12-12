@@ -184,6 +184,11 @@ pub struct PlayParams {
     /// A saved sound's name: a `Sound` document's, or a starter's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Play it as an alarm: the music ducks under it, and with the
+    /// `audio.alarms_at_zero` setting on, it's heard at volume 0. A saved
+    /// sound can be an alarm itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alarm: bool,
 }
 
 /// A pitch: a note's name, such as `C4` (middle C), `F#5` or `Bb3`, or a MIDI
@@ -250,6 +255,9 @@ pub struct SavedSound {
     pub sound: Option<Sound>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub melody: Option<Melody>,
+    /// It plays as an alarm (see [`PlayParams::alarm`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alarm: bool,
 }
 
 /// What `play` plays, checked: a sound, or a melody as its notes' sounds.

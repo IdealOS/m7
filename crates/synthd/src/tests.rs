@@ -15,7 +15,7 @@ fn tone(gain: Node, length: f64) -> Sound {
 /// `sound` rendered offline from 0, for `secs`: the left channel.
 fn render(sound: &Sound, secs: f64) -> Vec<f32> {
     let mut ctx = OfflineAudioContext::new(2, (RATE as f64 * secs) as usize, RATE);
-    let _built = graph::build(&ctx, sound, &ctx.destination(), 0.0);
+    let _built = graph::build(&ctx, sound, &ctx.destination(), 0, 0.0);
     ctx.start_rendering_sync().get_channel_data(0).to_vec()
 }
 
@@ -62,7 +62,7 @@ fn stopping_releases_early() {
     let e = Envelope { attack: 0.01, decay: 0.0, sustain: 1.0, release: 0.05 };
     let s = tone(Node::Gain { gain: 1.0, envelope: Some(e) }, 5.0);
     let mut ctx = OfflineAudioContext::new(2, (RATE * 0.5) as usize, RATE);
-    let mut built = graph::build(&ctx, &s, &ctx.destination(), 0.0);
+    let mut built = graph::build(&ctx, &s, &ctx.destination(), 0, 0.0);
     assert!((built.end - 5.05).abs() < 1e-9);
     // Offline, the stop is scheduled ahead: release from 0.2 s.
     assert!((built.stop(0.2) - 0.25).abs() < 1e-9);
@@ -200,4 +200,45 @@ fn melody_notes_are_built_just_in_time() {
     assert!(s.engine().unwrap().waiting(&r.id).unwrap() > 0);
     s.handle(method::STOP, json!({"id": r.id})).unwrap();
     assert_eq!(s.engine().unwrap().waiting(&r.id), Some(0));
+}
+
+/// What the engine writes for `params` played on its own, as frames of four,
+/// read from a real pipe for up to `secs`.
+fn written(params: serde_json::Value, secs: f64) -> Vec<[f32; 4]> {
+    use std::io::Read;
+    let (read, write) = pipe().unwrap();
+    let mut s = Synthd::new();
+    s.set_rate(48_000);
+    *s.sink().lock().unwrap() = Some(write);
+    s.handle(method::PLAY, params).unwrap();
+    let mut file = std::fs::File::from(read);
+    // SAFETY: a valid descriptor this test owns.
+    unsafe { libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(&file), libc::F_SETFL, libc::O_NONBLOCK) };
+    let mut bytes = Vec::new();
+    let deadline = std::time::Instant::now() + Duration::from_secs_f64(secs);
+    let mut buf = [0u8; 65_536];
+    while std::time::Instant::now() < deadline {
+        match file.read(&mut buf) {
+            Ok(n) => bytes.extend_from_slice(&buf[..n]),
+            Err(_) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+    let samples: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+    samples.as_chunks::<4>().0.to_vec()
+}
+
+#[test]
+fn alarms_and_effects_go_out_side_by_side() {
+    let loud = |frames: &[[f32; 4]], ch: usize| frames.iter().any(|f| f[ch].abs() > 0.01);
+    let beep = json!({"nodes": [{"node": "oscillator", "frequency": 440}, {"node": "gain", "gain": 0.5}], "length": 0.1});
+    let effect = written(json!({ "sound": beep }), 0.4);
+    assert!(!effect.is_empty(), "something was written");
+    assert!(loud(&effect, 0) && loud(&effect, 1), "the effect in the first pair");
+    assert!(!loud(&effect, 2) && !loud(&effect, 3), "no alarm");
+    let alarm = written(json!({ "sound": beep, "alarm": true }), 0.4);
+    assert!(loud(&alarm, 2) && loud(&alarm, 3), "the alarm in the second pair");
+    assert!(!loud(&alarm, 0) && !loud(&alarm, 1), "no effect");
+    // The alarm starter is an alarm by itself.
+    let starter = written(json!({ "name": "alarm" }), 0.4);
+    assert!(loud(&starter, 2) && !loud(&starter, 0));
 }

@@ -789,12 +789,17 @@ test("sound.play finds the app's own sounds first, then asks synthd by name", as
   await sound.play("success");
   await sound.play(beep);
   await sound.stop("7");
+  await sound.play("wake", { alarm: true });
+  await sound.play(beep, { alarm: true });
   assert.deepEqual(host.requests, [
     { to: "synth", method: "play", params: { name: "success" } },
     { to: "synth", method: "play", params: beep },
     { to: "synth", method: "play", params: beep },
     { to: "synth", method: "stop", params: { id: "7" } },
+    { to: "synth", method: "play", params: { name: "wake", alarm: true } },
+    { to: "synth", method: "play", params: { ...beep, alarm: true } },
   ]);
+  assert.equal("alarm" in beep, false, "the app's sound isn't changed");
   assert.throws(() => sound.define({ odd: {} as never }), /neither a sound nor a melody/);
   sound.undefineAll();
 });

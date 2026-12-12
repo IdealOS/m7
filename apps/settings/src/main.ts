@@ -13,6 +13,7 @@
 import {
   byteText,
   countText,
+  AUDIO_ALARMS_AT_ZERO_KEY,
   AUDIO_AUTO_SWITCH_KEY,
   AUDIO_LEVELING_KEY,
   AUDIO_OUTPUT_KEY,
@@ -782,7 +783,7 @@ function soundSection(shown: () => boolean): UiNode {
   onCleanup(stop);
   const settings = db.live({
     type: "Setting",
-    where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_LEVELING_KEY, AUDIO_AUTO_SWITCH_KEY] } },
+    where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_LEVELING_KEY, AUDIO_AUTO_SWITCH_KEY, AUDIO_ALARMS_AT_ZERO_KEY] } },
   });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const chosen = () => chosenOutput(setting(AUDIO_OUTPUT_KEY)?.data.value);
@@ -841,6 +842,17 @@ function soundSection(shown: () => boolean): UiNode {
     ),
     errorFor(AUDIO_AUTO_SWITCH_KEY),
     muted("Bluetooth headphones play as they connect, and music pauses as they leave. The output above stays as it is, and is where sound goes back to."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      toggle({
+        label: "Play alarms when the volume is zero",
+        // Off unless switched on.
+        checked: () => setting(AUDIO_ALARMS_AT_ZERO_KEY)?.data.value === true,
+        onChange: (on) => void save(AUDIO_ALARMS_AT_ZERO_KEY, on),
+      }),
+    ),
+    errorFor(AUDIO_ALARMS_AT_ZERO_KEY),
+    muted("Alarms are heard over music, which quiets while they play. With this on, they're heard at half volume even with the volume all the way down."),
     hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0], hidden: () => volume() === null },
       label({ text: "Volume", w: 90 }),

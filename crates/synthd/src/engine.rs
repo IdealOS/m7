@@ -50,7 +50,16 @@ pub struct Stats {
     pub dropped: AtomicU64,
 }
 
-/// The tap: the last node, handing each block that isn't silent to the pump.
+/// The frames of a render quantum.
+const RENDER_QUANTUM: usize = 128;
+/// The tap's input that plain sound effects play into.
+pub const EFFECTS: usize = 0;
+/// The tap's input that alarms play into: audiod ducks the music under them
+/// (see `protocol::audio::SynthOpened`).
+pub const ALARMS: usize = 1;
+
+/// The tap: the last node, with an input for effects and one for alarms,
+/// handing each block that isn't silent to the pump as frames of four.
 struct Tap {
     ring: rtrb::Producer<f32>,
     stats: Arc<Stats>,
@@ -71,23 +80,31 @@ impl AudioWorkletProcessor for Tap {
         _scope: &'b AudioWorkletGlobalScope,
     ) -> bool {
         self.stats.blocks.fetch_add(1, Ordering::Relaxed);
-        let input = inputs.first().copied().unwrap_or(&[]);
-        let Some(left) = input.first() else { return true };
-        let right = input.get(1).unwrap_or(left);
-        if left.iter().chain(right.iter()).all(|s| *s == 0.0) {
+        const SILENT: [f32; RENDER_QUANTUM] = [0.0; RENDER_QUANTUM];
+        // Each input's left and right; an input with nothing connected is
+        // silent (and may come with no channels, or one).
+        let channels = |i: usize| -> (&[f32], &[f32]) {
+            let input = inputs.get(i).copied().unwrap_or(&[]);
+            let left = input.first().copied().unwrap_or(&SILENT);
+            (left, input.get(1).copied().unwrap_or(left))
+        };
+        let (el, er) = channels(EFFECTS);
+        let (al, ar) = channels(ALARMS);
+        let frames = el.len().min(er.len()).min(al.len()).min(ar.len());
+        if [el, er, al, ar].iter().all(|c| c.iter().all(|s| *s == 0.0)) {
             return true;
         }
-        let Ok(mut chunk) = self.ring.write_chunk_uninit(2 * left.len()) else {
+        let Ok(mut chunk) = self.ring.write_chunk_uninit(4 * frames) else {
             self.stats.dropped.fetch_add(1, Ordering::Relaxed);
             return true;
         };
         let (a, b) = chunk.as_mut_slices();
-        let samples = left.iter().zip(right.iter()).flat_map(|(l, r)| [*l, *r]);
+        let samples = (0..frames).flat_map(|i| [el[i], er[i], al[i], ar[i]]);
         for (slot, s) in a.iter_mut().chain(b.iter_mut()).zip(samples) {
             slot.write(s);
         }
         // SAFETY: every slot of the chunk was written just above (the chunk
-        // is 2 * len slots, and the samples are as many).
+        // is 4 * frames slots, and the samples are as many).
         unsafe { chunk.commit_all() };
         self.stats.sent.fetch_add(1, Ordering::Relaxed);
         true
@@ -107,6 +124,8 @@ struct Playing {
     pending: VecDeque<(f64, Sound)>,
     /// When it ends if not stopped, on the context's clock.
     end: f64,
+    /// The tap's input it plays into: [`EFFECTS`] or [`ALARMS`].
+    input: usize,
 }
 
 pub struct Engine {
@@ -129,12 +148,12 @@ impl Engine {
             sample_rate: Some(rate as f32),
             ..Default::default()
         });
-        let (ring, out) = rtrb::RingBuffer::new(2 * (rate as f64 * QUEUED) as usize);
+        let (ring, out) = rtrb::RingBuffer::new(4 * (rate as f64 * QUEUED) as usize);
         let stats = Arc::new(Stats::default());
         let tap = AudioWorkletNode::new::<Tap>(
             &ctx,
             AudioWorkletNodeOptions {
-                number_of_inputs: 1,
+                number_of_inputs: 2,
                 number_of_outputs: 1,
                 output_channel_count: vec![2],
                 parameter_data: Default::default(),
@@ -173,13 +192,15 @@ impl Engine {
         self.playing.len()
     }
 
-    /// Play `what` (checked) now, as sound `id`.
-    pub fn play(&mut self, id: String, what: &Playable) {
+    /// Play `what` (checked) now, as sound `id`: into the alarms' input of
+    /// the tap if `alarm`, else the effects'.
+    pub fn play(&mut self, id: String, what: &Playable, alarm: bool) {
         self.idle_since = None;
         let now = self.ctx.current_time();
         let t0 = now + LEAD;
         let pending = what.notes().into_iter().map(|(t, s)| (t0 + t, s)).collect();
-        let mut p = Playing { built: Vec::new(), pending, end: t0 + what.duration() };
+        let input = if alarm { ALARMS } else { EFFECTS };
+        let mut p = Playing { built: Vec::new(), pending, end: t0 + what.duration(), input };
         self.build_due(&mut p, now);
         self.playing.insert(id, p);
     }
@@ -188,7 +209,7 @@ impl Engine {
     fn build_due(&self, p: &mut Playing, now: f64) {
         while p.pending.front().is_some_and(|(t, _)| *t < now + HORIZON) {
             let (t, sound) = p.pending.pop_front().expect("checked");
-            p.built.push(graph::build(&self.ctx, &sound, &self._tap, t.max(now)));
+            p.built.push(graph::build(&self.ctx, &sound, &self._tap, p.input, t.max(now)));
         }
     }
 

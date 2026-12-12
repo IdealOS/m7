@@ -18,16 +18,24 @@ const STARTERS: &[(&str, &str)] = &[
     ("click", include_str!("../sounds/click.json")),
 ];
 
+/// A sound found by name, and whether it's an alarm.
+#[derive(Debug, Clone)]
+pub struct Named {
+    pub what: Playable,
+    pub alarm: bool,
+}
+
 /// Starter sound `name`, if there is one.
-pub fn starter(name: &str) -> Option<Playable> {
+pub fn starter(name: &str) -> Option<Named> {
     let (_, json) = STARTERS.iter().find(|(n, _)| *n == name)?;
     let saved: SavedSound = serde_json::from_str(json).expect("the starter sounds parse");
-    Some(Playable::new(saved.sound, saved.melody).expect("the starter sounds are valid"))
+    let what = Playable::new(saved.sound, saved.melody).expect("the starter sounds are valid");
+    Some(Named { what, alarm: saved.alarm })
 }
 
 /// The `Sound` document called `name` changed last, if any, as something to
 /// play. Read as synthd: saved sounds are for every app to play.
-pub async fn saved(bus: &Client, name: &str) -> Result<Option<Playable>, BusError> {
+pub async fn saved(bus: &Client, name: &str) -> Result<Option<Named>, BusError> {
     let q = json!({"type": DOC_TYPE, "where": {"name": name}, "orderBy": [["$updated", "desc"]], "limit": 1});
     let v = bus.request(db::SERVICE, db::method::QUERY, q).await.map_err(|e| match e {
         CallError::Bus(e) => e,
@@ -38,14 +46,15 @@ pub async fn saved(bus: &Client, name: &str) -> Result<Option<Playable>, BusErro
     let Some(doc) = found.docs.into_iter().next() else { return Ok(None) };
     let saved: SavedSound = serde_json::from_value(doc.data.into())
         .map_err(|e| error(bus_code::BAD_REQUEST, format!("saved sound {name:?} ({}): {e}", doc.id)))?;
+    let alarm = saved.alarm;
     Playable::new(saved.sound, saved.melody)
-        .map(Some)
+        .map(|what| Some(Named { what, alarm }))
         .map_err(|e| error(bus_code::BAD_REQUEST, format!("saved sound {name:?} ({}): {e}", doc.id)))
 }
 
 /// Sound `name`: a saved one, else a starter. Without db (it isn't running),
 /// only the starters.
-pub async fn find(bus: &Client, name: &str) -> Result<Playable, BusError> {
+pub async fn find(bus: &Client, name: &str) -> Result<Named, BusError> {
     match saved(bus, name).await {
         Ok(Some(p)) => return Ok(p),
         Ok(None) => {}
@@ -68,7 +77,8 @@ mod tests {
         );
         for name in protocol::synth::STARTERS {
             let p = starter(name).unwrap_or_else(|| panic!("{name}"));
-            let d = p.duration();
+            assert_eq!(p.alarm, *name == "alarm", "{name}");
+            let d = p.what.duration();
             assert!(d > 0.0 && d < 4.0, "{name} lasts {d} s");
         }
         assert!(starter("nope").is_none());

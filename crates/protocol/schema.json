@@ -7927,6 +7927,10 @@
     "SynthPlayParams": {
       "description": "`play`'s params: what to play, as one of the three.",
       "properties": {
+        "alarm": {
+          "description": "Play it as an alarm: the music ducks under it, and with the\n`audio.alarms_at_zero` setting on, it's heard at volume 0. A saved\nsound can be an alarm itself.",
+          "type": "boolean"
+        },
         "melody": {
           "anyOf": [
             {
@@ -7979,6 +7983,10 @@
     "SynthSavedSound": {
       "description": "A saved sound: a `Sound` document's data (`DOC_TYPE`), and the shape of\neach starter sound. One of `sound` or `melody`.",
       "properties": {
+        "alarm": {
+          "description": "It plays as an alarm (see `alarm`).",
+          "type": "boolean"
+        },
         "melody": {
           "anyOf": [
             {
@@ -9305,6 +9313,14 @@
   "description": "Bus frames are a 4-byte big-endian length followed by one UTF-8 JSON `Message`.",
   "title": "idealos wire protocol",
   "x-constants": {
+    "AUDIO_ALARMS_AT_ZERO_KEY": {
+      "description": "The Setting that says whether alarms are heard at volume 0: true, or false (the default).",
+      "value": "audio.alarms_at_zero"
+    },
+    "AUDIO_ALARM_FLOOR": {
+      "description": "The volume (0 to 1) alarms play at at least with audio.alarms_at_zero on.",
+      "value": 0.5
+    },
     "AUDIO_AUTO_SWITCH_KEY": {
       "description": "The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the default) or false.",
       "value": "audio.auto_switch"

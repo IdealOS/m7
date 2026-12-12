@@ -322,9 +322,17 @@ synthd (saved sounds are for every app to play), and with none, one of synthd's
 starter sounds: `notification`, `alarm`, `success`, `error` and `click`
 (`SYNTH_STARTER_SOUNDS`).
 
+A sound plays as an effect or as an **alarm**: `play` with `alarm: true`, or a
+saved sound with `alarm: true` itself (the `alarm` starter is one). While an
+alarm is heard, and for a second after, audiod ducks the music and a video's
+sound to a fifth of their level. Alarms play at the volume, like effects,
+unless the `audio.alarms_at_zero` setting is on ("Play alarms when the volume
+is zero" in Settings): then they're heard at half volume (`AUDIO_ALARM_FLOOR`)
+at least. synthd sends audiod effects and alarms side by side, so it can.
+
 | method | params | result |
 | --- | --- | --- |
-| `play` | one of `{sound}`, `{melody}` or `{name}` | `{id, duration}` as it starts; `duration` is how long it plays, release included |
+| `play` | one of `{sound}`, `{melody}` or `{name}`, and `alarm` (default false) | `{id, duration}` as it starts; `duration` is how long it plays, release included |
 | `stop` | `{id}` | null: it releases from where it is (or fades over 10 ms with no envelope); a melody's notes not yet started don't play |
 
 Sounds play over each other, up to 32 at once (`too_many` past that), each up
@@ -333,7 +341,8 @@ notes. Error codes: `too_many`, `not_found` (`stop` of a sound that has ended,
 or a name nothing has), `no_output` (audiod isn't taking synthd's sound yet),
 and `bad_request` for a sound out of range, or a saved one that is.
 
-In the SDK, `sound.play(name)` or `sound.play({sound})` / `({melody})`, and
+In the SDK, `sound.play(name)` or `sound.play({sound})` / `({melody})`, with
+`{alarm: true}` as a second argument for an alarm, and
 `sound.stop(id)`. An app's own sounds, shipped as JSON imported into its bundle
 and named with `sound.define({...})`, are found by name before saved and
 starter ones. synthd renders with web-audio-api-rs

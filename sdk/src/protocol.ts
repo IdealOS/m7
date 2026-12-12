@@ -6,6 +6,12 @@
 //
 // Integers are 64-bit on the wire; ids and counts stay well below 2^53.
 
+/** The Setting that says whether alarms are heard at volume 0: true, or false (the default). */
+export const AUDIO_ALARMS_AT_ZERO_KEY = "audio.alarms_at_zero";
+
+/** The volume (0 to 1) alarms play at at least with audio.alarms_at_zero on. */
+export const AUDIO_ALARM_FLOOR = 0.5;
+
 /**
  * The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the
  * default) or false.
@@ -2929,6 +2935,12 @@ export type SynthPitch = number | string;
 
 /** `play`'s params: what to play, as one of the three. */
 export type SynthPlayParams = {
+  /**
+   * Play it as an alarm: the music ducks under it, and with the
+   * `audio.alarms_at_zero` setting on, it's heard at volume 0. A saved
+   * sound can be an alarm itself.
+   */
+  alarm?: boolean;
   melody?: SynthMelody | null;
   /** A saved sound's name: a `Sound` document's, or a starter's. */
   name?: string | null;
@@ -2948,6 +2960,8 @@ export type SynthPlayResult = {
  * each starter sound. One of `sound` or `melody`.
  */
 export type SynthSavedSound = {
+  /** It plays as an alarm (see `alarm`). */
+  alarm?: boolean;
   melody?: SynthMelody | null;
   /** What `play` finds it by, such as `alarm-gentle`. */
   name?: string;
