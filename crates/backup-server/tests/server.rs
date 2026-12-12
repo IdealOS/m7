@@ -682,3 +682,48 @@ fn a_new_recovery_code_keeps_the_data_and_retires_the_old_one() {
     let body = auth::rotation_body(&next_key.verifying_key(), &admin);
     assert_eq!(server.send(Some(&next_key), "POST", "/v1/rotate", Some(&body)).status, 409);
 }
+
+#[test]
+fn a_connection_stays_usable_after_an_upload_of_a_name_already_there() {
+    // The server answers "already there" without the body. A client that sends the
+    // body late, as a loaded CI runner's can, must still find the connection open
+    // for its next request, which ureq's pool reuses.
+    let server = TestServer::start();
+    let vault = server.vault(1 << 30);
+    let key = server.enrolled(&vault, Role::Device);
+    let bytes = b"first bytes".to_vec();
+    assert_eq!(server.put(&key, "objects", &name(7), &bytes).status, 201);
+
+    let path = format!("/v1/objects/{}", name(7));
+    let again = b"other bytes";
+    let mut stream = TcpStream::connect(&server.addr).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut head =
+        format!("PUT {path} HTTP/1.1\r\nHost: {}\r\nContent-Length: {}\r\n", server.addr, again.len());
+    for (name, value) in auth::sign(&key, "PUT", &path, backup_server::now(), &protocol::sha256::hex(again)) {
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes()).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    stream.write_all(again).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let get = format!("GET /v1/status HTTP/1.1\r\nHost: {}\r\n\r\n", server.addr);
+    let _ = stream.write_all(get.as_bytes());
+    let mut seen = Vec::new();
+    let mut buf = [0u8; 4096];
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => seen.extend_from_slice(&buf[..n]),
+        }
+        if String::from_utf8_lossy(&seen).matches("HTTP/1.1 ").count() >= 2 {
+            break;
+        }
+    }
+    let text = String::from_utf8_lossy(&seen);
+    let replies = text.matches("HTTP/1.1 ").count();
+    let closes = text.to_ascii_lowercase().contains("connection: close");
+    assert!(replies == 2 || closes, "the connection closed after the first reply without saying so:\n{text}");
+}
