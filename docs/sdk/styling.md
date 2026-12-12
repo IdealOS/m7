@@ -39,9 +39,18 @@ classes can follow state).
   `accent-color`, `caret-color`, `selection-color`, `placeholder-color`.
   The [API reference](../api.md#style-sheets) lists them all, with gradients
   and gradient borders.
-- **The cascade**: the more specific rule wins, then the app's sheet over the
-  system's, then the later rule. A node's own colour props beat both. `color`,
-  `accent-color` and fonts inherit.
+- **The cascade**: as on the web, the app's sheet beats the system's, however
+  specific the system's rule is. Within a sheet, the more specific rule wins,
+  then the later one. A node's own colour props beat both. `color`,
+  `accent-color` and fonts inherit. So an app that sets a widget's
+  `background` also sets its `:hover` and `:pressed` ones, or the widget stops
+  changing when it's hovered or pressed:
+
+  ```css
+  .danger { background: var(--danger); color: #ffffff; }
+  .danger:hover { background: #dc2626; }
+  .danger:pressed { background: #b91c1c; }
+  ```
 - **Mistakes** leave out only what they're in, as in a browser, and each is
   logged as a warning with its line and column when the window opens. `osctl
   style check style.css` lists them without running the app.
