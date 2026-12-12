@@ -1085,3 +1085,50 @@ fn a_background_picture_is_placed_in_its_box_by_size_and_position() {
     assert_eq!(placed("repeat-x", true).1, [true, false]);
     assert_eq!(placed("center", false).0.2, 0.0, "nowhere until its size is known");
 }
+
+#[test]
+fn decoration_lines_take_their_own_colour_and_style() {
+    // Fixed measure: 16 px text, 8 px letters; lines 1 px thick (16 / 14,
+    // at least 1 → 1.14).
+    let lines = |style: &str| {
+        let (_, l) =
+            lay(&format!("<body style='margin:0;color:#000'><span style='{style}'>ab cd</span>"), 300.0);
+        l.paints
+            .iter()
+            .filter_map(|p| match p {
+                Paint::Fill { rect, color, .. } => Some((rect.y, rect.w, color.0, 0.0)),
+                Paint::Line { rect, color, dash } => Some((rect.y, rect.w, color.0, *dash)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let plain = lines("text-decoration:underline");
+    assert_eq!(plain.len(), 1, "one line under both words and the space: {plain:?}");
+    let (y, w, color, dash) = plain[0];
+    assert_eq!((w, color, dash), (40.0, [0, 0, 0, 255], 0.0));
+
+    let red = lines("text-decoration:underline;text-decoration-color:red");
+    assert_eq!(red, [(y, w, [255, 0, 0, 255], 0.0)]);
+    assert_eq!(lines("text-decoration:underline red"), red, "the shorthand's colour");
+    assert_eq!(lines("text-decoration:underline red;text-decoration-color:currentcolor"), plain);
+
+    let thick = 16.0_f32 / 14.0;
+    assert_eq!(lines("text-decoration:underline dotted"), [(y, w, [0, 0, 0, 255], thick)]);
+    assert_eq!(
+        lines("text-decoration:underline;text-decoration-style:dashed"),
+        [(y, w, [0, 0, 0, 255], thick * 3.0)]
+    );
+    let double = lines("text-decoration:underline double");
+    assert_eq!(
+        double.iter().map(|l| l.0).collect::<Vec<_>>(),
+        [y, y + thick * 2.0],
+        "the second below the first"
+    );
+    assert_eq!(lines("text-decoration:underline wavy"), plain, "wavy is drawn solid");
+    // A later shorthand without a colour or style puts them back.
+    assert_eq!(lines("text-decoration:underline red dotted;text-decoration:underline"), plain);
+    // Carried down to inline boxes inside, with the lines.
+    let (_, l) =
+        lay("<body style='margin:0'><p style='text-decoration:underline dashed blue'><b>bold</b></p>", 300.0);
+    assert!(l.paints.iter().any(|p| matches!(p, Paint::Line { color, .. } if color.0 == [0, 0, 255, 255])));
+}

@@ -515,6 +515,7 @@ pub fn lay_out_until(
                 border_width: 0.0,
                 radius,
             }),
+            Paint::Line { rect: r, color, dash } => dashes(&mut items, rect(r), rgba(color), dash),
             Paint::Border { rect: r, widths, colors, styles, radius } => {
                 let r = rect(r);
                 let shown: [bool; 4] = std::array::from_fn(|i| {
@@ -666,6 +667,27 @@ fn background(items: &mut Vec<Item>, clip: Rect, first: Rect, repeat: [bool; 2],
         }
     }
     items.push(Item::EndClip);
+}
+
+/// The most dashes one dotted or dashed line is drawn in: past that (a
+/// line across a huge page, or dashes a fraction of a pixel long), it's
+/// drawn solid.
+const MOST_DASHES: usize = 1024;
+
+/// A dotted or dashed line: `rect` in dashes `dash` long with gaps as long,
+/// from its left edge, the last cut to fit.
+fn dashes(items: &mut Vec<Item>, r: Rect, color: Rgba, dash: f32) {
+    let quad =
+        |rect| Item::Quad { rect, color, border_color: Rgba::TRANSPARENT, border_width: 0.0, radius: 0.0 };
+    if dash.is_nan() || dash <= 0.0 || r.w / (dash * 2.0) > MOST_DASHES as f32 {
+        items.push(quad(r));
+        return;
+    }
+    let mut x = r.x;
+    while x < r.x + r.w {
+        items.push(quad(Rect { x, w: dash.min(r.x + r.w - x), ..r }));
+        x += dash * 2.0;
+    }
 }
 
 /// A caught panic's message, for the log.
@@ -1343,6 +1365,27 @@ mod tests {
         let mut items = Vec::new();
         background(&mut items, clip, Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, [true, true], "bg");
         assert!(items.is_empty());
+    }
+
+    /// Dotted and dashed lines: dashes and gaps as long, the last cut to
+    /// fit; solid past [`super::MOST_DASHES`].
+    #[test]
+    fn dashed_lines_are_drawn_in_dashes() {
+        use super::{Item, Rect, Rgba, dashes};
+        let drawn = |w: f32, dash: f32| {
+            let mut items = Vec::new();
+            dashes(&mut items, Rect { x: 10.0, y: 5.0, w, h: 1.0 }, Rgba([0, 0, 0, 255]), dash);
+            items
+                .iter()
+                .map(|i| match i {
+                    Item::Quad { rect, .. } => (rect.x, rect.w),
+                    _ => panic!("a quad"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(drawn(10.0, 3.0), [(10.0, 3.0), (16.0, 3.0)]);
+        assert_eq!(drawn(14.0, 3.0), [(10.0, 3.0), (16.0, 3.0), (22.0, 2.0)], "the last cut to fit");
+        assert_eq!(drawn(100_000.0, 1.0), [(10.0, 100_000.0)], "too many: solid");
     }
 
     /// Help pages (#741): written for a light theme, turned dark in a dark one.

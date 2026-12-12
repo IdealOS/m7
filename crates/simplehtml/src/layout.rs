@@ -22,8 +22,8 @@ use serde::Serialize;
 
 use crate::color::Rgba;
 use crate::style::{
-    BackgroundSize, BorderStyle, Display, Family, Length, LineHeight, ListStyle, MAX_LENGTH, OverflowWrap,
-    Side, Style, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
+    BackgroundSize, BorderStyle, DecorationStyle, Display, Family, Length, LineHeight, ListStyle, MAX_LENGTH,
+    OverflowWrap, Side, Style, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
 };
 use crate::tree::{Doc, Image, Kind, NodeId, Role};
 
@@ -112,6 +112,13 @@ pub enum Paint {
         rect: Rect,
         color: Rgba,
         radius: f32,
+    },
+    /// A dotted or dashed text decoration: `rect` filled in dashes `dash`
+    /// long, with gaps as long, from its left edge.
+    Line {
+        rect: Rect,
+        color: Rgba,
+        dash: f32,
     },
     Border {
         rect: Rect,
@@ -313,6 +320,12 @@ impl Layout {
                     rect("fill", r)?;
                     length("fill radius", *radius)?;
                 }
+                Paint::Line { rect: r, dash, .. } => {
+                    rect("line", r)?;
+                    if !(dash.is_finite() && *dash > 0.0) {
+                        return Err(format!("line dash {dash}"));
+                    }
+                }
                 Paint::Border { rect: r, widths, radius, .. } => {
                     rect("border", r)?;
                     length("border radius", *radius)?;
@@ -394,6 +407,7 @@ impl Layout {
         for p in &self.paints {
             let line = match p {
                 Paint::Fill { rect, color, .. } => format!("fill {} {:?}", r(rect), color.0),
+                Paint::Line { rect, color, dash } => format!("line {} {:?} dash {dash}", r(rect), color.0),
                 Paint::Border { rect, widths, .. } => format!("border {} {:?}", r(rect), widths),
                 Paint::Text { x, y, text, font, .. } => {
                     format!("text {x:.0},{y:.0} {:.0}px {text:?}", font.size)
@@ -797,6 +811,7 @@ impl Paint {
     fn offset(&mut self, dx: f32, dy: f32) {
         match self {
             Paint::Fill { rect, .. }
+            | Paint::Line { rect, .. }
             | Paint::Border { rect, .. }
             | Paint::Image { rect, .. }
             | Paint::Clip { rect } => rect.offset(dx, dy),
@@ -2900,42 +2915,74 @@ impl<'a> Engine<'a> {
         }
     }
 
+    /// Runs for every word and space: most have no lines, so it's kept
+    /// small enough to inline, and the drawing is out of line.
+    #[inline]
     fn decorate(&self, s: &Style, x: f32, baseline: f32, w: f32, opacity: f32, out: &mut Vec<Paint>) {
         // Negative letter-spacing can make a word narrower than nothing (its
         // letters overlap): it has no line under it, not one of minus width.
-        if w <= 0.0 {
-            return;
+        if (s.underline || s.line_through || s.overline) && w > 0.0 {
+            Self::decoration_lines(s, x, baseline, w, opacity, out);
         }
+    }
+
+    #[inline(never)]
+    fn decoration_lines(s: &Style, x: f32, baseline: f32, w: f32, opacity: f32, out: &mut Vec<Paint>) {
         let thick = (s.font_size / 14.0).max(1.0);
-        let color = faded(s.color, opacity);
+        let color = faded(s.decoration_color.unwrap_or(s.color), opacity);
+        // Dots are as long as the line is thick; dashes three times that.
+        let dash = match s.decoration_style {
+            DecorationStyle::Dotted => thick,
+            DecorationStyle::Dashed => thick * 3.0,
+            _ => 0.0,
+        };
         let mut line = |y: f32| {
             // A line that carries on from the word or space before (just
             // drawn, with perhaps that word's text or another line after it)
             // grows to take this one in: one line under a link, as Chrome
-            // draws it, not one for each word and space.
+            // draws it, not one for each word and space. (So a dashed line's
+            // dashes run on from word to word, too.)
             let start = out.len().saturating_sub(3);
             for p in out[start..].iter_mut().rev() {
-                if let Paint::Fill { rect: r, color: c, radius } = p
-                    && r.y == y
-                    && r.h == thick
-                    && *c == color
-                    && *radius == 0.0
-                    && (r.x + r.w - x).abs() < 0.01
-                {
+                let (r, same) = match p {
+                    Paint::Fill { rect, color: c, radius } => {
+                        (rect, dash == 0.0 && *c == color && *radius == 0.0)
+                    }
+                    Paint::Line { rect, color: c, dash: d } => (rect, *d == dash && *c == color),
+                    _ => continue,
+                };
+                if same && r.y == y && r.h == thick && (r.x + r.w - x).abs() < 0.01 {
                     r.w = x + w - r.x;
                     return;
                 }
             }
-            out.push(Paint::Fill { rect: Rect { x, y, w, h: thick }, color, radius: 0.0 })
+            let rect = Rect { x, y, w, h: thick };
+            out.push(if dash > 0.0 {
+                Paint::Line { rect, color, dash }
+            } else {
+                Paint::Fill { rect, color, radius: 0.0 }
+            })
+        };
+        // A double line: a second as thick, a line's width off the first,
+        // away from the text (or either side of it, struck through).
+        let double = s.decoration_style == DecorationStyle::Double;
+        let mut lines = |y: f32, away: f32| {
+            if double {
+                let (a, b) = if away == 0.0 { (y - thick, y + thick) } else { (y, y + away * thick * 2.0) };
+                line(a);
+                line(b);
+            } else {
+                line(y);
+            }
         };
         if s.underline {
-            line(baseline + s.font_size * 0.12);
+            lines(baseline + s.font_size * 0.12, 1.0);
         }
         if s.line_through {
-            line(baseline - s.font_size * 0.3);
+            lines(baseline - s.font_size * 0.3, 0.0);
         }
         if s.overline {
-            line(baseline - s.font_size * 0.9);
+            lines(baseline - s.font_size * 0.9, -1.0);
         }
     }
 
@@ -3882,7 +3929,9 @@ struct Slot {
 fn fade_all(paints: &mut [Paint], opacity: f32) {
     for p in paints {
         match p {
-            Paint::Fill { color, .. } | Paint::Text { color, .. } => *color = faded(*color, opacity),
+            Paint::Fill { color, .. } | Paint::Line { color, .. } | Paint::Text { color, .. } => {
+                *color = faded(*color, opacity)
+            }
             Paint::Border { colors, .. } => *colors = colors.map(|c| faded(c, opacity)),
             Paint::Image { opacity: o, .. } | Paint::Background { opacity: o, .. } => *o *= opacity,
             Paint::Clip { .. } | Paint::EndClip => {}

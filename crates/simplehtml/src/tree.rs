@@ -566,5 +566,11 @@ fn style_diff(s: &Style, p: &Style) -> String {
     if s.underline != p.underline {
         parts.push(format!("underline {}", s.underline));
     }
+    if s.decoration_color != p.decoration_color {
+        parts.push(format!("decoration color {:?}", s.decoration_color.map(|c| c.0)));
+    }
+    if s.decoration_style != p.decoration_style {
+        parts.push(format!("decoration {:?}", s.decoration_style));
+    }
     if parts.is_empty() { String::new() } else { format!(" {{{}}}", parts.join(", ")) }
 }

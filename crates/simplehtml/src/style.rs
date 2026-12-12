@@ -143,6 +143,17 @@ pub enum VerticalAlign {
     Super,
 }
 
+/// How a text decoration's lines are drawn (`text-decoration-style`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DecorationStyle {
+    Solid,
+    Double,
+    Dotted,
+    Dashed,
+    /// Drawn as a solid line: a wave is a curve layout's paints don't have.
+    Wavy,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TextTransform {
     None,
@@ -284,6 +295,11 @@ pub struct Style {
     pub line_through: bool,
     #[serde(skip_serializing_if = "initial::overline")]
     pub overline: bool,
+    /// The decoration lines' colour; `None` is the text's own (`currentcolor`).
+    #[serde(skip_serializing_if = "initial::decoration_color")]
+    pub decoration_color: Option<Rgba>,
+    #[serde(skip_serializing_if = "initial::decoration_style")]
+    pub decoration_style: DecorationStyle,
     #[serde(skip_serializing_if = "initial::text_transform")]
     pub text_transform: TextTransform,
     #[serde(skip_serializing_if = "initial::white_space")]
@@ -411,6 +427,12 @@ mod initial {
     pub fn overline(v: &bool) -> bool {
         *v == style().overline
     }
+    pub fn decoration_color(v: &Option<Rgba>) -> bool {
+        *v == style().decoration_color
+    }
+    pub fn decoration_style(v: &DecorationStyle) -> bool {
+        *v == style().decoration_style
+    }
     pub fn text_transform(v: &TextTransform) -> bool {
         *v == style().text_transform
     }
@@ -508,6 +530,8 @@ impl Default for Style {
             underline: false,
             line_through: false,
             overline: false,
+            decoration_color: None,
+            decoration_style: DecorationStyle::Solid,
             text_transform: TextTransform::None,
             white_space: WhiteSpace::Normal,
             overflow_wrap: OverflowWrap::BreakWord,
@@ -617,6 +641,8 @@ impl Style {
             underline: self.underline,
             line_through: self.line_through,
             overline: self.overline,
+            decoration_color: self.decoration_color,
+            decoration_style: self.decoration_style,
             text_transform: self.text_transform,
             white_space: self.white_space,
             overflow_wrap: self.overflow_wrap,
@@ -747,7 +773,21 @@ impl Style {
                         _ => {}
                     }
                 }
+                // The shorthand sets the lines' colour and style too: what it
+                // leaves out goes back to the text's colour, solid. (Lines
+                // are carried down to children as one set, so a child's
+                // decoration restyles its parent's lines under its text.)
+                if name == "text-decoration" {
+                    self.decoration_style =
+                        tokens(lower).find_map(decoration_style).unwrap_or(DecorationStyle::Solid);
+                    self.decoration_color = tokens(v)
+                        .filter(|t| !is_decoration_word(t))
+                        .find_map(decoration_color)
+                        .unwrap_or(None);
+                }
             }
+            "text-decoration-color" => set(&mut self.decoration_color, decoration_color(v)),
+            "text-decoration-style" => set(&mut self.decoration_style, decoration_style(lower)),
             "text-transform" => set(
                 &mut self.text_transform,
                 match lower {
@@ -1125,6 +1165,8 @@ const PROPERTIES: &[&str] = &[
     "vertical-align",
     "text-decoration",
     "text-decoration-line",
+    "text-decoration-color",
+    "text-decoration-style",
     "text-transform",
     "white-space",
     "overflow-wrap",
@@ -1218,6 +1260,8 @@ pub fn verdict(name: &str, value: &str) -> Verdict {
             ("text-align", "justify"),
             ("vertical-align", "super"),
             ("text-decoration", "underline overline line-through"),
+            ("text-decoration-color", "red"),
+            ("text-decoration-style", "dotted"),
             ("text-transform", "capitalize"),
             ("white-space", "pre-line"),
             ("overflow-wrap", "anywhere"),
@@ -1624,6 +1668,32 @@ fn border_width(v: &str, size: f32) -> Option<f32> {
     }
 }
 
+fn decoration_style(v: &str) -> Option<DecorationStyle> {
+    Some(match v {
+        "solid" => DecorationStyle::Solid,
+        "double" => DecorationStyle::Double,
+        "dotted" => DecorationStyle::Dotted,
+        "dashed" => DecorationStyle::Dashed,
+        "wavy" => DecorationStyle::Wavy,
+        _ => return None,
+    })
+}
+
+/// A decoration colour: `currentcolor` is the text's own (`None`).
+fn decoration_color(v: &str) -> Option<Option<Rgba>> {
+    if v.eq_ignore_ascii_case("currentcolor") {
+        return Some(None);
+    }
+    color::parse(v).map(Some)
+}
+
+/// A `text-decoration` word that isn't a colour: a line or a style.
+fn is_decoration_word(t: &str) -> bool {
+    let t = t.to_ascii_lowercase();
+    matches!(t.as_str(), "none" | "underline" | "overline" | "line-through" | "blink")
+        || decoration_style(&t).is_some()
+}
+
 fn border_style(v: &str) -> Option<BorderStyle> {
     Some(match v {
         "none" | "hidden" => BorderStyle::None,
@@ -1680,6 +1750,8 @@ mod tests {
                 "text-align" => "center",
                 "vertical-align" => "middle",
                 "text-decoration" | "text-decoration-line" => "underline",
+                "text-decoration-color" => "red",
+                "text-decoration-style" => "dotted",
                 "text-transform" => "uppercase",
                 "white-space" => "pre",
                 "overflow-wrap" | "word-wrap" => "normal",
