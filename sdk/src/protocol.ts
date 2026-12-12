@@ -2015,7 +2015,8 @@ export type OpenWindowParams = {
 
 /**
  * A part of an app's `opens` stream: a document to show, or (from
- * `open_url`) a web address, with `doc` and `type` empty.
+ * `open_url`) a web address or a Settings section, with `doc` and `type`
+ * empty.
  */
 export type OpenedDoc = {
   doc: string;

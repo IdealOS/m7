@@ -269,7 +269,8 @@ pub struct OpenInAppParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenUrlParams {
-    /// An `https:` or `http:` address, at most [`MAX_URL`] bytes.
+    /// An `https:` or `http:` address, or a Settings section (`settings:` and
+    /// its name), at most [`MAX_URL`] bytes.
     pub url: String,
 }
 
@@ -284,7 +285,8 @@ pub struct OpenedIn {
 }
 
 /// A part of an app's `opens` stream: a document to show, or (from
-/// `open_url`) a web address, with `doc` and `type` empty.
+/// `open_url`) a web address or a Settings section, with `doc` and `type`
+/// empty.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenedDoc {

@@ -4846,7 +4846,7 @@
       "type": "object"
     },
     "OpenedDoc": {
-      "description": "A part of an app's `opens` stream: a document to show, or (from\n`open_url`) a web address, with `doc` and `type` empty.",
+      "description": "A part of an app's `opens` stream: a document to show, or (from\n`open_url`) a web address or a Settings section, with `doc` and `type`\nempty.",
       "properties": {
         "doc": {
           "type": "string"

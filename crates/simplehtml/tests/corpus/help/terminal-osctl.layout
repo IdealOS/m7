@@ -2,7 +2,10 @@
 size 360x3518
 text 16,41 24px "osctl"
 text 16,83 16px "Look at and control the running system"
-text 16,106 16px "from the Terminal: apps, the database,"
+text 16,106 16px "from the"
+text 88,106 16px "Terminal"
+fill 88,108 64x1 [0, 0, 238, 255]
+text 152,106 16px ": apps, the database,"
 text 16,130 16px "settings, the message bus and backups."
 fill 16,152 101x23 [239, 239, 239, 255]
 border 16,152 101x23 [1.0, 1.0, 1.0, 1.0]
@@ -11,6 +14,7 @@ fill 125,152 127x23 [239, 239, 239, 255]
 border 125,152 127x23 [1.0, 1.0, 1.0, 1.0]
 text 132,168 13px "Copy all examples"
 text 16,200 16px "Which version am I running?"
+fill 16,202 216x1 [0, 0, 238, 255]
 fill 16,223 328x66 [246, 246, 246, 255]
 text 28,247 16px "app"
 fill 28,249 24x1 [0, 0, 238, 255]
@@ -153,7 +157,10 @@ text 16,2594 18px "backup"
 fill 79,2581 60x17 [231, 242, 231, 255]
 text 85,2593 12px "everyone"
 text 16,2639 16px "Back up to a USB drive or an offsite"
-text 16,2662 16px "server. Settings → Backup does the same"
+text 16,2662 16px "server."
+text 80,2662 16px "Settings → Backup"
+fill 80,2664 136x1 [0, 0, 238, 255]
+text 224,2662 16px "does the same"
 text 16,2686 16px "with buttons."
 text 16,2724 15px "osctl backup status"
 text 16,2763 16px "When the last backup finished, how big it"
@@ -192,24 +199,32 @@ text 16,3433 16px "computer."
 text 16,3472 16px "See also:"
 text 96,3472 16px "Using the Terminal"
 fill 96,3474 144x1 [0, 0, 238, 255]
-text 240,3472 16px ", the"
-text 16,3495 16px "Inspector."
+text 240,3472 16px ","
+text 256,3472 16px "the"
+fill 256,3474 24x1 [0, 0, 238, 255]
+text 16,3495 16px "Inspector"
+fill 16,3497 72x1 [0, 0, 238, 255]
+text 88,3495 16px "."
+link 0 88,90 64x23
 link command 23,154 27x19 50,154 7x19 56,154 53x19
 link command 132,154 27x19 158,154 7x19 165,154 20x19 185,154 7x19 192,154 53x19
-link 0 28,231 24x23
-link 1 68,231 16x23
-link 2 100,231 48x23
-link 3 164,231 24x23
-link 4 204,231 48x23
-link 5 268,231 32x23
-link 6 28,258 56x23
-link 7 100,258 40x23
+link 1 16,184 40x23 56,184 8x23 64,184 56x23 120,184 8x23 128,184 16x23 144,184 8x23 152,184 8x23 160,184 8x23 168,184 64x23
+link 2 28,231 24x23
+link 3 68,231 16x23
+link 4 100,231 48x23
+link 5 164,231 24x23
+link 6 204,231 48x23
+link 7 268,231 32x23
+link 8 28,258 56x23
+link 9 100,258 40x23
 link command 310,604 27x19
 link toggle 16,1115 328x23
 link command 310,1439 27x19
 link toggle 16,1468 328x23
 link toggle 16,2095 328x23
-link 8 96,3455 40x23 136,3455 8x23 144,3455 24x23 168,3455 8x23 176,3455 64x23
+link 12 80,2646 64x23 144,2646 8x23 152,2646 8x23 160,2646 8x23 168,2646 48x23
+link 13 96,3455 40x23 136,3455 8x23 144,3455 24x23 168,3455 8x23 176,3455 64x23
+link 14 256,3455 24x23 16,3479 72x23
 anchor all-examples 317
 anchor app 317
 anchor ex-app-install 764
@@ -223,7 +238,10 @@ anchor bench 3323
 == 600px
 size 600x3065
 text 16,41 24px "osctl"
-text 16,83 16px "Look at and control the running system from the Terminal: apps, the"
+text 16,83 16px "Look at and control the running system from the"
+text 400,83 16px "Terminal"
+fill 400,85 64x1 [0, 0, 238, 255]
+text 464,83 16px ": apps, the"
 text 16,106 16px "database, settings, the message bus and backups."
 fill 16,129 101x23 [239, 239, 239, 255]
 border 16,129 101x23 [1.0, 1.0, 1.0, 1.0]
@@ -232,6 +250,7 @@ fill 125,129 127x23 [239, 239, 239, 255]
 border 125,129 127x23 [1.0, 1.0, 1.0, 1.0]
 text 132,145 13px "Copy all examples"
 text 368,146 16px "Which version am I running?"
+fill 368,148 216x1 [0, 0, 238, 255]
 fill 16,169 568x39 [246, 246, 246, 255]
 text 28,193 16px "app"
 fill 28,195 24x1 [0, 0, 238, 255]
@@ -363,7 +382,10 @@ border 16,2262 568x31 [0.0, 0.0, 1.0, 0.0]
 text 16,2281 18px "backup"
 fill 79,2267 60x17 [231, 242, 231, 255]
 text 85,2280 12px "everyone"
-text 16,2326 16px "Back up to a USB drive or an offsite server. Settings → Backup does the"
+text 16,2326 16px "Back up to a USB drive or an offsite server."
+text 376,2326 16px "Settings → Backup"
+fill 376,2328 136x1 [0, 0, 238, 255]
+text 520,2326 16px "does the"
 text 16,2349 16px "same with buttons."
 text 16,2387 15px "osctl backup status"
 text 16,2426 16px "When the last backup finished, how big it is, and when the next is due."
@@ -398,23 +420,30 @@ text 16,3003 16px "same computer."
 text 16,3042 16px "See also:"
 text 96,3042 16px "Using the Terminal"
 fill 96,3044 144x1 [0, 0, 238, 255]
-text 240,3042 16px ", the Inspector."
+text 240,3042 16px ","
+text 256,3042 16px "the Inspector"
+fill 256,3044 104x1 [0, 0, 238, 255]
+text 360,3042 16px "."
+link 0 400,67 64x23
 link command 23,131 27x19 50,131 7x19 56,131 53x19
 link command 132,131 27x19 158,131 7x19 165,131 20x19 185,131 7x19 192,131 53x19
-link 0 28,177 24x23
-link 1 68,177 16x23
-link 2 100,177 48x23
-link 3 164,177 24x23
-link 4 204,177 48x23
-link 5 268,177 32x23
-link 6 316,177 56x23
-link 7 388,177 40x23
+link 1 368,129 40x23 408,129 8x23 416,129 56x23 472,129 8x23 480,129 16x23 496,129 8x23 504,129 8x23 512,129 8x23 520,129 64x23
+link 2 28,177 24x23
+link 3 68,177 16x23
+link 4 100,177 48x23
+link 5 164,177 24x23
+link 6 204,177 48x23
+link 7 268,177 32x23
+link 8 316,177 56x23
+link 9 388,177 40x23
 link command 550,499 27x19
 link toggle 16,917 568x23
 link command 550,1218 27x19
 link toggle 16,1248 568x23
 link toggle 16,1851 568x23
-link 8 96,3026 40x23 136,3026 8x23 144,3026 24x23 168,3026 8x23 176,3026 64x23
+link 12 376,2309 64x23 440,2309 8x23 448,2309 8x23 456,2309 8x23 464,2309 48x23
+link 13 96,3026 40x23 136,3026 8x23 144,3026 24x23 168,3026 8x23 176,3026 64x23
+link 14 256,3026 24x23 280,3026 8x23 288,3026 72x23
 anchor all-examples 236
 anchor app 236
 anchor ex-app-install 636
@@ -428,7 +457,10 @@ anchor bench 2916
 == 900px
 size 900x2926
 text 16,41 24px "osctl"
-text 16,83 16px "Look at and control the running system from the Terminal: apps, the database, settings, the message bus and"
+text 16,83 16px "Look at and control the running system from the"
+text 400,83 16px "Terminal"
+fill 400,85 64x1 [0, 0, 238, 255]
+text 464,83 16px ": apps, the database, settings, the message bus and"
 text 16,106 16px "backups."
 fill 16,129 101x23 [239, 239, 239, 255]
 border 16,129 101x23 [1.0, 1.0, 1.0, 1.0]
@@ -437,6 +469,7 @@ fill 125,129 127x23 [239, 239, 239, 255]
 border 125,129 127x23 [1.0, 1.0, 1.0, 1.0]
 text 132,145 13px "Copy all examples"
 text 668,146 16px "Which version am I running?"
+fill 668,148 216x1 [0, 0, 238, 255]
 fill 16,169 868x39 [246, 246, 246, 255]
 text 28,193 16px "app"
 fill 28,195 24x1 [0, 0, 238, 255]
@@ -565,7 +598,10 @@ border 16,2192 868x31 [0.0, 0.0, 1.0, 0.0]
 text 16,2211 18px "backup"
 fill 79,2198 60x17 [231, 242, 231, 255]
 text 85,2210 12px "everyone"
-text 16,2256 16px "Back up to a USB drive or an offsite server. Settings → Backup does the same with buttons."
+text 16,2256 16px "Back up to a USB drive or an offsite server."
+text 376,2256 16px "Settings → Backup"
+fill 376,2258 136x1 [0, 0, 238, 255]
+text 520,2256 16px "does the same with buttons."
 text 16,2294 15px "osctl backup status"
 text 16,2333 16px "When the last backup finished, how big it is, and when the next is due."
 text 16,2371 15px "osctl backup now"
@@ -597,23 +633,30 @@ text 16,2864 16px "Time the compositor drawing a fixed scene, for comparing buil
 text 16,2903 16px "See also:"
 text 96,2903 16px "Using the Terminal"
 fill 96,2905 144x1 [0, 0, 238, 255]
-text 240,2903 16px ", the Inspector."
+text 240,2903 16px ","
+text 256,2903 16px "the Inspector"
+fill 256,2905 104x1 [0, 0, 238, 255]
+text 360,2903 16px "."
+link 0 400,67 64x23
 link command 23,131 27x19 50,131 7x19 56,131 53x19
 link command 132,131 27x19 158,131 7x19 165,131 20x19 185,131 7x19 192,131 53x19
-link 0 28,177 24x23
-link 1 68,177 16x23
-link 2 100,177 48x23
-link 3 164,177 24x23
-link 4 204,177 48x23
-link 5 268,177 32x23
-link 6 316,177 56x23
-link 7 388,177 40x23
+link 1 668,129 40x23 708,129 8x23 716,129 56x23 772,129 8x23 780,129 16x23 796,129 8x23 804,129 8x23 812,129 8x23 820,129 64x23
+link 2 28,177 24x23
+link 3 68,177 16x23
+link 4 100,177 48x23
+link 5 164,177 24x23
+link 6 204,177 48x23
+link 7 268,177 32x23
+link 8 316,177 56x23
+link 9 388,177 40x23
 link command 850,499 27x19
 link toggle 16,917 868x23
 link command 850,1218 27x19
 link toggle 16,1248 868x23
 link toggle 16,1804 868x23
-link 8 96,2887 40x23 136,2887 8x23 144,2887 24x23 168,2887 8x23 176,2887 64x23
+link 12 376,2240 64x23 440,2240 8x23 448,2240 8x23 456,2240 8x23 464,2240 48x23
+link 13 96,2887 40x23 136,2887 8x23 144,2887 24x23 168,2887 8x23 176,2887 64x23
+link 14 256,2887 24x23 280,2887 8x23 288,2887 72x23
 anchor all-examples 236
 anchor app 236
 anchor ex-app-install 636

@@ -3,13 +3,15 @@ Document
     Text "osctl"
   Paragraph
     Text "Look at and control the running system from the"
-    Text "Terminal"
+    Link "Terminal" -> app:terminal
+      Text "Terminal"
     Text ": apps, the database, settings, the message bus and backups."
   Button "Open Terminal"
     Text "Open Terminal"
   Button "Copy all examples"
     Text "Copy all examples"
-  Text "Which version am I running?"
+  Link "Which version am I running?" -> settings:about
+    Text "Which version am I running?"
   Navigation "Commands"
     Link "app" -> #app
       Text "app"
@@ -148,7 +150,8 @@ Document
     Text "everyone"
   Paragraph
     Text "Back up to a USB drive or an offsite server."
-    Text "Settings → Backup"
+    Link "Settings → Backup" -> settings:backup
+      Text "Settings → Backup"
     Text "does the same with buttons."
   Heading(3) "osctl backup status"
     Text "osctl backup status"
@@ -186,5 +189,6 @@ Document
     Link "Using the Terminal" -> terminal.html
       Text "Using the Terminal"
     Text ","
-    Text "the Inspector"
+    Link "the Inspector" -> app:inspector
+      Text "the Inspector"
     Text "."

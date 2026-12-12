@@ -20,7 +20,10 @@ text 52,369 16px "until a light flashes blue; the box"
 text 52,393 16px "they came in says how."
 fill 16,409 24x24 [34, 34, 34, 255]
 text 25,425 13px "2"
-text 52,426 16px "Open Settings → Bluetooth and choose"
+text 52,426 16px "Open"
+text 92,426 16px "Settings → Bluetooth"
+fill 92,428 160x1 [0, 0, 238, 255]
+text 260,426 16px "and choose"
 text 52,449 16px "Search"
 text 100,449 16px ". Devices nearby appear in the"
 text 52,472 16px "list within a few seconds."
@@ -97,11 +100,14 @@ fill 240,1509 96x1 [0, 0, 238, 255]
 text 16,1530 16px "help"
 fill 16,1532 32x1 [0, 0, 238, 255]
 text 48,1530 16px "."
+link 0 29,175 32x23 61,175 8x23 69,175 72x23 141,175 8x23 149,175 64x23
+link 1 29,220 40x23 69,220 8x23 77,220 64x23
+link 0 92,409 64x23 156,409 8x23 164,409 8x23 172,409 8x23 180,409 72x23
 link toggle 29,1321 302x46
 link toggle 29,1393 302x23
 link toggle 29,1442 302x23
-link 0 96,1490 40x23 136,1490 8x23 144,1490 24x23 168,1490 8x23 176,1490 48x23
-link 1 240,1490 24x23 264,1490 8x23 272,1490 64x23 16,1514 32x23
+link 3 96,1490 40x23 136,1490 8x23 144,1490 24x23 168,1490 8x23 176,1490 48x23
+link 4 240,1490 24x23 264,1490 8x23 272,1490 64x23 16,1514 32x23
 anchor pair 274
 anchor switch 882
 anchor problems 1279
@@ -123,7 +129,10 @@ text 52,231 16px "Put the headphones in pairing mode. On most, you hold the powe
 text 52,255 16px "button until a light flashes blue; the box they came in says how."
 fill 16,271 24x24 [34, 34, 34, 255]
 text 25,287 13px "2"
-text 52,288 16px "Open Settings → Bluetooth and choose"
+text 52,288 16px "Open"
+text 92,288 16px "Settings → Bluetooth"
+fill 92,290 160x1 [0, 0, 238, 255]
+text 260,288 16px "and choose"
 text 348,288 16px "Search"
 text 396,288 16px ". Devices nearby appear"
 text 52,311 16px "in the list within a few seconds."
@@ -189,11 +198,14 @@ text 224,1067 16px ","
 text 240,1067 16px "all Settings help"
 fill 240,1069 136x1 [0, 0, 238, 255]
 text 376,1067 16px "."
+link 0 29,128 32x23 61,128 8x23 69,128 72x23 141,128 8x23 149,128 64x23
+link 1 247,128 40x23 287,128 8x23 295,128 64x23
+link 0 92,271 64x23 156,271 8x23 164,271 8x23 172,271 8x23 180,271 72x23
 link toggle 29,904 542x23
 link toggle 29,953 542x23
 link toggle 29,1003 542x23
-link 0 96,1051 40x23 136,1051 8x23 144,1051 24x23 168,1051 8x23 176,1051 48x23
-link 1 240,1051 24x23 264,1051 8x23 272,1051 64x23 336,1051 8x23 344,1051 32x23
+link 3 96,1051 40x23 136,1051 8x23 144,1051 24x23 168,1051 8x23 176,1051 48x23
+link 4 240,1051 24x23 264,1051 8x23 272,1051 64x23 336,1051 8x23 344,1051 32x23
 anchor pair 182
 anchor switch 581
 anchor problems 863
@@ -215,7 +227,10 @@ text 52,231 16px "Put the headphones in pairing mode. On most, you hold the powe
 text 52,255 16px "box they came in says how."
 fill 16,271 24x24 [34, 34, 34, 255]
 text 25,287 13px "2"
-text 52,288 16px "Open Settings → Bluetooth and choose"
+text 52,288 16px "Open"
+text 92,288 16px "Settings → Bluetooth"
+fill 92,290 160x1 [0, 0, 238, 255]
+text 260,288 16px "and choose"
 text 348,288 16px "Search"
 text 396,288 16px ". Devices nearby appear in the list within a few seconds."
 fill 16,305 24x24 [34, 34, 34, 255]
@@ -277,11 +292,14 @@ text 224,975 16px ","
 text 240,975 16px "all Settings help"
 fill 240,977 136x1 [0, 0, 238, 255]
 text 376,975 16px "."
+link 0 29,128 32x23 61,128 8x23 69,128 72x23 141,128 8x23 149,128 64x23
+link 1 247,128 40x23 287,128 8x23 295,128 64x23
+link 0 92,271 64x23 156,271 8x23 164,271 8x23 172,271 8x23 180,271 72x23
 link toggle 29,812 842x23
 link toggle 29,861 842x23
 link toggle 29,911 842x23
-link 0 96,959 40x23 136,959 8x23 144,959 24x23 168,959 8x23 176,959 48x23
-link 1 240,959 24x23 264,959 8x23 272,959 64x23 336,959 8x23 344,959 32x23
+link 3 96,959 40x23 136,959 8x23 144,959 24x23 168,959 8x23 176,959 48x23
+link 4 240,959 24x23 264,959 8x23 272,959 64x23 336,959 8x23 344,959 32x23
 anchor pair 182
 anchor switch 513
 anchor problems 771

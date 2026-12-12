@@ -876,11 +876,12 @@ impl<'a> Builder<'a> {
     fn link(&mut self, href: &str) -> Option<u32> {
         let resolved = self.resolve(href);
         // A first-party page's own content may also link to a document (the
-        // Editor's `doc:<id>`), which the app showing it decides what to do
-        // with.
+        // Editor's `doc:<id>`) or open an app or a Settings section
+        // (`app:terminal`, `settings:bluetooth`), which the app showing it
+        // decides what to do with.
         let first_party = self.profile == Profile::FirstParty && !self.untrusted;
         let href =
-            clean_url(&resolved).or_else(|| first_party.then(|| own_url(&resolved, "doc:")).flatten())?;
+            clean_url(&resolved).or_else(|| first_party.then(|| first_party_link(&resolved)).flatten())?;
         if let Some(&i) = self.link_keys.get(&href) {
             return Some(i);
         }
@@ -1098,7 +1099,7 @@ impl<'a> Builder<'a> {
             self.profile == Profile::FirstParty && !self.untrusted && dom.attr(i, "data-untrusted").is_none();
         if tag == "a"
             && let Some(h) = attr("href")
-            && (clean_url(h).is_some() || first_party && own_url(h, "doc:").is_some())
+            && (clean_url(h).is_some() || first_party && first_party_link(h).is_some())
         {
             out.push(("color", self.link_color.clone().unwrap_or_else(|| "#0000ee".into())));
             out.push(("text-decoration", "underline".into()));
@@ -1528,6 +1529,29 @@ fn own_url(href: &str, scheme: &str) -> Option<String> {
     let ok =
         !rest.is_empty() && rest.len() <= 128 && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
     ok.then(|| format!("{scheme}{rest}"))
+}
+
+/// The schemes of links that open part of the system, in first-party pages
+/// only: an app by its short name, a Settings section by its.
+const SYSTEM_SCHEMES: [&str; 2] = ["app:", "settings:"];
+
+/// `href` if it's a link to part of the system: one of [`SYSTEM_SCHEMES`]
+/// (any case) and a name of lower-case letters, digits and hyphens.
+pub fn system_link(href: &str) -> Option<String> {
+    let href = href.trim();
+    SYSTEM_SCHEMES.iter().find_map(|scheme| {
+        let name = href.get(scheme.len()..).filter(|_| href[..scheme.len()].eq_ignore_ascii_case(scheme))?;
+        let ok = !name.is_empty()
+            && name.len() <= 64
+            && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        ok.then(|| format!("{scheme}{name}"))
+    })
+}
+
+/// A link only a first-party page's own content may have: to part of the
+/// system ([`system_link`]) or to a document (`doc:<id>`).
+fn first_party_link(href: &str) -> Option<String> {
+    system_link(href).or_else(|| own_url(href, "doc:"))
 }
 
 /// What a media card stands for.

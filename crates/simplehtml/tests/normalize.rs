@@ -559,3 +559,13 @@ fn first_party_buttons_keep_custom_commands_and_untrusted_ones_dont() {
     doc.commands.reverse();
     assert!(doc.validate(&Limits::of(doc.profile)).is_err(), "out of order");
 }
+
+#[test]
+fn first_party_pages_link_to_apps_and_settings_and_untrusted_ones_dont() {
+    let page = "<p><a href='app:terminal'>Terminal</a> <a href='settings:date-time'>clock</a> \
+                <a href='SETTINGS:bluetooth'>BT</a> <a href='app:../x'>no</a> <a href='app:'>no</a> \
+                <a href='javascript:x()'>no</a></p><div data-untrusted><a href='app:files'>theirs</a></div>";
+    let doc = simplehtml::normalize_first_party(page);
+    assert_eq!(doc.links, ["app:terminal", "settings:date-time", "settings:bluetooth"]);
+    assert!(normalize(page).links.is_empty(), "untrusted pages get none of them");
+}

@@ -20,6 +20,9 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Settings: the only app that may show `settings:` links. */
+const SETTINGS_ID = "org.idealos.settings";
+
 export const ESBUILD = "esbuild@0.28.2";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -32,7 +35,7 @@ export interface Manifest {
   permissions?: object[];
   /** Document types the app shows: session's `open` opens one of these in it. */
   opens?: string[];
-  /** URL schemes the app shows ("https", "http"): session's `open_url` opens an address with one in it. */
+  /** URL schemes the app shows ("https", "http"; "settings" for Settings): session's `open_url` opens an address with one in it. */
   schemes?: string[];
   /** The Apps menu's submenu the app is listed in, such as "Games": at the top level without one. */
   category?: string;
@@ -63,8 +66,10 @@ export function manifest(packageJson: string): Manifest {
     m.opens = app.opens;
   }
   if (app.schemes !== undefined) {
-    if (!Array.isArray(app.schemes) || !app.schemes.every((s) => s === "https" || s === "http")) {
-      throw new Error('"schemes" is a list of the URL schemes "https" and "http"');
+    // `settings:` (help pages' links to Settings sections) is Settings' alone.
+    const allowed = (s: unknown) => s === "https" || s === "http" || (s === "settings" && app.id === SETTINGS_ID);
+    if (!Array.isArray(app.schemes) || !app.schemes.every(allowed)) {
+      throw new Error('"schemes" is a list of the URL schemes "https" and "http" ("settings" is for Settings)');
     }
     m.schemes = app.schemes;
   }

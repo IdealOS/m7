@@ -691,7 +691,9 @@ opened before it listens wait for it (at most 16).
 
 `open_url` shows an `https:` or `http:` address in the app whose manifest lists
 its scheme in `schemes` (the Web app: `"schemes": ["https", "http"]`), in the
-same way, with no grant. Feeds opens items' pages in Web with it.
+same way, with no grant. Feeds opens items' pages in Web with it. It also
+takes a Settings section, `settings:` and its name (`settings:bluetooth`),
+which opens in Settings (`"schemes": ["settings"]`): help pages link to them.
 
 `osctl app install DIR`, `list`, `launch ID`, `stop ID` and `open DOC` use these.
 

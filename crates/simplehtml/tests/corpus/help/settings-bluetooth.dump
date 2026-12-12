@@ -10,10 +10,10 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
   Paragraph Block {color #555555, margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
     "Play sound through wireless headphones and speakers. Pair a device once, and it connects again by itself whenever it's turned on nearby."
   Generic Flex {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)]}
-    Generic InlineBlock {color #ffffff, bg #3b6fd8, padding [Px(6.0), Px(12.0), Px(6.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+    Link InlineBlock {color #ffffff, bg #3b6fd8, padding [Px(6.0), Px(12.0), Px(6.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]} -> settings:bluetooth
       "Open Bluetooth settings"
     " "
-    Generic InlineBlock {bg #f6f6f6, padding [Px(6.0), Px(12.0), Px(6.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+    Link InlineBlock {bg #f6f6f6, padding [Px(6.0), Px(12.0), Px(6.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]} -> settings:sound
       "Sound settings"
   Heading(2) Block {size 17, weight 700, margin [Px(24.0), Px(0.0), Px(8.0), Px(0.0)]} #pair
     "Pairing a device"
@@ -28,7 +28,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
         "2"
       Generic Inline
         "Open "
-        Generic Inline
+        Link Inline {color #0000ee, underline true} -> settings:bluetooth
           "Settings → Bluetooth"
         " and choose "
         Generic Inline {weight 700}
@@ -98,7 +98,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
       "Bluetooth reaches about ten metres through open air, much less through walls. Move closer, and keep the computer's case clear of metal objects."
     Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
       "Wi-Fi on the 2.4 GHz band shares the same radio. If your network has a 5 GHz band, connecting to that instead often helps: see "
-      Generic Inline
+      Link Inline {color #0000ee, underline true} -> settings:network
         "Network settings"
       "."
   details open=false {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}

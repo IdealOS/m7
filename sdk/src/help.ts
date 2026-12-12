@@ -6,10 +6,15 @@
 // A button `<button command="--copy" commandfor="ID">` copies the text of the
 // element with that id, such as a code sample; other custom commands go to the
 // app's `commands`.
+// Links out of help open what they name: `app:terminal` starts that app,
+// `settings:bluetooth` opens that section of Settings, and web addresses open
+// in Web (the app needs `service:session` for those).
 //
 //   button({ label: "Help", onClick: () => openHelp({ title: "Mail Help" }) })
 
 import { asset, assetNames } from "./assets.ts";
+import { request } from "./bus.ts";
+import { openUrl } from "./opens.ts";
 import { signal } from "./signals.ts";
 import {
   button,
@@ -50,6 +55,23 @@ export function helpTarget(href: string, pages: readonly string[]): string | und
   const path = href.split("#")[0].replace(/^\.\//, "");
   if (path === "" || /^[a-z][a-z0-9+.-]*:/i.test(path)) return undefined;
   return pages.find((p) => p.toLowerCase() === path.toLowerCase());
+}
+
+/** What a link on a help page does: shows another of the pages, starts an
+ * app (`app:terminal` is `org.idealos.terminal`), or opens an address in the
+ * app for it (a `settings:` section in Settings, a web address in Web). */
+export type HelpLink = { page: string } | { app: string } | { url: string };
+
+/** What following `href` on a help page does, or `undefined` for nothing
+ * (a `#fragment`, which the compositor scrolls to, or a link it can't follow). */
+export function helpLink(href: string, pages: readonly string[]): HelpLink | undefined {
+  const page = helpTarget(href, pages);
+  if (page) return { page };
+  const h = href.trim();
+  const app = /^app:([a-z0-9-]+)$/i.exec(h);
+  if (app) return { app: `org.idealos.${app[1].toLowerCase()}` };
+  if (/^settings:[a-z0-9-]+$/i.test(h) || /^https?:\/\/[^\s/]/i.test(h)) return { url: h };
+  return undefined;
 }
 
 /** Help page `name` (a file in help/) as a tree for an `html` node. */
@@ -164,8 +186,14 @@ export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
             if (!helpCommand(c, options.commands)) setProblem(`This button does nothing here (${c.command}).`);
           },
           onLink: (l) => {
-            const page = helpTarget(l.href, pages);
-            if (page) go(page);
+            const to = helpLink(l.href, pages);
+            if (!to) return;
+            if ("page" in to) return go(to.page);
+            const opened = "app" in to ? request("session", "launch", { app: to.app }) : openUrl(to.url);
+            opened.then(
+              () => setProblem(""),
+              (e: Error) => setProblem(`That link couldn't be opened: ${e.message}`),
+            );
           },
         }),
       ),

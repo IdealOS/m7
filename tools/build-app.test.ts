@@ -95,5 +95,8 @@ test("schemes pass through, and may be only https and http", () => {
   assert.deepEqual(m.schemes, ["https", "http"]);
   for (const bad of ["https", ["mailto"], ["javascript"], [1]]) {
     assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", schemes: bad } })), /URL schemes/);
-  }
+  }  // settings: is Settings' alone.
+  const settings = manifest(JSON.stringify({ idealos: { id: "org.idealos.settings", name: "Settings", schemes: ["settings"] } }));
+  assert.deepEqual(settings.schemes, ["settings"]);
+  assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", schemes: ["settings"] } })), /URL schemes/);
 });

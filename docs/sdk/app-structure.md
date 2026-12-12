@@ -109,6 +109,17 @@ openWindow({ title: "Reading List", menu: ["Help"], onMenu: (item) => item === "
 Help pages are simple HTML: headings, paragraphs, lists, tables, links,
 pictures and basic styling. No scripts, forms or remote content.
 
+Links out of help open what they name, if the app has `service:session`:
+
+| link | opens |
+|---|---|
+| `<a href="app:terminal">` | the app `org.idealos.terminal` |
+| `<a href="settings:bluetooth">` | Settings at that section (its name in lower case, words joined by hyphens: `settings:date-time`) |
+| `<a href="https://...">` | the page in Web |
+
+Only the app's own pages get `app:` and `settings:` links. Mail, feed items
+and other content from outside don't.
+
 ## The app menu and About
 
 Every window's title bar has a menu with an About item, which shows the app's

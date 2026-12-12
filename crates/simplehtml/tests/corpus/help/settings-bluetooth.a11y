@@ -3,8 +3,10 @@ Document
     Text "Bluetooth headphones"
   Paragraph
     Text "Play sound through wireless headphones and speakers. Pair a device once, and it connects again by itself whenever it's turned on nearby."
-  Text "Open Bluetooth settings"
-  Text "Sound settings"
+  Link "Open Bluetooth settings" -> settings:bluetooth
+    Text "Open Bluetooth settings"
+  Link "Sound settings" -> settings:sound
+    Text "Sound settings"
   Heading(2) "Pairing a device"
     Text "Pairing a device"
   List
@@ -14,7 +16,8 @@ Document
     ListItem "2Open Settings → Bluetooth and choose Search. Devices nearby appear in the list within a few seconds."
       Text "2"
       Text "Open"
-      Text "Settings → Bluetooth"
+      Link "Settings → Bluetooth" -> settings:bluetooth
+        Text "Settings → Bluetooth"
       Text "and choose"
       Text "Search"
       Text ". Devices nearby appear in the list within a few seconds."
