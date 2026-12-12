@@ -1295,7 +1295,7 @@ function mailSection(shown: () => boolean): UiNode {
       { gap: 8, align: "center" },
       button({ label: () => signInLabel(waiting(), signedIn()), onClick: () => void signIn() }),
     ),
-    muted(() => (waiting() ? "Sign in with Google in the Web window. This waits up to 10 minutes." : "")),
+    vstack({ hidden: () => !waiting() }, muted("Sign in with Google in the Web window. This waits up to 10 minutes.")),
     vstack(
       { gap: 6, hidden: () => !signedIn() },
       hstack(
