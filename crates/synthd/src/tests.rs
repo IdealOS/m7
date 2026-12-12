@@ -130,8 +130,9 @@ fn renders_only_while_sounds_play() {
         std::thread::sleep(Duration::from_millis(100));
     }
     assert!(s.engine().is_none(), "let go of when idle");
-    s.handle(method::PLAY, beep()).unwrap();
+    let r: PlayResult = serde_json::from_value(s.handle(method::PLAY, beep()).unwrap()).unwrap();
     assert!(s.engine().is_some());
+    assert_eq!(r.id, "2", "ids go on across engines");
 }
 
 #[test]

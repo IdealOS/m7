@@ -33,6 +33,9 @@ pub struct Synthd {
     engine: Option<Engine>,
     rate: Option<u32>,
     sink: Sink,
+    /// The last sound's id. Kept here, not in the engine, so ids aren't used
+    /// again when an idle engine is let go of and another started.
+    next: u64,
 }
 
 impl Synthd {
@@ -94,7 +97,9 @@ impl Synthd {
         if engine.playing() >= MAX_PLAYING {
             return Err(error(code::TOO_MANY, format!("{MAX_PLAYING} sounds are already playing")));
         }
-        let id = engine.play(what);
+        self.next += 1;
+        let id = self.next.to_string();
+        engine.play(id.clone(), what);
         Ok(to_value(PlayResult { id, duration: what.duration() }))
     }
 

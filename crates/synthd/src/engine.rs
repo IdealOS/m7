@@ -114,7 +114,6 @@ pub struct Engine {
     _tap: AudioWorkletNode,
     pub rate: u32,
     playing: HashMap<String, Playing>,
-    next: u64,
     /// When the last sound ended, while the context still runs.
     idle_since: Option<Instant>,
     pub stats: Arc<Stats>,
@@ -156,7 +155,6 @@ impl Engine {
             _tap: tap,
             rate,
             playing: HashMap::new(),
-            next: 0,
             idle_since: None,
             stats,
             stop,
@@ -175,18 +173,15 @@ impl Engine {
         self.playing.len()
     }
 
-    /// Play `what` (checked) now. Returns its id.
-    pub fn play(&mut self, what: &Playable) -> String {
+    /// Play `what` (checked) now, as sound `id`.
+    pub fn play(&mut self, id: String, what: &Playable) {
         self.idle_since = None;
         let now = self.ctx.current_time();
         let t0 = now + LEAD;
         let pending = what.notes().into_iter().map(|(t, s)| (t0 + t, s)).collect();
         let mut p = Playing { built: Vec::new(), pending, end: t0 + what.duration() };
         self.build_due(&mut p, now);
-        self.next += 1;
-        let id = self.next.to_string();
-        self.playing.insert(id.clone(), p);
-        id
+        self.playing.insert(id, p);
     }
 
     /// Build `p`'s notes that start within [`HORIZON`] of `now`.
