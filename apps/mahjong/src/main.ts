@@ -19,6 +19,7 @@ import {
   label,
   layers,
   openWindow,
+  path,
   rect,
   scroll,
   signal,
@@ -34,7 +35,7 @@ import { newGameDialog } from "./newgame.ts";
 import { type Stats, winRate } from "./stats.ts";
 import { newSeed, openStore } from "./store.ts";
 import style from "./style.css";
-import { layOut, type TileSpot } from "./table.ts";
+import { type Box, layOut, roundedBox, type TileSpot } from "./table.ts";
 import { tileFile } from "./tiles.ts";
 
 /** The toolbar's height, taken from the window to leave the table. */
@@ -120,26 +121,26 @@ const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style
     tile,
   );
 
-  // Outlines over the faces; they hear no clicks, so those reach the tiles.
-  const outline = (box: () => { x: number; y: number; w: number; h: number } | null | undefined, fill: string, border: string, width: number, round: number) =>
-    rect({
+  // Outlines over the faces. They're paths, as a window draws its rects under
+  // its images and its paths over them; they hear no clicks, so those reach the tiles.
+  const outline = (box: () => Box | null | undefined, fill: string, border: string, width: number) =>
+    path({
       hidden: () => !box(),
       x: () => box()?.x ?? 0,
       y: () => box()?.y ?? 0,
       w: () => box()?.w ?? 0,
       h: () => box()?.h ?? 0,
-      radius: () => Math.round(table().w * round),
-      color: fill,
-      border_color: border,
-      border_width: width,
+      d: () => roundedBox(box(), Math.round(table().w * 0.1), width),
+      fill,
+      stroke: border,
+      stroke_width: width,
     });
-  const radius = 0.1;
   const highlights = group(
     {},
-    outline(() => table().hint[0], "#4fc3f733", "#29b6f6", 3, radius),
-    outline(() => table().hint[1], "#4fc3f733", "#29b6f6", 3, radius),
-    outline(() => table().selected, "#ffd54a40", "#ffb300", 3, radius),
-    outline(() => table().cursor, "#00000000", "#ffffff", 3, 0.14),
+    outline(() => table().hint[0], "#4fc3f733", "#29b6f6", 3),
+    outline(() => table().hint[1], "#4fc3f733", "#29b6f6", 3),
+    outline(() => table().selected, "#ffd54a40", "#ffb300", 3),
+    outline(() => table().cursor, "none", "#ffffff", 3),
   );
 
   const felt = rect({ w: () => area().width, h: () => area().height, color: "$table", gradient: "$table-end", gradient_angle: 160 });

@@ -237,11 +237,14 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let (ready_tx, ready) = std::sync::mpsc::channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
     let (docs, docs_dir, mail) = (setup.docs, setup.dir, setup.mail);
+    // The images the app ships with, beside its bundle, as installing stores them.
+    let assets = args.bundle.parent().map(|d| d.join("assets")).unwrap_or_default();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
-            let started = start_services(&services_socket, &services_dir, &docs, &docs_dir, mail).await;
+            let started =
+                start_services(&services_socket, &services_dir, &docs, &docs_dir, &assets, mail).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -355,6 +358,7 @@ async fn start_services(
     dir: &Path,
     docs: &[Value],
     docs_dir: &Path,
+    assets: &Path,
     mail: bool,
 ) -> Result<(), String> {
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
@@ -369,6 +373,7 @@ async fn start_services(
     let config = dbd::Config::beside(&db_path);
     let mut store = db::Store::open(&db_path).map_err(|e| e.to_string())?;
     seed(&mut store, &config.blobs, docs, docs_dir)?;
+    store_assets(&mut store, &config.blobs, assets)?;
     tokio::spawn(dbd::serve(claim(protocol::db::SERVICE).await?, store, config));
 
     let silent = audiod::Config { silent: true, volume: 0.0, ..Default::default() };
@@ -479,6 +484,19 @@ fn shell(home: &Path) -> Result<Vec<String>, String> {
 
 /// Create the setup's `docs` in `store`, in order, with their blobs in
 /// `blobs` (see [`Setup`]).
+/// Store each of the app's asset files (`assets`, its `assets` folder) as a
+/// blob, as installing it does, so its images show: the SDK's `asset(name)`
+/// names them by hash.
+fn store_assets(store: &mut db::Store, blobs: &Path, assets: &Path) -> Result<(), String> {
+    let blobs = db::Blobs::new(blobs).map_err(|e| e.to_string())?;
+    for (_, path) in app_host::install::asset_files(assets)? {
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (hash, size) = blobs.write(&mut bytes.as_slice(), u64::MAX).map_err(|e| e.to_string())?;
+        store.add_blob(&hash, size).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> Result<(), String> {
     let blobs = db::Blobs::new(blobs).map_err(|e| e.to_string())?;
     let mut ids: HashMap<String, String> = HashMap::new();

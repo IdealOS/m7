@@ -113,3 +113,16 @@ export function layOut(
     cursor: box(cursor, 4),
   };
 }
+
+/** SVG path data for a rounded rectangle the size of `box`, from its top left,
+ * inset by half a stroke `width` so the stroke stays inside it. */
+export function roundedBox(box: Box | null | undefined, radius: number, width: number): string {
+  if (!box) return "";
+  const i = width / 2;
+  const [w, h] = [box.w - width, box.h - width];
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  return (
+    `M${i + r} ${i}H${i + w - r}A${r} ${r} 0 0 1 ${i + w} ${i + r}V${i + h - r}A${r} ${r} 0 0 1 ${i + w - r} ${i + h}` +
+    `H${i + r}A${r} ${r} 0 0 1 ${i} ${i + h - r}V${i + r}A${r} ${r} 0 0 1 ${i + r} ${i}Z`
+  );
+}
