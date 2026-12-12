@@ -109,157 +109,157 @@ fill 236,2431 52x24 [232, 232, 237, 255]
 text 246,2446 13px "Rikod"
 link 0 152,237 56x19 132,229 96x35
 == 600px
-size 600x1832
-fill 0,0 600x1832 [245, 245, 247, 255]
-fill 24,24 552x260 [255, 255, 255, 255]
-fill 44,44 96x96 [208, 228, 255, 255]
-image 44,44 96x96 node 3
-text 44,170 28px "Mewirotu"
-text 44,197 16px "Rihado ba bijo calivawa tunuw"
-text 44,220 16px "Feg Mewirotu kewocepeka"
-fill 44,229 96x35 [0, 113, 227, 255]
-text 64,251 16px "Vukecoz"
-fill 24,300 552x246 [255, 255, 255, 255]
-text 44,341 20px "Hujor"
-text 44,383 16px "Debi, lerilo, kod bisare bijo mewirotu nule s pesukufaveb"
-text 44,407 16px "tarovibel judi vafiluvuwa fikeniliga ruzu KABET. Mewirotu juz"
-text 44,431 16px "debi bepigaf rikod mizurev kod zuburufi nacof nal bubomuv"
-text 44,455 16px "newojahof. Nal juz luwibumep ba tunuw zaz GUB/Wika, tUwofo, kod"
-text 44,479 16px "Jubezomimi liwag. Nebuvanajulap nule jibav deho juz ji dotobami"
-text 44,503 16px "zaz GUNA lunem."
-fill 24,562 552x1078 [255, 255, 255, 255]
-text 44,603 20px "Kuwu'v fip"
-text 44,640 15px "Vizakam 54.5"
-text 44,679 16px "Cucanef wufigaha lez bizo! Fawabifineji hice busugil vacok ruzu"
-text 44,703 16px "jurel cuvocufufor nirawahenulu, kod tarovibel lobeku kikaduric"
-text 44,727 16px "gawumegovim mepedij kod feg fip hajevugoz kiruhu."
-text 44,766 15px "Vizakam 54.8"
-text 44,806 16px "Likit busugil ruzu s caniro se tahifiba kod letamav se pizi"
-text 44,830 16px "nirawahenulu!"
-text 44,870 16px "Mi wufa tugegad feg vizakam hahuja!"
-text 84,910 16px "Mi nisej s gawumegovim pibiki ba feg Cucanef Hepot"
-text 68,910 16px "•"
-text 84,934 16px "Feg wodekeka se feg cucanef kod difafo lez pab lekozigo we"
-text 84,958 16px "CECUW"
-text 68,934 16px "•"
-text 84,982 16px "Juwumeteg liwag mera labih za nal lez juhunepol be cucanef"
-text 68,982 16px "•"
-text 84,1006 16px "Kod mi wufa vihon s caniro se wowaf wori!"
-text 68,1006 16px "•"
-text 44,1045 15px "Vizakam 9.4.8"
-text 44,1084 16px "Fip poro, Fip busugil 🎉! Hice busugil ditulu wufa se likit"
-text 44,1108 16px "nirawahenulu ba mowa fabibomeni s sazewa bap muwiza! Feg"
-text 44,1132 16px "lapibuzoj lez pab luzidagi:"
-text 84,1172 16px "Nal juz pab hice ripojudape mowavaze bu fokari"
-text 68,1172 16px "•"
-text 84,1196 16px "Feg Tunuw sodo pab pulup gevir zo feg rezure rega"
-text 68,1196 16px "•"
-text 84,1220 16px "Nal juz gejiw feg rezure ruzu feg Jiterol + S dejedesi"
-text 68,1220 16px "•"
-text 44,1260 16px "Wugic mi wufa tugegad kicu cozavine terini"
-text 84,1300 16px "Zejije feg fejedima pafigezaz ba ji nabujo kod coma"
-text 84,1324 16px "punihucoc"
-text 68,1300 16px "•"
-text 84,1348 16px "Filopowe donecevegip kupineb tifuz"
-text 68,1348 16px "•"
-text 44,1388 16px "Kod zemuh s caniro se wowaf wori"
-text 84,1428 16px "Wikaleravufeb tiwumu feg buref zokuwa roj decicenilo"
-text 68,1428 16px "•"
-text 84,1452 16px "Naneh lez pab gozimogis kod bevucazufo zapit rijuzubag"
-text 84,1476 16px "pebader se webitenac zapit WUJ"
-text 68,1452 16px "•"
-text 84,1500 16px "Jut fufolumafalol jujahupo we feg Cucanef Gawumegovim"
-text 68,1500 16px "•"
-text 84,1524 16px "Kehulivir fivijor s fejedima nire nimuwemor jucir roj cecuw"
-text 84,1548 16px "gi dezefad"
-text 68,1524 16px "•"
-text 84,1572 16px "Kehulivir matigujim feg cucanef fejedima rega za fip"
-text 84,1596 16px "dezefad nule feg wef cutukoca"
-text 68,1572 16px "•"
-fill 24,1656 552x153 [255, 255, 255, 255]
-text 44,1696 20px "Gokisal"
-border 44,1714 175x37 [1.0, 0.0, 0.0, 0.0]
-text 44,1737 16px "Tihadop"
-border 219,1714 337x37 [1.0, 0.0, 0.0, 0.0]
-text 219,1737 16px "GUH-5.9"
-border 44,1750 175x38 [1.0, 0.0, 0.0, 0.0]
-text 44,1775 16px "Cupizecega"
-border 219,1750 337x38 [1.0, 0.0, 0.0, 0.0]
-fill 221,1759 85x24 [232, 232, 237, 255]
-text 231,1774 13px "JonemOdele"
-fill 318,1759 52x24 [232, 232, 237, 255]
-text 328,1774 13px "Rikod"
-link 0 64,237 56x19 44,229 96x35
+size 600x1731
+fill 0,0 600x1731 [245, 245, 247, 255]
+fill 24,24 552x159 [255, 255, 255, 255]
+fill 44,56 96x96 [208, 228, 255, 255]
+image 44,56 96x96 node 3
+text 156,69 28px "Mewirotu"
+text 156,96 16px "Rihado ba bijo calivawa tunuw"
+text 156,119 16px "Feg Mewirotu kewocepeka"
+fill 156,128 96x35 [0, 113, 227, 255]
+text 176,150 16px "Vukecoz"
+fill 24,199 552x246 [255, 255, 255, 255]
+text 44,240 20px "Hujor"
+text 44,282 16px "Debi, lerilo, kod bisare bijo mewirotu nule s pesukufaveb"
+text 44,306 16px "tarovibel judi vafiluvuwa fikeniliga ruzu KABET. Mewirotu juz"
+text 44,330 16px "debi bepigaf rikod mizurev kod zuburufi nacof nal bubomuv"
+text 44,354 16px "newojahof. Nal juz luwibumep ba tunuw zaz GUB/Wika, tUwofo, kod"
+text 44,378 16px "Jubezomimi liwag. Nebuvanajulap nule jibav deho juz ji dotobami"
+text 44,402 16px "zaz GUNA lunem."
+fill 24,461 552x1078 [255, 255, 255, 255]
+text 44,502 20px "Kuwu'v fip"
+text 44,539 15px "Vizakam 54.5"
+text 44,578 16px "Cucanef wufigaha lez bizo! Fawabifineji hice busugil vacok ruzu"
+text 44,602 16px "jurel cuvocufufor nirawahenulu, kod tarovibel lobeku kikaduric"
+text 44,626 16px "gawumegovim mepedij kod feg fip hajevugoz kiruhu."
+text 44,665 15px "Vizakam 54.8"
+text 44,705 16px "Likit busugil ruzu s caniro se tahifiba kod letamav se pizi"
+text 44,729 16px "nirawahenulu!"
+text 44,769 16px "Mi wufa tugegad feg vizakam hahuja!"
+text 84,809 16px "Mi nisej s gawumegovim pibiki ba feg Cucanef Hepot"
+text 68,809 16px "•"
+text 84,833 16px "Feg wodekeka se feg cucanef kod difafo lez pab lekozigo we"
+text 84,857 16px "CECUW"
+text 68,833 16px "•"
+text 84,881 16px "Juwumeteg liwag mera labih za nal lez juhunepol be cucanef"
+text 68,881 16px "•"
+text 84,905 16px "Kod mi wufa vihon s caniro se wowaf wori!"
+text 68,905 16px "•"
+text 44,944 15px "Vizakam 9.4.8"
+text 44,984 16px "Fip poro, Fip busugil 🎉! Hice busugil ditulu wufa se likit"
+text 44,1008 16px "nirawahenulu ba mowa fabibomeni s sazewa bap muwiza! Feg"
+text 44,1032 16px "lapibuzoj lez pab luzidagi:"
+text 84,1072 16px "Nal juz pab hice ripojudape mowavaze bu fokari"
+text 68,1072 16px "•"
+text 84,1096 16px "Feg Tunuw sodo pab pulup gevir zo feg rezure rega"
+text 68,1096 16px "•"
+text 84,1120 16px "Nal juz gejiw feg rezure ruzu feg Jiterol + S dejedesi"
+text 68,1120 16px "•"
+text 44,1160 16px "Wugic mi wufa tugegad kicu cozavine terini"
+text 84,1200 16px "Zejije feg fejedima pafigezaz ba ji nabujo kod coma"
+text 84,1224 16px "punihucoc"
+text 68,1200 16px "•"
+text 84,1248 16px "Filopowe donecevegip kupineb tifuz"
+text 68,1248 16px "•"
+text 44,1288 16px "Kod zemuh s caniro se wowaf wori"
+text 84,1328 16px "Wikaleravufeb tiwumu feg buref zokuwa roj decicenilo"
+text 68,1328 16px "•"
+text 84,1352 16px "Naneh lez pab gozimogis kod bevucazufo zapit rijuzubag"
+text 84,1376 16px "pebader se webitenac zapit WUJ"
+text 68,1352 16px "•"
+text 84,1400 16px "Jut fufolumafalol jujahupo we feg Cucanef Gawumegovim"
+text 68,1400 16px "•"
+text 84,1424 16px "Kehulivir fivijor s fejedima nire nimuwemor jucir roj cecuw"
+text 84,1448 16px "gi dezefad"
+text 68,1424 16px "•"
+text 84,1472 16px "Kehulivir matigujim feg cucanef fejedima rega za fip"
+text 84,1496 16px "dezefad nule feg wef cutukoca"
+text 68,1472 16px "•"
+fill 24,1555 552x153 [255, 255, 255, 255]
+text 44,1596 20px "Gokisal"
+border 44,1613 175x37 [1.0, 0.0, 0.0, 0.0]
+text 44,1636 16px "Tihadop"
+border 219,1613 337x37 [1.0, 0.0, 0.0, 0.0]
+text 219,1636 16px "GUH-5.9"
+border 44,1650 175x38 [1.0, 0.0, 0.0, 0.0]
+text 44,1674 16px "Cupizecega"
+border 219,1650 337x38 [1.0, 0.0, 0.0, 0.0]
+fill 221,1658 85x24 [232, 232, 237, 255]
+text 231,1674 13px "JonemOdele"
+fill 318,1658 52x24 [232, 232, 237, 255]
+text 328,1674 13px "Rikod"
+link 0 176,136 56x19 156,128 96x35
 == 900px
-size 900x1616
-fill 0,0 900x1616 [245, 245, 247, 255]
-fill 70,24 760x260 [255, 255, 255, 255]
-fill 90,44 96x96 [208, 228, 255, 255]
-image 90,44 96x96 node 3
-text 90,170 28px "Mewirotu"
-text 90,197 16px "Rihado ba bijo calivawa tunuw"
-text 90,220 16px "Feg Mewirotu kewocepeka"
-fill 90,229 96x35 [0, 113, 227, 255]
-text 110,251 16px "Vukecoz"
-fill 70,300 760x198 [255, 255, 255, 255]
-text 90,341 20px "Hujor"
-text 90,383 16px "Debi, lerilo, kod bisare bijo mewirotu nule s pesukufaveb tarovibel judi vafiluvuwa"
-text 90,407 16px "fikeniliga ruzu KABET. Mewirotu juz debi bepigaf rikod mizurev kod zuburufi nacof nal"
-text 90,431 16px "bubomuv newojahof. Nal juz luwibumep ba tunuw zaz GUB/Wika, tUwofo, kod Jubezomimi liwag."
-text 90,455 16px "Nebuvanajulap nule jibav deho juz ji dotobami zaz GUNA lunem."
-fill 70,514 760x910 [255, 255, 255, 255]
-text 90,555 20px "Kuwu'v fip"
-text 90,592 15px "Vizakam 54.5"
-text 90,631 16px "Cucanef wufigaha lez bizo! Fawabifineji hice busugil vacok ruzu jurel cuvocufufor"
-text 90,655 16px "nirawahenulu, kod tarovibel lobeku kikaduric gawumegovim mepedij kod feg fip hajevugoz"
-text 90,679 16px "kiruhu."
-text 90,718 15px "Vizakam 54.8"
-text 90,758 16px "Likit busugil ruzu s caniro se tahifiba kod letamav se pizi nirawahenulu!"
-text 90,798 16px "Mi wufa tugegad feg vizakam hahuja!"
-text 130,838 16px "Mi nisej s gawumegovim pibiki ba feg Cucanef Hepot"
-text 114,838 16px "•"
-text 130,862 16px "Feg wodekeka se feg cucanef kod difafo lez pab lekozigo we CECUW"
-text 114,862 16px "•"
-text 130,886 16px "Juwumeteg liwag mera labih za nal lez juhunepol be cucanef"
-text 114,886 16px "•"
-text 130,910 16px "Kod mi wufa vihon s caniro se wowaf wori!"
-text 114,910 16px "•"
-text 90,949 15px "Vizakam 9.4.8"
-text 90,988 16px "Fip poro, Fip busugil 🎉! Hice busugil ditulu wufa se likit nirawahenulu ba mowa fabibomeni"
-text 90,1012 16px "s sazewa bap muwiza! Feg lapibuzoj lez pab luzidagi:"
-text 130,1052 16px "Nal juz pab hice ripojudape mowavaze bu fokari"
-text 114,1052 16px "•"
-text 130,1076 16px "Feg Tunuw sodo pab pulup gevir zo feg rezure rega"
-text 114,1076 16px "•"
-text 130,1100 16px "Nal juz gejiw feg rezure ruzu feg Jiterol + S dejedesi"
-text 114,1100 16px "•"
-text 90,1140 16px "Wugic mi wufa tugegad kicu cozavine terini"
-text 130,1180 16px "Zejije feg fejedima pafigezaz ba ji nabujo kod coma punihucoc"
-text 114,1180 16px "•"
-text 130,1204 16px "Filopowe donecevegip kupineb tifuz"
-text 114,1204 16px "•"
-text 90,1244 16px "Kod zemuh s caniro se wowaf wori"
-text 130,1284 16px "Wikaleravufeb tiwumu feg buref zokuwa roj decicenilo"
-text 114,1284 16px "•"
-text 130,1308 16px "Naneh lez pab gozimogis kod bevucazufo zapit rijuzubag pebader se webitenac zapit WUJ"
-text 114,1308 16px "•"
-text 130,1332 16px "Jut fufolumafalol jujahupo we feg Cucanef Gawumegovim"
-text 114,1332 16px "•"
-text 130,1356 16px "Kehulivir fivijor s fejedima nire nimuwemor jucir roj cecuw gi dezefad"
-text 114,1356 16px "•"
-text 130,1380 16px "Kehulivir matigujim feg cucanef fejedima rega za fip dezefad nule feg wef cutukoca"
-text 114,1380 16px "•"
-fill 70,1440 760x153 [255, 255, 255, 255]
-text 90,1480 20px "Gokisal"
-border 90,1498 247x37 [1.0, 0.0, 0.0, 0.0]
-text 90,1521 16px "Tihadop"
-border 337,1498 473x37 [1.0, 0.0, 0.0, 0.0]
-text 337,1521 16px "GUH-5.9"
-border 90,1534 247x38 [1.0, 0.0, 0.0, 0.0]
-text 90,1559 16px "Cupizecega"
-border 337,1534 473x38 [1.0, 0.0, 0.0, 0.0]
-fill 339,1543 85x24 [232, 232, 237, 255]
-text 349,1558 13px "JonemOdele"
-fill 436,1543 52x24 [232, 232, 237, 255]
-text 446,1558 13px "Rikod"
-link 0 110,237 56x19 90,229 96x35
+size 900x1515
+fill 0,0 900x1515 [245, 245, 247, 255]
+fill 70,24 760x159 [255, 255, 255, 255]
+fill 90,56 96x96 [208, 228, 255, 255]
+image 90,56 96x96 node 3
+text 202,69 28px "Mewirotu"
+text 202,96 16px "Rihado ba bijo calivawa tunuw"
+text 202,119 16px "Feg Mewirotu kewocepeka"
+fill 202,128 96x35 [0, 113, 227, 255]
+text 222,150 16px "Vukecoz"
+fill 70,199 760x198 [255, 255, 255, 255]
+text 90,240 20px "Hujor"
+text 90,282 16px "Debi, lerilo, kod bisare bijo mewirotu nule s pesukufaveb tarovibel judi vafiluvuwa"
+text 90,306 16px "fikeniliga ruzu KABET. Mewirotu juz debi bepigaf rikod mizurev kod zuburufi nacof nal"
+text 90,330 16px "bubomuv newojahof. Nal juz luwibumep ba tunuw zaz GUB/Wika, tUwofo, kod Jubezomimi liwag."
+text 90,354 16px "Nebuvanajulap nule jibav deho juz ji dotobami zaz GUNA lunem."
+fill 70,413 760x909 [255, 255, 255, 255]
+text 90,454 20px "Kuwu'v fip"
+text 90,491 15px "Vizakam 54.5"
+text 90,530 16px "Cucanef wufigaha lez bizo! Fawabifineji hice busugil vacok ruzu jurel cuvocufufor"
+text 90,554 16px "nirawahenulu, kod tarovibel lobeku kikaduric gawumegovim mepedij kod feg fip hajevugoz"
+text 90,578 16px "kiruhu."
+text 90,617 15px "Vizakam 54.8"
+text 90,657 16px "Likit busugil ruzu s caniro se tahifiba kod letamav se pizi nirawahenulu!"
+text 90,697 16px "Mi wufa tugegad feg vizakam hahuja!"
+text 130,737 16px "Mi nisej s gawumegovim pibiki ba feg Cucanef Hepot"
+text 114,737 16px "•"
+text 130,761 16px "Feg wodekeka se feg cucanef kod difafo lez pab lekozigo we CECUW"
+text 114,761 16px "•"
+text 130,785 16px "Juwumeteg liwag mera labih za nal lez juhunepol be cucanef"
+text 114,785 16px "•"
+text 130,809 16px "Kod mi wufa vihon s caniro se wowaf wori!"
+text 114,809 16px "•"
+text 90,848 15px "Vizakam 9.4.8"
+text 90,888 16px "Fip poro, Fip busugil 🎉! Hice busugil ditulu wufa se likit nirawahenulu ba mowa fabibomeni"
+text 90,912 16px "s sazewa bap muwiza! Feg lapibuzoj lez pab luzidagi:"
+text 130,952 16px "Nal juz pab hice ripojudape mowavaze bu fokari"
+text 114,952 16px "•"
+text 130,976 16px "Feg Tunuw sodo pab pulup gevir zo feg rezure rega"
+text 114,976 16px "•"
+text 130,1000 16px "Nal juz gejiw feg rezure ruzu feg Jiterol + S dejedesi"
+text 114,1000 16px "•"
+text 90,1040 16px "Wugic mi wufa tugegad kicu cozavine terini"
+text 130,1080 16px "Zejije feg fejedima pafigezaz ba ji nabujo kod coma punihucoc"
+text 114,1080 16px "•"
+text 130,1104 16px "Filopowe donecevegip kupineb tifuz"
+text 114,1104 16px "•"
+text 90,1144 16px "Kod zemuh s caniro se wowaf wori"
+text 130,1184 16px "Wikaleravufeb tiwumu feg buref zokuwa roj decicenilo"
+text 114,1184 16px "•"
+text 130,1208 16px "Naneh lez pab gozimogis kod bevucazufo zapit rijuzubag pebader se webitenac zapit WUJ"
+text 114,1208 16px "•"
+text 130,1232 16px "Jut fufolumafalol jujahupo we feg Cucanef Gawumegovim"
+text 114,1232 16px "•"
+text 130,1256 16px "Kehulivir fivijor s fejedima nire nimuwemor jucir roj cecuw gi dezefad"
+text 114,1256 16px "•"
+text 130,1280 16px "Kehulivir matigujim feg cucanef fejedima rega za fip dezefad nule feg wef cutukoca"
+text 114,1280 16px "•"
+fill 70,1339 760x153 [255, 255, 255, 255]
+text 90,1380 20px "Gokisal"
+border 90,1397 247x37 [1.0, 0.0, 0.0, 0.0]
+text 90,1420 16px "Tihadop"
+border 337,1397 473x37 [1.0, 0.0, 0.0, 0.0]
+text 337,1420 16px "GUH-5.9"
+border 90,1434 247x38 [1.0, 0.0, 0.0, 0.0]
+text 90,1458 16px "Cupizecega"
+border 337,1434 473x38 [1.0, 0.0, 0.0, 0.0]
+fill 339,1442 85x24 [232, 232, 237, 255]
+text 349,1458 13px "JonemOdele"
+fill 436,1442 52x24 [232, 232, 237, 255]
+text 446,1458 13px "Rikod"
+link 0 222,136 56x19 202,128 96x35

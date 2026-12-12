@@ -31,64 +31,64 @@ fill 151,770 66x24 [232, 232, 237, 255]
 text 161,785 13px "Laracup"
 link 0 152,237 56x19 132,229 96x35
 == 600px
-size 600x819
-fill 0,0 600x819 [245, 245, 247, 255]
-fill 24,24 552x260 [255, 255, 255, 255]
-fill 44,44 96x96 [208, 228, 255, 255]
-image 44,44 96x96 node 3
-text 44,170 28px "Rijicipu"
-text 44,197 16px "Miwibe Bepezob biwabinoduf"
-text 44,220 16px "Liwiba Zotuba Sihaje"
-fill 44,229 96x35 [0, 113, 227, 255]
-text 64,251 16px "Tiwibaj"
-fill 24,300 552x150 [255, 255, 255, 255]
-text 44,341 20px "Visem"
-text 44,383 16px "Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf"
-text 44,407 16px "ziho fuko Bepezob lituserazive."
-fill 24,466 552x160 [255, 255, 255, 255]
-text 44,507 20px "Fula'c mav"
-text 44,544 15px "Mazohin 5.9.4"
-text 44,583 16px "Wih pukaw."
-fill 24,642 552x153 [255, 255, 255, 255]
-text 44,684 20px "Gusitaf"
-border 44,700 197x37 [1.0, 0.0, 0.0, 0.0]
-text 44,724 16px "Satipis"
-border 241,700 315x37 [1.0, 0.0, 0.0, 0.0]
-text 241,724 16px "HUD-2.3-ce-zimec"
-border 44,738 197x38 [1.0, 0.0, 0.0, 0.0]
-text 44,762 16px "Jovojujima"
-border 241,738 315x38 [1.0, 0.0, 0.0, 0.0]
-fill 243,746 66x24 [232, 232, 237, 255]
-text 253,761 13px "Laracup"
-link 0 64,237 56x19 44,229 96x35
+size 600x718
+fill 0,0 600x718 [245, 245, 247, 255]
+fill 24,24 552x159 [255, 255, 255, 255]
+fill 44,56 96x96 [208, 228, 255, 255]
+image 44,56 96x96 node 3
+text 156,69 28px "Rijicipu"
+text 156,96 16px "Miwibe Bepezob biwabinoduf"
+text 156,119 16px "Liwiba Zotuba Sihaje"
+fill 156,128 96x35 [0, 113, 227, 255]
+text 176,150 16px "Tiwibaj"
+fill 24,199 552x150 [255, 255, 255, 255]
+text 44,240 20px "Visem"
+text 44,282 16px "Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf"
+text 44,306 16px "ziho fuko Bepezob lituserazive."
+fill 24,365 552x160 [255, 255, 255, 255]
+text 44,406 20px "Fula'c mav"
+text 44,443 15px "Mazohin 5.9.4"
+text 44,482 16px "Wih pukaw."
+fill 24,542 552x153 [255, 255, 255, 255]
+text 44,583 20px "Gusitaf"
+border 44,600 197x37 [1.0, 0.0, 0.0, 0.0]
+text 44,624 16px "Satipis"
+border 241,600 315x37 [1.0, 0.0, 0.0, 0.0]
+text 241,624 16px "HUD-2.3-ce-zimec"
+border 44,637 197x38 [1.0, 0.0, 0.0, 0.0]
+text 44,661 16px "Jovojujima"
+border 241,637 315x38 [1.0, 0.0, 0.0, 0.0]
+fill 243,645 66x24 [232, 232, 237, 255]
+text 253,660 13px "Laracup"
+link 0 176,136 56x19 156,128 96x35
 == 900px
-size 900x819
-fill 0,0 900x819 [245, 245, 247, 255]
-fill 70,24 760x260 [255, 255, 255, 255]
-fill 90,44 96x96 [208, 228, 255, 255]
-image 90,44 96x96 node 3
-text 90,170 28px "Rijicipu"
-text 90,197 16px "Miwibe Bepezob biwabinoduf"
-text 90,220 16px "Liwiba Zotuba Sihaje"
-fill 90,229 96x35 [0, 113, 227, 255]
-text 110,251 16px "Tiwibaj"
-fill 70,300 760x150 [255, 255, 255, 255]
-text 90,341 20px "Visem"
-text 90,383 16px "Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf ziho fuko Bepezob"
-text 90,407 16px "lituserazive."
-fill 70,466 760x160 [255, 255, 255, 255]
-text 90,507 20px "Fula'c mav"
-text 90,544 15px "Mazohin 5.9.4"
-text 90,583 16px "Wih pukaw."
-fill 70,642 760x153 [255, 255, 255, 255]
-text 90,684 20px "Gusitaf"
-border 90,700 277x37 [1.0, 0.0, 0.0, 0.0]
-text 90,724 16px "Satipis"
-border 367,700 443x37 [1.0, 0.0, 0.0, 0.0]
-text 367,724 16px "HUD-2.3-ce-zimec"
-border 90,738 277x38 [1.0, 0.0, 0.0, 0.0]
-text 90,762 16px "Jovojujima"
-border 367,738 443x38 [1.0, 0.0, 0.0, 0.0]
-fill 369,746 66x24 [232, 232, 237, 255]
-text 379,761 13px "Laracup"
-link 0 110,237 56x19 90,229 96x35
+size 900x718
+fill 0,0 900x718 [245, 245, 247, 255]
+fill 70,24 760x159 [255, 255, 255, 255]
+fill 90,56 96x96 [208, 228, 255, 255]
+image 90,56 96x96 node 3
+text 202,69 28px "Rijicipu"
+text 202,96 16px "Miwibe Bepezob biwabinoduf"
+text 202,119 16px "Liwiba Zotuba Sihaje"
+fill 202,128 96x35 [0, 113, 227, 255]
+text 222,150 16px "Tiwibaj"
+fill 70,199 760x150 [255, 255, 255, 255]
+text 90,240 20px "Visem"
+text 90,282 16px "Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf ziho fuko Bepezob"
+text 90,306 16px "lituserazive."
+fill 70,365 760x160 [255, 255, 255, 255]
+text 90,406 20px "Fula'c mav"
+text 90,443 15px "Mazohin 5.9.4"
+text 90,482 16px "Wih pukaw."
+fill 70,542 760x153 [255, 255, 255, 255]
+text 90,583 20px "Gusitaf"
+border 90,600 277x37 [1.0, 0.0, 0.0, 0.0]
+text 90,624 16px "Satipis"
+border 367,600 443x37 [1.0, 0.0, 0.0, 0.0]
+text 367,624 16px "HUD-2.3-ce-zimec"
+border 90,637 277x38 [1.0, 0.0, 0.0, 0.0]
+text 90,661 16px "Jovojujima"
+border 367,637 443x38 [1.0, 0.0, 0.0, 0.0]
+fill 369,645 66x24 [232, 232, 237, 255]
+text 379,660 13px "Laracup"
+link 0 222,136 56x19 202,128 96x35

@@ -37,6 +37,76 @@ pub enum Display {
     TableCell,
     TableCaption,
     TableColumn,
+    /// A flex container (`display: flex`), in first-party documents only:
+    /// in untrusted ones it's a block, as before profiles. See [`Flex`].
+    Flex,
+}
+
+/// Flexbox's properties, on a flex container (`display: flex`) and on its
+/// items. Kept apart from the rest of [`Style`], and only where a first-party
+/// page sets one, so untrusted documents' styles are as they were.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Flex {
+    // The container's.
+    pub direction: FlexDirection,
+    pub wrap: bool,
+    pub justify: Justify,
+    pub align_items: Align,
+    pub row_gap: f32,
+    pub column_gap: f32,
+    // An item's.
+    pub grow: f32,
+    pub shrink: f32,
+    /// `Auto` is `flex-basis: auto`: the item's width (or height), or its content's.
+    pub basis: Length,
+    /// `None` is `auto`: the container's `align-items`.
+    pub align_self: Option<Align>,
+}
+
+impl Default for Flex {
+    fn default() -> Flex {
+        Flex {
+            direction: FlexDirection::Row,
+            wrap: false,
+            justify: Justify::Start,
+            align_items: Align::Stretch,
+            row_gap: 0.0,
+            column_gap: 0.0,
+            grow: 0.0,
+            shrink: 1.0,
+            basis: Length::Auto,
+            align_self: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FlexDirection {
+    Row,
+    RowReverse,
+    Column,
+    ColumnReverse,
+}
+
+/// `justify-content`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Justify {
+    Start,
+    End,
+    Center,
+    SpaceBetween,
+    SpaceAround,
+    SpaceEvenly,
+}
+
+/// `align-items` and `align-self`. `baseline` is taken as `flex-start`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Align {
+    Stretch,
+    Start,
+    End,
+    Center,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -201,6 +271,9 @@ pub struct Style {
     pub border_spacing: f32,
     #[serde(skip_serializing_if = "initial::rtl")]
     pub rtl: bool,
+    /// Flexbox's properties, only where a first-party page sets one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flex: Option<Box<Flex>>,
 }
 
 /// Whether each of a style's fields has its initial value, to leave it out.
@@ -347,9 +420,13 @@ impl Default for Style {
             border_collapse: false,
             border_spacing: 2.0,
             rtl: false,
+            flex: None,
         }
     }
 }
+
+/// The largest `flex-grow` or `flex-shrink`.
+pub const MAX_FLEX: f32 = 1000.0;
 
 /// The largest percentage a length may be, either way, as normalizing keeps it.
 pub const MAX_PERCENT: f32 = 1000.0;
@@ -385,6 +462,13 @@ impl Style {
             LineHeight::Factor(v) => within("line height", v, 0.0..=MAX_LINE_FACTOR)?,
         }
         length("text indent", self.text_indent, -MAX_LENGTH)?;
+        if let Some(f) = &self.flex {
+            within("flex grow", f.grow, 0.0..=MAX_FLEX)?;
+            within("flex shrink", f.shrink, 0.0..=MAX_FLEX)?;
+            within("row gap", f.row_gap, 0.0..=MAX_LENGTH)?;
+            within("column gap", f.column_gap, 0.0..=MAX_LENGTH)?;
+            length("flex basis", f.basis, 0.0)?;
+        }
         for l in [self.width, self.height, self.min_width, self.max_width] {
             length("size", l, 0.0)?;
         }
@@ -437,6 +521,19 @@ impl Style {
                 b.color = Some(self.color);
             }
         }
+    }
+
+    /// Whether this style has what only first-party pages get (flexbox).
+    pub fn first_party_only(&self) -> bool {
+        self.display == Display::Flex || self.flex.is_some()
+    }
+
+    /// This style as untrusted content gets it: a flex container is a block.
+    pub fn untrusted(&mut self) {
+        if self.display == Display::Flex {
+            self.display = Display::Block;
+        }
+        self.flex = None;
     }
 
     pub fn is_block_level(&self) -> bool {
@@ -580,6 +677,150 @@ impl Style {
             }
             "direction" => self.rtl = lower == "rtl",
             _ => self.apply_side(name, lower, v, size),
+        }
+    }
+
+    /// [`Style::apply`], with what first-party documents get besides:
+    /// flexbox. Anything else goes to `apply`.
+    pub fn apply_first_party(&mut self, name: &str, value: &str, parent_size: f32) {
+        let lower = value.trim().to_ascii_lowercase();
+        let lower = lower.as_str();
+        if matches!(lower, "inherit" | "initial" | "unset" | "revert") {
+            return;
+        }
+        let size = self.font_size;
+        fn flex(s: &mut Style) -> &mut Flex {
+            s.flex.get_or_insert_with(Default::default)
+        }
+        let gap = |t: &str| px(t, size).filter(|g| *g >= 0.0);
+        match name {
+            "display" if lower == "flex" => {
+                self.display = Display::Flex;
+                flex(self);
+            }
+            "flex-direction" => {
+                let d = match lower {
+                    "row" => FlexDirection::Row,
+                    "row-reverse" => FlexDirection::RowReverse,
+                    "column" => FlexDirection::Column,
+                    "column-reverse" => FlexDirection::ColumnReverse,
+                    _ => return,
+                };
+                flex(self).direction = d;
+            }
+            "flex-wrap" => match lower {
+                "wrap" | "wrap-reverse" => flex(self).wrap = true,
+                "nowrap" => flex(self).wrap = false,
+                _ => {}
+            },
+            "flex-flow" => {
+                for t in tokens(lower) {
+                    self.apply_first_party(
+                        if t.contains("wrap") { "flex-wrap" } else { "flex-direction" },
+                        t,
+                        parent_size,
+                    );
+                }
+            }
+            "justify-content" => {
+                let j = match lower {
+                    "flex-start" | "start" | "left" | "normal" => Justify::Start,
+                    "flex-end" | "end" | "right" => Justify::End,
+                    "center" => Justify::Center,
+                    "space-between" => Justify::SpaceBetween,
+                    "space-around" => Justify::SpaceAround,
+                    "space-evenly" => Justify::SpaceEvenly,
+                    _ => return,
+                };
+                flex(self).justify = j;
+            }
+            "align-items" => {
+                if let Some(a) = align(lower) {
+                    flex(self).align_items = a;
+                }
+            }
+            "align-self" => {
+                if lower == "auto" {
+                    flex(self).align_self = None;
+                } else if let Some(a) = align(lower) {
+                    flex(self).align_self = Some(a);
+                }
+            }
+            "gap" => {
+                let mut t = tokens(lower);
+                let Some(row) = t.next().and_then(gap) else { return };
+                let column = match t.next() {
+                    Some(c) => match gap(c) {
+                        Some(c) => c,
+                        None => return,
+                    },
+                    None => row,
+                };
+                let f = flex(self);
+                (f.row_gap, f.column_gap) = (row, column);
+            }
+            "row-gap" => {
+                if let Some(g) = gap(lower) {
+                    flex(self).row_gap = g;
+                }
+            }
+            "column-gap" => {
+                if let Some(g) = gap(lower) {
+                    flex(self).column_gap = g;
+                }
+            }
+            "flex-grow" => {
+                if let Some(g) = number(lower).filter(|g| *g >= 0.0) {
+                    flex(self).grow = g.min(MAX_FLEX);
+                }
+            }
+            "flex-shrink" => {
+                if let Some(g) = number(lower).filter(|g| *g >= 0.0) {
+                    flex(self).shrink = g.min(MAX_FLEX);
+                }
+            }
+            "flex-basis" => {
+                let b = if matches!(lower, "auto" | "content") {
+                    Some(Length::Auto)
+                } else {
+                    dimension(lower, size)
+                };
+                if let Some(b) = b {
+                    flex(self).basis = b;
+                }
+            }
+            "flex" => {
+                // `none`, `auto`, or up to a grow, a shrink and a basis.
+                let (grow, shrink, basis) = match lower {
+                    "none" => (0.0, 0.0, Length::Auto),
+                    "auto" => (1.0, 1.0, Length::Auto),
+                    _ => {
+                        let mut numbers = Vec::new();
+                        let mut basis = None;
+                        for t in tokens(lower) {
+                            match number(t) {
+                                Some(n) if basis.is_none() && numbers.len() < 2 && n >= 0.0 => {
+                                    numbers.push(n)
+                                }
+                                _ => match dimension(t, size).or((t == "auto").then_some(Length::Auto)) {
+                                    Some(b) if basis.is_none() => basis = Some(b),
+                                    _ => return,
+                                },
+                            }
+                        }
+                        match (numbers.as_slice(), basis) {
+                            ([], None) => return,
+                            // `flex: 1` is `1 1 0`.
+                            (n, None) => (n[0], n.get(1).copied().unwrap_or(1.0), Length::Px(0.0)),
+                            ([], Some(b)) => (1.0, 1.0, b),
+                            (n, Some(b)) => (n[0], n.get(1).copied().unwrap_or(1.0), b),
+                        }
+                    }
+                };
+                let f = flex(self);
+                (f.grow, f.shrink, f.basis) = (grow.min(MAX_FLEX), shrink.min(MAX_FLEX), basis);
+            }
+            _ => self.apply(name, value, parent_size),
         }
     }
 
@@ -1001,6 +1242,16 @@ fn family(v: &str) -> Family {
         }
     }
     Family::Sans
+}
+
+fn align(v: &str) -> Option<Align> {
+    Some(match v {
+        "stretch" | "normal" => Align::Stretch,
+        "flex-start" | "start" | "self-start" | "baseline" | "first baseline" => Align::Start,
+        "flex-end" | "end" | "self-end" => Align::End,
+        "center" => Align::Center,
+        _ => return None,
+    })
 }
 
 fn display(v: &str) -> Option<Display> {

@@ -5,10 +5,10 @@ profile: FirstParty
 
 == from 0px
 Document Block {color #222222, Sans}
-  Banner Block {bg #fafafa, padding [Px(12.0), Px(16.0), Px(12.0), Px(16.0)], border [0.0, 0.0, 1.0, 0.0]}
+  Banner Flex {bg #fafafa, padding [Px(12.0), Px(16.0), Px(12.0), Px(16.0)], border [0.0, 0.0, 1.0, 0.0]}
     Heading(1) Block {size 20, weight 700}
       "Writing help for your app"
-    Navigation Block
+    Navigation Flex
       Link Inline {color #0000ee, underline true} -> index.html
         "SDK guide"
       Link Inline {color #0000ee, underline true} -> widgets.html
@@ -27,7 +27,7 @@ Document Block {color #222222, Sans}
       Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
         "openHelp()"
       " shows them in a window of their own, with Back and Contents buttons."
-    Generic Block {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)]}
+    Generic Flex {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)]}
       Generic Block {padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
         Heading(3) Block {size 15, weight 700, margin [Px(0.0), Px(0.0), Px(4.0), Px(0.0)]}
           Link Inline {color #0000ee, underline true} -> #folder
@@ -57,7 +57,7 @@ Document Block {color #222222, Sans}
         "help/"
       ", and any other pages beside it. Pictures go in the same folder and are drawn from the app's assets. The build ships every file in it."
     Generic Block {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], border [1.0, 1.0, 1.0, 1.0]}
-      Generic Block {color #555555, bg #f6f6f6, size 13, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [0.0, 0.0, 1.0, 0.0]}
+      Generic Flex {color #555555, bg #f6f6f6, size 13, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [0.0, 0.0, 1.0, 0.0]}
         Generic Inline {Mono}
           "apps/notes/help/index.html"
         Generic Inline {size 12, padding [Px(2.0), Px(8.0), Px(2.0), Px(8.0)]}
@@ -75,7 +75,7 @@ Document Block {color #222222, Sans}
         "index.html"
       ", or the page you name:"
     Generic Block {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], border [1.0, 1.0, 1.0, 1.0]}
-      Generic Block {color #555555, bg #f6f6f6, size 13, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [0.0, 0.0, 1.0, 0.0]}
+      Generic Flex {color #555555, bg #f6f6f6, size 13, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [0.0, 0.0, 1.0, 0.0]}
         Generic Inline {Mono}
           "src/main.ts"
         Generic Inline {size 12, padding [Px(2.0), Px(8.0), Px(2.0), Px(8.0)]}
@@ -84,7 +84,7 @@ Document Block {color #222222, Sans}
           "Open in Editor"
       Code Block {size 13, Mono, Pre, padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]} #sample-open
         "import { button, openHelp } from \"@idealos/sdk\";\n\nbutton({\n  icon: \"circle-help\",\n  label: \"Help\",\n  onClick: () => openHelp({ title: \"Notes Help\" }),\n});\n\n// Straight to one page, at a heading:\nopenHelp({ page: \"sync.html\" });"
-    Generic Block {bg #eef4ff, margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)], border [0.0, 0.0, 0.0, 4.0]}
+    Generic Flex {bg #eef4ff, margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)], border [0.0, 0.0, 0.0, 4.0]}
       Strong Inline {weight 700}
         "Note"
       Generic Inline

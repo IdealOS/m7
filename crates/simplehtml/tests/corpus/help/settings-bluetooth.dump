@@ -9,7 +9,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
     "Bluetooth headphones"
   Paragraph Block {color #555555, margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
     "Play sound through wireless headphones and speakers. Pair a device once, and it connects again by itself whenever it's turned on nearby."
-  Generic Block {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)]}
+  Generic Flex {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)]}
     Generic InlineBlock {color #ffffff, bg #3b6fd8, padding [Px(6.0), Px(12.0), Px(6.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
       "Open Bluetooth settings"
     " "
@@ -18,12 +18,12 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
   Heading(2) Block {size 17, weight 700, margin [Px(24.0), Px(0.0), Px(8.0), Px(0.0)]} #pair
     "Pairing a device"
   List Block
-    ListItem Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+    ListItem Flex {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
       Generic Inline {color #ffffff, bg #222222, size 13, align Center, width Px(24.0)}
         "1"
       Generic Inline
         "Put the headphones in pairing mode. On most, you hold the power button until a light flashes blue; the box they came in says how."
-    ListItem Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+    ListItem Flex {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
       Generic Inline {color #ffffff, bg #222222, size 13, align Center, width Px(24.0)}
         "2"
       Generic Inline
@@ -34,7 +34,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
         Generic Inline {weight 700}
           "Search"
         ". Devices nearby appear in the list within a few seconds."
-    ListItem Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+    ListItem Flex {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
       Generic Inline {color #ffffff, bg #222222, size 13, align Center, width Px(24.0)}
         "3"
       Generic Inline
@@ -42,7 +42,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
         Generic Inline {weight 700}
           "Pair"
         "."
-    ListItem Block {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+    ListItem Flex {margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
       Generic Inline {color #ffffff, bg #222222, size 13, align Center, width Px(24.0)}
         "4"
       Generic Inline
@@ -50,7 +50,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
         Generic Inline {weight 700}
           "Connected"
         ", sound plays through them. Choose the speaker icon in the top bar to switch back to the built-in speakers."
-  Generic Block {bg #eef4ff, margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+  Generic Flex {bg #eef4ff, margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
     Generic Inline {color #ffffff, bg #3b6fd8, size 13, weight 700, align Center, width Px(20.0)}
       "i"
     Paragraph Block
@@ -76,7 +76,7 @@ Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16
     Code Inline {bg #fafafa, Mono, padding [Px(0.0), Px(4.0), Px(0.0), Px(4.0)], border [1.0, 1.0, 2.0, 1.0]}
       "F11"
     " to turn it down."
-  Generic Block {bg #fff6e5, margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+  Generic Flex {bg #fff6e5, margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
     Generic Inline {color #ffffff, bg #c98a12, size 13, weight 700, align Center, width Px(20.0)}
       "!"
     Paragraph Block

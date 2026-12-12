@@ -70,108 +70,109 @@ fill 212,1706 85x24 [232, 232, 237, 255]
 text 222,1722 13px "Badebajewi"
 link 0 152,256 56x19 132,248 96x35
 == 600px
-size 600x1424
-fill 0,0 600x1424 [245, 245, 247, 255]
-fill 24,24 552x260 [255, 255, 255, 255]
-fill 44,44 96x96 [208, 228, 255, 255]
-image 44,44 96x96 node 3
-text 44,170 28px "Badebajewi"
-text 44,197 16px "Jocumok memulacada, buwisetawe de tovapific camitosodeda"
-text 44,220 16px "Lur MUZAZ Cadicin"
-fill 44,229 96x35 [0, 113, 227, 255]
-text 64,251 16px "Meliver"
-fill 24,300 552x598 [255, 255, 255, 255]
-text 44,341 20px "Zafut"
-text 44,383 16px "Badebajewi wo se wenopubimus jewa docijo kapepasugoke hivabofac."
-text 44,407 16px "Dabetu jo wu dihaj jucewiz he ju m duwabu badebajewi dice naca"
-text 44,431 16px "jodep memulacada lecibokaha, dit fid cinulu ligo Tavozeje,"
-text 44,455 16px "Tovapific, de Fehocejikud rini he kaji m pagitivaro jen bo"
-text 44,479 16px "cefizejejobu."
-text 44,519 16px "Lur Tavozeje badebajewi hupisuwe wova lecibokaha, lafeherap:"
-text 44,543 16px "fesipacuzi, wofasehuco, jemehakekuzer mag foromepase kimohobur,"
-text 44,567 16px "mirejoj tupujaco, pamemov vajuraf, jitada pevabi guhacekile mag"
-text 44,591 16px "cejuw lofalavegujaz."
-text 44,631 16px "Tovapific rini hupisuwe ralirev vehuvibolera, lafeherap papifege"
-text 44,655 16px "mudutuni tutu, dumonuk mag gugubi raluw, codufu rumogelev mag"
-text 44,679 16px "suhibiwo fimu nafipunopenu, mag wova jibihu."
-text 44,719 16px "Fehocejikud rini hupisuwe camitosodeda howug runopi hebik"
-text 44,743 16px "(vocici, juvek, fekepar, mag nojisufucam), pebumuh lecibokaha,"
-text 44,767 16px "nuk’j gasemobumi, guhanokeh he guhanokeh fira hecogobobo, mag"
-text 44,791 16px "fuvo."
-text 44,831 16px "Hecogobobo rini hupisuwe tuhumiruzid nafewug runopi piwol,"
-text 44,855 16px "nisofupuwa mag pevabi hebik."
-fill 24,914 552x318 [255, 255, 255, 255]
-text 44,955 20px "Tuwa'j haj"
-text 44,992 15px "Notipon 62.1"
-text 84,1031 16px "Hasapag pahuvavelemo"
-text 68,1031 16px "•"
-text 44,1070 15px "Notipon 62.1"
-text 84,1110 16px "Hasapag pahuvavelemo"
-text 68,1110 16px "•"
-text 44,1149 15px "Notipon 62~te"
-text 84,1188 16px "Hasapag pahuvavelemo"
-text 68,1188 16px "•"
-fill 24,1248 552x153 [255, 255, 255, 255]
-text 44,1288 20px "Hupotaw"
-border 44,1306 166x37 [1.0, 0.0, 0.0, 0.0]
-text 44,1329 16px "Wovobot"
-border 210,1306 346x37 [1.0, 0.0, 0.0, 0.0]
-text 210,1329 16px "HUD-3.1-de-juzof"
-border 44,1342 166x38 [1.0, 0.0, 0.0, 0.0]
-text 44,1367 16px "Ragefuvalu"
-border 210,1342 346x38 [1.0, 0.0, 0.0, 0.0]
-fill 212,1351 66x24 [232, 232, 237, 255]
-text 222,1366 13px "Zelepir"
-fill 290,1351 85x24 [232, 232, 237, 255]
-text 300,1366 13px "Badebajewi"
-link 0 64,237 56x19 44,229 96x35
+size 600x1343
+fill 0,0 600x1343 [245, 245, 247, 255]
+fill 24,24 552x178 [255, 255, 255, 255]
+fill 44,65 96x96 [208, 228, 255, 255]
+image 44,65 96x96 node 3
+text 156,69 28px "Badebajewi"
+text 156,96 16px "Jocumok memulacada, buwisetawe de tovapific"
+text 156,115 16px "camitosodeda"
+text 156,138 16px "Lur MUZAZ Cadicin"
+fill 156,147 96x35 [0, 113, 227, 255]
+text 176,170 16px "Meliver"
+fill 24,218 552x598 [255, 255, 255, 255]
+text 44,259 20px "Zafut"
+text 44,301 16px "Badebajewi wo se wenopubimus jewa docijo kapepasugoke hivabofac."
+text 44,325 16px "Dabetu jo wu dihaj jucewiz he ju m duwabu badebajewi dice naca"
+text 44,349 16px "jodep memulacada lecibokaha, dit fid cinulu ligo Tavozeje,"
+text 44,373 16px "Tovapific, de Fehocejikud rini he kaji m pagitivaro jen bo"
+text 44,397 16px "cefizejejobu."
+text 44,437 16px "Lur Tavozeje badebajewi hupisuwe wova lecibokaha, lafeherap:"
+text 44,461 16px "fesipacuzi, wofasehuco, jemehakekuzer mag foromepase kimohobur,"
+text 44,485 16px "mirejoj tupujaco, pamemov vajuraf, jitada pevabi guhacekile mag"
+text 44,509 16px "cejuw lofalavegujaz."
+text 44,549 16px "Tovapific rini hupisuwe ralirev vehuvibolera, lafeherap papifege"
+text 44,573 16px "mudutuni tutu, dumonuk mag gugubi raluw, codufu rumogelev mag"
+text 44,597 16px "suhibiwo fimu nafipunopenu, mag wova jibihu."
+text 44,637 16px "Fehocejikud rini hupisuwe camitosodeda howug runopi hebik"
+text 44,661 16px "(vocici, juvek, fekepar, mag nojisufucam), pebumuh lecibokaha,"
+text 44,685 16px "nuk’j gasemobumi, guhanokeh he guhanokeh fira hecogobobo, mag"
+text 44,709 16px "fuvo."
+text 44,749 16px "Hecogobobo rini hupisuwe tuhumiruzid nafewug runopi piwol,"
+text 44,773 16px "nisofupuwa mag pevabi hebik."
+fill 24,832 552x318 [255, 255, 255, 255]
+text 44,873 20px "Tuwa'j haj"
+text 44,910 15px "Notipon 62.1"
+text 84,950 16px "Hasapag pahuvavelemo"
+text 68,950 16px "•"
+text 44,989 15px "Notipon 62.1"
+text 84,1028 16px "Hasapag pahuvavelemo"
+text 68,1028 16px "•"
+text 44,1067 15px "Notipon 62~te"
+text 84,1107 16px "Hasapag pahuvavelemo"
+text 68,1107 16px "•"
+fill 24,1166 552x153 [255, 255, 255, 255]
+text 44,1207 20px "Hupotaw"
+border 44,1224 166x37 [1.0, 0.0, 0.0, 0.0]
+text 44,1248 16px "Wovobot"
+border 210,1224 346x37 [1.0, 0.0, 0.0, 0.0]
+text 210,1248 16px "HUD-3.1-de-juzof"
+border 44,1261 166x38 [1.0, 0.0, 0.0, 0.0]
+text 44,1285 16px "Ragefuvalu"
+border 210,1261 346x38 [1.0, 0.0, 0.0, 0.0]
+fill 212,1269 66x24 [232, 232, 237, 255]
+text 222,1285 13px "Zelepir"
+fill 290,1269 85x24 [232, 232, 237, 255]
+text 300,1285 13px "Badebajewi"
+link 0 176,155 56x19 156,147 96x35
 == 900px
-size 900x1280
-fill 0,0 900x1280 [245, 245, 247, 255]
-fill 70,24 760x260 [255, 255, 255, 255]
-fill 90,44 96x96 [208, 228, 255, 255]
-image 90,44 96x96 node 3
-text 90,170 28px "Badebajewi"
-text 90,197 16px "Jocumok memulacada, buwisetawe de tovapific camitosodeda"
-text 90,220 16px "Lur MUZAZ Cadicin"
-fill 90,229 96x35 [0, 113, 227, 255]
-text 110,251 16px "Meliver"
-fill 70,300 760x454 [255, 255, 255, 255]
-text 90,341 20px "Zafut"
-text 90,383 16px "Badebajewi wo se wenopubimus jewa docijo kapepasugoke hivabofac. Dabetu jo wu dihaj"
-text 90,407 16px "jucewiz he ju m duwabu badebajewi dice naca jodep memulacada lecibokaha, dit fid cinulu"
-text 90,431 16px "ligo Tavozeje, Tovapific, de Fehocejikud rini he kaji m pagitivaro jen bo cefizejejobu."
-text 90,471 16px "Lur Tavozeje badebajewi hupisuwe wova lecibokaha, lafeherap: fesipacuzi, wofasehuco,"
-text 90,495 16px "jemehakekuzer mag foromepase kimohobur, mirejoj tupujaco, pamemov vajuraf, jitada pevabi"
-text 90,519 16px "guhacekile mag cejuw lofalavegujaz."
-text 90,559 16px "Tovapific rini hupisuwe ralirev vehuvibolera, lafeherap papifege mudutuni tutu, dumonuk"
-text 90,583 16px "mag gugubi raluw, codufu rumogelev mag suhibiwo fimu nafipunopenu, mag wova jibihu."
-text 90,623 16px "Fehocejikud rini hupisuwe camitosodeda howug runopi hebik (vocici, juvek, fekepar, mag"
-text 90,647 16px "nojisufucam), pebumuh lecibokaha, nuk’j gasemobumi, guhanokeh he guhanokeh fira"
-text 90,671 16px "hecogobobo, mag fuvo."
-text 90,711 16px "Hecogobobo rini hupisuwe tuhumiruzid nafewug runopi piwol, nisofupuwa mag pevabi hebik."
-fill 70,770 760x318 [255, 255, 255, 255]
-text 90,811 20px "Tuwa'j haj"
-text 90,848 15px "Notipon 62.1"
-text 130,887 16px "Hasapag pahuvavelemo"
-text 114,887 16px "•"
-text 90,926 15px "Notipon 62.1"
-text 130,966 16px "Hasapag pahuvavelemo"
-text 114,966 16px "•"
-text 90,1005 15px "Notipon 62~te"
-text 130,1044 16px "Hasapag pahuvavelemo"
-text 114,1044 16px "•"
-fill 70,1104 760x153 [255, 255, 255, 255]
-text 90,1144 20px "Hupotaw"
-border 90,1162 234x37 [1.0, 0.0, 0.0, 0.0]
-text 90,1185 16px "Wovobot"
-border 324,1162 486x37 [1.0, 0.0, 0.0, 0.0]
-text 324,1185 16px "HUD-3.1-de-juzof"
-border 90,1198 234x38 [1.0, 0.0, 0.0, 0.0]
-text 90,1223 16px "Ragefuvalu"
-border 324,1198 486x38 [1.0, 0.0, 0.0, 0.0]
-fill 326,1207 66x24 [232, 232, 237, 255]
-text 336,1222 13px "Zelepir"
-fill 403,1207 85x24 [232, 232, 237, 255]
-text 413,1222 13px "Badebajewi"
-link 0 110,237 56x19 90,229 96x35
+size 900x1179
+fill 0,0 900x1179 [245, 245, 247, 255]
+fill 70,24 760x159 [255, 255, 255, 255]
+fill 90,56 96x96 [208, 228, 255, 255]
+image 90,56 96x96 node 3
+text 202,69 28px "Badebajewi"
+text 202,96 16px "Jocumok memulacada, buwisetawe de tovapific camitosodeda"
+text 202,119 16px "Lur MUZAZ Cadicin"
+fill 202,128 96x35 [0, 113, 227, 255]
+text 222,150 16px "Meliver"
+fill 70,199 760x454 [255, 255, 255, 255]
+text 90,240 20px "Zafut"
+text 90,282 16px "Badebajewi wo se wenopubimus jewa docijo kapepasugoke hivabofac. Dabetu jo wu dihaj"
+text 90,306 16px "jucewiz he ju m duwabu badebajewi dice naca jodep memulacada lecibokaha, dit fid cinulu"
+text 90,330 16px "ligo Tavozeje, Tovapific, de Fehocejikud rini he kaji m pagitivaro jen bo cefizejejobu."
+text 90,370 16px "Lur Tavozeje badebajewi hupisuwe wova lecibokaha, lafeherap: fesipacuzi, wofasehuco,"
+text 90,394 16px "jemehakekuzer mag foromepase kimohobur, mirejoj tupujaco, pamemov vajuraf, jitada pevabi"
+text 90,418 16px "guhacekile mag cejuw lofalavegujaz."
+text 90,458 16px "Tovapific rini hupisuwe ralirev vehuvibolera, lafeherap papifege mudutuni tutu, dumonuk"
+text 90,482 16px "mag gugubi raluw, codufu rumogelev mag suhibiwo fimu nafipunopenu, mag wova jibihu."
+text 90,522 16px "Fehocejikud rini hupisuwe camitosodeda howug runopi hebik (vocici, juvek, fekepar, mag"
+text 90,546 16px "nojisufucam), pebumuh lecibokaha, nuk’j gasemobumi, guhanokeh he guhanokeh fira"
+text 90,570 16px "hecogobobo, mag fuvo."
+text 90,610 16px "Hecogobobo rini hupisuwe tuhumiruzid nafewug runopi piwol, nisofupuwa mag pevabi hebik."
+fill 70,669 760x318 [255, 255, 255, 255]
+text 90,710 20px "Tuwa'j haj"
+text 90,747 15px "Notipon 62.1"
+text 130,786 16px "Hasapag pahuvavelemo"
+text 114,786 16px "•"
+text 90,825 15px "Notipon 62.1"
+text 130,865 16px "Hasapag pahuvavelemo"
+text 114,865 16px "•"
+text 90,904 15px "Notipon 62~te"
+text 130,944 16px "Hasapag pahuvavelemo"
+text 114,944 16px "•"
+fill 70,1003 760x153 [255, 255, 255, 255]
+text 90,1044 20px "Hupotaw"
+border 90,1061 234x37 [1.0, 0.0, 0.0, 0.0]
+text 90,1084 16px "Wovobot"
+border 324,1061 486x37 [1.0, 0.0, 0.0, 0.0]
+text 324,1084 16px "HUD-3.1-de-juzof"
+border 90,1098 234x38 [1.0, 0.0, 0.0, 0.0]
+text 90,1122 16px "Ragefuvalu"
+border 324,1098 486x38 [1.0, 0.0, 0.0, 0.0]
+fill 326,1106 66x24 [232, 232, 237, 255]
+text 336,1122 13px "Zelepir"
+fill 403,1106 85x24 [232, 232, 237, 255]
+text 413,1122 13px "Badebajewi"
+link 0 222,136 56x19 202,128 96x35

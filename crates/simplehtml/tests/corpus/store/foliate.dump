@@ -93,7 +93,7 @@ Document Block {color #1d1d1f, bg #f5f5f7, Sans}
 == from 481px
 Document Block {color #1d1d1f, bg #f5f5f7, Sans}
   Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)]}
-    Generic Block {bg #ffffff, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+    Generic Flex {bg #ffffff, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
       img Remote("https://example.com/ampqf4e4olnv037evhj1pdz4yz0n6po57n98ohqyxomw1v.png") alt="" Some(96)xSome(96) {bg #d0e4ff, width Px(96.0)} hidden
       Generic Block
         Heading(1) Block {size 28, weight 700}

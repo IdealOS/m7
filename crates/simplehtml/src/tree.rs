@@ -283,6 +283,10 @@ impl Doc {
         for n in &mut self.nodes {
             n.untrusted = false;
         }
+        // And what only first-party pages get: flexbox lays out as blocks.
+        for s in &mut self.styles {
+            s.untrusted();
+        }
     }
 
     /// Whether node `id` gets first-party features: it's in a first-party
@@ -330,6 +334,14 @@ impl Doc {
             }
             if n.link.is_some_and(|l| l as usize >= self.links.len()) {
                 return Err(format!("node {i}'s link"));
+            }
+            // Only first-party content is laid out with first-party styles.
+            if (self.profile == Profile::Untrusted || n.untrusted)
+                && self.sets.get(n.style as usize).is_some_and(|set| {
+                    set.iter().any(|&s| self.styles.get(s as usize).is_some_and(|s| s.first_party_only()))
+                })
+            {
+                return Err(format!("node {i}'s first-party style in untrusted content"));
             }
             // Untrusted content is a whole subtree: nothing in it is first-party.
             if n.untrusted

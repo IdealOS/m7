@@ -1,225 +1,242 @@
 == 360px
-size 360x3482
+size 360x3517
 text 16,41 24px "osctl"
 text 16,83 16px "Look at and control the running system"
 text 16,106 16px "from the Terminal: apps, the database,"
 text 16,130 16px "settings, the message bus and backups."
-text 16,169 16px "Open Terminal Copy all examples Which"
-text 16,192 16px "version am I running?"
-fill 16,215 328x39 [246, 246, 246, 255]
-text 28,239 16px "appdbconfigbusbackupmailinspectbench"
-fill 28,241 24x1 [0, 0, 238, 255]
-fill 52,241 16x1 [0, 0, 238, 255]
-fill 68,241 48x1 [0, 0, 238, 255]
-fill 116,241 24x1 [0, 0, 238, 255]
-fill 140,241 48x1 [0, 0, 238, 255]
-fill 188,241 32x1 [0, 0, 238, 255]
-fill 220,241 56x1 [0, 0, 238, 255]
-fill 276,241 40x1 [0, 0, 238, 255]
-border 16,282 328x31 [0.0, 0.0, 1.0, 0.0]
-text 16,300 18px "app"
-fill 52,287 60x17 [231, 242, 231, 255]
-text 58,300 12px "everyone"
-text 16,346 16px "Install, list, open and stop apps."
-text 16,384 15px "osctl app list"
-text 16,422 16px "Every installed app, with its version and"
-text 16,446 16px "whether it's running."
-fill 16,468 328x89 [30, 30, 30, 255]
-clip 16,468 328x89
-text 28,489 13px "$"
-text 41,489 13px "osctl app list"
-text 28,508 13px "mail"
-text 100,508 13px "1.4.0"
-text 152,508 13px "running"
-text 28,526 13px "feeds"
-text 100,526 13px "0.9.2"
-text 152,526 13px "running"
-text 28,544 13px "notes"
-text 100,544 13px "0.3.1"
-text 152,544 13px "-"
+text 16,169 16px "Open Terminal"
+text 128,169 16px "Copy all examples"
+text 16,200 16px "Which version am I running?"
+fill 16,223 328x66 [246, 246, 246, 255]
+text 28,247 16px "app"
+fill 28,249 24x1 [0, 0, 238, 255]
+text 68,247 16px "db"
+fill 68,249 16x1 [0, 0, 238, 255]
+text 100,247 16px "config"
+fill 100,249 48x1 [0, 0, 238, 255]
+text 164,247 16px "bus"
+fill 164,249 24x1 [0, 0, 238, 255]
+text 204,247 16px "backup"
+fill 204,249 48x1 [0, 0, 238, 255]
+text 268,247 16px "mail"
+fill 268,249 32x1 [0, 0, 238, 255]
+text 28,274 16px "inspect"
+fill 28,276 56x1 [0, 0, 238, 255]
+text 100,274 16px "bench"
+fill 100,276 40x1 [0, 0, 238, 255]
+border 16,317 328x31 [0.0, 0.0, 1.0, 0.0]
+text 16,336 18px "app"
+fill 52,322 60x17 [231, 242, 231, 255]
+text 58,335 12px "everyone"
+text 16,381 16px "Install, list, open and stop apps."
+text 16,419 15px "osctl app list"
+text 16,458 16px "Every installed app, with its version and"
+text 16,481 16px "whether it's running."
+fill 16,504 328x89 [30, 30, 30, 255]
+clip 16,504 328x89
+text 28,525 13px "$"
+text 41,525 13px "osctl app list"
+text 28,543 13px "mail"
+text 100,543 13px "1.4.0"
+text 152,543 13px "running"
+text 28,561 13px "feeds"
+text 100,561 13px "0.9.2"
+text 152,561 13px "running"
+text 28,579 13px "notes"
+text 100,579 13px "0.3.1"
+text 152,579 13px "-"
 end clip
-text 16,583 16px "Copy"
-text 16,621 15px "osctl app install DIR"
-text 16,660 16px "Install an app from a built folder,"
-text 16,683 16px "replacing any older version. The app's"
-text 16,706 16px "windows open as they would at startup."
-fill 16,729 328x34 [30, 30, 30, 255]
-clip 16,729 328x34
-text 28,750 13px "$"
-text 41,750 13px "osctl app install ~/apps/notes/dist"
+text 312,618 16px "Copy"
+text 16,656 15px "osctl app install DIR"
+text 16,695 16px "Install an app from a built folder,"
+text 16,718 16px "replacing any older version. The app's"
+text 16,741 16px "windows open as they would at startup."
+fill 16,764 328x34 [30, 30, 30, 255]
+clip 16,764 328x34
+text 28,785 13px "$"
+text 41,785 13px "osctl app install ~/apps/notes/dist"
 end clip
-text 16,794 15px "osctl app open NAME"
-text 16,833 16px "Open an app, as choosing it in the"
-text 16,856 16px "launcher would."
-text 16,895 15px "osctl app stop NAME"
-text 16,933 16px "Stop a running app. Its windows close"
-text 16,957 16px "without asking to save."
-text 16,995 15px "osctl app logs NAME"
-fill 224,1020 96x18 [242, 242, 242, 255]
-text 16,1033 16px "What the app printed with"
-text 228,1033 16px "console.log"
-text 320,1033 16px ","
-text 16,1057 16px "newest last."
-text 16,1096 16px "▸ Options"
-border 16,1131 328x31 [0.0, 0.0, 1.0, 0.0]
-text 16,1149 18px "db"
-fill 43,1136 60x17 [231, 242, 231, 255]
-text 49,1148 12px "everyone"
-text 16,1194 16px "Read documents from the database. Apps"
-text 16,1217 16px "only see their own documents and those"
-fill 160,1227 48x18 [242, 242, 242, 255]
-text 16,1241 16px "shared with them;"
-text 164,1241 16px "osctl"
-text 216,1241 16px "sees everything."
-text 16,1279 15px "osctl db query JSON"
-text 16,1317 16px "Documents of a type, filtered and sorted:"
-fill 16,1340 328x52 [30, 30, 30, 255]
-clip 16,1340 328x52
-text 28,1361 13px "$"
-text 41,1361 13px "osctl db query '{\"type\":\"Email\",\"where\":{\"read\":false},\"limit\":3,\"fields\":[\"subject\"]}'"
-text 28,1379 13px "{\"docs\":[{\"subject\":\"...\"},{\"subject\":\"...\"},{\"subject\":\"...\"}]}"
+text 16,830 15px "osctl app open NAME"
+text 16,868 16px "Open an app, as choosing it in the"
+text 16,892 16px "launcher would."
+text 16,930 15px "osctl app stop NAME"
+text 16,969 16px "Stop a running app. Its windows close"
+text 16,992 16px "without asking to save."
+text 16,1030 15px "osctl app logs NAME"
+fill 224,1055 96x18 [242, 242, 242, 255]
+text 16,1069 16px "What the app printed with"
+text 228,1069 16px "console.log"
+text 320,1069 16px ","
+text 16,1092 16px "newest last."
+text 16,1131 16px "▸ Options"
+border 16,1166 328x31 [0.0, 0.0, 1.0, 0.0]
+text 16,1184 18px "db"
+fill 43,1171 60x17 [231, 242, 231, 255]
+text 49,1183 12px "everyone"
+text 16,1229 16px "Read documents from the database. Apps"
+text 16,1253 16px "only see their own documents and those"
+fill 160,1262 48x18 [242, 242, 242, 255]
+text 16,1276 16px "shared with them;"
+text 164,1276 16px "osctl"
+text 216,1276 16px "sees everything."
+text 16,1314 15px "osctl db query JSON"
+text 16,1353 16px "Documents of a type, filtered and sorted:"
+fill 16,1375 328x52 [30, 30, 30, 255]
+clip 16,1375 328x52
+text 28,1396 13px "$"
+text 41,1396 13px "osctl db query '{\"type\":\"Email\",\"where\":{\"read\":false},\"limit\":3,\"fields\":[\"subject\"]}'"
+text 28,1415 13px "{\"docs\":[{\"subject\":\"...\"},{\"subject\":\"...\"},{\"subject\":\"...\"}]}"
 end clip
-text 16,1418 16px "Copy"
-text 16,1449 16px "▸ The query's fields"
-text 16,1487 15px "osctl db get ID"
-text 16,1526 16px "One document by its id, with every field."
-text 16,1564 15px "osctl db get-blob HASH"
-text 16,1603 16px "A stored file (a picture, an attachment)"
-text 16,1626 16px "by its hash, written to standard output."
-border 16,1661 328x31 [0.0, 0.0, 1.0, 0.0]
-text 16,1680 18px "config"
-fill 79,1666 60x17 [231, 242, 231, 255]
-text 85,1679 12px "everyone"
-text 16,1725 16px "Settings, as the Settings app stores"
-text 16,1748 16px "them. Changing one here changes it in"
-text 16,1771 16px "Settings too."
-text 16,1809 15px "osctl config get KEY"
-fill 16,1829 328x52 [30, 30, 30, 255]
-clip 16,1829 328x52
-text 28,1850 13px "$"
-text 41,1850 13px "osctl config get desktop.grain"
-text 28,1868 13px "0.35"
+text 312,1453 16px "Copy"
+text 16,1484 16px "▸ The query's fields"
+text 16,1523 15px "osctl db get ID"
+text 16,1561 16px "One document by its id, with every field."
+text 16,1600 15px "osctl db get-blob HASH"
+text 16,1638 16px "A stored file (a picture, an attachment)"
+text 16,1662 16px "by its hash, written to standard output."
+border 16,1696 328x31 [0.0, 0.0, 1.0, 0.0]
+text 16,1715 18px "config"
+fill 79,1702 60x17 [231, 242, 231, 255]
+text 85,1714 12px "everyone"
+text 16,1760 16px "Settings, as the Settings app stores"
+text 16,1783 16px "them. Changing one here changes it in"
+text 16,1806 16px "Settings too."
+text 16,1844 15px "osctl config get KEY"
+fill 16,1864 328x52 [30, 30, 30, 255]
+clip 16,1864 328x52
+text 28,1885 13px "$"
+text 41,1885 13px "osctl config get desktop.grain"
+text 28,1903 13px "0.35"
 end clip
-text 16,1912 15px "osctl config set KEY VALUE"
-fill 16,1932 328x34 [30, 30, 30, 255]
-clip 16,1932 328x34
-text 28,1953 13px "$"
-text 41,1953 13px "osctl config set mail.keepDays 365"
+text 16,1948 15px "osctl config set KEY VALUE"
+fill 16,1967 328x34 [30, 30, 30, 255]
+clip 16,1967 328x34
+text 28,1988 13px "$"
+text 41,1988 13px "osctl config set mail.keepDays 365"
 end clip
-text 16,1997 15px "osctl config reset KEY"
-text 16,2036 16px "Back to the built-in value."
-text 16,2075 16px "▸ Which keys are there?"
-border 16,2110 328x31 [0.0, 0.0, 1.0, 0.0]
-text 16,2129 18px "bus"
-fill 52,2115 72x17 [253, 234, 234, 255]
-text 58,2128 12px "developers"
-text 16,2174 16px "Talk to services on the message bus"
-text 16,2197 16px "directly. Mostly for building and"
-text 16,2220 16px "debugging apps and services."
-text 16,2258 15px "osctl bus call SERVICE METHOD [JSON]"
-fill 16,2278 328x34 [30, 30, 30, 255]
-clip 16,2278 328x34
-text 28,2299 13px "$"
-text 41,2299 13px "osctl bus call weather now '{\"place\":\"home\"}'"
+text 16,2033 15px "osctl config reset KEY"
+text 16,2071 16px "Back to the built-in value."
+text 16,2111 16px "▸ Which keys are there?"
+border 16,2145 328x31 [0.0, 0.0, 1.0, 0.0]
+text 16,2164 18px "bus"
+fill 52,2151 72x17 [253, 234, 234, 255]
+text 58,2163 12px "developers"
+text 16,2209 16px "Talk to services on the message bus"
+text 16,2232 16px "directly. Mostly for building and"
+text 16,2255 16px "debugging apps and services."
+text 16,2293 15px "osctl bus call SERVICE METHOD [JSON]"
+fill 16,2313 328x34 [30, 30, 30, 255]
+clip 16,2313 328x34
+text 28,2334 13px "$"
+text 41,2334 13px "osctl bus call weather now '{\"place\":\"home\"}'"
 end clip
-text 16,2343 15px "osctl bus sub TOPIC"
-text 16,2382 16px "Print every message published on a topic"
-text 16,2405 16px "until you press"
-text 144,2405 16px "Ctrl"
-text 176,2405 16px "+"
-text 184,2405 16px "C"
-text 192,2405 16px "."
-text 16,2443 15px "osctl bus tap"
-text 16,2482 16px "Print every message on the bus, of every"
-text 16,2505 16px "service. There are a lot."
-border 16,2540 328x31 [0.0, 0.0, 1.0, 0.0]
-text 16,2559 18px "backup"
-fill 79,2545 60x17 [231, 242, 231, 255]
-text 85,2558 12px "everyone"
-text 16,2604 16px "Back up to a USB drive or an offsite"
-text 16,2627 16px "server. Settings → Backup does the same"
-text 16,2650 16px "with buttons."
-text 16,2688 15px "osctl backup status"
-text 16,2727 16px "When the last backup finished, how big it"
-text 16,2750 16px "is, and when the next is due."
-text 16,2788 15px "osctl backup now"
-text 16,2827 16px "Back up now instead of waiting."
-text 16,2865 15px "osctl backup restore"
-text 16,2904 16px "Restore from the newest backup. This"
-text 16,2927 16px "replaces everything on this computer, so"
-text 16,2950 16px "it asks first."
-border 16,2985 328x31 [0.0, 0.0, 1.0, 0.0]
-text 16,3004 18px "mail"
-fill 61,2990 60x17 [231, 242, 231, 255]
-text 67,3003 12px "everyone"
-text 16,3048 15px "osctl mail status"
-fill 16,3067 328x71 [30, 30, 30, 255]
-clip 16,3067 328x71
-text 28,3088 13px "$"
-text 41,3088 13px "osctl mail status"
-text 28,3106 13px "signed in, synced 2 minutes ago"
-text 41,3124 13px "2,000 emails, 14 unread"
+text 16,2378 15px "osctl bus sub TOPIC"
+text 16,2417 16px "Print every message published on a topic"
+text 16,2440 16px "until you press"
+text 144,2440 16px "Ctrl"
+text 176,2440 16px "+"
+text 184,2440 16px "C"
+text 192,2440 16px "."
+text 16,2479 15px "osctl bus tap"
+text 16,2517 16px "Print every message on the bus, of every"
+text 16,2540 16px "service. There are a lot."
+border 16,2575 328x31 [0.0, 0.0, 1.0, 0.0]
+text 16,2594 18px "backup"
+fill 79,2581 60x17 [231, 242, 231, 255]
+text 85,2593 12px "everyone"
+text 16,2639 16px "Back up to a USB drive or an offsite"
+text 16,2662 16px "server. Settings → Backup does the same"
+text 16,2685 16px "with buttons."
+text 16,2723 15px "osctl backup status"
+text 16,2762 16px "When the last backup finished, how big it"
+text 16,2785 16px "is, and when the next is due."
+text 16,2824 15px "osctl backup now"
+text 16,2862 16px "Back up now instead of waiting."
+text 16,2900 15px "osctl backup restore"
+text 16,2939 16px "Restore from the newest backup. This"
+text 16,2962 16px "replaces everything on this computer, so"
+text 16,2986 16px "it asks first."
+border 16,3020 328x31 [0.0, 0.0, 1.0, 0.0]
+text 16,3039 18px "mail"
+fill 61,3026 60x17 [231, 242, 231, 255]
+text 67,3038 12px "everyone"
+text 16,3083 15px "osctl mail status"
+fill 16,3102 328x71 [30, 30, 30, 255]
+clip 16,3102 328x71
+text 28,3123 13px "$"
+text 41,3123 13px "osctl mail status"
+text 28,3141 13px "signed in, synced 2 minutes ago"
+text 41,3160 13px "2,000 emails, 14 unread"
 end clip
-border 16,3166 328x31 [0.0, 0.0, 1.0, 0.0]
-text 16,3184 18px "inspect"
-fill 88,3171 72x17 [253, 234, 234, 255]
-text 94,3183 12px "developers"
-text 16,3229 16px "The window and widget tree of a running"
-text 16,3252 16px "app, as the Inspector shows it."
-border 16,3287 328x31 [0.0, 0.0, 1.0, 0.0]
-text 16,3306 18px "bench"
-fill 70,3292 72x17 [253, 234, 234, 255]
-text 76,3305 12px "developers"
-text 16,3351 16px "Time the compositor drawing a fixed"
-text 16,3374 16px "scene, for comparing builds on the same"
-text 16,3397 16px "computer."
-text 16,3436 16px "See also:"
-text 96,3436 16px "Using the Terminal"
-fill 96,3438 40x1 [0, 0, 238, 255]
-fill 136,3438 8x1 [0, 0, 238, 255]
-fill 144,3438 24x1 [0, 0, 238, 255]
-fill 168,3438 8x1 [0, 0, 238, 255]
-fill 176,3438 64x1 [0, 0, 238, 255]
-text 240,3436 16px ", the"
-text 16,3459 16px "Inspector."
-link 0 28,223 24x23
-link 1 52,223 16x23
-link 2 68,223 48x23
-link 3 116,223 24x23
-link 4 140,223 48x23
-link 5 188,223 32x23
-link 6 220,223 56x23
-link 7 276,223 40x23
-link toggle 16,1079 328x23
-link toggle 16,1433 328x23
-link toggle 16,2059 328x23
-link 8 96,3420 40x23 136,3420 8x23 144,3420 24x23 168,3420 8x23 176,3420 64x23
-anchor all-examples 282
-anchor app 282
-anchor ex-app-install 729
-anchor db 1131
-anchor config 1661
-anchor bus 2110
-anchor backup 2540
-anchor mail 2985
-anchor inspect 3166
-anchor bench 3287
+border 16,3201 328x31 [0.0, 0.0, 1.0, 0.0]
+text 16,3219 18px "inspect"
+fill 88,3206 72x17 [253, 234, 234, 255]
+text 94,3218 12px "developers"
+text 16,3264 16px "The window and widget tree of a running"
+text 16,3288 16px "app, as the Inspector shows it."
+border 16,3322 328x31 [0.0, 0.0, 1.0, 0.0]
+text 16,3341 18px "bench"
+fill 70,3328 72x17 [253, 234, 234, 255]
+text 76,3340 12px "developers"
+text 16,3386 16px "Time the compositor drawing a fixed"
+text 16,3409 16px "scene, for comparing builds on the same"
+text 16,3432 16px "computer."
+text 16,3471 16px "See also:"
+text 96,3471 16px "Using the Terminal"
+fill 96,3473 40x1 [0, 0, 238, 255]
+fill 136,3473 8x1 [0, 0, 238, 255]
+fill 144,3473 24x1 [0, 0, 238, 255]
+fill 168,3473 8x1 [0, 0, 238, 255]
+fill 176,3473 64x1 [0, 0, 238, 255]
+text 240,3471 16px ", the"
+text 16,3495 16px "Inspector."
+link 0 28,231 24x23
+link 1 68,231 16x23
+link 2 100,231 48x23
+link 3 164,231 24x23
+link 4 204,231 48x23
+link 5 268,231 32x23
+link 6 28,258 56x23
+link 7 100,258 40x23
+link toggle 16,1115 328x23
+link toggle 16,1468 328x23
+link toggle 16,2094 328x23
+link 8 96,3455 40x23 136,3455 8x23 144,3455 24x23 168,3455 8x23 176,3455 64x23
+anchor all-examples 317
+anchor app 317
+anchor ex-app-install 764
+anchor db 1166
+anchor config 1696
+anchor bus 2145
+anchor backup 2575
+anchor mail 3020
+anchor inspect 3201
+anchor bench 3322
 == 600px
 size 600x3065
 text 16,41 24px "osctl"
 text 16,83 16px "Look at and control the running system from the Terminal: apps, the"
 text 16,106 16px "database, settings, the message bus and backups."
-text 16,146 16px "Open Terminal Copy all examples Which version am I running?"
+text 16,146 16px "Open Terminal"
+text 128,146 16px "Copy all examples"
+text 368,146 16px "Which version am I running?"
 fill 16,168 568x39 [246, 246, 246, 255]
-text 28,193 16px "appdbconfigbusbackupmailinspectbench"
+text 28,193 16px "app"
 fill 28,195 24x1 [0, 0, 238, 255]
-fill 52,195 16x1 [0, 0, 238, 255]
-fill 68,195 48x1 [0, 0, 238, 255]
-fill 116,195 24x1 [0, 0, 238, 255]
-fill 140,195 48x1 [0, 0, 238, 255]
-fill 188,195 32x1 [0, 0, 238, 255]
-fill 220,195 56x1 [0, 0, 238, 255]
-fill 276,195 40x1 [0, 0, 238, 255]
+text 68,193 16px "db"
+fill 68,195 16x1 [0, 0, 238, 255]
+text 100,193 16px "config"
+fill 100,195 48x1 [0, 0, 238, 255]
+text 164,193 16px "bus"
+fill 164,195 24x1 [0, 0, 238, 255]
+text 204,193 16px "backup"
+fill 204,195 48x1 [0, 0, 238, 255]
+text 268,193 16px "mail"
+fill 268,195 32x1 [0, 0, 238, 255]
+text 316,193 16px "inspect"
+fill 316,195 56x1 [0, 0, 238, 255]
+text 388,193 16px "bench"
+fill 388,195 40x1 [0, 0, 238, 255]
 border 16,236 568x31 [0.0, 0.0, 1.0, 0.0]
 text 16,254 18px "app"
 fill 52,241 60x17 [231, 242, 231, 255]
@@ -241,7 +258,7 @@ text 28,474 13px "notes"
 text 100,474 13px "0.3.1"
 text 152,474 13px "-"
 end clip
-text 16,513 16px "Copy"
+text 552,513 16px "Copy"
 text 16,551 15px "osctl app install DIR"
 text 16,590 16px "Install an app from a built folder, replacing any older version. The"
 text 16,613 16px "app's windows open as they would at startup."
@@ -277,7 +294,7 @@ text 28,1176 13px "$"
 text 41,1176 13px "osctl db query '{\"type\":\"Email\",\"where\":{\"read\":false},\"limit\":3,\"fields\":[\"subject\"]}'"
 text 28,1194 13px "{\"docs\":[{\"subject\":\"...\"},{\"subject\":\"...\"},{\"subject\":\"...\"}]}"
 end clip
-text 16,1232 16px "Copy"
+text 552,1232 16px "Copy"
 text 16,1264 16px "▸ The query's fields"
 text 16,1302 15px "osctl db get ID"
 text 16,1341 16px "One document by its id, with every field."
@@ -371,13 +388,13 @@ fill 168,3044 8x1 [0, 0, 238, 255]
 fill 176,3044 64x1 [0, 0, 238, 255]
 text 240,3042 16px ", the Inspector."
 link 0 28,176 24x23
-link 1 52,176 16x23
-link 2 68,176 48x23
-link 3 116,176 24x23
-link 4 140,176 48x23
-link 5 188,176 32x23
-link 6 220,176 56x23
-link 7 276,176 40x23
+link 1 68,176 16x23
+link 2 100,176 48x23
+link 3 164,176 24x23
+link 4 204,176 48x23
+link 5 268,176 32x23
+link 6 316,176 56x23
+link 7 388,176 40x23
 link toggle 16,917 568x23
 link toggle 16,1247 568x23
 link toggle 16,1850 568x23
@@ -397,17 +414,26 @@ size 900x2925
 text 16,41 24px "osctl"
 text 16,83 16px "Look at and control the running system from the Terminal: apps, the database, settings, the message bus and"
 text 16,106 16px "backups."
-text 16,146 16px "Open Terminal Copy all examples Which version am I running?"
+text 16,146 16px "Open Terminal"
+text 128,146 16px "Copy all examples"
+text 668,146 16px "Which version am I running?"
 fill 16,168 868x39 [246, 246, 246, 255]
-text 28,193 16px "appdbconfigbusbackupmailinspectbench"
+text 28,193 16px "app"
 fill 28,195 24x1 [0, 0, 238, 255]
-fill 52,195 16x1 [0, 0, 238, 255]
-fill 68,195 48x1 [0, 0, 238, 255]
-fill 116,195 24x1 [0, 0, 238, 255]
-fill 140,195 48x1 [0, 0, 238, 255]
-fill 188,195 32x1 [0, 0, 238, 255]
-fill 220,195 56x1 [0, 0, 238, 255]
-fill 276,195 40x1 [0, 0, 238, 255]
+text 68,193 16px "db"
+fill 68,195 16x1 [0, 0, 238, 255]
+text 100,193 16px "config"
+fill 100,195 48x1 [0, 0, 238, 255]
+text 164,193 16px "bus"
+fill 164,195 24x1 [0, 0, 238, 255]
+text 204,193 16px "backup"
+fill 204,195 48x1 [0, 0, 238, 255]
+text 268,193 16px "mail"
+fill 268,195 32x1 [0, 0, 238, 255]
+text 316,193 16px "inspect"
+fill 316,195 56x1 [0, 0, 238, 255]
+text 388,193 16px "bench"
+fill 388,195 40x1 [0, 0, 238, 255]
 border 16,236 868x31 [0.0, 0.0, 1.0, 0.0]
 text 16,254 18px "app"
 fill 52,241 60x17 [231, 242, 231, 255]
@@ -429,7 +455,7 @@ text 28,474 13px "notes"
 text 100,474 13px "0.3.1"
 text 152,474 13px "-"
 end clip
-text 16,513 16px "Copy"
+text 852,513 16px "Copy"
 text 16,551 15px "osctl app install DIR"
 text 16,590 16px "Install an app from a built folder, replacing any older version. The app's windows open as they would at"
 text 16,613 16px "startup."
@@ -465,7 +491,7 @@ text 28,1176 13px "$"
 text 41,1176 13px "osctl db query '{\"type\":\"Email\",\"where\":{\"read\":false},\"limit\":3,\"fields\":[\"subject\"]}'"
 text 28,1194 13px "{\"docs\":[{\"subject\":\"...\"},{\"subject\":\"...\"},{\"subject\":\"...\"}]}"
 end clip
-text 16,1232 16px "Copy"
+text 852,1232 16px "Copy"
 text 16,1264 16px "▸ The query's fields"
 text 16,1302 15px "osctl db get ID"
 text 16,1341 16px "One document by its id, with every field."
@@ -553,13 +579,13 @@ fill 168,2905 8x1 [0, 0, 238, 255]
 fill 176,2905 64x1 [0, 0, 238, 255]
 text 240,2903 16px ", the Inspector."
 link 0 28,176 24x23
-link 1 52,176 16x23
-link 2 68,176 48x23
-link 3 116,176 24x23
-link 4 140,176 48x23
-link 5 188,176 32x23
-link 6 220,176 56x23
-link 7 276,176 40x23
+link 1 68,176 16x23
+link 2 100,176 48x23
+link 3 164,176 24x23
+link 4 204,176 48x23
+link 5 268,176 32x23
+link 6 316,176 56x23
+link 7 388,176 40x23
 link toggle 16,917 868x23
 link toggle 16,1247 868x23
 link toggle 16,1804 868x23

@@ -110,6 +110,37 @@ fn rgba(u: &mut Unstructured) -> Result<Rgba> {
     Ok(Rgba(u.arbitrary()?))
 }
 
+/// Flexbox's properties, any of them, within what [`Doc::validate`] checks.
+fn flex(u: &mut Unstructured) -> Result<simplehtml::style::Flex> {
+    use simplehtml::style::{Align, FlexDirection, Justify};
+    let align = [Align::Stretch, Align::Start, Align::End, Align::Center];
+    Ok(simplehtml::style::Flex {
+        direction: pick(
+            u,
+            &[FlexDirection::Row, FlexDirection::RowReverse, FlexDirection::Column, FlexDirection::ColumnReverse],
+        )?,
+        wrap: u.arbitrary()?,
+        justify: pick(
+            u,
+            &[
+                Justify::Start,
+                Justify::End,
+                Justify::Center,
+                Justify::SpaceBetween,
+                Justify::SpaceAround,
+                Justify::SpaceEvenly,
+            ],
+        )?,
+        align_items: pick(u, &align)?,
+        row_gap: u.int_in_range(0..=50)? as f32,
+        column_gap: u.int_in_range(0..=50)? as f32,
+        grow: number(u, 0..=5)?,
+        shrink: number(u, 0..=5)?,
+        basis: if u.arbitrary()? { Length::Auto } else { Length::Px(number(u, 0..=500)?) },
+        align_self: if u.arbitrary()? { Some(pick(u, &align)?) } else { None },
+    })
+}
+
 /// A style with any of its fields changed, within what [`Doc::validate`] checks.
 fn style(u: &mut Unstructured) -> Result<Style> {
     use Display::*;
@@ -127,11 +158,12 @@ fn style(u: &mut Unstructured) -> Result<Style> {
             TableCell,
             TableCaption,
             TableColumn,
+            Flex,
         ],
     )?;
     let mut s = Style { display, ..Style::default() };
     for _ in 0..u.int_in_range(0..=12)? {
-        match u.int_in_range(0..=27)? {
+        match u.int_in_range(0..=28)? {
             0 => s.color = rgba(u)?,
             1 => s.background = rgba(u)?,
             2 => s.family = pick(u, &[Family::Sans, Family::Serif, Family::Mono])?,
@@ -200,6 +232,7 @@ fn style(u: &mut Unstructured) -> Result<Style> {
             24 => s.overflow_hidden = u.arbitrary()?,
             25 => s.border_collapse = u.arbitrary()?,
             26 => s.border_spacing = u.int_in_range(0..=50)? as f32,
+            27 => s.flex = Some(Box::new(flex(u)?)),
             _ => s.rtl = u.arbitrary()?,
         }
     }
@@ -303,7 +336,8 @@ pub fn doc(u: &mut Unstructured) -> Result<Doc> {
     }
     Ok(Doc {
         version: VERSION,
-        profile: Default::default(),
+        // First-party, half the time, so its styles (flexbox) are laid out.
+        profile: if u.arbitrary()? { simplehtml::Profile::FirstParty } else { Default::default() },
         title: None,
         lang: None,
         bands,

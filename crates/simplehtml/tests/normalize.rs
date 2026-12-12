@@ -466,3 +466,39 @@ fn validation_refuses_first_party_content_inside_untrusted_content() {
     let err = doc.validate(&Limits::of(Profile::FirstParty)).unwrap_err();
     assert!(err.contains("untrusted content"), "{err}");
 }
+
+const FLEX_PAGE: &str = "<div id=row style='display:flex;gap:8px'><p>a</p><p style='flex:1'>b</p></div>\
+     <div data-untrusted><div id=inner style='display:flex'><p>c</p></div></div>";
+
+#[test]
+fn only_a_first_party_pages_own_content_gets_flexbox() {
+    let doc = simplehtml::normalize_first_party(FLEX_PAGE);
+    let row = doc.nodes.iter().position(|n| n.anchor.as_deref() == Some("row")).unwrap() as NodeId;
+    let inner = doc.nodes.iter().position(|n| n.anchor.as_deref() == Some("inner")).unwrap() as NodeId;
+    assert_eq!(doc.style(row, 0).display, Display::Flex);
+    assert_eq!(doc.style(row, 0).flex.as_ref().map(|f| f.column_gap), Some(8.0));
+    assert_eq!(doc.style(inner, 0).display, Display::Block);
+    assert!(doc.style(inner, 0).flex.is_none());
+    let untrusted = normalize(FLEX_PAGE);
+    assert!(untrusted.styles.iter().all(|s| !s.first_party_only()));
+}
+
+#[test]
+fn demoting_a_tree_lays_its_flexbox_out_as_blocks() {
+    let mut doc = simplehtml::normalize_first_party(FLEX_PAGE);
+    assert!(doc.styles.iter().any(|s| s.first_party_only()));
+    doc.demote();
+    assert!(doc.styles.iter().all(|s| !s.first_party_only()));
+    doc.validate(&Limits::default()).unwrap();
+}
+
+#[test]
+fn validation_refuses_flexbox_in_untrusted_content() {
+    let mut doc = simplehtml::normalize_first_party(FLEX_PAGE);
+    doc.profile = Profile::Untrusted;
+    for n in &mut doc.nodes {
+        n.untrusted = false;
+    }
+    let err = doc.validate(&Limits::of(Profile::FirstParty)).unwrap_err();
+    assert!(err.contains("first-party style"), "{err}");
+}
