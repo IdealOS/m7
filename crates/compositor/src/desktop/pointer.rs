@@ -151,6 +151,9 @@ impl Desktop {
             self.menu_press(x, y);
             return Effect::default();
         }
+        // A press anywhere but on the floating window shown puts it away, and
+        // goes on to whatever it's on.
+        self.hide_floating_unless_at(x, y);
         if let Some(action) = shell::press(&self.scene, x, y) {
             match action {
                 shell::Action::Launcher => {
@@ -726,7 +729,7 @@ impl Desktop {
                 continue;
             }
             let win = self.apps.window_of(frame)?;
-            if self.apps.is_maximized(win) {
+            if self.apps.is_maximized(win) || self.apps.is_floating(frame) {
                 return None;
             }
             // Distances inside the frame from each edge (negative: outside it).

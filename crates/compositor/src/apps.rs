@@ -103,6 +103,9 @@ struct Window {
     restore: Option<(f32, f32, u32, u32)>,
     /// The app's node ids to scene ids.
     ids: HashMap<NodeId, NodeId>,
+    /// A floating window (`OpenWindowParams::floating`): no title bar, shown and
+    /// hidden by the desktop rather than minimized.
+    floating: bool,
 }
 
 /// The scene nodes a window's frame is drawn with.
@@ -284,6 +287,32 @@ impl Apps {
     /// Window `window`'s frame (a root child).
     pub fn frame_of(&self, window: u64) -> Option<NodeId> {
         self.windows.get(&window).map(|w| w.frame)
+    }
+
+    /// The frame of app `app`'s floating window (its newest, if it has several).
+    pub fn floating_frame_of_app(&self, app: &str) -> Option<NodeId> {
+        self.windows
+            .iter()
+            .filter(|(_, w)| w.floating && matches!(&w.owner, Sender::App { app: a, .. } if a == app))
+            .max_by_key(|(id, _)| **id)
+            .map(|(_, w)| w.frame)
+    }
+
+    /// Every floating window's frame.
+    pub fn floating_frames(&self) -> Vec<NodeId> {
+        self.windows.values().filter(|w| w.floating).map(|w| w.frame).collect()
+    }
+
+    /// Whether `frame` is a floating window's.
+    pub fn is_floating(&self, frame: NodeId) -> bool {
+        self.windows.values().any(|w| w.floating && w.frame == frame)
+    }
+
+    /// Where floating window `frame` goes on a screen this size: centred, a
+    /// fifth of the way down. None if it isn't one.
+    pub fn floating_spot(&self, frame: NodeId, screen: (f32, f32)) -> Option<(f32, f32)> {
+        let w = self.windows.values().find(|w| w.floating && w.frame == frame)?;
+        Some(floating_spot(w.size.0 as f32, screen))
     }
 
     /// The frame of a window of app `app` (its newest, if it has several).
@@ -585,8 +614,14 @@ impl Apps {
         self.next_window += 1;
         let w = params.width.unwrap_or(DEFAULT_SIZE.0).clamp(80, 4096);
         let h = params.height.unwrap_or(DEFAULT_SIZE.1).clamp(40, 4096);
-        let (bar, title_line) = (self.title_bar, self.title_line);
-        let (x, y) = self.place(w as f32, h as f32 + bar, screen);
+        let floating = params.floating;
+        let (bar, title_line) =
+            if floating { (0.0, self.title_line) } else { (self.title_bar, self.title_line) };
+        let (x, y) = if floating {
+            floating_spot(w as f32, screen)
+        } else {
+            self.place(w as f32, h as f32 + bar, screen)
+        };
         let [frame, bg, bar_top, fill, line, title, close, max, min, menu, content, back] =
             std::array::from_fn(|_| self.alloc());
         let parts = Parts { bg, bar: bar_top, fill, line, title, close, max, min, menu, back };
@@ -596,7 +631,8 @@ impl Apps {
             create(
                 frame,
                 NodeKind::Group,
-                json!({"window": true, "x": x, "y": y, "clip": true, "title": params.title, "workspace": self.workspace}),
+                json!({"window": true, "x": x, "y": y, "clip": true, "title": params.title, "workspace": self.workspace,
+                       "floating": floating.then_some(true)}),
             ),
             // The frame's border and corners come from the system sheet (`.window`).
             create(
@@ -607,19 +643,47 @@ impl Apps {
             // The title bar, styled by the system sheet (`.titlebar`, with :hover,
             // :pressed, and :focus while it's the active window): a rounded top,
             // a filler squaring its bottom corners, and a line under it.
-            create(bar_top, NodeKind::Rect, json!({"x": 1, "y": 1, "class": titlebar})),
-            create(fill, NodeKind::Rect, json!({"x": 1, "radius": 0, "class": titlebar})),
-            create(line, NodeKind::Rect, json!({"x": 1, "h": 1, "class": "titlebar-line"})),
+            create(bar_top, NodeKind::Rect, json!({"x": 1, "y": 1, "class": titlebar, "hidden": floating})),
+            create(fill, NodeKind::Rect, json!({"x": 1, "radius": 0, "class": titlebar, "hidden": floating})),
+            create(
+                line,
+                NodeKind::Rect,
+                json!({"x": 1, "h": 1, "class": "titlebar-line", "hidden": floating}),
+            ),
             // Behind the title: a backing that keeps it readable over candy-cane
             // stripes, hidden otherwise, and sized to the title once it's measured.
-            create(back, NodeKind::Rect, json!({"class": "candy-title-back", "hidden": !self.candy_cane})),
+            create(
+                back,
+                NodeKind::Rect,
+                json!({"class": "candy-title-back", "hidden": floating || !self.candy_cane}),
+            ),
             // Its font, and so the title bar's height, from the sheet (`.window-title`).
-            create(title, NodeKind::Text, json!({"text": params.title, "class": "window-title"})),
+            create(
+                title,
+                NodeKind::Text,
+                json!({"text": params.title, "class": "window-title", "hidden": floating}),
+            ),
             // Its buttons: all `.titlebar-button`, and each its own class as well.
-            create(close, NodeKind::Button, json!({"icon": "x", "class": "titlebar-button close-button"})),
-            create(max, NodeKind::Button, json!({"icon": "square", "class": "titlebar-button max-button"})),
-            create(min, NodeKind::Button, json!({"icon": "minus", "class": "titlebar-button min-button"})),
-            create(menu, NodeKind::Button, json!({"icon": "menu", "class": "titlebar-button menu-button"})),
+            create(
+                close,
+                NodeKind::Button,
+                json!({"icon": "x", "class": "titlebar-button close-button", "hidden": floating}),
+            ),
+            create(
+                max,
+                NodeKind::Button,
+                json!({"icon": "square", "class": "titlebar-button max-button", "hidden": floating}),
+            ),
+            create(
+                min,
+                NodeKind::Button,
+                json!({"icon": "minus", "class": "titlebar-button min-button", "hidden": floating}),
+            ),
+            create(
+                menu,
+                NodeKind::Button,
+                json!({"icon": "menu", "class": "titlebar-button menu-button", "hidden": floating}),
+            ),
             create(content, NodeKind::Group, json!({"clip": true})),
             insert(frame, bg),
             insert(frame, bar_top),
@@ -652,6 +716,7 @@ impl Apps {
             size: (w, h),
             restore: None,
             ids: HashMap::new(),
+            floating,
         };
         scene.apply_all(frame_ops(&win));
         self.windows.insert(window, win);
@@ -1126,6 +1191,14 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
     let (fw, h) = (win.size.0 as f32, win.size.1 as f32);
     let bar = win.bar;
     let fh = h + bar;
+    if win.floating {
+        // No title bar: the frame is its border around the content.
+        return vec![
+            set(win.frame, json!({"w": fw, "h": fh, "title_height": 0})),
+            set(win.parts.bg, json!({"w": fw, "h": fh})),
+            set(win.content, json!({"y": 0, "w": fw, "h": h})),
+        ];
+    }
     let l = BarLayout::new(bar, win.line, fw);
     let p = &win.parts;
     let (tx, ty, tw, th) = l.title;
@@ -1165,6 +1238,11 @@ fn content_props(p: Props) -> Result<Props, String> {
         }
     }
     Ok(p)
+}
+
+/// A floating window `w` wide: centred across the screen, a fifth of the way down.
+fn floating_spot(w: f32, screen: (f32, f32)) -> (f32, f32) {
+    (((screen.0 - w) / 2.0).max(0.0).round(), (screen.1 / 5.0).round())
 }
 
 fn set(id: NodeId, v: Value) -> SceneOp {
@@ -1207,6 +1285,7 @@ mod tests {
             height: Some(200),
             style: None,
             app: None,
+            floating: false,
         };
         match apps.open(scene, owner, request, &params, (1280.0, 800.0)).event {
             WindowEvent::Opened { window, width, height, .. } => {
@@ -1389,6 +1468,7 @@ mod tests {
                 height: Some(200),
                 style: None,
                 app: None,
+                floating: false,
             };
             apps.open(scene, app(n), n, &p, (1000.0, 700.0));
             let w = apps.windows.values().max_by_key(|w| w.frame).unwrap();

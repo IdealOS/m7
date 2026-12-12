@@ -59,6 +59,7 @@ mod bound;
 mod editmenu;
 mod effects;
 mod find;
+mod floating;
 mod focus;
 mod frames;
 mod html;
@@ -774,6 +775,9 @@ pub struct Desktop {
     background_clock: background::Clock,
     /// It changed and isn't on the desktop's nodes yet (the desktop may not exist).
     background_pending: bool,
+    /// The launch key launched the assistant: show its floating window when it
+    /// opens, rather than hiding it.
+    summon_pending: bool,
     /// It moved on since the last frame was drawn: that frame is the background's.
     background_stepped: bool,
     /// What the background's frames cost, for the Inspector.
@@ -970,6 +974,7 @@ impl Desktop {
             background_grain: 0.0,
             background_clock: background::Clock::default(),
             background_pending: false,
+            summon_pending: false,
             background_stepped: false,
             snow_caps: HashMap::new(),
             snowfall: Snowfall::default(),
@@ -1754,9 +1759,10 @@ impl Desktop {
     }
 }
 
-/// The Apps menu's items from the installed apps' documents: a submenu for each
-/// category apps name (`category`, such as Games), in name order, then the apps
-/// with none, by name, then Sleep and Shut Down. Each submenu lists its apps by
+/// The Apps menu's items from the installed apps' documents (but the
+/// assistant's): a submenu for each category apps name (`category`, such as
+/// Games), in name order, then the apps with none, by name, then Sleep and Shut
+/// Down. Each submenu lists its apps by
 /// name.
 fn launcher_items(docs: &[Value]) -> (Vec<String>, Vec<String>, Vec<Items>) {
     let mut top: Items = Vec::new();
@@ -1768,6 +1774,10 @@ fn launcher_items(docs: &[Value]) -> (Vec<String>, Vec<String>, Vec<Items>) {
         else {
             continue;
         };
+        // The assistant has the launch key, not a place in the menu.
+        if id == protocol::scene::ASSISTANT_APP {
+            continue;
+        }
         let app = (name.to_owned(), id.to_owned());
         match data.get("category").and_then(Value::as_str).map(str::trim).filter(|c| !c.is_empty()) {
             Some(c) => groups.entry(c.to_owned()).or_default().push(app),

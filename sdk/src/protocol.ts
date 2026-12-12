@@ -284,6 +284,13 @@ export type AccountParams = {
 /** `accounts`' answer: every connected account, in the order they were connected. */
 export type AccountsResult = { accounts: Account[] };
 
+/**
+ * Params of `activate`: bring app `app` forward, its topmost window raised and
+ * focused (restored if minimized), or launch it if it has none open. Then the
+ * caller's floating window hides. Only the assistant may ask.
+ */
+export type ActivateParams = { app: string };
+
 /** One piece of background work. */
 export type Activity = {
   /** The service doing it, as it claims itself on the bus (`import`, `mail`). */
@@ -2098,6 +2105,14 @@ export type OpenWindowParams = {
    * to match the window to edits of that app's style sheet.
    */
   app?: string | null;
+  /**
+   * A floating window: no title bar, centred near the top of the screen, above
+   * the others, and hidden until it's shown. The assistant's is shown by the
+   * launch key (Command-Space), with its first text field focused. Escape, the
+   * launch key again, or a press anywhere else hides it again. Its app hears
+   * `shown` and `hidden`.
+   */
+  floating?: boolean;
   height?: number | null;
   /**
    * The app's style sheet: CSS-like rules for colours and fonts, applied inside

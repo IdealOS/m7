@@ -305,6 +305,9 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // and serve until it's quiet again.
     let started = Instant::now();
     serve_until_quiet(&mut desktop, &bridge, started)?;
+    // A floating window (the assistant's) opens hidden until the launch key.
+    desktop.show_floating_windows();
+    serve_until_quiet(&mut desktop, &bridge, started)?;
     let mut hover = None;
     for step in &setup.steps {
         match step {

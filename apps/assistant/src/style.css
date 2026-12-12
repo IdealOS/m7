@@ -1,0 +1,16 @@
+/* The assistant: a search field and the results under it, in a floating
+   window with no title bar. */
+
+/* What's typed: big enough to read at a glance. */
+.query { font-size: 22px; }
+
+/* A result: a button without its chrome, so the list reads as text; the
+   selected one (Enter opens it) in the accent colour. */
+.result { background: transparent; border-color: transparent; font-size: 16px; }
+.result:hover { background: var(--control-hover); border-color: transparent; }
+.result:pressed { background: var(--control-pressed); border-color: transparent; }
+.picked { background: var(--accent); color: var(--accent-text); }
+.picked:hover { background: var(--accent-hover); }
+
+/* A word under the results when nothing matches. */
+.hint { color: var(--text-muted); }
