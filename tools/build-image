@@ -55,5 +55,12 @@ vm_run "set -e
 	make -C buildroot-$BUILDROOT_VERSION O=\$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/idealos/image $DEFCONFIG
 	make -C \$HOME/out/$BOARD idealos-userspace-dirclean
 	make -C \$HOME/out/$BOARD $*"
+# ~/idealos is shared: another checkout's build-image (or a later one from this
+# checkout) may have synced its own source over it mid-build, and the image would
+# be a mix of the two (once, without the dev key). The stamp names the sync.
+if [ "$(vm_run "cat ~/idealos/build-stamp.env")" != "$(cat "$REPO/build-stamp.env")" ]; then
+	echo "build-image: another build synced ~/idealos while this one ran, so the image mixes two sources. Build again."
+	exit 1
+fi
 vm_fetch "out/$BOARD/images" "$REPO/image/output/$BOARD"
 echo "Images in image/output/$BOARD"

@@ -448,6 +448,8 @@ tools/sd-wifi /dev/diskN [SSID [PASSWORD]]   # preset Wi-Fi on a flashed card: t
 make deploy HOST=192.168.1.50           # rebuild and push binaries and apps to a running dev image
 make deploy HOST=localhost PORT=2222   # ...or to QEMU
 make deploy-one BIN=dbd HOST=192.168.1.50   # build one binary in the VM, push it, restart only that service
+tools/update-pi 192.168.1.50             # put a new image (kernel, firmware config, root) on the idle slot, keeping /data
+tools/update-pi 192.168.1.50 --status    # which slot runs, which boots next, what was set aside
 make pi-state HOST=192.168.1.50         # what's running, power, network, display, kernel warnings, session's log
 make pi-report HOST=192.168.1.50        # hardware report + Spike A-D numbers -> image/output/reports
 ```
@@ -472,6 +474,21 @@ overlay and every app bundle to `/opt/idealos/apps`, and sends `session` SIGTERM
 init restarts it; session and its services prefer the overlay's binaries, and at
 boot `install-apps` installs the overlay's bundles over the image's. The overlay
 lives on `/data`, so it survives reboots, and documents are untouched.
+
+A new kernel, firmware config or root file system doesn't need a reflash either.
+The card has two root partitions (p2 is slot a, p3 slot b), and `tools/update-pi`
+writes the image to the one not running. It puts that slot's kernel, device tree,
+overlays and `cmdline.txt` in a folder of its own on the boot partition (`b/`,
+the kernel gzipped to fit), and writes a `tryboot.txt` naming it with `os_prefix`.
+`osctl boot tryboot` sets the firmware's one-time flag, so the next boot reads
+`tryboot.txt` and any boot after that reads `config.txt` again. Once the new
+slot is up and session, busd, dbd and the compositor answer, the script copies
+`tryboot.txt` over `config.txt` (keeping `config.txt.prev`), and the new slot is
+the default. If the new slot doesn't come up, pull the power: the Pi boots the old
+one. `/data` stays, but the deploy overlay and `/data/session.conf` are set aside
+as `*.before-SLOT`, since they belong to the old binaries (`--keep-overlay` keeps
+them; `--restore` puts them back). The script refuses an image without the dev
+key, which would boot and then refuse SSH.
 
 On a new board, run `make pi-report` first. It records the board, storage speed, DRM
 cards and connectors, Vulkan drivers and input devices, then stops the desktop to run
