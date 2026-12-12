@@ -6,6 +6,7 @@
 
 pub mod engine;
 pub mod graph;
+pub mod library;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -15,7 +16,7 @@ use std::time::Duration;
 use bus_client::service::{bad_request, error, parse, to_value};
 use bus_client::{Client, Incoming};
 use protocol::BusError;
-use protocol::synth::{MAX_PLAYING, PlayParams, PlayResult, StopParams, code, method};
+use protocol::synth::{MAX_PLAYING, PlayParams, PlayResult, Playable, StopParams, code, method};
 use serde_json::Value;
 
 use engine::{Engine, Sink};
@@ -57,22 +58,19 @@ impl Synthd {
         self.engine.as_ref()
     }
 
-    /// Answer `method` with `params`.
+    /// Answer `method` with `params`. A `play` by name finds only the starter
+    /// sounds here: [`serve`] looks for saved ones first, on the bus.
     pub fn handle(&mut self, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
             method::PLAY => {
                 let p: PlayParams = parse(params)?;
-                p.sound.check().map_err(bad_request)?;
-                let rate =
-                    self.rate.ok_or_else(|| error(code::NO_OUTPUT, "audiod isn't taking sound yet"))?;
-                let sink = self.sink.clone();
-                let engine = self.engine.get_or_insert_with(|| Engine::new(rate, sink));
-                engine.tick();
-                if engine.playing() >= MAX_PLAYING {
-                    return Err(error(code::TOO_MANY, format!("{MAX_PLAYING} sounds are already playing")));
-                }
-                let id = engine.play(&p.sound);
-                Ok(to_value(PlayResult { id, duration: p.sound.duration() }))
+                let what = match p.name {
+                    Some(name) if p.sound.is_none() && p.melody.is_none() => library::starter(&name)
+                        .ok_or_else(|| error(code::NOT_FOUND, format!("no sound is called {name:?}")))?,
+                    Some(_) => return Err(bad_request("give one of sound, melody or name")),
+                    None => Playable::new(p.sound, p.melody).map_err(bad_request)?,
+                };
+                self.play(&what)
             }
             method::STOP => {
                 let p: StopParams = parse(params)?;
@@ -85,6 +83,19 @@ impl Synthd {
             }
             other => Err(bad_request(format!("synth has no method {other:?}"))),
         }
+    }
+
+    /// Play `what` (checked), starting the engine if need be.
+    pub fn play(&mut self, what: &Playable) -> Result<Value, BusError> {
+        let rate = self.rate.ok_or_else(|| error(code::NO_OUTPUT, "audiod isn't taking sound yet"))?;
+        let sink = self.sink.clone();
+        let engine = self.engine.get_or_insert_with(|| Engine::new(rate, sink));
+        engine.tick();
+        if engine.playing() >= MAX_PLAYING {
+            return Err(error(code::TOO_MANY, format!("{MAX_PLAYING} sounds are already playing")));
+        }
+        let id = engine.play(what);
+        Ok(to_value(PlayResult { id, duration: what.duration() }))
     }
 
     /// Let go of ended sounds, and of the engine once it has been idle.
@@ -170,6 +181,15 @@ fn pipe() -> std::io::Result<(std::os::fd::OwnedFd, std::fs::File)> {
     Ok((read, write))
 }
 
+/// The name a `play` asks for, if it asks by name alone.
+fn by_name(method: &str, params: &Value) -> Option<String> {
+    if method != method::PLAY {
+        return None;
+    }
+    let p: PlayParams = serde_json::from_value(params.clone()).ok()?;
+    p.name.filter(|_| p.sound.is_none() && p.melody.is_none())
+}
+
 /// Serve on `bus`, which must already have claimed `synth`, until it closes.
 /// Call it inside a [`tokio::task::LocalSet`].
 /// `synthd` is shared so a test can look at it while it serves.
@@ -181,10 +201,21 @@ pub async fn serve(bus: Client, synthd: Rc<RefCell<Synthd>>) -> Result<(), Strin
     loop {
         tokio::select! {
             incoming = requests.next() => match incoming {
-                Some(Incoming::Request { id, method, params, .. }) => {
-                    let answer = synthd.borrow_mut().handle(&method, params);
-                    let _ = bus.respond(id, answer).await;
-                }
+                Some(Incoming::Request { id, method, params, .. }) => match by_name(&method, &params) {
+                    // Looking a name up waits on db: off the request loop.
+                    Some(name) => {
+                        let (bus, synthd) = (bus.clone(), synthd.clone());
+                        tokio::task::spawn_local(async move {
+                            let found = library::find(&bus, &name).await;
+                            let answer = found.and_then(|what| synthd.borrow_mut().play(&what));
+                            let _ = bus.respond(id, answer).await;
+                        });
+                    }
+                    None => {
+                        let answer = synthd.borrow_mut().handle(&method, params);
+                        let _ = bus.respond(id, answer).await;
+                    }
+                },
                 Some(Incoming::Cancel { .. }) => {}
                 None => break,
             },

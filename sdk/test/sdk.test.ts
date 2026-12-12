@@ -36,6 +36,7 @@ import {
   permissions,
   pty,
   rect,
+  sound,
   root,
   surface,
   web,
@@ -776,6 +777,26 @@ test("the clipboard goes through the compositor", async () => {
   assert.deepEqual(await clipboard(), { text: "hi" });
   await setClipboard("note", "d2");
   assert.deepEqual(host.requests.at(-1), { to: "compositor", method: "set_clipboard", params: { text: "note", doc: "d2" } });
+});
+
+test("sound.play finds the app's own sounds first, then asks synthd by name", async () => {
+  const host = fresh();
+  host.answer = () => ({ id: "7", duration: 0.3 });
+  const beep = { sound: { nodes: [{ node: "oscillator" as const, frequency: 880 }], length: 0.1 } };
+  sound.undefineAll();
+  assert.deepEqual(await sound.play("success"), { id: "7", duration: 0.3 });
+  sound.define({ success: beep });
+  await sound.play("success");
+  await sound.play(beep);
+  await sound.stop("7");
+  assert.deepEqual(host.requests, [
+    { to: "synth", method: "play", params: { name: "success" } },
+    { to: "synth", method: "play", params: beep },
+    { to: "synth", method: "play", params: beep },
+    { to: "synth", method: "stop", params: { id: "7" } },
+  ]);
+  assert.throws(() => sound.define({ odd: {} as never }), /neither a sound nor a melody/);
+  sound.undefineAll();
 });
 
 test("permissions.request asks perm, waiting as long as a prompt may", async () => {

@@ -146,3 +146,57 @@ fn level_follows_the_envelope() {
     assert!((at(1.1) - 0.25).abs() < 1e-6);
     assert_eq!(at(1.3), 0.0);
 }
+
+#[test]
+fn plays_by_name_and_melodies() {
+    let mut s = Synthd::new();
+    s.set_rate(48_000);
+    let r: PlayResult =
+        serde_json::from_value(s.handle(method::PLAY, json!({"name": "success"})).unwrap()).unwrap();
+    assert!(r.duration > 0.3 && r.duration < 1.0, "{}", r.duration);
+    let e = s.handle(method::PLAY, json!({"name": "nope"})).unwrap_err();
+    assert_eq!(e.code, code::NOT_FOUND);
+    let e =
+        s.handle(method::PLAY, json!({"name": "success", "sound": {"nodes": [], "length": 1}})).unwrap_err();
+    assert_eq!(e.code, protocol::bus::code::BAD_REQUEST);
+    let e = s.handle(method::PLAY, json!({})).unwrap_err();
+    assert_eq!(e.code, protocol::bus::code::BAD_REQUEST);
+    let e = s
+        .handle(
+            method::PLAY,
+            json!({"melody": {"voice": [{"node": "oscillator", "frequency": 1}],
+        "notes": [{"note": "Q4", "start": 0, "length": 0.1}]}}),
+        )
+        .unwrap_err();
+    assert!(e.message.contains("Q4"), "{}", e.message);
+}
+
+#[test]
+fn melody_notes_are_built_just_in_time() {
+    let mut s = Synthd::new();
+    s.set_rate(48_000);
+    let melody = json!({"melody": {
+    "voice": [{"node": "oscillator", "frequency": 1}, {"node": "gain", "gain": 0.2}],
+    "notes": [
+        {"note": "C5", "start": 0, "length": 0.05},
+        {"note": "E5", "start": 0.1, "length": 0.05},
+        {"note": "G5", "start": 1.0, "length": 0.05},
+        {"note": "C6", "start": 1.6, "length": 0.05}
+    ]}});
+    let r: PlayResult = serde_json::from_value(s.handle(method::PLAY, melody).unwrap()).unwrap();
+    assert!((r.duration - 1.65).abs() < 1e-9);
+    assert_eq!(s.engine().unwrap().waiting(&r.id), Some(2), "only those within the horizon are built");
+    // On the context's clock, which lags on a busy machine.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while s.engine().unwrap().waiting(&r.id) != Some(0) && std::time::Instant::now() < deadline {
+        s.tick();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(s.engine().unwrap().waiting(&r.id), Some(0), "built as their time comes");
+    // Stopping drops what's left to build, and it ends.
+    let r: PlayResult =
+        serde_json::from_value(s.handle(method::PLAY, json!({"name": "alarm"})).unwrap()).unwrap();
+    assert!(s.engine().unwrap().waiting(&r.id).unwrap() > 0);
+    s.handle(method::STOP, json!({"id": r.id})).unwrap();
+    assert_eq!(s.engine().unwrap().waiting(&r.id), Some(0));
+}

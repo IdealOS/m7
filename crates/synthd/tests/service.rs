@@ -1,5 +1,6 @@
 //! synthd and audiod on a real broker, audiod playing silently: synthd opens
-//! its stream to audiod, plays a sound through it, and audiod keeps up.
+//! its stream to audiod, plays a sound through it, and audiod keeps up; and
+//! with dbd too, plays saved sounds by name.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -79,9 +80,85 @@ fn plays_through_audiod() {
         assert!(sent > 150, "sent {sent}");
         assert!(dropped * 4 < sent, "audiod fell behind: {dropped} dropped, {sent} sent");
 
+        // With no db on the bus, a name still finds a starter sound.
+        let v = c.request(SERVICE, "play", json!({"name": "click"})).await.unwrap();
+        assert!(v["duration"].as_f64().unwrap() < 0.1);
+
         match c.request(SERVICE, "stop", json!({"id": r.id})).await {
             Err(CallError::Bus(e)) => assert_eq!(e.code, code::NOT_FOUND, "it has ended"),
             other => panic!("expected not_found, got {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}
+
+#[test]
+fn plays_saved_sounds_by_name() {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let local = tokio::task::LocalSet::new();
+    local.block_on(&runtime, async {
+        let dir = std::env::temp_dir().join(format!("synthd-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("bus.sock");
+        tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
+        let path = dir.join("idealos.db");
+        let db_bus = Client::connect(&socket).await.unwrap();
+        db_bus.claim(protocol::db::SERVICE).await.unwrap();
+        tokio::spawn(dbd::serve(db_bus, db::Store::open(&path).unwrap(), dbd::Config::beside(&path)));
+        let audio_bus = Client::connect(&socket).await.unwrap();
+        audio_bus.claim(protocol::audio::SERVICE).await.unwrap();
+        let config = audiod::Config { silent: true, ..audiod::Config::default() };
+        tokio::spawn(audiod::serve(audio_bus, audiod::Engine::start(&config)));
+        let synth_bus = Client::connect(&socket).await.unwrap();
+        synth_bus.claim(SERVICE).await.unwrap();
+        tokio::task::spawn_local(synthd::serve(synth_bus, Rc::new(RefCell::new(Synthd::new()))));
+        let c = Client::connect(&socket).await.unwrap();
+
+        let save = |data: Value| {
+            let c = &c;
+            async move { c.request(protocol::db::SERVICE, "create", json!({"type": "Sound", "data": data})).await.unwrap() }
+        };
+        // A saved "success", held two seconds: it wins over the starter.
+        save(json!({"name": "success", "sound": {"nodes": [{"node": "oscillator", "frequency": 440}], "length": 2}}))
+            .await;
+        save(json!({"name": "custom", "melody": {
+            "voice": [{"node": "oscillator", "type": "square", "frequency": 1}],
+            "notes": [{"note": "A4", "start": 0, "length": 0.1}, {"note": "A5", "start": 0.2, "length": 0.1}]}}))
+        .await;
+        save(json!({"name": "broken", "sound": {"nodes": [], "length": 1}})).await;
+
+        let by_name = |name: &'static str| {
+            let c = &c;
+            async move { c.request(SERVICE, "play", json!({ "name": name })).await }
+        };
+        // synthd finds audiod within its retry.
+        let mut first = None;
+        for _ in 0..60 {
+            match by_name("success").await {
+                Err(CallError::Bus(e)) if e.code == code::NO_OUTPUT => {
+                    tokio::time::sleep(Duration::from_millis(50)).await
+                }
+                other => {
+                    first = Some(other);
+                    break;
+                }
+            }
+        }
+        let duration = |r: Result<Value, CallError>| r.unwrap()["duration"].as_f64().unwrap();
+        assert_eq!(duration(first.expect("linked")), 2.0, "the saved sound, not the starter");
+        assert!((duration(by_name("custom").await) - 0.3).abs() < 1e-6, "a saved melody");
+        assert!(duration(by_name("notification").await) > 0.1, "a starter, with no document");
+        match by_name("nope").await {
+            Err(CallError::Bus(e)) => assert_eq!(e.code, code::NOT_FOUND),
+            other => panic!("expected not_found, got {other:?}"),
+        }
+        match by_name("broken").await {
+            Err(CallError::Bus(e)) => {
+                assert_eq!(e.code, protocol::bus::code::BAD_REQUEST);
+                assert!(e.message.contains("broken"), "{}", e.message);
+            }
+            other => panic!("expected bad_request, got {other:?}"),
         }
         let _ = std::fs::remove_dir_all(&dir);
     });

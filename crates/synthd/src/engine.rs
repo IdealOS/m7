@@ -9,7 +9,7 @@
 //! web-audio-api-rs's "none" backend still wakes every render quantum while
 //! suspended (375 times a second, about 2% of a Pi 4 core).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs::File;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use protocol::synth::Sound;
+use protocol::synth::{Playable, Sound};
 use web_audio_api::context::{AudioContext, AudioContextOptions, BaseAudioContext};
 use web_audio_api::node::AudioNode;
 use web_audio_api::worklet::{
@@ -94,9 +94,19 @@ impl AudioWorkletProcessor for Tap {
     }
 }
 
-/// A sound playing.
+/// How far ahead a melody's notes are built, in seconds. Building every note
+/// up front costs more as they wait in the graph (the #651 spike), so each is
+/// built shortly before it starts; [`Engine::tick`] runs often enough.
+pub const HORIZON: f64 = 0.5;
+
+/// A sound or melody playing.
 struct Playing {
-    built: Built,
+    /// The notes built, until they've ended.
+    built: Vec<Built>,
+    /// Notes still to build, and when each starts, earliest first.
+    pending: VecDeque<(f64, Sound)>,
+    /// When it ends if not stopped, on the context's clock.
+    end: f64,
 }
 
 pub struct Engine {
@@ -154,20 +164,37 @@ impl Engine {
         }
     }
 
+    /// How many of sound `id`'s notes are still to build, if it's playing.
+    #[doc(hidden)]
+    pub fn waiting(&self, id: &str) -> Option<usize> {
+        self.playing.get(id).map(|p| p.pending.len())
+    }
+
     /// How many sounds are playing.
     pub fn playing(&self) -> usize {
         self.playing.len()
     }
 
-    /// Play `sound` (checked) now. Returns its id.
-    pub fn play(&mut self, sound: &Sound) -> String {
+    /// Play `what` (checked) now. Returns its id.
+    pub fn play(&mut self, what: &Playable) -> String {
         self.idle_since = None;
-        let t0 = self.ctx.current_time() + LEAD;
-        let built = graph::build(&self.ctx, sound, &self._tap, t0);
+        let now = self.ctx.current_time();
+        let t0 = now + LEAD;
+        let pending = what.notes().into_iter().map(|(t, s)| (t0 + t, s)).collect();
+        let mut p = Playing { built: Vec::new(), pending, end: t0 + what.duration() };
+        self.build_due(&mut p, now);
         self.next += 1;
         let id = self.next.to_string();
-        self.playing.insert(id.clone(), Playing { built });
+        self.playing.insert(id.clone(), p);
         id
+    }
+
+    /// Build `p`'s notes that start within [`HORIZON`] of `now`.
+    fn build_due(&self, p: &mut Playing, now: f64) {
+        while p.pending.front().is_some_and(|(t, _)| *t < now + HORIZON) {
+            let (t, sound) = p.pending.pop_front().expect("checked");
+            p.built.push(graph::build(&self.ctx, &sound, &self._tap, t.max(now)));
+        }
     }
 
     /// Stop sound `id`: whether it was playing.
@@ -175,7 +202,8 @@ impl Engine {
         let now = self.ctx.current_time();
         match self.playing.get_mut(id) {
             Some(p) => {
-                p.built.stop(now);
+                p.pending.clear();
+                p.end = p.built.iter_mut().map(|b| b.stop(now)).fold(now, f64::max);
                 true
             }
             None => false,
@@ -186,7 +214,13 @@ impl Engine {
     /// nothing to play for [`IDLE`].
     pub fn tick(&mut self) -> bool {
         let now = self.ctx.current_time();
-        self.playing.retain(|_, p| p.built.end + LEAD > now);
+        self.playing.retain(|_, p| p.end + LEAD > now);
+        let mut playing = std::mem::take(&mut self.playing);
+        for p in playing.values_mut() {
+            p.built.retain(|b| b.end + LEAD > now);
+            self.build_due(p, now);
+        }
+        self.playing = playing;
         if !self.playing.is_empty() {
             self.idle_since = None;
             return false;
