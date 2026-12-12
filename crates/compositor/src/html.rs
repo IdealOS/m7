@@ -116,9 +116,41 @@ pub struct Laid {
     /// ([`lay_out_until`]): what's below is left out, and `height` is the
     /// page's when last laid out whole.
     pub partial: bool,
+    /// Its background and items for a dark theme, made the first time it's
+    /// drawn in one (a first-party page: see [`draw`]).
+    pub dark: std::sync::OnceLock<(Rgba, Vec<Item>)>,
 }
 
 impl Laid {
+    /// [`Laid::dark`]: the page's colours turned dark, keeping their hues.
+    /// Pictures' boxes, drawn alike in either theme, stay.
+    #[cold]
+    fn dark(&self) -> &(Rgba, Vec<Item>) {
+        self.dark.get_or_init(|| {
+            let items = self
+                .items
+                .iter()
+                .map(|i| match i {
+                    Item::Quad { rect, color, border_color, border_width, radius } => Item::Quad {
+                        rect: *rect,
+                        color: dark_fill(*color),
+                        border_color: dark_fill(*border_color),
+                        border_width: *border_width,
+                        radius: *radius,
+                    },
+                    Item::Text { rect, text, font, color } => Item::Text {
+                        rect: *rect,
+                        text: text.clone(),
+                        font: font.clone(),
+                        color: dark_text(*color),
+                    },
+                    other => other.clone(),
+                })
+                .collect();
+            (dark_fill(self.background), items)
+        })
+    }
+
     /// The page's accessibility tree (see `simplehtml::a11y`), with bounds in
     /// the node's coordinates.
     pub fn accessibility(&self) -> Vec<simplehtml::a11y::A11yNode> {
@@ -547,6 +579,7 @@ pub fn lay_out_until(
         truncated: laid.truncated,
         cut_offs: laid.cut_offs,
         partial: laid.partial,
+        dark: Default::default(),
     };
     out.wide = out.items.iter().fold(boxes_right, |r, i| match i {
         Item::Quad { rect, .. } | Item::Image { rect, .. } => r.max(rect.x + rect.w),
@@ -827,6 +860,7 @@ impl Laid {
 
     /// Shown `s` times its size: everything placed and sized by it.
     fn scale(&mut self, s: f32) {
+        self.dark = Default::default();
         let r = |r: &mut Rect| *r = Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s };
         for item in &mut self.items {
             match item {
@@ -879,49 +913,24 @@ pub fn draw(
     layer: &mut Layer,
 ) {
     let Some(laid) = laid else { return };
-    // A first-party page (an app's help) follows the theme: in a dark one its
-    // colours are turned dark, as it was written for a light one. Pictures
-    // and anything from outside the app (mail, feed items) stay as they are.
-    // That's done to what's drawn afterwards, so drawing every other page
-    // (every untrusted one, every page in a light theme) is as it was.
-    let dark = laid.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color);
-    let before = (layer.quads.len(), layer.texts.len());
-    draw_items(id, p, laid, rect, clip, style, layer);
-    if dark {
-        darken(layer, before);
-    }
-    draw_marks(p, laid, rect, clip, style, layer);
-}
-
-/// Turn the quads and texts `layer` has from `before` on dark, as [`draw`]
-/// does for a first-party page in a dark theme. Pictures' boxes, drawn in
-/// the same colours in either theme, stay.
-#[cold]
-#[inline(never)]
-fn darken(layer: &mut Layer, (quads, texts): (usize, usize)) {
-    for q in &mut layer.quads[quads..] {
-        if q.color != IMAGE_FILL {
-            q.color = dark_fill(q.color);
-        }
-        if q.border_color != IMAGE_EDGE {
-            q.border_color = dark_fill(q.border_color);
-        }
-    }
-    for t in &mut layer.texts[texts..] {
-        t.color = dark_text(t.color);
-    }
-}
-
-/// [`draw`]'s drawing, in the page's own colours.
-fn draw_items(id: NodeId, p: &Props, laid: &Laid, rect: Rect, clip: Rect, style: &Style, layer: &mut Layer) {
     let (ox, oy) = (rect.x, rect.y);
     let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
     let shown = clip.intersect(&rect);
-    if laid.background.0[3] > 0 {
-        layer.quads.push(plain(rect, laid.background, shown));
+    // A first-party page (an app's help) follows the theme: in a dark one its
+    // colours are turned dark, as it was written for a light one. Pictures
+    // and anything from outside the app (mail, feed items) stay as they are.
+    let (background, items) = if laid.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color)
+    {
+        let (b, items) = laid.dark();
+        (*b, &items[..])
+    } else {
+        (laid.background, &laid.items[..])
+    };
+    if background.0[3] > 0 {
+        layer.quads.push(plain(rect, background, shown));
     }
     let mut clips = vec![shown];
-    for (slot, item) in laid.items.iter().enumerate() {
+    for (slot, item) in items.iter().enumerate() {
         let clip = *clips.last().expect("never empty");
         match item {
             Item::Quad { rect: r, color, border_color, border_width, radius } => {
@@ -1042,13 +1051,6 @@ fn draw_items(id: NodeId, p: &Props, laid: &Laid, rect: Rect, clip: Rect, style:
             }
         }
     }
-}
-
-/// What [`draw`] puts over the page in the theme's colours: found and
-/// selected text, and the focus ring.
-fn draw_marks(p: &Props, laid: &Laid, rect: Rect, clip: Rect, style: &Style, layer: &mut Layer) {
-    let at = |r: &Rect| Rect { x: r.x + rect.x, y: r.y + rect.y, ..*r };
-    let shown = clip.intersect(&rect);
     // Selected text: over the page's own boxes, under its text. Measured for
     // this layout only (`_sel_for`), so a page laid out again drops it.
     if p.contains_key("_found_for") {
