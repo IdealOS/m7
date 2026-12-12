@@ -1167,7 +1167,8 @@ fn has_rtl(text: &str) -> bool {
     // right-to-left characters in UTF-8 (U+0590 is D6 90), checked only
     // where a byte that high is found.
     let b = text.as_bytes();
-    if !b.iter().any(|&x| x >= 0xD6) {
+    // The largest byte of each 32, which compiles to vector instructions.
+    if !b.chunks(32).any(|c| c.iter().fold(0, |m, &x| m.max(x)) >= 0xD6) {
         return false;
     }
     let at = |i: usize| b.get(i).copied().unwrap_or(0);
@@ -2793,7 +2794,8 @@ impl<'a> Engine<'a> {
     /// With `BIDI`, `sources` gets, for each placed piece, the index in
     /// `pieces` of the piece it's (part of), so levels worked out for those
     /// can be looked up for these (see [`Engine::block_levels`]).
-    #[allow(clippy::too_many_arguments)]
+    // The last line's `finish!` sets what's never read again.
+    #[allow(clippy::too_many_arguments, unused_assignments)]
     fn break_lines<const BIDI: bool>(
         &mut self,
         pieces: &mut Vec<Piece<'a>>,
@@ -2816,40 +2818,43 @@ impl<'a> Engine<'a> {
         };
         // Spaces dropped from line ends since the last piece's sources were
         // noted: always before the piece being placed adds any of its own.
-        let dropped = std::cell::Cell::new(0usize);
-        let note = |sources: &mut Vec<u32>, placed: usize, source: usize| {
-            sources.truncate(sources.len() - dropped.replace(0));
-            sources.resize(placed, source as u32);
-        };
-        let finish = |placed: &mut Vec<Piece<'a>>,
-                      start: &mut usize,
-                      filled: &mut f32,
-                      lines: &mut Vec<Line>,
-                      has: &mut bool| {
-            // Spaces at the end of a line hang outside it.
-            while placed.len() > *start
-                && let Some(Piece::Space { keep: false, width, .. }) = placed.last()
-            {
-                *filled -= width;
-                placed.pop();
-                if BIDI {
-                    dropped.set(dropped.get() + 1);
+        let mut dropped = 0usize;
+        // Ends the line being filled. A macro, not a closure, so it's always
+        // inlined: it's on every line's path.
+        macro_rules! finish {
+            () => {{
+                // Spaces at the end of a line hang outside it.
+                while placed.len() > start
+                    && let Some(Piece::Space { keep: false, width, .. }) = placed.last()
+                {
+                    filled -= width;
+                    placed.pop();
+                    if BIDI {
+                        dropped += 1;
+                    }
                 }
-            }
-            lines.push(Line { start: *start, end: placed.len(), width: *filled });
-            *start = placed.len();
-            *filled = 0.0;
-            *has = false;
-        };
+                lines.push(Line { start, end: placed.len(), width: filled });
+                start = placed.len();
+                filled = 0.0;
+                has_content = false;
+            }};
+        }
+        // Notes `source` as the piece placed since the last note came from.
+        macro_rules! note {
+            ($source:expr) => {{
+                sources.truncate(sources.len() - std::mem::take(&mut dropped));
+                sources.resize(placed.len(), $source as u32);
+            }};
+        }
         let count = pieces.len();
         for (source, p) in pieces.drain(..).enumerate() {
             if BIDI && source > 0 {
-                note(sources, placed.len(), source - 1);
+                note!(source - 1);
             }
             match p {
                 Piece::Break => {
                     placed.push(Piece::Break);
-                    finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                    finish!();
                 }
                 Piece::Space { keep, width, .. } => {
                     let after_space = matches!(
@@ -2908,7 +2913,7 @@ impl<'a> Engine<'a> {
                                 Found::Fits(f) => f,
                                 Found::NoBreak | Found::Letters => break,
                                 Found::EndLine => {
-                                    finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                                    finish!();
                                     continue;
                                 }
                             };
@@ -2916,7 +2921,7 @@ impl<'a> Engine<'a> {
                             placed.push(Piece::Word { node, text: drawn, width: w, link });
                             filled += w;
                             has_content = true;
-                            finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                            finish!();
                             text = slice(&text, end..text.len());
                             width = self.measure(&text, &font) + ls * text.chars().count() as f32;
                         }
@@ -2927,7 +2932,7 @@ impl<'a> Engine<'a> {
                         && filled + width > room + 0.01
                         && self.break_allowed(&placed[start..])
                     {
-                        finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                        finish!();
                     }
                     let room = avail(lines.len());
                     let too_long = s.overflow_wrap != OverflowWrap::Normal && width > room && filled < 0.01;
@@ -2947,7 +2952,7 @@ impl<'a> Engine<'a> {
                                 && pw > avail(lines.len()) - filled + 0.01
                                 && self.break_allowed_in(&placed[start..], break_all)
                             {
-                                finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                                finish!();
                             }
                             if pw > avail(lines.len()) - filled && part.chars().count() > 1 {
                                 part.pop();
@@ -2960,7 +2965,7 @@ impl<'a> Engine<'a> {
                                 });
                                 filled += width;
                                 has_content = true;
-                                finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                                finish!();
                                 part.push(c);
                             }
                         }
@@ -2981,7 +2986,7 @@ impl<'a> Engine<'a> {
                         && filled + width > avail(lines.len()) + 0.01
                         && self.break_allowed(&placed[start..])
                     {
-                        finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                        finish!();
                     }
                     filled += width;
                     placed.push(p);
@@ -2990,13 +2995,13 @@ impl<'a> Engine<'a> {
             }
         }
         if BIDI && count > 0 {
-            note(sources, placed.len(), count - 1);
+            note!(count - 1);
         }
         if placed.len() > start {
-            finish(placed, &mut start, &mut filled, lines, &mut has_content);
+            finish!();
         }
         if BIDI {
-            note(sources, placed.len(), count.saturating_sub(1));
+            note!(count.saturating_sub(1));
         }
         // A trailing <br> ends its line; it doesn't start an empty one.
     }
