@@ -1,0 +1,1 @@
+{"docs": [{"type": "MahjongGame", "data": {"layout": "pyramid", "seed": 2026, "steps": [[103,94],[136,73],[74,23],[129,130],[135,104],[71,122],[121,35],[120,114]], "undone": [], "played": true, "won": false}}], "steps": ["New Game"]}

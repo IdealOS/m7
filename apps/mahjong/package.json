@@ -1,0 +1,38 @@
+{
+  "name": "@idealos/app-mahjong",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.mahjong",
+    "name": "Mahjong",
+    "category": "Games",
+    "autostart": false,
+    "permissions": [
+      {
+        "type": "MahjongGame",
+        "access": [
+          "read",
+          "write",
+          "create"
+        ]
+      },
+      {
+        "type": "MahjongStats",
+        "access": [
+          "read",
+          "write",
+          "create"
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "draw": "node tools/draw-tiles.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}
