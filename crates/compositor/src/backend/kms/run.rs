@@ -350,7 +350,20 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // while nothing covers it: drawn into the plane's buffer (once, unless it
             // changes), and out of what's drawn. One the plane can't show is put
             // back. Not with video on a plane (it may be in the window) or sharing.
+            // The background on a plane under the frame (#108), drawn into its own
+            // buffer when it changes and left out of the frame. Not while sharing,
+            // which sends the frame's buffer, nor under snow, drawn with the frame.
             display.want_background_plane(desktop.background_plane());
+            let elsewhere = share.is_none()
+                && list.particles.is_none()
+                && display.prepare_background(&mut target, crate::render::backdrop(&list, (w, h), 1.0), 1.0);
+            if elsewhere != target.transparent_backdrop() {
+                target.set_transparent_backdrop(elsewhere);
+                // Each buffer redrawn whole: one cleared to transparent shows black
+                // on the primary plane, one with the background hides the plane's.
+                damage.invalidate();
+                log::info!("kms: frames {} the background", if elsewhere { "leave out" } else { "draw" });
+            }
             let lifted =
                 if opts.overlay_windows && video.is_none() && share.is_none() && display.has_window_plane() {
                     crate::overlay::take_window(&mut list, desktop.wm.dragged(), 1.0).and_then(|lifted| {

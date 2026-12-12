@@ -312,6 +312,16 @@ impl Offscreen {
         self.renderer.set_plain_quads(on);
     }
 
+    /// See [`Renderer::set_transparent_backdrop`].
+    pub fn set_transparent_backdrop(&mut self, on: bool) {
+        self.renderer.set_transparent_backdrop(on);
+    }
+
+    /// See [`Renderer::set_transparent_backdrop`].
+    pub fn transparent_backdrop(&self) -> bool {
+        self.renderer.transparent_backdrop()
+    }
+
     /// See [`Renderer::set_backdrop_cache`].
     pub fn set_backdrop_cache(&mut self, on: bool) {
         self.renderer.set_backdrop_cache(on);

@@ -540,6 +540,9 @@ pub struct Renderer {
     backdrop_cache: BackdropCache,
     /// Use [`BackdropCache`] (the default), or draw the mesh every frame, to compare.
     cache_backdrop: bool,
+    /// Leave a full-screen background out, clearing to transparent where it shows:
+    /// the KMS backend shows it on a plane of its own under the frame (#715).
+    transparent_backdrop: bool,
     /// Draws snow over the backdrop (see [`crate::background`] and `particles.wgsl`):
     /// the time and scale in `particles_uniform`, and which flakes to draw in
     /// `particle_ids`, one number an instance.
@@ -1092,6 +1095,7 @@ impl Renderer {
             backdrop_cache_layout,
             backdrop_cache: BackdropCache::default(),
             cache_backdrop: true,
+            transparent_backdrop: false,
             particles_pipeline,
             particles_uniform,
             particles_bind_group,
@@ -1209,6 +1213,19 @@ impl Renderer {
     /// with the gradient one, to compare.
     pub fn set_plain_quads(&mut self, on: bool) {
         self.plain_quads = on;
+    }
+
+    /// Leave out a full-screen background without snow, clearing to transparent
+    /// where it shows, for a plane under the frame to show it (#715). Frames come
+    /// out premultiplied, partly transparent wherever something over the background
+    /// is (shadows, anti-aliased edges).
+    pub fn set_transparent_backdrop(&mut self, on: bool) {
+        self.transparent_backdrop = on;
+    }
+
+    /// See [`Renderer::set_transparent_backdrop`].
+    pub fn transparent_backdrop(&self) -> bool {
+        self.transparent_backdrop
     }
 
     /// Draw a still gradient backdrop once into a texture and from it after (the
@@ -1673,9 +1690,14 @@ impl Renderer {
         let (w, h) = size;
         self.set_globals(queue, size);
         let background = backdrop(list, size, scale);
-        let clear = background.map_or(clear, |q| q.color);
+        // On a plane of its own: left out, a full frame cleared and a partial one
+        // filled with transparent (the backdrop replaces what's there, not blends).
+        let elsewhere = self.transparent_backdrop && background.is_some() && list.particles.is_none();
+        let clear = if elsewhere { Rgba::TRANSPARENT } else { background.map_or(clear, |q| q.color) };
         let key: Option<BackdropKey> = match background {
-            Some(q) if q.gradient.is_some() => Some((phys(q.rect, scale), scale, q.color, q.gradient)),
+            Some(q) if q.gradient.is_some() && !elsewhere => {
+                Some((phys(q.rect, scale), scale, q.color, q.gradient))
+            }
             _ if partial => Some(([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
             _ => None,
         };
@@ -3409,6 +3431,89 @@ mod background_tests {
             let (want, got) = (frame(&mut mesh), frame(&mut cached));
             let differ = want.chunks(4).zip(got.chunks(4)).filter(|(a, b)| a != b).count();
             assert_eq!(differ, 0, "frame {i}: {differ} pixels differ");
+        }
+    }
+
+    /// A frame that leaves the background out (#715), blended over the background
+    /// as the display hardware does (premultiplied, on the stored sRGB values),
+    /// looks like the frame drawn with it: exactly where nothing's partly
+    /// transparent, and close at shadows and anti-aliased corners, where the
+    /// hardware blends stored values rather than light.
+    #[test]
+    fn a_frame_without_its_background_blends_over_it_to_the_same_picture() {
+        let (w, h) = (240u32, 150u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let rings = radial(
+            screen,
+            &[Rgba([209, 89, 5, 255]), Rgba([175, 29, 94, 255]), Rgba([2, 1, 4, 255])],
+            None,
+            false,
+            [0.4, 0.6],
+            Extent::FarthestCorner,
+        );
+        let background = QuadItem { gradient: rings.gradient.map(|g| g.with_grain(1.0)), ..rings };
+        let window = Rect { x: 60.0, y: 40.0, w: 110.0, h: 70.0 };
+        let shadow = |dark: bool| QuadItem {
+            blur: crate::theme::shadow::BLUR,
+            radius: 8.0,
+            ..quad(
+                Rect { y: window.y + crate::theme::shadow::OFFSET_Y, ..window },
+                crate::theme::shadow::color(dark),
+            )
+        };
+        let body = QuadItem { radius: 8.0, ..quad(window, Rgba([236, 236, 240, 255])) };
+        let frame = |transparent: bool, l: &DrawList, damage: Option<&[Rect]>| {
+            let mut t = crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_transparent_backdrop(transparent);
+            let mut pixels = Vec::new();
+            if damage.is_some() {
+                // A partial frame over a whole one of something else, as on screen.
+                t.render(&list(vec![quad(screen, Rgba([9, 200, 9, 255]))]), 1.0, Rgba::BLACK, None, |_| ())
+                    .ok()?;
+            }
+            t.render(l, 1.0, Rgba::BLACK, damage, |r| pixels.extend_from_slice(r)).ok()?;
+            Some(pixels)
+        };
+        let Some(plane) = frame(false, &list(vec![background.clone()]), None) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        for (dark, damage) in [(false, None), (true, None), (true, Some(vec![screen]))] {
+            let l = list(vec![background.clone(), shadow(dark), body.clone()]);
+            let want = frame(false, &l, None).unwrap();
+            let got = frame(true, &l, damage.as_deref()).unwrap();
+            let (mut worst, mut differ) = (0u8, 0usize);
+            let mut composite = Vec::with_capacity(want.len());
+            for ((f, b), want) in got.chunks(4).zip(plane.chunks(4)).zip(want.chunks(4)) {
+                let a = f32::from(f[3]) / 255.0;
+                for c in 0..3 {
+                    let blended = (f32::from(f[c]) + f32::from(b[c]) * (1.0 - a)).round().min(255.0) as u8;
+                    let d = blended.abs_diff(want[c]);
+                    worst = worst.max(d);
+                    differ += usize::from(d > 1);
+                    composite.push(blended);
+                }
+                composite.push(255);
+            }
+            // BG_PLANE_SHOTS=dir: the two pictures, to look at.
+            if let Ok(dir) = std::env::var("BG_PLANE_SHOTS") {
+                let name = format!("{dir}/dark-{dark}-partial-{}", damage.is_some());
+                for (what, pixels) in [("gpu", want.clone()), ("plane", composite)] {
+                    let img = crate::headless::Image { width: w, height: h, pixels };
+                    img.save_png(std::path::Path::new(&format!("{name}-{what}.png"))).unwrap();
+                }
+            }
+            // Where the background shows the frame is clear, and the window opaque.
+            assert_eq!(got[3], 0, "the corner shows the background");
+            let at = |x: u32, y: u32| &got[((y * w + x) * 4) as usize..][..4];
+            assert_eq!(at(115, 75)[3], 255, "the window is opaque");
+            eprintln!(
+                "dark {dark}, partial {}: {differ} channel values off by more than 1, at most {worst}",
+                damage.is_some()
+            );
+            // Measured: 65 at most, at the window's anti-aliased edges (a pale edge
+            // over a dark background blends darker on stored values); the window
+            // plane's windows have blended so since #167.
+            assert!(worst <= 70, "blended over the plane, a value is {worst} off");
         }
     }
 

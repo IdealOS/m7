@@ -8,18 +8,21 @@
 //! framebuffer on the same memory. Above it the video plane and then the window
 //! plane, as without it; the cursor stays on top.
 //!
-//! In this step the frame still draws its own, opaque, backdrop, so the background
-//! buffer (filled once, black) never shows: the picture is the same, and what's
-//! checked is that the commit, the planes' order and the formats work, and what two
-//! full-screen planes cost. A commit the driver refuses turns it off, said once.
+//! The background (the desktop's full-screen first quad: a colour or gradient, with
+//! grain) is drawn into one of two buffers of its own whenever it changes, the other
+//! staying on screen meanwhile. The frame then leaves it out, clearing to
+//! transparent where the desktop shows (#715), and the HVS blends the frame over it.
+//! A commit the driver refuses turns it off, said once.
 
 use drm::buffer::DrmFourcc;
 use drm::control::atomic::AtomicModeReq;
-use drm::control::dumbbuffer::DumbBuffer;
 use drm::control::{Device as ControlDevice, crtc, framebuffer, plane, property};
 
 use super::display::Card;
 use super::plane::Props;
+use super::window_plane::{PlaneBuffer, free, make};
+use crate::headless::Offscreen;
+use crate::scene::{DrawList, Layer, QuadItem};
 
 /// The frame plane's properties.
 struct FrameProps {
@@ -38,6 +41,9 @@ struct FrameProps {
     blend: (property::Handle, u64),
 }
 
+/// What a background buffer holds: the background's quad, at a scale.
+type Drawn = (QuadItem, f32);
+
 /// The zpos the frame plane takes: just above the primary.
 const FRAME_ZPOS: u64 = 1;
 
@@ -48,14 +54,17 @@ pub struct FramePlane {
     /// The video plane, its `zpos` property and its own value: moved to just above
     /// the frame while the frame is on its plane, and back after.
     video: Option<(plane::Handle, property::Handle, u64)>,
-    /// The background on the primary plane: its buffer and framebuffer, made the
-    /// first time it's wanted.
-    background: Option<(DumbBuffer, framebuffer::Handle)>,
+    /// The background's two buffers for the primary plane, made when first drawn,
+    /// and what each holds (the background's quad, at a scale).
+    backgrounds: [Option<(PlaneBuffer, Option<Drawn>)>; 2],
+    /// The background buffer the next commit shows, and the one on screen.
+    next: Option<usize>,
+    showing: Option<usize>,
     /// Each scanout buffer's ARGB8888 framebuffer, by index, made as they're shown.
     alpha_fbs: Vec<Option<framebuffer::Handle>>,
     /// Wanted on (the setting), and on in the latest commit.
     pub wanted: bool,
-    pub committed: bool,
+    committed: bool,
     /// A commit with it failed: off until the setting is turned off and on again.
     refused: bool,
     /// The first frame on the plane has had its alpha looked at.
@@ -130,7 +139,9 @@ impl FramePlane {
                 crtc,
                 props,
                 video,
-                background: None,
+                backgrounds: [None, None],
+                next: None,
+                showing: None,
                 alpha_fbs: Vec::new(),
                 wanted: false,
                 committed: false,
@@ -138,6 +149,16 @@ impl FramePlane {
                 alpha_checked: false,
             }
         }))
+    }
+
+    /// Whether the latest commit had the frame on its plane.
+    pub fn is_committed(&self) -> bool {
+        self.committed
+    }
+
+    /// The next commit shows no background, unless [`FramePlane::prepare`] says so.
+    pub fn unprepare(&mut self) {
+        self.next = None;
     }
 
     /// Whether the next commit puts the frame on its plane.
@@ -162,29 +183,73 @@ impl FramePlane {
         self.refused = true;
     }
 
-    /// The background's framebuffer, a black buffer of the mode's `size`, made the
-    /// first time.
-    pub fn background(&mut self, card: &Card, size: (u32, u32)) -> Result<framebuffer::Handle, String> {
-        if let Some((_, fb)) = &self.background {
-            return Ok(*fb);
+    /// Whether a buffer holds `quad` at `scale`: the one on screen, or one drawn
+    /// for the next commit.
+    fn holding(&self, quad: &QuadItem, scale: f32) -> Option<usize> {
+        [self.next, self.showing].into_iter().flatten().find(|&i| {
+            self.backgrounds[i]
+                .as_ref()
+                .is_some_and(|(_, d)| d.as_ref().is_some_and(|(q, s)| q == quad && *s == scale))
+        })
+    }
+
+    /// Whether drawing `quad` needs a buffer drawn (none holds it yet): the caller
+    /// waits for a pending flip first, since the buffer drawn into may be the one a
+    /// commit not yet flipped took off screen.
+    pub fn needs_draw(&self, quad: &QuadItem, scale: f32) -> bool {
+        self.holding(quad, scale).is_none()
+    }
+
+    /// Get the background, `quad` at `scale` on a screen of `size`, ready for the
+    /// next commit: drawn into the buffer not on screen, unless one holds it already.
+    pub fn prepare(
+        &mut self,
+        card: &Card,
+        target: &mut Offscreen,
+        quad: &QuadItem,
+        scale: f32,
+        size: (u32, u32),
+    ) -> Result<(), String> {
+        if let Some(i) = self.holding(quad, scale) {
+            self.next = Some(i);
+            return Ok(());
         }
-        let mut buffer = card
-            .create_dumb_buffer(size, DrmFourcc::Xrgb8888, 32)
-            .map_err(|e| format!("create background buffer: {e}"))?;
-        // Dumb buffers start zeroed, but say so: black, opaque.
-        if let Ok(mut map) = card.map_dumb_buffer(&mut buffer) {
-            map.as_mut().fill(0);
+        let i = self.showing.map_or(0, |s| 1 - s);
+        if self.backgrounds[i].as_ref().is_some_and(|(b, _)| b.size != size)
+            && let Some((old, _)) = self.backgrounds[i].take()
+        {
+            free(card, old);
         }
-        match card.add_framebuffer(&buffer, 24, 32) {
-            Ok(fb) => {
-                self.background = Some((buffer, fb));
-                Ok(fb)
-            }
-            Err(e) => {
-                let _ = card.destroy_dumb_buffer(buffer);
-                Err(format!("add background framebuffer: {e}"))
-            }
+        if self.backgrounds[i].is_none() {
+            self.backgrounds[i] = Some((make(card, target, size)?, None));
         }
+        let (b, drawn) = self.backgrounds[i].as_mut().expect("made");
+        let list = DrawList {
+            layers: vec![Layer { quads: vec![quad.clone()], ..Layer::default() }],
+            ..DrawList::default()
+        };
+        // The background itself, so not left out as the frame leaves it out.
+        let was = target.transparent_backdrop();
+        target.set_transparent_backdrop(false);
+        let drawn_now = target.render_aside(&b.view, b.size, &list, 1.0, quad.color);
+        target.set_transparent_backdrop(was);
+        drawn_now?;
+        *drawn = Some((quad.clone(), scale));
+        self.next = Some(i);
+        log::info!("kms: background drawn into its plane's buffer {i}");
+        Ok(())
+    }
+
+    /// The framebuffer the next commit shows the background in, if one's ready.
+    pub fn background(&self) -> Option<framebuffer::Handle> {
+        self.backgrounds[self.next?].as_ref().map(|(b, _)| b.fb)
+    }
+
+    /// A commit showing the frame over the background (`on`) succeeded, or one
+    /// without it.
+    pub fn committed(&mut self, on: bool) {
+        self.committed = on;
+        self.showing = if on { self.next } else { None };
     }
 
     /// Scanout buffer `index`'s ARGB8888 framebuffer, made from `buffer` (its frame
@@ -250,9 +315,8 @@ impl FramePlane {
         for fb in self.alpha_fbs.drain(..).flatten() {
             let _ = card.destroy_framebuffer(fb);
         }
-        if let Some((buffer, fb)) = self.background.take() {
-            let _ = card.destroy_framebuffer(fb);
-            let _ = card.destroy_dumb_buffer(buffer);
+        for (b, _) in self.backgrounds.iter_mut().filter_map(Option::take) {
+            free(card, b);
         }
     }
 }
