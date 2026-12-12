@@ -1,0 +1,294 @@
+{
+  "doc": {
+    "bands": [
+      0
+    ],
+    "lang": null,
+    "links": [
+      "https://example.com/"
+    ],
+    "nodes": [
+      {
+        "children": [
+          1
+        ],
+        "role": "List",
+        "style": 4
+      },
+      {
+        "children": [
+          2
+        ],
+        "role": "List",
+        "style": 3
+      },
+      {
+        "children": [
+          3
+        ],
+        "kind": {
+          "Text": "aaaaaaaaa"
+        },
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          4
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          5
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          6
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          7
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          8
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          9
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          10
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          11
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          12
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          13
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          14
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          15
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          16
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          17
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          18
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          19
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          20
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          21
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          22
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          23
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          24
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          25
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          26
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          27
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          28
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          29
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          30
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "children": [
+          31
+        ],
+        "link": 0,
+        "style": 0
+      },
+      {
+        "link": 0,
+        "style": 0
+      }
+    ],
+    "sets": [
+      [
+        0
+      ],
+      [
+        0
+      ],
+      [
+        0
+      ],
+      [
+        0
+      ],
+      [
+        0
+      ],
+      [
+        0
+      ],
+      [
+        0
+      ],
+      [
+        0
+      ]
+    ],
+    "styles": [
+      {
+        "font_weight": 259,
+        "overflow_hidden": true,
+        "padding": [
+          {
+            "Px": 0.0
+          },
+          {
+            "Px": 0.0
+          },
+          {
+            "Percent": 91.0
+          },
+          {
+            "Px": 0.0
+          }
+        ],
+        "text_indent": {
+          "Px": 846.0
+        }
+      }
+    ],
+    "truncated": false,
+    "version": 1
+  },
+  "image_sizes": [],
+  "widths": [
+    1.0,
+    360.0,
+    600.0
+  ]
+}

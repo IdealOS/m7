@@ -1014,3 +1014,22 @@ fn a_flex_rows_intrinsic_width_is_its_items_side_by_side() {
     );
     assert_eq!(box_of(&doc, &l, "row").w, 74.0);
 }
+
+#[test]
+fn a_text_indent_past_the_edge_keeps_inline_padding_a_share_of_the_block() {
+    // An inline box's percentage padding is of the block's width, not of
+    // what's left of the first line after its indent: fuzzing found an
+    // indent wider than the block made that less than nothing, and the box's
+    // height with it (#729).
+    let page = |indent: &str| {
+        format!(
+            "<body style='margin:0'><div style='text-indent:{indent}'>\
+             <span style='padding:10% 0'>word</span></div>"
+        )
+    };
+    let (doc, plain) = lay(&page("0"), 200.0);
+    let (_, pushed) = lay(&page("300px"), 200.0);
+    let span = node_with_text(&doc, "word");
+    assert_eq!(pushed.boxes[&span].h, plain.boxes[&span].h);
+    assert!(plain.boxes[&span].h >= 40.0, "{:?}", plain.boxes[&span]);
+}
