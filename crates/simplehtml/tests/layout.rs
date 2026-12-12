@@ -1211,3 +1211,43 @@ fn text_overflow_ellipsis_ends_a_clipped_line_with_an_ellipsis() {
     );
     assert_eq!(texts(&l).into_iter().map(|t| t.2).collect::<Vec<_>>(), ["aaaa"]);
 }
+
+/// Right-to-left text (#805): a line's words are put in the order they're
+/// seen by UAX 9, a right-to-left word drawn alone, and an inline box covers
+/// its words wherever they went.
+#[test]
+fn right_to_left_words_are_put_in_the_order_they_are_read() {
+    // In a left-to-right paragraph, the Hebrew pair sits between the
+    // English words as one run, kept in the order it's read for the shaper
+    // to turn around: 8 px a letter, "abc " is 32.
+    let (_, l) = lay("<body style='margin:0'><p style='margin:0'>abc שלום עולם def</p></body>", 400.0);
+    assert_eq!(text_at(&l, "abc").0, 0.0);
+    assert_eq!(text_at(&l, "שלום עולם").0, 32.0);
+    assert_eq!(text_at(&l, "def").0, 112.0);
+    // With the pair in other fonts, each word is placed by itself: "עולם",
+    // read second, comes first from the left.
+    let (_, l) =
+        lay("<body style='margin:0'><p style='margin:0'>abc <i>שלום</i> <b>עולם</b> def</p></body>", 400.0);
+    assert_eq!(text_at(&l, "עולם").0, 32.0);
+    assert_eq!(text_at(&l, "שלום").0, 72.0);
+
+    // A right-to-left paragraph, 140 px of 200 with the bold box's padding,
+    // starts 60 px in. Its English
+    // pair keeps its own order but comes first from the left, read last.
+    let (doc, l) = lay(
+        "<body style='margin:0'><p dir='rtl' style='margin:0;width:200px'>שלום <b id='b' style='padding:0 2px'>עולם</b> abc def</p></body>",
+        400.0,
+    );
+    assert_eq!(text_at(&l, "abc def").0, 60.0);
+    assert_eq!(text_at(&l, "עולם").0, 126.0);
+    assert_eq!(text_at(&l, "שלום").0, 168.0);
+    let b = box_of(&doc, &l, "b");
+    assert_eq!((b.x, b.w), (124.0, 36.0), "the bold box is around its word");
+
+    // Left-to-right lines with nothing right-to-left are as they were.
+    let (_, l) = lay("<body style='margin:0'><p style='margin:0'>abc <b>def</b> ghi</p></body>", 400.0);
+    assert_eq!(
+        texts(&l).into_iter().map(|t| (t.0, t.2)).collect::<Vec<_>>(),
+        [(0.0, "abc".into()), (32.0, "def".into()), (64.0, "ghi".into())]
+    );
+}

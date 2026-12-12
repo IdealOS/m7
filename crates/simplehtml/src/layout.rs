@@ -536,6 +536,15 @@ pub struct Intrinsics {
     /// the page alone, so they're worked out in its first layout.
     parents: Vec<NodeId>,
     text_bytes: usize,
+    /// Which of the page's text nodes have right-to-left text (see
+    /// [`has_rtl`]), and whether any do.
+    rtl_nodes: Vec<bool>,
+    rtl_text: bool,
+    /// Whether any of the page's styles is right-to-left.
+    rtl_styles: bool,
+    /// Blocks' pieces' bidi levels (see [`Engine::block_levels`]), for this
+    /// band.
+    bidi_levels: FxHashMap<NodeId, ((usize, usize), Vec<u8>)>,
     /// Each node's style in this band, as its index in [`Doc::styles`].
     styles: Vec<u16>,
     /// The page's height when last laid out whole, for a layout of only
@@ -960,6 +969,12 @@ struct Engine<'a> {
     budget: u64,
     /// The bytes of text in the page, for sizing [`Runs::pieces`].
     text_bytes: usize,
+    /// Whether the page has right-to-left text or blocks, whose lines may
+    /// need putting in the order they're seen, and which text nodes have
+    /// right-to-left text.
+    bidi: bool,
+    rtl_nodes: Vec<bool>,
+    bidi_levels: FxHashMap<NodeId, ((usize, usize), Vec<u8>)>,
     fuel: u64,
     /// It ran out.
     out_of_fuel: bool,
@@ -1128,6 +1143,186 @@ struct Scratch<'a> {
     lines: Vec<Line>,
     /// Paints for one line's text, after its boxes'.
     text_paints: Vec<Paint>,
+    /// A right-to-left line's pieces in the order they're seen, as indexes
+    /// (see [`Engine::visual_order`]), each piece's embedding level, and
+    /// where each was placed (x, width), by index.
+    order: Vec<usize>,
+    levels: Vec<u8>,
+    /// The embedding level of each of a block's placed pieces, if it has
+    /// right-to-left text, and the index of the piece each was placed from.
+    block_levels: Vec<u8>,
+    sources: Vec<u32>,
+    placed_at: Vec<(f32, f32)>,
+    /// A line's text, and where each piece's starts in it.
+    line_text: String,
+    starts: Vec<usize>,
+}
+
+/// Whether `text` has a character from a right-to-left script (Hebrew,
+/// Arabic and their neighbours, their presentation forms, the RTL blocks of
+/// the supplementary planes) or a right-to-left mark. A line with none, in a
+/// left-to-right block, is already in the order it's seen.
+fn has_rtl(text: &str) -> bool {
+    // Every page's text is looked at once, so by bytes: those that start
+    // right-to-left characters in UTF-8 (U+0590 is D6 90), checked only
+    // where a byte that high is found.
+    let b = text.as_bytes();
+    // Most text nodes are a few ASCII bytes: this answers those in a few
+    // instructions, where the loop below takes dozens to get going.
+    if b.is_ascii() {
+        return false;
+    }
+    let at = |i: usize| b.get(i).copied().unwrap_or(0);
+    // Each 32 bytes' largest, which compiles to vector instructions, and
+    // only where that's high, each byte: text with a curly quote or two
+    // (E2) is checked there, not all through.
+    b.chunks(32).enumerate().any(|(n, c)| {
+        c.iter().fold(0, |m, &x| m.max(x)) >= 0xD6
+            && (n * 32..n * 32 + c.len())
+                .filter(|&i| b[i] >= 0xD6)
+                .any(|i| rtl_start(b[i], at(i + 1), at(i + 2)))
+    })
+}
+
+/// Whether the character whose UTF-8 starts with `lead`, `b1`, `b2` is
+/// right-to-left (see [`has_rtl`]).
+fn rtl_start(lead: u8, b1: u8, b2: u8) -> bool {
+    match lead {
+        // U+0590–U+07FF.
+        0xD6 => b1 >= 0x90,
+        0xD7..=0xDF => true,
+        // U+0800–U+08FF.
+        0xE0 => matches!(b1, 0xA0..=0xA3),
+        // RLM, RLE, RLO, RLI.
+        0xE2 => matches!((b1, b2), (0x80, 0x8F | 0xAB | 0xAE) | (0x81, 0xA7)),
+        // U+FB1D–U+FDFF, U+FE70–U+FEFF.
+        0xEF => matches!((b1, b2), (0xAC, 0x9D..) | (0xAD..=0xB7, _) | (0xB9, 0xB0..) | (0xBA..=0xBB, _)),
+        // U+10800–U+10FFF, U+1E800–U+1EFFF.
+        0xF0 => matches!((b1, b2), (0x90 | 0x9E, 0xA0..)),
+        _ => false,
+    }
+}
+
+/// A piece's level before it's known (see [`Quick`]), and an inline box
+/// edge's, which has no text (see [`Engine::levels_of`]).
+const PENDING: u8 = u8::MAX - 1;
+const EDGE: u8 = u8::MAX;
+
+/// A character's bidi class, looked up in the table only outside ASCII
+/// letters, digits and space and the Hebrew and Arabic letters.
+fn class_of(c: char) -> unicode_bidi::BidiClass {
+    use unicode_bidi::BidiClass::*;
+    match c {
+        'a'..='z' | 'A'..='Z' => L,
+        '0'..='9' => EN,
+        ' ' => WS,
+        '\u{5D0}'..='\u{5EA}' => R,
+        '\u{620}'..='\u{64A}' => AL,
+        _ => unicode_bidi::bidi_class(c),
+    }
+}
+
+/// UAX 9's embedding levels where it comes down to a few of its rules, fed
+/// one character at a time with the unit (a piece, a byte) it's part of, as
+/// one paragraph: for text of letters (L, R, AL), digits (EN, AN) with no
+/// separator or terminator touching them, spaces, punctuation other than
+/// brackets, and marks, with no explicit embeddings. Then digits after
+/// Arabic letters are Arabic numbers (W2) and after Latin ones are Latin
+/// (W7); a run of neutrals between text of one direction takes it, numbers
+/// counting as right-to-left, and otherwise the paragraph's (N1, N2);
+/// numbers sit two levels in (I1, I2). A unit gets its first character's
+/// level. In one pass, allocating nothing, where the whole algorithm copies
+/// the text and makes a dozen lists.
+struct Quick {
+    rtl: bool,
+    /// The direction neutrals see before them (true: right to left): the
+    /// paragraph's at its start (sos).
+    dir_before: bool,
+    /// The last letter's class, for digits.
+    letter: unicode_bidi::BidiClass,
+    /// The first unit of the run of neutrals being read.
+    neutrals: Option<usize>,
+    /// The class of the character before, for a mark (W1) and to keep
+    /// separators away from digits.
+    before: Option<unicode_bidi::BidiClass>,
+    /// The unit the character before was part of.
+    unit: Option<usize>,
+}
+
+impl Quick {
+    fn new(rtl: bool) -> Quick {
+        let letter = if rtl { unicode_bidi::BidiClass::R } else { unicode_bidi::BidiClass::L };
+        Quick { rtl, dir_before: rtl, letter, neutrals: None, before: None, unit: None }
+    }
+
+    /// Levels: left-to-right letters', right-to-left ones', numbers', and
+    /// the paragraph's own.
+    fn levels(&self) -> (u8, u8, u8, u8) {
+        if self.rtl { (2, 1, 2, 1) } else { (0, 1, 2, 0) }
+    }
+
+    /// Reads `c`, part of `unit`, setting units' levels in `out` (each
+    /// [`EDGE`] to begin with) as they're known. False for text this
+    /// doesn't cover, with `out` unfinished.
+    fn push(&mut self, unit: usize, c: char, out: &mut [u8]) -> bool {
+        use unicode_bidi::BidiClass::*;
+        let (l, r, number, base) = self.levels();
+        let mut class = class_of(c);
+        if class == NSM {
+            class = match self.before {
+                Some(b) => b,
+                None => return false,
+            };
+        }
+        let strong = match class {
+            L => {
+                self.letter = L;
+                Some((l, false))
+            }
+            R | AL => {
+                self.letter = class;
+                Some((r, true))
+            }
+            EN | AN if matches!(self.before, Some(ES | ET | CS)) => return false,
+            EN if self.letter == L => Some((l, false)),
+            EN | AN => Some((number, true)),
+            ES | ET | CS if matches!(self.before, Some(EN | AN)) => return false,
+            ON if matches!(c, '(' | ')' | '[' | ']' | '{' | '}') => return false,
+            ON if !c.is_ascii() && c != '\u{FFFC}' => return false,
+            WS | ON | CS | ES | ET | S => None,
+            _ => return false,
+        };
+        let first = self.unit != Some(unit);
+        match strong {
+            Some((level, dir)) => {
+                if let Some(from) = self.neutrals.take() {
+                    let to = if dir == self.dir_before { if dir { r } else { l } } else { base };
+                    out[from..unit + 1].iter_mut().filter(|v| **v == PENDING).for_each(|v| *v = to);
+                }
+                self.dir_before = dir;
+                if first {
+                    out[unit] = level;
+                }
+            }
+            None => {
+                self.neutrals.get_or_insert(unit);
+                if first {
+                    out[unit] = PENDING;
+                }
+            }
+        }
+        self.before = Some(class);
+        self.unit = Some(unit);
+        true
+    }
+
+    /// Neutrals at the end meet the paragraph's direction (eos), and take it.
+    fn finish(&mut self, out: &mut [u8]) {
+        let base = self.levels().3;
+        if let Some(from) = self.neutrals.take() {
+            out[from..].iter_mut().filter(|v| **v == PENDING).for_each(|v| *v = base);
+        }
+    }
 }
 
 /// One line of a run: its pieces, `start..end` in the run's list of placed
@@ -1159,6 +1354,7 @@ impl<'a> Engine<'a> {
             kept.tables = Tables::default();
             kept.cells.iter_mut().for_each(|c| *c = None);
             kept.asides.clear();
+            kept.bidi_levels.clear();
         }
         let mut runs = std::mem::take(&mut kept.runs);
         runs.at.resize(doc.nodes.len(), None);
@@ -1167,16 +1363,28 @@ impl<'a> Engine<'a> {
             parents.clear();
             parents.resize(doc.nodes.len(), 0);
             kept.text_bytes = 0;
+            kept.rtl_nodes.clear();
             for (i, n) in doc.nodes.iter().enumerate() {
                 for &c in &n.children {
                     parents[c as usize] = i as NodeId;
                 }
                 if let Kind::Text(t) | Kind::Placeholder(t) = &n.kind {
                     kept.text_bytes += t.len();
+                    // Listed only on pages with some: most have none.
+                    if has_rtl(t) {
+                        kept.rtl_nodes.resize(doc.nodes.len(), false);
+                        kept.rtl_nodes[i] = true;
+                    }
                 }
             }
+            kept.rtl_text = !kept.rtl_nodes.is_empty();
+            kept.rtl_styles = doc.styles.iter().any(|s| s.rtl);
         }
         let bytes = kept.text_bytes;
+        // Pages with nothing right-to-left, nearly all, skip bidi (#805).
+        let bidi = kept.rtl_text || kept.rtl_styles;
+        let rtl_nodes = std::mem::take(&mut kept.rtl_nodes);
+        let bidi_levels = std::mem::take(&mut kept.bidi_levels);
         let mut styles = std::mem::take(&mut kept.styles);
         if new_band || styles.len() != doc.nodes.len() {
             styles.clear();
@@ -1214,6 +1422,9 @@ impl<'a> Engine<'a> {
             budget,
             fuel: budget,
             text_bytes: bytes,
+            bidi,
+            rtl_nodes,
+            bidi_levels,
             out_of_fuel: false,
             until: f32::INFINITY,
             cuts: 0,
@@ -1268,6 +1479,8 @@ impl<'a> Engine<'a> {
         kept.spaces = std::mem::take(&mut self.spaces);
         kept.breaks = std::mem::take(&mut self.breaks);
         kept.parents = std::mem::take(&mut self.parents);
+        kept.rtl_nodes = std::mem::take(&mut self.rtl_nodes);
+        kept.bidi_levels = std::mem::take(&mut self.bidi_levels);
         kept.styles = std::mem::take(&mut self.styles);
         kept.holds = std::mem::take(&mut self.holds);
     }
@@ -2288,7 +2501,31 @@ impl<'a> Engine<'a> {
         let mut lines = std::mem::take(&mut self.scratch.lines);
         placed.clear();
         lines.clear();
-        self.break_lines(&mut pieces, w, indent, &bands, &mut placed, &mut lines);
+        // Right-to-left text puts pieces in another order, seen (#805): their
+        // levels are worked out on the block's pieces, which a new width
+        // doesn't change, and kept.
+        let rtl = self.bidi && self.style(container).rtl;
+        let rtl_nodes = &self.rtl_nodes;
+        let bidi = self.bidi
+            && (rtl || !rtl_nodes.is_empty()
+                && pieces.iter().any(
+                    |p| matches!(p, Piece::Word { node, .. } if rtl_nodes.get(*node as usize) == Some(&true)),
+                ));
+        // Each placed piece's level, with bidi; nothing to keep without.
+        let levels = if bidi {
+            self.break_lines_bidi(container, rtl, &mut pieces, w, indent, &bands, &mut placed, &mut lines)
+        } else {
+            self.break_lines::<false>(
+                &mut pieces,
+                w,
+                indent,
+                &bands,
+                &mut placed,
+                &mut lines,
+                &mut Vec::new(),
+            );
+            Vec::new()
+        };
         let mut cursor = top;
         let mut out = Laid::default();
         for (n, line) in lines.iter().enumerate() {
@@ -2311,15 +2548,32 @@ impl<'a> Engine<'a> {
                 && line.width > line_w + 0.01
             {
                 let (cut, width) = self.ellipsized(container, on_line, line_w);
-                self.place_line(container, &cut, width, line_x, cursor, line_w, w, opacity, last)
+                let mut cut_levels = Vec::new();
+                if bidi {
+                    self.levels_of(&cut, rtl, &mut cut_levels);
+                }
+                let at = bidi.then_some(&cut_levels[..]);
+                self.place_line::<true>(container, &cut, width, line_x, cursor, line_w, w, opacity, last, at)
             } else {
-                self.place_line(container, on_line, line.width, line_x, cursor, line_w, w, opacity, last)
+                if bidi {
+                    let at = Some(&levels[line.start..line.end]);
+                    self.place_line::<true>(
+                        container, on_line, line.width, line_x, cursor, line_w, w, opacity, last, at,
+                    )
+                } else {
+                    self.place_line::<false>(
+                        container, on_line, line.width, line_x, cursor, line_w, w, opacity, last, None,
+                    )
+                }
             };
             out.first_baseline = out.first_baseline.or(Some(baseline.0));
             out.last_baseline = Some(baseline.0);
             cursor += baseline.1;
         }
         placed.clear();
+        if bidi {
+            self.scratch.block_levels = levels;
+        }
         self.scratch.pieces = pieces;
         self.scratch.placed = placed;
         self.scratch.lines = lines;
@@ -2549,7 +2803,12 @@ impl<'a> Engine<'a> {
     /// Breaks `pieces` (taking them, leaving the list empty) into lines `w`
     /// wide, the first `indent` narrower: their pieces go in `placed`, in
     /// order, and each line's range of them in `lines`.
-    fn break_lines(
+    /// With `BIDI`, `sources` gets, for each placed piece, the index in
+    /// `pieces` of the piece it's (part of), so levels worked out for those
+    /// can be looked up for these (see [`Engine::block_levels`]).
+    // The last line's `finish!` sets what's never read again.
+    #[allow(clippy::too_many_arguments, unused_assignments)]
+    fn break_lines<const BIDI: bool>(
         &mut self,
         pieces: &mut Vec<Piece<'a>>,
         w: f32,
@@ -2557,6 +2816,7 @@ impl<'a> Engine<'a> {
         bands: &[(f32, f32)],
         placed: &mut Vec<Piece<'a>>,
         lines: &mut Vec<Line>,
+        sources: &mut Vec<u32>,
     ) {
         let _span = tracing::debug_span!("layout.line_breaking").entered();
         placed.reserve(pieces.len());
@@ -2568,28 +2828,45 @@ impl<'a> Engine<'a> {
             let full = bands.get(n).map_or(w, |b| b.1);
             if n == 0 { full - indent } else { full }
         };
-        let finish = |placed: &mut Vec<Piece<'a>>,
-                      start: &mut usize,
-                      filled: &mut f32,
-                      lines: &mut Vec<Line>,
-                      has: &mut bool| {
-            // Spaces at the end of a line hang outside it.
-            while placed.len() > *start
-                && let Some(Piece::Space { keep: false, width, .. }) = placed.last()
-            {
-                *filled -= width;
-                placed.pop();
+        // Spaces dropped from line ends since the last piece's sources were
+        // noted: always before the piece being placed adds any of its own.
+        let mut dropped = 0usize;
+        // Ends the line being filled. A macro, not a closure, so it's always
+        // inlined: it's on every line's path.
+        macro_rules! finish {
+            () => {{
+                // Spaces at the end of a line hang outside it.
+                while placed.len() > start
+                    && let Some(Piece::Space { keep: false, width, .. }) = placed.last()
+                {
+                    filled -= width;
+                    placed.pop();
+                    if BIDI {
+                        dropped += 1;
+                    }
+                }
+                lines.push(Line { start, end: placed.len(), width: filled });
+                start = placed.len();
+                filled = 0.0;
+                has_content = false;
+            }};
+        }
+        // Notes `source` as the piece placed since the last note came from.
+        macro_rules! note {
+            ($source:expr) => {{
+                sources.truncate(sources.len() - std::mem::take(&mut dropped));
+                sources.resize(placed.len(), $source as u32);
+            }};
+        }
+        let count = pieces.len();
+        for (source, p) in pieces.drain(..).enumerate() {
+            if BIDI && source > 0 {
+                note!(source - 1);
             }
-            lines.push(Line { start: *start, end: placed.len(), width: *filled });
-            *start = placed.len();
-            *filled = 0.0;
-            *has = false;
-        };
-        for p in pieces.drain(..) {
             match p {
                 Piece::Break => {
                     placed.push(Piece::Break);
-                    finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                    finish!();
                 }
                 Piece::Space { keep, width, .. } => {
                     let after_space = matches!(
@@ -2648,7 +2925,7 @@ impl<'a> Engine<'a> {
                                 Found::Fits(f) => f,
                                 Found::NoBreak | Found::Letters => break,
                                 Found::EndLine => {
-                                    finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                                    finish!();
                                     continue;
                                 }
                             };
@@ -2656,7 +2933,7 @@ impl<'a> Engine<'a> {
                             placed.push(Piece::Word { node, text: drawn, width: w, link });
                             filled += w;
                             has_content = true;
-                            finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                            finish!();
                             text = slice(&text, end..text.len());
                             width = self.measure(&text, &font) + ls * text.chars().count() as f32;
                         }
@@ -2667,7 +2944,7 @@ impl<'a> Engine<'a> {
                         && filled + width > room + 0.01
                         && self.break_allowed(&placed[start..])
                     {
-                        finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                        finish!();
                     }
                     let room = avail(lines.len());
                     let too_long = s.overflow_wrap != OverflowWrap::Normal && width > room && filled < 0.01;
@@ -2687,7 +2964,7 @@ impl<'a> Engine<'a> {
                                 && pw > avail(lines.len()) - filled + 0.01
                                 && self.break_allowed_in(&placed[start..], break_all)
                             {
-                                finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                                finish!();
                             }
                             if pw > avail(lines.len()) - filled && part.chars().count() > 1 {
                                 part.pop();
@@ -2700,7 +2977,7 @@ impl<'a> Engine<'a> {
                                 });
                                 filled += width;
                                 has_content = true;
-                                finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                                finish!();
                                 part.push(c);
                             }
                         }
@@ -2721,7 +2998,7 @@ impl<'a> Engine<'a> {
                         && filled + width > avail(lines.len()) + 0.01
                         && self.break_allowed(&placed[start..])
                     {
-                        finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                        finish!();
                     }
                     filled += width;
                     placed.push(p);
@@ -2729,8 +3006,14 @@ impl<'a> Engine<'a> {
                 }
             }
         }
+        if BIDI && count > 0 {
+            note!(count - 1);
+        }
         if placed.len() > start {
-            finish(placed, &mut start, &mut filled, lines, &mut has_content);
+            finish!();
+        }
+        if BIDI {
+            note!(count.saturating_sub(1));
         }
         // A trailing <br> ends its line; it doesn't start an empty one.
     }
@@ -2883,6 +3166,158 @@ impl<'a> Engine<'a> {
         true
     }
 
+    /// The embedding level of each of `pieces` by UAX 9 (#805), into `out`:
+    /// from the levels of their text, as one paragraph of `rtl`'s
+    /// direction, spaces as spaces and a box as U+FFFC. An inline box's
+    /// edges take the level of the text next to them inside it, so they move
+    /// with that text. Worked out once for a block's pieces, before they're
+    /// broken into lines, as UAX 9 has it.
+    /// [`Self::break_lines`] for a block with right-to-left text: also
+    /// gives each placed piece's level. Kept out of the way of the usual
+    /// case, which it would otherwise be compiled into.
+    #[allow(clippy::too_many_arguments)]
+    #[cold]
+    #[inline(never)]
+    fn break_lines_bidi(
+        &mut self,
+        container: NodeId,
+        rtl: bool,
+        pieces: &mut Vec<Piece<'a>>,
+        w: f32,
+        indent: f32,
+        bands: &[(f32, f32)],
+        placed: &mut Vec<Piece<'a>>,
+        lines: &mut Vec<Line>,
+    ) -> Vec<u8> {
+        let mut sources = std::mem::take(&mut self.scratch.sources);
+        sources.clear();
+        let (key, kept) = self.block_levels(container, pieces, rtl);
+        self.break_lines::<true>(pieces, w, indent, bands, placed, lines, &mut sources);
+        let mut levels = std::mem::take(&mut self.scratch.block_levels);
+        levels.clear();
+        levels.extend(sources.iter().map(|&i| kept[i as usize]));
+        self.bidi_levels.insert(key.0, (key.1, kept));
+        self.scratch.sources = sources;
+        levels
+    }
+
+    /// The levels of `pieces`, a block's (see [`Self::levels_of`]): as kept
+    /// from the last layout if they're the same pieces, which they are but
+    /// for their widths when only the view's width changed. With what to
+    /// keep them under: the block, and how many pieces and bytes of text.
+    #[allow(clippy::type_complexity)]
+    fn block_levels(
+        &mut self,
+        container: NodeId,
+        pieces: &[Piece],
+        rtl: bool,
+    ) -> ((NodeId, (usize, usize)), Vec<u8>) {
+        let bytes: usize =
+            pieces.iter().map(|p| if let Piece::Word { text, .. } = p { text.len() } else { 1 }).sum();
+        let size = (pieces.len(), bytes);
+        match self.bidi_levels.remove(&container) {
+            Some((kept, levels)) if kept == size => ((container, size), levels),
+            other => {
+                let mut levels = other.map(|(_, l)| l).unwrap_or_default();
+                self.levels_of(pieces, rtl, &mut levels);
+                ((container, size), levels)
+            }
+        }
+    }
+
+    fn levels_of(&mut self, pieces: &[Piece], rtl: bool, out: &mut Vec<u8>) {
+        use unicode_bidi::{Level, ParagraphBidiInfo};
+        out.clear();
+        out.resize(pieces.len(), EDGE);
+        let mut quick = Quick::new(rtl);
+        let fed = pieces.iter().enumerate().all(|(i, p)| match p {
+            Piece::Word { text, .. } => text.chars().all(|c| quick.push(i, c, out)),
+            Piece::Space { .. } => quick.push(i, ' ', out),
+            Piece::Atomic { .. } => quick.push(i, '\u{FFFC}', out),
+            _ => true,
+        });
+        let base = if rtl { Level::rtl() } else { Level::ltr() };
+        if fed {
+            quick.finish(out);
+        } else {
+            // The whole algorithm, on the paragraph's text.
+            let s = &mut self.scratch;
+            s.line_text.clear();
+            s.starts.clear();
+            for p in pieces {
+                s.starts.push(s.line_text.len());
+                match p {
+                    Piece::Word { text, .. } => s.line_text.push_str(text),
+                    Piece::Space { .. } => s.line_text.push(' '),
+                    Piece::Atomic { .. } => s.line_text.push('\u{FFFC}'),
+                    _ => {}
+                }
+            }
+            let info = ParagraphBidiInfo::new(&s.line_text, Some(base));
+            for ((p, &at), level) in pieces.iter().zip(&s.starts).zip(out.iter_mut()) {
+                *level = match p {
+                    Piece::Word { text, .. } if text.is_empty() => EDGE,
+                    Piece::Word { .. } | Piece::Space { .. } | Piece::Atomic { .. } => {
+                        info.levels.get(at).map_or(base.number(), |l| l.number())
+                    }
+                    _ => EDGE,
+                };
+            }
+        }
+        for (i, p) in pieces.iter().enumerate() {
+            if out[i] == EDGE {
+                let near = match p {
+                    Piece::Open { .. } => out[i + 1..].iter().find(|&&l| l != EDGE),
+                    _ => out[..i].iter().rev().find(|&&l| l != EDGE),
+                };
+                out[i] = near.copied().unwrap_or(base.number());
+            }
+        }
+    }
+
+    /// Puts `line`'s pieces, at `levels` (see [`Self::levels_of`]), in the
+    /// order they're seen, into `scratch.order` as indexes, with the levels
+    /// used in `scratch.levels`. Rule L1 first: spaces ending the line, or
+    /// before a forced break, take the paragraph's level. Then rule L2: from
+    /// the highest level down to the lowest odd one, every run of pieces at
+    /// that level or higher reverses.
+    fn visual_order(&mut self, line: &[Piece], levels: &[u8], rtl: bool) {
+        let s = &mut self.scratch;
+        let base = u8::from(rtl);
+        s.levels.clear();
+        s.levels.extend_from_slice(levels);
+        s.order.clear();
+        let mut trailing = true;
+        for (i, p) in line.iter().enumerate().rev() {
+            match p {
+                Piece::Space { .. } if trailing => s.levels[i] = base,
+                Piece::Break => trailing = true,
+                Piece::Open { .. } | Piece::Close { .. } => {}
+                _ => trailing = false,
+            }
+        }
+        s.order.extend(0..line.len());
+        let (Some(&max), Some(&min)) = (s.levels.iter().max(), s.levels.iter().min()) else {
+            return;
+        };
+        let lowest_odd = min | 1;
+        let mut level = max;
+        while level >= lowest_odd {
+            let mut i = 0;
+            while i < s.order.len() {
+                if s.levels[s.order[i]] >= level {
+                    let j =
+                        (i..s.order.len()).find(|&j| s.levels[s.order[j]] < level).unwrap_or(s.order.len());
+                    s.order[i..j].reverse();
+                    i = j;
+                } else {
+                    i += 1;
+                }
+            }
+            level -= 1;
+        }
+    }
+
     /// Places one line: works out its height from what's on it, aligns it,
     /// and paints it. Returns its baseline and its height. `w` is the room
     /// on the line, less than the block's width `of` on a first line a
@@ -2890,7 +3325,8 @@ impl<'a> Engine<'a> {
     /// boxes' percentage margins and paddings are of the block's width, as
     /// [`Self::pieces`] took them.
     #[allow(clippy::too_many_arguments)]
-    fn place_line(
+    #[inline(never)]
+    fn place_line<const BIDI: bool>(
         &mut self,
         container: NodeId,
         line: &[Piece],
@@ -2901,6 +3337,7 @@ impl<'a> Engine<'a> {
         of: f32,
         opacity: f32,
         last: bool,
+        levels: Option<&[u8]>,
     ) -> (f32, f32) {
         let cs = self.style(container);
         let strut = Font::of(cs);
@@ -2970,6 +3407,22 @@ impl<'a> Engine<'a> {
         } else {
             0.0
         };
+        // Right-to-left text puts the pieces in another order, seen (#805).
+        // Compiled twice: without bidi, the branches for it go.
+        let bidi = BIDI && levels.is_some_and(|l| l.len() == line.len()) && !line.is_empty();
+        if let Some(levels) = levels.filter(|_| bidi) {
+            self.visual_order(line, levels, cs.rtl);
+        }
+        // The order the pieces are seen in, their levels, and where each was
+        // put: used only with bidi.
+        let (order, levels, mut placed_at) = if bidi {
+            let mut placed_at = std::mem::take(&mut self.scratch.placed_at);
+            placed_at.clear();
+            placed_at.resize(line.len(), (0.0, 0.0));
+            (std::mem::take(&mut self.scratch.order), std::mem::take(&mut self.scratch.levels), placed_at)
+        } else {
+            (Vec::new(), Vec::new(), Vec::new())
+        };
         let mut pen = x + start;
         // Inline boxes' extents on this line, painted under the text.
         let mut open: Vec<(NodeId, f32)> = Vec::new();
@@ -2977,8 +3430,8 @@ impl<'a> Engine<'a> {
         let mut text_paints = std::mem::take(&mut self.scratch.text_paints);
         // Words in one font and colour, a plain space apart, make one run of
         // text: (its paint's index, where the run's next word would start, the
-        // space before it).
-        let mut run: Option<(usize, f32, &str)> = None;
+        // space before it, whether it's right-to-left).
+        let mut run: Option<(usize, f32, &str, bool)> = None;
         // The bytes of text left on the line, so a run's string is made big
         // enough for the rest of it at once rather than grown word by word.
         let mut left: usize = line
@@ -2989,8 +3442,15 @@ impl<'a> Engine<'a> {
                 _ => 0,
             })
             .sum();
-        for p in line {
+        for (k, p) in line.iter().enumerate() {
+            let (i, p) = if bidi { (order[k], &line[order[k]]) } else { (k, p) };
+            let at = pen;
+            // Right-to-left words join only each other, in the order
+            // they're read: the shaper orders the text it's given itself.
+            let rtl_word = bidi && levels[i] % 2 == 1;
             match p {
+                // Seen out of order, a box's extent is worked out after.
+                Piece::Open { width, .. } | Piece::Close { width, .. } if bidi => pen += width,
                 Piece::Open { node, width } => {
                     open.push((*node, pen));
                     pen += width;
@@ -3009,8 +3469,10 @@ impl<'a> Engine<'a> {
                     if s.visible {
                         let font = Font::of(s);
                         let color = faded(s.color, opacity);
-                        let joined = run.take().filter(|(_, at, _)| (at - pen).abs() < 0.01).and_then(
-                            |(i, _, gap)| match text_paints.get_mut(i) {
+                        let joined = run
+                            .take()
+                            .filter(|(_, at, _, rtl)| *rtl == rtl_word && (at - pen).abs() < 0.01)
+                            .and_then(|(i, _, gap, _)| match text_paints.get_mut(i) {
                                 Some(Paint::Text {
                                     x,
                                     y,
@@ -3025,14 +3487,22 @@ impl<'a> Engine<'a> {
                                     && *c == color
                                     && *letter_spacing == s.letter_spacing =>
                                 {
-                                    t.push_str(gap);
-                                    t.push_str(text);
+                                    if rtl_word {
+                                        // Seen right to left, the word read
+                                        // first comes last: the run's text
+                                        // stays in the order it's read, for
+                                        // the shaper to turn around.
+                                        t.insert_str(0, gap);
+                                        t.insert_str(0, text);
+                                    } else {
+                                        t.push_str(gap);
+                                        t.push_str(text);
+                                    }
                                     *w = pen + width - *x;
                                     Some(i)
                                 }
                                 _ => None,
-                            },
-                        );
+                            });
                         let i = joined.unwrap_or_else(|| {
                             let mut t = String::with_capacity(text.len() + left);
                             t.push_str(text);
@@ -3048,7 +3518,7 @@ impl<'a> Engine<'a> {
                             });
                             text_paints.len() - 1
                         });
-                        run = Some((i, pen + width, ""));
+                        run = Some((i, pen + width, "", rtl_word));
                         self.decorate(s, pen, by, *width, opacity, &mut text_paints);
                     }
                     if let Some((ln, l)) = link {
@@ -3067,7 +3537,7 @@ impl<'a> Engine<'a> {
                     let wid = width + justify;
                     let space = *natural;
                     // A space as wide as the font's own joins the words either side.
-                    run = run.take().filter(|(_, at, gap)| {
+                    run = run.take().filter(|(_, at, gap, _)| {
                         gap.is_empty()
                             && (at - pen).abs() < 0.01
                             && s.visible
@@ -3110,10 +3580,40 @@ impl<'a> Engine<'a> {
                 }
                 Piece::Break => {}
             }
+            if bidi {
+                placed_at[i] = (at, pen - at);
+            }
         }
-        // Boxes still open run to the end of the line.
-        for (node, x0) in open {
-            spans.push((node, x0, pen));
+        if bidi {
+            // A box covers its pieces wherever they were put, and boxes
+            // still open run to the last of theirs on the line.
+            let mut boxes: Vec<(NodeId, f32, f32)> = Vec::new();
+            for (p, &(at, w)) in line.iter().zip(&placed_at) {
+                let (a, b) = (at.min(at + w), at.max(at + w));
+                for e in boxes.iter_mut() {
+                    (e.1, e.2) = (e.1.min(a), e.2.max(b));
+                }
+                match p {
+                    Piece::Open { node, .. } => boxes.push((*node, a, b)),
+                    Piece::Close { node, .. } => {
+                        if let Some(j) = boxes.iter().rposition(|(n, ..)| n == node) {
+                            spans.push(boxes.remove(j));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            spans.append(&mut boxes);
+        } else {
+            // Boxes still open run to the end of the line.
+            for (node, x0) in open {
+                spans.push((node, x0, pen));
+            }
+        }
+        if bidi {
+            self.scratch.order = order;
+            self.scratch.levels = levels;
+            self.scratch.placed_at = placed_at;
         }
         for (node, x0, x1) in spans {
             let s = self.style(node);
@@ -4241,6 +4741,81 @@ fn ratio_of(natural: Option<(f32, f32)>, img: &Image) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
+    /// The quick levels (see `simple_levels`) are the whole algorithm's,
+    /// wherever they're used, for text built from letters of both
+    /// directions, spaces, punctuation, marks, brackets and digits.
+    #[test]
+    fn right_to_left_text_is_found_by_its_bytes() {
+        let rtl = |c: char| {
+            matches!(c,
+                '\u{590}'..='\u{8FF}'
+                | '\u{FB1D}'..='\u{FDFF}'
+                | '\u{FE70}'..='\u{FEFF}'
+                | '\u{10800}'..='\u{10FFF}'
+                | '\u{1E800}'..='\u{1EFFF}'
+                | '\u{200F}' | '\u{202B}' | '\u{202E}' | '\u{2067}')
+        };
+        for c in (0..=0x10FFFu32).filter_map(char::from_u32) {
+            // Alone, among other text, and across a 32-byte chunk's end.
+            let across = format!("{}\u{201C}{c}", "a".repeat(30));
+            for text in [format!("{c}"), format!("ab {c} cd"), format!("\u{201C}{c}"), across] {
+                assert_eq!(super::has_rtl(&text), rtl(c), "{c:?} in {text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn simple_bidi_levels_are_the_full_algorithms() {
+        use super::{EDGE, Quick};
+        let alphabet = [
+            'a', 'b', 'א', 'ב', 'ا', 'ب', ' ', ' ', ' ', '.', ',', '!', '-', '+', '%', '\u{300}', '(', ')',
+            '1', '2', '٣', '\u{FFFC}', '"', '\u{AD}',
+        ];
+        // Levels by byte where the quick way covers `text`, each character's
+        // at its first byte.
+        let quick = |text: &str, rtl: bool| -> Option<Vec<u8>> {
+            let mut out = vec![EDGE; text.len()];
+            let mut q = Quick::new(rtl);
+            text.char_indices().all(|(i, c)| q.push(i, c, &mut out)).then(|| {
+                q.finish(&mut out);
+                out
+            })
+        };
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut covered = 0;
+        for _ in 0..20_000 {
+            let mut text = String::new();
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            for _ in 0..(seed % 16) {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                text.push(alphabet[(seed >> 33) as usize % alphabet.len()]);
+            }
+            for rtl in [false, true] {
+                if let Some(out) = quick(&text, rtl) {
+                    covered += 1;
+                    let level = if rtl { unicode_bidi::Level::rtl() } else { unicode_bidi::Level::ltr() };
+                    let info = unicode_bidi::ParagraphBidiInfo::new(&text, Some(level));
+                    for (i, _) in text.char_indices() {
+                        assert_eq!(out[i], info.levels[i].number(), "{text:?} rtl {rtl} at {i}");
+                    }
+                }
+            }
+        }
+        assert!(covered > 10_000, "the quick way covers most text: {covered}");
+        // Text like most mail's takes it, numbers and all.
+        for (text, rtl) in
+            [("مرحبا بكم من فريقنا 0", true), ("abc 12 שלום עולם!", false), ("שלום, world.", true)]
+        {
+            assert!(quick(text, rtl).is_some(), "{text}");
+        }
+        // The classes it knows without the table are the table's.
+        for c in ('\0'..='\u{7F}').chain('\u{5D0}'..='\u{5EA}').chain('\u{620}'..='\u{64A}') {
+            assert_eq!(super::class_of(c), unicode_bidi::bidi_class(c), "{c:?}");
+        }
+    }
+
     use super::*;
 
     #[test]
