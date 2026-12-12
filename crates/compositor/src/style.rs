@@ -17,8 +17,9 @@
 //! `:root` holds variables and the starting colour and font. There are no
 //! combinators, so a rule never depends on where a node sits. Selectors separated
 //! by commas share a rule. `@dark { ... }` holds rules that apply only in the dark
-//! theme; `@media (prefers-color-scheme: dark) { ... }` is the same thing, spelled
-//! as on the web.
+//! theme, and `@light { ... }` rules for the light theme only;
+//! `@media (prefers-color-scheme: dark) { ... }` (or `light`) is the same thing,
+//! spelled as on the web.
 //!
 //! Properties: `color`, `background`, `background-color`, `background-image`, `border-color`,
 //! `accent-color`, `caret-color`, `selection-color`, `placeholder-color`;
@@ -254,7 +255,26 @@ struct Rule {
     decls: Vec<Decl>,
     /// `--name: value` declarations (in `:root` rules only).
     vars: Vec<(String, ColorRef)>,
-    dark: bool,
+    theme: Theme,
+}
+
+/// Which theme a rule applies in: `@light` and `@dark` blocks (or their
+/// `@media (prefers-color-scheme: …)`) hold rules for one theme only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Theme {
+    Any,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    fn applies(self, dark: bool) -> bool {
+        match self {
+            Theme::Any => true,
+            Theme::Light => !dark,
+            Theme::Dark => dark,
+        }
+    }
 }
 
 /// A parsed style sheet. Two are equal when their rules are, however they
@@ -621,7 +641,7 @@ impl Parser<'_> {
             }
             if self.rest().starts_with('@') {
                 self.at_rule(&mut rules);
-            } else if let Some(rule) = self.rule(false) {
+            } else if let Some(rule) = self.rule(Theme::Any) {
                 rules.push(rule);
             }
         }
@@ -629,27 +649,30 @@ impl Parser<'_> {
         Parsed { sheet: Sheet { rules, sources: vec![source] }, errors: self.errors }
     }
 
-    /// An at-rule: `@dark` (or its `@media`) and the rules it holds, added to
-    /// `rules`. Any other is a mistake, skipped.
+    /// An at-rule: `@dark` or `@light` (or its `@media`) and the rules it holds,
+    /// added to `rules`. Any other is a mistake, skipped.
     fn at_rule(&mut self, rules: &mut Vec<Rule>) {
-        if let Err(e) = self.dark_at_rule() {
-            self.errors.push(e);
-            return self.skip_at_rule(false);
-        }
+        let theme = match self.theme_at_rule() {
+            Ok(theme) => theme,
+            Err(e) => {
+                self.errors.push(e);
+                return self.skip_at_rule(false);
+            }
+        };
         if !self.skip_or_end() || !self.eat_now('{') {
             self.note("expected `{`");
             return self.skip_at_rule(false);
         }
         loop {
             if !self.skip_or_end() {
-                self.note("@dark never closes with `}`");
+                self.note("@dark or @light never closes with `}`");
                 return;
             }
             if self.eat_now('}') {
                 return;
             }
             if self.rest().starts_with('@') {
-                self.note("@dark (or its @media) can't hold another at-rule");
+                self.note("@dark or @light (or its @media) can't hold another at-rule");
                 self.skip_at_rule(true);
                 continue;
             }
@@ -658,19 +681,21 @@ impl Parser<'_> {
                 self.pos = self.src.len();
                 return;
             }
-            if let Some(rule) = self.rule(true) {
+            if let Some(rule) = self.rule(theme) {
                 rules.push(rule);
             }
         }
     }
 
-    /// After the `@`: `dark`, or the web's `media (prefers-color-scheme: dark)`.
-    fn dark_at_rule(&mut self) -> Result<(), ParseError> {
-        const ONLY: &str = "only @dark or @media (prefers-color-scheme: dark)";
+    /// After the `@`: `dark` or `light`, or the web's
+    /// `media (prefers-color-scheme: dark)` (or `light`).
+    fn theme_at_rule(&mut self) -> Result<Theme, ParseError> {
+        const ONLY: &str = "only @dark, @light or @media (prefers-color-scheme: dark or light)";
         let start = self.pos;
         self.pos += 1;
         match self.ident()? {
-            "dark" => return Ok(()),
+            "dark" => return Ok(Theme::Dark),
+            "light" => return Ok(Theme::Light),
             "media" => {}
             at => {
                 let at = at.to_owned();
@@ -679,29 +704,35 @@ impl Parser<'_> {
             }
         }
         let query = self.pos;
-        let ok = self.eat('(')?
-            && self.ident()? == "prefers-color-scheme"
-            && self.eat(':')?
-            && self.ident()? == "dark"
-            && self.eat(')')?;
-        if !ok {
-            self.pos = query;
-            self.skip()?;
-            return self.error(format!("unsupported media query: {ONLY}"));
+        let mut theme = None;
+        if self.eat('(')? && self.ident()? == "prefers-color-scheme" && self.eat(':')? {
+            theme = match self.ident()? {
+                "dark" => Some(Theme::Dark),
+                "light" => Some(Theme::Light),
+                _ => None,
+            };
         }
-        Ok(())
+        match theme {
+            Some(theme) if self.eat(')')? => Ok(theme),
+            _ => {
+                self.pos = query;
+                self.skip()?;
+                self.error(format!("unsupported media query: {ONLY}"))
+            }
+        }
     }
 
-    /// A rule, or `None` when a mistake in its selectors drops it (`dark`: inside
-    /// `@dark`). A mistake in a declaration drops only that declaration. A rule
-    /// that never closes keeps what it has, as in CSS.
-    fn rule(&mut self, dark: bool) -> Option<Rule> {
+    /// A rule, or `None` when a mistake in its selectors drops it (`theme`: the
+    /// `@dark` or `@light` it's inside, if any). A mistake in a declaration drops
+    /// only that declaration. A rule that never closes keeps what it has, as in CSS.
+    fn rule(&mut self, theme: Theme) -> Option<Rule> {
+        let nested = theme != Theme::Any;
         let start = self.pos;
         let selectors = match self.selectors() {
             Ok(s) => s,
             Err(e) => {
                 self.errors.push(e);
-                self.skip_rule(dark);
+                self.skip_rule(nested);
                 return None;
             }
         };
@@ -732,7 +763,7 @@ impl Parser<'_> {
                 self.skip_declaration();
             }
         }
-        Some(Rule { selectors, decls, vars, dark })
+        Some(Rule { selectors, decls, vars, theme })
     }
 
     /// A rule's selectors, separated by commas, and the `{` after them.
@@ -1830,7 +1861,7 @@ impl Scope {
             s.rules
                 .iter()
                 .enumerate()
-                .filter(move |(_, r)| !r.dark || self.dark)
+                .filter(move |(_, r)| r.theme.applies(self.dark))
                 .map(move |(i, r)| (origin, i, r))
         })
     }
@@ -2113,17 +2144,18 @@ fn resolve_raw(c: &ColorRef, raw: &HashMap<String, ColorRef>, depth: usize) -> O
     }
 }
 
-/// Every variable the sheets set, later sheets (and `@dark`, when dark) winning,
+/// Every variable the sheets set, later sheets (and `@dark` or `@light`, in its
+/// theme) winning,
 /// with variables that name other variables followed (up to a few steps), and
 /// their fallbacks where those aren't set.
 fn collect_vars(sheets: &[Arc<Sheet>], dark: bool) -> Vars {
     let mut raw: HashMap<String, ColorRef> = HashMap::new();
     for sheet in sheets {
-        for pass_dark in [false, true] {
-            if pass_dark && !dark {
-                continue;
-            }
-            for rule in sheet.rules.iter().filter(|r| r.dark == pass_dark) {
+        // The theme's own block wins over the sheet's plain rules.
+        for themed in [false, true] {
+            let rules =
+                sheet.rules.iter().filter(|r| (r.theme != Theme::Any) == themed && r.theme.applies(dark));
+            for rule in rules {
                 for (name, value) in &rule.vars {
                     raw.insert(name.clone(), value.clone());
                 }
@@ -2503,6 +2535,37 @@ mod tests {
         assert_eq!(style_of(&dark, NodeKind::Label, json!({})).color, hex("#ff0000"));
     }
 
+    /// Light and dark side by side, as some web sheets write them: each block's
+    /// rules and variables apply in its own theme only, and win over the plain
+    /// ones wherever they sit in the sheet.
+    #[test]
+    fn light_rules_apply_only_in_the_light_theme() {
+        for src in [
+            "@light { :root { --t: #111111 } label { color: #ff0000 } }
+             @dark { :root { --t: #eeeeee } }
+             :root { --t: #888888; color: var(--t) }",
+            "@media (prefers-color-scheme: light) { :root { --t: #111111 } label { color: #ff0000 } }
+             @media (prefers-color-scheme: dark) { :root { --t: #eeeeee } }
+             :root { --t: #888888; color: var(--t) }",
+        ] {
+            let sheet = Arc::new(Sheet::parse(src).strict().unwrap());
+            let light = Scope::system(sheet.clone(), false);
+            assert_eq!(light.root(None).color, hex("#111111"), "{src}");
+            assert_eq!(style_of(&light, NodeKind::Label, json!({})).color, hex("#ff0000"));
+            let dark = Scope::system(sheet, true);
+            assert_eq!(dark.root(None).color, hex("#eeeeee"));
+            assert_eq!(style_of(&dark, NodeKind::Label, json!({})).color, hex("#eeeeee"));
+        }
+        // An app's @light block over the system sheet, in each theme.
+        let system = Arc::new(Sheet::parse(":root { --t: #000000; color: var(--t) }").strict().unwrap());
+        let app = Arc::new(Sheet::parse("@light { :root { --t: #222222 } }").strict().unwrap());
+        assert_eq!(
+            Scope::system(system.clone(), false).with_app(app.clone()).root(None).color,
+            hex("#222222")
+        );
+        assert_eq!(Scope::system(system, true).with_app(app).root(None).color, hex("#000000"));
+    }
+
     #[test]
     fn colours_take_every_form_and_props_resolve_tokens() {
         let sheet = Arc::new(
@@ -2588,7 +2651,7 @@ mod tests {
         );
         assert!(err("button { color: #fff").message.contains("never closes"));
         assert!(err("@media x { }").message.contains("only @dark"));
-        assert!(err("@media (prefers-color-scheme: light) { }").message.contains("unsupported media query"));
+        assert!(err("@media (prefers-color-scheme: sepia) { }").message.contains("unsupported media query"));
         assert!(err("@supports (color: red) { }").message.contains("only @dark"));
         assert!(err("button { color: var(--a,) }").message.contains("isn't a colour"));
         assert!(err("button { color: var(--a, reddish) }").message.contains("isn't a colour"));
