@@ -1620,6 +1620,17 @@ export interface WindowOptions {
   menu?: Prop<string[]>;
   /** Called with an item's label when the user chooses it from the app menu. */
   onMenu?: (item: string) => void;
+  /**
+   * A floating window: no title bar, centred near the top, above the others,
+   * and hidden until it's shown. Only the assistant's is shown, by the launch
+   * key (Command-Space), with its first text field focused; Escape, the key
+   * again or a press elsewhere hides it. `onShown` and `onHidden` hear both.
+   */
+  floating?: boolean;
+  /** The window was shown again: a floating one by the launch key, or one restored. */
+  onShown?: () => void;
+  /** The window was hidden: a floating one put away, or one minimized. */
+  onHidden?: () => void;
 }
 
 export interface AppWindow {
@@ -1687,7 +1698,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
     const cancel = stream<WindowEvent>(
       "compositor",
       "open_window",
-      { title: options.title, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }) },
+      { title: options.title, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }), ...(options.floating ? { floating: true } : {}) },
       (event) => {
         if (event.kind === "opened") {
           logStyleErrors(event.style_errors ?? []);
@@ -1722,6 +1733,10 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
           }
         } else if (event.kind === "resized") {
           setSize({ width: event.width, height: event.height });
+        } else if (event.kind === "shown") {
+          options.onShown?.();
+        } else if (event.kind === "hidden") {
+          options.onHidden?.();
         } else if (event.kind === "close") {
           if (options.onClose?.() !== false) close();
         }
@@ -1736,6 +1751,12 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
       cancel();
     }
   });
+}
+
+/** Bring app `app` forward (its window raised, or the app launched if it has
+ * none open) and hide the asking app's floating window. Only the assistant may. */
+export function activateApp(app: string): Promise<void> {
+  return request("compositor", "activate", { app }).then(() => undefined);
 }
 
 /** What's on the compositor's clipboard: its text, the document it came from,

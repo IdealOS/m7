@@ -748,10 +748,11 @@ itself, so typing, scrolling and dragging never wait on an app.
 
 | method | params | result |
 | --- | --- | --- |
-| `open_window` | `{title, width?, height?, style?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
+| `open_window` | `{title, width?, height?, style?, floating?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
 | `commit` | `{window, ops}` | null |
 | `get_clipboard` | none | `{text, doc?, html?, image?}` (needs `clipboard`) |
 | `set_clipboard` | `{text, doc?, html?, image?}` | null |
+| `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
 | `screen` | none | `{width, height, workspace, workspaces}` |
 | `check_style` | `{css}` | `{error?, errors?}`: each mistake as `{line, col, message}`, `error` the first |
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |
@@ -773,6 +774,12 @@ A window lasts as long as its `open_window` request. Its events are `event`
 `close`. Mistakes in a `style` don't fail `open_window`: each leaves out only
 what it's in (see [Mistakes](#mistakes)) and comes back in `style_errors` with its
 line and column. The SDK logs each as a warning in the app's log.
+
+A `floating` window (the assistant's) has no title bar, sits centred near the
+top of the screen and opens hidden, sending `hidden`. The launch key
+(Command-Space, or Ctrl-Alt-Space) shows it above everything with its first text
+field focused, sending `shown`; Escape, the launch key again or a press outside
+it hides it again. It's never in the top bar's minimized windows or the switcher.
 
 **Ops** in a commit: `{op: "create", id, type, props}`, `{op: "set", id,
 props}`, `{op: "insert", parent, child, index}`, `{op: "remove", parent,

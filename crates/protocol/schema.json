@@ -112,6 +112,18 @@
       ],
       "type": "object"
     },
+    "ActivateParams": {
+      "description": "Params of `activate`: bring app `app` forward, its topmost window raised and\nfocused (restored if minimized), or launch it if it has none open. Then the\ncaller's floating window hides. Only the assistant may ask.",
+      "properties": {
+        "app": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "type": "object"
+    },
     "Activity": {
       "description": "One piece of background work.",
       "properties": {
@@ -5048,6 +5060,10 @@
             "string",
             "null"
           ]
+        },
+        "floating": {
+          "description": "A floating window: no title bar, centred near the top of the screen, above\nthe others, and hidden until it's shown. The assistant's is shown by the\nlaunch key (Command-Space), with its first text field focused. Escape, the\nlaunch key again, or a press anywhere else hides it again. Its app hears\n`shown` and `hidden`.",
+          "type": "boolean"
         },
         "height": {
           "format": "uint32",

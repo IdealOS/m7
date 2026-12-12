@@ -305,11 +305,36 @@ impl Desktop {
                         self.window_styles.insert(content, (app_id, sheet));
                         self.restyle_window(content);
                     }
+                    let floating = match &reply.event {
+                        protocol::WindowEvent::Opened { window, .. } if p.floating => {
+                            self.apps.frame_of(*window)
+                        }
+                        _ => None,
+                    };
                     self.restack();
                     self.send(Some(reply));
+                    if let Some(frame) = floating {
+                        self.floating_opened(frame);
+                    }
                 }
                 Err(e) => self.outbox.push(fail(e)),
             },
+            method::ACTIVATE => {
+                let from_assistant =
+                    matches!(&from, Sender::App { app, .. } if app == protocol::scene::ASSISTANT_APP);
+                if !from_assistant {
+                    let message = "only the assistant may activate apps".to_owned();
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                match parse::<protocol::scene::ActivateParams>(params) {
+                    Ok(p) => {
+                        self.activate(&p.app);
+                        self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
+                    }
+                    Err(e) => self.outbox.push(fail(e)),
+                }
+            }
             method::COMMIT => {
                 let window = params.get("window").and_then(Value::as_u64);
                 let held = self.held_slider();

@@ -319,6 +319,20 @@ pub mod method {
     pub const SHARE_WATCH: &str = "share_watch";
     pub const SLEEP: &str = "sleep";
     pub const WAKE: &str = "wake";
+    pub const ACTIVATE: &str = "activate";
+}
+
+/// The assistant: its floating window is the one the launch key (Command-Space)
+/// shows, and only it may `activate` other apps.
+pub const ASSISTANT_APP: &str = "org.idealos.assistant";
+
+/// Params of `activate`: bring app `app` forward, its topmost window raised and
+/// focused (restored if minimized), or launch it if it has none open. Then the
+/// caller's floating window hides. Only the assistant may ask.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ActivateParams {
+    pub app: String,
 }
 
 /// A rectangle on screen, in logical pixels.
@@ -1015,6 +1029,13 @@ pub struct OpenWindowParams {
     /// to match the window to edits of that app's style sheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+    /// A floating window: no title bar, centred near the top of the screen, above
+    /// the others, and hidden until it's shown. The assistant's is shown by the
+    /// launch key (Command-Space), with its first text field focused. Escape, the
+    /// launch key again, or a press anywhere else hides it again. Its app hears
+    /// `shown` and `hidden`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub floating: bool,
 }
 
 /// A part of `open_window`'s streamed answer.

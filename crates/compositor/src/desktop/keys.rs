@@ -20,6 +20,21 @@ impl Desktop {
             return Effect::default();
         }
         // Shortcuts the compositor keeps for itself.
+        // The launch key: Command-Space, or Ctrl-Alt-Space on a host (a Mac) that
+        // keeps Command-Space for itself.
+        if key == Key::Char(' ')
+            && ((mods.logo && !mods.ctrl && !mods.alt) || (mods.ctrl && mods.alt && !mods.logo))
+        {
+            self.launch_key();
+            return Effect::default();
+        }
+        if key == Key::Escape
+            && self.menu.is_none()
+            && let Some(frame) = self.shown_floating()
+        {
+            self.hide_floating(frame);
+            return Effect::default();
+        }
         if key == Key::Tab && (mods.alt || mods.logo) {
             let effect =
                 self.seat.handle(Input::Shortcut(Shortcut::NextWindow), &mut self.scene, &mut self.wm);
@@ -155,6 +170,11 @@ impl Desktop {
             Some(NodeKind::Vlist) => {
                 self.list_key(node, key, mods);
                 true
+            }
+            // A one-line field has no lines to move between: plain Up and Down go
+            // on to a listener, so a search field can move through its results.
+            Some(NodeKind::TextField) if matches!(key, Key::Up | Key::Down) && !mods.alt && !mods.logo => {
+                false
             }
             Some(NodeKind::TextField | NodeKind::TextArea) => {
                 self.text_key(node, key, mods);

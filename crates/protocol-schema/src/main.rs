@@ -103,6 +103,7 @@ fn document() -> Value {
     g.subschema_for::<secrets::ListResult>();
     g.subschema_for::<passwords::VaultStatus>();
     g.subschema_for::<protocol::scene::AskPassphraseParams>();
+    g.subschema_for::<protocol::scene::ActivateParams>();
     g.subschema_for::<protocol::scene::AskPassphraseResult>();
     g.subschema_for::<passwords::SetupParams>();
     g.subschema_for::<passwords::UnlockParams>();

@@ -88,11 +88,13 @@ impl WindowManager {
         Some(bottom)
     }
 
-    /// Whether `id` is a window minimized on the workspace shown.
+    /// Whether `id` is a window minimized on the workspace shown. A floating
+    /// window put away isn't: it comes back only when it's asked for.
     pub fn restorable(&self, scene: &Scene, id: NodeId) -> bool {
         self.minimized.contains(&id)
             && scene.node(id).is_some_and(|n| {
                 n.props.get("workspace").and_then(Value::as_u64).unwrap_or(1) as u32 == self.workspace.max(1)
+                    && n.props.get("floating").and_then(Value::as_bool) != Some(true)
             })
     }
 

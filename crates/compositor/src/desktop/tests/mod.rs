@@ -12,6 +12,7 @@ mod canvas;
 mod drawing;
 mod edit_menu;
 mod effects;
+mod floating;
 mod html;
 mod images;
 mod inspector;

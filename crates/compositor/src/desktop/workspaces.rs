@@ -61,6 +61,10 @@ impl Desktop {
             let a = crate::winanim::open(self.scene.reduce_motion());
             self.scene.animate_window(frame, a);
         }
+        // The assistant, shown as it opened, is typed into at once.
+        if self.apps.is_floating(frame) && !self.wm.is_minimized(frame) {
+            self.focus_first_field(frame);
+        }
     }
 
     /// Minimize window `frame`: it leaves the screen, input and the focus order at
