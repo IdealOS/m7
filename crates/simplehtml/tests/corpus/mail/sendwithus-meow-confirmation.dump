@@ -47,7 +47,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Zise junuk vez bomarop!"
                                     Generic Block {align Center, width Percent(100.0)}
                                       img Remote("https://example.com/fbvtbqdwle0x9nl9iik98ook0sqryh0mntmyqd50w4csh0pe2z6ny8oyydq60gb34je30.png") alt="Zaganibe Wacad" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
@@ -96,7 +96,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Wecokubo Gibizad"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Kuca Suj"
@@ -111,12 +111,12 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Pala Bomarop"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Pehihim 56, 3218"
                                     br
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Junuk"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       Link Inline {color #f7931d} -> #
@@ -214,7 +214,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Zise junuk vez bomarop!"
                                     Generic Block {align Center, width Percent(100.0)}
                                       img Remote("https://example.com/fbvtbqdwle0x9nl9iik98ook0sqryh0mntmyqd50w4csh0pe2z6ny8oyydq60gb34je30.png") alt="Zaganibe Wacad" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
@@ -263,7 +263,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Wecokubo Gibizad"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Kuca Suj"
@@ -278,12 +278,12 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Pala Bomarop"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Pehihim 56, 3218"
                                     br
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Junuk"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       Link Inline {color #f7931d} -> #

@@ -47,7 +47,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Kipijivahu Hoha-Pumuj"
                                     Generic Block {align Center, width Percent(100.0)}
                                       img Remote("https://example.com/8hx5d6ffpullh18y1rxvbpvpxk5qxtckcuok1znv178r8hiq8bei027f0h85c46jq26i4.png") alt="Gudozoki Sijaw" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
@@ -78,7 +78,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Inline {weight 700}
-                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(5) Block {size 20, weight 400, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "Potehoj 3 Pijec"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Caver diwaf besem kaz picu, warekulineg suvikiniti rami, cam cu rimaguh kemeju zovojiripo no tujuta pu cemaju hafed bonefa."
@@ -102,7 +102,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Inline {weight 700}
-                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(5) Block {size 20, weight 400, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "Potehoj 2 Pijec"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Caver diwaf besem kaz picu, warekulineg suvikiniti rami, cam cu rimaguh kemeju zovojiripo no tujuta pu cemaju hafed bonefa."
@@ -121,7 +121,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Generic Block {align Center, width Percent(100.0)}
                                       br
                                       br
-                                      Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "Titu! Zazu ve guzu Hudon! Kana Hirup."
                                       Generic Block
                                         Link InlineBlock {color #ffffff, bg #f7931d, size 16, weight 700, width Px(150.0)} -> #
@@ -189,7 +189,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Kipijivahu Hoha-Pumuj"
                                     Generic Block {align Center, width Percent(100.0)}
                                       img Remote("https://example.com/8hx5d6ffpullh18y1rxvbpvpxk5qxtckcuok1znv178r8hiq8bei027f0h85c46jq26i4.png") alt="Gudozoki Sijaw" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
@@ -220,7 +220,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Inline {weight 700}
-                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(5) Block {size 20, weight 400, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "Potehoj 3 Pijec"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Caver diwaf besem kaz picu, warekulineg suvikiniti rami, cam cu rimaguh kemeju zovojiripo no tujuta pu cemaju hafed bonefa."
@@ -244,7 +244,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Inline {weight 700}
-                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(5) Block {size 20, weight 400, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "Potehoj 2 Pijec"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Caver diwaf besem kaz picu, warekulineg suvikiniti rami, cam cu rimaguh kemeju zovojiripo no tujuta pu cemaju hafed bonefa."
@@ -263,7 +263,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     Generic Block {align Center, width Percent(100.0)}
                                       br
                                       br
-                                      Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "Titu! Zazu ve guzu Hudon! Kana Hirup."
                                       Generic Block
                                         Link InlineBlock {color #ffffff, bg #f7931d, size 16, weight 700, width Px(150.0)} -> #

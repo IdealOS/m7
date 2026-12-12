@@ -47,7 +47,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Juco Horekag Zarazif!"
                                     Generic Block {align Center, width Percent(100.0)}
                                       img Remote("https://example.com/y7ba69rivwxou4obss9lbbq3kp7fhhgc1s05zycxjh4asb3j1435alcb0gir5jjm1gqvz.png") alt="Cenimoke Vezed" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
@@ -70,7 +70,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Mew mupir diw kele le?"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Hizit vusut zagit guk rode, hehakafipoc lojivowovo wuko, map gi gimidov wukeca kaduhopigo wa tefeci fi raromu hiduk mekuni. Wa jabe me zobon nuzubo, zare rigapoh pazemozeluwi zutilek fudodok zahi wa gujakim se so hilapil rawasifiz."
@@ -94,7 +94,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "6"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -104,7 +104,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "2"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -114,7 +114,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "0"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -124,7 +124,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "3"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -134,7 +134,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "9"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -144,7 +144,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "2"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -154,7 +154,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "9"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -164,7 +164,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "5"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -174,7 +174,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "1"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -184,7 +184,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "04"
                           ColumnHeader cell 1x1 InlineBlock {width Percent(8.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -202,7 +202,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Sejil diw!"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Hizit vusut zagit guk rode, hehakafipoc lojivowovo wuko, map gi gimidov wukeca kaduhopigo wa tefeci fi raromu hiduk mekuni. Wa jabe me zobon nuzubo."
@@ -288,7 +288,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Juco Horekag Zarazif!"
                                     Generic Block {align Center, width Percent(100.0)}
                                       img Remote("https://example.com/y7ba69rivwxou4obss9lbbq3kp7fhhgc1s05zycxjh4asb3j1435alcb0gir5jjm1gqvz.png") alt="Cenimoke Vezed" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
@@ -311,7 +311,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Mew mupir diw kele le?"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Hizit vusut zagit guk rode, hehakafipoc lojivowovo wuko, map gi gimidov wukeca kaduhopigo wa tefeci fi raromu hiduk mekuni. Wa jabe me zobon nuzubo, zare rigapoh pazemozeluwi zutilek fudodok zahi wa gujakim se so hilapil rawasifiz."
@@ -335,7 +335,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "6"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -345,7 +345,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "2"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -355,7 +355,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "0"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -365,7 +365,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "3"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -375,7 +375,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "9"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -385,7 +385,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "2"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -395,7 +395,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "9"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -405,7 +405,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "5"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -415,7 +415,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "1"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(8.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -425,7 +425,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                     br
                                     " "
                                     Link Inline {color #f7931d} -> #
-                                      Heading(3) Block {color #0a0a0a, size 28, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(3) Block {color #0a0a0a, size 28, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "04"
                           ColumnHeader cell 1x1 TableCell {width Px(32.33333), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(0.0), Px(16.0), Px(16.0), Px(8.0)], valign Middle}
                             Table Table {width Percent(100.0), valign Top}
@@ -443,7 +443,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Separator Block {margin [Px(20.0), Auto, Px(20.0), Auto], border [0.0, 0.0, 1.0, 0.0]}
-                                    Heading(5) Block {size 20, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                    Heading(5) Block {size 20, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Sejil diw!"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Hizit vusut zagit guk rode, hehakafipoc lojivowovo wuko, map gi gimidov wukeca kaduhopigo wa tefeci fi raromu hiduk mekuni. Wa jabe me zobon nuzubo."

@@ -22,8 +22,8 @@ use serde::Serialize;
 
 use crate::color::Rgba;
 use crate::style::{
-    BorderStyle, Display, Family, Length, LineHeight, ListStyle, Style, TextAlign, TextTransform,
-    VerticalAlign, WhiteSpace,
+    BorderStyle, Display, Family, Length, LineHeight, ListStyle, OverflowWrap, Style, TextAlign,
+    TextTransform, VerticalAlign, WhiteSpace,
 };
 use crate::tree::{Doc, Image, Kind, NodeId, Role};
 
@@ -945,6 +945,11 @@ fn px(l: Length, of: f32) -> f32 {
 /// Two margins that touch, as one: the largest positive and the most negative.
 fn collapse(a: f32, b: f32) -> f32 {
     a.max(0.0).max(b.max(0.0)) + a.min(0.0).min(b.min(0.0))
+}
+
+/// Whether text in `s` may wrap at its spaces.
+fn wraps_in(s: &Style) -> bool {
+    matches!(s.white_space, WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine)
 }
 
 fn line_height(s: &Style) -> f32 {
@@ -2119,7 +2124,7 @@ impl<'a> Engine<'a> {
     }
 
     fn can_wrap(&self, node: NodeId) -> bool {
-        matches!(self.style(node).white_space, WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine)
+        wraps_in(self.style(node))
     }
 
     /// Breaks `pieces` (taking them, leaving the list empty) into lines `w`
@@ -2183,23 +2188,40 @@ impl<'a> Engine<'a> {
                 }
                 Piece::Word { node, ref text, width, link } => {
                     let room = avail(lines.len());
-                    let wraps = self.can_wrap(node);
+                    // One look at the style per word: this is every word's path.
+                    let s = self.style(node);
+                    let wraps = wraps_in(s);
+                    // `word-break: break-all` fills the line between letters
+                    // instead of starting another.
+                    let break_all = wraps && s.break_all && text.chars().nth(1).is_some();
                     if has_content
                         && wraps
+                        && !break_all
                         && filled + width > room + 0.01
                         && self.break_allowed(&placed[start..])
                     {
                         finish(placed, &mut start, &mut filled, lines, &mut has_content);
                     }
                     let room = avail(lines.len());
-                    if wraps && width > room && filled < 0.01 {
-                        // Longer than a whole line: broken between letters.
-                        let font = Font::of(self.style(node));
-                        let ls = self.style(node).letter_spacing;
+                    let too_long = s.overflow_wrap != OverflowWrap::Normal && width > room && filled < 0.01;
+                    if wraps && (too_long || (break_all && filled + width > room + 0.01)) {
+                        // Broken between letters: longer than a whole line,
+                        // or filling one.
+                        let font = Font::of(s);
+                        let ls = s.letter_spacing;
                         let mut part = String::new();
                         for c in text.chars() {
                             part.push(c);
                             let pw = self.measure(&part, &font) + ls * part.chars().count() as f32;
+                            // A letter that doesn't fit after what's on the
+                            // line starts the next one.
+                            if part.chars().count() == 1
+                                && has_content
+                                && pw > avail(lines.len()) - filled + 0.01
+                                && self.break_allowed_in(&placed[start..], break_all)
+                            {
+                                finish(placed, &mut start, &mut filled, lines, &mut has_content);
+                            }
                             if pw > avail(lines.len()) - filled && part.chars().count() > 1 {
                                 part.pop();
                                 let width = self.measure(&part, &font) + ls * part.chars().count() as f32;
@@ -2248,6 +2270,12 @@ impl<'a> Engine<'a> {
 
     fn parent_wraps(&self, node: NodeId) -> bool {
         self.can_wrap(self.parents[node as usize])
+    }
+
+    /// [`Self::break_allowed`], or between the letters of words that
+    /// `word-break: break-all` breaks anywhere (`letters`).
+    fn break_allowed_in(&self, line: &[Piece], letters: bool) -> bool {
+        letters || self.break_allowed(line)
     }
 
     /// Whether the line ends somewhere a break may go: after a space, or
@@ -2807,12 +2835,26 @@ impl<'a> Engine<'a> {
         let (mut word, mut line) = (0.0f32, 0.0f32);
         for p in pieces {
             match p {
-                Piece::Word { node, width, .. } => {
-                    word += width;
+                Piece::Word { node, text, width, .. } => {
                     line += width;
-                    if !self.can_wrap(*node) {
+                    let s = self.style(*node);
+                    if !wraps_in(s) {
+                        word += width;
                         continue;
                     }
+                    if s.break_all || s.overflow_wrap == OverflowWrap::Anywhere {
+                        // It may break between any two letters: its widest
+                        // letter is as narrow as it gets (each as wide as
+                        // the word's average, as measuring each costs more).
+                        // An ASCII word's letters are its bytes, which needn't
+                        // be counted: that cost every word of a break-word
+                        // email (all of Postmark's) 3-4% of its first layout.
+                        let n = if text.is_ascii() { text.len() } else { text.chars().count() }.max(1) as f32;
+                        min = min.max(word + width / n);
+                        word = 0.0;
+                        continue;
+                    }
+                    word += width;
                 }
                 Piece::Space { node, width, .. } => {
                     line += width;
