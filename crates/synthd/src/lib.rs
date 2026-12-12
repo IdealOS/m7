@@ -9,6 +9,7 @@ pub mod graph;
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use bus_client::service::{bad_request, error, parse, to_value};
@@ -19,15 +20,17 @@ use serde_json::Value;
 
 use engine::{Engine, Sink};
 
-/// How often ended sounds are let go of (and an idle context suspended).
+/// How often ended sounds are let go of (and an idle engine).
 const TICK: Duration = Duration::from_millis(250);
 /// How long to wait before asking audiod again, when it isn't there.
 const RETRY: Duration = Duration::from_secs(1);
 
-/// The service: the engine, once audiod has said its rate, and the pipe to it.
+/// The service: the pipe to audiod, the rate audiod says, and the engine
+/// while sounds play (started for the first, let go of when idle).
 #[derive(Default)]
 pub struct Synthd {
     engine: Option<Engine>,
+    rate: Option<u32>,
     sink: Sink,
 }
 
@@ -41,11 +44,12 @@ impl Synthd {
         self.sink.clone()
     }
 
-    /// Have an engine at `rate` Hz, starting one (in place of one at another
-    /// rate, whose sounds stop) if need be.
-    pub fn ensure_engine(&mut self, rate: u32) {
-        if self.engine.as_ref().is_none_or(|e| e.rate != rate) {
-            self.engine = Some(Engine::new(rate, self.sink.clone()));
+    /// Play at `rate` Hz from now on: an engine at another rate stops, with
+    /// its sounds.
+    pub fn set_rate(&mut self, rate: u32) {
+        self.rate = Some(rate);
+        if self.engine.as_ref().is_some_and(|e| e.rate != rate) {
+            self.engine = None;
         }
     }
 
@@ -59,10 +63,10 @@ impl Synthd {
             method::PLAY => {
                 let p: PlayParams = parse(params)?;
                 p.sound.check().map_err(bad_request)?;
-                let engine = self
-                    .engine
-                    .as_mut()
-                    .ok_or_else(|| error(code::NO_OUTPUT, "audiod isn't taking sound yet"))?;
+                let rate =
+                    self.rate.ok_or_else(|| error(code::NO_OUTPUT, "audiod isn't taking sound yet"))?;
+                let sink = self.sink.clone();
+                let engine = self.engine.get_or_insert_with(|| Engine::new(rate, sink));
                 engine.tick();
                 if engine.playing() >= MAX_PLAYING {
                     return Err(error(code::TOO_MANY, format!("{MAX_PLAYING} sounds are already playing")));
@@ -83,9 +87,16 @@ impl Synthd {
         }
     }
 
-    fn tick(&mut self) {
-        if let Some(e) = &mut self.engine {
-            e.tick();
+    /// Let go of ended sounds, and of the engine once it has been idle.
+    pub fn tick(&mut self) {
+        if self.engine.as_mut().is_some_and(|e| e.tick()) {
+            let e = self.engine.take().expect("checked");
+            let (sent, dropped) = (e.stats.sent.load(Relaxed), e.stats.dropped.load(Relaxed));
+            if dropped > 0 {
+                log::warn!("synthd: idle; sent {sent} blocks, dropped {dropped} (audiod was behind)");
+            } else {
+                log::debug!("synthd: idle; sent {sent} blocks");
+            }
         }
     }
 }
@@ -125,7 +136,7 @@ async fn open(bus: &Client, synthd: &Rc<RefCell<Synthd>>) -> Result<String, Stri
             Some(Ok(v)) => {
                 let opened: audio::SynthOpened = serde_json::from_value(v).map_err(|e| e.to_string())?;
                 let mut s = synthd.borrow_mut();
-                s.ensure_engine(opened.rate);
+                s.set_rate(opened.rate);
                 if let Some(w) = write.take() {
                     *s.sink.lock().unwrap() = Some(w);
                 }

@@ -4,7 +4,10 @@
 //!
 //! The context renders on its own timer (128 frames at a time). The tap skips
 //! silent blocks, so between sounds nothing is written and audiod's ring runs
-//! empty, and the context is suspended after [`IDLE`] with nothing playing.
+//! empty. After [`IDLE`] with nothing playing, [`Engine::tick`] says so, and
+//! the service drops the engine: suspending the context isn't enough, as
+//! web-audio-api-rs's "none" backend still wakes every render quantum while
+//! suspended (375 times a second, about 2% of a Pi 4 core).
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -15,7 +18,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use protocol::synth::Sound;
-use web_audio_api::context::{AudioContext, AudioContextOptions, AudioContextState, BaseAudioContext};
+use web_audio_api::context::{AudioContext, AudioContextOptions, BaseAudioContext};
 use web_audio_api::node::AudioNode;
 use web_audio_api::worklet::{
     AudioParamValues, AudioWorkletGlobalScope, AudioWorkletNode, AudioWorkletNodeOptions,
@@ -27,7 +30,7 @@ use crate::graph::{self, Built};
 /// How far ahead of the context's clock a sound starts, in seconds: time for
 /// the render thread to take its nodes.
 pub const LEAD: f64 = 0.01;
-/// How long the context runs with nothing playing before it's suspended.
+/// How long an engine runs with nothing playing before it's let go of.
 pub const IDLE: Duration = Duration::from_secs(2);
 /// The most sound waiting between the tap and the pipe, in seconds. More is
 /// dropped (counted in [`Stats::dropped`]).
@@ -138,7 +141,6 @@ impl Engine {
             .name("synth-out".into())
             .spawn(move || pump(out, sink, &flag))
             .expect("start the synth output thread");
-        ctx.suspend_sync();
         Engine {
             ctx,
             _tap: tap,
@@ -159,9 +161,6 @@ impl Engine {
 
     /// Play `sound` (checked) now. Returns its id.
     pub fn play(&mut self, sound: &Sound) -> String {
-        if self.ctx.state() != AudioContextState::Running {
-            self.ctx.resume_sync();
-        }
         self.idle_since = None;
         let t0 = self.ctx.current_time() + LEAD;
         let built = graph::build(&self.ctx, sound, &self._tap, t0);
@@ -183,24 +182,16 @@ impl Engine {
         }
     }
 
-    /// Let go of the sounds that have ended, and suspend the context once it
-    /// has had nothing to play for [`IDLE`].
-    pub fn tick(&mut self) {
+    /// Let go of the sounds that have ended. Returns whether it has had
+    /// nothing to play for [`IDLE`].
+    pub fn tick(&mut self) -> bool {
         let now = self.ctx.current_time();
         self.playing.retain(|_, p| p.built.end + LEAD > now);
-        if !self.playing.is_empty() || self.ctx.state() != AudioContextState::Running {
-            return;
-        }
-        let since = *self.idle_since.get_or_insert_with(Instant::now);
-        if since.elapsed() >= IDLE {
-            self.ctx.suspend_sync();
+        if !self.playing.is_empty() {
             self.idle_since = None;
+            return false;
         }
-    }
-
-    /// Whether the context is rendering.
-    pub fn running(&self) -> bool {
-        self.ctx.state() == AudioContextState::Running
+        self.idle_since.get_or_insert_with(Instant::now).elapsed() >= IDLE
     }
 }
 
