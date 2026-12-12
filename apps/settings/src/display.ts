@@ -16,6 +16,11 @@ export function shadowsOn(doc: { data: { value?: unknown } } | undefined): boole
   return doc === undefined || doc.data.value === true;
 }
 
+/** Whether the compositor overlaps the next frame's CPU work with this one's GPU
+ * work (flipping to a frame once it's submitted). Off with no document; on only
+ * for the value `true`. */
+export const GPU_OVERLAP_KEY = "display.gpu_overlap";
+
 /** How long without input before the display sleeps by itself, in whole minutes;
  * `0` is never. The compositor sleeps after `DEFAULT_SLEEP_MINUTES` without it. */
 export const SLEEP_AFTER_KEY = "display.sleep_after_minutes";

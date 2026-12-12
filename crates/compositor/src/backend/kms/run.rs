@@ -201,6 +201,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut desktop = Desktop::new(w as f32, h as f32);
     // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
     desktop.set_dmabuf_import(target.dmabuf_import);
+
     // A slow GPU (the Pi's) redraws an animated background less often on a big
     // screen, to leave itself time for everything else.
     let budget = crate::background::budget_for(&target.adapter.name);
@@ -286,6 +287,19 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         desktop.relayout();
         // Drawing buffered or not (--buffered, then the setting) gives the same picture
         // but for rounding, so every scanout buffer is redrawn whole after a switch.
+        // Overlapping (the display.gpu_overlap setting): a frame flips once it's
+        // submitted, and the kernel holds the flip until the GPU has drawn it.
+        if target.skip_gpu_wait != desktop.gpu_overlap() {
+            target.skip_gpu_wait = desktop.gpu_overlap();
+            log::info!(
+                "kms: {}",
+                if target.skip_gpu_wait {
+                    "frames flip once submitted; the kernel waits for the GPU"
+                } else {
+                    "frames flip once the GPU has drawn them"
+                }
+            );
+        }
         if target.buffered() != desktop.buffered_windows() {
             let on = desktop.buffered_windows();
             target.set_buffered(on);

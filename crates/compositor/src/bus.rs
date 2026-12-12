@@ -312,6 +312,10 @@ pub const BUFFERED_OPAQUE_KEY: &str = "display.buffered_opaque";
 /// While buffered, draw a window being resized straight onto the screen: `true` or
 /// `false`.
 pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
+/// The setting that lets the next frame's CPU work overlap this one's GPU work: the
+/// KMS backend flips to a frame once it's submitted, and the kernel waits for the
+/// GPU. `true` or `false`; off without it.
+pub const GPU_OVERLAP_KEY: &str = "display.gpu_overlap";
 /// The setting that draws a soft shadow under app windows: `true` or `false`. On
 /// without it.
 pub const WINDOW_SHADOWS_KEY: &str = "display.window_shadows";
@@ -351,11 +355,12 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 9] = [
+const SWITCHES: [Switch; 10] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
     (BUFFERED_DIRECT_RESIZE_KEY, |on| Call::BufferedDirectResize { on }),
+    (GPU_OVERLAP_KEY, |on| Call::GpuOverlap { on }),
     (WINDOW_SHADOWS_KEY, |on| Call::WindowShadows { on }),
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),
     (CAPS_LOCK_CTRL_KEY, |on| Call::CapsLockControl { on }),

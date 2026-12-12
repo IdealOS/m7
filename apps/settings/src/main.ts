@@ -89,6 +89,7 @@ import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pair
 import { desktopSection } from "./desktop.ts";
 import {
   CANDY_CANE_KEY,
+  GPU_OVERLAP_KEY,
   shadowsOn,
   SLEEP_AFTER_KEY,
   SLEEP_CHOICES,
@@ -569,6 +570,7 @@ function displaySection(shown: () => boolean): UiNode {
           BUFFERED_KEY,
           OPAQUE_KEY,
           DIRECT_RESIZE_KEY,
+          GPU_OVERLAP_KEY,
         ],
       },
     },
@@ -645,6 +647,13 @@ function displaySection(shown: () => boolean): UiNode {
       size: 13,
       hidden: () => !buffered(),
     }),
+    toggle({
+      label: "Overlap drawing with the graphics chip (experimental)",
+      checked: on(GPU_OVERLAP_KEY),
+      onChange: (v) => void save(GPU_OVERLAP_KEY, v),
+    }),
+    errorFor(GPU_OVERLAP_KEY),
+    muted("Starts the next frame while the graphics chip is still drawing this one, so windows resize more smoothly. Watch for flicker or half-drawn frames."),
   );
 }
 
