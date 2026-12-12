@@ -1163,16 +1163,31 @@ struct Scratch<'a> {
 /// the supplementary planes) or a right-to-left mark. A line with none, in a
 /// left-to-right block, is already in the order it's seen.
 fn has_rtl(text: &str) -> bool {
-    !text.is_ascii()
-        && text.chars().any(|c| {
-            matches!(c,
-                '\u{590}'..='\u{8FF}'
-                | '\u{FB1D}'..='\u{FDFF}'
-                | '\u{FE70}'..='\u{FEFF}'
-                | '\u{10800}'..='\u{10FFF}'
-                | '\u{1E800}'..='\u{1EFFF}'
-                | '\u{200F}' | '\u{202B}' | '\u{202E}' | '\u{2067}')
-        })
+    // Every page's text is looked at once, so by bytes: those that start
+    // right-to-left characters in UTF-8 (U+0590 is D6 90), checked only
+    // where a byte that high is found.
+    let b = text.as_bytes();
+    if !b.iter().any(|&x| x >= 0xD6) {
+        return false;
+    }
+    let at = |i: usize| b.get(i).copied().unwrap_or(0);
+    (0..b.len()).filter(|&i| b[i] >= 0xD6).any(|i| match b[i] {
+        // U+0590–U+07FF.
+        0xD6 => at(i + 1) >= 0x90,
+        0xD7..=0xDF => true,
+        // U+0800–U+08FF.
+        0xE0 => matches!(at(i + 1), 0xA0..=0xA3),
+        // RLM, RLE, RLO, RLI.
+        0xE2 => matches!((at(i + 1), at(i + 2)), (0x80, 0x8F | 0xAB | 0xAE) | (0x81, 0xA7)),
+        // U+FB1D–U+FDFF, U+FE70–U+FEFF.
+        0xEF => matches!(
+            (at(i + 1), at(i + 2)),
+            (0xAC, 0x9D..) | (0xAD..=0xB7, _) | (0xB9, 0xB0..) | (0xBA..=0xBB, _)
+        ),
+        // U+10800–U+10FFF, U+1E800–U+1EFFF.
+        0xF0 => matches!((at(i + 1), at(i + 2)), (0x90 | 0x9E, 0xA0..)),
+        _ => false,
+    })
 }
 
 /// A piece's level before it's known (see [`Quick`]), and an inline box
@@ -2485,16 +2500,7 @@ impl<'a> Engine<'a> {
                 ));
         // Each placed piece's level, with bidi; nothing to keep without.
         let levels = if bidi {
-            let mut sources = std::mem::take(&mut self.scratch.sources);
-            sources.clear();
-            let (key, kept) = self.block_levels(container, &pieces, rtl);
-            self.break_lines::<true>(&mut pieces, w, indent, &bands, &mut placed, &mut lines, &mut sources);
-            let mut levels = std::mem::take(&mut self.scratch.block_levels);
-            levels.clear();
-            levels.extend(sources.iter().map(|&i| kept[i as usize]));
-            self.bidi_levels.insert(key.0, (key.1, kept));
-            self.scratch.sources = sources;
-            levels
+            self.break_lines_bidi(container, rtl, &mut pieces, w, indent, &bands, &mut placed, &mut lines)
         } else {
             self.break_lines::<false>(
                 &mut pieces,
@@ -2788,7 +2794,6 @@ impl<'a> Engine<'a> {
     /// `pieces` of the piece it's (part of), so levels worked out for those
     /// can be looked up for these (see [`Engine::block_levels`]).
     #[allow(clippy::too_many_arguments)]
-    #[inline(never)]
     fn break_lines<const BIDI: bool>(
         &mut self,
         pieces: &mut Vec<Piece<'a>>,
@@ -3150,6 +3155,35 @@ impl<'a> Engine<'a> {
     /// edges take the level of the text next to them inside it, so they move
     /// with that text. Worked out once for a block's pieces, before they're
     /// broken into lines, as UAX 9 has it.
+    /// [`Self::break_lines`] for a block with right-to-left text: also
+    /// gives each placed piece's level. Kept out of the way of the usual
+    /// case, which it would otherwise be compiled into.
+    #[allow(clippy::too_many_arguments)]
+    #[cold]
+    #[inline(never)]
+    fn break_lines_bidi(
+        &mut self,
+        container: NodeId,
+        rtl: bool,
+        pieces: &mut Vec<Piece<'a>>,
+        w: f32,
+        indent: f32,
+        bands: &[(f32, f32)],
+        placed: &mut Vec<Piece<'a>>,
+        lines: &mut Vec<Line>,
+    ) -> Vec<u8> {
+        let mut sources = std::mem::take(&mut self.scratch.sources);
+        sources.clear();
+        let (key, kept) = self.block_levels(container, pieces, rtl);
+        self.break_lines::<true>(pieces, w, indent, bands, placed, lines, &mut sources);
+        let mut levels = std::mem::take(&mut self.scratch.block_levels);
+        levels.clear();
+        levels.extend(sources.iter().map(|&i| kept[i as usize]));
+        self.bidi_levels.insert(key.0, (key.1, kept));
+        self.scratch.sources = sources;
+        levels
+    }
+
     /// The levels of `pieces`, a block's (see [`Self::levels_of`]): as kept
     /// from the last layout if they're the same pieces, which they are but
     /// for their widths when only the view's width changed. With what to
@@ -4693,6 +4727,24 @@ mod tests {
     /// The quick levels (see `simple_levels`) are the whole algorithm's,
     /// wherever they're used, for text built from letters of both
     /// directions, spaces, punctuation, marks, brackets and digits.
+    #[test]
+    fn right_to_left_text_is_found_by_its_bytes() {
+        let rtl = |c: char| {
+            matches!(c,
+                '\u{590}'..='\u{8FF}'
+                | '\u{FB1D}'..='\u{FDFF}'
+                | '\u{FE70}'..='\u{FEFF}'
+                | '\u{10800}'..='\u{10FFF}'
+                | '\u{1E800}'..='\u{1EFFF}'
+                | '\u{200F}' | '\u{202B}' | '\u{202E}' | '\u{2067}')
+        };
+        for c in (0..=0x10FFFu32).filter_map(char::from_u32) {
+            for text in [format!("{c}"), format!("ab {c} cd"), format!("\u{201C}{c}")] {
+                assert_eq!(super::has_rtl(&text), rtl(c), "{c:?} in {text:?}");
+            }
+        }
+    }
+
     #[test]
     fn simple_bidi_levels_are_the_full_algorithms() {
         use super::{EDGE, Quick};
