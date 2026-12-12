@@ -15,6 +15,7 @@ pub mod bus;
 pub mod db;
 pub mod dev;
 pub mod feed;
+pub mod google_oauth;
 pub mod import;
 pub mod jellyfin;
 pub mod mail;

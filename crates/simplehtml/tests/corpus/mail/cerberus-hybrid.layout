@@ -219,10 +219,10 @@ text 20,2531 18px "Hosek baheke dopiwi himurobo"
 text 20,2561 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha"
 text 20,2581 15px "vifar. Hosek baheke dopiwi himurobo gu sowaze luwatasu"
 text 20,2601 15px "fuf kagogoh vinobo, fuf jelasifi timobupih."
-fill 160,2616 141x43 [34, 34, 34, 255]
-fill 160,2616 141x43 [34, 34, 34, 255]
-border 160,2616 141x43 [1.0, 1.0, 1.0, 1.0]
-text 178,2642 15px "Puwuget Pibifa"
+fill 20,2616 141x43 [34, 34, 34, 255]
+fill 20,2616 141x43 [34, 34, 34, 255]
+border 20,2616 141x43 [1.0, 1.0, 1.0, 1.0]
+text 38,2642 15px "Puwuget Pibifa"
 fill 0,2669 600x390 [255, 255, 255, 255]
 fill 20,2679 200x200 [221, 221, 221, 255]
 image 20,2679 200x200 node 159
@@ -230,10 +230,10 @@ text 20,2921 18px "Hosek baheke dopiwi himurobo"
 text 20,2951 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha"
 text 20,2971 15px "vifar. Hosek baheke dopiwi himurobo gu sowaze luwatasu"
 text 20,2991 15px "fuf kagogoh vinobo, fuf jelasifi timobupih."
-fill 160,3006 141x43 [34, 34, 34, 255]
-fill 160,3006 141x43 [34, 34, 34, 255]
-border 160,3006 141x43 [1.0, 1.0, 1.0, 1.0]
-text 178,3032 15px "Puwuget Pibifa"
+fill 20,3006 141x43 [34, 34, 34, 255]
+fill 20,3006 141x43 [34, 34, 34, 255]
+border 20,3006 141x43 [1.0, 1.0, 1.0, 1.0]
+text 38,3032 15px "Puwuget Pibifa"
 text 0,3084 16px "\u{a0}"
 fill 0,3099 600x150 [255, 255, 255, 255]
 text 20,3134 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
@@ -255,8 +255,8 @@ text 20,3469 15px "timobupih. Kisohoji wanadac zujetejoc gabonu. Gehekemi lagera
 text 20,3489 15px "wara mo satuvas. Kisohoji po kemin na vosij dopotop zeculeha fohamof"
 text 20,3509 15px "na\u{a0}vizo."
 link 0 214,394 60x15 274,394 8x15 281,394 52x15 334,394 8x15 341,394 45x15
-link 0 178,2630 52x15 230,2630 8x15 238,2630 45x15
-link 0 178,3020 52x15 230,3020 8x15 238,3020 45x15
+link 0 38,2630 52x15 90,2630 8x15 98,2630 45x15
+link 0 38,3020 52x15 90,3020 8x15 98,3020 45x15
 == 900px
 size 900x2366
 fill 0,0 900x2366 [34, 34, 34, 255]
@@ -339,10 +339,10 @@ text 350,1498 18px "Hosek baheke dopiwi himurobo"
 text 350,1528 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha"
 text 350,1548 15px "vifar. Hosek baheke dopiwi himurobo gu sowaze luwatasu"
 text 350,1568 15px "fuf kagogoh vinobo, fuf jelasifi timobupih."
-fill 490,1583 141x43 [34, 34, 34, 255]
-fill 490,1583 141x43 [34, 34, 34, 255]
-border 490,1583 141x43 [1.0, 1.0, 1.0, 1.0]
-text 508,1609 15px "Puwuget Pibifa"
+fill 350,1583 141x43 [34, 34, 34, 255]
+fill 350,1583 141x43 [34, 34, 34, 255]
+border 350,1583 141x43 [1.0, 1.0, 1.0, 1.0]
+text 368,1609 15px "Puwuget Pibifa"
 fill 110,1696 680x235 [255, 255, 255, 255]
 fill 130,1706 200x200 [221, 221, 221, 255]
 image 130,1706 200x200 node 159
@@ -350,10 +350,10 @@ text 350,1732 18px "Hosek baheke dopiwi himurobo"
 text 350,1762 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha"
 text 350,1782 15px "vifar. Hosek baheke dopiwi himurobo gu sowaze luwatasu"
 text 350,1802 15px "fuf kagogoh vinobo, fuf jelasifi timobupih."
-fill 490,1818 141x43 [34, 34, 34, 255]
-fill 490,1818 141x43 [34, 34, 34, 255]
-border 490,1818 141x43 [1.0, 1.0, 1.0, 1.0]
-text 508,1844 15px "Puwuget Pibifa"
+fill 350,1818 141x43 [34, 34, 34, 255]
+fill 350,1818 141x43 [34, 34, 34, 255]
+border 350,1818 141x43 [1.0, 1.0, 1.0, 1.0]
+text 368,1844 15px "Puwuget Pibifa"
 text 110,1956 16px "\u{a0}"
 fill 110,1971 680x130 [255, 255, 255, 255]
 text 130,2005 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
@@ -373,5 +373,5 @@ text 130,2300 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi
 text 130,2320 15px "wanadac zujetejoc gabonu. Gehekemi lageramutuf zazowi wara mo satuvas. Kisohoji po"
 text 130,2340 15px "kemin na vosij dopotop zeculeha fohamof na\u{a0}vizo."
 link 0 364,374 60x15 424,374 8x15 431,374 52x15 484,374 8x15 491,374 45x15
-link 0 508,1597 52x15 560,1597 8x15 568,1597 45x15
-link 0 508,1832 52x15 560,1832 8x15 568,1832 45x15
+link 0 368,1597 52x15 420,1597 8x15 428,1597 45x15
+link 0 368,1832 52x15 420,1832 8x15 428,1832 45x15

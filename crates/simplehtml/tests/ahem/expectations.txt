@@ -2,14 +2,14 @@
 # or `NAME: fail: REASON`. A feature's PR flips its pages to pass.
 block-flow: pass
 blocks-misc: pass
-box-model: fail: a word wider than its box is broken, where Chrome lets it overflow
+box-model: pass
 details: fail: details and summary are laid out differently (no marker, summary below)
 font-size: pass
 hidden: pass
 images: pass
 inline-block: pass
 inline-boxes: fail: an inline with padding and a border doesn't break over lines
-inline-wrap: fail: a word wider than its line is broken, where Chrome lets it overflow
+inline-wrap: pass
 line-height-normal: fail: line-height normal is 1.2em, not the font's own (1em for Ahem)
 lists: pass
 margin-collapse: pass
@@ -25,3 +25,5 @@ text-spacing: fail: word-spacing isn't supported
 white-space: fail: pre-wrap breaks lines differently, and pre lines' leading spaces aren't in their run
 widths: pass
 height-limits: pass
+word-break: pass
+floats: pass

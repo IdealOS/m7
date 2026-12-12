@@ -33,7 +33,7 @@ Document Block {bg #f4f5f6, Sans}
                       "Nibo lu s miziga bazelu sites kuzoceni. Ti'l reju visunun lu ci cik jav pawokowug ci hahot jav manili himo ro vidomewoduti."
                     Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
                       "Zeve dica! Pusi ti havep."
-            Generic Block {align Center, width Percent(100.0), padding [Px(24.0), Px(0.0), Px(0.0), Px(0.0)]}
+            Generic Block {align Center, clear Both, width Percent(100.0), padding [Px(24.0), Px(0.0), Px(0.0), Px(0.0)]}
               Presentation Table {width Percent(100.0)}
                 Generic TableRowGroup {valign Middle}
                   Presentation TableRow
@@ -85,7 +85,7 @@ Document Block {bg #f4f5f6, Sans}
                       "Nibo lu s miziga bazelu sites kuzoceni. Ti'l reju visunun lu ci cik jav pawokowug ci hahot jav manili himo ro vidomewoduti."
                     Paragraph Block {margin [Px(0.0), Px(0.0), Px(16.0), Px(0.0)]}
                       "Zeve dica! Pusi ti havep."
-            Generic Block {align Center, width Percent(100.0), padding [Px(24.0), Px(0.0), Px(0.0), Px(0.0)]}
+            Generic Block {align Center, clear Both, width Percent(100.0), padding [Px(24.0), Px(0.0), Px(0.0), Px(0.0)]}
               Presentation Table {width Percent(100.0)}
                 Generic TableRowGroup {valign Middle}
                   Presentation TableRow

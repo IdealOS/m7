@@ -532,6 +532,18 @@ fn style_diff(s: &Style, p: &Style) -> String {
     if s.white_space != p.white_space {
         parts.push(format!("{:?}", s.white_space));
     }
+    if s.overflow_wrap != p.overflow_wrap {
+        parts.push(format!("wrap {:?}", s.overflow_wrap));
+    }
+    if s.break_all != p.break_all {
+        parts.push(format!("break-all {}", s.break_all));
+    }
+    if s.float != crate::style::Side::None {
+        parts.push(format!("float {:?}", s.float));
+    }
+    if s.clear != crate::style::Side::None {
+        parts.push(format!("clear {:?}", s.clear));
+    }
     if s.width != crate::style::Length::Auto {
         parts.push(format!("width {:?}", s.width));
     }

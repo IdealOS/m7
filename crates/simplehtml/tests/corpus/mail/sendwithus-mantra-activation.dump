@@ -26,13 +26,13 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(150.0)}
+                                  LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle, underline true}
                                           Link Inline -> #
                                             "Vafo betapa"
-                                  LayoutTable Table {width Px(400.0)}
+                                  LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
@@ -186,7 +186,7 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {align Center, valign Top}
-                                  LayoutTable Table {align Start, width Px(290.0)}
+                                  LayoutTable Table {align Start, float Left, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -194,7 +194,7 @@ Document Block {bg #ffffff}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {align Left, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Left, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -206,7 +206,7 @@ Document Block {bg #ffffff}
                                                         Presentation cell 1x1 TableCell {Sans, align Center, valign Middle}
                                                           "Wipurim Dewa"
                                                 Presentation cell 1x1 TableCell {align Right, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Right, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -217,7 +217,7 @@ Document Block {bg #ffffff}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {Sans, align Center, valign Middle}
                                                           "Wipurim Dewa"
-                                  LayoutTable Table {align Start, width Px(290.0)}
+                                  LayoutTable Table {align Start, float Right, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -225,7 +225,7 @@ Document Block {bg #ffffff}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {align Left, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Left, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -237,7 +237,7 @@ Document Block {bg #ffffff}
                                                         Presentation cell 1x1 TableCell {Sans, align Center, valign Middle}
                                                           "Wipurim Dewa"
                                                 Presentation cell 1x1 TableCell {align Right, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Right, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -352,13 +352,13 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(150.0)}
+                                  LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle, underline true}
                                           Link Inline -> #
                                             "Vafo betapa"
-                                  LayoutTable Table {width Px(400.0)}
+                                  LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
@@ -512,7 +512,7 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {align Center, valign Top}
-                                  LayoutTable Table {align Start, width Px(290.0)}
+                                  LayoutTable Table {align Start, float Left, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -520,7 +520,7 @@ Document Block {bg #ffffff}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {align Left, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Left, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -532,7 +532,7 @@ Document Block {bg #ffffff}
                                                         Presentation cell 1x1 TableCell {Sans, align Center, valign Middle}
                                                           "Wipurim Dewa"
                                                 Presentation cell 1x1 TableCell {align Right, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Right, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -543,7 +543,7 @@ Document Block {bg #ffffff}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {Sans, align Center, valign Middle}
                                                           "Wipurim Dewa"
-                                  LayoutTable Table {align Start, width Px(290.0)}
+                                  LayoutTable Table {align Start, float Right, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -551,7 +551,7 @@ Document Block {bg #ffffff}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {align Left, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Left, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -563,7 +563,7 @@ Document Block {bg #ffffff}
                                                         Presentation cell 1x1 TableCell {Sans, align Center, valign Middle}
                                                           "Wipurim Dewa"
                                                 Presentation cell 1x1 TableCell {align Right, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Right, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -678,13 +678,13 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(150.0)}
+                                  LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle, underline true}
                                           Link Inline -> #
                                             "Vafo betapa"
-                                  LayoutTable Table {width Px(400.0)}
+                                  LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
@@ -838,7 +838,7 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {align Center, valign Top}
-                                  LayoutTable Table {align Start, width Px(290.0)}
+                                  LayoutTable Table {align Start, float Left, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -846,7 +846,7 @@ Document Block {bg #ffffff}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {align Left, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Left, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -858,7 +858,7 @@ Document Block {bg #ffffff}
                                                         Presentation cell 1x1 TableCell {Sans, align Center, valign Middle}
                                                           "Wipurim Dewa"
                                                 Presentation cell 1x1 TableCell {align Right, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Right, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -869,7 +869,7 @@ Document Block {bg #ffffff}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {Sans, align Center, valign Middle}
                                                           "Wipurim Dewa"
-                                  LayoutTable Table {align Start, width Px(290.0)}
+                                  LayoutTable Table {align Start, float Right, width Px(290.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -877,7 +877,7 @@ Document Block {bg #ffffff}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
                                                 Presentation cell 1x1 TableCell {align Left, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Left, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}
@@ -889,7 +889,7 @@ Document Block {bg #ffffff}
                                                         Presentation cell 1x1 TableCell {Sans, align Center, valign Middle}
                                                           "Wipurim Dewa"
                                                 Presentation cell 1x1 TableCell {align Right, valign Top}
-                                                  LayoutTable Table {align Start, width Px(135.0)}
+                                                  LayoutTable Table {align Start, float Right, width Px(135.0)}
                                                     Generic TableRowGroup {valign Middle}
                                                       Presentation TableRow
                                                         Presentation cell 1x1 TableCell {align Center, valign Top}

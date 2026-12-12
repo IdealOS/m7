@@ -20,7 +20,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                             Link Inline {color #0000ee} -> #
                               img Remote("https://example.com/ft2vmbrrw9jygs516wh35uhkda9o2no8i92xq4kyq7mkbonwpu9wlf.gif") alt="Vado Nuvo" Some(142)xSome(30) {width Px(142.0)}
                           Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(15.0), Px(10.0), Px(10.0)], valign Top}
-                            LayoutTable Table
+                            LayoutTable Table {float Right}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {valign Middle}
@@ -148,7 +148,7 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                             Link Inline {color #0000ee} -> #
                               img Remote("https://example.com/ft2vmbrrw9jygs516wh35uhkda9o2no8i92xq4kyq7mkbonwpu9wlf.gif") alt="Vado Nuvo" Some(142)xSome(30) {width Px(142.0)}
                           Presentation cell 1x1 TableCell {bg #1f1f1f, align Left, width Px(270.0), padding [Px(10.0), Px(15.0), Px(10.0), Px(10.0)], valign Top}
-                            LayoutTable Table
+                            LayoutTable Table {float Right}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {valign Middle}

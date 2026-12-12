@@ -37,7 +37,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Block {align Center, width Percent(100.0)}
                                       Link Inline {color #f7931d, align Left} -> https://example.com/p8ixw
-                                        img Remote("https://example.com/jtqb6rlk4kytjtne5en0dckmqd2e6duwut08xa14ybhfjivsajavxs0wnyvu1c1at5wapb.png") alt="" NonexNone {padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                        img Remote("https://example.com/jtqb6rlk4kytjtne5en0dckmqd2e6duwut08xa14ybhfjivsajavxs0wnyvu1c1at5wapb.png") alt="" NonexNone {clear Both, padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {bg #212121, width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -47,10 +47,10 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Fehepem Talob!"
                                     Generic Block {align Center, width Percent(100.0)}
-                                      img Remote("https://example.com/5a0ksp7z25dr6fx56hcl5leiqd4qk8j9ia0btginf3qnmvdip8ggdcvamwc4llmjvfttx.png") alt="" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                      img Remote("https://example.com/5a0ksp7z25dr6fx56hcl5leiqd4qk8j9ia0btginf3qnmvdip8ggdcvamwc4llmjvfttx.png") alt="" NonexNone {clear Both, margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -71,7 +71,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Inline {weight 700}
-                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(5) Block {size 20, weight 400, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "Fehepem!"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Vocag ludon kihed log wove, ribevitehiz bebipakodu coha, zaj pa bufegoc gifele nelemaheva ne zezuje bi tenusu hukat pehiti. Ne seku zu zecar vecaji, feba bogadoj sonesetedika bewakiw zazakaz rotu ne wifobeh ha cu vogutok bejipidof."
@@ -141,7 +141,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Block {align Center, width Percent(100.0)}
                                       Link Inline {color #f7931d, align Left} -> https://example.com/p8ixw
-                                        img Remote("https://example.com/jtqb6rlk4kytjtne5en0dckmqd2e6duwut08xa14ybhfjivsajavxs0wnyvu1c1at5wapb.png") alt="" NonexNone {width Px(170.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                        img Remote("https://example.com/jtqb6rlk4kytjtne5en0dckmqd2e6duwut08xa14ybhfjivsajavxs0wnyvu1c1at5wapb.png") alt="" NonexNone {clear Both, width Px(170.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)]}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {bg #212121, width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -151,10 +151,10 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                               Generic TableRowGroup {valign Middle}
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
-                                    Heading(1) Block {color #f7931d, size 34, align Center, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
+                                    Heading(1) Block {color #f7931d, size 34, align Center, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], padding [Px(35.0), Px(0.0), Px(15.0), Px(0.0)]}
                                       "Fehepem Talob!"
                                     Generic Block {align Center, width Percent(100.0)}
-                                      img Remote("https://example.com/5a0ksp7z25dr6fx56hcl5leiqd4qk8j9ia0btginf3qnmvdip8ggdcvamwc4llmjvfttx.png") alt="" NonexNone {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                                      img Remote("https://example.com/5a0ksp7z25dr6fx56hcl5leiqd4qk8j9ia0btginf3qnmvdip8ggdcvamwc4llmjvfttx.png") alt="" NonexNone {clear Both, margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
                                   ColumnHeader cell 1x1 TableCell {width Px(0.0), valign Middle}
                     Table Table {width Percent(100.0), valign Top}
                       Generic TableRowGroup {valign Middle}
@@ -175,7 +175,7 @@ Document Block {color #0a0a0a, bg #f0f0f0, size 15, Sans, align Left, width Perc
                                 Row TableRow {valign Top}
                                   ColumnHeader cell 1x1 TableCell {valign Middle}
                                     Generic Inline {weight 700}
-                                      Heading(5) Block {size 20, weight 400, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
+                                      Heading(5) Block {size 20, weight 400, wrap Normal, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                         "Fehepem!"
                                     Paragraph Block {color #777777, margin [Px(0.0), Px(0.0), Px(10.0), Px(0.0)]}
                                       "Vocag ludon kihed log wove, ribevitehiz bebipakodu coha, zaj pa bufegoc gifele nelemaheva ne zezuje bi tenusu hukat pehiti. Ne seku zu zecar vecaji, feba bogadoj sonesetedika bewakiw zazakaz rotu ne wifobeh ha cu vogutok bejipidof."

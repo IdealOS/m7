@@ -26,13 +26,13 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(150.0)}
+                                  LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle}
                                           Link Inline {underline true} -> #
                                             "Bazi luvuhi"
-                                  LayoutTable Table {width Px(400.0)}
+                                  LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
@@ -117,7 +117,7 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(194.0)}
+                                  LayoutTable Table {float Left, width Px(194.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Top}
@@ -127,7 +127,7 @@ Document Block {bg #ffffff}
                                                 Presentation cell 1x1 TableCell {color #ffffff, bg #30373b, size 18, weight 700, Sans, align Center, valign Middle}
                                                   Link Block -> #
                                                     "9. Gafepi Nekesil"
-                                  LayoutTable Table {width Px(203.0)}
+                                  LayoutTable Table {float Left, width Px(203.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {align Right, width Px(11.0), valign Top}
@@ -150,7 +150,7 @@ Document Block {bg #ffffff}
                                                 Presentation cell 1x1 TableCell {bg #30373b, valign Middle}
                                         Presentation cell 1x1 TableCell {align Left, width Px(4.0), valign Top}
                                           img Remote("https://example.com/lksobbio4g0zp5xenxzkrfdwwmqif9iz8oyjxqbvs55deudn4uamxmvr.jpg") alt="" Some(11)xSome(43) {width Px(11.0)} hidden
-                                  LayoutTable Table {width Px(193.0)}
+                                  LayoutTable Table {float Right, width Px(193.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Top}
@@ -291,13 +291,13 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(150.0)}
+                                  LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle}
                                           Link Inline {underline true} -> #
                                             "Bazi luvuhi"
-                                  LayoutTable Table {width Px(400.0)}
+                                  LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
@@ -382,7 +382,7 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(194.0)}
+                                  LayoutTable Table {float Left, width Px(194.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Top}
@@ -392,7 +392,7 @@ Document Block {bg #ffffff}
                                                 Presentation cell 1x1 TableCell {color #ffffff, bg #30373b, size 18, weight 700, Sans, align Center, valign Middle}
                                                   Link Block -> #
                                                     "9. Gafepi Nekesil"
-                                  LayoutTable Table {width Px(203.0)}
+                                  LayoutTable Table {float Left, width Px(203.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {align Right, width Px(11.0), valign Top}
@@ -415,7 +415,7 @@ Document Block {bg #ffffff}
                                                 Presentation cell 1x1 TableCell {bg #30373b, valign Middle}
                                         Presentation cell 1x1 TableCell {align Left, width Px(4.0), valign Top}
                                           img Remote("https://example.com/lksobbio4g0zp5xenxzkrfdwwmqif9iz8oyjxqbvs55deudn4uamxmvr.jpg") alt="" Some(11)xSome(43) {width Px(11.0)} hidden
-                                  LayoutTable Table {width Px(193.0)}
+                                  LayoutTable Table {float Right, width Px(193.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Top}
@@ -556,13 +556,13 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(150.0)}
+                                  LayoutTable Table {float Right, width Px(150.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Right, valign Middle}
                                           Link Inline {underline true} -> #
                                             "Bazi luvuhi"
-                                  LayoutTable Table {width Px(400.0)}
+                                  LayoutTable Table {float Left, width Px(400.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Left, valign Middle}
@@ -647,7 +647,7 @@ Document Block {bg #ffffff}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
-                                  LayoutTable Table {width Px(194.0)}
+                                  LayoutTable Table {float Left, width Px(194.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Top}
@@ -657,7 +657,7 @@ Document Block {bg #ffffff}
                                                 Presentation cell 1x1 TableCell {color #ffffff, bg #30373b, size 18, weight 700, Sans, align Center, valign Middle}
                                                   Link Block -> #
                                                     "9. Gafepi Nekesil"
-                                  LayoutTable Table {width Px(203.0)}
+                                  LayoutTable Table {float Left, width Px(203.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {align Right, width Px(11.0), valign Top}
@@ -680,7 +680,7 @@ Document Block {bg #ffffff}
                                                 Presentation cell 1x1 TableCell {bg #30373b, valign Middle}
                                         Presentation cell 1x1 TableCell {align Left, width Px(4.0), valign Top}
                                           img Remote("https://example.com/lksobbio4g0zp5xenxzkrfdwwmqif9iz8oyjxqbvs55deudn4uamxmvr.jpg") alt="" Some(11)xSome(43) {width Px(11.0)} hidden
-                                  LayoutTable Table {width Px(193.0)}
+                                  LayoutTable Table {float Right, width Px(193.0)}
                                     Generic TableRowGroup {valign Middle}
                                       Presentation TableRow
                                         Presentation cell 1x1 TableCell {valign Top}

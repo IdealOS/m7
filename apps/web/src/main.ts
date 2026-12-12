@@ -7,6 +7,7 @@
 
 import { button, db, hstack, memo, onCleanup, openWindow, opens, signal, surface, textField, toolbar, vstack, web } from "@idealos/sdk";
 import { BOOKMARK, bookmarkFor, bookmarkOf, SEEDED_KEY, SEEDS, titleFor, type Bookmark } from "./bookmarks.ts";
+import { gate } from "./ready.ts";
 import { renameDialog, sidebar } from "./sidebar.ts";
 import style from "./style.css";
 
@@ -16,12 +17,23 @@ const [address, setAddress] = signal(START);
 const [title, setTitle] = signal<string | undefined>(undefined);
 const [loading, setLoading] = signal(true);
 
+// Addresses other apps open go to the page once its first load has started
+// (see ready.ts); `navigate` is set once the page is open.
+let navigate: (url: string) => void = () => {};
+const opened = gate((url) => navigate(url), 10_000);
+
 // Seeding waits on nothing the page needs, so the two go together.
 const [page] = await Promise.all([
   web.open(START, {
-    onUrl: setAddress,
+    onUrl: (url) => {
+      setAddress(url);
+      opened.ready();
+    },
     onTitle: setTitle,
-    onLoad: (load) => setLoading(load !== "complete"),
+    onLoad: (load) => {
+      setLoading(load !== "complete");
+      opened.ready();
+    },
   }),
   seedOnce(),
 ]);
@@ -106,10 +118,11 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
 
 // Addresses other apps open here (Feeds' "Open in Web"), the one it was
 // started for first. Without session (run by hand), there are none.
+navigate = (url) => void page.navigate(url).catch((e: unknown) => console.error("Web couldn't open", url, e));
 const stopOpens = opens.onOpen(
   () => {},
   () => {},
-  (url) => void page.navigate(url).catch((e: unknown) => console.error("Web couldn't open", url, e)),
+  (url) => opened.send(url),
 );
 
 // Whichever ends first ends both: closing the window closes the page, and a page

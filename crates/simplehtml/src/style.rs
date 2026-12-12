@@ -160,6 +160,29 @@ pub enum WhiteSpace {
     PreLine,
 }
 
+/// Where a word too long for its line may break (`overflow-wrap`, or
+/// `word-wrap`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OverflowWrap {
+    /// Never: it overflows its line.
+    Normal,
+    /// Between any two letters, when it doesn't fit on a line of its own.
+    BreakWord,
+    /// The same, and its narrowest is one letter, so a box that shrinks to
+    /// fit its content can be that narrow.
+    Anywhere,
+}
+
+/// Which side a box floats to (`float`), or which floats a box goes below
+/// (`clear`): `Both` is only a clear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Side {
+    None,
+    Left,
+    Right,
+    Both,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ListStyle {
     None,
@@ -238,6 +261,15 @@ pub struct Style {
     pub text_transform: TextTransform,
     #[serde(skip_serializing_if = "initial::white_space")]
     pub white_space: WhiteSpace,
+    /// Break-word to begin with, not CSS's `normal`: mail clients set it on
+    /// a message (Apple Mail does), as one long address would otherwise
+    /// make a whole email wider than its pane.
+    #[serde(skip_serializing_if = "initial::overflow_wrap")]
+    pub overflow_wrap: OverflowWrap,
+    /// `word-break: break-all`: a line breaks between any two letters, to
+    /// fill it.
+    #[serde(skip_serializing_if = "initial::break_all")]
+    pub break_all: bool,
     #[serde(skip_serializing_if = "initial::text_indent")]
     pub text_indent: Length,
     #[serde(skip_serializing_if = "initial::margin")]
@@ -270,6 +302,12 @@ pub struct Style {
     pub visible: bool,
     #[serde(skip_serializing_if = "initial::overflow_hidden")]
     pub overflow_hidden: bool,
+    /// `float`: `None`, `Left` or `Right`. From HTML's `align` on a picture
+    /// or a table too.
+    #[serde(skip_serializing_if = "initial::float")]
+    pub float: Side,
+    #[serde(skip_serializing_if = "initial::clear")]
+    pub clear: Side,
     #[serde(skip_serializing_if = "initial::opacity")]
     pub opacity: f32,
     #[serde(skip_serializing_if = "initial::border_collapse")]
@@ -340,6 +378,12 @@ mod initial {
     pub fn white_space(v: &WhiteSpace) -> bool {
         *v == style().white_space
     }
+    pub fn overflow_wrap(v: &OverflowWrap) -> bool {
+        *v == style().overflow_wrap
+    }
+    pub fn break_all(v: &bool) -> bool {
+        *v == style().break_all
+    }
     pub fn text_indent(v: &Length) -> bool {
         *v == style().text_indent
     }
@@ -382,6 +426,12 @@ mod initial {
     pub fn overflow_hidden(v: &bool) -> bool {
         *v == style().overflow_hidden
     }
+    pub fn float(v: &Side) -> bool {
+        *v == style().float
+    }
+    pub fn clear(v: &Side) -> bool {
+        *v == style().clear
+    }
     pub fn opacity(v: &f32) -> bool {
         *v == style().opacity
     }
@@ -417,6 +467,8 @@ impl Default for Style {
             overline: false,
             text_transform: TextTransform::None,
             white_space: WhiteSpace::Normal,
+            overflow_wrap: OverflowWrap::BreakWord,
+            break_all: false,
             text_indent: Length::Px(0.0),
             margin: [Length::Px(0.0); 4],
             padding: [Length::Px(0.0); 4],
@@ -431,6 +483,8 @@ impl Default for Style {
             list_style: ListStyle::Disc,
             visible: true,
             overflow_hidden: false,
+            float: Side::None,
+            clear: Side::None,
             opacity: 1.0,
             border_collapse: false,
             border_spacing: 2.0,
@@ -515,6 +569,8 @@ impl Style {
             overline: self.overline,
             text_transform: self.text_transform,
             white_space: self.white_space,
+            overflow_wrap: self.overflow_wrap,
+            break_all: self.break_all,
             text_indent: self.text_indent,
             list_style: self.list_style,
             visible: self.visible,
@@ -629,6 +685,27 @@ impl Style {
                     _ => None,
                 },
             ),
+            "overflow-wrap" | "word-wrap" => set(
+                &mut self.overflow_wrap,
+                match lower {
+                    "normal" => Some(OverflowWrap::Normal),
+                    "break-word" => Some(OverflowWrap::BreakWord),
+                    "anywhere" => Some(OverflowWrap::Anywhere),
+                    _ => None,
+                },
+            ),
+            // `break-word` is `normal` with `overflow-wrap: anywhere` (CSS
+            // Text 3); `keep-all` only differs in Chinese, Japanese and
+            // Korean text, which isn't broken between letters here anyway.
+            "word-break" => match lower {
+                "normal" | "keep-all" => self.break_all = false,
+                "break-all" => self.break_all = true,
+                "break-word" => {
+                    self.break_all = false;
+                    self.overflow_wrap = OverflowWrap::Anywhere;
+                }
+                _ => {}
+            },
             "text-indent" => set(&mut self.text_indent, length(lower, size)),
             "margin" => self.margin = sides(lower, size, true).unwrap_or(self.margin),
             "padding" => self.padding = sides(lower, size, false).unwrap_or(self.padding),
@@ -684,6 +761,25 @@ impl Style {
             }
             "visibility" => self.visible = lower == "visible",
             "overflow" | "overflow-x" | "overflow-y" => self.overflow_hidden = lower != "visible",
+            "float" => set(
+                &mut self.float,
+                match lower {
+                    "none" => Some(Side::None),
+                    "left" => Some(Side::Left),
+                    "right" => Some(Side::Right),
+                    _ => None,
+                },
+            ),
+            "clear" => set(
+                &mut self.clear,
+                match lower {
+                    "none" => Some(Side::None),
+                    "left" => Some(Side::Left),
+                    "right" => Some(Side::Right),
+                    "both" => Some(Side::Both),
+                    _ => None,
+                },
+            ),
             "opacity" => {
                 if let Some(o) = number(lower) {
                     self.opacity = o.clamp(0.0, 1.0);
@@ -943,6 +1039,9 @@ const PROPERTIES: &[&str] = &[
     "text-decoration-line",
     "text-transform",
     "white-space",
+    "overflow-wrap",
+    "word-wrap",
+    "word-break",
     "text-indent",
     "margin",
     "padding",
@@ -961,6 +1060,8 @@ const PROPERTIES: &[&str] = &[
     "list-style",
     "visibility",
     "overflow",
+    "float",
+    "clear",
     "overflow-x",
     "overflow-y",
     "opacity",
@@ -1027,6 +1128,8 @@ pub fn verdict(name: &str, value: &str) -> Verdict {
             ("text-decoration", "underline overline line-through"),
             ("text-transform", "capitalize"),
             ("white-space", "pre-line"),
+            ("overflow-wrap", "anywhere"),
+            ("word-break", "break-all"),
             ("text-indent", "33px"),
             ("margin", "33px"),
             ("padding", "33px"),
@@ -1041,6 +1144,8 @@ pub fn verdict(name: &str, value: &str) -> Verdict {
             ("list-style-type", "upper-roman"),
             ("visibility", "hidden"),
             ("overflow", "hidden"),
+            ("float", "left"),
+            ("clear", "both"),
             ("opacity", "0.33"),
             ("border-collapse", "collapse"),
             ("border-spacing", "3px"),
@@ -1396,11 +1501,15 @@ mod tests {
                 "text-decoration" | "text-decoration-line" => "underline",
                 "text-transform" => "uppercase",
                 "white-space" => "pre",
+                "overflow-wrap" | "word-wrap" => "normal",
+                "word-break" => "break-all",
                 "border" => "2px solid red",
                 "border-style" => "dotted",
                 "list-style-type" | "list-style" => "square",
                 "visibility" => "hidden",
                 "overflow" | "overflow-x" | "overflow-y" => "hidden",
+                "float" => "left",
+                "clear" => "both",
                 "opacity" => "0.5",
                 "border-collapse" => "collapse",
                 "direction" => "rtl",
@@ -1410,7 +1519,7 @@ mod tests {
         }
         assert_eq!(verdict("margin-left", "7px"), Verdict::Applied);
         assert_eq!(verdict("border-top-color", "red"), Verdict::Applied);
-        assert_eq!(verdict("float", "left"), Verdict::UnknownProperty);
+        assert_eq!(verdict("position", "absolute"), Verdict::UnknownProperty);
         assert_eq!(verdict("border-top-left-radius", "4px"), Verdict::UnknownProperty);
         assert_eq!(verdict("display", "flex"), Verdict::Approximated);
         assert_eq!(verdict("display", "-webkit-box"), Verdict::UnusedValue);

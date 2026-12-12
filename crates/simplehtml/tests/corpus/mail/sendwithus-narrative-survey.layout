@@ -6,11 +6,11 @@ fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
 fill 303,0 297x56 [31, 31, 31, 255]
-image 313,10 30x30 node 22
-image 348,10 30x30 node 25
-image 383,10 30x30 node 28
-image 418,10 30x30 node 31
-image 453,10 30x30 node 34
+image 415,10 30x30 node 22
+image 450,10 30x30 node 25
+image 485,10 30x30 node 28
+image 520,10 30x30 node 31
+image 555,10 30x30 node 34
 border 0,56 600x315 [0.0, 0.0, 1.0, 0.0]
 text 20,173 30px "Vocuf jaf balenunib ri?"
 text 20,214 13px "Wesi fipijuh da tupepurup ge ri! Tusiki gawo c bowoce tev"
@@ -70,11 +70,11 @@ fill 116,688 48x1 [255, 255, 255, 255]
 fill 200,688 42x1 [255, 255, 255, 255]
 fill 278,688 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
-link 0 313,10 30x30
-link 0 348,10 30x30
-link 0 383,10 30x30
-link 0 418,10 30x30
-link 0 453,10 30x30
+link 0 415,10 30x30
+link 0 450,10 30x30
+link 0 485,10 30x30
+link 0 520,10 30x30
+link 0 555,10 30x30
 link 1 104,430 6x23 90,430 34x23
 link 1 142,430 6x23 128,430 34x23
 link 1 180,430 6x23 166,430 34x23
@@ -98,11 +98,11 @@ fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
 fill 303,0 297x56 [31, 31, 31, 255]
-image 313,10 30x30 node 22
-image 348,10 30x30 node 25
-image 383,10 30x30 node 28
-image 418,10 30x30 node 31
-image 453,10 30x30 node 34
+image 415,10 30x30 node 22
+image 450,10 30x30 node 25
+image 485,10 30x30 node 28
+image 520,10 30x30 node 31
+image 555,10 30x30 node 34
 border 0,56 600x315 [0.0, 0.0, 1.0, 0.0]
 text 20,173 30px "Vocuf jaf balenunib ri?"
 text 20,214 13px "Wesi fipijuh da tupepurup ge ri! Tusiki gawo c bowoce tev"
@@ -162,11 +162,11 @@ fill 116,688 48x1 [255, 255, 255, 255]
 fill 200,688 42x1 [255, 255, 255, 255]
 fill 278,688 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
-link 0 313,10 30x30
-link 0 348,10 30x30
-link 0 383,10 30x30
-link 0 418,10 30x30
-link 0 453,10 30x30
+link 0 415,10 30x30
+link 0 450,10 30x30
+link 0 485,10 30x30
+link 0 520,10 30x30
+link 0 555,10 30x30
 link 1 104,430 6x23 90,430 34x23
 link 1 142,430 6x23 128,430 34x23
 link 1 180,430 6x23 166,430 34x23
@@ -190,11 +190,11 @@ fill 0,0 900x56 [31, 31, 31, 255]
 fill 150,0 303x56 [31, 31, 31, 255]
 image 170,10 142x30 node 15
 fill 453,0 297x56 [31, 31, 31, 255]
-image 463,10 30x30 node 22
-image 498,10 30x30 node 25
-image 533,10 30x30 node 28
-image 568,10 30x30 node 31
-image 603,10 30x30 node 34
+image 565,10 30x30 node 22
+image 600,10 30x30 node 25
+image 635,10 30x30 node 28
+image 670,10 30x30 node 31
+image 705,10 30x30 node 34
 border 0,56 900x315 [0.0, 0.0, 1.0, 0.0]
 text 170,173 30px "Vocuf jaf balenunib ri?"
 text 170,214 13px "Wesi fipijuh da tupepurup ge ri! Tusiki gawo c bowoce tev"
@@ -254,11 +254,11 @@ fill 266,688 48x1 [255, 255, 255, 255]
 fill 350,688 42x1 [255, 255, 255, 255]
 fill 428,688 42x1 [255, 255, 255, 255]
 link 0 170,10 142x30
-link 0 463,10 30x30
-link 0 498,10 30x30
-link 0 533,10 30x30
-link 0 568,10 30x30
-link 0 603,10 30x30
+link 0 565,10 30x30
+link 0 600,10 30x30
+link 0 635,10 30x30
+link 0 670,10 30x30
+link 0 705,10 30x30
 link 1 254,430 6x23 240,430 34x23
 link 1 292,430 6x23 278,430 34x23
 link 1 330,430 6x23 316,430 34x23

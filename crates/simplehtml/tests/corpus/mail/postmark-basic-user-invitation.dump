@@ -7,7 +7,7 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
   Presentation Table {bg #f2f4f6, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
-        Presentation cell 1x1 TableCell {align Center, valign Middle}
+        Presentation cell 1x1 TableCell {align Center, wrap Anywhere, valign Middle}
           Presentation Table {align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
@@ -80,7 +80,7 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
   Presentation Table {bg #f2f4f6, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
-        Presentation cell 1x1 TableCell {align Center, valign Middle}
+        Presentation cell 1x1 TableCell {align Center, wrap Anywhere, valign Middle}
           Presentation Table {align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
@@ -153,7 +153,7 @@ Document Block {color #51545e, bg #f2f4f6, Sans, width Percent(100.0)}
   Presentation Table {bg #f2f4f6, width Percent(100.0)}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
-        Presentation cell 1x1 TableCell {align Center, valign Middle}
+        Presentation cell 1x1 TableCell {align Center, wrap Anywhere, valign Middle}
           Presentation Table {align Start, width Percent(100.0)}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
