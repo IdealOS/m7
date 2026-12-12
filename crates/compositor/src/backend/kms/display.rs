@@ -749,10 +749,11 @@ impl Display {
             // on the primary.
             let primary = atomic.primary_plane();
             let frame_on = match &mut atomic.frame {
-                Some(f) if f.on() && frame_size == mode => {
+                Some(f) if f.on() && frame_size == mode && f.background().is_some() => {
                     let shown = Shown(&self.buffers[self.back].buffer, frame_size);
                     let fbs = f
-                        .background(&self.card, mode)
+                        .background()
+                        .ok_or_else(|| "no background drawn".to_string())
                         .and_then(|bg| Ok((bg, f.alpha_fb(&self.card, self.back, &shown)?)));
                     let mut test = drm::control::atomic::AtomicModeReq::new();
                     let tried = fbs.and_then(|(bg, alpha)| {
@@ -777,7 +778,7 @@ impl Display {
             };
             if !frame_on {
                 atomic.primary(&mut req, fb);
-                if let Some(f) = atomic.frame.as_ref().filter(|f| f.committed) {
+                if let Some(f) = atomic.frame.as_ref().filter(|f| f.is_committed()) {
                     f.add(&mut req, None, frame_size, mode);
                 }
             }
@@ -820,7 +821,7 @@ impl Display {
                 w.committed(window);
             }
             if let Some(f) = &mut atomic.frame {
-                f.committed = frame_on;
+                f.committed(frame_on);
                 check_alpha = frame_on && !std::mem::replace(&mut f.alpha_checked, true);
             }
             self.pending = true;
@@ -916,6 +917,38 @@ impl Display {
     pub fn want_background_plane(&mut self, on: bool) {
         if let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) {
             f.want(on);
+        }
+    }
+
+    /// Get the frame plane's background ready for the next commit: `quad` (the
+    /// desktop's background) at `scale`, drawn into a buffer of its own if none
+    /// holds it. Returns whether the next frame goes over it, so is to leave the
+    /// background out: the setting is on, the driver hasn't refused it, frames are
+    /// the mode's size, and the background is drawn. Otherwise the next commit puts
+    /// the frame back on the primary plane.
+    pub fn prepare_background(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        quad: Option<&crate::scene::QuadItem>,
+        scale: f32,
+    ) -> bool {
+        let (mode, frame_size) = (self.mode_size(), self.render);
+        let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) else { return false };
+        f.unprepare();
+        let Some(quad) = quad.filter(|_| f.on() && frame_size == mode) else { return false };
+        if f.needs_draw(quad, scale)
+            && let Err(e) = self.wait_for_flip()
+        {
+            log::warn!("kms: {e}");
+            return false;
+        }
+        let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) else { return false };
+        match f.prepare(&self.card, target, quad, scale, mode) {
+            Ok(()) => true,
+            Err(e) => {
+                f.refuse(&e);
+                false
+            }
         }
     }
 
@@ -1032,7 +1065,7 @@ impl Drop for Display {
         }
         let (mode, frame_size) = (self.mode_size(), self.render);
         if let Some(atomic) = &self.atomic
-            && let Some(f) = atomic.frame.as_ref().filter(|f| f.committed)
+            && let Some(f) = atomic.frame.as_ref().filter(|f| f.is_committed())
             && let Some(b) = self.buffers.get(self.back)
         {
             // The frame back on the primary before the background goes.

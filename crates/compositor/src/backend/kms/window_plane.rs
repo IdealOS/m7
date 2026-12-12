@@ -54,12 +54,12 @@ struct WindowProps {
 
 /// A buffer the plane shows: a dumb buffer, its framebuffer, and the same memory
 /// as a texture the GPU draws into.
-struct PlaneBuffer {
+pub(super) struct PlaneBuffer {
     buffer: DumbBuffer,
-    fb: framebuffer::Handle,
-    view: wgpu::TextureView,
+    pub(super) fb: framebuffer::Handle,
+    pub(super) view: wgpu::TextureView,
     _texture: wgpu::Texture,
-    size: (u32, u32),
+    pub(super) size: (u32, u32),
     /// What's drawn in it, and at what scale.
     drawn: Option<(Vec<Layer>, f32)>,
 }
@@ -307,7 +307,9 @@ impl WindowPlane {
 }
 
 /// A `size` buffer: a dumb buffer, its framebuffer, and the GPU's view of it.
-fn make(card: &Card, target: &Offscreen, size: (u32, u32)) -> Result<PlaneBuffer, String> {
+/// An ARGB8888 buffer of `size` for a plane, with its framebuffer, imported into
+/// `target` to draw into.
+pub(super) fn make(card: &Card, target: &Offscreen, size: (u32, u32)) -> Result<PlaneBuffer, String> {
     let buffer = card
         .create_dumb_buffer(size, DrmFourcc::Argb8888, 32)
         .map_err(|e| format!("a {}x{} buffer for the window plane: {e}", size.0, size.1))?;
@@ -347,7 +349,7 @@ fn make(card: &Card, target: &Offscreen, size: (u32, u32)) -> Result<PlaneBuffer
     }
 }
 
-fn free(card: &Card, b: PlaneBuffer) {
+pub(super) fn free(card: &Card, b: PlaneBuffer) {
     let _ = card.destroy_framebuffer(b.fb);
     let _ = card.destroy_dumb_buffer(b.buffer);
 }
