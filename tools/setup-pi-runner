@@ -14,9 +14,15 @@
 # starts at login. Jobs run in DIR/_work, a clone of their own. Running it again
 # re-registers the same runner.
 #
+# It also installs a launchd agent, org.idealos.pi-nightly, that starts
+# .github/workflows/pi-nightly.yml at 3 AM (through gh, as you), but only between
+# 2 and 6 AM: launchd runs a missed time when the Mac wakes, and the Pi is in use
+# during the day. Its log is DIR/pi-nightly-dispatch.log.
+#
 # Afterwards:
 #   - The Mac has to be awake at 3 AM: sudo pmset repeat wakeorpoweron MTWRFSU 02:55:00
-#   - Stop it: DIR/svc.sh stop; remove it: DIR/svc.sh uninstall, then
+#   - Stop the nightly start: launchctl bootout gui/$(id -u)/org.idealos.pi-nightly
+#   - Stop the runner: DIR/svc.sh stop; remove it: DIR/svc.sh uninstall, then
 #     DIR/config.sh remove --token "$(gh api -X POST repos/IdealOS/m7/actions/runners/remove-token --jq .token)"
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -55,4 +61,38 @@ KNOWN_HOSTS=$DIR/device/known_hosts
 ENV
 [ -f .service ] || ./svc.sh install
 ./svc.sh start
+
+# Start the nightly run at 3 AM, from here rather than GitHub's schedule (see
+# .github/workflows/pi-nightly.yml).
+cat >dispatch-nightly <<SCRIPT
+#!/bin/sh
+# Started by launchd at 3 AM (org.idealos.pi-nightly); tools/setup-pi-runner wrote it.
+hour=\$(date +%H)
+if [ "\$hour" -lt 2 ] || [ "\$hour" -ge 6 ]; then
+	echo "\$(date): \$hour o'clock is outside 2-6 AM; not starting the Pi nightly run"
+	exit 0
+fi
+echo "\$(date): starting the Pi nightly run"
+exec "$(command -v gh)" api -X POST repos/$GH_REPO/actions/workflows/pi-nightly.yml/dispatches -f ref=main
+SCRIPT
+chmod 755 dispatch-nightly
+AGENT="$HOME/Library/LaunchAgents/org.idealos.pi-nightly.plist"
+mkdir -p "$(dirname "$AGENT")"
+cat >"$AGENT" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>org.idealos.pi-nightly</string>
+	<key>ProgramArguments</key><array><string>$DIR/dispatch-nightly</string></array>
+	<key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
+	<key>EnvironmentVariables</key><dict><key>PATH</key><string>$PATH</string><key>HOME</key><string>$HOME</string></dict>
+	<key>StandardOutPath</key><string>$DIR/pi-nightly-dispatch.log</string>
+	<key>StandardErrorPath</key><string>$DIR/pi-nightly-dispatch.log</string>
+</dict>
+</plist>
+PLIST
+launchctl bootout "gui/$(id -u)/org.idealos.pi-nightly" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$AGENT"
 echo "The runner is installed in $DIR and listening for jobs labelled idealos-pi."
+echo "launchd starts the nightly run at 3 AM (org.idealos.pi-nightly)."
