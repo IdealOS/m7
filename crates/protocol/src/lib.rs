@@ -20,6 +20,7 @@ pub mod jellyfin;
 pub mod mail;
 pub mod model;
 pub mod net;
+pub mod passwords;
 pub mod pdf;
 pub mod perm;
 pub mod progress;

@@ -552,6 +552,42 @@ services and apps may keep secrets (each sees only its own).
 | `delete` | `{name}` | null |
 | `list` | none | `{names}` |
 
+## passwords: the password vault
+
+`passwordsd` keeps website logins (#780). Each is sealed under a random vault
+key, which is kept wrapped under a key from the person's passphrase (Argon2id)
+and held in memory only while the vault is unlocked. It starts locked, and
+`lock` drops the key. Locked, everything but `status`, `lock`, `setup` and
+`unlock` answers `locked`. After three wrong passphrases in a row, each more
+try waits twice as long as the last (`try_later`), up to five minutes.
+
+Who may do what is decided by passwordsd itself: the Passwords app
+(`org.idealos.passwords`, with `service:passwords`) manages logins; Web
+(browser-host) reads and saves only the logins of an origin it names; the
+compositor's prompt and tools give the passphrase; anyone may ask for the
+`status` and `lock` it. Other apps are refused even if granted the service, and
+nothing but the Passwords app and Web sees a password.
+
+| method | params | result | who |
+| --- | --- | --- | --- |
+| `status` | none | `{set_up, locked}` | anyone |
+| `lock` | none | null | anyone |
+| `setup` | `{passphrase}` | null; unlocked | compositor, tools |
+| `unlock` | `{passphrase}` | null | compositor, tools |
+| `change_passphrase` | `{old, new}` | null | compositor, tools |
+| `list` | none | `{entries}`: `{id, title, origins, username, modified, last_used?}` by title | Passwords app, compositor, tools |
+| `matches` | `{origin}` | `{entries}` for exactly that origin | Passwords app, Web |
+| `get` | `{id, origin?}` | the login, with `password`, `notes` and `otp?` | Passwords app; Web with the page's `origin` |
+| `put` | `{id?, title, origins, username, password, notes, otp?, origin?}` | `{id}` | Passwords app; Web with the page's `origin` |
+| `delete` | `{id}` | null | Passwords app |
+
+Origins are `scheme://host[:port]` (`http` or `https`), and a whole URL is cut
+down to one. From Web, `put` without an `id` saves a login for its `origin`
+only; with an `id`, it changes only the username and password of a login
+already for that origin. `osctl passwords (status | setup | unlock | lock |
+passphrase | list)` reads passphrases from standard input and never prints a
+password.
+
 ## pty: terminals
 
 `ptyd` runs shells on pseudo-terminals and parses their output into screens.

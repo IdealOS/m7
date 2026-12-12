@@ -9,7 +9,7 @@
 </defs>
 <rect x="0" y="0" width="1600" height="1420" rx="0" fill="#F2F4F6" stroke="none" stroke-width="0"/>
 <text x="24" y="46" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#17202B" text-anchor="start">IdealOS — high-level architecture</text>
-<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 11 Dec 2026</text>
+<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 12 Dec 2026</text>
 <rect x="24" y="76" width="1552" height="124" rx="12" fill="#E8ECF0" stroke="none" stroke-width="0"/>
 <text x="44" y="106" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#17202B" text-anchor="start">Apps</text>
 <text x="44" y="128" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">TypeScript, written</text>
@@ -117,86 +117,90 @@
 <text x="682" y="673" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5A6574" text-anchor="start">• Queries and live queries</text>
 <text x="682" y="692" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5A6574" text-anchor="start">• Full-text search and links</text>
 <text x="682" y="711" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5A6574" text-anchor="start">• Blobs, history, undo, snapshots</text>
-<rect x="1012" y="530" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="537" width="4" height="28" rx="2" fill="#1C6A85"/>
+<rect x="1012" y="530" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="537" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
 <text x="1026" y="549" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">permd</text>
 <text x="1026" y="566" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Grants and the audit log</text>
-<rect x="1292" y="530" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="537" width="4" height="28" rx="2" fill="#1C6A85"/>
+<rect x="1292" y="530" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="537" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
 <text x="1306" y="549" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">secretsd</text>
 <text x="1306" y="566" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Encrypted secrets per owner</text>
-<rect x="1012" y="580" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="587" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1026" y="599" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">audiod</text>
-<text x="1026" y="616" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Playback queue, mixing, ALSA</text>
-<rect x="1292" y="580" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="587" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1306" y="599" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">importd</text>
-<text x="1306" y="616" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">USB / SMB files → documents</text>
-<rect x="1012" y="630" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="637" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1026" y="649" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">maild</text>
-<text x="1026" y="666" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Gmail and Google contacts sync</text>
-<rect x="1292" y="630" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="637" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1306" y="649" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">netd</text>
-<text x="1306" y="666" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">NetworkManager over D-Bus</text>
-<rect x="1012" y="680" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="687" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1026" y="699" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">btd</text>
-<text x="1026" y="716" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Bluetooth pairing, over BlueZ</text>
-<rect x="1292" y="680" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="687" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1306" y="699" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">feedd</text>
-<text x="1306" y="716" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">RSS feeds, fetched and read sandboxed</text>
-<rect x="1012" y="730" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="737" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1026" y="749" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">ptyd</text>
-<text x="1026" y="766" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Shells on pseudo-terminals</text>
-<rect x="1292" y="730" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="737" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1306" y="749" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">sysmond</text>
-<text x="1306" y="766" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">CPU, memory, disk, GPU stats</text>
-<rect x="1012" y="780" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="787" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1026" y="799" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">backupd</text>
-<text x="1026" y="816" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Backs the database up to USB drives</text>
-<rect x="1292" y="780" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="787" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1306" y="799" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">videod</text>
-<text x="1306" y="816" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">H.264 on the hardware decoder</text>
-<rect x="1012" y="830" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="837" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1026" y="849" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">weatherd</text>
-<text x="1026" y="866" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Places and weather, from Open-Meteo</text>
-<rect x="1292" y="830" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="837" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1306" y="849" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">pdfd</text>
-<text x="1306" y="866" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">PDF pages, read by a sandboxed worker</text>
-<rect x="1012" y="880" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="887" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1026" y="899" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">speechd</text>
-<text x="1026" y="916" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Text to speech, sherpa-onnx on the CPU</text>
-<rect x="1292" y="880" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="887" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1306" y="899" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">sociald</text>
-<text x="1306" y="916" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Posts to Bluesky; secrets in secretsd</text>
-<rect x="1012" y="930" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="937" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1026" y="949" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">synthd</text>
-<text x="1026" y="966" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Synthesized sound effects, mixed by audiod</text>
-<rect x="1292" y="930" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="937" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1306" y="949" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">modeld</text>
-<text x="1306" y="966" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">On-device models: OCR for scanned PDFs</text>
-<rect x="1012" y="980" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1012" y="987" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1026" y="999" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">jellyfind</text>
-<text x="1026" y="1016" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">A Jellyfin server's library → documents</text>
-<rect x="1292" y="980" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<rect x="1292" y="987" width="4" height="28" rx="2" fill="#1C6A85"/>
-<text x="1306" y="999" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">browser-host</text>
-<text x="1306" y="1016" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Servo, drawing pages offscreen</text>
+<rect x="1012" y="575.4545454545455" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="582.4545454545455" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="594.4545454545455" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">audiod</text>
+<text x="1026" y="611.4545454545455" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Playback queue, mixing, ALSA</text>
+<rect x="1292" y="575.4545454545455" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="582.4545454545455" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="594.4545454545455" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">importd</text>
+<text x="1306" y="611.4545454545455" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">USB / SMB files → documents</text>
+<rect x="1012" y="620.9090909090909" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="627.9090909090909" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="639.9090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">maild</text>
+<text x="1026" y="656.9090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Gmail and Google contacts sync</text>
+<rect x="1292" y="620.9090909090909" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="627.9090909090909" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="639.9090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">netd</text>
+<text x="1306" y="656.9090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">NetworkManager over D-Bus</text>
+<rect x="1012" y="666.3636363636364" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="673.3636363636364" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="685.3636363636364" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">btd</text>
+<text x="1026" y="702.3636363636364" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Bluetooth pairing, over BlueZ</text>
+<rect x="1292" y="666.3636363636364" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="673.3636363636364" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="685.3636363636364" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">feedd</text>
+<text x="1306" y="702.3636363636364" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">RSS feeds, fetched and read sandboxed</text>
+<rect x="1012" y="711.8181818181818" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="718.8181818181818" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="730.8181818181818" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">ptyd</text>
+<text x="1026" y="747.8181818181818" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Shells on pseudo-terminals</text>
+<rect x="1292" y="711.8181818181818" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="718.8181818181818" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="730.8181818181818" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">sysmond</text>
+<text x="1306" y="747.8181818181818" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">CPU, memory, disk, GPU stats</text>
+<rect x="1012" y="757.2727272727273" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="764.2727272727273" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="776.2727272727273" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">backupd</text>
+<text x="1026" y="793.2727272727273" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Backs the database up to USB drives</text>
+<rect x="1292" y="757.2727272727273" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="764.2727272727273" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="776.2727272727273" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">videod</text>
+<text x="1306" y="793.2727272727273" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">H.264 on the hardware decoder</text>
+<rect x="1012" y="802.7272727272727" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="809.7272727272727" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="821.7272727272727" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">weatherd</text>
+<text x="1026" y="838.7272727272727" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Places and weather, from Open-Meteo</text>
+<rect x="1292" y="802.7272727272727" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="809.7272727272727" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="821.7272727272727" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">pdfd</text>
+<text x="1306" y="838.7272727272727" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">PDF pages, read by a sandboxed worker</text>
+<rect x="1012" y="848.1818181818182" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="855.1818181818182" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="867.1818181818182" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">speechd</text>
+<text x="1026" y="884.1818181818182" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Text to speech, sherpa-onnx on the CPU</text>
+<rect x="1292" y="848.1818181818182" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="855.1818181818182" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="867.1818181818182" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">sociald</text>
+<text x="1306" y="884.1818181818182" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Posts to Bluesky; secrets in secretsd</text>
+<rect x="1012" y="893.6363636363636" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="900.6363636363636" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="912.6363636363636" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">synthd</text>
+<text x="1026" y="929.6363636363636" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Synthesized sound effects, mixed by audiod</text>
+<rect x="1292" y="893.6363636363636" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="900.6363636363636" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="912.6363636363636" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">modeld</text>
+<text x="1306" y="929.6363636363636" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">On-device models: OCR for scanned PDFs</text>
+<rect x="1012" y="939.090909090909" width="548" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="946.090909090909" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="958.090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">passwordsd</text>
+<text x="1026" y="975.090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Website logins, locked by a passphrase</text>
+<rect x="1012" y="984.5454545454545" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="991.5454545454545" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1026" y="1003.5454545454545" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">jellyfind</text>
+<text x="1026" y="1020.5454545454545" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">A Jellyfin server's library → documents</text>
+<rect x="1292" y="984.5454545454545" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="991.5454545454545" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="1003.5454545454545" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">browser-host</text>
+<text x="1306" y="1020.5454545454545" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Servo, drawing pages offscreen</text>
 <path d="M 1146 1022 L 1146 1046" fill="none" stroke="#1C6A85" stroke-width="1.6" stroke-dasharray="6 4"/>
 <path d="M 1426 1022 L 1426 1046 L 590 1046 L 590 1024" fill="none" stroke="#1C6A85" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#head-1C6A85)"/>
 <text x="868" y="1062" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#1C6A85" text-anchor="middle">PDF pages and web pages: memfd or dma-buf descriptors handed over the bus; the pixels never pass through it</text>

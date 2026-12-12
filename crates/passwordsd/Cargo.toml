@@ -1,0 +1,25 @@
+[package]
+name = "passwordsd"
+description = "The passwords service: a vault of website logins, locked by the person's passphrase."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+protocol.workspace = true
+bus-client.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+# The same audited RustCrypto crates as secretsd and backup-crypto.
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+zeroize = "1.8"
+getrandom = "0.3"
+
+[dev-dependencies]
+busd = { path = "../busd" }

@@ -1,0 +1,321 @@
+//! Passwords: the vault of website logins, kept by `passwordsd`.
+//!
+//! passwordsd claims `passwords`. Each login is sealed under a random vault key,
+//! which is kept wrapped under a key from the person's passphrase (Argon2id) and
+//! held only in passwordsd's memory while the vault is unlocked. Locked, it
+//! answers only `status`, `lock`, `setup` and `unlock`.
+//!
+//! Who may do what is decided by passwordsd from the sender the broker stamped:
+//!
+//! - **The Passwords app** ([`APP`]) may do everything but type the passphrase.
+//! - **Web** (the `web` service, browser-host) may ask for the logins of an
+//!   origin it names itself (`matches`), read one of them (`get` with that
+//!   `origin`), and save one for that origin (`put` with `origin`).
+//! - **The compositor and tools** (`osctl`) may `setup`, `unlock` and
+//!   `change_passphrase`, since that's where the passphrase is typed, and `list`
+//!   (no passwords). Nothing outside the Passwords app and Web sees a password.
+//! - **Anyone** may ask for the `status` and `lock` the vault.
+//!
+//! Apps other than the Passwords app are refused even if granted the service.
+
+use serde::{Deserialize, Serialize};
+
+/// The name passwordsd claims.
+pub const SERVICE: &str = "passwords";
+
+/// The one app that may manage the vault.
+pub const APP: &str = "org.idealos.passwords";
+
+/// The service that fills and saves passwords in web pages (browser-host).
+pub const WEB: &str = "web";
+
+/// Shortest passphrase, in characters.
+pub const MIN_PASSPHRASE_CHARS: usize = 8;
+/// Longest passphrase, in bytes.
+pub const MAX_PASSPHRASE_BYTES: usize = 1024;
+/// Most logins in the vault.
+pub const MAX_ENTRIES: usize = 10_000;
+/// Most origins one login is for.
+pub const MAX_ORIGINS: usize = 32;
+/// Longest title, username, password, origin or one-time-code setup, in bytes.
+pub const MAX_FIELD_BYTES: usize = 4096;
+/// Longest notes, in bytes.
+pub const MAX_NOTES_BYTES: usize = 32 * 1024;
+
+/// passwordsd's methods.
+///
+/// | method              | params                   | result | who |
+/// |---------------------|--------------------------|--------|-----|
+/// | `status`            | none                     | [`StatusResult`] | anyone |
+/// | `lock`              | none                     | null | anyone |
+/// | `setup`             | [`SetupParams`]          | null; the vault is unlocked | compositor, tools |
+/// | `unlock`            | [`UnlockParams`]         | null | compositor, tools |
+/// | `change_passphrase` | [`ChangePassphraseParams`] | null | compositor, tools |
+/// | `list`              | none                     | [`ListResult`] | Passwords app, compositor, tools |
+/// | `matches`           | [`OriginParams`]         | [`ListResult`] | Passwords app, Web |
+/// | `get`               | [`GetParams`]            | [`Entry`] | Passwords app; Web with `origin` |
+/// | `put`               | [`PutParams`]            | [`PutResult`] | Passwords app; Web with `origin` |
+/// | `delete`            | [`IdParams`]             | null | Passwords app |
+pub mod method {
+    pub const STATUS: &str = "status";
+    pub const LOCK: &str = "lock";
+    pub const SETUP: &str = "setup";
+    pub const UNLOCK: &str = "unlock";
+    pub const CHANGE_PASSPHRASE: &str = "change_passphrase";
+    pub const LIST: &str = "list";
+    pub const MATCHES: &str = "matches";
+    pub const GET: &str = "get";
+    pub const PUT: &str = "put";
+    pub const DELETE: &str = "delete";
+}
+
+/// passwordsd's own error codes, beside the bus's.
+pub mod code {
+    /// The vault has no passphrase yet: `setup` first.
+    pub const NOT_SET_UP: &str = "not_set_up";
+    /// `setup` on a vault that already has a passphrase.
+    pub const ALREADY_SET_UP: &str = "already_set_up";
+    /// The vault is locked: `unlock` first.
+    pub const LOCKED: &str = "locked";
+    /// The passphrase didn't open the vault.
+    pub const WRONG_PASSPHRASE: &str = "wrong_passphrase";
+    /// Too many wrong passphrases: wait before trying again (the message says how long).
+    pub const TRY_LATER: &str = "try_later";
+    /// No login has that id (or, for Web, none for that origin).
+    pub const NOT_FOUND: &str = "not_found";
+}
+
+/// Result of `status`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct StatusResult {
+    /// Whether the vault has a passphrase.
+    pub set_up: bool,
+    pub locked: bool,
+}
+
+/// Params of `setup`: the vault's first passphrase.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SetupParams {
+    pub passphrase: String,
+}
+
+/// Params of `unlock`.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UnlockParams {
+    pub passphrase: String,
+}
+
+/// Params of `change_passphrase`.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ChangePassphraseParams {
+    pub old: String,
+    pub new: String,
+}
+
+// Never print a passphrase, even in a debug log.
+macro_rules! redacted_debug {
+    ($($t:ident),+) => {$(
+        impl std::fmt::Debug for $t {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(concat!(stringify!($t), "(..)"))
+            }
+        }
+    )+};
+}
+redacted_debug!(SetupParams, UnlockParams, ChangePassphraseParams);
+
+/// Params of `matches`: a page's origin, such as `https://bsky.app`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OriginParams {
+    pub origin: String,
+}
+
+/// Params of `get`. Web must name the page's `origin`, and gets the login only if
+/// it's for that origin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct GetParams {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+}
+
+/// Params of `delete`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct IdParams {
+    pub id: String,
+}
+
+/// A login without its password, as `list` and `matches` give them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Summary {
+    pub id: String,
+    pub title: String,
+    /// Origins such as `https://accounts.google.com`.
+    pub origins: Vec<String>,
+    pub username: String,
+    /// Milliseconds since 1970.
+    pub modified: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used: Option<i64>,
+}
+
+/// Result of `list` and `matches`, sorted by title (case ignored).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ListResult {
+    pub entries: Vec<Summary>,
+}
+
+/// A whole login, as `get` gives it and as it's sealed in the vault.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Entry {
+    pub id: String,
+    pub title: String,
+    pub origins: Vec<String>,
+    pub username: String,
+    pub password: String,
+    #[serde(default)]
+    pub notes: String,
+    /// A one-time-code setup (`otpauth://…`), kept from imports; nothing shows it yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otp: Option<String>,
+    pub created: i64,
+    pub modified: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used: Option<i64>,
+}
+
+impl std::fmt::Debug for Entry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Entry").field("id", &self.id).field("origins", &self.origins).finish_non_exhaustive()
+    }
+}
+
+/// Params of `put`: a new login (no `id`), or a change to one (its `id`).
+///
+/// From Web, `origin` is the page's origin: a new login is for that origin only,
+/// and a change may only touch a login already for it.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PutParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub origins: Vec<String>,
+    #[serde(default)]
+    pub username: String,
+    pub password: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otp: Option<String>,
+    /// Web only: the page the login was typed into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+}
+
+impl std::fmt::Debug for PutParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PutParams")
+            .field("id", &self.id)
+            .field("origins", &self.origins)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Result of `put`: the login's id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PutResult {
+    pub id: String,
+}
+
+/// `typed` as an origin (`scheme://host[:port]`, lower case, no default port), or
+/// None if it isn't an `http` or `https` address. A path, query or fragment is
+/// dropped, so a page's whole URL may be given.
+pub fn origin(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    let (scheme, rest) = typed.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let default_port = match scheme.as_str() {
+        "https" => "443",
+        "http" => "80",
+        _ => return None,
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    // No user:password@ in an origin.
+    if authority.contains('@') || authority.is_empty() {
+        return None;
+    }
+    let (host, port) = match authority.rsplit_once(':') {
+        // An IPv6 literal's colons are inside its brackets.
+        Some((h, p)) if !p.contains(']') => (h, Some(p)),
+        _ => (authority, None),
+    };
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_suffix('.').unwrap_or(&host);
+    let ok_host = !host.is_empty()
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '[' | ']' | ':'));
+    if !ok_host {
+        return None;
+    }
+    match port {
+        None => Some(format!("{scheme}://{host}")),
+        Some(p) if p.is_empty() || p == default_port => Some(format!("{scheme}://{host}")),
+        Some(p) => {
+            let n: u16 = p.parse().ok()?;
+            Some(format!("{scheme}://{host}:{n}"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn origins_are_normalised() {
+        assert_eq!(
+            origin("https://Accounts.Google.com/signin?x=1").as_deref(),
+            Some("https://accounts.google.com")
+        );
+        assert_eq!(origin("https://bsky.app:443").as_deref(), Some("https://bsky.app"));
+        assert_eq!(origin("http://192.168.86.51:8080/").as_deref(), Some("http://192.168.86.51:8080"));
+        assert_eq!(origin("https://example.com.").as_deref(), Some("https://example.com"));
+        assert_eq!(origin("http://[::1]:8766/cb").as_deref(), Some("http://[::1]:8766"));
+        assert_eq!(origin("http://[::1]/").as_deref(), Some("http://[::1]"));
+        assert_eq!(origin("ftp://example.com"), None);
+        assert_eq!(origin("example.com"), None);
+        assert_eq!(origin("https://user:pw@example.com"), None);
+        assert_eq!(origin("https://exa mple.com"), None);
+        assert_eq!(origin("https://example.com:99999"), None);
+    }
+
+    #[test]
+    fn passphrases_and_passwords_stay_out_of_debug() {
+        let p = UnlockParams { passphrase: "hunter22".into() };
+        assert!(!format!("{p:?}").contains("hunter22"));
+        let put = PutParams {
+            id: None,
+            title: String::new(),
+            origins: vec![],
+            username: "josh".into(),
+            password: "hunter22".into(),
+            notes: String::new(),
+            otp: None,
+            origin: None,
+        };
+        assert!(!format!("{put:?}").contains("hunter22"));
+    }
+}
