@@ -54,8 +54,9 @@ export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, si
   return `Last backup ${when(last.taken)}: ${docs} and ${files}, ${size(last.bytes_total)} in all; ${size(last.bytes_uploaded)} sent.${mail}`;
 }
 
-/** The document types the sync switch syncs. */
-export const SYNC_TYPES: readonly string[] = ["Todo"];
+/** The document types the sync switch syncs: the Todo app's to-dos, projects and
+ * areas (the Mac To-Do app, clients/todo-mac, syncs the same three). */
+export const SYNC_TYPES: readonly string[] = ["Todo", "Project", "Area"];
 
 /** Sync with the vault's other devices, in a line; `when` formats a time. */
 export function syncLine(s: SyncStatus, when: (ms: number) => string): string {
