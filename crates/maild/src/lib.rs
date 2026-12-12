@@ -284,13 +284,40 @@ impl Shared {
         )
     }
 
-    /// Tell Gmail what apps changed, then bring the documents up to date.
+    /// Tell Gmail what apps changed, then bring the documents up to date: the
+    /// contacts and calendars first, which are quick, so a new account's show
+    /// in a minute rather than after its first mail (2,000 emails, about 20
+    /// minutes of Gmail's quota).
     async fn run_sync(&self) {
         let Some(engine) = self.engine() else { return };
         let _busy = self.busy.lock().await;
         self.status.send_modify(|s| s.state = MailState::Syncing);
+        let pushed = engine.push().await;
+        // The contacts: their own errors go in MailAccount.contacts.
+        if let Some(contacts) = self.contacts() {
+            let synced = match contacts.push().await {
+                Ok(()) => contacts.sync().await,
+                Err(e) => Err(e),
+            };
+            if let Err(e) = synced {
+                log::info!("maild: contacts sync failed: {e}");
+            }
+        }
+        // And the calendars, whose errors go in MailAccount.calendar.
+        if let Some(calendar) = self.calendar() {
+            let synced = match calendar.push().await {
+                Ok(()) => calendar.sync().await.map(|_| ()),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = synced {
+                log::info!("maild: calendar sync failed: {e}");
+            }
+        }
+        if self.engine().is_none() {
+            return; // signed out meanwhile
+        }
         let progress = |p| self.status.send_modify(|s| s.progress = Some(p));
-        let result = match engine.push().await {
+        let result = match pushed {
             Ok(()) => engine.sync(&progress).await,
             Err(e) => Err(e),
         };
@@ -306,30 +333,6 @@ impl Shared {
                 log::info!("maild: removing old mail waits: {e}");
             }
             let _ = engine.note_stored().await;
-        }
-        // And the contacts: their own errors go in MailAccount.contacts.
-        if result.is_ok()
-            && let Some(contacts) = self.contacts()
-        {
-            let synced = match contacts.push().await {
-                Ok(()) => contacts.sync().await,
-                Err(e) => Err(e),
-            };
-            if let Err(e) = synced {
-                log::info!("maild: contacts sync failed: {e}");
-            }
-        }
-        // And the calendars, whose errors go in MailAccount.calendar.
-        if result.is_ok()
-            && let Some(calendar) = self.calendar()
-        {
-            let synced = match calendar.push().await {
-                Ok(()) => calendar.sync().await.map(|_| ()),
-                Err(e) => Err(e),
-            };
-            if let Err(e) = synced {
-                log::info!("maild: calendar sync failed: {e}");
-            }
         }
         let problem = result.as_ref().err().map(|e| e.to_string());
         if let Some(why) = &problem {
