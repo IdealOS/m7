@@ -1,0 +1,73 @@
+Document
+  Heading(1) "Bluetooth headphones"
+    Text "Bluetooth headphones"
+  Paragraph
+    Text "Play sound through wireless headphones and speakers. Pair a device once, and it connects again by itself whenever it's turned on nearby."
+  Text "Open Bluetooth settings"
+  Text "Sound settings"
+  Heading(2) "Pairing a device"
+    Text "Pairing a device"
+  List
+    ListItem "1Put the headphones in pairing mode. On most, you hold the power button until a light flashes blue; the box they came in says how."
+      Text "1"
+      Text "Put the headphones in pairing mode. On most, you hold the power button until a light flashes blue; the box they came in says how."
+    ListItem "2Open Settings → Bluetooth and choose Search. Devices nearby appear in the list within a few seconds."
+      Text "2"
+      Text "Open"
+      Text "Settings → Bluetooth"
+      Text "and choose"
+      Text "Search"
+      Text ". Devices nearby appear in the list within a few seconds."
+    ListItem "3Choose your headphones. Some ask you to confirm a six-digit code: check it's the same on both, then choose Pair."
+      Text "3"
+      Text "Choose your headphones. Some ask you to confirm a six-digit code: check it's the same on both, then choose"
+      Text "Pair"
+      Text "."
+    ListItem "4When the list says Connected, sound plays through them. Choose the speaker icon in the top bar to switch back to the built-in speakers."
+      Text "4"
+      Text "When the list says"
+      Text "Connected"
+      Text ", sound plays through them. Choose the speaker icon in the top bar to switch back to the built-in speakers."
+  Text "i"
+  Paragraph
+    Text "Paired devices are remembered across restarts. You only pair a device again after choosing"
+    Text "Forget"
+    Text "for it, or after pairing it with too many other computers."
+  Heading(2) "Switching between outputs"
+    Text "Switching between outputs"
+  Paragraph
+    Text "The speaker icon in the top bar lists every output: the built-in speakers, HDMI, and each connected Bluetooth device. The volume slider under it sets the volume for the output that's chosen, and each output keeps its own volume."
+  Paragraph
+    Text "Press"
+    Code
+      Text "Fn"
+    Code
+      Text "F12"
+    Text "to turn the volume up and"
+    Code
+      Text "Fn"
+    Code
+      Text "F11"
+    Text "to turn it down."
+  Text "!"
+  Paragraph
+    Text "Only one Bluetooth device plays at a time. Connecting a second pair of headphones moves the sound to them."
+  Heading(2) "If something goes wrong"
+    Text "If something goes wrong"
+  Group collapsed
+    Button "My headphones don't show up when I search"
+      Text "My headphones don't show up when I search"
+  Group collapsed
+    Button "The sound cuts in and out"
+      Text "The sound cuts in and out"
+  Group collapsed
+    Button "The microphone doesn't work"
+      Text "The microphone doesn't work"
+  Paragraph
+    Text "See also:"
+    Link "Sound and volume" -> sound.html
+      Text "Sound and volume"
+    Text ","
+    Link "all Settings help" -> index.html
+      Text "all Settings help"
+    Text "."

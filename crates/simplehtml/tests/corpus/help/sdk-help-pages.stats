@@ -1,0 +1,65 @@
+normalize: 5546 allocations
+
+== 360px
+fuel 320
+allocations 574
+boxes 55
+text_runs 110
+words 331
+intrinsic_hits 0
+intrinsic_misses 22
+aside_hits 0
+aside_misses 0
+cells_reused 0
+table_passes 2
+most_table_passes 2
+lines 88
+paints 188
+
+== 600px
+fuel 306
+allocations 559
+boxes 55
+text_runs 110
+words 331
+intrinsic_hits 0
+intrinsic_misses 22
+aside_hits 0
+aside_misses 0
+cells_reused 0
+table_passes 2
+most_table_passes 2
+lines 74
+paints 177
+
+== 900px
+fuel 295
+allocations 544
+boxes 55
+text_runs 110
+words 331
+intrinsic_hits 0
+intrinsic_misses 22
+aside_hits 0
+aside_misses 0
+cells_reused 0
+table_passes 2
+most_table_passes 2
+lines 63
+paints 166
+
+== resized 600, 595, 590px
+fuel 239
+allocations 381
+boxes 48
+text_runs 64
+words 0
+intrinsic_hits 1
+intrinsic_misses 0
+aside_hits 0
+aside_misses 0
+cells_reused 7
+table_passes 1
+most_table_passes 1
+lines 67
+paints 177

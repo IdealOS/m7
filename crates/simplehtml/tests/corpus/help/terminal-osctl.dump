@@ -1,0 +1,308 @@
+title: Some("osctl reference")
+lang: Some("en")
+bands: [0]
+
+== from 0px
+Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16.0)]}
+  Heading(1) Block {size 24, weight 700, margin [Px(0.0), Px(0.0), Px(4.0), Px(0.0)]}
+    "osctl"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Look at and control the running system from the "
+    Generic Inline
+      "Terminal"
+    ": apps, the database, settings, the message bus and backups."
+  Generic Block {margin [Px(8.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Generic Inline
+      "Open Terminal"
+    " "
+    Generic Inline
+      "Copy all examples"
+    " "
+    Generic Inline
+    " "
+    Generic Inline
+      "Which version am I running?"
+  Navigation Block {bg #f6f6f6, padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]} label="Commands"
+    Link Inline {color #0000ee, NoWrap, underline true} -> #app
+      "app"
+    Link Inline {color #0000ee, NoWrap, underline true} -> #db
+      "db"
+    Link Inline {color #0000ee, NoWrap, underline true} -> #config
+      "config"
+    Link Inline {color #0000ee, NoWrap, underline true} -> #bus
+      "bus"
+    Link Inline {color #0000ee, NoWrap, underline true} -> #backup
+      "backup"
+    Link Inline {color #0000ee, NoWrap, underline true} -> #mail
+      "mail"
+    Link Inline {color #0000ee, NoWrap, underline true} -> #inspect
+      "inspect"
+    Link Inline {color #0000ee, NoWrap, underline true} -> #bench
+      "bench"
+  Generic Block #all-examples
+    Heading(2) Block {size 18, weight 700, margin [Px(28.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0]} #app
+      "app "
+      Generic InlineBlock {color #2c6b2c, bg #e7f2e7, size 12, padding [Px(0.0), Px(6.0), Px(0.0), Px(6.0)], valign Middle}
+        "everyone"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Install, list, open and stop apps."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl app list"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Every installed app, with its version and whether it's running."
+    Code Block {color #e6e6e6, bg #1e1e1e, size 13, Mono, Pre, margin [Px(13.0), Px(0.0), Px(13.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]}
+      Generic Inline {color #7fbf7f}
+        "$"
+      " osctl app list\n"
+      Generic Inline {color #a0a0a0}
+        "mail       1.4.0   running\nfeeds      0.9.2   running\nnotes      0.3.1   -"
+    Generic Block {margin [Px(-4.0), Px(0.0), Px(0.0), Px(0.0)]}
+      Generic Inline
+        "Copy"
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl app install DIR"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Install an app from a built folder, replacing any older version. The app's windows open as they would at startup."
+    Code Block {color #e6e6e6, bg #1e1e1e, size 13, Mono, Pre, margin [Px(13.0), Px(0.0), Px(13.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]} #ex-app-install
+      Generic Inline {color #7fbf7f}
+        "$"
+      " osctl app install ~/apps/notes/dist"
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl app open NAME"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Open an app, as choosing it in the launcher would."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl app stop NAME"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Stop a running app. Its windows close without asking to save."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl app logs NAME"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "What the app printed with "
+      Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+        "console.log"
+      ", newest last."
+    details open=false {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)]}
+      Button Block {color #3b6fd8}
+        "Options"
+      List Block {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)]}
+        Term Block {weight 700, Mono}
+          "--follow"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "Keep printing new lines as they come."
+        Term Block {weight 700, Mono}
+          "--since TIME"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "Only lines after TIME, such as "
+          Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+            "10m"
+          " or "
+          Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+            "2026-12-01"
+          "."
+        Term Block {weight 700, Mono}
+          "--json"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "One JSON object per line, with its time and level."
+    Heading(2) Block {size 18, weight 700, margin [Px(28.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0]} #db
+      "db "
+      Generic InlineBlock {color #2c6b2c, bg #e7f2e7, size 12, padding [Px(0.0), Px(6.0), Px(0.0), Px(6.0)], valign Middle}
+        "everyone"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Read documents from the database. Apps only see their own documents and those shared with them; "
+      Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+        "osctl"
+      " sees everything."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl db query JSON"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Documents of a type, filtered and sorted:"
+    Code Block {color #e6e6e6, bg #1e1e1e, size 13, Mono, Pre, margin [Px(13.0), Px(0.0), Px(13.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]}
+      Generic Inline {color #7fbf7f}
+        "$"
+      " osctl db query '{\"type\":\"Email\",\"where\":{\"read\":false},\"limit\":3,\"fields\":[\"subject\"]}'\n"
+      Generic Inline {color #a0a0a0}
+        "{\"docs\":[{\"subject\":\"...\"},{\"subject\":\"...\"},{\"subject\":\"...\"}]}"
+    Generic Block {margin [Px(-4.0), Px(0.0), Px(0.0), Px(0.0)]}
+      Generic Inline
+        "Copy"
+    details open=false {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)]}
+      Button Block {color #3b6fd8}
+        "The query's fields"
+      List Block {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)]}
+        Term Block {weight 700, Mono}
+          "type"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "The document type, such as "
+          Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+            "Email"
+          ", "
+          Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+            "Feed"
+          " or "
+          Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+            "Note"
+          "."
+        Term Block {weight 700, Mono}
+          "where"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "Field values to match. A list matches any of its values."
+        Term Block {weight 700, Mono}
+          "orderBy"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "A list of "
+          Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+            "[field, \"asc\" | \"desc\"]"
+          " pairs. "
+          Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+            "$updated"
+          " is when the document last changed."
+        Term Block {weight 700, Mono}
+          "limit"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "At most this many documents. Without it, at most 100."
+        Term Block {weight 700, Mono}
+          "fields"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "Only these fields of each document, to keep the answer small."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl db get ID"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "One document by its id, with every field."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl db get-blob HASH"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "A stored file (a picture, an attachment) by its hash, written to standard output."
+    Heading(2) Block {size 18, weight 700, margin [Px(28.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0]} #config
+      "config "
+      Generic InlineBlock {color #2c6b2c, bg #e7f2e7, size 12, padding [Px(0.0), Px(6.0), Px(0.0), Px(6.0)], valign Middle}
+        "everyone"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Settings, as the Settings app stores them. Changing one here changes it in Settings too."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl config get KEY"
+    Code Block {color #e6e6e6, bg #1e1e1e, size 13, Mono, Pre, margin [Px(13.0), Px(0.0), Px(13.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]}
+      Generic Inline {color #7fbf7f}
+        "$"
+      " osctl config get desktop.grain\n"
+      Generic Inline {color #a0a0a0}
+        "0.35"
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl config set KEY VALUE"
+    Code Block {color #e6e6e6, bg #1e1e1e, size 13, Mono, Pre, margin [Px(13.0), Px(0.0), Px(13.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]}
+      Generic Inline {color #7fbf7f}
+        "$"
+      " osctl config set mail.keepDays 365"
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl config reset KEY"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Back to the built-in value."
+    details open=false {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)]}
+      Button Block {color #3b6fd8}
+        "Which keys are there?"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+          "osctl config list"
+        " prints every key with its value and a line about it. The most used:"
+      List Block {margin [Px(8.0), Px(0.0), Px(8.0), Px(0.0)]}
+        Term Block {weight 700, Mono}
+          "desktop.background"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "The desktop picture or gradient. Also in "
+          Generic Inline
+            "Settings → Desktop"
+          "."
+        Term Block {weight 700, Mono}
+          "desktop.grain"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "How much film grain the desktop shows, from 0 to 1."
+        Term Block {weight 700, Mono}
+          "mail.keepDays"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "How many days of mail to keep on this computer."
+        Term Block {weight 700, Mono}
+          "sound.output"
+        Definition Block {margin [Px(0.0), Px(0.0), Px(8.0), Px(24.0)]}
+          "Where sound plays. Also in "
+          Generic Inline
+            "Settings → Sound"
+          "."
+    Heading(2) Block {size 18, weight 700, margin [Px(28.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0]} #bus
+      "bus "
+      Generic InlineBlock {color #8a2525, bg #fdeaea, size 12, padding [Px(0.0), Px(6.0), Px(0.0), Px(6.0)], valign Middle}
+        "developers"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Talk to services on the message bus directly. Mostly for building and debugging apps and services."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl bus call SERVICE METHOD [JSON]"
+    Code Block {color #e6e6e6, bg #1e1e1e, size 13, Mono, Pre, margin [Px(13.0), Px(0.0), Px(13.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]}
+      Generic Inline {color #7fbf7f}
+        "$"
+      " osctl bus call weather now '{\"place\":\"home\"}'"
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl bus sub TOPIC"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Print every message published on a topic until you press "
+      Code Inline {Mono}
+        "Ctrl"
+      "+"
+      Code Inline {Mono}
+        "C"
+      "."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl bus tap"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Print every message on the bus, of every service. There are a lot."
+    Heading(2) Block {size 18, weight 700, margin [Px(28.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0]} #backup
+      "backup "
+      Generic InlineBlock {color #2c6b2c, bg #e7f2e7, size 12, padding [Px(0.0), Px(6.0), Px(0.0), Px(6.0)], valign Middle}
+        "everyone"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Back up to a USB drive or an offsite server. "
+      Generic Inline
+        "Settings → Backup"
+      " does the same with buttons."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl backup status"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "When the last backup finished, how big it is, and when the next is due."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl backup now"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Back up now instead of waiting."
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl backup restore"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Restore from the newest backup. This replaces everything on this computer, so it asks first."
+    Heading(2) Block {size 18, weight 700, margin [Px(28.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0]} #mail
+      "mail "
+      Generic InlineBlock {color #2c6b2c, bg #e7f2e7, size 12, padding [Px(0.0), Px(6.0), Px(0.0), Px(6.0)], valign Middle}
+        "everyone"
+    Heading(3) Block {size 15, weight 700, Mono, margin [Px(16.0), Px(0.0), Px(4.0), Px(0.0)]}
+      "osctl mail status"
+    Code Block {color #e6e6e6, bg #1e1e1e, size 13, Mono, Pre, margin [Px(13.0), Px(0.0), Px(13.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]}
+      Generic Inline {color #7fbf7f}
+        "$"
+      " osctl mail status\n"
+      Generic Inline {color #a0a0a0}
+        "signed in, synced 2 minutes ago\n  2,000 emails, 14 unread"
+    Heading(2) Block {size 18, weight 700, margin [Px(28.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0]} #inspect
+      "inspect "
+      Generic InlineBlock {color #8a2525, bg #fdeaea, size 12, padding [Px(0.0), Px(6.0), Px(0.0), Px(6.0)], valign Middle}
+        "developers"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "The window and widget tree of a running app, as the Inspector shows it."
+    Heading(2) Block {size 18, weight 700, margin [Px(28.0), Px(0.0), Px(8.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0]} #bench
+      "bench "
+      Generic InlineBlock {color #8a2525, bg #fdeaea, size 12, padding [Px(0.0), Px(6.0), Px(0.0), Px(6.0)], valign Middle}
+        "developers"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Time the compositor drawing a fixed scene, for comparing builds on the same computer."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "See also: "
+    Link Inline {color #0000ee, underline true} -> terminal.html
+      "Using the Terminal"
+    ", "
+    Generic Inline
+      "the Inspector"
+    "."

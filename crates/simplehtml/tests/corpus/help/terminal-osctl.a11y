@@ -1,0 +1,186 @@
+Document
+  Heading(1) "osctl"
+    Text "osctl"
+  Paragraph
+    Text "Look at and control the running system from the"
+    Text "Terminal"
+    Text ": apps, the database, settings, the message bus and backups."
+  Text "Open Terminal"
+  Text "Copy all examples"
+  Text "Which version am I running?"
+  Navigation "Commands"
+    Link "app" -> #app
+      Text "app"
+    Link "db" -> #db
+      Text "db"
+    Link "config" -> #config
+      Text "config"
+    Link "bus" -> #bus
+      Text "bus"
+    Link "backup" -> #backup
+      Text "backup"
+    Link "mail" -> #mail
+      Text "mail"
+    Link "inspect" -> #inspect
+      Text "inspect"
+    Link "bench" -> #bench
+      Text "bench"
+  Heading(2) "app everyone"
+    Text "app"
+    Text "everyone"
+  Paragraph
+    Text "Install, list, open and stop apps."
+  Heading(3) "osctl app list"
+    Text "osctl app list"
+  Paragraph
+    Text "Every installed app, with its version and whether it's running."
+  Code
+    Text "$"
+    Text "osctl app list"
+    Text "mail 1.4.0 running feeds 0.9.2 running notes 0.3.1 -"
+  Text "Copy"
+  Heading(3) "osctl app install DIR"
+    Text "osctl app install DIR"
+  Paragraph
+    Text "Install an app from a built folder, replacing any older version. The app's windows open as they would at startup."
+  Code
+    Text "$"
+    Text "osctl app install ~/apps/notes/dist"
+  Heading(3) "osctl app open NAME"
+    Text "osctl app open NAME"
+  Paragraph
+    Text "Open an app, as choosing it in the launcher would."
+  Heading(3) "osctl app stop NAME"
+    Text "osctl app stop NAME"
+  Paragraph
+    Text "Stop a running app. Its windows close without asking to save."
+  Heading(3) "osctl app logs NAME"
+    Text "osctl app logs NAME"
+  Paragraph
+    Text "What the app printed with"
+    Code
+      Text "console.log"
+    Text ", newest last."
+  Group collapsed
+    Button "Options"
+      Text "Options"
+  Heading(2) "db everyone"
+    Text "db"
+    Text "everyone"
+  Paragraph
+    Text "Read documents from the database. Apps only see their own documents and those shared with them;"
+    Code
+      Text "osctl"
+    Text "sees everything."
+  Heading(3) "osctl db query JSON"
+    Text "osctl db query JSON"
+  Paragraph
+    Text "Documents of a type, filtered and sorted:"
+  Code
+    Text "$"
+    Text "osctl db query '{\"type\":\"Email\",\"where\":{\"read\":false},\"limit\":3,\"fields\":[\"subject\"]}'"
+    Text "{\"docs\":[{\"subject\":\"...\"},{\"subject\":\"...\"},{\"subject\":\"...\"}]}"
+  Text "Copy"
+  Group collapsed
+    Button "The query's fields"
+      Text "The query's fields"
+  Heading(3) "osctl db get ID"
+    Text "osctl db get ID"
+  Paragraph
+    Text "One document by its id, with every field."
+  Heading(3) "osctl db get-blob HASH"
+    Text "osctl db get-blob HASH"
+  Paragraph
+    Text "A stored file (a picture, an attachment) by its hash, written to standard output."
+  Heading(2) "config everyone"
+    Text "config"
+    Text "everyone"
+  Paragraph
+    Text "Settings, as the Settings app stores them. Changing one here changes it in Settings too."
+  Heading(3) "osctl config get KEY"
+    Text "osctl config get KEY"
+  Code
+    Text "$"
+    Text "osctl config get desktop.grain"
+    Text "0.35"
+  Heading(3) "osctl config set KEY VALUE"
+    Text "osctl config set KEY VALUE"
+  Code
+    Text "$"
+    Text "osctl config set mail.keepDays 365"
+  Heading(3) "osctl config reset KEY"
+    Text "osctl config reset KEY"
+  Paragraph
+    Text "Back to the built-in value."
+  Group collapsed
+    Button "Which keys are there?"
+      Text "Which keys are there?"
+  Heading(2) "bus developers"
+    Text "bus"
+    Text "developers"
+  Paragraph
+    Text "Talk to services on the message bus directly. Mostly for building and debugging apps and services."
+  Heading(3) "osctl bus call SERVICE METHOD [JSON]"
+    Text "osctl bus call SERVICE METHOD [JSON]"
+  Code
+    Text "$"
+    Text "osctl bus call weather now '{\"place\":\"home\"}'"
+  Heading(3) "osctl bus sub TOPIC"
+    Text "osctl bus sub TOPIC"
+  Paragraph
+    Text "Print every message published on a topic until you press"
+    Code
+      Text "Ctrl"
+    Text "+"
+    Code
+      Text "C"
+    Text "."
+  Heading(3) "osctl bus tap"
+    Text "osctl bus tap"
+  Paragraph
+    Text "Print every message on the bus, of every service. There are a lot."
+  Heading(2) "backup everyone"
+    Text "backup"
+    Text "everyone"
+  Paragraph
+    Text "Back up to a USB drive or an offsite server."
+    Text "Settings → Backup"
+    Text "does the same with buttons."
+  Heading(3) "osctl backup status"
+    Text "osctl backup status"
+  Paragraph
+    Text "When the last backup finished, how big it is, and when the next is due."
+  Heading(3) "osctl backup now"
+    Text "osctl backup now"
+  Paragraph
+    Text "Back up now instead of waiting."
+  Heading(3) "osctl backup restore"
+    Text "osctl backup restore"
+  Paragraph
+    Text "Restore from the newest backup. This replaces everything on this computer, so it asks first."
+  Heading(2) "mail everyone"
+    Text "mail"
+    Text "everyone"
+  Heading(3) "osctl mail status"
+    Text "osctl mail status"
+  Code
+    Text "$"
+    Text "osctl mail status"
+    Text "signed in, synced 2 minutes ago 2,000 emails, 14 unread"
+  Heading(2) "inspect developers"
+    Text "inspect"
+    Text "developers"
+  Paragraph
+    Text "The window and widget tree of a running app, as the Inspector shows it."
+  Heading(2) "bench developers"
+    Text "bench"
+    Text "developers"
+  Paragraph
+    Text "Time the compositor drawing a fixed scene, for comparing builds on the same computer."
+  Paragraph
+    Text "See also:"
+    Link "Using the Terminal" -> terminal.html
+      Text "Using the Terminal"
+    Text ","
+    Text "the Inspector"
+    Text "."

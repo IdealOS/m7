@@ -1,0 +1,188 @@
+title: Some("Writing help for your app")
+lang: Some("en")
+bands: [0]
+
+== from 0px
+Document Block {color #222222, Sans}
+  Banner Block {bg #fafafa, padding [Px(12.0), Px(16.0), Px(12.0), Px(16.0)], border [0.0, 0.0, 1.0, 0.0]}
+    Heading(1) Block {size 20, weight 700}
+      "Writing help for your app"
+    Navigation Block
+      Link Inline {color #0000ee, underline true} -> index.html
+        "SDK guide"
+      Link Inline {color #0000ee, underline true} -> widgets.html
+        "Widgets"
+      Generic Inline
+        "Open Editor"
+  Main Block {padding [Px(0.0), Px(16.0), Px(24.0), Px(16.0)]}
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "An app's help is a folder of HTML pages. Mail, Feeds and Social keep theirs in "
+      Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+        "help/"
+      ", beside "
+      Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+        "src/"
+      ", and "
+      Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+        "openHelp()"
+      " shows them in a window of their own, with Back and Contents buttons."
+    Generic Block {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)]}
+      Generic Block {padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+        Heading(3) Block {size 15, weight 700, margin [Px(0.0), Px(0.0), Px(4.0), Px(0.0)]}
+          Link Inline {color #0000ee, underline true} -> #folder
+            "The help folder"
+        Paragraph Block {color #555555, size 14}
+          "Where pages and their pictures go, and how they're shipped."
+      Generic Block {padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+        Heading(3) Block {size 15, weight 700, margin [Px(0.0), Px(0.0), Px(4.0), Px(0.0)]}
+          Link Inline {color #0000ee, underline true} -> #opening
+            "Opening help"
+        Paragraph Block {color #555555, size 14}
+          "A Help button, a menu item, or a page of its own."
+      Generic Block {padding [Px(10.0), Px(12.0), Px(10.0), Px(12.0)], border [1.0, 1.0, 1.0, 1.0]}
+        Heading(3) Block {size 15, weight 700, margin [Px(0.0), Px(0.0), Px(4.0), Px(0.0)]}
+          Link Inline {color #0000ee, underline true} -> #html
+            "What HTML works"
+        Paragraph Block {color #555555, size 14}
+          "The tags and styles help pages can use."
+    Heading(2) Block {size 17, weight 700, margin [Px(24.0), Px(0.0), Px(8.0), Px(0.0)]} #folder
+      "The help folder"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Put "
+      Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+        "index.html"
+      " in "
+      Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+        "help/"
+      ", and any other pages beside it. Pictures go in the same folder and are drawn from the app's assets. The build ships every file in it."
+    Generic Block {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], border [1.0, 1.0, 1.0, 1.0]}
+      Generic Block {color #555555, bg #f6f6f6, size 13, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [0.0, 0.0, 1.0, 0.0]}
+        Generic Inline {Mono}
+          "apps/notes/help/index.html"
+        Generic Inline {size 12, padding [Px(2.0), Px(8.0), Px(2.0), Px(8.0)]}
+          "Copy"
+      Code Block {size 13, Mono, Pre, padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]} #sample-index
+        "<h1>Notes Help</h1>\n<p>Notes keeps short notes, saved as you type.</p>\n<ul>\n  <li><a href=\"writing.html\">Writing notes</a></li>\n  <li><a href=\"sync.html\">Notes on other computers</a></li>\n</ul>"
+    Heading(2) Block {size 17, weight 700, margin [Px(24.0), Px(0.0), Px(8.0), Px(0.0)]} #opening
+      "Opening help"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Call "
+      Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+        "openHelp()"
+      " from a button or a menu item. It opens "
+      Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+        "index.html"
+      ", or the page you name:"
+    Generic Block {margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], border [1.0, 1.0, 1.0, 1.0]}
+      Generic Block {color #555555, bg #f6f6f6, size 13, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [0.0, 0.0, 1.0, 0.0]}
+        Generic Inline {Mono}
+          "src/main.ts"
+        Generic Inline {size 12, padding [Px(2.0), Px(8.0), Px(2.0), Px(8.0)]}
+          "Copy"
+        Generic Inline {size 12, padding [Px(2.0), Px(8.0), Px(2.0), Px(8.0)]}
+          "Open in Editor"
+      Code Block {size 13, Mono, Pre, padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)]} #sample-open
+        "import { button, openHelp } from \"@idealos/sdk\";\n\nbutton({\n  icon: \"circle-help\",\n  label: \"Help\",\n  onClick: () => openHelp({ title: \"Notes Help\" }),\n});\n\n// Straight to one page, at a heading:\nopenHelp({ page: \"sync.html\" });"
+    Generic Block {bg #eef4ff, margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)], padding [Px(8.0), Px(12.0), Px(8.0), Px(12.0)], border [0.0, 0.0, 0.0, 4.0]}
+      Strong Inline {weight 700}
+        "Note"
+      Generic Inline
+        "Links between help pages stay in the help window. Links to the web open in Web, and "
+        Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+          "idealos:"
+        " links open apps and Settings pages."
+    Heading(2) Block {size 17, weight 700, margin [Px(24.0), Px(0.0), Px(8.0), Px(0.0)]} #html
+      "What HTML works"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Help pages are drawn by the same renderer as email, with more allowed, since they come with the app:"
+    Table Table {width Percent(100.0), margin [Px(12.0), Px(0.0), Px(12.0), Px(0.0)]}
+      Generic TableRowGroup {valign Middle}
+        Row TableRow
+          ColumnHeader cell 1x1 TableCell {bg #f6f6f6, weight 700, align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "For"
+          ColumnHeader cell 1x1 TableCell {bg #f6f6f6, weight 700, align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Use"
+          ColumnHeader cell 1x1 TableCell {bg #f6f6f6, weight 700, align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Notes"
+        Row TableRow
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Steps"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "<ol>"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Keep each step to one action."
+        Row TableRow
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Callouts and toolbars"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "display: flex"
+            " with "
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "gap"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Wraps on narrow windows with "
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "flex-wrap"
+            "."
+        Row TableRow
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Questions and answers"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "<details>"
+            " and "
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "<summary>"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Closed until chosen."
+        Row TableRow
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Code"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "<pre>"
+            " and "
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "<code>"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Add a Copy button with "
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "commandfor"
+            " and "
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "command=\"--copy\""
+            "."
+        Row TableRow
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Keys"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "<kbd>"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "One element per key."
+        Row TableRow
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Settings and apps"
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+              "href=\"idealos:settings/sound\""
+          Cell cell 1x1 TableCell {align Left, padding [Px(4.0), Px(8.0), Px(4.0), Px(8.0)], border [1.0, 1.0, 1.0, 1.0], valign Top}
+            "Opens that page of Settings, or the app."
+    details open=false
+      Button Block
+        "Can help pages run scripts?"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "No. Scripts, forms and frames are removed. Buttons send their "
+        Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+          "command"
+        " to the help window, which handles the built-in ones ("
+        Code Inline {bg #f2f2f2, Mono, padding [Px(1.0), Px(4.0), Px(1.0), Px(4.0)]}
+          "--copy"
+        ") and passes others to your app."
+    details open=false
+      Button Block
+        "How wide is the help window?"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "It opens at 640 pixels wide, and people can make it narrower or wider. Check your pages at 360 pixels too."

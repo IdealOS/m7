@@ -1,0 +1,567 @@
+== 360px
+size 360x2060
+fill 0,0 360x79 [250, 250, 250, 255]
+border 0,0 360x79 [0.0, 0.0, 1.0, 0.0]
+text 16,33 20px "Writing help for your app"
+text 16,59 16px "SDK guideWidgets"
+fill 16,61 24x1 [0, 0, 238, 255]
+fill 40,61 8x1 [0, 0, 238, 255]
+fill 48,61 40x1 [0, 0, 238, 255]
+fill 88,61 56x1 [0, 0, 238, 255]
+text 144,59 16px "Open Editor"
+text 16,112 16px "An app's help is a folder of HTML pages."
+fill 320,122 4x18 [242, 242, 242, 255]
+text 16,136 16px "Mail, Feeds and Social keep theirs in"
+fill 132,146 40x18 [242, 242, 242, 255]
+fill 220,146 88x18 [242, 242, 242, 255]
+text 16,160 16px "help/"
+text 60,160 16px ", beside"
+text 136,160 16px "src/"
+text 172,160 16px ", and"
+text 224,160 16px "openHelp()"
+text 16,184 16px "shows them in a window of their own, with"
+text 16,208 16px "Back and Contents buttons."
+border 16,231 328x90 [1.0, 1.0, 1.0, 1.0]
+text 29,258 15px "The help folder"
+fill 29,260 22x1 [0, 0, 238, 255]
+fill 52,260 8x1 [0, 0, 238, 255]
+fill 59,260 30x1 [0, 0, 238, 255]
+fill 89,260 8x1 [0, 0, 238, 255]
+fill 96,260 45x1 [0, 0, 238, 255]
+text 29,283 14px "Where pages and their pictures go, and how"
+text 29,304 14px "they're shipped."
+border 16,322 328x90 [1.0, 1.0, 1.0, 1.0]
+text 29,348 15px "Opening help"
+fill 29,350 52x1 [0, 0, 238, 255]
+fill 82,350 8x1 [0, 0, 238, 255]
+fill 89,350 30x1 [0, 0, 238, 255]
+text 29,374 14px "A Help button, a menu item, or a page of"
+text 29,395 14px "its own."
+border 16,412 328x70 [1.0, 1.0, 1.0, 1.0]
+text 29,439 15px "What HTML works"
+fill 29,441 30x1 [0, 0, 238, 255]
+fill 59,441 8x1 [0, 0, 238, 255]
+fill 66,441 30x1 [0, 0, 238, 255]
+fill 96,441 8x1 [0, 0, 238, 255]
+fill 104,441 38x1 [0, 0, 238, 255]
+text 29,464 14px "The tags and styles help pages can use."
+text 16,523 17px "The help folder"
+fill 48,550 88x18 [242, 242, 242, 255]
+fill 168,550 48x18 [242, 242, 242, 255]
+text 16,564 16px "Put"
+text 52,564 16px "index.html"
+text 144,564 16px "in"
+text 172,564 16px "help/"
+text 216,564 16px ", and any other"
+text 16,588 16px "pages beside it. Pictures go in the same"
+text 16,612 16px "folder and are drawn from the app's"
+text 16,636 16px "assets. The build ships every file in it."
+border 16,659 328x156 [1.0, 1.0, 1.0, 1.0]
+fill 17,660 326x28 [246, 246, 246, 255]
+border 17,660 326x28 [0.0, 0.0, 1.0, 0.0]
+text 25,678 13px "apps/notes/help/index.html"
+text 202,678 12px "Copy"
+text 29,710 13px "<h1>Notes Help</h1>"
+text 29,728 13px "<p>Notes keeps short notes, saved as you type.</p>"
+text 29,746 13px "<ul>"
+text 42,764 13px "<li><a href=\"writing.html\">Writing notes</a></li>"
+text 42,782 13px "<li><a href=\"sync.html\">Notes on other computers</a></li>"
+text 29,801 13px "</ul>"
+text 16,857 17px "Opening help"
+fill 56,883 88x18 [242, 242, 242, 255]
+text 16,897 16px "Call"
+text 60,897 16px "openHelp()"
+text 152,897 16px "from a button or a menu"
+fill 136,907 88x18 [242, 242, 242, 255]
+text 16,921 16px "item. It opens"
+text 140,921 16px "index.html"
+text 224,921 16px ", or the page"
+text 16,945 16px "you name:"
+border 16,968 328x228 [1.0, 1.0, 1.0, 1.0]
+fill 17,969 326x28 [246, 246, 246, 255]
+border 17,969 326x28 [0.0, 0.0, 1.0, 0.0]
+text 25,987 13px "src/main.ts"
+text 104,987 12px "Copy"
+text 144,987 12px "Open in Editor"
+text 29,1019 13px "import { button, openHelp } from \"@idealos/sdk\";"
+text 29,1055 13px "button({"
+text 42,1073 13px "icon: \"circle-help\","
+text 42,1092 13px "label: \"Help\","
+text 42,1110 13px "onClick: () => openHelp({ title: \"Notes Help\" }),"
+text 29,1128 13px "});"
+text 29,1164 13px "// Straight to one page, at a heading:"
+text 29,1182 13px "openHelp({ page: \"sync.html\" });"
+fill 16,1209 328x112 [238, 244, 255, 255]
+border 16,1209 328x112 [0.0, 0.0, 0.0, 4.0]
+text 32,1233 16px "Note"
+text 64,1233 16px "Links between help pages stay in"
+text 32,1257 16px "the help window. Links to the web"
+fill 168,1268 72x18 [242, 242, 242, 255]
+text 32,1281 16px "open in Web, and"
+text 172,1281 16px "idealos:"
+text 248,1281 16px "links open"
+text 32,1305 16px "apps and Settings pages."
+text 16,1363 17px "What HTML works"
+text 16,1403 16px "Help pages are drawn by the same renderer"
+text 16,1427 16px "as email, with more allowed, since they"
+text 16,1451 16px "come with the app:"
+fill 16,1474 90x34 [246, 246, 246, 255]
+border 16,1474 90x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1496 16px "For"
+fill 106,1474 258x34 [246, 246, 246, 255]
+border 106,1474 258x34 [1.0, 1.0, 1.0, 1.0]
+text 115,1496 16px "Use"
+fill 364,1474 162x34 [246, 246, 246, 255]
+border 364,1474 162x34 [1.0, 1.0, 1.0, 1.0]
+text 373,1496 16px "Notes"
+border 16,1508 90x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1530 16px "Steps"
+border 106,1508 258x58 [1.0, 1.0, 1.0, 1.0]
+fill 115,1516 40x18 [242, 242, 242, 255]
+text 119,1530 16px "<ol>"
+border 364,1508 162x58 [1.0, 1.0, 1.0, 1.0]
+text 373,1530 16px "Keep each step to"
+text 373,1554 16px "one action."
+border 16,1566 90x82 [1.0, 1.0, 1.0, 1.0]
+text 25,1588 16px "Callouts"
+text 25,1612 16px "and"
+text 25,1636 16px "toolbars"
+border 106,1566 258x82 [1.0, 1.0, 1.0, 1.0]
+fill 115,1574 112x18 [242, 242, 242, 255]
+fill 275,1574 32x18 [242, 242, 242, 255]
+text 119,1588 16px "display: flex"
+text 235,1588 16px "with"
+text 279,1588 16px "gap"
+border 364,1566 162x82 [1.0, 1.0, 1.0, 1.0]
+text 373,1588 16px "Wraps on narrow"
+fill 477,1598 4x18 [242, 242, 242, 255]
+text 373,1612 16px "windows with"
+text 373,1636 16px "flex-wrap"
+text 449,1636 16px "."
+border 16,1648 90x82 [1.0, 1.0, 1.0, 1.0]
+text 25,1670 16px "Questions"
+text 25,1694 16px "and"
+text 25,1718 16px "answers"
+border 106,1648 258x82 [1.0, 1.0, 1.0, 1.0]
+fill 115,1656 80x18 [242, 242, 242, 255]
+fill 235,1656 80x18 [242, 242, 242, 255]
+text 119,1670 16px "<details>"
+text 203,1670 16px "and"
+text 239,1670 16px "<summary>"
+border 364,1648 162x82 [1.0, 1.0, 1.0, 1.0]
+text 373,1670 16px "Closed until"
+text 373,1694 16px "chosen."
+border 16,1730 90x106 [1.0, 1.0, 1.0, 1.0]
+text 25,1752 16px "Code"
+border 106,1730 258x106 [1.0, 1.0, 1.0, 1.0]
+fill 115,1738 48x18 [242, 242, 242, 255]
+fill 203,1738 56x18 [242, 242, 242, 255]
+text 119,1752 16px "<pre>"
+text 171,1752 16px "and"
+text 207,1752 16px "<code>"
+border 364,1730 162x106 [1.0, 1.0, 1.0, 1.0]
+text 373,1752 16px "Add a Copy button"
+fill 413,1762 88x18 [242, 242, 242, 255]
+text 373,1776 16px "with"
+text 417,1776 16px "commandfor"
+fill 405,1786 4x18 [242, 242, 242, 255]
+text 373,1800 16px "and"
+text 373,1824 16px "command=\"--copy\""
+text 505,1824 16px "."
+border 16,1836 90x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1858 16px "Keys"
+border 106,1836 258x58 [1.0, 1.0, 1.0, 1.0]
+fill 115,1844 48x18 [242, 242, 242, 255]
+text 119,1858 16px "<kbd>"
+border 364,1836 162x58 [1.0, 1.0, 1.0, 1.0]
+text 373,1858 16px "One element per"
+text 373,1882 16px "key."
+border 16,1894 90x82 [1.0, 1.0, 1.0, 1.0]
+text 25,1916 16px "Settings"
+text 25,1940 16px "and apps"
+border 106,1894 258x82 [1.0, 1.0, 1.0, 1.0]
+fill 115,1902 240x18 [242, 242, 242, 255]
+text 119,1916 16px "href=\"idealos:settings/sound\""
+border 364,1894 162x82 [1.0, 1.0, 1.0, 1.0]
+text 373,1916 16px "Opens that page of"
+text 373,1940 16px "Settings, or the"
+text 373,1964 16px "app."
+text 16,2005 16px "▸ Can help pages run scripts?"
+text 16,2029 16px "▸ How wide is the help window?"
+link 0 16,42 24x24 40,42 8x24 48,42 40x24
+link 1 88,42 56x24
+link 2 29,242 22x22 52,242 8x22 59,242 30x22 89,242 8x22 96,242 45x22
+link 3 29,332 52x22 82,332 8x22 89,332 30x22
+link 4 29,423 30x22 59,423 8x22 66,423 30x22 96,423 8x22 104,423 38x22
+anchor folder 506
+anchor sample-index 688
+anchor opening 839
+anchor sample-open 998
+anchor html 1345
+== 600px
+size 600x1778
+fill 0,0 600x79 [250, 250, 250, 255]
+border 0,0 600x79 [0.0, 0.0, 1.0, 0.0]
+text 16,33 20px "Writing help for your app"
+text 16,59 16px "SDK guideWidgets"
+fill 16,61 24x1 [0, 0, 238, 255]
+fill 40,61 8x1 [0, 0, 238, 255]
+fill 48,61 40x1 [0, 0, 238, 255]
+fill 88,61 56x1 [0, 0, 238, 255]
+text 144,59 16px "Open Editor"
+text 16,112 16px "An app's help is a folder of HTML pages. Mail, Feeds and Social keep"
+fill 96,122 48x18 [242, 242, 242, 255]
+fill 216,122 40x18 [242, 242, 242, 255]
+fill 304,122 88x18 [242, 242, 242, 255]
+text 16,136 16px "theirs in"
+text 100,136 16px "help/"
+text 144,136 16px ", beside"
+text 220,136 16px "src/"
+text 256,136 16px ", and"
+text 308,136 16px "openHelp()"
+text 400,136 16px "shows them in a window"
+text 16,160 16px "of their own, with Back and Contents buttons."
+border 16,183 568x70 [1.0, 1.0, 1.0, 1.0]
+text 29,210 15px "The help folder"
+fill 29,212 22x1 [0, 0, 238, 255]
+fill 52,212 8x1 [0, 0, 238, 255]
+fill 59,212 30x1 [0, 0, 238, 255]
+fill 89,212 8x1 [0, 0, 238, 255]
+fill 96,212 45x1 [0, 0, 238, 255]
+text 29,235 14px "Where pages and their pictures go, and how they're shipped."
+border 16,252 568x70 [1.0, 1.0, 1.0, 1.0]
+text 29,279 15px "Opening help"
+fill 29,281 52x1 [0, 0, 238, 255]
+fill 82,281 8x1 [0, 0, 238, 255]
+fill 89,281 30x1 [0, 0, 238, 255]
+text 29,305 14px "A Help button, a menu item, or a page of its own."
+border 16,322 568x70 [1.0, 1.0, 1.0, 1.0]
+text 29,349 15px "What HTML works"
+fill 29,351 30x1 [0, 0, 238, 255]
+fill 59,351 8x1 [0, 0, 238, 255]
+fill 66,351 30x1 [0, 0, 238, 255]
+fill 96,351 8x1 [0, 0, 238, 255]
+fill 104,351 38x1 [0, 0, 238, 255]
+text 29,374 14px "The tags and styles help pages can use."
+text 16,433 17px "The help folder"
+fill 48,460 88x18 [242, 242, 242, 255]
+fill 168,460 48x18 [242, 242, 242, 255]
+text 16,474 16px "Put"
+text 52,474 16px "index.html"
+text 144,474 16px "in"
+text 172,474 16px "help/"
+text 216,474 16px ", and any other pages beside it. Pictures go"
+text 16,498 16px "in the same folder and are drawn from the app's assets. The build ships"
+text 16,522 16px "every file in it."
+border 16,545 568x156 [1.0, 1.0, 1.0, 1.0]
+fill 17,546 566x28 [246, 246, 246, 255]
+border 17,546 566x28 [0.0, 0.0, 1.0, 0.0]
+text 25,564 13px "apps/notes/help/index.html"
+text 202,564 12px "Copy"
+text 29,596 13px "<h1>Notes Help</h1>"
+text 29,614 13px "<p>Notes keeps short notes, saved as you type.</p>"
+text 29,632 13px "<ul>"
+text 42,650 13px "<li><a href=\"writing.html\">Writing notes</a></li>"
+text 42,668 13px "<li><a href=\"sync.html\">Notes on other computers</a></li>"
+text 29,687 13px "</ul>"
+text 16,743 17px "Opening help"
+fill 56,769 88x18 [242, 242, 242, 255]
+fill 464,769 88x18 [242, 242, 242, 255]
+text 16,783 16px "Call"
+text 60,783 16px "openHelp()"
+text 152,783 16px "from a button or a menu item. It opens"
+text 468,783 16px "index.html"
+text 552,783 16px ", or"
+text 16,807 16px "the page you name:"
+border 16,830 568x228 [1.0, 1.0, 1.0, 1.0]
+fill 17,831 566x28 [246, 246, 246, 255]
+border 17,831 566x28 [0.0, 0.0, 1.0, 0.0]
+text 25,849 13px "src/main.ts"
+text 104,849 12px "Copy"
+text 144,849 12px "Open in Editor"
+text 29,881 13px "import { button, openHelp } from \"@idealos/sdk\";"
+text 29,917 13px "button({"
+text 42,935 13px "icon: \"circle-help\","
+text 42,954 13px "label: \"Help\","
+text 42,972 13px "onClick: () => openHelp({ title: \"Notes Help\" }),"
+text 29,990 13px "});"
+text 29,1026 13px "// Straight to one page, at a heading:"
+text 29,1045 13px "openHelp({ page: \"sync.html\" });"
+fill 16,1071 568x64 [238, 244, 255, 255]
+border 16,1071 568x64 [0.0, 0.0, 0.0, 4.0]
+text 32,1096 16px "Note"
+text 64,1096 16px "Links between help pages stay in the help window. Links to the"
+fill 200,1106 72x18 [242, 242, 242, 255]
+text 32,1120 16px "web open in Web, and"
+text 204,1120 16px "idealos:"
+text 280,1120 16px "links open apps and Settings pages."
+text 16,1177 17px "What HTML works"
+text 16,1217 16px "Help pages are drawn by the same renderer as email, with more allowed,"
+text 16,1241 16px "since they come with the app:"
+fill 16,1264 104x34 [246, 246, 246, 255]
+border 16,1264 104x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1286 16px "For"
+fill 120,1264 258x34 [246, 246, 246, 255]
+border 120,1264 258x34 [1.0, 1.0, 1.0, 1.0]
+text 129,1286 16px "Use"
+fill 378,1264 206x34 [246, 246, 246, 255]
+border 378,1264 206x34 [1.0, 1.0, 1.0, 1.0]
+text 387,1286 16px "Notes"
+border 16,1298 104x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1320 16px "Steps"
+border 120,1298 258x58 [1.0, 1.0, 1.0, 1.0]
+fill 129,1306 40x18 [242, 242, 242, 255]
+text 133,1320 16px "<ol>"
+border 378,1298 206x58 [1.0, 1.0, 1.0, 1.0]
+text 387,1320 16px "Keep each step to one"
+text 387,1344 16px "action."
+border 16,1356 104x82 [1.0, 1.0, 1.0, 1.0]
+text 25,1378 16px "Callouts"
+text 25,1402 16px "and"
+text 25,1426 16px "toolbars"
+border 120,1356 258x82 [1.0, 1.0, 1.0, 1.0]
+fill 129,1364 112x18 [242, 242, 242, 255]
+fill 289,1364 32x18 [242, 242, 242, 255]
+text 133,1378 16px "display: flex"
+text 249,1378 16px "with"
+text 293,1378 16px "gap"
+border 378,1356 206x82 [1.0, 1.0, 1.0, 1.0]
+text 387,1378 16px "Wraps on narrow windows"
+fill 427,1388 80x18 [242, 242, 242, 255]
+text 387,1402 16px "with"
+text 431,1402 16px "flex-wrap"
+text 507,1402 16px "."
+border 16,1438 104x82 [1.0, 1.0, 1.0, 1.0]
+text 25,1460 16px "Questions"
+text 25,1484 16px "and"
+text 25,1508 16px "answers"
+border 120,1438 258x82 [1.0, 1.0, 1.0, 1.0]
+fill 129,1446 80x18 [242, 242, 242, 255]
+fill 249,1446 80x18 [242, 242, 242, 255]
+text 133,1460 16px "<details>"
+text 217,1460 16px "and"
+text 253,1460 16px "<summary>"
+border 378,1438 206x82 [1.0, 1.0, 1.0, 1.0]
+text 387,1460 16px "Closed until chosen."
+border 16,1520 104x82 [1.0, 1.0, 1.0, 1.0]
+text 25,1542 16px "Code"
+border 120,1520 258x82 [1.0, 1.0, 1.0, 1.0]
+fill 129,1528 48x18 [242, 242, 242, 255]
+fill 217,1528 56x18 [242, 242, 242, 255]
+text 133,1542 16px "<pre>"
+text 185,1542 16px "and"
+text 221,1542 16px "<code>"
+border 378,1520 206x82 [1.0, 1.0, 1.0, 1.0]
+fill 571,1528 4x18 [242, 242, 242, 255]
+text 387,1542 16px "Add a Copy button with"
+fill 511,1552 4x18 [242, 242, 242, 255]
+text 387,1566 16px "commandfor"
+text 479,1566 16px "and"
+text 387,1590 16px "command=\"--copy\""
+text 519,1590 16px "."
+border 16,1602 104x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1624 16px "Keys"
+border 120,1602 258x34 [1.0, 1.0, 1.0, 1.0]
+fill 129,1610 48x18 [242, 242, 242, 255]
+text 133,1624 16px "<kbd>"
+border 378,1602 206x34 [1.0, 1.0, 1.0, 1.0]
+text 387,1624 16px "One element per key."
+border 16,1636 104x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1658 16px "Settings"
+text 25,1682 16px "and apps"
+border 120,1636 258x58 [1.0, 1.0, 1.0, 1.0]
+fill 129,1644 240x18 [242, 242, 242, 255]
+text 133,1658 16px "href=\"idealos:settings/sound\""
+border 378,1636 206x58 [1.0, 1.0, 1.0, 1.0]
+text 387,1658 16px "Opens that page of"
+text 387,1682 16px "Settings, or the app."
+text 16,1723 16px "▸ Can help pages run scripts?"
+text 16,1747 16px "▸ How wide is the help window?"
+link 0 16,42 24x24 40,42 8x24 48,42 40x24
+link 1 88,42 56x24
+link 2 29,194 22x22 52,194 8x22 59,194 30x22 89,194 8x22 96,194 45x22
+link 3 29,264 52x22 82,264 8x22 89,264 30x22
+link 4 29,333 30x22 59,333 8x22 66,333 30x22 96,333 8x22 104,333 38x22
+anchor folder 416
+anchor sample-index 574
+anchor opening 725
+anchor sample-open 860
+anchor html 1159
+== 900px
+size 900x1562
+fill 0,0 900x79 [250, 250, 250, 255]
+border 0,0 900x79 [0.0, 0.0, 1.0, 0.0]
+text 16,33 20px "Writing help for your app"
+text 16,59 16px "SDK guideWidgets"
+fill 16,61 24x1 [0, 0, 238, 255]
+fill 40,61 8x1 [0, 0, 238, 255]
+fill 48,61 40x1 [0, 0, 238, 255]
+fill 88,61 56x1 [0, 0, 238, 255]
+text 144,59 16px "Open Editor"
+fill 648,98 48x18 [242, 242, 242, 255]
+fill 768,98 40x18 [242, 242, 242, 255]
+fill 856,98 4x18 [242, 242, 242, 255]
+text 16,112 16px "An app's help is a folder of HTML pages. Mail, Feeds and Social keep theirs in"
+text 652,112 16px "help/"
+text 696,112 16px ", beside"
+text 772,112 16px "src/"
+text 808,112 16px ", and"
+text 16,136 16px "openHelp()"
+text 108,136 16px "shows them in a window of their own, with Back and Contents buttons."
+border 16,159 868x70 [1.0, 1.0, 1.0, 1.0]
+text 29,186 15px "The help folder"
+fill 29,188 22x1 [0, 0, 238, 255]
+fill 52,188 8x1 [0, 0, 238, 255]
+fill 59,188 30x1 [0, 0, 238, 255]
+fill 89,188 8x1 [0, 0, 238, 255]
+fill 96,188 45x1 [0, 0, 238, 255]
+text 29,211 14px "Where pages and their pictures go, and how they're shipped."
+border 16,228 868x70 [1.0, 1.0, 1.0, 1.0]
+text 29,255 15px "Opening help"
+fill 29,257 52x1 [0, 0, 238, 255]
+fill 82,257 8x1 [0, 0, 238, 255]
+fill 89,257 30x1 [0, 0, 238, 255]
+text 29,281 14px "A Help button, a menu item, or a page of its own."
+border 16,298 868x70 [1.0, 1.0, 1.0, 1.0]
+text 29,325 15px "What HTML works"
+fill 29,327 30x1 [0, 0, 238, 255]
+fill 59,327 8x1 [0, 0, 238, 255]
+fill 66,327 30x1 [0, 0, 238, 255]
+fill 96,327 8x1 [0, 0, 238, 255]
+fill 104,327 38x1 [0, 0, 238, 255]
+text 29,350 14px "The tags and styles help pages can use."
+text 16,409 17px "The help folder"
+fill 48,436 88x18 [242, 242, 242, 255]
+fill 168,436 48x18 [242, 242, 242, 255]
+text 16,450 16px "Put"
+text 52,450 16px "index.html"
+text 144,450 16px "in"
+text 172,450 16px "help/"
+text 216,450 16px ", and any other pages beside it. Pictures go in the same folder and are drawn from"
+text 16,474 16px "the app's assets. The build ships every file in it."
+border 16,497 868x156 [1.0, 1.0, 1.0, 1.0]
+fill 17,498 866x28 [246, 246, 246, 255]
+border 17,498 866x28 [0.0, 0.0, 1.0, 0.0]
+text 25,516 13px "apps/notes/help/index.html"
+text 202,516 12px "Copy"
+text 29,548 13px "<h1>Notes Help</h1>"
+text 29,566 13px "<p>Notes keeps short notes, saved as you type.</p>"
+text 29,584 13px "<ul>"
+text 42,602 13px "<li><a href=\"writing.html\">Writing notes</a></li>"
+text 42,620 13px "<li><a href=\"sync.html\">Notes on other computers</a></li>"
+text 29,639 13px "</ul>"
+text 16,695 17px "Opening help"
+fill 56,721 88x18 [242, 242, 242, 255]
+fill 464,721 88x18 [242, 242, 242, 255]
+text 16,735 16px "Call"
+text 60,735 16px "openHelp()"
+text 152,735 16px "from a button or a menu item. It opens"
+text 468,735 16px "index.html"
+text 552,735 16px ", or the page you name:"
+border 16,758 868x229 [1.0, 1.0, 1.0, 1.0]
+fill 17,759 866x28 [246, 246, 246, 255]
+border 17,759 866x28 [0.0, 0.0, 1.0, 0.0]
+text 25,777 13px "src/main.ts"
+text 104,777 12px "Copy"
+text 144,777 12px "Open in Editor"
+text 29,809 13px "import { button, openHelp } from \"@idealos/sdk\";"
+text 29,845 13px "button({"
+text 42,863 13px "icon: \"circle-help\","
+text 42,882 13px "label: \"Help\","
+text 42,900 13px "onClick: () => openHelp({ title: \"Notes Help\" }),"
+text 29,918 13px "});"
+text 29,954 13px "// Straight to one page, at a heading:"
+text 29,973 13px "openHelp({ page: \"sync.html\" });"
+fill 16,999 868x64 [238, 244, 255, 255]
+border 16,999 868x64 [0.0, 0.0, 0.0, 4.0]
+fill 736,1010 72x18 [242, 242, 242, 255]
+text 32,1024 16px "Note"
+text 64,1024 16px "Links between help pages stay in the help window. Links to the web open in Web, and"
+text 740,1024 16px "idealos:"
+text 816,1024 16px "links"
+text 32,1048 16px "open apps and Settings pages."
+text 16,1105 17px "What HTML works"
+text 16,1145 16px "Help pages are drawn by the same renderer as email, with more allowed, since they come with the app:"
+fill 16,1168 174x34 [246, 246, 246, 255]
+border 16,1168 174x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1190 16px "For"
+fill 190,1168 258x34 [246, 246, 246, 255]
+border 190,1168 258x34 [1.0, 1.0, 1.0, 1.0]
+text 199,1190 16px "Use"
+fill 448,1168 436x34 [246, 246, 246, 255]
+border 448,1168 436x34 [1.0, 1.0, 1.0, 1.0]
+text 457,1190 16px "Notes"
+border 16,1202 174x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1224 16px "Steps"
+border 190,1202 258x34 [1.0, 1.0, 1.0, 1.0]
+fill 199,1210 40x18 [242, 242, 242, 255]
+text 203,1224 16px "<ol>"
+border 448,1202 436x34 [1.0, 1.0, 1.0, 1.0]
+text 457,1224 16px "Keep each step to one action."
+border 16,1236 174x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1258 16px "Callouts and"
+text 25,1282 16px "toolbars"
+border 190,1236 258x58 [1.0, 1.0, 1.0, 1.0]
+fill 199,1244 112x18 [242, 242, 242, 255]
+fill 359,1244 32x18 [242, 242, 242, 255]
+text 203,1258 16px "display: flex"
+text 319,1258 16px "with"
+text 363,1258 16px "gap"
+border 448,1236 436x58 [1.0, 1.0, 1.0, 1.0]
+fill 689,1244 80x18 [242, 242, 242, 255]
+text 457,1258 16px "Wraps on narrow windows with"
+text 693,1258 16px "flex-wrap"
+text 769,1258 16px "."
+border 16,1294 174x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1316 16px "Questions and"
+text 25,1340 16px "answers"
+border 190,1294 258x58 [1.0, 1.0, 1.0, 1.0]
+fill 199,1302 80x18 [242, 242, 242, 255]
+fill 319,1302 80x18 [242, 242, 242, 255]
+text 203,1316 16px "<details>"
+text 287,1316 16px "and"
+text 323,1316 16px "<summary>"
+border 448,1294 436x58 [1.0, 1.0, 1.0, 1.0]
+text 457,1316 16px "Closed until chosen."
+border 16,1352 174x58 [1.0, 1.0, 1.0, 1.0]
+text 25,1374 16px "Code"
+border 190,1352 258x58 [1.0, 1.0, 1.0, 1.0]
+fill 199,1360 48x18 [242, 242, 242, 255]
+fill 287,1360 56x18 [242, 242, 242, 255]
+text 203,1374 16px "<pre>"
+text 255,1374 16px "and"
+text 291,1374 16px "<code>"
+border 448,1352 436x58 [1.0, 1.0, 1.0, 1.0]
+fill 641,1360 88x18 [242, 242, 242, 255]
+fill 769,1360 4x18 [242, 242, 242, 255]
+text 457,1374 16px "Add a Copy button with"
+text 645,1374 16px "commandfor"
+text 737,1374 16px "and"
+text 457,1398 16px "command=\"--copy\""
+text 589,1398 16px "."
+border 16,1410 174x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1432 16px "Keys"
+border 190,1410 258x34 [1.0, 1.0, 1.0, 1.0]
+fill 199,1418 48x18 [242, 242, 242, 255]
+text 203,1432 16px "<kbd>"
+border 448,1410 436x34 [1.0, 1.0, 1.0, 1.0]
+text 457,1432 16px "One element per key."
+border 16,1444 174x34 [1.0, 1.0, 1.0, 1.0]
+text 25,1466 16px "Settings and apps"
+border 190,1444 258x34 [1.0, 1.0, 1.0, 1.0]
+fill 199,1452 240x18 [242, 242, 242, 255]
+text 203,1466 16px "href=\"idealos:settings/sound\""
+border 448,1444 436x34 [1.0, 1.0, 1.0, 1.0]
+text 457,1466 16px "Opens that page of Settings, or the app."
+text 16,1507 16px "▸ Can help pages run scripts?"
+text 16,1531 16px "▸ How wide is the help window?"
+link 0 16,42 24x24 40,42 8x24 48,42 40x24
+link 1 88,42 56x24
+link 2 29,170 22x22 52,170 8x22 59,170 30x22 89,170 8x22 96,170 45x22
+link 3 29,240 52x22 82,240 8x22 89,240 30x22
+link 4 29,309 30x22 59,309 8x22 66,309 30x22 96,309 8x22 104,309 38x22
+anchor folder 392
+anchor sample-index 526
+anchor opening 677
+anchor sample-open 788
+anchor html 1087
