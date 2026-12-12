@@ -581,6 +581,13 @@ nothing but the Passwords app and Web sees a password.
 | `put` | `{id?, title, origins, username, password, notes, otp?, origin?}` | `{id}` | Passwords app; Web with the page's `origin` |
 | `delete` | `{id}` | null | Passwords app |
 
+The passphrase is typed in the compositor's trusted prompt: the Passwords app
+(or Web) calls the compositor's `ask_passphrase` (`{setup?}`), and the
+compositor sends what was typed to `setup` or `unlock` itself, asking again in
+the same prompt when it's wrong; the asker hears only `{unlocked}`. The vault
+locks when the display goes to sleep and after an hour unused (`status` and
+`lock` don't count as use).
+
 Origins are `scheme://host[:port]` (`http` or `https`), and a whole URL is cut
 down to one. From Web, `put` without an `id` saves a login for its `origin`
 only; with an `id`, it changes only the username and password of a login

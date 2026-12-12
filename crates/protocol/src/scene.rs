@@ -207,6 +207,7 @@ pub const SERVICE: &str = "compositor";
 /// | `get_clipboard` | none             | [`Clipboard`] |
 /// | `set_clipboard` | [`Clipboard`]    | null   |
 /// | `prompt`      | [`PromptParams`]     | [`PromptResult`] |
+/// | `ask_passphrase` | [`AskPassphraseParams`] | [`AskPassphraseResult`] |
 /// | `screen`      | none                 | [`ScreenInfo`] |
 /// | `check_style` | [`CheckStyleParams`] | [`CheckStyleResult`] |
 /// | `set_style`   | [`SetStyleParams`]   | [`CheckStyleResult`] |
@@ -285,12 +286,19 @@ pub const SERVICE: &str = "compositor";
 /// `prompt` is for `perm` alone: it asks the user whether an app may have what it
 /// asked for, in a dialog drawn above every window and the top bar, which apps
 /// can't draw over or imitate. Prompts queue; each waits for an answer.
+///
+/// `ask_passphrase` asks for the password vault's passphrase in the same trusted
+/// layer, and gives it to passwordsd itself (`unlock`, or `setup` with it typed
+/// twice), so the asker never sees it. A wrong one is asked for again in the same
+/// prompt. The answer says only whether the vault was opened. Only the Passwords
+/// app and Web may ask.
 pub mod method {
     pub const OPEN_WINDOW: &str = "open_window";
     pub const COMMIT: &str = "commit";
     pub const GET_CLIPBOARD: &str = "get_clipboard";
     pub const SET_CLIPBOARD: &str = "set_clipboard";
     pub const PROMPT: &str = "prompt";
+    pub const ASK_PASSPHRASE: &str = "ask_passphrase";
     pub const SCREEN: &str = "screen";
     pub const CHECK_STYLE: &str = "check_style";
     pub const SET_STYLE: &str = "set_style";
@@ -895,6 +903,22 @@ pub struct PromptParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PromptResult {
     pub allow: bool,
+}
+
+/// Params of `ask_passphrase`: `setup` to choose the vault's first passphrase
+/// (typed twice) rather than unlock it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AskPassphraseParams {
+    #[serde(default)]
+    pub setup: bool,
+}
+
+/// Result of `ask_passphrase`: whether the vault is open now (false: cancelled).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AskPassphraseResult {
+    pub unlocked: bool,
 }
 
 /// What's on the clipboard: one item, in the forms it was copied in. `text` is

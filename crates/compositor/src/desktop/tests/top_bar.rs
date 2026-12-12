@@ -10,7 +10,7 @@ fn the_apps_menu_ends_with_sleep_and_shut_down() {
     assert_eq!(d.menu.as_ref().unwrap().labels, ["Notes", "Sleep", "Shut Down"]);
     key(&mut d, Key::Down);
     let out = key(&mut d, Key::Enter);
-    assert!(out.is_empty(), "launches nothing: {out:?}");
+    assert!(out.iter().all(locks_the_vault), "launches nothing, and locks the passwords: {out:?}");
     assert!(d.asleep());
     assert!(d.scene.node(MENU).is_none());
 }

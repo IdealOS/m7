@@ -45,6 +45,8 @@ impl Desktop {
         self.close_menu();
         if self.sleep.sleep(Instant::now()) {
             log::info!("desktop: asleep");
+            // Asleep, the device may be left alone: lock the password vault.
+            self.request(None, protocol::passwords::SERVICE, protocol::passwords::method::LOCK, Value::Null);
             // So the hosted backend draws its black frame.
             self.scene.mark_dirty();
         }

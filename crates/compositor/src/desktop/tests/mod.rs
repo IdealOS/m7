@@ -338,10 +338,16 @@ fn share_call(id: u64, from: Option<Sender>, method: &str, stream: bool) -> Call
     Call::Request { id, from, method: method.into(), params: Value::Null, stream }
 }
 
+/// Whether `o` is the request that locks the password vault, sent on going to sleep.
+fn locks_the_vault(o: &Out) -> bool {
+    matches!(o, Out::Request { to, method, .. } if to == "passwords" && method == "lock")
+}
+
 /// Put `d` to sleep as a tool would, then pretend the grace period has passed.
 fn sleep_past_grace(d: &mut Desktop) {
     let out = d.call(share_call(50, Some(Sender::Conn(9)), "sleep", false));
-    assert_eq!(out, [Out::Respond { id: 50, result: Ok(Value::Null) }]);
+    assert_eq!(out.last(), Some(&Out::Respond { id: 50, result: Ok(Value::Null) }));
+    assert!(out[..out.len() - 1].iter().all(locks_the_vault), "{out:?}");
     assert!(d.asleep());
     d.sleep.wake(Instant::now());
     d.sleep.sleep(Instant::now() - crate::sleep::GRACE);

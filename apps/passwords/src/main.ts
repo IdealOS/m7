@@ -3,8 +3,10 @@
 //
 // The logins down the left (by name, searchable), the one chosen on the right,
 // which Edit turns into a form. The vault is locked until the person types its
-// passphrase, which apps never see: while it's locked (or not set up) the window
-// says so and checks again every few seconds, and the Lock button locks it.
+// passphrase, in the system's own prompt (the compositor's `ask_passphrase`),
+// which hands it to the vault: this app never sees it. Unlock asks for it. The
+// window checks every few seconds whether the vault is still open (it locks
+// itself when the display sleeps, or after an hour unused), and Lock locks it.
 // A copied password is taken off the clipboard after a minute, if it's still
 // there.
 
@@ -55,6 +57,9 @@ import {
   whenText,
   type Draft,
 } from "./logins.ts";
+
+/** The compositor, which asks for the passphrase in its trusted layer. */
+const SYSTEM = "compositor";
 
 /** A login's row: two lines and its badge. */
 const ROW = 54;
@@ -135,8 +140,24 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
   void refresh();
   const poll = setInterval(() => {
     setNow(Date.now());
-    if (phase() !== "unlocked") void refresh();
+    void refresh();
   }, POLL_MS);
+
+  /** Ask for the passphrase in the system's prompt; the vault opens if it's right. */
+  const [asking, setAsking] = signal(false);
+  const unlock = async () => {
+    if (asking()) return;
+    setAsking(true);
+    setProblem("");
+    try {
+      await request(SYSTEM, "ask_passphrase", { setup: phase() === "not_set_up" });
+    } catch (err) {
+      setProblem(`Couldn't ask for the passphrase: ${(err as Error).message}`);
+    } finally {
+      setAsking(false);
+      await refresh();
+    }
+  };
   onCleanup(() => clearInterval(poll));
 
   /** Open login `id`, fetching its password and notes. */
@@ -272,16 +293,13 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
       color: "$muted",
       hidden: () => phase() === "loading",
     }),
-    // Until the system's own passphrase prompt exists (#782), the passphrase is
-    // typed in the terminal; apps never take it.
-    hstack(
-      { gap: 8, align: "center", padding: [8, 12], class: "hint", hidden: () => phase() === "loading" },
-      icon({ name: "terminal", size: 14, color: "$muted" }),
-      label({
-        text: () => (phase() === "not_set_up" ? "In Terminal: osctl passwords setup" : "In Terminal: osctl passwords unlock"),
-        class: "mono",
-      }),
-    ),
+    button({
+      icon: () => (phase() === "not_set_up" ? "shield-check" : "lock-open"),
+      label: () => (phase() === "not_set_up" ? "Choose a Passphrase…" : "Unlock…"),
+      class: "primary",
+      hidden: () => phase() === "loading",
+      onClick: () => void unlock(),
+    }),
     label({ text: problem, class: "err", hidden: () => problem() === "" }),
   );
 
