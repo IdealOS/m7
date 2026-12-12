@@ -1167,6 +1167,11 @@ fn has_rtl(text: &str) -> bool {
     // right-to-left characters in UTF-8 (U+0590 is D6 90), checked only
     // where a byte that high is found.
     let b = text.as_bytes();
+    // Most text nodes are a few ASCII bytes: this answers those in a few
+    // instructions, where the loop below takes dozens to get going.
+    if b.is_ascii() {
+        return false;
+    }
     // The largest byte of each 32, which compiles to vector instructions.
     if !b.chunks(32).any(|c| c.iter().fold(0, |m, &x| m.max(x)) >= 0xD6) {
         return false;
