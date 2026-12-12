@@ -14,7 +14,7 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 114
-paints 198
+paints 194
 
 == 600px
 fuel 366
@@ -30,7 +30,7 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 97
-paints 181
+paints 177
 
 == 900px
 fuel 360
@@ -46,7 +46,7 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 91
-paints 175
+paints 171
 
 == resized 600, 595, 590px
 fuel 323
@@ -62,4 +62,4 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 76
-paints 181
+paints 177

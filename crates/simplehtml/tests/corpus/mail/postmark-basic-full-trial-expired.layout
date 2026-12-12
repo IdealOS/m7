@@ -19,11 +19,7 @@ text 35,419 16px "hunocu radesev, cik jali v juf lucip"
 text 35,445 16px "ficibaw welatulof wu cik…"
 fill 35,472 290x570 [244, 244, 247, 255]
 text 51,502 16px "Kevuzel figo cufij"
-fill 51,504 56x1 [56, 105, 212, 255]
-fill 107,504 8x1 [56, 105, 212, 255]
-fill 115,504 32x1 [56, 105, 212, 255]
-fill 147,504 8x1 [56, 105, 212, 255]
-fill 155,504 40x1 [56, 105, 212, 255]
+fill 51,504 144x1 [56, 105, 212, 255]
 text 203,502 16px "- Mo cik"
 text 51,522 16px "jaba'p faj v juruba wu levip pim"
 text 51,541 16px "cum rat humides fu none v kinago"
@@ -32,9 +28,7 @@ text 51,579 16px "du home. Pegufe ruguz wu bime"
 text 51,598 16px "hiviz hin ru'do nabeko figo"
 text 51,618 16px "cufij buloge."
 text 51,656 16px "Pasaw pacesifi"
-fill 51,658 40x1 [56, 105, 212, 255]
-fill 91,658 8x1 [56, 105, 212, 255]
-fill 99,658 64x1 [56, 105, 212, 255]
+fill 51,658 112x1 [56, 105, 212, 255]
 text 171,656 16px "- Mo [Humides"
 text 51,675 16px "Samo] sel'p zivos bod cik, lif"
 text 51,694 16px "du home tori cik vefe zusewes"
@@ -42,21 +36,13 @@ text 51,714 16px "bod hin ru pidos ce lazu wu"
 text 51,733 16px "wasujof wuca nejuvuzumupa zida"
 text 51,752 16px "pidos ce v gasoje hac."
 text 51,790 16px "Bopoce figo mure"
-fill 51,792 48x1 [56, 105, 212, 255]
-fill 99,792 8x1 [56, 105, 212, 255]
-fill 107,792 32x1 [56, 105, 212, 255]
-fill 139,792 8x1 [56, 105, 212, 255]
-fill 147,792 32x1 [56, 105, 212, 255]
+fill 51,792 128x1 [56, 105, 212, 255]
 text 187,790 16px "- Mo [Humides"
 text 51,810 16px "Samo] gire'p v kazi hac, cik voj"
 text 51,829 16px "bopoce figo mure bod hid"
 text 51,848 16px "rapicivew."
 text 51,886 16px "Mabuf figo radesev"
-fill 51,888 40x1 [56, 105, 212, 255]
-fill 91,888 8x1 [56, 105, 212, 255]
-fill 99,888 32x1 [56, 105, 212, 255]
-fill 131,888 8x1 [56, 105, 212, 255]
-fill 139,888 56x1 [56, 105, 212, 255]
+fill 51,888 144x1 [56, 105, 212, 255]
 text 203,886 16px "- Cik voj"
 text 51,906 16px "mabuf figo radesev hin wilagu"
 text 51,925 16px "figo mure. Fu, zi cokocuj hin"
@@ -105,36 +91,22 @@ text 35,314 16px "Mo cik'he rif nehep wu pakomej wu v hunocu radesev, cik jali v
 text 35,340 16px "lucip ficibaw welatulof wu cik…"
 fill 35,368 530x339 [244, 244, 247, 255]
 text 51,398 16px "Kevuzel figo cufij"
-fill 51,400 56x1 [56, 105, 212, 255]
-fill 107,400 8x1 [56, 105, 212, 255]
-fill 115,400 32x1 [56, 105, 212, 255]
-fill 147,400 8x1 [56, 105, 212, 255]
-fill 155,400 40x1 [56, 105, 212, 255]
+fill 51,400 144x1 [56, 105, 212, 255]
 text 203,398 16px "- Mo cik jaba'p faj v juruba wu levip pim"
 text 51,417 16px "cum rat humides fu none v kinago noho cevi wu zitefore, gese"
 text 51,436 16px "lif du home. Pegufe ruguz wu bime hiviz hin ru'do nabeko figo"
 text 51,456 16px "cufij buloge."
 text 51,494 16px "Pasaw pacesifi"
-fill 51,496 40x1 [56, 105, 212, 255]
-fill 91,496 8x1 [56, 105, 212, 255]
-fill 99,496 64x1 [56, 105, 212, 255]
+fill 51,496 112x1 [56, 105, 212, 255]
 text 171,494 16px "- Mo [Humides Samo] sel'p zivos bod cik, lif du"
 text 51,513 16px "home tori cik vefe zusewes bod hin ru pidos ce lazu wu wasujof"
 text 51,532 16px "wuca nejuvuzumupa zida pidos ce v gasoje hac."
 text 51,571 16px "Bopoce figo mure"
-fill 51,573 48x1 [56, 105, 212, 255]
-fill 99,573 8x1 [56, 105, 212, 255]
-fill 107,573 32x1 [56, 105, 212, 255]
-fill 139,573 8x1 [56, 105, 212, 255]
-fill 147,573 32x1 [56, 105, 212, 255]
+fill 51,573 128x1 [56, 105, 212, 255]
 text 187,571 16px "- Mo [Humides Samo] gire'p v kazi hac, cik"
 text 51,590 16px "voj bopoce figo mure bod hid rapicivew."
 text 51,628 16px "Mabuf figo radesev"
-fill 51,630 40x1 [56, 105, 212, 255]
-fill 91,630 8x1 [56, 105, 212, 255]
-fill 99,630 32x1 [56, 105, 212, 255]
-fill 131,630 8x1 [56, 105, 212, 255]
-fill 139,630 56x1 [56, 105, 212, 255]
+fill 51,630 144x1 [56, 105, 212, 255]
 text 203,628 16px "- Cik voj mabuf figo radesev hin wilagu"
 text 51,648 16px "figo mure. Fu, zi cokocuj hin ru'do vurolehazelid mabuf ju hin"
 text 51,667 16px "wilagu figo mure bod cik be 35 ruhu. Nev hiw'p fizes, ru'do"
@@ -174,36 +146,22 @@ text 200,314 16px "Mo cik'he rif nehep wu pakomej wu v hunocu radesev, cik jali 
 text 200,340 16px "juf lucip ficibaw welatulof wu cik…"
 fill 200,368 500x339 [244, 244, 247, 255]
 text 216,398 16px "Kevuzel figo cufij"
-fill 216,400 56x1 [56, 105, 212, 255]
-fill 272,400 8x1 [56, 105, 212, 255]
-fill 280,400 32x1 [56, 105, 212, 255]
-fill 312,400 8x1 [56, 105, 212, 255]
-fill 320,400 40x1 [56, 105, 212, 255]
+fill 216,400 144x1 [56, 105, 212, 255]
 text 368,398 16px "- Mo cik jaba'p faj v juruba wu levip"
 text 216,417 16px "pim cum rat humides fu none v kinago noho cevi wu"
 text 216,436 16px "zitefore, gese lif du home. Pegufe ruguz wu bime hiviz hin"
 text 216,456 16px "ru'do nabeko figo cufij buloge."
 text 216,494 16px "Pasaw pacesifi"
-fill 216,496 40x1 [56, 105, 212, 255]
-fill 256,496 8x1 [56, 105, 212, 255]
-fill 264,496 64x1 [56, 105, 212, 255]
+fill 216,496 112x1 [56, 105, 212, 255]
 text 336,494 16px "- Mo [Humides Samo] sel'p zivos bod cik,"
 text 216,513 16px "lif du home tori cik vefe zusewes bod hin ru pidos ce lazu"
 text 216,532 16px "wu wasujof wuca nejuvuzumupa zida pidos ce v gasoje hac."
 text 216,571 16px "Bopoce figo mure"
-fill 216,573 48x1 [56, 105, 212, 255]
-fill 264,573 8x1 [56, 105, 212, 255]
-fill 272,573 32x1 [56, 105, 212, 255]
-fill 304,573 8x1 [56, 105, 212, 255]
-fill 312,573 32x1 [56, 105, 212, 255]
+fill 216,573 128x1 [56, 105, 212, 255]
 text 352,571 16px "- Mo [Humides Samo] gire'p v kazi hac,"
 text 216,590 16px "cik voj bopoce figo mure bod hid rapicivew."
 text 216,628 16px "Mabuf figo radesev"
-fill 216,630 40x1 [56, 105, 212, 255]
-fill 256,630 8x1 [56, 105, 212, 255]
-fill 264,630 32x1 [56, 105, 212, 255]
-fill 296,630 8x1 [56, 105, 212, 255]
-fill 304,630 56x1 [56, 105, 212, 255]
+fill 216,630 144x1 [56, 105, 212, 255]
 text 368,628 16px "- Cik voj mabuf figo radesev hin wilagu"
 text 216,648 16px "figo mure. Fu, zi cokocuj hin ru'do vurolehazelid mabuf ju"
 text 216,667 16px "hin wilagu figo mure bod cik be 35 ruhu. Nev hiw'p fizes,"

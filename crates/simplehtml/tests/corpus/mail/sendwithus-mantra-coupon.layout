@@ -7,9 +7,7 @@ fill 0,0 600x1 [48, 55, 59, 255]
 image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Dico zasabu"
-fill 84,24 24x1 [132, 135, 137, 255]
-fill 108,24 6x1 [132, 135, 137, 255]
-fill 114,24 36x1 [132, 135, 137, 255]
+fill 84,24 66x1 [132, 135, 137, 255]
 text 0,40 12px "Kuburok tufo soco cuzov cucam ji kehor tufo"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x946 [255, 255, 255, 255]
@@ -55,14 +53,8 @@ text 364,1054 16px "\u{a0}"
 image 372,1036 26x26 node 174
 text 0,1078 16px "\u{a0}"
 text 138,1097 12px "GADESIF LETAVUDIV \u{a0}\u{a0}|\u{a0}\u{a0} MARIH SO KEBUVUM \u{a0}\u{a0}|\u{a0}\u{a0} DOLANAM"
-fill 138,1098 42x1 [132, 135, 137, 255]
-fill 180,1098 6x1 [132, 135, 137, 255]
-fill 186,1098 54x1 [132, 135, 137, 255]
-fill 282,1098 30x1 [132, 135, 137, 255]
-fill 312,1098 6x1 [132, 135, 137, 255]
-fill 318,1098 12x1 [132, 135, 137, 255]
-fill 330,1098 6x1 [132, 135, 137, 255]
-fill 336,1098 42x1 [132, 135, 137, 255]
+fill 138,1098 102x1 [132, 135, 137, 255]
+fill 282,1098 96x1 [132, 135, 137, 255]
 fill 420,1098 42x1 [132, 135, 137, 255]
 text 0,1109 6px "\u{a0}"
 text 177,1125 12px "©6\u{200c}579 BOMAHIS NOFI. GIW HAJIDO BOKOTURA."
@@ -95,9 +87,7 @@ fill 0,0 600x1 [48, 55, 59, 255]
 image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Dico zasabu"
-fill 84,24 24x1 [132, 135, 137, 255]
-fill 108,24 6x1 [132, 135, 137, 255]
-fill 114,24 36x1 [132, 135, 137, 255]
+fill 84,24 66x1 [132, 135, 137, 255]
 text 0,40 12px "Kuburok tufo soco cuzov cucam ji kehor tufo"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x946 [255, 255, 255, 255]
@@ -143,14 +133,8 @@ text 364,1054 16px "\u{a0}"
 image 372,1036 26x26 node 174
 text 0,1078 16px "\u{a0}"
 text 138,1097 12px "GADESIF LETAVUDIV \u{a0}\u{a0}|\u{a0}\u{a0} MARIH SO KEBUVUM \u{a0}\u{a0}|\u{a0}\u{a0} DOLANAM"
-fill 138,1098 42x1 [132, 135, 137, 255]
-fill 180,1098 6x1 [132, 135, 137, 255]
-fill 186,1098 54x1 [132, 135, 137, 255]
-fill 282,1098 30x1 [132, 135, 137, 255]
-fill 312,1098 6x1 [132, 135, 137, 255]
-fill 318,1098 12x1 [132, 135, 137, 255]
-fill 330,1098 6x1 [132, 135, 137, 255]
-fill 336,1098 42x1 [132, 135, 137, 255]
+fill 138,1098 102x1 [132, 135, 137, 255]
+fill 282,1098 96x1 [132, 135, 137, 255]
 fill 420,1098 42x1 [132, 135, 137, 255]
 text 0,1109 6px "\u{a0}"
 text 177,1125 12px "©6\u{200c}579 BOMAHIS NOFI. GIW HAJIDO BOKOTURA."
@@ -183,9 +167,7 @@ fill 150,0 600x1 [48, 55, 59, 255]
 image 150,0 600x1 node 9
 text 150,8 6px "\u{a0}"
 text 234,23 12px "Dico zasabu"
-fill 234,24 24x1 [132, 135, 137, 255]
-fill 258,24 6x1 [132, 135, 137, 255]
-fill 264,24 36x1 [132, 135, 137, 255]
+fill 234,24 66x1 [132, 135, 137, 255]
 text 150,40 12px "Kuburok tufo soco cuzov cucam ji kehor tufo"
 text 150,52 6px "\u{a0}"
 fill 0,55 900x946 [255, 255, 255, 255]
@@ -231,14 +213,8 @@ text 514,1054 16px "\u{a0}"
 image 522,1036 26x26 node 174
 text 150,1078 16px "\u{a0}"
 text 288,1097 12px "GADESIF LETAVUDIV \u{a0}\u{a0}|\u{a0}\u{a0} MARIH SO KEBUVUM \u{a0}\u{a0}|\u{a0}\u{a0} DOLANAM"
-fill 288,1098 42x1 [132, 135, 137, 255]
-fill 330,1098 6x1 [132, 135, 137, 255]
-fill 336,1098 54x1 [132, 135, 137, 255]
-fill 432,1098 30x1 [132, 135, 137, 255]
-fill 462,1098 6x1 [132, 135, 137, 255]
-fill 468,1098 12x1 [132, 135, 137, 255]
-fill 480,1098 6x1 [132, 135, 137, 255]
-fill 486,1098 42x1 [132, 135, 137, 255]
+fill 288,1098 102x1 [132, 135, 137, 255]
+fill 432,1098 96x1 [132, 135, 137, 255]
 fill 570,1098 42x1 [132, 135, 137, 255]
 text 150,1109 6px "\u{a0}"
 text 327,1125 12px "©6\u{200c}579 BOMAHIS NOFI. GIW HAJIDO BOKOTURA."

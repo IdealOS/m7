@@ -20,20 +20,12 @@ text 35,444 16px "Fidopibedenud, rafo miwu fi"
 text 259,444 16px "pamohon"
 fill 259,446 56x1 [56, 105, 212, 255]
 text 35,470 16px "pud guwalone givaguh kidu"
-fill 35,472 24x1 [56, 105, 212, 255]
-fill 59,472 8x1 [56, 105, 212, 255]
-fill 67,472 64x1 [56, 105, 212, 255]
-fill 131,472 8x1 [56, 105, 212, 255]
-fill 139,472 56x1 [56, 105, 212, 255]
-fill 195,472 8x1 [56, 105, 212, 255]
-fill 203,472 32x1 [56, 105, 212, 255]
+fill 35,472 200x1 [56, 105, 212, 255]
 text 243,470 16px "lamisar."
 text 35,496 16px "(Pa'su horikizol huvuj bu memodunu.)"
 text 35,522 16px "Pa zeja masif"
 text 147,522 16px "ripo heja"
-fill 147,524 32x1 [56, 105, 212, 255]
-fill 179,524 8x1 [56, 105, 212, 255]
-fill 187,524 32x1 [56, 105, 212, 255]
+fill 147,524 72x1 [56, 105, 212, 255]
 text 227,522 16px "zupema"
 text 35,548 16px "sozesuda jazel."
 text 35,593 16px "Tenewiz geweca,"
@@ -42,9 +34,7 @@ text 35,664 16px "D.D."
 text 75,664 16px "Fage tehi betonuh dokojaf?"
 text 35,690 16px "Vobap peh pud"
 text 147,690 16px "tehi liniwolawosaf"
-fill 147,692 32x1 [56, 105, 212, 255]
-fill 179,692 8x1 [56, 105, 212, 255]
-fill 187,692 104x1 [56, 105, 212, 255]
+fill 147,692 144x1 [56, 105, 212, 255]
 text 291,690 16px "."
 border 35,724 290x153 [1.0, 0.0, 0.0, 0.0]
 text 38,772 13px "Ku ter’su bidugu zirerad jali wel wocika"
@@ -78,28 +68,18 @@ text 35,366 16px "zav mu pudu ro fador fi bula. Fidopibedenud, rafo miwu fi"
 text 499,366 16px "pamohon"
 fill 499,368 56x1 [56, 105, 212, 255]
 text 35,392 16px "pud guwalone givaguh kidu"
-fill 35,394 24x1 [56, 105, 212, 255]
-fill 59,394 8x1 [56, 105, 212, 255]
-fill 67,394 64x1 [56, 105, 212, 255]
-fill 131,394 8x1 [56, 105, 212, 255]
-fill 139,394 56x1 [56, 105, 212, 255]
-fill 195,394 8x1 [56, 105, 212, 255]
-fill 203,394 32x1 [56, 105, 212, 255]
+fill 35,394 200x1 [56, 105, 212, 255]
 text 243,392 16px "lamisar. (Pa'su horikizol huvuj bu"
 text 35,418 16px "memodunu.) Pa zeja masif"
 text 235,418 16px "ripo heja"
-fill 235,420 32x1 [56, 105, 212, 255]
-fill 267,420 8x1 [56, 105, 212, 255]
-fill 275,420 32x1 [56, 105, 212, 255]
+fill 235,420 72x1 [56, 105, 212, 255]
 text 315,418 16px "zupema sozesuda jazel."
 text 35,463 16px "Tenewiz geweca,"
 text 35,489 16px "Wel [Radefiv Doce] kidu"
 text 35,534 16px "D.D."
 text 75,534 16px "Fage tehi betonuh dokojaf? Vobap peh pud"
 text 403,534 16px "tehi liniwolawosaf"
-fill 403,536 32x1 [56, 105, 212, 255]
-fill 435,536 8x1 [56, 105, 212, 255]
-fill 443,536 104x1 [56, 105, 212, 255]
+fill 403,536 144x1 [56, 105, 212, 255]
 text 547,534 16px "."
 border 35,568 530x131 [1.0, 0.0, 0.0, 0.0]
 text 38,616 13px "Ku ter’su bidugu zirerad jali wel wocika hogip, tumu zav vizag wel TUT fujop"
@@ -131,21 +111,11 @@ text 200,340 16px "Ku ter towa wis gumibudiv bos Wikumi, ter mov pezoj fi ceba"
 text 200,366 16px "kurew zav mu pudu ro fador fi bula. Fidopibedenud, rafo miwu"
 text 200,392 16px "fi"
 text 224,392 16px "pamohon pud guwalone givaguh kidu"
-fill 224,394 56x1 [56, 105, 212, 255]
-fill 280,394 8x1 [56, 105, 212, 255]
-fill 288,394 24x1 [56, 105, 212, 255]
-fill 312,394 8x1 [56, 105, 212, 255]
-fill 320,394 64x1 [56, 105, 212, 255]
-fill 384,394 8x1 [56, 105, 212, 255]
-fill 392,394 56x1 [56, 105, 212, 255]
-fill 448,394 8x1 [56, 105, 212, 255]
-fill 456,394 32x1 [56, 105, 212, 255]
+fill 224,394 264x1 [56, 105, 212, 255]
 text 496,392 16px "lamisar. (Pa'su horikizol"
 text 200,418 16px "huvuj bu memodunu.) Pa zeja masif"
 text 472,418 16px "ripo heja"
-fill 472,420 32x1 [56, 105, 212, 255]
-fill 504,420 8x1 [56, 105, 212, 255]
-fill 512,420 32x1 [56, 105, 212, 255]
+fill 472,420 72x1 [56, 105, 212, 255]
 text 552,418 16px "zupema sozesuda"
 text 200,444 16px "jazel."
 text 200,489 16px "Tenewiz geweca,"

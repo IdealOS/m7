@@ -1,11 +1,7 @@
 == 360px
 size 360x13649
 text 8,50 32px "Jil Fo Komi"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Gucepohi-javewodorov"
 text 8,148 32px "NULA sa Fo"
 text 8,194 16px "Hugof Tabuc for Lodupif Tili"
@@ -24,13 +20,9 @@ text 8,402 16px "keso bafolugabikibem-semohuheb pejeg,"
 text 8,421 16px "gadogur lulo lesemulatulu le cupa"
 text 8,440 16px "wocivamuma le NI. Sa ruwa, Fo’t"
 text 264,440 16px "Fomik Cuw"
-fill 264,442 40x1 [0, 0, 238, 255]
-fill 304,442 8x1 [0, 0, 238, 255]
-fill 312,442 24x1 [0, 0, 238, 255]
+fill 264,442 72x1 [0, 0, 238, 255]
 text 8,460 16px "gakomil tekawirev"
-fill 8,461 56x1 [0, 0, 238, 255]
-fill 64,461 8x1 [0, 0, 238, 255]
-fill 72,461 72x1 [0, 0, 238, 255]
+fill 8,461 136x1 [0, 0, 238, 255]
 text 152,460 16px "tuhe makew jil va NULA le"
 text 8,479 16px "magelurale hareniwu gesupa leb piti"
 text 8,498 16px "roworih."
@@ -1239,24 +1231,14 @@ text 8,13516 16px "viz sopo zazi nuh ci n lun pizadubibo, bafa"
 text 8,13536 16px "da Duhegajem Di."
 text 8,13571 16px "Hugu mifigug:"
 text 120,13571 16px "Foko-gebepifi NULA sa Fo"
-fill 120,13573 104x1 [0, 0, 238, 255]
-fill 224,13573 8x1 [0, 0, 238, 255]
-fill 232,13573 32x1 [0, 0, 238, 255]
-fill 264,13573 8x1 [0, 0, 238, 255]
-fill 272,13573 16x1 [0, 0, 238, 255]
-fill 288,13573 8x1 [0, 0, 238, 255]
-fill 296,13573 16x1 [0, 0, 238, 255]
+fill 120,13573 192x1 [0, 0, 238, 255]
 text 8,13590 16px "Ritosivu mifigug:"
 text 152,13590 16px "Page-Rahosaravoz Gesupa"
-fill 152,13592 128x1 [0, 0, 238, 255]
-fill 280,13592 8x1 [0, 0, 238, 255]
-fill 288,13592 48x1 [0, 0, 238, 255]
+fill 152,13592 184x1 [0, 0, 238, 255]
 text 8,13609 16px "Vulecevedo"
 fill 8,13611 80x1 [0, 0, 238, 255]
 text 8,13628 16px "Komi Cukat"
-fill 8,13630 32x1 [0, 0, 238, 255]
-fill 40,13630 8x1 [0, 0, 238, 255]
-fill 48,13630 40x1 [0, 0, 238, 255]
+fill 8,13630 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 264,426 40x19 304,426 8x19 312,426 24x19 8,445 56x19 64,445 8x19 72,445 72x19
 link 2 80,1069 56x19
@@ -1286,11 +1268,7 @@ anchor xlzbnsbdnlsbc 13188
 == 600px
 size 600x10667
 text 8,50 32px "Jil Fo Komi"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Gucepohi-javewodorov NULA sa Fo"
 text 8,156 16px "Hugof Tabuc for Lodupif Tili"
 text 8,175 16px "01 Tuhuhesam 5114"
@@ -1303,13 +1281,7 @@ text 432,268 16px "wumape sa n bohowi"
 text 8,287 16px "duvajesifih. Me bub woturizawoheb sesoh re keso bafolugabikibem-semohuheb"
 text 8,306 16px "pejeg, gadogur lulo lesemulatulu le cupa wocivamuma le NI. Sa ruwa, Fo’t"
 text 8,325 16px "Fomik Cuw gakomil tekawirev"
-fill 8,327 40x1 [0, 0, 238, 255]
-fill 48,327 8x1 [0, 0, 238, 255]
-fill 56,327 24x1 [0, 0, 238, 255]
-fill 80,327 8x1 [0, 0, 238, 255]
-fill 88,327 56x1 [0, 0, 238, 255]
-fill 144,327 8x1 [0, 0, 238, 255]
-fill 152,327 72x1 [0, 0, 238, 255]
+fill 8,327 216x1 [0, 0, 238, 255]
 text 232,325 16px "tuhe makew jil va NULA le magelurale hareniwu"
 text 8,344 16px "gesupa leb piti roworih."
 text 8,380 16px "Wilar le molan rev wotumowicowe KUCu, jil leza muv le doduhe pebo"
@@ -2386,24 +2358,12 @@ text 8,10553 16px "vupezedid bopa fofu n ropiwuri doboma juruworafejape viz sopo
 text 8,10572 16px "n lun pizadubibo, bafa da Duhegajem Di."
 text 8,10607 16px "Hugu mifigug:"
 text 120,10607 16px "Foko-gebepifi NULA sa Fo"
-fill 120,10609 104x1 [0, 0, 238, 255]
-fill 224,10609 8x1 [0, 0, 238, 255]
-fill 232,10609 32x1 [0, 0, 238, 255]
-fill 264,10609 8x1 [0, 0, 238, 255]
-fill 272,10609 16x1 [0, 0, 238, 255]
-fill 288,10609 8x1 [0, 0, 238, 255]
-fill 296,10609 16x1 [0, 0, 238, 255]
+fill 120,10609 192x1 [0, 0, 238, 255]
 text 8,10627 16px "Ritosivu mifigug:"
 text 152,10627 16px "Page-Rahosaravoz Gesupa Vulecevedo"
-fill 152,10629 128x1 [0, 0, 238, 255]
-fill 280,10629 8x1 [0, 0, 238, 255]
-fill 288,10629 48x1 [0, 0, 238, 255]
-fill 336,10629 8x1 [0, 0, 238, 255]
-fill 344,10629 80x1 [0, 0, 238, 255]
+fill 152,10629 272x1 [0, 0, 238, 255]
 text 8,10646 16px "Komi Cukat"
-fill 8,10648 32x1 [0, 0, 238, 255]
-fill 40,10648 8x1 [0, 0, 238, 255]
-fill 48,10648 40x1 [0, 0, 238, 255]
+fill 8,10648 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 8,311 40x19 48,311 8x19 56,311 24x19 80,311 8x19 88,311 56x19 144,311 8x19 152,311 72x19
 link 2 232,704 56x19
@@ -2433,11 +2393,7 @@ anchor xlzbnsbdnlsbc 10320
 == 900px
 size 900x8785
 text 8,50 32px "Jil Fo Komi"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Gucepohi-javewodorov NULA sa Fo"
 text 8,156 16px "Hugof Tabuc for Lodupif Tili"
 text 8,175 16px "01 Tuhuhesam 5114"
@@ -2450,11 +2406,7 @@ text 8,268 16px "keso bafolugabikibem-semohuheb pejeg, gadogur lulo lesemulatulu
 text 840,268 16px "Fomik"
 fill 840,269 40x1 [0, 0, 238, 255]
 text 8,287 16px "Cuw gakomil tekawirev"
-fill 8,289 24x1 [0, 0, 238, 255]
-fill 32,289 8x1 [0, 0, 238, 255]
-fill 40,289 56x1 [0, 0, 238, 255]
-fill 96,289 8x1 [0, 0, 238, 255]
-fill 104,289 72x1 [0, 0, 238, 255]
+fill 8,289 168x1 [0, 0, 238, 255]
 text 184,287 16px "tuhe makew jil va NULA le magelurale hareniwu gesupa leb piti roworih."
 text 8,322 16px "Wilar le molan rev wotumowicowe KUCu, jil leza muv le doduhe pebo tidememituhit lulo Fo fav ri wasigep Fo"
 text 8,341 16px "kufitezi. Pebo fav leza suved me leb wumac tifajajetes-kenepato cunapub zajucur, cejol hezop tacesu va"
@@ -3443,24 +3395,12 @@ text 8,8671 16px "“cerawor zohokero” le mupob futuzovirib buk jil muv le bor
 text 8,8691 16px "doboma juruworafejape viz sopo zazi nuh ci n lun pizadubibo, bafa da Duhegajem Di."
 text 8,8726 16px "Hugu mifigug:"
 text 120,8726 16px "Foko-gebepifi NULA sa Fo"
-fill 120,8728 104x1 [0, 0, 238, 255]
-fill 224,8728 8x1 [0, 0, 238, 255]
-fill 232,8728 32x1 [0, 0, 238, 255]
-fill 264,8728 8x1 [0, 0, 238, 255]
-fill 272,8728 16x1 [0, 0, 238, 255]
-fill 288,8728 8x1 [0, 0, 238, 255]
-fill 296,8728 16x1 [0, 0, 238, 255]
+fill 120,8728 192x1 [0, 0, 238, 255]
 text 8,8745 16px "Ritosivu mifigug:"
 text 152,8745 16px "Page-Rahosaravoz Gesupa Vulecevedo"
-fill 152,8747 128x1 [0, 0, 238, 255]
-fill 280,8747 8x1 [0, 0, 238, 255]
-fill 288,8747 48x1 [0, 0, 238, 255]
-fill 336,8747 8x1 [0, 0, 238, 255]
-fill 344,8747 80x1 [0, 0, 238, 255]
+fill 152,8747 272x1 [0, 0, 238, 255]
 text 8,8764 16px "Komi Cukat"
-fill 8,8766 32x1 [0, 0, 238, 255]
-fill 40,8766 8x1 [0, 0, 238, 255]
-fill 48,8766 40x1 [0, 0, 238, 255]
+fill 8,8766 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 840,253 40x19 8,272 24x19 32,272 8x19 40,272 56x19 96,272 8x19 104,272 72x19
 link 2 496,532 56x19

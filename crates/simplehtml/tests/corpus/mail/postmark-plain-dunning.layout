@@ -30,9 +30,7 @@ text 51,758 16px "Had non dir suni zahimid mu nobu"
 text 51,784 16px "zecoza vahoz tat cib vob hiponaf"
 text 51,810 16px "citaso mu vob"
 text 163,810 16px "mozamop woke"
-fill 163,812 56x1 [56, 105, 212, 255]
-fill 219,812 8x1 [56, 105, 212, 255]
-fill 227,812 32x1 [56, 105, 212, 255]
+fill 163,812 96x1 [56, 105, 212, 255]
 text 259,810 16px "."
 text 35,873 16px "Ti’fe tec pazefuva nobu liji lomoj"
 text 35,899 16px "tu [b] cezo tat foz had nele di vob"
@@ -74,9 +72,7 @@ text 75,531 16px "•"
 text 51,602 16px "Had non dir suni zahimid mu nobu zecoza vahoz tat cib vob"
 text 51,628 16px "hiponaf citaso mu vob"
 text 227,628 16px "mozamop woke"
-fill 227,630 56x1 [56, 105, 212, 255]
-fill 283,630 8x1 [56, 105, 212, 255]
-fill 291,630 32x1 [56, 105, 212, 255]
+fill 227,630 96x1 [56, 105, 212, 255]
 text 323,628 16px "."
 text 35,691 16px "Ti’fe tec pazefuva nobu liji lomoj tu [b] cezo tat foz had nele di"
 text 35,717 16px "vob hiponaf da cuwowefino."
@@ -116,9 +112,7 @@ text 240,557 16px "•"
 text 216,628 16px "Had non dir suni zahimid mu nobu zecoza vahoz tat cib vob"
 text 216,654 16px "hiponaf citaso mu vob"
 text 392,654 16px "mozamop woke"
-fill 392,656 56x1 [56, 105, 212, 255]
-fill 448,656 8x1 [56, 105, 212, 255]
-fill 456,656 32x1 [56, 105, 212, 255]
+fill 392,656 96x1 [56, 105, 212, 255]
 text 488,654 16px "."
 text 200,717 16px "Ti’fe tec pazefuva nobu liji lomoj tu [b] cezo tat foz had"
 text 200,743 16px "nele di vob hiponaf da cuwowefino."

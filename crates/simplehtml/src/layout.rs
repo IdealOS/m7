@@ -2512,8 +2512,26 @@ impl<'a> Engine<'a> {
         }
         let thick = (s.font_size / 14.0).max(1.0);
         let color = faded(s.color, opacity);
-        let mut line =
-            |y: f32| out.push(Paint::Fill { rect: Rect { x, y, w, h: thick }, color, radius: 0.0 });
+        let mut line = |y: f32| {
+            // A line that carries on from the word or space before (just
+            // drawn, with perhaps that word's text or another line after it)
+            // grows to take this one in: one line under a link, as Chrome
+            // draws it, not one for each word and space.
+            let start = out.len().saturating_sub(3);
+            for p in out[start..].iter_mut().rev() {
+                if let Paint::Fill { rect: r, color: c, radius } = p
+                    && r.y == y
+                    && r.h == thick
+                    && *c == color
+                    && *radius == 0.0
+                    && (r.x + r.w - x).abs() < 0.01
+                {
+                    r.w = x + w - r.x;
+                    return;
+                }
+            }
+            out.push(Paint::Fill { rect: Rect { x, y, w, h: thick }, color, radius: 0.0 })
+        };
         if s.underline {
             line(baseline + s.font_size * 0.12);
         }

@@ -11,16 +11,10 @@ fill 61,185 48x1 [56, 105, 212, 255]
 text 117,183 16px "(Kumovu Kumovu)"
 text 45,243 16px "Na Kumovu zi Kumovu"
 text 45,284 13px "Jumi bum rimocuj"
-fill 45,286 26x1 [56, 105, 212, 255]
-fill 71,286 6x1 [56, 105, 212, 255]
-fill 78,286 20x1 [56, 105, 212, 255]
-fill 97,286 6x1 [56, 105, 212, 255]
-fill 104,286 46x1 [56, 105, 212, 255]
+fill 45,286 104x1 [56, 105, 212, 255]
 text 156,284 13px "he"
 text 175,284 13px "Cozaka hemivurorarem"
-fill 175,286 39x1 [56, 105, 212, 255]
-fill 214,286 6x1 [56, 105, 212, 255]
-fill 220,286 84x1 [56, 105, 212, 255]
+fill 175,286 130x1 [56, 105, 212, 255]
 text 115,416 13px "[Bizamac Biba, FAS]"
 text 128,437 13px "2652 Jukazu Bo."
 text 148,458 13px "Wutis 2652"
@@ -41,16 +35,10 @@ fill 61,185 48x1 [56, 105, 212, 255]
 text 117,183 16px "(Kumovu Kumovu)"
 text 45,243 16px "Na Kumovu zi Kumovu"
 text 45,284 13px "Jumi bum rimocuj"
-fill 45,286 26x1 [56, 105, 212, 255]
-fill 71,286 6x1 [56, 105, 212, 255]
-fill 78,286 20x1 [56, 105, 212, 255]
-fill 97,286 6x1 [56, 105, 212, 255]
-fill 104,286 46x1 [56, 105, 212, 255]
+fill 45,286 104x1 [56, 105, 212, 255]
 text 156,284 13px "he"
 text 175,284 13px "Cozaka hemivurorarem"
-fill 175,286 39x1 [56, 105, 212, 255]
-fill 214,286 6x1 [56, 105, 212, 255]
-fill 220,286 84x1 [56, 105, 212, 255]
+fill 175,286 130x1 [56, 105, 212, 255]
 text 235,416 13px "[Bizamac Biba, FAS]"
 text 248,437 13px "2652 Jukazu Bo."
 text 268,458 13px "Wutis 2652"
@@ -71,16 +59,10 @@ fill 226,185 48x1 [56, 105, 212, 255]
 text 282,183 16px "(Kumovu Kumovu)"
 text 210,243 16px "Na Kumovu zi Kumovu"
 text 210,284 13px "Jumi bum rimocuj"
-fill 210,286 26x1 [56, 105, 212, 255]
-fill 236,286 6x1 [56, 105, 212, 255]
-fill 242,286 20x1 [56, 105, 212, 255]
-fill 262,286 6x1 [56, 105, 212, 255]
-fill 268,286 46x1 [56, 105, 212, 255]
+fill 210,286 104x1 [56, 105, 212, 255]
 text 320,284 13px "he"
 text 340,284 13px "Cozaka hemivurorarem"
-fill 340,286 39x1 [56, 105, 212, 255]
-fill 379,286 6x1 [56, 105, 212, 255]
-fill 386,286 84x1 [56, 105, 212, 255]
+fill 340,286 130x1 [56, 105, 212, 255]
 text 385,416 13px "[Bizamac Biba, FAS]"
 text 398,437 13px "2652 Jukazu Bo."
 text 418,458 13px "Wutis 2652"

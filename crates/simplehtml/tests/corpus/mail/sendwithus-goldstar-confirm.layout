@@ -66,9 +66,7 @@ text 296,702 16px "\u{a0}"
 text 184,732 16px "Kavow vur peg daci sijumihu."
 text 64,758 16px "Gocosa"
 text 120,758 16px "lakudac pa"
-fill 120,760 56x1 [168, 129, 35, 255]
-fill 176,760 8x1 [168, 129, 35, 255]
-fill 184,760 16x1 [168, 129, 35, 255]
+fill 120,760 80x1 [168, 129, 35, 255]
 text 208,758 16px "kopu mom zolupacuc bupavifov daci badif."
 text 296,789 16px "\u{a0}"
 fill 0,802 600x141 [210, 151, 59, 255]
@@ -176,9 +174,7 @@ text 296,702 16px "\u{a0}"
 text 184,732 16px "Kavow vur peg daci sijumihu."
 text 64,758 16px "Gocosa"
 text 120,758 16px "lakudac pa"
-fill 120,760 56x1 [168, 129, 35, 255]
-fill 176,760 8x1 [168, 129, 35, 255]
-fill 184,760 16x1 [168, 129, 35, 255]
+fill 120,760 80x1 [168, 129, 35, 255]
 text 208,758 16px "kopu mom zolupacuc bupavifov daci badif."
 text 296,789 16px "\u{a0}"
 fill 0,802 600x141 [210, 151, 59, 255]
@@ -286,9 +282,7 @@ text 446,702 16px "\u{a0}"
 text 334,732 16px "Kavow vur peg daci sijumihu."
 text 214,758 16px "Gocosa"
 text 270,758 16px "lakudac pa"
-fill 270,760 56x1 [168, 129, 35, 255]
-fill 326,760 8x1 [168, 129, 35, 255]
-fill 334,760 16x1 [168, 129, 35, 255]
+fill 270,760 80x1 [168, 129, 35, 255]
 text 358,758 16px "kopu mom zolupacuc bupavifov daci badif."
 text 446,789 16px "\u{a0}"
 fill 150,802 600x141 [210, 151, 59, 255]

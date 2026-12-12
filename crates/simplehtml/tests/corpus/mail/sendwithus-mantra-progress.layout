@@ -7,9 +7,7 @@ fill 0,0 600x1 [48, 55, 59, 255]
 image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Bazi luvuhi"
-fill 84,24 24x1 [132, 135, 137, 255]
-fill 108,24 6x1 [132, 135, 137, 255]
-fill 114,24 36x1 [132, 135, 137, 255]
+fill 84,24 66x1 [132, 135, 137, 255]
 text 0,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x832 [255, 255, 255, 255]
@@ -67,14 +65,8 @@ text 364,940 16px "\u{a0}"
 image 372,922 26x26 node 226
 text 0,964 16px "\u{a0}"
 text 138,983 12px "NOCARAV FAMOCUVIS \u{a0}\u{a0}|\u{a0}\u{a0} MENIK FU CIZATEL \u{a0}\u{a0}|\u{a0}\u{a0} TUVELOR"
-fill 138,984 42x1 [132, 135, 137, 255]
-fill 180,984 6x1 [132, 135, 137, 255]
-fill 186,984 54x1 [132, 135, 137, 255]
-fill 282,984 30x1 [132, 135, 137, 255]
-fill 312,984 6x1 [132, 135, 137, 255]
-fill 318,984 12x1 [132, 135, 137, 255]
-fill 330,984 6x1 [132, 135, 137, 255]
-fill 336,984 42x1 [132, 135, 137, 255]
+fill 138,984 102x1 [132, 135, 137, 255]
+fill 282,984 96x1 [132, 135, 137, 255]
 fill 420,984 42x1 [132, 135, 137, 255]
 text 0,995 6px "\u{a0}"
 text 177,1011 12px "©5\u{200c}587 DUZEVAC MIFI. PAH BIHAKA FOLEVIPO."
@@ -111,9 +103,7 @@ fill 0,0 600x1 [48, 55, 59, 255]
 image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Bazi luvuhi"
-fill 84,24 24x1 [132, 135, 137, 255]
-fill 108,24 6x1 [132, 135, 137, 255]
-fill 114,24 36x1 [132, 135, 137, 255]
+fill 84,24 66x1 [132, 135, 137, 255]
 text 0,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x832 [255, 255, 255, 255]
@@ -171,14 +161,8 @@ text 364,940 16px "\u{a0}"
 image 372,922 26x26 node 226
 text 0,964 16px "\u{a0}"
 text 138,983 12px "NOCARAV FAMOCUVIS \u{a0}\u{a0}|\u{a0}\u{a0} MENIK FU CIZATEL \u{a0}\u{a0}|\u{a0}\u{a0} TUVELOR"
-fill 138,984 42x1 [132, 135, 137, 255]
-fill 180,984 6x1 [132, 135, 137, 255]
-fill 186,984 54x1 [132, 135, 137, 255]
-fill 282,984 30x1 [132, 135, 137, 255]
-fill 312,984 6x1 [132, 135, 137, 255]
-fill 318,984 12x1 [132, 135, 137, 255]
-fill 330,984 6x1 [132, 135, 137, 255]
-fill 336,984 42x1 [132, 135, 137, 255]
+fill 138,984 102x1 [132, 135, 137, 255]
+fill 282,984 96x1 [132, 135, 137, 255]
 fill 420,984 42x1 [132, 135, 137, 255]
 text 0,995 6px "\u{a0}"
 text 177,1011 12px "©5\u{200c}587 DUZEVAC MIFI. PAH BIHAKA FOLEVIPO."
@@ -215,9 +199,7 @@ fill 150,0 600x1 [48, 55, 59, 255]
 image 150,0 600x1 node 9
 text 150,8 6px "\u{a0}"
 text 234,23 12px "Bazi luvuhi"
-fill 234,24 24x1 [132, 135, 137, 255]
-fill 258,24 6x1 [132, 135, 137, 255]
-fill 264,24 36x1 [132, 135, 137, 255]
+fill 234,24 66x1 [132, 135, 137, 255]
 text 150,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
 text 150,52 6px "\u{a0}"
 fill 0,55 900x832 [255, 255, 255, 255]
@@ -275,14 +257,8 @@ text 514,940 16px "\u{a0}"
 image 522,922 26x26 node 226
 text 150,964 16px "\u{a0}"
 text 288,983 12px "NOCARAV FAMOCUVIS \u{a0}\u{a0}|\u{a0}\u{a0} MENIK FU CIZATEL \u{a0}\u{a0}|\u{a0}\u{a0} TUVELOR"
-fill 288,984 42x1 [132, 135, 137, 255]
-fill 330,984 6x1 [132, 135, 137, 255]
-fill 336,984 54x1 [132, 135, 137, 255]
-fill 432,984 30x1 [132, 135, 137, 255]
-fill 462,984 6x1 [132, 135, 137, 255]
-fill 468,984 12x1 [132, 135, 137, 255]
-fill 480,984 6x1 [132, 135, 137, 255]
-fill 486,984 42x1 [132, 135, 137, 255]
+fill 288,984 102x1 [132, 135, 137, 255]
+fill 432,984 96x1 [132, 135, 137, 255]
 fill 570,984 42x1 [132, 135, 137, 255]
 text 150,995 6px "\u{a0}"
 text 327,1011 12px "©5\u{200c}587 DUZEVAC MIFI. PAH BIHAKA FOLEVIPO."

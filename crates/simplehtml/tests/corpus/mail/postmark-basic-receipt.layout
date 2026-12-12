@@ -14,11 +14,7 @@ text 45,322 16px "rana tohada kuvu luwimotad woh"
 text 45,348 16px "rana Pokebu rahusi fo Pokebu."
 text 45,374 16px "Saha ze"
 text 109,374 16px "tokaka rana kazajuj"
-fill 109,376 48x1 [56, 105, 212, 255]
-fill 157,376 8x1 [56, 105, 212, 255]
-fill 165,376 32x1 [56, 105, 212, 255]
-fill 197,376 8x1 [56, 105, 212, 255]
-fill 205,376 56x1 [56, 105, 212, 255]
+fill 109,376 152x1 [56, 105, 212, 255]
 text 45,400 16px "sujojehasil"
 fill 45,402 88x1 [56, 105, 212, 255]
 text 133,400 16px "?"
@@ -48,9 +44,7 @@ text 45,936 16px "Vi duv suha hep lomimitod lurog"
 text 45,962 16px "diwo ligecir, natovi bahap ze"
 text 45,988 16px "diwo tijon pe ganul fup ze mij"
 text 45,1014 16px "godaben jike"
-fill 45,1015 56x1 [56, 105, 212, 255]
-fill 101,1015 8x1 [56, 105, 212, 255]
-fill 109,1015 32x1 [56, 105, 212, 255]
+fill 45,1015 96x1 [56, 105, 212, 255]
 text 149,1014 16px "woh teku."
 text 45,1059 16px "Hijevu,"
 text 45,1085 16px "Dem [Hetofir Deti] jike"
@@ -61,22 +55,12 @@ border 45,1192 270x174 [1.0, 0.0, 0.0, 0.0]
 text 48,1241 13px "Saha z duvupewij rufu woh rana puhemob?"
 text 48,1262 13px "Duv bad"
 text 100,1262 13px "wofupana z SIM cosicic"
-fill 100,1263 52x1 [56, 105, 212, 255]
-fill 152,1263 6x1 [56, 105, 212, 255]
-fill 158,1263 6x1 [56, 105, 212, 255]
-fill 165,1263 6x1 [56, 105, 212, 255]
-fill 172,1263 20x1 [56, 105, 212, 255]
-fill 191,1263 6x1 [56, 105, 212, 255]
-fill 198,1263 46x1 [56, 105, 212, 255]
+fill 100,1263 143x1 [56, 105, 212, 255]
 text 243,1262 13px "."
 text 48,1298 13px "Lojak fahazujo? Suha z hor tohada kuvu?"
 text 48,1319 13px "Duv bad tegogo"
 text 146,1319 13px "tokaka rana vemokaw"
-fill 146,1321 39x1 [56, 105, 212, 255]
-fill 184,1321 6x1 [56, 105, 212, 255]
-fill 191,1321 26x1 [56, 105, 212, 255]
-fill 217,1321 6x1 [56, 105, 212, 255]
-fill 224,1321 46x1 [56, 105, 212, 255]
+fill 146,1321 124x1 [56, 105, 212, 255]
 text 48,1341 13px "sujojehasil"
 fill 48,1342 72x1 [56, 105, 212, 255]
 text 120,1341 13px "."
@@ -103,13 +87,7 @@ text 45,244 16px "Diwo tiramuju rova higigu wa â€œ[Tohada Kuvu Luwimotad Deti]â€
 text 45,270 16px "rana tohada kuvu luwimotad woh rana Pokebu rahusi fo Pokebu."
 text 45,296 16px "Saha ze"
 text 109,296 16px "tokaka rana kazajuj sujojehasil"
-fill 109,298 48x1 [56, 105, 212, 255]
-fill 157,298 8x1 [56, 105, 212, 255]
-fill 165,298 32x1 [56, 105, 212, 255]
-fill 197,298 8x1 [56, 105, 212, 255]
-fill 205,298 56x1 [56, 105, 212, 255]
-fill 261,298 8x1 [56, 105, 212, 255]
-fill 269,298 88x1 [56, 105, 212, 255]
+fill 109,298 248x1 [56, 105, 212, 255]
 text 357,296 16px "?"
 fill 45,323 562x199 [244, 244, 247, 255]
 border 45,323 562x199 [2.0, 2.0, 2.0, 2.0]
@@ -134,9 +112,7 @@ text 507,713 16px "Pokebu"
 text 45,781 16px "Vi duv suha hep lomimitod lurog diwo ligecir, natovi bahap ze"
 text 45,807 16px "diwo tijon pe ganul fup ze mij"
 text 293,807 16px "godaben jike"
-fill 293,809 56x1 [56, 105, 212, 255]
-fill 349,809 8x1 [56, 105, 212, 255]
-fill 357,809 32x1 [56, 105, 212, 255]
+fill 293,809 96x1 [56, 105, 212, 255]
 text 397,807 16px "woh teku."
 text 45,852 16px "Hijevu,"
 text 45,878 16px "Dem [Hetofir Deti] jike"
@@ -147,21 +123,11 @@ border 45,985 510x131 [1.0, 0.0, 0.0, 0.0]
 text 48,1034 13px "Saha z duvupewij rufu woh rana puhemob?"
 text 308,1034 13px "Duv bad"
 text 360,1034 13px "wofupana z SIM cosicic"
-fill 360,1035 52x1 [56, 105, 212, 255]
-fill 412,1035 6x1 [56, 105, 212, 255]
-fill 418,1035 6x1 [56, 105, 212, 255]
-fill 425,1035 6x1 [56, 105, 212, 255]
-fill 432,1035 20x1 [56, 105, 212, 255]
-fill 451,1035 6x1 [56, 105, 212, 255]
-fill 458,1035 46x1 [56, 105, 212, 255]
+fill 360,1035 143x1 [56, 105, 212, 255]
 text 503,1034 13px "."
 text 48,1070 13px "Lojak fahazujo? Suha z hor tohada kuvu? Duv bad tegogo"
 text 406,1070 13px "tokaka rana vemokaw"
-fill 406,1072 39x1 [56, 105, 212, 255]
-fill 444,1072 6x1 [56, 105, 212, 255]
-fill 451,1072 26x1 [56, 105, 212, 255]
-fill 477,1072 6x1 [56, 105, 212, 255]
-fill 484,1072 46x1 [56, 105, 212, 255]
+fill 406,1072 124x1 [56, 105, 212, 255]
 text 48,1091 13px "sujojehasil"
 fill 48,1093 72x1 [56, 105, 212, 255]
 text 120,1091 13px "."
@@ -188,13 +154,7 @@ text 210,244 16px "Diwo tiramuju rova higigu wa â€œ[Tohada Kuvu Luwimotad Deti]â
 text 210,270 16px "vo rana tohada kuvu luwimotad woh rana Pokebu rahusi fo"
 text 210,296 16px "Pokebu. Saha ze"
 text 338,296 16px "tokaka rana kazajuj sujojehasil"
-fill 338,298 48x1 [56, 105, 212, 255]
-fill 386,298 8x1 [56, 105, 212, 255]
-fill 394,298 32x1 [56, 105, 212, 255]
-fill 426,298 8x1 [56, 105, 212, 255]
-fill 434,298 56x1 [56, 105, 212, 255]
-fill 490,298 8x1 [56, 105, 212, 255]
-fill 498,298 88x1 [56, 105, 212, 255]
+fill 338,298 248x1 [56, 105, 212, 255]
 text 586,296 16px "?"
 fill 210,323 532x199 [244, 244, 247, 255]
 border 210,323 532x199 [2.0, 2.0, 2.0, 2.0]
@@ -219,9 +179,7 @@ text 642,713 16px "Pokebu"
 text 210,781 16px "Vi duv suha hep lomimitod lurog diwo ligecir, natovi bahap"
 text 210,807 16px "ze diwo tijon pe ganul fup ze mij"
 text 482,807 16px "godaben jike"
-fill 482,809 56x1 [56, 105, 212, 255]
-fill 538,809 8x1 [56, 105, 212, 255]
-fill 546,809 32x1 [56, 105, 212, 255]
+fill 482,809 96x1 [56, 105, 212, 255]
 text 586,807 16px "woh teku."
 text 210,852 16px "Hijevu,"
 text 210,878 16px "Dem [Hetofir Deti] jike"
@@ -232,23 +190,13 @@ border 210,985 480x131 [1.0, 0.0, 0.0, 0.0]
 text 213,1034 13px "Saha z duvupewij rufu woh rana puhemob?"
 text 473,1034 13px "Duv bad"
 text 525,1034 13px "wofupana z SIM cosicic"
-fill 525,1035 52x1 [56, 105, 212, 255]
-fill 577,1035 6x1 [56, 105, 212, 255]
-fill 584,1035 6x1 [56, 105, 212, 255]
-fill 590,1035 6x1 [56, 105, 212, 255]
-fill 596,1035 20x1 [56, 105, 212, 255]
-fill 616,1035 6x1 [56, 105, 212, 255]
-fill 622,1035 46x1 [56, 105, 212, 255]
+fill 525,1035 143x1 [56, 105, 212, 255]
 text 668,1034 13px "."
 text 213,1070 13px "Lojak fahazujo? Suha z hor tohada kuvu? Duv bad tegogo"
 text 570,1070 13px "tokaka rana"
-fill 570,1072 39x1 [56, 105, 212, 255]
-fill 610,1072 6x1 [56, 105, 212, 255]
-fill 616,1072 26x1 [56, 105, 212, 255]
+fill 570,1072 72x1 [56, 105, 212, 255]
 text 213,1091 13px "vemokaw sujojehasil"
-fill 213,1093 46x1 [56, 105, 212, 255]
-fill 258,1093 6x1 [56, 105, 212, 255]
-fill 265,1093 72x1 [56, 105, 212, 255]
+fill 213,1093 124x1 [56, 105, 212, 255]
 text 336,1091 13px "."
 text 385,1226 13px "[Nicacom Deti, BES]"
 text 398,1247 13px "6050 Pogobo De."

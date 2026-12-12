@@ -33,9 +33,7 @@ text 35,670 16px "Fu rul rehi pum lidadiden rekaw bifi"
 text 35,696 16px "sihigem, kiboko nucuv ma bifi copad"
 text 35,722 16px "le detab ruj ma wut"
 text 195,722 16px "rigapuc hato"
-fill 195,724 56x1 [56, 105, 212, 255]
-fill 251,724 8x1 [56, 105, 212, 255]
-fill 259,724 32x1 [56, 105, 212, 255]
+fill 195,724 96x1 [56, 105, 212, 255]
 text 299,722 16px "gik"
 text 35,748 16px "gesu."
 text 35,793 16px "Kibiwa,"
@@ -84,9 +82,7 @@ text 517,577 16px "Jovigo"
 text 35,644 16px "Fu rul rehi pum lidadiden rekaw bifi sihigem, kiboko nucuv ma bifi"
 text 35,670 16px "copad le detab ruj ma wut"
 text 243,670 16px "rigapuc hato"
-fill 243,672 56x1 [56, 105, 212, 255]
-fill 299,672 8x1 [56, 105, 212, 255]
-fill 307,672 32x1 [56, 105, 212, 255]
+fill 243,672 96x1 [56, 105, 212, 255]
 text 347,670 16px "gik gesu."
 text 35,715 16px "Kibiwa,"
 text 35,741 16px "Mil [Fivebav Bane] hato"
@@ -133,9 +129,7 @@ text 652,577 16px "Jovigo"
 text 200,644 16px "Fu rul rehi pum lidadiden rekaw bifi sihigem, kiboko nucuv ma"
 text 200,670 16px "bifi copad le detab ruj ma wut"
 text 448,670 16px "rigapuc hato"
-fill 448,672 56x1 [56, 105, 212, 255]
-fill 504,672 8x1 [56, 105, 212, 255]
-fill 512,672 32x1 [56, 105, 212, 255]
+fill 448,672 96x1 [56, 105, 212, 255]
 text 552,670 16px "gik gesu."
 text 200,715 16px "Kibiwa,"
 text 200,741 16px "Mil [Fivebav Bane] hato"

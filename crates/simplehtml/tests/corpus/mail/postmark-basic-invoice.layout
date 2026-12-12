@@ -32,9 +32,7 @@ text 45,680 16px "Ri lir mecu fin bunisibam zegel"
 text 45,706 16px "jebi giladoj, wagoca recus ma"
 text 45,732 16px "jebi dibaf hu gujeg rig ma hig"
 text 45,758 16px "kidazij tovo"
-fill 45,760 56x1 [56, 105, 212, 255]
-fill 101,760 8x1 [56, 105, 212, 255]
-fill 109,760 32x1 [56, 105, 212, 255]
+fill 45,760 96x1 [56, 105, 212, 255]
 text 149,758 16px "ben kahi."
 text 45,803 16px "Kigeve,"
 text 45,829 16px "Ket [Jerehij Nigu] tovo"
@@ -81,9 +79,7 @@ text 507,587 16px "Semelu"
 text 45,654 16px "Ri lir mecu fin bunisibam zegel jebi giladoj, wagoca recus ma"
 text 45,680 16px "jebi dibaf hu gujeg rig ma hig"
 text 293,680 16px "kidazij tovo"
-fill 293,682 56x1 [56, 105, 212, 255]
-fill 349,682 8x1 [56, 105, 212, 255]
-fill 357,682 32x1 [56, 105, 212, 255]
+fill 293,682 96x1 [56, 105, 212, 255]
 text 397,680 16px "ben kahi."
 text 45,725 16px "Kigeve,"
 text 45,751 16px "Ket [Jerehij Nigu] tovo"
@@ -129,9 +125,7 @@ text 642,587 16px "Semelu"
 text 210,654 16px "Ri lir mecu fin bunisibam zegel jebi giladoj, wagoca recus"
 text 210,680 16px "ma jebi dibaf hu gujeg rig ma hig"
 text 482,680 16px "kidazij tovo"
-fill 482,682 56x1 [56, 105, 212, 255]
-fill 538,682 8x1 [56, 105, 212, 255]
-fill 546,682 32x1 [56, 105, 212, 255]
+fill 482,682 96x1 [56, 105, 212, 255]
 text 586,680 16px "ben kahi."
 text 210,725 16px "Kigeve,"
 text 210,751 16px "Ket [Jerehij Nigu] tovo"

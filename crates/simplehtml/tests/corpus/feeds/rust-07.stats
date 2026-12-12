@@ -2,7 +2,7 @@ normalize: 1857 allocations
 
 == 360px
 fuel 120
-allocations 189
+allocations 188
 boxes 20
 text_runs 36
 words 243
@@ -14,7 +14,7 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 45
-paints 71
+paints 67
 
 == 600px
 fuel 107
@@ -30,7 +30,7 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 32
-paints 63
+paints 57
 
 == 900px
 fuel 99
@@ -46,7 +46,7 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 24
-paints 55
+paints 49
 
 == resized 600, 595, 590px
 fuel 108
@@ -62,4 +62,4 @@ cells_reused 0
 table_passes 0
 most_table_passes 0
 lines 33
-paints 64
+paints 58

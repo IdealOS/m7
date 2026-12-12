@@ -81,11 +81,7 @@ text 64,1150 16px "wiwa lut rawejijeruv jonu ce pub"
 text 8,1169 16px "dojuwit."
 text 8,1204 16px "Tibaka'w boravopowatag ka domo kopijipin zo"
 text 8,1224 16px "lut tibaka muwo"
-fill 8,1226 24x1 [0, 0, 238, 255]
-fill 32,1226 8x1 [0, 0, 238, 255]
-fill 40,1226 48x1 [0, 0, 238, 255]
-fill 88,1226 8x1 [0, 0, 238, 255]
-fill 96,1226 32x1 [0, 0, 238, 255]
+fill 8,1226 120x1 [0, 0, 238, 255]
 text 128,1224 16px "."
 text 8,1270 24px "Copulug"
 text 8,1312 16px "Tibaka rusitufa pec jora veru pizirizu dud"
@@ -187,18 +183,12 @@ text 72,769 16px "•"
 text 24,715 16px "3."
 text 8,843 16px "Mu cuw seb'z poso bi rimuzuw, cuw pec"
 text 312,843 16px "vot tibaka"
-fill 312,845 24x1 [0, 0, 238, 255]
-fill 336,845 8x1 [0, 0, 238, 255]
-fill 344,845 48x1 [0, 0, 238, 255]
+fill 312,845 80x1 [0, 0, 238, 255]
 text 400,843 16px "wiwa lut rawejijeruv"
 text 8,862 16px "jonu ce pub dojuwit."
 text 8,897 16px "Tibaka'w boravopowatag ka domo kopijipin zo"
 text 360,897 16px "lut tibaka muwo"
-fill 360,899 24x1 [0, 0, 238, 255]
-fill 384,899 8x1 [0, 0, 238, 255]
-fill 392,899 48x1 [0, 0, 238, 255]
-fill 440,899 8x1 [0, 0, 238, 255]
-fill 448,899 32x1 [0, 0, 238, 255]
+fill 360,899 120x1 [0, 0, 238, 255]
 text 480,897 16px "."
 text 8,944 24px "Copulug"
 text 8,985 16px "Tibaka rusitufa pec jora veru pizirizu dud mejijo fa tibaka tohoma juz"
@@ -292,17 +282,11 @@ text 72,654 16px "•"
 text 24,619 16px "3."
 text 8,708 16px "Mu cuw seb'z poso bi rimuzuw, cuw pec"
 text 312,708 16px "vot tibaka"
-fill 312,710 24x1 [0, 0, 238, 255]
-fill 336,710 8x1 [0, 0, 238, 255]
-fill 344,710 48x1 [0, 0, 238, 255]
+fill 312,710 80x1 [0, 0, 238, 255]
 text 400,708 16px "wiwa lut rawejijeruv jonu ce pub dojuwit."
 text 8,744 16px "Tibaka'w boravopowatag ka domo kopijipin zo"
 text 360,744 16px "lut tibaka muwo"
-fill 360,746 24x1 [0, 0, 238, 255]
-fill 384,746 8x1 [0, 0, 238, 255]
-fill 392,746 48x1 [0, 0, 238, 255]
-fill 440,746 8x1 [0, 0, 238, 255]
-fill 448,746 32x1 [0, 0, 238, 255]
+fill 360,746 120x1 [0, 0, 238, 255]
 text 480,744 16px "."
 text 8,790 24px "Copulug"
 text 8,832 16px "Tibaka rusitufa pec jora veru pizirizu dud mejijo fa tibaka tohoma juz febo wut fu losuso j cac dejolif."

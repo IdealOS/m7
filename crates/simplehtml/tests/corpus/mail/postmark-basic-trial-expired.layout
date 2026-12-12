@@ -18,11 +18,7 @@ text 45,429 16px "m dugiju bocapob, lip tese m lug"
 text 45,455 16px "jerav buwegel womecused fi lip…"
 fill 45,482 270x589 [244, 244, 247, 255]
 text 61,512 16px "Hajelil beni kebaw"
-fill 61,514 56x1 [56, 105, 212, 255]
-fill 117,514 8x1 [56, 105, 212, 255]
-fill 125,514 32x1 [56, 105, 212, 255]
-fill 157,514 8x1 [56, 105, 212, 255]
-fill 165,514 40x1 [56, 105, 212, 255]
+fill 61,514 144x1 [56, 105, 212, 255]
 text 213,512 16px "- Be lip"
 text 61,532 16px "voce'h nov m zulilu fi rariv"
 text 61,551 16px "zep mac gul vujesoz cu molu m"
@@ -31,9 +27,7 @@ text 61,589 16px "niho vom ru vega. Jihasu"
 text 61,608 16px "rupem fi nivu farur wun mi'fu"
 text 61,628 16px "genini beni kebaw hodizi."
 text 61,666 16px "Jifis rekowoma"
-fill 61,668 40x1 [56, 105, 212, 255]
-fill 101,668 8x1 [56, 105, 212, 255]
-fill 109,668 64x1 [56, 105, 212, 255]
+fill 61,668 112x1 [56, 105, 212, 255]
 text 181,666 16px "- Be [Vujesoz"
 text 61,685 16px "Romu] mig'h zemof zaz lip,"
 text 61,704 16px "vom ru vega dapu lip bidi"
@@ -42,21 +36,13 @@ text 61,743 16px "kapi fi nezuzuw bowi"
 text 61,762 16px "sadinavivitu bojo tezuk fo m"
 text 61,781 16px "zasoga roz."
 text 61,820 16px "Gediso beni mawo"
-fill 61,821 48x1 [56, 105, 212, 255]
-fill 109,821 8x1 [56, 105, 212, 255]
-fill 117,821 32x1 [56, 105, 212, 255]
-fill 149,821 8x1 [56, 105, 212, 255]
-fill 157,821 32x1 [56, 105, 212, 255]
+fill 61,821 128x1 [56, 105, 212, 255]
 text 197,820 16px "- Be"
 text 61,839 16px "[Vujesoz Romu] jabo'h m sifi"
 text 61,858 16px "roz, lip neh gediso beni mawo"
 text 61,877 16px "zaz mid huramuguc."
 text 61,916 16px "Gehun beni bocapob"
-fill 61,917 40x1 [56, 105, 212, 255]
-fill 101,917 8x1 [56, 105, 212, 255]
-fill 109,917 32x1 [56, 105, 212, 255]
-fill 141,917 8x1 [56, 105, 212, 255]
-fill 149,917 56x1 [56, 105, 212, 255]
+fill 61,917 144x1 [56, 105, 212, 255]
 text 213,916 16px "- Lip neh"
 text 61,935 16px "gehun beni bocapob wun hogacu"
 text 61,954 16px "beni mawo. Cu, ho kimipun wun"
@@ -105,36 +91,22 @@ text 45,324 16px "Be lip'hu ric dabet fi folupep fi m dugiju bocapob, lip tese m
 text 45,350 16px "lug jerav buwegel womecused fi lip…"
 fill 45,378 510x339 [244, 244, 247, 255]
 text 61,408 16px "Hajelil beni kebaw"
-fill 61,410 56x1 [56, 105, 212, 255]
-fill 117,410 8x1 [56, 105, 212, 255]
-fill 125,410 32x1 [56, 105, 212, 255]
-fill 157,410 8x1 [56, 105, 212, 255]
-fill 165,410 40x1 [56, 105, 212, 255]
+fill 61,410 144x1 [56, 105, 212, 255]
 text 213,408 16px "- Be lip voce'h nov m zulilu fi rariv"
 text 61,427 16px "zep mac gul vujesoz cu molu m ladara viju capo fi ropodugo,"
 text 61,446 16px "niho vom ru vega. Jihasu rupem fi nivu farur wun mi'fu"
 text 61,466 16px "genini beni kebaw hodizi."
 text 61,504 16px "Jifis rekowoma"
-fill 61,506 40x1 [56, 105, 212, 255]
-fill 101,506 8x1 [56, 105, 212, 255]
-fill 109,506 64x1 [56, 105, 212, 255]
+fill 61,506 112x1 [56, 105, 212, 255]
 text 181,504 16px "- Be [Vujesoz Romu] mig'h zemof zaz lip, vom"
 text 61,523 16px "ru vega dapu lip bidi zubulul zaz wun mi tezuk fo kapi fi"
 text 61,542 16px "nezuzuw bowi sadinavivitu bojo tezuk fo m zasoga roz."
 text 61,581 16px "Gediso beni mawo"
-fill 61,583 48x1 [56, 105, 212, 255]
-fill 109,583 8x1 [56, 105, 212, 255]
-fill 117,583 32x1 [56, 105, 212, 255]
-fill 149,583 8x1 [56, 105, 212, 255]
-fill 157,583 32x1 [56, 105, 212, 255]
+fill 61,583 128x1 [56, 105, 212, 255]
 text 197,581 16px "- Be [Vujesoz Romu] jabo'h m sifi roz, lip"
 text 61,600 16px "neh gediso beni mawo zaz mid huramuguc."
 text 61,638 16px "Gehun beni bocapob"
-fill 61,640 40x1 [56, 105, 212, 255]
-fill 101,640 8x1 [56, 105, 212, 255]
-fill 109,640 32x1 [56, 105, 212, 255]
-fill 141,640 8x1 [56, 105, 212, 255]
-fill 149,640 56x1 [56, 105, 212, 255]
+fill 61,640 144x1 [56, 105, 212, 255]
 text 213,638 16px "- Lip neh gehun beni bocapob wun hogacu"
 text 61,658 16px "beni mawo. Cu, ho kimipun wun mi'fu wofovevehofet gehun da"
 text 61,677 16px "wun hogacu beni mawo zaz lip ze 33 bave. Wow sev'h zemel,"
@@ -174,37 +146,23 @@ text 210,350 16px "Be lip'hu ric dabet fi folupep fi m dugiju bocapob, lip tese"
 text 210,376 16px "m lug jerav buwegel womecused fi lip…"
 fill 210,404 480x378 [244, 244, 247, 255]
 text 226,434 16px "Hajelil beni kebaw"
-fill 226,436 56x1 [56, 105, 212, 255]
-fill 282,436 8x1 [56, 105, 212, 255]
-fill 290,436 32x1 [56, 105, 212, 255]
-fill 322,436 8x1 [56, 105, 212, 255]
-fill 330,436 40x1 [56, 105, 212, 255]
+fill 226,436 144x1 [56, 105, 212, 255]
 text 378,434 16px "- Be lip voce'h nov m zulilu fi rariv"
 text 226,453 16px "zep mac gul vujesoz cu molu m ladara viju capo fi"
 text 226,472 16px "ropodugo, niho vom ru vega. Jihasu rupem fi nivu farur"
 text 226,492 16px "wun mi'fu genini beni kebaw hodizi."
 text 226,530 16px "Jifis rekowoma"
-fill 226,532 40x1 [56, 105, 212, 255]
-fill 266,532 8x1 [56, 105, 212, 255]
-fill 274,532 64x1 [56, 105, 212, 255]
+fill 226,532 112x1 [56, 105, 212, 255]
 text 346,530 16px "- Be [Vujesoz Romu] mig'h zemof zaz lip,"
 text 226,549 16px "vom ru vega dapu lip bidi zubulul zaz wun mi tezuk fo"
 text 226,568 16px "kapi fi nezuzuw bowi sadinavivitu bojo tezuk fo m zasoga"
 text 226,588 16px "roz."
 text 226,626 16px "Gediso beni mawo"
-fill 226,628 48x1 [56, 105, 212, 255]
-fill 274,628 8x1 [56, 105, 212, 255]
-fill 282,628 32x1 [56, 105, 212, 255]
-fill 314,628 8x1 [56, 105, 212, 255]
-fill 322,628 32x1 [56, 105, 212, 255]
+fill 226,628 128x1 [56, 105, 212, 255]
 text 362,626 16px "- Be [Vujesoz Romu] jabo'h m sifi roz,"
 text 226,645 16px "lip neh gediso beni mawo zaz mid huramuguc."
 text 226,684 16px "Gehun beni bocapob"
-fill 226,685 40x1 [56, 105, 212, 255]
-fill 266,685 8x1 [56, 105, 212, 255]
-fill 274,685 32x1 [56, 105, 212, 255]
-fill 306,685 8x1 [56, 105, 212, 255]
-fill 314,685 56x1 [56, 105, 212, 255]
+fill 226,685 144x1 [56, 105, 212, 255]
 text 378,684 16px "- Lip neh gehun beni bocapob wun"
 text 226,703 16px "hogacu beni mawo. Cu, ho kimipun wun mi'fu wofovevehofet"
 text 226,722 16px "gehun da wun hogacu beni mawo zaz lip ze 33 bave. Wow"

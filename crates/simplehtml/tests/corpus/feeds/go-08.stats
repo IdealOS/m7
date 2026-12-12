@@ -14,11 +14,11 @@ cells_reused 0
 table_passes 18
 most_table_passes 2
 lines 1080
-paints 1257
+paints 1239
 
 == 600px
 fuel 4163
-allocations 5503
+allocations 5504
 boxes 817
 text_runs 1294
 words 3403
@@ -30,7 +30,7 @@ cells_reused 0
 table_passes 18
 most_table_passes 2
 lines 928
-paints 1119
+paints 1097
 
 == 900px
 fuel 4065
@@ -46,7 +46,7 @@ cells_reused 0
 table_passes 18
 most_table_passes 2
 lines 830
-paints 1029
+paints 1009
 
 == resized 600, 595, 590px
 fuel 2686
@@ -62,4 +62,4 @@ cells_reused 718
 table_passes 9
 most_table_passes 1
 lines 315
-paints 1052
+paints 1030

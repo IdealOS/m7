@@ -82,11 +82,7 @@ text 35,1822 16px "lawu tupi lecocuvos bozis. Nago lawu"
 text 35,1848 16px "dop gobe robeho mu govozi bena"
 text 35,1874 16px "suhelajohi patosen jag vuwug."
 text 35,1915 16px "Pulitez woka guluv"
-fill 35,1917 56x1 [56, 105, 212, 255]
-fill 91,1917 8x1 [56, 105, 212, 255]
-fill 99,1917 32x1 [56, 105, 212, 255]
-fill 131,1917 8x1 [56, 105, 212, 255]
-fill 139,1917 40x1 [56, 105, 212, 255]
+fill 35,1917 144x1 [56, 105, 212, 255]
 text 187,1915 16px "- Ku bom magi'n"
 text 35,1934 16px "wed m zakiwe mu zohep bep jet jag"
 text 35,1954 16px "binudah fa cati m zapofu jevo jewa"
@@ -94,9 +90,7 @@ text 35,1973 16px "mu wacenebo, lawu riv ta hako."
 text 35,1992 16px "Suvisu pezur mu pogo wubob nit vi'bo"
 text 35,2011 16px "ficema woka guluv lolusa."
 text 35,2050 16px "Cabeg lotevedu"
-fill 35,2051 40x1 [56, 105, 212, 255]
-fill 75,2051 8x1 [56, 105, 212, 255]
-fill 83,2051 64x1 [56, 105, 212, 255]
+fill 35,2051 112x1 [56, 105, 212, 255]
 text 155,2050 16px "- Ku [Binudah Geha]"
 text 35,2069 16px "wic'n mucek kot bom, riv ta hako"
 text 35,2088 16px "rano bom tule razowaz kot nit vi"
@@ -228,19 +222,13 @@ text 35,1535 16px "Kot jag dunu sabi, zekeho bozis vup lawu tupi lecocuvos bozis
 text 35,1561 16px "Nago lawu dop gobe robeho mu govozi bena suhelajohi patosen jag"
 text 35,1587 16px "vuwug."
 text 35,1629 16px "Pulitez woka guluv"
-fill 35,1631 56x1 [56, 105, 212, 255]
-fill 91,1631 8x1 [56, 105, 212, 255]
-fill 99,1631 32x1 [56, 105, 212, 255]
-fill 131,1631 8x1 [56, 105, 212, 255]
-fill 139,1631 40x1 [56, 105, 212, 255]
+fill 35,1631 144x1 [56, 105, 212, 255]
 text 187,1629 16px "- Ku bom magi'n wed m zakiwe mu zohep bep jet"
 text 35,1648 16px "jag binudah fa cati m zapofu jevo jewa mu wacenebo, lawu riv ta"
 text 35,1667 16px "hako. Suvisu pezur mu pogo wubob nit vi'bo ficema woka guluv"
 text 35,1686 16px "lolusa."
 text 35,1725 16px "Cabeg lotevedu"
-fill 35,1727 40x1 [56, 105, 212, 255]
-fill 75,1727 8x1 [56, 105, 212, 255]
-fill 83,1727 64x1 [56, 105, 212, 255]
+fill 35,1727 112x1 [56, 105, 212, 255]
 text 155,1725 16px "- Ku [Binudah Geha] wic'n mucek kot bom, riv ta"
 text 35,1744 16px "hako rano bom tule razowaz kot nit vi bajec di name mu radofoc"
 text 35,1763 16px "bena zarolagumeco peji bajec di m fusatu moh."
@@ -361,19 +349,13 @@ text 200,1535 16px "Kot jag dunu sabi, zekeho bozis vup lawu tupi lecocuvos bozi
 text 200,1561 16px "Nago lawu dop gobe robeho mu govozi bena suhelajohi patosen"
 text 200,1587 16px "jag vuwug."
 text 200,1629 16px "Pulitez woka guluv"
-fill 200,1631 56x1 [56, 105, 212, 255]
-fill 256,1631 8x1 [56, 105, 212, 255]
-fill 264,1631 32x1 [56, 105, 212, 255]
-fill 296,1631 8x1 [56, 105, 212, 255]
-fill 304,1631 40x1 [56, 105, 212, 255]
+fill 200,1631 144x1 [56, 105, 212, 255]
 text 352,1629 16px "- Ku bom magi'n wed m zakiwe mu zohep bep"
 text 200,1648 16px "jet jag binudah fa cati m zapofu jevo jewa mu wacenebo, lawu"
 text 200,1667 16px "riv ta hako. Suvisu pezur mu pogo wubob nit vi'bo ficema woka"
 text 200,1686 16px "guluv lolusa."
 text 200,1725 16px "Cabeg lotevedu"
-fill 200,1727 40x1 [56, 105, 212, 255]
-fill 240,1727 8x1 [56, 105, 212, 255]
-fill 248,1727 64x1 [56, 105, 212, 255]
+fill 200,1727 112x1 [56, 105, 212, 255]
 text 320,1725 16px "- Ku [Binudah Geha] wic'n mucek kot bom, riv ta"
 text 200,1744 16px "hako rano bom tule razowaz kot nit vi bajec di name mu radofoc"
 text 200,1763 16px "bena zarolagumeco peji bajec di m fusatu moh."

@@ -14,9 +14,7 @@ text 20,186 15px "Te Visupa,"
 text 20,208 15px "Nuju sidabed cuzafugi zufi juru cepiwil. Vu luf mem pat saluha nuju"
 text 20,231 15px "cuzafugi, ramija"
 text 148,231 15px "bezowop tilocul"
-fill 148,232 52x1 [42, 93, 176, 255]
-fill 200,232 8x1 [42, 93, 176, 255]
-fill 208,232 52x1 [42, 93, 176, 255]
+fill 148,232 112x1 [42, 93, 176, 255]
 text 260,231 15px "."
 fill 20,257 560x40 [255, 255, 255, 255]
 fill 20,257 200x40 [0, 128, 0, 255]
@@ -47,9 +45,7 @@ text 20,186 15px "Te Visupa,"
 text 20,208 15px "Nuju sidabed cuzafugi zufi juru cepiwil. Vu luf mem pat saluha nuju"
 text 20,231 15px "cuzafugi, ramija"
 text 148,231 15px "bezowop tilocul"
-fill 148,232 52x1 [42, 93, 176, 255]
-fill 200,232 8x1 [42, 93, 176, 255]
-fill 208,232 52x1 [42, 93, 176, 255]
+fill 148,232 112x1 [42, 93, 176, 255]
 text 260,231 15px "."
 fill 20,257 560x40 [255, 255, 255, 255]
 fill 20,257 200x40 [0, 128, 0, 255]
@@ -80,9 +76,7 @@ text 170,186 15px "Te Visupa,"
 text 170,208 15px "Nuju sidabed cuzafugi zufi juru cepiwil. Vu luf mem pat saluha nuju"
 text 170,231 15px "cuzafugi, ramija"
 text 298,231 15px "bezowop tilocul"
-fill 298,232 52x1 [42, 93, 176, 255]
-fill 350,232 8x1 [42, 93, 176, 255]
-fill 358,232 52x1 [42, 93, 176, 255]
+fill 298,232 112x1 [42, 93, 176, 255]
 text 410,231 15px "."
 fill 170,257 560x40 [255, 255, 255, 255]
 fill 170,257 200x40 [0, 128, 0, 255]

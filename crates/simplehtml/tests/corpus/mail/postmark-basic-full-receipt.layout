@@ -14,13 +14,7 @@ text 35,286 16px "“[Risuza Zeko Pakarekuz Boru]” te"
 text 35,312 16px "kehe risuza zeko pakarekuz ded kehe"
 text 35,338 16px "Riwelu befevu ve Riwelu. Ceco we"
 text 35,364 16px "fogeve kehe luwuson hederataweg"
-fill 35,366 48x1 [56, 105, 212, 255]
-fill 83,366 8x1 [56, 105, 212, 255]
-fill 91,366 32x1 [56, 105, 212, 255]
-fill 123,366 8x1 [56, 105, 212, 255]
-fill 131,366 56x1 [56, 105, 212, 255]
-fill 187,366 8x1 [56, 105, 212, 255]
-fill 195,366 88x1 [56, 105, 212, 255]
+fill 35,366 248x1 [56, 105, 212, 255]
 text 283,364 16px "?"
 fill 35,391 342x250 [244, 244, 247, 255]
 border 35,391 342x250 [2.0, 2.0, 2.0, 2.0]
@@ -48,9 +42,7 @@ text 35,900 16px "Bi kap puhi doh fuvufajew tatoh hipe"
 text 35,926 16px "gibodep, hofenu ziniz we hipe pakez"
 text 35,952 16px "wi gelaf fag we seh"
 text 195,952 16px "pucopac kufi"
-fill 195,953 56x1 [56, 105, 212, 255]
-fill 251,953 8x1 [56, 105, 212, 255]
-fill 259,953 32x1 [56, 105, 212, 255]
+fill 195,953 96x1 [56, 105, 212, 255]
 text 299,952 16px "ded"
 text 35,978 16px "cela."
 text 35,1023 16px "Sahaca,"
@@ -63,24 +55,12 @@ text 38,1205 13px "Ceco n fijogiwib weha ded kehe vihedat?"
 text 298,1205 13px "Kap"
 text 38,1226 13px "rut"
 text 64,1226 13px "tafawofa n SEN wasudeh"
-fill 64,1227 52x1 [56, 105, 212, 255]
-fill 116,1227 6x1 [56, 105, 212, 255]
-fill 122,1227 6x1 [56, 105, 212, 255]
-fill 129,1227 6x1 [56, 105, 212, 255]
-fill 136,1227 20x1 [56, 105, 212, 255]
-fill 155,1227 6x1 [56, 105, 212, 255]
-fill 162,1227 46x1 [56, 105, 212, 255]
+fill 64,1227 143x1 [56, 105, 212, 255]
 text 207,1226 13px "."
 text 38,1262 13px "Sajol kucociwi? Puhi n dom risuza zeko? Kap"
 text 38,1283 13px "rut honubi"
 text 110,1283 13px "fogeve kehe folahiw hederataweg"
-fill 110,1285 39x1 [56, 105, 212, 255]
-fill 148,1285 6x1 [56, 105, 212, 255]
-fill 155,1285 26x1 [56, 105, 212, 255]
-fill 181,1285 6x1 [56, 105, 212, 255]
-fill 188,1285 46x1 [56, 105, 212, 255]
-fill 233,1285 6x1 [56, 105, 212, 255]
-fill 240,1285 72x1 [56, 105, 212, 255]
+fill 110,1285 202x1 [56, 105, 212, 255]
 text 311,1283 13px "."
 text 115,1398 13px "[Hileroc Boru, BAM]"
 text 128,1419 13px "9875 Futibo Ja."
@@ -106,13 +86,7 @@ text 35,234 16px "Hipe cedinuhe bife ralejo fo “[Risuza Zeko Pakarekuz Boru]�
 text 35,260 16px "kehe risuza zeko pakarekuz ded kehe Riwelu befevu ve Riwelu. Ceco"
 text 35,286 16px "we"
 text 59,286 16px "fogeve kehe luwuson hederataweg"
-fill 59,288 48x1 [56, 105, 212, 255]
-fill 107,288 8x1 [56, 105, 212, 255]
-fill 115,288 32x1 [56, 105, 212, 255]
-fill 147,288 8x1 [56, 105, 212, 255]
-fill 155,288 56x1 [56, 105, 212, 255]
-fill 211,288 8x1 [56, 105, 212, 255]
-fill 219,288 88x1 [56, 105, 212, 255]
+fill 59,288 248x1 [56, 105, 212, 255]
 text 307,286 16px "?"
 fill 35,313 582x199 [244, 244, 247, 255]
 border 35,313 582x199 [2.0, 2.0, 2.0, 2.0]
@@ -137,9 +111,7 @@ text 517,703 16px "Riwelu"
 text 35,771 16px "Bi kap puhi doh fuvufajew tatoh hipe gibodep, hofenu ziniz we hipe"
 text 35,797 16px "pakez wi gelaf fag we seh"
 text 243,797 16px "pucopac kufi"
-fill 243,799 56x1 [56, 105, 212, 255]
-fill 299,799 8x1 [56, 105, 212, 255]
-fill 307,799 32x1 [56, 105, 212, 255]
+fill 243,799 96x1 [56, 105, 212, 255]
 text 347,797 16px "ded cela."
 text 35,842 16px "Sahaca,"
 text 35,868 16px "Gow [Lajiliw Boru] kufi"
@@ -150,21 +122,11 @@ border 35,975 530x131 [1.0, 0.0, 0.0, 0.0]
 text 38,1024 13px "Ceco n fijogiwib weha ded kehe vihedat?"
 text 298,1024 13px "Kap rut"
 text 350,1024 13px "tafawofa n SEN wasudeh"
-fill 350,1025 52x1 [56, 105, 212, 255]
-fill 402,1025 6x1 [56, 105, 212, 255]
-fill 408,1025 6x1 [56, 105, 212, 255]
-fill 415,1025 6x1 [56, 105, 212, 255]
-fill 422,1025 20x1 [56, 105, 212, 255]
-fill 441,1025 6x1 [56, 105, 212, 255]
-fill 448,1025 46x1 [56, 105, 212, 255]
+fill 350,1025 143x1 [56, 105, 212, 255]
 text 493,1024 13px "."
 text 38,1060 13px "Sajol kucociwi? Puhi n dom risuza zeko? Kap rut honubi"
 text 396,1060 13px "fogeve kehe folahiw"
-fill 396,1062 39x1 [56, 105, 212, 255]
-fill 434,1062 6x1 [56, 105, 212, 255]
-fill 441,1062 26x1 [56, 105, 212, 255]
-fill 467,1062 6x1 [56, 105, 212, 255]
-fill 474,1062 46x1 [56, 105, 212, 255]
+fill 396,1062 124x1 [56, 105, 212, 255]
 text 38,1081 13px "hederataweg"
 fill 38,1083 72x1 [56, 105, 212, 255]
 text 110,1081 13px "."
@@ -192,13 +154,7 @@ text 200,234 16px "Hipe cedinuhe bife ralejo fo “[Risuza Zeko Pakarekuz Boru]�
 text 200,260 16px "kehe risuza zeko pakarekuz ded kehe Riwelu befevu ve Riwelu."
 text 200,286 16px "Ceco we"
 text 264,286 16px "fogeve kehe luwuson hederataweg"
-fill 264,288 48x1 [56, 105, 212, 255]
-fill 312,288 8x1 [56, 105, 212, 255]
-fill 320,288 32x1 [56, 105, 212, 255]
-fill 352,288 8x1 [56, 105, 212, 255]
-fill 360,288 56x1 [56, 105, 212, 255]
-fill 416,288 8x1 [56, 105, 212, 255]
-fill 424,288 88x1 [56, 105, 212, 255]
+fill 264,288 248x1 [56, 105, 212, 255]
 text 512,286 16px "?"
 fill 200,313 552x199 [244, 244, 247, 255]
 border 200,313 552x199 [2.0, 2.0, 2.0, 2.0]
@@ -223,9 +179,7 @@ text 652,703 16px "Riwelu"
 text 200,771 16px "Bi kap puhi doh fuvufajew tatoh hipe gibodep, hofenu ziniz we"
 text 200,797 16px "hipe pakez wi gelaf fag we seh"
 text 448,797 16px "pucopac kufi"
-fill 448,799 56x1 [56, 105, 212, 255]
-fill 504,799 8x1 [56, 105, 212, 255]
-fill 512,799 32x1 [56, 105, 212, 255]
+fill 448,799 96x1 [56, 105, 212, 255]
 text 552,797 16px "ded cela."
 text 200,842 16px "Sahaca,"
 text 200,868 16px "Gow [Lajiliw Boru] kufi"
@@ -236,21 +190,11 @@ border 200,975 500x131 [1.0, 0.0, 0.0, 0.0]
 text 203,1024 13px "Ceco n fijogiwib weha ded kehe vihedat?"
 text 463,1024 13px "Kap rut"
 text 515,1024 13px "tafawofa n SEN wasudeh"
-fill 515,1025 52x1 [56, 105, 212, 255]
-fill 567,1025 6x1 [56, 105, 212, 255]
-fill 574,1025 6x1 [56, 105, 212, 255]
-fill 580,1025 6x1 [56, 105, 212, 255]
-fill 586,1025 20x1 [56, 105, 212, 255]
-fill 606,1025 6x1 [56, 105, 212, 255]
-fill 612,1025 46x1 [56, 105, 212, 255]
+fill 515,1025 143x1 [56, 105, 212, 255]
 text 658,1024 13px "."
 text 203,1060 13px "Sajol kucociwi? Puhi n dom risuza zeko? Kap rut honubi"
 text 560,1060 13px "fogeve kehe folahiw"
-fill 560,1062 39x1 [56, 105, 212, 255]
-fill 600,1062 6x1 [56, 105, 212, 255]
-fill 606,1062 26x1 [56, 105, 212, 255]
-fill 632,1062 6x1 [56, 105, 212, 255]
-fill 638,1062 46x1 [56, 105, 212, 255]
+fill 560,1062 124x1 [56, 105, 212, 255]
 text 203,1081 13px "hederataweg"
 fill 203,1083 72x1 [56, 105, 212, 255]
 text 274,1081 13px "."

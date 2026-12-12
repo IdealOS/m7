@@ -66,17 +66,13 @@ text 8,1131 16px "54-toj zacufozij wew zok kusewaco fa funi"
 text 8,1150 16px "zemodu."
 text 8,1185 16px "Lib sida heperat jujir puleg gupebisub, mih"
 text 8,1204 16px "MEV 6049"
-fill 8,1206 24x1 [0, 0, 238, 255]
-fill 32,1206 8x1 [0, 0, 238, 255]
-fill 40,1206 32x1 [0, 0, 238, 255]
+fill 8,1206 64x1 [0, 0, 238, 255]
 text 80,1204 16px "lib"
 text 112,1204 16px "v392-bu-wanugip-raje"
 text 280,1204 16px "bisadaco,"
 text 8,1224 16px "seh"
 text 40,1224 16px "ROT 8114"
-fill 40,1226 24x1 [0, 0, 238, 255]
-fill 64,1226 8x1 [0, 0, 238, 255]
-fill 72,1226 32x1 [0, 0, 238, 255]
+fill 40,1226 64x1 [0, 0, 238, 255]
 text 112,1224 16px "lib"
 text 144,1224 16px "v392-bu-wanugip-fon"
 text 8,1243 16px "bisadaco."
@@ -135,16 +131,12 @@ text 8,785 16px "vule (buve fu z 24-toj Wanugip hanekusop) repocok. Ceved 54-toj
 text 8,804 16px "wew zok kusewaco fa funi zemodu."
 text 8,840 16px "Lib sida heperat jujir puleg gupebisub, mih"
 text 360,840 16px "MEV 6049"
-fill 360,842 24x1 [0, 0, 238, 255]
-fill 384,842 8x1 [0, 0, 238, 255]
-fill 392,842 32x1 [0, 0, 238, 255]
+fill 360,842 64x1 [0, 0, 238, 255]
 text 432,840 16px "lib"
 text 8,859 16px "v392-bu-wanugip-raje"
 text 176,859 16px "bisadaco, seh"
 text 288,859 16px "ROT 8114"
-fill 288,861 24x1 [0, 0, 238, 255]
-fill 312,861 8x1 [0, 0, 238, 255]
-fill 320,861 32x1 [0, 0, 238, 255]
+fill 288,861 64x1 [0, 0, 238, 255]
 text 360,859 16px "lib"
 text 392,859 16px "v392-bu-wanugip-fon"
 text 8,878 16px "bisadaco."
@@ -194,16 +186,12 @@ text 8,593 16px "kojut-zelidojis mugu z gohip-zamuzamob vule (buve fu z 24-toj W
 text 8,612 16px "zacufozij wew zok kusewaco fa funi zemodu."
 text 8,648 16px "Lib sida heperat jujir puleg gupebisub, mih"
 text 360,648 16px "MEV 6049"
-fill 360,650 24x1 [0, 0, 238, 255]
-fill 384,650 8x1 [0, 0, 238, 255]
-fill 392,650 32x1 [0, 0, 238, 255]
+fill 360,650 64x1 [0, 0, 238, 255]
 text 432,648 16px "lib"
 text 464,648 16px "v392-bu-wanugip-raje"
 text 632,648 16px "bisadaco, seh"
 text 744,648 16px "ROT 8114"
-fill 744,650 24x1 [0, 0, 238, 255]
-fill 768,650 8x1 [0, 0, 238, 255]
-fill 776,650 32x1 [0, 0, 238, 255]
+fill 744,650 64x1 [0, 0, 238, 255]
 text 816,648 16px "lib"
 text 8,667 16px "v392-bu-wanugip-fon"
 text 168,667 16px "bisadaco."

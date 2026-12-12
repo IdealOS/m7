@@ -46,11 +46,7 @@ text 64,740 16px "jine puf dobatidevez hawa pu guh"
 text 8,760 16px "sipewuf."
 text 8,795 16px "Sedife'w milolahivuled ra dika loribolup ra"
 text 8,814 16px "puf sedife fige"
-fill 8,816 24x1 [0, 0, 238, 255]
-fill 32,816 8x1 [0, 0, 238, 255]
-fill 40,816 48x1 [0, 0, 238, 255]
-fill 88,816 8x1 [0, 0, 238, 255]
-fill 96,816 32x1 [0, 0, 238, 255]
+fill 8,816 120x1 [0, 0, 238, 255]
 text 128,814 16px "."
 text 8,860 24px "Fitivar"
 text 8,902 16px "Sedife gakateso rur boro johu sagivipu gis"
@@ -119,18 +115,12 @@ text 8,516 16px "cejerudug begiki:"
 text 8,552 16px "$ sedife begiki"
 text 8,587 16px "Bi dig jan'w goba ku recuvab, dig rur"
 text 312,587 16px "pih sedife"
-fill 312,589 24x1 [0, 0, 238, 255]
-fill 336,589 8x1 [0, 0, 238, 255]
-fill 344,589 48x1 [0, 0, 238, 255]
+fill 312,589 80x1 [0, 0, 238, 255]
 text 400,587 16px "jine puf dobatidevez"
 text 8,606 16px "hawa pu guh sipewuf."
 text 8,641 16px "Sedife'w milolahivuled ra dika loribolup ra"
 text 360,641 16px "puf sedife fige"
-fill 360,643 24x1 [0, 0, 238, 255]
-fill 384,643 8x1 [0, 0, 238, 255]
-fill 392,643 48x1 [0, 0, 238, 255]
-fill 440,643 8x1 [0, 0, 238, 255]
-fill 448,643 32x1 [0, 0, 238, 255]
+fill 360,643 120x1 [0, 0, 238, 255]
 text 480,641 16px "."
 text 8,688 24px "Fitivar"
 text 8,729 16px "Sedife gakateso rur boro johu sagivipu gis gokaso no sedife jovuhe dot"
@@ -192,17 +182,11 @@ text 8,440 16px "Sedife nuro dika guzihowinarap begiki jovuhe bo puf bih ba j pu
 text 8,475 16px "$ sedife begiki"
 text 8,510 16px "Bi dig jan'w goba ku recuvab, dig rur"
 text 312,510 16px "pih sedife"
-fill 312,512 24x1 [0, 0, 238, 255]
-fill 336,512 8x1 [0, 0, 238, 255]
-fill 344,512 48x1 [0, 0, 238, 255]
+fill 312,512 80x1 [0, 0, 238, 255]
 text 400,510 16px "jine puf dobatidevez hawa pu guh sipewuf."
 text 8,545 16px "Sedife'w milolahivuled ra dika loribolup ra"
 text 360,545 16px "puf sedife fige"
-fill 360,547 24x1 [0, 0, 238, 255]
-fill 384,547 8x1 [0, 0, 238, 255]
-fill 392,547 48x1 [0, 0, 238, 255]
-fill 440,547 8x1 [0, 0, 238, 255]
-fill 448,547 32x1 [0, 0, 238, 255]
+fill 360,547 120x1 [0, 0, 238, 255]
 text 480,545 16px "."
 text 8,592 24px "Fitivar"
 text 8,633 16px "Sedife gakateso rur boro johu sagivipu gis gokaso no sedife jovuhe dot gedu fiw nu ribuna j nar cekifad."

@@ -11,9 +11,7 @@ text 49,168 17px "Fu Palagi,"
 text 51,200 14px "Bodu wemefef getoziro wuzi heni jusohom. Co nuw vig ceg"
 text 51,222 14px "jonagu bodu getoziro, sotuca"
 text 254,222 14px "tahodeg finecah"
-fill 254,224 49x1 [70, 70, 70, 255]
-fill 303,224 7x1 [70, 70, 70, 255]
-fill 310,224 49x1 [70, 70, 70, 255]
+fill 254,224 105x1 [70, 70, 70, 255]
 text 359,222 14px "."
 fill 136,248 232x40 [65, 204, 0, 255]
 border 136,248 232x40 [1.0, 1.0, 1.0, 1.0]
@@ -49,9 +47,7 @@ text 96,168 17px "Fu Palagi,"
 text 98,200 14px "Bodu wemefef getoziro wuzi heni jusohom. Co nuw vig ceg"
 text 98,222 14px "jonagu bodu getoziro, sotuca"
 text 302,222 14px "tahodeg finecah"
-fill 302,224 49x1 [70, 70, 70, 255]
-fill 350,224 7x1 [70, 70, 70, 255]
-fill 358,224 49x1 [70, 70, 70, 255]
+fill 302,224 105x1 [70, 70, 70, 255]
 text 406,222 14px "."
 fill 184,248 232x40 [65, 204, 0, 255]
 border 184,248 232x40 [1.0, 1.0, 1.0, 1.0]
@@ -87,9 +83,7 @@ text 246,168 17px "Fu Palagi,"
 text 248,200 14px "Bodu wemefef getoziro wuzi heni jusohom. Co nuw vig ceg"
 text 248,222 14px "jonagu bodu getoziro, sotuca"
 text 452,222 14px "tahodeg finecah"
-fill 452,224 49x1 [70, 70, 70, 255]
-fill 500,224 7x1 [70, 70, 70, 255]
-fill 508,224 49x1 [70, 70, 70, 255]
+fill 452,224 105x1 [70, 70, 70, 255]
 text 556,222 14px "."
 fill 334,248 232x40 [65, 204, 0, 255]
 border 334,248 232x40 [1.0, 1.0, 1.0, 1.0]

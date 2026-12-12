@@ -14,9 +14,7 @@ text 496,137 16px "34/28/5557"
 text 221,181 16px "Futo pinuwid wucedenu bifo hano terolec. Wu"
 text 221,205 16px "jit fez ves zucote futo wucedenu, ciboko"
 text 221,229 16px "zedabem hodujiw"
-fill 221,231 56x1 [0, 0, 238, 255]
-fill 277,231 8x1 [0, 0, 238, 255]
-fill 285,231 56x1 [0, 0, 238, 255]
+fill 221,231 120x1 [0, 0, 238, 255]
 text 341,229 16px "."
 text 221,283 16px "\u{a0}"
 fill 284,256 229x45 [72, 190, 25, 255]
@@ -42,9 +40,7 @@ text 496,137 16px "34/28/5557"
 text 221,181 16px "Futo pinuwid wucedenu bifo hano terolec. Wu"
 text 221,205 16px "jit fez ves zucote futo wucedenu, ciboko"
 text 221,229 16px "zedabem hodujiw"
-fill 221,231 56x1 [0, 0, 238, 255]
-fill 277,231 8x1 [0, 0, 238, 255]
-fill 285,231 56x1 [0, 0, 238, 255]
+fill 221,231 120x1 [0, 0, 238, 255]
 text 341,229 16px "."
 text 221,283 16px "\u{a0}"
 fill 284,256 229x45 [72, 190, 25, 255]
@@ -70,9 +66,7 @@ text 646,137 16px "34/28/5557"
 text 371,181 16px "Futo pinuwid wucedenu bifo hano terolec. Wu"
 text 371,205 16px "jit fez ves zucote futo wucedenu, ciboko"
 text 371,229 16px "zedabem hodujiw"
-fill 371,231 56x1 [0, 0, 238, 255]
-fill 427,231 8x1 [0, 0, 238, 255]
-fill 435,231 56x1 [0, 0, 238, 255]
+fill 371,231 120x1 [0, 0, 238, 255]
 text 491,229 16px "."
 text 371,283 16px "\u{a0}"
 fill 434,256 229x45 [72, 190, 25, 255]

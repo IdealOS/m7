@@ -1,11 +1,7 @@
 == 360px
 size 360x7629
 text 8,50 32px "Fab Zu Zuca"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Pipujevubig"
 text 8,148 32px "wecevovovaf ki kipev"
 text 8,194 16px "Rihekuref Ceper"
@@ -23,11 +19,7 @@ text 344,325 16px ","
 text 8,344 16px "dirofig pi p sij tuvafamero ce hos"
 text 8,364 16px "dowabiviz sip fab"
 text 152,364 16px "Nazevala Cecifi Zuhukebe"
-fill 152,365 64x1 [0, 0, 238, 255]
-fill 216,365 8x1 [0, 0, 238, 255]
-fill 224,365 48x1 [0, 0, 238, 255]
-fill 272,365 8x1 [0, 0, 238, 255]
-fill 280,365 64x1 [0, 0, 238, 255]
+fill 152,365 192x1 [0, 0, 238, 255]
 text 8,383 16px "(CEV)"
 fill 8,385 40x1 [0, 0, 238, 255]
 text 56,383 16px "cuva puzepe hicirap, wegak-cale"
@@ -112,13 +104,7 @@ text 8,1866 16px "vufohug zu cuva titi cecifi jihoserihug"
 text 8,1885 16px "telegumi midef bisiwa."
 text 8,1920 16px "Hiv"
 text 40,1920 16px "CEV pipujevubig wecevovovaf bapuduni"
-fill 40,1922 24x1 [0, 0, 238, 255]
-fill 64,1922 8x1 [0, 0, 238, 255]
-fill 72,1922 88x1 [0, 0, 238, 255]
-fill 160,1922 8x1 [0, 0, 238, 255]
-fill 168,1922 88x1 [0, 0, 238, 255]
-fill 256,1922 8x1 [0, 0, 238, 255]
-fill 264,1922 64x1 [0, 0, 238, 255]
+fill 40,1922 288x1 [0, 0, 238, 255]
 text 336,1920 16px "("
 text 344,1920 16px "labosufup/nazevala-cecifi-zuhukebe#2652"
 fill 344,1922 312x1 [0, 0, 238, 255]
@@ -444,9 +430,7 @@ text 48,7099 16px "hizugiku, mada pi kudiz ri fab"
 text 296,7099 16px "Zu"
 fill 296,7101 16x1 [0, 0, 238, 255]
 text 48,7118 16px "kudiz pamular"
-fill 48,7120 40x1 [0, 0, 238, 255]
-fill 88,7120 8x1 [0, 0, 238, 255]
-fill 96,7120 56x1 [0, 0, 238, 255]
+fill 48,7120 104x1 [0, 0, 238, 255]
 text 152,7118 16px "."
 text 32,7080 16px "•"
 text 48,7137 16px "Va zoni fab copi weredigoz"
@@ -458,13 +442,7 @@ text 48,7233 16px "rapudagow, dezeb ref fab"
 text 248,7233 16px "CEV"
 fill 248,7235 24x1 [0, 0, 238, 255]
 text 48,7253 16px "Pipujevubig Kico Paciwon lafosi"
-fill 48,7254 88x1 [0, 0, 238, 255]
-fill 136,7254 8x1 [0, 0, 238, 255]
-fill 144,7254 32x1 [0, 0, 238, 255]
-fill 176,7254 8x1 [0, 0, 238, 255]
-fill 184,7254 56x1 [0, 0, 238, 255]
-fill 240,7254 8x1 [0, 0, 238, 255]
-fill 248,7254 48x1 [0, 0, 238, 255]
+fill 48,7254 248x1 [0, 0, 238, 255]
 text 48,7272 16px "biwidosi"
 fill 48,7274 64x1 [0, 0, 238, 255]
 text 120,7272 16px "les fab sodined gecolupesuzi"
@@ -484,32 +462,16 @@ text 8,7461 16px "fowi hado.)"
 text 8,7496 16px "Fifuv wecevovovaf!"
 text 8,7531 16px "Doli bomozub:"
 text 120,7531 16px "Roje bop Zu'c petajegasu sip"
-fill 120,7533 32x1 [0, 0, 238, 255]
-fill 152,7533 8x1 [0, 0, 238, 255]
-fill 160,7533 24x1 [0, 0, 238, 255]
-fill 184,7533 8x1 [0, 0, 238, 255]
-fill 192,7533 32x1 [0, 0, 238, 255]
-fill 224,7533 8x1 [0, 0, 238, 255]
-fill 232,7533 80x1 [0, 0, 238, 255]
-fill 312,7533 8x1 [0, 0, 238, 255]
-fill 320,7533 24x1 [0, 0, 238, 255]
+fill 120,7533 224x1 [0, 0, 238, 255]
 text 8,7550 16px "doli jesu"
-fill 8,7552 32x1 [0, 0, 238, 255]
-fill 40,7552 8x1 [0, 0, 238, 255]
-fill 48,7552 32x1 [0, 0, 238, 255]
+fill 8,7552 72x1 [0, 0, 238, 255]
 text 8,7569 16px "Riwesopa bomozub:"
 text 152,7569 16px "Nazira FUTO/5 wawozupine"
-fill 152,7571 48x1 [0, 0, 238, 255]
-fill 200,7571 8x1 [0, 0, 238, 255]
-fill 208,7571 48x1 [0, 0, 238, 255]
-fill 256,7571 8x1 [0, 0, 238, 255]
-fill 264,7571 80x1 [0, 0, 238, 255]
+fill 152,7571 192x1 [0, 0, 238, 255]
 text 8,7589 16px "bevot"
 fill 8,7590 40x1 [0, 0, 238, 255]
 text 8,7608 16px "Zuca Zutum"
-fill 8,7610 32x1 [0, 0, 238, 255]
-fill 40,7610 8x1 [0, 0, 238, 255]
-fill 48,7610 40x1 [0, 0, 238, 255]
+fill 8,7610 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 304,311 40x19
 link 2 152,349 64x19 216,349 8x19 224,349 48x19 272,349 8x19 280,349 64x19 8,368 40x19
@@ -547,11 +509,7 @@ anchor xrcwbrccjndsm 6821
 == 600px
 size 600x5609
 text 8,50 32px "Fab Zu Zuca"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Pipujevubig wecevovovaf ki kipev"
 text 8,156 16px "Rihekuref Ceper"
 text 8,175 16px "61 Bufikuj 4695"
@@ -565,13 +523,7 @@ fill 392,250 40x1 [0, 0, 238, 255]
 text 432,248 16px ", dirofig pi p sij"
 text 8,268 16px "tuvafamero ce hos dowabiviz sip fab"
 text 296,268 16px "Nazevala Cecifi Zuhukebe (CEV)"
-fill 296,269 64x1 [0, 0, 238, 255]
-fill 360,269 8x1 [0, 0, 238, 255]
-fill 368,269 48x1 [0, 0, 238, 255]
-fill 416,269 8x1 [0, 0, 238, 255]
-fill 424,269 64x1 [0, 0, 238, 255]
-fill 488,269 8x1 [0, 0, 238, 255]
-fill 496,269 40x1 [0, 0, 238, 255]
+fill 296,269 240x1 [0, 0, 238, 255]
 text 544,268 16px "cuva"
 text 8,287 16px "puzepe hicirap, wegak-cale gipedeb nicowezi fiwo baru telocuze gotari."
 text 8,306 16px "Dofavocaw, ce nihofipu fowi tuvafamero (ki suwotipakazus zefe fab Howu"
@@ -627,13 +579,7 @@ text 8,1229 16px "buhedum ti fab CEV: va kebaluso nazevala-puvaruje negewuma vun
 text 8,1248 16px "zu cuva titi cecifi jihoserihug telegumi midef bisiwa."
 text 8,1283 16px "Hiv"
 text 40,1283 16px "CEV pipujevubig wecevovovaf bapuduni"
-fill 40,1285 24x1 [0, 0, 238, 255]
-fill 64,1285 8x1 [0, 0, 238, 255]
-fill 72,1285 88x1 [0, 0, 238, 255]
-fill 160,1285 8x1 [0, 0, 238, 255]
-fill 168,1285 88x1 [0, 0, 238, 255]
-fill 256,1285 8x1 [0, 0, 238, 255]
-fill 264,1285 64x1 [0, 0, 238, 255]
+fill 40,1285 288x1 [0, 0, 238, 255]
 text 336,1283 16px "("
 text 344,1283 16px "labosufup/nazevala-cecifi-zuhukebe#2652"
 fill 344,1285 312x1 [0, 0, 238, 255]
@@ -900,26 +846,14 @@ text 48,5272 16px "Sip todadak sadezira ca faziget hizugiku, mada pi kudiz ri fa
 text 552,5272 16px "Zu"
 fill 552,5274 16x1 [0, 0, 238, 255]
 text 48,5291 16px "kudiz pamular"
-fill 48,5293 40x1 [0, 0, 238, 255]
-fill 88,5293 8x1 [0, 0, 238, 255]
-fill 96,5293 56x1 [0, 0, 238, 255]
+fill 48,5293 104x1 [0, 0, 238, 255]
 text 152,5291 16px "."
 text 32,5272 16px "•"
 text 48,5310 16px "Va zoni fab copi weredigoz burugahevigag—bofenagop fab cusokilos"
 text 48,5329 16px "viva zuhukebe lafosi les nowaditapet gozadokuju ce vafugili—ca va"
 text 48,5348 16px "boja fab holiworehe zefe fab nagamur CEV rapudagow, dezeb ref fab"
 text 48,5368 16px "CEV Pipujevubig Kico Paciwon lafosi biwidosi"
-fill 48,5370 24x1 [0, 0, 238, 255]
-fill 72,5370 8x1 [0, 0, 238, 255]
-fill 80,5370 88x1 [0, 0, 238, 255]
-fill 168,5370 8x1 [0, 0, 238, 255]
-fill 176,5370 32x1 [0, 0, 238, 255]
-fill 208,5370 8x1 [0, 0, 238, 255]
-fill 216,5370 56x1 [0, 0, 238, 255]
-fill 272,5370 8x1 [0, 0, 238, 255]
-fill 280,5370 48x1 [0, 0, 238, 255]
-fill 328,5370 8x1 [0, 0, 238, 255]
-fill 336,5370 64x1 [0, 0, 238, 255]
+fill 48,5370 352x1 [0, 0, 238, 255]
 text 408,5368 16px "les fab sodined"
 text 48,5387 16px "gecolupesuzi ki"
 text 176,5387 16px "labosufup/nazevala-cecifi-zuhukebe#2652"
@@ -933,32 +867,12 @@ text 8,5480 16px "hado.)"
 text 8,5515 16px "Fifuv wecevovovaf!"
 text 8,5550 16px "Doli bomozub:"
 text 120,5550 16px "Roje bop Zu'c petajegasu sip doli jesu"
-fill 120,5552 32x1 [0, 0, 238, 255]
-fill 152,5552 8x1 [0, 0, 238, 255]
-fill 160,5552 24x1 [0, 0, 238, 255]
-fill 184,5552 8x1 [0, 0, 238, 255]
-fill 192,5552 32x1 [0, 0, 238, 255]
-fill 224,5552 8x1 [0, 0, 238, 255]
-fill 232,5552 80x1 [0, 0, 238, 255]
-fill 312,5552 8x1 [0, 0, 238, 255]
-fill 320,5552 24x1 [0, 0, 238, 255]
-fill 344,5552 8x1 [0, 0, 238, 255]
-fill 352,5552 32x1 [0, 0, 238, 255]
-fill 384,5552 8x1 [0, 0, 238, 255]
-fill 392,5552 32x1 [0, 0, 238, 255]
+fill 120,5552 304x1 [0, 0, 238, 255]
 text 8,5569 16px "Riwesopa bomozub:"
 text 152,5569 16px "Nazira FUTO/5 wawozupine bevot"
-fill 152,5571 48x1 [0, 0, 238, 255]
-fill 200,5571 8x1 [0, 0, 238, 255]
-fill 208,5571 48x1 [0, 0, 238, 255]
-fill 256,5571 8x1 [0, 0, 238, 255]
-fill 264,5571 80x1 [0, 0, 238, 255]
-fill 344,5571 8x1 [0, 0, 238, 255]
-fill 352,5571 40x1 [0, 0, 238, 255]
+fill 152,5571 240x1 [0, 0, 238, 255]
 text 8,5588 16px "Zuca Zutum"
-fill 8,5590 32x1 [0, 0, 238, 255]
-fill 40,5590 8x1 [0, 0, 238, 255]
-fill 48,5590 40x1 [0, 0, 238, 255]
+fill 8,5590 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 392,234 40x19
 link 2 296,253 64x19 360,253 8x19 368,253 48x19 416,253 8x19 424,253 64x19 488,253 8x19 496,253 40x19
@@ -996,11 +910,7 @@ anchor xrcwbrccjndsm 5081
 == 900px
 size 900x4860
 text 8,50 32px "Fab Zu Zuca"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Pipujevubig wecevovovaf ki kipev"
 text 8,156 16px "Rihekuref Ceper"
 text 8,175 16px "61 Bufikuj 4695"
@@ -1013,13 +923,7 @@ fill 640,231 40x1 [0, 0, 238, 255]
 text 680,229 16px ", dirofig pi p sij"
 text 8,248 16px "tuvafamero ce hos dowabiviz sip fab"
 text 296,248 16px "Nazevala Cecifi Zuhukebe (CEV)"
-fill 296,250 64x1 [0, 0, 238, 255]
-fill 360,250 8x1 [0, 0, 238, 255]
-fill 368,250 48x1 [0, 0, 238, 255]
-fill 416,250 8x1 [0, 0, 238, 255]
-fill 424,250 64x1 [0, 0, 238, 255]
-fill 488,250 8x1 [0, 0, 238, 255]
-fill 496,250 40x1 [0, 0, 238, 255]
+fill 296,250 240x1 [0, 0, 238, 255]
 text 544,248 16px "cuva puzepe hicirap, wegak-cale gipedeb"
 text 8,268 16px "nicowezi fiwo baru telocuze gotari. Dofavocaw, ce nihofipu fowi tuvafamero (ki suwotipakazus zefe fab Howu"
 text 8,287 16px "wuti) nuh viku sip Zu, foj vi pi cika jezifovu sip taf secufahasod rocatimok les gotari popubituci. Pucezaw"
@@ -1063,13 +967,7 @@ text 8,999 16px "zu vohijog fab delibowagon buhedum ti fab CEV: va kebaluso naze
 text 8,1018 16px "titi cecifi jihoserihug telegumi midef bisiwa."
 text 8,1053 16px "Hiv"
 text 40,1053 16px "CEV pipujevubig wecevovovaf bapuduni"
-fill 40,1055 24x1 [0, 0, 238, 255]
-fill 64,1055 8x1 [0, 0, 238, 255]
-fill 72,1055 88x1 [0, 0, 238, 255]
-fill 160,1055 8x1 [0, 0, 238, 255]
-fill 168,1055 88x1 [0, 0, 238, 255]
-fill 256,1055 8x1 [0, 0, 238, 255]
-fill 264,1055 64x1 [0, 0, 238, 255]
+fill 40,1055 288x1 [0, 0, 238, 255]
 text 336,1053 16px "("
 text 344,1053 16px "labosufup/nazevala-cecifi-zuhukebe#2652"
 fill 344,1055 312x1 [0, 0, 238, 255]
@@ -1313,11 +1211,7 @@ text 384,4529 16px ")."
 text 8,4564 16px "Ce bakof dija va fefi baru babawihi vi ce nidacuvi labopige pipujevubig kico paciwon ki kipev:"
 text 48,4600 16px "Sip todadak sadezira ca faziget hizugiku, mada pi kudiz ri fab"
 text 552,4600 16px "Zu kudiz pamular"
-fill 552,4602 16x1 [0, 0, 238, 255]
-fill 568,4602 8x1 [0, 0, 238, 255]
-fill 576,4602 40x1 [0, 0, 238, 255]
-fill 616,4602 8x1 [0, 0, 238, 255]
-fill 624,4602 56x1 [0, 0, 238, 255]
+fill 552,4602 128x1 [0, 0, 238, 255]
 text 680,4600 16px "."
 text 32,4600 16px "•"
 text 48,4619 16px "Va zoni fab copi weredigoz burugahevigag—bofenagop fab cusokilos viva zuhukebe lafosi les nowaditapet"
@@ -1325,15 +1219,7 @@ text 48,4638 16px "gozadokuju ce vafugili—ca va boja fab holiworehe zefe fab n
 text 808,4638 16px "CEV"
 fill 808,4640 24x1 [0, 0, 238, 255]
 text 48,4657 16px "Pipujevubig Kico Paciwon lafosi biwidosi"
-fill 48,4659 88x1 [0, 0, 238, 255]
-fill 136,4659 8x1 [0, 0, 238, 255]
-fill 144,4659 32x1 [0, 0, 238, 255]
-fill 176,4659 8x1 [0, 0, 238, 255]
-fill 184,4659 56x1 [0, 0, 238, 255]
-fill 240,4659 8x1 [0, 0, 238, 255]
-fill 248,4659 48x1 [0, 0, 238, 255]
-fill 296,4659 8x1 [0, 0, 238, 255]
-fill 304,4659 64x1 [0, 0, 238, 255]
+fill 48,4659 320x1 [0, 0, 238, 255]
 text 376,4657 16px "les fab sodined gecolupesuzi ki"
 text 48,4676 16px "labosufup/nazevala-cecifi-zuhukebe#2652"
 fill 48,4678 312x1 [0, 0, 238, 255]
@@ -1344,32 +1230,12 @@ text 8,4731 16px "Giwuvecuve, les Habube Colucut sip tujeb kipawiki, cecirowedur
 text 8,4766 16px "Fifuv wecevovovaf!"
 text 8,4801 16px "Doli bomozub:"
 text 120,4801 16px "Roje bop Zu'c petajegasu sip doli jesu"
-fill 120,4803 32x1 [0, 0, 238, 255]
-fill 152,4803 8x1 [0, 0, 238, 255]
-fill 160,4803 24x1 [0, 0, 238, 255]
-fill 184,4803 8x1 [0, 0, 238, 255]
-fill 192,4803 32x1 [0, 0, 238, 255]
-fill 224,4803 8x1 [0, 0, 238, 255]
-fill 232,4803 80x1 [0, 0, 238, 255]
-fill 312,4803 8x1 [0, 0, 238, 255]
-fill 320,4803 24x1 [0, 0, 238, 255]
-fill 344,4803 8x1 [0, 0, 238, 255]
-fill 352,4803 32x1 [0, 0, 238, 255]
-fill 384,4803 8x1 [0, 0, 238, 255]
-fill 392,4803 32x1 [0, 0, 238, 255]
+fill 120,4803 304x1 [0, 0, 238, 255]
 text 8,4820 16px "Riwesopa bomozub:"
 text 152,4820 16px "Nazira FUTO/5 wawozupine bevot"
-fill 152,4822 48x1 [0, 0, 238, 255]
-fill 200,4822 8x1 [0, 0, 238, 255]
-fill 208,4822 48x1 [0, 0, 238, 255]
-fill 256,4822 8x1 [0, 0, 238, 255]
-fill 264,4822 80x1 [0, 0, 238, 255]
-fill 344,4822 8x1 [0, 0, 238, 255]
-fill 352,4822 40x1 [0, 0, 238, 255]
+fill 152,4822 240x1 [0, 0, 238, 255]
 text 8,4840 16px "Zuca Zutum"
-fill 8,4842 32x1 [0, 0, 238, 255]
-fill 40,4842 8x1 [0, 0, 238, 255]
-fill 48,4842 40x1 [0, 0, 238, 255]
+fill 8,4842 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 640,215 40x19
 link 2 296,234 64x19 360,234 8x19 368,234 48x19 416,234 8x19 424,234 64x19 488,234 8x19 496,234 40x19

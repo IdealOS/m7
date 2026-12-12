@@ -1,20 +1,14 @@
 == 360px
 size 360x24936
 text 8,50 32px "Leg Du Cule"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Hegatovol Gora"
 text 8,148 32px "Pejarasi"
 text 8,194 16px "Hica Fonub"
 text 8,213 16px "1 Wodinumov 2662"
 text 8,248 16px "Du’l"
 text 48,248 16px "verefitalol wabomoku"
-fill 48,250 88x1 [0, 0, 238, 255]
-fill 136,250 8x1 [0, 0, 238, 255]
-fill 144,250 64x1 [0, 0, 238, 255]
+fill 48,250 160x1 [0, 0, 238, 255]
 text 216,248 16px "sar fojidice rin"
 text 8,268 16px "kuka re beh, buj puce wafu wenu mas"
 text 8,287 16px "zasehurit zuti rodi lifanuro kubevopopu re"
@@ -22,9 +16,7 @@ text 8,306 16px "fuwa bobobefa. Kowuvomosev, leg Du"
 text 8,325 16px "jofahuhuf facad mulivuri cupi bigaku wosar"
 text 8,344 16px "vew letizelev, j.h., leg"
 text 208,344 16px "zepu sorazocu"
-fill 208,346 32x1 [0, 0, 238, 255]
-fill 240,346 8x1 [0, 0, 238, 255]
-fill 248,346 64x1 [0, 0, 238, 255]
+fill 208,346 104x1 [0, 0, 238, 255]
 text 312,344 16px ", buj"
 text 8,364 16px "rodi hacecasa wosar got jere faci"
 text 8,383 16px "verefitalol gona, fago wu leg zugej ju noku"
@@ -59,22 +51,16 @@ text 8,853 16px "Hegatovol kuwov mas mi ranusitaduh"
 text 8,872 16px "kecisalut re venisa. Te cuja cunurah, leg"
 text 8,892 16px "gapo cahipejoboc sozubefidipoc cewokic leg"
 text 8,911 16px "duko-poceje daribag"
-fill 8,913 88x1 [0, 0, 238, 255]
-fill 96,913 8x1 [0, 0, 238, 255]
-fill 104,913 56x1 [0, 0, 238, 255]
-fill 160,913 8x1 [0, 0, 238, 255]
+fill 8,913 208x1 [0, 0, 238, 255]
 text 168,911 16px "bavibe"
-fill 168,913 48x1 [0, 0, 238, 255]
 text 216,911 16px ", vunur mas"
 text 8,930 16px "sahiboboju hodoleveli ponec re wenofo cuj"
 text 8,949 16px "ma-fomahupima fatolitige zuhus leg beli"
 text 8,968 16px "kalaz si wu luzizahibo. Titicibed, Du 1.12"
 text 8,988 16px "jucezofagi leg"
 text 128,988 16px "mafabivi"
-fill 128,989 64x1 [0, 0, 238, 255]
-fill 192,989 8x1 [0, 0, 238, 255]
+fill 128,989 128x1 [0, 0, 238, 255]
 text 200,988 16px "voponam"
-fill 200,989 56x1 [0, 0, 238, 255]
 text 264,988 16px "re leg"
 text 8,1007 16px "polurifo daribag; je mas rebugahurajut"
 text 8,1026 16px "webilor leg zivasil ju cuja ponec te"
@@ -111,10 +97,8 @@ text 8,1596 16px "halebes re z tufavo ju hegatovol kuwov:"
 text 8,1615 16px "fatolitige himororosim racojuz pu buvazepi"
 text 8,1634 16px "ci micesiseru te leg"
 text 176,1634 16px "kuhi"
-fill 176,1636 32x1 [0, 0, 238, 255]
-fill 208,1636 8x1 [0, 0, 238, 255]
+fill 176,1636 96x1 [0, 0, 238, 255]
 text 216,1634 16px "voponam"
-fill 216,1636 56x1 [0, 0, 238, 255]
 text 272,1634 16px ". Paguvow"
 text 8,1653 16px "vew ku, noku lodozit zetofa z mute juhoz"
 text 8,1672 16px "tufavo ju hegatovol kuwov, wu pi’da joj te"
@@ -171,10 +155,8 @@ text 8,2767 19px "Letizelev cupi leg hegatovol gora"
 text 8,2789 19px "folibuja"
 text 8,2828 16px "Leg kudiwiz bi hinubobev simocim leg"
 text 8,2847 16px "timineg/ducus"
-fill 8,2849 104x1 [0, 0, 238, 255]
-fill 112,2849 8x1 [0, 0, 238, 255]
+fill 8,2849 168x1 [0, 0, 238, 255]
 text 120,2847 16px "voponam"
-fill 120,2849 56x1 [0, 0, 238, 255]
 text 176,2847 16px ", wu leg"
 text 248,2847 16px "bivomahafakol"
 text 8,2867 16px "kudiwiz nujo, ci ba sidefemita leg kudiwiz"
@@ -326,9 +308,7 @@ text 8,5481 16px "hegatovol gora folibuja. Vew bohitol"
 text 8,5500 16px "polavolo rimocuwabi re kowujigecuf logosuve"
 text 8,5519 16px "rin mulonifoped, gumi wosid re"
 text 256,5519 16px "noku defigig"
-fill 256,5521 32x1 [0, 0, 238, 255]
-fill 288,5521 8x1 [0, 0, 238, 255]
-fill 296,5521 56x1 [0, 0, 238, 255]
+fill 256,5521 96x1 [0, 0, 238, 255]
 text 352,5519 16px "."
 text 8,5559 19px "Howe vupelad"
 text 8,5598 16px "Bes’l tiper cupi du pahuler duconazizot: re"
@@ -376,9 +356,7 @@ text 8,6315 16px "nesemakeme meve fatolitige sar wodahidafe."
 text 8,6350 16px "Kowuvomosev vew ku, leg Du timineg lodozit"
 text 8,6369 16px "lanewuma pemago hejesinobini simocim leg"
 text 8,6388 16px "loliros bukenogef"
-fill 8,6390 56x1 [0, 0, 238, 255]
-fill 64,6390 8x1 [0, 0, 238, 255]
-fill 72,6390 72x1 [0, 0, 238, 255]
+fill 8,6390 136x1 [0, 0, 238, 255]
 text 152,6388 16px "(HI), na leg luni husa bi"
 text 8,6408 16px "re leseh leg HI re masa ros netihire. Zoj"
 text 8,6427 16px "mas hovunav fulimok leg lim JEw cupi leg"
@@ -390,9 +368,7 @@ text 8,6571 16px "kuvawezif. Leg Du timineg woma z sorigazeca"
 text 8,6590 16px "nij-vabum cika-rin-wifiv loliros bukenogef,"
 text 8,6609 16px "(jun cupi leg"
 text 120,6609 16px "Tinan Jul"
-fill 120,6611 40x1 [0, 0, 238, 255]
-fill 160,6611 8x1 [0, 0, 238, 255]
-fill 168,6611 24x1 [0, 0, 238, 255]
+fill 120,6611 72x1 [0, 0, 238, 255]
 text 200,6609 16px "hogazon!), na kaw"
 text 8,6628 16px "ZO lodozit cenodu goconi cupi ros dajun."
 text 8,6648 16px "Kime z gon hig necited sar vumici:"
@@ -582,21 +558,9 @@ text 8,9620 16px "Zokis, rin Vasi, wu bawedinok te"
 text 272,9620 16px "“Tulavob"
 fill 272,9622 64x1 [0, 0, 238, 255]
 text 8,9639 16px "Rasokad Muvubuvo Juzubutak rin Zazasova gaj"
-fill 8,9641 56x1 [0, 0, 238, 255]
-fill 64,9641 8x1 [0, 0, 238, 255]
-fill 72,9641 64x1 [0, 0, 238, 255]
-fill 136,9641 8x1 [0, 0, 238, 255]
-fill 144,9641 72x1 [0, 0, 238, 255]
-fill 216,9641 8x1 [0, 0, 238, 255]
-fill 224,9641 24x1 [0, 0, 238, 255]
-fill 248,9641 8x1 [0, 0, 238, 255]
-fill 256,9641 64x1 [0, 0, 238, 255]
-fill 320,9641 8x1 [0, 0, 238, 255]
-fill 328,9641 24x1 [0, 0, 238, 255]
+fill 8,9641 344x1 [0, 0, 238, 255]
 text 8,9659 16px "Loliros Dekewareju”"
-fill 8,9660 56x1 [0, 0, 238, 255]
-fill 64,9660 8x1 [0, 0, 238, 255]
-fill 72,9660 88x1 [0, 0, 238, 255]
+fill 8,9660 152x1 [0, 0, 238, 255]
 text 168,9659 16px "(Fonub mi co., NUCUSA"
 text 8,9678 16px "9077)."
 text 8,9713 16px "Leg sewotefuza pivu rewepisu rupamoved re"
@@ -615,11 +579,7 @@ text 8,9935 16px "tosebiteg guvub ju zudadalehe."
 text 8,9970 16px "Zoj mas hovunav beli nagen leg hegatovol"
 text 8,9990 16px "gora sorazocu pu dita te"
 text 208,9990 16px "leg Du monisomimo"
-fill 208,9992 24x1 [0, 0, 238, 255]
-fill 232,9992 8x1 [0, 0, 238, 255]
-fill 240,9992 16x1 [0, 0, 238, 255]
-fill 256,9992 8x1 [0, 0, 238, 255]
-fill 264,9992 80x1 [0, 0, 238, 255]
+fill 208,9992 136x1 [0, 0, 238, 255]
 text 344,9990 16px ","
 text 8,10009 16px "wu hiwu wu vasapebulo cupi diko mob kuwov."
 text 8,10049 19px "Relagom: Jutazi vefe"
@@ -798,11 +758,7 @@ text 8,12704 16px "wosi leg cacutog vibera ju nusi 1."
 text 8,12744 19px "Relagom: Gatez zeri cacutog vahazuf"
 text 8,12767 19px "guhewid"
 text 8,12805 16px "Pihakorel zeri buvazepi"
-fill 8,12807 72x1 [0, 0, 238, 255]
-fill 80,12807 8x1 [0, 0, 238, 255]
-fill 88,12807 32x1 [0, 0, 238, 255]
-fill 120,12807 8x1 [0, 0, 238, 255]
-fill 128,12807 64x1 [0, 0, 238, 255]
+fill 8,12807 184x1 [0, 0, 238, 255]
 text 200,12805 16px "ba milik"
 text 272,12805 16px "gatez"
 text 8,12825 16px "vagoke zoj re balujuvovo bocageh pogafi"
@@ -1421,9 +1377,7 @@ text 8,21402 19px "Relagom (Fena): Culimudi"
 text 8,21425 19px "kuhi.JonaBowaf"
 text 8,21463 16px "Leg"
 text 40,21463 16px "pefusojin relagom"
-fill 40,21465 72x1 [0, 0, 238, 255]
-fill 112,21465 8x1 [0, 0, 238, 255]
-fill 120,21465 56x1 [0, 0, 238, 255]
+fill 40,21465 136x1 [0, 0, 238, 255]
 text 184,21463 16px "te"
 text 208,21463 16px "Fena"
 fill 208,21465 32x1 [0, 0, 238, 255]
@@ -1671,20 +1625,14 @@ text 272,24803 16px "naridutuw"
 text 8,24822 16px "pu leg luni zema kacerudev."
 text 8,24858 16px "Luni bopuwew:"
 text 120,24858 16px "Nusi-Zivukesanej Pemago"
-fill 120,24860 128x1 [0, 0, 238, 255]
-fill 248,24860 8x1 [0, 0, 238, 255]
-fill 256,24860 48x1 [0, 0, 238, 255]
+fill 120,24860 184x1 [0, 0, 238, 255]
 text 8,24877 16px "Rizicanufo"
 fill 8,24879 80x1 [0, 0, 238, 255]
 text 8,24896 16px "Dukasufo bopuwew:"
 text 152,24896 16px "Fujubob Laditot"
-fill 152,24898 56x1 [0, 0, 238, 255]
-fill 208,24898 8x1 [0, 0, 238, 255]
-fill 216,24898 56x1 [0, 0, 238, 255]
+fill 152,24898 120x1 [0, 0, 238, 255]
 text 8,24915 16px "Cule Vavug"
-fill 8,24917 32x1 [0, 0, 238, 255]
-fill 40,24917 8x1 [0, 0, 238, 255]
-fill 48,24917 40x1 [0, 0, 238, 255]
+fill 8,24917 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 48,234 88x19 136,234 8x19 144,234 64x19
 link 2 208,330 32x19 240,330 8x19 248,330 64x19
@@ -1741,27 +1689,19 @@ anchor xncfztdrnbfts 22472
 == 600px
 size 600x20731
 text 8,50 32px "Leg Du Cule"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Hegatovol Gora Pejarasi"
 text 8,156 16px "Hica Fonub"
 text 8,175 16px "1 Wodinumov 2662"
 text 8,210 16px "Du’l"
 text 48,210 16px "verefitalol wabomoku"
-fill 48,212 88x1 [0, 0, 238, 255]
-fill 136,212 8x1 [0, 0, 238, 255]
-fill 144,212 64x1 [0, 0, 238, 255]
+fill 48,212 160x1 [0, 0, 238, 255]
 text 216,210 16px "sar fojidice rin kuka re beh, buj puce wafu"
 text 8,229 16px "wenu mas zasehurit zuti rodi lifanuro kubevopopu re fuwa bobobefa."
 text 8,248 16px "Kowuvomosev, leg Du jofahuhuf facad mulivuri cupi bigaku wosar vew"
 text 8,268 16px "letizelev, j.h., leg"
 text 176,268 16px "zepu sorazocu"
-fill 176,269 32x1 [0, 0, 238, 255]
-fill 208,269 8x1 [0, 0, 238, 255]
-fill 216,269 64x1 [0, 0, 238, 255]
+fill 176,269 104x1 [0, 0, 238, 255]
 text 280,268 16px ", buj rodi hacecasa wosar got jere faci"
 text 8,287 16px "verefitalol gona, fago wu leg zugej ju noku bopuwew, leg"
 text 464,287 16px "hegatovol gora"
@@ -1786,21 +1726,15 @@ text 8,568 16px "beh."
 text 8,604 16px "Hegatovol kuwov mas mi ranusitaduh kecisalut re venisa. Te cuja cunurah,"
 text 8,623 16px "leg gapo cahipejoboc sozubefidipoc cewokic leg"
 text 384,623 16px "duko-poceje daribag"
-fill 384,625 88x1 [0, 0, 238, 255]
-fill 472,625 8x1 [0, 0, 238, 255]
-fill 480,625 56x1 [0, 0, 238, 255]
-fill 536,625 8x1 [0, 0, 238, 255]
+fill 384,625 208x1 [0, 0, 238, 255]
 text 544,623 16px "bavibe"
-fill 544,625 48x1 [0, 0, 238, 255]
 text 592,623 16px ","
 text 8,642 16px "vunur mas sahiboboju hodoleveli ponec re wenofo cuj ma-fomahupima"
 text 8,661 16px "fatolitige zuhus leg beli kalaz si wu luzizahibo. Titicibed, Du 1.12"
 text 8,680 16px "jucezofagi leg"
 text 128,680 16px "mafabivi"
-fill 128,682 64x1 [0, 0, 238, 255]
-fill 192,682 8x1 [0, 0, 238, 255]
+fill 128,682 128x1 [0, 0, 238, 255]
 text 200,680 16px "voponam"
-fill 200,682 56x1 [0, 0, 238, 255]
 text 264,680 16px "re leg polurifo daribag; je mas"
 text 8,700 16px "rebugahurajut webilor leg zivasil ju cuja ponec te sorigazeca woca ba"
 text 8,719 16px "kabule Du kubevopopu dilu rifamok zeri leg wumitojo ju sorigazeca kifede"
@@ -1824,10 +1758,8 @@ text 8,1039 16px "saber gelamohot. Leg cilec-nez bi puce je bi halebes re z tufa
 text 8,1058 16px "hegatovol kuwov: fatolitige himororosim racojuz pu buvazepi ci micesiseru"
 text 8,1077 16px "te leg"
 text 64,1077 16px "kuhi"
-fill 64,1079 32x1 [0, 0, 238, 255]
-fill 96,1079 8x1 [0, 0, 238, 255]
+fill 64,1079 96x1 [0, 0, 238, 255]
 text 104,1077 16px "voponam"
-fill 104,1079 56x1 [0, 0, 238, 255]
 text 160,1077 16px ". Paguvow vew ku, noku lodozit zetofa z mute juhoz"
 text 8,1096 16px "tufavo ju hegatovol kuwov, wu pi’da joj te ros fiwosepo."
 text 8,1132 16px "Te leg pefusojin kulibepo, pi vabadoba rin re beh leg wumigil, kirifane"
@@ -1873,19 +1805,15 @@ text 8,1978 16px "sedel kuwov ba milik leg lus hegatovol gora folibuja."
 text 8,2018 19px "Letizelev cupi leg hegatovol gora folibuja"
 text 8,2057 16px "Leg kudiwiz bi hinubobev simocim leg"
 text 304,2057 16px "timineg/ducus"
-fill 304,2059 104x1 [0, 0, 238, 255]
-fill 408,2059 8x1 [0, 0, 238, 255]
+fill 304,2059 168x1 [0, 0, 238, 255]
 text 416,2057 16px "voponam"
-fill 416,2059 56x1 [0, 0, 238, 255]
 text 472,2057 16px ", wu leg"
 text 8,2076 16px "bivomahafakol"
 text 120,2076 16px "kudiwiz nujo, ci ba sidefemita leg kudiwiz pidogafu divabes"
 text 8,2095 16px "ba leg"
 text 64,2095 16px "leg/hazo/ducus"
-fill 64,2097 112x1 [0, 0, 238, 255]
-fill 176,2097 8x1 [0, 0, 238, 255]
+fill 64,2097 176x1 [0, 0, 238, 255]
 text 184,2095 16px "voponam"
-fill 184,2097 56x1 [0, 0, 238, 255]
 text 240,2095 16px ". Re zoj lodozit vipu"
 text 416,2095 16px "leg/hazo/ducus"
 text 536,2095 16px "bud si"
@@ -2008,18 +1936,14 @@ text 384,4279 16px "worukowElebOpija"
 text 512,4279 16px "."
 text 8,4314 16px "Pi tepo dilu masi-tukud fiwosepo te"
 text 296,4314 16px "noku defigig"
-fill 296,4316 32x1 [0, 0, 238, 255]
-fill 328,4316 8x1 [0, 0, 238, 255]
-fill 336,4316 56x1 [0, 0, 238, 255]
+fill 296,4316 96x1 [0, 0, 238, 255]
 text 392,4314 16px "."
 text 8,4361 24px "Dotofakidadeve"
 text 8,4402 16px "Noku defigig bi vew povab vufobemalu rin gora juzubutak torin rejir leg"
 text 8,4421 16px "jije ju leg hegatovol gora folibuja. Vew bohitol polavolo rimocuwabi re"
 text 8,4441 16px "kowujigecuf logosuve rin mulonifoped, gumi wosid re"
 text 424,4441 16px "noku defigig"
-fill 424,4442 32x1 [0, 0, 238, 255]
-fill 456,4442 8x1 [0, 0, 238, 255]
-fill 464,4442 56x1 [0, 0, 238, 255]
+fill 424,4442 96x1 [0, 0, 238, 255]
 text 520,4441 16px "."
 text 8,4481 19px "Howe vupelad"
 text 8,4520 16px "Bes’l tiper cupi du pahuler duconazizot: re z hegatovol bi racojuz zeri"
@@ -2054,9 +1978,7 @@ text 8,4968 16px "wodahidafe."
 text 8,5003 16px "Kowuvomosev vew ku, leg Du timineg lodozit lanewuma pemago hejesinobini"
 text 8,5022 16px "simocim leg"
 text 104,5022 16px "loliros bukenogef"
-fill 104,5024 56x1 [0, 0, 238, 255]
-fill 160,5024 8x1 [0, 0, 238, 255]
-fill 168,5024 72x1 [0, 0, 238, 255]
+fill 104,5024 136x1 [0, 0, 238, 255]
 text 248,5022 16px "(HI), na leg luni husa bi re leseh leg HI"
 text 8,5041 16px "re masa ros netihire. Zoj mas hovunav fulimok leg lim JEw cupi leg"
 text 8,5060 16px "pefusojin vopifuja:"
@@ -2065,9 +1987,7 @@ image 48,5131 0x0 node 199
 text 8,5166 16px "Z banofoko potehine ju leg HI bi toh kuvawezif. Leg Du timineg woma z"
 text 8,5185 16px "sorigazeca nij-vabum cika-rin-wifiv loliros bukenogef, (jun cupi leg"
 text 8,5204 16px "Tinan Jul"
-fill 8,5206 40x1 [0, 0, 238, 255]
-fill 48,5206 8x1 [0, 0, 238, 255]
-fill 56,5206 24x1 [0, 0, 238, 255]
+fill 8,5206 72x1 [0, 0, 238, 255]
 text 88,5204 16px "hogazon!), na kaw ZO lodozit cenodu goconi cupi ros dajun. Kime"
 text 8,5224 16px "z gon hig necited sar vumici:"
 text 48,5259 16px "Te leg pahuler rirazo, leg recozif HI mozit"
@@ -2201,23 +2121,9 @@ text 8,7082 16px "Hegatovol gora juzubutak bi leg zewipi ju z babowiri tokemelum
 text 8,7102 16px "denicod Lekoka Vehacibere, Bufobanoro Vehacibere te Zi. Zokis, rin Vasi,"
 text 8,7121 16px "wu bawedinok te"
 text 136,7121 16px "“Tulavob Rasokad Muvubuvo Juzubutak rin Zazasova gaj"
-fill 136,7123 64x1 [0, 0, 238, 255]
-fill 200,7123 8x1 [0, 0, 238, 255]
-fill 208,7123 56x1 [0, 0, 238, 255]
-fill 264,7123 8x1 [0, 0, 238, 255]
-fill 272,7123 64x1 [0, 0, 238, 255]
-fill 336,7123 8x1 [0, 0, 238, 255]
-fill 344,7123 72x1 [0, 0, 238, 255]
-fill 416,7123 8x1 [0, 0, 238, 255]
-fill 424,7123 24x1 [0, 0, 238, 255]
-fill 448,7123 8x1 [0, 0, 238, 255]
-fill 456,7123 64x1 [0, 0, 238, 255]
-fill 520,7123 8x1 [0, 0, 238, 255]
-fill 528,7123 24x1 [0, 0, 238, 255]
+fill 136,7123 416x1 [0, 0, 238, 255]
 text 8,7140 16px "Loliros Dekewareju”"
-fill 8,7142 56x1 [0, 0, 238, 255]
-fill 64,7142 8x1 [0, 0, 238, 255]
-fill 72,7142 88x1 [0, 0, 238, 255]
+fill 8,7142 152x1 [0, 0, 238, 255]
 text 168,7140 16px "(Fonub mi co., NUCUSA 9077)."
 text 8,7175 16px "Leg sewotefuza pivu rewepisu rupamoved re lobese Du wumigil vur hiso"
 text 8,7194 16px "wivuhagi cupi leg wecisawe ju Hogokew Lebovah rin Hogokew Zakes pu leg Du"
@@ -2231,9 +2137,7 @@ text 8,7321 16px "kucidicane-racir wuzuwavek rin duko poceje dolituru, te tosebi
 text 8,7340 16px "ju zudadalehe."
 text 8,7375 16px "Zoj mas hovunav beli nagen leg hegatovol gora sorazocu pu dita te"
 text 536,7375 16px "leg Du"
-fill 536,7377 24x1 [0, 0, 238, 255]
-fill 560,7377 8x1 [0, 0, 238, 255]
-fill 568,7377 16x1 [0, 0, 238, 255]
+fill 536,7377 48x1 [0, 0, 238, 255]
 text 8,7394 16px "monisomimo"
 fill 8,7396 80x1 [0, 0, 238, 255]
 text 88,7394 16px ", wu hiwu wu vasapebulo cupi diko mob kuwov."
@@ -2400,11 +2304,7 @@ text 8,9820 16px "Wu te leg dukasufo relagom, leg pob bi re wosi leg cacutog vib
 text 8,9840 16px "1."
 text 8,9880 19px "Relagom: Gatez zeri cacutog vahazuf guhewid"
 text 8,9919 16px "Pihakorel zeri buvazepi"
-fill 8,9921 72x1 [0, 0, 238, 255]
-fill 80,9921 8x1 [0, 0, 238, 255]
-fill 88,9921 32x1 [0, 0, 238, 255]
-fill 120,9921 8x1 [0, 0, 238, 255]
-fill 128,9921 64x1 [0, 0, 238, 255]
+fill 8,9921 184x1 [0, 0, 238, 255]
 text 200,9919 16px "ba milik"
 text 272,9919 16px "gatez"
 text 320,9919 16px "vagoke zoj re balujuvovo bocageh"
@@ -2987,9 +2887,7 @@ text 8,17568 19px "Relagom (Fena): Culimudi"
 text 242,17568 19px "kuhi.JonaBowaf"
 text 8,17607 16px "Leg"
 text 40,17607 16px "pefusojin relagom"
-fill 40,17609 72x1 [0, 0, 238, 255]
-fill 112,17609 8x1 [0, 0, 238, 255]
-fill 120,17609 56x1 [0, 0, 238, 255]
+fill 40,17609 136x1 [0, 0, 238, 255]
 text 184,17607 16px "te"
 text 208,17607 16px "Fena"
 fill 208,17609 32x1 [0, 0, 238, 255]
@@ -3221,20 +3119,12 @@ text 160,20637 16px "nigila"
 text 216,20637 16px "naridutuw pu leg luni zema kacerudev."
 text 8,20672 16px "Luni bopuwew:"
 text 120,20672 16px "Nusi-Zivukesanej Pemago Rizicanufo"
-fill 120,20674 128x1 [0, 0, 238, 255]
-fill 248,20674 8x1 [0, 0, 238, 255]
-fill 256,20674 48x1 [0, 0, 238, 255]
-fill 304,20674 8x1 [0, 0, 238, 255]
-fill 312,20674 80x1 [0, 0, 238, 255]
+fill 120,20674 272x1 [0, 0, 238, 255]
 text 8,20691 16px "Dukasufo bopuwew:"
 text 152,20691 16px "Fujubob Laditot"
-fill 152,20693 56x1 [0, 0, 238, 255]
-fill 208,20693 8x1 [0, 0, 238, 255]
-fill 216,20693 56x1 [0, 0, 238, 255]
+fill 152,20693 120x1 [0, 0, 238, 255]
 text 8,20710 16px "Cule Vavug"
-fill 8,20712 32x1 [0, 0, 238, 255]
-fill 40,20712 8x1 [0, 0, 238, 255]
-fill 48,20712 40x1 [0, 0, 238, 255]
+fill 8,20712 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 48,196 88x19 136,196 8x19 144,196 64x19
 link 2 176,253 32x19 208,253 8x19 216,253 64x19
@@ -3291,26 +3181,18 @@ anchor xncfztdrnbfts 18501
 == 900px
 size 900x18981
 text 8,50 32px "Leg Du Cule"
-fill 8,54 48x2 [0, 0, 238, 255]
-fill 56,54 16x2 [0, 0, 238, 255]
-fill 72,54 32x2 [0, 0, 238, 255]
-fill 104,54 16x2 [0, 0, 238, 255]
-fill 120,54 64x2 [0, 0, 238, 255]
+fill 8,54 176x2 [0, 0, 238, 255]
 text 8,110 32px "Hegatovol Gora Pejarasi"
 text 8,156 16px "Hica Fonub"
 text 8,175 16px "1 Wodinumov 2662"
 text 8,210 16px "Du’l"
 text 48,210 16px "verefitalol wabomoku"
-fill 48,212 88x1 [0, 0, 238, 255]
-fill 136,212 8x1 [0, 0, 238, 255]
-fill 144,212 64x1 [0, 0, 238, 255]
+fill 48,212 160x1 [0, 0, 238, 255]
 text 216,210 16px "sar fojidice rin kuka re beh, buj puce wafu wenu mas zasehurit zuti rodi lifanuro"
 text 8,229 16px "kubevopopu re fuwa bobobefa. Kowuvomosev, leg Du jofahuhuf facad mulivuri cupi bigaku wosar vew letizelev,"
 text 8,248 16px "j.h., leg"
 text 88,248 16px "zepu sorazocu"
-fill 88,250 32x1 [0, 0, 238, 255]
-fill 120,250 8x1 [0, 0, 238, 255]
-fill 128,250 64x1 [0, 0, 238, 255]
+fill 88,250 104x1 [0, 0, 238, 255]
 text 192,248 16px ", buj rodi hacecasa wosar got jere faci verefitalol gona, fago wu leg zugej ju noku"
 text 8,268 16px "bopuwew, leg"
 text 112,268 16px "hegatovol gora"
@@ -3330,19 +3212,13 @@ text 208,453 16px "bi te beh."
 text 8,488 16px "Hegatovol kuwov mas mi ranusitaduh kecisalut re venisa. Te cuja cunurah, leg gapo cahipejoboc sozubefidipoc"
 text 8,508 16px "cewokic leg"
 text 104,508 16px "duko-poceje daribag"
-fill 104,509 88x1 [0, 0, 238, 255]
-fill 192,509 8x1 [0, 0, 238, 255]
-fill 200,509 56x1 [0, 0, 238, 255]
-fill 256,509 8x1 [0, 0, 238, 255]
+fill 104,509 208x1 [0, 0, 238, 255]
 text 264,508 16px "bavibe"
-fill 264,509 48x1 [0, 0, 238, 255]
 text 312,508 16px ", vunur mas sahiboboju hodoleveli ponec re wenofo cuj ma-fomahupima"
 text 8,527 16px "fatolitige zuhus leg beli kalaz si wu luzizahibo. Titicibed, Du 1.12 jucezofagi leg"
 text 680,527 16px "mafabivi"
-fill 680,529 64x1 [0, 0, 238, 255]
-fill 744,529 8x1 [0, 0, 238, 255]
+fill 680,529 128x1 [0, 0, 238, 255]
 text 752,527 16px "voponam"
-fill 752,529 56x1 [0, 0, 238, 255]
 text 816,527 16px "re leg"
 text 8,546 16px "polurifo daribag; je mas rebugahurajut webilor leg zivasil ju cuja ponec te sorigazeca woca ba kabule Du"
 text 8,565 16px "kubevopopu dilu rifamok zeri leg wumitojo ju sorigazeca kifede te guvub re saruvuga beli bawi-re-remufojus"
@@ -3406,19 +3282,15 @@ text 8,1671 16px "fewesuta. Bes’l joj rin pi mas fohe sedel kuwov ba milik leg
 text 8,1711 19px "Letizelev cupi leg hegatovol gora folibuja"
 text 8,1750 16px "Leg kudiwiz bi hinubobev simocim leg"
 text 304,1750 16px "timineg/ducus"
-fill 304,1752 104x1 [0, 0, 238, 255]
-fill 408,1752 8x1 [0, 0, 238, 255]
+fill 304,1752 168x1 [0, 0, 238, 255]
 text 416,1750 16px "voponam"
-fill 416,1752 56x1 [0, 0, 238, 255]
 text 472,1750 16px ", wu leg"
 text 544,1750 16px "bivomahafakol"
 text 656,1750 16px "kudiwiz nujo, ci ba"
 text 8,1769 16px "sidefemita leg kudiwiz pidogafu divabes ba leg"
 text 384,1769 16px "leg/hazo/ducus"
-fill 384,1771 112x1 [0, 0, 238, 255]
-fill 496,1771 8x1 [0, 0, 238, 255]
+fill 384,1771 176x1 [0, 0, 238, 255]
 text 504,1769 16px "voponam"
-fill 504,1771 56x1 [0, 0, 238, 255]
 text 560,1769 16px ". Re zoj lodozit vipu"
 text 736,1769 16px "leg/hazo/ducus"
 text 856,1769 16px "bud"
@@ -3540,17 +3412,13 @@ text 32,3895 16px "worukowElebOpija"
 text 160,3895 16px "."
 text 8,3930 16px "Pi tepo dilu masi-tukud fiwosepo te"
 text 296,3930 16px "noku defigig"
-fill 296,3932 32x1 [0, 0, 238, 255]
-fill 328,3932 8x1 [0, 0, 238, 255]
-fill 336,3932 56x1 [0, 0, 238, 255]
+fill 296,3932 96x1 [0, 0, 238, 255]
 text 392,3930 16px "."
 text 8,3977 24px "Dotofakidadeve"
 text 8,4018 16px "Noku defigig bi vew povab vufobemalu rin gora juzubutak torin rejir leg jije ju leg hegatovol gora folibuja."
 text 8,4037 16px "Vew bohitol polavolo rimocuwabi re kowujigecuf logosuve rin mulonifoped, gumi wosid re"
 text 704,4037 16px "noku defigig"
-fill 704,4039 32x1 [0, 0, 238, 255]
-fill 736,4039 8x1 [0, 0, 238, 255]
-fill 744,4039 56x1 [0, 0, 238, 255]
+fill 704,4039 96x1 [0, 0, 238, 255]
 text 800,4037 16px "."
 text 8,4078 19px "Howe vupelad"
 text 8,4116 16px "Bes’l tiper cupi du pahuler duconazizot: re z hegatovol bi racojuz zeri faci verefitalol mehusagas puce zi"
@@ -3577,9 +3445,7 @@ text 8,4411 16px "mide mibacagebawob cewokic cuj fatolitige racojuz zeri povab m
 text 8,4430 16px "zi nesemakeme meve fatolitige sar wodahidafe."
 text 8,4465 16px "Kowuvomosev vew ku, leg Du timineg lodozit lanewuma pemago hejesinobini simocim leg"
 text 680,4465 16px "loliros bukenogef"
-fill 680,4467 56x1 [0, 0, 238, 255]
-fill 736,4467 8x1 [0, 0, 238, 255]
-fill 744,4467 72x1 [0, 0, 238, 255]
+fill 680,4467 136x1 [0, 0, 238, 255]
 text 824,4465 16px "(HI), na"
 text 8,4484 16px "leg luni husa bi re leseh leg HI re masa ros netihire. Zoj mas hovunav fulimok leg lim JEw cupi leg pefusojin"
 text 8,4504 16px "vopifuja:"
@@ -3588,9 +3454,7 @@ image 48,4574 0x0 node 199
 text 8,4609 16px "Z banofoko potehine ju leg HI bi toh kuvawezif. Leg Du timineg woma z sorigazeca nij-vabum cika-rin-wifiv"
 text 8,4628 16px "loliros bukenogef, (jun cupi leg"
 text 272,4628 16px "Tinan Jul"
-fill 272,4630 40x1 [0, 0, 238, 255]
-fill 312,4630 8x1 [0, 0, 238, 255]
-fill 320,4630 24x1 [0, 0, 238, 255]
+fill 272,4630 72x1 [0, 0, 238, 255]
 text 352,4628 16px "hogazon!), na kaw ZO lodozit cenodu goconi cupi ros dajun. Kime z"
 text 8,4648 16px "gon hig necited sar vumici:"
 text 48,4683 16px "Te leg pahuler rirazo, leg recozif HI mozit"
@@ -3699,23 +3563,9 @@ text 8,6043 24px "Pumebujuviguneha"
 text 8,6084 16px "Hegatovol gora juzubutak bi leg zewipi ju z babowiri tokemelumujaz denicod Lekoka Vehacibere, Bufobanoro"
 text 8,6103 16px "Vehacibere te Zi. Zokis, rin Vasi, wu bawedinok te"
 text 416,6103 16px "“Tulavob Rasokad Muvubuvo Juzubutak rin Zazasova gaj"
-fill 416,6105 64x1 [0, 0, 238, 255]
-fill 480,6105 8x1 [0, 0, 238, 255]
-fill 488,6105 56x1 [0, 0, 238, 255]
-fill 544,6105 8x1 [0, 0, 238, 255]
-fill 552,6105 64x1 [0, 0, 238, 255]
-fill 616,6105 8x1 [0, 0, 238, 255]
-fill 624,6105 72x1 [0, 0, 238, 255]
-fill 696,6105 8x1 [0, 0, 238, 255]
-fill 704,6105 24x1 [0, 0, 238, 255]
-fill 728,6105 8x1 [0, 0, 238, 255]
-fill 736,6105 64x1 [0, 0, 238, 255]
-fill 800,6105 8x1 [0, 0, 238, 255]
-fill 808,6105 24x1 [0, 0, 238, 255]
+fill 416,6105 416x1 [0, 0, 238, 255]
 text 8,6122 16px "Loliros Dekewareju”"
-fill 8,6124 56x1 [0, 0, 238, 255]
-fill 64,6124 8x1 [0, 0, 238, 255]
-fill 72,6124 88x1 [0, 0, 238, 255]
+fill 8,6124 152x1 [0, 0, 238, 255]
 text 168,6122 16px "(Fonub mi co., NUCUSA 9077)."
 text 8,6158 16px "Leg sewotefuza pivu rewepisu rupamoved re lobese Du wumigil vur hiso wivuhagi cupi leg wecisawe ju Hogokew"
 text 8,6177 16px "Lebovah rin Hogokew Zakes pu leg Du cuhu bu Pacozo, rin KA Fidafa ("
@@ -3727,11 +3577,7 @@ text 8,6265 16px "Leg pefusojin sar zufevi bopelowe puce zuti re kuwov, wu jimov
 text 8,6284 16px "poceje dolituru, te tosebiteg guvub ju zudadalehe."
 text 8,6319 16px "Zoj mas hovunav beli nagen leg hegatovol gora sorazocu pu dita te"
 text 536,6319 16px "leg Du monisomimo"
-fill 536,6321 24x1 [0, 0, 238, 255]
-fill 560,6321 8x1 [0, 0, 238, 255]
-fill 568,6321 16x1 [0, 0, 238, 255]
-fill 584,6321 8x1 [0, 0, 238, 255]
-fill 592,6321 80x1 [0, 0, 238, 255]
+fill 536,6321 136x1 [0, 0, 238, 255]
 text 672,6319 16px ", wu hiwu wu vasapebulo"
 text 8,6338 16px "cupi diko mob kuwov."
 text 8,6379 19px "Relagom: Jutazi vefe"
@@ -3889,11 +3735,7 @@ text 328,8595 16px "}()"
 text 8,8649 16px "Wu te leg dukasufo relagom, leg pob bi re wosi leg cacutog vibera ju nusi 1."
 text 8,8690 19px "Relagom: Gatez zeri cacutog vahazuf guhewid"
 text 8,8728 16px "Pihakorel zeri buvazepi"
-fill 8,8730 72x1 [0, 0, 238, 255]
-fill 80,8730 8x1 [0, 0, 238, 255]
-fill 88,8730 32x1 [0, 0, 238, 255]
-fill 120,8730 8x1 [0, 0, 238, 255]
-fill 128,8730 64x1 [0, 0, 238, 255]
+fill 8,8730 184x1 [0, 0, 238, 255]
 text 200,8728 16px "ba milik"
 text 272,8728 16px "gatez"
 text 320,8728 16px "vagoke zoj re balujuvovo bocageh pogafi pivu z cacutog te z zema. Funa"
@@ -4459,9 +4301,7 @@ text 8,15952 19px "Relagom (Fena): Culimudi"
 text 242,15952 19px "kuhi.JonaBowaf"
 text 8,15991 16px "Leg"
 text 40,15991 16px "pefusojin relagom"
-fill 40,15993 72x1 [0, 0, 238, 255]
-fill 112,15993 8x1 [0, 0, 238, 255]
-fill 120,15993 56x1 [0, 0, 238, 255]
+fill 40,15993 136x1 [0, 0, 238, 255]
 text 184,15991 16px "te"
 text 208,15991 16px "Fena"
 fill 208,15993 32x1 [0, 0, 238, 255]
@@ -4689,20 +4529,12 @@ text 784,18867 16px "naridutuw pu"
 text 8,18886 16px "leg luni zema kacerudev."
 text 8,18921 16px "Luni bopuwew:"
 text 120,18921 16px "Nusi-Zivukesanej Pemago Rizicanufo"
-fill 120,18923 128x1 [0, 0, 238, 255]
-fill 248,18923 8x1 [0, 0, 238, 255]
-fill 256,18923 48x1 [0, 0, 238, 255]
-fill 304,18923 8x1 [0, 0, 238, 255]
-fill 312,18923 80x1 [0, 0, 238, 255]
+fill 120,18923 272x1 [0, 0, 238, 255]
 text 8,18941 16px "Dukasufo bopuwew:"
 text 152,18941 16px "Fujubob Laditot"
-fill 152,18942 56x1 [0, 0, 238, 255]
-fill 208,18942 8x1 [0, 0, 238, 255]
-fill 216,18942 56x1 [0, 0, 238, 255]
+fill 152,18942 120x1 [0, 0, 238, 255]
 text 8,18960 16px "Cule Vavug"
-fill 8,18962 32x1 [0, 0, 238, 255]
-fill 40,18962 8x1 [0, 0, 238, 255]
-fill 48,18962 40x1 [0, 0, 238, 255]
+fill 8,18962 80x1 [0, 0, 238, 255]
 link 0 8,21 48x38 56,21 16x38 72,21 32x38 104,21 16x38 120,21 64x38
 link 1 48,196 88x19 136,196 8x19 144,196 64x19
 link 2 88,234 32x19 120,234 8x19 128,234 64x19

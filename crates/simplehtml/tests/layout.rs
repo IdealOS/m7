@@ -762,6 +762,32 @@ fn a_word_narrower_than_nothing_has_no_underline() {
     assert_eq!(lines(&wide), 1, "the underline of a word with width");
 }
 
+/// One underline for each line of a link, under its spaces too, as Chrome
+/// draws it: not one for each word and space, which each frame draws.
+#[test]
+fn a_links_underline_is_one_line_for_each_line_it_spans() {
+    let fills = |l: &Layout| -> Vec<(f32, f32, f32)> {
+        l.paints
+            .iter()
+            .filter_map(|p| match p {
+                Paint::Fill { rect, .. } => Some((rect.x, rect.y, rect.w)),
+                _ => None,
+            })
+            .collect()
+    };
+    let (doc, l) = lay("<p><a href='x'>three short words</a> and <a href='y'>two more</a></p>", 600.0);
+    l.check(&doc).unwrap();
+    let one_line = fills(&l);
+    assert_eq!(one_line.len(), 2, "one for each link: {one_line:?}");
+    // Under all of "three short words" (8 px a letter here), spaces too.
+    let words = texts(&l);
+    assert_eq!((one_line[0].0, one_line[0].2), (words[0].0, 17.0 * 8.0), "{words:?}");
+    // Wrapped onto two lines, a line under each.
+    let (_, narrow) = lay("<p><a href='x'>three short words</a></p>", 60.0);
+    let lines = fills(&narrow);
+    assert!(lines.len() >= 2 && lines.windows(2).all(|w| w[0].1 != w[1].1), "{lines:?}");
+}
+
 #[test]
 fn a_block_level_picture_is_as_high_as_its_picture() {
     // A Nintendo email's pictures were all `display: block` in links in cells:

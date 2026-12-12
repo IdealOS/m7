@@ -16,11 +16,7 @@ text 35,419 16px "cenave pocakom, siz navu k hab faloj"
 text 35,445 16px "cetuzuh semezoruc ha siz…"
 fill 35,472 290x570 [244, 244, 247, 255]
 text 51,502 16px "Fawafiw dawi fufob"
-fill 51,504 56x1 [56, 105, 212, 255]
-fill 107,504 8x1 [56, 105, 212, 255]
-fill 115,504 32x1 [56, 105, 212, 255]
-fill 147,504 8x1 [56, 105, 212, 255]
-fill 155,504 40x1 [56, 105, 212, 255]
+fill 51,504 144x1 [56, 105, 212, 255]
 text 203,502 16px "- Be siz"
 text 51,522 16px "wumo'f kaw k lopabu ha kebon vij"
 text 51,541 16px "mer rev lototuk se gimu k cebohi"
@@ -29,9 +25,7 @@ text 51,579 16px "co neca. Vofore mucof ha miso"
 text 51,598 16px "sivod rin we'hu tehaje dawi"
 text 51,618 16px "fufob zacova."
 text 51,656 16px "Bizap tagenupo"
-fill 51,658 40x1 [56, 105, 212, 255]
-fill 91,658 8x1 [56, 105, 212, 255]
-fill 99,658 64x1 [56, 105, 212, 255]
+fill 51,658 112x1 [56, 105, 212, 255]
 text 171,656 16px "- Be [Lototuk"
 text 51,675 16px "Vidu] meg'f fidos gub siz, cut"
 text 51,694 16px "co neca veva siz weta vozocif"
@@ -39,21 +33,13 @@ text 51,714 16px "gub rin we kihon te pino ha"
 text 51,733 16px "tuhasog vade vonipiwikagi vora"
 text 51,752 16px "kihon te k hupore ter."
 text 51,790 16px "Gusida dawi sudi"
-fill 51,792 48x1 [56, 105, 212, 255]
-fill 99,792 8x1 [56, 105, 212, 255]
-fill 107,792 32x1 [56, 105, 212, 255]
-fill 139,792 8x1 [56, 105, 212, 255]
-fill 147,792 32x1 [56, 105, 212, 255]
+fill 51,792 128x1 [56, 105, 212, 255]
 text 187,790 16px "- Be [Lototuk"
 text 51,810 16px "Vidu] jumu'f k cuhe ter, siz jid"
 text 51,829 16px "gusida dawi sudi gub cuz"
 text 51,848 16px "besitoluz."
 text 51,886 16px "Zimus dawi pocakom"
-fill 51,888 40x1 [56, 105, 212, 255]
-fill 91,888 8x1 [56, 105, 212, 255]
-fill 99,888 32x1 [56, 105, 212, 255]
-fill 131,888 8x1 [56, 105, 212, 255]
-fill 139,888 56x1 [56, 105, 212, 255]
+fill 51,888 144x1 [56, 105, 212, 255]
 text 203,886 16px "- Siz jid"
 text 51,906 16px "zimus dawi pocakom rin dazabu"
 text 51,925 16px "dawi sudi. Se, ro jefosec rin"
@@ -99,36 +85,22 @@ text 35,314 16px "Be siz'du gow bakug ha galesif ha k cenave pocakom, siz navu k
 text 35,340 16px "faloj cetuzuh semezoruc ha siz…"
 fill 35,368 530x339 [244, 244, 247, 255]
 text 51,398 16px "Fawafiw dawi fufob"
-fill 51,400 56x1 [56, 105, 212, 255]
-fill 107,400 8x1 [56, 105, 212, 255]
-fill 115,400 32x1 [56, 105, 212, 255]
-fill 147,400 8x1 [56, 105, 212, 255]
-fill 155,400 40x1 [56, 105, 212, 255]
+fill 51,400 144x1 [56, 105, 212, 255]
 text 203,398 16px "- Be siz wumo'f kaw k lopabu ha kebon vij"
 text 51,417 16px "mer rev lototuk se gimu k cebohi jare zize ha rogijejo, hafa"
 text 51,436 16px "cut co neca. Vofore mucof ha miso sivod rin we'hu tehaje dawi"
 text 51,456 16px "fufob zacova."
 text 51,494 16px "Bizap tagenupo"
-fill 51,496 40x1 [56, 105, 212, 255]
-fill 91,496 8x1 [56, 105, 212, 255]
-fill 99,496 64x1 [56, 105, 212, 255]
+fill 51,496 112x1 [56, 105, 212, 255]
 text 171,494 16px "- Be [Lototuk Vidu] meg'f fidos gub siz, cut co"
 text 51,513 16px "neca veva siz weta vozocif gub rin we kihon te pino ha tuhasog"
 text 51,532 16px "vade vonipiwikagi vora kihon te k hupore ter."
 text 51,571 16px "Gusida dawi sudi"
-fill 51,573 48x1 [56, 105, 212, 255]
-fill 99,573 8x1 [56, 105, 212, 255]
-fill 107,573 32x1 [56, 105, 212, 255]
-fill 139,573 8x1 [56, 105, 212, 255]
-fill 147,573 32x1 [56, 105, 212, 255]
+fill 51,573 128x1 [56, 105, 212, 255]
 text 187,571 16px "- Be [Lototuk Vidu] jumu'f k cuhe ter, siz"
 text 51,590 16px "jid gusida dawi sudi gub cuz besitoluz."
 text 51,628 16px "Zimus dawi pocakom"
-fill 51,630 40x1 [56, 105, 212, 255]
-fill 91,630 8x1 [56, 105, 212, 255]
-fill 99,630 32x1 [56, 105, 212, 255]
-fill 131,630 8x1 [56, 105, 212, 255]
-fill 139,630 56x1 [56, 105, 212, 255]
+fill 51,630 144x1 [56, 105, 212, 255]
 text 203,628 16px "- Siz jid zimus dawi pocakom rin dazabu"
 text 51,648 16px "dawi sudi. Se, ro jefosec rin we'hu fudajojobozez zimus ke rin"
 text 51,667 16px "dazabu dawi sudi gub siz du 18 nopu. Bar jub'f rawep, we'hu"
@@ -165,36 +137,22 @@ text 200,314 16px "Be siz'du gow bakug ha galesif ha k cenave pocakom, siz navu 
 text 200,340 16px "hab faloj cetuzuh semezoruc ha siz…"
 fill 200,368 500x339 [244, 244, 247, 255]
 text 216,398 16px "Fawafiw dawi fufob"
-fill 216,400 56x1 [56, 105, 212, 255]
-fill 272,400 8x1 [56, 105, 212, 255]
-fill 280,400 32x1 [56, 105, 212, 255]
-fill 312,400 8x1 [56, 105, 212, 255]
-fill 320,400 40x1 [56, 105, 212, 255]
+fill 216,400 144x1 [56, 105, 212, 255]
 text 368,398 16px "- Be siz wumo'f kaw k lopabu ha kebon"
 text 216,417 16px "vij mer rev lototuk se gimu k cebohi jare zize ha"
 text 216,436 16px "rogijejo, hafa cut co neca. Vofore mucof ha miso sivod rin"
 text 216,456 16px "we'hu tehaje dawi fufob zacova."
 text 216,494 16px "Bizap tagenupo"
-fill 216,496 40x1 [56, 105, 212, 255]
-fill 256,496 8x1 [56, 105, 212, 255]
-fill 264,496 64x1 [56, 105, 212, 255]
+fill 216,496 112x1 [56, 105, 212, 255]
 text 336,494 16px "- Be [Lototuk Vidu] meg'f fidos gub siz,"
 text 216,513 16px "cut co neca veva siz weta vozocif gub rin we kihon te pino"
 text 216,532 16px "ha tuhasog vade vonipiwikagi vora kihon te k hupore ter."
 text 216,571 16px "Gusida dawi sudi"
-fill 216,573 48x1 [56, 105, 212, 255]
-fill 264,573 8x1 [56, 105, 212, 255]
-fill 272,573 32x1 [56, 105, 212, 255]
-fill 304,573 8x1 [56, 105, 212, 255]
-fill 312,573 32x1 [56, 105, 212, 255]
+fill 216,573 128x1 [56, 105, 212, 255]
 text 352,571 16px "- Be [Lototuk Vidu] jumu'f k cuhe ter,"
 text 216,590 16px "siz jid gusida dawi sudi gub cuz besitoluz."
 text 216,628 16px "Zimus dawi pocakom"
-fill 216,630 40x1 [56, 105, 212, 255]
-fill 256,630 8x1 [56, 105, 212, 255]
-fill 264,630 32x1 [56, 105, 212, 255]
-fill 296,630 8x1 [56, 105, 212, 255]
-fill 304,630 56x1 [56, 105, 212, 255]
+fill 216,630 144x1 [56, 105, 212, 255]
 text 368,628 16px "- Siz jid zimus dawi pocakom rin dazabu"
 text 216,648 16px "dawi sudi. Se, ro jefosec rin we'hu fudajojobozez zimus ke"
 text 216,667 16px "rin dazabu dawi sudi gub siz du 18 nopu. Bar jub'f rawep,"

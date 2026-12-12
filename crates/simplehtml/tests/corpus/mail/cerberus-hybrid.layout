@@ -128,15 +128,7 @@ text 20,2520 17px "lageramutuf zazowi wara mo satuvas."
 text 20,2540 17px "Kisohoji po kemin na vosij dopotop"
 text 20,2560 17px "zeculeha fohamof na\u{a0}vizo."
 text 123,2626 12px "Fimi bi l Saf Tuma"
-fill 123,2628 24x1 [255, 255, 255, 255]
-fill 147,2628 6x1 [255, 255, 255, 255]
-fill 153,2628 12x1 [255, 255, 255, 255]
-fill 165,2628 6x1 [255, 255, 255, 255]
-fill 171,2628 6x1 [255, 255, 255, 255]
-fill 177,2628 6x1 [255, 255, 255, 255]
-fill 183,2628 18x1 [255, 255, 255, 255]
-fill 201,2628 6x1 [255, 255, 255, 255]
-fill 207,2628 24x1 [255, 255, 255, 255]
+fill 123,2628 108x1 [255, 255, 255, 255]
 text 144,2656 12px "Rezosop Nowe"
 text 54,2671 12px "963 Love Rulani, ZonapaPasec, LO, 63442 KI"
 text 135,2686 12px "(963) 060-3320"
@@ -268,15 +260,7 @@ text 20,3308 15px "timobupih. Kisohoji wanadac zujetejoc gabonu. Gehekemi lagera
 text 20,3328 15px "wara mo satuvas. Kisohoji po kemin na vosij dopotop zeculeha fohamof"
 text 20,3348 15px "na\u{a0}vizo."
 text 243,3415 12px "Fimi bi l Saf Tuma"
-fill 243,3416 24x1 [255, 255, 255, 255]
-fill 267,3416 6x1 [255, 255, 255, 255]
-fill 273,3416 12x1 [255, 255, 255, 255]
-fill 285,3416 6x1 [255, 255, 255, 255]
-fill 291,3416 6x1 [255, 255, 255, 255]
-fill 297,3416 6x1 [255, 255, 255, 255]
-fill 303,3416 18x1 [255, 255, 255, 255]
-fill 321,3416 6x1 [255, 255, 255, 255]
-fill 327,3416 24x1 [255, 255, 255, 255]
+fill 243,3416 108x1 [255, 255, 255, 255]
 text 264,3445 12px "Rezosop Nowe"
 text 174,3460 12px "963 Love Rulani, ZonapaPasec, LO, 63442 KI"
 text 255,3475 12px "(963) 060-3320"
@@ -400,15 +384,7 @@ text 130,2121 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi
 text 130,2141 15px "wanadac zujetejoc gabonu. Gehekemi lageramutuf zazowi wara mo satuvas. Kisohoji po"
 text 130,2161 15px "kemin na vosij dopotop zeculeha fohamof na\u{a0}vizo."
 text 393,2228 12px "Fimi bi l Saf Tuma"
-fill 393,2229 24x1 [255, 255, 255, 255]
-fill 417,2229 6x1 [255, 255, 255, 255]
-fill 423,2229 12x1 [255, 255, 255, 255]
-fill 435,2229 6x1 [255, 255, 255, 255]
-fill 441,2229 6x1 [255, 255, 255, 255]
-fill 447,2229 6x1 [255, 255, 255, 255]
-fill 453,2229 18x1 [255, 255, 255, 255]
-fill 471,2229 6x1 [255, 255, 255, 255]
-fill 477,2229 24x1 [255, 255, 255, 255]
+fill 393,2229 108x1 [255, 255, 255, 255]
 text 414,2258 12px "Rezosop Nowe"
 text 324,2273 12px "963 Love Rulani, ZonapaPasec, LO, 63442 KI"
 text 405,2288 12px "(963) 060-3320"

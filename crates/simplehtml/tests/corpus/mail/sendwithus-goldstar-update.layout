@@ -33,9 +33,7 @@ text 100,392 20px "Rufi jehucaf piletaje koja sopu kotikel."
 text 296,406 16px "\u{a0}"
 text 64,421 16px "Di paf dup zew sotola rufi piletaje, nocabu"
 text 416,421 16px "nobobob cahawav"
-fill 416,423 56x1 [168, 129, 35, 255]
-fill 472,423 8x1 [168, 129, 35, 255]
-fill 480,423 56x1 [168, 129, 35, 255]
+fill 416,423 120x1 [168, 129, 35, 255]
 text 296,447 16px "\u{a0}"
 fill 195,455 210x50 [210, 151, 59, 255]
 text 248,484 16px "\u{a0}"
@@ -120,9 +118,7 @@ text 100,392 20px "Rufi jehucaf piletaje koja sopu kotikel."
 text 296,406 16px "\u{a0}"
 text 64,421 16px "Di paf dup zew sotola rufi piletaje, nocabu"
 text 416,421 16px "nobobob cahawav"
-fill 416,423 56x1 [168, 129, 35, 255]
-fill 472,423 8x1 [168, 129, 35, 255]
-fill 480,423 56x1 [168, 129, 35, 255]
+fill 416,423 120x1 [168, 129, 35, 255]
 text 296,447 16px "\u{a0}"
 fill 195,455 210x50 [210, 151, 59, 255]
 text 248,484 16px "\u{a0}"
@@ -207,9 +203,7 @@ text 250,392 20px "Rufi jehucaf piletaje koja sopu kotikel."
 text 446,406 16px "\u{a0}"
 text 214,421 16px "Di paf dup zew sotola rufi piletaje, nocabu"
 text 566,421 16px "nobobob cahawav"
-fill 566,423 56x1 [168, 129, 35, 255]
-fill 622,423 8x1 [168, 129, 35, 255]
-fill 630,423 56x1 [168, 129, 35, 255]
+fill 566,423 120x1 [168, 129, 35, 255]
 text 446,447 16px "\u{a0}"
 fill 345,455 210x50 [210, 151, 59, 255]
 text 398,484 16px "\u{a0}"
