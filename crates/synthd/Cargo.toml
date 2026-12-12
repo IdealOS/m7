@@ -21,3 +21,5 @@ web-audio-api = { version = "1.8", default-features = false }
 [dev-dependencies]
 busd = { path = "../busd" }
 audiod = { path = "../audiod" }
+dbd = { path = "../dbd" }
+db = { path = "../db" }

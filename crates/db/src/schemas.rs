@@ -44,6 +44,7 @@ const FILES: &[(&str, &str)] = &[
     ("Message", include_str!("../../../schemas/Message.json")),
     ("Playlist", include_str!("../../../schemas/Playlist.json")),
     ("Setting", include_str!("../../../schemas/Setting.json")),
+    ("Sound", include_str!("../../../schemas/Sound.json")),
     ("StyleSheet", include_str!("../../../schemas/StyleSheet.json")),
     ("TextDocument", include_str!("../../../schemas/TextDocument.json")),
     ("Thread", include_str!("../../../schemas/Thread.json")),

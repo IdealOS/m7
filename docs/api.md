@@ -100,7 +100,7 @@ versions always stay. dbd compacts once a day and then deletes blobs no live
 document and no kept version uses.
 
 **System types** have JSON Schemas (`schemas/`): App, Contact, Email, Image,
-Message, Playlist, Setting, StyleSheet, TextDocument and Track. Writes of those types are
+Message, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are
 checked against them.
 
 Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
@@ -296,13 +296,47 @@ over, if later), then released.
 
 | method | params | result |
 | --- | --- | --- |
-| `play` | `{sound}` | `{id, duration}` as it starts; `duration` is how long it plays, release included |
-| `stop` | `{id}` | null: it releases from where it is (or fades over 10 ms with no envelope) |
+A melody is a `voice` (a sound's nodes) and `notes`, each playing the voice with
+its oscillator at the note's pitch: a name such as `C4` (middle C), `F#5` or
+`Bb3`, or a MIDI note number. Each note has a `start` and `length` in seconds
+from the melody's start, and a `velocity` 0 to 1 (1 if not given). synthd
+builds each note half a second before it starts, so a long melody doesn't fill
+the graph with notes waiting.
+
+```json
+{"voice": [
+   {"node": "oscillator", "type": "triangle", "frequency": 440},
+   {"node": "gain", "gain": 0.3,
+    "envelope": {"attack": 0.01, "decay": 0.05, "sustain": 0.6, "release": 0.1}}
+ ],
+ "notes": [
+   {"note": "C5", "start": 0, "length": 0.1},
+   {"note": "E5", "start": 0.12, "length": 0.1},
+   {"note": "G5", "start": 0.24, "length": 0.2, "velocity": 0.8}
+ ]}
+```
+
+Sounds can be saved by name, as `Sound` documents: `{name, sound}` or `{name,
+melody}`. A `play` by name finds the one of that name changed last, read as
+synthd (saved sounds are for every app to play), and with none, one of synthd's
+starter sounds: `notification`, `alarm`, `success`, `error` and `click`
+(`SYNTH_STARTER_SOUNDS`).
+
+| method | params | result |
+| --- | --- | --- |
+| `play` | one of `{sound}`, `{melody}` or `{name}` | `{id, duration}` as it starts; `duration` is how long it plays, release included |
+| `stop` | `{id}` | null: it releases from where it is (or fades over 10 ms with no envelope); a melody's notes not yet started don't play |
 
 Sounds play over each other, up to 32 at once (`too_many` past that), each up
-to 16 nodes and 30 seconds long. Error codes: `too_many`, `not_found` (`stop` of
-a sound that has ended), `no_output` (audiod isn't taking synthd's sound yet),
-and `bad_request` for a sound out of range. synthd renders with web-audio-api-rs
+to 16 nodes and 30 seconds long; a melody's voice has up to 15 nodes and 256
+notes. Error codes: `too_many`, `not_found` (`stop` of a sound that has ended,
+or a name nothing has), `no_output` (audiod isn't taking synthd's sound yet),
+and `bad_request` for a sound out of range, or a saved one that is.
+
+In the SDK, `sound.play(name)` or `sound.play({sound})` / `({melody})`, and
+`sound.stop(id)`. An app's own sounds, shipped as JSON imported into its bundle
+and named with `sound.define({...})`, are found by name before saved and
+starter ones. synthd renders with web-audio-api-rs
 on its own clock, with no sound device, and streams to audiod (see `synth` in
 [audio](#audio-playing-music)); with nothing playing for two seconds it stops
 rendering.
