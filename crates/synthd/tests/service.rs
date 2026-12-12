@@ -13,6 +13,10 @@ use serde_json::{Value, json};
 use synthd::Synthd;
 use tokio::net::UnixListener;
 
+/// One real-time test at a time: two audiods and synthds side by side starve
+/// each other's render threads on a busy machine, and blocks drop.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 async fn play(c: &Client, sound: Value) -> Result<PlayResult, CallError> {
     let v = c.request(SERVICE, "play", json!({ "sound": sound })).await?;
     Ok(serde_json::from_value(v).unwrap())
@@ -20,6 +24,7 @@ async fn play(c: &Client, sound: Value) -> Result<PlayResult, CallError> {
 
 #[test]
 fn plays_through_audiod() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let local = tokio::task::LocalSet::new();
     local.block_on(&runtime, async {
@@ -94,6 +99,7 @@ fn plays_through_audiod() {
 
 #[test]
 fn plays_saved_sounds_by_name() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let local = tokio::task::LocalSet::new();
     local.block_on(&runtime, async {
