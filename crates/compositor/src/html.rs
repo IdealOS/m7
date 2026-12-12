@@ -879,15 +879,33 @@ pub fn draw(
     layer: &mut Layer,
 ) {
     let Some(laid) = laid else { return };
-    let (ox, oy) = (rect.x, rect.y);
-    let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
-    let shown = clip.intersect(&rect);
     // A first-party page (an app's help) follows the theme: in a dark one its
     // colours are turned dark, as it was written for a light one. Pictures
     // and anything from outside the app (mail, feed items) stay as they are.
-    let darken = laid.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color);
-    let fill = |c: Rgba| if darken { dark_fill(c) } else { c };
-    let ink = |c: Rgba| if darken { dark_text(c) } else { c };
+    // Two copies of the drawing, so the usual one (every page in a light
+    // theme, every untrusted one) does no more per item than before.
+    if laid.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color) {
+        draw_toned::<true>(id, p, laid, rect, clip, style, layer);
+    } else {
+        draw_toned::<false>(id, p, laid, rect, clip, style, layer);
+    }
+}
+
+/// [`draw`], with its colours for a dark theme if `DARK`.
+fn draw_toned<const DARK: bool>(
+    id: NodeId,
+    p: &Props,
+    laid: &Laid,
+    rect: Rect,
+    clip: Rect,
+    style: &Style,
+    layer: &mut Layer,
+) {
+    let (ox, oy) = (rect.x, rect.y);
+    let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
+    let shown = clip.intersect(&rect);
+    let fill = |c: Rgba| if DARK { dark_fill(c) } else { c };
+    let ink = |c: Rgba| if DARK { dark_text(c) } else { c };
     if laid.background.0[3] > 0 {
         layer.quads.push(plain(rect, fill(laid.background), shown));
     }
