@@ -23,7 +23,7 @@ use serde::Serialize;
 use crate::color::Rgba;
 use crate::style::{
     BackgroundSize, BorderStyle, DecorationStyle, Display, Family, Length, LineHeight, ListStyle, MAX_LENGTH,
-    OverflowWrap, Side, Style, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
+    OverflowWrap, Side, Style, TextAlign, TextOverflow, TextTransform, VerticalAlign, WhiteSpace,
 };
 use crate::tree::{Doc, Image, Kind, NodeId, Role};
 
@@ -2245,8 +2245,17 @@ impl<'a> Engine<'a> {
             let line_x = if n == 0 { x + bx + indent } else { x + bx };
             let line_w = if n == 0 { bw - indent } else { bw };
             let on_line = &placed[line.start..line.end];
-            let baseline =
-                self.place_line(container, on_line, line.width, line_x, cursor, line_w, w, opacity);
+            let last = n + 1 == lines.len();
+            let cs = self.style(container);
+            let baseline = if cs.text_overflow == TextOverflow::Ellipsis
+                && cs.overflow_hidden
+                && line.width > line_w + 0.01
+            {
+                let (cut, width) = self.ellipsized(container, on_line, line_w);
+                self.place_line(container, &cut, width, line_x, cursor, line_w, w, opacity, last)
+            } else {
+                self.place_line(container, on_line, line.width, line_x, cursor, line_w, w, opacity, last)
+            };
             out.first_baseline = out.first_baseline.or(Some(baseline.0));
             out.last_baseline = Some(baseline.0);
             cursor += baseline.1;
@@ -2623,6 +2632,84 @@ impl<'a> Engine<'a> {
         // A trailing <br> ends its line; it doesn't start an empty one.
     }
 
+    /// `line`, too wide for `room`, cut to end with "…" where it fits
+    /// (`text-overflow: ellipsis`): words up to the last that fits whole,
+    /// then as many of the next one's letters as fit, then the ellipsis in
+    /// the block's font. What follows is left out, but for its inline boxes'
+    /// ends, so each box opened is closed. Its pieces, and their width.
+    fn ellipsized(&mut self, container: NodeId, line: &[Piece<'a>], room: f32) -> (Vec<Piece<'a>>, f32) {
+        const ELLIPSIS: &str = "\u{2026}";
+        let ellipsis_w = self.measure(ELLIPSIS, &Font::of(self.style(container)));
+        let fits = room - ellipsis_w;
+        let mut out = Vec::with_capacity(line.len() + 1);
+        let mut width = 0.0;
+        let mut cut = false;
+        let mut ended = false;
+        let mut skipped = 0usize;
+        for p in line {
+            match p {
+                // Boxes opened after the cut are left out, with their ends.
+                Piece::Open { .. } if cut => skipped += 1,
+                Piece::Close { .. } if skipped > 0 => skipped -= 1,
+                Piece::Open { width: w, .. } | Piece::Close { width: w, .. } => {
+                    width += w;
+                    out.push(p.clone());
+                }
+                _ if cut => {}
+                Piece::Word { node, text, width: w, link } => {
+                    if width + w <= fits + 0.01 {
+                        width += w;
+                        out.push(p.clone());
+                        continue;
+                    }
+                    // As many letters as fit.
+                    let s = self.style(*node);
+                    let font = Font::of(s);
+                    let ls = s.letter_spacing;
+                    let mut end = 0;
+                    let mut part_w = 0.0;
+                    for (i, c) in text.char_indices() {
+                        let e = i + c.len_utf8();
+                        let pw = self.measure(&text[..e], &font) + ls * text[..e].chars().count() as f32;
+                        if width + pw > fits + 0.01 {
+                            break;
+                        }
+                        (end, part_w) = (e, pw);
+                    }
+                    if end > 0 {
+                        let part = match text {
+                            Cow::Borrowed(t) => Cow::Borrowed(&t[..end]),
+                            Cow::Owned(t) => Cow::Owned(t[..end].to_owned()),
+                        };
+                        out.push(Piece::Word { node: *node, text: part, width: part_w, link: *link });
+                        width += part_w;
+                    }
+                    cut = true;
+                }
+                Piece::Space { width: w, .. } | Piece::Atomic { width: w, .. } => {
+                    if width + w <= fits + 0.01 {
+                        width += w;
+                        out.push(p.clone());
+                    } else {
+                        cut = true;
+                    }
+                }
+                Piece::Break => out.push(Piece::Break),
+            }
+            if cut && !ended {
+                out.push(Piece::Word {
+                    node: container,
+                    text: Cow::Borrowed(ELLIPSIS),
+                    width: ellipsis_w,
+                    link: None,
+                });
+                width += ellipsis_w;
+                ended = true;
+            }
+        }
+        (out, width)
+    }
+
     fn parent_wraps(&self, node: NodeId) -> bool {
         self.can_wrap(self.parents[node as usize])
     }
@@ -2664,6 +2751,7 @@ impl<'a> Engine<'a> {
         w: f32,
         of: f32,
         opacity: f32,
+        last: bool,
     ) -> (f32, f32) {
         let cs = self.style(container);
         let strut = Font::of(cs);
@@ -2718,7 +2806,8 @@ impl<'a> Engine<'a> {
         let line_h = height;
         let baseline = y + above;
         let free = w - line_width;
-        let ends_paragraph = matches!(line.last(), Some(Piece::Break));
+        // A block's last line, and a line a <br> ends, aren't justified.
+        let ends_paragraph = last || matches!(line.last(), Some(Piece::Break));
         let start = match cs.text_align {
             TextAlign::Center => free / 2.0,
             TextAlign::Right => free,

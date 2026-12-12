@@ -9,7 +9,7 @@ use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use simplehtml::layout::check_widths;
 use simplehtml::style::{
     BackgroundSize, Border, BorderStyle, DecorationStyle, Display, Family, Length, LineHeight, ListStyle,
-    OverflowWrap, Side, Style, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
+    OverflowWrap, Side, Style, TextAlign, TextOverflow, TextTransform, VerticalAlign, WhiteSpace,
 };
 use simplehtml::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Rgba, Role, VERSION};
 
@@ -168,7 +168,7 @@ fn style(u: &mut Unstructured) -> Result<Style> {
     )?;
     let mut s = Style { display, ..Style::default() };
     for _ in 0..u.int_in_range(0..=12)? {
-        match u.int_in_range(0..=40)? {
+        match u.int_in_range(0..=41)? {
             0 => s.color = rgba(u)?,
             1 => s.background = rgba(u)?,
             2 => {
@@ -285,6 +285,11 @@ fn style(u: &mut Unstructured) -> Result<Style> {
                         DecorationStyle::Wavy,
                     ],
                 )?
+            }
+            // Ellipsis cuts lines only with overflow hidden: often both (#804).
+            40 => {
+                s.text_overflow = if u.arbitrary()? { TextOverflow::Ellipsis } else { TextOverflow::Clip };
+                s.overflow_hidden |= u.arbitrary::<bool>()?;
             }
             _ => s.rtl = u.arbitrary()?,
         }
