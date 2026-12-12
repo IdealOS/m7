@@ -1172,28 +1172,35 @@ fn has_rtl(text: &str) -> bool {
     if b.is_ascii() {
         return false;
     }
-    // The largest byte of each 32, which compiles to vector instructions.
-    if !b.chunks(32).any(|c| c.iter().fold(0, |m, &x| m.max(x)) >= 0xD6) {
-        return false;
-    }
     let at = |i: usize| b.get(i).copied().unwrap_or(0);
-    (0..b.len()).filter(|&i| b[i] >= 0xD6).any(|i| match b[i] {
+    // Each 32 bytes' largest, which compiles to vector instructions, and
+    // only where that's high, each byte: text with a curly quote or two
+    // (E2) is checked there, not all through.
+    b.chunks(32).enumerate().any(|(n, c)| {
+        c.iter().fold(0, |m, &x| m.max(x)) >= 0xD6
+            && (n * 32..n * 32 + c.len())
+                .filter(|&i| b[i] >= 0xD6)
+                .any(|i| rtl_start(b[i], at(i + 1), at(i + 2)))
+    })
+}
+
+/// Whether the character whose UTF-8 starts with `lead`, `b1`, `b2` is
+/// right-to-left (see [`has_rtl`]).
+fn rtl_start(lead: u8, b1: u8, b2: u8) -> bool {
+    match lead {
         // U+0590–U+07FF.
-        0xD6 => at(i + 1) >= 0x90,
+        0xD6 => b1 >= 0x90,
         0xD7..=0xDF => true,
         // U+0800–U+08FF.
-        0xE0 => matches!(at(i + 1), 0xA0..=0xA3),
+        0xE0 => matches!(b1, 0xA0..=0xA3),
         // RLM, RLE, RLO, RLI.
-        0xE2 => matches!((at(i + 1), at(i + 2)), (0x80, 0x8F | 0xAB | 0xAE) | (0x81, 0xA7)),
+        0xE2 => matches!((b1, b2), (0x80, 0x8F | 0xAB | 0xAE) | (0x81, 0xA7)),
         // U+FB1D–U+FDFF, U+FE70–U+FEFF.
-        0xEF => matches!(
-            (at(i + 1), at(i + 2)),
-            (0xAC, 0x9D..) | (0xAD..=0xB7, _) | (0xB9, 0xB0..) | (0xBA..=0xBB, _)
-        ),
+        0xEF => matches!((b1, b2), (0xAC, 0x9D..) | (0xAD..=0xB7, _) | (0xB9, 0xB0..) | (0xBA..=0xBB, _)),
         // U+10800–U+10FFF, U+1E800–U+1EFFF.
-        0xF0 => matches!((at(i + 1), at(i + 2)), (0x90 | 0x9E, 0xA0..)),
+        0xF0 => matches!((b1, b2), (0x90 | 0x9E, 0xA0..)),
         _ => false,
-    })
+    }
 }
 
 /// A piece's level before it's known (see [`Quick`]), and an inline box
@@ -4749,7 +4756,9 @@ mod tests {
                 | '\u{200F}' | '\u{202B}' | '\u{202E}' | '\u{2067}')
         };
         for c in (0..=0x10FFFu32).filter_map(char::from_u32) {
-            for text in [format!("{c}"), format!("ab {c} cd"), format!("\u{201C}{c}")] {
+            // Alone, among other text, and across a 32-byte chunk's end.
+            let across = format!("{}\u{201C}{c}", "a".repeat(30));
+            for text in [format!("{c}"), format!("ab {c} cd"), format!("\u{201C}{c}"), across] {
                 assert_eq!(super::has_rtl(&text), rtl(c), "{c:?} in {text:?}");
             }
         }
