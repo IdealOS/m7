@@ -41,6 +41,9 @@ struct FrameProps {
     blend: (property::Handle, u64),
 }
 
+/// What a background buffer holds: the background's quad, at a scale.
+type Drawn = (QuadItem, f32);
+
 /// The zpos the frame plane takes: just above the primary.
 const FRAME_ZPOS: u64 = 1;
 
@@ -53,7 +56,7 @@ pub struct FramePlane {
     video: Option<(plane::Handle, property::Handle, u64)>,
     /// The background's two buffers for the primary plane, made when first drawn,
     /// and what each holds (the background's quad, at a scale).
-    backgrounds: [Option<(PlaneBuffer, Option<(QuadItem, f32)>)>; 2],
+    backgrounds: [Option<(PlaneBuffer, Option<Drawn>)>; 2],
     /// The background buffer the next commit shows, and the one on screen.
     next: Option<usize>,
     showing: Option<usize>,
