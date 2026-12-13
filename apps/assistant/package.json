@@ -8,7 +8,8 @@
     "name": "Assistant",
     "autostart": true,
     "permissions": [
-      { "type": "App", "access": ["read"] }
+      { "type": "*", "access": ["read"] },
+      { "capability": "service:session" }
     ]
   },
   "scripts": {

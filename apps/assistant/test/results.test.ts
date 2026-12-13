@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Hit } from "@idealos/sdk";
+import type { Match } from "../src/match.ts";
+import { choosable, context, Latest, openersOf, PER_KIND, rows, searchesDocs, shortened, when } from "../src/results.ts";
+
+const NOW = Date.UTC(2026, 11, 12, 18);
+const DAY = 86_400_000;
+
+const hit = (id: string, type: string, title: string, extra: Partial<Hit> = {}): Hit => ({
+  id,
+  type,
+  updated: NOW,
+  matched: "title",
+  title,
+  ...extra,
+});
+
+const mail: Match = { app: { id: "org.idealos.mail", name: "Mail" }, score: 900 };
+
+test("documents are searched from the second letter", () => {
+  assert.equal(searchesDocs("m"), false);
+  assert.equal(searchesDocs(" m "), false);
+  assert.equal(searchesDocs("ma"), true);
+  assert.equal(searchesDocs("m a"), true);
+});
+
+test("apps come first, then documents grouped by kind in a fixed order, a few of each", () => {
+  const hits = [
+    hit("t1", "Todo", "Mail the forms"),
+    hit("e1", "Email", "Lunch?"),
+    hit("e2", "Email", "Re: Lunch?"),
+    hit("e3", "Email", "Lunch photos"),
+    hit("e4", "Email", "Lunch again"),
+    hit("c1", "Contact", "Marta Lund"),
+    hit("x1", "MailAccount", "not searched, not shown"),
+  ];
+  const list = rows([mail], hits, new Map([["Email", "Mail"]]), NOW);
+  assert.deepEqual(
+    list.map((r) => (r.kind === "heading" ? `# ${r.text}` : r.kind === "app" ? r.name : r.title)),
+    ["# Apps", "Mail", "# Contacts", "Marta Lund", "# Mail", "Lunch?", "Re: Lunch?", "Lunch photos", "# To-dos", "Mail the forms"],
+  );
+  assert.equal(list.filter((r) => r.kind === "doc" && r.type === "Email").length, PER_KIND);
+  const email = list.find((r) => r.kind === "doc" && r.id === "e1");
+  assert.ok(email?.kind === "doc" && email.app === "Mail");
+  const todo = list.find((r) => r.kind === "doc" && r.id === "t1");
+  assert.ok(todo?.kind === "doc" && todo.app === undefined, "no app opens to-dos yet");
+});
+
+test("headings aren't chosen", () => {
+  const list = rows([mail], [hit("c1", "Contact", "Marta")], new Map(), NOW);
+  assert.deepEqual(choosable(list).map((r) => r.key), ["a:org.idealos.mail", "d:c1"]);
+  assert.deepEqual(rows([], [], new Map(), NOW), []);
+});
+
+test("a document's context is its snippet, or else when it changed", () => {
+  assert.equal(context(hit("1", "Email", "x", { matched: "body", snippet: "…we could  meet\nat noon…" }), NOW), "…we could meet at noon…");
+  assert.equal(context(hit("1", "Email", "x"), NOW), "today");
+  assert.equal(when(NOW - DAY, NOW), "yesterday");
+  assert.equal(when(NOW - 3 * DAY, NOW), "3 days ago");
+  assert.equal(when(Date.UTC(2026, 0, 5), NOW), "2026-01-05");
+  assert.equal(shortened("Mark where the tomatoes go, and the marigolds by the fence.", 30), "Mark where the tomatoes go…");
+  assert.equal(shortened("short", 30), "short");
+  const [, untitled] = rows([], [hit("1", "Todo", "")], new Map(), NOW);
+  assert.ok(untitled?.kind === "doc" && untitled.title === "Untitled");
+});
+
+test("the app that opens a type is the first by id, as session picks", () => {
+  const openers = openersOf([
+    { data: { id: "org.idealos.reader", name: "Reader", opens: ["Document"] } },
+    { data: { id: "org.idealos.editor", name: "Editor", opens: ["TextDocument", "Document"] } },
+    { data: { id: "org.idealos.mail", name: "Mail" } },
+  ]);
+  assert.deepEqual([...openers], [
+    ["TextDocument", "Editor"],
+    ["Document", "Editor"],
+  ]);
+});
+
+test("an answer to an older query is dropped", () => {
+  const latest = new Latest();
+  const first = latest.ask();
+  const second = latest.ask();
+  assert.equal(latest.fresh(first), false);
+  assert.equal(latest.fresh(second), true);
+});
