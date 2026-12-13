@@ -74,8 +74,10 @@ pub struct Scene {
     computed_styles: RefCell<Option<Arc<HashMap<NodeId, Style>>>>,
     /// What changed that styles depend on since they were last computed.
     style_marks: RefCell<StyleMarks>,
-    /// How long the next style change fades for.
-    fade: Cell<std::time::Duration>,
+    /// How long the next style change fades for: `None` for a state change,
+    /// which fades as each node's style says (see [`Scene::fade_style`]), or a
+    /// time for every colour (a theme switch, a live sheet edit).
+    fade: Cell<Option<std::time::Duration>>,
     anim: RefCell<Animator>,
     /// Props the layout inspector set on nodes, by node: each with the node's own
     /// value (null if it had none), kept here while the inspector's is shown.
@@ -1121,7 +1123,7 @@ impl Scene {
             },
             computed_styles: RefCell::new(None),
             style_marks: RefCell::new(StyleMarks { all: true, ..StyleMarks::default() }),
-            fade: Cell::new(anim::STATE_FADE),
+            fade: Cell::new(None),
             anim: RefCell::new(Animator::default()),
             shadowed: HashMap::default(),
             style_work: Cell::new(crate::stats::Work::default()),
@@ -1491,21 +1493,32 @@ impl Scene {
     /// Fade the colours that changed between each node's last style and its new
     /// one.
     fn fade_styles(&self, before: &HashMap<NodeId, Style>, after: &HashMap<NodeId, Style>) {
-        let fade = self.fade.replace(anim::STATE_FADE);
+        let fade = self.fade.take();
         for (id, new) in after {
             let Some(old) = before.get(id) else { continue };
             self.fade_style(*id, old, new, fade);
         }
     }
 
-    /// Fade node `id`'s colours from `old`'s to `new`'s over `fade`.
-    fn fade_style(&self, id: NodeId, old: &Style, new: &Style, fade: std::time::Duration) {
+    /// Fade node `id`'s colours from `old`'s to `new`'s: over `fade` if it's
+    /// given, otherwise as a state change does. That takes `new`'s
+    /// `transition` where a sheet sets one (as in CSS, the style it changes
+    /// to says how), and [`anim::STATE_FADE`] where none does. A press shows at
+    /// once, as feedback should, unless a `:pressed` rule asks for a transition;
+    /// letting go fades.
+    fn fade_style(&self, id: NodeId, old: &Style, new: &Style, fade: Option<std::time::Duration>) {
         let mut anim = self.anim.borrow_mut();
         {
-            // A press shows at once, as feedback should; letting go fades.
             let pressed =
                 self.nodes.get(&id).and_then(|n| n.props.get("pressed")) == Some(&Value::Bool(true));
-            let duration = if pressed { std::time::Duration::ZERO } else { fade };
+            let how = |channel: StyleColor| match (fade, &new.transition) {
+                (Some(d), _) => (d, Ease::Out),
+                (None, Some(t)) if !pressed || t.on_press => {
+                    t.fade(channel).unwrap_or((std::time::Duration::ZERO, Ease::Out))
+                }
+                (None, _) if pressed => (std::time::Duration::ZERO, Ease::Out),
+                (None, _) => (anim::STATE_FADE, Ease::Out),
+            };
             let pairs = [
                 (StyleColor::Color, Some(old.color), Some(new.color)),
                 (StyleColor::Accent, Some(old.accent), Some(new.accent)),
@@ -1516,14 +1529,8 @@ impl Scene {
                 if let (Some(from), Some(to)) = (from, to)
                     && from != to
                 {
-                    anim.start(
-                        id,
-                        Channel::Style(channel),
-                        Val::Color(from),
-                        Val::Color(to),
-                        duration,
-                        Ease::Out,
-                    );
+                    let (duration, ease) = how(channel);
+                    anim.start(id, Channel::Style(channel), Val::Color(from), Val::Color(to), duration, ease);
                 }
             }
             // A gradient's colours fade too (the theme's, say), when it's the same
@@ -1547,7 +1554,8 @@ impl Scene {
                     && from.with_colors(&to.colors().collect::<Vec<_>>()) == to
                 {
                     let colors = |g: Gradient| Val::colors(&g.colors().collect::<Vec<_>>());
-                    anim.start(id, Channel::Style(channel), colors(from), colors(to), duration, Ease::Out);
+                    let (duration, ease) = how(channel);
+                    anim.start(id, Channel::Style(channel), colors(from), colors(to), duration, ease);
                 }
             }
         }
@@ -1579,7 +1587,7 @@ impl Scene {
             }
         }
         self.rebuild(self.styles.system.clone(), dark);
-        self.fade.set(anim::THEME_FADE);
+        self.fade.set(Some(anim::THEME_FADE));
         for (id, prop, was) in before {
             self.animate_from(id, prop, was, anim::THEME_FADE, Ease::Out);
         }
@@ -1594,7 +1602,7 @@ impl Scene {
             None => self.styles.builtin.clone(),
         };
         self.rebuild(system, self.styles.dark);
-        self.fade.set(std::time::Duration::ZERO);
+        self.fade.set(Some(std::time::Duration::ZERO));
     }
 
     /// Style node `id` and everything in it with the built-in system sheet only,
@@ -1737,7 +1745,7 @@ impl Scene {
             .map(|&id| (self.depth(id), id))
             .collect();
         order.sort_unstable();
-        let fade = self.fade.replace(anim::STATE_FADE);
+        let fade = self.fade.take();
         let mut done = HashSet::default();
         for (_, id) in order {
             if done.contains(&id) {

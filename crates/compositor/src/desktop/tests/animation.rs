@@ -55,6 +55,77 @@ fn hovering_fades_a_controls_colours_and_reduce_motion_skips_it() {
 }
 
 #[test]
+fn a_sheets_transition_times_a_state_change_by_the_style_it_changes_to() {
+    use crate::scene::Rgba;
+    let hex = |h: &str| Rgba::parse(h).unwrap();
+    let ms = std::time::Duration::from_millis;
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "button", "props": {"label": "Go", "x": 20, "y": 20, "w": 80, "h": 32}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "listen", "id": 2, "events": ["click"]}
+    ]);
+    let window = open(&mut d, 7, ops);
+    let css = "button { background: #000000; transition: background-color 400ms linear } \
+               button:hover { background: #ffffff; transition: background 200ms ease-in-out } \
+               button:pressed { background: #ff0000 }";
+    d.call(request(8, "set_style", json!({"window": window, "style": css}), false));
+    let button = global(&d, window, 2);
+    let at = center(&mut d, button);
+    let t0 = Instant::now();
+    d.tick(t0);
+    assert_eq!(quad_of(&mut d, button).color, hex("#000000"));
+    // Hovering in takes the :hover rule's 200 ms, from when it's drawn.
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    assert_eq!(quad_of(&mut d, button).color, hex("#000000"), "the fade starts from the old colour");
+    d.tick(t0 + ms(100));
+    let mid = quad_of(&mut d, button).color;
+    assert!(mid != hex("#000000") && mid != hex("#ffffff"), "halfway in: {mid:?}");
+    d.tick(t0 + ms(200));
+    assert_eq!(quad_of(&mut d, button).color, hex("#ffffff"));
+    // A press shows at once: no :pressed rule asks for a transition.
+    d.input(Input::Button { pressed: true });
+    assert_eq!(quad_of(&mut d, button).color, hex("#ff0000"));
+    d.input(Input::Button { pressed: false });
+    assert_eq!(quad_of(&mut d, button).color, hex("#ff0000"), "letting go starts from the press");
+    d.tick(t0 + ms(400));
+    assert_eq!(quad_of(&mut d, button).color, hex("#ffffff"));
+    // Hovering out takes the plain rule's 400 ms.
+    let t1 = t0 + ms(1000);
+    d.tick(t1);
+    d.input(Input::MotionTo { x: 5.0, y: 790.0 });
+    quad_of(&mut d, button);
+    d.tick(t1 + ms(300));
+    let out = quad_of(&mut d, button).color;
+    assert!(out != hex("#000000") && out != hex("#ffffff"), "still fading out at 300 ms: {out:?}");
+    d.tick(t1 + ms(400));
+    assert_eq!(quad_of(&mut d, button).color, hex("#000000"));
+
+    // A :pressed rule's transition makes the press fade; `none` snaps.
+    let css = "button { background: #000000; transition: none } \
+               button:hover { background: #ffffff } \
+               button:pressed { background: #ff0000; transition: background-color 300ms }";
+    d.call(request(9, "set_style", json!({"window": window, "style": css}), false));
+    let t2 = t1 + ms(1000);
+    d.tick(t2);
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    assert_eq!(quad_of(&mut d, button).color, hex("#ffffff"), "`transition: none` snaps");
+    d.input(Input::Button { pressed: true });
+    assert_eq!(quad_of(&mut d, button).color, hex("#ffffff"), "the press starts from the hover");
+    d.tick(t2 + ms(150));
+    let pressing = quad_of(&mut d, button).color;
+    assert!(pressing != hex("#ffffff") && pressing != hex("#ff0000"), "the press fades: {pressing:?}");
+    d.tick(t2 + ms(300));
+    assert_eq!(quad_of(&mut d, button).color, hex("#ff0000"));
+    // With reduce motion nothing fades, whatever the sheet says.
+    d.input(Input::Button { pressed: false });
+    d.call(Call::ReduceMotion { on: true });
+    d.input(Input::Button { pressed: true });
+    assert_eq!(quad_of(&mut d, button).color, hex("#ff0000"));
+    assert!(!d.scene.animating());
+}
+
+#[test]
 fn style_sheet_edits_restyle_live_and_a_mistake_leaves_out_only_what_it_is_in() {
     use crate::scene::Rgba;
     let hex = |h: &str| Rgba::parse(h).unwrap();

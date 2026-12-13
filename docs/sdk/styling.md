@@ -51,6 +51,20 @@ classes can follow state).
   .danger:hover { background: #dc2626; }
   .danger:pressed { background: #b91c1c; }
   ```
+- **Transitions**: a widget's colours fade when its state changes, over
+  120 ms by default. `transition` sets how long and how, as in CSS, and the
+  style a change goes *to* decides: the `:hover` rule's transition times the
+  hover coming in, the plain rule's times it going away.
+
+  ```css
+  button { transition: background-color 250ms ease-in-out; }
+  button:hover { transition-duration: 80ms; }
+  ```
+
+  Only colours fade (`color`, `background`, `border-color`, `accent-color`
+  and gradients). A press shows at once unless a `:pressed` rule sets a
+  transition. Reduce motion turns every transition off. The [API
+  reference](../api.md#style-sheets) has the details.
 - **Mistakes** leave out only what they're in, as in a browser, and each is
   logged as a warning with its line and column when the window opens. `osctl
   style check style.css` lists them without running the app.

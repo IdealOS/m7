@@ -954,9 +954,31 @@ own, sent with `open_window`. Layout stays in props.
   `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
   `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
   out is `medium`, `none` and `currentcolor`). A rule with a
-  state sets colours, gradients and borders only (a border is drawn inside the
-  widget, so it never changes a size). A node's own `radius` prop beats
-  `border-radius`.
+  state sets colours, gradients, borders and transitions only (a border is
+  drawn inside the widget, so it never changes a size). A node's own `radius`
+  prop beats `border-radius`.
+- **Transitions**: how a widget's colours fade when its state changes
+  (hovered, pressed, focused, ...). Without one they fade over 120 ms,
+  ease-out.
+
+  ```css
+  button       { transition: background-color 200ms ease-in-out, color 80ms; }
+  button:hover { transition-duration: 300ms; }
+  .instant     { transition: none; }
+  ```
+
+  As in CSS, a change takes the transition of the style it changes to: a
+  `:hover` rule's says how the hover comes in, the plain rule's how it goes,
+  and a colour the list doesn't name snaps. `transition` and its longhands
+  `transition-property`, `-duration` and `-timing-function` work as in CSS
+  (lists pair up, a shorter one repeating). Properties: `color`, `background`
+  (its colour and gradient), `background-color`, `background-image`,
+  `border-color`, `border-image`, `accent-color`, `all`, `none`. Durations in
+  `ms` or `s`, up to 5 s. Timing functions: `linear`, `ease`, `ease-in`,
+  `ease-out`, `ease-in-out`. A press shows at once unless a `:pressed` rule
+  sets a transition. Not supported, each with a message: other properties,
+  `cubic-bezier()`, `steps()`, and delays other than 0. Reduce motion turns
+  every transition off, and a theme switch keeps its own fade.
 - **Gradients**: `background` (or `background-image`) takes
   `linear-gradient()` and `radial-gradient()` as in CSS: angles in `deg`,
   `rad`, `grad` or `turn`, `to` a side or corner; `circle` or `ellipse`,
