@@ -3,8 +3,10 @@
     { "type": "App", "data": { "id": "org.idealos.mail", "name": "Mail" } },
     { "type": "App", "data": { "id": "org.idealos.mahjong", "name": "Mahjong" } },
     { "type": "App", "data": { "id": "org.idealos.music", "name": "Music" } },
-    { "type": "App", "data": { "id": "org.idealos.calendar", "name": "Calendar" } },
-    { "type": "App", "data": { "id": "org.idealos.todo", "name": "Todo" } }
+    { "type": "App", "data": { "id": "org.idealos.editor", "name": "Editor", "opens": ["TextDocument"] } },
+    { "type": "Contact", "data": { "name": "Marta Lindqvist" } },
+    { "type": "TextDocument", "data": { "title": "Market list", "text": "" } },
+    { "type": "TextDocument", "data": { "title": "Garden plans", "text": "Mark where the tomatoes go, and the marigolds by the fence." } }
   ],
-  "steps": [{ "type": "ma" }]
+  "steps": [{ "type": "mar" }]
 }

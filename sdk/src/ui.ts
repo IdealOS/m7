@@ -312,6 +312,9 @@ export interface StackProps extends Common {
    * does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts
    * children, so a stack that fits on one line looks the same either way. */
   wrap?: Prop<boolean>;
+  /** The pointer clicked it (a row of text that opens something). A stack
+   * takes no keyboard focus, so offer the same action another way too. */
+  onClick?: () => void;
 }
 
 /** Children in a column. */

@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": [".", "../src/match.ts"]
+  "include": [".", "../src/match.ts", "../src/results.ts"]
 }
