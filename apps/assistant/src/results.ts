@@ -151,3 +151,32 @@ export class Latest {
     return n === this.asked;
   }
 }
+
+/**
+ * Runs one question at a time: asked while one is running, only the newest
+ * waits, and it runs when that one ends. Typing fast then costs at most two
+ * searches, not one queued in db per keystroke.
+ */
+export class OneAtATime<Q> {
+  private running = false;
+  private waiting: { q: Q } | undefined;
+  private readonly run: (q: Q) => Promise<void>;
+  constructor(run: (q: Q) => Promise<void>) {
+    this.run = run;
+  }
+  ask(q: Q): void {
+    if (this.running) {
+      this.waiting = { q };
+      return;
+    }
+    this.running = true;
+    this.run(q)
+      .catch(() => {})
+      .finally(() => {
+        this.running = false;
+        const next = this.waiting;
+        this.waiting = undefined;
+        if (next) this.ask(next.q);
+      });
+  }
+}

@@ -11,7 +11,7 @@
 import style from "./style.css";
 import { activateApp, db, each, effect, hstack, label, memo, openWindow, request, signal, textField, vstack, type Hit, type OpenedIn } from "@idealos/sdk";
 import { appEntries, matchApps, moved } from "./match.ts";
-import { choosable, FIND_LIMIT, Latest, openersOf, rows, searchesDocs, TYPES, type Row } from "./results.ts";
+import { choosable, FIND_LIMIT, Latest, OneAtATime, openersOf, rows, searchesDocs, TYPES, type Row } from "./results.ts";
 
 const SELF = "org.idealos.assistant";
 const WIDTH = 560;
@@ -27,9 +27,21 @@ const [note, setNote] = signal("");
 const list = memo(() => rows(matchApps(entries(), query()), hits(), openers(), Date.now()));
 const choices = memo(() => choosable(list()));
 
-// Documents for what's typed, from the second letter. An answer to an older
-// query than the latest is dropped.
+// Documents for what's typed, from the second letter, one search at a time
+// (typed while one runs, only the newest waits). An answer to an older query
+// than the latest is dropped.
 const latest = new Latest();
+const search = new OneAtATime<{ text: string; n: number }>(({ text, n }) =>
+  db
+    .find(text, { types: TYPES, limit: FIND_LIMIT })
+    .then((found) => {
+      if (latest.fresh(n)) setHits(found);
+    })
+    .catch((e: Error) => {
+      if (latest.fresh(n)) setHits([]);
+      console.error("Assistant couldn't search:", e.message);
+    }),
+);
 effect(() => {
   const text = query();
   const n = latest.ask();
@@ -37,14 +49,7 @@ effect(() => {
     setHits([]);
     return;
   }
-  db.find(text, { types: TYPES, limit: FIND_LIMIT })
-    .then((found) => {
-      if (latest.fresh(n)) setHits(found);
-    })
-    .catch((e: Error) => {
-      if (latest.fresh(n)) setHits([]);
-      console.error("Assistant couldn't search:", e.message);
-    });
+  search.ask({ text, n });
 });
 
 const fail = (what: string, e: Error) => {

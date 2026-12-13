@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { Hit } from "@idealos/sdk";
 import type { Match } from "../src/match.ts";
-import { choosable, context, Latest, openersOf, PER_KIND, rows, searchesDocs, shortened, when } from "../src/results.ts";
+import { choosable, context, Latest, OneAtATime, openersOf, PER_KIND, rows, searchesDocs, shortened, when } from "../src/results.ts";
 
 const NOW = Date.UTC(2026, 11, 12, 18);
 const DAY = 86_400_000;
@@ -84,4 +84,24 @@ test("an answer to an older query is dropped", () => {
   const second = latest.ask();
   assert.equal(latest.fresh(first), false);
   assert.equal(latest.fresh(second), true);
+});
+
+test("searches run one at a time, and only the newest waiting one runs next", async () => {
+  const ran: string[] = [];
+  const ends: (() => void)[] = [];
+  const one = new OneAtATime<string>((q) => {
+    ran.push(q);
+    return new Promise<void>((done) => ends.push(done));
+  });
+  one.ask("ma");
+  one.ask("mar");
+  one.ask("mart");
+  assert.deepEqual(ran, ["ma"], "the rest wait");
+  ends.shift()?.();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(ran, ["ma", "mart"], "only the newest");
+  ends.shift()?.();
+  await new Promise((r) => setTimeout(r, 0));
+  one.ask("marta");
+  assert.deepEqual(ran, ["ma", "mart", "marta"], "idle again: runs at once");
 });

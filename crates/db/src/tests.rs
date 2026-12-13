@@ -2870,3 +2870,13 @@ fn version_9_databases_get_titles() {
     let n: i64 = s.connection().query_row("SELECT count(*) FROM titles", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 2);
 }
+
+#[test]
+fn type_of_gives_a_live_documents_type_only() {
+    let mut s = Store::open_in_memory().unwrap();
+    let d = s.create("Person", &obj(json!({"name": "Dana"})), "t").unwrap();
+    assert_eq!(s.type_of(&d.id).unwrap(), "Person");
+    s.delete(&d.id, "t").unwrap();
+    assert!(matches!(s.type_of(&d.id), Err(Error::NotFound(_))));
+    assert!(matches!(s.type_of("nope"), Err(Error::NotFound(_))));
+}

@@ -693,6 +693,15 @@ impl Store {
         self.any_match(&q, &[row])
     }
 
+    /// Live document `id`'s type, without reading the document: what a
+    /// permission check needs, cheaply (an email's JSON can be 50 KB).
+    pub fn type_of(&self, id: &str) -> Result<String> {
+        self.conn
+            .query_row("SELECT type FROM documents WHERE id = ?1 AND deleted IS NULL", [id], |r| r.get(0))
+            .optional()?
+            .ok_or_else(|| Error::NotFound(id.into()))
+    }
+
     /// Who created document `id` (live or deleted), if the store knows.
     pub fn creator(&self, id: &str) -> Result<Option<String>> {
         self.conn
