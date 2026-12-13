@@ -108,6 +108,8 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             String::new()
         }));
     }
+    // Started with everything else, it may be up before dbd.
+    bus_client::service::wait_for_service(&bus, "modeld", db::SERVICE).await?;
     let done = looked_at(&bus).await?;
     let (send, mut queue) = mpsc::unbounded_channel::<Doc>();
     let mut watch = bus
