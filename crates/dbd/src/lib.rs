@@ -162,7 +162,7 @@ fn denied(why: impl Into<String>) -> BusError {
 
 /// Refuse unless the app may read (or, with `write`, change) live document `id`.
 fn check(store: &Store, scope: &Scope, id: &str, write: bool) -> Result<(), BusError> {
-    let doc_type = store.get(id).map_err(err)?.doc_type;
+    let doc_type = store.type_of(id).map_err(err)?;
     let filter = if write { scope.write(&doc_type) } else { scope.read(&doc_type) };
     if store.matches(id, &filter).map_err(err)? {
         Ok(())
