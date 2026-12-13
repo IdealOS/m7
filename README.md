@@ -433,6 +433,7 @@ Device images need two extra tools: `brew install lima qemu`.
 
 ```sh
 make vm            # create the aarch64 Linux build VM (once)
+tools/vm-clean     # list what's safe to delete in the VM, with sizes; --yes deletes it (--lint-target, --apt for more)
 make check-defconfigs  # seconds: fail if Buildroot would silently drop a defconfig option
 make image-qemu    # Buildroot image for QEMU  -> image/output/qemu (first build ~3 h)
 make smoke-qemu    # boot it headless and check it, input included (~20 s); exits 1 on any failure
