@@ -219,7 +219,9 @@ fn login(client: &str) -> Result<ConnectParams, String> {
 
 /// What a status says, on one line.
 fn line(s: &MailStatus) -> String {
-    let account = s.account.as_deref().unwrap_or("no account");
+    // The address is known from the first sync on; before that, it's
+    // signed in all the same.
+    let account = s.account.as_deref().unwrap_or("mail");
     match s.state {
         protocol::mail::MailState::SignedOut => "signed out (osctl mail login, or Settings, signs in)".into(),
         protocol::mail::MailState::Syncing => match &s.progress {

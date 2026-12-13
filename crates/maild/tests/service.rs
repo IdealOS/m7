@@ -317,3 +317,62 @@ async fn the_css_tally_keeps_only_counts() {
         .await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// session starts every service at once, so maild may be up before dbd. It
+/// waits for dbd rather than failing its first sync: meanwhile its status is
+/// never an error or signed out (which `osctl mail status` showed as "no
+/// account"), and once dbd is up it syncs.
+#[tokio::test]
+async fn maild_started_before_db_waits_for_it() {
+    let dir = std::env::temp_dir().join(format!("maild-before-db-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+
+    maild::html::set_worker(env!("CARGO_BIN_EXE_html-worker").into());
+    let fake = Arc::new(maild::fake::Fake::sample());
+    let mail = bus.system().await;
+    mail.claim("mail").await.unwrap();
+    let local = tokio::task::LocalSet::new();
+    let source = maild::Source::Fake(fake.clone());
+    local.spawn_local(async move { maild::serve(mail, source).await });
+
+    local
+        .run_until(async {
+            let tool = bus.system().await;
+            let status = || async {
+                let v = tool.request("mail", "status", json!({})).await.unwrap();
+                serde_json::from_value::<MailStatus>(v).unwrap()
+            };
+            // A second with no dbd: long past maild's first try.
+            for _ in 0..50 {
+                let s = status().await;
+                assert!(
+                    !matches!(s.state, MailState::Error | MailState::SignedOut),
+                    "with no dbd yet, maild said {s:?}"
+                );
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert_eq!(fake.fetched(), 0, "nothing synced without dbd");
+
+            let db_conn = bus.system().await;
+            db_conn.claim("db").await.unwrap();
+            let db_path = dir.join("db.sqlite");
+            let store = db::Store::open(&db_path).unwrap();
+            tokio::spawn(dbd::serve(db_conn, store, dbd::Config::beside(&db_path)));
+
+            eventually("a sync once dbd is up", async || {
+                let s = status().await;
+                assert_ne!(s.state, MailState::Error, "{s:?}");
+                s.state == MailState::Idle && s.account.is_some()
+            })
+            .await;
+            let emails: protocol::db::DocsResult = serde_json::from_value(
+                tool.request("db", "query", json!({"type": "Email", "limit": 1})).await.unwrap(),
+            )
+            .unwrap();
+            assert!(!emails.docs.is_empty(), "the mail's there");
+        })
+        .await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

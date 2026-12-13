@@ -60,6 +60,11 @@ use bus_client::service::{error, parse};
 const TOKENS_WAIT: Duration = Duration::from_secs(30);
 const TOKENS_RETRY: Duration = Duration::from_millis(250);
 
+/// Whether a bus error means the service isn't there (yet), or went.
+fn not_there(e: &bus_client::CallError) -> bool {
+    matches!(e.code(), bus_code::NO_SUCH_SERVICE | bus_code::TIMEOUT | bus_code::SERVICE_GONE)
+}
+
 /// What secretsd's answer to getting the tokens means.
 #[derive(Debug)]
 enum Tokens {
@@ -98,11 +103,7 @@ fn read_tokens(answer: Result<Value, bus_client::CallError>) -> Tokens {
         Ok(v) => {
             Tokens::Got(v.get("value").and_then(Value::as_str).and_then(|t| serde_json::from_str(t).ok()))
         }
-        Err(e)
-            if matches!(e.code(), bus_code::NO_SUCH_SERVICE | bus_code::TIMEOUT | bus_code::SERVICE_GONE) =>
-        {
-            Tokens::NotYet(e.to_string())
-        }
+        Err(e) if not_there(&e) => Tokens::NotYet(e.to_string()),
         // `not_found`, and anything else secretsd itself says: no tokens.
         Err(e) => {
             if e.code() != "not_found" {
@@ -111,6 +112,14 @@ fn read_tokens(answer: Result<Value, bus_client::CallError>) -> Tokens {
             Tokens::Got(None)
         }
     }
+}
+
+/// How a sync ended (see [`Shared::run_sync`]).
+#[derive(PartialEq)]
+enum Synced {
+    Done,
+    /// It couldn't reach dbd, which isn't up.
+    DbDown,
 }
 
 /// The secret holding the account's tokens: a [`ConnectParams`] as JSON.
@@ -347,6 +356,19 @@ impl Shared {
         self.bus.request(secrets::SERVICE, method, params).await.map_err(|e| e.to_string())
     }
 
+    /// Whether dbd is on the bus. If the bus itself won't say, as if it is:
+    /// the sync's own error stands then.
+    async fn db_up(&self) -> bool {
+        bus_client::service::is_up(&self.bus, db::SERVICE).await.unwrap_or(true)
+    }
+
+    /// Wait until dbd is on the bus: maild has nothing to do without it.
+    async fn wait_for_db(&self) {
+        if let Err(e) = bus_client::service::wait_for_service(&self.bus, "maild", db::SERVICE).await {
+            log::warn!("maild: {e}");
+        }
+    }
+
     /// Ask secretsd for the tokens kept there.
     async fn tokens(&self) -> Tokens {
         read_tokens(
@@ -358,8 +380,16 @@ impl Shared {
     /// contacts and calendars first, which are quick, so a new account's show
     /// in a minute rather than after its first mail (2,000 emails, about 20
     /// minutes of Gmail's quota).
+    /// [`Self::sync_once`], again each time it couldn't for want of dbd, once
+    /// dbd is back.
     async fn run_sync(&self) {
-        let Some(engine) = self.engine() else { return };
+        while self.sync_once().await == Synced::DbDown {
+            self.wait_for_db().await;
+        }
+    }
+
+    async fn sync_once(&self) -> Synced {
+        let Some(engine) = self.engine() else { return Synced::Done };
         let _busy = self.busy.lock().await;
         self.status.send_modify(|s| s.state = MailState::Syncing);
         let pushed = engine.push().await;
@@ -384,7 +414,7 @@ impl Shared {
             }
         }
         if self.engine().is_none() {
-            return; // signed out meanwhile
+            return Synced::Done; // signed out meanwhile
         }
         let progress = |p| self.status.send_modify(|s| s.progress = Some(p));
         let result = match pushed {
@@ -392,7 +422,14 @@ impl Shared {
             Err(e) => Err(e),
         };
         if self.engine().is_none() {
-            return; // signed out meanwhile
+            return Synced::Done; // signed out meanwhile
+        }
+        // dbd not up yet (maild started first) isn't a failed sync: it's
+        // tried again once dbd answers, still syncing meanwhile.
+        if result.is_err() && !self.db_up().await {
+            log::info!("maild: db isn't up; syncing once it is");
+            self.status.send_modify(|s| s.progress = None);
+            return Synced::DbDown;
         }
         // Then a step back through older mail, and how much is stored now.
         if result.is_ok() {
@@ -425,6 +462,7 @@ impl Shared {
                 }
             }
         });
+        Synced::Done
     }
 
     /// Tell Google what apps changed. With no network it waits for the next sync.
@@ -633,6 +671,7 @@ pub async fn serve_with(bus: Client, source: Source, client: Option<(String, Str
     // Sync now, then every POLL_SECS or when asked; push when apps change mail.
     let s = shared.clone();
     tokio::task::spawn_local(async move {
+        s.wait_for_db().await;
         s.run_sync().await;
         loop {
             tokio::select! {

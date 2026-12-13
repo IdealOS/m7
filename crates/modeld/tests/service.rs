@@ -245,3 +245,32 @@ fn a_document_is_looked_at_once_and_waits_while_there_is_no_engine() {
         assert_eq!(records[0]["error"], "earlier");
     });
 }
+
+/// Started before dbd (session starts every service at once), modeld waits
+/// for it instead of exiting, and reads Documents once it's up.
+#[test]
+fn modeld_started_before_db_waits_for_it() {
+    run(async {
+        let dir = std::env::temp_dir().join(format!("modeld-before-db-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+        let model = bus.system().await;
+        model.claim(protocol::model::SERVICE).await.unwrap();
+        let fake = Fake::new(&[]);
+        let modeld = tokio::task::spawn_local(modeld::serve(model, Config { ocr: fake.clone() }));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(!modeld.is_finished(), "modeld waits for dbd, not exits");
+
+        let db_bus = bus.system().await;
+        db_bus.claim(protocol::db::SERVICE).await.unwrap();
+        let db = dir.join("test.db");
+        tokio::task::spawn_local(dbd::serve(db_bus, db::Store::open(&db).unwrap(), dbd::Config::beside(&db)));
+        let tool = bus.system().await;
+        tool.request(protocol::db::SERVICE, "schemas", Value::Null).await.unwrap();
+        let s = Setup { dir, bus, tool };
+        let scan = s.document(1, &[], json!({})).await;
+        assert_eq!(s.ocr_record(&scan).await["status"], "done");
+        assert!(!modeld.is_finished());
+    });
+}
