@@ -11,8 +11,8 @@
 //! A selector is a widget kind (`button`), a class (`.primary`, from a node's
 //! `class` prop, which may hold several separated by spaces), or both, each with at
 //! most one state: `:hover`, `:pressed` (or `:active`, as on the web), `:focus`,
-//! `:disabled` or `:checked`. A rule with a state sets colours, gradients and
-//! borders only, so a state never changes a widget's size (a border is drawn
+//! `:disabled` or `:checked`. A rule with a state sets colours, gradients,
+//! borders and transitions only, so a state never changes a widget's size (a border is drawn
 //! inside it).
 //! `:root` holds variables and the starting colour and font. There are no
 //! combinators, so a rule never depends on where a node sits. Selectors separated
@@ -43,6 +43,10 @@
 //! their side padding counts so far), title bars (`.titlebar`) and a table's
 //! header (`.table-header`); and `gap` (px), the space between a button's icon
 //! and its label (not inherited).
+//!
+//! `transition` (and `transition-property`, `-duration`, `-timing-function`)
+//! says how a node's colours fade when its state changes, as CSS writes it;
+//! see [`crate::css_transition`]. A rule with a state may set it too.
 //!
 //! Parts the compositor draws itself, with no node of their own, are styled as
 //! if they were a rect of a class inside their node: a table's header is
@@ -249,6 +253,9 @@ enum Decl {
     /// The `border-box` layer of `background: <A> padding-box, <B> border-box`,
     /// or none: every `background` sets it.
     BorderLayer(Option<GradientRef>),
+    /// `transition` or one of its longhands: what it sets of the node's
+    /// transition ([`crate::css_transition`]).
+    Transition(crate::css_transition::Set),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -829,12 +836,14 @@ impl Parser<'_> {
                         | Decl::BorderSide(..)
                         | Decl::Radius(_)
                         | Decl::BorderStyle(_)
+                        | Decl::Transition(_)
                 )
             };
             if stateful && !parsed.iter().all(sizeless) {
                 self.pos = at;
-                return self
-                    .error(format!("{name}: a rule with a :state sets colours, gradients and borders only"));
+                return self.error(format!(
+                    "{name}: a rule with a :state sets colours, gradients, borders and transitions only"
+                ));
             }
             decls.extend(parsed);
         }
@@ -1050,6 +1059,20 @@ impl Parser<'_> {
                     self.value_with(|t| size_px(t).ok_or_else(|| format!("{t:?}: a size in px, 0 or more")))?;
                 Ok(vec![Decl::Padding(side, n.min(MAX_PADDING))])
             }
+            "transition" => Ok(vec![Decl::Transition(self.value_with(crate::css_transition::shorthand)?)]),
+            "transition-property" => {
+                Ok(vec![Decl::Transition(self.value_with(crate::css_transition::properties)?)])
+            }
+            "transition-duration" => {
+                Ok(vec![Decl::Transition(self.value_with(crate::css_transition::durations)?)])
+            }
+            "transition-timing-function" => {
+                Ok(vec![Decl::Transition(self.value_with(crate::css_transition::eases)?)])
+            }
+            "transition-delay" => {
+                self.value_with(crate::css_transition::delays)?;
+                Ok(Vec::new())
+            }
             "gap" => {
                 let n =
                     self.value_with(|t| size_px(t).ok_or_else(|| format!("{t:?}: a size in px, 0 or more")))?;
@@ -1199,7 +1222,7 @@ impl Parser<'_> {
             other => {
                 self.pos = at;
                 return self.error(format!(
-                    "no property {other:?} (styles set colours, fonts, borders, outlines, shadows, padding, height and gap only)"
+                    "no property {other:?} (styles set colours, fonts, borders, outlines, shadows, padding, height, gap and transitions only)"
                 ));
             }
         };
@@ -1674,6 +1697,10 @@ pub struct Style {
     pub shadow: Option<BoxShadow>,
     /// `gap`: between a widget's icon and its label, in px. Not inherited.
     pub gap: Option<f32>,
+    /// `transition`: how its colours fade when its state changes, where a
+    /// rule says; `None` fades them as the compositor always has. Not
+    /// inherited.
+    pub transition: Option<Arc<crate::css_transition::Transition>>,
 }
 
 impl Style {
@@ -1715,6 +1742,7 @@ impl Style {
             && self.outline_color == o.outline_color
             && self.shadow == o.shadow
             && self.gap == o.gap
+            && self.transition == o.transition
     }
 
     /// Its padding on `side` (0 top, 1 right, 2 bottom, 3 left), or `default`
@@ -1897,6 +1925,7 @@ impl Scope {
                 outline_color: None,
                 shadow: None,
                 gap: None,
+                transition: None,
             },
         };
         // Every sheet's :root, with this scope's variables: at the top of an app's
@@ -1929,6 +1958,14 @@ impl Scope {
         let mut late = Late::default();
         for (_, _, _, rule) in matched {
             apply(&mut style, &rule.decls, &self.vars, &mut late);
+            // A press fades only where a `:pressed` rule asks for a transition.
+            if rule.decls.iter().any(|d| matches!(d, Decl::Transition(_)))
+                && let Some(t) = style.transition.as_mut()
+            {
+                let pressed =
+                    rule.selectors.iter().any(|s| s.state == Some(State::Pressed) && s.matches(node));
+                Arc::make_mut(t).on_press = pressed;
+            }
         }
         late.finish(&mut style);
         // The gap goes with the font the widget's label is shaped in, and like
@@ -1964,6 +2001,7 @@ fn inherit(parent: &Style) -> Style {
         outline_color: None,
         shadow: None,
         gap: None,
+        transition: None,
     }
 }
 
@@ -2115,6 +2153,10 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::BorderSource(g) => late.border_source = Some(g.clone()),
             Decl::BorderSlice(s) => late.border_slice = Some(*s),
             Decl::BorderLayer(g) => late.border_layer = Some(g.clone()),
+            Decl::Transition(set) => {
+                let t = style.transition.get_or_insert_with(Default::default);
+                set.apply(Arc::make_mut(t));
+            }
         }
     }
 }
@@ -2185,6 +2227,37 @@ mod tests {
 
     fn hex(s: &str) -> Rgba {
         Rgba::parse(s).unwrap()
+    }
+
+    #[test]
+    fn transitions_cascade_per_state_and_arent_inherited() {
+        use crate::anim::{Ease, StyleColor};
+        use std::time::Duration;
+        let css = "button { transition: background-color 400ms linear } \
+                   button:hover { transition-duration: 200ms } \
+                   .soft:pressed { transition: all 300ms ease-in } \
+                   vstack { transition: color 1s }";
+        let s = Scope::system(Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let fade = |p: Value, c| {
+            let t = style_of(&s, NodeKind::Button, p).transition.expect("a transition");
+            (t.fade(c), t.on_press)
+        };
+        let ms = Duration::from_millis;
+        assert_eq!(fade(json!({}), StyleColor::Background), (Some((ms(400), Ease::Linear)), false));
+        assert_eq!(fade(json!({}), StyleColor::Color), (None, false), "a colour it doesn't name snaps");
+        // The longhand changes only the duration.
+        assert_eq!(fade(json!({"_hover": true}), StyleColor::Background).0, Some((ms(200), Ease::Linear)));
+        // A press fades only where a :pressed rule set the transition.
+        assert!(!fade(json!({"_hover": true, "pressed": true}), StyleColor::Background).1);
+        let soft = fade(json!({"class": "soft", "pressed": true}), StyleColor::Color);
+        assert_eq!(soft, (Some((ms(300), Ease::In)), true));
+        // Not inherited: a button in a stack with one has none of its own.
+        let stack = style_of(&s, NodeKind::Vstack, json!({}));
+        let label = s.compute(&stack, &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert!(stack.transition.is_some() && label.transition.is_none());
+        // Where no rule sets one, there's none: the compositor's own fade.
+        let plain = Scope::system(Arc::new(Sheet::system()), false);
+        assert!(style_of(&plain, NodeKind::Button, json!({"_hover": true})).transition.is_none());
     }
 
     #[test]
@@ -2655,11 +2728,9 @@ mod tests {
         assert!(err("vstack > button { color: #fff }").message.contains("nothing between"));
         assert!(err("button { color: reddish }").message.contains("isn't a colour"));
         assert!(err("button { --x: #fff }").message.contains(":root only"));
-        assert!(
-            err("button { margin: 4px }")
-                .message
-                .contains("colours, fonts, borders, outlines, shadows, padding, height and gap only")
-        );
+        assert!(err("button { margin: 4px }").message.contains(
+            "colours, fonts, borders, outlines, shadows, padding, height, gap and transitions only"
+        ));
         assert!(err("button { color: #fff").message.contains("never closes"));
         assert!(err("@media x { }").message.contains("only @dark"));
         assert!(err("@media (prefers-color-scheme: sepia) { }").message.contains("unsupported media query"));
@@ -2667,7 +2738,9 @@ mod tests {
         assert!(err("button { color: var(--a,) }").message.contains("isn't a colour"));
         assert!(err("button { color: var(--a, reddish) }").message.contains("isn't a colour"));
         assert!(
-            err("button:hover { font-weight: bold }").message.contains("colours, gradients and borders only")
+            err("button:hover { font-weight: bold }")
+                .message
+                .contains("colours, gradients, borders and transitions only")
         );
         assert!(
             Sheet::parse("button:focus { border-width: 2px; border-radius: 0 }").strict().is_ok(),

@@ -26,6 +26,7 @@ pub mod css_color;
 #[cfg(test)]
 mod css_conformance;
 pub mod css_gradient;
+pub mod css_transition;
 pub mod cursor;
 pub mod curves;
 pub mod damage;
