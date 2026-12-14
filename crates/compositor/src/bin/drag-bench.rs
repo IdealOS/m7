@@ -66,6 +66,14 @@
 //! animating window is drawn into a temporary texture first; the peak size of those is
 //! reported.
 //!
+//! `--desktop grain|linear|shadows|shadow1|conic|gtext|ptext` is one big window
+//! (80% of the screen) of style effects, set by the system sheet
+//! ([`EFFECTS_CSS`]): a gradient background with grain behind text, or the
+//! same without grain; 40 cards each with two outer and two inset shadows, or
+//! one outer shadow; 32 tiles of a 16-stop conic gradient; or 30 labels of
+//! gradient text (`background-clip: text`), or the same in a solid colour.
+//! A commit without one of these effects drops its rule, and draws the rest.
+//!
 //! `--edit` types one character a frame into the front window's text (the style
 //! editor's sheet with `--desktop real`) instead, as someone typing does. With
 //! `--buffered` it times the layer updates (the window's buffer redrawn where the
@@ -116,6 +124,8 @@ struct Args {
     opaque: bool,
     direct_resize: bool,
     real: bool,
+    /// `--desktop grain|shadows|...`: the effects window ([`effects_window`]).
+    effects: Option<String>,
     /// The front window built as Mail builds it, an HTML email open (`--desktop
     /// mail`), from `--html FILE` or the perf corpus.
     mail: bool,
@@ -196,6 +206,7 @@ fn args() -> Args {
         opaque: false,
         direct_resize: false,
         real: false,
+        effects: None,
         mail: false,
         html: None,
         email: "stories-40".into(),
@@ -282,11 +293,18 @@ fn args() -> Args {
             "--caps" => a.caps = true,
             "--burst" => (a.caps, a.burst) = (true, true),
             "--desktop" => {
-                (a.real, a.mail) = match value().as_str() {
+                let v = value();
+                (a.real, a.mail) = match v.as_str() {
                     "real" => (true, false),
                     "mail" => (false, true),
                     "demo" => (false, false),
-                    _ => usage("--desktop is demo, real or mail"),
+                    "grain" | "linear" | "shadows" | "shadow1" | "conic" | "gtext" | "ptext" => {
+                        a.effects = Some(v.clone());
+                        (false, false)
+                    }
+                    _ => usage(
+                        "--desktop is demo, real, mail, grain, linear, shadows, shadow1, conic, gtext or ptext",
+                    ),
                 }
             }
             "--html" => a.html = Some(value()),
@@ -320,7 +338,7 @@ fn args() -> Args {
     }
     a.animate = a.animate.map(|_| cycles);
     // The real desktop has no demo windows unless asked for.
-    a.windows = windows.unwrap_or(if a.real || a.mail { 0 } else { 12 });
+    a.windows = windows.unwrap_or(if a.real || a.mail || a.effects.is_some() { 0 } else { 12 });
     a
 }
 
@@ -520,9 +538,15 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     if a.candy_cane {
         d.call(Call::CandyCaneTitleBars { on: true });
     }
+    let mut system = String::new();
     if a.candy_border {
-        let css = ".candy-titlebar { border-width: 2px; border-color: #a00000; }";
-        d.call(Call::StyleSheets { sheets: vec![("system".into(), css.into())] });
+        system.push_str(".candy-titlebar { border-width: 2px; border-color: #a00000; }\n");
+    }
+    if a.effects.is_some() {
+        system.push_str(EFFECTS_CSS);
+    }
+    if !system.is_empty() {
+        d.call(Call::StyleSheets { sheets: vec![("system".into(), system)] });
     }
     d.set_background_drag_pause(!a.keep_animating);
     d.set_animation_budget(a.budget);
@@ -616,6 +640,10 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
         ]});
         let at = (1499.0 * sx, 104.0 * sy);
         open(d, FRONT, "Style Editor", ((1148.0 * sx) as u32, (1007.0 * sy) as u32), at, editor)
+    } else if let Some(kind) = &a.effects {
+        let (sx, sy) = (a.w / 3440.0, a.h / 1440.0);
+        let size = ((2752.0 * sx) as u32, (1152.0 * sy) as u32);
+        open(d, FRONT, "Effects", size, (344.0 * sx, 144.0 * sy), effects_window(kind))
     } else if a.mail {
         let html = match &a.html {
             Some(path) => std::fs::read_to_string(path).unwrap_or_else(|e| usage(&format!("--html: {e}"))),
@@ -675,6 +703,63 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
         ]});
         open(d, FRONT, "Bench", (900, 600), (f32::NAN, f32::NAN), content)
     }
+}
+
+/// The effects scenes' styles, added to the system sheet. Each declaration a
+/// commit doesn't know is dropped with its rule's others kept.
+const EFFECTS_CSS: &str = "
+.bench-grain { background: linear-gradient(135deg, #1e3a8a, #9333ea, #db2777); background-grain: 0.5; }
+.bench-linear { background: linear-gradient(135deg, #1e3a8a, #9333ea, #db2777); }
+.bench-light { color: #ffffff; }
+.bench-card1 { background: #f8fafc; border-radius: 10px; box-shadow: 0 4px 10px #0004; }
+.bench-card { background: #f8fafc; border-radius: 10px;
+              box-shadow: 0 4px 10px #0004, 0 1px 2px #0006, inset 0 1px 0 #ffffff99, inset 0 -3px 0 #0003; }
+.bench-conic { border-radius: 16px; background: conic-gradient(#ef4444, #f97316, #f59e0b, #eab308, #84cc16,
+               #22c55e, #10b981, #14b8a6, #06b6d4, #0ea5e9, #3b82f6, #6366f1, #8b5cf6, #a855f7, #d946ef, #ef4444); }
+.bench-gtext { background: linear-gradient(90deg, #f97316, #db2777, #7c3aed); background-clip: text;
+               color: transparent; font-size: 22px; }
+.bench-gtext-big { background: linear-gradient(90deg, #f97316, #db2777, #7c3aed); background-clip: text;
+                   color: transparent; font-size: 56px; font-weight: bold; }
+.bench-ptext { color: #db2777; font-size: 22px; }
+.bench-ptext-big { color: #db2777; font-size: 56px; font-weight: bold; }
+";
+
+/// The content of the effects window for `--desktop KIND`: a text area across
+/// the top (which the resize scenario watches narrow), then the effect.
+fn effects_window(kind: &str) -> Value {
+    let grid = |class: &str, w: u32, h: u32, rows: usize| -> Vec<Value> {
+        (0..rows)
+            .map(|_| {
+                let cells: Vec<Value> = (0..8)
+                    .map(|_| json!({"type": "rect", "props": {"class": class, "w": w, "h": h}}))
+                    .collect();
+                json!({"type": "hstack", "props": {"gap": 24}, "children": cells})
+            })
+            .collect()
+    };
+    let lines = |class: &str, big: &str| -> Vec<Value> {
+        (0..30)
+            .map(|i| {
+                let class = if i % 6 == 0 { big } else { class };
+                let text = format!("Line {i}: the light falls on the far hills as the river turns west");
+                json!({"type": "label", "props": {"text": text, "class": class}})
+            })
+            .collect()
+    };
+    let (class, children) = match kind {
+        "grain" => ("bench-grain", lines("bench-light", "bench-light")),
+        "linear" => ("bench-linear", lines("bench-light", "bench-light")),
+        "shadows" => ("", grid("bench-card", 220, 120, 5)),
+        "shadow1" => ("", grid("bench-card1", 220, 120, 5)),
+        "conic" => ("", grid("bench-conic", 220, 180, 4)),
+        "gtext" => ("", lines("bench-gtext", "bench-gtext-big")),
+        _ => ("", lines("bench-ptext", "bench-ptext-big")),
+    };
+    let body = json!({"type": "vstack", "props": {"gap": 24, "padding": 24, "grow": 1, "class": class}, "children": children});
+    json!({"type": "vstack", "props": {"padding": 8, "gap": 8}, "children": [
+        {"type": "text_area", "props": {"value": prose(600), "w": "fill", "h": 80}},
+        body
+    ]})
 }
 
 /// Open a window of thumbnails, one for each JPEG in `dir`, and load them.
@@ -1383,6 +1468,8 @@ fn main() {
             "real"
         } else if a.mail {
             "mail"
+        } else if let Some(kind) = &a.effects {
+            kind
         } else {
             "demo"
         },
