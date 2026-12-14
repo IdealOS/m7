@@ -192,16 +192,31 @@ const BACKDROP_WGSL: &str = concat!(include_str!("noise.wgsl"), include_str!("ba
 
 /// What a gradient is, in `GradientInstance::params`'s last slot. A repeating
 /// one is its kind plus [`KIND_REPEATING`] (see `shape_of` in quad.wgsl), which
-/// keeps the vertex shader's attributes to five.
+/// keeps the vertex shader's attributes to five. Linear and radial ones, and
+/// repeating ones, are numbered as before conic gradients, so the shader most
+/// gradients take (fs_main) is the same few instructions; conic ones, and
+/// [`KIND_MANY`], only the full shaders take ([`full_kind`]).
 const KIND_NONE: f32 = 0.0;
 const KIND_LINEAR: f32 = 1.0;
 const KIND_RADIAL: f32 = 2.0;
-const KIND_CONIC: f32 = 3.0;
-const KIND_REPEATING: f32 = 3.0;
+const KIND_CONIC: f32 = 5.0;
+const KIND_REPEATING: f32 = 2.0;
+/// Added to a gradient's kind when it has more than eight stops, so it takes
+/// the full shaders ([`full_kind`]), which read all sixteen; the others read
+/// only the first eight (see `few_segment` in quad.wgsl).
+const KIND_MANY: f32 = 16.0;
 
-/// A kind's shape, without its repeating.
+/// A kind's shape, without its repeating or its many stops: [`KIND_LINEAR`],
+/// [`KIND_RADIAL`] or [`KIND_CONIC`].
 fn shape_of(kind: f32) -> f32 {
-    if kind > KIND_REPEATING + 0.5 { kind - KIND_REPEATING } else { kind }
+    let kind = if kind > KIND_MANY - 0.5 { kind - KIND_MANY } else { kind };
+    if kind > KIND_CONIC - 0.5 {
+        KIND_CONIC
+    } else if kind > KIND_REPEATING + 0.5 {
+        kind - KIND_REPEATING
+    } else {
+        kind
+    }
 }
 
 /// A quad for the gradient pipeline: a gradient's, or any quad's while plain
@@ -273,6 +288,7 @@ fn ramp(g: &Gradient, rect: Rect, scale: f32) -> (f32, [f32; 4], [Rgba; MAX_STOP
         }
     };
     let kind = if g.repeating { kind + KIND_REPEATING } else { kind };
+    let kind = if stops.len() > 8 { kind + KIND_MANY } else { kind };
     (kind, line, std::array::from_fn(|i| stop(i).color), std::array::from_fn(|i| stop(i).at))
 }
 
@@ -417,7 +433,19 @@ impl BackdropCache {
 enum Pipe {
     Plain,
     Gradient,
+    /// The gradient pipeline's other shader, for conic gradients and ones of
+    /// more than eight stops ([`full_kind`]); the same instances.
+    GradientFull,
     Border,
+    BorderFull,
+}
+
+/// Whether a gradient of `kind` takes the full shaders (`fs_full` and
+/// `fs_border_full` in quad.wgsl): a conic one, or one of more than eight stops.
+/// The rest take shaders without that code, which on the Pi's GPU costs a big
+/// gradient's pixels even where they don't run it.
+fn full_kind(kind: f32) -> bool {
+    kind > KIND_MANY - 0.5 || shape_of(kind) == KIND_CONIC
 }
 
 /// A vertex buffer of instances, grown (to the next power of two) when a frame
@@ -547,10 +575,13 @@ struct CachedText {
 
 pub struct Renderer {
     format: wgpu::TextureFormat,
-    /// Quads with a gradient.
+    /// Quads with a gradient; `full_pipeline` for those that need the full
+    /// shader ([`full_kind`]).
     pipeline: wgpu::RenderPipeline,
-    /// Quads with a gradient border.
+    full_pipeline: wgpu::RenderPipeline,
+    /// Quads with a gradient border, and those that need the full shader.
     border_pipeline: wgpu::RenderPipeline,
+    border_full_pipeline: wgpu::RenderPipeline,
     /// Quads of a single colour: nearly all of them, with far less to pass from
     /// vertex to fragment.
     plain_pipeline: wgpu::RenderPipeline,
@@ -850,12 +881,30 @@ impl Renderer {
             std::mem::size_of::<GradientInstance>() as u64,
             &gradient_attributes,
         );
+        let full_pipeline = quad_pipeline(
+            "quad gradient full",
+            &read_layout,
+            "vs_main",
+            "fs_full",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
         let border_attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
         let border_pipeline = quad_pipeline(
             "quad border",
             &read_layout,
             "vs_border",
             "fs_border",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<BorderInstance>() as u64,
+            &border_attributes,
+        );
+        let border_full_pipeline = quad_pipeline(
+            "quad border full",
+            &read_layout,
+            "vs_border",
+            "fs_border_full",
             Some(wgpu::BlendState::ALPHA_BLENDING),
             std::mem::size_of::<BorderInstance>() as u64,
             &border_attributes,
@@ -1112,8 +1161,10 @@ impl Renderer {
         let mut r = Renderer {
             format,
             pipeline,
+            full_pipeline,
             plain_pipeline,
             border_pipeline,
+            border_full_pipeline,
             occlude: true,
             plain_quads: true,
             solid: true,
@@ -2278,11 +2329,17 @@ impl Renderer {
                             }
                             Instance::Gradient(quad) => {
                                 gradients.push(GradientInstance { clip, ..quad });
-                                (gradients.len() as u32 - 1, Pipe::Gradient)
+                                let pipe = if full_kind(quad.params[3]) {
+                                    Pipe::GradientFull
+                                } else {
+                                    Pipe::Gradient
+                                };
+                                (gradients.len() as u32 - 1, pipe)
                             }
                             Instance::Border(quad) => {
                                 borders.push(BorderInstance { clip, ..quad });
-                                (borders.len() as u32 - 1, Pipe::Border)
+                                let full = full_kind(quad.params[2]) || full_kind(quad.params[3]);
+                                (borders.len() as u32 - 1, if full { Pipe::BorderFull } else { Pipe::Border })
                             }
                         };
                         match runs.last_mut() {
@@ -2646,7 +2703,9 @@ impl Renderer {
                         let (pipeline, instances) = match pipe {
                             Pipe::Plain => (&self.plain_pipeline, &self.instances),
                             Pipe::Gradient => (&self.pipeline, &self.gradient_instances),
+                            Pipe::GradientFull => (&self.full_pipeline, &self.gradient_instances),
                             Pipe::Border => (&self.border_pipeline, &self.border_instances),
+                            Pipe::BorderFull => (&self.border_full_pipeline, &self.border_instances),
                         };
                         pass.set_pipeline(pipeline);
                         pass.set_bind_group(0, globals, &[]);
@@ -3271,6 +3330,26 @@ mod background_tests {
         let g = Gradient::from_stops(&[px(10.0), px(30.0)], shape);
         let at = GradientInstance::of(&QuadItem { gradient: g, ..quad(rect, RED) }, 2.0).stops;
         assert!((at[0] - 0.25).abs() < 1e-6 && (at[1] - 0.75).abs() < 1e-6, "{at:?}");
+    }
+
+    #[test]
+    fn only_a_conic_gradient_or_one_of_more_than_eight_stops_takes_the_full_shaders() {
+        let rect = Rect { x: 0.0, y: 0.0, w: 100.0, h: 40.0 };
+        let kind = |n: usize| {
+            let colors: Vec<Rgba> = (0..n).map(|i| if i % 2 == 0 { RED } else { NAVY }).collect();
+            GradientInstance::of(&stops(rect, &colors, None, 90.0), 1.0).params[3]
+        };
+        assert_eq!(kind(8), KIND_LINEAR);
+        assert_eq!(kind(9), KIND_LINEAR + KIND_MANY);
+        assert_eq!(shape_of(kind(9)), KIND_LINEAR);
+        // Only those, and conic ones, take the full shaders.
+        assert!(!full_kind(kind(8)) && full_kind(kind(9)));
+        assert!(full_kind(KIND_CONIC) && full_kind(KIND_CONIC + KIND_REPEATING));
+        assert!(!full_kind(KIND_RADIAL + KIND_REPEATING) && !full_kind(KIND_NONE));
+        // Eight stops fill the first two vec4s, which is all the shader reads;
+        // the rest repeat the last.
+        let at = GradientInstance::of(&stops(rect, &[RED; 8], None, 90.0), 1.0).stops;
+        assert!(at[8..].iter().all(|&a| a == at[7]), "{at:?}");
     }
 
     #[test]
