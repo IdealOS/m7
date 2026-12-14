@@ -69,8 +69,10 @@ classes can follow state).
   button:hover { transition-duration: 80ms; }
   ```
 
-  Only colours fade (`color`, `background`, `border-color`, `accent-color`
-  and gradients). A press shows at once unless a `:pressed` rule sets a
+  Colours fade (`color`, `background`, `border-color`, `accent-color` and
+  gradients), and so does `box-shadow`: its sizes move and its colour fades,
+  and a shadow that appears or goes fades from or to a clear copy of itself,
+  so `button:hover { box-shadow: 0 0 14px 3px var(--accent) }` eases a glow in. A press shows at once unless a `:pressed` rule sets a
   transition. Reduce motion turns every transition off. The [API
   reference](../api.md#style-sheets) has the details.
 - **Mistakes** leave out only what they're in, as in a browser, and each is

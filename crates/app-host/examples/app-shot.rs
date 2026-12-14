@@ -338,18 +338,23 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         bridge.send(desktop.fit_window_to_content(window));
     }
     serve_until_quiet(&mut desktop, &bridge, started)?;
-    if let Some(label) = hover {
-        let r = find_text(&mut desktop, &bridge, label)?;
-        bridge.send(desktop.input(Input::MotionTo { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }).1);
-        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
-    }
-
-    // Render a screen big enough for the window and crop to it.
+    // A screen big enough for the window, before any hover: the pointer stays
+    // on the screen, so text below its first size couldn't be hovered.
     let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
     let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
     let (sw, sh) = (w.max(r.x + r.w + BORDER), h.max(r.y + r.h + BORDER));
     desktop.scene.apply_all(demo::resize(sw, sh));
     desktop.set_screen(sw, sh);
+    if let Some(label) = hover {
+        let r = find_text(&mut desktop, &bridge, label)?;
+        bridge.send(desktop.input(Input::MotionTo { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }).1);
+        // Drawn once, it restyles for the hover and starts its fades, which
+        // then finish while it settles.
+        desktop.draw_list();
+        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
+    }
+
+    // Render that screen and crop to the window.
     let img = headless::render(&desktop.draw_list(), sw as u32, sh as u32, args.scale)?;
     let s = args.scale;
     if let Some(name) = &args.crop_to {

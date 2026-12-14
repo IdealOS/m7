@@ -32,7 +32,7 @@ use protocol::{NodeId, NodeKind, Props, SceneOp};
 use serde_json::Value;
 
 use crate::anim::{self, Animator, Channel, Ease, StyleColor, Val};
-use crate::style::{NodeInfo, Scope, Sheet, Style};
+use crate::style::{BoxShadow, NodeInfo, Scope, Sheet, Style};
 use crate::transform::Affine;
 
 /// The implicit root every window is inserted under.
@@ -1449,7 +1449,7 @@ impl Scene {
                 Some(Val::Colors(list, len)) => {
                     node.props.insert(prop.into(), list[..len].iter().map(|&c| anim::hex(c)).collect());
                 }
-                None => {}
+                Some(Val::Shadow(_)) | None => {}
             }
         }
         if let Some(Val::Num(t)) = anim.value(id, Channel::Appear) {
@@ -1477,6 +1477,10 @@ impl Scene {
         }
         if let Some(c) = at(StyleColor::Border) {
             style.border = Some(c);
+        }
+        // A fading shadow, there while it fades, even into none.
+        if let Some(Val::Shadow(s)) = anim.value(id, Channel::Style(StyleColor::Shadow)) {
+            style.shadow = Some(s);
         }
         if let (Some(Val::Colors(colors, len)), Some(g)) =
             (anim.value(id, Channel::Style(StyleColor::Image)), style.background_image.as_deref())
@@ -1533,6 +1537,26 @@ impl Scene {
                 {
                     let (duration, ease) = how(channel);
                     anim.start(id, Channel::Style(channel), Val::Color(from), Val::Color(to), duration, ease);
+                }
+            }
+            // A shadow's sizes and colour move together. From none, it fades in
+            // from a clear copy of the one it's going to; into none, it fades out
+            // to a clear copy of the one it was.
+            if old.shadow != new.shadow {
+                let clear = |s: BoxShadow| BoxShadow {
+                    color: Rgba([s.color.0[0], s.color.0[1], s.color.0[2], 0]),
+                    ..s
+                };
+                let pair = match (old.shadow, new.shadow) {
+                    (Some(a), Some(b)) => Some((a, b)),
+                    (None, Some(b)) => Some((clear(b), b)),
+                    (Some(a), None) => Some((a, clear(a))),
+                    (None, None) => None,
+                };
+                if let Some((from, to)) = pair {
+                    let (duration, ease) = how(StyleColor::Shadow);
+                    let channel = Channel::Style(StyleColor::Shadow);
+                    anim.start(id, channel, Val::Shadow(from), Val::Shadow(to), duration, ease);
                 }
             }
             // A gradient's colours fade too (the theme's, say), when it's the same
