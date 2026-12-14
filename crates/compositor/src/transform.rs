@@ -245,6 +245,7 @@ mod gpu_tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
         }
     }
 

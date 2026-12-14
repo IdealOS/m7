@@ -100,20 +100,30 @@ struct QuadInstance {
     /// Linear RGBA.
     color: [f32; 4],
     border_color: [f32; 4],
-    /// Radius, border width and blur (physical px), and nothing.
+    /// Radius, border width and blur (physical px), and nothing. An inset
+    /// shadow's border width is [`INSET`], and its `border_color` holds where
+    /// its clear middle is: offset x and y and spread (physical px), and 0.
     params: [f32; 4],
     clip: [f32; 4],
 }
 
+/// The border width that marks an inset shadow (quad.wgsl's `shade`).
+const INSET: f32 = -1.0;
+
 impl QuadInstance {
     fn of(q: &QuadItem, scale: f32) -> QuadInstance {
-        QuadInstance {
+        let mut quad = QuadInstance {
             rect: phys(q.rect, scale),
             color: q.color.to_linear(),
             border_color: q.border_color.to_linear(),
             params: [packed_radius(q, scale), q.border_width * scale, q.blur.max(0.0) * scale, 0.0],
             clip: phys(q.clip, scale),
+        };
+        if let Some(i) = q.inset {
+            quad.params[1] = INSET;
+            quad.border_color = [i.dx * scale, i.dy * scale, i.spread * scale, 0.0];
         }
+        quad
     }
 }
 
@@ -124,7 +134,7 @@ impl QuadInstance {
 /// worth drawing apart.
 fn solid_part(q: &QuadInstance) -> Option<[f32; 4]> {
     let [radius, border, blur, _] = q.params;
-    if blur > 0.0 {
+    if blur > 0.0 || border == INSET {
         return None;
     }
     // The packed radius holds the square corners' bits: take the radius alone,
@@ -3134,6 +3144,7 @@ mod background_tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
         }
     }
     fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
@@ -3452,6 +3463,55 @@ mod background_tests {
         let inside: std::collections::HashSet<u8> =
             (16..64).flat_map(|x| (16..44).map(move |y| (x, y))).map(|(x, y)| img.pixel(x, y)[0]).collect();
         assert!(inside.len() > 8, "the fill is grained: {} values", inside.len());
+    }
+
+    /// An inset shadow, as a pressed button's: dark along the top edge inside
+    /// the box, fading down, nothing in the middle or outside the box.
+    #[test]
+    fn an_inset_shadow_darkens_inside_the_edge_it_falls_from() {
+        let (w, h) = (100u32, 80u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let white = Rgba([255, 255, 255, 255]);
+        let box_ = Rect { x: 20.0, y: 20.0, w: 60.0, h: 40.0 };
+        let shadow = QuadItem {
+            radius: 6.0,
+            blur: 3.0,
+            inset: Some(crate::scene::Inset { dx: 0.0, dy: 4.0, spread: 0.0 }),
+            ..quad(box_, Rgba([0, 0, 0, 160]))
+        };
+        let Some(img) = draw(&list(vec![quad(screen, white), shadow]), w, h) else { return };
+        let red = |x, y| img.pixel(x, y)[0];
+        assert!(red(50, 20) < 200, "dark at the top edge: {}", red(50, 20));
+        assert!(red(50, 22) < red(50, 26), "fading down");
+        assert_eq!(red(50, 40), 255, "clear in the middle");
+        assert!(red(50, 59) > 230, "barely at the bottom, which it's moved off: {}", red(50, 59));
+        assert_eq!(red(50, 18), 255, "nothing outside the box");
+        assert_eq!(red(19, 40), 255);
+    }
+
+    /// A hard inset ring inside a border: the ring's colour just inside the
+    /// border, the border's own colour and the middle untouched.
+    #[test]
+    fn a_hard_inset_ring_sits_inside_the_border() {
+        let (w, h) = (100u32, 80u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let edge = Rgba([40, 40, 200, 255]);
+        let card = QuadItem {
+            border_width: 2.0,
+            border_color: edge,
+            ..quad(Rect { x: 20.0, y: 20.0, w: 60.0, h: 40.0 }, Rgba([250, 250, 250, 255]))
+        };
+        let ring = QuadItem {
+            inset: Some(crate::scene::Inset { dx: 0.0, dy: 0.0, spread: 3.0 }),
+            ..quad(Rect { x: 22.0, y: 22.0, w: 56.0, h: 36.0 }, Rgba([220, 30, 30, 255]))
+        };
+        let Some(img) = draw(&list(vec![quad(screen, Rgba::BLACK), card, ring]), w, h) else { return };
+        assert_eq!(img.pixel(20, 40), edge.0, "the border");
+        for (x, y) in [(22, 40), (24, 40), (50, 23), (77, 40)] {
+            assert_eq!(img.pixel(x, y), [220, 30, 30, 255], "the ring at {x}, {y}");
+        }
+        assert_eq!(img.pixel(50, 40), [250, 250, 250, 255], "the middle");
+        assert_eq!(img.pixel(26, 40), [250, 250, 250, 255], "just past the ring");
     }
 
     /// A still backdrop drawn once into its cache and from it after: whole frames
@@ -4750,6 +4810,7 @@ mod text_tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
         };
         let text = TextItem {
             text: "HOH".into(),
@@ -4991,6 +5052,7 @@ mod culling_tests {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
         }
     }
 

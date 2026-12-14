@@ -32,7 +32,7 @@ use protocol::{NodeId, NodeKind, Props, SceneOp};
 use serde_json::Value;
 
 use crate::anim::{self, Animator, Channel, Ease, StyleColor, Val};
-use crate::style::{BoxShadow, NodeInfo, Scope, Sheet, Style};
+use crate::style::{NodeInfo, Scope, Sheet, Style};
 use crate::transform::Affine;
 
 /// The implicit root every window is inserted under.
@@ -485,16 +485,29 @@ pub struct QuadItem {
     /// Which corners are square, whatever the radius: bits 0 to 3 for the top
     /// left, top right, bottom right and bottom left ([`QuadItem::SQUARE_ALL`]).
     pub square: u8,
+    /// An inset shadow: drawn inside `rect` (a padding box, `radius` and
+    /// `square` its corners), in `color`, everywhere but a shape the rect's
+    /// own inset by the spread and moved by the offset, whose edge fades over
+    /// `blur` either side. No border. Never opaque: see [`QuadItem::is_shadow`].
+    pub inset: Option<Inset>,
+}
+
+/// Where an inset shadow's clear middle is, from its quad's rect (logical px).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Inset {
+    pub dx: f32,
+    pub dy: f32,
+    pub spread: f32,
 }
 
 impl QuadItem {
     /// All four corners square.
     pub const SQUARE_ALL: u8 = 0b1111;
 
-    /// A soft shadow: never opaque anywhere, so occlusion and buffers' opaque
-    /// parts must skip it however solid its colour.
+    /// A soft shadow, outer or inset: never opaque anywhere, so occlusion and
+    /// buffers' opaque parts must skip it however solid its colour.
     pub fn is_shadow(&self) -> bool {
-        self.blur > 0.0
+        self.blur > 0.0 || self.inset.is_some()
     }
 }
 
@@ -1191,6 +1204,7 @@ impl Scene {
             blur,
             border_gradient: None,
             square: 0,
+            inset: None,
         })
     }
 
@@ -1539,25 +1553,12 @@ impl Scene {
                     anim.start(id, Channel::Style(channel), Val::Color(from), Val::Color(to), duration, ease);
                 }
             }
-            // A shadow's sizes and colour move together. From none, it fades in
-            // from a clear copy of the one it's going to; into none, it fades out
-            // to a clear copy of the one it was.
-            if old.shadow != new.shadow {
-                let clear = |s: BoxShadow| BoxShadow {
-                    color: Rgba([s.color.0[0], s.color.0[1], s.color.0[2], 0]),
-                    ..s
-                };
-                let pair = match (old.shadow, new.shadow) {
-                    (Some(a), Some(b)) => Some((a, b)),
-                    (None, Some(b)) => Some((clear(b), b)),
-                    (Some(a), None) => Some((a, clear(a))),
-                    (None, None) => None,
-                };
-                if let Some((from, to)) = pair {
-                    let (duration, ease) = how(StyleColor::Shadow);
-                    let channel = Channel::Style(StyleColor::Shadow);
-                    anim.start(id, channel, Val::Shadow(from), Val::Shadow(to), duration, ease);
-                }
+            // A shadow's sizes and colour move together, shadow by shadow. One
+            // that comes or goes fades in or out from a clear copy of itself.
+            if let Some((from, to)) = anim::shadow_pair(old.shadow, new.shadow) {
+                let (duration, ease) = how(StyleColor::Shadow);
+                let channel = Channel::Style(StyleColor::Shadow);
+                anim.start(id, channel, Val::Shadow(from), Val::Shadow(to), duration, ease);
             }
             // A gradient's colours fade too (the theme's, say), when it's the same
             // gradient in other colours; any other change shows at once.

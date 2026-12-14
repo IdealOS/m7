@@ -961,10 +961,25 @@ own, sent with `open_window`. Layout stays in props.
   (`normal`, `italic`), `border-width` (px, `thin`, `medium`, `thick`),
   `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
   `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
-  out is `medium`, `none` and `currentcolor`), and `background-grain`. A rule with a
+  out is `medium`, `none` and `currentcolor`), `box-shadow` and `background-grain`. A rule with a
   state sets colours, gradients, borders, grain and transitions only (a border is
   drawn inside the widget, so it never changes a size). A node's own `radius`
   prop beats `border-radius`.
+- **Shadows**: `box-shadow` takes up to four shadows, comma-separated, the
+  first on top, as in CSS: each two to four sizes in px (x and y offsets, blur,
+  spread), a colour (`currentcolor` without one) and `inset` anywhere in it, or
+  `none`. Outer shadows are drawn under the background, each the box moved,
+  spread and blurred. Inset shadows are drawn over the background inside the
+  border (CSS's padding box), clipped to its rounded shape: everything but the
+  box shrunk by the spread and moved by the offset, its edge blurred. A rule
+  with a state may set it, and it fades as a transition says (see
+  Transitions); an inset shadow and an outer one at the same place in their
+  lists don't fade into each other but snap.
+
+  ```css
+  button:pressed { box-shadow: inset 0 2px 4px #0004; }
+  .field:focus   { box-shadow: 0 0 0 2px var(--accent), 0 0 12px 4px #3b82f666; }
+  ```
 - **Grain**: `background-grain: <0 to 1>` (or `none`) puts still, film-like
   noise over a widget's background, a colour or a gradient, as the desktop's
   grain setting does: 1 moves a colour up to 24 8-bit steps either way, most
@@ -996,8 +1011,8 @@ own, sent with `open_window`. Layout stays in props.
   (lists pair up, a shorter one repeating). Properties: `color`, `background`
   (its colour and gradient), `background-color`, `background-image`,
   `border-color`, `border-image`, `accent-color`, `box-shadow`, `all`, `none`.
-  A `box-shadow` fades as a whole: its offsets, blur and spread move and its
-  colour fades. From no shadow it fades in from a clear copy of the new one,
+  A `box-shadow` fades shadow by shadow, paired in order: its offsets, blur
+  and spread move and its colour fades. From no shadow it fades in from a clear copy of the new one,
   at its full size, and into none it fades out the same way, so a hover glow
   eases in and out:
 

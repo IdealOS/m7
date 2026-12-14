@@ -476,6 +476,7 @@ fn quad(rect: Rect, color: Rgba, border_color: Rgba, border_width: f32) -> QuadI
         blur: 0.0,
         border_gradient: None,
         square: 0,
+        inset: None,
     }
 }
 
