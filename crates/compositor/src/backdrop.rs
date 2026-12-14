@@ -30,7 +30,8 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::scene::{Geometry, Gradient, Rgba, Stop, mix_premultiplied, premultiplied};
 
-/// How many 8-bit sRGB steps, at most, grain of 1 moves a colour either way.
+/// How many 8-bit sRGB steps, at most, grain of 1 moves a colour either way
+/// (noise.wgsl's `GRAIN_STEPS` too, for grain on widgets).
 /// Grain's noise is triangular, so most pixels move far less: about 10 steps on
 /// average, at the most.
 pub const GRAIN_STEPS: f32 = 24.0;
@@ -328,6 +329,15 @@ fn fan(polygon: &[Vertex]) -> Vec<Vertex> {
 mod tests {
     use super::*;
     use crate::scene::{Extent, GradientShape, Length, mix_premultiplied};
+
+    /// The quad shader's grain (noise.wgsl) is as strong as the backdrop's.
+    #[test]
+    fn noise_wgsl_has_the_same_grain_steps() {
+        let wgsl = include_str!("noise.wgsl");
+        let line = wgsl.lines().find(|l| l.starts_with("const GRAIN_STEPS")).expect("GRAIN_STEPS");
+        let n: f32 = line.split('=').nth(1).unwrap().trim().trim_end_matches(';').parse().unwrap();
+        assert_eq!(n, GRAIN_STEPS);
+    }
 
     #[test]
     fn without_grain_no_corner_has_any() {

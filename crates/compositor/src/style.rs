@@ -42,7 +42,9 @@
 //! `height` (px), which size buttons, selects, menus and text fields (only
 //! their side padding counts so far), title bars (`.titlebar`) and a table's
 //! header (`.table-header`); and `gap` (px), the space between a button's icon
-//! and its label (not inherited).
+//! and its label (not inherited); and `background-grain` (0 to 1, or `none`),
+//! still film-like noise over the background, which a rule with a state may set
+//! too (not inherited).
 //!
 //! `transition` (and `transition-property`, `-duration`, `-timing-function`)
 //! says how a node's colours fade when its state changes, as CSS writes it;
@@ -238,6 +240,8 @@ enum Decl {
     BorderSide(usize, f32),
     /// `gap`, in px: between a button's icon and its label.
     Gap(f32),
+    /// `background-grain`, 0 to 1: still, film-like noise over the background.
+    Grain(f32),
     /// `border-style`: `solid` draws the border; `none` and `hidden` make its
     /// width 0, whatever `border-width` says, as in CSS.
     BorderStyle(bool),
@@ -836,6 +840,7 @@ impl Parser<'_> {
                         | Decl::BorderSide(..)
                         | Decl::Radius(_)
                         | Decl::BorderStyle(_)
+                        | Decl::Grain(_)
                         | Decl::Transition(_)
                 )
             };
@@ -1072,6 +1077,19 @@ impl Parser<'_> {
             "transition-delay" => {
                 self.value_with(crate::css_transition::delays)?;
                 Ok(Vec::new())
+            }
+            "background-grain" => {
+                let n = self.value_with(|t| {
+                    let t = t.trim();
+                    if t == "none" {
+                        return Ok(0.0);
+                    }
+                    match t.parse::<f32>() {
+                        Ok(n) if n.is_finite() => Ok(n.clamp(0.0, 1.0)),
+                        _ => Err(format!("{t:?}: a number from 0 (none) to 1 (the most), or none")),
+                    }
+                })?;
+                Ok(vec![Decl::Grain(n)])
             }
             "gap" => {
                 let n =
@@ -1697,6 +1715,9 @@ pub struct Style {
     pub shadow: Option<BoxShadow>,
     /// `gap`: between a widget's icon and its label, in px. Not inherited.
     pub gap: Option<f32>,
+    /// `background-grain`: how much still, film-like noise goes over its
+    /// background, 0 to 1 (see [`Gradient::grain`]). Not inherited.
+    pub background_grain: Option<f32>,
     /// `transition`: how its colours fade when its state changes, where a
     /// rule says; `None` fades them as the compositor always has. Not
     /// inherited.
@@ -1742,6 +1763,7 @@ impl Style {
             && self.outline_color == o.outline_color
             && self.shadow == o.shadow
             && self.gap == o.gap
+            && self.background_grain == o.background_grain
             && self.transition == o.transition
     }
 
@@ -1925,6 +1947,7 @@ impl Scope {
                 outline_color: None,
                 shadow: None,
                 gap: None,
+                background_grain: None,
                 transition: None,
             },
         };
@@ -2001,6 +2024,7 @@ fn inherit(parent: &Style) -> Style {
         outline_color: None,
         shadow: None,
         gap: None,
+        background_grain: None,
         transition: None,
     }
 }
@@ -2147,6 +2171,7 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
                 style.shadow = Some(BoxShadow { dx: *dx, dy: *dy, blur: *blur, spread: *spread, color });
             }
             Decl::Gap(g) => style.gap = Some(*g),
+            Decl::Grain(g) => style.background_grain = Some(*g),
             Decl::BorderStyle(drawn) => late.no_border = !drawn,
             Decl::Image(image) => late.image = Some(image.clone()),
             Decl::TopImage(top) => late.top = Some(top.clone()),
@@ -2308,6 +2333,33 @@ mod tests {
             "a { box-shadow: 1px 1px red, 2px 2px blue }",
         ] {
             assert!(sheet(&bad.replace("a {", "button {")).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn background_grain_is_a_number_from_0_to_1_a_state_may_set() {
+        let sheet = |css: &str| Sheet::parse(css).strict();
+        let s = Scope::system(
+            Arc::new(
+                sheet(".a { background-grain: 0.35 } .a:hover { background-grain: 0.6 } .big { background-grain: 3 } .off { background-grain: none }")
+                    .unwrap(),
+            ),
+            false,
+        );
+        let of = |class: &str| style_of(&s, NodeKind::Rect, json!({"class": class}));
+        assert_eq!(of("a").background_grain, Some(0.35));
+        assert_eq!(of("big").background_grain, Some(1.0), "kept within 0 to 1");
+        assert_eq!(of("off").background_grain, Some(0.0));
+        assert_eq!(of("").background_grain, None);
+        let hovered = s.compute(
+            &s.root(None),
+            &NodeInfo::of(NodeKind::Rect, &props(json!({"class": "a", "_hover": true}))),
+        );
+        assert_eq!(hovered.background_grain, Some(0.6), "a :hover rule sets it");
+        let child = s.compute(&of("a"), &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert_eq!(child.background_grain, None, "not inherited");
+        for bad in ["a { background-grain: lots }", "a { background-grain: 2px 3px }"] {
+            assert!(sheet(&bad.replace("a {", "rect {")).is_err(), "{bad}");
         }
     }
 

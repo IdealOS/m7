@@ -663,8 +663,10 @@ pub struct Gradient {
     pub shape: GradientShape,
     pub repeating: bool,
     /// How much still grain (film-like noise) to add over it, 0 for none to 1 for
-    /// the most: the rect's `gradient_grain` prop. Only the backdrop draws it (see
-    /// [`crate::backdrop`]), keyed to physical pixels so it never moves.
+    /// the most: a rect's `gradient_grain` prop, or a sheet's `background-grain`.
+    /// The backdrop ([`crate::backdrop`]) keys it to the screen's physical pixels;
+    /// a quad (quad.wgsl) to its own, from its corner, so it moves with the quad.
+    /// Either way a still one never shimmers.
     pub grain: f32,
 }
 
