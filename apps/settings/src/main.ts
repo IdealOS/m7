@@ -105,7 +105,20 @@ import {
 import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
-import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./input.ts";
+import {
+  delayLabel,
+  rateLabel,
+  repeatDelay,
+  repeatRate,
+  REPEAT_DELAY_MAX,
+  REPEAT_DELAY_MIN,
+  REPEAT_RATE_MAX,
+  REPEAT_RATE_MIN,
+  scrollSpeed,
+  SCROLL_SPEED_MAX,
+  SCROLL_SPEED_MIN,
+  speedLabel,
+} from "./input.ts";
 import { latestOnly } from "./latest.ts";
 import {
   choiceParams,
@@ -894,21 +907,29 @@ function soundSection(shown: () => boolean): UiNode {
 }
 
 /** The settings the compositor follows for the mouse and keyboard: the scroll
- * wheel turned around, how far it scrolls (a multiple of its usual step), and
- * Caps Lock as another Control key. */
+ * wheel turned around, how far it scrolls (a multiple of its usual step),
+ * Caps Lock as another Control key, and how a held key repeats. */
 const REVERSE_SCROLL_KEY = "input.reverse_scroll";
 const SCROLL_SPEED_KEY = "input.scroll_speed";
 const CAPS_LOCK_CTRL_KEY = "input.caps_lock_is_control";
+const REPEAT_DELAY_KEY = "input.key_repeat_delay";
+const REPEAT_RATE_KEY = "input.key_repeat_rate";
 
 /** The mouse and keyboard. */
 function inputSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY, CAPS_LOCK_CTRL_KEY] } } });
+  const settings = db.live({ type: "Setting", where: { key: { $in: [REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY, CAPS_LOCK_CTRL_KEY, REPEAT_DELAY_KEY, REPEAT_RATE_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   // The slider's value while it's dragged, so it doesn't jump back while saves catch up.
   const [dragged, setDragged] = signal<number | null>(null);
   const saveSpeed = latestOnly((v: number) => save(SCROLL_SPEED_KEY, v));
   const speed = () => dragged() ?? scrollSpeed(setting(SCROLL_SPEED_KEY)?.data.value);
+  const [draggedDelay, setDraggedDelay] = signal<number | null>(null);
+  const saveDelay = latestOnly((v: number) => save(REPEAT_DELAY_KEY, v));
+  const delay = () => draggedDelay() ?? repeatDelay(setting(REPEAT_DELAY_KEY)?.data.value);
+  const [draggedRate, setDraggedRate] = signal<number | null>(null);
+  const saveRate = latestOnly((v: number) => save(REPEAT_RATE_KEY, v));
+  const rate = () => draggedRate() ?? repeatRate(setting(REPEAT_RATE_KEY)?.data.value);
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Input"),
@@ -948,6 +969,45 @@ function inputSection(shown: () => boolean): UiNode {
     }),
     errorFor(CAPS_LOCK_CTRL_KEY),
     muted("Caps Lock becomes another Control key, for shortcuts such as Ctrl+C, and no longer turns capitals on."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Delay until repeat", w: 120 }),
+      muted("Short"),
+      slider({
+        min: REPEAT_DELAY_MIN,
+        max: REPEAT_DELAY_MAX,
+        step: 50,
+        w: 200,
+        value: delay,
+        onChange: (v) => {
+          setDraggedDelay(v);
+          saveDelay(v);
+        },
+      }),
+      muted("Long"),
+      muted(() => delayLabel(delay())),
+    ),
+    errorFor(REPEAT_DELAY_KEY),
+    hstack(
+      { gap: 10, align: "center" },
+      label({ text: "Key repeat rate", w: 120 }),
+      muted("Slow"),
+      slider({
+        min: REPEAT_RATE_MIN,
+        max: REPEAT_RATE_MAX,
+        step: 1,
+        w: 200,
+        value: rate,
+        onChange: (v) => {
+          setDraggedRate(v);
+          saveRate(v);
+        },
+      }),
+      muted("Fast"),
+      muted(() => rateLabel(rate())),
+    ),
+    errorFor(REPEAT_RATE_KEY),
+    muted("Holding a key types it again and again: after this long, this many times a second."),
   );
 }
 

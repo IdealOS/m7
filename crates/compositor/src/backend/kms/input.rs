@@ -9,6 +9,7 @@ use std::fs::{File, OpenOptions};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use input::event::gesture::{GesturePinchEvent, GesturePinchEventTrait};
 use input::event::keyboard::{KeyState, KeyboardEventTrait};
@@ -18,6 +19,7 @@ use input::{DeviceCapability, Libinput, LibinputInterface};
 use xkbcommon::xkb;
 
 use crate::input::{Input, Mods, key_from_keysym, media_from_keysym};
+use crate::key_repeat::Repeater;
 
 /// Pixels one wheel click scrolls.
 const WHEEL_STEP: f64 = 48.0;
@@ -60,6 +62,8 @@ pub struct Devices {
     /// How far the pinch going on has spread, since it began (libinput reports
     /// that; the compositor wants each step).
     pinch: f64,
+    /// The key held, repeating (libinput reports no repeats; see [`crate::key_repeat`]).
+    repeat: Repeater,
 }
 
 impl Devices {
@@ -77,6 +81,7 @@ impl Devices {
             caps_lock_control: false,
             mods: Mods::default(),
             pinch: 1.0,
+            repeat: Repeater::default(),
         })
     }
 
@@ -91,10 +96,42 @@ impl Devices {
         match keymap(&self.context, on) {
             Ok(k) => {
                 self.keyboard = xkb::State::new(&k);
+                self.repeat.stop();
                 self.caps_lock_control = on;
                 log::info!("input: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });
             }
             Err(e) => log::warn!("input: {e}; Caps Lock stays as it was"),
+        }
+    }
+
+    /// How long a key is held before it repeats, and how many times a second
+    /// (`input.key_repeat_delay`, `input.key_repeat_rate`).
+    pub fn set_key_repeat(&mut self, delay: Duration, rate: f32) {
+        if (delay, rate) != (self.repeat.delay(), self.repeat.rate()) {
+            self.repeat.set(delay, rate);
+        }
+    }
+
+    /// When the key held next repeats, if one is: wake by then.
+    pub fn next_repeat(&self) -> Option<Instant> {
+        self.repeat.next_at()
+    }
+
+    /// The held key stops repeating (the keyboard went to another window).
+    pub fn stop_repeat(&mut self) {
+        self.repeat.stop();
+    }
+
+    /// Append the held key again to `out` if it's due by `now`, as the keymap
+    /// reads it now: with the modifiers held now (let go of Shift and the
+    /// repeats are lower case).
+    pub fn repeat(&mut self, now: Instant, out: &mut Vec<Input>) {
+        let Some(code) = self.repeat.due(now) else { return };
+        let code = xkb::Keycode::new(code);
+        let sym = self.keyboard.key_get_one_sym(code);
+        match key_from_keysym(sym.raw(), xkb::keysym_to_utf32(sym)) {
+            Some(key) => out.push(Input::Key { key, mods: self.mods }),
+            None => self.repeat.stop(),
         }
     }
 
@@ -169,7 +206,14 @@ impl Devices {
                             out.push(Input::Media(media));
                         } else if let Some(key) = key_from_keysym(sym.raw(), xkb::keysym_to_utf32(sym)) {
                             out.push(Input::Key { key, mods });
+                            // Keys the keymap says repeat (not modifiers, not
+                            // Caps Lock) start the timer, taking over from any held.
+                            if self.keyboard.get_keymap().key_repeats(code) {
+                                self.repeat.press(code.raw(), Instant::now());
+                            }
                         }
+                    } else {
+                        self.repeat.release(code.raw());
                     }
                     let direction = if pressed { xkb::KeyDirection::Down } else { xkb::KeyDirection::Up };
                     self.keyboard.update_key(code, direction);

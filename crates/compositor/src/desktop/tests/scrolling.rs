@@ -159,6 +159,15 @@ fn the_caps_lock_setting_is_kept_for_the_backend() {
 }
 
 #[test]
+fn the_key_repeat_settings_are_kept_for_the_backend() {
+    let mut d = desk();
+    assert_eq!(d.key_repeat(), (std::time::Duration::from_millis(500), 30.0));
+    let delay = std::time::Duration::from_millis(250);
+    d.call(Call::KeyRepeat { delay, rate: 12.0 });
+    assert_eq!(d.key_repeat(), (delay, 12.0));
+}
+
+#[test]
 fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
     // A document's pages: a list the keyboard scrolls, with no selection,
     // whose rows show surfaces that take no input of their own.

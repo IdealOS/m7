@@ -179,6 +179,12 @@ pub enum Call {
     CapsLockControl {
         on: bool,
     },
+    /// The `input.key_repeat_delay` or `input.key_repeat_rate` setting changed:
+    /// how long a key is held before it repeats, and how many times a second.
+    KeyRepeat {
+        delay: std::time::Duration,
+        rate: f32,
+    },
     /// The `appearance.candy_cane_title_bars` setting changed.
     CandyCaneTitleBars {
         on: bool,
@@ -861,6 +867,10 @@ pub struct Desktop {
     /// Caps Lock is another Control key (`input.caps_lock_is_control`); the
     /// backend reads it, as it turns keys into input.
     caps_lock_control: bool,
+    /// How long a key is held before it repeats, and how many times a second
+    /// (`input.key_repeat_delay`, `input.key_repeat_rate`); the KMS backend
+    /// reads it, as it repeats keys itself.
+    key_repeat: (std::time::Duration, f32),
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -1014,6 +1024,10 @@ impl Desktop {
             scroll_speed: 1.0,
             time_zone: None,
             caps_lock_control: false,
+            key_repeat: (
+                std::time::Duration::from_millis(crate::key_repeat::DEFAULT_DELAY_MS as u64),
+                crate::key_repeat::DEFAULT_RATE,
+            ),
             shown_prompt: None,
             allow_focused: false,
             terms: HashMap::new(),

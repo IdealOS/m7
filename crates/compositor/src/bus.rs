@@ -343,6 +343,11 @@ pub const SCROLL_SPEED_KEY: &str = "input.scroll_speed";
 /// The setting that makes Caps Lock another Control key: `true` or `false`. Off
 /// without it. On a device only (the hosted window gets its keys from the OS).
 pub const CAPS_LOCK_CTRL_KEY: &str = "input.caps_lock_is_control";
+/// The setting for how long a key is held before it repeats, in milliseconds
+/// (see [`crate::key_repeat`]). On a device only, as Caps Lock's is.
+pub const KEY_REPEAT_DELAY_KEY: &str = "input.key_repeat_delay";
+/// The setting for how many times a second a held key repeats.
+pub const KEY_REPEAT_RATE_KEY: &str = "input.key_repeat_rate";
 /// The setting for the time zone the clock shows: an IANA name, such as
 /// `"Europe/Paris"`. The device's own (`/etc/localtime`) without it. Passed on to
 /// session too, so the apps it starts from then on see it as `TZ`.
@@ -392,6 +397,8 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         SLEEP_AFTER_KEY,
         CURVE_FROM_KEY,
         SCROLL_SPEED_KEY,
+        KEY_REPEAT_DELAY_KEY,
+        KEY_REPEAT_RATE_KEY,
         TIME_ZONE_KEY,
         LANGUAGE_KEY,
     ]
@@ -421,6 +428,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_scroll_speed: Option<f32> = None;
+        let mut last_key_repeat: Option<(std::time::Duration, f32)> = None;
         let mut last_zone: Option<Option<String>> = None;
         let mut last_language: Option<Option<String>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
@@ -486,6 +494,14 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_scroll_speed != Some(speed) {
                 last_scroll_speed = Some(speed);
                 sent.push(Call::ScrollSpeed { speed });
+            }
+            let repeat = (
+                crate::key_repeat::delay_from(latest(KEY_REPEAT_DELAY_KEY).and_then(|d| d.data.get("value"))),
+                crate::key_repeat::rate_from(latest(KEY_REPEAT_RATE_KEY).and_then(|d| d.data.get("value"))),
+            );
+            if last_key_repeat != Some(repeat) {
+                last_key_repeat = Some(repeat);
+                sent.push(Call::KeyRepeat { delay: repeat.0, rate: repeat.1 });
             }
             let zone = name_setting(latest(TIME_ZONE_KEY).and_then(|d| d.data.get("value")));
             if last_zone.as_ref() != Some(&zone) {
