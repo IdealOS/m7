@@ -237,29 +237,9 @@ impl Out<'_> {
         // Corners with their own radius: the largest rounds, a 0 is square.
         let radius = style.round(radius);
         let square = style.square_corners();
-        // Its outer shadows first, under it, the last listed lowest: each the
-        // shape offset and spread, its edge fading over the blur (half either
-        // side, as CSS's).
+        // Its outer shadows first, under it.
+        self.layer.quads.extend(outer_shadows(rect, style, radius, clip));
         let shadows = style.shadow.as_ref().map_or(&[][..], |l| l.as_slice());
-        for sh in shadows.iter().rev().filter(|sh| !sh.inset && sh.color.0[3] > 0) {
-            let shape = Rect { x: rect.x + sh.dx, y: rect.y + sh.dy, ..rect }.expand(sh.spread);
-            let blur = (sh.blur / 2.0).max(0.5);
-            if shape.w > 0.0 && shape.h > 0.0 {
-                self.layer.quads.push(QuadItem {
-                    rect: shape.expand(blur),
-                    color: sh.color,
-                    border_color: Rgba::TRANSPARENT,
-                    border_width: 0.0,
-                    radius: (radius + sh.spread).max(0.0),
-                    clip,
-                    gradient: None,
-                    blur,
-                    border_gradient: None,
-                    square,
-                    inset: None,
-                });
-            }
-        }
         // Borders on some sides only: the fill, and a straight rule on each side
         // that has one, over it.
         let sides = style.border_sides;
@@ -1466,8 +1446,40 @@ fn edge(style: &Style) -> f32 {
 
 /// A corner radius: the node's `radius` prop (an app's own choice wins), else the
 /// style's `border-radius`, else `default`.
-fn radius(p: &Props, style: &Style, default: f32) -> f32 {
+pub(crate) fn radius(p: &Props, style: &Style, default: f32) -> f32 {
     num(p, "radius", style.radius.unwrap_or(default))
+}
+
+/// The quads of `style`'s outer shadows round a box at `rect` with corners of
+/// `radius` (before [`Style::round`]), in drawing order: the last listed
+/// lowest, each the shape offset and spread, its edge fading over the blur
+/// (half either side, as CSS's). A window's and a menu's are cast this way too
+/// (`Scene::cast_shadow`).
+pub(crate) fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) -> Vec<QuadItem> {
+    let radius = style.round(radius);
+    let square = style.square_corners();
+    let shadows = style.shadow.as_ref().map_or(&[][..], |l| l.as_slice());
+    let mut out = Vec::new();
+    for sh in shadows.iter().rev().filter(|sh| !sh.inset && sh.color.0[3] > 0) {
+        let shape = Rect { x: rect.x + sh.dx, y: rect.y + sh.dy, ..rect }.expand(sh.spread);
+        let blur = (sh.blur / 2.0).max(0.5);
+        if shape.w > 0.0 && shape.h > 0.0 {
+            out.push(QuadItem {
+                rect: shape.expand(blur),
+                color: sh.color,
+                border_color: Rgba::TRANSPARENT,
+                border_width: 0.0,
+                radius: (radius + sh.spread).max(0.0),
+                clip,
+                gradient: None,
+                blur,
+                border_gradient: None,
+                square,
+                inset: None,
+            });
+        }
+    }
+    out
 }
 
 /// How an image fills its node's box when their shapes differ (the `fit` prop).

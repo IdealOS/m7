@@ -379,14 +379,21 @@ fn quad_of(d: &mut Desktop, node: NodeId) -> crate::scene::QuadItem {
 /// The shadow window `frame` casts in `d`'s draw list now: its layer's first
 /// quad, if that's a shadow. Panics if any other quad anywhere is one.
 fn shadow_of(d: &mut Desktop, frame: NodeId) -> Option<crate::scene::QuadItem> {
+    shadows_of(d, frame).into_iter().last()
+}
+
+/// The shadows root child `frame` casts, the lowest first: its layer's first
+/// quads, as nothing else in it or elsewhere is a shadow.
+fn shadows_of(d: &mut Desktop, frame: NodeId) -> Vec<crate::scene::QuadItem> {
     d.relayout();
     let list = d.draw_list();
-    for l in &list.layers {
-        let stray = l.quads.iter().skip(usize::from(l.key.0 == frame && l.key.1 == 0));
-        assert!(stray.clone().all(|q| !q.is_shadow() || l.key.0 != frame), "only first in its layer");
+    let Some(layer) = list.layers.iter().find(|l| l.key == (frame, 0)) else { return Vec::new() };
+    let cast: Vec<_> = layer.quads.iter().take_while(|q| q.is_shadow()).cloned().collect();
+    for l in list.layers.iter().filter(|l| l.key.0 == frame) {
+        let skip = if l.key.1 == 0 { cast.len() } else { 0 };
+        assert!(l.quads.iter().skip(skip).all(|q| !q.is_shadow()), "only first in its layer");
     }
-    let layer = list.layers.iter().find(|l| l.key == (frame, 0))?;
-    layer.quads.first().filter(|q| q.is_shadow()).cloned()
+    cast
 }
 
 /// The desktop's rect as drawn: the first quad of the first layer.

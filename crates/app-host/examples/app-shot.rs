@@ -3,7 +3,7 @@
 //! The window grows until its scroll views show all their content, so the picture
 //! holds the whole window, and it's cropped to the window.
 //!
-//! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME]
+//! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME] [--border PX]
 //!
 //! BUNDLE is a built app (apps/NAME/dist/app.js). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
@@ -33,7 +33,8 @@ use compositor::scene::Rect;
 use compositor::{bus, demo, headless};
 use serde_json::{Map, Value};
 
-/// The desktop around the window, in logical pixels, kept in the picture.
+/// The desktop around the window, in logical pixels, kept in the picture
+/// unless `--border` says otherwise (more shows all of its shadow).
 const BORDER: f32 = 16.0;
 /// How long nothing has to happen before the window counts as drawn.
 const SETTLE: Duration = Duration::from_millis(500);
@@ -60,6 +61,8 @@ struct Args {
     /// Crop to the node the app named this with its `debug` prop, alone,
     /// without the frame and the desktop round it (the SDK's widget pictures).
     crop_to: Option<String>,
+    /// The desktop kept round the window, logical px: [`BORDER`] by default.
+    border: f32,
 }
 
 /// What to show, from the `--setup` file: `{"docs": [...], "steps": [...], "mail": true}`.
@@ -76,7 +79,9 @@ struct Args {
 /// `steps` are done once the window is drawn, in order, waiting for the app to
 /// settle after each: a string clicks the text that says it (a document's title,
 /// to open it), `{"type": "..."}` types into what has the focus, and
-/// `{"hover": "..."}` leaves the pointer over the text that says it, last of all.
+/// `{"hover": "..."}` leaves the pointer over the text that says it, last of all;
+/// `{"open": "..."}`, last of all too, clicks it and leaves what that opens (a
+/// select's menu) open.
 ///
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
 /// database (other apps would see it, so only an app that asks gets it).
@@ -127,6 +132,9 @@ enum Step {
     Type(String),
     /// Leave the pointer over the text that says it, to show a hover look.
     Hover(String),
+    /// Click the text that says it once the window has its final size, leaving
+    /// what that opens open.
+    Open(String),
 }
 
 impl Setup {
@@ -147,7 +155,10 @@ impl Setup {
                 _ if v.get("hover").and_then(Value::as_str).is_some() => {
                     Ok(Step::Hover(v["hover"].as_str().unwrap_or_default().to_owned()))
                 }
-                _ => Err(at(&"a step is text to click, {\"type\": \"...\"} or {\"hover\": \"...\"}")),
+                _ if v.get("open").and_then(Value::as_str).is_some() => {
+                    Ok(Step::Open(v["open"].as_str().unwrap_or_default().to_owned()))
+                }
+                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
             })
             .collect::<Result<_, _>>()?;
         let mail = match file.get("mail") {
@@ -189,7 +200,7 @@ fn main() -> ExitCode {
         Ok(a) => a,
         Err(e) => {
             eprintln!(
-                "app-shot: {e}\nusage: app-shot BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME]"
+                "app-shot: {e}\nusage: app-shot BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME] [--border PX]"
             );
             return ExitCode::from(2);
         }
@@ -212,7 +223,7 @@ fn main() -> ExitCode {
 
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut files = Vec::new();
-    let (mut scale, mut dark, mut setup, mut crop_to) = (1.0, false, None, None);
+    let (mut scale, mut dark, mut setup, mut crop_to, mut border) = (1.0, false, None, None, BORDER);
     while let Some(a) = it.next() {
         match a.as_str() {
             "--scale" => {
@@ -231,12 +242,19 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             }
             "--setup" => setup = Some(PathBuf::from(it.next().ok_or("--setup needs a file")?)),
             "--crop-to" => crop_to = Some(it.next().ok_or("--crop-to needs a node's debug name")?),
+            "--border" => {
+                border = it
+                    .next()
+                    .and_then(|v| v.parse::<f32>().ok())
+                    .filter(|b| (0.0..=200.0).contains(b))
+                    .ok_or("--border needs a size in px, 0 to 200")?
+            }
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => files.push(PathBuf::from(a)),
         }
     }
     let [bundle, out] = <[PathBuf; 2]>::try_from(files).map_err(|_| "give a bundle and an output file")?;
-    Ok(Args { bundle, out, scale, dark, setup, crop_to })
+    Ok(Args { bundle, out, scale, dark, setup, crop_to, border })
 }
 
 fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -308,7 +326,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // A floating window (the assistant's) opens hidden until the launch key.
     desktop.show_floating_windows();
     serve_until_quiet(&mut desktop, &bridge, started)?;
-    let mut hover = None;
+    let (mut hover, mut open) = (None, None);
     for step in &setup.steps {
         match step {
             Step::Click(label) => {
@@ -317,6 +335,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             }
             // Last of all, once the window has its final size.
             Step::Hover(label) => hover = Some(label),
+            Step::Open(label) => open = Some(label),
             Step::Type(text) => {
                 for c in text.chars() {
                     let key = Input::Key { key: Key::Char(c), mods: Mods::default() };
@@ -342,9 +361,16 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // on the screen, so text below its first size couldn't be hovered.
     let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
     let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
-    let (sw, sh) = (w.max(r.x + r.w + BORDER), h.max(r.y + r.h + BORDER));
+    let border = args.border;
+    let (sw, sh) = (w.max(r.x + r.w + border), h.max(r.y + r.h + border));
     desktop.scene.apply_all(demo::resize(sw, sh));
     desktop.set_screen(sw, sh);
+    if let Some(label) = open {
+        let r = find_text(&mut desktop, &bridge, label)?;
+        click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
+        desktop.draw_list();
+        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
+    }
     if let Some(label) = hover {
         let r = find_text(&mut desktop, &bridge, label)?;
         bridge.send(desktop.input(Input::MotionTo { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }).1);
@@ -367,12 +393,10 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         img.crop(Rect { x: c.x * s, y: c.y * s, w: c.w * s, h: c.h * s }).save_png(&args.out)?;
         return Ok(());
     }
-    let around = Rect {
-        x: (r.x - BORDER) * s,
-        y: (r.y - BORDER) * s,
-        w: (r.w + 2.0 * BORDER) * s,
-        h: (r.h + 2.0 * BORDER) * s,
-    };
+    // As much of `border` round it as the screen has.
+    let (x0, y0) = ((r.x - border).max(0.0), (r.y - border).max(0.0));
+    let around =
+        Rect { x: x0 * s, y: y0 * s, w: (r.x + r.w + border - x0) * s, h: (r.y + r.h + border - y0) * s };
     img.crop(around).save_png(&args.out)?;
     Ok(())
 }

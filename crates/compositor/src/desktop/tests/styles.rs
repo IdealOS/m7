@@ -179,9 +179,20 @@ fn the_curve_text_size_setting_moves_the_threshold_from_the_next_frame() {
     assert_eq!(d.curve_threshold(), crate::curves::THRESHOLD, "back to the default");
 }
 
+/// What the system sheet casts under windows and menus, as drawn: the colour
+/// light and dark, and each one's offset and quad blur (half its CSS blur).
+mod shadow {
+    use crate::scene::Rgba;
+    pub const LIGHT: Rgba = Rgba([0, 0, 0, 56]);
+    pub const DARK: Rgba = Rgba([0, 0, 0, 128]);
+    pub const BLUR: f32 = 24.0;
+    pub const OFFSET_Y: f32 = 8.0;
+    pub const MENU_BLUR: f32 = 10.0;
+    pub const MENU_OFFSET_Y: f32 = 3.0;
+}
+
 #[test]
 fn a_window_casts_a_shadow_under_its_frame_but_not_maximized() {
-    use crate::theme::shadow;
     let mut d = desk();
     // Opened at once, not sliding in, so the frame is where it'll stay.
     d.call(Call::ReduceMotion { on: true });
@@ -218,7 +229,7 @@ fn a_window_casts_a_shadow_under_its_frame_but_not_maximized() {
 
 #[test]
 fn a_menu_casts_a_tighter_shadow_that_fades_in_with_it() {
-    use crate::theme::{radius, shadow};
+    use crate::theme::radius;
     let mut d = desk();
     let (_, list) = song_table(&mut d);
     d.set(list, json!({"context_menu": ["Play next", "Remove"]}));
@@ -367,4 +378,67 @@ fn the_background_plane_setting_is_off_until_turned_on_and_redraws_nothing() {
     assert!(!d.scene.is_dirty(), "the same picture, so no frame for it");
     d.call(Call::BackgroundPlane { on: false });
     assert!(!d.background_plane());
+}
+
+#[test]
+fn window_shadows_come_from_the_system_sheet_alone_and_fade_with_the_active_window() {
+    use crate::scene::Rgba;
+    let mut d = desk();
+    d.call(Call::ReduceMotion { on: true });
+    // An app's sheet styles only its content: its `.window` rules change nothing.
+    let css = ".window { box-shadow: 0 0 2px #ff0000; border-radius: 0 } .menu-surface { box-shadow: none }";
+    let out = d.call(request(
+        7,
+        "open_window",
+        json!({"title": "A", "width": 300, "height": 200, "style": css}),
+        true,
+    ));
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let WindowEvent::Opened { window: a, .. } = serde_json::from_value(data.clone()).unwrap() else {
+        panic!()
+    };
+    d.call(request(8, "commit", json!({"window": a, "ops": []}), false));
+    let frame = d.apps.frame_of(a).unwrap();
+    let q = shadow_of(&mut d, frame).expect("the system's shadow");
+    assert_eq!(
+        (q.color, q.blur, q.radius),
+        (shadow::LIGHT, shadow::BLUR, 3.0),
+        "corners from .window's radius"
+    );
+    // Edits to the system sheet do: a list, the first on top, so drawn last,
+    // with the window's corners grown by each spread. (The active window's is
+    // `.window:focus`'s.)
+    let sheets = |css: &str| Call::StyleSheets { sheets: vec![("system".into(), css.into())] };
+    d.call(sheets(
+        ".window { border-radius: 12px } .window, .window:focus { box-shadow: 0 1px 2px #ff000080, 0 20px 40px 4px #0000ff40 }",
+    ));
+    let at = d.scene.local_rect(frame).unwrap();
+    let cast = shadows_of(&mut d, frame);
+    let [low, top] = &cast[..] else { panic!("{cast:?}") };
+    assert_eq!((low.color, low.blur, low.radius), (Rgba([0, 0, 255, 64]), 20.0, 16.0));
+    assert_eq!(low.rect, Rect { y: at.y + 20.0, ..at }.expand(4.0 + 20.0));
+    assert_eq!((top.color, top.blur, top.radius), (Rgba([255, 0, 0, 128]), 1.0, 12.0));
+    // The surface itself, next, draws none of its own: the frame clips it.
+    let list = d.draw_list();
+    let layer = list.layers.iter().find(|l| l.key == (frame, 0)).unwrap();
+    assert_eq!((layer.quads[2].rect, layer.quads[2].radius), (at, 12.0));
+    // `none` casts none.
+    d.call(sheets(".window, .window:focus { box-shadow: none }"));
+    assert!(shadows_of(&mut d, frame).is_empty());
+    // The active window's may differ (`.window:focus`), and fades as another
+    // window becomes the active one.
+    d.call(sheets(".window:focus { box-shadow: 0 8px 48px #ff000080 }"));
+    assert_eq!(shadow_of(&mut d, frame).unwrap().color, Rgba([255, 0, 0, 128]), "A is active");
+    d.call(Call::ReduceMotion { on: false });
+    let b = open(&mut d, 20, json!([]));
+    let other = d.apps.frame_of(b).unwrap();
+    let t0 = Instant::now();
+    d.tick(t0);
+    assert_eq!(shadow_of(&mut d, other).unwrap().color.0[0], 255, "B is active now");
+    let start = shadow_of(&mut d, frame).unwrap().color;
+    d.tick(t0 + Duration::from_millis(60));
+    let mid = shadow_of(&mut d, frame).unwrap().color;
+    assert!(mid.0[0] < start.0[0] && mid.0[0] > 0, "part way from red: {start:?} {mid:?}");
+    d.tick(t0 + Duration::from_millis(400));
+    assert_eq!(shadow_of(&mut d, frame).unwrap().color, shadow::LIGHT);
 }

@@ -1687,6 +1687,12 @@ impl Shadows {
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
+
+    /// Its inset shadows alone.
+    pub fn inset_only(&self) -> Shadows {
+        let list: Vec<BoxShadow> = self.as_slice().iter().filter(|s| s.inset).copied().collect();
+        Shadows::new(&list)
+    }
 }
 
 /// One shadow of a `box-shadow` declaration, its colour unresolved.
@@ -1756,7 +1762,7 @@ fn shadow(t: &str) -> Result<ShadowDecl, String> {
 }
 
 /// The most a shadow may be offset, blurred or spread, in px.
-pub const MAX_SHADOW: f32 = 32.0;
+pub const MAX_SHADOW: f32 = 64.0;
 
 /// A node's computed style.
 #[derive(Debug, Clone)]

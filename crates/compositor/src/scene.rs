@@ -1168,44 +1168,46 @@ impl Scene {
         }
     }
 
-    /// The shadow root child `node`, drawn at `rect`, casts: only an app window's
-    /// (`"window": true`), and not while it's maximized (`_maximized`), where it
-    /// would only darken the shell's edges. Shell chrome (the top bar, the dock,
-    /// menus) isn't a window, so it has none. It isn't a node, so it's never hit.
-    fn cast_shadow(&self, node: &Node, rect: Rect) -> Option<QuadItem> {
-        use crate::theme::{radius, shadow};
+    /// The node whose style says what shadow root child `node` casts: its first
+    /// child, the surface it's drawn on (`.window`, `.menu-surface`), if it's
+    /// an app window or a menu. Shell chrome (the top bar, the dock) has none.
+    /// The surface's own outer shadows are cast here rather than drawn with it,
+    /// as the frame clips what's in it.
+    fn shadow_surface(&self, node: &Node) -> Option<NodeId> {
         let flag = |key: &str| node.props.get(key).and_then(Value::as_bool) == Some(true);
-        if !self.shadows || rect.is_empty() {
-            return None;
+        (flag("window") || flag("_menu")).then(|| node.children.first().copied()).flatten()
+    }
+
+    /// The shadows root child `node`, drawn at `rect`, casts: the outer
+    /// `box-shadow`s of its surface ([`Scene::shadow_surface`]), which only the
+    /// system sheet styles, as apps' sheets style only what's inside a window's
+    /// content. None under a maximized window (`_maximized`), where they would
+    /// only darken the shell's edges, or while shadows are off. They aren't
+    /// nodes, so they're never hit.
+    fn cast_shadow(&self, node: &Node, rect: Rect, styles: &HashMap<NodeId, Style>) -> Vec<QuadItem> {
+        let flag = |key: &str| node.props.get(key).and_then(Value::as_bool) == Some(true);
+        if !self.shadows || rect.is_empty() || flag("_maximized") {
+            return Vec::new();
         }
-        let mut color = shadow::color(self.styles.dark);
-        let (blur, offset, radius) = if flag("window") && !flag("_maximized") {
-            (shadow::BLUR, shadow::OFFSET_Y, radius::L)
-        } else if flag("_menu") {
-            // A menu fades in by its colours; its shadow follows its background's.
-            if let Some(&back) = node.children.first()
-                && let Some(Val::Color(c)) = self.anim.borrow().value(back, Channel::Prop("color"))
-            {
-                color.0[3] = (color.0[3] as u32 * c.0[3] as u32 / 255) as u8;
-            }
-            (shadow::MENU_BLUR, shadow::MENU_OFFSET_Y, radius::M)
-        } else {
-            return None;
+        let Some(surface) = self.shadow_surface(node) else { return Vec::new() };
+        let (Some(style), Some(props)) = (styles.get(&surface), self.nodes.get(&surface).map(|n| &n.props))
+        else {
+            return Vec::new();
         };
-        let shape = Rect { y: rect.y + offset, ..rect };
-        Some(QuadItem {
-            rect: shape.expand(blur),
-            color,
-            border_color: Rgba::TRANSPARENT,
-            border_width: 0.0,
-            radius,
-            clip: Rect::INFINITE,
-            gradient: None,
-            blur,
-            border_gradient: None,
-            square: 0,
-            inset: None,
-        })
+        // A fading shadow (the active window's changing) as it is now.
+        let moving = self.anim.borrow().moving(surface).then(|| self.moving_style(surface, style));
+        let style = moving.as_ref().unwrap_or(style);
+        let mut quads =
+            crate::draw::outer_shadows(rect, style, crate::draw::radius(props, style, 0.0), Rect::INFINITE);
+        // A menu fades in by its colours; its shadows follow its background's.
+        if flag("_menu")
+            && let Some(Val::Color(c)) = self.anim.borrow().value(surface, Channel::Prop("color"))
+        {
+            for q in &mut quads {
+                q.color.0[3] = (q.color.0[3] as u32 * c.0[3] as u32 / 255) as u8;
+            }
+        }
+        quads
     }
 
     // --- Transitions ---------------------------------------------------------------
@@ -2746,6 +2748,8 @@ impl Scene {
         let screen = Rect { x: SCREEN.x - origin.0, y: SCREEN.y - origin.1, ..SCREEN };
         let mut frame = None;
         let mut layer = Layer { key: (child, 0), ..Layer::default() };
+        // A window's or menu's surface, whose outer shadows the frame casts.
+        let surface = self.nodes.get(&child).and_then(|n| self.shadow_surface(n));
         self.walk(
             child,
             screen,
@@ -2760,9 +2764,7 @@ impl Scene {
                     // layer's first quad. Its rect takes the layer's extent out past the
                     // frame, so damage, buffers and window animations cover it with no
                     // more said.
-                    if let Some(shadow) = self.cast_shadow(node, rect) {
-                        layer.quads.push(shadow);
-                    }
+                    layer.quads.extend(self.cast_shadow(node, rect, styles));
                 }
                 // A layer's text draws over all its quads, so a dialog, which must
                 // cover its window's text too, starts a layer of its own.
@@ -2780,7 +2782,12 @@ impl Scene {
                     }
                 }
                 let style = styles.get(&id).unwrap_or(root);
-                let moving = self.anim.borrow().moving(id).then(|| self.moving_style(id, style));
+                let mut moving = self.anim.borrow().moving(id).then(|| self.moving_style(id, style));
+                if Some(id) == surface {
+                    let mut own = moving.take().unwrap_or_else(|| style.clone());
+                    own.shadow = own.shadow.map(|l| l.inset_only()).filter(|l| !l.is_empty());
+                    moving = Some(own);
+                }
                 let style = moving.as_ref().unwrap_or(style);
                 let before = (layer.quads.len(), layer.texts.len(), layer.images.len(), layer.paths.len());
                 if node.kind == NodeKind::Html {
@@ -3909,7 +3916,9 @@ mod tests {
     #[test]
     fn a_windows_ghost_keeps_its_shadow_which_scales_with_it() {
         let mut scene = windowed();
+        // A window, on a surface the system sheet gives a shadow (`.window`).
         scene.apply(SceneOp::Set { id: 10, props: props(json!({"window": true})) });
+        scene.apply(SceneOp::Set { id: 11, props: props(json!({"class": "window"})) });
         assert!(scene.ghost(10));
         scene.apply(SceneOp::Destroy { id: 10 });
         scene.animate_window(10, crate::winanim::close(false));
