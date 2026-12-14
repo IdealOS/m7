@@ -170,6 +170,12 @@ pub async fn serve(bus: Client, engine: Engine<BusDocs>) -> Result<(), String> {
     });
     let s = shared.clone();
     tokio::task::spawn_local(async move {
+        // session starts every service at once, so dbd may not be up yet:
+        // looking now would fail, and following would wait out its retry.
+        if let Err(e) = bus_client::service::wait_for_service(&s.bus, "feedd", db::SERVICE).await {
+            log::warn!("feedd: {e}");
+        }
+        tokio::task::spawn_local(follow_feeds(s.clone()));
         loop {
             s.run_refresh().await;
             tokio::select! {
@@ -178,7 +184,6 @@ pub async fn serve(bus: Client, engine: Engine<BusDocs>) -> Result<(), String> {
             }
         }
     });
-    tokio::task::spawn_local(follow_feeds(shared.clone()));
     while let Some(incoming) = requests.next().await {
         if let Incoming::Request { id, method, params, stream, .. } = incoming {
             let s = shared.clone();

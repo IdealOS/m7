@@ -1730,7 +1730,9 @@ name = "feedd"
 version = "0.1.0"
 dependencies = [
  "bus-client",
+ "busd",
  "db",
+ "dbd",
  "fetch",
  "log",
  "png",
