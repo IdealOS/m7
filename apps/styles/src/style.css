@@ -3,3 +3,34 @@
 .ok { color: #16a34a; }
 .err { color: var(--danger); }
 @dark { .ok { color: #4ade80; } }
+
+/* A mistake in the list under the editor: a flat row, red, to click. */
+.mistake, .mistake:hover, .mistake:pressed { border-color: transparent; color: var(--danger); }
+.mistake { background: transparent; }
+.mistake:hover { background: var(--control-hover); }
+.mistake:pressed { background: var(--control-pressed); }
+
+/* The tabs over the preview and the variables: the one showing in the accent. */
+.segment-on, .segment-on:hover, .segment-on:pressed { background: var(--accent); color: var(--accent-text); }
+
+/* The variables: a swatch to click, the name (bold where the sheet sets it). */
+.swatch { border-color: var(--control-border); border-radius: var(--radius); }
+.var-name { font-size: 12px; }
+.changed { font-weight: bold; }
+.flat { background: transparent; border-color: transparent; }
+
+/* The preview's window and menu: the system's rules give their shadows, frame
+   and title bar; these only fill them in. */
+.sample-window { background: var(--surface); border-color: var(--border); }
+.sample-menu { background: var(--surface); border-color: var(--control-border); border-width: 1px; border-radius: var(--radius); }
+
+/* The effects, one of each. */
+.fx-card { background: var(--surface); border-radius: 8px; box-shadow: 0 1px 2px #0003, 0 6px 18px #0002; }
+.fx-inset { background: var(--surface-alt); border-radius: 8px; box-shadow: inset 0 2px 6px #0005; }
+.fx-glow { background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 2px var(--accent), 0 0 14px 3px var(--accent); }
+.fx-gradient { background: linear-gradient(135deg, #f97316, #db2777); border-radius: 8px; }
+.fx-grain { background: linear-gradient(135deg, #0ea5e9, #6366f1); background-grain: 0.6; border-radius: 8px; }
+.fx-night { background: #111827; border-radius: 8px; }
+.fx-text-shadow { font-size: 20px; font-weight: bold; text-shadow: 0 2px 4px #0008; }
+.fx-neon { font-size: 20px; font-weight: bold; color: #ffffff; text-shadow: 0 0 10px 1px #ff00ff, 0 0 2px #ff00ff; }
+.fx-outline { font-size: 20px; font-weight: bold; color: #ffffff; text-outline: 2px #b91c1c; }

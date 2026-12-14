@@ -1327,16 +1327,28 @@ impl Desktop {
         // (its `count`, `_scroll_row`) needs what follows all the same, as does
         // a scroll view asked to scroll (`_scroll_y`).
         let marks = self.scene.layout_marks();
-        let lists: Vec<NodeId> = if marks.all {
+        let touched: Vec<NodeId> = if marks.all {
             self.scene.ids().collect()
         } else {
             marks.deep.iter().chain(&marks.shallow).copied().collect()
         };
-        let lists: Vec<NodeId> = lists
-            .into_iter()
+        let lists: Vec<NodeId> = touched
+            .iter()
+            .copied()
             .filter(|&id| matches!(self.kind(id), Some(NodeKind::Vlist | NodeKind::Scroll)))
             .collect();
         self.layout.run(&mut self.scene);
+        // Text areas whose text, marks or size may have changed place their
+        // marks again (`marks`, character ranges, become `_marks`, rects).
+        let areas: HashSet<NodeId> = (touched.into_iter().chain(self.scene.last_laid().iter().copied()))
+            .filter(|&id| {
+                self.kind(id) == Some(NodeKind::TextArea)
+                    && (self.prop(id, "marks").is_some() || self.prop(id, "_marks").is_some())
+            })
+            .collect();
+        for area in areas {
+            self.show_marks(area);
+        }
         self.size_terminals();
         self.size_surfaces();
         self.size_images();

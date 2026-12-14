@@ -719,6 +719,12 @@ export interface TextAreaProps extends TextProps {
    * The compositor does it, so it keeps up with typing. `null`: plain text.
    */
   syntax?: Prop<Syntax | null>;
+  /**
+   * Stretches of the text to mark as mistakes, each `[from, to]` in characters
+   * (code points, as `onSelect` counts them): tinted and underlined in the
+   * theme's `--danger`. A checker sets them as the text changes; `[]` clears.
+   */
+  marks?: Prop<readonly (readonly [number, number])[]>;
 }
 
 /** Several lines of editable text. */

@@ -495,3 +495,43 @@ fn over_a_text_field_or_selectable_label_the_pointer_is_an_i_beam() {
     move_to(&mut d, at);
     assert_eq!(d.cursor_shape(), crate::cursor::Shape::Arrow);
 }
+
+/// A text area's `marks` (character ranges) become rects on the rows they
+/// cover, follow the text as it's replaced and the area as it's resized, and
+/// go when the marks are cleared.
+#[test]
+fn text_area_marks_become_rects_on_their_rows() {
+    let mut d = desk();
+    let text = "label {\n  colour: #fff;\n  color: reddish;\n}";
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"x": 10, "y": 10, "w": 300, "h": 200, "value": text, "marks": [[10, 23], [32, 39]]}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    d.relayout();
+    let rects = |d: &Desktop| -> Vec<[f32; 4]> {
+        match prop(d, area, "_marks") {
+            Value::Array(a) => {
+                a.iter().map(|r| std::array::from_fn(|i| r[i].as_f64().unwrap() as f32)).collect()
+            }
+            _ => Vec::new(),
+        }
+    };
+    let marks = rects(&d);
+    assert_eq!(marks.len(), 2, "one rect for each one-row mark: {marks:?}");
+    let [first, second] = [marks[0], marks[1]];
+    assert!(first[1] > 0.0 && second[1] > first[1], "on the second and third rows: {marks:?}");
+    assert!(first[0] > 0.0 && first[2] > 0.0, "indented, and as wide as the text: {first:?}");
+    // Narrowed, the same marks are placed again for the new width.
+    commit(&mut d, 8, w, json!([{"op": "set", "id": 2, "props": {"w": 40}}]));
+    d.relayout();
+    assert!(rects(&d).len() > 2, "wrapped, a mark covers more rows: {:?}", rects(&d));
+    // Cleared, they go.
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 2, "props": {"marks": []}}]));
+    d.relayout();
+    assert_eq!(prop(&d, area, "_marks"), Value::Null);
+}
