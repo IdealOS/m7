@@ -1,0 +1,4 @@
+{
+  "docs": [{ "type": "Setting", "data": { "key": "input.key_repeat_delay", "value": 350 } }],
+  "steps": ["Input"]
+}

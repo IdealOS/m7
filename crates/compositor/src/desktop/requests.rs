@@ -98,6 +98,10 @@ impl Desktop {
                 log::info!("desktop: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });
                 self.caps_lock_control = on;
             }
+            Call::KeyRepeat { delay, rate } => {
+                log::info!("desktop: keys repeat after {} ms, {rate} times a second", delay.as_millis());
+                self.key_repeat = (delay, rate);
+            }
             Call::SleepAfter { after } => {
                 match after {
                     Some(a) => log::info!("desktop: sleeps after {} minutes without input", a.as_secs() / 60),

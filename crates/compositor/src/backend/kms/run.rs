@@ -184,6 +184,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let mut inputs = Vec::new();
+    // The window keys go to, as last seen: a held key stops repeating when it changes.
+    let mut key_window = None;
     if let Some(d) = &mut devices {
         d.read((w, h), &mut inputs)?; // logs the devices found at startup
     }
@@ -532,6 +534,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         } else {
             let now = Instant::now();
             let mut wake = next_hud.min(desktop.next_wake(now));
+            // A held key's next repeat.
+            if let Some(at) = devices.as_ref().and_then(Devices::next_repeat) {
+                wake = wake.min(at);
+            }
             if let Some(at) = share.as_ref().and_then(|s| s.next_wake(front, now)) {
                 wake = wake.min(at);
             }
@@ -557,10 +563,20 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             display.dispatch_events()?;
             note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
         }
-        if ready.input
+        let repeat_due =
+            devices.as_ref().and_then(Devices::next_repeat).is_some_and(|at| at <= Instant::now());
+        if (ready.input || repeat_due)
             && let Some(d) = &mut devices
         {
-            d.read((w, h), &mut inputs)?;
+            // An app may have opened or closed a window since the last input.
+            if desktop.key_window() != key_window {
+                key_window = desktop.key_window();
+                d.stop_repeat();
+            }
+            if ready.input {
+                d.read((w, h), &mut inputs)?;
+            }
+            d.repeat(Instant::now(), &mut inputs);
             input_at = Instant::now();
             for input in inputs.drain(..) {
                 let took = Instant::now();
@@ -574,6 +590,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
                 report(&effect, &desktop.scene);
+            }
+            // A key opening, closing or raising a window, or a click on another,
+            // ends the repeats: they'd go where the key wasn't pressed.
+            let window = desktop.key_window();
+            if window != key_window {
+                key_window = window;
+                d.stop_repeat();
             }
             let shape = desktop.cursor_shape();
             if shape != shown_cursor && !first {
@@ -597,6 +620,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if let Some(d) = &mut devices {
                     d.set_caps_lock_control(desktop.caps_lock_control());
+                    let (delay, rate) = desktop.key_repeat();
+                    d.set_key_repeat(delay, rate);
                 }
                 // Input a tool injected (--inject) is measured as a person's is.
                 if desktop.seat.cursor() != cursor {

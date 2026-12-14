@@ -42,6 +42,7 @@ pub mod image;
 pub mod injected;
 pub mod input;
 pub mod inspect;
+pub mod key_repeat;
 pub mod layout;
 pub mod media;
 pub mod node_drag;

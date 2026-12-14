@@ -601,6 +601,19 @@ impl Desktop {
         self.caps_lock_control
     }
 
+    /// How long a key is held before it repeats, and how many times a second
+    /// (`input.key_repeat_delay`, `input.key_repeat_rate`), which the KMS
+    /// backend follows as it repeats keys.
+    pub fn key_repeat(&self) -> (std::time::Duration, f32) {
+        self.key_repeat
+    }
+
+    /// The window the keyboard types into: the topmost. A key stops repeating
+    /// when this changes.
+    pub fn key_window(&self) -> Option<protocol::NodeId> {
+        self.top_window()
+    }
+
     /// The pointer image to show now.
     /// What the pointer is holding with a button down, if anything: a window by its
     /// title bar (`"move"`) or edge (`"resize"`), a slider, a divider, a scroll
