@@ -368,6 +368,7 @@ copies the JSON an app ships for `sound.define`.
 | `stop` | none | null: the utterance under way stops |
 | `recognizers` | none | `{recognizers, clips}`: each recognizer `{id, name, description, license, installed}`, each clip `{id, name, text, installed}` |
 | `listen` | `{recognizer, source}` | `{text, timing, speech?}`; streamed, `{state: "synthesizing"}` (a round trip only) then `{state: "recognizing", speech?}` first |
+| `install` | none | null once the voices, recognizers and runtime are in; streamed, `{progress}` parts first |
 
 `timing` is `{total, generate, audio, rtf}` in seconds: from starting the runtime
 to having the speech (`total`, loading the model included), making it
@@ -382,9 +383,16 @@ its own Unix user, and a directory of its own to write the speech to.
 `piper-lessac-medium` is Piper (VITS) at 22 kHz, about 1.6x faster than it's
 spoken on a Pi 4; `kitten-nano` is Kitten TTS 0.8 nano (fp32) at 24 kHz, a
 little slower than it's spoken there (int8 models are slower still on a Pi 4).
-They aren't in the image (about 150 MB): `tools/install-voices HOST` puts them in
-`/data/voices` on a device, and `--local` in `~/.local/share/idealos/voices` for
-`make mac`. A voice that isn't there is listed with `installed: false`, and
+They aren't in the image (about 340 MB): `install` fetches them (Voice Lab's
+Install button asks for it), as `tools/install-voices HOST` does from a Mac, into
+`/data/voices` on a device, or `~/.local/share/idealos/voices` for `make mac`
+(`tools/install-voices --local` too). It streams the same archives from the
+sherpa-onnx releases on GitHub (about 630 MB, the runtime's mostly programs it
+doesn't keep) through bzip2 and tar, keeps only the files it needs, checks each
+archive's SHA-256 and size, and swaps the new directory in only once all are in:
+a failed or cancelled install leaves the voices there as they were. Its progress
+counts the archives' bytes, with the archive being fetched as its `step`. One at
+a time: another while one is under way gets `busy`. A voice that isn't there is listed with `installed: false`, and
 `speak` answers it with `not_installed`. Other error codes: `failed` (the
 runtime failed, with its last words) and `stopped`. `speechd --fake WAV`
 "speaks" every utterance as WAV, without the runtime.

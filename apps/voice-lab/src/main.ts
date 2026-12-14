@@ -11,9 +11,10 @@
 // The lab shows what it heard, how many words it got wrong against what was
 // said, and how long hearing it took.
 //
-// The voices and recognizers aren't in the image: tools/install-voices puts them
-// on a device (or, with --local, on this Mac for make mac). One not there is
-// listed as not installed.
+// The voices and recognizers aren't in the image. While any is missing, a bar
+// offers to install them: speechd fetches them from GitHub, showing how far it
+// has got (tools/install-voices does the same from a Mac). "Reinstall voices"
+// in the menu fetches them again.
 
 import style from "./style.css";
 import {
@@ -23,7 +24,9 @@ import {
   hstack,
   label,
   openWindow,
+  progressBar,
   request,
+  requestWithProgress,
   scroll,
   select,
   signal,
@@ -32,6 +35,7 @@ import {
   toolbar,
   vstack,
   type Clip,
+  type ProgressRequest,
   type ListenPart,
   type ListenResult,
   type Recognizer,
@@ -44,12 +48,14 @@ import {
 } from "@idealos/sdk";
 import {
   addListenRun,
+  anyMissing,
   addRun,
   clipFor,
   errorsText,
   errorText,
   firstRecognizer,
   firstVoice,
+  installText,
   listenPhaseText,
   listenRunText,
   onListenPart,
@@ -60,11 +66,13 @@ import {
   ROUND_TRIP,
   runText,
   SAMPLE,
+  showInstall,
   sourceOptions,
   speedText,
   timingText,
   voiceFor,
   voiceLabel,
+  type Install,
   type ListenPhase,
   type ListenRun,
   type Phase,
@@ -87,6 +95,10 @@ const [source, setSource] = signal<string>(ROUND_TRIP);
 const [listenPhase, setListenPhase] = signal<ListenPhase>({ kind: "idle" });
 const [last, setLast] = signal<ListenRun | undefined>(undefined);
 const [listenRuns, setListenRuns] = signal<ListenRun[]>([]);
+
+const [install, setInstall] = signal<Install>({ kind: "idle" });
+/** The install under way, to cancel. */
+let installing: ProgressRequest<null> | undefined;
 
 let count = 0;
 /** Cancels the streamed `speak` or `listen` under way. */
@@ -176,6 +188,34 @@ function recognize() {
   );
 }
 
+const missing = () => anyMissing(voices(), recognizers(), clips());
+
+function installVoices() {
+  if (installing) return;
+  setInstall({ kind: "installing", progress: null });
+  const req = requestWithProgress<null>("speech", "install", null, (p) => setInstall({ kind: "installing", progress: p }));
+  installing = req;
+  req.result.then(
+    () => {
+      installing = undefined;
+      setInstall({ kind: "done" });
+      load();
+    },
+    (e: RequestError) => {
+      installing = undefined;
+      setInstall(e.code === "stopped" ? { kind: "idle" } : { kind: "failed", message: errorText(e.code, e.message) });
+      load();
+    },
+  );
+}
+
+/** Stop installing: speechd stops, and leaves the voices there as they were. */
+function cancelInstall() {
+  installing?.cancel();
+  installing = undefined;
+  setInstall({ kind: "idle" });
+}
+
 function stop() {
   void request("speech", "stop").catch(() => {});
 }
@@ -202,8 +242,8 @@ const speakHead = () =>
       class: "note",
       text: () => {
         const v = current();
-        if (!v) return "Run tools/install-voices with the device's address to install them.";
-        return v.installed ? `License: ${v.license}` : "Not installed: run tools/install-voices with the device's address.";
+        if (!v) return "Install the voices to use them.";
+        return v.installed ? `License: ${v.license}` : "Not installed yet.";
       },
     }),
   );
@@ -220,7 +260,7 @@ const recognizeHead = () =>
         onChange: (l) => setRecognizerId(recognizers().find((r) => recognizerLabel(r) === l)?.id ?? recognizerId()),
       }),
     ),
-    label({ class: "note", text: () => currentRecognizer()?.description ?? "No recognizers yet. Run tools/install-voices with the device's address." }),
+    label({ class: "note", text: () => currentRecognizer()?.description ?? "No recognizers yet." }),
     hstack(
       { gap: 8, align: "center" },
       label({ text: "Hear" }),
@@ -235,6 +275,31 @@ const recognizeHead = () =>
         const c = clipFor(clips(), source());
         return c ? `Said: “${c.text}”` : "";
       },
+    }),
+  );
+
+// Above both tabs, while anything is missing or an install is under way.
+const installBar = () =>
+  vstack(
+    { gap: 8, padding: [10, 12], class: "install", hidden: () => !showInstall(install(), missing()) },
+    hstack(
+      { gap: 8, align: "center" },
+      hstack({ grow: 1 }, label({ class: () => (install().kind === "failed" ? "failed" : ""), text: () => installText(install(), missing()) })),
+      button({
+        label: () => (install().kind === "failed" ? "Try again" : "Install voices"),
+        icon: "download",
+        class: "primary",
+        hidden: () => install().kind === "installing" || (install().kind !== "failed" && !missing()),
+        onClick: installVoices,
+      }),
+      button({ label: "Cancel", hidden: () => install().kind !== "installing", onClick: cancelInstall }),
+    ),
+    progressBar({
+      value: () => {
+        const i = install();
+        return i.kind === "installing" ? (i.progress ?? { done: 0 }) : null;
+      },
+      hidden: () => install().kind !== "installing",
     }),
   );
 
@@ -291,7 +356,7 @@ const recognizeResults = () =>
     ),
   );
 
-await openWindow({ title: "Voice Lab", width: 640, height: 560, style, menu: ["Reload voices"], onMenu: load }, () =>
+await openWindow({ title: "Voice Lab", width: 640, height: 560, style, menu: ["Reload voices", "Reinstall voices"], onMenu: (item) => (item === "Reinstall voices" ? installVoices() : load()) }, () =>
   vstack(
     { grow: 1, gap: 0 },
     toolbar(
@@ -310,6 +375,7 @@ await openWindow({ title: "Voice Lab", width: 640, height: 560, style, menu: ["R
         onClick: () => (speaking() ? speak() : recognize()),
       }),
     ),
+    installBar(),
     vstack(
       { grow: 1, gap: 10, padding: 12 },
       speakHead(),

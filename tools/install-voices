@@ -16,6 +16,10 @@
 # and the sample clip clips/jfk.wav (from the Moonshine release: John F.
 # Kennedy's 1961 inaugural address, a US government work).
 #
+# A device can also install them itself: Voice Lab's Install voices button asks
+# speechd to (crates/speechd/src/install.rs), from the same archives. Keep the
+# URLs and sums here and there the same (its tests check the sums).
+#
 # On a device it needs this checkout's exclusive lease (tools/pi-claim). It leaves
 # /data/voices behind (a reflash wipes /data); speechd lists the voices it finds
 # there the next time it's asked.

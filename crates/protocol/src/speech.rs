@@ -3,9 +3,9 @@
 //! speechd claims `speech`, and apps reach it with the `service:speech` grant.
 //! It knows a few [`Voice`]s, each a neural text-to-speech model run on the CPU
 //! by the sherpa-onnx runtime. The runtime and the models aren't in the image
-//! (they're about 150 MB): `tools/install-voices` puts them in the device's
-//! voices directory (`/data/voices`), and a voice not there is listed with
-//! `installed: false`.
+//! (they're about 340 MB): `install` fetches them into the device's voices
+//! directory (`/data/voices`), as `tools/install-voices` does from a Mac, and a
+//! voice not there is listed with `installed: false`.
 //!
 //! One utterance at a time: a new `speak` stops the one before, whose request
 //! ends with the error [`code::STOPPED`]. The speech plays as audiod's sound
@@ -34,12 +34,22 @@ pub const MAX_TEXT: usize = 2_000;
 /// | `stop`   | none            | null: the utterance under way, if any, stops |
 /// | `recognizers` | none       | [`RecognizersResult`] |
 /// | `listen` | [`ListenParams`] | [`ListenResult`]; streamed, [`ListenPart`]s first |
+/// | `install` | none           | null once the voices, recognizers and runtime are in; streamed, [`crate::progress::Part`]s first |
+///
+/// `install` fetches everything from the sherpa-onnx releases on GitHub (about
+/// 630 MB of archives, of which 340 MB is kept), checks each archive's SHA-256,
+/// and swaps the new voices directory in for the old only once all are in, so a
+/// failed or cancelled install leaves the voices there as they were. Its
+/// progress counts the archives' bytes, with the one being fetched as its
+/// `step`. One install at a time: another while one is under way is refused
+/// with [`code::BUSY`]. Cancelling the request stops it.
 pub mod method {
     pub const VOICES: &str = "voices";
     pub const SPEAK: &str = "speak";
     pub const STOP: &str = "stop";
     pub const RECOGNIZERS: &str = "recognizers";
     pub const LISTEN: &str = "listen";
+    pub const INSTALL: &str = "install";
 }
 
 /// speechd's error codes, besides the bus's.
@@ -50,6 +60,8 @@ pub mod code {
     pub const FAILED: &str = "failed";
     /// `stop`, or a newer `speak`, stopped it.
     pub const STOPPED: &str = "stopped";
+    /// An `install` is already under way.
+    pub const BUSY: &str = "busy";
 }
 
 /// A voice speechd can speak with.
