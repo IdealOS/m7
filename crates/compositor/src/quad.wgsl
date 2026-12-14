@@ -57,7 +57,7 @@ struct Instance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (physical px)
     @location(1) color: vec4<f32>,        // linear rgba
     @location(2) border_color: vec4<f32>, // linear rgba
-    @location(3) params: vec4<f32>,       // radius, border width, blur (a shadow), unused
+    @location(3) params: vec4<f32>,       // radius, border width (-1: an inset shadow), blur (a shadow), unused
     @location(4) clip: vec4<f32>,         // x, y, w, h (physical px)
 };
 
@@ -145,7 +145,12 @@ fn sd_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
 // rect already reaches that far out, so the falloff ends at its edge. There's no
 // border. This is an approximation of a Gaussian blur of the shape (smoothstep of
 // the distance), which is close for a rounded box and needs no blur pass.
+//
+// A border width of -1 makes an inset shadow (see inset_shadow).
 fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec3<f32>) -> vec4<f32> {
+    if (params.y < 0.0) {
+        return inset_shadow(local, size, fill, border_color.xyz, params);
+    }
     let blur = params.z;
     if (blur > 0.0) {
         let half = max(size * 0.5 - vec2<f32>(blur), vec2<f32>(0.0));
@@ -173,6 +178,30 @@ fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<
         color = mix(border_color, color, inner);
     }
     return vec4<f32>(color.rgb, color.a * coverage);
+}
+
+// An inset shadow, as CSS draws one: inside the rect (a padding box), clipped to
+// its rounded shape, `fill` everywhere but a clear middle, which is the rect's
+// shape shrunk by the spread and moved by the offset (`inner`: x, y, spread). The
+// middle's edge fades over the blur either side of it, as an outer shadow's does,
+// or is a pixel wide with no blur. The rect's own edge is anti-aliased.
+fn inset_shadow(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, inner: vec3<f32>, params: vec3<f32>) -> vec4<f32> {
+    let half = size * 0.5;
+    let p = local - half;
+    let radius = min(corner_radius(params.x, p), min(half.x, half.y));
+    let coverage = clamp(0.5 - sd_round_box(p, half, radius) * globals.aa, 0.0, 1.0);
+    let middle = max(half - vec2<f32>(inner.z), vec2<f32>(0.0));
+    let q = p - inner.xy;
+    let r = min(max(corner_radius(params.x, q) - inner.z, 0.0), min(middle.x, middle.y));
+    let d = sd_round_box(q, middle, r);
+    let blur = params.z;
+    var shadow: f32;
+    if (blur > 0.0) {
+        shadow = smoothstep(-blur, blur, d);
+    } else {
+        shadow = clamp(0.5 + d * globals.aa, 0.0, 1.0);
+    }
+    return vec4<f32>(fill.rgb, fill.a * shadow * coverage);
 }
 
 // --- A single colour --------------------------------------------------------------
@@ -352,9 +381,9 @@ fn fill(in: VOut) -> vec4<f32> {
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     // A border's colour only where there's a border, which a gradient quad has
-    // only while plain quads are off.
+    // only while plain quads are off; or an inset shadow's middle.
     var border_color = vec4<f32>(0.0);
-    if (in.params.y > 0.0) {
+    if (in.params.y != 0.0) {
         border_color = gradients[in.instance].border_color;
     }
     return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), border_color, in.params.xyz);

@@ -39,6 +39,13 @@ classes can follow state).
   `accent-color`, `caret-color`, `selection-color`, `placeholder-color`.
   The [API reference](../api.md#style-sheets) lists them all, with gradients
   and gradient borders.
+- **Shadows**: `box-shadow` takes up to four shadows, the first on top, as CSS
+  writes them; `inset` draws one inside the border, over the background:
+
+  ```css
+  button:pressed { box-shadow: inset 0 2px 4px #0004; }
+  .card:focus { box-shadow: 0 0 0 2px var(--accent), 0 0 12px 4px #3b82f666; }
+  ```
 - **Grain**: `background-grain: 0.4` (0 to 1) puts still, film-like noise over
   a background, a flat colour or a gradient. It moves with the widget and a
   state rule may change it:

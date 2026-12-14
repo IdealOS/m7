@@ -280,13 +280,19 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
         label({ text: "An italic note, in the muted colour.", class: "note" }),
       ),
       section(
-        "Effects (style.css: background-grain on a gradient, a flat colour and a button; a button that lights up on hover)",
+        "Effects (style.css: background-grain on a gradient, a flat colour and a button; a button that lights up on hover; inset, two-layer and mixed box-shadows)",
         hstack(
           { gap: 12, align: "center", debug: "effects" },
           rect({ class: "grain-sunset", w: 120, h: 72 }),
           rect({ class: "grain-paper", w: 120, h: 72 }),
           button({ label: "Grainy", class: "grain-button", onClick: () => setClicks((n) => n + 1) }),
           button({ label: "Glow", class: "glow-button", onClick: () => setClicks((n) => n + 1) }),
+        ),
+        hstack(
+          { gap: 16, align: "center", padding: 8, debug: "shadows" },
+          rect({ class: "shadow-pressed", w: 96, h: 56 }),
+          rect({ class: "shadow-focus", w: 96, h: 56 }),
+          rect({ class: "shadow-mixed", w: 96, h: 56 }),
         ),
       ),
       section(

@@ -22,7 +22,7 @@ use protocol::NodeId;
 use serde_json::Value;
 
 use crate::scene::{MAX_STOPS, Rgba};
-use crate::style::BoxShadow;
+use crate::style::{BoxShadow, Shadows};
 
 /// How long the colours of a widget changing state (hovered, pressed, focused)
 /// take to fade.
@@ -101,8 +101,9 @@ pub enum Val {
     Color(Rgba),
     /// A gradient's list of colours: the first `.1` of them.
     Colors([Rgba; MAX_STOPS], usize),
-    /// A `box-shadow`: its sizes move as numbers, its colour as colours do.
-    Shadow(BoxShadow),
+    /// A `box-shadow` list: each shadow's sizes move as numbers, its colour as
+    /// colours do.
+    Shadow(Shadows),
 }
 
 impl Val {
@@ -209,7 +210,7 @@ impl Track {
             (Val::Colors(a, n), Val::Colors(b, m)) if n == m => {
                 Val::Colors(std::array::from_fn(|i| mix(a[i], b[i], k)), n)
             }
-            (Val::Shadow(a), Val::Shadow(b)) => Val::Shadow(mix_shadow(a, b, k)),
+            (Val::Shadow(a), Val::Shadow(b)) => Val::Shadow(mix_shadows(a, b, k)),
             (_, to) => to,
         }
     }
@@ -413,8 +414,12 @@ pub fn mix(a: Rgba, b: Rgba, k: f32) -> Rgba {
 }
 
 /// `k` of the way from shadow `a` to `b`: each size moved along, and the colour
-/// mixed as [`mix`] does.
+/// mixed as [`mix`] does. An inset shadow and an outer one can't move between
+/// each other: it's `b` at once.
 pub fn mix_shadow(a: BoxShadow, b: BoxShadow, k: f32) -> BoxShadow {
+    if a.inset != b.inset {
+        return b;
+    }
     let at = |x: f32, y: f32| x + (y - x) * k;
     BoxShadow {
         dx: at(a.dx, b.dx),
@@ -422,7 +427,38 @@ pub fn mix_shadow(a: BoxShadow, b: BoxShadow, k: f32) -> BoxShadow {
         blur: at(a.blur, b.blur).max(0.0),
         spread: at(a.spread, b.spread),
         color: mix(a.color, b.color, k),
+        inset: b.inset,
     }
+}
+
+/// `k` of the way from list `a` to `b`, shadow by shadow in order. Lists
+/// [`shadow_pair`] made are the same length; past the shorter, `b`'s.
+pub fn mix_shadows(a: Shadows, b: Shadows, k: f32) -> Shadows {
+    let list: Vec<BoxShadow> = b
+        .as_slice()
+        .iter()
+        .enumerate()
+        .map(|(i, &to)| a.as_slice().get(i).map_or(to, |&from| mix_shadow(from, to, k)))
+        .collect();
+    Shadows::new(&list)
+}
+
+/// The lists a `box-shadow` fades between, going from `old` to `new` (`None`
+/// for none): paired by position, as CSS pairs them, the shorter padded with
+/// clear copies of the longer's, so a shadow that comes or goes fades in or
+/// out at its own size. `None` if there's nothing to fade.
+pub fn shadow_pair(old: Option<Shadows>, new: Option<Shadows>) -> Option<(Shadows, Shadows)> {
+    if old == new {
+        return None;
+    }
+    let (a, b) = (old.unwrap_or_default(), new.unwrap_or_default());
+    let n = a.len().max(b.len());
+    let pad = |own: &[BoxShadow], other: &[BoxShadow]| -> Shadows {
+        let list: Vec<BoxShadow> =
+            (0..n).map(|i| own.get(i).copied().unwrap_or_else(|| other[i].clear())).collect();
+        Shadows::new(&list)
+    };
+    Some((pad(a.as_slice(), b.as_slice()), pad(b.as_slice(), a.as_slice())))
 }
 
 /// `c` as a colour prop's text.
@@ -437,6 +473,36 @@ mod tests {
 
     fn hexc(s: &str) -> Rgba {
         Rgba::parse(s).unwrap()
+    }
+
+    #[test]
+    fn shadow_lists_pair_by_position_padded_clear_and_inset_against_outer_snaps() {
+        let sh = |spread: f32, inset: bool, color: &str| BoxShadow {
+            dx: 0.0,
+            dy: 0.0,
+            blur: 4.0,
+            spread,
+            color: hexc(color),
+            inset,
+        };
+        let one = Shadows::new(&[sh(2.0, false, "#ff0000")]);
+        let two = Shadows::new(&[sh(6.0, false, "#0000ff"), sh(1.0, true, "#000000")]);
+        let (from, to) = shadow_pair(Some(one), Some(two)).unwrap();
+        assert_eq!((from.len(), to.len()), (2, 2));
+        assert_eq!(from.as_slice()[1], sh(1.0, true, "#000000").clear(), "padded with a clear copy");
+        let mid = mix_shadows(from, to, 0.5);
+        assert_eq!(mid.as_slice()[0].spread, 4.0);
+        assert_eq!(mid.as_slice()[1].color.0[3], 128, "fading in");
+        // Going away, the second fades out at its size.
+        let (from, to) = shadow_pair(Some(two), Some(one)).unwrap();
+        assert_eq!(to.as_slice()[1], sh(1.0, true, "#000000").clear());
+        assert_eq!(mix_shadows(from, to, 0.5).as_slice()[1].spread, 1.0);
+        // Inset against outer snaps to the new one.
+        let outer = Shadows::new(&[sh(3.0, false, "#ff0000")]);
+        let inset = Shadows::new(&[sh(3.0, true, "#0000ff")]);
+        let (from, to) = shadow_pair(Some(outer), Some(inset)).unwrap();
+        assert_eq!(mix_shadows(from, to, 0.1), inset);
+        assert_eq!(shadow_pair(Some(one), Some(one)), None);
     }
 
     #[test]

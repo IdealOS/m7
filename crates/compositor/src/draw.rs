@@ -16,8 +16,8 @@ use serde_json::Value;
 
 use crate::layout::DIVIDER;
 use crate::scene::{
-    Align, BorderGradient, BorderMode, Extent, Gradient, GradientShape, ImageItem, Layer, Length, MAX_STOPS,
-    Node, QuadItem, Rect, Rgba, TextItem, color, num,
+    Align, BorderGradient, BorderMode, Extent, Gradient, GradientShape, ImageItem, Inset, Layer, Length,
+    MAX_STOPS, Node, QuadItem, Rect, Rgba, TextItem, color, num,
 };
 use crate::style::{Font, Style};
 use crate::theme;
@@ -237,11 +237,11 @@ impl Out<'_> {
         // Corners with their own radius: the largest rounds, a 0 is square.
         let radius = style.round(radius);
         let square = style.square_corners();
-        // Its `box-shadow` first, under it: the shape offset and spread, its
-        // edge fading over the blur (half either side, as CSS's).
-        if let Some(sh) = style.shadow
-            && sh.color.0[3] > 0
-        {
+        // Its outer shadows first, under it, the last listed lowest: each the
+        // shape offset and spread, its edge fading over the blur (half either
+        // side, as CSS's).
+        let shadows = style.shadow.as_ref().map_or(&[][..], |l| l.as_slice());
+        for sh in shadows.iter().rev().filter(|sh| !sh.inset && sh.color.0[3] > 0) {
             let shape = Rect { x: rect.x + sh.dx, y: rect.y + sh.dy, ..rect }.expand(sh.spread);
             let blur = (sh.blur / 2.0).max(0.5);
             if shape.w > 0.0 && shape.h > 0.0 {
@@ -256,6 +256,7 @@ impl Out<'_> {
                     blur,
                     border_gradient: None,
                     square,
+                    inset: None,
                 });
             }
         }
@@ -292,6 +293,31 @@ impl Out<'_> {
         } else if let Some(quad) = self.layer.quads.get_mut(own) {
             with_grain(quad, grain);
         }
+        // Its inset shadows over the background, inside the border (CSS's
+        // padding box, keeping its corners' curve), the last listed lowest.
+        let inner = Rect {
+            x: rect.x + border_width,
+            y: rect.y + border_width,
+            w: (rect.w - 2.0 * border_width).max(0.0),
+            h: (rect.h - 2.0 * border_width).max(0.0),
+        };
+        for sh in shadows.iter().rev().filter(|sh| sh.inset && sh.color.0[3] > 0) {
+            if inner.w > 0.0 && inner.h > 0.0 {
+                self.layer.quads.push(QuadItem {
+                    rect: inner,
+                    color: sh.color,
+                    border_color: Rgba::TRANSPARENT,
+                    border_width: 0.0,
+                    radius: (radius - border_width).max(0.0),
+                    clip,
+                    gradient: None,
+                    blur: sh.blur / 2.0,
+                    border_gradient: None,
+                    square,
+                    inset: Some(Inset { dx: sh.dx, dy: sh.dy, spread: sh.spread }),
+                });
+            }
+        }
         if let Some([top, right, bottom, left]) = sides {
             let rules = [
                 Rect { h: top, ..rect },
@@ -326,6 +352,7 @@ impl Out<'_> {
             blur: 0.0,
             border_gradient: None,
             square: 0,
+            inset: None,
         });
     }
 
@@ -1917,6 +1944,34 @@ mod tests {
         );
         assert_eq!(own.rect, rect);
         assert!(own.gradient.is_some(), "the Rect's own gradient goes on its own quad, not the shadow");
+    }
+
+    #[test]
+    fn shadows_go_outer_under_the_background_and_inset_over_it_first_on_top() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = ".card { background: #ffffff; border: 2px solid #888888; border-radius: 6px;
+                   box-shadow: 0 0 0 2px #ff0000, inset 0 2px 4px #00000044, 0 0 12px 4px #0000ff80, inset 0 0 0 1px #00ff00 }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let p = props(json!({"class": "card"}));
+        let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p));
+        let node = Node { kind: NodeKind::Rect, props: p, children: Vec::new(), parent: None };
+        let mut layer = Layer::default();
+        let rect = Rect { x: 10.0, y: 10.0, w: 60.0, h: 30.0 };
+        draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
+        let [glow, ring, own, green, dark] = &layer.quads[..] else { panic!("{:?}", layer.quads) };
+        // Outer ones under it, the first listed last (on top).
+        assert_eq!((glow.color, ring.color), (Rgba([0, 0, 255, 128]), Rgba([255, 0, 0, 255])));
+        assert!(glow.is_shadow() && ring.is_shadow() && glow.inset.is_none());
+        assert_eq!(own.rect, rect);
+        // Inset ones over it, inside the border, keeping the curve.
+        let inner = Rect { x: 12.0, y: 12.0, w: 56.0, h: 26.0 };
+        for q in [green, dark] {
+            assert_eq!((q.rect, q.radius, q.border_width), (inner, 4.0, 0.0));
+            assert!(q.is_shadow(), "never opaque");
+        }
+        assert_eq!(green.inset, Some(crate::scene::Inset { dx: 0.0, dy: 0.0, spread: 1.0 }));
+        assert_eq!(green.blur, 0.0, "a hard inset ring");
+        assert_eq!((dark.inset.unwrap().dy, dark.blur, dark.color), (2.0, 2.0, Rgba([0, 0, 0, 0x44])));
     }
 
     #[test]

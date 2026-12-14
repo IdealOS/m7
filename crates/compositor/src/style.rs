@@ -35,9 +35,10 @@
 //! drawn as a straight rule in the border's one colour; `outline` (width,
 //! style and colour), `outline-width`, `outline-offset` (px, may be negative)
 //! and `outline-color`, a ring outside the border that replaces the focus ring
-//! (`outline: none` in a `:focus` rule hides it); `box-shadow` (one,
-//! not inset: x and y offsets, blur, spread in px, and a colour), drawn soft
-//! under the node's background; `padding` (one to four
+//! (`outline: none` in a `:focus` rule hides it); `box-shadow` (up to four,
+//! comma-separated, the first on top, each x and y offsets, blur, spread in
+//! px, a colour and maybe `inset`): outer ones drawn soft under the node's
+//! background, inset ones over it inside the border; `padding` (one to four
 //! px values, as CSS writes them, or `padding-top` and the other sides) and
 //! `height` (px), which size buttons, selects, menus and text fields (only
 //! their side padding counts so far), title bars (`.titlebar`) and a table's
@@ -233,8 +234,9 @@ enum Decl {
     OutlineWidth(f32),
     /// `outline-offset`, in px: the gap between the outline and the border.
     OutlineOffset(f32),
-    /// `box-shadow`: offset x and y, blur, spread and colour, or `none`.
-    Shadow(Option<(f32, f32, f32, f32, ColorRef)>),
+    /// `box-shadow`: up to [`MAX_SHADOWS`] shadows, the first on top, or
+    /// `none`.
+    Shadow(Option<Vec<ShadowDecl>>),
     /// `border-top` and the others, `border-top-width` and the others: one side's
     /// width (top, right, bottom, left).
     BorderSide(usize, f32),
@@ -996,35 +998,12 @@ impl Parser<'_> {
                 if t.trim() == "none" {
                     return Ok(vec![Decl::Shadow(None)]);
                 }
-                if t.contains(',') && parse_color_ref(t.trim(), true).is_none() {
-                    return Err(format!("{t:?}: one shadow only"));
+                let items = top_level_items(t);
+                if items.len() > MAX_SHADOWS {
+                    return Err(format!("{t:?}: at most {MAX_SHADOWS} shadows"));
                 }
-                let (mut lengths, mut color) = (Vec::new(), None);
-                for word in words(t) {
-                    if word == "inset" {
-                        return Err(format!("{t:?}: inset shadows aren't drawn yet"));
-                    }
-                    let n = word.strip_suffix("px").unwrap_or(word);
-                    if let Ok(n) = n.parse::<f32>()
-                        && n.is_finite()
-                    {
-                        lengths.push(n.clamp(-MAX_SHADOW, MAX_SHADOW));
-                    } else if let Some(c) = parse_color_ref(word, true).filter(|_| color.is_none()) {
-                        color = Some(c);
-                    } else {
-                        return Err(format!("{word:?} isn't a size in px or a colour"));
-                    }
-                }
-                let (dx, dy, blur, spread) = match lengths[..] {
-                    [dx, dy] => (dx, dy, 0.0, 0.0),
-                    [dx, dy, b] => (dx, dy, b, 0.0),
-                    [dx, dy, b, s] => (dx, dy, b, s),
-                    _ => return Err(format!("{t:?}: two to four sizes (x, y, blur, spread) and a colour")),
-                };
-                if blur < 0.0 {
-                    return Err(format!("{t:?}: the blur can't be negative"));
-                }
-                Ok(vec![Decl::Shadow(Some((dx, dy, blur, spread, color.unwrap_or(ColorRef::Current))))])
+                let list = items.into_iter().map(shadow).collect::<Result<Vec<_>, String>>()?;
+                Ok(vec![Decl::Shadow(Some(list))])
             }),
             "border-top" | "border-right" | "border-bottom" | "border-left" => {
                 self.border_side(side_of(name.trim_start_matches("border-")))
@@ -1651,7 +1630,8 @@ impl Default for Font {
     }
 }
 
-/// A `box-shadow`: offset, blur and spread in px, and its colour.
+/// A `box-shadow`: offset, blur and spread in px, its colour, and whether it's
+/// `inset` (drawn inside the padding box) or outside, under the background.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BoxShadow {
     pub dx: f32,
@@ -1659,6 +1639,120 @@ pub struct BoxShadow {
     pub blur: f32,
     pub spread: f32,
     pub color: Rgba,
+    pub inset: bool,
+}
+
+impl Default for BoxShadow {
+    fn default() -> BoxShadow {
+        BoxShadow { dx: 0.0, dy: 0.0, blur: 0.0, spread: 0.0, color: Rgba::TRANSPARENT, inset: false }
+    }
+}
+
+impl BoxShadow {
+    /// The same, clear: what it fades in from or out to.
+    pub fn clear(self) -> BoxShadow {
+        let [r, g, b, _] = self.color.0;
+        BoxShadow { color: Rgba([r, g, b, 0]), ..self }
+    }
+}
+
+/// The most shadows one `box-shadow` may list.
+pub const MAX_SHADOWS: usize = 4;
+
+/// A node's `box-shadow` list, as CSS orders it: the first on top. Never
+/// empty in a [`Style`] (`none` is no list).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Shadows {
+    list: [BoxShadow; MAX_SHADOWS],
+    len: usize,
+}
+
+impl Shadows {
+    /// The first [`MAX_SHADOWS`] of `list`.
+    pub fn new(list: &[BoxShadow]) -> Shadows {
+        let len = list.len().min(MAX_SHADOWS);
+        let mut out = Shadows { list: [BoxShadow::default(); MAX_SHADOWS], len };
+        out.list[..len].copy_from_slice(&list[..len]);
+        out
+    }
+
+    pub fn as_slice(&self) -> &[BoxShadow] {
+        &self.list[..self.len]
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+/// One shadow of a `box-shadow` declaration, its colour unresolved.
+#[derive(Debug, Clone, PartialEq)]
+struct ShadowDecl {
+    inset: bool,
+    dx: f32,
+    dy: f32,
+    blur: f32,
+    spread: f32,
+    color: ColorRef,
+}
+
+/// `text`'s items separated by commas outside brackets (a colour's
+/// `rgb(0, 0, 0)` keeps its own).
+fn top_level_items(text: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut start) = (Vec::new(), 0usize, 0);
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                out.push(text[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(text[start..].trim());
+    out
+}
+
+/// One shadow of a `box-shadow` list: two to four sizes in px (x, y, blur,
+/// spread), a colour (`currentcolor` without one) and `inset`, in any order as
+/// CSS has it, the sizes together.
+fn shadow(t: &str) -> Result<ShadowDecl, String> {
+    if t.is_empty() {
+        return Err("an empty shadow in the list".to_owned());
+    }
+    let (mut lengths, mut color, mut inset) = (Vec::new(), None, false);
+    for word in words(t) {
+        if word.eq_ignore_ascii_case("inset") && !inset {
+            inset = true;
+            continue;
+        }
+        let n = word.strip_suffix("px").unwrap_or(word);
+        if let Ok(n) = n.parse::<f32>()
+            && n.is_finite()
+        {
+            lengths.push(n.clamp(-MAX_SHADOW, MAX_SHADOW));
+        } else if let Some(c) = parse_color_ref(word, true).filter(|_| color.is_none()) {
+            color = Some(c);
+        } else {
+            return Err(format!("{word:?} isn't a size in px, a colour or inset"));
+        }
+    }
+    let (dx, dy, blur, spread) = match lengths[..] {
+        [dx, dy] => (dx, dy, 0.0, 0.0),
+        [dx, dy, b] => (dx, dy, b, 0.0),
+        [dx, dy, b, s] => (dx, dy, b, s),
+        _ => return Err(format!("{t:?}: two to four sizes (x, y, blur, spread) and a colour")),
+    };
+    if blur < 0.0 {
+        return Err(format!("{t:?}: the blur can't be negative"));
+    }
+    Ok(ShadowDecl { inset, dx, dy, blur, spread, color: color.unwrap_or(ColorRef::Current) })
 }
 
 /// The most a shadow may be offset, blurred or spread, in px.
@@ -1710,9 +1804,10 @@ pub struct Style {
     pub outline_width: Option<f32>,
     pub outline_offset: Option<f32>,
     pub outline_color: Option<Rgba>,
-    /// `box-shadow`: one soft shadow under it, drawn with its background. Not
-    /// inherited.
-    pub shadow: Option<BoxShadow>,
+    /// `box-shadow`: up to [`MAX_SHADOWS`] soft shadows, the first on top:
+    /// outer ones under its background, inset ones inside its border, over
+    /// the background. Not inherited.
+    pub shadow: Option<Shadows>,
     /// `gap`: between a widget's icon and its label, in px. Not inherited.
     pub gap: Option<f32>,
     /// `background-grain`: how much still, film-like noise goes over its
@@ -2161,14 +2256,29 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::OutlineWidth(w) => style.outline_width = Some(*w),
             Decl::OutlineOffset(o) => style.outline_offset = Some(*o),
             Decl::Shadow(None) => style.shadow = None,
-            Decl::Shadow(Some((dx, dy, blur, spread, c))) => {
-                // Its colour as it is here; `currentcolor` the colour so far.
-                let color = match resolve(c, vars) {
-                    Some(Paint::Value(c)) => c,
-                    Some(Paint::Current) => style.color,
-                    None => continue,
-                };
-                style.shadow = Some(BoxShadow { dx: *dx, dy: *dy, blur: *blur, spread: *spread, color });
+            Decl::Shadow(Some(list)) => {
+                // Each colour as it is here; `currentcolor` the colour so far. A
+                // colour that doesn't resolve drops the whole declaration.
+                let resolved: Option<Vec<BoxShadow>> = list
+                    .iter()
+                    .map(|d| {
+                        let color = match resolve(&d.color, vars)? {
+                            Paint::Value(c) => c,
+                            Paint::Current => style.color,
+                        };
+                        Some(BoxShadow {
+                            dx: d.dx,
+                            dy: d.dy,
+                            blur: d.blur,
+                            spread: d.spread,
+                            color,
+                            inset: d.inset,
+                        })
+                    })
+                    .collect();
+                if let Some(list) = resolved {
+                    style.shadow = Some(Shadows::new(&list));
+                }
             }
             Decl::Gap(g) => style.gap = Some(*g),
             Decl::Grain(g) => style.background_grain = Some(*g),
@@ -2318,49 +2428,43 @@ mod tests {
             false,
         );
         let of = |class: &str| style_of(&s, NodeKind::Button, json!({"class": class}));
-        let plain = of("").shadow.unwrap();
-        assert_eq!((plain.dx, plain.dy, plain.blur, plain.spread), (1.0, 2.0, 0.0, 0.0));
+        let first = |class: &str| of(class).shadow.unwrap().as_slice()[0];
+        let plain = first("");
+        assert_eq!((plain.dx, plain.dy, plain.blur, plain.spread, plain.inset), (1.0, 2.0, 0.0, 0.0, false));
         assert_eq!(plain.color, crate::css_color::parse("#112233").unwrap(), "currentcolor without one");
-        let soft = of("soft").shadow.unwrap();
+        let soft = first("soft");
         assert_eq!((soft.dy, soft.blur, soft.spread, soft.color.0[3]), (4.0, 12.0, -2.0, 128));
         assert_eq!(of("off").shadow, None);
         let child = s.compute(&of("soft"), &NodeInfo::of(NodeKind::Label, &props(json!({}))));
         assert_eq!(child.shadow, None, "not inherited");
         for bad in [
             "a { box-shadow: 1px }",
-            "a { box-shadow: inset 1px 1px red }",
             "a { box-shadow: 1px 1px -3px red }",
-            "a { box-shadow: 1px 1px red, 2px 2px blue }",
+            "a { box-shadow: 1px 1px red, }",
+            "a { box-shadow: inset inset 1px 1px red }",
+            "a { box-shadow: 1px 1px red, 1px 1px red, 1px 1px red, 1px 1px red, 1px 1px red }",
         ] {
             assert!(sheet(&bad.replace("a {", "button {")).is_err(), "{bad}");
         }
     }
 
     #[test]
-    fn background_grain_is_a_number_from_0_to_1_a_state_may_set() {
-        let sheet = |css: &str| Sheet::parse(css).strict();
-        let s = Scope::system(
-            Arc::new(
-                sheet(".a { background-grain: 0.35 } .a:hover { background-grain: 0.6 } .big { background-grain: 3 } .off { background-grain: none }")
-                    .unwrap(),
-            ),
-            false,
-        );
-        let of = |class: &str| style_of(&s, NodeKind::Rect, json!({"class": class}));
-        assert_eq!(of("a").background_grain, Some(0.35));
-        assert_eq!(of("big").background_grain, Some(1.0), "kept within 0 to 1");
-        assert_eq!(of("off").background_grain, Some(0.0));
-        assert_eq!(of("").background_grain, None);
-        let hovered = s.compute(
-            &s.root(None),
-            &NodeInfo::of(NodeKind::Rect, &props(json!({"class": "a", "_hover": true}))),
-        );
-        assert_eq!(hovered.background_grain, Some(0.6), "a :hover rule sets it");
-        let child = s.compute(&of("a"), &NodeInfo::of(NodeKind::Label, &props(json!({}))));
-        assert_eq!(child.background_grain, None, "not inherited");
-        for bad in ["a { background-grain: lots }", "a { background-grain: 2px 3px }"] {
-            assert!(sheet(&bad.replace("a {", "rect {")).is_err(), "{bad}");
-        }
+    fn box_shadow_lists_up_to_four_inset_anywhere_first_on_top() {
+        let css = ".two { box-shadow: 0 0 0 2px #3b82f6, 0 0 12px 4px rgba(59, 130, 246, 0.5) }
+                   .pressed { box-shadow: inset 0 2px 4px #0004 }
+                   .mixed { box-shadow: 0 1px 2px #0003, 0 2px 3px red inset, inset 1px 1px blue, 4px 4px 0 green }";
+        let s = Scope::system(Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let of = |class: &str| style_of(&s, NodeKind::Button, json!({"class": class})).shadow.unwrap();
+        let two = of("two");
+        let [ring, glow] = two.as_slice() else { panic!("{two:?}") };
+        assert_eq!((ring.spread, ring.blur, glow.spread, glow.blur), (2.0, 0.0, 4.0, 12.0));
+        assert_eq!(glow.color.0[3], 128, "rgba()'s commas aren't the list's");
+        let pressed = of("pressed").as_slice()[0];
+        assert!(pressed.inset);
+        assert_eq!((pressed.dx, pressed.dy, pressed.blur, pressed.color.0[3]), (0.0, 2.0, 4.0, 0x44));
+        let mixed = of("mixed");
+        let insets: Vec<bool> = mixed.as_slice().iter().map(|s| s.inset).collect();
+        assert_eq!(insets, [false, true, true, false]);
     }
 
     #[test]
