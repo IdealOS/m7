@@ -27,6 +27,13 @@
 //! `orientation`, and a JPEG or PNG a `thumb`, a JPEG about 256 pixels on its
 //! short side, upright. `refresh` reads the pictures already imported without a
 //! `thumb` or `taken` again, from their stored blobs, and fills those in.
+//!
+//! A `Track` whose file has no cover gets the album's from another of its
+//! tracks, or one looked up online (the iTunes Search API, by album title and
+//! artist), stored as a blob in its `artwork`; an album with no match found gets
+//! `coverChecked` (when, in ms) on its tracks and isn't asked about for 30 days.
+//! That happens after an import of music and in a `refresh`, in a change set
+//! of its own.
 
 use serde::{Deserialize, Serialize};
 
