@@ -963,7 +963,8 @@ own, sent with `open_window`. Layout stays in props.
   `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
   `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
   out is `medium`, `none` and `currentcolor`), `box-shadow`, `background-grain`,
-  `text-shadow` and `text-outline`. A rule with a
+  `text-shadow`, `text-outline` and `background-clip` (`text` or `border-box`;
+  see Gradient text). A rule with a
   state sets colours, gradients, borders, shadows, outlines, grain and transitions only (a border is
   drawn inside the widget, so it never changes a size). A node's own `radius`
   prop beats `border-radius`.
@@ -1080,6 +1081,24 @@ own, sent with `open_window`. Layout stays in props.
   repeat, and more layers than the border idiom below. On a Rect, its own
   `gradient` prop beats the sheet's image and its `color` prop replaces the
   colour under it.
+- **Gradient text**: `background-clip: text` (or `-webkit-background-clip`) on
+  a label fills its glyphs with its background gradient, laid out across its
+  box inside the border, instead of filling the box; with `color: transparent`
+  only the gradient shows, as in CSS:
+
+  ```css
+  .title { background: linear-gradient(90deg, #f97316, #db2777); background-clip: text;
+           color: transparent; font-size: 40px; font-weight: bold; }
+  ```
+
+  A colour that isn't transparent is drawn over the gradient, and a background
+  colour under it. Text at any size works, in a transformed group too. Its
+  outline, stroke and shadows stay their own colours, a selection still shows
+  under it, and its gradient fades with the theme and through transitions as a
+  box's does. The `background` shorthand sets `background-clip` back to
+  `border-box`, as in CSS, so write `background-clip` after it. Not supported:
+  rich text (a label's `runs`, which keeps its box background), HTML text, and
+  grain on gradient text.
 - **Gradient borders**: both ways CSS writes them, each needing a border width
   and `border-style: solid` (the `border` shorthand gives both):
 

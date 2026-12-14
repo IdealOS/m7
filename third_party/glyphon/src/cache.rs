@@ -38,13 +38,50 @@ struct Inner {
     vertex_buffers: [Option<wgpu::VertexBufferLayout<'static>>; 1],
     atlas_layout: BindGroupLayout,
     uniforms_layout: BindGroupLayout,
+    /// m7: a read-only storage buffer the paint shader reads (group 2).
+    paint_layout: Option<BindGroupLayout>,
     pipeline_layout: PipelineLayout,
     cache: InnerCache,
 }
 
+/// m7: the paint a cache made with [`Cache::new`] has: none.
+const NO_PAINT: &str = "
+fn painted(color: vec4<f32>, n: u32, frame: vec2<f32>) -> vec4<f32> {
+    return color;
+}
+";
+
 impl Cache {
     /// Creates a new `Cache` with the given `device`.
     pub fn new(device: &Device) -> Self {
+        Self::make(device, None)
+    }
+
+    /// m7: a cache whose text can be coloured by paints, such as gradients:
+    /// `paint_wgsl` is WGSL that declares a read-only storage buffer at group 2,
+    /// binding 0, and defines
+    /// `fn painted(color: vec4<f32>, n: u32, frame: vec2<f32>) -> vec4<f32>`: a
+    /// glyph's colour (linear, straight alpha) over paint `n` at a pixel
+    /// (`frame` its position in the viewport's pixels). A [`TextArea::paint`](crate::TextArea::paint)
+    /// picks one; the [`Viewport`](crate::Viewport) needs
+    /// [`Viewport::set_paint`](crate::Viewport::set_paint).
+    pub fn with_paint(device: &Device, paint_wgsl: &str) -> Self {
+        Self::make(device, Some(paint_wgsl))
+    }
+
+    /// m7: a bind group of `buffer`, the paints, for a [`Cache::with_paint`] cache.
+    pub fn create_paint_bind_group(&self, device: &Device, buffer: &Buffer) -> BindGroup {
+        device.create_bind_group(&BindGroupDescriptor {
+            layout: self.0.paint_layout.as_ref().expect("a cache made with_paint"),
+            entries: &[BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+            label: Some("glyphon paint bind group"),
+        })
+    }
+
+    fn make(device: &Device, paint_wgsl: Option<&str>) -> Self {
         let sampler = device.create_sampler(&SamplerDescriptor {
             label: Some("glyphon sampler"),
             min_filter: FilterMode::Nearest,
@@ -57,7 +94,12 @@ impl Cache {
 
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("glyphon shader"),
-            source: ShaderSource::Wgsl(Cow::Borrowed(include_str!("shader.wgsl"))),
+            // m7: the shader, then its paint.
+            source: ShaderSource::Wgsl(Cow::Owned(format!(
+                "{}\n{}",
+                include_str!("shader.wgsl"),
+                paint_wgsl.unwrap_or(NO_PAINT)
+            ))),
         });
 
         let vertex_buffer_layout = wgpu::VertexBufferLayout {
@@ -93,6 +135,12 @@ impl Cache {
                     format: VertexFormat::Float32,
                     offset: mem::size_of::<u32>() as u64 * 6,
                     shader_location: 5,
+                },
+                // m7: its paint.
+                wgpu::VertexAttribute {
+                    format: VertexFormat::Uint32,
+                    offset: mem::size_of::<u32>() as u64 * 7,
+                    shader_location: 6,
                 },
             ],
         };
@@ -143,8 +191,28 @@ impl Cache {
             label: Some("glyphon uniforms bind group layout"),
         });
 
+        let paint_layout = paint_wgsl.map(|_| {
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                entries: &[BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Buffer {
+                        ty: BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+                label: Some("glyphon paint bind group layout"),
+            })
+        });
+
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
-            bind_group_layouts: &[Some(&atlas_layout), Some(&uniforms_layout)],
+            bind_group_layouts: &[
+                Some(&atlas_layout),
+                Some(&uniforms_layout),
+                paint_layout.as_ref(),
+            ],
             ..Default::default()
         });
 
@@ -154,6 +222,7 @@ impl Cache {
             vertex_buffers: [Some(vertex_buffer_layout)],
             uniforms_layout,
             atlas_layout,
+            paint_layout,
             pipeline_layout,
             cache: Mutex::new(Vec::new()),
         }))

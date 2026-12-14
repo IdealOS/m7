@@ -60,6 +60,9 @@ pub(crate) struct GlyphToRender {
     color: u32,
     content_type_with_srgb: [u16; 2],
     depth: f32,
+    /// m7: which paint colours the glyph's pixels, plus one (0 for none): see
+    /// [`TextArea::paint`].
+    paint: u32,
 }
 
 /// The screen resolution to use when rendering text.
@@ -122,6 +125,10 @@ pub struct TextArea<'a> {
     pub default_color: Color,
     /// Additional custom glyphs to render.
     pub custom_glyphs: &'a [CustomGlyph],
+    /// m7: 0, or which of the paints a [`Cache::with_paint`] shader reads colours
+    /// its glyphs, plus one: the paint's colour at each pixel, under the glyph's
+    /// own colour (transparent for the paint alone).
+    pub paint: u32,
 }
 
 pub(crate) struct State<'a> {

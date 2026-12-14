@@ -45,3 +45,11 @@
 .grad-oklab { background: linear-gradient(to right in oklab, #ff0000, #0000ff); border-radius: 4px; }
 .grad-oklch { background: linear-gradient(to right in oklch, #ff0000, #0000ff); border-radius: 4px; }
 .grad-hint { background: linear-gradient(to right, #ff0000, 20%, #0000ff); border-radius: 4px; }
+
+/* Gradient text: a background clipped to the text's glyphs, which a transparent
+ * colour lets show. Outlines and text shadows stay their own colours. */
+.text-sunset { background: linear-gradient(90deg, #f97316, #db2777); background-clip: text; color: transparent;
+               font-size: 40px; font-weight: bold; }
+.text-spectrum { background: conic-gradient(in oklch, #ef4444, #eab308, #22c55e, #3b82f6, #d946ef, #ef4444);
+                 background-clip: text; color: transparent; font-size: 40px; font-weight: bold; }
+.text-small { background: linear-gradient(90deg, var(--accent), #7c3aed); background-clip: text; color: transparent; }

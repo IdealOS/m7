@@ -423,6 +423,7 @@ mod tests {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect: rect(300.0, 10.0, 200.0, 20.0),
             clip: Rect::INFINITE,
         };

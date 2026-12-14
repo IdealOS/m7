@@ -252,6 +252,9 @@ enum Decl {
     Gap(f32),
     /// `background-grain`, 0 to 1: still, film-like noise over the background.
     Grain(f32),
+    /// `background-clip`: `text` (true) or `border-box`: every `background`
+    /// sets it back to `border-box`, as in CSS.
+    ClipText(bool),
     /// `border-style`: `solid` draws the border; `none` and `hidden` make its
     /// width 0, whatever `border-width` says, as in CSS.
     BorderStyle(bool),
@@ -853,6 +856,7 @@ impl Parser<'_> {
                         | Decl::Radius(_)
                         | Decl::BorderStyle(_)
                         | Decl::Grain(_)
+                        | Decl::ClipText(_)
                         | Decl::Transition(_)
                 )
             };
@@ -1144,7 +1148,18 @@ impl Parser<'_> {
                 self.skip()?;
                 self.error(format!("{name} isn't supported: a border image fills the border's width"))
             }
-            "background-clip" | "background-origin" => {
+            "background-clip" | "-webkit-background-clip" => {
+                let text = self.value_with(|t| match t.trim().to_ascii_lowercase().as_str() {
+                    "text" => Ok(true),
+                    "border-box" => Ok(false),
+                    _ => Err(format!(
+                        "{t:?}: background-clip is `text` or `border-box`; padding-box only as the \
+                         gradient-border idiom, `background: <gradient> padding-box, <gradient> border-box`"
+                    )),
+                })?;
+                Ok(vec![Decl::ClipText(text)])
+            }
+            "background-origin" => {
                 self.pos = at;
                 self.skip()?;
                 self.error(format!(
@@ -1166,6 +1181,7 @@ impl Parser<'_> {
             Decl::Image(b.image),
             Decl::TopImage(b.top),
             Decl::BorderLayer(b.border_box),
+            Decl::ClipText(false),
         ])
     }
 
@@ -1908,6 +1924,9 @@ pub struct Style {
     /// `background-grain`: how much still, film-like noise goes over its
     /// background, 0 to 1 (see [`Gradient::grain`]). Not inherited.
     pub background_grain: Option<f32>,
+    /// `background-clip: text`: its background image fills its text's glyphs
+    /// instead of its box (a label's only). Not inherited.
+    pub background_clip_text: Option<bool>,
     /// `transition`: how its colours fade when its state changes, where a
     /// rule says; `None` fades them as the compositor always has. Not
     /// inherited.
@@ -1956,6 +1975,7 @@ impl Style {
             && self.text_outline == o.text_outline
             && self.gap == o.gap
             && self.background_grain == o.background_grain
+            && self.background_clip_text == o.background_clip_text
             && self.transition == o.transition
     }
 
@@ -2142,6 +2162,7 @@ impl Scope {
                 text_outline: None,
                 gap: None,
                 background_grain: None,
+                background_clip_text: None,
                 transition: None,
             },
         };
@@ -2221,6 +2242,7 @@ fn inherit(parent: &Style) -> Style {
         text_outline: parent.text_outline,
         gap: None,
         background_grain: None,
+        background_clip_text: None,
         transition: None,
     }
 }
@@ -2378,6 +2400,7 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             }
             Decl::Gap(g) => style.gap = Some(*g),
             Decl::Grain(g) => style.background_grain = Some(*g),
+            Decl::ClipText(on) => style.background_clip_text = Some(*on),
             Decl::BorderStyle(drawn) => late.no_border = !drawn,
             Decl::Image(image) => late.image = Some(image.clone()),
             Decl::TopImage(top) => late.top = Some(top.clone()),
@@ -3262,6 +3285,29 @@ mod tests {
     }
 
     #[test]
+    fn background_clip_text_is_read_and_background_sets_it_back() {
+        let sheet = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
+        let s = Scope::system(
+            sheet(
+                ".a { background: linear-gradient(red, blue); background-clip: text; color: transparent }
+                 .b { -webkit-background-clip: TEXT }
+                 .c { background-clip: text; background: red }
+                 .d { background-clip: text } .d:hover { background-clip: border-box }",
+            ),
+            false,
+        );
+        let of = |p: Value| style_of(&s, NodeKind::Label, p).background_clip_text;
+        assert_eq!(of(json!({"class": "a"})), Some(true));
+        assert_eq!(of(json!({"class": "b"})), Some(true), "the -webkit- spelling, as most CSS writes it");
+        assert_eq!(of(json!({"class": "c"})), Some(false), "the background shorthand sets it back");
+        assert_eq!(of(json!({"class": "d", "_hover": true})), Some(false), "a state may change it");
+        assert_eq!(of(json!({})), None);
+        // Not inherited.
+        let parent = style_of(&s, NodeKind::Label, json!({"class": "a"}));
+        assert_eq!(inherit(&parent).background_clip_text, None);
+    }
+
+    #[test]
     fn backgrounds_take_gradients_through_the_cascade() {
         use crate::scene::{GradientShape, Stop};
         let sheet = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
@@ -3406,7 +3452,8 @@ mod tests {
             ("button { border-image-repeat: space }", "other than stretch"),
             ("button { border-image-width: 2px }", "border-image-width isn't supported"),
             ("button { border-image-outset: 2px }", "border-image-outset isn't supported"),
-            ("button { background-clip: padding-box }", "background-clip isn't supported"),
+            ("button { background-clip: padding-box }", "background-clip is `text` or `border-box`"),
+            ("button { background-origin: padding-box }", "background-origin isn't supported"),
             ("button { background-origin: border-box }", "background-origin isn't supported"),
             ("button { background: red padding-box, linear-gradient(red, blue) border-box }", "a colour"),
         ] {

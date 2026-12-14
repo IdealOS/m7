@@ -1081,8 +1081,20 @@ pub struct TextItem {
     /// Outlines and a shadow behind its glyphs (a label's `outlines` and
     /// `shadow`), in logical px: drawn from its curves.
     pub effects: Option<Arc<Effects>>,
+    /// A gradient its glyphs are filled with, under its colour (a label's
+    /// `background-clip: text`). Its outlines, shadow and stroke stay their own
+    /// colours.
+    pub fill: Option<Arc<TextFill>>,
     pub rect: Rect,
     pub clip: Rect,
+}
+
+/// A gradient text is filled with: laid out across `rect`, the box of the node
+/// whose background it is, as CSS's `background-clip: text` lays it out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextFill {
+    pub gradient: Gradient,
+    pub rect: Rect,
 }
 
 impl TextItem {
@@ -3826,6 +3838,29 @@ mod tests {
         assert_eq!(mode(&rect), Some(BorderMode::Image { slice: Length::px(1.0) }), "kept without its own");
         let own = json!({"w": 40, "h": 20, "class": "ring", "border_gradient": ["#00ff00", "#ffffff"]});
         assert_eq!(mode(&styled(css, NodeKind::Rect, own)), Some(BorderMode::Layered));
+    }
+
+    #[test]
+    fn gradient_texts_colours_fade_with_the_theme() {
+        let css = ":root { --a: #102030 } @dark { :root { --a: #a0b0c0 } }
+                   .shine { background: linear-gradient(var(--a), #ff0000); background-clip: text; color: transparent }";
+        let mut s =
+            styled(css, NodeKind::Label, json!({"w": 80, "h": 20, "text": "Shine", "class": "shine"}));
+        let first = |s: &Scene| {
+            let t = &s.draw_list().layers[0].texts[0];
+            t.fill.as_ref().expect("a gradient fill").gradient.stops(1.0)[0].color
+        };
+        let t0 = std::time::Instant::now();
+        s.tick(t0);
+        let light = first(&s);
+        s.set_dark(true);
+        assert_eq!(first(&s), light, "it starts from where it was");
+        s.tick(t0 + anim::THEME_FADE / 2);
+        let mid = first(&s);
+        s.tick(t0 + anim::THEME_FADE);
+        let dark = first(&s);
+        assert_eq!((light, dark), (Rgba::parse("#102030").unwrap(), Rgba::parse("#a0b0c0").unwrap()));
+        assert!(mid != light && mid != dark, "on its way: {mid:?}");
     }
 
     #[test]

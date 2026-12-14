@@ -1061,6 +1061,7 @@ pub fn draw(
                     runs: None,
                     stroke: None,
                     effects: None,
+                    fill: None,
                     rect: r,
                     clip,
                 });
@@ -1132,6 +1133,7 @@ pub fn draw(
                                 runs: None,
                                 stroke: None,
                                 effects: None,
+                                fill: None,
                                 rect: text_rect,
                                 clip: clip.intersect(&b),
                             });

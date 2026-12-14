@@ -59,6 +59,12 @@ classes can follow state).
   .sunset { background: linear-gradient(to right in oklab, #f97316, 30%, #7c3aed); }
   .checks { background: repeating-conic-gradient(#ddd 0 25%, white 0 50%); }
   ```
+- **Gradient text**: `background-clip: text` with `color: transparent` fills a
+  label's glyphs with its background gradient (not rich text's or HTML's):
+
+  ```css
+  .title { background: linear-gradient(90deg, #f97316, #db2777); background-clip: text; color: transparent; }
+  ```
 - **Grain**: `background-grain: 0.4` (0 to 1) puts still, film-like noise over
   a background, a flat colour or a gradient. It moves with the widget and a
   state rule may change it:

@@ -239,7 +239,8 @@ impl TextRenderer {
                     &mut metadata_to_depth,
                     &mut rasterize_custom_glyph,
                 )? {
-                    self.glyph_vertices.push(glyph_to_render);
+                    // m7: the text area's paint.
+                    self.glyph_vertices.push(GlyphToRender { paint: text_area.paint, ..glyph_to_render });
                 }
             }
 
@@ -306,7 +307,8 @@ impl TextRenderer {
                         &mut metadata_to_depth,
                         &mut rasterize_custom_glyph,
                     )? {
-                        self.glyph_vertices.push(glyph_to_render);
+                        // m7: the text area's paint.
+                        self.glyph_vertices.push(GlyphToRender { paint: text_area.paint, ..glyph_to_render });
                     }
                 }
             }
@@ -360,6 +362,10 @@ impl TextRenderer {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &atlas.bind_group, &[]);
         pass.set_bind_group(1, &viewport.bind_group, &[]);
+        // m7: the paints, for a cache made with one.
+        if let Some(paint) = &viewport.paint {
+            pass.set_bind_group(2, paint, &[]);
+        }
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.draw(0..4, 0..self.glyph_vertices.len() as u32);
 
@@ -611,5 +617,6 @@ where
             } as u16,
         ],
         depth,
+        paint: 0,
     }))
 }
