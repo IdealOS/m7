@@ -175,6 +175,11 @@ fn packed_radius(q: &QuadItem, scale: f32) -> f32 {
 /// quad.wgsl's `CORNER_UNIT`.
 const CORNER_UNIT: f32 = 8192.0;
 
+/// The quad and backdrop shaders, each after the noise they share (`noise.wgsl`):
+/// the dither's pattern and grain.
+const QUAD_WGSL: &str = concat!(include_str!("noise.wgsl"), include_str!("quad.wgsl"));
+const BACKDROP_WGSL: &str = concat!(include_str!("noise.wgsl"), include_str!("backdrop.wgsl"));
+
 /// What a gradient is, in `GradientInstance::params`'s last slot. A repeating
 /// one is its kind plus [`KIND_REPEATING`] (see `shape_of` in quad.wgsl), which
 /// keeps the instance within its 16 attributes.
@@ -204,6 +209,9 @@ struct GradientInstance {
     colors: [[f32; 4]; MAX_STOPS],
     /// Where along it each colour is: 0 at its start, 1 at its end, maybe past.
     stops: [f32; MAX_STOPS],
+    /// How much grain goes over its fill, 0 to 1 ([`Gradient::grain`]); then
+    /// nothing.
+    effects: [f32; 4],
 }
 
 impl GradientInstance {
@@ -217,12 +225,14 @@ impl GradientInstance {
             line: [0.0; 4],
             colors: [premultiplied(q.color); MAX_STOPS],
             stops: [0.0; MAX_STOPS],
+            effects: [0.0; 4],
         };
         quad.params[3] = KIND_NONE;
         if let Some(g) = &q.gradient {
             let (kind, line, colors, stops) = ramp(g, q.rect, scale);
             (quad.params[3], quad.line, quad.stops) = (kind, line, stops);
             quad.colors = colors.map(premultiplied);
+            quad.effects[0] = g.grain;
         }
         quad
     }
@@ -275,7 +285,7 @@ struct BorderInstance {
     border_stops: [f32; MAX_STOPS],
     /// [`MODE_LAYERED`], [`MODE_IMAGE`] or [`MODE_TILED`]; for an image, how far in from the left
     /// and right edges it's sliced, and from the top and bottom (physical px); and
-    /// nothing.
+    /// how much grain goes over the fill, 0 to 1 ([`Gradient::grain`]).
     mode: [f32; 4],
 }
 
@@ -313,6 +323,7 @@ impl BorderInstance {
                 line[1] += (inside.y - q.rect.y) * scale;
             }
             (quad.params[2], quad.line, quad.colors, quad.stops) = (kind, line, colors.map(pack), stops);
+            quad.mode[3] = g.grain;
         }
         let (kind, line, colors, stops) = ramp(&border.gradient, q.rect, scale);
         (quad.params[3], quad.border_line, quad.border_colors, quad.border_stops) =
@@ -321,7 +332,7 @@ impl BorderInstance {
             // At most all of the rect, as CSS has it.
             let across = slice.of(q.rect.w).clamp(0.0, q.rect.w.max(0.0));
             let down = slice.of(q.rect.h).clamp(0.0, q.rect.h.max(0.0));
-            quad.mode = [MODE_IMAGE, across * scale, down * scale, 0.0];
+            quad.mode = [MODE_IMAGE, across * scale, down * scale, quad.mode[3]];
         }
         quad
     }
@@ -350,7 +361,7 @@ impl BorderInstance {
             border_line,
             border_colors: border_colors.map(pack),
             border_stops,
-            mode: [MODE_TILED, 0.0, 0.0, 0.0],
+            mode: [MODE_TILED, 0.0, 0.0, g.grain],
         }
     }
 }
@@ -708,7 +719,7 @@ impl Renderer {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("quad"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("quad.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(QUAD_WGSL.into()),
         });
         let globals = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("globals"),
@@ -839,7 +850,7 @@ impl Renderer {
 
         let backdrop_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("backdrop"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("backdrop.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(BACKDROP_WGSL.into()),
         });
         let backdrop_attributes =
             wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
@@ -3206,7 +3217,10 @@ mod background_tests {
         assert_eq!((plain.params[3], plain.colors[0]), (KIND_NONE, g));
         // The two layouts are what the pipelines say they are.
         assert_eq!(std::mem::size_of::<QuadInstance>(), 80);
-        assert_eq!(std::mem::size_of::<GradientInstance>(), 15 * 16);
+        assert_eq!(std::mem::size_of::<GradientInstance>(), 16 * 16);
+        // Its grain goes in its effects.
+        let grained = QuadItem { gradient: q.gradient.map(|g| g.with_grain(0.25)), ..q };
+        assert_eq!(GradientInstance::of(&grained, 1.0).effects, [0.25, 0.0, 0.0, 0.0]);
     }
 
     #[test]
@@ -3392,6 +3406,52 @@ mod background_tests {
         assert_eq!(differ, 0, "pixels differ");
         let Some(again) = draw(&second, w, h) else { return };
         assert!(again.pixels == full.pixels, "the same every time");
+    }
+
+    /// Grain on a quad that isn't the backdrop (a widget's background) is keyed
+    /// to the quad, not the screen: the quad moved by whole pixels is the same
+    /// picture moved, give or take the dither's step, where grain keyed to the
+    /// screen would put different noise under it.
+    #[test]
+    fn grain_on_a_quad_moves_with_it() {
+        let (w, h) = (140u32, 110u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let mid = Rgba([110, 120, 130, 255]);
+        let card = |x: f32, y: f32| grainy(Rect { x, y, w: 40.0, h: 30.0 }, mid, 0.6);
+        let at = |x: f32, y: f32| list(vec![quad(screen, Rgba([20, 20, 20, 255])), card(x, y)]);
+        let (Some(a), Some(b)) = (draw(&at(10.0, 10.0), w, h), draw(&at(73.0, 61.0), w, h)) else { return };
+        let mut moved = 0;
+        let mut reds = std::collections::HashSet::new();
+        for y in 0..30 {
+            for x in 0..40 {
+                let (p, q) = (a.pixel(10 + x, 10 + y), b.pixel(73 + x, 61 + y));
+                reds.insert(p[0]);
+                moved = moved.max(p.iter().zip(q).map(|(c, d)| c.abs_diff(d)).max().unwrap());
+            }
+        }
+        assert!(reds.len() > 8, "grained: {} values", reds.len());
+        assert!(moved <= 1, "the grain moved with the card: off by up to {moved}");
+    }
+
+    /// With a solid border round a grained fill (the border pipeline), the grain
+    /// is on the fill only.
+    #[test]
+    fn grain_under_a_border_stays_off_the_border() {
+        let (w, h) = (100u32, 80u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let edge = Rgba([200, 40, 40, 255]);
+        let card = QuadItem {
+            border_width: 4.0,
+            border_color: edge,
+            ..grainy(Rect { x: 10.0, y: 10.0, w: 60.0, h: 40.0 }, Rgba([110, 120, 130, 255]), 0.8)
+        };
+        let Some(img) = draw(&list(vec![quad(screen, Rgba::BLACK), card]), w, h) else { return };
+        for (x, y) in [(11, 11), (40, 12), (68, 30), (12, 48)] {
+            assert_eq!(img.pixel(x, y), edge.0, "the border at {x}, {y}");
+        }
+        let inside: std::collections::HashSet<u8> =
+            (16..64).flat_map(|x| (16..44).map(move |y| (x, y))).map(|(x, y)| img.pixel(x, y)[0]).collect();
+        assert!(inside.len() > 8, "the fill is grained: {} values", inside.len());
     }
 
     /// A still backdrop drawn once into its cache and from it after: whole frames

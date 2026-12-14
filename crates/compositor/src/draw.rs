@@ -79,7 +79,7 @@ pub fn align_of(p: &Props) -> Align {
 /// (fractions of its length, one per colour) put them or else by CSS's rules
 /// ([`Gradient::stops`]). A colour that doesn't resolve means no gradient. Its
 /// shape is [`gradient_shape`]'s; its `gradient_grain` (0 to 1) is how much still
-/// grain the backdrop adds over it ([`Gradient::grain`]).
+/// grain goes over it ([`Gradient::grain`]).
 fn gradient_of(p: &Props, style: &Style, prefix: &str, base: Rgba) -> Option<Gradient> {
     let prop = |name: &str| p.get(&format!("{prefix}{name}"));
     let colors: Vec<Rgba> = match prop("gradient")? {
@@ -92,6 +92,24 @@ fn gradient_of(p: &Props, style: &Style, prefix: &str, base: Rgba) -> Option<Gra
     let grain = num(p, &format!("{prefix}gradient_grain"), 0.0);
     Gradient::new(&colors, at.as_deref(), 180.0)
         .map(|g| g.with_shape(gradient_shape(p, prefix)).with_grain(grain))
+}
+
+/// `quad` with `grain` (0 to 1) over its fill ([`Gradient::grain`]): its
+/// gradient's, or a flat colour's, which becomes a gradient of that one colour,
+/// as only the gradient pipelines draw grain. No grain takes its gradient's off.
+fn with_grain(quad: &mut QuadItem, grain: f32) {
+    if grain.is_nan() || grain <= 0.0 {
+        quad.gradient = quad.gradient.map(|g| g.with_grain(0.0));
+        return;
+    }
+    let gradient = match quad.gradient {
+        Some(g) => g,
+        None => match Gradient::new(&[quad.color, quad.color], None, 180.0) {
+            Some(g) => g,
+            None => return,
+        },
+    };
+    quad.gradient = Some(gradient.with_grain(grain));
 }
 
 /// A Rect's border gradient, from its `border_gradient` props as [`gradient_of`]
@@ -252,6 +270,9 @@ impl Out<'_> {
             quad.border_gradient = style.border_gradient.as_deref().copied();
             quad.square = square;
         }
+        // Its grain goes over the top of its background: the top layer if it
+        // has two, which covers the first inside the border.
+        let grain = style.background_grain.unwrap_or(0.0);
         // The top of two background layers, over the first inside the border,
         // keeping the corners' curve, so the border still shows over both.
         if let Some(top) = style.background_top.as_deref() {
@@ -266,7 +287,10 @@ impl Out<'_> {
             if let Some(quad) = self.layer.quads.last_mut() {
                 quad.gradient = Some(*top);
                 quad.square = square;
+                with_grain(quad, grain);
             }
+        } else if let Some(quad) = self.layer.quads.get_mut(own) {
+            with_grain(quad, grain);
         }
         if let Some([top, right, bottom, left]) = sides {
             let rules = [
@@ -692,12 +716,17 @@ pub fn draw(
             // Its own quad: after its shadow, if it has one, and before any side
             // rules.
             if let Some(quad) = o.layer.quads.get_mut(at) {
+                let sheets = quad.gradient.map_or(0.0, |g| g.grain);
                 if let Some(own) = gradient_of(p, style, "", fill) {
                     quad.gradient = Some(own);
                 }
                 if let Some(own) = border_gradient_of(p, style, border) {
                     quad.border_gradient = Some(own);
                 }
+                // Its own `gradient_grain` beats the sheet's, and goes on
+                // whatever it's filled with, a flat colour too.
+                let grain = p.get("gradient_grain").and_then(Value::as_f64).map_or(sheets, |g| g as f32);
+                with_grain(quad, grain);
             }
         }
         NodeKind::Text | NodeKind::Label => {
@@ -1888,6 +1917,48 @@ mod tests {
         );
         assert_eq!(own.rect, rect);
         assert!(own.gradient.is_some(), "the Rect's own gradient goes on its own quad, not the shadow");
+    }
+
+    #[test]
+    fn background_grain_makes_a_flat_fill_a_one_colour_gradient_with_grain() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = ".grainy { background: #336699; background-grain: 0.4; box-shadow: 0 2px 4px #0004 }
+                   .striped { background: linear-gradient(#ff0000, #0000ff); background-grain: 0.5 }
+                   .two { border: 2px solid transparent; background-grain: 0.3;
+                          background: linear-gradient(#fff, #fff) padding-box, linear-gradient(red, blue) border-box }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let quads = |p: Value| {
+            let p = props(p);
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Rect, &p));
+            let node = Node { kind: NodeKind::Rect, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            let rect = Rect { x: 10.0, y: 10.0, w: 60.0, h: 30.0 };
+            draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
+            layer.quads
+        };
+        let flat = quads(json!({"class": "grainy"}));
+        let [shadow, own] = &flat[..] else { panic!("{flat:?}") };
+        assert!(shadow.gradient.is_none(), "no grain on the shadow");
+        let g = own.gradient.expect("a gradient, so the gradient pipeline draws it");
+        assert_eq!(g.grain, 0.4);
+        let blue = crate::css_color::parse("#336699").unwrap();
+        assert!(g.colors().all(|c| c == blue), "of one colour: {g:?}");
+        // On a gradient it goes on the gradient, keeping its colours.
+        let striped = quads(json!({"class": "striped"}));
+        let g = striped[0].gradient.unwrap();
+        assert_eq!((g.grain, g.colors().next()), (0.5, Some(Rgba([255, 0, 0, 255]))));
+        // Two layers: on the top one only, which covers the first.
+        let two = quads(json!({"class": "two"}));
+        assert_eq!(two.len(), 1, "the gradient-border idiom is one quad: {two:?}");
+        assert_eq!(two[0].gradient.unwrap().grain, 0.3);
+        // A Rect's own prop beats the sheet's, a flat colour's too; 0 takes it off.
+        let own = quads(json!({"class": "grainy", "gradient_grain": 0.9}));
+        assert_eq!(own[1].gradient.unwrap().grain, 0.9);
+        let off = quads(json!({"class": "striped", "gradient_grain": 0}));
+        assert_eq!(off[0].gradient.unwrap().grain, 0.0);
+        let plain = quads(json!({"color": "#ff0000", "gradient_grain": 0.2}));
+        assert_eq!(plain[0].gradient.unwrap().grain, 0.2);
+        assert!(quads(json!({"color": "#ff0000"}))[0].gradient.is_none(), "no grain, no gradient");
     }
 
     #[test]

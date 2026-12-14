@@ -280,6 +280,15 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
         label({ text: "An italic note, in the muted colour.", class: "note" }),
       ),
       section(
+        "Effects (style.css: background-grain on a gradient, a flat colour and a button)",
+        hstack(
+          { gap: 12, align: "center", debug: "effects" },
+          rect({ class: "grain-sunset", w: 120, h: 72 }),
+          rect({ class: "grain-paper", w: 120, h: 72 }),
+          button({ label: "Grainy", class: "grain-button", onClick: () => setClicks((n) => n + 1) }),
+        ),
+      ),
+      section(
         "Transitions (the compositor moves it; the app only sets where to)",
         hstack(
           { gap: 12, align: "center" },

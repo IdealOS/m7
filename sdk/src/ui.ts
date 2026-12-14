@@ -788,6 +788,12 @@ export interface RectProps extends Common {
    */
   gradient_size?: Prop<"closest-side" | "farthest-side" | "closest-corner" | "farthest-corner" | number | [number, number]>;
   /**
+   * Still, film-like grain over its fill, 0 (none) to 1 (the most): a flat
+   * `color` or a gradient. It moves with the rect. Beats a style sheet's
+   * `background-grain`.
+   */
+  gradient_grain?: Prop<number>;
+  /**
    * Shade the border (`border_width` wide) with a gradient instead of
    * `border_color`: from `border_color` to one colour, or through a list, as
    * `gradient` does. It's laid out across the whole rect, as CSS lays out a

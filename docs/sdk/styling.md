@@ -39,6 +39,14 @@ classes can follow state).
   `accent-color`, `caret-color`, `selection-color`, `placeholder-color`.
   The [API reference](../api.md#style-sheets) lists them all, with gradients
   and gradient borders.
+- **Grain**: `background-grain: 0.4` (0 to 1) puts still, film-like noise over
+  a background, a flat colour or a gradient. It moves with the widget and a
+  state rule may change it:
+
+  ```css
+  .card { background: linear-gradient(135deg, #f97316, #db2777); background-grain: 0.5; }
+  .card:hover { background-grain: 0.7; }
+  ```
 - **The cascade**: as on the web, the app's sheet beats the system's, however
   specific the system's rule is. Within a sheet, the more specific rule wins,
   then the later one. A node's own colour props beat both. `color`,

@@ -2,7 +2,9 @@
 // distance field. One instance per rect; four vertices per instance as a strip.
 // A rect's fill can be a linear or radial gradient through up to eight colours,
 // blended in premultiplied sRGB as CSS does. (A full-screen linear one is drawn by
-// backdrop.wgsl instead, much more cheaply.)
+// backdrop.wgsl instead, much more cheaply.) A gradient's fill can have grain over
+// it (noise.wgsl's, which the renderer puts before this file); a flat colour with
+// grain is drawn as a gradient of one colour.
 //
 // Three pipelines share this file, each with its own instance layout: vs_plain/
 // fs_plain for a single colour, which is nearly every quad, vs_main/fs_main
@@ -59,7 +61,7 @@ struct Instance {
     @location(4) clip: vec4<f32>,         // x, y, w, h (physical px)
 };
 
-// A gradient quad, as the vertex shader reads it: the first five of its fifteen
+// A gradient quad, as the vertex shader reads it: the first five of its sixteen
 // vec4s. The fragment shader reads the rest, its colours and stops, from the
 // instance buffer (Gradient, below).
 struct GradientInstance {
@@ -75,7 +77,8 @@ struct GradientInstance {
 // A gradient quad whole, as the instance buffer holds it: GradientInstance, then
 // its colours, premultiplied sRGB (past its last, the last again; with no
 // gradient, its colour is the first), then where along it each colour is: 0 at
-// its start, 1 at its end, maybe past.
+// its start, 1 at its end, maybe past; then its effects: how much grain (0 to 1)
+// goes over its fill, and nothing yet.
 struct Gradient {
     rect: vec4<f32>,
     border_color: vec4<f32>,
@@ -84,6 +87,7 @@ struct Gradient {
     line: vec4<f32>,
     colors: array<vec4<f32>, 8>,
     stops: array<vec4<f32>, 2>,
+    effects: vec4<f32>,
 };
 
 @group(1) @binding(0) var<storage, read> gradients: array<Gradient>;
@@ -234,12 +238,6 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, ins
     return out;
 }
 
-// Interleaved gradient noise: a fixed pattern in [0, 1) by screen pixel, so a
-// partial frame redraws the very same pixels a full one would.
-fn noise(p: vec2<f32>) -> f32 {
-    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
-}
-
 // How far along a gradient of `kind` (1 linear, 2 radial) with `line` (as
 // GradientInstance's) a pixel `local` from the top left of a rect `size` across
 // is: 0 at its start, 1 at its end.
@@ -310,12 +308,25 @@ fn to_linear(s: vec3<f32>) -> vec3<f32> {
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
 
+// Grain of `amount` over a quad at `rect` at fragment `pos`, in sRGB (see
+// noise.wgsl's grain_srgb). It's keyed to where the pixel is in the quad, from
+// its corner rounded to a whole pixel, not to where it is on the frame, so the
+// grain moves with the quad: a window dragged across the screen carries its
+// grain along rather than sliding over it. Within a transformed group, it's
+// where the pixel is before the transform.
+fn quad_grain(pos: vec4<f32>, rect: vec4<f32>, amount: f32) -> f32 {
+    if (amount <= 0.0) {
+        return 0.0;
+    }
+    return grain_srgb(quad_pos(pos) - round(rect.xy), amount);
+}
+
 // The fill at this pixel, linear and not premultiplied, as shade() takes it. A
 // gradient blends the two colours either side of it, premultiplied sRGB as in CSS:
 // before the first stop is the first colour, past the last the last. It is then
 // dithered by up to half a step of the 8-bit target, which hides the bands a
-// smooth gradient otherwise shows; the target is sRGB, so the noise goes on before
-// the colour is made linear.
+// smooth gradient otherwise shows, and grained if it has grain; the target is
+// sRGB, so the noise goes on before the colour is made linear.
 fn fill(in: VOut) -> vec4<f32> {
     var c: vec4<f32>;
     var dither = 0.0;
@@ -334,7 +345,8 @@ fn fill(in: VOut) -> vec4<f32> {
     if (c.a <= 0.0) {
         return vec4<f32>(0.0);
     }
-    return vec4<f32>(to_linear(c.rgb / c.a + vec3<f32>(dither)), c.a);
+    let noisy = dither + quad_grain(in.pos, in.rect, gradients[in.instance].effects.x);
+    return vec4<f32>(to_linear(c.rgb / c.a + vec3<f32>(noisy)), c.a);
 }
 
 @fragment
@@ -365,7 +377,8 @@ struct BorderInstance {
 // A border quad whole, as the instance buffer holds it: BorderInstance, then the
 // fill's gradient (its line, colours and stops), then the border's, laid out
 // across the whole rect, then its mode: 0 layered, 1 an image, 2 tiled; for an
-// image, how far in it's sliced (px). As with gradients, the fragment shader
+// image, how far in it's sliced (px); and how much grain (0 to 1) goes over the
+// fill. As with gradients, the fragment shader
 // reads these from the buffer when it needs them, rather than having them all
 // passed from the vertex shader.
 struct Border {
@@ -488,6 +501,12 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
         fill = fill_ramp(in.instance, along(at, across, in.params.z, borders[in.instance].line), in.params.z);
     } else {
         fill = unpack(borders[in.instance].colors[0]);
+    }
+    // Grain goes over the fill only, before the border's laid with it, so the
+    // border stays clean. Premultiplied, so it's scaled by the fill's alpha.
+    let grained = quad_grain(in.pos, in.rect, borders[in.instance].mode.w);
+    if (grained != 0.0) {
+        fill = vec4<f32>(clamp(fill.rgb + vec3<f32>(grained * fill.a), vec3<f32>(0.0), vec3<f32>(fill.a)), fill.a);
     }
     // The border's gradient, sampled once: where depends on the mode, as does
     // whether it's needed at all. `weight` scales it (an image's border band).

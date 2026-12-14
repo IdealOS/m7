@@ -4,7 +4,8 @@
 //
 // With grain (fs_grain), still film-like noise goes over it too: a fixed pattern by
 // physical pixel, so it never moves and a partial frame redraws exactly what a full
-// one would. Without (fs_main), none of its work is done.
+// one would. Without (fs_main), none of its work is done. The dither's `noise` and
+// `grain` are noise.wgsl's, which the renderer puts before this file.
 
 struct Globals {
     viewport: vec2<f32>, // physical pixels
@@ -47,12 +48,6 @@ fn vs_main(v: VIn) -> VOut {
     return out;
 }
 
-// Interleaved gradient noise, as in quad.wgsl: a fixed pattern in [0, 1) by screen
-// pixel, so a partial frame redraws the very same pixels a full one would.
-fn noise(p: vec2<f32>) -> f32 {
-    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
-}
-
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     return in.color + (noise(frame_pos(in.pos)) * 2.0 - 1.0) * in.amp;
@@ -68,24 +63,6 @@ struct GrainOut {
 @vertex
 fn vs_grain(v: VIn) -> GrainOut {
     return GrainOut(clip_pos(v.pos), v.color, v.amp, v.grain);
-}
-
-// A PCG hash (Jarkko and Olano, "Hash Functions for GPU Rendering", 2020).
-fn pcg(v: u32) -> u32 {
-    let state = v * 747796405u + 2891336453u;
-    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
-// Grain at pixel `p`: white noise, unlike the dither's pattern, which shows its
-// lines when it's this strong. The sum of two uniform halves of one hash, so it's
-// triangular in [-1, 1]: most pixels near the colour, few far off, like film.
-fn grain(p: vec2<f32>) -> f32 {
-    let q = vec2<u32>(max(floor(p), vec2<f32>(0.0)));
-    let h = pcg(q.x + pcg(q.y));
-    let a = f32(h & 0xffffu) / 65535.0;
-    let b = f32(h >> 16u) / 65535.0;
-    return a + b - 1.0;
 }
 
 @fragment

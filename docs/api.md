@@ -961,10 +961,24 @@ own, sent with `open_window`. Layout stays in props.
   (`normal`, `italic`), `border-width` (px, `thin`, `medium`, `thick`),
   `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
   `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
-  out is `medium`, `none` and `currentcolor`). A rule with a
-  state sets colours, gradients, borders and transitions only (a border is
+  out is `medium`, `none` and `currentcolor`), and `background-grain`. A rule with a
+  state sets colours, gradients, borders, grain and transitions only (a border is
   drawn inside the widget, so it never changes a size). A node's own `radius`
   prop beats `border-radius`.
+- **Grain**: `background-grain: <0 to 1>` (or `none`) puts still, film-like
+  noise over a widget's background, a colour or a gradient, as the desktop's
+  grain setting does: 1 moves a colour up to 24 8-bit steps either way, most
+  pixels far less, as strong to the eye in light colours as dark. It's fixed to
+  the widget's own pixels, so it moves with a window rather than sliding over
+  it, and never shimmers while still. Over two background layers it goes on the
+  top one; the border has none. Not inherited; a `:hover` or other state rule
+  may change it, but it snaps rather than fades. A Rect's `gradient_grain` prop
+  beats it.
+
+  ```css
+  .card { background: linear-gradient(135deg, #f97316, #db2777); background-grain: 0.5; }
+  .paper { background: var(--surface-alt); background-grain: 0.3; }
+  ```
 - **Transitions**: how a widget's colours fade when its state changes
   (hovered, pressed, focused, ...). Without one they fade over 120 ms,
   ease-out.
