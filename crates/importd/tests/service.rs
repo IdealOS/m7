@@ -27,6 +27,11 @@ async fn start(dir: &Path, files: &Path) -> Client {
 
 /// The same, with `reader` reading music and pictures.
 async fn start_with(dir: &Path, files: &Path, reader: PathBuf) -> Client {
+    start_full(dir, files, reader, None).await
+}
+
+/// The same, looking album covers up at `covers`.
+async fn start_full(dir: &Path, files: &Path, reader: PathBuf, covers: Option<String>) -> Client {
     let socket = dir.join("bus.sock");
     tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
     let path = dir.join("idealos.db");
@@ -48,6 +53,8 @@ async fn start_with(dir: &Path, files: &Path, reader: PathBuf) -> Client {
         reader,
         // The device is in UTC-8, so a photo's time without an offset is read there.
         zone: importd::photo::Zone::Fixed(-480),
+        covers,
+        cover_pause: Duration::ZERO,
     };
     tokio::spawn(importd::serve(import_bus, config));
     Client::connect(&socket).await.unwrap()
@@ -87,6 +94,12 @@ fn png() -> Vec<u8> {
 /// A second of silent WAV at `path`, tagged (ID3v2) as track `n` of an album
 /// whose cover is `cover`.
 fn tagged_wav(path: &Path, title: &str, n: u32, cover: &[u8]) {
+    wav_of(path, title, "Silence", n, Some(cover));
+}
+
+/// A second of silent WAV at `path`, tagged as track `n` of `album` by The
+/// Testers, with `cover` in it if there is one.
+fn wav_of(path: &Path, title: &str, album: &str, n: u32, cover: Option<&[u8]>) {
     use lofty::config::WriteOptions;
     use lofty::picture::{MimeType, Picture, PictureType};
     use lofty::prelude::*;
@@ -111,11 +124,16 @@ fn tagged_wav(path: &Path, title: &str, n: u32, cover: &[u8]) {
     let mut tag = Tag::new(TagType::Id3v2);
     tag.set_title(title.into());
     tag.set_artist("The Testers".into());
-    tag.set_album("Silence".into());
+    tag.set_album(album.into());
     tag.set_track(n);
-    tag.push_picture(
-        Picture::unchecked(cover.to_vec()).pic_type(PictureType::CoverFront).mime_type(MimeType::Png).build(),
-    );
+    if let Some(cover) = cover {
+        tag.push_picture(
+            Picture::unchecked(cover.to_vec())
+                .pic_type(PictureType::CoverFront)
+                .mime_type(MimeType::Png)
+                .build(),
+        );
+    }
     tag.save_to_path(path, WriteOptions::default()).unwrap();
 }
 
@@ -520,4 +538,95 @@ async fn a_video_comes_in_with_its_size_length_and_a_poster_and_junk_fails() {
     call(&c, "import", json!({"source": source, "paths": paths})).await.unwrap();
     let s = finished(&c).await;
     assert_eq!((s.imported, s.skipped), (0, 2), "{s:?}");
+}
+
+/// A small JPEG, a cover.
+fn jpeg() -> Vec<u8> {
+    importd::photo::sample::jpeg(16, 16, &importd::photo::sample::Spec::default())
+}
+
+/// A stand-in for the iTunes Search API on 127.0.0.1: a search for "Found"
+/// answers with that album (and others that aren't it), any other search with
+/// nothing, and `/cover/600x600bb.jpg` is a JPEG. Returns its address and the
+/// paths asked for.
+fn cover_server() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (b, a) = (base.clone(), asked.clone());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut line = String::new();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            reader.read_line(&mut line).unwrap();
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap() == 0 || header == "\r\n" {
+                    break;
+                }
+            }
+            let path = line.split(' ').nth(1).unwrap_or_default().to_owned();
+            a.lock().unwrap().push(path.clone());
+            let (kind, body): (&str, Vec<u8>) = if path.starts_with("/cover/") {
+                ("image/jpeg", jpeg())
+            } else if path.contains("term=The+Testers+Found") {
+                let answer = json!({"results": [
+                    {"collectionName": "Found Again", "artistName": "The Testers", "artworkUrl100": format!("{b}/wrong/100x100bb.jpg")},
+                    {"collectionName": "Found (Deluxe)", "artistName": "The Testers", "artworkUrl100": format!("{b}/cover/100x100bb.jpg")},
+                ]});
+                ("application/json", answer.to_string().into_bytes())
+            } else {
+                ("application/json", br#"{"resultCount":0,"results":[]}"#.to_vec())
+            };
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&body);
+        }
+    });
+    (format!("{base}/search"), asked)
+}
+
+#[tokio::test]
+async fn albums_without_covers_get_one_found_online_or_from_a_sibling() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-covers-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    wav_of(&files.join("f1.wav"), "F1", "Found", 1, None);
+    wav_of(&files.join("f2.wav"), "F2", "Found", 2, None);
+    wav_of(&files.join("s1.wav"), "S1", "Shared", 1, Some(&png()));
+    wav_of(&files.join("s2.wav"), "S2", "Shared", 2, None);
+    wav_of(&files.join("n1.wav"), "N1", "Nowhere", 1, None);
+    let (search, asked) = cover_server();
+    let c = start_full(&dir.0, &files, env!("CARGO_BIN_EXE_import-reader").into(), Some(search)).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
+    let status = finished(&c).await;
+    assert_eq!(status.imported, 5, "{status:?}");
+
+    let tracks = docs(&c, "Track").await;
+    let by = |t: &str| tracks.iter().find(|d| d.data["title"] == t).unwrap().data.clone();
+    let found = by("F1")["artwork"]["$blob"].as_str().expect("a cover found online").to_owned();
+    assert_eq!(by("F2")["artwork"]["$blob"], json!(found), "one cover for the album");
+    assert_eq!(blob(&c, &found).await, jpeg(), "the 600-pixel cover, not the wrong album's");
+    assert_eq!(by("S2")["artwork"], by("S1")["artwork"], "a sibling's picture, with no lookup");
+    assert!(by("N1").get("artwork").is_none());
+    assert!(by("N1")["coverChecked"].as_i64().is_some(), "marked as looked up");
+    let paths = asked.lock().unwrap().clone();
+    assert_eq!(paths.len(), 3, "a search each for Found and Nowhere, and one cover: {paths:?}");
+    assert!(!paths.iter().any(|p| p.contains("Shared")), "{paths:?}");
+
+    // A refresh asks nothing again: Nowhere was looked up lately.
+    call(&c, "refresh", Value::Null).await.unwrap();
+    finished(&c).await;
+    assert_eq!(asked.lock().unwrap().len(), 3);
+
+    // Undoing the import takes its tracks away, covers and all.
+    let set = status.change_set.expect("a change set");
+    call(&c, "undo", json!({"change_set": set})).await.unwrap();
+    assert!(docs(&c, "Track").await.is_empty());
 }

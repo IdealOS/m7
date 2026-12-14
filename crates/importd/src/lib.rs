@@ -30,6 +30,7 @@
 //! symbolic link on the share can lead importd anywhere else.
 
 pub mod audio;
+pub mod covers;
 pub mod kinds;
 pub mod mdns;
 pub mod photo;
@@ -91,6 +92,10 @@ pub struct Config {
     pub reader: PathBuf,
     /// The time zone a photo's time is in when it doesn't say: the device's.
     pub zone: photo::Zone,
+    /// Where album covers are looked up ([`covers::ITUNES`]), or None not to.
+    pub covers: Option<String>,
+    /// How long to wait between two lookups, so as not to ask too often.
+    pub cover_pause: Duration,
 }
 
 struct Service {
@@ -296,6 +301,7 @@ impl Service {
         tokio::spawn(async move {
             log::info!("importd: importing {} files from {from}", files.len());
             let mut set = None;
+            let music = files.iter().any(|f| f.kind == Kind::Audio);
             for file in files {
                 this.begin(&file.path);
                 let outcome = this.import_one(&opened, &from, &file, &mut set).await;
@@ -308,6 +314,9 @@ impl Service {
             // A fresh reader for the next import: nothing a file did carries over.
             let reader = this.reader.clone();
             let _ = tokio::task::spawn_blocking(move || reader.lock().expect("reader").stop()).await;
+            if music {
+                this.fill_covers().await;
+            }
             this.update(|s| {
                 s.running = false;
                 s.current = None;
@@ -374,7 +383,7 @@ impl Service {
     }
 
     /// Start a refresh: find the pictures without a `thumb` or `taken` now, read
-    /// them again in the background.
+    /// them again in the background; then look up covers for music without.
     async fn refresh(self: &Arc<Self>) -> Result<ImportStatus, BusError> {
         self.claim(None)?;
         let images = match self.stale_images().await {
@@ -404,6 +413,8 @@ impl Service {
             }
             let reader = this.reader.clone();
             let _ = tokio::task::spawn_blocking(move || reader.lock().expect("reader").stop()).await;
+            let covers = this.fill_covers().await;
+            this.update(|s| s.change_set = set.or(covers));
             this.update(|s| {
                 s.running = false;
                 s.current = None;
@@ -416,6 +427,116 @@ impl Service {
             });
         });
         Ok(status)
+    }
+
+    /// Give the albums whose tracks have no `artwork` a cover: one of their own
+    /// tracks' pictures, else one looked up online ([`covers`]). The changes
+    /// are a change set of their own, which this returns: a document takes one
+    /// change per change set, and an import has just made these tracks in its
+    /// own. Undoing the import still takes its tracks away, covers and all.
+    /// Nothing here fails the import: what goes wrong is logged, and an
+    /// unreachable service ends the lookups.
+    async fn fill_covers(&self) -> Option<i64> {
+        let base = self.config.covers.clone()?;
+        let tracks = match self.tracks_for_covers().await {
+            Ok(t) => t,
+            Err(e) => {
+                log::warn!("importd: covers: finding the music: {e}");
+                return None;
+            }
+        };
+        let mut set = None;
+        let set = &mut set;
+        let albums = covers::albums(&tracks, now_ms() - covers::RECHECK_MS);
+        let lookup = Arc::new(covers::Lookup::new(&base));
+        let (mut shared, mut found, mut missed, mut looked) = (0, 0, 0, false);
+        for album in &albums {
+            let what = format!("cover: {}", album.title);
+            let patch = match album.plan() {
+                covers::Plan::Nothing => continue,
+                covers::Plan::Share(hash) => {
+                    shared += 1;
+                    json!({"artwork": {"$blob": hash}})
+                }
+                covers::Plan::Look => {
+                    if looked {
+                        tokio::time::sleep(self.config.cover_pause).await;
+                    }
+                    looked = true;
+                    self.begin(&what);
+                    let (l, a) = (lookup.clone(), album.clone());
+                    let got = tokio::task::spawn_blocking(move || l.cover(&a))
+                        .await
+                        .unwrap_or_else(|e| Err(covers::Miss::Unreachable(e.to_string())));
+                    match got {
+                        Ok(bytes) => match self.store_bytes(&bytes).await {
+                            Ok(hash) => {
+                                found += 1;
+                                json!({"artwork": {"$blob": hash}})
+                            }
+                            Err(e) => {
+                                log::warn!("importd: {what}: storing it: {e}");
+                                continue;
+                            }
+                        },
+                        Err(covers::Miss::Unreachable(e)) => {
+                            log::warn!("importd: covers: stopped, the lookup failed: {e}");
+                            break;
+                        }
+                        Err(miss) => {
+                            if let covers::Miss::Bad(e) = &miss {
+                                log::warn!("importd: {what}: {e}");
+                            }
+                            missed += 1;
+                            json!({covers::CHECKED_FIELD: now_ms()})
+                        }
+                    }
+                }
+            };
+            for id in &album.bare {
+                if let Err(e) = self.patch_in(id, patch.clone(), set).await {
+                    log::warn!("importd: {what}: track {id}: {e}");
+                }
+            }
+        }
+        if shared + found + missed > 0 {
+            log::info!(
+                "importd: covers: {found} albums found online, {shared} took a track's own, {missed} found nowhere"
+            );
+        }
+        self.update(|s| s.current = None);
+        *set
+    }
+
+    /// Every `Track`, with the fields [`covers::albums`] reads, as (id, data).
+    async fn tracks_for_covers(&self) -> Result<Vec<(String, Value)>, String> {
+        const PAGE: usize = 1000;
+        let fields = ["album", "albumArtist", "artist", "artwork", covers::CHECKED_FIELD];
+        let mut found = Vec::new();
+        loop {
+            let query = json!({"type": "Track", "fields": fields, "limit": PAGE, "offset": found.len()});
+            let page: DocsResult = self.db(db::method::QUERY, query).await?;
+            let n = page.docs.len();
+            found.extend(page.docs.into_iter().map(|d| (d.id, Value::Object(d.data))));
+            if n < PAGE {
+                return Ok(found);
+            }
+        }
+    }
+
+    /// Change document `id` by `patch`, in change set `set` (which the first
+    /// change starts, when there's none yet).
+    async fn patch_in(&self, id: &str, patch: Value, set: &mut Option<i64>) -> Result<(), String> {
+        let mut update = json!({"id": id, "patch": patch});
+        if let Some(s) = *set {
+            update["change_set"] = json!(s);
+        }
+        let _: Doc = self.db(db::method::UPDATE, update).await?;
+        if set.is_none() {
+            let versions: HistoryResult = self.db(db::method::HISTORY, json!({"id": id})).await?;
+            *set = versions.versions.last().map(|v| v.change_set);
+        }
+        Ok(())
     }
 
     /// Every `Image` without a `thumb` or a `taken`, with the fields a refresh reads.

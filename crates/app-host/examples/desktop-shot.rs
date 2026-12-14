@@ -405,6 +405,8 @@ async fn start_services(
         dir_root: None,
         reader: dir.join("no-reader"),
         zone: importd::photo::Zone::Fixed(0),
+        covers: None,
+        cover_pause: std::time::Duration::ZERO,
     };
     tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
