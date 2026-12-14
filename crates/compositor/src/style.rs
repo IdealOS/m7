@@ -45,7 +45,10 @@
 //! header (`.table-header`); and `gap` (px), the space between a button's icon
 //! and its label (not inherited); and `background-grain` (0 to 1, or `none`),
 //! still film-like noise over the background, which a rule with a state may set
-//! too (not inherited).
+//! too (not inherited); `text-shadow` (up to four, as CSS writes them, with our
+//! own optional spread as a fourth size) and our own `text-outline` (`<width>
+//! <colour>`, up to four, innermost first), a label's shadows and outlines
+//! behind its glyphs, which inherit and a rule with a state may set.
 //!
 //! `transition` (and `transition-property`, `-duration`, `-timing-function`)
 //! says how a node's colours fade when its state changes, as CSS writes it;
@@ -237,6 +240,11 @@ enum Decl {
     /// `box-shadow`: up to [`MAX_SHADOWS`] shadows, the first on top, or
     /// `none`.
     Shadow(Option<Vec<ShadowDecl>>),
+    /// `text-shadow`: up to [`MAX_SHADOWS`], the first on top, or `none`.
+    TextShadow(Option<Vec<ShadowDecl>>),
+    /// `text-outline`: up to [`MAX_SHADOWS`] bands, innermost first, each a
+    /// shadow whose spread is its width; or `none`.
+    TextOutline(Option<Vec<ShadowDecl>>),
     /// `border-top` and the others, `border-top-width` and the others: one side's
     /// width (top, right, bottom, left).
     BorderSide(usize, f32),
@@ -837,6 +845,8 @@ impl Parser<'_> {
                         | Decl::OutlineWidth(_)
                         | Decl::OutlineOffset(_)
                         | Decl::Shadow(_)
+                        | Decl::TextShadow(_)
+                        | Decl::TextOutline(_)
                         | Decl::Corners(_)
                         | Decl::Corner(..)
                         | Decl::BorderSide(..)
@@ -1004,6 +1014,31 @@ impl Parser<'_> {
                 }
                 let list = items.into_iter().map(shadow).collect::<Result<Vec<_>, String>>()?;
                 Ok(vec![Decl::Shadow(Some(list))])
+            }),
+            "text-shadow" => self.value_with(|t| {
+                if t.trim() == "none" {
+                    return Ok(vec![Decl::TextShadow(None)]);
+                }
+                let items = top_level_items(t);
+                if items.len() > MAX_SHADOWS {
+                    return Err(format!("{t:?}: at most {MAX_SHADOWS} shadows"));
+                }
+                let list = items.into_iter().map(shadow).collect::<Result<Vec<_>, String>>()?;
+                if list.iter().any(|s| s.inset) {
+                    return Err(format!("{t:?}: a text shadow can't be inset"));
+                }
+                Ok(vec![Decl::TextShadow(Some(list))])
+            }),
+            "text-outline" => self.value_with(|t| {
+                if t.trim() == "none" {
+                    return Ok(vec![Decl::TextOutline(None)]);
+                }
+                let items = top_level_items(t);
+                if items.len() > MAX_SHADOWS {
+                    return Err(format!("{t:?}: at most {MAX_SHADOWS} outlines"));
+                }
+                let list = items.into_iter().map(outline).collect::<Result<Vec<_>, String>>()?;
+                Ok(vec![Decl::TextOutline(Some(list))])
             }),
             "border-top" | "border-right" | "border-bottom" | "border-left" => {
                 self.border_side(side_of(name.trim_start_matches("border-")))
@@ -1761,8 +1796,55 @@ fn shadow(t: &str) -> Result<ShadowDecl, String> {
     Ok(ShadowDecl { inset, dx, dy, blur, spread, color: color.unwrap_or(ColorRef::Current) })
 }
 
+/// One band of a `text-outline` list: a width in px, more than 0, and a
+/// colour (`currentcolor` without one), in either order. Kept as a shadow
+/// spread by its width, so it fades as a shadow does.
+fn outline(t: &str) -> Result<ShadowDecl, String> {
+    let (mut width, mut color) = (None, None);
+    for word in words(t) {
+        let n = word.strip_suffix("px").unwrap_or(word);
+        if let Ok(n) = n.parse::<f32>()
+            && n.is_finite()
+            && width.is_none()
+        {
+            width = Some(n);
+        } else if let Some(c) = parse_color_ref(word, true).filter(|_| color.is_none()) {
+            color = Some(c);
+        } else {
+            return Err(format!("{word:?} isn't a width in px or a colour"));
+        }
+    }
+    match width {
+        Some(w) if w > 0.0 => Ok(ShadowDecl {
+            inset: false,
+            dx: 0.0,
+            dy: 0.0,
+            blur: 0.0,
+            spread: w.min(MAX_SHADOW),
+            color: color.unwrap_or(ColorRef::Current),
+        }),
+        _ => Err(format!("{t:?}: an outline is a width in px, more than 0, and a colour")),
+    }
+}
+
 /// The most a shadow may be offset, blurred or spread, in px.
 pub const MAX_SHADOW: f32 = 64.0;
+
+/// A shadow list with its colours resolved against `vars`, `currentcolor`
+/// being `current`; `None` if any colour doesn't resolve.
+fn resolve_shadows(list: &[ShadowDecl], vars: &Vars, current: Rgba) -> Option<Shadows> {
+    let resolved: Option<Vec<BoxShadow>> = list
+        .iter()
+        .map(|d| {
+            let color = match resolve(&d.color, vars)? {
+                Paint::Value(c) => c,
+                Paint::Current => current,
+            };
+            Some(BoxShadow { dx: d.dx, dy: d.dy, blur: d.blur, spread: d.spread, color, inset: d.inset })
+        })
+        .collect();
+    resolved.map(|l| Shadows::new(&l))
+}
 
 /// A node's computed style.
 #[derive(Debug, Clone)]
@@ -1814,6 +1896,13 @@ pub struct Style {
     /// outer ones under its background, inset ones inside its border, over
     /// the background. Not inherited.
     pub shadow: Option<Shadows>,
+    /// `text-shadow`: up to [`MAX_SHADOWS`] shadows behind a label's glyphs,
+    /// the first on top (its `shadow` prop beats it). Inherited, as in CSS.
+    pub text_shadow: Option<Shadows>,
+    /// `text-outline`: up to [`MAX_SHADOWS`] bands round a label's glyphs,
+    /// innermost first, each a shadow whose spread is its width (its
+    /// `outlines` prop beats it). Inherited.
+    pub text_outline: Option<Shadows>,
     /// `gap`: between a widget's icon and its label, in px. Not inherited.
     pub gap: Option<f32>,
     /// `background-grain`: how much still, film-like noise goes over its
@@ -1863,6 +1952,8 @@ impl Style {
             && self.outline_offset == o.outline_offset
             && self.outline_color == o.outline_color
             && self.shadow == o.shadow
+            && self.text_shadow == o.text_shadow
+            && self.text_outline == o.text_outline
             && self.gap == o.gap
             && self.background_grain == o.background_grain
             && self.transition == o.transition
@@ -2047,6 +2138,8 @@ impl Scope {
                 outline_offset: None,
                 outline_color: None,
                 shadow: None,
+                text_shadow: None,
+                text_outline: None,
                 gap: None,
                 background_grain: None,
                 transition: None,
@@ -2124,6 +2217,8 @@ fn inherit(parent: &Style) -> Style {
         outline_offset: None,
         outline_color: None,
         shadow: None,
+        text_shadow: parent.text_shadow,
+        text_outline: parent.text_outline,
         gap: None,
         background_grain: None,
         transition: None,
@@ -2262,28 +2357,23 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::OutlineWidth(w) => style.outline_width = Some(*w),
             Decl::OutlineOffset(o) => style.outline_offset = Some(*o),
             Decl::Shadow(None) => style.shadow = None,
+            // Each colour as it is here; `currentcolor` the colour so far. A
+            // colour that doesn't resolve drops the whole declaration.
             Decl::Shadow(Some(list)) => {
-                // Each colour as it is here; `currentcolor` the colour so far. A
-                // colour that doesn't resolve drops the whole declaration.
-                let resolved: Option<Vec<BoxShadow>> = list
-                    .iter()
-                    .map(|d| {
-                        let color = match resolve(&d.color, vars)? {
-                            Paint::Value(c) => c,
-                            Paint::Current => style.color,
-                        };
-                        Some(BoxShadow {
-                            dx: d.dx,
-                            dy: d.dy,
-                            blur: d.blur,
-                            spread: d.spread,
-                            color,
-                            inset: d.inset,
-                        })
-                    })
-                    .collect();
-                if let Some(list) = resolved {
-                    style.shadow = Some(Shadows::new(&list));
+                if let Some(l) = resolve_shadows(list, vars, style.color) {
+                    style.shadow = Some(l);
+                }
+            }
+            Decl::TextShadow(None) => style.text_shadow = None,
+            Decl::TextShadow(Some(list)) => {
+                if let Some(l) = resolve_shadows(list, vars, style.color) {
+                    style.text_shadow = Some(l);
+                }
+            }
+            Decl::TextOutline(None) => style.text_outline = None,
+            Decl::TextOutline(Some(list)) => {
+                if let Some(l) = resolve_shadows(list, vars, style.color) {
+                    style.text_outline = Some(l);
                 }
             }
             Decl::Gap(g) => style.gap = Some(*g),
@@ -2421,6 +2511,56 @@ mod tests {
         let child = s.compute(&top, &NodeInfo::of(NodeKind::Label, &props(json!({}))));
         assert_eq!(child.border_sides, None, "not inherited");
         assert!(Sheet::parse("rect { border-top: wide }").strict().is_err());
+    }
+
+    #[test]
+    fn text_shadow_and_text_outline_are_lists_inherited_that_a_state_may_set() {
+        let sheet = |css: &str| Sheet::parse(css).strict();
+        let s = Scope::system(
+            Arc::new(
+                sheet(
+                    ".glow { color: #112233; text-shadow: 0 0 8px 2px #ffcc00, 1px 1px; text-outline: 2px #000, #fff 3px }
+                     .glow:hover { text-shadow: none; text-outline: none }
+                     .plain { text-shadow: none }",
+                )
+                .unwrap(),
+            ),
+            false,
+        );
+        let of = |p: Value| style_of(&s, NodeKind::Label, p);
+        let glow = of(json!({"class": "glow"}));
+        let shadows = glow.text_shadow.unwrap();
+        let [first, second] = shadows.as_slice() else { panic!("{shadows:?}") };
+        assert_eq!(
+            (first.blur, first.spread, first.color),
+            (8.0, 2.0, crate::css_color::parse("#ffcc00").unwrap())
+        );
+        assert_eq!((second.dx, second.blur), (1.0, 0.0));
+        assert_eq!(second.color, crate::css_color::parse("#112233").unwrap(), "currentcolor without one");
+        // Outlines innermost first, each a shadow spread by its width, the width
+        // and colour either way round.
+        let bands: Vec<_> =
+            glow.text_outline.unwrap().as_slice().iter().map(|o| (o.spread, o.color.0[0])).collect();
+        assert_eq!(bands, [(2.0, 0), (3.0, 255)]);
+        // Inherited, as CSS's text-shadow is, and a state may set them.
+        let child = s.compute(&glow, &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert_eq!((child.text_shadow, child.text_outline), (glow.text_shadow, glow.text_outline));
+        let hover = of(json!({"class": "glow", "_hover": true}));
+        assert_eq!((hover.text_shadow, hover.text_outline), (None, None));
+        assert_eq!(
+            s.compute(&glow, &NodeInfo::of(NodeKind::Label, &props(json!({"class": "plain"})))).text_shadow,
+            None
+        );
+        for bad in [
+            "a { text-shadow: inset 1px 1px red }",
+            "a { text-shadow: 1px red }",
+            "a { text-outline: red }",
+            "a { text-outline: 0 red }",
+            "a { text-outline: 2px 3px red }",
+            "a { text-outline: 1px red, 1px red, 1px red, 1px red, 1px red }",
+        ] {
+            assert!(sheet(&bad.replace("a {", "label {")).is_err(), "{bad}");
+        }
     }
 
     #[test]

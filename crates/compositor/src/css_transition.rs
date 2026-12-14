@@ -22,8 +22,8 @@
 //!   (its colour and gradient), `background-color`, `background-image`,
 //!   `border-color`, `border-image` (a gradient border's colours),
 //!   `accent-color`; `box-shadow` (its offsets, blur and spread move, and its
-//!   colour fades; from or to none it fades from or to a clear copy); and `all`
-//!   or `none`.
+//!   colour fades; from or to none it fades from or to a clear copy), and
+//!   `text-shadow` and `text-outline` the same way; and `all` or `none`.
 //! - Durations: `ms` or `s` (or a bare `0`), up to [`anim::MAX_DURATION`].
 //! - Timing functions: `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`.
 //! - Delays: only `0`.
@@ -62,6 +62,10 @@ pub enum Property {
     AccentColor,
     /// `box-shadow`: its offsets, blur, spread and colour.
     BoxShadow,
+    /// `text-shadow`, the same.
+    TextShadow,
+    /// `text-outline`: its widths and colours.
+    TextOutline,
 }
 
 impl Property {
@@ -78,6 +82,8 @@ impl Property {
             Property::BorderImage => channel == C::BorderImage,
             Property::AccentColor => channel == C::Accent,
             Property::BoxShadow => channel == C::Shadow,
+            Property::TextShadow => channel == C::TextShadow,
+            Property::TextOutline => channel == C::TextOutline,
         }
     }
 
@@ -92,6 +98,8 @@ impl Property {
             "border-image" | "border-image-source" => Property::BorderImage,
             "accent-color" => Property::AccentColor,
             "box-shadow" => Property::BoxShadow,
+            "text-shadow" => Property::TextShadow,
+            "text-outline" => Property::TextOutline,
             _ => return None,
         })
     }
@@ -99,7 +107,8 @@ impl Property {
 
 /// What the property list says: these properties, or `none`.
 const PROPERTIES: &str = "only colours and shadows fade: color, background, background-color, \
-     background-image, border-color, border-image, accent-color, box-shadow, all or none";
+     background-image, border-color, border-image, accent-color, box-shadow, text-shadow, \
+     text-outline, all or none";
 
 /// A node's computed transition: its three lists, paired up as CSS pairs them.
 /// `properties` empty is `transition-property: none`.
@@ -388,6 +397,12 @@ mod tests {
         assert_eq!(computed("all 90ms").fade(StyleColor::Shadow).map(|f| f.0), Some(ms(90)));
         assert_eq!(computed("background 90ms").fade(StyleColor::Shadow), None, "it snaps");
         assert_eq!(computed("color 1s, box-shadow 2s").fade(StyleColor::Color).map(|f| f.0), Some(ms(1000)));
+        // And text's, each on its own.
+        let text = computed("text-shadow 300ms, text-outline 50ms linear");
+        assert_eq!(text.fade(StyleColor::TextShadow).map(|f| f.0), Some(ms(300)));
+        assert_eq!(text.fade(StyleColor::TextOutline).map(|f| f.0), Some(ms(50)));
+        assert_eq!(text.fade(StyleColor::Shadow), None, "box-shadow isn't named");
+        assert_eq!(computed("all 90ms").fade(StyleColor::TextOutline).map(|f| f.0), Some(ms(90)));
     }
 
     #[test]

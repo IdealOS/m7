@@ -92,6 +92,10 @@ pub enum StyleColor {
     BorderImage,
     /// Its `box-shadow`: offsets, blur, spread and colour.
     Shadow,
+    /// Its `text-shadow`, as `box-shadow`'s.
+    TextShadow,
+    /// Its `text-outline`: each band's width (a spread) and colour.
+    TextOutline,
 }
 
 /// A value a track moves between.

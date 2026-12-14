@@ -57,6 +57,17 @@ classes can follow state).
   .card { background: linear-gradient(135deg, #f97316, #db2777); background-grain: 0.5; }
   .card:hover { background-grain: 0.7; }
   ```
+- **Text shadows and outlines**: on a label, `text-shadow` takes up to four
+  shadows as CSS writes them, plus an optional spread as a fourth size, and
+  our own `text-outline: <width> <colour>, ...` rings the glyphs, innermost
+  first. Both inherit, a state rule may set them and they fade with
+  transitions; a label's own `shadow` or `outlines` prop beats them. Such text
+  is drawn from its curves, which costs more:
+
+  ```css
+  .neon  { color: #fff; text-shadow: 0 0 12px 1px #ff00ff, 0 0 2px #ff00ff; }
+  .badge { color: #fff; text-outline: 2px #b91c1c, 3px #fff; }
+  ```
 - **The cascade**: as on the web, the app's sheet beats the system's, however
   specific the system's rule is. Within a sheet, the more specific rule wins,
   then the later one. A node's own colour props beat both. `color`,

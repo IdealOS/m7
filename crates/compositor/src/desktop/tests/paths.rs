@@ -218,7 +218,7 @@ fn outlines_and_a_shadow_go_under_a_path_outermost_first_and_on_a_label() {
     let text = list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node == b).expect("the label");
     let fx = text.effects.as_deref().expect("its effects");
     assert_eq!(fx.outlines, vec![(Rgba([0, 0, 0, 255]), 2.0)]);
-    let h = fx.shadow.expect("its shadow");
+    let [h] = fx.shadows[..] else { panic!("its shadow: {fx:?}") };
     assert_eq!((h.dx, h.dy, h.blur), (1.0, 1.0, 0.0));
     assert_ne!(h.color, Rgba([0, 0, 0, 128]), "a theme colour");
     assert_eq!(text.reach(), 3.0);

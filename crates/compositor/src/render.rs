@@ -2950,7 +2950,8 @@ fn curve_glyphs(
     let from = t.stroke.as_ref().map_or(0.0, |(_, s)| s.width / 2.0);
     let mut passes: Vec<Pass> = Vec::new();
     if let Some(fx) = fx {
-        if let Some(h) = fx.shadow {
+        // The last listed lowest.
+        for h in fx.shadows.iter().rev() {
             let by = fx.spread() + h.spread + from;
             passes.push(Pass::Spread { color: h.color, by, blur: h.blur, at: (h.dx * scale, h.dy * scale) });
         }
@@ -4836,7 +4837,7 @@ mod text_tests {
             Rgba([0, 0, 255, 255]),
             Rgba([0, 255, 0, 255]),
         );
-        let fx = Effects { outlines: vec![(red, 4.0), (blue, 10.0)], shadow: None };
+        let fx = Effects { outlines: vec![(red, 4.0), (blue, 10.0)], shadows: vec![] };
         let Ok(img) = effects_shot(white, fx) else {
             return eprintln!("no GPU adapter: skipped");
         };
@@ -4852,7 +4853,7 @@ mod text_tests {
         }
         let shadow = Shadow { dx: 12.0, dy: 6.0, blur: 0.0, spread: 0.0, color: green };
         let moved =
-            effects_shot(white, Effects { outlines: vec![(red, 4.0)], shadow: Some(shadow) }).unwrap();
+            effects_shot(white, Effects { outlines: vec![(red, 4.0)], shadows: vec![shadow] }).unwrap();
         let g = bbox(&moved, is([0, 255, 0])).expect("the shadow");
         // The shadow is the outlined glyphs moved: its far sides are moved out.
         assert!(
@@ -4868,7 +4869,7 @@ mod text_tests {
         use crate::scene::{Effects, Shadow};
         let shadow = |blur| Effects {
             outlines: vec![],
-            shadow: Some(Shadow { dx: 0.0, dy: 0.0, blur, spread: 0.0, color: Rgba([255, 255, 255, 255]) }),
+            shadows: vec![Shadow { dx: 0.0, dy: 0.0, blur, spread: 0.0, color: Rgba([255, 255, 255, 255]) }],
         };
         let Ok(hard) = effects_shot(Rgba::TRANSPARENT, shadow(0.0)) else {
             return eprintln!("no GPU adapter: skipped");
