@@ -49,6 +49,16 @@ classes can follow state).
 
   Window and menu shadows come from the system sheet (`.window`,
   `.window:focus` and `.menu-surface`), so an app's sheet can't change them.
+- **Gradients**: `linear-gradient()`, `radial-gradient()` and
+  `conic-gradient()` (and their `repeating-` forms), up to sixteen stops,
+  colour hints, and `in oklab` or `in oklch` to blend through a colour space
+  other than sRGB:
+
+  ```css
+  .wheel  { background: conic-gradient(in oklch, red, yellow, lime, cyan, blue, magenta, red); }
+  .sunset { background: linear-gradient(to right in oklab, #f97316, 30%, #7c3aed); }
+  .checks { background: repeating-conic-gradient(#ddd 0 25%, white 0 50%); }
+  ```
 - **Grain**: `background-grain: 0.4` (0 to 1) puts still, film-like noise over
   a background, a flat colour or a gradient. It moves with the widget and a
   state rule may change it:

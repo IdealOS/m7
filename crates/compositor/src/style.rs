@@ -2296,10 +2296,10 @@ fn gradient(g: &GradientRef, vars: &Vars, current: Rgba) -> Option<Gradient> {
                 Paint::Value(c) => c,
                 Paint::Current => current,
             };
-            Some(ColorStop { color, at: s.at })
+            Some(ColorStop { color, at: s.at, hint: s.hint })
         })
         .collect();
-    Gradient::from_stops(&stops?, g.shape).map(|r| r.with_repeating(g.repeating))
+    Gradient::from_stops(&stops?, g.shape).map(|r| r.with_repeating(g.repeating).with_space(g.space))
 }
 
 fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
@@ -3321,7 +3321,7 @@ mod tests {
         // Stops keep their positions.
         let placed =
             Scope::system(sheet("label { background: linear-gradient(#000000 10px, #ffffff 50%) }"), false);
-        let g = *style_of(&placed, NodeKind::Label, json!({})).background_image.unwrap();
+        let g = (*style_of(&placed, NodeKind::Label, json!({})).background_image.unwrap()).clone();
         assert_eq!(
             g.stops(100.0),
             vec![Stop { color: hex("#000000"), at: 0.1 }, Stop { color: hex("#ffffff"), at: 0.5 }]
@@ -3332,12 +3332,12 @@ mod tests {
     #[test]
     fn a_bad_gradient_is_dropped_and_said_where() {
         let (at, l, _) = forgiving(
-            "label {\n  background: #111111;\n  background: conic-gradient(red, blue);\n  background-image: url(x.png) }",
+            "label {\n  background: #111111;\n  background: conic-gradient(red, blue 1px);\n  background-image: url(x.png) }",
         );
         assert_eq!(at, [(3, 15), (4, 21)]);
         assert_eq!((l.background, l.background_image), (Some(hex("#111111")), None));
-        let errors = Sheet::parse("label { background: linear-gradient(red, 30%, blue) }").errors;
-        assert!(errors[0].message.contains("colour hints"), "{errors:?}");
+        let errors = Sheet::parse("label { background: linear-gradient(red, 30%, 40%, blue) }").errors;
+        assert!(errors[0].message.contains("colour hint"), "{errors:?}");
         let errors = Sheet::parse("label { background-image: #ff0000 }").errors;
         assert!(errors[0].message.contains("a gradient"), "{errors:?}");
     }

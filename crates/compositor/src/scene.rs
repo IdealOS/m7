@@ -513,7 +513,7 @@ impl QuadItem {
 
 /// A border's gradient, laid out across the whole rect (CSS's border box), and how
 /// it fills the border.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BorderGradient {
     pub gradient: Gradient,
     pub mode: BorderMode,
@@ -545,9 +545,21 @@ pub enum BorderMode {
     Image { slice: Length },
 }
 
-/// The most colours a gradient can have. Each one travels with its quad to the GPU,
-/// which caps how many there can be.
-pub const MAX_STOPS: usize = 8;
+/// The most colours a gradient can have, once laid out (colour hints and other
+/// colour spaces add stops: see [`Gradient::stops`]). Each one travels with its
+/// quad to the GPU, which caps how many there can be.
+pub const MAX_STOPS: usize = 16;
+
+/// The colour space a gradient blends its colours in, as CSS's `in
+/// <colorspace>` says: premultiplied sRGB unless it says otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Interp {
+    #[default]
+    Srgb,
+    Oklab,
+    /// Oklch, its hues the shorter way round.
+    Oklch,
+}
 
 /// Where one of a gradient's colours is along it, as CSS writes it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -565,6 +577,16 @@ pub enum StopAt {
 pub struct ColorStop {
     pub color: Rgba,
     pub at: Option<StopAt>,
+    /// A colour hint after it: where between it and the next stop their
+    /// colours are half and half (CSS's `red, 20%, blue`).
+    pub hint: Option<StopAt>,
+}
+
+impl ColorStop {
+    /// `color` at `at`, with no hint after it.
+    pub fn new(color: Rgba, at: Option<StopAt>) -> ColorStop {
+        ColorStop { color, at, hint: None }
+    }
 }
 
 /// One of a gradient's colours, and where along it the colour is once laid out
@@ -634,6 +656,10 @@ pub enum GradientShape {
     /// 0.5, 0.5 are its middle, and outside it is allowed), out to `size`:
     /// circles if `circle`, else ellipses.
     Radial { circle: bool, center: [Length; 2], size: Extent },
+    /// Round `center`, clockwise from `from` degrees (0 straight up, as CSS's
+    /// `conic-gradient(from 90deg at 30% 40%, ...)`): its stops are where in the
+    /// turn they are, 0 to 1.
+    Conic { from: f32, center: [Length; 2] },
 }
 
 /// A gradient laid out across a box, in the units the box was given in.
@@ -647,6 +673,10 @@ pub enum Geometry {
     /// ring is at. A point `p` from the box's top left is
     /// `length((p - center) / radii)` along.
     Ellipse { center: [f32; 2], radii: [f32; 2] },
+    /// Round a point: its centre, from the box's top left, and where the turn
+    /// starts, in degrees clockwise from straight up. A point `p` is
+    /// `(angle of p - center from straight up - from) / 360` along, 0 to 1.
+    Conic { center: [f32; 2], from: f32 },
 }
 
 impl Geometry {
@@ -656,12 +686,15 @@ impl Geometry {
         match *self {
             Geometry::Line { len, .. } => len,
             Geometry::Ellipse { radii, .. } => radii[0],
+            // Its stops are fractions of a turn, never lengths.
+            Geometry::Conic { .. } => 1.0,
         }
     }
 }
 
 /// A gradient across a quad, through two to [`MAX_STOPS`] colours, in `shape`.
-/// As in CSS, colours blend in premultiplied sRGB ([`mix_premultiplied`]).
+/// As in CSS, colours blend in premultiplied sRGB ([`mix_premultiplied`]),
+/// unless `space` says Oklab or Oklch.
 ///
 /// Its size, and where stops placed by lengths are, depend on the box: it's what
 /// was asked for, laid out for each box by [`Gradient::geometry`] and
@@ -669,10 +702,11 @@ impl Geometry {
 ///
 /// A `repeating` one, as CSS's `repeating-linear-gradient()`, starts over past its
 /// last stop and before its first: the run from first to last tiles the line.
-#[derive(Debug, Clone, Copy, PartialEq)]
+///
+/// Its stops are shared, so cloning one (a style's into a quad) copies none.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Gradient {
-    stops: [ColorStop; MAX_STOPS],
-    len: usize,
+    stops: Arc<[ColorStop]>,
     pub shape: GradientShape,
     pub repeating: bool,
     /// How much still grain (film-like noise) to add over it, 0 for none to 1 for
@@ -681,6 +715,8 @@ pub struct Gradient {
     /// a quad (quad.wgsl) to its own, from its corner, so it moves with the quad.
     /// Either way a still one never shimmers.
     pub grain: f32,
+    /// The colour space its colours blend in.
+    pub space: Interp,
 }
 
 impl Gradient {
@@ -691,9 +727,12 @@ impl Gradient {
         if stops.len() < 2 {
             return None;
         }
-        let mut all = [stops[0]; MAX_STOPS];
-        all[..stops.len()].copy_from_slice(stops);
-        Some(Gradient { stops: all, len: stops.len(), shape, repeating: false, grain: 0.0 })
+        Some(Gradient { stops: stops.into(), shape, repeating: false, grain: 0.0, space: Interp::Srgb })
+    }
+
+    /// The same, blending in `space`.
+    pub fn with_space(self, space: Interp) -> Gradient {
+        Gradient { space, ..self }
     }
 
     /// The same, repeating or not (see [`Gradient`]).
@@ -704,13 +743,12 @@ impl Gradient {
     /// The same stops in `colors` instead, as many as it has (a transition
     /// moves them).
     pub fn with_colors(self, colors: &[Rgba]) -> Gradient {
-        if colors.len() < self.len {
+        if colors.len() < self.stops.len() {
             return self;
         }
         let stops: Vec<ColorStop> =
             self.color_stops().iter().zip(colors).map(|(s, &color)| ColorStop { color, ..*s }).collect();
-        Gradient::from_stops(&stops, self.shape)
-            .map_or(self, |g| g.with_repeating(self.repeating).with_grain(self.grain))
+        Gradient { stops: stops.into(), ..self }
     }
 
     /// The same with `grain` (see [`Gradient::grain`]), kept between 0 and 1.
@@ -731,9 +769,8 @@ impl Gradient {
         let stops: Vec<ColorStop> = colors
             .iter()
             .enumerate()
-            .map(|(i, &color)| ColorStop {
-                color,
-                at: at.map(|at| at[i]).filter(|a| a.is_finite()).map(StopAt::Fraction),
+            .map(|(i, &color)| {
+                ColorStop::new(color, at.map(|at| at[i]).filter(|a| a.is_finite()).map(StopAt::Fraction))
             })
             .collect();
         Gradient::from_stops(&stops, GradientShape::Linear { angle })
@@ -741,7 +778,7 @@ impl Gradient {
 
     /// Its stops as asked for, in order.
     pub fn color_stops(&self) -> &[ColorStop] {
-        &self.stops[..self.len]
+        &self.stops
     }
 
     /// Its colours, in order.
@@ -758,25 +795,25 @@ impl Gradient {
     /// `background-image`: each colour composited over it. That's exact, not an
     /// approximation: compositing over one colour is linear in the premultiplied
     /// colour, so it can be done to the stops before they're blended.
-    pub fn over(mut self, under: Rgba) -> Gradient {
-        if under.0[3] > 0 {
-            for stop in &mut self.stops[..self.len] {
-                stop.color = composite(stop.color, under);
-            }
+    pub fn over(self, under: Rgba) -> Gradient {
+        if under.0[3] == 0 {
+            return self;
         }
-        self
+        let stops: Vec<ColorStop> =
+            self.stops.iter().map(|s| ColorStop { color: composite(s.color, under), ..*s }).collect();
+        Gradient { stops: stops.into(), ..self }
     }
 
     /// With `top` over each of its colours, as CSS paints a border over a
     /// `border-box` background. Exact, as "over" is linear in premultiplied
     /// colour, which is what the stops blend in.
-    pub fn under(mut self, top: Rgba) -> Gradient {
-        if top.0[3] > 0 {
-            for stop in &mut self.stops[..self.len] {
-                stop.color = composite(top, stop.color);
-            }
+    pub fn under(self, top: Rgba) -> Gradient {
+        if top.0[3] == 0 {
+            return self;
         }
-        self
+        let stops: Vec<ColorStop> =
+            self.stops.iter().map(|s| ColorStop { color: composite(top, s.color), ..*s }).collect();
+        Gradient { stops: stops.into(), ..self }
     }
 
     /// Laid out across a `w` by `h` box, as CSS lays it out.
@@ -822,6 +859,9 @@ impl Gradient {
                 };
                 Geometry::Ellipse { center: c, radii: radii.map(|r| r.max(0.0)) }
             }
+            GradientShape::Conic { from, center } => {
+                Geometry::Conic { center: [center[0].of(w), center[1].of(h)], from }
+            }
         }
     }
 
@@ -860,7 +900,118 @@ impl Gradient {
                 from = i;
             }
         }
-        given.iter().zip(at).map(|(s, a)| Stop { color: s.color, at: a.unwrap_or(0.0) }).collect()
+        let placed: Vec<Stop> =
+            given.iter().zip(at).map(|(s, a)| Stop { color: s.color, at: a.unwrap_or(0.0) }).collect();
+        // Each hint where it is, held between its stops.
+        let hints: Vec<Option<f32>> = given
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let h = match s.hint? {
+                    StopAt::Fraction(f) => f,
+                    StopAt::Px(px) if len > 0.0 => px / len,
+                    StopAt::Px(_) => 0.0,
+                };
+                let next = placed.get(i + 1)?;
+                h.is_finite().then(|| h.clamp(placed[i].at, next.at.max(placed[i].at)))
+            })
+            .collect();
+        expand(placed, &hints, self.space)
+    }
+}
+
+/// `stops` with stops added between them where a segment's colours don't
+/// blend straight across in premultiplied sRGB, as the GPU blends them: where
+/// it has a colour hint (`hints[i]`, between stop `i` and the next), or its
+/// colours blend in Oklab or Oklch. Each such segment gets an even share of
+/// the room left under [`MAX_STOPS`], placed so the GPU's straight blends
+/// between them follow the curve. With no room, a segment blends straight, as
+/// in sRGB with no hint. A hard edge (two stops at one place) needs none.
+fn expand(stops: Vec<Stop>, hints: &[Option<f32>], space: Interp) -> Vec<Stop> {
+    let n = stops.len();
+    let curved = |i: usize| {
+        let (a, b) = (stops[i], stops[i + 1]);
+        b.at > a.at && (hints[i].is_some() || (space != Interp::Srgb && a.color != b.color))
+    };
+    let bent: Vec<usize> = (0..n - 1).filter(|&i| curved(i)).collect();
+    if bent.is_empty() || n >= MAX_STOPS {
+        return stops;
+    }
+    let room = MAX_STOPS - n;
+    let mut out = Vec::with_capacity(MAX_STOPS);
+    for i in 0..n - 1 {
+        let (a, b) = (stops[i], stops[i + 1]);
+        out.push(a);
+        let Some(rank) = bent.iter().position(|&j| j == i) else { continue };
+        let mut more = room / bent.len() + usize::from(rank < room % bent.len());
+        // An odd number, for a hint, so the middle one is half and half.
+        if hints[i].is_some() && more.is_multiple_of(2) {
+            more = more.saturating_sub(1);
+        }
+        // The hint's exponent, as CSS curves a hinted blend: how far along the
+        // segment a point is, raised to it, is how much of the next colour it
+        // has (half at the hint).
+        let exponent = hints[i].map(|h| {
+            let h = ((h - a.at) / (b.at - a.at)).clamp(1e-4, 1.0 - 1e-4);
+            0.5f32.ln() / h.ln()
+        });
+        for k in 1..=more {
+            // Evenly in how much of the next colour there is, so one stop
+            // lands right on a hint's half and half.
+            let w = k as f32 / (more + 1) as f32;
+            let p = exponent.map_or(w, |e| w.powf(1.0 / e));
+            out.push(Stop { color: blend(a.color, b.color, w, space), at: a.at + (b.at - a.at) * p });
+        }
+    }
+    out.push(stops[n - 1]);
+    out
+}
+
+/// `k` of the way from `a` to `b`, blended in `space` with alpha premultiplied,
+/// as CSS blends a gradient's colours.
+pub fn blend(a: Rgba, b: Rgba, k: f32, space: Interp) -> Rgba {
+    let alpha = |c: Rgba| c.0[3] as f32 / 255.0;
+    let (aa, ab) = (alpha(a), alpha(b));
+    let al = aa + (ab - aa) * k;
+    if al <= 0.0 {
+        return Rgba::TRANSPARENT;
+    }
+    let mixed = |x: [f32; 3], y: [f32; 3]| -> [f32; 3] {
+        std::array::from_fn(|i| (x[i] * aa + (y[i] * ab - x[i] * aa) * k) / al)
+    };
+    let a8 = (al * 255.0).round().clamp(0.0, 255.0) as u8;
+    match space {
+        Interp::Srgb => {
+            let rgb = |c: Rgba| [c.0[0] as f32, c.0[1] as f32, c.0[2] as f32];
+            let m = mixed(rgb(a), rgb(b)).map(|v| v.round().clamp(0.0, 255.0) as u8);
+            Rgba([m[0], m[1], m[2], a8])
+        }
+        Interp::Oklab => crate::anim::from_oklab(mixed(crate::anim::oklab(a), crate::anim::oklab(b)), a8),
+        Interp::Oklch => {
+            let lch = |c: Rgba| {
+                let [l, x, y] = crate::anim::oklab(c);
+                [l, x.hypot(y), y.atan2(x).to_degrees()]
+            };
+            let (mut x, mut y) = (lch(a), lch(b));
+            // A grey has no hue: it takes the other's, as CSS's missing hue.
+            const GREY: f32 = 2e-4;
+            if x[1] < GREY {
+                x[2] = y[2];
+            }
+            if y[1] < GREY {
+                y[2] = x[2];
+            }
+            // The shorter way round.
+            if y[2] - x[2] > 180.0 {
+                y[2] -= 360.0;
+            } else if x[2] - y[2] > 180.0 {
+                y[2] += 360.0;
+            }
+            // Lightness and chroma premultiplied; the hue not.
+            let [l, c, _] = mixed(x, y);
+            let h = (x[2] + (y[2] - x[2]) * k).to_radians();
+            crate::anim::from_oklab([l, c * h.cos(), c * h.sin()], a8)
+        }
     }
 }
 
@@ -1508,13 +1659,13 @@ impl Scene {
         if let (Some(Val::Colors(colors, len)), Some(g)) =
             (anim.value(id, Channel::Style(StyleColor::Image)), style.background_image.as_deref())
         {
-            style.background_image = Some(Arc::new(g.with_colors(&colors[..len])));
+            style.background_image = Some(Arc::new(g.clone().with_colors(&colors[..len])));
         }
         if let (Some(Val::Colors(colors, len)), Some(b)) =
             (anim.value(id, Channel::Style(StyleColor::BorderImage)), style.border_gradient.as_deref())
         {
-            let gradient = b.gradient.with_colors(&colors[..len]);
-            style.border_gradient = Some(Arc::new(BorderGradient { gradient, ..*b }));
+            let gradient = b.gradient.clone().with_colors(&colors[..len]);
+            style.border_gradient = Some(Arc::new(BorderGradient { gradient, mode: b.mode }));
         }
         style
     }
@@ -1590,19 +1741,22 @@ impl Scene {
             let pairs = [
                 (
                     StyleColor::Image,
-                    old.background_image.as_deref().copied(),
-                    new.background_image.as_deref().copied(),
+                    old.background_image.as_deref().cloned(),
+                    new.background_image.as_deref().cloned(),
                 ),
                 (
                     StyleColor::BorderImage,
-                    borders.0.filter(|b| borders.1.is_some_and(|n| n.mode == b.mode)).map(|b| b.gradient),
-                    borders.1.map(|b| b.gradient),
+                    borders
+                        .0
+                        .filter(|b| borders.1.is_some_and(|n| n.mode == b.mode))
+                        .map(|b| b.gradient.clone()),
+                    borders.1.map(|b| b.gradient.clone()),
                 ),
             ];
             for (channel, from, to) in pairs {
                 if let (Some(from), Some(to)) = (from, to)
                     && from != to
-                    && from.with_colors(&to.colors().collect::<Vec<_>>()) == to
+                    && from.clone().with_colors(&to.colors().collect::<Vec<_>>()) == to
                 {
                     let colors = |g: Gradient| Val::colors(&g.colors().collect::<Vec<_>>());
                     let (duration, ease) = how(channel);
@@ -3462,6 +3616,7 @@ mod tests {
     fn a_radial_gradient_reaches_as_far_as_its_extent_says() {
         let g = Gradient::new(&[Rgba::BLACK, Rgba::TRANSPARENT], None, 180.0).unwrap();
         let rings = |circle, center: [f32; 2], size| match g
+            .clone()
             .with_shape(GradientShape::Radial { circle, center: center.map(Length::fraction), size })
             .geometry(400.0, 200.0)
         {
@@ -3506,6 +3661,53 @@ mod tests {
     }
 
     #[test]
+    fn hints_and_colour_spaces_add_stops_that_follow_their_curve() {
+        let (red, blue) = (Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255]));
+        let two = |hint: Option<StopAt>, space| {
+            let stops = [ColorStop { hint, ..ColorStop::new(red, None) }, ColorStop::new(blue, None)];
+            Gradient::from_stops(&stops, GradientShape::Linear { angle: 90.0 })
+                .unwrap()
+                .with_space(space)
+                .stops(100.0)
+        };
+        // Plain sRGB with no hint: the two stops, blended straight by the GPU.
+        assert_eq!(two(None, Interp::Srgb).len(), 2);
+        // A hint at 20%: as many stops as there's room for, an odd number between
+        // so one is half and half, at 20%.
+        let hinted = two(Some(StopAt::Fraction(0.2)), Interp::Srgb);
+        assert_eq!(hinted.len(), MAX_STOPS - 1);
+        assert!(hinted.windows(2).all(|w| w[0].at <= w[1].at), "in order");
+        let half = hinted.iter().find(|s| (s.at - 0.2).abs() < 1e-4).expect("a stop on the hint");
+        assert!(half.color.0[0].abs_diff(128) <= 1 && half.color.0[2].abs_diff(128) <= 1, "{:?}", half.color);
+        // A hint in px is placed along the line.
+        let px = two(Some(StopAt::Px(80.0)), Interp::Srgb);
+        assert!(px.iter().any(|s| (s.at - 0.8).abs() < 1e-4));
+        // Oklab's middle of red and blue isn't sRGB's: it's lighter, and
+        // Oklch's goes round the hue through magenta, more saturated still.
+        let mid = |space| two(None, space)[MAX_STOPS / 2].color;
+        let lab = mid(Interp::Oklab);
+        assert!(lab.0[0] > 128 && lab.0[2] > 128, "{lab:?}");
+        let lch = mid(Interp::Oklch);
+        assert!(lch.0[1] < lab.0[1], "less green than Oklab's: {lch:?} vs {lab:?}");
+        // The same colour either end needs no stops between, in any space.
+        let same = [ColorStop::new(red, None), ColorStop::new(red, None)];
+        let flat = Gradient::from_stops(&same, GradientShape::Linear { angle: 90.0 }).unwrap();
+        assert_eq!(flat.with_space(Interp::Oklch).stops(1.0).len(), 2);
+    }
+
+    #[test]
+    fn a_conic_gradient_lays_out_round_its_centre_from_its_angle() {
+        let g = Gradient::new(&[Rgba::BLACK, Rgba::TRANSPARENT], None, 180.0).unwrap();
+        let shape = GradientShape::Conic { from: 30.0, center: [Length::fraction(0.25), Length::px(10.0)] };
+        assert_eq!(
+            g.with_shape(shape).geometry(400.0, 200.0),
+            Geometry::Conic { center: [100.0, 10.0], from: 30.0 }
+        );
+        // Its stops are fractions of the turn: a px one has no length to be along.
+        assert_eq!(Geometry::Conic { center: [0.0; 2], from: 0.0 }.len(), 1.0);
+    }
+
+    #[test]
     fn a_gradients_stops_are_placed_by_the_css_rules() {
         let (a, b, c) = (Rgba([1, 0, 0, 255]), Rgba([2, 0, 0, 255]), Rgba([3, 0, 0, 255]));
         let at = |g: Option<Gradient>| g.map(|g| g.stops(1.0).iter().map(|s| s.at).collect::<Vec<_>>());
@@ -3518,14 +3720,14 @@ mod tests {
         let nan = Gradient::new(&[a, b, c], Some(&[0.0, f32::NAN, 1.0]), 180.0);
         assert_eq!(at(nan), Some(vec![0.0, 0.5, 1.0]));
         assert_eq!(Gradient::new(&[a], None, 180.0), None, "one colour is no gradient");
-        let nine = [a, b, c, a, b, c, a, b, c];
-        assert_eq!(Gradient::new(&nine, None, 180.0).map(|g| g.stops(1.0).len()), Some(MAX_STOPS));
+        let many = [a; MAX_STOPS + 1];
+        assert_eq!(Gradient::new(&many, None, 180.0).map(|g| g.stops(1.0).len()), Some(MAX_STOPS));
     }
 
     #[test]
     fn unplaced_stops_spread_between_their_placed_neighbours() {
         let red = Rgba([255, 0, 0, 255]);
-        let stop = |at: Option<StopAt>| ColorStop { color: red, at };
+        let stop = |at: Option<StopAt>| ColorStop::new(red, at);
         let (f, px) = (|v| Some(StopAt::Fraction(v)), |v| Some(StopAt::Px(v)));
         let at = |stops: &[ColorStop], len: f32| {
             Gradient::from_stops(stops, GradientShape::Linear { angle: 180.0 })
@@ -3572,7 +3774,7 @@ mod tests {
         let list = json!({"w": 10, "h": 10, "gradient": ["$desktop", "#ff0000", "$desktop-end"]});
         s.apply_all([create(1, NodeKind::Rect, list), insert(ROOT, 1)]);
         let colours = |s: &Scene| -> Vec<Rgba> {
-            let g = s.draw_list().layers[0].quads[0].gradient.expect("a gradient");
+            let g = s.draw_list().layers[0].quads[0].gradient.clone().expect("a gradient");
             g.stops(1.0).iter().map(|st| st.color).collect()
         };
         let t0 = std::time::Instant::now();
@@ -3597,7 +3799,7 @@ mod tests {
         let props = json!({"w": 10, "h": 10, "border_width": 2, "border_gradient": ["$desktop", "#ff0000"]});
         s.apply_all([create(1, NodeKind::Rect, props), insert(ROOT, 1)]);
         let first = |s: &Scene| -> Rgba {
-            let b = s.draw_list().layers[0].quads[0].border_gradient.expect("a border gradient");
+            let b = s.draw_list().layers[0].quads[0].border_gradient.clone().expect("a border gradient");
             b.gradient.stops(1.0)[0].color
         };
         let t0 = std::time::Instant::now();
@@ -3615,7 +3817,7 @@ mod tests {
     #[test]
     fn a_sheets_gradient_border_is_drawn_and_a_rects_own_beats_it() {
         let css = ".ring { border: 4px solid transparent; border-image: linear-gradient(90deg, #ff0000, #0000ff) 1 }";
-        let mode = |s: &Scene| s.draw_list().layers[0].quads[0].border_gradient.map(|b| b.mode);
+        let mode = |s: &Scene| s.draw_list().layers[0].quads[0].border_gradient.as_ref().map(|b| b.mode);
         let group = styled(css, NodeKind::Group, json!({"w": 40, "h": 20, "class": "ring"}));
         assert_eq!(mode(&group), Some(BorderMode::Image { slice: Length::px(1.0) }));
         assert_eq!(group.draw_list().layers[0].quads[0].border_width, 4.0);
@@ -3631,7 +3833,7 @@ mod tests {
                    .ring { border: 4px solid transparent; border-image: linear-gradient(var(--a), #ffffff) 1 }";
         let mut s = styled(css, NodeKind::Group, json!({"w": 40, "h": 20, "class": "ring"}));
         let first = |s: &Scene| {
-            s.draw_list().layers[0].quads[0].border_gradient.unwrap().gradient.stops(1.0)[0].color
+            s.draw_list().layers[0].quads[0].border_gradient.clone().unwrap().gradient.stops(1.0)[0].color
         };
         let t0 = std::time::Instant::now();
         s.tick(t0);
@@ -3657,7 +3859,7 @@ mod tests {
 
     fn first_gradient(s: &Scene) -> (Rgba, Option<Vec<Rgba>>) {
         let q = &s.draw_list().layers[0].quads[0];
-        (q.color, q.gradient.map(|g| g.stops(1.0).iter().map(|st| st.color).collect()))
+        (q.color, q.gradient.as_ref().map(|g| g.stops(1.0).iter().map(|st| st.color).collect()))
     }
 
     #[test]
