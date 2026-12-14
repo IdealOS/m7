@@ -847,7 +847,8 @@ way (a box blur; 0 is a hard shadow): a drop shadow, or with no offset, a glow.
 Each glyph's grown outline is made once for its size and kept, and the blur is
 done as the curves are drawn, with nothing drawn offscreen. At most 16
 outlines; widths, offsets and blurs at most 1000. Text with either is drawn
-from its curves.
+from its curves. A sheet can set them too, as `text-shadow` and `text-outline`
+(see Style sheets); these props beat the sheet's.
 An `image` shows the PNG or JPEG blob its `blob` prop names, fetched as the app
 (so only one the app may read) and decoded once however many images show it;
 setting `blob` to another hash shows that one (a card turned face up).
@@ -961,8 +962,9 @@ own, sent with `open_window`. Layout stays in props.
   (`normal`, `italic`), `border-width` (px, `thin`, `medium`, `thick`),
   `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
   `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
-  out is `medium`, `none` and `currentcolor`), `box-shadow` and `background-grain`. A rule with a
-  state sets colours, gradients, borders, grain and transitions only (a border is
+  out is `medium`, `none` and `currentcolor`), `box-shadow`, `background-grain`,
+  `text-shadow` and `text-outline`. A rule with a
+  state sets colours, gradients, borders, shadows, outlines, grain and transitions only (a border is
   drawn inside the widget, so it never changes a size). A node's own `radius`
   prop beats `border-radius`.
 - **Shadows**: `box-shadow` takes up to four shadows, comma-separated, the
@@ -994,6 +996,23 @@ own, sent with `open_window`. Layout stays in props.
   .card { background: linear-gradient(135deg, #f97316, #db2777); background-grain: 0.5; }
   .paper { background: var(--surface-alt); background-grain: 0.3; }
   ```
+- **Text shadows and outlines**: on a `label` (or `text`), `text-shadow`
+  takes up to four shadows, the first on top, as CSS writes them (x and y
+  offsets, a blur, a colour), with an optional spread as our own fourth size
+  (the glyphs grown before they're blurred: a glow round thin text).
+  `text-outline: <width> <colour>, ...` (our own, not CSS) rings the glyphs
+  with up to four bands, innermost first, each `width` px out past the one
+  inside it. They are the label's `shadow` and `outlines` props written in the
+  sheet (see a label's props above): a label's own `shadow` or `outlines` prop beats the
+  sheet's, each on its own. Both inherit, as `text-shadow` does in CSS, but
+  only labels draw them. A rule with a state may set them, and they fade as a
+  transition says. Text with either is drawn from its glyphs' curves rather
+  than from the glyph atlas, which costs more per glyph.
+
+  ```css
+  .neon  { color: #fff; text-shadow: 0 0 12px 1px #ff00ff, 0 0 2px #ff00ff; }
+  .badge { color: #fff; text-outline: 2px #b91c1c, 3px #fff; }
+  ```
 - **Transitions**: how a widget's colours and `box-shadow` fade when its state
   changes (hovered, pressed, focused, ...). Without one they fade over 120 ms,
   ease-out.
@@ -1010,7 +1029,9 @@ own, sent with `open_window`. Layout stays in props.
   `transition-property`, `-duration` and `-timing-function` work as in CSS
   (lists pair up, a shorter one repeating). Properties: `color`, `background`
   (its colour and gradient), `background-color`, `background-image`,
-  `border-color`, `border-image`, `accent-color`, `box-shadow`, `all`, `none`.
+  `border-color`, `border-image`, `accent-color`, `box-shadow`, `text-shadow`,
+  `text-outline`, `all`, `none`. `text-shadow` fades as `box-shadow` does, and
+  `text-outline` band by band, its widths and colours.
   A `box-shadow` fades shadow by shadow, paired in order: its offsets, blur
   and spread move and its colour fades. From no shadow it fades in from a clear copy of the new one,
   at its full size, and into none it fades out the same way, so a hover glow

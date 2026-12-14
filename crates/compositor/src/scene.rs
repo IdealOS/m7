@@ -999,14 +999,15 @@ pub enum Paint {
     Spread { by: f32, even_odd: bool, blur: f32 },
 }
 
-/// Outlines round a shape and a shadow under it: a label's or path's
-/// `outlines` and `shadow`.
+/// Outlines round a shape and shadows under it: a label's or path's
+/// `outlines` and `shadow`, or a label's `text-outline` and `text-shadow`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Effects {
     /// Bands round the shape, innermost first: each one's colour and how far
     /// its outer edge reaches out (each band's width added to those inside).
     pub outlines: Vec<(Rgba, f32)>,
-    pub shadow: Option<Shadow>,
+    /// Copies under it all, the first on top.
+    pub shadows: Vec<Shadow>,
 }
 
 /// A copy of a shape and its outlines, moved and softened, drawn under it.
@@ -1031,8 +1032,8 @@ impl Effects {
     /// How far it draws past the shape, at most, each way.
     pub fn reach(&self) -> f32 {
         let s = self.spread();
-        let shadow = self.shadow.map_or(0.0, |h| s + h.spread + h.dx.abs().max(h.dy.abs()) + h.blur);
-        s.max(shadow)
+        let shadow = |h: &Shadow| s + h.spread + h.dx.abs().max(h.dy.abs()) + h.blur;
+        self.shadows.iter().map(shadow).fold(s, f32::max)
     }
 }
 
@@ -1492,9 +1493,15 @@ impl Scene {
         if let Some(c) = at(StyleColor::Border) {
             style.border = Some(c);
         }
-        // A fading shadow, there while it fades, even into none.
+        // A fading shadow, there while it fades, even into none; text's too.
         if let Some(Val::Shadow(s)) = anim.value(id, Channel::Style(StyleColor::Shadow)) {
             style.shadow = Some(s);
+        }
+        if let Some(Val::Shadow(s)) = anim.value(id, Channel::Style(StyleColor::TextShadow)) {
+            style.text_shadow = Some(s);
+        }
+        if let Some(Val::Shadow(s)) = anim.value(id, Channel::Style(StyleColor::TextOutline)) {
+            style.text_outline = Some(s);
         }
         if let (Some(Val::Colors(colors, len)), Some(g)) =
             (anim.value(id, Channel::Style(StyleColor::Image)), style.background_image.as_deref())
@@ -1555,10 +1562,25 @@ impl Scene {
             }
             // A shadow's sizes and colour move together, shadow by shadow. One
             // that comes or goes fades in or out from a clear copy of itself.
-            if let Some((from, to)) = anim::shadow_pair(old.shadow, new.shadow) {
-                let (duration, ease) = how(StyleColor::Shadow);
-                let channel = Channel::Style(StyleColor::Shadow);
-                anim.start(id, channel, Val::Shadow(from), Val::Shadow(to), duration, ease);
+            // Text's shadows and outlines (an outline a shadow spread by its
+            // width) the same way.
+            let lists = [
+                (StyleColor::Shadow, old.shadow, new.shadow),
+                (StyleColor::TextShadow, old.text_shadow, new.text_shadow),
+                (StyleColor::TextOutline, old.text_outline, new.text_outline),
+            ];
+            for (channel, old, new) in lists {
+                if let Some((from, to)) = anim::shadow_pair(old, new) {
+                    let (duration, ease) = how(channel);
+                    anim.start(
+                        id,
+                        Channel::Style(channel),
+                        Val::Shadow(from),
+                        Val::Shadow(to),
+                        duration,
+                        ease,
+                    );
+                }
             }
             // A gradient's colours fade too (the theme's, say), when it's the same
             // gradient in other colours; any other change shows at once.

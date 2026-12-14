@@ -796,8 +796,8 @@ pub fn draw(
             if let (Some(ink), Some(t)) = (ink.filter(|_| s.width > 0.0), o.layer.texts.last_mut()) {
                 t.stroke = Some((ink, std::sync::Arc::new(s)));
             }
-            // Outlines and a shadow behind the glyphs.
-            if let (Some(fx), Some(t)) = (effects_of(p, style), o.layer.texts.last_mut()) {
+            // Outlines and shadows behind the glyphs: its props', or its sheet's.
+            if let (Some(fx), Some(t)) = (effects_of(p, style, true), o.layer.texts.last_mut()) {
                 t.effects = Some(std::sync::Arc::new(fx));
             }
         }
@@ -847,7 +847,7 @@ pub fn draw(
                 let filled = given("fill") != Some("none") && (given("fill").is_some() || stroke.is_none());
                 let even_odd = given("fill_rule") == Some("evenodd");
                 // Its shadow, then its outlines, outermost first, under it all.
-                if let Some(fx) = effects_of(p, style) {
+                if let Some(fx) = effects_of(p, style, false) {
                     let s = stroke.map(|_| stroke_of(p)).filter(|s| s.width > 0.0);
                     // Round what's filled, and its stroke's outer edge; or, only
                     // stroked, round the stroke's outline.
@@ -878,7 +878,7 @@ pub fn draw(
                             clip,
                         }
                     };
-                    if let Some(h) = fx.shadow {
+                    for h in fx.shadows.iter().rev() {
                         o.layer.paths.push(spread(h.color, fx.spread() + h.spread, h.blur, (h.dx, h.dy)));
                     }
                     for &(color, by) in fx.outlines.iter().rev() {
@@ -1597,31 +1597,54 @@ const MAX_EFFECT: f32 = 1000.0;
 
 /// A label's or path's `outlines` (`[{width, color}, ...]`, innermost first)
 /// and `shadow` (`{dx, dy, blur, spread, color}`). Outlines without a good colour, or
-/// at most 0 wide, are left out; past [`MAX_OUTLINES`], the rest are too.
-pub fn effects_of(p: &Props, style: &Style) -> Option<crate::scene::Effects> {
+/// at most 0 wide, are left out; past [`MAX_OUTLINES`], the rest are too. With
+/// `sheet` (a label), where it has no `outlines` or `shadow` prop, its style's
+/// `text-outline` or `text-shadow` instead.
+pub fn effects_of(p: &Props, style: &Style, sheet: bool) -> Option<crate::scene::Effects> {
     let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
     let ink = |v: &Value| v.get("color").and_then(Value::as_str).and_then(|c| style.resolve(c));
     let mut out = 0.0;
-    let outlines: Vec<(Rgba, f32)> = p
-        .get("outlines")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|o| Some((ink(o)?, n(o, "width").filter(|w| *w > 0.0)?.min(MAX_EFFECT))))
-        .take(MAX_OUTLINES)
-        .map(|(c, w)| {
-            out = (out + w).min(MAX_EFFECT);
-            (c, out)
-        })
-        .collect();
-    let shadow = p.get("shadow").filter(|v| v.is_object()).map(|v| crate::scene::Shadow {
-        dx: n(v, "dx").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
-        dy: n(v, "dy").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
-        blur: n(v, "blur").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
-        spread: n(v, "spread").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
-        color: ink(v).unwrap_or(Rgba([0, 0, 0, 128])),
-    });
-    (!outlines.is_empty() || shadow.is_some()).then_some(crate::scene::Effects { outlines, shadow })
+    let mut band = |(c, w): (Rgba, f32)| {
+        out = (out + w).min(MAX_EFFECT);
+        (c, out)
+    };
+    let outlines: Vec<(Rgba, f32)> = match (p.get("outlines"), style.text_outline.filter(|_| sheet)) {
+        (None, Some(css)) => css.as_slice().iter().map(|o| band((o.color, o.spread))).collect(),
+        (given, _) => given
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|o| Some((ink(o)?, n(o, "width").filter(|w| *w > 0.0)?.min(MAX_EFFECT))))
+            .take(MAX_OUTLINES)
+            .map(band)
+            .collect(),
+    };
+    let shadows: Vec<crate::scene::Shadow> = match (p.get("shadow"), style.text_shadow.filter(|_| sheet)) {
+        // A CSS blur fades over half its size each way, as `box-shadow`'s does.
+        (None, Some(css)) => css
+            .as_slice()
+            .iter()
+            .map(|h| crate::scene::Shadow {
+                dx: h.dx,
+                dy: h.dy,
+                blur: h.blur / 2.0,
+                spread: h.spread.max(0.0),
+                color: h.color,
+            })
+            .collect(),
+        (given, _) => given
+            .filter(|v| v.is_object())
+            .map(|v| crate::scene::Shadow {
+                dx: n(v, "dx").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
+                dy: n(v, "dy").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
+                blur: n(v, "blur").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
+                spread: n(v, "spread").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
+                color: ink(v).unwrap_or(Rgba([0, 0, 0, 128])),
+            })
+            .into_iter()
+            .collect(),
+    };
+    (!outlines.is_empty() || !shadows.is_empty()).then_some(crate::scene::Effects { outlines, shadows })
 }
 
 /// A path node's `view_box`, `[x, y, w, h]`, if it has a good one.
@@ -1972,6 +1995,48 @@ mod tests {
         assert_eq!(green.inset, Some(crate::scene::Inset { dx: 0.0, dy: 0.0, spread: 1.0 }));
         assert_eq!(green.blur, 0.0, "a hard inset ring");
         assert_eq!((dark.inset.unwrap().dy, dark.blur, dark.color), (2.0, 2.0, Rgba([0, 0, 0, 0x44])));
+    }
+
+    #[test]
+    fn a_labels_sheet_gives_it_text_shadows_and_outlines_and_its_props_beat_them() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css =
+            ".neon { text-shadow: 0 0 12px 1px #ff00ff, 2px 2px #000; text-outline: 1px #fff, 3px #ff00ff }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let effects = |p: Value| {
+            let p = props(p);
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Label, &p));
+            let node = Node { kind: NodeKind::Label, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            draw(
+                1,
+                &node,
+                Rect { x: 0.0, y: 0.0, w: 120.0, h: 30.0 },
+                Rect::INFINITE,
+                &style,
+                None,
+                &mut layer,
+            );
+            layer.texts[0].effects.as_deref().cloned()
+        };
+        let fx = effects(json!({"text": "Hi", "class": "neon"})).expect("its effects");
+        // Outlines reach out band by band, innermost first.
+        let (white, pink) = (Rgba([255, 255, 255, 255]), Rgba([255, 0, 255, 255]));
+        assert_eq!(fx.outlines, vec![(white, 1.0), (pink, 4.0)]);
+        // Shadows first on top; a CSS blur fades half its size each way.
+        let [glow, drop] = &fx.shadows[..] else { panic!("{fx:?}") };
+        assert_eq!((glow.blur, glow.spread, glow.color), (6.0, 1.0, pink));
+        assert_eq!((drop.dx, drop.dy, drop.blur), (2.0, 2.0, 0.0));
+        // Its own props beat the sheet, each on its own.
+        let own =
+            effects(json!({"text": "Hi", "class": "neon", "shadow": {"dx": 1, "color": "#00ff00"}})).unwrap();
+        assert_eq!((own.shadows.len(), own.shadows[0].dx, own.outlines.len()), (1, 1.0, 2));
+        let own =
+            effects(json!({"text": "Hi", "class": "neon", "outlines": [{"width": 5, "color": "#000"}]}))
+                .unwrap();
+        assert_eq!((own.outlines, own.shadows.len()), (vec![(Rgba([0, 0, 0, 255]), 5.0)], 2));
+        // Without the class, nothing: text with none is drawn as before.
+        assert_eq!(effects(json!({"text": "Hi"})), None);
     }
 
     #[test]

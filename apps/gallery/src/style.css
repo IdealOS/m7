@@ -29,3 +29,9 @@
                 box-shadow: 0 0 0 2px var(--accent), 0 0 14px 5px #d9480f66; }
 .shadow-mixed { background: linear-gradient(#60a5fa, #2563eb); border-radius: 8px;
                 box-shadow: 0 4px 10px #0004, inset 0 1px 0 #ffffff99, inset 0 -3px 0 #0003; }
+
+/* Text: a two-layer glow (a spread, our own fourth size, then a tight core),
+ * outlines innermost first (our own text-outline), and a soft drop shadow. */
+.text-neon { color: #ffffff; font-size: 28px; font-weight: bold; text-shadow: 0 0 12px 2px #d946ef, 0 0 2px #a21caf; }
+.text-badge { color: #ffffff; font-size: 28px; font-weight: bold; text-outline: 2px #b91c1c, 2px #fde68a; }
+.text-lifted { font-size: 28px; font-weight: bold; text-shadow: 0 3px 6px #0006; }

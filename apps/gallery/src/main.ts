@@ -280,7 +280,7 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
         label({ text: "An italic note, in the muted colour.", class: "note" }),
       ),
       section(
-        "Effects (style.css: background-grain on a gradient, a flat colour and a button; a button that lights up on hover; inset, two-layer and mixed box-shadows)",
+        "Effects (style.css: background-grain on a gradient, a flat colour and a button; a button that lights up on hover; inset, two-layer and mixed box-shadows; text-shadow and text-outline)",
         hstack(
           { gap: 12, align: "center", debug: "effects" },
           rect({ class: "grain-sunset", w: 120, h: 72 }),
@@ -293,6 +293,12 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
           rect({ class: "shadow-pressed", w: 96, h: 56 }),
           rect({ class: "shadow-focus", w: 96, h: 56 }),
           rect({ class: "shadow-mixed", w: 96, h: 56 }),
+        ),
+        hstack(
+          { gap: 24, align: "center", padding: 16, debug: "text-effects" },
+          label({ text: "Neon", class: "text-neon" }),
+          label({ text: "Badge", class: "text-badge" }),
+          label({ text: "Lifted", class: "text-lifted" }),
         ),
       ),
       section(

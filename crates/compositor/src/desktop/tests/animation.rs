@@ -363,3 +363,43 @@ fn every_scanout_buffer_matches_a_whole_frame_after_a_close() {
         assert!(bad.is_empty(), "buffered {buffered}: {bad:#?}");
     }
 }
+
+#[test]
+fn a_labels_text_shadow_and_outline_fade_as_its_class_changes() {
+    use crate::scene::Rgba;
+    let ms = std::time::Duration::from_millis;
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "label", "props": {"text": "Glow", "class": "dim"}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0}
+    ]);
+    let window = open(&mut d, 7, ops);
+    let css = "label { transition: text-shadow 200ms linear, text-outline 200ms linear } \
+               .lit { text-shadow: 0 0 12px #ff0000; text-outline: 2px #0000ff }";
+    d.call(request(8, "set_style", json!({"window": window, "style": css}), false));
+    let label = global(&d, window, 2);
+    let effects = |d: &mut Desktop| {
+        d.relayout();
+        let list = d.draw_list();
+        let text = list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node == label).unwrap();
+        text.effects.as_deref().cloned()
+    };
+    let t0 = Instant::now();
+    d.tick(t0);
+    assert_eq!(effects(&mut d), None, "none while dim");
+    d.call(request(
+        9,
+        "commit",
+        json!({"window": window, "ops": [{"op": "set", "id": 2, "props": {"class": "lit"}}]}),
+        false,
+    ));
+    let start = effects(&mut d).expect("fading in");
+    assert_eq!(start.shadows[0].color.0[3], 0, "from a clear copy");
+    d.tick(t0 + ms(100));
+    let half = effects(&mut d).unwrap();
+    assert!((100..156).contains(&half.shadows[0].color.0[3]), "half in: {half:?}");
+    assert_eq!((half.shadows[0].blur, half.outlines[0].1), (6.0, 2.0), "the same size all the way");
+    d.tick(t0 + ms(200));
+    let full = effects(&mut d).unwrap();
+    assert_eq!((full.shadows[0].color, full.outlines[0].0), (Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255])));
+}
