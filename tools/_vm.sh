@@ -43,8 +43,10 @@ VM_TARGET='$HOME/lint-target'
 # counts as fresh however this checkout's differ, and what comes out is the other
 # checkout's build: tools/deploy-one once handed back another worktree's compositor,
 # and a clippy run can pass on code it never saw. So the directory remembers which
-# checkout last built in it, and when that changes, the workspace's own crates are
-# cleaned first, in PROFILE ("--release", or "" for dev); dependencies stay built.
+# checkout last built in it, and when that changes, the checkout's own crates (every
+# package from a path, glyphon in third_party too, which isn't a workspace member)
+# are cleaned first, in PROFILE ("--release", or "" for dev); registry and git
+# dependencies stay built.
 # A lock keeps checkouts from building in it at once, from the cleaning to whatever
 # COMMANDS copy out of it.
 vm_cargo_shared() {
@@ -55,8 +57,8 @@ vm_cargo_shared() {
 	exec 9>\"\$CARGO_TARGET_DIR/.checkout.lock\"
 	flock 9
 	if [ \"\$(cat \"\$CARGO_TARGET_DIR/.checkout\" 2>/dev/null)\" != '$VM_SRC' ]; then
-		echo 'Last built here from another checkout: rebuilding the workspace crates.'
-		cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[].name' |
+		echo 'Last built here from another checkout: rebuilding the crates from paths.'
+		cargo metadata --format-version 1 --locked | jq -r '.packages[] | select(.source == null) | .name' |
 			sed 's/^/-p /' | xargs cargo clean -q $2
 		echo '$VM_SRC' >\"\$CARGO_TARGET_DIR/.checkout\"
 	fi
