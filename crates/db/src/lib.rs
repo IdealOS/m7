@@ -209,6 +209,8 @@ pub enum Error {
     Loro(String),
     /// A file outside the database (a snapshot or blob) couldn't be read or written.
     Io(String),
+    /// A snapshot would use more of the disk than it may: nothing of it was kept.
+    NoRoom(String),
     /// The caller may not do this (see [`access`]).
     Denied(String),
     /// Another connection held the write lock for the whole busy timeout: a
@@ -227,6 +229,7 @@ impl std::fmt::Display for Error {
             Error::Sqlite(e) => write!(f, "database: {e}"),
             Error::Loro(e) => write!(f, "document state: {e}"),
             Error::Io(e) => write!(f, "file: {e}"),
+            Error::NoRoom(why) => f.write_str(why),
             Error::Denied(why) => f.write_str(why),
             Error::Busy => {
                 f.write_str("the database is busy (another connection is writing); try again shortly")

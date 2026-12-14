@@ -20,6 +20,14 @@
 //! simulated over months of daily snapshots, the file stays about 1.2 times the
 //! bytes it holds, where always taking new ids lets it grow to 1.7.
 //!
+//! A snapshot's new pages are committed a chunk at a time ([`CHUNK_BYTES`]), the
+//! WAL emptied into the file after each, and its entry in `snaps` last: so the WAL
+//! never holds a whole snapshot, which would take its size again on disk until
+//! copied out, and a snapshot cut short is still never listed. The pages it had
+//! committed are swept up as pages no snapshot holds. A lock
+//! file beside the store keeps connections from writing snapshots, or deleting
+//! pages, at the same time: dbd has two.
+//!
 //! `sizes` holds each stored page's length, so listing snapshots (what each costs)
 //! reads a few bytes a page, not the pages: `length(data)` reads the pages, which
 //! fill the table's leaves, and reading them all is a gigabyte or more for a mail
@@ -28,6 +36,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -37,6 +46,23 @@ use crate::{Error, Result};
 
 /// The store's file, in the snapshot directory.
 pub const FILE: &str = "pages.db";
+/// The lock file beside it, held by whichever connection writes a snapshot or
+/// deletes pages.
+pub const LOCK_FILE: &str = "pages.db.lock";
+/// How many bytes of new pages a snapshot commits at a time, the WAL emptied
+/// after each.
+pub const CHUNK_BYTES: u64 = 64 << 20;
+/// How long emptying the WAL waits for readers each time (an export of a
+/// snapshot reads for minutes), and how many times it tries.
+const CHECKPOINT_WAIT: Duration = Duration::from_secs(1);
+const CHECKPOINT_TRIES: u32 = 3;
+/// Between a snapshot's chunks, emptying the WAL is tried once, this briefly: if a
+/// reader holds it, the next chunk's try, or the one at the end, does it.
+const CHUNK_CHECKPOINT_WAIT: Duration = Duration::from_millis(50);
+/// How long the store's connection waits for another's write lock.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// How many times emptying the WAL has failed since the process started.
+static CHECKPOINT_FAILURES: AtomicU64 = AtomicU64::new(0);
 
 /// `PRAGMA user_version` once `sizes` has a row for every page: a store made
 /// before it was added has 0 until it's filled in.
@@ -85,6 +111,17 @@ pub struct Snap {
 pub struct PageStore {
     conn: Connection,
     path: PathBuf,
+    lock: std::fs::File,
+    chunk: u64,
+}
+
+/// Holds the store's lock file until dropped.
+struct Locked<'a>(&'a std::fs::File);
+
+impl Drop for Locked<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
 }
 
 impl PageStore {
@@ -92,8 +129,8 @@ impl PageStore {
     pub fn open(dir: &Path) -> Result<PageStore> {
         let path = dir.join(FILE);
         let conn = Connection::open(&path)?;
-        // A snapshot being written holds the write lock for as long as the copy takes.
-        conn.busy_timeout(Duration::from_secs(10 * 60))?;
+        // A snapshot being written holds the write lock for as long as a chunk takes.
+        conn.busy_timeout(BUSY_TIMEOUT)?;
         let fresh: i64 = conn.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?;
         if fresh == 0 {
             // Both only take effect on an empty database.
@@ -101,13 +138,110 @@ impl PageStore {
             conn.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
         }
         conn.pragma_update(None, "journal_mode", "WAL")?;
+        // The WAL is only ever emptied by `checkpoint`, at moments chosen for the
+        // room it takes: copying a WAL holding a whole snapshot into the file needs
+        // that much again until the WAL is emptied. SQLite would otherwise copy it
+        // on a commit (a deletion's, before vacuuming shrinks the file and spares
+        // copying the deleted pages) and on closing the last connection.
+        conn.pragma_update(None, "wal_autocheckpoint", 0)?;
+        conn.set_db_config(rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
         // Snapshots are what a restore falls back on: don't lose a committed one.
         conn.pragma_update(None, "synchronous", "FULL")?;
         conn.execute_batch(SCHEMA)?;
         if fresh == 0 {
             conn.pragma_update(None, "user_version", SIZED)?;
         }
-        Ok(PageStore { conn, path })
+        let lock_path = dir.join(LOCK_FILE);
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .map_err(|e| Error::Io(format!("{}: {e}", lock_path.display())))?;
+        let store = PageStore { conn, path, lock, chunk: CHUNK_BYTES };
+        if fresh == 0 {
+            // The new tables, out of the WAL: a snapshot's room counts what's in it.
+            let _ = store.checkpoint();
+        }
+        Ok(store)
+    }
+
+    /// Commit a snapshot's new pages every `bytes` instead of [`CHUNK_BYTES`]:
+    /// for tests, to see chunks on a small database.
+    pub fn set_chunk_bytes(&mut self, bytes: u64) {
+        self.chunk = bytes.max(1);
+    }
+
+    /// Wait for, then hold, the lock no other connection may write snapshots or
+    /// delete pages without.
+    fn locked(&self) -> Result<Locked<'_>> {
+        self.lock.lock().map_err(|e| Error::Io(format!("locking the snapshot store: {e}")))?;
+        Ok(Locked(&self.lock))
+    }
+
+    /// Bytes in the store's WAL: what's been committed and not yet copied into
+    /// its file, and the space it took before.
+    pub fn wal_bytes(&self) -> u64 {
+        let mut wal = self.path.as_os_str().to_owned();
+        wal.push("-wal");
+        std::fs::metadata(Path::new(&wal)).map(|m| m.len()).unwrap_or(0)
+    }
+
+    /// Copy everything in the WAL into the store's file and empty the WAL. A
+    /// reader (an export) or another connection's write can hold it up: tried a
+    /// few times, then an error.
+    ///
+    /// Copying needs room for whatever's in the WAL a second time, until it's
+    /// emptied, but no room for pages past the file's end as of the last commit:
+    /// those of deleted snapshots, once [`PageStore::delete`] has vacuumed.
+    pub fn checkpoint(&self) -> Result<()> {
+        self.checkpoint_tries(CHECKPOINT_TRIES, CHECKPOINT_WAIT)
+    }
+
+    /// [`PageStore::checkpoint`], tried `tries` times, waiting `wait` for readers.
+    fn checkpoint_tries(&self, tries: u32, wait: Duration) -> Result<()> {
+        self.conn.busy_timeout(wait)?;
+        let tried = (|| -> Result<()> {
+            for attempt in 1..=tries {
+                // (busy, frames in the WAL, frames copied): busy is 1 when a reader or
+                // writer stopped it short, which SQLite reports as a result, not an
+                // error.
+                let (busy, log, copied): (i64, i64, i64) =
+                    self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                    })?;
+                if busy == 0 {
+                    return Ok(());
+                }
+                if attempt == tries {
+                    return Err(Error::Io(format!(
+                        "another connection kept the snapshot store's WAL from being emptied \
+                         ({copied} of {log} pages copied into the store)"
+                    )));
+                }
+                std::thread::sleep(wait * attempt);
+            }
+            unreachable!()
+        })();
+        self.conn.busy_timeout(BUSY_TIMEOUT)?;
+        tried
+    }
+
+    /// [`PageStore::checkpoint`], logged (with how many have failed) if it fails:
+    /// for after a write, which stands either way. Says whether it emptied it.
+    fn checkpoint_or_warn(&self, after: &str) -> bool {
+        match self.checkpoint() {
+            Ok(()) => true,
+            Err(e) => {
+                let n = CHECKPOINT_FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+                log::warn!(
+                    "db: couldn't empty the snapshot store's WAL after {after} ({} MB in it; \
+                     {n} failed since starting): {e}",
+                    self.wal_bytes() >> 20
+                );
+                false
+            }
+        }
     }
 
     /// Give every page a row in `sizes`, if the store was made before it was
@@ -128,8 +262,13 @@ impl PageStore {
         }
         tx.commit()?;
         // As after a snapshot: the WAL isn't left holding what was written.
-        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+        self.checkpoint_or_warn("filling in page sizes");
         Ok(())
+    }
+
+    /// Bytes of the store's file, its WAL aside.
+    fn file_len(&self) -> u64 {
+        std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0)
     }
 
     /// Bytes the store's files take on disk.
@@ -143,51 +282,84 @@ impl PageStore {
     /// Store the current state of `src`'s main database as a snapshot taken at
     /// `taken`, named by [`crate::snapshot::name`]; `taken` goes up while the name
     /// is in use (by the store or, as `in_use` says, elsewhere). Adding more
-    /// than `limit` bytes to the disk (the new pages, written twice: to the WAL and
-    /// the file) is refused, with nothing kept. Returns the snapshot's name.
+    /// than `limit` bytes to the disk is refused, with nothing kept: what the
+    /// store's file and WAL have grown by, and what emptying the WAL copies into
+    /// the file meanwhile (all of it, what it held before included). Returns the
+    /// snapshot's name.
     pub fn put(
         &mut self,
         src: &Connection,
-        mut taken: i64,
+        taken: i64,
         limit: u64,
         in_use: &dyn Fn(&str) -> bool,
     ) -> Result<String> {
         if !src.is_autocommit() {
             return Err(Error::Invalid("can't snapshot inside a transaction".into()));
         }
-        // The store's write lock first (another snapshot may hold it a while), then
-        // one read transaction on the source: the change set and every page are the
-        // same state.
-        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // The store's lock first (another snapshot may hold it a while), then one
+        // read transaction on the source: the change set and every page are the
+        // same state, across every chunk.
+        let _locked = self.locked()?;
+        // Pages left by a snapshot cut short when its process was stopped.
+        self.sweep_held()?;
         src.execute_batch("BEGIN")?;
-        let put = (|| -> Result<String> {
-            let newest: Option<(i64, i64)> = src
-                .query_row("SELECT id, at FROM change_sets ORDER BY id DESC LIMIT 1", [], |r| {
-                    Ok((r.get(0)?, r.get(1)?))
-                })
-                .optional()?;
-            let page_size: i64 = src.pragma_query_value(None, "page_size", |r| r.get(0))?;
-            let mut find = tx.prepare_cached("SELECT id, data FROM pages WHERE hash = ?1")?;
-            let mut insert = tx.prepare_cached("INSERT INTO pages (id, hash, data) VALUES (?1, ?2, ?3)")?;
-            let mut size = tx.prepare_cached("INSERT OR REPLACE INTO sizes (id, size) VALUES (?1, ?2)")?;
-            let mut reuse = tx.prepare_cached(
-                "DELETE FROM free_ids WHERE id = (SELECT min(id) FROM free_ids) RETURNING id",
-            )?;
-            let mut read =
-                src.prepare("SELECT data FROM sqlite_dbpage('main') ORDER BY pgno").map_err(|e| {
-                    Error::Invalid(format!(
-                        "this build's SQLite can't read pages (build it with \
-                         LIBSQLITE3_FLAGS=-DSQLITE_ENABLE_DBPAGE_VTAB): {e}"
-                    ))
-                })?;
-            let mut rows = read.query([])?;
-            let mut ids = Vec::new();
-            let mut added = 0u64;
-            let mut scratch = vec![0u8; page_size as usize];
-            while let Some(row) = rows.next()? {
-                let page = blob(row, 0)?;
-                let hash = xxh3_64(page) as i64;
-                let mut found = None;
+        let put = self.put_pages(src, taken, limit, in_use);
+        let _ = src.execute_batch("COMMIT");
+        match put {
+            Ok(name) => {
+                self.checkpoint_or_warn("a snapshot");
+                Ok(name)
+            }
+            Err(e) => {
+                if !self.conn.is_autocommit() {
+                    let _ = self.conn.execute_batch("ROLLBACK");
+                }
+                // The chunks already committed: pages no snapshot holds.
+                if let Err(swept) = self.sweep_held() {
+                    log::warn!("db: clearing what a snapshot cut short left: {swept}");
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// [`PageStore::put`]'s writing, with the lock and `src`'s read transaction
+    /// held. Leaves a transaction open on the store if it fails.
+    fn put_pages(
+        &self,
+        src: &Connection,
+        mut taken: i64,
+        limit: u64,
+        in_use: &dyn Fn(&str) -> bool,
+    ) -> Result<String> {
+        let newest: Option<(i64, i64)> = src
+            .query_row("SELECT id, at FROM change_sets ORDER BY id DESC LIMIT 1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?;
+        let page_size: i64 = src.pragma_query_value(None, "page_size", |r| r.get(0))?;
+        let mut read = src.prepare("SELECT data FROM sqlite_dbpage('main') ORDER BY pgno").map_err(|e| {
+            Error::Invalid(format!(
+                "this build's SQLite can't read pages (build it with \
+                 LIBSQLITE3_FLAGS=-DSQLITE_ENABLE_DBPAGE_VTAB): {e}"
+            ))
+        })?;
+        let mut rows = read.query([])?;
+        let mut ids = Vec::new();
+        // Measured, not counted: a WAL a reader keeps from emptying holds each
+        // chunk's changed store pages again (the leaves, the index, `sizes`), several
+        // times the new pages' bytes. The chunk not yet committed is in memory: its
+        // new pages' bytes, counted twice, for the WAL and the file.
+        let at_first = self.file_len() + self.wal_bytes();
+        let mut in_chunk = 0u64;
+        let mut scratch = vec![0u8; page_size as usize];
+        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+        while let Some(row) = rows.next()? {
+            let page = blob(row, 0)?;
+            let hash = xxh3_64(page) as i64;
+            let mut found = None;
+            {
+                let mut find = self.conn.prepare_cached("SELECT id, data FROM pages WHERE hash = ?1")?;
                 let mut same = find.query([hash])?;
                 while let Some(r) = same.next()? {
                     if decode(blob(r, 1)?, &mut scratch).is_ok_and(|p| p == page) {
@@ -195,49 +367,66 @@ impl PageStore {
                         break;
                     }
                 }
-                let id = match found {
-                    Some(id) => id,
-                    None => {
-                        let data = encode(page);
-                        added += data.len() as u64;
-                        if added.saturating_mul(2) > limit {
-                            return Err(Error::Io(format!(
-                                "no room for a snapshot: it needs more than the {} MB that may be used",
-                                limit >> 20
-                            )));
-                        }
-                        let id: Option<i64> = reuse.query_row([], |r| r.get(0)).optional()?;
-                        insert.execute(params![id, hash, data])?;
-                        let id = tx.last_insert_rowid();
-                        size.execute(params![id, data.len() as i64])?;
-                        id
+            }
+            let id = match found {
+                Some(id) => id,
+                None => {
+                    let data = encode(page);
+                    let len = data.len() as u64;
+                    let wal = self.wal_bytes();
+                    let grown = (self.file_len() + wal).saturating_sub(at_first);
+                    if grown + wal + 2 * (in_chunk + len) > limit {
+                        return Err(Error::NoRoom(format!(
+                            "no room for a snapshot: it needs more than the {} MB that may be used",
+                            limit >> 20
+                        )));
                     }
-                };
-                ids.push(id);
-            }
-            let change_set = newest.map_or(0, |n| n.0);
-            let exists = |name: &str| -> Result<bool> {
-                Ok(in_use(name)
-                    || tx
-                        .query_row("SELECT 1 FROM snaps WHERE name = ?1", [name], |_| Ok(()))
-                        .optional()?
-                        .is_some())
+                    let reused: Option<i64> = self
+                        .conn
+                        .prepare_cached(
+                            "DELETE FROM free_ids WHERE id = (SELECT min(id) FROM free_ids) RETURNING id",
+                        )?
+                        .query_row([], |r| r.get(0))
+                        .optional()?;
+                    self.conn
+                        .prepare_cached("INSERT INTO pages (id, hash, data) VALUES (?1, ?2, ?3)")?
+                        .execute(params![reused, hash, data])?;
+                    let id = self.conn.last_insert_rowid();
+                    self.conn
+                        .prepare_cached("INSERT OR REPLACE INTO sizes (id, size) VALUES (?1, ?2)")?
+                        .execute(params![id, len as i64])?;
+                    in_chunk += len;
+                    if in_chunk >= self.chunk {
+                        // Listed by no snapshot yet: a sweep clears them if this one
+                        // never finishes.
+                        self.conn.execute_batch("COMMIT")?;
+                        let _ = self.checkpoint_tries(1, CHUNK_CHECKPOINT_WAIT);
+                        in_chunk = 0;
+                        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+                    }
+                    id
+                }
             };
-            while exists(&crate::snapshot::name(taken, change_set))? {
-                taken += 1;
-            }
-            let name = crate::snapshot::name(taken, change_set);
-            tx.execute(
-                "INSERT INTO snaps (name, taken, change_set, newest_at, page_size, pages) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![name, taken, change_set, newest.map(|n| n.1), page_size, encode_ids(&ids)],
-            )?;
-            Ok(name)
-        })();
-        let _ = src.execute_batch("COMMIT");
-        let name = put?;
-        tx.commit()?;
-        // Keep the WAL from holding a whole first snapshot's worth of disk.
-        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+            ids.push(id);
+        }
+        let change_set = newest.map_or(0, |n| n.0);
+        let exists = |name: &str| -> Result<bool> {
+            Ok(in_use(name)
+                || self
+                    .conn
+                    .query_row("SELECT 1 FROM snaps WHERE name = ?1", [name], |_| Ok(()))
+                    .optional()?
+                    .is_some())
+        };
+        while exists(&crate::snapshot::name(taken, change_set))? {
+            taken += 1;
+        }
+        let name = crate::snapshot::name(taken, change_set);
+        self.conn.execute(
+            "INSERT INTO snaps (name, taken, change_set, newest_at, page_size, pages) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![name, taken, change_set, newest.map(|n| n.1), page_size, encode_ids(&ids)],
+        )?;
+        self.conn.execute_batch("COMMIT")?;
         Ok(name)
     }
 
@@ -324,49 +513,40 @@ impl PageStore {
         if names.is_empty() {
             return Ok(());
         }
+        let _locked = self.locked()?;
         self.ensure_sizes()?;
-        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let tx = rusqlite::Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         for name in names {
             tx.execute("DELETE FROM snaps WHERE name = ?1", [name])?;
         }
-        let mut held = Vec::<bool>::new();
-        {
-            let mut stmt = tx.prepare("SELECT pages FROM snaps")?;
-            let mut rows = stmt.query([])?;
-            while let Some(r) = rows.next()? {
-                for id in decode_ids(blob(r, 0)?)? {
-                    let id = id as usize;
-                    if id >= held.len() {
-                        held.resize(id + 1, false);
-                    }
-                    held[id] = true;
-                }
-            }
-            let unheld: Vec<i64> = tx
-                .prepare("SELECT id FROM pages")?
-                .query_map([], |r| r.get::<_, i64>(0))?
-                .filter(|id| id.as_ref().map_or(true, |&id| !held.get(id as usize).copied().unwrap_or(false)))
-                .collect::<rusqlite::Result<_>>()?;
-            let mut delete = tx.prepare("DELETE FROM pages WHERE id = ?1")?;
-            let mut unsize = tx.prepare("DELETE FROM sizes WHERE id = ?1")?;
-            let mut free = tx.prepare("INSERT OR IGNORE INTO free_ids (id) VALUES (?1)")?;
-            for id in unheld {
-                delete.execute([id])?;
-                unsize.execute([id])?;
-                free.execute([id])?;
-            }
-        }
-        if tx.query_row("SELECT 1 FROM pages LIMIT 1", [], |_| Ok(())).optional()?.is_none() {
-            tx.execute("DELETE FROM free_ids", [])?;
-        }
+        drop_unheld(&tx)?;
         tx.commit()?;
+        self.give_back("deleting snapshots")
+    }
+
+    /// Delete the pages no snapshot holds (those a snapshot cut short committed),
+    /// with the lock held. Returns how many.
+    fn sweep_held(&self) -> Result<usize> {
+        self.ensure_sizes()?;
+        let tx = rusqlite::Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let n = drop_unheld(&tx)?;
+        tx.commit()?;
+        if n > 0 {
+            self.give_back("clearing pages no snapshot holds")?;
+        }
+        Ok(n)
+    }
+
+    /// Give the free pages back to the file system and empty the WAL: as the
+    /// file's end comes down first, the deleted pages aren't copied out of the WAL.
+    fn give_back(&self, after: &str) -> Result<()> {
         // Each step gives back one free page: step to the end.
         let mut vacuum = self.conn.prepare("PRAGMA incremental_vacuum")?;
         let mut rows = vacuum.query([])?;
         while rows.next()?.is_some() {}
         drop(rows);
         drop(vacuum);
-        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+        self.checkpoint_or_warn(after);
         Ok(())
     }
 
@@ -403,6 +583,56 @@ impl PageStore {
         }
         Ok(written)
     }
+}
+
+/// Delete the pages, and their sizes, that no snapshot in `snaps` holds, in
+/// `tx`. Goes by `sizes`, a row a page, not by `pages`, which reading would read
+/// every page. Returns how many.
+fn drop_unheld(tx: &Connection) -> Result<usize> {
+    if tx.query_row("SELECT 1 FROM snaps LIMIT 1", [], |_| Ok(())).optional()?.is_none() {
+        // No snapshot left: clear the tables whole. SQLite frees their pages without
+        // writing them, where deleting row by row writes nearly every page of the
+        // store to the WAL first, as much again on disk as the snapshots deleted.
+        let n: i64 = tx.query_row("SELECT count(*) FROM sizes", [], |r| r.get(0))?;
+        if n > 0 {
+            tx.execute_batch("DELETE FROM pages; DELETE FROM sizes; DELETE FROM free_ids;")?;
+        }
+        return Ok(n as usize);
+    }
+    let mut held = Vec::<bool>::new();
+    {
+        let mut stmt = tx.prepare("SELECT pages FROM snaps")?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            for id in decode_ids(blob(r, 0)?)? {
+                let id = id as usize;
+                if id >= held.len() {
+                    held.resize(id + 1, false);
+                }
+                held[id] = true;
+            }
+        }
+    }
+    let unheld: Vec<i64> = tx
+        .prepare("SELECT id FROM sizes")?
+        .query_map([], |r| r.get::<_, i64>(0))?
+        .filter(|id| id.as_ref().map_or(true, |&id| !held.get(id as usize).copied().unwrap_or(false)))
+        .collect::<rusqlite::Result<_>>()?;
+    let mut delete = tx.prepare_cached("DELETE FROM pages WHERE id = ?1")?;
+    let mut unsize = tx.prepare_cached("DELETE FROM sizes WHERE id = ?1")?;
+    let mut free = tx.prepare_cached("INSERT OR IGNORE INTO free_ids (id) VALUES (?1)")?;
+    for &id in &unheld {
+        delete.execute([id])?;
+        unsize.execute([id])?;
+        free.execute([id])?;
+    }
+    let any = |table: &str| -> Result<bool> {
+        Ok(tx.query_row(&format!("SELECT 1 FROM {table} LIMIT 1"), [], |_| Ok(())).optional()?.is_some())
+    };
+    if !any("pages")? && any("free_ids")? {
+        tx.execute("DELETE FROM free_ids", [])?;
+    }
+    Ok(unheld.len())
 }
 
 /// Column `i` of `row`, a blob.

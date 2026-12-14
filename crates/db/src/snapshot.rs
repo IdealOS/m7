@@ -97,6 +97,25 @@ impl Snapshots {
         self.pages().file_bytes()
     }
 
+    /// Bytes in the page store's WAL, not yet copied into its file.
+    pub fn wal_bytes(&self) -> u64 {
+        self.pages().wal_bytes()
+    }
+
+    /// Copy the page store's WAL into its file and empty it. That takes room for
+    /// what's in the WAL a second time until it's emptied, except pages past the
+    /// file's end since the last commit: those of deleted snapshots. An error if
+    /// a reader (an export) or a writer kept it from finishing, after a few tries.
+    pub fn checkpoint(&self) -> Result<()> {
+        self.pages().checkpoint()
+    }
+
+    /// Commit a snapshot's new pages every `bytes`: for tests, to see chunks on a
+    /// small database.
+    pub fn set_chunk_bytes(&self, bytes: u64) {
+        self.pages().set_chunk_bytes(bytes);
+    }
+
     /// Take a snapshot of `store`, unless the newest one already holds exactly its
     /// current state; either way, return that snapshot. The store's connection is
     /// busy until the pages are read; see [`Snapshots::take_file`].

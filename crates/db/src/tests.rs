@@ -2880,3 +2880,116 @@ fn type_of_gives_a_live_documents_type_only() {
     assert!(matches!(s.type_of(&d.id), Err(Error::NotFound(_))));
     assert!(matches!(s.type_of("nope"), Err(Error::NotFound(_))));
 }
+
+/// A store of `n` notes of pseudo-random words, which lz4 packs about as well as
+/// mail: a snapshot of it has a size worth measuring.
+fn words_store(path: &Path, n: usize, seed: u64) -> Store {
+    let mut s = Store::open(path).unwrap();
+    let mut x = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    const WORDS: [&str; 16] = [
+        "meeting",
+        "invoice",
+        "tomorrow",
+        "photos",
+        "lunch",
+        "project",
+        "review",
+        "thanks",
+        "quarterly",
+        "draft",
+        "shipping",
+        "garden",
+        "receipt",
+        "weekend",
+        "update",
+        "concert",
+    ];
+    for i in 0..n {
+        let mut text = String::new();
+        for _ in 0..150 {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            text.push_str(WORDS[(x >> 60) as usize]);
+            text.push_str(&format!("{} ", (x >> 40) & 0xff));
+        }
+        s.create("Note", &obj(json!({"v": i, "text": text})), "t").unwrap();
+    }
+    s.connection().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+    s
+}
+
+#[test]
+fn a_reader_keeping_the_wal_from_emptying_is_reported_not_ignored() {
+    // #858: an export reads a snapshot for minutes. The checkpoint after a
+    // snapshot taken meanwhile used to be dropped without a word, leaving the
+    // WAL holding the whole snapshot, on the Pi for days.
+    let dir = TempDir::new("snapshot-wal-reader");
+    let path = dir.0.join("live.db");
+    let _s = words_store(&path, 300, 1);
+    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
+    let reader = raw_store(snaps.dir());
+    reader.execute_batch("BEGIN").unwrap();
+    let _: i64 = reader.query_row("SELECT count(*) FROM snaps", [], |r| r.get(0)).unwrap();
+    let taken = snaps.take_file(&path).unwrap();
+    assert!(snaps.wal_bytes() > 0, "the reader kept the snapshot in the WAL");
+    let e = snaps.checkpoint().unwrap_err();
+    assert!(e.to_string().contains("kept the snapshot store's WAL from being emptied"), "{e}");
+    reader.execute_batch("COMMIT").unwrap();
+    snaps.checkpoint().unwrap();
+    assert_eq!(snaps.wal_bytes(), 0);
+    assert_eq!(snaps.list().unwrap().iter().map(|s| &s.name).collect::<Vec<_>>(), [&taken.name]);
+}
+
+#[test]
+fn a_snapshot_takes_its_size_on_disk_once_not_twice() {
+    // Written in one go, a snapshot's pages sat in the WAL and then in the file
+    // too: one needed room for twice its size.
+    let dir = TempDir::new("snapshot-chunks");
+    let path = dir.0.join("live.db");
+    let _s = words_store(&path, 1500, 2);
+    let size = {
+        let snaps = Snapshots::new(dir.0.join("measure")).unwrap();
+        snaps.take_file(&path).unwrap();
+        snaps.store_bytes()
+    };
+    let limit = size * 3 / 2;
+    let whole = Snapshots::new(dir.0.join("whole")).unwrap();
+    whole.set_chunk_bytes(u64::MAX);
+    let e = whole.take_file_within(&path, limit).unwrap_err();
+    assert!(matches!(e, Error::NoRoom(_)), "all at once, it needs twice: {e}");
+    let chunked = Snapshots::new(dir.0.join("chunked")).unwrap();
+    chunked.set_chunk_bytes(size / 10);
+    chunked.take_file_within(&path, limit).unwrap();
+    assert_eq!(chunked.wal_bytes(), 0);
+    assert!(chunked.store_bytes() <= size + size / 10, "{} for {size}", chunked.store_bytes());
+}
+
+#[test]
+fn a_snapshot_cut_short_after_some_chunks_leaves_nothing() {
+    let dir = TempDir::new("snapshot-chunks-cut");
+    let path = dir.0.join("live.db");
+    let mut s = words_store(&path, 1500, 3);
+    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
+    let before = snaps.store_bytes();
+    let size = {
+        let measure = Snapshots::new(dir.0.join("measure")).unwrap();
+        measure.take_file(&path).unwrap();
+        measure.store_bytes()
+    };
+    snaps.set_chunk_bytes(size / 10);
+    let e = snaps.take_file_within(&path, size / 2).unwrap_err();
+    assert!(matches!(e, Error::NoRoom(_)), "{e}");
+    // Several chunks were committed before it stopped: swept up, and their room
+    // given back.
+    assert_eq!(snaps.list().unwrap(), []);
+    let raw = raw_store(snaps.dir());
+    let count =
+        |t: &str| -> i64 { raw.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get(0)).unwrap() };
+    assert_eq!((count("pages"), count("sizes")), (0, 0));
+    assert!(snaps.store_bytes() <= before + size / 10, "{} after {before}", snaps.store_bytes());
+    // With room, the whole of it, and it restores.
+    let taken = snaps.take_file_within(&path, u64::MAX).unwrap();
+    let notes = s.types().unwrap()["Note"];
+    s.create("Note", &obj(json!({"v": -1})), "t").unwrap();
+    snaps.restore(&mut s, &taken.name).unwrap();
+    assert_eq!(s.types().unwrap()["Note"], notes);
+}

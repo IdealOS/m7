@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+log.workspace = true
 protocol.workspace = true
 loro.workspace = true
 rusqlite = { workspace = true, features = ["backup"] }
