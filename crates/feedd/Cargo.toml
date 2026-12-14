@@ -21,5 +21,7 @@ webimage = { path = "../webimage" }
 sandbox = { path = "../sandbox" }
 
 [dev-dependencies]
+busd = { path = "../busd" }
 db = { path = "../db" }
+dbd = { path = "../dbd" }
 png.workspace = true
