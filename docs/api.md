@@ -976,6 +976,9 @@ own, sent with `open_window`. Layout stays in props.
   Transitions); an inset shadow and an outer one at the same place in their
   lists don't fade into each other but snap.
 
+  Sizes go up to 64px. Windows' and menus' shadows are set this way too, by
+  the system sheet alone (see Editing style sheets live).
+
   ```css
   button:pressed { box-shadow: inset 0 2px 4px #0004; }
   .field:focus   { box-shadow: 0 0 0 2px var(--accent), 0 0 12px 4px #3b82f666; }
@@ -1104,7 +1107,8 @@ own, sent with `open_window`. Layout stays in props.
   windows' opaque parts without blending) and `display.buffered_direct_resize`
   (draw a window being resized straight onto the screen), both off unless chosen,
   and `display.window_shadows` (a soft shadow under each app window that isn't
-  maximized, and a tighter one under menus; on without the document, `false` turns it off),
+  maximized, and a tighter one under menus, as the system sheet's `.window`
+  and `.menu-surface` say; on without the document, `false` turns it off),
   and `appearance.candy_cane_title_bars` (`true` draws title bars as red and white
   stripes; off without the document), and `display.sleep_after_minutes` (how many
   minutes without keyboard or pointer input before the display sleeps by itself,
@@ -1213,6 +1217,21 @@ sheet can restyle them; an app's own sheet can't reach them. With the
 also `.candy-titlebar`, which the system sheet draws as red and white stripes,
 and the title gets a backing (`.candy-title-back`, `--candy-label`) so it reads
 over them.
+
+A window's frame is `.window` (`:focus` while it's the active window) and a
+menu's surface `.menu-surface`. Their outer `box-shadow`s are cast under the
+whole window or menu: the system sheet's are `0 8px 48px var(--window-shadow)`
+(`--window-shadow-focus` for the active window) and `0 3px 20px
+var(--menu-shadow)`, darker in the dark theme. Lists, corners from
+`border-radius` and `none` all work as on a widget. A window's shadow fades as
+it becomes the active window or stops being it, and a menu's fades in with it.
+None is cast under a maximized window, or while `display.window_shadows` is
+off. Only the system sheet and edits to it set them; an app's sheet can't. For
+example, an edit that lifts the active window higher:
+
+```css
+.window:focus { box-shadow: 0 12px 56px #0000004d, 0 1px 3px #00000033; }
+```
 
 The close, maximize and minimize buttons are at the title bar's left end, and
 the app menu's button at its right end. The title bar's height comes from

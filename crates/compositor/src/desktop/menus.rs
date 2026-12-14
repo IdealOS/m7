@@ -419,7 +419,8 @@ fn menu_ops(
     highlight: usize,
 ) -> Vec<SceneOp> {
     let mut ops = vec![
-        // `_menu`: it casts a shadow (`Scene::cast_shadow`); apps can't set `_` props.
+        // `_menu`: it casts its surface's shadows (`.menu-surface`, see
+        // `Scene::cast_shadow`); apps can't set `_` props.
         create(
             root,
             NodeKind::Group,
@@ -428,7 +429,8 @@ fn menu_ops(
         create(
             root + 1,
             NodeKind::Rect,
-            json!({"w": rect.w, "h": rect.h, "color": "$surface", "radius": theme::radius::M, "border_color": "$border", "border_width": 1}),
+            json!({"w": rect.w, "h": rect.h, "color": "$surface", "radius": theme::radius::M, "border_color": "$border", "border_width": 1,
+                   "class": "menu-surface"}),
         ),
         create(
             root + 2,

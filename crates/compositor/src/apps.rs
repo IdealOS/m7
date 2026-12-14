@@ -498,6 +498,12 @@ impl Apps {
         self.windows.get(&window).map(|w| [w.parts.bar, w.parts.fill, w.parts.title])
     }
 
+    /// Window `window`'s surface: its frame's background (`.window`), whose
+    /// `box-shadow` the frame casts, `:focus` while it's the active window.
+    pub fn surface(&self, window: u64) -> Option<NodeId> {
+        self.windows.get(&window).map(|w| w.parts.bg)
+    }
+
     /// Window `window`'s app menu button.
     pub fn menu_button(&self, window: u64) -> Option<NodeId> {
         self.windows.get(&window).map(|w| w.parts.menu)
@@ -634,7 +640,8 @@ impl Apps {
                 json!({"window": true, "x": x, "y": y, "clip": true, "title": params.title, "workspace": self.workspace,
                        "floating": floating.then_some(true)}),
             ),
-            // The frame's border and corners come from the system sheet (`.window`).
+            // The frame's border, corners and shadows come from the system sheet
+            // (`.window`, and `.window:focus` while it's the active window).
             create(
                 bg,
                 NodeKind::Rect,

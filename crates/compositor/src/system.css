@@ -44,6 +44,11 @@
   --scrollbar: #55555580;
   --scrollbar-hover: #555555b0;
   --scrollbar-active: #333333e0;
+  /* The shadows windows and menus cast (`.window`, `.menu-surface`): the
+     active window's (`.window:focus`) may differ. */
+  --window-shadow: #00000038;
+  --window-shadow-focus: #00000038;
+  --menu-shadow: #00000038;
   --titlebar: #e0e0e0;
   --titlebar-active: #ececec;
   --titlebar-hover: #f4f4f4;
@@ -205,8 +210,16 @@ toolbar { background: var(--surface-alt); }
 
 /* Window title bars: the active window's (:focus) stands out; hover and pressed
    (while dragging) show it can be moved. */
-/* A window's frame, and its title bar's rounded top, 1px inside it. */
-.window { border-width: 1px; border-radius: var(--radius); }
+/* A window's frame, and its title bar's rounded top, 1px inside it. Its
+   outer box-shadows are cast under the whole window, and fade as it becomes
+   the active one (:focus) or stops being it; none while it's maximized, or
+   while Settings turns window shadows off. Only this sheet (and edits to it)
+   styles them: apps' sheets style only what's inside their windows. */
+.window { border-width: 1px; border-radius: var(--radius); box-shadow: 0 8px 48px var(--window-shadow); }
+.window:focus { box-shadow: 0 8px 48px var(--window-shadow-focus); }
+/* A menu's surface, its shadow tighter and nearer, as it sits just above the
+   window it opened over. It fades in with the menu. */
+.menu-surface { box-shadow: 0 3px 20px var(--menu-shadow); }
 /* A table's grid lines are its `.table-grid` part: none until a sheet gives it
    a border-width (border-bottom for lines between rows alone, border-right for
    lines between columns), in its border-color. CSS Test's tables have none. */
@@ -304,6 +317,10 @@ terminal {
     --scrollbar: #aaaaaa80;
     --scrollbar-hover: #aaaaaab0;
     --scrollbar-active: #d8d8d8e0;
+    /* Darker, or they wouldn't show against dark windows. */
+    --window-shadow: #00000080;
+    --window-shadow-focus: #00000080;
+    --menu-shadow: #00000080;
     --titlebar: #262626;
     --titlebar-active: #333333;
     --titlebar-hover: #3a3a3a;

@@ -46,6 +46,9 @@ classes can follow state).
   button:pressed { box-shadow: inset 0 2px 4px #0004; }
   .card:focus { box-shadow: 0 0 0 2px var(--accent), 0 0 12px 4px #3b82f666; }
   ```
+
+  Window and menu shadows come from the system sheet (`.window`,
+  `.window:focus` and `.menu-surface`), so an app's sheet can't change them.
 - **Grain**: `background-grain: 0.4` (0 to 1) puts still, film-like noise over
   a background, a flat colour or a gradient. It moves with the widget and a
   state rule may change it:

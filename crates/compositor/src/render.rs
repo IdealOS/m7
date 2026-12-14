@@ -3573,13 +3573,11 @@ mod background_tests {
         );
         let background = QuadItem { gradient: rings.gradient.map(|g| g.with_grain(1.0)), ..rings };
         let window = Rect { x: 60.0, y: 40.0, w: 110.0, h: 70.0 };
+        // A window's shadow as the system sheet casts it, light and dark.
         let shadow = |dark: bool| QuadItem {
-            blur: crate::theme::shadow::BLUR,
+            blur: 24.0,
             radius: 8.0,
-            ..quad(
-                Rect { y: window.y + crate::theme::shadow::OFFSET_Y, ..window },
-                crate::theme::shadow::color(dark),
-            )
+            ..quad(Rect { y: window.y + 8.0, ..window }, Rgba([0, 0, 0, if dark { 128 } else { 56 }]))
         };
         let body = QuadItem { radius: 8.0, ..quad(window, Rgba([236, 236, 240, 255])) };
         let frame = |transparent: bool, l: &DrawList, damage: Option<&[Rect]>| {

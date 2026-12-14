@@ -259,7 +259,7 @@ fn a_large_picture_loading_shows_a_bar_that_fills() {
     let quads: Vec<_> = frame
         .iter()
         .flat_map(|l| l.quads.iter())
-        .filter(|q| q.radius == 3.0 && q.border_width == 0.0)
+        .filter(|q| q.radius == 3.0 && q.border_width == 0.0 && !q.is_shadow())
         .collect();
     assert_eq!(quads.len(), 2, "the bar's track and what's done: {quads:?}");
     let (track, done) = (quads[0], quads[1]);

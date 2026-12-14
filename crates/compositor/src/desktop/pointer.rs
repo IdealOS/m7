@@ -834,6 +834,15 @@ impl Desktop {
         }
     }
 
+    /// Mark window `window`'s surface active (`_active`), or not (`null`).
+    fn set_surface(&mut self, window: u64, value: Value) {
+        if let Some(bg) = self.apps.surface(window)
+            && self.scene.node(bg).is_some()
+        {
+            self.set(bg, json!({ "_active": value }));
+        }
+    }
+
     /// Answer `screenshot`: render the screen offscreen, cropped to an app's
     /// window if asked, and write it as a PNG to `fd`. Apps may not.
     pub(super) fn screenshot(
@@ -880,7 +889,8 @@ impl Desktop {
         Ok(Some(Rect { x: x0, y: y0, w: (x1 - x0).max(1.0), h: (y1 - y0).max(1.0) }))
     }
 
-    /// Show which app window is active (the frontmost): its title bar is `:focus`.
+    /// Show which app window is active (the frontmost): its title bar and its
+    /// surface (`.window`, so its shadow) are `:focus`.
     pub(super) fn mark_active(&mut self) {
         let active = self.top_window().and_then(|f| self.apps.window_of(f));
         if active == self.active_window {
@@ -888,9 +898,11 @@ impl Desktop {
         }
         if let Some(old) = self.active_window.take() {
             self.set_title(old, "_active", Value::Null);
+            self.set_surface(old, Value::Null);
         }
         if let Some(new) = active {
             self.set_title(new, "_active", json!(true));
+            self.set_surface(new, json!(true));
         }
         self.active_window = active;
     }
