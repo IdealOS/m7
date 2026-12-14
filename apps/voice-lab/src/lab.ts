@@ -2,7 +2,7 @@
 // in Node: what's happening to the utterance under way, the runs so far, and
 // how each is said.
 
-import type { Clip, ListenPart, RecognitionTiming, Recognizer, SpeakPart, Timing, Voice } from "@idealos/sdk";
+import type { Clip, ListenPart, Progress, RecognitionTiming, Recognizer, SpeakPart, Timing, Voice } from "@idealos/sdk";
 
 /** What the lab is doing. */
 export type Phase =
@@ -93,14 +93,50 @@ export function firstVoice(voices: Voice[]): Voice | undefined {
 export function errorText(code: string | undefined, message: string | undefined): string {
   switch (code) {
     case "not_installed":
-      return `${message ?? "That voice isn't installed."} Run tools/install-voices with the device's address to install the voices.`;
+      return `${message ?? "That voice isn't installed."} Install the voices to use it.`;
     case "no_such_service":
       return "The speech service isn't running (speechd).";
     case "stopped":
       return "Stopped.";
+    case "busy":
+      return "The voices are already being installed.";
     default:
       return message ?? "It didn't work.";
   }
+}
+
+/** Where installing the voices (speechd's `install`) is. */
+export type Install =
+  | { kind: "idle" }
+  | { kind: "installing"; progress: Progress | null }
+  | { kind: "done" }
+  | { kind: "failed"; message: string };
+
+/** Whether any voice, recognizer or clip speechd knows of isn't installed (none known counts too: nothing to use). */
+export function anyMissing(voices: Voice[], recognizers: Recognizer[], clips: Clip[]): boolean {
+  if (voices.length === 0) return true;
+  return [...voices, ...recognizers, ...clips].some((x) => !x.installed);
+}
+
+/** The line above the Install button. */
+export function installText(install: Install, missing: boolean): string {
+  switch (install.kind) {
+    case "installing":
+      return "Installing the voices. This fetches about 630 MB from GitHub and keeps 340 MB.";
+    case "done":
+      return "The voices are installed.";
+    case "failed":
+      return `Installing the voices failed: ${install.message}`;
+    case "idle":
+      return missing
+        ? "The voices aren't installed. Install them from GitHub: about 630 MB to fetch, 340 MB kept."
+        : "The voices are installed.";
+  }
+}
+
+/** Whether to show the install bar: while something is missing, or an install is under way or just ended. */
+export function showInstall(install: Install, missing: boolean): boolean {
+  return missing || install.kind !== "idle";
 }
 
 /** A run's row: the voice, how long, and how fast. */

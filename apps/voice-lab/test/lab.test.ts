@@ -4,12 +4,14 @@ import { test } from "node:test";
 import type { Clip, Recognizer, Timing, Voice } from "@idealos/sdk";
 import {
   addListenRun,
+  anyMissing,
   addRun,
   clipFor,
   errorsText,
   errorText,
   firstRecognizer,
   firstVoice,
+  installText,
   listenPhaseText,
   listenRunText,
   MAX_RUNS,
@@ -20,6 +22,7 @@ import {
   recognizerLabel,
   ROUND_TRIP,
   runText,
+  showInstall,
   sourceOptions,
   speedText,
   timingText,
@@ -62,7 +65,8 @@ test("a voice that isn't installed says so in the menu, and the first installed 
 });
 
 test("errors say what to do", () => {
-  assert.match(errorText("not_installed", "Kitten nano isn't installed."), /tools\/install-voices/);
+  assert.match(errorText("not_installed", "Kitten nano isn't installed."), /Install the voices/);
+  assert.equal(errorText("busy", "x"), "The voices are already being installed.");
   assert.equal(errorText("no_such_service", "x"), "The speech service isn't running (speechd).");
   assert.equal(errorText("failed", "the runtime failed"), "the runtime failed");
   assert.equal(errorText(undefined, undefined), "It didn't work.");
@@ -114,4 +118,24 @@ test("a listen's row and timing read in words", () => {
   assert.equal(listenRunText(run, (id) => (id === "tiny" ? "Moonshine v2 tiny" : id)), "Moonshine v2 tiny on JFK: Every word right (3 words), RTF 0.21");
   assert.equal(listenRunText({ ...run, error: "Stopped." }, (id) => id), "tiny on JFK: Stopped.");
   assert.equal(addListenRun(Array.from({ length: MAX_RUNS }, (_, i) => ({ ...run, n: i })), run).length, MAX_RUNS);
+});
+
+test("the install bar shows while anything is missing or an install is under way", () => {
+  const tiny: Recognizer = { id: "tiny", name: "Moonshine v2 tiny", description: "", license: "MIT", installed: true };
+  const jfk: Clip = { id: "jfk", name: "JFK", text: "Ask not", installed: true };
+  assert.equal(anyMissing([piper], [tiny], [jfk]), false);
+  assert.equal(anyMissing([piper, kitten], [tiny], [jfk]), true);
+  assert.equal(anyMissing([piper], [{ ...tiny, installed: false }], [jfk]), true);
+  assert.equal(anyMissing([piper], [tiny], [{ ...jfk, installed: false }]), true);
+  assert.equal(anyMissing([], [], []), true, "no voices at all is nothing to use");
+
+  assert.equal(showInstall({ kind: "idle" }, false), false);
+  assert.equal(showInstall({ kind: "idle" }, true), true);
+  assert.equal(showInstall({ kind: "installing", progress: null }, false), true, "a reinstall shows too");
+  assert.equal(showInstall({ kind: "done" }, false), true);
+
+  assert.match(installText({ kind: "idle" }, true), /aren't installed/);
+  assert.match(installText({ kind: "installing", progress: { done: 1, total: 2 } }, true), /^Installing/);
+  assert.equal(installText({ kind: "done" }, false), "The voices are installed.");
+  assert.equal(installText({ kind: "failed", message: "no network" }, true), "Installing the voices failed: no network");
 });

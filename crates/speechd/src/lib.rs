@@ -5,8 +5,10 @@
 //! runs the runtime (sherpa-onnx), sandboxed, once per utterance; [`listen`]
 //! knows the recognizers and sample clips, and hears speech with the runtime's
 //! recognizer; [`Speechd`] answers the bus, one utterance at a time, and has a
-//! [`Player`] (audiod, in [`AudiodPlayer`]) play what was made.
+//! [`Player`] (audiod, in [`AudiodPlayer`]) play what was made. [`install`]
+//! fetches the runtime, voices and recognizers into the voices directory.
 
+pub mod install;
 pub mod listen;
 pub mod synth;
 pub mod voices;
@@ -88,6 +90,14 @@ struct Current {
     cancel: oneshot::Sender<()>,
 }
 
+/// The install under way.
+struct Installing {
+    /// The request that asked for it.
+    request: u64,
+    /// Set to stop it.
+    stop: Arc<AtomicBool>,
+}
+
 pub struct Speechd<P: Player> {
     voices: PathBuf,
     synth: Arc<dyn Synth>,
@@ -95,6 +105,11 @@ pub struct Speechd<P: Player> {
     player: P,
     current: RefCell<Option<Current>>,
     count: Cell<u64>,
+    /// Where `install` fetches from, and what (none on a machine sherpa-onnx
+    /// makes no runtime for).
+    source: Arc<dyn install::Source>,
+    archives: Option<Vec<install::Archive>>,
+    installing: RefCell<Option<Installing>>,
 }
 
 /// What a request is answered with, and the parts sent first (a streamed
@@ -124,7 +139,28 @@ impl Reply for BusParts {
 
 impl<P: Player> Speechd<P> {
     pub fn new(voices: PathBuf, synth: Arc<dyn Synth>, listener: Arc<dyn Listener>, player: P) -> Speechd<P> {
-        Speechd { voices, synth, listener, player, current: RefCell::new(None), count: Cell::new(0) }
+        Speechd {
+            voices,
+            synth,
+            listener,
+            player,
+            current: RefCell::new(None),
+            count: Cell::new(0),
+            source: Arc::new(install::Web::default()),
+            archives: install::archives(),
+            installing: RefCell::new(None),
+        }
+    }
+
+    /// The same, installing `archives` from `source` (for tests).
+    pub fn installing_from(
+        mut self,
+        source: Arc<dyn install::Source>,
+        archives: Vec<install::Archive>,
+    ) -> Self {
+        self.source = source;
+        self.archives = Some(archives);
+        self
     }
 
     /// Answer `method` for request `request`, sending any parts to `reply`.
@@ -150,6 +186,7 @@ impl<P: Player> Speechd<P> {
                 clips: listen::CLIPS.iter().map(|c| c.describe(&self.voices)).collect(),
             })),
             method::LISTEN => self.listen(request, parse(params)?, reply).await,
+            method::INSTALL => self.install(request, reply).await,
             other => Err(error(bus_code::BAD_REQUEST, format!("speech has no method {other:?}"))),
         }
     }
@@ -166,6 +203,52 @@ impl<P: Player> Speechd<P> {
     pub fn cancelled(&self, request: u64) {
         if self.current.borrow().as_ref().is_some_and(|c| c.request == request) {
             self.stop();
+        }
+        if let Some(i) = self.installing.borrow().as_ref().filter(|i| i.request == request) {
+            i.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Fetch the voices, recognizers and runtime into the voices directory on
+    /// a blocking thread, sending its progress as parts.
+    async fn install(&self, request: u64, reply: &impl Reply) -> Result<Value, BusError> {
+        let Some(archives) = self.archives.clone() else {
+            return Err(error(code::FAILED, "sherpa-onnx makes no speech runtime for this machine"));
+        };
+        if self.installing.borrow().is_some() {
+            return Err(error(code::BUSY, "the voices are already being installed"));
+        }
+        let stop = synth::stop_flag();
+        *self.installing.borrow_mut() = Some(Installing { request, stop: stop.clone() });
+        log::info!("speechd: installing the voices in {}", self.voices.display());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (source, voices) = (self.source.clone(), self.voices.clone());
+        let work = tokio::task::spawn_blocking(move || {
+            let mut reporter = protocol::progress::Reporter::new(|p| {
+                let _ = tx.send(p);
+            });
+            let done =
+                install::install(source.as_ref(), &archives, &voices, &stop, &mut |p| reporter.tell(p));
+            reporter.finish();
+            done
+        });
+        // The sender goes when the work ends, and with it this loop.
+        while let Some(p) = rx.recv().await {
+            reply.part(to_value(protocol::progress::Part { progress: p })).await;
+        }
+        let done = work.await;
+        *self.installing.borrow_mut() = None;
+        match done {
+            Ok(Ok(())) => {
+                log::info!("speechd: the voices are in {}", self.voices.display());
+                Ok(Value::Null)
+            }
+            Ok(Err(install::Failed::Stopped)) => Err(stopped()),
+            Ok(Err(install::Failed::Error(why))) => {
+                log::warn!("speechd: installing the voices failed: {why}");
+                Err(error(code::FAILED, why))
+            }
+            Err(e) => Err(error(code::FAILED, format!("installing stopped: {e}"))),
         }
     }
 
@@ -303,10 +386,7 @@ impl<P: Player> Speechd<P> {
 }
 
 fn not_installed(name: &str, voices: &std::path::Path) -> BusError {
-    error(
-        code::NOT_INSTALLED,
-        format!("{name} isn't installed in {} (tools/install-voices)", voices.display()),
-    )
+    error(code::NOT_INSTALLED, format!("{name} isn't installed in {} (install the voices)", voices.display()))
 }
 
 fn failed(f: Failed) -> BusError {
@@ -493,6 +573,68 @@ mod tests {
         });
         assert_eq!(played.get(), 0, "none was heard to its end");
         assert!(s.current.borrow().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// An archive that comes a byte every few milliseconds: a .tar.bz2 of a
+    /// megabyte that doesn't compress, so it takes over an hour.
+    struct Slow;
+
+    impl install::Source for Slow {
+        fn open(&self, _: &install::Archive) -> Result<Box<dyn std::io::Read + Send>, String> {
+            struct Drip(std::io::Cursor<Vec<u8>>);
+            impl std::io::Read for Drip {
+                fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                    std::thread::sleep(Duration::from_millis(5));
+                    self.0.read(&mut buf[..1])
+                }
+            }
+            let mut x: u32 = 1;
+            let noise: Vec<u8> = (0..1 << 20)
+                .map(|_| {
+                    x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    (x >> 24) as u8
+                })
+                .collect();
+            let mut tar = tar::Builder::new(Vec::new());
+            let mut h = tar::Header::new_gnu();
+            h.set_size(noise.len() as u64);
+            h.set_cksum();
+            tar.append_data(&mut h, "top/noise", &noise[..]).unwrap();
+            let raw = tar.into_inner().unwrap();
+            let mut bz = Vec::new();
+            std::io::Read::read_to_end(
+                &mut bzip2::read::BzEncoder::new(&raw[..], bzip2::Compression::fast()),
+                &mut bz,
+            )
+            .unwrap();
+            Ok(Box::new(Drip(std::io::Cursor::new(bz))))
+        }
+    }
+
+    #[test]
+    fn installs_one_at_a_time_and_a_cancel_stops_it() {
+        let (dir, wav) = setup("install");
+        let (s, _) = speechd(dir.join("fresh"), wav, 0, 0.0);
+        let archive = install::Archive { name: "slow", path: "slow", sha256: "", size: 1 << 30, keep: &[] };
+        let s = Rc::new(Rc::into_inner(s).unwrap().installing_from(Arc::new(Slow), vec![archive]));
+        run(async {
+            let parts = Rc::new(Parts::default());
+            let first = tokio::task::spawn_local({
+                let (s, parts) = (s.clone(), parts.clone());
+                async move { s.handle(1, "install", Value::Null, parts.as_ref()).await }
+            });
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let e = s.handle(2, "install", Value::Null, &NoParts).await.unwrap_err();
+            assert_eq!(e.code, code::BUSY);
+            s.cancelled(1);
+            assert_eq!(first.await.unwrap().unwrap_err().code, code::STOPPED);
+            let parts = parts.0.borrow();
+            assert_eq!(parts[0]["progress"]["step"], "Fetching slow");
+            assert_eq!(parts[0]["progress"]["total"], 1u64 << 30);
+        });
+        assert!(s.installing.borrow().is_none());
+        assert!(!dir.join("fresh").exists() && !dir.join("fresh.new").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

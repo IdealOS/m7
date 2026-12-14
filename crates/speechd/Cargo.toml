@@ -15,3 +15,9 @@ protocol.workspace = true
 bus-client.workspace = true
 sandbox = { path = "../sandbox" }
 libc = "0.2"
+# Installing the voices (src/install.rs): fetched over HTTPS, checked, and
+# unpacked as they stream in. bzip2 is the pure-Rust libbz2-rs-sys by default.
+ureq.workspace = true
+sha2 = "0.10"
+bzip2 = "0.6"
+tar = { version = "0.4", default-features = false }

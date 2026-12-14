@@ -9,3 +9,4 @@
 .heard { font-size: 15px; }
 .segment { border-radius: 0px; }
 .segment-on, .segment-on:hover, .segment-on:pressed { border-radius: 0px; background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.install { background: var(--surface-alt); }
