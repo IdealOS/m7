@@ -72,7 +72,11 @@ impl Cache {
     /// m7: a bind group of `buffer`, the paints, for a [`Cache::with_paint`] cache.
     pub fn create_paint_bind_group(&self, device: &Device, buffer: &Buffer) -> BindGroup {
         device.create_bind_group(&BindGroupDescriptor {
-            layout: self.0.paint_layout.as_ref().expect("a cache made with_paint"),
+            layout: self
+                .0
+                .paint_layout
+                .as_ref()
+                .expect("a cache made with_paint"),
             entries: &[BindGroupEntry {
                 binding: 0,
                 resource: buffer.as_entire_binding(),

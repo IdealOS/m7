@@ -240,7 +240,10 @@ impl TextRenderer {
                     &mut rasterize_custom_glyph,
                 )? {
                     // m7: the text area's paint.
-                    self.glyph_vertices.push(GlyphToRender { paint: text_area.paint, ..glyph_to_render });
+                    self.glyph_vertices.push(GlyphToRender {
+                        paint: text_area.paint,
+                        ..glyph_to_render
+                    });
                 }
             }
 
@@ -308,7 +311,10 @@ impl TextRenderer {
                         &mut rasterize_custom_glyph,
                     )? {
                         // m7: the text area's paint.
-                        self.glyph_vertices.push(GlyphToRender { paint: text_area.paint, ..glyph_to_render });
+                        self.glyph_vertices.push(GlyphToRender {
+                            paint: text_area.paint,
+                            ..glyph_to_render
+                        });
                     }
                 }
             }
