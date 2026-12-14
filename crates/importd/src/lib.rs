@@ -504,7 +504,10 @@ impl Service {
                 "importd: covers: {found} albums found online, {shared} took a track's own, {missed} found nowhere"
             );
         }
-        self.update(|s| s.current = None);
+        self.update(|s| {
+            s.current = None;
+            s.progress = Some(Progress::items(s.done, Some(s.total)));
+        });
         *set
     }
 
