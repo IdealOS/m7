@@ -22,6 +22,7 @@ use protocol::NodeId;
 use serde_json::Value;
 
 use crate::scene::{MAX_STOPS, Rgba};
+use crate::style::BoxShadow;
 
 /// How long the colours of a widget changing state (hovered, pressed, focused)
 /// take to fade.
@@ -89,6 +90,8 @@ pub enum StyleColor {
     Image,
     /// The colours of its border's gradient.
     BorderImage,
+    /// Its `box-shadow`: offsets, blur, spread and colour.
+    Shadow,
 }
 
 /// A value a track moves between.
@@ -98,6 +101,8 @@ pub enum Val {
     Color(Rgba),
     /// A gradient's list of colours: the first `.1` of them.
     Colors([Rgba; MAX_STOPS], usize),
+    /// A `box-shadow`: its sizes move as numbers, its colour as colours do.
+    Shadow(BoxShadow),
 }
 
 impl Val {
@@ -204,6 +209,7 @@ impl Track {
             (Val::Colors(a, n), Val::Colors(b, m)) if n == m => {
                 Val::Colors(std::array::from_fn(|i| mix(a[i], b[i], k)), n)
             }
+            (Val::Shadow(a), Val::Shadow(b)) => Val::Shadow(mix_shadow(a, b, k)),
             (_, to) => to,
         }
     }
@@ -404,6 +410,19 @@ pub fn mix(a: Rgba, b: Rgba, k: f32) -> Rgba {
     let lab = [x[0] + (y[0] - x[0]) * k, x[1] + (y[1] - x[1]) * k, x[2] + (y[2] - x[2]) * k];
     let alpha = (a.0[3] as f32 + (b.0[3] as f32 - a.0[3] as f32) * k).round() as u8;
     from_oklab(lab, alpha)
+}
+
+/// `k` of the way from shadow `a` to `b`: each size moved along, and the colour
+/// mixed as [`mix`] does.
+pub fn mix_shadow(a: BoxShadow, b: BoxShadow, k: f32) -> BoxShadow {
+    let at = |x: f32, y: f32| x + (y - x) * k;
+    BoxShadow {
+        dx: at(a.dx, b.dx),
+        dy: at(a.dy, b.dy),
+        blur: at(a.blur, b.blur).max(0.0),
+        spread: at(a.spread, b.spread),
+        color: mix(a.color, b.color, k),
+    }
 }
 
 /// `c` as a colour prop's text.

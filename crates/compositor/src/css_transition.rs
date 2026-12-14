@@ -18,10 +18,12 @@
 //! CSS pairs them (a shorter list repeats). What the longhands leave out is
 //! CSS's initial value: `all`, `0s`, `ease`.
 //!
-//! - Properties: only the colours the compositor fades: `color`, `background`
+//! - Properties: the colours the compositor fades: `color`, `background`
 //!   (its colour and gradient), `background-color`, `background-image`,
 //!   `border-color`, `border-image` (a gradient border's colours),
-//!   `accent-color`, and `all` or `none`.
+//!   `accent-color`; `box-shadow` (its offsets, blur and spread move, and its
+//!   colour fades; from or to none it fades from or to a clear copy); and `all`
+//!   or `none`.
 //! - Durations: `ms` or `s` (or a bare `0`), up to [`anim::MAX_DURATION`].
 //! - Timing functions: `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`.
 //! - Delays: only `0`.
@@ -58,6 +60,8 @@ pub enum Property {
     BorderImage,
     /// `accent-color`.
     AccentColor,
+    /// `box-shadow`: its offsets, blur, spread and colour.
+    BoxShadow,
 }
 
 impl Property {
@@ -73,6 +77,7 @@ impl Property {
             Property::BorderColor => channel == C::Border,
             Property::BorderImage => channel == C::BorderImage,
             Property::AccentColor => channel == C::Accent,
+            Property::BoxShadow => channel == C::Shadow,
         }
     }
 
@@ -86,14 +91,15 @@ impl Property {
             "border-color" => Property::BorderColor,
             "border-image" | "border-image-source" => Property::BorderImage,
             "accent-color" => Property::AccentColor,
+            "box-shadow" => Property::BoxShadow,
             _ => return None,
         })
     }
 }
 
 /// What the property list says: these properties, or `none`.
-const PROPERTIES: &str = "only colours fade: color, background, background-color, background-image, \
-     border-color, border-image, accent-color, all or none";
+const PROPERTIES: &str = "only colours and shadows fade: color, background, background-color, \
+     background-image, border-color, border-image, accent-color, box-shadow, all or none";
 
 /// A node's computed transition: its three lists, paired up as CSS pairs them.
 /// `properties` empty is `transition-property: none`.
@@ -365,7 +371,7 @@ mod tests {
     #[test]
     fn what_isnt_supported_says_so() {
         let err = |r: Result<Set, String>| r.unwrap_err();
-        assert!(err(shorthand("opacity 1s")).contains("only colours fade"));
+        assert!(err(shorthand("opacity 1s")).contains("only colours and shadows fade"));
         assert!(err(shorthand("color 1s cubic-bezier(0.1,0.7,1,0.1)")).contains("cubic-bezier"));
         assert!(err(shorthand("color 1s 200ms")).contains("delays"));
         assert!(err(shorthand("color 1s ease ease-in")).contains("two timing"));
@@ -374,6 +380,14 @@ mod tests {
         assert!(err(eases("bouncy")).contains("timing function"));
         assert!(delays("0s").is_ok() && delays("1s").is_err());
         assert!(shorthand("color 1s 0s").is_ok(), "a zero delay is fine");
+    }
+
+    #[test]
+    fn box_shadow_is_named_or_all_covers_it() {
+        assert_eq!(computed("box-shadow 250ms ease-in").fade(StyleColor::Shadow), Some((ms(250), Ease::In)));
+        assert_eq!(computed("all 90ms").fade(StyleColor::Shadow).map(|f| f.0), Some(ms(90)));
+        assert_eq!(computed("background 90ms").fade(StyleColor::Shadow), None, "it snaps");
+        assert_eq!(computed("color 1s, box-shadow 2s").fade(StyleColor::Color).map(|f| f.0), Some(ms(1000)));
     }
 
     #[test]

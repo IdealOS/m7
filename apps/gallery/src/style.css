@@ -15,3 +15,8 @@
 .grain-paper { background: var(--surface-alt); border: 1px solid var(--border); background-grain: 0.35; border-radius: 10px; }
 .grain-button { background-grain: 0.3; }
 .grain-button:hover { background-grain: 0.6; }
+
+/* A glow that fades in on hover and snaps smaller while pressed. */
+.glow-button { transition: background-color 120ms, box-shadow 250ms ease-out; }
+.glow-button:hover { box-shadow: 0 0 14px 3px var(--accent); }
+.glow-button:pressed { box-shadow: 0 0 4px 1px var(--accent); }

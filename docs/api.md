@@ -979,8 +979,8 @@ own, sent with `open_window`. Layout stays in props.
   .card { background: linear-gradient(135deg, #f97316, #db2777); background-grain: 0.5; }
   .paper { background: var(--surface-alt); background-grain: 0.3; }
   ```
-- **Transitions**: how a widget's colours fade when its state changes
-  (hovered, pressed, focused, ...). Without one they fade over 120 ms,
+- **Transitions**: how a widget's colours and `box-shadow` fade when its state
+  changes (hovered, pressed, focused, ...). Without one they fade over 120 ms,
   ease-out.
 
   ```css
@@ -995,7 +995,16 @@ own, sent with `open_window`. Layout stays in props.
   `transition-property`, `-duration` and `-timing-function` work as in CSS
   (lists pair up, a shorter one repeating). Properties: `color`, `background`
   (its colour and gradient), `background-color`, `background-image`,
-  `border-color`, `border-image`, `accent-color`, `all`, `none`. Durations in
+  `border-color`, `border-image`, `accent-color`, `box-shadow`, `all`, `none`.
+  A `box-shadow` fades as a whole: its offsets, blur and spread move and its
+  colour fades. From no shadow it fades in from a clear copy of the new one,
+  at its full size, and into none it fades out the same way, so a hover glow
+  eases in and out:
+
+  ```css
+  button       { transition: background-color 120ms, box-shadow 250ms ease-out; }
+  button:hover { box-shadow: 0 0 14px 3px var(--accent); }
+  ``` Durations in
   `ms` or `s`, up to 5 s. Timing functions: `linear`, `ease`, `ease-in`,
   `ease-out`, `ease-in-out`. A press shows at once unless a `:pressed` rule
   sets a transition. Not supported, each with a message: other properties,

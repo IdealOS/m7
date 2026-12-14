@@ -125,6 +125,97 @@ fn a_sheets_transition_times_a_state_change_by_the_style_it_changes_to() {
     assert!(!d.scene.animating());
 }
 
+/// The soft shadows `d` draws round `node`'s middle that aren't a window's:
+/// a box-shadow with no offset (a glow), as drawn now.
+fn glows_of(d: &mut Desktop, node: NodeId) -> Vec<crate::scene::QuadItem> {
+    d.relayout();
+    let (rect, _) = d.scene.screen_rects()[&node];
+    let mid = |r: Rect| (r.x + r.w / 2.0, r.y + r.h / 2.0);
+    d.draw_list()
+        .layers
+        .iter()
+        .flat_map(|l| l.quads.iter())
+        .filter(|q| q.is_shadow() && q.rect != rect && mid(q.rect) == mid(rect) && q.rect.w < rect.w + 80.0)
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_box_shadow_fades_in_on_hover_and_a_press_snaps_without_a_transition() {
+    use crate::scene::Rgba;
+    let ms = std::time::Duration::from_millis;
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "button", "props": {"label": "Go", "x": 40, "y": 40, "w": 80, "h": 32}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "listen", "id": 2, "events": ["click"]}
+    ]);
+    let window = open(&mut d, 7, ops);
+    let css = "button { transition: box-shadow 200ms linear } \
+               button:hover { box-shadow: 0 0 12px 4px #3b82f6 } \
+               button:pressed { box-shadow: 0 0 2px 1px #ff0000 }";
+    d.call(request(8, "set_style", json!({"window": window, "style": css}), false));
+    let button = global(&d, window, 2);
+    let at = center(&mut d, button);
+    let (rect, _) = d.scene.screen_rects()[&button];
+    let t0 = Instant::now();
+    d.tick(t0);
+    assert!(glows_of(&mut d, button).is_empty(), "no glow at rest");
+    // Hovering, it fades in from a clear copy of itself: the same size all the
+    // way, only its colour coming up.
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    assert!(glows_of(&mut d, button).is_empty(), "clear at first");
+    d.tick(t0 + ms(100));
+    let [half] = &glows_of(&mut d, button)[..] else { panic!("one glow") };
+    assert!((100..156).contains(&half.color.0[3]), "half in: {:?}", half.color);
+    assert_eq!(half.rect, rect.expand(4.0 + 6.0), "its size from the start");
+    d.tick(t0 + ms(200));
+    let [full] = &glows_of(&mut d, button)[..] else { panic!("one glow") };
+    assert_eq!(full.color, Rgba::parse("#3b82f6").unwrap());
+    // A press shows at once: no :pressed rule asks for a transition.
+    let mut damage = crate::damage::DamageTracker::new(1);
+    let screen = (1280.0, 800.0);
+    damage.next_frame(&d.draw_list(), screen);
+    d.input(Input::Button { pressed: true });
+    let [pressed] = &glows_of(&mut d, button)[..] else { panic!("one glow") };
+    assert_eq!((pressed.color, pressed.rect), (Rgba::parse("#ff0000").unwrap(), rect.expand(1.0 + 1.0)));
+    // The frame redraws where the big glow was as well as the small one.
+    let rects = damage.next_frame(&d.draw_list(), screen).expect("a partial redraw");
+    let covers = |r: Rect| {
+        [(r.x + 0.5, r.y + 0.5), (r.x + r.w - 0.5, r.y + r.h - 0.5)]
+            .iter()
+            .all(|&(x, y)| rects.iter().any(|d| d.contains(x, y)))
+    };
+    assert!(covers(full.rect) && covers(pressed.rect), "{rects:?}");
+    // Letting go, it grows back over the plain rule's 200 ms, sizes and colour.
+    let t1 = t0 + ms(1000);
+    d.tick(t1);
+    d.input(Input::Button { pressed: false });
+    // (The release restyles it when it's next drawn, which starts the fade.)
+    d.tick(t1 + ms(10));
+    assert_eq!(glows_of(&mut d, button)[0].rect, pressed.rect, "from the press");
+    d.tick(t1 + ms(110));
+    let [mid] = &glows_of(&mut d, button)[..] else { panic!("one glow") };
+    assert!(mid.rect.w > pressed.rect.w && mid.rect.w < full.rect.w, "growing: {:?}", mid.rect);
+    d.tick(t1 + ms(210));
+    assert_eq!(glows_of(&mut d, button)[0].rect, full.rect);
+    // Hovering out fades it to nothing, then it's gone.
+    d.input(Input::MotionTo { x: 5.0, y: 790.0 });
+    glows_of(&mut d, button);
+    d.tick(t1 + ms(310));
+    let [going] = &glows_of(&mut d, button)[..] else { panic!("one glow") };
+    assert_eq!(going.rect, full.rect, "it fades out at its size");
+    assert!(going.color.0[3] < 200, "{:?}", going.color);
+    d.tick(t1 + ms(410));
+    assert!(glows_of(&mut d, button).is_empty());
+    assert!(!d.scene.animating());
+    // With reduce motion it shows at once.
+    d.call(Call::ReduceMotion { on: true });
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    assert_eq!(glows_of(&mut d, button)[0].color, full.color);
+    assert!(!d.scene.animating());
+}
+
 #[test]
 fn style_sheet_edits_restyle_live_and_a_mistake_leaves_out_only_what_it_is_in() {
     use crate::scene::Rgba;
