@@ -343,7 +343,7 @@ fn code_of(result: Result<u64, CallError>) -> String {
     result.expect_err("refused").code().to_owned()
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_document_prints_and_says_how_it_goes() {
     let (uri, laser) = laser(|_| {});
     let s = Setup::start("prints", vec![advert("a", &uri)]).await;
@@ -364,7 +364,7 @@ async fn a_document_prints_and_says_how_it_goes() {
     assert_eq!(of(DelimiterTag::OperationAttributes, "requesting-user-name").unwrap(), "idealos");
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_printer_that_takes_jobs_whole_and_says_little_is_sent_one() {
     let (uri, laser) = laser(|l| (l.makes_jobs, l.job_state) = (false, None));
     let s = Setup::start("whole", vec![advert("a", &uri)]).await;
@@ -375,7 +375,7 @@ async fn a_printer_that_takes_jobs_whole_and_says_little_is_sent_one() {
     assert_eq!(asked(&laser), [PRINT_JOB]);
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn out_of_paper_holds_a_job_up_until_theres_more() {
     let (uri, laser) =
         laser(|l| (l.stuck, l.reasons) = (true, vec!["media-empty-error", "toner-low-warning"]));
@@ -397,7 +397,7 @@ async fn out_of_paper_holds_a_job_up_until_theres_more() {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn jobs_are_cancelled_waiting_sending_or_printing() {
     let (uri, laser) = laser(|l| l.stuck = true);
     let s = Setup::start("cancel", vec![advert("a", &uri)]).await;
@@ -425,7 +425,7 @@ async fn jobs_are_cancelled_waiting_sending_or_printing() {
     cancel(printing).await; // Too late, and harmless.
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_job_that_cant_print_says_why() {
     let (refuses, _r) = laser(|l| l.refuses = true);
     let (aborts, _a) = laser(|l| (l.job_state, l.reasons) = (Some(ABORTED), vec!["media-jam-error"]));
@@ -455,7 +455,7 @@ async fn a_job_that_cant_print_says_why() {
     assert_eq!(code_of(s.print(json!({"printer": "x"})).await), code::NO_PRINTER);
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_printer_that_falls_silent_fails_the_job() {
     let (uri, laser) = laser(|l| l.job_state = Some(PROCESSING));
     let s = Setup::start("silent", vec![advert("a", &uri)]).await;
@@ -475,7 +475,7 @@ async fn a_printer_that_falls_silent_fails_the_job() {
     holding.join().unwrap();
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn printers_are_listed_with_the_default_and_what_they_can_do() {
     let (uri, _laser) = laser(|l| l.reasons = vec!["toner-low-warning"]);
     let mut secure = advert("s", "ipps://127.0.0.1/ipp/print");
@@ -510,7 +510,7 @@ async fn printers_are_listed_with_the_default_and_what_they_can_do() {
     assert_eq!(code_of(s.print(json!({})).await), code::NO_PRINTER);
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_app_prints_only_what_it_may_read_on_printers_that_were_found() {
     let (uri, laser) = laser(|l| l.job_state = Some(PROCESSING));
     let s = Setup::start("apps", vec![advert("a", &uri)]).await;

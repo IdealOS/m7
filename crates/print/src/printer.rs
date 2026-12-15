@@ -162,7 +162,7 @@ impl Printer {
             all.into_iter().filter_map(number).max().unwrap_or(0)
         });
         Printer {
-            name: words("printer-make-and-model").into_iter().next().unwrap_or_default(),
+            name: words("printer-make-and-model").into_iter().next().unwrap_or("the printer".into()),
             formats: words("document-format-supported"),
             raster_types: words("pwg-raster-document-type-supported"),
             dpi: resolutions("pwg-raster-document-resolution-supported"),

@@ -19,7 +19,6 @@ pdfd = { path = "../pdfd" }
 print = { path = "../print" }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt-multi-thread"] }
 busd = { path = "../busd" }
 dbd = { path = "../dbd" }
 db = { path = "../db" }
