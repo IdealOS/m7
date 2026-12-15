@@ -63,6 +63,7 @@
 //! osctl [--socket PATH] import refresh               fill in thumbnails and dates for pictures imported before
 //! osctl [--socket PATH] import undo CHANGE_SET        take an import back
 //! osctl [--socket PATH] pdf render DOC PAGE           have pdfd draw a page of a Document, written as page-N.png
+//! osctl [--socket PATH] print DOC --printer URI          print a Document on an AirPrint printer (ipp://HOST/ipp/print)
 //!                       [--width W] [--height H] [--out FILE.png]   (1200 wide and as tall as the page, unless asked)
 //! osctl [--socket PATH] style reset TARGET            remove TARGET's edits
 //! osctl [--socket PATH] audio status                  what's playing, and the queue
@@ -130,6 +131,7 @@ mod lint;
 mod mail;
 mod passwords;
 mod pdf;
+mod print;
 mod style;
 
 use std::io::Write;
@@ -152,6 +154,8 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | mail leave-out|include | limit BYTES)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
        osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]
+       osctl [--socket PATH] print DOC --printer ipp://HOST/ipp/print [--pages N[-M]] [--media NAME] \
+[--sides one|long|short] [--color yes|no] [--dpi N] [--out FILE.pwg]
        osctl [--socket PATH] style (get [TARGET] | set TARGET FILE | check FILE | reset TARGET)
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
 | enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \
@@ -243,6 +247,10 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
             socket,
             Command::Screenshot { out: out.ok_or("screenshot needs a file to write")?, app },
         ));
+    }
+    if args.peek().map(String::as_str) == Some("print") {
+        args.next();
+        return Ok((socket, Command::Print(print::parse(args)?)));
     }
     let group = match args.next() {
         Some(g)

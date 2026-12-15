@@ -445,8 +445,9 @@ impl Pdfd {
     }
 }
 
-/// Read `Document` `doc` from dbd as `who`, and the PDF's bytes: a descriptor.
-async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<OwnedFd, BusError> {
+/// Read `Document` `doc` from dbd as `who` (`app:ID`, or anything else for the
+/// connection's own rights), and the PDF's bytes: a descriptor.
+pub async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<OwnedFd, BusError> {
     let with_as = |mut params: Value| {
         if let Some(app) = who.strip_prefix("app:") {
             params["as"] = json!(app);

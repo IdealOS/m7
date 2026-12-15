@@ -9,6 +9,11 @@
 //! a big-endian u32), one at a time. Each answer is a length (big-endian u32), a
 //! JSON [`Reply`], and for a page, its pixels.
 //!
+//! For printing it draws a page on a whole sheet of paper instead (`p`, the page,
+//! then a [`Sheet`] as words), and answers with the sheet's rows, grey or RGB, as
+//! fast as they're read: a Letter sheet at 600 dpi is 135 MB as RGBA, which the
+//! worker holds once and its reader never does.
+//!
 //! Everything the worker says is checked, as anything from a process that read
 //! an untrusted file may be wrong. A page that kills the worker, or takes longer
 //! than [`PAGE_TIME`], fails alone: the worker is started again for the next.
@@ -23,6 +28,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
+use pdf::Sheet;
 use protocol::pdf::{MAX_SIZE_RUNS, PageSizes, size_runs};
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +42,8 @@ pub const WORKER_USER: u32 = 61_001;
 /// How long a page may take to draw: the slowest page that drew on the Pi 4 in
 /// Spike H took 11.9 s.
 pub const PAGE_TIME: Duration = Duration::from_secs(20);
+/// How long a page may take to draw for printing: many more pixels than a screen's.
+pub const SHEET_TIME: Duration = Duration::from_secs(120);
 /// How long opening a document may take.
 pub const OPEN_TIME: Duration = Duration::from_secs(30);
 /// The biggest PDF a worker reads.
@@ -106,17 +114,20 @@ pub fn serve(sock: &UnixStream) -> io::Result<()> {
     write_reply(sock, &reply, &[])?;
     let Some(doc) = doc else { return Ok(()) };
     loop {
-        let mut ask = [0u8; 13];
-        match (&*sock).read_exact(&mut ask) {
+        let mut what = [0u8; 1];
+        match (&*sock).read_exact(&mut what) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
             Err(e) => return Err(e),
         }
-        let word = |i: usize| u32::from_be_bytes(ask[i..i + 4].try_into().expect("4 bytes"));
-        if ask[0] != b'r' {
-            return Err(io::Error::other("pdfd asked for something unknown"));
-        }
-        let (page, width, height) = (word(1), word(5), word(9));
+        let [page, width, height] = match what[0] {
+            b'r' => read_words(sock)?,
+            b'p' => {
+                serve_sheet(sock, &doc)?;
+                continue;
+            }
+            _ => return Err(io::Error::other("pdfd asked for something unknown")),
+        };
         match doc.render(page as usize, width, height) {
             Some((w, h, rgba)) => {
                 write_reply(sock, &Reply { width: Some(w), height: Some(h), ..Reply::default() }, &rgba)?
@@ -124,6 +135,44 @@ pub fn serve(sock: &UnixStream) -> io::Result<()> {
             None => write_reply(sock, &failed(format!("page {} has nothing to draw", page + 1)), &[])?,
         }
     }
+}
+
+/// `N` big-endian words.
+fn read_words<const N: usize>(mut input: impl Read) -> io::Result<[u32; N]> {
+    let mut words = [0; N];
+    for word in &mut words {
+        let mut bytes = [0; 4];
+        input.read_exact(&mut bytes)?;
+        *word = u32::from_be_bytes(bytes);
+    }
+    Ok(words)
+}
+
+/// A page on a sheet, as the words of a `p` request.
+fn sheet_words(page: u32, s: &Sheet) -> [u32; 8] {
+    let flags = [s.turned, s.mirror_x, s.mirror_y, s.gray];
+    let flags = flags.iter().enumerate().map(|(i, &on)| u32::from(on) << i).sum();
+    [page, s.width, s.height, s.x, s.y, s.page_width, s.page_height, flags]
+}
+
+/// The page and sheet those words ask for.
+fn words_sheet([page, width, height, x, y, page_width, page_height, flags]: [u32; 8]) -> (u32, Sheet) {
+    let on = |bit: u32| flags & (1 << bit) != 0;
+    let (turned, mirror_x, mirror_y, gray) = (on(0), on(1), on(2), on(3));
+    (page, Sheet { width, height, x, y, page_width, page_height, turned, mirror_x, mirror_y, gray })
+}
+
+/// Answer a `p` request: the sheet's size, then its rows.
+fn serve_sheet(sock: &UnixStream, doc: &pdf::Document) -> io::Result<()> {
+    let (page, sheet) = words_sheet(read_words(sock)?);
+    let Some(drawn) = doc.draw_sheet(page as usize, sheet) else {
+        return write_reply(sock, &failed(format!("page {} has nothing to print", page + 1)), &[]);
+    };
+    let size = Reply { width: Some(sheet.width), height: Some(sheet.height), ..Reply::default() };
+    write_reply(sock, &size, &[])?;
+    let mut out = io::BufWriter::with_capacity(64 * 1024, sock);
+    drawn.rows(|row| out.write_all(row))?;
+    out.flush()
 }
 
 /// Open the PDF in `file`: the reply saying what it is, and the document.
@@ -159,6 +208,20 @@ fn open(file: &File) -> (Reply, Option<pdf::Document>) {
 pub struct Opened {
     pub pages: u32,
     pub sizes: Vec<PageSizes>,
+}
+
+impl Opened {
+    /// The size of page `page` (from 1), in points.
+    pub fn page_size(&self, page: u32) -> Option<(f32, f32)> {
+        let mut first = 1;
+        for run in &self.sizes {
+            if page < first + run.count {
+                return (page >= first).then_some((run.width, run.height));
+            }
+            first += run.count;
+        }
+        None
+    }
 }
 
 /// Why a document didn't open.
@@ -215,13 +278,7 @@ impl Worker {
     /// Draw page `page` (from 0) to fit `width` × `height` pixels, starting the
     /// worker (and opening the document again) if it isn't running.
     pub fn render(&mut self, page: u32, width: u32, height: u32) -> Result<Drawn, String> {
-        if self.running.is_none() {
-            self.open().map_err(|e| match e {
-                OpenFailure::Locked => "the document is locked".to_owned(),
-                OpenFailure::Unreadable(why) => why,
-            })?;
-        }
-        let sock = &self.running.as_ref().expect("started").1;
+        let sock = self.ready()?;
         let mut ask = vec![b'r'];
         for word in [page, width, height] {
             ask.extend(word.to_be_bytes());
@@ -246,6 +303,60 @@ impl Worker {
             Ok(drawn) => drawn,
             Err(e) => Err(self.why(e, PAGE_TIME)),
         }
+    }
+
+    /// Draw page `page` (from 0) on `sheet` for a printer, giving `each` its rows
+    /// in order. What `each` takes to accept a row (a printer out of paper) isn't
+    /// held against the worker; if it fails, the rest of the sheet is dropped.
+    pub fn print(
+        &mut self,
+        page: u32,
+        sheet: &Sheet,
+        mut each: impl FnMut(&[u8]) -> io::Result<()>,
+    ) -> Result<(), String> {
+        let sock = self.ready()?;
+        let mut ask = vec![b'p'];
+        for word in sheet_words(page, sheet) {
+            ask.extend(word.to_be_bytes());
+        }
+        let begun = sock.set_read_timeout(Some(SHEET_TIME)).and_then(|()| {
+            (&*sock).write_all(&ask)?;
+            let reply = read_header(sock)?;
+            match (reply.error, reply.width, reply.height) {
+                (Some(e), ..) => Ok(Err(clean(&e))),
+                (None, Some(w), Some(h)) if (w, h) == (sheet.width, sheet.height) => Ok(Ok(())),
+                _ => Err(io::Error::other("a reply with no sheet")),
+            }
+        });
+        match begun {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => return Err(e),
+            Err(e) => return Err(self.why(e, SHEET_TIME)),
+        }
+        let mut input = io::BufReader::with_capacity(64 * 1024, sock);
+        let mut row = vec![0; sheet.row_bytes()];
+        for _ in 0..sheet.height {
+            if let Err(e) = input.read_exact(&mut row) {
+                return Err(self.why(e, SHEET_TIME));
+            }
+            if let Err(e) = each(&row) {
+                self.stop();
+                return Err(e.to_string());
+            }
+        }
+        Ok(())
+    }
+
+    /// The running worker's socket, starting it (and opening the document again) if
+    /// it isn't running.
+    fn ready(&mut self) -> Result<&UnixStream, String> {
+        if self.running.is_none() {
+            self.open().map_err(|e| match e {
+                OpenFailure::Locked => "the document is locked".to_owned(),
+                OpenFailure::Unreadable(why) => why,
+            })?;
+        }
+        Ok(&self.running.as_ref().expect("started").1)
     }
 
     /// Why the worker's answer broke off, for a person; it's stopped.
@@ -475,6 +586,25 @@ mod tests {
         );
         let odd = vec![PageSizes { width: f32::NAN, height: -1.0, count: 1 }];
         assert_eq!(checked_open(reply(1, odd)).unwrap().sizes, runs(1), "laid out as Letter");
+    }
+
+    #[test]
+    fn a_sheet_survives_being_asked_for() {
+        let sheet = Sheet {
+            width: 5100,
+            height: 6600,
+            x: 1,
+            y: 2,
+            page_width: 3,
+            page_height: 4,
+            turned: true,
+            mirror_x: false,
+            mirror_y: true,
+            gray: true,
+        };
+        assert_eq!(words_sheet(sheet_words(7, &sheet)), (7, sheet));
+        let other = Sheet { turned: false, mirror_x: true, mirror_y: false, gray: false, ..sheet };
+        assert_eq!(words_sheet(sheet_words(0, &other)), (0, other));
     }
 
     #[test]
