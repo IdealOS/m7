@@ -511,3 +511,90 @@ fn window_shadows_come_from_the_system_sheet_alone_and_fade_with_the_active_wind
     d.tick(t0 + Duration::from_millis(400));
     assert_eq!(shadow_of(&mut d, frame).unwrap().color, shadow::LIGHT);
 }
+
+#[test]
+fn a_nodes_own_sheet_styles_only_whats_in_it() {
+    use crate::scene::Rgba;
+    let hex = |h: &str| Rgba::parse(h).unwrap();
+    let mut d = desk();
+    d.call(Call::ReduceMotion { on: true });
+    // Window: two stacks, each with a label and a button; the first has a sheet,
+    // and so does a stack in it.
+    let css = ":root { --accent: #ff0000 } .tag { color: #111111 } button { background: #222222 }";
+    let out = d.call(request(7, "open_window", json!({"title": "Scoped", "style": css}), true));
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else { panic!() };
+    let scoped = ":root { --accent: #00ff00; color: #333333 } .tag { color: var(--accent) }";
+    let inner = "label { font-size: 30px } .tag { background: var(--accent) }";
+    let label =
+        |id: u64| json!({"op": "create", "id": id, "type": "label", "props": {"text": "Hi", "class": "tag"}});
+    let put = |parent: u64, child: u64, index: u64| json!({"op": "insert", "parent": parent, "child": child, "index": index});
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "vstack", "props": {"style": scoped}},
+        {"op": "create", "id": 3, "type": "vstack", "props": {}},
+        {"op": "create", "id": 4, "type": "vstack", "props": {"style": inner}},
+        label(10), label(11), label(12),
+        {"op": "create", "id": 13, "type": "button", "props": {"label": "Go"}},
+        {"op": "create", "id": 14, "type": "label", "props": {"text": "Plain"}},
+        put(4, 12, 0), put(2, 10, 0), put(2, 4, 1), put(2, 13, 2), put(2, 14, 3), put(3, 11, 0),
+        put(1, 2, 0), put(1, 3, 1)
+    ]);
+    let mut n = 8;
+    let mut commit = |d: &mut Desktop, ops: Value| {
+        n += 1;
+        let out = d.call(request(n, "commit", json!({"window": window, "ops": ops}), false));
+        out.into_iter()
+            .find_map(|o| match o {
+                Out::Respond { id, result } if id == n => Some(result),
+                _ => None,
+            })
+            .expect("an answer")
+    };
+    assert_eq!(commit(&mut d, ops).unwrap(), Value::Null, "no mistakes");
+    let color = |d: &Desktop, id: u64| d.scene.style(global(d, window, id)).color;
+    let size = |d: &Desktop, id: u64| d.scene.style(global(d, window, id)).font.size;
+    let normal = size(&d, 11);
+    // In it: its rules, its variables, and the window's rules where it has none.
+    assert_eq!(color(&d, 10), hex("#00ff00"));
+    assert_eq!(color(&d, 14), hex("#333333"), "its :root's colour");
+    assert_eq!(d.scene.style(global(&d, window, 13)).background, Some(hex("#222222")), "the window's rule");
+    // In the sheet inside it: both.
+    assert_eq!((color(&d, 12), size(&d, 12)), (hex("#00ff00"), 30.0));
+    assert_eq!(d.scene.style(global(&d, window, 12)).background, Some(hex("#00ff00")));
+    // Beside it: neither.
+    assert_eq!((color(&d, 11), size(&d, 11)), (hex("#111111"), normal));
+    assert_eq!(d.scene.style(global(&d, window, 3)).var("accent"), hex("#ff0000"));
+
+    // The sheet changes, and what's in it follows, the sheet inside included. A
+    // mistake leaves out only what it's in, and comes back with its node.
+    let changed = ".tag { color: var(--accent);\n colour: red }";
+    let r = commit(&mut d, json!([{"op": "set", "id": 2, "props": {"style": changed}}])).unwrap();
+    assert_eq!(
+        (&r["style_errors"][0]["node"], &r["style_errors"][0]["errors"][0]["line"]),
+        (&json!(2), &json!(2))
+    );
+    assert_eq!((color(&d, 10), color(&d, 12)), (hex("#ff0000"), hex("#ff0000")), "the window's accent");
+
+    // The window's sheet changes under them.
+    let css = ":root { --accent: #0000ff }";
+    d.call(request(5, "set_style", json!({"window": window, "style": css}), false));
+    assert_eq!((color(&d, 10), color(&d, 12), size(&d, 12)), (hex("#0000ff"), hex("#0000ff"), 30.0));
+
+    // The inner one moves out to the plain stack, and keeps only its own.
+    commit(&mut d, json!([put(3, 4, 1)])).unwrap();
+    assert_eq!(size(&d, 12), 30.0);
+    assert_eq!(color(&d, 12), color(&d, 11), "no longer in the first");
+    d.call(Call::Theme { dark: true });
+    assert_eq!(size(&d, 12), 30.0, "it's kept when the theme changes");
+    assert_eq!(color(&d, 12), color(&d, 11));
+
+    // Taken away.
+    commit(&mut d, json!([{"op": "set", "id": 4, "props": {"style": null}}])).unwrap();
+    assert_eq!(size(&d, 12), normal);
+    // A sheet is text, and a window holds only so many.
+    assert!(commit(&mut d, json!([{"op": "set", "id": 4, "props": {"style": 3}}])).is_err());
+    let many: Vec<Value> = (0..=protocol::scene::MAX_NODE_STYLES as u64)
+        .map(|i| json!({"op": "create", "id": 100 + i, "type": "label", "props": {"style": ""}}))
+        .collect();
+    assert!(commit(&mut d, json!(many)).is_err());
+}

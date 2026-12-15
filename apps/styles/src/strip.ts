@@ -78,8 +78,8 @@ function drawn(part: Part, state: State | null): UiNode {
 
 const nameOf = (part: Part) => part.name || printSelector(part.selector);
 
-export function stateStrip(panel: Panel, shown: () => boolean): UiNode {
-  const styled = () => (shown() ? panel.styled() : null);
+export function stateStrip(panel: Panel): UiNode {
+  const styled = panel.styled;
   const choose = (name: string) => {
     const part = styled()?.parts.find((p) => nameOf(p) === name);
     if (part) panel.pick(part);

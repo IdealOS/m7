@@ -225,6 +225,26 @@ The window `openWindow` resolves to also has `setStyle(css)` (null for the
 system's sheet alone), which resolves to the sheet's mistakes. The Gallery's
 Roomy toggle does this.
 
+## A sheet for part of a window
+
+A node's `style` is a sheet for that node and everything in it, and nothing
+beside it:
+
+```ts
+vstack({ style: () => (picked() ? sheets[picked()] : null) }, ...samples);
+```
+
+It comes after the window's sheet, which comes after the system's, so its rules
+win where they match the same things. As at the top of a window, colours and
+fonts start again from `:root`, with the variables it sets, rather than from the
+node it's in. A `style` inside another comes after that one. It has the same
+limits as a window's and its mistakes are left out and logged the same way; at
+most 64 nodes of a window may have one. The Style Editor's preview of an app's
+sheet is this. To change how one thing looks, use a class in the window's sheet
+instead.
+
+## While you work on a sheet
+
 While you work on a sheet, `osctl style set app:com.example.readinglist
 style.css` replaces the app's sheet on the running desktop, and every window
 restyles at once; `osctl style reset app:com.example.readinglist` puts it

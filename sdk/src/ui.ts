@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { CheckStyleResult, ClipImage, Clipboard, NodeKind, SceneOp, StyleError, WindowEvent } from "./protocol.ts";
+import type { CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, SceneOp, StyleError, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 
 /** Where this module starts, so debug names pass over its frames. */
@@ -145,8 +145,9 @@ class Win {
     if (this.closed || this.ops.length === 0) return;
     const ops = this.ops;
     this.ops = [];
-    request("compositor", "commit", { window: this.id, ops }).catch((e: Error) =>
-      logError(`commit to window ${this.id} failed: ${e.message}`),
+    request<CommitResult | null>("compositor", "commit", { window: this.id, ops }).then(
+      (r) => r?.style_errors?.forEach((s) => logStyleErrors(s.errors)),
+      (e: Error) => logError(`commit to window ${this.id} failed: ${e.message}`),
     );
   }
 
@@ -262,6 +263,14 @@ export interface Common {
    * focus ring, and works as ever. A check mark is `checked`'s to draw.
    */
   force_state?: Prop<WidgetState | null>;
+  /**
+   * A style sheet for this node and everything in it, over the window's: its
+   * rules win where both match, and colours and fonts start again from its `:root`,
+   * as at the top of a window. Null takes it away. Mistakes are left out and logged,
+   * as for `openWindow`'s `style`. At most 64 nodes of a window may have one; for
+   * the look of one node, a class in the window's sheet does.
+   */
+  style?: Prop<string | null>;
   /**
    * Props the compositor moves to their new value instead of jumping, with how long
    * in milliseconds and, optionally, an easing: `{ x: 200, color: [150, "ease-in-out"] }`.

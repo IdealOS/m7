@@ -31,7 +31,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use protocol::scene::{CONTENT, MAX_WINDOW_NODES};
+use protocol::scene::{CONTENT, MAX_NODE_STYLES, MAX_WINDOW_NODES, NodeStyleErrors};
 use protocol::{Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender, WindowEvent};
 use serde_json::{Value, json};
 
@@ -738,13 +738,14 @@ impl Apps {
 
     /// Apply `commit` from `from`. Nothing is applied unless every op is valid.
     /// Returns the scene ids of the nodes to load: those it created, and images
-    /// given another blob (a card turned face up), whose new picture is fetched.
+    /// given another blob (a card turned face up), whose new picture is fetched;
+    /// and the mistakes in the sheets it gave nodes, each left out as in a browser.
     pub fn commit(
         &mut self,
         scene: &mut Scene,
         from: &Sender,
         commit: Commit,
-    ) -> Result<Vec<NodeId>, String> {
+    ) -> Result<(Vec<NodeId>, Vec<NodeStyleErrors>), String> {
         let Some(w) = self.windows.get(&commit.window) else {
             return Err(format!("no window {}", commit.window));
         };
@@ -756,6 +757,7 @@ impl Apps {
         let mut asked = Vec::new();
         let mut result = Ok(());
         let mut created = Vec::new();
+        let mut styled: Vec<(NodeId, Option<String>)> = Vec::new();
         for op in commit.ops {
             match self.translate(commit.window, op) {
                 Ok(Translated::Op(mut op)) => {
@@ -777,6 +779,19 @@ impl Apps {
                         if let Err(e) = checked {
                             result = Err(format!("path: {e}"));
                             break;
+                        }
+                    }
+                    // A node's own sheet is kept with the scene's, not in its props.
+                    if let SceneOp::Create { id, props, .. } | SceneOp::Set { id, props } = &mut op
+                        && let Some(v) = props.remove("style")
+                    {
+                        match v {
+                            Value::String(css) => styled.push((*id, Some(css))),
+                            Value::Null => styled.push((*id, None)),
+                            _ => {
+                                result = Err("a node's style is a style sheet's text".to_owned());
+                                break;
+                            }
                         }
                     }
                     match &mut op {
@@ -864,8 +879,13 @@ impl Apps {
                 }
             }
         }
+        if result.is_ok() && styled.iter().any(|(_, css)| css.is_some()) {
+            result = self.room_for_styles(scene, commit.window, &styled);
+        }
+        let mut mistakes = Vec::new();
         if result.is_ok() {
             scene.apply_all(ops);
+            mistakes = self.style_nodes(scene, commit.window, styled);
             let w = &self.windows[&commit.window];
             for (&app_id, &global) in &w.ids {
                 self.owners.insert(global, (commit.window, app_id));
@@ -909,7 +929,59 @@ impl Apps {
         // Forget ids whose nodes are gone: destroyed, or allocated by a commit that
         // was refused.
         self.prune(scene, commit.window);
-        result.map(|()| created)
+        result.map(|()| (created, mistakes))
+    }
+
+    /// Refuse a commit giving nodes sheets if that would leave window `window` with
+    /// more than [`MAX_NODE_STYLES`].
+    fn room_for_styles(
+        &self,
+        scene: &Scene,
+        window: u64,
+        styled: &[(NodeId, Option<String>)],
+    ) -> Result<(), String> {
+        let mut with: HashSet<NodeId> =
+            self.windows[&window].ids.values().copied().filter(|&id| scene.has_node_style(id)).collect();
+        for (id, css) in styled {
+            match css {
+                Some(_) => with.insert(*id),
+                None => with.remove(id),
+            };
+        }
+        if with.len() > MAX_NODE_STYLES {
+            return Err(format!("a window holds at most {MAX_NODE_STYLES} nodes with a style of their own"));
+        }
+        Ok(())
+    }
+
+    /// Give nodes of window `window` their own sheets (or take them away), and
+    /// return the mistakes in each, by the app's id for the node.
+    fn style_nodes(
+        &self,
+        scene: &mut Scene,
+        window: u64,
+        styled: Vec<(NodeId, Option<String>)>,
+    ) -> Vec<NodeStyleErrors> {
+        let mut out = Vec::new();
+        for (id, css) in styled {
+            // Destroyed by a later op of the same commit.
+            if scene.node(id).is_none() {
+                continue;
+            }
+            let Some(css) = css else {
+                scene.set_node_style(id, None);
+                continue;
+            };
+            let parsed = crate::style::Sheet::parse(&css);
+            let app_id = self.windows[&window].ids.iter().find(|(_, g)| **g == id).map(|(a, _)| *a);
+            if let Some(node) = app_id
+                && !parsed.errors.is_empty()
+            {
+                out.push(NodeStyleErrors { node, errors: parsed.errors.iter().map(Into::into).collect() });
+            }
+            scene.set_node_style(id, Some(std::sync::Arc::new(parsed.sheet)));
+        }
+        out
     }
 
     fn translate(&mut self, window: u64, op: SceneOp) -> Result<Translated, String> {
@@ -1549,7 +1621,7 @@ mod tests {
         let mut scene = Scene::new();
         let mut apps = Apps::new();
         let w = open(&mut apps, &mut scene, app(5), 8);
-        let created = apps.commit(&mut scene, &app(5), Commit { window: w, ops: counter_ui() }).unwrap();
+        let (created, _) = apps.commit(&mut scene, &app(5), Commit { window: w, ops: counter_ui() }).unwrap();
         assert_eq!(created.len(), 3);
         let label = apps.windows[&w].ids[&3];
         let reply = apps.event(label, "change", Some(json!(true))).unwrap();

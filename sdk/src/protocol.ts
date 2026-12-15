@@ -114,6 +114,9 @@ export const MAX_LOG_RECORDS = 500;
 /** Most service names one connection may claim. */
 export const MAX_NAMES = 64;
 
+/** Most nodes of one window that may have a style sheet of their own. */
+export const MAX_NODE_STYLES = 64;
+
 /** Most pages browser-host keeps open at once. */
 export const MAX_PAGES = 8;
 
@@ -768,6 +771,13 @@ export type Colour = {
 
 /** Params of a `compositor.commit` request. */
 export type Commit = { window: number; ops: SceneOp[] };
+
+/**
+ * Result of a `compositor.commit` that gave nodes style sheets with mistakes in
+ * them (their `style` prop); null for any other. As in `open_window`'s, each
+ * mistake leaves out only what it's in, and the rest of the sheet applies.
+ */
+export type CommitResult = { style_errors?: NodeStyleErrors[] };
 
 /**
  * Result of `compact`: what history compaction removed. Everything from the last
@@ -2034,6 +2044,13 @@ export type NodeKind =
    * as the path.
    */
   | "path";
+
+/** The mistakes in the style sheet of one node of a commit. */
+export type NodeStyleErrors = {
+  /** The app's id for the node. */
+  node: number;
+  errors: StyleError[];
+};
 
 /**
  * What one offsite backup did. Sizes: `bytes_total` is everything the backup holds

@@ -203,7 +203,7 @@ pub const SERVICE: &str = "compositor";
 /// | method        | params               | result |
 /// |---------------|----------------------|--------|
 /// | `open_window` | [`OpenWindowParams`] | streamed [`WindowEvent`]s |
-/// | `commit`      | [`Commit`]           | null   |
+/// | `commit`      | [`Commit`]           | null, or [`CommitResult`] |
 /// | `get_clipboard` | none             | [`Clipboard`] |
 /// | `set_clipboard` | [`Clipboard`]    | null   |
 /// | `prompt`      | [`PromptParams`]     | [`PromptResult`] |
@@ -1054,6 +1054,10 @@ pub const CONTENT: NodeId = 1;
 /// Most nodes one window may hold, so a runaway app can't exhaust the compositor.
 pub const MAX_WINDOW_NODES: usize = 20_000;
 
+/// The most nodes of one window that may have a style sheet of their own (their
+/// `style` prop).
+pub const MAX_NODE_STYLES: usize = 64;
+
 /// Params of `open_window`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1134,6 +1138,25 @@ pub enum WindowEvent {
 pub struct Commit {
     pub window: u64,
     pub ops: Vec<SceneOp>,
+}
+
+/// Result of a `compositor.commit` that gave nodes style sheets with mistakes in
+/// them (their `style` prop); null for any other. As in `open_window`'s, each
+/// mistake leaves out only what it's in, and the rest of the sheet applies.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CommitResult {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub style_errors: Vec<NodeStyleErrors>,
+}
+
+/// The mistakes in the style sheet of one node of a commit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct NodeStyleErrors {
+    /// The app's id for the node.
+    pub node: NodeId,
+    pub errors: Vec<StyleError>,
 }
 
 #[cfg(test)]
