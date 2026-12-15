@@ -396,9 +396,9 @@ voice loaded: the first utterance waits for that, later ones don't. It's let go
 after 5 minutes unused. It's sandboxed: no network, its own Unix user, and
 nowhere to write (the speech comes back over a pipe). A `stop` while speech is
 being made ends it, and the next `speak` loads the voice again.
-`piper-lessac-medium` is Piper (VITS) at 22 kHz, about 1.6x faster than it's
+`piper-lessac-medium` is Piper (VITS) at 22 kHz, about 2.3x faster than it's
 spoken on a Pi 4; `kitten-nano` is Kitten TTS 0.8 nano (fp32) at 24 kHz, a
-little slower than it's spoken there (int8 models are slower still on a Pi 4).
+little faster than it's spoken there (int8 models are slower still on a Pi 4).
 They aren't in the image (about 340 MB): `install` fetches them (Voice Lab's
 Install button asks for it), as `tools/install-voices HOST` does from a Mac, into
 `/data/voices` on a device, or `~/.local/share/idealos/voices` for `make mac`

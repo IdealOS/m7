@@ -20,6 +20,9 @@ use protocol::speech::{Clip, Recognizer};
 
 use crate::synth::{Failed, Runtime, fresh_dir, last_lines};
 
+/// Threads a recognizer hears with: two are enough to hear faster than it was said.
+const THREADS: u32 = 2;
+
 /// The recognizer, under the voices directory.
 pub const RUNTIME: &str = "runtime/sherpa-onnx-offline";
 
@@ -117,7 +120,7 @@ impl KnownRecognizer {
             format!("--moonshine-encoder={}", at("encoder_model.ort")),
             format!("--moonshine-merged-decoder={}", at("decoder_model_merged.ort")),
             format!("--tokens={}", at("tokens.txt")),
-            format!("--num-threads={}", crate::voices::THREADS),
+            format!("--num-threads={THREADS}"),
             INPUT.into(),
         ]
     }
