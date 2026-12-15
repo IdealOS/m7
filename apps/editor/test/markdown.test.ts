@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { blobRefs, docLinks, imageLine, inlineHtml, parse, toHtml } from "../src/markdown.ts";
+import { blobImages, blobRefs, docLinks, imageLine, inlineHtml, parse, saysTitle, toHtml } from "../src/markdown.ts";
 import { docTarget } from "../src/links.ts";
 
 const ID = "01a21a7a-007e-74b5-9e52-44e947d4b90a";
@@ -94,4 +94,16 @@ test("a pasted picture becomes an image line the preview shows", () => {
   assert.equal(imageLine(" A [big]\nday ", hash), `![A big day](blob:${hash})`, "one line, no early end");
   assert.ok(toHtml(imageLine("x", hash)).includes(`<p><img src="blob:${hash}" alt="x"></p>`), "the preview shows it");
   assert.deepEqual(blobRefs(`text\n${imageLine("", hash)}\n`), [hash], "kept with the document");
+});
+
+test("a document's pictures go to the page by name", () => {
+  const hash = "ab".repeat(32);
+  assert.deepEqual(blobImages(`![a](blob:${hash}) ![b](https://example.com/b.png)`), { [`blob:${hash}`]: hash });
+});
+
+test("a document that begins with its own title isn't given it twice", () => {
+  assert.ok(saysTitle("# My trip \n\nWe went.", "My trip"));
+  assert.ok(!saysTitle("We went.\n\n# My trip", "My trip"));
+  assert.ok(!saysTitle("# Day one", "My trip"));
+  assert.ok(!saysTitle("", "My trip"));
 });

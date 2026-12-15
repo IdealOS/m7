@@ -359,10 +359,12 @@ export type AskPassphraseParams = { setup?: boolean };
 /** Result of `ask_passphrase`: whether the vault is open now (false: cancelled). */
 export type AskPassphraseResult = { unlocked: boolean };
 
-/** `ask`'s params. */
+/** `ask`'s params: one or the other. */
 export type AskToPrintParams = {
   /** The document to print, one of `PRINTABLE`. */
-  doc: string;
+  doc?: string | null;
+  /** What to print that isn't a document with pages. */
+  page?: PrintPage | null;
 };
 
 /** `ask`'s answer. */
@@ -2243,6 +2245,15 @@ export type PageEvent =
   /** The page's content process failed; the stream ends after this. */
   | { event: "crashed"; reason: string };
 
+export type PageFont = "sans" | "serif" | "mono";
+
+/** A line of a `PrintPage`'s heading. */
+export type PageLine = {
+  /** Printed bold: `From:`. */
+  label: string;
+  text: string;
+};
+
 /** Params of `back`, `forward` and `reload`. */
 export type PageParams = { id: string };
 
@@ -2369,6 +2380,30 @@ export type PrintJob = {
 
 /** `jobs`'s answer, and each part of `watch`: oldest first. */
 export type PrintJobs = { jobs: PrintJob[] };
+
+/**
+ * Something an app shows that has no pages of its own, for printd to split into
+ * pages: an HTML tree, as an `html` node takes, or plain text.
+ */
+export type PrintPage = {
+  /** What the job is called, and the heading if there's one. */
+  title: string;
+  /** Its `firstParty`: the app wrote the HTML. */
+  firstParty?: boolean;
+  /** What plain text is set in. */
+  font?: PageFont;
+  /** Prints the title above the page, with these lines under it: `From: Ann`. */
+  heading?: PageLine[] | null;
+  /** The `html` node's `doc`. */
+  html?: unknown;
+  /**
+   * Its `images`: blobs' hashes, by the name the tree gives a picture. The app must
+   * be able to read them; one it can't is left out.
+   */
+  images?: Record<string, string>;
+  /** Plain text, its spaces and line breaks kept. */
+  text?: string | null;
+};
 
 /** `print`'s params. What's left out suits the printer. */
 export type PrintParams = {

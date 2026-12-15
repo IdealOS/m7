@@ -879,6 +879,9 @@ test("printing.print asks for the dialog, and says which job or that it was canc
   assert.ok((asked.options?.timeoutMs ?? 0) >= 600_000, "it waits for the user");
   host.answer = () => ({});
   assert.equal(await printing.print("d1"), undefined);
+  const page = { title: "Shopping", text: "Milk" };
+  await printing.print(page);
+  assert.deepEqual(host.requests[2].params, { page });
   const mods = { shift: false, ctrl: false, alt: false, logo: false };
   assert.ok(printing.isPrintKey({ key: "p", mods: { ...mods, logo: true } }));
   assert.ok(!printing.isPrintKey({ key: "p", mods }));

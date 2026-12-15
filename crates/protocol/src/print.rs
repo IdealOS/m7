@@ -5,7 +5,9 @@
 //! can't print by itself: it uses `ask`, and the compositor shows the user a dialog,
 //! drawn where no app can draw, with the printer and how to print. What the user
 //! chose there is what's printed. printd reads the document from `db` as the app that
-//! asked, so an app prints only what it may read.
+//! asked, so an app prints only what it may read. What has no pages of its own, an
+//! email or a note, the app hands over as it shows it (a [`PrintPage`]), and printd
+//! splits it into pages of the paper chosen.
 //!
 //! Tools and system services may `print` without asking, and give a printer's
 //! `ipp://` address instead of naming one of those found.
@@ -19,7 +21,10 @@
 //! [`DefaultPrinter`]; with no such setting, the only printer there is, if there's
 //! just one that can be used.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// The name printd claims.
 pub const SERVICE: &str = "print";
@@ -65,6 +70,8 @@ pub mod code {
     pub const NO_PRINTER: &str = "no_printer";
     /// The printer didn't answer.
     pub const UNREACHABLE: &str = "unreachable";
+    /// A page to print can't be made into pages.
+    pub const UNPRINTABLE: &str = "unprintable";
 }
 
 /// The [`DEFAULT_KEY`] setting's value.
@@ -170,12 +177,64 @@ pub struct PrinterDetails {
     pub problems: Vec<String>,
 }
 
-/// `ask`'s params.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// `ask`'s params: one or the other.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AskToPrintParams {
     /// The document to print, one of [`PRINTABLE`].
-    pub doc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc: Option<String>,
+    /// What to print that isn't a document with pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PrintPage>,
+}
+
+/// Something an app shows that has no pages of its own, for printd to split into
+/// pages: an HTML tree, as an `html` node takes, or plain text.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintPage {
+    /// What the job is called, and the heading if there's one.
+    pub title: String,
+    /// Prints the title above the page, with these lines under it: `From: Ann`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<Vec<PageLine>>,
+    /// The `html` node's `doc`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub html: Option<Value>,
+    /// Its `firstParty`: the app wrote the HTML.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first_party: bool,
+    /// Its `images`: blobs' hashes, by the name the tree gives a picture. The app must
+    /// be able to read them; one it can't is left out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub images: BTreeMap<String, String>,
+    /// Plain text, its spaces and line breaks kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// What plain text is set in.
+    #[serde(default)]
+    pub font: PageFont,
+}
+
+/// A line of a [`PrintPage`]'s heading.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PageLine {
+    /// Printed bold: `From:`.
+    pub label: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum PageFont {
+    #[default]
+    Sans,
+    Serif,
+    Mono,
 }
 
 /// `ask`'s answer.

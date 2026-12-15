@@ -292,16 +292,27 @@
       "type": "object"
     },
     "AskToPrintParams": {
-      "description": "`ask`'s params.",
+      "description": "`ask`'s params: one or the other.",
       "properties": {
         "doc": {
           "description": "The document to print, one of `PRINTABLE`.",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintPage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What to print that isn't a document with pages."
         }
       },
-      "required": [
-        "doc"
-      ],
       "type": "object"
     },
     "AskToPrintResult": {
@@ -5436,6 +5447,31 @@
         }
       ]
     },
+    "PageFont": {
+      "enum": [
+        "sans",
+        "serif",
+        "mono"
+      ],
+      "type": "string"
+    },
+    "PageLine": {
+      "description": "A line of a `PrintPage`'s heading.",
+      "properties": {
+        "label": {
+          "description": "Printed bold: `From:`.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "text"
+      ],
+      "type": "object"
+    },
     "PageParams": {
       "description": "Params of `back`, `forward` and `reload`.",
       "properties": {
@@ -5786,6 +5822,55 @@
       },
       "required": [
         "jobs"
+      ],
+      "type": "object"
+    },
+    "PrintPage": {
+      "description": "Something an app shows that has no pages of its own, for printd to split into\npages: an HTML tree, as an `html` node takes, or plain text.",
+      "properties": {
+        "firstParty": {
+          "description": "Its `firstParty`: the app wrote the HTML.",
+          "type": "boolean"
+        },
+        "font": {
+          "$ref": "#/$defs/PageFont",
+          "default": "sans",
+          "description": "What plain text is set in."
+        },
+        "heading": {
+          "description": "Prints the title above the page, with these lines under it: `From: Ann`.",
+          "items": {
+            "$ref": "#/$defs/PageLine"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "html": {
+          "description": "The `html` node's `doc`."
+        },
+        "images": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Its `images`: blobs' hashes, by the name the tree gives a picture. The app must\nbe able to read them; one it can't is left out.",
+          "type": "object"
+        },
+        "text": {
+          "description": "Plain text, its spaces and line breaks kept.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "What the job is called, and the heading if there's one.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
       ],
       "type": "object"
     },

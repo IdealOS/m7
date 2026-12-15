@@ -12,7 +12,8 @@
       { "type": "Email", "access": ["read", "write", "create"] },
       { "type": "Label", "access": ["read"] },
       { "type": "MailAccount", "access": ["read"] },
-      { "capability": "service:mail" }
+      { "capability": "service:mail" },
+      { "capability": "service:print" }
     ]
   },
   "scripts": {

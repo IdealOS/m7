@@ -307,4 +307,14 @@ room while there are none. To show them your own way, `printing.watchJobs()` is 
 signal of the jobs, `printing.jobText(job)` says how one is going, and
 `printing.cancel(id)` stops it.
 
-There's no way yet to print what an app draws itself: only documents.
+To print what has no pages of its own, pass a page instead of an id: plain `text`, or
+the same HTML tree, `images` and `firstParty` an `html` node takes.
+
+```ts
+void printing.print({ title: "Shopping", heading: [], text: "Milk\nEggs" });
+void printing.print({ title: "Lunch", heading: [{ label: "From:", text: "Ann" }], html: tree, images });
+```
+
+The system splits it into pages of the paper the user picks, without cutting through a
+line, a picture or a table row. A `heading` prints the title and its lines above; leave
+it out to print only the page. Other nodes, a canvas or a list, can't be printed yet.

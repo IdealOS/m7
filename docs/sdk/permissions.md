@@ -49,7 +49,7 @@ request themselves. Any other service needs `service:NAME`:
 | `audio` | play music, and follow what's playing |
 | `video` | play videos in a `surface` |
 | `pdf` | show PDF pages in a `surface` |
-| `print` | [print](ui.md#printing) a PDF or a picture, through the system's print dialog |
+| `print` | [print](ui.md#printing) a PDF, a picture or a page of HTML or text, through the system's print dialog |
 | `web` | web pages in a `surface` (a browser) |
 | `pty` | terminals |
 | `net` | network status, Wi-Fi |

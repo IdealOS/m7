@@ -5,7 +5,7 @@
 // whether it's open or not, and tells Gmail what the app changes (see
 // crates/protocol/src/mail.rs).
 
-import type { Doc, Progress } from "@idealos/sdk";
+import type { Doc, Progress, printing } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateTimeText, dayText, whenText } from "../../../sdk/src/date.ts";
@@ -423,6 +423,22 @@ export function outboxEmail(d: Draft, me: string, now: number, thread: string): 
   };
   if (d.replyTo) data.replyTo = { $link: d.replyTo };
   return { data };
+}
+
+/** `e` to print: its sender, recipients and date above its HTML (`tree`, with its
+ * pictures), or its text if it has none. */
+export function printPage(e: Email, tree: unknown, images: Record<string, string>): printing.PrintPage {
+  const line = (label: string, text: string) => (text ? [{ label, text }] : []);
+  return {
+    title: e.subject || "(no subject)",
+    heading: [
+      ...line("From:", formatAddress(e.from)),
+      ...line("To:", e.to.map(formatAddress).join(", ")),
+      ...line("Cc:", e.cc.map(formatAddress).join(", ")),
+      ...line("Date:", fullDate(e.date)),
+    ],
+    ...(tree ? { html: tree, images } : { text: e.text || "(no text)" }),
+  };
 }
 
 /** Whether an HTML tree (a `simplehtml` Doc, as JSON) shows any picture from

@@ -3,13 +3,13 @@
 // with counts and the caret's line and column. Focus mode hides all but the body
 // and the status line.
 
-import { button, db, effect, hstack, label, menu, onCleanup, select, signal, textArea, textControl, textField, untrack, vstack, type Doc, type UiNode } from "@idealos/sdk";
+import { button, db, effect, hstack, label, menu, onCleanup, printing, select, signal, textArea, textControl, textField, untrack, vstack, type Doc, type UiNode } from "@idealos/sdk";
 import { findBar } from "./find.ts";
 import { historyPanel } from "./history.ts";
 import { formatName, formatNamed, formatOf, FORMATS, isCode, parseTags, syntaxOf, tagsOf, titleOf } from "./library.ts";
-import { blobRefs, docLinks, imageLine } from "./markdown.ts";
+import { blobImages, blobRefs, docLinks, imageLine, saysTitle } from "./markdown.ts";
 import { picker, type Choice } from "./picker.ts";
-import { preview } from "./preview.ts";
+import { page, preview } from "./preview.ts";
 import { changeBetween, counts, lineCol, onOwnLine, spliced, type Range } from "./text.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
@@ -173,6 +173,23 @@ export function documentPane(p: PaneProps): UiNode {
       );
   };
 
+  // Markdown prints as its preview looks, and anything else as it's written.
+  const print = async () => {
+    const d = untrack(p.doc);
+    if (!d) return;
+    const body = untrack(text);
+    const title = titleOf(d);
+    const what: printing.PrintPage = markdown()
+      ? { title, html: await page(body), firstParty: true, images: blobImages(body) }
+      : { title, text: body, font: isCode(format()) ? "mono" : p.mode() };
+    await printing.print(markdown() && saysTitle(body, title) ? what : { ...what, heading: [] });
+  };
+  const askToPrint = () =>
+    void print().catch((e: Error & { code?: string }) => {
+      // Its dialog is up already.
+      if (e.code !== "limit_exceeded") fail(new Error(`This document couldn't be printed: ${e.message}`));
+    });
+
   const toolbar = hstack(
     { gap: 8, align: "center", hidden: plain },
     button({
@@ -191,6 +208,7 @@ export function documentPane(p: PaneProps): UiNode {
       onChange: (v) => p.setMode(MODES.find(([, n]) => n === v)?.[0] ?? "sans"),
     }),
     label({ text: "", grow: 1 }),
+    button({ icon: "printer", label: "Print", onClick: askToPrint }),
     button({ label: "Focus", onClick: () => p.setFocusMode(true) }),
   );
 
@@ -262,7 +280,7 @@ export function documentPane(p: PaneProps): UiNode {
     p.docs().filter((d) => d.id !== id).map((d) => ({ key: d.id, label: titleOf(d) }));
 
   return vstack(
-    { gap: 8, padding: 12, grow: 1 },
+    { gap: 8, padding: 12, grow: 1, onKey: (e) => printing.isPrintKey(e) && askToPrint() },
     toolbar,
     heading,
     tags,

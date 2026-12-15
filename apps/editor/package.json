@@ -10,6 +10,7 @@
     "opens": ["TextDocument"],
     "permissions": [
       { "capability": "service:session" },
+      { "capability": "service:print" },
       { "type": "TextDocument", "access": ["read", "write", "create"] },
       { "type": "Image", "access": ["read"] }
     ]
