@@ -9,7 +9,6 @@ import {
   resolve,
   setVariable,
   splitHex,
-  valueIn,
   variableValues,
   variables,
 } from "../src/sheet.ts";
@@ -39,9 +38,9 @@ test("variables are read from :root blocks, by theme, skipping comments", () => 
     ],
   );
   const values = variableValues(SHEET);
-  assert.equal(valueIn(values.get("--accent"), "dark"), "#ff8800");
-  assert.equal(valueIn(values.get("--accent"), "light"), "#ffa733");
-  assert.equal(valueIn(values.get("--text"), "light"), "#111");
+  assert.equal(values.get("--accent")?.dark, "#ff8800");
+  assert.equal(values.get("--accent")?.both, "#ffa733");
+  assert.equal(values.get("--text")?.light, "#111");
   assert.equal(values.get("--not"), undefined);
 });
 

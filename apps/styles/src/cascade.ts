@@ -3,7 +3,7 @@
 // (`Scope::compute` in style.rs).
 
 import { applies, type Decl, propName, resets, type Rule, rules, type Scope, type Selector } from "./rules.ts";
-import { resolve, valueIn, variableValues } from "./sheet.ts";
+import { resolve, variableValues, type VarValues } from "./sheet.ts";
 
 /** The built-in sheet and the one being edited over it. */
 export interface Sheets {
@@ -37,10 +37,19 @@ export interface Cascade {
    * later, so each is as written; apply them in order for the whole style. What
    * a widget inherits from `:root` (its colour and font) isn't listed. Nor is a
    * value checked: one with a mistake in it, which the compositor leaves out,
-   * is there to be put right. */
-  computed(selector: Selector, theme: "light" | "dark"): Map<string, Computed>;
+   * is there to be put right. `classes` are what the widget has besides the
+   * selector's (a `.segment-first` is a `.segment` too). */
+  computed(selector: Selector, theme: "light" | "dark", classes?: readonly string[]): Map<string, Computed>;
   /** A variable's value in `theme`, as written. */
   variable(name: string, theme: "light" | "dark"): string | undefined;
+  /** That, with which sheet it's in and for which theme it's set there. */
+  variableSource(name: string, theme: "light" | "dark"): VariableSource | undefined;
+}
+
+export interface VariableSource {
+  value: string;
+  from: "builtin" | "sheet";
+  scope: Scope;
 }
 
 /** 1 for a kind, 10 for a class and 10 for a state, as the compositor counts. */
@@ -49,11 +58,11 @@ export function specificity(s: Selector): number {
 }
 
 /** Whether a rule's selector applies to everything `s` selects. */
-function covers(rule: Selector, s: Selector): boolean {
+function covers(rule: Selector, s: Selector, classes: readonly string[]): boolean {
   if (rule.root || s.root) return rule.root && s.root;
   return (
     (rule.kind === null || rule.kind === s.kind) &&
-    (rule.class === null || rule.class === s.class) &&
+    (rule.class === null || rule.class === s.class || classes.includes(rule.class)) &&
     (rule.state === null || rule.state === s.state)
   );
 }
@@ -82,26 +91,35 @@ export function resolveAll(value: string, lookup: (name: string) => string | und
   return out + value.slice(i);
 }
 
+/** The built-in sheet read last: it's long, and stays as the other is typed in. */
+let read: { css: string; rules: Rule[]; names: Map<string, VarValues> } | null = null;
+
 export function cascade({ builtin, sheet, target }: Sheets): Cascade {
+  if (read?.css !== builtin) read = { css: builtin, rules: rules(builtin), names: variableValues(builtin) };
   const own = target === "app" ? 1 : 0;
   const all = [
-    ...rules(builtin).map((rule) => ({ rule, from: "builtin" as const, layer: 0 })),
+    ...read.rules.map((rule) => ({ rule, from: "builtin" as const, layer: 0 })),
     ...rules(sheet).map((rule) => ({ rule, from: "sheet" as const, layer: own })),
   ].filter(({ rule }) => applies(rule));
-  const names = [variableValues(sheet), variableValues(builtin)] as const;
+  const [mine, base] = [variableValues(sheet), read.names];
 
-  const variable = (name: string, theme: "light" | "dark"): string | undefined => {
-    const [mine, base] = [names[0].get(name), names[1].get(name)];
-    if (target === "app") return valueIn(mine, theme) ?? valueIn(base, theme);
-    // One sheet: either's value for the theme alone beats either's for both.
-    return valueIn({ ...base, ...mine }, theme);
+  const variableSource = (name: string, theme: "light" | "dark"): VariableSource | undefined => {
+    const at = (from: "builtin" | "sheet", scope: Scope) => {
+      const value = (from === "sheet" ? mine : base).get(name)?.[scope];
+      return value === undefined ? undefined : { value, from, scope };
+    };
+    return target === "app"
+      ? (at("sheet", theme) ?? at("sheet", "both") ?? at("builtin", theme) ?? at("builtin", "both"))
+      : // One sheet: either's value for the theme alone beats either's for both.
+        (at("sheet", theme) ?? at("builtin", theme) ?? at("sheet", "both") ?? at("builtin", "both"));
   };
+  const variable = (name: string, theme: "light" | "dark") => variableSource(name, theme)?.value;
 
-  const computed = (selector: Selector, theme: "light" | "dark") => {
+  const computed = (selector: Selector, theme: "light" | "dark", classes: readonly string[] = []) => {
     const inTheme = (s: Scope) => s === "both" || s === theme;
     const matched = all.flatMap((r, order) => {
       if (!inTheme(r.rule.scope)) return [];
-      const by = r.rule.selectors.map((w) => w.selector!).filter((s) => covers(s, selector));
+      const by = r.rule.selectors.map((w) => w.selector!).filter((s) => covers(s, selector, classes));
       if (by.length === 0) return [];
       const stateful = by.some((s) => s.state !== null);
       return [{ ...r, order, stateful, weight: Math.max(...by.map(specificity)) }];
@@ -126,5 +144,5 @@ export function cascade({ builtin, sheet, target }: Sheets): Cascade {
     }
     return out;
   };
-  return { computed, variable };
+  return { computed, variable, variableSource };
 }

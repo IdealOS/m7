@@ -16,7 +16,7 @@
 // a double-click open and close it.
 
 import { effect, memo, signal, untrack } from "./signals.ts";
-import { button, hstack, label, listControl, table, type Column, type Prop, type TableProps, type UiNode } from "./ui.ts";
+import { DISCLOSURE, disclosure, hstack, label, listControl, table, type Column, type Prop, type TableProps, type UiNode } from "./ui.ts";
 
 /** A row's children: the items, or why there aren't any yet. */
 export type Children<T> = readonly T[] | { state: "loading" } | { state: "failed"; message: string };
@@ -144,8 +144,6 @@ export function loadChildren<T>(
 
 /** Pixels each level is indented by. */
 const INDENT = 16;
-/** The open-and-close button's width, kept as a gap on rows that can't open. */
-const DISCLOSURE = 18;
 
 export interface TreeTableProps<T>
   extends Omit<
@@ -274,12 +272,8 @@ export function treeTable<T>(props: TreeTableProps<T>, cells: (item: () => T | u
         { align: "center" },
         hstack(
           { align: "center", gap: 2, padding: () => [0, 0, 0, 4 + (row(i)?.depth ?? 0) * INDENT] },
-          button({
-            class: "disclosure",
-            icon: () => (isOpen(i) ? "chevron-down" : "chevron-right"),
-            size: 12,
-            w: DISCLOSURE,
-            h: DISCLOSURE,
+          disclosure({
+            open: () => isOpen(i),
             hidden: () => !opens(i),
             onClick: () => {
               toggle(i);

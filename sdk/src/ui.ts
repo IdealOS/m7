@@ -121,6 +121,8 @@ class Win {
   scheduled = false;
   closed = false;
   handlers = new Map<number, Map<string, Handler>>();
+  /** The window's `details`, in the order they were made. */
+  readonly details = new Set<Member>();
   readonly id: number;
 
   constructor(id: number) {
@@ -567,6 +569,104 @@ export function buttonGroup(props: StackProps, ...buttons: ButtonProps[]): UiNod
   // column); the inner one draws the outline, the buttons 1px inside it.
   const { class: own, ...place } = props;
   return hstack(place, hstack({ align: "stretch", gap: 0, padding: 1, class: withClass("segmented", own) }, ...children));
+}
+
+/** How big a {@link disclosure} button is, square. */
+export const DISCLOSURE = 18;
+
+/** The button that opens and closes something, a `treeTable`'s row or a
+ * {@link details}: a chevron, pointing down while it's open. Style sheets theme
+ * both as `.disclosure`. */
+export function disclosure(props: Common & { open: () => boolean; onClick: () => void }): UiNode {
+  const { open, class: own, ...rest } = props;
+  return button({
+    icon: () => (open() ? "chevron-down" : "chevron-right"),
+    size: 12,
+    w: DISCLOSURE,
+    h: DISCLOSURE,
+    ...rest,
+    class: withClass("disclosure", own),
+  });
+}
+
+export interface DetailsProps extends Common {
+  /** What's always shown, beside the chevron: text, or a node of your own. */
+  summary: Prop<string> | UiNode;
+  /** Whether the body shows (closed unless given). The user's clicks change it
+   * too; a signal that changes sets it again. */
+  open?: Prop<boolean>;
+  /**
+   * Those of a window with the same name have at most one open: opening one
+   * closes the others, and of several already open the first stays. It may
+   * follow a signal; undefined for no group.
+   */
+  name?: Prop<string | undefined>;
+  /** It was opened or closed, by the user or by another of its name opening. */
+  onToggle?: (open: boolean) => void;
+  /** Pixels between the body's nodes. */
+  gap?: Prop<number>;
+  /** Room round the body, as a stack's `padding`. */
+  padding?: Prop<number | number[]>;
+}
+
+/** A {@link details} as the others of its window see it. */
+interface Member {
+  name(): string | undefined;
+  open(): boolean;
+  close(): void;
+}
+
+/**
+ * A section that opens and closes, as HTML's `<details>` and `<summary>`: a
+ * click anywhere on the summary's row does it, and so does its chevron from the
+ * keyboard. The body's nodes are there while it's closed too, only hidden; for
+ * one that costs a lot, make them in an `each` that's empty until it's open.
+ */
+export function details(props: DetailsProps, ...body: UiNode[]): UiNode {
+  const { summary, open = false, name, onToggle, gap, padding, ...place } = props;
+  const group = win().details;
+  const [isOpen, setIsOpen] = signal(false);
+  const turn = (to: boolean) => {
+    if (untrack(isOpen) === to) return;
+    setIsOpen(to);
+    onToggle?.(to);
+  };
+  const named = () => (typeof name === "function" ? name() : name);
+  const self: Member = { name: named, open: isOpen, close: () => turn(false) };
+  group.add(self);
+  onCleanup(() => group.delete(self));
+  const others = () => {
+    const n = named();
+    return n === undefined ? [] : [...group].filter((d) => d !== self && d.name() === n && d.open());
+  };
+  const toggle = () => {
+    const to = !untrack(isOpen);
+    if (to) for (const d of untrack(others)) d.close();
+    turn(to);
+  };
+  // Follow `open`, quietly: the app knows what it set.
+  effect(() => {
+    const to = typeof open === "function" ? open() : open;
+    untrack(() => {
+      if (to && !isOpen()) for (const d of others()) d.close();
+      setIsOpen(to);
+    });
+  });
+  // Named alike only now: the first one open stays.
+  effect(() => {
+    if (named() === undefined) return;
+    untrack(() => {
+      const order = [...group];
+      if (isOpen() && others().some((d) => order.indexOf(d) < order.indexOf(self))) turn(false);
+    });
+  });
+  const title =
+    typeof summary === "object" ? summary : label({ text: summary, weight: "bold", grow: 1, truncate: true });
+  return vstack(
+    { gap: 0, ...place },
+    hstack({ align: "center", gap: 4, onClick: toggle }, disclosure({ open: isOpen, onClick: toggle }), title),
+    vstack({ gap, padding, hidden: () => !isOpen() }, ...body),
+  );
 }
 
 /** `base` and then a node's own classes, if it has any, kept reactive if they are. */

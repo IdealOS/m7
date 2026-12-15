@@ -228,7 +228,7 @@ While you work on a sheet, `osctl style set app:com.example.readinglist
 style.css` replaces the app's sheet on the running desktop, and every window
 restyles at once; `osctl style reset app:com.example.readinglist` puts it
 back. The Style Editor app does the
-same with a live preview: it marks each mistake in the text as you type,
-lists every variable with a swatch to change it (for both themes or one), and
-shows a window, a menu and each effect. Copy what you settle on into
-`src/style.css`.
+same with a live preview: it has a section for each kind of element with the
+properties it reads, where each value comes from, and a field to change it (for
+both themes or one); every variable, with a swatch; and the sheet's text, with
+each mistake marked as you type. Copy what you settle on into `src/style.css`.

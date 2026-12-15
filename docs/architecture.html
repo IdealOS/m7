@@ -264,7 +264,7 @@ const N = [
     facts: [["Grant", "service:sysmon"]],
     rel: ["app-host", "sysmond", "compositor"] },
   { id: "styles-app", name: "Style Editor", sub: "apps/styles", layer: "apps", status: "built", ms: ["M5"],
-    summary: "Edits the system's style sheet, or an app's, live: its text area is bound to the StyleSheet document the compositor follows, so each keystroke restyles the screen, with history and undo.",
+    summary: "Edits the system's style sheet, or an app's, live: a panel has a section for each kind of element with the properties it reads and where each value is from, and a code pane has the text, bound to the StyleSheet document the compositor follows, so each change restyles the screen, with history and undo.",
     rel: ["app-host", "dbd", "compositor"] },
   { id: "editor-app", name: "Editor", sub: "apps/editor", layer: "apps", status: "built", ms: ["M9"],
     summary: "Writes and opens TextDocuments (the demo library's Markdown notes among them) with no Save button: the title and body are bound to the document, so each keystroke is stored as collaborative text, with history.",

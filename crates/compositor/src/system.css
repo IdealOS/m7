@@ -119,7 +119,8 @@ button:pressed, select:pressed, menu:pressed { background: var(--control-pressed
 .primary:hover { background: var(--accent-hover); border-color: var(--track-hover); }
 .primary:pressed { background: var(--accent-pressed); border-color: var(--track-hover); }
 
-/* A tree row's open-and-close button (the SDK's treeTable): just its chevron. */
+/* The button that opens and closes a tree's row (the SDK's treeTable) or a
+   section (its details): just its chevron. */
 .disclosure { background: transparent; border-color: transparent; color: var(--muted); }
 .disclosure:hover { background: var(--control-hover); border-color: transparent; }
 .disclosure:pressed { background: var(--control-pressed); border-color: transparent; }

@@ -4,12 +4,12 @@
       "type": "StyleSheet",
       "data": {
         "target": "system",
-        "css": ":root {\n  --accent: #d9480f;\n  --accent-hover: #e8590c;\n  --radius: 6px;\n}\n\nbutton { box-shadow: 0 1px 3px #0003; }\n"
+        "css": ":root {\n  --accent: #d9480f;\n  --accent-hover: #e8590c;\n  --radius: 6px;\n}\n\nbutton, select { box-shadow: 0 1px 3px #0003; }\nbutton { height: 30px; }\n\n.primary { font-weight: bold; }\n.primary:hover { box-shadow: 0 0 8px var(--accent); }\n"
       }
     }
   ],
   "steps": [
-    "Variables"
+    "Theme colours and sizes"
   ],
   "fit": false
 }

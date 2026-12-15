@@ -10,14 +10,19 @@
 .mistake:hover { background: var(--control-hover); }
 .mistake:pressed { background: var(--control-pressed); }
 
-/* The tabs over the preview and the variables: the one showing in the accent. */
-.segment-on, .segment-on:hover, .segment-on:pressed { background: var(--accent); color: var(--accent-text); }
-
-/* The variables: a swatch to click, the name (bold where the sheet sets it). */
-.swatch { border-color: var(--control-border); border-radius: var(--radius); }
-.var-name { font-size: 12px; }
-.changed { font-weight: bold; }
+/* A row of the panel: where its value is from (in the accent where the sheet
+   sets it, red where something else wins), its name (bold where the sheet sets
+   it), and a swatch to click. */
 .flat { background: transparent; border-color: transparent; }
+/* Flat whatever shadow the sheet being edited gives buttons. */
+.flat, .disclosure, .mistake { box-shadow: none; }
+.dot { color: var(--muted); padding: 0 2px; }
+.dot-here { color: var(--accent); }
+.dot-beaten { color: var(--danger); }
+.prop { font-size: 12px; }
+.changed { font-weight: bold; }
+.rule { font-size: 11px; }
+.swatch { border-color: var(--control-border); border-radius: var(--radius); }
 
 /* The preview's window and menu: the system's rules give their shadows, frame
    and title bar; these only fill them in. */

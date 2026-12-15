@@ -1252,9 +1252,11 @@ match equally; empty edits put things back. A mistake leaves out only what it's
 in, and the rest applies at once. The permission prompt always keeps the built-in
 look. Three ways to edit:
 
-- The **Style Editor** app: its text area is bound to the document, with the
-  parse status and a preview beside it. Changes made the other two ways show
-  in it as they happen.
+- The **Style Editor** app: a panel with a section for each kind of element,
+  whose values are edits to the document's text; a preview; and a code pane with
+  the text, bound to the document. Changes made the other two ways show in it
+  as they happen. (It doesn't know an app's own sheet, only the built-in one and
+  the edits, so a value the app itself sets shows as built in.)
 - `osctl style get [system | app:ID | builtin]`, `set TARGET FILE` (`-` for
   standard input; it lists what each mistake leaves out), `check FILE` (fails
   with every mistake) and `reset TARGET`.
