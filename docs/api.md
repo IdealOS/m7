@@ -714,7 +714,7 @@ app hears only the job's id. It can quit once the job is in the queue.
 | --- | --- | --- |
 | `printers` | none | `{printers, missingDefault?}`: each `{id, name, model?, place?, uri, color?, duplex?, usable, default}`. Takes about 2 s, unless it looked in the last 10 |
 | `printer` | `{printer?}` | what that printer can do and how it is: `{id, name, color, sides, copies, paper, loaded, usual?, stopped, problems}` |
-| `ask` | `{doc}` | `{job}` once the user has pressed Print, or `{}` if they cancelled. One dialog for each app at a time (`limit_exceeded`) |
+| `ask` | `{doc}` or `{page}` | `{job}` once the user has pressed Print, or `{}` if they cancelled. One dialog for each app at a time (`limit_exceeded`) |
 | `print` | not for apps (`permission_denied`): `{doc, printer?, pages?, copies?, sides?, color?, paper?, dpi?}` | `{job}`, once it's in the queue |
 | `jobs` | none | `{jobs}`, oldest first |
 | `watch` | none, streamed | `{jobs}` now and at each change |
@@ -735,6 +735,17 @@ app sees and cancels only its own jobs, unless it has the `printers` capability
 (Settings), which is everyone's. Each printer does one job at a time, at most 2
 are drawn at once, 50 wait, and the last 20 finished are listed. Jobs don't outlast
 printd.
+
+`page` is for what has no pages of its own, an email or a note: `{title, heading?, html?,
+images?, firstParty?, text?, font?}`. `html` is a tree, as an `html` node's `doc` is, and
+`images` its pictures' blobs by name, read as the app (one it can't read is a box);
+without `html`, `text` is printed, in `font` (`sans`, `serif` or `mono`). `heading`, if
+given, prints the title and its lines (`{label, text}`) above. printd hands it all to a
+`page-worker` of its own, sandboxed like `pdf-worker`, which lays it out with the fonts
+and layout the compositor uses, splits it between lines, pictures and table rows, numbers
+the pages if there are several, and writes a PDF with its text as text. The dialog counts
+Letter pages; for other paper it's split again, unless a range of pages was chosen. It
+must take under 60 s and 1,000 pages (`unprintable` otherwise).
 
 A page that fits the paper keeps its size, a bigger one is shrunk inside the margins,
 and a landscape one is turned. Each page goes to the printer as PWG raster while a

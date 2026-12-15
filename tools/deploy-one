@@ -19,7 +19,7 @@
 #   session                                killed; init restarts everything
 #   app-host                               every app's is killed; session restarts them
 #   osctl, kms-probe, share-probe,         nothing to restart: the next run uses it
-#   decode-probe, import-reader, pdf-worker,
+#   decode-probe, import-reader, pdf-worker, page-worker,
 #   html-worker, feed-worker, ocr-worker, net-fetch
 # browser-host builds with tools/build-browser-host and goes with make deploy.
 # On a real device it needs this checkout's exclusive lease first (tools/pi-claim):
@@ -50,6 +50,7 @@ case "$BIN" in
 compositor) opts="--no-default-features --features kms" ;; # the device has no window system
 import-reader) pkg=importd ;;
 pdf-worker) pkg=pdfd ;;
+page-worker) pkg=pages ;;
 html-worker) pkg=maild ;;
 feed-worker) pkg=feedd ;;
 ocr-worker) pkg=modeld ;;
@@ -82,7 +83,7 @@ pushed=$(date +%s)
 
 # What to stop so the new binary runs, and what to wait for to come back.
 case "$BIN" in
-osctl | kms-probe | share-probe | decode-probe | import-reader | pdf-worker | html-worker | feed-worker | ocr-worker | net-fetch)
+osctl | kms-probe | share-probe | decode-probe | import-reader | pdf-worker | page-worker | html-worker | feed-worker | ocr-worker | net-fetch)
 	echo "Pushed $BIN ($sum) to $HOST:$PORT (built in $((built - start)) s, pushed in $((pushed - built)) s); nothing to restart."
 	exit 0
 	;;

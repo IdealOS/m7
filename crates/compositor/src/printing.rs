@@ -119,6 +119,9 @@ pub struct Dialog {
     /// The name of the paper chosen, once one was.
     paper: Option<String>,
     focus: Control,
+    /// What's in the field with the focus was there when it got it: it's selected, and
+    /// typing replaces it. Without this, typing 2 after the 1 copy there is makes 12.
+    selected: bool,
     list: Option<List>,
     /// What's wrong with what was typed, said when Print was pressed.
     wrong: Option<String>,
@@ -146,6 +149,7 @@ impl Dialog {
             color: true,
             paper: None,
             focus: Control::Printer,
+            selected: false,
             list: None,
             wrong: None,
         }
@@ -387,7 +391,7 @@ impl Dialog {
         }
         let hit = self.places(screen.0, screen.1).controls.into_iter().find(|(_, r)| r.contains(at.0, at.1));
         let Some((control, _)) = hit else { return Act::Nothing };
-        self.focus = control;
+        self.focus_on(control);
         match control {
             Control::Cancel => Act::Cancel,
             Control::Print => self.print(),
@@ -418,7 +422,7 @@ impl Dialog {
             (_, Key::Tab) => {
                 let all = self.controls();
                 let at = all.iter().position(|c| *c == self.focus).unwrap_or(0);
-                self.focus = all[(at + if shift { all.len() - 1 } else { 1 }) % all.len()];
+                self.focus_on(all[(at + if shift { all.len() - 1 } else { 1 }) % all.len()]);
                 Act::Redraw
             }
             (Control::Cancel, Key::Enter | Key::Char(' ')) => Act::Cancel,
@@ -433,18 +437,28 @@ impl Dialog {
                 let now = self.copies.parse::<u32>().unwrap_or(1);
                 let next = if key == Key::Up { now + 1 } else { now.saturating_sub(1) };
                 self.copies = next.clamp(1, self.most_copies()).to_string();
+                self.selected = true;
                 self.wrong = None;
                 Act::Redraw
             }
             (Control::Copies | Control::Pages, Key::Backspace) => {
-                self.typed().0.pop();
+                let all = std::mem::take(&mut self.selected);
+                let text = self.typed().0;
+                text.truncate(if all { 0 } else { text.len().saturating_sub(1) });
                 self.wrong = None;
                 Act::Redraw
             }
             (Control::Copies | Control::Pages, Key::Char(c)) => {
                 let dash = self.focus == Control::Pages && matches!(c, '-' | ' ');
+                if !(c.is_ascii_digit() || dash) {
+                    return Act::Nothing;
+                }
+                let all = std::mem::take(&mut self.selected);
                 let (text, most) = self.typed();
-                if !(c.is_ascii_digit() || dash) || text.len() >= most {
+                if all {
+                    text.clear();
+                }
+                if text.len() >= most {
                     return Act::Nothing;
                 }
                 text.push(c);
@@ -453,6 +467,12 @@ impl Dialog {
             }
             _ => Act::Nothing,
         }
+    }
+
+    /// Give `control` the focus, with what's in it selected if it's a field.
+    fn focus_on(&mut self, control: Control) {
+        self.focus = control;
+        self.selected = matches!(control, Control::Copies | Control::Pages);
     }
 
     /// The field with the focus, and how much it holds.
@@ -485,7 +505,7 @@ impl Dialog {
         match chosen {
             Ok(chosen) => Act::Print(chosen),
             Err((field, wrong)) => {
-                self.focus = field;
+                self.focus_on(field);
                 self.wrong = Some(wrong);
                 Act::Redraw
             }
@@ -586,7 +606,14 @@ impl Dialog {
                 }
             } else {
                 let typed = if control == Control::Pages { &self.pages } else { &self.copies };
-                let caret = if focused { "|" } else { "" };
+                let selected = focused && self.selected && !typed.is_empty();
+                let caret = if focused && !selected { "|" } else { "" };
+                if selected {
+                    // About as wide as the digits: there's no measuring text here.
+                    let w = typed.len() as f32 * 9.5 + 2.0;
+                    let back = Rect { x: within.x - 1.0, y: r.y + 7.0, w, h: r.h - 14.0 };
+                    d.rect(back, json!({"color": "$selection", "radius": 2}));
+                }
                 let all = match self.what.pages {
                     Some(n) => format!("All {n}, or a range such as 2-5"),
                     None => "All, or a range such as 2-5".into(),
@@ -853,6 +880,24 @@ mod tests {
     }
 
     #[test]
+    fn typing_in_a_field_replaces_what_was_there() {
+        use Key::*;
+        let mut d = ready(Some(12));
+        keys(&mut d, &[Tab, Char('2')]);
+        assert_eq!(d.copies, "2", "not 12");
+        keys(&mut d, &[Char('0')]);
+        assert_eq!(d.copies, "20", "and then adds to it");
+        keys(&mut d, &[Tab, Char('3'), Tab]);
+        press(&mut d, Control::Pages);
+        keys(&mut d, &[Char('4')]);
+        assert_eq!(d.pages, "4", "a press selects it too");
+        press(&mut d, Control::Copies);
+        keys(&mut d, &[Backspace]);
+        assert_eq!(d.copies, "");
+        assert!(!matches!(keys(&mut d, &[Enter]), Act::Print(_)));
+    }
+
+    #[test]
     fn a_stray_return_or_space_prints_nothing() {
         let mut d = dialog(None);
         for key in [Key::Enter, Key::Char(' ')] {
@@ -901,12 +946,12 @@ mod tests {
         assert_eq!(press(&mut d, Control::Print), Act::Redraw);
         assert_eq!(d.focus, Control::Pages);
         assert!(says(&d, "such as 2-5."));
-        d.key(Key::Char('0'), false);
+        keys(&mut d, &[Key::Char('9'), Key::Char('-'), Key::Char('3'), Key::Char('0')]);
         assert_eq!(d.key(Key::Enter, false), Act::Redraw);
         assert!(says(&d, "It has 12 pages."));
         d.pages.clear();
         press(&mut d, Control::Copies);
-        keys(&mut d, &[Key::Char('0'), Key::Char('0')]);
+        keys(&mut d, &[Key::Char('1'), Key::Char('0'), Key::Char('0')]);
         assert_eq!(d.copies, "10", "two digits at most");
         keys(&mut d, &[Key::Backspace, Key::Backspace, Key::Enter]);
         assert!(says(&d, "Copies can be 1 to 20."));

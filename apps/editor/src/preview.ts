@@ -5,7 +5,7 @@
 
 import { button, db, each, effect, html, label, onCleanup, scroll, signal, vstack, type Doc, type UiNode } from "@idealos/sdk";
 import { docTarget } from "./links.ts";
-import { blobRefs, toHtml } from "./markdown.ts";
+import { blobImages, toHtml } from "./markdown.ts";
 import { titleOf, TYPE } from "./library.ts";
 
 export interface PreviewProps {
@@ -21,7 +21,7 @@ export interface PreviewProps {
 /** Markdown's HTML as a page for an `html` node: normalized by app-host, as
  * first-party content (the Editor wrote all of its HTML; the note's own text is
  * escaped into it). */
-function page(md: string): Promise<unknown> {
+export function page(md: string): Promise<unknown> {
   const h = (globalThis as { __idealos?: { htmlString?(html: string): Promise<unknown> } }).__idealos;
   if (!h?.htmlString) return Promise.reject(new Error("the preview needs app-host"));
   return h.htmlString(toHtml(md));
@@ -46,7 +46,7 @@ export function preview(p: PreviewProps): UiNode {
           if (n !== asked) return;
           setTree(t);
           setEmpty(text.trim() === "");
-          setImages(Object.fromEntries(blobRefs(text).map((h) => [`blob:${h}`, h])));
+          setImages(blobImages(text));
         }, p.fail);
       },
       tree() === null ? 0 : 250,

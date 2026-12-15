@@ -25,6 +25,7 @@ import {
   onCleanup,
   openHelp,
   openWindow,
+  printing,
   progressBar,
   rect,
   requestWithProgress,
@@ -34,6 +35,7 @@ import {
   split,
   stream,
   textField,
+  untrack,
   virtualList,
   vstack,
   type MailStatus,
@@ -58,6 +60,7 @@ import {
   moveToLabel,
   newDraft,
   outboxEmail,
+  printPage,
   relabeled,
   replyDraft,
   sizeText,
@@ -368,6 +371,12 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
 
   // --- The open thread ---------------------------------------------------------------
 
+  // How each message shown is printed: the last one's is what Command-P
+  // does, wherever in the window the keyboard is.
+  const printers = new Map<string, () => void>();
+  let printNewest = () => {};
+  const [printError, setPrintError] = signal("");
+
   const message = (e: () => Email | undefined, last: () => boolean) => {
     const to = () => {
       const x = e();
@@ -444,6 +453,21 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         },
       );
     });
+    const print = () => {
+      const x = e();
+      // Not before its HTML is here, which would print the text instead.
+      if (!x || fetching()) return;
+      setPrintError("");
+      printing.print(printPage(x, tree(), images())).catch((err: Error & { code?: string }) => {
+        // Its dialog is up already.
+        if (err.code !== "limit_exceeded") setPrintError(`This message couldn't be printed: ${err.message}`);
+      });
+    };
+    const shownId = untrack(e)?.id;
+    if (shownId) {
+      printers.set(shownId, print);
+      onCleanup(() => printers.delete(shownId));
+    }
     return vstack(
       { gap: 6, padding: 14, class: "message" },
       hstack(
@@ -451,6 +475,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         label({ text: () => e()?.from.name ?? e()?.from.address ?? "", weight: "bold" }),
         label({ text: () => (e()?.from.name ? `<${e()!.from.address}>` : ""), size: 12, color: "$muted", grow: 1, truncate: true }),
         label({ text: () => (e() ? fullDate(e()!.date) : ""), size: 12, color: "$muted" }),
+        button({ icon: "printer", onClick: print }),
       ),
       label({ text: to, size: 12, color: "$muted", hidden: () => to() === "" }),
       listStatus({ loading: fetching }),
@@ -505,6 +530,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     const emailDocs = db.live({ type: "Email", where: { threadId: t.threadId }, orderBy: [["date", "asc"]], limit: 500, fields: READER_FIELDS });
     onCleanup(() => emailDocs.close());
     const emails = memo(() => emailDocs().map(emailOf));
+    printNewest = () => printers.get(emails()[emails().length - 1]?.id ?? "")?.();
+    onCleanup(() => (printNewest = () => {}));
     const current = () => opened() ?? t;
     const chips = () =>
       current()
@@ -531,6 +558,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
           onClick: () => toggleStar(current()),
         }),
       ),
+      label({ text: printError, class: "err", hidden: () => printError() === "" }),
       hstack(
         { gap: 8, align: "center", padding: [0, 14, 8, 14], hidden: () => webLink() === null },
         icon({ name: "link", color: "$muted" }),
@@ -571,7 +599,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   );
 
   return vstack(
-    { grow: 1 },
+    { grow: 1, onKey: (k) => printing.isPrintKey(k) && printNewest() },
+    printing.status(),
     split({ ratio: 0.17, grow: 1 }, sidebar, split({ ratio: 0.42, grow: 1 }, middle, right)),
     composer({ draft, setDraft, send }),
     labelPicker({

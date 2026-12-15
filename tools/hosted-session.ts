@@ -46,7 +46,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `bluetooth   always  bus=system  ${bin}/btd --fake`,
     // Its worker, pdf-worker, is beside it.
     `pdf         always  bus=system  ${bin}/pdfd`,
-    // Printing on the network's printers, drawn by the same pdf-worker.
+    // Printing on the network's printers, drawn by the same pdf-worker;
+    // page-worker, beside it, makes PDFs of apps' pages.
     `print       always  bus=system  ${bin}/printd`,
     // Feeds, fetched from the web by its net-fetch, beside it.
     `feed        always  bus=system  ${bin}/feedd`,

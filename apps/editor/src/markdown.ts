@@ -185,6 +185,17 @@ export function blobRefs(md: string): string[] {
   return [...new Set(hashes)];
 }
 
+/** Those blobs as an `html` node's `images`. */
+export function blobImages(md: string): Record<string, string> {
+  return Object.fromEntries(blobRefs(md).map((h) => [`blob:${h}`, h]));
+}
+
+/** Whether `md` begins with its own title, as a heading. */
+export function saysTitle(md: string, title: string): boolean {
+  const first = parse(md)[0];
+  return first?.kind === "heading" && first.md.trim() === title.trim();
+}
+
 /** The line that shows blob `hash` as an image, with `alt` as its text (on
  * one line, without the brackets that would end it early). */
 export function imageLine(alt: string, hash: string): string {

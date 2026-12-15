@@ -14,7 +14,7 @@
 // (a Markdown note from the demo library, say) is chosen here.
 
 import style from "./style.css";
-import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, opens, scroll, select, signal, split, textField, vstack } from "@idealos/sdk";
+import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, opens, printing, scroll, select, signal, split, textField, vstack } from "@idealos/sdk";
 import { allTags, formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
 import { countText } from "../../../sdk/src/count.ts";
@@ -200,5 +200,6 @@ await openWindow({ title: "Editor", width: 1100, height: 700, style }, () => {
     }),
   );
 
-  return split({ ratio: 0.3, grow: 1 }, sidebar, main);
+  // Print jobs are here, so one still shows when another document is chosen.
+  return vstack({ grow: 1 }, printing.status(), split({ ratio: 0.3, grow: 1 }, sidebar, main));
 });

@@ -1,9 +1,10 @@
 // Printing, through the `print` service (it needs the `service:print` grant). An
-// app hands over a document, a PDF (`Document`) or a picture (`Image`), and the
-// system shows the user its print dialog: which printer, how many copies, which
+// app hands over a document, a PDF (`Document`) or a picture (`Image`), or what it
+// shows that has no pages of its own, as HTML or text (`PrintPage`), and the system shows the user its print dialog: which printer, how many copies, which
 // pages. The app can't print by itself, or see or change what they choose.
 //
 //   await printing.print(doc);          // the dialog; resolves once they've answered
+//   await printing.print({ title: "Shopping", text: "Milk\nEggs" });
 //   printing.status()                   // a node: how the app's jobs are going
 //
 // printd has the job after that, so the app may close its window or quit.
@@ -12,11 +13,12 @@ import { request, stream } from "./bus.ts";
 import { after, logError } from "./env.ts";
 import { progressBar } from "./progress.ts";
 import { MAX_COPIES, PRINT_SERVICE } from "./protocol.ts";
-import type { AskToPrintResult, PrintJob, PrintJobs } from "./protocol.ts";
+import type { AskToPrintParams, AskToPrintResult, PrintJob, PrintJobs, PrintPage } from "./protocol.ts";
 import { effect, onCleanup, signal, untrack } from "./signals.ts";
 import { button, each, hstack, label, vstack, type KeyEvent, type UiNode } from "./ui.ts";
 
 export { MAX_COPIES };
+export type { PrintPage };
 
 /** How long the dialog may wait for the user (as long as printd waits). */
 const DIALOG_TIMEOUT_MS = 10 * 60 * 1000;
@@ -28,13 +30,20 @@ export const STATUS_ROW = 44;
 const AGAIN_AFTER_MS = 5_000;
 
 /**
- * Show the print dialog for document `doc`. Resolves with the job's id once the
+ * Show the print dialog for `what`: a document's id, or a page. A page is `html` (a
+ * tree, with its `images` and `firstParty`, as an `html` node takes it) or plain
+ * `text`; the system splits it into pages of the paper chosen, between lines, pictures
+ * and table rows. With a `heading`, its title and those lines are printed above it.
+ *
+ * Resolves with the job's id once the
  * user has pressed Print, or undefined if they cancelled. Rejects with the error's
  * `code`: `permission_denied` (the app may not read the document, or has no
- * `service:print`), `limit_exceeded` (its dialog is already showing).
+ * `service:print`), `limit_exceeded` (its dialog is already showing), `unprintable`
+ * (the page is too long, or isn't one).
  */
-export async function print(doc: string): Promise<number | undefined> {
-  return (await request<AskToPrintResult>(PRINT_SERVICE, "ask", { doc }, { timeoutMs: DIALOG_TIMEOUT_MS })).job ?? undefined;
+export async function print(what: string | PrintPage): Promise<number | undefined> {
+  const params: AskToPrintParams = typeof what === "string" ? { doc: what } : { page: what };
+  return (await request<AskToPrintResult>(PRINT_SERVICE, "ask", params, { timeoutMs: DIALOG_TIMEOUT_MS })).job ?? undefined;
 }
 
 /** Whether a key an `onKey` node heard is the one that prints: Command-P, or Ctrl-P. */

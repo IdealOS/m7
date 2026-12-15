@@ -17,6 +17,8 @@ tokio.workspace = true
 # Reading the document as the app that asked, and drawing it, sandboxed (pdf-worker).
 pdfd = { path = "../pdfd" }
 print = { path = "../print" }
+# What to ask of page-worker, which makes PDFs of apps' pages.
+pages = { path = "../pages" }
 
 [dev-dependencies]
 busd = { path = "../busd" }

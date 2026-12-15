@@ -1,0 +1,421 @@
+//! The pages, written as a PDF.
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use cosmic_text::{CacheKeyFlags, fontdb};
+use krilla::Document;
+use krilla::color::rgb;
+use krilla::geom::{Path, PathBuilder, Point, Rect, Size, Transform};
+use krilla::image::Image;
+use krilla::metadata::Metadata;
+use krilla::num::NormalizedF32;
+use krilla::page::PageSettings;
+use krilla::paint::{Fill, FillRule, Stroke};
+use krilla::surface::Surface;
+use krilla::text::{Font, GlyphId, KrillaGlyph, Tag};
+use simplehtml::Rgba;
+use simplehtml::layout::{self as hl, Paint};
+use simplehtml::style::{BorderStyle, Family};
+
+use crate::breaks::Span;
+use crate::text::Measurer;
+use crate::{MARGIN, Paper, Part, Pictures, picture};
+
+/// The most pixels an inch a picture is kept at: what its detail is worth on paper.
+const DPI: f32 = 200.0;
+/// The most copies of a background picture drawn on one page.
+const MAX_COPIES: usize = 2_000;
+/// A picture that isn't there, as on screen: a faint box.
+const NO_PICTURE: Rgba = Rgba([128, 128, 128, 24]);
+const NO_PICTURE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
+/// How far what's on a page may reach past its top and bottom, in points.
+const OVER: f32 = 3.0;
+/// The page numbers' grey, and size in points.
+const NUMBER: Rgba = Rgba([110, 110, 110, 255]);
+const NUMBER_SIZE: f32 = 8.0;
+
+type FontKey = (fontdb::ID, u16);
+
+struct Drawer<'a> {
+    measure: Measurer<'a>,
+    pictures: &'a Pictures,
+    fonts: HashMap<FontKey, Option<Font>>,
+    /// Pictures read, by name and the size they're kept at.
+    images: HashMap<(String, u32, u32), Option<Image>>,
+}
+
+/// Draw `parts`, split at `tops`, on `paper`.
+pub fn draw(
+    parts: &[Part],
+    tops: &[Span],
+    paper: Paper,
+    title: &str,
+    pictures: &Pictures,
+    measure: Measurer,
+) -> Result<Vec<u8>, String> {
+    let mut d = Drawer { measure, pictures, fonts: HashMap::new(), images: HashMap::new() };
+    let mut out = Document::new();
+    out.set_metadata(Metadata::new().title(title.to_owned()));
+    let (width, _) = paper.room();
+    for (n, &(top, bottom)) in tops.iter().enumerate() {
+        let settings = PageSettings::from_wh(paper.width, paper.height).ok_or("no such paper")?;
+        let mut page = out.start_page_with(settings);
+        let mut s = page.surface();
+        if tops.len() > 1 {
+            d.number(&mut s, paper, &format!("{} of {}", n + 1, tops.len()));
+        }
+        // A little over at the top and bottom, for accents on a page's first line.
+        let (y, h) = (MARGIN - OVER, bottom - top + 2.0 * OVER);
+        let inside = path(hl::Rect { x: MARGIN, y, w: width, h }, 0.0);
+        let Some(inside) = inside else { continue };
+        s.push_clip_path(&inside, &FillRule::NonZero);
+        for part in parts {
+            // In the part's own pixels from here on.
+            let shown = ((top - part.top) / part.scale, (bottom - part.top) / part.scale);
+            if shown.1 <= 0.0 || shown.0 > reach(part) {
+                continue;
+            }
+            let down = MARGIN + part.top - top;
+            s.push_transform(&Transform::from_row(part.scale, 0.0, 0.0, part.scale, MARGIN, down));
+            d.part(&mut s, part, shown);
+            s.pop();
+        }
+        s.pop();
+        s.finish();
+        page.finish();
+    }
+    out.finish().map_err(|e| format!("writing the PDF: {e}"))
+}
+
+/// How far down `part` draws, in its pixels: things can stick out below it.
+fn reach(part: &Part) -> f32 {
+    part.layout.boxes.values().fold(part.layout.height, |h, b| h.max(b.y + b.h)) + 100.0
+}
+
+/// Whether light text would be lost without it.
+fn is_dark(c: Rgba) -> bool {
+    let [r, g, b, a] = c.0.map(u32::from);
+    a > 128 && r * 54 + g * 183 + b * 19 < 128 * 256
+}
+
+fn path(r: hl::Rect, radius: f32) -> Option<Path> {
+    let mut p = PathBuilder::new();
+    let (x, y, right, bottom) = (r.x, r.y, r.x + r.w, r.y + r.h);
+    let radius = radius.min(r.w / 2.0).min(r.h / 2.0);
+    if radius <= 0.01 {
+        p.push_rect(Rect::from_ltrb(x, y, right, bottom).filter(|_| r.w > 0.0 && r.h > 0.0)?);
+        return p.finish();
+    }
+    // How far along a corner's tangents its curve's handles are, for a quarter circle.
+    let k = radius * (1.0 - 0.552_284_8);
+    p.move_to(x + radius, y);
+    p.line_to(right - radius, y);
+    p.cubic_to(right - k, y, right, y + k, right, y + radius);
+    p.line_to(right, bottom - radius);
+    p.cubic_to(right, bottom - k, right - k, bottom, right - radius, bottom);
+    p.line_to(x + radius, bottom);
+    p.cubic_to(x + k, bottom, x, bottom - k, x, bottom - radius);
+    p.line_to(x, y + radius);
+    p.cubic_to(x, y + k, x + k, y, x + radius, y);
+    p.close();
+    p.finish()
+}
+
+fn opacity(v: f32) -> NormalizedF32 {
+    NormalizedF32::new(v.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE)
+}
+
+fn fill(s: &mut Surface, c: Rgba) {
+    let [r, g, b, a] = c.0;
+    s.set_stroke(None);
+    s.set_fill(Some(Fill {
+        paint: rgb::Color::new(r, g, b).into(),
+        opacity: opacity(f32::from(a) / 255.0),
+        rule: FillRule::NonZero,
+    }));
+}
+
+fn fill_rect(s: &mut Surface, r: hl::Rect, c: Rgba, radius: f32) {
+    if c.0[3] == 0 {
+        return;
+    }
+    if let Some(p) = path(r, radius) {
+        fill(s, c);
+        s.draw_path(&p);
+    }
+}
+
+/// `r` as dashes `dash` long, as far apart, along its longer side.
+fn dashes(s: &mut Surface, r: hl::Rect, c: Rgba, dash: f32) {
+    let across = r.w >= r.h;
+    let length = if across { r.w } else { r.h };
+    let dash = dash.max(length / 4000.0).max(0.1);
+    let mut at = 0.0;
+    while at < length {
+        let long = dash.min(length - at);
+        let d = if across {
+            hl::Rect { x: r.x + at, w: long, ..r }
+        } else {
+            hl::Rect { y: r.y + at, h: long, ..r }
+        };
+        fill_rect(s, d, c, 0.0);
+        at += 2.0 * dash;
+    }
+}
+
+/// A box's border: a ring where its sides are alike, else a bar for each.
+fn border(
+    s: &mut Surface,
+    r: hl::Rect,
+    widths: &[f32; 4],
+    colors: &[Rgba; 4],
+    styles: &[BorderStyle; 4],
+    radius: f32,
+) {
+    let shown: [bool; 4] =
+        std::array::from_fn(|i| widths[i] > 0.0 && styles[i] != BorderStyle::None && colors[i].0[3] > 0);
+    let w = widths[0];
+    let alike =
+        shown == [true; 4] && *widths == [w; 4] && *colors == [colors[0]; 4] && *styles == [styles[0]; 4];
+    let solid = |style| !matches!(style, BorderStyle::Dotted | BorderStyle::Dashed);
+    if alike && solid(styles[0]) && radius > 0.0 {
+        // Down the middle of the border.
+        let middle = hl::Rect { x: r.x + w / 2.0, y: r.y + w / 2.0, w: r.w - w, h: r.h - w };
+        if let Some(p) = path(middle, (radius - w / 2.0).max(0.0)) {
+            let [r, g, b, a] = colors[0].0;
+            s.set_fill(None);
+            s.set_stroke(Some(Stroke {
+                paint: rgb::Color::new(r, g, b).into(),
+                width: w,
+                opacity: opacity(f32::from(a) / 255.0),
+                ..Stroke::default()
+            }));
+            s.draw_path(&p);
+        }
+        return;
+    }
+    let [t, right, b, l] = *widths;
+    let sides = [
+        hl::Rect { h: t, ..r },
+        hl::Rect { x: r.x + r.w - right, w: right, ..r },
+        hl::Rect { y: r.y + r.h - b, h: b, ..r },
+        hl::Rect { w: l, ..r },
+    ];
+    for i in 0..4 {
+        if !shown[i] {
+            continue;
+        }
+        match styles[i] {
+            BorderStyle::Dotted => dashes(s, sides[i], colors[i], widths[i]),
+            BorderStyle::Dashed => dashes(s, sides[i], colors[i], widths[i] * 3.0),
+            _ => fill_rect(s, sides[i], colors[i], 0.0),
+        }
+    }
+}
+
+/// A font's file, for as long as the PDF needs it.
+struct File(Arc<cosmic_text::Font>);
+
+impl AsRef<[u8]> for File {
+    fn as_ref(&self) -> &[u8] {
+        self.0.data()
+    }
+}
+
+impl Drawer<'_> {
+    /// Draw what of `part` is between `shown`'s heights.
+    fn part(&mut self, s: &mut Surface, part: &Part, shown: Span) {
+        let layout = &part.layout;
+        if is_dark(layout.background) {
+            let all =
+                hl::Rect { x: 0.0, y: shown.0.max(0.0), w: layout.width, h: shown.1 - shown.0.max(0.0) };
+            fill_rect(s, all, layout.background, 0.0);
+        }
+        // Not what only just starts or ends at a break, which would show as a sliver.
+        let on = |r: &hl::Rect| r.y < shown.1 - 0.5 && r.y + r.h > shown.0 + 0.5;
+        // Clips that are on: one that came to nothing hides what's in it.
+        let mut clips: Vec<bool> = Vec::new();
+        for p in &layout.paints {
+            match p {
+                Paint::Clip { rect } => {
+                    let clip = path(*rect, 0.0);
+                    if let Some(clip) = &clip {
+                        s.push_clip_path(clip, &FillRule::NonZero);
+                    }
+                    clips.push(clip.is_some());
+                }
+                Paint::EndClip => {
+                    if clips.pop() == Some(true) {
+                        s.pop();
+                    }
+                }
+                _ if clips.contains(&false) => {}
+                Paint::Fill { rect, color, radius } if on(rect) => fill_rect(s, *rect, *color, *radius),
+                Paint::Line { rect, color, dash } if on(rect) => dashes(s, *rect, *color, *dash),
+                Paint::Border { rect, widths, colors, styles, radius } if on(rect) => {
+                    border(s, *rect, widths, colors, styles, *radius);
+                }
+                // A line is on the page its baseline is.
+                Paint::Text { x, y, text, font, color, letter_spacing, .. }
+                    if *y > shown.0 && *y <= shown.1 =>
+                {
+                    self.text(s, (*x, *y), text, font, *color, *letter_spacing);
+                }
+                Paint::Image { rect, node, opacity } if on(rect) => {
+                    let name = picture(&part.doc, *node);
+                    if !self.picture(s, name.as_deref(), *rect, *opacity, part.scale) {
+                        fill_rect(s, *rect, NO_PICTURE, 0.0);
+                        let edge = [NO_PICTURE_EDGE; 4];
+                        border(s, *rect, &[1.0; 4], &edge, &[BorderStyle::Solid; 4], 0.0);
+                    }
+                }
+                Paint::Background { clip, rect, repeat, node, opacity } if on(clip) => {
+                    let (Some(name), Some(inside)) = (picture(&part.doc, *node), path(*clip, 0.0)) else {
+                        continue;
+                    };
+                    s.push_clip_path(&inside, &FillRule::NonZero);
+                    let until = [clip.x + clip.w, (clip.y + clip.h).min(shown.1)];
+                    let mut copies = 0;
+                    let mut y = rect.y;
+                    while y < until[1] && copies < MAX_COPIES {
+                        let mut x = rect.x;
+                        while x < until[0] && copies < MAX_COPIES {
+                            let copy = hl::Rect { x, y, ..*rect };
+                            if on(&copy) && !self.picture(s, Some(&name), copy, *opacity, part.scale) {
+                                break;
+                            }
+                            copies += 1;
+                            if !repeat[0] || rect.w < 0.5 {
+                                break;
+                            }
+                            x += rect.w;
+                        }
+                        if !repeat[1] || rect.h < 0.5 {
+                            break;
+                        }
+                        y += rect.h;
+                    }
+                    s.pop();
+                }
+                _ => {}
+            }
+        }
+        for clip in clips {
+            if clip {
+                s.pop();
+            }
+        }
+    }
+
+    fn text(
+        &mut self,
+        s: &mut Surface,
+        at: (f32, f32),
+        text: &str,
+        font: &hl::Font,
+        color: Rgba,
+        spacing: f32,
+    ) {
+        if color.0[3] == 0 || font.size < 0.1 {
+            return;
+        }
+        let size = font.size;
+        let buffer = self.measure.shape(text, font);
+        fill(s, color);
+        let mut before = 0;
+        for run in buffer.layout_runs() {
+            let mut from = 0;
+            while from < run.glyphs.len() {
+                let first = &run.glyphs[from];
+                let same = |g: &&cosmic_text::LayoutGlyph| {
+                    (g.font_id, g.font_weight, g.cache_key_flags)
+                        == (first.font_id, first.font_weight, first.cache_key_flags)
+                };
+                let count = run.glyphs[from..].iter().take_while(same).count();
+                let glyphs: Vec<KrillaGlyph> = run.glyphs[from..from + count]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, g)| {
+                        // To where the next one is, which is past its own width where
+                        // letters are spaced out.
+                        let next = run.glyphs.get(from + i + 1).map_or(g.x + g.w, |n| n.x);
+                        let range: Range<usize> = g.start..g.end;
+                        KrillaGlyph::new(
+                            GlyphId::new(g.glyph_id.into()),
+                            (next - g.x + spacing) / size,
+                            g.x_offset,
+                            g.y_offset,
+                            0.0,
+                            range,
+                            None,
+                        )
+                    })
+                    .collect();
+                if let Some(f) = self.font(first.font_id, first.font_weight) {
+                    let x = at.0 + first.x + spacing * (before + from) as f32;
+                    let slanted = first.cache_key_flags.contains(CacheKeyFlags::FAKE_ITALIC);
+                    if slanted {
+                        // Leaning over from the baseline, 14 degrees, as on screen.
+                        s.push_transform(&Transform::from_row(1.0, 0.0, -0.25, 1.0, 0.25 * at.1, 0.0));
+                    }
+                    s.draw_glyphs(Point::from_xy(x, at.1), &glyphs, f, run.text, size, false);
+                    if slanted {
+                        s.pop();
+                    }
+                }
+                from += count;
+            }
+            before += run.glyphs.len();
+        }
+    }
+
+    fn font(&mut self, id: fontdb::ID, weight: fontdb::Weight) -> Option<Font> {
+        let fonts = &mut self.measure.fonts;
+        let make = || {
+            let index = fonts.db().face(id)?.index;
+            let file: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(File(fonts.get_font(id, weight)?));
+            // Only a variable font has the axis; another ignores it.
+            let weight = [(Tag::new(b"wght"), f32::from(weight.0))];
+            Font::new_variable(file.into(), index, &weight)
+        };
+        self.fonts.entry((id, weight.0)).or_insert_with(make).clone()
+    }
+
+    /// Draw picture `name` in `r`; false if there isn't one that can be read.
+    fn picture(&mut self, s: &mut Surface, name: Option<&str>, r: hl::Rect, see: f32, scale: f32) -> bool {
+        let Some((name, file)) = name.and_then(|n| self.pictures.get_key_value(n)) else { return false };
+        let Some(size) = Size::from_wh(r.w, r.h) else { return true };
+        let Some((w, h)) = pdf::picture::size(file) else { return false };
+        // No more pixels than the paper shows, nor than it has.
+        let most = |side: f32, own: u32| ((side * scale / 72.0 * DPI).ceil() as u32).clamp(1, own.max(1));
+        let (w, h) = (most(r.w, w), most(r.h, h));
+        let make = || {
+            let (w, h, rgba) = pdf::picture::Picture::read(file).ok()?.render_to(w, h)?;
+            Some(Image::from_rgba8(rgba, w, h))
+        };
+        let Some(image) = self.images.entry((name.clone(), w, h)).or_insert_with(make).clone() else {
+            return false;
+        };
+        s.push_transform(&Transform::from_translate(r.x, r.y));
+        let faint = see < 1.0;
+        if faint {
+            s.push_opacity(opacity(see));
+        }
+        s.draw_image(image, size);
+        if faint {
+            s.pop();
+        }
+        s.pop();
+        true
+    }
+
+    /// The page's number, under it in the middle.
+    fn number(&mut self, s: &mut Surface, paper: Paper, text: &str) {
+        use simplehtml::layout::Measure;
+        let font = hl::Font { family: Family::Sans, size: NUMBER_SIZE, weight: 400, italic: false };
+        let w = self.measure.width(text, &font);
+        self.text(s, ((paper.width - w) / 2.0, paper.height - MARGIN * 0.55), text, &font, NUMBER, 0.0);
+    }
+}

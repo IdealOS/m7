@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
 import {
+  printPage,
   dateText,
   emailOf,
   hasWebPictures,
@@ -224,4 +225,16 @@ test("pictures from the web are found in a tree, and kept by URL once fetched", 
   const e = emailOf(doc("Email", { from: { address: "a@example.com" }, showWebImages: true, webImages: { "https://shop.example/a.png": { $blob: hash } } }, "e2"));
   assert.deepEqual([e.showWebImages, e.webImages], [true, { "https://shop.example/a.png": hash }]);
   assert.equal(emailOf(doc("Email", { from: { address: "a@example.com" } }, "e3")).showWebImages, false);
+});
+
+test("an email prints with who it's from, to and when above it", () => {
+  const e = emailOf(doc("Email", { from: { name: "Ann", address: "ann@example.com" }, to: [{ address: "bo@example.com" }], subject: "Hi", text: "Hello" }, "p1"));
+  const plain = printPage(e, null, {});
+  assert.deepEqual([plain.title, plain.text, plain.html], ["Hi", "Hello", undefined]);
+  assert.deepEqual(plain.heading?.map((l) => l.label), ["From:", "To:", "Date:"], "no Cc line without one");
+  assert.match(plain.heading![0].text, /Ann.*ann@example\.com/);
+  const tree = { nodes: [] };
+  const rich = printPage(e, tree, { "logo@x": "ab" });
+  assert.deepEqual([rich.html, rich.images, rich.text], [tree, { "logo@x": "ab" }, undefined]);
+  assert.equal(printPage({ ...e, subject: "", text: "" }, null, {}).title, "(no subject)");
 });

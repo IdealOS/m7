@@ -112,7 +112,7 @@ pub struct InfoResult {
 
 /// The system's binaries, which `about` describes: the ones tools/build-device-bins
 /// builds (`DEVICE_BINS` in tools/_bins.sh; keep the two in step).
-pub const BINARIES: [&str; 31] = [
+pub const BINARIES: [&str; 32] = [
     "session",
     "busd",
     "dbd",
@@ -128,6 +128,7 @@ pub const BINARIES: [&str; 31] = [
     "import-reader",
     "pdfd",
     "pdf-worker",
+    "page-worker",
     "printd",
     "videod",
     "audiod",

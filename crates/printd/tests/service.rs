@@ -281,12 +281,15 @@ impl Setup {
         let print_bus = bus.system().await;
         print_bus.claim(SERVICE).await.unwrap();
         let worker = PathBuf::from(env!("CARGO_BIN_EXE_printd")).with_file_name("pdf-worker");
-        assert!(worker.exists(), "pdf-worker is missing; run `cargo build --workspace` first");
+        assert!(
+            worker.exists() && worker.with_file_name("page-worker").exists(),
+            "a worker is missing; run `cargo build --workspace` first"
+        );
         let config = Config {
             find: Arc::new(move || Ok(printers.clone())),
             look: Duration::from_millis(50),
             patience: Duration::from_millis(1500),
-            ..Config::new(worker)
+            ..Config::new(worker.clone(), worker.with_file_name("page-worker"))
         };
         tokio::spawn(printd::serve(print_bus, config));
 
@@ -647,4 +650,48 @@ async fn a_picture_prints_and_a_note_doesnt() {
     let id = print_as(&s.tool, &heic, json!({})).await.unwrap();
     assert_eq!(watch.over(id).await.state, PrintState::Failed);
     assert_eq!(code_of(print_as(&s.tool, &note, json!({})).await), BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn an_app_prints_what_has_no_pages_of_its_own() {
+    let (uri, laser) = laser(|_| {});
+    let mut s = Setup::start("pages", vec![advert("a", &uri)]).await;
+    let mail = s.bus.app("org.idealos.mail").await;
+    let ask = |page: Value| {
+        let mail = mail.clone();
+        tokio::spawn(async move { mail.request(SERVICE, "ask", json!({ "page": page })).await })
+    };
+    let text: String = (0..150).map(|n| format!("Line {n}\n")).collect();
+    let letter = json!({"title": "A letter", "text": text, "heading": [{"label": "From:", "text": "Ann"}]});
+    let asking = ask(letter.clone());
+    let (id, about) = s.dialog().await;
+    assert_eq!((&about["title"], &about["pages"]), (&json!("A letter"), &json!(4)), "{about}");
+    s.choose(id, json!({})).await;
+    let job = asking.await.unwrap().unwrap()["job"].as_u64().unwrap();
+    let mut watch = Watch::start(&mail).await;
+    let done = watch.over(job).await;
+    assert_eq!((done.state, done.pages, done.title.as_str()), (PrintState::Done, 4, "A letter"), "{done:?}");
+    assert_eq!(asked(&laser), [CREATE_JOB, SEND_DOCUMENT]);
+
+    // On other paper, it's split again to suit: postcards take many more.
+    let asking = ask(letter);
+    let (id, _) = s.dialog().await;
+    s.choose(id, json!({"paper": "na_index-4x6_4x6in"})).await;
+    let job = asking.await.unwrap().unwrap()["job"].as_u64().unwrap();
+    let done = watch.over(job).await;
+    assert!(done.pages > 6, "{done:?}");
+
+    // A picture it can't read is a box, not a failure; what isn't a page is refused,
+    // with no dialog.
+    let blob = s.add("Note", b"secret", json!({})).await;
+    let blob = s.tool.request("db", "get", json!({"id": blob})).await.unwrap();
+    let hash = blob["data"]["blob"]["$blob"].clone();
+    let asking = ask(json!({"title": "", "text": "x", "images": {"a": hash}}));
+    let (id, about) = s.dialog().await;
+    assert_eq!(about["pages"], json!(1));
+    s.compositor.respond(id, Ok(json!({}))).await.unwrap();
+    assert_eq!(asking.await.unwrap().unwrap(), json!({}));
+    let code = |r: Result<Value, CallError>| r.unwrap_err().code().to_owned();
+    assert_eq!(code(ask(json!({"title": "x", "html": {"nodes": 1}})).await.unwrap()), "unprintable");
+    assert_eq!(code(mail.request(SERVICE, "ask", json!({})).await), BAD_REQUEST);
 }

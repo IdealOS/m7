@@ -1,0 +1,25 @@
+[package]
+name = "pages"
+description = "An HTML page or plain text as a PDF: laid out as on screen, split into pages of paper, its text real text."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+cosmic-text.workspace = true
+osfonts.workspace = true
+# Writes the PDF (MIT/Apache-2.0): fonts subset and embedded, text that can be
+# selected. Without its own shaping, which is cosmic-text's job here.
+krilla = { version = "0.8", default-features = false, features = ["raster-images"] }
+# Reading JPEGs and PNGs.
+pdf = { path = "../pdf" }
+protocol.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+simplehtml = { path = "../simplehtml" }
+
+[dev-dependencies]
+jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }

@@ -275,17 +275,7 @@ impl Cache {
             .families
             .entry(f.family as u8)
             .or_insert_with(|| {
-                let names: &[&str] = match f.family {
-                    Family::Sans => &["sans-serif"],
-                    Family::Serif => &["serif", "sans-serif"],
-                    Family::Mono => &["monospace"],
-                    Family::Arial => &[crate::fonts::ARIAL_FAMILY, "sans-serif"],
-                    Family::Times => &[crate::fonts::TIMES_FAMILY, "serif"],
-                    Family::Courier => &[crate::fonts::COURIER_FAMILY, "monospace"],
-                    Family::Georgia => &[crate::fonts::GEORGIA_FAMILY, "serif"],
-                    Family::Calibri => &[crate::fonts::CALIBRI_FAMILY, "sans-serif"],
-                    Family::Cambria => &[crate::fonts::CAMBRIA_FAMILY, "serif"],
-                };
+                let names = crate::fonts::html_families(f.family);
                 names.iter().map(|n| n.to_string()).collect::<Vec<_>>().into()
             })
             .clone();

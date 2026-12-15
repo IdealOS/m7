@@ -48,7 +48,7 @@ endif
 # js-bench, share-probe and decode-probe (Spikes A/B, C, D, I and #221) and store-bench (the db crate's
 # benchmark) are dev tools that hw-report runs to measure new hardware; pdf-bench
 # (Spike H) is run by tools/spike-pdf.
-IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd passwordsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker printd videod audiod maild html-worker jellyfind feedd feed-worker weatherd speechd synthd modeld ocr-worker sociald net-fetch osctl app-host compositor kms-probe share-probe decode-probe db-bench js-bench store-bench pdf-bench
+IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd passwordsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker printd page-worker videod audiod maild html-worker jellyfind feedd feed-worker weatherd speechd synthd modeld ocr-worker sociald net-fetch osctl app-host compositor kms-probe share-probe decode-probe db-bench js-bench store-bench pdf-bench
 IDEALOS_USERSPACE_CARGO_BUILD_OPTS = \
 	-p session -p busd -p dbd -p permd -p secretsd -p passwordsd -p ptyd -p netd -p btd -p sysmond -p backupd -p importd -p pdfd -p printd -p videod -p audiod -p maild -p jellyfind -p feedd -p weatherd -p speechd -p synthd -p modeld -p sociald -p fetch -p osctl -p db -p app-host \
 	-p compositor --no-default-features --features kms \

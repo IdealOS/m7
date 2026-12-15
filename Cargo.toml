@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/protocol", "crates/synthd", "crates/protocol-schema", "crates/db", "crates/dbd", "crates/permd", "crates/secretsd", "crates/passwordsd", "crates/ptyd", "crates/netd", "crates/btd", "crates/sysmond", "crates/devd", "crates/drives", "crates/backupd", "crates/backup-server", "crates/backup-crypto", "crates/importd", "crates/demo-content", "crates/pdf", "crates/print", "crates/simplehtml", "crates/fetch", "crates/httpfile",
     "crates/mdns", "crates/webimage",
-    "crates/feedd", "crates/weatherd", "crates/speechd", "crates/modeld", "crates/sociald", "crates/pdfd", "crates/printd", "crates/videod", "crates/maild", "crates/jellyfind", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "crates/v4l2", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench", "spikes/photo-bench", "spikes/share-probe", "spikes/decode-probe", "spikes/intl-bench", "spikes/loro-interop"]
+    "crates/feedd", "crates/weatherd", "crates/speechd", "crates/modeld", "crates/sociald", "crates/pdfd", "crates/printd", "crates/osfonts", "crates/pages", "crates/videod", "crates/maild", "crates/jellyfind", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "crates/v4l2", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench", "spikes/photo-bench", "spikes/share-probe", "spikes/decode-probe", "spikes/intl-bench", "spikes/loro-interop"]
 # These build on their own: Servo is hundreds of crates only they need.
 exclude = ["spikes/servo-offscreen", "crates/browser-host", "third_party/glyphon"]
 
@@ -24,6 +24,9 @@ winit = "0.30"
 # glyphon 0.12 patched to upload a frame's new glyphs in one write (see
 # third_party/glyphon/M7.md).
 glyphon = { path = "third_party/glyphon" }
+# Shaping text without drawing it: glyphon's version.
+cosmic-text = "0.19"
+osfonts = { path = "crates/osfonts" }
 # Glyph outlines for the curve text renderer (the version cosmic-text uses).
 swash = "0.2"
 # Paths for the curve renderer: SVG path data, cubics to quadratics, strokes to

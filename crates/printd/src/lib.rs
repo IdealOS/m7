@@ -12,6 +12,7 @@
 
 pub mod draw;
 pub mod job;
+pub mod page;
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -62,6 +63,8 @@ pub struct Config {
     /// The `pdf-worker` program, and the address space each may use, in bytes.
     pub worker: PathBuf,
     pub worker_memory: u64,
+    /// The `page-worker` program.
+    pub page_worker: PathBuf,
     /// Looks for printers on the network.
     pub find: Find,
     /// How often a job looks at its printer, and how long that may be silent.
@@ -70,10 +73,11 @@ pub struct Config {
 }
 
 impl Config {
-    /// The device's settings, running `worker`.
-    pub fn new(worker: PathBuf) -> Config {
+    /// The device's settings, running `worker` and `page_worker`.
+    pub fn new(worker: PathBuf, page_worker: PathBuf) -> Config {
         Config {
             worker,
+            page_worker,
             worker_memory: pdfd::worker::WORKER_MEMORY,
             find: Arc::new(|| print::find::find(FIND_TIME)),
             look: Duration::from_secs(3),
@@ -377,7 +381,15 @@ impl Printd {
         self.room()?;
         // Read first: what's printed is what the dialog was about, whatever happens to
         // the document meanwhile.
-        let document = pdfd::fetch(&self.bus, &who.name, &p.doc, PRINTABLE).await?;
+        let (mut document, page) = match (p.doc, p.page) {
+            (Some(doc), None) => (pdfd::fetch(&self.bus, &who.name, &doc, PRINTABLE).await?, None),
+            (None, Some(page)) => {
+                let page = page::Asked::new(&self.bus, &who.name, page).await;
+                let made = page.clone().make(&self.config, pages::Paper::LETTER).await?;
+                (made, Some(page))
+            }
+            _ => return Err(bad_request("ask takes a doc or a page")),
+        };
         let name = match who.app() {
             Some(app) => self.app_name(app).await.unwrap_or_else(|| app.to_owned()),
             None => "a tool".into(),
@@ -389,8 +401,15 @@ impl Printd {
             .await
             .map_err(from_bus)?;
         let Some(chosen) = parse::<AskPrintResult>(answer)?.chosen else { return Ok(None) };
+        // Made again for other paper, unless some pages of these were chosen.
+        let paper = chosen.paper.as_deref().and_then(Media::named).map(|m| page::paper(&m));
+        if let (Some(page), Some(paper), None) = (page, paper, chosen.pages)
+            && !page::near(paper, pages::Paper::LETTER)
+        {
+            document = page.make(&self.config, paper).await?;
+        }
         let p = PrintParams {
-            doc: p.doc,
+            doc: String::new(),
             printer: Some(chosen.printer),
             pages: chosen.pages,
             copies: Some(chosen.copies),

@@ -27,6 +27,21 @@ fn is_jpeg(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0xff, 0xd8, 0xff])
 }
 
+/// How big the picture in `bytes` is the right way up, in its own pixels, from its
+/// header alone.
+pub fn size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if is_jpeg(bytes) {
+        let mut decoder = jpeg_decoder::Decoder::new(Cursor::new(bytes));
+        decoder.read_info().ok()?;
+        let info = decoder.info()?;
+        let (w, h) = (info.width.into(), info.height.into());
+        let sideways = decoder.exif_data().is_some_and(|e| orientation(e) >= 5);
+        return Some(if sideways { (h, w) } else { (w, h) });
+    }
+    let reader = png::Decoder::new(Cursor::new(bytes)).read_info().ok()?;
+    Some((reader.info().width, reader.info().height))
+}
+
 /// A picture read from a file: RGB as it's stored, and the EXIF orientation to show
 /// it by.
 pub struct Picture {
@@ -66,20 +81,24 @@ impl Picture {
         let (pw, ph) = self.shown();
         let scale = (w as f32 / pw as f32).min(h as f32 / ph as f32);
         let side = |side: u32, most: u32| ((side as f32 * scale).round() as u32).clamp(1, most);
-        let (w, h) = (side(pw, w), side(ph, h));
+        Some(self.stretched(side(pw, w), side(ph, h)))
+    }
+
+    /// Made `w` by `h`, whatever its shape; neither is 0.
+    fn stretched(&self, w: u32, h: u32) -> Fitted<'_> {
+        let (pw, ph) = self.shown();
         let step = |of: u32, over: u32| (u64::from(of) << 16) / u64::from(over);
-        Some(Fitted { picture: self, w, h, step: (step(pw, w), step(ph, h)) })
+        Fitted { picture: self, w, h, step: (step(pw, w), step(ph, h)) }
     }
 
     /// Drawn as large as fits, as [`crate::Document::render`] draws a page.
     pub fn render(&self, max_width: u32, max_height: u32) -> Option<(u32, u32, Vec<u8>)> {
-        let f = self.fitted(max_width, max_height)?;
-        let pixels = (0..f.h).flat_map(|y| (0..f.w).map(move |x| (x, y)));
-        let rgba = pixels.flat_map(|(x, y)| {
-            let [r, g, b] = f.pixel(x, y);
-            [r, g, b, 255]
-        });
-        Some((f.w, f.h, rgba.collect()))
+        Some(self.fitted(max_width, max_height)?.rgba())
+    }
+
+    /// Drawn exactly `w` by `h`, stretched if that's another shape.
+    pub fn render_to(&self, w: u32, h: u32) -> Option<(u32, u32, Vec<u8>)> {
+        (w > 0 && h > 0 && w <= MOST_SIDE && h <= MOST_SIDE).then(|| self.stretched(w, h).rgba())
     }
 
     /// The pixel at (`x`, `y`) the right way up.
@@ -112,6 +131,15 @@ pub(crate) struct Fitted<'a> {
 }
 
 impl Fitted<'_> {
+    fn rgba(&self) -> (u32, u32, Vec<u8>) {
+        let pixels = (0..self.h).flat_map(|y| (0..self.w).map(move |x| (x, y)));
+        let rgba = pixels.flat_map(|(x, y)| {
+            let [r, g, b] = self.pixel(x, y);
+            [r, g, b, 255]
+        });
+        (self.w, self.h, rgba.collect())
+    }
+
     /// The pixel at (`x`, `y`), white outside the picture.
     pub(crate) fn pixel(&self, x: u32, y: u32) -> [u8; 3] {
         if x >= self.w || y >= self.h {

@@ -24,7 +24,7 @@ use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::FileExt;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
@@ -397,28 +397,7 @@ impl Worker {
     }
 
     fn start(&self) -> io::Result<(Child, UnixStream)> {
-        let (ours, theirs) = UnixStream::pair()?;
-        let mut cmd = Command::new(&self.program);
-        cmd.stdin(Stdio::from(OwnedFd::from(theirs))).stdout(Stdio::null()).current_dir("/");
-        if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
-            use sandbox::{Limit, Sandbox, Spec};
-            let limits = vec![
-                (Limit::Memory, self.memory),
-                (Limit::FileSize, 0),
-                (Limit::OpenFiles, 16),
-                (Limit::CoreSize, 0),
-            ];
-            let sb = Sandbox::prepare(&Spec::for_helper(&self.program, WORKER_USER, limits))?;
-            if cfg!(target_os = "linux") && !sb.limits_files() {
-                log::warn!("pdfd: this kernel has no Landlock, so pdf-worker has no file limits");
-            }
-            use std::os::unix::process::CommandExt;
-            // SAFETY: enter only makes system calls, between fork and exec.
-            unsafe { cmd.pre_exec(move || sb.enter()) };
-        } else {
-            log::warn!("pdfd: starting pdf-worker without a sandbox (IDEALOS_NO_SANDBOX)");
-        }
-        Ok((cmd.spawn()?, ours))
+        spawn(&self.program, WORKER_USER, self.memory)
     }
 
     /// Stop the worker, if it's running.
@@ -445,6 +424,30 @@ impl Worker {
         let _ = child.wait();
         None
     }
+}
+
+/// Start `program` as Unix user `user`, in the tightest sandbox there is, with `memory`
+/// bytes of address space and one end of a socket pair, whose other end is returned, as
+/// its standard input.
+pub fn spawn(program: &Path, user: u32, memory: u64) -> io::Result<(Child, UnixStream)> {
+    let (ours, theirs) = UnixStream::pair()?;
+    let mut cmd = Command::new(program);
+    cmd.stdin(Stdio::from(OwnedFd::from(theirs))).stdout(Stdio::null()).current_dir("/");
+    if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
+        use sandbox::{Limit, Sandbox, Spec};
+        let limits =
+            vec![(Limit::Memory, memory), (Limit::FileSize, 0), (Limit::OpenFiles, 16), (Limit::CoreSize, 0)];
+        let sb = Sandbox::prepare(&Spec::for_helper(program, user, limits))?;
+        if cfg!(target_os = "linux") && !sb.limits_files() {
+            log::warn!("this kernel has no Landlock, so {} has no file limits", program.display());
+        }
+        use std::os::unix::process::CommandExt;
+        // SAFETY: enter only makes system calls, between fork and exec.
+        unsafe { cmd.pre_exec(move || sb.enter()) };
+    } else {
+        log::warn!("starting {} without a sandbox (IDEALOS_NO_SANDBOX)", program.display());
+    }
+    Ok((cmd.spawn()?, ours))
 }
 
 impl Drop for Worker {
@@ -494,7 +497,7 @@ fn clean(s: &str) -> String {
 /// Why the worker ended, for a person: Rust aborts a process (SIGABRT) when an
 /// allocation fails, which in the sandbox means the page asked for more than
 /// the `memory` bytes the worker may have.
-fn why_it_ended(status: std::process::ExitStatus, memory: u64) -> String {
+pub fn why_it_ended(status: std::process::ExitStatus, memory: u64) -> String {
     use std::os::unix::process::ExitStatusExt;
     match (status.signal(), status.code()) {
         (Some(libc::SIGABRT), _) => {
