@@ -534,6 +534,11 @@ fn text_area_marks_become_rects_on_their_rows() {
     commit(&mut d, 9, w, json!([{"op": "set", "id": 2, "props": {"marks": []}}]));
     d.relayout();
     assert_eq!(prop(&d, area, "_marks"), Value::Null);
+    // What's highlighted is placed the same, beside them.
+    commit(&mut d, 10, w, json!([{"op": "set", "id": 2, "props": {"highlight": [[0, 2]]}}]));
+    d.relayout();
+    assert_eq!(prop(&d, area, "_highlight").as_array().map(Vec::len), Some(1));
+    assert_eq!(prop(&d, area, "_marks"), Value::Null);
 }
 
 /// A number field, a step every 4 pixels: dragged, it changes and its app hears
@@ -605,4 +610,55 @@ fn a_number_field_with_no_number_selects_text() {
     d.input(Input::Button { pressed: true });
     assert_eq!(d.holding(), Some("select"));
     assert_eq!(d.focus, Some(field));
+}
+
+/// A node that listens for `track` hears where it's pressed and dragged.
+#[test]
+fn a_tracked_node_follows_the_pointer_until_its_let_go() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"w": 100, "h": 20, "align": "start"}},
+            {"op": "create", "id": 4, "type": "button", "props": {"w": 20, "h": 20}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 12, "align": "start"}},
+            {"op": "listen", "id": 2, "events": ["track"]},
+            {"op": "listen", "id": 4, "events": ["click"]},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]),
+    );
+    let node = global(&d, w, 2);
+    let (x, y) = center(&mut d, node);
+    let heard = |out: &[Out]| -> Vec<(String, f64)> {
+        let tracks = events(out).into_iter().filter(|(n, e, _)| (*n, e.as_str()) == (2, "track"));
+        tracks.map(|(.., v)| (v["phase"].as_str().unwrap().into(), v["x"].as_f64().unwrap())).collect()
+    };
+    d.input(Input::MotionTo { x, y });
+    let out = d.input(Input::Button { pressed: true }).1;
+    let all = events(&out).into_iter().find(|(_, e, _)| e == "track").unwrap().2;
+    assert_eq!(all, json!({"phase": "start", "x": 50.0, "y": 10.0, "w": 100.0, "h": 20.0}));
+    assert_eq!(d.focus, Some(node));
+    assert_eq!(d.holding(), Some("track"));
+    // Off its edge too, and once for each place.
+    assert_eq!(heard(&d.input(Input::MotionTo { x: x + 80.0, y }).1), [("move".into(), 130.0)]);
+    assert_eq!(heard(&d.input(Input::MotionTo { x: x + 80.0, y }).1), []);
+    assert_eq!(heard(&d.input(Input::Button { pressed: false }).1), [("end".into(), 130.0)]);
+    assert_eq!(heard(&d.input(Input::MotionTo { x, y }).1), []);
+    // Escape takes it back, and it's over.
+    d.input(Input::Button { pressed: true });
+    assert_eq!(heard(&key(&mut d, Key::Escape)), [("cancel".into(), 50.0)]);
+    assert_eq!(heard(&d.input(Input::MotionTo { x: x + 5.0, y }).1), []);
+    assert_eq!(heard(&d.input(Input::Button { pressed: false }).1), []);
+    // A button on it keeps its own press.
+    let out = click(&mut d, (x - 40.0, y));
+    assert_eq!(heard(&out), []);
+    assert_eq!(events(&out), [(4, "click".into(), Value::Null)]);
+    // Gone while it's held, it's let go.
+    d.input(Input::MotionTo { x, y });
+    d.input(Input::Button { pressed: true });
+    commit(&mut d, 21, w, json!([{"op": "destroy", "id": 2}]));
+    assert_eq!(d.holding(), None);
 }

@@ -479,6 +479,12 @@ impl Follow {
 /// A pointer interaction in progress.
 enum Drag {
     Slider(NodeId),
+    /// A node whose app listens for `track`, held: the app hears where, from the
+    /// node's top left, and did last at `at`.
+    Track {
+        node: NodeId,
+        at: (f32, f32),
+    },
     /// A number field held, then dragged to change it (see `scrub`).
     Scrub(Scrub),
     /// Selecting text with the pointer.
@@ -1357,7 +1363,9 @@ impl Desktop {
         let areas: HashSet<NodeId> = (touched.into_iter().chain(self.scene.last_laid().iter().copied()))
             .filter(|&id| {
                 self.kind(id) == Some(NodeKind::TextArea)
-                    && (self.prop(id, "marks").is_some() || self.prop(id, "_marks").is_some())
+                    && text::MARKS
+                        .iter()
+                        .any(|(a, b)| self.prop(id, a).is_some() || self.prop(id, b).is_some())
             })
             .collect();
         for area in areas {

@@ -5,20 +5,18 @@
 import { button, colorPicker, dialog, hstack, label, memo, signal, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
 import { isSize, shownColor, withAlpha } from "./controls.ts";
 import type { Editing } from "./editing.ts";
-import type { Row } from "./rows.ts";
 import { resolve, variableValues } from "./sheet.ts";
-
-/** Where a choice goes: a row's value. */
-export interface Target {
-  set(value: string, dragging?: boolean): Promise<boolean>;
-  reset(): void;
-}
+import { type Color, printColor } from "./values.ts";
 
 export interface Pickers {
-  /** Choose a colour for `row`, which is the variable `name` now, or null. */
-  color(row: Row, name: string | null, to: Target): void;
+  /** Choose a colour in place of `from`, for what's called `name` (a variable
+   * can't be itself). `choose` hears each tried, as written; `cancel` puts back
+   * what there was. */
+  color(name: string, from: Color | null, choose: (value: string) => void, cancel: () => void): void;
+  /** What a colour comes to in the theme shown, or null if that isn't known. */
+  shown(color: Color | null): { rgb: string; alpha: string } | null;
   /** Choose a font: `choose` hears each tried. */
-  font(row: Row, family: string | null, choose: (family: string | null) => void, to: Target): void;
+  font(family: string | null, choose: (family: string | null) => void, cancel: () => void): void;
   /** The variables that are sizes, but for the one a row is for. */
   sizes(but: string): string[];
   /** To put at the end of the window. */
@@ -27,6 +25,7 @@ export interface Pickers {
 
 export function pickers(e: Editing, installed: readonly string[]): Pickers {
   const lookup = (n: string) => e.cascade().variable(n, e.theme());
+  const shown = (c: Color | null) => c && shownColor(resolve(printColor(c), lookup));
   // Every variable, with what it comes to in the theme shown.
   const all = memo(() => {
     const names = new Set([...variableValues(e.builtin()).keys(), ...variableValues(e.css()).keys()]);
@@ -41,12 +40,6 @@ export function pickers(e: Editing, installed: readonly string[]): Pickers {
     }),
   );
   const picker = colorPicker({ title: "Choose a colour", named: { title: "Theme", colors } });
-
-  /** What puts `row` back as it was. */
-  const restore = (row: Row, to: Target) => () => {
-    if (row.own) void to.set(row.own.decl.value);
-    else to.reset();
-  };
 
   const [fontOpen, setFontOpen] = signal(false);
   const [find, setFind] = signal("");
@@ -93,15 +86,16 @@ export function pickers(e: Editing, installed: readonly string[]): Pickers {
   );
 
   return {
-    color: (row, name, to) => {
-      const c = shownColor(row.resolved);
-      setForName(row.name);
-      picker.open(c?.rgb ?? "#808080", (v) => void to.set(withAlpha(v, c?.alpha ?? ""), true), {
-        value: name === null ? undefined : `var(${name})`,
-        onCancel: restore(row, to),
+    shown,
+    color: (name, from, f, undo) => {
+      const c = shown(from);
+      setForName(name);
+      picker.open(c?.rgb ?? "#808080", (v) => f(withAlpha(v, c?.alpha ?? "")), {
+        value: from?.type === "var" ? `var(${from.name})` : undefined,
+        onCancel: undo,
       });
     },
-    font: (row, family, f, to) => {
+    font: (family, f, undo) => {
       setFind("");
       setFont(family);
       let changed = false;
@@ -110,7 +104,7 @@ export function pickers(e: Editing, installed: readonly string[]): Pickers {
         f(name);
       };
       cancel = () => {
-        if (changed) restore(row, to)();
+        if (changed) undo();
         setFontOpen(false);
       };
       setFontOpen(true);

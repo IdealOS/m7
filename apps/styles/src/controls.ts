@@ -1,10 +1,12 @@
 // Which control a value gets, and what each change of one writes. A control
-// shows only values it can write back whole; any other (a shadow list, a
-// gradient, a calc(), a mistake) is text to type.
+// shows only values it can write back whole; any other (a side's border, a
+// calc(), a mistake) is text to type.
 
 import {
-  type Color, type Length, type Lookup, parseColor, parseLengths, parseValue, printLength, rgbaColor,
+  type Color, type Length, type Lookup, type Outline, parseColor, parseLengths, parseTransitions, parseValue, printLength, rgbaColor,
+  type Shadow, type Transition,
 } from "./values.ts";
+import { type Background, type Item, readBackground, readOutlines, readShadows } from "./layers.ts";
 import { resolve } from "./sheet.ts";
 
 export type Unit = "px" | "rem";
@@ -16,6 +18,11 @@ export type Control =
   | { kind: "choice"; options: readonly string[]; value: string }
   | { kind: "font"; font: FontChoice }
   | { kind: "grain"; amount: number }
+  | { kind: "background"; background: Background }
+  /** A box's, which can be inset, or a text's. */
+  | { kind: "shadows"; shadows: Item<Shadow>[]; of: "box" | "text" }
+  | { kind: "outlines"; outlines: Item<Outline>[] }
+  | { kind: "transitions"; transitions: Transition[] }
   | { kind: "text" };
 
 /** One to four numbers as a shorthand takes them, all in one unit, or the
@@ -59,6 +66,23 @@ export function controlFor(name: string, value: string, lookup?: Lookup): Contro
     const amount = value === "" || value === "none" ? 0 : Number(value);
     return amount >= 0 && amount <= 1 ? { kind: "grain", amount } : text;
   }
+  if (name === "background") {
+    const background = readBackground(value, lookup);
+    return background ? { kind: "background", background } : text;
+  }
+  if (name === "box-shadow" || name === "text-shadow") {
+    const of = name === "box-shadow" ? "box" : "text";
+    const shadows = readShadows(value, lookup, of === "box");
+    return shadows ? { kind: "shadows", shadows, of } : text;
+  }
+  if (name === "text-outline") {
+    const outlines = readOutlines(value, lookup);
+    return outlines ? { kind: "outlines", outlines } : text;
+  }
+  if (name === "transition") {
+    const transitions = value === "" || value === "none" ? [] : parseTransitions(value);
+    return transitions ? { kind: "transitions", transitions } : text;
+  }
   // What an empty value will be, by one the property takes.
   if (value === "") {
     if (colorOf(name, "red")) return { kind: "color", color: null };
@@ -75,11 +99,10 @@ export function controlFor(name: string, value: string, lookup?: Lookup): Contro
   return text;
 }
 
-/** The colour a value is. (A background is layers: one that's only a colour is too.) */
+/** The colour a value is. */
 function colorOf(name: string, value: string, lookup?: Lookup): Color | null {
   const v = parseValue(name, value, lookup);
-  if (v.type === "color") return v.color;
-  return v.type === "layers" && v.layers.length === 1 && !v.layers[0]!.image ? v.layers[0]!.color : null;
+  return v.type === "color" ? v.color : null;
 }
 
 const most = (name: string): 1 | 4 => (parseValue(name, "1px 2px 3px 4px").type === "lengths" ? 4 : 1);

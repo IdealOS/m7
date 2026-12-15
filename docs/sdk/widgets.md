@@ -280,6 +280,7 @@ export default () =>
 | --- | --- | --- |
 | `syntax` | `Prop<Syntax \| null>` | Style the text as it's typed: Markdown (headings, emphasis, code, links, quotes, lists, and fenced code in its language), or code in a language. The compositor does it, so it keeps up with typing. `null`: plain text. |
 | `marks` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to mark as mistakes, each `[from, to]` in characters (code points, as `onSelect` counts them): tinted and underlined in the theme's `--danger`. A checker sets them as the text changes; `[]` clears. |
+| `highlight` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to point out, as `marks` gives them, tinted in the theme's `--accent`: what something outside the text just changed, say. (A selection shows only while the area has the focus.) `[]` clears. |
 | `value` | `Prop<string>` | The text. Setting it replaces what the user typed. |
 | `placeholder` | `Prop<string>` | Shown, faded, while it's empty. |
 | `bind` | `{ doc: string; path: string }` | Edit a text field of a document directly: typing goes straight to the database (it's collaborative text there), with no round trip to the app. The field follows the document, so changes made elsewhere show too. |
@@ -1076,6 +1077,7 @@ Every node takes these, as well as its own.
 | `onCopy` | `(e: CopyEvent) => void` | Command-C (Ctrl+C off a Mac) where the focus isn't text: heard by the nearest node with `onCopy` that is the focused node or holds it, or with nothing focused, the window's first, as for `onKey`. Put the selection on the clipboard with `setClipboard`. Text fields, text areas and terminals copy their own text. |
 | `onCut` | `(e: CopyEvent) => void` | Command-X (Ctrl+X), heard as `onCopy` is: copy the selection, then remove it. |
 | `onPaste` | `(e: PasteEvent) => void` | Command-V (Ctrl+V), heard as `onCopy` is, with what's on the clipboard. The app needs no `clipboard` capability for this: the user pasted. |
+| `onTrack` | `(e: TrackEvent) => void` | The pointer pressed the node and, until it's let go, where it goes: to make a control of your own that's dragged, such as a dial. The node holds the pointer meanwhile, off its edges too. A node over it that takes clicks keeps its own presses; other widgets in it don't get theirs. Dragging needs a pointer, so take the arrow keys too (`onKey` with `focusable`: pressing the node focuses it), or offer a field for the same value. |
 | `focusable` | `Prop<boolean>` | With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. |
 | `drag` | `Prop<DragKey \| null>` | Lets a node that hears clicks (`onClick`) be dragged: pressed and moved, it takes the nodes of its `group` of the same `rank` or higher with it (a card and the cards on it). The compositor moves them under the pointer; Escape puts them back. Null, or left out, for a node that can't be dragged now. |
 | `dropTarget` | `Prop<string>` | What dropping dragged nodes on this node (or inside it) drops them on. |

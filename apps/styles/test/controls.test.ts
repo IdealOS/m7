@@ -7,9 +7,11 @@ import { ALL, SECTIONS } from "../src/catalog.ts";
 import {
   type Control, controlFor, convert, isSize, parseFont, printFont, printSizes, shortest, shownColor, typedSize, variableControl, withAlpha,
 } from "../src/controls.ts";
+import { writeBackground, writeOutlines, writeShadows } from "../src/layers.ts";
 import { mistakeIn, partRows } from "../src/rows.ts";
 import { rules } from "../src/rules.ts";
 import { mistakeRanges } from "../src/sheet.ts";
+import { printTransitions } from "../src/values.ts";
 
 const SYSTEM = readFileSync(new URL("../../../crates/compositor/src/system.css", import.meta.url), "utf8");
 const vars: Record<string, string> = { "--accent": "#d9480f", "--radius": "6px", "--pad": "var(--radius)", "--loop": "var(--loop)" };
@@ -21,13 +23,23 @@ function written(c: Control): string | null {
   if (c.kind === "sizes") return printSizes(c.sizes);
   if (c.kind === "font") return printFont(c.font);
   if (c.kind === "choice") return c.value;
+  if (c.kind === "background") return writeBackground(c.background);
+  if (c.kind === "shadows") return writeShadows(c.shadows);
+  if (c.kind === "outlines") return writeOutlines(c.outlines);
+  if (c.kind === "transitions") return c.transitions.length === 0 ? "none" : printTransitions(c.transitions);
   return null;
 }
 
 test("each kind of value has its control", () => {
   assert.equal(kind("color", "var(--accent)"), "color");
   assert.equal(kind("border-color", "tomato"), "color");
-  assert.equal(kind("background", "#fff"), "color");
+  assert.equal(kind("background", "#fff"), "background");
+  assert.equal(kind("background", "linear-gradient(red, blue)"), "background");
+  assert.equal(kind("background", "none"), "background");
+  assert.equal(kind("box-shadow", "0 1px 2px #0003"), "shadows");
+  assert.equal(kind("text-shadow", "none"), "shadows");
+  assert.equal(kind("text-outline", "2px red"), "outlines");
+  assert.equal(kind("transition", "all 100ms"), "transitions");
   assert.equal(kind("padding", "4px 8px"), "sizes");
   assert.equal(kind("border-radius", "var(--radius)"), "sizes");
   assert.equal(kind("border-style", "hidden"), "choice");
@@ -41,8 +53,8 @@ test("a value a control can't show is text", () => {
   for (const [name, value] of [
     ["color", "reddish"],
     ["color", "var(--radius)"],
-    ["background", "linear-gradient(red, blue)"],
-    ["background", "none"],
+    ["background", "linear-gradient(#fff, #fff) padding-box, linear-gradient(red, blue) border-box"],
+    ["background", "linear-gradient(red)"],
     ["padding", "1px 2px 3px 4px 5px"],
     ["padding", "1px 1rem"],
     ["padding", "var(--pad) 2px"],
@@ -56,17 +68,25 @@ test("a value a control can't show is text", () => {
     ["font-family", "var(--font)"],
     ["background-grain", "2"],
     ["background-grain", "lots"],
-    ["box-shadow", "0 1px 2px #0003"],
-    ["transition", "all 100ms"],
+    ["box-shadow", "0 red"],
+    ["text-shadow", "inset 0 1px 2px red"],
+    ["transition", "all 100ms cubic-bezier(0, 0, 1, 1)"],
   ] as const) {
     assert.equal(kind(name, value), "text", `${name}: ${value}`);
   }
 });
 
+test("every effect in the preview can be made with controls, without typing CSS", () => {
+  const sheet = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+  const decls = rules(sheet).filter((r) => r.selectors.some((s) => s.text.startsWith(".fx-"))).flatMap((r) => r.decls);
+  const names = new Set(decls.map((d) => d.name));
+  for (const name of ["background", "background-grain", "box-shadow", "text-shadow", "text-outline"]) assert.ok(names.has(name), name);
+  for (const d of decls) assert.notEqual(kind(d.name, d.value), "text", `${d.name}: ${d.value}`);
+});
+
 test("every property has a control or text before it has a value, as after", () => {
   assert.deepEqual(ALL.filter((name) => kind(name, "") === "text"), [
-    "border-image", "border-top", "border-right", "border-bottom", "border-left", "box-shadow",
-    "text-shadow", "text-outline", "outline", "transition",
+    "border-image", "border-top", "border-right", "border-bottom", "border-left", "outline",
   ]);
   // What the built-in sheet says, as it's shown, is written back as the same.
   const c = cascade({ builtin: SYSTEM, sheet: "", target: "system" });

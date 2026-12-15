@@ -12,7 +12,7 @@ import type { Editing } from "./editing.ts";
 import type { Pickers } from "./pickers.ts";
 import { valueRow } from "./row.ts";
 import { addable, explainProperty, filtered, mistakeIn, partRows, type Row, sectionIsSet, statesSet } from "./rows.ts";
-import { fits, parseSelector, printSelector, removeDeclaration, type Scope, type Selector, setDeclaration, splitOff, type State } from "./rules.ts";
+import { fits, locate, parseSelector, printSelector, removeDeclaration, type Scope, type Selector, setDeclaration, splitOff, type State } from "./rules.ts";
 import type { Variables } from "./variables.ts";
 
 const SCOPES: readonly [string, Scope][] = [
@@ -130,7 +130,7 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
         }
         pick(id, p);
         await e.write(key(), (text) => setDeclaration(text, p.selector, scope, name, value), dragging);
-        draft(p, name, false);
+        e.changed((all) => locate(all, p.selector, scope, name).decl);
         return true;
       },
       reset: () => {
@@ -153,6 +153,13 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
   const partRowsView = (id: string, part: () => Part) => {
     const key = () => partKey(part().selector);
     const rows = memo(() => partRows(e.view(), part(), drafts().get(printSelector(part().selector))));
+    // One that was just added is the sheet's once it's in its text, and not
+    // before, or its row would go and come back, forgetting what's open in it.
+    effect(() => {
+      const now = drafts().get(printSelector(part().selector)) ?? [];
+      const done = rows().find((r) => r.own !== null && now.includes(r.name));
+      if (done) untrack(() => draft(part(), done.name, false));
+    });
     // With a filter that only some of its properties match, just those.
     const matches = (name: string) =>
       shown(id)?.parts.get(key()) !== "matching" || name.includes(filter().trim().toLowerCase());

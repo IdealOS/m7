@@ -1089,6 +1089,15 @@ pub fn draw(
                     o.quad_clipped(r, selection, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
                 }
             }
+            // What the app points out (`highlight`): a tint in --accent.
+            if let Some(Value::Array(stretches)) = p.get("_highlight") {
+                let Rgba([r, g, b, _]) = style.var("accent");
+                for m in stretches {
+                    let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2), h: n(3) };
+                    o.quad_clipped(at, Rgba([r, g, b, 90]), Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
+                }
+            }
             // Marks (a checker's mistakes, `marks`): a tint over each marked
             // stretch and a line under it, in --danger.
             if let Some(Value::Array(marks)) = p.get("_marks") {

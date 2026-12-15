@@ -32,25 +32,33 @@ export function valueRow(row: () => Row, on: RowActions): UiNode {
   const control = memo(() => on.control(row()));
   const mistake = memo(() => on.mistake(row()));
   const wrong = () => row().beaten || mistake() !== null;
+  const dim = () => (row().origin === "normal-state" ? "inherited" : "");
   return vstack(
     { gap: 2 },
-    hstack(
-      { gap: 6, align: "center" },
-      button({
-        icon: () => (wrong() ? "circle-alert" : ICONS[row().origin]),
-        size: 12,
-        w: 20,
-        h: 20,
-        class: () => `flat dot ${wrong() ? "dot-beaten" : row().origin === "here" ? "dot-here" : ""}`,
-        onClick: () => setOpen(!open()),
-      }),
-      label({ text: () => row().name, class: () => `code prop ${row().own ? "changed" : row().origin === "normal-state" ? "inherited" : ""}`, w: 136, truncate: true }),
-      // Greyed where it's only the Normal state's.
-      hstack({ grow: 1, w: 80, class: () => (row().origin === "normal-state" ? "inherited" : "") }, valueControl(row, control, on)),
-      // Holds its place while there's nothing to put back.
-      hstack(
-        { w: 26 },
-        button({ icon: "undo-2", class: "flat", w: 26, h: 24, hidden: () => row().own === null && !on.draft?.(), onClick: () => on.reset() }),
+    // (Another kind of control can be another shape of row.)
+    valueControl(row, control, on, (inline, below) =>
+      vstack(
+        { gap: 4 },
+        hstack(
+          { gap: 6, align: "center" },
+          button({
+            icon: () => (wrong() ? "circle-alert" : ICONS[row().origin]),
+            size: 12,
+            w: 20,
+            h: 20,
+            class: () => `flat dot ${wrong() ? "dot-beaten" : row().origin === "here" ? "dot-here" : ""}`,
+            onClick: () => setOpen(!open()),
+          }),
+          label({ text: () => row().name, class: () => `code prop ${row().own ? "changed" : row().origin === "normal-state" ? "inherited" : ""}`, w: 136, truncate: true }),
+          // Greyed where it's only the Normal state's.
+          hstack({ grow: 1, w: 80, class: dim }, inline),
+          // Holds its place while there's nothing to put back.
+          hstack(
+            { w: 26 },
+            button({ icon: "undo-2", class: "flat", w: 26, h: 24, hidden: () => row().own === null && !on.draft?.(), onClick: () => on.reset() }),
+          ),
+        ),
+        ...(below ? [hstack({ padding: [0, 32, 2, 26], class: dim }, below)] : []),
       ),
     ),
     label({

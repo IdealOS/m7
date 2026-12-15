@@ -470,7 +470,7 @@ export function printLayers(layers: readonly Layer[]): string {
 
 const EASES = ["linear", "ease", "ease-in", "ease-out", "ease-in-out"];
 /** What a transition can fade. */
-const FADES = [
+export const FADES = [
   "all",
   "color",
   "background",

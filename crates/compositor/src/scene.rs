@@ -357,6 +357,7 @@ const VISUAL: &[&str] = &[
     "_caret",
     "_sel",
     "_marks",
+    "_highlight",
     "_found",
     "_scroll_x",
     "_hover",

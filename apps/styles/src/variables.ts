@@ -8,7 +8,7 @@ import type { Editing } from "./editing.ts";
 import type { Pickers } from "./pickers.ts";
 import { valueRow } from "./row.ts";
 import { explainVariable, mistakeIn, variableNames, variableRow } from "./rows.ts";
-import { fits } from "./rules.ts";
+import { fits, isRoot } from "./rules.ts";
 import { removeVariable, resolve, setVariable, variableValues } from "./sheet.ts";
 
 export interface Variables {
@@ -31,6 +31,7 @@ export function variables(e: Editing, pickers: Pickers): Variables {
       return false;
     }
     await e.write(n, (text) => setVariable(text, n, v, s), dragging);
+    e.changed((all) => all.filter((r) => isRoot(r) && r.scope === s).flatMap((r) => r.decls).findLast((d) => d.name === n));
     return true;
   };
   const reset = (n: string) => {
