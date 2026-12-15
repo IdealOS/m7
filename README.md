@@ -532,6 +532,7 @@ crates/backup-crypto offsite backup encryption: the recovery code, the vault key
 crates/audiod       the audio service: plays Track documents, gapless, and owns the queue
 crates/importd      the import service: files from a USB drive or an SMB share (or a folder) into the database
 crates/pdf          reading PDFs with hayro: metadata, outline, each page's text, a page as pixels
+crates/print        printing to AirPrint printers (osctl print): IPP, page placement and PWG raster
 crates/pdfd         the pdf service: a Document's pages drawn into surfaces, each document read by a sandboxed worker
 crates/drives       finding FAT and exFAT volumes on USB drives and mounting them, for backupd and importd
 crates/app-host     one app's process: its JavaScript in QuickJS, with the bus

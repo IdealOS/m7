@@ -1,0 +1,15 @@
+[package]
+name = "print"
+description = "Printing to AirPrint and IPP Everywhere printers: what a printer takes (IPP), how pages go on its paper, and PWG raster."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# Only its encoder and parser: its client can't find `.local` names on the device.
+ipp = { version = "8", default-features = false }
+mdns = { path = "../mdns" }
+pdf = { path = "../pdf" }
+ureq.workspace = true

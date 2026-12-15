@@ -701,6 +701,15 @@ alone (`failed`) and the worker starts again; three in a row close the document
 nothing. `osctl pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]`
 draws one the same way and says how long it took.
 
+`osctl print DOC --printer ipp://HOST/ipp/print` prints a `Document` on an AirPrint
+or IPP Everywhere printer (`crates/print`). It isn't a service yet: osctl asks the
+printer what it takes, runs a `pdf-worker` itself, and sends each page as PWG raster
+while it's drawn. Paper, resolution and colour suit the printer unless
+`--media NAME` (`iso_a4_210x297mm`), `--dpi N` or `--color yes|no` says; also
+`--pages 2-5` and `--sides one|long|short`. A page that fits the paper keeps its
+size, a bigger one is shrunk inside the margins, and a landscape one is turned.
+`--out FILE.pwg` asks the printer but writes the job to a file instead of printing.
+
 ## video: videos on screen
 
 `videod` plays a `Video`'s H.264 stream into a surface, decoded by the device's

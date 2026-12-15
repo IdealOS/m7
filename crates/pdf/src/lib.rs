@@ -9,6 +9,7 @@
 //! is what turns that into one failed file (see `docs/spikes.md`, Spike H).
 
 mod outline;
+mod sheet;
 mod strings;
 mod text;
 
@@ -23,6 +24,7 @@ use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{RenderCache, RenderSettings};
 
 pub use outline::OutlineItem;
+pub use sheet::{DrawnSheet, Sheet};
 pub use text::Line;
 
 /// Why a PDF couldn't be opened.
