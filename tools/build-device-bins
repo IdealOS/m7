@@ -4,11 +4,12 @@
 # apps/*/dist. Needs a built image (tools/build-image) for BOARD.
 # Both boards share the toolchain (aarch64 cortex-a72, same glibc), so binaries
 # from either output run on both.
+# With no BOARD, uses whichever output the VM has, qemu first: the Pi nightly and
+# deploy-to-pi broke when out/qemu was deleted to free disk, though out/rpi4 was there.
 # Usage: [BOARD=qemu|rpi3|rpi4] tools/build-device-bins
 set -eu
 . "$(dirname "$0")/_vm.sh"
 . "$(dirname "$0")/_bins.sh"
-BOARD="${BOARD:-qemu}"
 BIN="$REPO/target/device"
 
 # Bundle the apps here: the VM has no Node. The image installs apps/*/dist (and
@@ -16,6 +17,11 @@ BIN="$REPO/target/device"
 node "$REPO/tools/build-app.ts" "$REPO"/apps/*/ "$REPO"/fixtures/apps/*/
 
 vm_require
+if [ -z "${BOARD:-}" ]; then
+	# shellcheck disable=SC2016 # $HOME is the VM's, so it expands there
+	BOARD=$(vm_run 'for b in qemu rpi4 rpi3; do [ -d "$HOME/out/$b/target" ] && { echo "$b"; exit; }; done; echo qemu' | tail -n 1)
+	echo "Building with the $BOARD output"
+fi
 vm_sync
 # Plain `make` never notices source changes in a local package, and -rebuild copies
 # the source again without deleting removed files. So mirror the source first,
