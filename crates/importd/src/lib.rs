@@ -32,7 +32,6 @@
 pub mod audio;
 pub mod covers;
 pub mod kinds;
-pub mod mdns;
 pub mod photo;
 pub mod reader;
 pub mod smb;
@@ -47,6 +46,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bus_client::{CallError, Client, Incoming};
+use mdns::browse::{Browse, SMB, browse};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
@@ -139,8 +139,10 @@ impl Service {
                 Ok(to_value(DrivesResult { drives: listed(volumes) }))
             }
             method::COMPUTERS => {
-                let found = mdns::browse(std::time::Duration::from_millis(1500))
+                let ask = Browse { services: &[SMB], txt: false, wait: Duration::from_millis(1500) };
+                let found = tokio::task::spawn_blocking(move || browse(ask))
                     .await
+                    .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
                     .map_err(|e| error(code::UNREACHABLE, format!("looking on the network: {e}")))?;
                 let computers = found
                     .into_iter()

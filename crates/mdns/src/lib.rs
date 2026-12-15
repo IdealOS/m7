@@ -10,6 +10,11 @@
 //!
 //! [`Resolver`] is a ureq resolver that looks up `.local` names this way and
 //! every other name as ureq would; [`agent`] makes an agent that uses it.
+//!
+//! [`browse`] finds what's offered on the network: file servers, printers.
+
+pub mod browse;
+pub mod dns;
 
 use std::collections::HashMap;
 use std::io;
@@ -17,6 +22,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use dns::Data;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
@@ -33,76 +39,13 @@ pub fn is_local(host: &str) -> bool {
     h.ends_with(".local") && h.len() > ".local".len()
 }
 
-/// A query for `name`'s IPv4 address, with id `id`.
-pub fn query(id: u16, name: &str) -> Vec<u8> {
-    let mut q = Vec::with_capacity(32 + name.len());
-    q.extend_from_slice(&id.to_be_bytes());
-    q.extend_from_slice(&[0, 0, 0, 1, 0, 0, 0, 0, 0, 0]); // flags; one question
-    for label in name.trim_end_matches('.').split('.') {
-        q.push(label.len() as u8);
-        q.extend_from_slice(label.as_bytes());
-    }
-    q.push(0);
-    q.extend_from_slice(&[0, 1, 0, 1]); // type A, class IN
-    q
-}
-
-/// Read a name at `at` in `msg` (following compression pointers): the name, in
-/// lower case, and where the bytes after it start.
-fn read_name(msg: &[u8], mut at: usize) -> Option<(String, usize)> {
-    let mut name = String::new();
-    let mut end = None;
-    for _ in 0..64 {
-        let len = *msg.get(at)? as usize;
-        if len == 0 {
-            return Some((name, end.unwrap_or(at + 1)));
-        }
-        if len & 0xc0 == 0xc0 {
-            let ptr = ((len & 0x3f) << 8) | *msg.get(at + 1)? as usize;
-            end.get_or_insert(at + 2);
-            at = ptr;
-            continue;
-        }
-        let label = msg.get(at + 1..at + 1 + len)?;
-        if !name.is_empty() {
-            name.push('.');
-        }
-        name.push_str(&String::from_utf8_lossy(label).to_ascii_lowercase());
-        at += 1 + len;
-    }
-    None
-}
-
 /// The IPv4 address for `name` in answer `msg`, and how long it may be kept.
 pub fn answer(msg: &[u8], name: &str) -> Option<(Ipv4Addr, Duration)> {
     let want = name.trim_end_matches('.').to_ascii_lowercase();
-    let count = |i: usize| u16::from_be_bytes([msg[i], msg[i + 1]]) as usize;
-    if msg.len() < 12 || msg[2] & 0x80 == 0 {
-        return None; // not a response
-    }
-    let (questions, records) = (count(4), count(6) + count(8) + count(10));
-    let mut at = 12;
-    for _ in 0..questions {
-        at = read_name(msg, at)?.1 + 4;
-    }
-    for _ in 0..records {
-        let (owner, next) = read_name(msg, at)?;
-        let head = msg.get(next..next + 10)?;
-        let (kind, ttl, len) = (
-            u16::from_be_bytes([head[0], head[1]]),
-            u32::from_be_bytes([head[4], head[5], head[6], head[7]]),
-            u16::from_be_bytes([head[8], head[9]]) as usize,
-        );
-        let data = msg.get(next + 10..next + 10 + len)?;
-        if kind == 1 && len == 4 && owner == want {
-            return Some((
-                Ipv4Addr::new(data[0], data[1], data[2], data[3]),
-                Duration::from_secs(ttl.into()),
-            ));
-        }
-        at = next + 10 + len;
-    }
-    None
+    dns::records(msg)?.into_iter().find_map(|r| match r.data {
+        Data::A(ip) if r.name == want => Some((ip, Duration::from_secs(r.ttl.into()))),
+        _ => None,
+    })
 }
 
 /// Ask `to` for `name`'s IPv4 address, waiting up to `wait`.
@@ -112,7 +55,7 @@ pub fn lookup_at(name: &str, to: SocketAddr, wait: Duration) -> io::Result<Optio
     let nanos =
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
     let id = (std::process::id() as u16) ^ (nanos as u16);
-    let q = query(id, name);
+    let q = dns::query(id, name, dns::TYPE_A);
     let until = Instant::now() + wait;
     let mut sent = 0;
     let mut buf = [0u8; 1500];

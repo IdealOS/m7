@@ -63,8 +63,9 @@
 //! osctl [--socket PATH] import refresh               fill in thumbnails and dates for pictures imported before
 //! osctl [--socket PATH] import undo CHANGE_SET        take an import back
 //! osctl [--socket PATH] pdf render DOC PAGE           have pdfd draw a page of a Document, written as page-N.png
-//! osctl [--socket PATH] print DOC --printer URI          print a Document on an AirPrint printer (ipp://HOST/ipp/print)
 //!                       [--width W] [--height H] [--out FILE.png]   (1200 wide and as tall as the page, unless asked)
+//! osctl [--socket PATH] print DOC --printer URI          print a Document on an AirPrint printer (ipp://HOST/ipp/print)
+//! osctl printers                                      the printers on the network, and what they can do (needs no bus)
 //! osctl [--socket PATH] style reset TARGET            remove TARGET's edits
 //! osctl [--socket PATH] audio status                  what's playing, and the queue
 //! osctl [--socket PATH] audio watch                   a line for each change
@@ -132,6 +133,7 @@ mod mail;
 mod passwords;
 mod pdf;
 mod print;
+mod printers;
 mod style;
 
 use std::io::Write;
@@ -156,6 +158,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]
        osctl [--socket PATH] print DOC --printer ipp://HOST/ipp/print [--pages N[-M]] [--media NAME] \
 [--sides one|long|short] [--color yes|no] [--dpi N] [--out FILE.pwg]
+       osctl printers
        osctl [--socket PATH] style (get [TARGET] | set TARGET FILE | check FILE | reset TARGET)
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
 | enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \
@@ -184,6 +187,14 @@ fn main() {
             _ => Err("boot takes status or tryboot".into()),
         };
         if let Err(e) = result {
+            eprintln!("osctl: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    // Nor does finding printers, which asks the network.
+    if args == ["printers"] {
+        if let Err(e) = printers::run(&mut std::io::stdout().lock()) {
             eprintln!("osctl: {e}");
             std::process::exit(1);
         }
