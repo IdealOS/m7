@@ -1,0 +1,15 @@
+{
+  "docs": [
+    {
+      "type": "StyleSheet",
+      "data": {
+        "target": "system",
+        "css": ":root {\n  --accent: #d9480f;\n  --accent-hover: #e8590c;\n  --radius: 6px;\n}\n\nbutton { box-shadow: 0 1px 3px #0003; }\n"
+      }
+    }
+  ],
+  "steps": [
+    "Variables"
+  ],
+  "fit": false
+}

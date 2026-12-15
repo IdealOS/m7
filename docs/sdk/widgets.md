@@ -274,6 +274,7 @@ export default () =>
 | prop | type | what it does |
 | --- | --- | --- |
 | `syntax` | `Prop<Syntax \| null>` | Style the text as it's typed: Markdown (headings, emphasis, code, links, quotes, lists, and fenced code in its language), or code in a language. The compositor does it, so it keeps up with typing. `null`: plain text. |
+| `marks` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to mark as mistakes, each `[from, to]` in characters (code points, as `onSelect` counts them): tinted and underlined in the theme's `--danger`. A checker sets them as the text changes; `[]` clears. |
 | `value` | `Prop<string>` | The text. Setting it replaces what the user typed. |
 | `placeholder` | `Prop<string>` | Shown, faded, while it's empty. |
 | `bind` | `{ doc: string; path: string }` | Edit a text field of a document directly: typing goes straight to the database (it's collaborative text there), with no round trip to the app. The field follows the document, so changes made elsewhere show too. |

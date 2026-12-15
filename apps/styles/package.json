@@ -10,7 +10,8 @@
     "autostart": false,
     "permissions": [
       { "type": "StyleSheet", "access": ["read", "write", "create"] },
-      { "type": "App", "access": ["read"] }
+      { "type": "App", "access": ["read"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": "appearance.theme" } }
     ]
   },
   "scripts": {

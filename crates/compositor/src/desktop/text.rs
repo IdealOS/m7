@@ -146,6 +146,46 @@ impl Desktop {
         self.set(node, changes);
     }
 
+    /// Put text area `node`'s marks on screen: each of its `marks` (character
+    /// ranges, `[from, to]`, as an app's checker found mistakes) becomes
+    /// rectangles on the rows it covers, `_marks`, which are drawn under the
+    /// text. Ranges past the end are cut to it.
+    pub(super) fn show_marks(&mut self, node: NodeId) {
+        let ranges: Vec<(usize, usize)> = match self.prop(node, "marks") {
+            Some(Value::Array(marks)) => marks
+                .iter()
+                .filter_map(|r| {
+                    let r = r.as_array()?;
+                    Some((r.first()?.as_u64()? as usize, r.get(1)?.as_u64()? as usize))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let rects: Vec<Value> = if ranges.is_empty() {
+            Vec::new()
+        } else {
+            let Some(rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else {
+                return;
+            };
+            let font = self.font_of(node);
+            let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+            let width = Some((rect.w - pad_l - pad_r).max(1.0));
+            let shown = self.shown_text(node, &self.text_value(node));
+            let end = shown.chars().count();
+            ranges
+                .into_iter()
+                .flat_map(|(a, b)| {
+                    self.layout.selection_rects(node, &shown, &font, width, a.min(end), b.min(end))
+                })
+                .map(|r| json!([r.x, r.y, r.w, r.h]))
+                .collect()
+        };
+        let shown = if rects.is_empty() { Value::Null } else { Value::Array(rects) };
+        if self.prop(node, "_marks").cloned().unwrap_or(Value::Null) != shown {
+            self.set(node, json!({"_marks": shown}));
+        }
+    }
+
     /// The font node `node`'s text is drawn in, from its style and props.
     pub(super) fn font_of(&self, node: NodeId) -> crate::style::Font {
         let props = self.scene.node(node).map(|n| &n.props);
