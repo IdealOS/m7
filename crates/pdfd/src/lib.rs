@@ -206,7 +206,7 @@ impl Pdfd {
         self.fetching.insert(req, who.to_owned());
         let (bus, events, who) = (self.bus.clone(), self.events.clone(), who.to_owned());
         tokio::spawn(async move {
-            let result = fetch(&bus, &who, &p.doc).await.map(|f| f.blob);
+            let result = fetch(&bus, &who, &p.doc, &["Document"]).await.map(|f| f.blob);
             let _ = events.send(Event::Fetched { req, result });
         });
         Ok(())
@@ -447,15 +447,18 @@ impl Pdfd {
 
 /// A document read from dbd.
 pub struct Fetched {
-    /// The PDF's bytes.
+    /// Its file's bytes.
     pub blob: OwnedFd,
     /// What it's called, if it says.
     pub title: Option<String>,
+    /// How many pages it has, if that's known: one, for a picture.
+    pub pages: Option<u32>,
 }
 
-/// Read `Document` `doc` from dbd as `who` (`app:ID`, or anything else for the
-/// connection's own rights), and the PDF's bytes: a descriptor.
-pub async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<Fetched, BusError> {
+/// Read document `doc`, which is one of `types` (`Document`, `Image`), from dbd as `who`
+/// (`app:ID`, or anything else for the connection's own rights), and its file's bytes: a
+/// descriptor.
+pub async fn fetch(bus: &Client, who: &str, doc: &str, types: &[&str]) -> Result<Fetched, BusError> {
     let with_as = |mut params: Value| {
         if let Some(app) = who.strip_prefix("app:") {
             params["as"] = json!(app);
@@ -469,22 +472,32 @@ pub async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<Fetched, BusErr
     let found =
         bus.request(db::SERVICE, db::method::GET, with_as(json!({"id": doc}))).await.map_err(from_db)?;
     let found: Doc = serde_json::from_value(found).map_err(|e| error(code::UNREADABLE, e.to_string()))?;
-    if found.doc_type != "Document" {
-        return Err(error(bus_code::BAD_REQUEST, format!("{doc} is a {}, not a Document", found.doc_type)));
+    if !types.contains(&found.doc_type.as_str()) {
+        let wanted = types.join(" or ");
+        return Err(error(bus_code::BAD_REQUEST, format!("{doc} is a {}, not a {wanted}", found.doc_type)));
     }
     let hash = found
         .data
         .get("blob")
         .and_then(|b| b.get("$blob"))
         .and_then(Value::as_str)
-        .ok_or_else(|| error(code::UNREADABLE, "the Document has no blob"))?;
+        .ok_or_else(|| error(code::UNREADABLE, "it has no blob"))?;
     let mut reply = bus
         .request_with(db::SERVICE, db::method::GET_BLOB, with_as(json!({"hash": hash})), Vec::new(), None)
         .await
         .map_err(from_db)?;
     let blob = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
-    let title = found.data.get("title").and_then(Value::as_str).map(str::to_owned);
-    Ok(Fetched { blob, title })
+    let text =
+        |of: Option<&Value>| of.and_then(Value::as_str).filter(|t| !t.trim().is_empty()).map(str::to_owned);
+    let (title, pages) = if found.doc_type == "Image" {
+        let path = text(found.data.get("source").and_then(|s| s.get("path")));
+        let name = path.map(|p| p.rsplit('/').next().unwrap_or(&p).to_owned());
+        (text(found.data.get("caption")).or(name), Some(1))
+    } else {
+        let pages = found.data.get("pages").and_then(Value::as_u64);
+        (text(found.data.get("title")), pages.and_then(|n| u32::try_from(n).ok()))
+    };
+    Ok(Fetched { blob, title, pages })
 }
 
 #[cfg(test)]

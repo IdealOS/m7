@@ -359,6 +359,18 @@ export type AskPassphraseParams = { setup?: boolean };
 /** Result of `ask_passphrase`: whether the vault is open now (false: cancelled). */
 export type AskPassphraseResult = { unlocked: boolean };
 
+/** `ask`'s params. */
+export type AskToPrintParams = {
+  /** The document to print, one of `PRINTABLE`. */
+  doc: string;
+};
+
+/** `ask`'s answer. */
+export type AskToPrintResult = {
+  /** The `id` to look for in `watch`; none if the user cancelled. */
+  job?: number | null;
+};
+
 /** Params of `at`: document `id` as it was just after change set `change_set`. */
 export type AtParams = { id: string; change_set: number };
 
@@ -2360,7 +2372,7 @@ export type PrintJobs = { jobs: PrintJob[] };
 
 /** `print`'s params. What's left out suits the printer. */
 export type PrintParams = {
-  /** The `Document` to print. */
+  /** The document to print, one of `PRINTABLE`. */
   doc: string;
   color?: boolean | null;
   /** At most `MAX_COPIES`, and what the printer makes; 1 if left out. */

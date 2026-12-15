@@ -8,6 +8,9 @@
 .stage { background: #000000; }
 .info { background: var(--surface); }
 
+/* How its print jobs are going, under the toolbar. */
+.printing { background: var(--surface); }
+
 /* Arrows that read as part of the bar until they're hovered. */
 .flat { background: transparent; border-color: transparent; }
 .flat:hover { background: var(--control-hover); border-color: transparent; }

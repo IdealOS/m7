@@ -120,6 +120,7 @@ import {
   speedLabel,
 } from "./input.ts";
 import { latestOnly } from "./latest.ts";
+import { printersSection } from "./printers.ts";
 import {
   choiceParams,
   dayFromIso,
@@ -161,6 +162,7 @@ import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 const SECTION_ICONS: Record<Section, string> = {
   Network: "wifi",
   Bluetooth: "bluetooth",
+  Printers: "printer",
   Permissions: "shield-check",
   Display: "monitor",
   Desktop: "image",
@@ -255,6 +257,8 @@ function describe(g: Grant): string {
     if (c === "share") return "share your screen with other computers";
     if (c === "service:pty") return "run commands with full access to this device";
     if (c === "service:net") return "change your network connections";
+    if (c === "printers") return "see and cancel what every app prints";
+    if (c === "service:print") return "print, when you press Print";
     if (c === "service:bluetooth") return "pair and connect Bluetooth devices";
     return c.startsWith("service:") ? `use the ${c.slice(8)} service` : c;
   }
@@ -1847,6 +1851,7 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
     { padding: 16, grow: 1 },
     vstack({ hidden: () => section() !== "Network" }, network()),
     bluetoothSection(pane("Bluetooth")),
+    printersSection(pane("Printers")),
     permissionsSection(pane("Permissions")),
     displaySection(pane("Display")),
     desktopSection(pane("Desktop")),

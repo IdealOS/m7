@@ -7,9 +7,9 @@ impl Desktop {
     pub fn call(&mut self, call: Call) -> Vec<Out> {
         self.relayout();
         match call {
-            Call::Cancel { id } if self.prompts.iter().any(|a| a.perm_id() == Some(id)) => {
-                // permd gave up waiting (it timed out).
-                self.withdraw_prompt(|a| a.perm_id() == Some(id));
+            Call::Cancel { id } if self.prompts.iter().any(|a| a.given_up() == Some(id)) => {
+                // permd gave up waiting (it timed out), or printd (or the app that asked it went).
+                self.withdraw_prompt(|a| a.given_up() == Some(id));
             }
             Call::Cancel { id } if self.sharing.cancel(id) => {}
             Call::Grants(table) => self.take_grants(table),
@@ -433,6 +433,17 @@ impl Desktop {
                 }
                 match parse::<PromptParams>(params) {
                     Ok(p) => self.ask(Ask::Perm { id, params: p }),
+                    Err(e) => self.outbox.push(fail(e)),
+                }
+            }
+            method::ASK_PRINT => {
+                if from != Sender::Service(protocol::print::SERVICE.into()) {
+                    let message = "only print may show the print dialog".to_owned();
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                match parse::<protocol::scene::AskPrintParams>(params) {
+                    Ok(p) => self.ask_print(id, p),
                     Err(e) => self.outbox.push(fail(e)),
                 }
             }

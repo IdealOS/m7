@@ -208,6 +208,7 @@ pub const SERVICE: &str = "compositor";
 /// | `set_clipboard` | [`Clipboard`]    | null   |
 /// | `prompt`      | [`PromptParams`]     | [`PromptResult`] |
 /// | `ask_passphrase` | [`AskPassphraseParams`] | [`AskPassphraseResult`] |
+/// | `ask_print`   | [`AskPrintParams`]   | [`AskPrintResult`] |
 /// | `screen`      | none                 | [`ScreenInfo`] |
 /// | `check_style` | [`CheckStyleParams`] | [`CheckStyleResult`] |
 /// | `set_style`   | [`SetStyleParams`]   | [`CheckStyleResult`] |
@@ -292,6 +293,10 @@ pub const SERVICE: &str = "compositor";
 /// twice), so the asker never sees it. A wrong one is asked for again in the same
 /// prompt. The answer says only whether the vault was opened. Only the Passwords
 /// app and Web may ask.
+///
+/// `ask_print` is for `print` alone: the print dialog, in the same trusted layer, so
+/// no app prints without the user's say-so. The compositor asks `print` itself for the
+/// printers and what each can do, and answers with what the user chose.
 pub mod method {
     pub const OPEN_WINDOW: &str = "open_window";
     pub const COMMIT: &str = "commit";
@@ -299,6 +304,7 @@ pub mod method {
     pub const SET_CLIPBOARD: &str = "set_clipboard";
     pub const PROMPT: &str = "prompt";
     pub const ASK_PASSPHRASE: &str = "ask_passphrase";
+    pub const ASK_PRINT: &str = "ask_print";
     pub const SCREEN: &str = "screen";
     pub const CHECK_STYLE: &str = "check_style";
     pub const SET_STYLE: &str = "set_style";
@@ -933,6 +939,41 @@ pub struct AskPassphraseParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AskPassphraseResult {
     pub unlocked: bool,
+}
+
+/// Params of `ask_print`: what's to be printed, and for whom.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AskPrintParams {
+    /// Who asked, by the name its user knows it by.
+    pub name: String,
+    /// The document's title, in its own words.
+    pub title: String,
+    /// How many pages it has, if that's known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u32>,
+}
+
+/// Result of `ask_print`: nothing, if the user cancelled.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AskPrintResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<PrintChoices>,
+}
+
+/// What the user chose in the print dialog. See [`crate::print::PrintParams`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintChoices {
+    pub printer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<(u32, u32)>,
+    pub copies: u32,
+    pub sides: crate::print::PrintSides,
+    pub color: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paper: Option<String>,
 }
 
 /// What's on the clipboard: one item, in the forms it was copied in. `text` is

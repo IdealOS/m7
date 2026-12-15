@@ -5,6 +5,7 @@
 export const SECTIONS = [
   "Network",
   "Bluetooth",
+  "Printers",
   "Permissions",
   "Display",
   "Desktop",

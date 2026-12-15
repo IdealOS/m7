@@ -291,6 +291,34 @@
       ],
       "type": "object"
     },
+    "AskToPrintParams": {
+      "description": "`ask`'s params.",
+      "properties": {
+        "doc": {
+          "description": "The document to print, one of `PRINTABLE`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
+    "AskToPrintResult": {
+      "description": "`ask`'s answer.",
+      "properties": {
+        "job": {
+          "description": "The `id` to look for in `watch`; none if the user cancelled.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "AtParams": {
       "description": "Params of `at`: document `id` as it was just after change set `change_set`.",
       "properties": {
@@ -5780,7 +5808,7 @@
           ]
         },
         "doc": {
-          "description": "The `Document` to print.",
+          "description": "The document to print, one of `PRINTABLE`.",
           "type": "string"
         },
         "dpi": {

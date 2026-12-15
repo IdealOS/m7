@@ -36,6 +36,7 @@ A **capability** covers something else:
 | `permissions` | managing other apps' grants (Settings) |
 | `inspect`, `inspect_logs`, `inspect_data`, `inspect_bus` | seeing inside other apps (the Inspector) |
 | `share` | turning screen sharing on and off |
+| `printers` | seeing and cancelling every app's print jobs (Settings) |
 
 ## Services
 
@@ -48,6 +49,7 @@ request themselves. Any other service needs `service:NAME`:
 | `audio` | play music, and follow what's playing |
 | `video` | play videos in a `surface` |
 | `pdf` | show PDF pages in a `surface` |
+| `print` | [print](ui.md#printing) a PDF or a picture, through the system's print dialog |
 | `web` | web pages in a `surface` (a browser) |
 | `pty` | terminals |
 | `net` | network status, Wi-Fi |

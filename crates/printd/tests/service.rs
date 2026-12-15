@@ -21,7 +21,7 @@ use ipp::request::IppRequestResponse;
 use ipp::value::IppValue;
 use print::find::Advert;
 use printd::Config;
-use protocol::bus::code::{BAD_REQUEST, PERMISSION_DENIED};
+use protocol::bus::code::{BAD_REQUEST, LIMIT_EXCEEDED, PERMISSION_DENIED};
 use protocol::print::{
     PrintJob, PrintJobs, PrintSides, PrintState, PrinterDetails, PrintersResult, SERVICE, code,
 };
@@ -237,6 +237,9 @@ struct Setup {
     tool: Client,
     perm: Client,
     doc: String,
+    /// What the pretend compositor is asked, with a way to answer.
+    asked: tokio::sync::mpsc::UnboundedReceiver<Incoming>,
+    compositor: Client,
 }
 
 impl Drop for Setup {
@@ -260,6 +263,15 @@ impl Setup {
             while let Some(Incoming::Request { id, .. }) = requests.next().await {
                 let table = serde_json::to_value(protocol::perm::GrantsResult::default()).unwrap();
                 let _ = answers.respond(id, Ok(table)).await;
+            }
+        });
+        let compositor = bus.system().await;
+        compositor.claim(protocol::scene::SERVICE).await.unwrap();
+        let mut requests = compositor.take_requests().unwrap();
+        let (tell, asked) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Some(incoming) = requests.next().await {
+                let _ = tell.send(incoming);
             }
         });
         let db_bus = bus.system().await;
@@ -287,7 +299,38 @@ impl Setup {
             json!({"blob": {"$blob": blob.result["hash"]}, "type": "application/pdf", "title": "Sample"});
         let doc = tool.request("db", "create", json!({"type": "Document", "data": data})).await.unwrap();
         let doc = doc["id"].as_str().unwrap().to_owned();
-        Setup { dir, bus, tool, perm, doc }
+        Setup { dir, bus, tool, perm, doc, asked, compositor }
+    }
+
+    /// A document of type `doc_type` with `bytes` as its file.
+    async fn add(&self, doc_type: &str, bytes: &[u8], mut data: Value) -> String {
+        let path = self.dir.join("added");
+        std::fs::write(&path, bytes).unwrap();
+        let fd = OwnedFd::from(File::open(&path).unwrap());
+        let blob = self.tool.request_with("db", "put_blob", Value::Null, vec![fd], None).await.unwrap();
+        data["blob"] = json!({"$blob": blob.result["hash"]});
+        let doc = self.tool.request("db", "create", json!({"type": doc_type, "data": data})).await.unwrap();
+        doc["id"].as_str().unwrap().to_owned()
+    }
+
+    /// The next print dialog: the request, and what it's about.
+    async fn dialog(&mut self) -> (u64, Value) {
+        let next = tokio::time::timeout(Duration::from_secs(30), self.asked.recv()).await;
+        match next.expect("a dialog").unwrap() {
+            Incoming::Request { id, method, params, from, .. } => {
+                assert_eq!(method, "ask_print");
+                assert_eq!(from, Some(protocol::Sender::Service("print".into())));
+                (id, params)
+            }
+            other => panic!("not a dialog: {other:?}"),
+        }
+    }
+
+    /// Answer dialog `id` with Print on printer `a`, changed by `with`.
+    async fn choose(&self, id: u64, with: Value) {
+        let mut chosen = json!({"printer": "a", "copies": 1, "sides": "one", "color": false});
+        chosen.as_object_mut().unwrap().extend(with.as_object().unwrap().clone());
+        self.compositor.respond(id, Ok(json!({ "chosen": chosen }))).await.unwrap();
     }
 
     /// Print the Document as `params` say: the job's number.
@@ -295,14 +338,19 @@ impl Setup {
         print_as(&self.tool, &self.doc, params).await
     }
 
-    /// Let `app` read Documents.
-    async fn grant(&self, app: &str) {
-        let grant =
-            json!({"id": 1, "app": app, "type": "Document", "access": ["read"], "granted": 0, "by": "t"});
-        let table = json!({"version": 1, "grants": [grant]});
+    /// Let Reader read Documents, and Settings see every print job.
+    async fn grant(&self) {
+        let grants = json!([
+            {"id": 1, "app": READER, "type": "Document", "access": ["read"], "granted": 0, "by": "t"},
+            {"id": 2, "app": SETTINGS, "capability": "printers", "granted": 0, "by": "t"},
+        ]);
+        let table = json!({"version": 1, "grants": grants});
         self.perm.publish(protocol::perm::GRANTS_TOPIC, table).await.unwrap();
     }
 }
+
+const READER: &str = "org.idealos.reader";
+const SETTINGS: &str = "org.idealos.settings";
 
 async fn print_as(who: &Client, doc: &str, mut params: Value) -> Result<u64, CallError> {
     params["doc"] = json!(doc);
@@ -511,36 +559,92 @@ async fn printers_are_listed_with_the_default_and_what_they_can_do() {
 }
 
 #[tokio::test]
-async fn an_app_prints_only_what_it_may_read_on_printers_that_were_found() {
+async fn an_app_prints_what_it_may_read_as_the_user_says() {
     let (uri, laser) = laser(|l| l.job_state = Some(PROCESSING));
-    let s = Setup::start("apps", vec![advert("a", &uri)]).await;
-    let reader = s.bus.app("org.idealos.reader").await;
-    let other = s.bus.app("org.idealos.other").await;
-    assert_eq!(code_of(print_as(&reader, &s.doc, json!({})).await), PERMISSION_DENIED);
-    s.grant("org.idealos.reader").await;
+    let mut s = Setup::start("apps", vec![advert("a", &uri)]).await;
+    let app = json!({"type": "App", "data": {"id": READER, "name": "Reader"}});
+    s.tool.request("db", "create", app).await.unwrap();
+    let (reader, other) = (s.bus.app(READER).await, s.bus.app("org.idealos.other").await);
+    let doc = s.doc.clone();
+    let ask = |who: &Client| {
+        let (who, params) = (who.clone(), json!({ "doc": doc }));
+        tokio::spawn(async move { who.request(SERVICE, "ask", params).await })
+    };
+    assert_eq!(ask(&reader).await.unwrap().unwrap_err().code(), PERMISSION_DENIED, "it can't read it");
+    let direct = print_as(&reader, &s.doc, json!({})).await;
+    assert_eq!(code_of(direct), PERMISSION_DENIED, "nor print without the dialog");
+    s.grant().await;
     // The grant goes to dbd by way of the broker.
-    let mut id = Err(String::new());
     for _ in 0..100 {
-        id = print_as(&reader, &s.doc, json!({})).await.map_err(|e| e.to_string());
-        if id.is_ok() {
+        if reader.request("db", "get", json!({"id": s.doc})).await.is_ok() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let id = id.unwrap();
-    let sent = laser.lock().unwrap().asked.len();
-    for printer in [uri.as_str(), "ipp://example.com/ipp/print", "Laser a"] {
-        let refused = print_as(&reader, &s.doc, json!({"printer": printer})).await;
-        assert_eq!(code_of(refused), code::NO_PRINTER, "{printer}");
-    }
-    assert!(laser.lock().unwrap().asked.len() >= sent);
+    assert_eq!(code_of(print_as(&reader, &s.doc, json!({})).await), PERMISSION_DENIED, "nor then");
+
+    // Cancelled, nothing prints.
+    let asking = ask(&reader);
+    let (id, about) = s.dialog().await;
+    assert_eq!(about, json!({"name": "Reader", "title": "Sample"}));
+    assert_eq!(ask(&reader).await.unwrap().unwrap_err().code(), LIMIT_EXCEEDED, "one dialog at a time");
+    s.compositor.respond(id, Ok(json!({}))).await.unwrap();
+    assert_eq!(asking.await.unwrap().unwrap(), json!({}));
+    assert_eq!(asked(&laser), [0i16; 0]);
+
+    // Given up on, the dialog goes.
+    let asking = ask(&reader);
+    let (id, _) = s.dialog().await;
+    asking.abort();
+    assert!(matches!(s.asked.recv().await, Some(Incoming::Cancel { id: gone }) if gone == id));
+
+    let asking = ask(&reader);
+    let (id, _) = s.dialog().await;
+    s.choose(id, json!({"pages": [1, 2], "sides": "long", "copies": 3})).await;
+    let job = asking.await.unwrap().unwrap()["job"].as_u64().unwrap();
     // It sees its job, and another app doesn't, and can't cancel it.
     let mut watch = Watch::start(&reader).await;
-    let job = watch.until(id, "printing", |j| j.state == PrintState::Printing).await;
-    assert_eq!(job.app.as_deref(), Some("org.idealos.reader"));
+    let printing = watch.until(job, "printing", |j| j.state == PrintState::Printing).await;
+    assert_eq!((printing.app.as_deref(), printing.pages), (Some(READER), 2));
+    {
+        let laser = laser.lock().unwrap();
+        let create = &laser.asked.iter().find(|a| a.0 == CREATE_JOB).unwrap().1;
+        let of = |name: &str| {
+            create.first_of(DelimiterTag::JobAttributes)?.get(name).map(|a| a.value().to_string())
+        };
+        assert_eq!(
+            (of("copies").as_deref(), of("sides").as_deref()),
+            (Some("3"), Some("two-sided-long-edge"))
+        );
+    }
     assert_eq!(other.request(SERVICE, "jobs", Value::Null).await.unwrap(), json!({"jobs": []}));
-    let cancel = json!({"job": id});
+    let cancel = json!({ "job": job });
     assert_eq!(other.request(SERVICE, "cancel", cancel.clone()).await.unwrap_err().code(), BAD_REQUEST);
-    reader.request(SERVICE, "cancel", cancel).await.unwrap();
-    assert_eq!(watch.over(id).await.state, PrintState::Cancelled);
+    // Settings sees and cancels everyone's.
+    let settings = s.bus.app(SETTINGS).await;
+    Watch::start(&settings).await.until(job, "seen", |_| true).await;
+    settings.request(SERVICE, "cancel", cancel).await.unwrap();
+    assert_eq!(watch.over(job).await.state, PrintState::Cancelled);
+}
+
+#[tokio::test]
+async fn a_picture_prints_and_a_note_doesnt() {
+    let (uri, laser) = laser(|_| {});
+    let s = Setup::start("picture", vec![advert("a", &uri)]).await;
+    let mut png = Vec::new();
+    let mut e = png::Encoder::new(&mut png, 60, 40);
+    e.set_color(png::ColorType::Rgb);
+    e.write_header().unwrap().write_image_data(&[90; 60 * 40 * 3]).unwrap();
+    let source = json!({"path": "/home/me/Pictures/beans.png"});
+    let picture = s.add("Image", &png, json!({"type": "image/png", "source": source})).await;
+    let heic = s.add("Image", b"\0\0\0\x18ftypheic", json!({"type": "image/heic"})).await;
+    let note = s.add("Note", b"hello", json!({})).await;
+    let mut watch = Watch::start(&s.tool).await;
+    let id = print_as(&s.tool, &picture, json!({})).await.unwrap();
+    let done = watch.over(id).await;
+    assert_eq!((done.state, done.pages, done.title.as_str()), (PrintState::Done, 1, "beans.png"), "{done:?}");
+    assert_eq!(asked(&laser), [CREATE_JOB, SEND_DOCUMENT]);
+    let id = print_as(&s.tool, &heic, json!({})).await.unwrap();
+    assert_eq!(watch.over(id).await.state, PrintState::Failed);
+    assert_eq!(code_of(print_as(&s.tool, &note, json!({})).await), BAD_REQUEST);
 }

@@ -12,7 +12,8 @@
 //! For printing it draws a page on a whole sheet of paper instead (`p`, the page,
 //! then a [`Sheet`] as words), and answers with the sheet's rows, grey or RGB, as
 //! fast as they're read: a Letter sheet at 600 dpi is 135 MB as RGBA, which the
-//! worker holds once and its reader never does.
+//! worker holds once and its reader never does. A JPEG or PNG is read too, as a
+//! document of one page (`pdf::picture`), to print pictures.
 //!
 //! Everything the worker says is checked, as anything from a process that read
 //! an untrusted file may be wrong. A page that kills the worker, or takes longer
@@ -188,6 +189,12 @@ fn open(file: &File) -> (Reply, Option<pdf::Document>) {
     // From the start whatever the descriptor's offset: an earlier worker read it too.
     if let Err(e) = file.read_exact_at(&mut bytes, 0) {
         return (failed(format!("reading it: {e}")), None);
+    }
+    if pdf::picture::is_picture(&bytes) {
+        bytes = match pdf::picture::page(&bytes) {
+            Ok(pdf) => pdf,
+            Err(why) => return (failed(why), None),
+        };
     }
     match pdf::Document::open(bytes) {
         Ok(doc) => {

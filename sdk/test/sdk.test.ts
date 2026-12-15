@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { applyWatch } from "../src/db.ts";
 import { helpCommand, helpLink, helpTarget } from "../src/help.ts";
 import { frames, here } from "../src/debug.ts";
-import type { Doc, SceneOp } from "../src/protocol.ts";
+import type { Doc, PrintJob, SceneOp } from "../src/protocol.ts";
 import {
   batch,
   button,
@@ -32,6 +32,7 @@ import {
   openWindow,
   opens,
   pdf,
+  printing,
   video,
   permissions,
   pty,
@@ -866,6 +867,72 @@ test("pdf.open streams a document: its pages and sizes, failed pages, and closin
   const refused = pdf.open("d2");
   host.streams[1].end(Object.assign(new Error("it needs a password"), { code: "locked" }));
   await assert.rejects(refused, (e: Error & { code?: string }) => e.code === "locked");
+});
+
+test("printing.print asks for the dialog, and says which job or that it was cancelled", async () => {
+  const host = fresh();
+  host.answer = () => ({ job: 7 });
+  assert.equal(await printing.print("d1"), 7);
+  const [asked] = host.requests;
+  assert.deepEqual([asked.to, asked.method, asked.params], ["print", "ask", { doc: "d1" }]);
+  assert.ok((asked.options?.timeoutMs ?? 0) >= 600_000, "it waits for the user");
+  host.answer = () => ({});
+  assert.equal(await printing.print("d1"), undefined);
+  const mods = { shift: false, ctrl: false, alt: false, logo: false };
+  assert.ok(printing.isPrintKey({ key: "p", mods: { ...mods, logo: true } }));
+  assert.ok(!printing.isPrintKey({ key: "p", mods }));
+});
+
+const job = (over: Partial<PrintJob>): PrintJob => ({
+  id: 1,
+  title: "Notes",
+  printer: "a",
+  printerName: "Laser",
+  state: "sending",
+  pages: 3,
+  sent: 1,
+  created: 0,
+  ...over,
+});
+
+test("a print job's progress, in words", () => {
+  const says = (over: Partial<PrintJob>) => printing.jobText(job(over));
+  assert.equal(says({}), "Printing “Notes” on Laser, page 2 of 3");
+  assert.equal(says({ sent: 3 }), "Printing “Notes” on Laser, page 3 of 3");
+  assert.equal(says({ pages: 1, sent: 0 }), "Printing “Notes” on Laser");
+  assert.equal(says({ problem: "out of paper" }), "“Notes” is held up on Laser: out of paper");
+  assert.equal(says({ state: "waiting" }), "“Notes” is waiting to print on Laser");
+  assert.equal(says({ state: "done" }), "Printed “Notes” on Laser");
+  assert.equal(says({ state: "failed", error: "it has 3 pages" }), "“Notes” didn't print: it has 3 pages");
+});
+
+test("printing.status shows jobs going, and those that failed until they're dismissed", async () => {
+  const host = fresh();
+  const opened = openWindow({ title: "Reader" }, () => printing.status());
+  host.streams[0].part({ kind: "opened", window: 4, width: 300, height: 240 });
+  const win = await opened;
+  await tick();
+  const s = host.streams.find((s) => s.to === "print")!;
+  assert.equal(s.method, "watch");
+  const texts = () => {
+    const now = new Map<number, unknown>();
+    for (const op of host.commits().flat()) {
+      if (op.op === "set" && "text" in op.props) now.set(op.id, op.props.text);
+      if (op.op === "remove") now.delete(op.child);
+    }
+    return [...now.values()];
+  };
+  s.part({ jobs: [job({ id: 1, state: "failed", error: "old" })] });
+  await tick();
+  assert.ok(!texts().some((t) => String(t).includes("old")), "from before the window opened");
+  s.part({ jobs: [job({ id: 2 })] });
+  await tick();
+  assert.ok(texts().includes("Printing “Notes” on Laser, page 2 of 3"));
+  s.part({ jobs: [job({ id: 2, state: "failed", error: "the paper is jammed" })] });
+  await tick();
+  assert.ok(texts().includes("“Notes” didn't print: the paper is jammed"));
+  win.close();
+  assert.ok(s.cancelled, "closing the window stops the watch");
 });
 
 test("video.open plays a video: its size, steering, the end, and closing", async () => {

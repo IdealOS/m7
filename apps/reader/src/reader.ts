@@ -13,6 +13,7 @@ import {
   onCleanup,
   openWindow,
   pdf,
+  printing,
   rect,
   root,
   signal,
@@ -65,7 +66,7 @@ export async function openReader(doc: string, places: Places): Promise<AppWindow
   let last: { page: number; zoom: Zoom } = { page: start, zoom: left?.zoom ?? { fit: "width" } };
   const [view, setView] = signal<Size>({ width: WIDTH, height: HEIGHT });
   const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style }, () =>
-    pagesView({ d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place) }),
+    pagesView({ doc, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place) }),
   );
   root(() => effect(() => setView(win.size())));
 
@@ -88,6 +89,8 @@ export async function openReader(doc: string, places: Places): Promise<AppWindow
 }
 
 interface PagesProps {
+  /** The Document's id. */
+  doc: string;
   d: pdf.PdfDocument;
   /** The page to start at, from 1. */
   start: number;
@@ -115,9 +118,11 @@ function pagesView(p: PagesProps): UiNode {
     if (shown && why !== undefined) setClosedWhy(why);
   });
 
+  // How many print jobs are shown over the pages.
+  const [printRows, setPrintRows] = signal(0);
   const pagesView = memo(() => {
     const v = p.view();
-    return { width: v.width - (showOutline() ? SIDEBAR_WIDTH : 0), height: v.height - TOOLBAR };
+    return { width: v.width - (showOutline() ? SIDEBAR_WIDTH : 0), height: v.height - TOOLBAR - printRows() * printing.STATUS_ROW };
   }, (a, b) => a.width === b.width && a.height === b.height);
   const shape = memo(() => layout(zoom(), pagesView(), d.sizes));
 
@@ -135,6 +140,15 @@ function pagesView(p: PagesProps): UiNode {
   };
   // The page stays: the effect above scrolls back to it at the new size.
   const keepPage = (z: Zoom) => setZoom(z);
+
+  const [printError, setPrintError] = signal("");
+  const print = () => {
+    setPrintError("");
+    printing.print(p.doc).catch((e: Error & { code?: string }) => {
+      // Its dialog is already showing: nothing's wrong.
+      if (e.code !== "limit_exceeded") setPrintError(`This document couldn't be printed: ${e.message}`);
+    });
+  };
 
   const list = virtualList(
     {
@@ -173,7 +187,7 @@ function pagesView(p: PagesProps): UiNode {
   }
 
   return vstack(
-    { grow: 1 },
+    { grow: 1, onKey: (e) => printing.isPrintKey(e) && print() },
     toolbar(
       {},
       button({
@@ -196,6 +210,7 @@ function pagesView(p: PagesProps): UiNode {
         onClick: () => keepPage({ fit: "page" }),
       }),
       rect({ grow: 1, h: 1 }),
+      button({ icon: "printer", label: "Print", onClick: print }),
       textField({
         value: () => String(page()),
         w: 56,
@@ -207,6 +222,7 @@ function pagesView(p: PagesProps): UiNode {
       }),
       label({ text: `of ${d.pages}`, color: "$muted" }),
     ),
+    printing.status(setPrintRows),
     hstack(
       { grow: 1, align: "stretch" },
       outline({ entries: p.entries, shown: showOutline, page, onGo: go }),
@@ -216,6 +232,7 @@ function pagesView(p: PagesProps): UiNode {
           { padding: 8, hidden: () => closedWhy() === undefined },
           label({ text: () => `This document was closed: ${closedWhy() ?? ""}`, class: "err" }),
         ),
+        vstack({ padding: 8, hidden: () => printError() === "" }, label({ text: printError, class: "err" })),
         list,
       ),
     ),

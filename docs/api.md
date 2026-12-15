@@ -704,22 +704,25 @@ draws one the same way and says how long it took.
 ## print: printers and print jobs
 
 `printd` finds the AirPrint and IPP Everywhere printers on the network and prints
-`Document`s on them. Apps need `service:print`. It reads the document from db as the
-app that asked, so an app prints only what it may read, and the app can quit once
-the job is in the queue.
+`Document`s (PDFs) and `Image`s (JPEG and PNG, filling a page) on them. Apps need
+`service:print`, and print with `ask`: printd reads the document from db as the app,
+so an app prints only what it may read, then the compositor shows the user the print
+dialog, where no app can draw or press. What they choose there is what prints, and the
+app hears only the job's id. It can quit once the job is in the queue.
 
 | method | params | result |
 | --- | --- | --- |
 | `printers` | none | `{printers, missingDefault?}`: each `{id, name, model?, place?, uri, color?, duplex?, usable, default}`. Takes about 2 s, unless it looked in the last 10 |
 | `printer` | `{printer?}` | what that printer can do and how it is: `{id, name, color, sides, copies, paper, loaded, usual?, stopped, problems}` |
-| `print` | `{doc, printer?, pages?, copies?, sides?, color?, paper?, dpi?}` | `{job}`, once it's in the queue |
+| `ask` | `{doc}` | `{job}` once the user has pressed Print, or `{}` if they cancelled. One dialog for each app at a time (`limit_exceeded`) |
+| `print` | not for apps (`permission_denied`): `{doc, printer?, pages?, copies?, sides?, color?, paper?, dpi?}` | `{job}`, once it's in the queue |
 | `jobs` | none | `{jobs}`, oldest first |
 | `watch` | none, streamed | `{jobs}` now and at each change |
 | `cancel` | `{job}` | none |
 
 `printer` is an `id` from `printers`; left out, it's the default printer: the one the
 `print.default` setting names (`{id, name}`), or with no such setting the only one
-there is. `pages` is `[first, last]`, `sides` is `one`, `long` or `short`, and `paper` a
+there is. The dialog starts with it too. `pages` is `[first, last]`, `sides` is `one`, `long` or `short`, and `paper` a
 PWG name (`iso_a4_210x297mm`). What's left out suits the printer. An app can't give an
 address of its own, only a printer printd found (`no_printer` otherwise); a tool may.
 
@@ -728,7 +731,8 @@ created}`. Its `state` goes from `waiting` to `sending`, `printing` (the printer
 of it) and `done`, or ends as `cancelled` or `failed`, with `error` saying why.
 `problem` says in words what holds it up for now (`out of paper`, `paper is jammed`): it
 waits for as long as that takes. A printer that says nothing for 2 minutes fails it. An
-app sees and cancels only its own jobs. Each printer does one job at a time, at most 2
+app sees and cancels only its own jobs, unless it has the `printers` capability
+(Settings), which is everyone's. Each printer does one job at a time, at most 2
 are drawn at once, 50 wait, and the last 20 finished are listed. Jobs don't outlast
 printd.
 
@@ -824,6 +828,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |
 | `system_style` | none | `{css}`: the built-in system sheet |
 | `prompt` | for permd only | the user's answer |
+| `ask_print` | for printd only: `{name, title, pages?}` | `{chosen?}`: the printer, pages, copies, sides, colour and paper the user picked in the print dialog. Cancelling the request takes the dialog down |
 
 The clipboard holds one item in the forms it was copied in. `text` is always
 there (empty for a picture with no words), so a target that takes only text

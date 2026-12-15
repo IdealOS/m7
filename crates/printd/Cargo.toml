@@ -21,6 +21,7 @@ print = { path = "../print" }
 [dev-dependencies]
 busd = { path = "../busd" }
 dbd = { path = "../dbd" }
+png.workspace = true
 db = { path = "../db" }
 pdf = { path = "../pdf" }
 ipp = { version = "8", default-features = false }

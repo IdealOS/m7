@@ -84,6 +84,8 @@ pub mod capability {
     /// compositor's `share_*` methods: Settings. Each viewer still needs the user's
     /// say-so.
     pub const SHARE: &str = "share";
+    /// Seeing and cancelling every app's print jobs: Settings.
+    pub const PRINTERS: &str = "printers";
     /// `service:NAME`: sending requests to the system service `NAME`. Apps may
     /// always use `db`, `compositor`, `perm` and `secrets`, which check requests
     /// themselves.
@@ -168,6 +170,7 @@ impl Rule {
                     capability::INSPECT_DATA,
                     capability::INSPECT_BUS,
                     capability::SHARE,
+                    capability::PRINTERS,
                 ];
                 let service = c
                     .capability
@@ -193,12 +196,13 @@ impl Rule {
                 capability::INSPECT_DATA => "read every app's documents, as each app sees them".into(),
                 capability::INSPECT_BUS => "see the messages every app sends and gets".into(),
                 capability::SHARE => "share your screen with other computers".into(),
+                capability::PRINTERS => "see and cancel what every app prints".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.
                     Some("pty") => "run commands with full access to this device".into(),
                     Some("net") => "change your network connections".into(),
                     Some("bluetooth") => "pair and connect Bluetooth devices".into(),
-                    Some("print") => "see your printers and print on them".into(),
+                    Some("print") => "see your printers, and ask to print on them".into(),
                     Some(s) => format!("use the {s} service"),
                     None => format!("have {other:?}"),
                 },

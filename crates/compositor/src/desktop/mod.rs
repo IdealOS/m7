@@ -36,6 +36,7 @@ use crate::input::{Effect, Input, Key, Mods, Seat, Shortcut};
 use crate::layout::{DIVIDER, Layout};
 use crate::media;
 use crate::node_drag::{self, Moving, NodeDrag};
+use crate::printing;
 use crate::prompt;
 use crate::reorder::{self, Reorder};
 use crate::scene::{ROOT, Rect, Scene, num};
@@ -262,6 +263,8 @@ enum Ask {
     /// `ask_passphrase` request `id`: the password vault's passphrase, from the
     /// person, handed to passwordsd here.
     Passphrase(Box<Passphrase>),
+    /// `ask_print` request `id`: the print dialog, for `print`.
+    Print { id: u64, dialog: Box<printing::Dialog> },
 }
 
 /// A passphrase prompt as it's being typed into.
@@ -334,10 +337,11 @@ impl Drop for Secret {
 }
 
 impl Ask {
-    /// The `prompt` request this answers, if it's permd's.
-    fn perm_id(&self) -> Option<u64> {
+    /// The `prompt` or `ask_print` request this answers, which its service may give
+    /// up on.
+    fn given_up(&self) -> Option<u64> {
         match self {
-            Ask::Perm { id, .. } => Some(*id),
+            Ask::Perm { id, .. } | Ask::Print { id, .. } => Some(*id),
             Ask::Viewer { .. } | Ask::ShutDown | Ask::About { .. } | Ask::Passphrase(_) => None,
         }
     }
@@ -437,6 +441,10 @@ enum Pending {
     About { window: u64, app: String },
     /// passwordsd's answer to the passphrase that `ask_passphrase` request `id` gave it.
     Passphrase { id: u64 },
+    /// The printers, for the print dialog of `ask_print` request `id`.
+    Printers { id: u64 },
+    /// What printer `printer` can do, for that dialog.
+    Printer { id: u64, printer: String },
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -947,6 +955,7 @@ impl Desktop {
         let mut scene = Scene::new();
         // The permission prompt keeps the built-in look, whatever a sheet's edits do.
         scene.pin_builtin(prompt::PROMPT);
+        scene.pin_builtin(prompt::PROMPT_LIST);
         Desktop {
             scene,
             wm: WindowManager::default(),
@@ -1780,9 +1789,24 @@ impl Desktop {
                 self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
             (Pending::Passphrase { id }, result) => self.passphrase_answered(id, result),
+            (Pending::Printers { id }, result) => {
+                self.print_answered(id, |d| d.take_printers(read_print(result)));
+            }
+            (Pending::Printer { id, printer }, result) => {
+                self.print_answered(id, |d| d.take_details(&printer, read_print(result)));
+            }
             (_, Err(e)) => log::warn!("a compositor request failed: {}: {}", e.code, e.message),
         }
     }
+}
+
+/// `print`'s answer, or why there's none, in words.
+fn read_print<T: serde::de::DeserializeOwned>(result: Result<Value, BusError>) -> Result<T, String> {
+    let value = result.map_err(|e| match e.code.as_str() {
+        code::NO_SUCH_SERVICE | code::SERVICE_GONE => "printing isn't running".to_owned(),
+        _ => e.message,
+    })?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
 /// The Apps menu's items from the installed apps' documents (but the

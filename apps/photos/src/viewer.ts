@@ -13,6 +13,7 @@ import {
   hstack,
   image,
   label,
+  printing,
   progressBar,
   setClipboard,
   signal,
@@ -70,15 +71,27 @@ export function viewer(lib: Library, size: () => { width: number; height: number
   const [shown, setShown] = signal<Shown>("loading");
   // Which photo was last made the background, to say so on its button.
   const [background, setBackground] = signal<string | null>(null);
+  // How many print jobs are shown over the photo.
+  const [printRows, setPrintRows] = signal(0);
   const photo = () => lib.current();
   const count = () => lib.photos().length;
   const shownW = () => Math.max(1, size().width - (info() ? INFO : 0));
-  const shownH = () => Math.max(1, size().height - BAR);
+  const shownH = () => Math.max(1, size().height - BAR - printRows() * printing.STATUS_ROW);
   // The photo shown, on the clipboard: from Copy, Command-C or the Edit menu.
   const copy = () => {
     const p = photo();
     const item = p && clipItem(p);
     if (item) setClipboard(item).catch((e: unknown) => console.error(`copy: ${e instanceof Error ? e.message : String(e)}`));
+  };
+  const [printError, setPrintError] = signal("");
+  const print = () => {
+    const p = photo();
+    if (!p) return;
+    setPrintError("");
+    printing.print(p.id).catch((e: Error & { code?: string }) => {
+      // Its dialog is already showing: nothing's wrong.
+      if (e.code !== "limit_exceeded") setPrintError(`This photo couldn’t be printed: ${e.message}`);
+    });
   };
   return dialog(
     {
@@ -90,6 +103,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       class: "viewer",
       onCancel: () => lib.close(),
       onCopy: copy,
+      onKey: (e) => printing.isPrintKey(e) && print(),
     },
     toolbar(
       { h: BAR, align: "center" },
@@ -125,6 +139,8 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       }),
       toggle({ label: "Info", checked: info, onChange: setInfo }),
       button({ icon: "copy", label: "Copy", hidden: () => !photo() || clipItem(photo()!) === null, onClick: copy }),
+      label({ text: printError, size: 12, class: "err", hidden: () => printError() === "" }),
+      button({ icon: "printer", label: "Print", onClick: print }),
       button({
         icon: "image",
         label: () => (photo() !== undefined && photo()?.blob === background() ? "Background set" : "Set as background"),
@@ -147,6 +163,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       }),
       button({ icon: "x", label: "Close", onClick: () => lib.close() }),
     ),
+    printing.status(setPrintRows),
     hstack(
       { grow: 1, gap: 0 },
       // A new image node for each photo, decoded no bigger than it's shown.

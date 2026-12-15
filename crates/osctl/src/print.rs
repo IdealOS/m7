@@ -219,7 +219,8 @@ async fn to_file(bus: &Client, params: PrintParams, path: PathBuf) -> Result<Str
         None => return Err("--out needs --printer".into()),
     };
     // As this connection: osctl is a tool, and dbd decides what it may read.
-    let blob = pdfd::fetch(bus, "conn", &params.doc).await.map_err(|e| e.message)?.blob;
+    let blob =
+        pdfd::fetch(bus, "conn", &params.doc, protocol::print::PRINTABLE).await.map_err(|e| e.message)?.blob;
     let program = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("pdf-worker");
     let mut worker = Worker::new(program, blob, WORKER_MEMORY);
     let drawing = move || {
