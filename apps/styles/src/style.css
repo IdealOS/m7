@@ -21,6 +21,7 @@
 .dot-beaten { color: var(--danger); }
 .prop { font-size: 12px; }
 .changed { font-weight: bold; }
+.inherited { color: var(--muted); }
 .rule { font-size: 11px; }
 /* A colour that's a variable, by its name. */
 .chip { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; border-radius: 12px; padding: 0 10px; height: 24px; }

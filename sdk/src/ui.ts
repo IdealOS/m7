@@ -214,6 +214,9 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
 }
 
 /** Layout props every node takes. */
+/** A state a style sheet can ask for (`button:hover`). */
+export type WidgetState = "hover" | "active" | "focus" | "disabled" | "checked" | "selected" | "odd";
+
 export interface Common {
   /** Position in the parent, for a node not placed by a stack, grid or split. */
   x?: Prop<number>;
@@ -237,6 +240,12 @@ export interface Common {
   hidden?: Prop<boolean>;
   /** Style classes, separated by spaces, for the app's style sheet (`.primary`). */
   class?: Prop<string>;
+  /**
+   * Draw it as if it were in this state, to show what a style sheet gives it
+   * there. Only its style changes: it isn't hovered, pressed or focused, has no
+   * focus ring, and works as ever. A check mark is `checked`'s to draw.
+   */
+  force_state?: Prop<WidgetState | null>;
   /**
    * Props the compositor moves to their new value instead of jumping, with how long
    * in milliseconds and, optionally, an easing: `{ x: 200, color: [150, "ease-in-out"] }`.

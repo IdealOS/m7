@@ -374,6 +374,7 @@ const VISUAL: &[&str] = &[
     "_header_pressed",
     "_thumb_x",
     "context_menu",
+    crate::style::FORCE_STATE,
 ];
 
 /// Whether setting `key` on a `kind` node only changes how it looks. Besides the
@@ -2101,24 +2102,17 @@ impl Scene {
     /// has any: a list's rows and header, a slider's or toggle's thumb.
     fn parts(&self, id: NodeId, node: &Node) -> Option<crate::draw::Parts> {
         use crate::draw::Parts;
-        use crate::style::State;
-        let flag = |k: &str| node.props.get(k).and_then(serde_json::Value::as_bool).unwrap_or(false);
-        let mut states = Vec::new();
-        if flag("_focus") {
-            states.push(State::Focus);
-        }
-        if flag("checked") {
-            states.push(State::Checked);
-        }
+        // A thumb is in the states its slider or toggle is.
+        let states = || NodeInfo::of(node.kind, &node.props).states;
         match node.kind {
             NodeKind::Vlist => Some(Parts::List(Box::new(self.list_parts(id, node)))),
             NodeKind::Scroll => Some(Parts::Scroll(self.scrollbar_metrics(id, None))),
             NodeKind::Slider => Some(Parts::Thumb {
-                thumb: Box::new(self.part_style_in(id, "slider-thumb", states)),
+                thumb: Box::new(self.part_style_in(id, "slider-thumb", states())),
                 track: Some(Box::new(self.part_style(id, "slider-track"))),
             }),
             NodeKind::Toggle => Some(Parts::Thumb {
-                thumb: Box::new(self.part_style_in(id, "toggle-thumb", states)),
+                thumb: Box::new(self.part_style_in(id, "toggle-thumb", states())),
                 track: None,
             }),
             NodeKind::Progress => Some(Parts::Fill(Box::new(self.part_style(id, "progress-fill")))),

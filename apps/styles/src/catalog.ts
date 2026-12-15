@@ -4,7 +4,7 @@
 // each part's style); this writes them down for the panel. A test checks that
 // every selector of the built-in sheet is here.
 
-import { parseSelector, resets, type Rule, type Selector, type State } from "./rules.ts";
+import { parseSelector, resets, type Rule, type Selector, type State, STATES } from "./rules.ts";
 
 export interface Part {
   /** What it is, or "" where its selector says it best. */
@@ -228,24 +228,36 @@ export function partKey(s: Selector): string {
 
 const KNOWN = new Set(SECTIONS.flatMap((s) => s.parts.map((p) => partKey(p.selector))));
 
-/** A part for a selector the catalog doesn't have: it may be on anything. */
-export function classPart(selector: Selector): Part {
+/** A part for a selector the catalog doesn't have: it may be on anything. Its
+ * states are those any widget has, and `used`. */
+export function classPart(selector: Selector, used: readonly State[] = []): Part {
   const s = { ...selector, state: null };
-  return { name: "", selector: s, states: ["hover", "active", "focus", "disabled"], reads: ALL };
+  return { name: "", selector: s, states: STATES.filter((x) => PRESSED.includes(x) || used.includes(x)), reads: ALL };
+}
+
+/** What a rule with a state can't set, so that a state never changes a size. */
+const SIZED = new Set([...FONT, ...SIZES]);
+
+/** `part` in one of its states: what `part:state` sets, and may set. */
+export function statePart(part: Part, state: State): Part {
+  return { ...part, selector: { ...part.selector, state }, states: [], reads: part.reads.filter((p) => !SIZED.has(p)) };
 }
 
 /** The sections for a sheet with these rules: the catalog's that its target can
  * style, and one for what else it has (and `added`, about to be). */
 export function sections(rules: readonly Rule[], target: "system" | "app", added: readonly Selector[] = []): Section[] {
-  const own = new Map<string, Part>();
+  const own = new Map<string, { selector: Selector; used: State[] }>();
   for (const s of [...rules.flatMap((r) => r.selectors.map((w) => w.selector)), ...added]) {
-    if (s && !KNOWN.has(partKey(s)) && !own.has(partKey(s))) own.set(partKey(s), classPart(s));
+    if (!s || KNOWN.has(partKey(s))) continue;
+    const found = own.get(partKey(s)) ?? { selector: s, used: [] };
+    if (s.state) found.used.push(s.state);
+    own.set(partKey(s), found);
   }
   return [
     ...(target === "system"
       ? SECTIONS
       : SECTIONS.filter((s) => !s.system).map((s) => ({ ...s, parts: s.parts.filter((p) => !p.system) }))),
-    { id: CLASSES, title: "Your classes", parts: [...own.values()] },
+    { id: CLASSES, title: "Your classes", parts: [...own.values()].map((c) => classPart(c.selector, c.used)) },
   ];
 }
 

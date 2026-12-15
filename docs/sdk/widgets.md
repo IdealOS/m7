@@ -1068,6 +1068,7 @@ Every node takes these, as well as its own.
 | `max_h` | `Prop<number>` | The tallest it may be laid out. |
 | `hidden` | `Prop<boolean>` | Leave it out: not drawn, and taking no room. |
 | `class` | `Prop<string>` | Style classes, separated by spaces, for the app's style sheet (`.primary`). |
+| `force_state` | `Prop<WidgetState \| null>` | Draw it as if it were in this state, to show what a style sheet gives it there. Only its style changes: it isn't hovered, pressed or focused, has no focus ring, and works as ever. A check mark is `checked`'s to draw. |
 | `transition` | `Prop<Partial<Record<"x" \| "y" \| "color" \| "text_color" \| "border_color" \| "gradient" \| "border_gradient" \| TransformProp, Transition>>>` | Props the compositor moves to their new value instead of jumping, with how long in milliseconds and, optionally, an easing: `{ x: 200, color: [150, "ease-in-out"] }`. `x` and `y` (for nodes placed by them, not by a stack), the colour props, and a group's transform props (`rotate`, `scale`, ...). |
 | `contextMenu` | `Prop<readonly string[]>` | What a secondary click on the node offers (the right button, a two-finger click, Control-click on a Mac): a menu of these at the pointer. On a selectable list the click first selects the row under it, unless it's selected already, so act on the selection in `onContextMenu`. |
 | `onContextMenu` | `(item: string) => void` | An item of `contextMenu` was chosen. |

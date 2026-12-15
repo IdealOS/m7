@@ -152,6 +152,22 @@ pub enum State {
     Odd,
 }
 
+impl State {
+    /// The state a selector's `:name` asks for.
+    fn named(name: &str) -> Option<State> {
+        Some(match name {
+            "hover" => State::Hover,
+            "pressed" | "active" => State::Pressed,
+            "focus" => State::Focus,
+            "disabled" => State::Disabled,
+            "checked" => State::Checked,
+            "selected" => State::Selected,
+            "odd" => State::Odd,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Selector {
     root: bool,
@@ -897,16 +913,10 @@ impl Parser<'_> {
         if self.rest().starts_with(':') {
             self.pos += 1;
             let state = self.ident()?.to_owned();
-            s.state = Some(match state.as_str() {
-                "hover" => State::Hover,
-                "pressed" | "active" => State::Pressed,
-                "focus" => State::Focus,
-                "disabled" => State::Disabled,
-                "checked" => State::Checked,
-                "selected" => State::Selected,
-                "odd" => State::Odd,
-                other => return self.error(format!("no state :{other}")),
-            });
+            let Some(named) = State::named(&state) else {
+                return self.error(format!("no state :{state}"));
+            };
+            s.state = Some(named);
         }
         if s.kind.is_none() && s.class.is_none() {
             return self.error("expected a widget kind, a .class or :root");
@@ -2030,16 +2040,21 @@ const STATE_PROPS: [(&str, State); 6] = [
     ("checked", State::Checked),
 ];
 
+/// The prop by which an app has a node drawn as if in a state (`"hover"`), to
+/// show what its style is there. It's styled so and nothing more: it isn't
+/// hovered, pressed or focused, and gets no focus ring.
+pub const FORCE_STATE: &str = "force_state";
+
 /// Whether setting prop `key` can change a node's computed style: only what
 /// [`NodeInfo::of`] reads can. Everything else a node's style depends on is its
 /// kind, which never changes, its parent's style, and the sheets.
 pub fn styles_with(key: &str) -> bool {
-    key == "class" || STATE_PROPS.iter().any(|(k, _)| *k == key)
+    key == "class" || key == FORCE_STATE || STATE_PROPS.iter().any(|(k, _)| *k == key)
 }
 
 impl<'a> NodeInfo<'a> {
     /// From a node's kind and props: its `class` prop, and the states the
-    /// compositor keeps in props ([`STATE_PROPS`]).
+    /// compositor keeps in props ([`STATE_PROPS`]) or the app forces ([`FORCE_STATE`]).
     pub fn of(kind: NodeKind, props: &'a protocol::Props) -> NodeInfo<'a> {
         let flag = |k: &str| props.get(k).and_then(Value::as_bool) == Some(true);
         let classes = props
@@ -2053,6 +2068,8 @@ impl<'a> NodeInfo<'a> {
                 states.push(state);
             }
         }
+        let forced = props.get(FORCE_STATE).and_then(Value::as_str).and_then(State::named);
+        states.extend(forced.filter(|s| !states.contains(s)));
         NodeInfo { kind, classes, states }
     }
 }

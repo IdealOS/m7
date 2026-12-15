@@ -6,13 +6,13 @@
 import {
   button, details, each, effect, hstack, label, memo, menu, rect, scroll, select, signal, textField, toggle, untrack, vstack, type UiNode,
 } from "@idealos/sdk";
-import { CLASSES, classPart, type Part, partKey, type Section, sections } from "./catalog.ts";
+import { CLASSES, classPart, type Part, partKey, type Section, sections, statePart } from "./catalog.ts";
 import { controlFor } from "./controls.ts";
 import type { Editing } from "./editing.ts";
 import type { Pickers } from "./pickers.ts";
 import { valueRow } from "./row.ts";
 import { addable, explainProperty, filtered, mistakeIn, partRows, type Row, sectionIsSet, statesSet } from "./rows.ts";
-import { fits, parseSelector, printSelector, removeDeclaration, type Scope, type Selector, setDeclaration, splitOff } from "./rules.ts";
+import { fits, parseSelector, printSelector, removeDeclaration, type Scope, type Selector, setDeclaration, splitOff, type State } from "./rules.ts";
 import type { Variables } from "./variables.ts";
 
 const SCOPES: readonly [string, Scope][] = [
@@ -25,7 +25,26 @@ export interface Panel {
   node: UiNode;
   /** The sections that are open, for the preview to show. */
   open(): string[];
+  /** The part being styled, and the others of its section, that have states to
+   * show; null with none open. */
+  styled(): { part: Part; parts: Part[] } | null;
+  /** Make `part`, one of those, the one being styled. */
+  pick(part: Part): void;
+  /** Open section `id`, at its part with this key if given. */
+  show(id: string, key?: string): void;
 }
+
+const STATE_NAMES: Record<State, string> = {
+  hover: "Hover", active: "Active", focus: "Focus", disabled: "Disabled", checked: "Checked", selected: "Selected", odd: "Odd",
+};
+
+/** A state of `part` as the panel calls it. A window's own parts are in focus
+ * while it's the active one. */
+export function stateName(part: Part, state: State): string {
+  const frame = part.selector.class !== null && FRAME.has(part.selector.class);
+  return state === "focus" && frame ? "Focus (window in front)" : STATE_NAMES[state];
+}
+const FRAME = new Set(["window", "titlebar", "candy-titlebar", "window-title"]);
 
 export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLength: number): Panel {
   const [filter, setFilter] = signal("");
@@ -36,7 +55,11 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
   const [added, setAdded] = signal<readonly Selector[]>([]);
   const [drafts, setDrafts] = signal<ReadonlyMap<string, readonly string[]>>(new Map());
 
-  // Those are about one sheet.
+  // The states open, by their selectors, and the part being styled.
+  const [states, setStates] = signal<ReadonlySet<string>>(new Set());
+  const [picked, setPicked] = signal<{ id: string; key: string } | null>(null);
+
+  // What was added is about one sheet.
   effect(() => {
     e.doc();
     untrack(() => {
@@ -54,17 +77,27 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
   const filtering = () => filter().trim() !== "";
   // A filter opens what it finds.
   const isOpen = (id: string) => filtering() || opened().has(id);
-  const mark = (id: string, open: boolean) =>
-    setOpened((was) => {
-      const now = new Set(was);
-      if (open) now.add(id);
-      else now.delete(id);
-      return now;
-    });
+  const turned = (was: ReadonlySet<string>, id: string, on: boolean) => {
+    const now = new Set(was);
+    if (on) now.add(id);
+    else now.delete(id);
+    return now;
+  };
+  const mark = (id: string, open: boolean) => setOpened((was) => turned(was, id, open));
+  const pick = (id: string, part: Part) => setPicked({ id, key: partKey(part.selector) });
+  // The part picked, or with its section closed, the first of the one opened last.
+  const styled = memo((): { id: string; part: Part; parts: Part[] } | null => {
+    const p = picked();
+    const open = [...opened()];
+    const id = p && isOpen(p.id) ? p.id : open.at(-1);
+    const parts = (id && section(id)?.parts.filter((x) => x.states.length > 0)) || [];
+    const part = parts.find((x) => partKey(x.selector) === p?.key) ?? parts[0];
+    return id && part ? { id, part, parts } : null;
+  });
 
   const draft = (part: Part, name: string, on: boolean) =>
     setDrafts((was) => {
-      const key = partKey(part.selector);
+      const key = printSelector(part.selector);
       const others = (was.get(key) ?? []).filter((n) => n !== name);
       return new Map(was).set(key, on ? [...others, name] : others);
     });
@@ -83,8 +116,8 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
     return lines.length > 14 ? [...lines.slice(0, 13), "  …", "}"].join("\n") : lines.join("\n");
   };
 
-  const propertyRow = (part: () => Part, row: () => Row) => {
-    const key = () => `${partKey(part().selector)} ${row().name}`;
+  const propertyRow = (id: string, part: () => Part, row: () => Row) => {
+    const key = () => `${printSelector(part().selector)} ${row().name}`;
     return valueRow(row, {
       pickers,
       control: (r) => controlFor(r.name, r.value, (n) => e.cascade().variable(n, e.theme())),
@@ -95,6 +128,7 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
           e.fail(`${value} can't be a value`);
           return false;
         }
+        pick(id, p);
         await e.write(key(), (text) => setDeclaration(text, p.selector, scope, name, value), dragging);
         draft(p, name, false);
         return true;
@@ -111,40 +145,81 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
         const [p, scope] = [part(), e.scope()];
         if (own) void e.write(key(), (text) => splitOff(text, p.selector, scope, name, own.decl.value));
       },
-      draft: () => (drafts().get(partKey(part().selector)) ?? []).includes(row().name),
+      draft: () => (drafts().get(printSelector(part().selector)) ?? []).includes(row().name),
     });
   };
 
-  const partView = (id: string, part: () => Part) => {
+  /** A part's rows, or a state of one's, and what can be added to them. */
+  const partRowsView = (id: string, part: () => Part) => {
     const key = () => partKey(part().selector);
-    const rows = memo(() => partRows(e.view(), part(), drafts().get(key())));
+    const rows = memo(() => partRows(e.view(), part(), drafts().get(printSelector(part().selector))));
     // With a filter that only some of its properties match, just those.
     const matches = (name: string) =>
       shown(id)?.parts.get(key()) !== "matching" || name.includes(filter().trim().toLowerCase());
     const visible = () => rows().filter((r) => matches(r.name));
     const more = () => addable(part(), rows()).filter(matches);
-    const states = () => statesSet(e.rules(), part());
+    return {
+      rows: each(visible, (r) => r.name, (r) => propertyRow(id, part, r), { gap: 2 }),
+      add: menu({
+        label: "Add",
+        icon: "plus",
+        class: "flat",
+        options: more,
+        hidden: () => more().length === 0,
+        onChoose: (name) => draft(part(), name, true),
+      }),
+    };
+  };
+
+  /** A state of a part: what's set there, over what the Normal state gives it. */
+  const stateView = (id: string, normal: () => Part, state: State) => {
+    const part = memo(() => statePart(normal(), state));
+    const selector = () => printSelector(part().selector);
+    return details(
+      {
+        summary: hstack(
+          { gap: 8, align: "center", grow: 1, padding: [3, 0] },
+          label({ text: () => stateName(normal(), state), size: 12 }),
+          label({ text: () => `:${state}`, class: "code prop", color: "$muted" }),
+          rect({ w: 6, h: 6, radius: 3, color: "$accent", hidden: () => !statesSet(e.rules(), normal()).includes(state) }),
+        ),
+        open: () => states().has(selector()),
+        onToggle: (open) => {
+          setStates((was) => turned(was, selector(), open));
+          if (open) pick(id, normal());
+        },
+      },
+      // Made when it opens, as a section is.
+      each(
+        () => (states().has(selector()) ? [state] : []),
+        (k) => k,
+        () => {
+          const view = partRowsView(id, part);
+          return vstack({ gap: 2, padding: [0, 0, 6, 0] }, hstack({ justify: "end" }, view.add), view.rows);
+        },
+      ),
+    );
+  };
+
+  const partView = (id: string, part: () => Part) => {
+    const view = partRowsView(id, part);
+    // (Ones it's never in: nothing here shows them.)
+    const others = () => statesSet(e.rules(), part()).filter((s) => !part().states.includes(s));
     return vstack(
       { gap: 4, padding: [4, 0, 8, 0] },
       hstack(
         { gap: 8, align: "center" },
         label({ text: () => part().name, weight: "bold", size: 12, hidden: () => part().name === "" }),
         label({ text: () => printSelector(part().selector), class: "code prop", color: "$muted", grow: 1, truncate: true }),
-        menu({
-          label: "Add",
-          icon: "plus",
-          class: "flat",
-          options: more,
-          hidden: () => more().length === 0,
-          onChoose: (name) => draft(part(), name, true),
-        }),
+        view.add,
       ),
-      each(visible, (r) => r.name, (r) => propertyRow(part, r), { gap: 2 }),
+      view.rows,
+      each(() => [...part().states], (s) => s, (s) => stateView(id, part, s())),
       label({
-        text: () => `The sheet also has rules for it when ${states().join(", ")}: see the code.`,
+        text: () => `The sheet also has rules for it when ${others().join(", ")}: see the code.`,
         size: 12,
         color: "$muted",
-        hidden: () => states().length === 0,
+        hidden: () => others().length === 0,
       }),
     );
   };
@@ -196,7 +271,10 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
         ),
         open: () => isOpen(id),
         name: () => (single() && !filtering() ? "sections" : undefined),
-        onToggle: (open) => mark(id, open),
+        onToggle: (open) => {
+          if (open) setPicked(null);
+          mark(id, open);
+        },
         padding: [0, 0, 8, 22],
         class: "border-bottom",
       },
@@ -237,5 +315,21 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
       label({ text: "Nothing matches.", color: "$muted", hidden: () => all().some((s) => shown(s.id) !== null) }),
     ),
   );
-  return { node, open: () => [...opened()] };
+  return {
+    node,
+    open: () => [...opened()],
+    styled,
+    pick: (part) => {
+      const now = styled();
+      if (now) pick(now.id, part);
+    },
+    show: (id, key) => {
+      // (A slider says so at every step of a drag.)
+      const was = untrack(picked);
+      if (untrack(opened).has(id) && was?.id === id && was.key === (key ?? "")) return;
+      if (single()) setOpened(new Set([id]));
+      else mark(id, true);
+      setPicked({ id, key: key ?? "" });
+    },
+  };
 }

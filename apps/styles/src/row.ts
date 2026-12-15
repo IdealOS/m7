@@ -44,8 +44,9 @@ export function valueRow(row: () => Row, on: RowActions): UiNode {
         class: () => `flat dot ${wrong() ? "dot-beaten" : row().origin === "here" ? "dot-here" : ""}`,
         onClick: () => setOpen(!open()),
       }),
-      label({ text: () => row().name, class: () => (row().own ? "code prop changed" : "code prop"), w: 136, truncate: true }),
-      valueControl(row, control, on),
+      label({ text: () => row().name, class: () => `code prop ${row().own ? "changed" : row().origin === "normal-state" ? "inherited" : ""}`, w: 136, truncate: true }),
+      // Greyed where it's only the Normal state's.
+      hstack({ grow: 1, w: 80, class: () => (row().origin === "normal-state" ? "inherited" : "") }, valueControl(row, control, on)),
       // Holds its place while there's nothing to put back.
       hstack(
         { w: 26 },
