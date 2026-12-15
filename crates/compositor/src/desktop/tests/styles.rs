@@ -319,6 +319,10 @@ fn the_compositor_checks_style_sheets_and_hands_out_its_own() {
         panic!()
     };
     assert!(v["css"].as_str().unwrap().contains("--accent"));
+    let fonts: Vec<&str> = v["fonts"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
+    assert!(fonts.contains(&"Inter Variable") && fonts.contains(&"Space Mono"), "{fonts:?}");
+    assert!(!fonts.contains(&"lucide"), "the icons aren't for text");
+    assert!(fonts.is_sorted());
 }
 
 #[test]

@@ -15,6 +15,7 @@ import { CLASSES, SECTIONS } from "./catalog.ts";
 import { codePane } from "./code.ts";
 import { editing } from "./editing.ts";
 import { panel } from "./panel.ts";
+import { pickers } from "./pickers.ts";
 import { previewPane } from "./preview.ts";
 import { variables } from "./variables.ts";
 
@@ -43,7 +44,7 @@ const apps = await db.query({ type: "App", limit: 500 });
 const targets = ["system", ...apps.map((a) => `app:${String(a.data.id)}`).sort()];
 const name = (t: string) => (t === "system" ? "System" : (apps.find((a) => `app:${a.data.id}` === t)?.data.name as string | undefined) ?? t);
 // The built-in system sheet: what there is to change.
-const builtin = (await request<SystemStyleResult>("compositor", "system_style", null)).css;
+const { css: builtin, fonts } = await request<SystemStyleResult>("compositor", "system_style", null);
 
 await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () => {
   const sheets = db.live({ type: TYPE, limit: 200 });
@@ -66,8 +67,9 @@ await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () 
     void db.put(TYPE, { target: t, css: t === "system" ? STARTER : "" }).catch((err: Error) => e.fail(err.message));
   });
 
-  const vars = variables(e);
-  const elements = panel(e, vars, Array.from(builtin).length);
+  const picks = pickers(e, fonts ?? []);
+  const vars = variables(e, picks);
+  const elements = panel(e, vars, picks, Array.from(builtin).length);
   const samples = [...SECTIONS, { id: CLASSES, title: "Effects" }];
 
   return vstack(
@@ -90,6 +92,6 @@ await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () 
       split({ ratio: 0.56, grow: 1 }, elements.node, previewPane(e, samples, elements.open)),
       codePane(e, builtin),
     ),
-    vars.dialog,
+    ...picks.dialogs,
   );
 });

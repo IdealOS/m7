@@ -12,7 +12,7 @@
 
 /* A row of the panel: where its value is from (in the accent where the sheet
    sets it, red where something else wins), its name (bold where the sheet sets
-   it), and a swatch to click. */
+   it), and its control. */
 .flat { background: transparent; border-color: transparent; }
 /* Flat whatever shadow the sheet being edited gives buttons. */
 .flat, .disclosure, .mistake { box-shadow: none; }
@@ -22,7 +22,10 @@
 .prop { font-size: 12px; }
 .changed { font-weight: bold; }
 .rule { font-size: 11px; }
-.swatch { border-color: var(--control-border); border-radius: var(--radius); }
+/* A colour that's a variable, by its name. */
+.chip { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; border-radius: 12px; padding: 0 10px; height: 24px; }
+.mistake-text { font-size: 12px; padding: 0 32px 4px 26px; }
+.swatch { background-grain: none; border-color: var(--control-border); border-radius: var(--radius); }
 
 /* The preview's window and menu: the system's rules give their shadows, frame
    and title bar; these only fill them in. */

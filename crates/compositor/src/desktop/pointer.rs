@@ -325,18 +325,13 @@ impl Desktop {
                     self.surface_button(node, true);
                 }
                 NodeKind::TextField | NodeKind::TextArea => {
-                    // Where the click is, before focusing: focusing a field puts
-                    // its caret at the end and scrolls there, which in a long text
-                    // would move what was clicked on.
-                    let at = self.index_at(node, rect, x, y);
-                    let mut e = Edit::new(&self.text_value(node));
-                    e.move_caret(Move::To(at), false);
-                    self.edits.insert(node, e);
-                    self.set_focus(Some(node));
-                    self.edit(node, |e| {
-                        e.move_caret(Move::To(at), false);
-                        None
-                    });
+                    if self.scrubs(node) {
+                        // Dragged, its number changes; a click edits it, once let go.
+                        let text = self.text_value(node);
+                        self.drag = Some(Drag::Scrub(Scrub { node, from: (x, y), text, active: false }));
+                        return Effect::default();
+                    }
+                    self.press_text(node, rect, x, y);
                     self.drag = Some(Drag::Text(node));
                 }
                 NodeKind::Split => self.drag = Some(Drag::Split(node)),
@@ -512,6 +507,16 @@ impl Desktop {
                 }
                 Effect::default()
             }
+            Some(Drag::Scrub(s)) => {
+                // Never moved: a click, to edit it.
+                if !s.active
+                    && let Some(rect) = self.scene.screen_rects().get(&s.node).map(|r| r.0)
+                {
+                    self.press_text(s.node, rect, s.from.0, s.from.1);
+                }
+                self.hover();
+                Effect::default()
+            }
             Some(Drag::Menu { from }) => {
                 // Held, dragged and let go over an item: that's the choice. A plain
                 // click leaves the list open for another click to choose.
@@ -543,7 +548,7 @@ impl Desktop {
         self.cursor = match over {
             Over::Edge(e) => e.cursor(),
             Over::Divider(_, true) => Shape::ResizeNs,
-            Over::Divider(_, false) | Over::Column(_) => Shape::ResizeEw,
+            Over::Divider(_, false) | Over::Column(_) | Over::Number => Shape::ResizeEw,
             Over::Text => Shape::Text,
             _ => Shape::Arrow,
         };
@@ -626,6 +631,7 @@ impl Desktop {
         }
         Some(match self.drag.as_ref()? {
             Drag::Slider(_) => "slider",
+            Drag::Scrub(_) => "number",
             Drag::Text(_) | Drag::Cells { .. } | Drag::ReadText { .. } => "select",
             Drag::Split(_) => "split",
             Drag::Scroll { .. } => "scroll",
@@ -642,7 +648,7 @@ impl Desktop {
     pub fn cursor_shape(&self) -> Shape {
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
-            Some(Drag::Column { .. }) => Shape::ResizeEw,
+            Some(Drag::Column { .. } | Drag::Scrub(_)) => Shape::ResizeEw,
             Some(Drag::Text(_) | Drag::ReadText { link: None, .. }) => Shape::Text,
             Some(Drag::Split(n)) => {
                 if self.prop(*n, "vertical").and_then(Value::as_bool) == Some(true) {
@@ -721,7 +727,8 @@ impl Desktop {
             }
         }
         if self.over_text(root, x, y) {
-            return Over::Text;
+            let field = self.scene.hit(root, x, y, |id| self.kind(id) == Some(NodeKind::TextField));
+            return if field.is_some_and(|n| self.scrubs(n)) { Over::Number } else { Over::Text };
         }
         match self.title_at(window, x, y) {
             Some(w) => Over::Title(w),
@@ -918,6 +925,14 @@ impl Desktop {
                     self.slide_to(n, r, x);
                 }
                 Drag::Slider(n)
+            }
+            Drag::Scrub(mut s) => {
+                let (x, _) = self.local(s.node, x, y);
+                let to = self.scene.node(s.node).and_then(|n| s.drag(&n.props, x));
+                if let Some(to) = to {
+                    self.scrub_to(s.node, &to);
+                }
+                Drag::Scrub(s)
             }
             Drag::Text(n) => {
                 if let Some(r) = rects(self, n) {

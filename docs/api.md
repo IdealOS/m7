@@ -837,7 +837,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `screen` | none | `{width, height, workspace, workspaces}` |
 | `check_style` | `{css}` | `{error?, errors?}`: each mistake as `{line, col, message}`, `error` the first |
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |
-| `system_style` | none | `{css}`: the built-in system sheet |
+| `system_style` | none | `{css, fonts}`: the built-in system sheet, and the font families installed |
 | `prompt` | for permd only | the user's answer |
 | `ask_print` | for printd only: `{name, title, pages?}` | `{chosen?}`: the printer, pages, copies, sides, colour and paper the user picked in the print dialog. Cancelling the request takes the dialog down |
 
@@ -1441,7 +1441,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `x` and `y` and drawn in the list's order, so moving an item later raises its
   node (keeping its id and any transition under way). Widgets
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
-  `onRange`, `onReorder` (a `virtualList`'s row dropped somewhere new, as
+  `onRange`, `onScrub` (a `textField` with `scrub`: a number dragged or stepped),
+  `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`; any node can take `onKey` (a
   `KeyEvent`: the keys nothing focused used), `focusable`, and `onCopy`,
   `onCut` and `onPaste` (Command or Ctrl with C, X or V where the focus isn't

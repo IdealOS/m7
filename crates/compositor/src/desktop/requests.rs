@@ -208,8 +208,13 @@ impl Desktop {
             self.focus = None;
         }
         self.coasting.retain(|(n, _)| scene.node(*n).is_some());
-        if let Some(Drag::Slider(n) | Drag::Text(n) | Drag::Split(n) | Drag::Scroll { node: n, .. }) =
-            &self.drag
+        if let Some(
+            Drag::Slider(n)
+            | Drag::Scrub(Scrub { node: n, .. })
+            | Drag::Text(n)
+            | Drag::Split(n)
+            | Drag::Scroll { node: n, .. },
+        ) = &self.drag
             && scene.node(*n).is_none()
         {
             self.drag = None;
@@ -409,8 +414,11 @@ impl Desktop {
                 });
             }
             method::SYSTEM_STYLE => {
-                let css = json!(protocol::scene::SystemStyleResult { css: crate::style::SYSTEM.into() });
-                self.outbox.push(Out::Respond { id, result: Ok(css) });
+                let style = protocol::scene::SystemStyleResult {
+                    css: crate::style::SYSTEM.into(),
+                    fonts: self.layout.font_families(),
+                };
+                self.outbox.push(Out::Respond { id, result: Ok(json!(style)) });
             }
             method::SCREEN => {
                 let (w, h) = self.seat.bounds();

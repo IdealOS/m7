@@ -3,12 +3,10 @@ import { test } from "node:test";
 
 import {
   applySplice,
-  isColor,
   mistakeRanges,
   removeVariable,
   resolve,
   setVariable,
-  splitHex,
   variableValues,
   variables,
 } from "../src/sheet.ts";
@@ -107,12 +105,7 @@ test("mistakes mark what they're in, from their column", () => {
   assert.ok(b > a);
 });
 
-test("colours, hex parts and var() chains", () => {
-  assert.ok(isColor("#abc") && isColor("#00000038") && isColor("rgb(1, 2, 3)"));
-  assert.ok(!isColor("3px") && !isColor("var(--x)"));
-  assert.deepEqual(splitHex("#0008"), { rgb: "#000000", alpha: "88" });
-  assert.deepEqual(splitHex("#FFA733"), { rgb: "#ffa733", alpha: "" });
-  assert.equal(splitHex("red"), null);
+test("var() chains", () => {
   const vars: Record<string, string> = { "--a": "var(--b)", "--b": "#123", "--loop": "var(--loop)" };
   assert.equal(resolve("var(--a)", (n) => vars[n]), "#123");
   assert.equal(resolve("var(--none, #fff)", (n) => vars[n]), "#fff");

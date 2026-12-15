@@ -3366,8 +3366,15 @@ export type SynthStopParams = { id: string };
 /** An oscillator's wave, as Web Audio's `OscillatorNode.type`. */
 export type SynthWave = "sine" | "square" | "sawtooth" | "triangle";
 
-/** Result of `system_style`: the built-in system style sheet, for reference. */
-export type SystemStyleResult = { css: string };
+/**
+ * Result of `system_style`: the built-in system style sheet, for reference,
+ * and what a sheet may name.
+ */
+export type SystemStyleResult = {
+  css: string;
+  /** The font families installed, by name, for a `font-family`. */
+  fonts?: string[];
+};
 
 /** The one trust level `adopt` names explicitly. */
 export type SystemTrust = "system";

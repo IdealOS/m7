@@ -14,6 +14,7 @@ import {
   batch,
   button,
   buttonGroup,
+  colorPicker,
   details,
   checkbox,
   clipboard,
@@ -1266,6 +1267,65 @@ test("details open and close by their row or chevron, one at a time when they sh
   await tick();
   assert.equal(open(), "A", "and so does a click, on the chevron too");
   assert.deepEqual(heard, ["A true", "C true", "C false", "A false", "B false", "A true"]);
+});
+
+test("the colour picker offers named colours, and cancelling puts back what it was opened on", async () => {
+  const host = fresh();
+  const heard: string[] = [];
+  let picker!: ReturnType<typeof colorPicker>;
+  const opened = openWindow({ title: "Colours" }, () => {
+    picker = colorPicker({
+      named: { title: "Theme", colors: () => [{ name: "--accent", color: "#ff0000", value: "var(--accent)" }, { name: "--text", color: "#000000", value: "var(--text)" }] },
+    });
+    return vstack({}, picker.node);
+  });
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 400 });
+  await opened;
+  await tick();
+  type Op = { op: string; id: number; type: string; props: Record<string, unknown> };
+  const ops = () => host.commits().flat() as unknown as Op[];
+  const list = ops().find((op) => op.op === "create" && op.type === "vlist")!.id;
+  const button = (text: string) => ops().find((op) => op.op === "create" && op.props.label === text)!.id;
+  const selected = () => ops().findLast((op) => op.id === list && "selected" in op.props)!.props.selected;
+  const send = async (node: number, event: string, value: unknown) => {
+    host.streams[0].part({ kind: "event", node, event, value });
+    await tick();
+  };
+
+  picker.open("#000000", (c) => heard.push(c), { value: "var(--text)", onCancel: () => heard.push("cancelled") });
+  await tick();
+  assert.deepEqual(selected(), [[1, 1]], "it opens on the named colour it is");
+  await send(button("Cancel"), "click", null);
+  assert.equal(heard.length, 0, "nothing changed, so there's nothing to put back");
+
+  picker.open("#000000", (c) => heard.push(c), { value: "var(--text)", onCancel: () => heard.push("cancelled") });
+  await tick();
+  await send(list, "selection", [[0, 0]]);
+  await send(button("Cancel"), "click", null);
+  assert.deepEqual(heard, ["var(--accent)", "cancelled"]);
+
+  // Without onCancel, what it was opened with is chosen again.
+  heard.splice(0);
+  picker.open("#000000", (c) => heard.push(c), { value: "var(--text)" });
+  await tick();
+  await send(list, "selection", [[0, 0]]);
+  await send(button("Cancel"), "click", null);
+  assert.deepEqual(heard, ["var(--accent)", "var(--text)"]);
+});
+
+test("a number field hears each step of a drag", async () => {
+  const host = fresh();
+  const heard: string[] = [];
+  const opened = openWindow({ title: "Size" }, () => textField({ value: "12px", scrub: { min: 0, step: 2 }, onScrub: (v) => heard.push(v) }));
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  type Op = { op: string; id: number; type: string; props: Record<string, unknown>; events: string[] };
+  const field = (host.commits().flat() as unknown as Op[]).find((op) => op.type === "text_field")!;
+  assert.deepEqual(field.props.scrub, { min: 0, step: 2 });
+  assert.ok(JSON.stringify(host.commits()).includes('"scrub"'));
+  host.streams[0].part({ kind: "event", node: field.id, event: "scrub", value: "14px" });
+  assert.deepEqual(heard, ["14px"]);
 });
 
 test("a style that follows a signal restyles the window as it changes", async () => {

@@ -226,7 +226,7 @@ export default () =>
 
 ### textField
 
-One line of text. `secret` hides it, for a password.
+One line of text. `secret` hides it, for a password; `scrub` makes it a number to drag.
 
 ![textField](widgets/textField.png)
 
@@ -235,9 +235,11 @@ import { label, signal, textField, vstack } from "@idealos/sdk";
 
 export default () => {
   const [name, setName] = signal("Ada");
+  const [size, setSize] = signal("12px");
   return vstack({ padding: 16, gap: 8 },
     textField({ value: name, placeholder: "Your name", onChange: setName, onSubmit: (v) => console.log("hello", v) }),
     textField({ placeholder: "Password", secret: true }),
+    textField({ value: size, scrub: { min: 8, max: 72 }, onScrub: setSize, onSubmit: setSize }),
     label({ text: () => `Hello, ${name() || "stranger"}`, color: "$muted" }));
 };
 ```
@@ -253,6 +255,8 @@ export default () => {
 | `control` | `TextControl` | Moves this widget's selection and focus from code (see `textControl`). |
 | `onSubmit` | `(value: string) => void` | Return was pressed, with the text. |
 | `secret` | `boolean` | Show bullets instead of the text (a password), and keep it off the clipboard. |
+| `scrub` | `Prop<ScrubRange \| null>` | Its text is a number, with or without a unit (`12`, `1.5rem`), to change by dragging across it: a step every few pixels, kept within this range. Up and Down step it too while it has the focus (with Shift, ten at a time), and a click edits it as text. Null, or text that isn't a number, makes it a field like any other. |
+| `onScrub` | `(value: string) => void` | It was dragged or stepped, with the text as it is now: each step, as it's made. |
 
 ### textArea
 
@@ -1001,6 +1005,7 @@ export default () => {
 | --- | --- | --- |
 | `swatches` | `readonly string[]` | Colours to offer as swatches under the sliders. |
 | `title` | `string` | The dialog's title (default "Choose a colour"). |
+| `named` | `{ title: string; colors: () => readonly NamedColor[] }` | Colours to choose by name, in a tab of their own with this title. |
 
 ## Content from services
 

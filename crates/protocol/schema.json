@@ -9091,10 +9091,18 @@
       "type": "string"
     },
     "SystemStyleResult": {
-      "description": "Result of `system_style`: the built-in system style sheet, for reference.",
+      "description": "Result of `system_style`: the built-in system style sheet, for reference,\nand what a sheet may name.",
       "properties": {
         "css": {
           "type": "string"
+        },
+        "fonts": {
+          "default": [],
+          "description": "The font families installed, by name, for a `font-family`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [

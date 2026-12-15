@@ -127,6 +127,14 @@ pub fn has_family(db: &Database, family: &str) -> bool {
     db.faces().any(|f| f.families.iter().any(|(name, _)| name == family))
 }
 
+/// The families installed, by name and in order, to choose one from: not the
+/// icon font, nor a Mac's hidden ones (`.SF NS`).
+pub fn installed(db: &Database) -> Vec<String> {
+    let names: std::collections::BTreeSet<&String> =
+        db.faces().filter_map(|f| f.families.first().map(|(name, _)| name)).collect();
+    names.into_iter().filter(|n| *n != ICON_FAMILY && !n.starts_with('.')).cloned().collect()
+}
+
 /// The first of `families` that's installed (a generic name always is), or
 /// sans-serif if none is.
 pub fn family<'a, S: AsRef<str>>(db: &Database, families: &'a [S]) -> Family<'a> {

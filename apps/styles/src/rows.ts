@@ -155,6 +155,16 @@ export function filtered(section: Section, variables: readonly string[], text: s
   return parts.size > 0 || vars ? { parts, variables: vars ? "matching" : "none" } : null;
 }
 
+/** What the compositor says is wrong with the sheet's own value for a row, if
+ * anything is: the mistake whose mark is in its declaration. */
+export function mistakeIn(
+  row: Row, mistakes: readonly { message: string }[], marks: readonly (readonly [number, number])[],
+): string | null {
+  const own = row.own?.decl;
+  const i = own ? marks.findIndex(([from]) => from >= own.start && from < own.end) : -1;
+  return mistakes[i]?.message ?? null;
+}
+
 const FOR: Record<Scope, string> = { both: "", light: " for the light theme", dark: " for the dark theme" };
 const THEMES: Record<Scope, string> = { both: "both themes", light: "the light theme", dark: "the dark theme" };
 
