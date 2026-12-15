@@ -129,13 +129,24 @@ pub fn serve(sock: &UnixStream) -> io::Result<()> {
             }
             _ => return Err(io::Error::other("pdfd asked for something unknown")),
         };
-        match doc.render(page as usize, width, height) {
+        let drawn = match &doc {
+            Source::Pdf(doc) => doc.render(page as usize, width, height),
+            Source::Picture(p) if page == 0 => p.render(width, height),
+            Source::Picture(_) => None,
+        };
+        match drawn {
             Some((w, h, rgba)) => {
                 write_reply(sock, &Reply { width: Some(w), height: Some(h), ..Reply::default() }, &rgba)?
             }
             None => write_reply(sock, &failed(format!("page {} has nothing to draw", page + 1)), &[])?,
         }
     }
+}
+
+/// What the worker was sent: a PDF, or a picture, which is one page.
+enum Source {
+    Pdf(pdf::Document),
+    Picture(pdf::picture::Picture),
 }
 
 /// `N` big-endian words.
@@ -164,9 +175,14 @@ fn words_sheet([page, width, height, x, y, page_width, page_height, flags]: [u32
 }
 
 /// Answer a `p` request: the sheet's size, then its rows.
-fn serve_sheet(sock: &UnixStream, doc: &pdf::Document) -> io::Result<()> {
+fn serve_sheet(sock: &UnixStream, doc: &Source) -> io::Result<()> {
     let (page, sheet) = words_sheet(read_words(sock)?);
-    let Some(drawn) = doc.draw_sheet(page as usize, sheet) else {
+    let drawn = match doc {
+        Source::Pdf(doc) => doc.draw_sheet(page as usize, sheet),
+        Source::Picture(p) if page == 0 => p.draw_sheet(sheet),
+        Source::Picture(_) => None,
+    };
+    let Some(drawn) = drawn else {
         return write_reply(sock, &failed(format!("page {} has nothing to print", page + 1)), &[]);
     };
     let size = Reply { width: Some(sheet.width), height: Some(sheet.height), ..Reply::default() };
@@ -176,8 +192,8 @@ fn serve_sheet(sock: &UnixStream, doc: &pdf::Document) -> io::Result<()> {
     out.flush()
 }
 
-/// Open the PDF in `file`: the reply saying what it is, and the document.
-fn open(file: &File) -> (Reply, Option<pdf::Document>) {
+/// Open the PDF or picture in `file`: the reply saying what it is, and the document.
+fn open(file: &File) -> (Reply, Option<Source>) {
     let len = match file.metadata() {
         Ok(m) => m.len(),
         Err(e) => return (failed(format!("reading it: {e}")), None),
@@ -191,9 +207,13 @@ fn open(file: &File) -> (Reply, Option<pdf::Document>) {
         return (failed(format!("reading it: {e}")), None);
     }
     if pdf::picture::is_picture(&bytes) {
-        bytes = match pdf::picture::page(&bytes) {
-            Ok(pdf) => pdf,
-            Err(why) => return (failed(why), None),
+        return match pdf::picture::Picture::read(&bytes) {
+            Ok(p) => {
+                let sizes = size_runs([p.page_size()]);
+                let reply = Reply { pages: Some(1), sizes: Some(sizes), ..Reply::default() };
+                (reply, Some(Source::Picture(p)))
+            }
+            Err(why) => (failed(why), None),
         };
     }
     match pdf::Document::open(bytes) {
@@ -201,7 +221,7 @@ fn open(file: &File) -> (Reply, Option<pdf::Document>) {
             let pages = doc.page_count().min(MAX_PAGES as usize);
             let sizes = size_runs((0..pages).map(|i| doc.page_size(i).unwrap_or((0.0, 0.0))));
             let reply = Reply { pages: Some(pages as u32), sizes: Some(sizes), ..Reply::default() };
-            (reply, Some(doc))
+            (reply, Some(Source::Pdf(doc)))
         }
         Err(pdf::OpenError::Locked) => (Reply { locked: true, ..Reply::default() }, None),
         Err(pdf::OpenError::Invalid) => (failed("it isn't a PDF that can be read"), None),

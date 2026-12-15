@@ -1,7 +1,9 @@
-//! A JPEG or PNG as a PDF of one page, so a picture is printed as a document is.
+//! A JPEG or PNG to print, as a document of one page.
 //!
 //! The page is far bigger than any paper, in the picture's shape: printing shrinks a
-//! page that's too big to fit inside the margins, so a picture fills its sheet.
+//! page that's too big to fit inside the margins, so a picture fills its sheet. It's
+//! drawn straight onto the sheet, a row at a time, as a sheet held whole and a big
+//! photo together take more memory than a worker may have.
 
 use std::io::Cursor;
 
@@ -13,7 +15,10 @@ const MAX_PIXELS: u64 = 4096 * 4096;
 /// The most pixels a JPEG may have: as many as a photo of 8192 × 12288.
 const MAX_JPEG_PIXELS: u64 = 96 * 1024 * 1024;
 
-/// Whether `bytes` begin as a picture [`page`] takes.
+/// The longest side it's drawn at: as for a page.
+const MOST_SIDE: u32 = u16::MAX as u32;
+
+/// Whether `bytes` begin as a picture [`Picture::read`] takes.
 pub fn is_picture(bytes: &[u8]) -> bool {
     is_jpeg(bytes) || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
 }
@@ -22,61 +27,134 @@ fn is_jpeg(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0xff, 0xd8, 0xff])
 }
 
-/// Pixels as RGB, and the EXIF orientation to show them by.
-struct Pixels {
+/// A picture read from a file: RGB as it's stored, and the EXIF orientation to show
+/// it by.
+pub struct Picture {
     width: u32,
     height: u32,
     rgb: Vec<u8>,
     orientation: u16,
 }
 
-/// A PDF whose one page is the picture in `bytes`, the right way up.
-pub fn page(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let p = if is_jpeg(bytes) { jpeg(bytes)? } else { png(bytes)? };
-    if p.width == 0 || p.height == 0 || p.rgb.len() as u64 != u64::from(p.width) * u64::from(p.height) * 3 {
-        return Err("the picture is empty or cut short".into());
+impl Picture {
+    pub fn read(bytes: &[u8]) -> Result<Picture, String> {
+        let p = if is_jpeg(bytes) { jpeg(bytes)? } else { png(bytes)? };
+        if p.width == 0 || p.height == 0 || p.rgb.len() as u64 != u64::from(p.width) * u64::from(p.height) * 3
+        {
+            return Err("the picture is empty or cut short".into());
+        }
+        Ok(p)
     }
-    let sideways = p.orientation >= 5;
-    let (w, h) = if sideways { (p.height, p.width) } else { (p.width, p.height) };
-    let scale = SIDE / w.max(h) as f32;
-    let (w, h) = ((w as f32 * scale).max(1.0), (h as f32 * scale).max(1.0));
-    // Where the unit square an image is drawn in goes on the page (up is up), as TIFF
-    // numbers the orientations.
-    let [a, b, c, d, e, f] = match p.orientation {
-        2 => [-w, 0.0, 0.0, h, w, 0.0],
-        3 => [-w, 0.0, 0.0, -h, w, h],
-        4 => [w, 0.0, 0.0, -h, 0.0, h],
-        5 => [0.0, -h, -w, 0.0, w, h],
-        6 => [0.0, -h, w, 0.0, 0.0, h],
-        7 => [0.0, h, w, 0.0, 0.0, 0.0],
-        8 => [0.0, h, -w, 0.0, w, 0.0],
-        _ => [w, 0.0, 0.0, h, 0.0, 0.0],
-    };
-    let draw = format!("{a} {b} {c} {d} {e} {f} cm /P Do");
-    let image = format!(
-        "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB \
-         /BitsPerComponent 8 /Length {} >>\nstream\n",
-        p.width,
-        p.height,
-        p.rgb.len()
-    );
-    Ok(crate::write::pdf(
-        &[
-            b"<< /Type /Catalog /Pages 2 0 R >>",
-            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Contents 4 0 R \
-                 /Resources << /XObject << /P 5 0 R >> >> >>"
-            )
-            .as_bytes(),
-            format!("<< /Length {} >>\nstream\n{draw}\nendstream", draw.len()).as_bytes(),
-            &[image.as_bytes(), &p.rgb, b"\nendstream"].concat(),
-        ],
-        "/Root 1 0 R",
-    ))
+
+    /// Its size the right way up, in its own pixels.
+    fn shown(&self) -> (u32, u32) {
+        if self.orientation >= 5 { (self.height, self.width) } else { (self.width, self.height) }
+    }
+
+    /// The size of its page, in points.
+    pub fn page_size(&self) -> (f32, f32) {
+        let (w, h) = self.shown();
+        let scale = SIDE / w.max(h) as f32;
+        ((w as f32 * scale).max(1.0), (h as f32 * scale).max(1.0))
+    }
+
+    /// Fitted to a box `w` by `h`, whole and in shape. None if the box is empty.
+    pub(crate) fn fitted(&self, w: u32, h: u32) -> Option<Fitted<'_>> {
+        if w == 0 || h == 0 || w > MOST_SIDE || h > MOST_SIDE {
+            return None;
+        }
+        let (pw, ph) = self.shown();
+        let scale = (w as f32 / pw as f32).min(h as f32 / ph as f32);
+        let side = |side: u32, most: u32| ((side as f32 * scale).round() as u32).clamp(1, most);
+        let (w, h) = (side(pw, w), side(ph, h));
+        let step = |of: u32, over: u32| (u64::from(of) << 16) / u64::from(over);
+        Some(Fitted { picture: self, w, h, step: (step(pw, w), step(ph, h)) })
+    }
+
+    /// Drawn as large as fits, as [`crate::Document::render`] draws a page.
+    pub fn render(&self, max_width: u32, max_height: u32) -> Option<(u32, u32, Vec<u8>)> {
+        let f = self.fitted(max_width, max_height)?;
+        let pixels = (0..f.h).flat_map(|y| (0..f.w).map(move |x| (x, y)));
+        let rgba = pixels.flat_map(|(x, y)| {
+            let [r, g, b] = f.pixel(x, y);
+            [r, g, b, 255]
+        });
+        Some((f.w, f.h, rgba.collect()))
+    }
+
+    /// The pixel at (`x`, `y`) the right way up.
+    fn at(&self, x: u32, y: u32) -> [u8; 3] {
+        let (right, bottom) = (self.width - 1, self.height - 1);
+        // As TIFF numbers the orientations.
+        let (x, y) = match self.orientation {
+            2 => (right - x, y),
+            3 => (right - x, bottom - y),
+            4 => (x, bottom - y),
+            5 => (y, x),
+            6 => (y, bottom - x),
+            7 => (right - y, bottom - x),
+            8 => (right - y, x),
+            _ => (x, y),
+        };
+        let at = (y as usize * self.width as usize + x as usize) * 3;
+        [self.rgb[at], self.rgb[at + 1], self.rgb[at + 2]]
+    }
 }
 
-fn jpeg(bytes: &[u8]) -> Result<Pixels, String> {
+/// A picture scaled to a size, worked out a pixel at a time, so that it takes no
+/// memory however big that is.
+pub(crate) struct Fitted<'a> {
+    picture: &'a Picture,
+    w: u32,
+    h: u32,
+    /// How far apart its pixels are in the picture, in 65536ths.
+    step: (u64, u64),
+}
+
+impl Fitted<'_> {
+    /// The pixel at (`x`, `y`), white outside the picture.
+    pub(crate) fn pixel(&self, x: u32, y: u32) -> [u8; 3] {
+        if x >= self.w || y >= self.h {
+            return [255; 3];
+        }
+        let (w, h) = self.picture.shown();
+        let (across, down) = self.step;
+        if across.max(down) >= 2 << 16 {
+            // Much smaller than it is: the average of what the pixel covers.
+            let span = |n: u32, step: u64, most: u32| {
+                let from = ((u64::from(n) * step) >> 16) as u32;
+                let to = ((u64::from(n + 1) * step) >> 16) as u32;
+                from.min(most - 1)..to.clamp(from.min(most - 1) + 1, most)
+            };
+            let (xs, ys) = (span(x, across, w), span(y, down, h));
+            let n = (xs.len() * ys.len()) as u32;
+            let mut sum = [0u32; 3];
+            for y in ys {
+                for x in xs.clone() {
+                    for (sum, v) in sum.iter_mut().zip(self.picture.at(x, y)) {
+                        *sum += u32::from(v);
+                    }
+                }
+            }
+            return sum.map(|v| ((v + n / 2) / n) as u8);
+        }
+        // Between the four nearest, by how near each is.
+        let between = |n: u32, step: u64, most: u32| {
+            let at = (u64::from(n) * step + step / 2).saturating_sub(1 << 15);
+            let first = ((at >> 16) as u32).min(most - 1);
+            (first, (first + 1).min(most - 1), (at >> 8 & 0xff) as u32)
+        };
+        let ((x0, x1, fx), (y0, y1, fy)) = (between(x, across, w), between(y, down, h));
+        let p = |x, y| self.picture.at(x, y).map(u32::from);
+        let (a, b, c, d) = (p(x0, y0), p(x1, y0), p(x0, y1), p(x1, y1));
+        [0, 1, 2].map(|i| {
+            let (top, bottom) = (a[i] * (256 - fx) + b[i] * fx, c[i] * (256 - fx) + d[i] * fx);
+            ((top * (256 - fy) + bottom * fy + (1 << 15)) >> 16) as u8
+        })
+    }
+}
+
+fn jpeg(bytes: &[u8]) -> Result<Picture, String> {
     use jpeg_decoder::{Decoder, PixelFormat};
     let mut decoder = Decoder::new(Cursor::new(bytes));
     decoder.read_info().map_err(|e| format!("it isn't a JPEG that can be read: {e}"))?;
@@ -109,7 +187,7 @@ fn jpeg(bytes: &[u8]) -> Result<Pixels, String> {
             data.as_chunks::<4>().0.iter().flat_map(|p| [0, 1, 2].map(|i| times(p[i], p[3]))).collect()
         }
     };
-    Ok(Pixels { width, height, rgb, orientation })
+    Ok(Picture { width, height, rgb, orientation })
 }
 
 /// The orientation in a photo's EXIF, 1 (upright) if it doesn't say.
@@ -121,7 +199,7 @@ fn orientation(tiff: &[u8]) -> u16 {
         .unwrap_or(1) as u16
 }
 
-fn png(bytes: &[u8]) -> Result<Pixels, String> {
+fn png(bytes: &[u8]) -> Result<Picture, String> {
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().map_err(|e| format!("it isn't a PNG that can be read: {e}"))?;
@@ -145,13 +223,13 @@ fn png(bytes: &[u8]) -> Result<Pixels, String> {
         png::ColorType::Grayscale => data.iter().flat_map(|&g| [g; 3]).collect(),
         png::ColorType::Indexed => return Err("the PNG's palette wasn't read".into()),
     };
-    Ok(Pixels { width, height, rgb, orientation: 1 })
+    Ok(Picture { width, height, rgb, orientation: 1 })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Document;
+    use crate::Sheet;
 
     const RED: [u8; 3] = [255, 0, 0];
     const BLUE: [u8; 3] = [0, 0, 255];
@@ -179,9 +257,7 @@ mod tests {
 
     /// The picture's page drawn to fit 40 × 40, as (width, height, pixel at).
     fn drawn(picture: &[u8]) -> (u32, u32, impl Fn(u32, u32) -> [u8; 3] + use<>) {
-        let doc = Document::open(page(picture).unwrap()).unwrap();
-        assert_eq!(doc.page_count(), 1);
-        let (w, h, rgba) = doc.render(0, 40, 40).unwrap();
+        let (w, h, rgba) = Picture::read(picture).unwrap().render(40, 40).unwrap();
         (w, h, move |x, y| {
             let at = ((y * w + x) * 4) as usize;
             [rgba[at], rgba[at + 1], rgba[at + 2]]
@@ -196,8 +272,7 @@ mod tests {
     fn a_picture_is_a_big_page_of_its_shape() {
         let png = png_of(4, 2, png::ColorType::Rgb, &[RED, RED, BLUE, BLUE, RED, RED, BLUE, BLUE].concat());
         assert!(is_picture(&png) && is_picture(&jpeg_of(1)) && !is_picture(b"%PDF-1.7"));
-        let doc = Document::open(page(&png).unwrap()).unwrap();
-        assert_eq!(doc.page_size(0), Some((14_400.0, 7_200.0)));
+        assert_eq!(Picture::read(&png).unwrap().page_size(), (14_400.0, 7_200.0));
         let (w, h, at) = drawn(&png);
         assert_eq!((w, h), (40, 20));
         assert!(near(at(4, 10), RED) && near(at(35, 10), BLUE));
@@ -224,6 +299,49 @@ mod tests {
     }
 
     #[test]
+    fn it_goes_on_a_sheet_where_its_put_turned_to_suit_the_paper() {
+        let p = Picture::read(&jpeg_of(1)).unwrap();
+        let sheet = Sheet {
+            width: 30,
+            height: 50,
+            x: 5,
+            y: 5,
+            page_width: 20,
+            page_height: 40,
+            turned: true,
+            mirror_x: false,
+            mirror_y: false,
+            gray: false,
+        };
+        let mut rows: Vec<Vec<u8>> = Vec::new();
+        let each = |r: &[u8]| {
+            rows.push(r.to_vec());
+            Ok::<(), ()>(())
+        };
+        p.draw_sheet(sheet).unwrap().rows(each).unwrap();
+        let at = |x: usize, y: usize| [rows[y][x * 3], rows[y][x * 3 + 1], rows[y][x * 3 + 2]];
+        // Turned clockwise, its left is at the top.
+        assert!(near(at(15, 8), RED) && near(at(15, 41), BLUE));
+        assert_eq!((at(2, 25), at(27, 25), at(15, 2), at(15, 47)), ([255; 3], [255; 3], [255; 3], [255; 3]));
+        assert!(p.draw_sheet(Sheet { page_width: 0, ..sheet }).is_none());
+        assert!(p.draw_sheet(Sheet { page_width: 70_000, ..sheet }).is_none());
+    }
+
+    #[test]
+    fn made_smaller_its_averaged_and_bigger_its_smooth() {
+        let dots: Vec<u8> =
+            (0..64).flat_map(|i| [if (i % 8 + i / 8) % 2 == 0 { 0 } else { 255 }; 3]).collect();
+        let dots = Picture::read(&png_of(8, 8, png::ColorType::Rgb, &dots)).unwrap();
+        let (.., small) = dots.render(2, 2).unwrap();
+        assert!(small.as_chunks::<4>().0.iter().all(|p| p[0].abs_diff(128) < 2), "{small:?}");
+        let ramp = Picture::read(&png_of(2, 1, png::ColorType::Grayscale, &[0, 200])).unwrap();
+        let (w, _, big) = ramp.render(8, 8).unwrap();
+        let row: Vec<u8> = big.as_chunks::<4>().0[..w as usize].iter().map(|p| p[0]).collect();
+        assert_eq!((row[0], row[7]), (0, 200));
+        assert!(row.is_sorted() && row[3] > 60 && row[4] < 140, "{row:?}");
+    }
+
+    #[test]
     fn see_through_parts_show_the_paper() {
         let (.., at) = drawn(&png_of(2, 1, png::ColorType::Rgba, &[0, 0, 0, 0, 0, 0, 255, 255]));
         assert!(near(at(4, 10), [255; 3]) && near(at(35, 10), BLUE));
@@ -234,11 +352,11 @@ mod tests {
     #[test]
     fn what_cant_be_read_is_refused() {
         let png = png_of(2, 1, png::ColorType::Grayscale, &[0, 255]);
-        assert!(page(&png[..40]).is_err());
-        assert!(page(&jpeg_of(1)[..60]).is_err());
+        assert!(Picture::read(&png[..40]).is_err());
+        assert!(Picture::read(&jpeg_of(1)[..60]).is_err());
         // A header that says 60000 × 60000.
         let mut big = png;
         big[16..24].copy_from_slice(&[0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60]);
-        assert!(page(&big).is_err());
+        assert!(Picture::read(&big).is_err());
     }
 }

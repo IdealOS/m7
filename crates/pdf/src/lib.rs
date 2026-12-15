@@ -13,7 +13,6 @@ pub mod picture;
 mod sheet;
 mod strings;
 mod text;
-mod write;
 
 #[doc(hidden)]
 pub mod sample;
