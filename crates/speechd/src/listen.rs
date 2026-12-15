@@ -4,7 +4,8 @@
 //! They live beside the voices, as `tools/install-voices` lays them out:
 //!
 //! ```text
-//! VOICES/runtime/sherpa-onnx-offline       sherpa-onnx 1.13.8's recognizer
+//! VOICES/runtime/sherpa-onnx-offline       sherpa-onnx 1.13.8's recognizer, and
+//!                                          the libraries beside it (see voices)
 //! VOICES/moonshine-v2-tiny/                encoder_model.ort, decoder_model_merged.ort, tokens.txt
 //! VOICES/moonshine-v2-base/                the same files
 //! VOICES/clips/jfk.wav                     the sample clips
@@ -88,7 +89,7 @@ impl KnownRecognizer {
     /// The files it needs, under `voices`.
     pub fn files(&self, voices: &Path) -> Vec<PathBuf> {
         let d = voices.join(self.id);
-        let mut files = vec![voices.join(RUNTIME)];
+        let mut files = vec![voices.join(RUNTIME), voices.join(crate::voices::ONNX_LIBRARY)];
         files.extend(MODEL_FILES.iter().map(|f| d.join(f)));
         files
     }
@@ -170,7 +171,7 @@ impl Listener for Runtime {
         input: &mut File,
         stop: &AtomicBool,
     ) -> Result<Heard, Failed> {
-        let dir = self.scratch.join("listening");
+        let dir = self.scratch().join("listening");
         fresh_dir(&dir)?;
         // A copy in its own directory: the sandbox lets it read only that and
         // the voices directory.
@@ -185,7 +186,7 @@ impl Listener for Runtime {
             let _ = std::fs::remove_dir_all(&dir);
             return Err(Failed::Runtime(format!("the speech is over {} MB", MAX_INPUT / 1024 / 1024)));
         }
-        let ran = self.run(&self.voices.join(RUNTIME), &recognizer.args(&self.voices), &dir, stop);
+        let ran = self.run(&self.voices().join(RUNTIME), &recognizer.args(self.voices()), &dir, stop);
         let _ = std::fs::remove_dir_all(&dir);
         let ran = ran?;
         let (decode, audio) = timings(&ran.err).ok_or_else(|| {
@@ -317,7 +318,7 @@ mod tests {
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let wav = dir.join("in.wav");
         std::fs::write(&wav, b"RIFF").unwrap();
-        let r = Runtime { voices, scratch: dir.join("scratch"), sandboxed: false };
+        let r = Runtime::new(voices, dir.join("scratch"), false);
         let heard = r
             .hear(find("moonshine-v2-tiny").unwrap(), &mut File::open(&wav).unwrap(), &AtomicBool::new(false))
             .unwrap();

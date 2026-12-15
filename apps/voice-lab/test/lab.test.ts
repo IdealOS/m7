@@ -10,6 +10,7 @@ import {
   errorsText,
   errorText,
   firstRecognizer,
+  firstSoundText,
   firstVoice,
   installText,
   listenPhaseText,
@@ -43,6 +44,20 @@ test("the parts of a speak move it from making the speech to speaking, keeping t
   assert.deepEqual(p, { kind: "synthesizing", voice: "piper" });
   p = onPart(p, { state: "speaking", timing });
   assert.deepEqual(p, { kind: "speaking", voice: "piper", timing });
+  p = onPart(p, { state: "speaking", timing, piece: { index: 1, count: 3 } });
+  assert.deepEqual(p, { kind: "speaking", voice: "piper", timing, piece: { index: 1, count: 3 } });
+  assert.match(phaseText(p, name), /^Speaking piece 2 of 3\. 2\.76 s of speech/);
+  // A piece that's all of it reads as plain speaking.
+  p = onPart(p, { state: "speaking", timing, piece: { index: 0, count: 1 } });
+  assert.match(phaseText(p, name), /^Speaking\. 2\.76 s/);
+});
+
+test("a streamed run says how many pieces, and runs say when they were first heard", () => {
+  const run = { n: 1, voice: "piper", chars: 140, timing, firstSound: 0.8412, pieces: 3 };
+  assert.match(runText(run, name), /^Piper, 140 characters, streamed in 3 pieces: 2\.76 s of speech/);
+  assert.equal(runText({ ...run, pieces: 1, error: "Stopped." }, name), "Piper, 140 characters, streamed in 1 piece: Stopped.");
+  assert.equal(firstSoundText(run), "First sound after 0.84 s");
+  assert.equal(firstSoundText({ n: 2, voice: "piper", chars: 1 }), "");
 });
 
 test("timings read as seconds and a real-time factor", () => {

@@ -2,13 +2,14 @@
 // in Node: what's happening to the utterance under way, the runs so far, and
 // how each is said.
 
-import type { Clip, ListenPart, Progress, RecognitionTiming, Recognizer, SpeakPart, Timing, Voice } from "@idealos/sdk";
+import type { Clip, ListenPart, Piece, Progress, RecognitionTiming, Recognizer, SpeakPart, Timing, Voice } from "@idealos/sdk";
 
 /** What the lab is doing. */
 export type Phase =
   | { kind: "idle" }
   | { kind: "synthesizing"; voice: string }
-  | { kind: "speaking"; voice: string; timing: Timing }
+  /** `piece` is which piece is playing, when it's streamed. */
+  | { kind: "speaking"; voice: string; timing: Timing; piece?: Piece }
   | { kind: "failed"; message: string };
 
 /** A finished (or stopped) utterance, newest first in the list. */
@@ -19,6 +20,10 @@ export interface Run {
   /** How many characters were said. */
   chars: number;
   timing?: Timing;
+  /** Seconds from asking to hearing it start. */
+  firstSound?: number;
+  /** How many pieces it was made in, when it was streamed. */
+  pieces?: number;
   /** Why it didn't finish, if it didn't. */
   error?: string;
 }
@@ -34,7 +39,8 @@ export const SAMPLE =
 /** The phase after a streamed `speak` part. */
 export function onPart(phase: Phase, part: SpeakPart): Phase {
   const voice = phase.kind === "synthesizing" || phase.kind === "speaking" ? phase.voice : "";
-  return part.state === "synthesizing" ? { kind: "synthesizing", voice } : { kind: "speaking", voice, timing: part.timing };
+  if (part.state === "synthesizing") return { kind: "synthesizing", voice };
+  return part.piece ? { kind: "speaking", voice, timing: part.timing, piece: part.piece } : { kind: "speaking", voice, timing: part.timing };
 }
 
 /** `runs` with `run` added at the front, keeping at most {@link MAX_RUNS}. */
@@ -68,6 +74,9 @@ export function phaseText(phase: Phase, voiceName: (id: string) => string): stri
     case "synthesizing":
       return `${voiceName(phase.voice)} is making the speech…`;
     case "speaking":
+      if (phase.piece && phase.piece.count > 1) {
+        return `Speaking piece ${phase.piece.index + 1} of ${phase.piece.count}. ${timingText(phase.timing)}.`;
+      }
       return `Speaking. ${timingText(phase.timing)}.`;
     case "failed":
       return phase.message;
@@ -122,14 +131,14 @@ export function anyMissing(voices: Voice[], recognizers: Recognizer[], clips: Cl
 export function installText(install: Install, missing: boolean): string {
   switch (install.kind) {
     case "installing":
-      return "Installing the voices. This fetches about 630 MB from GitHub and keeps 340 MB.";
+      return "Installing the voices. This fetches about 300 MB from GitHub and keeps 340 MB.";
     case "done":
       return "The voices are installed.";
     case "failed":
       return `Installing the voices failed: ${install.message}`;
     case "idle":
       return missing
-        ? "The voices aren't installed. Install them from GitHub: about 630 MB to fetch, 340 MB kept."
+        ? "The voices aren't installed. Install them from GitHub: about 300 MB to fetch, 340 MB kept."
         : "The voices are installed.";
   }
 }
@@ -141,10 +150,15 @@ export function showInstall(install: Install, missing: boolean): boolean {
 
 /** A run's row: the voice, how long, and how fast. */
 export function runText(run: Run, voiceName: (id: string) => string): string {
-  const head = `${voiceName(run.voice)}, ${run.chars} characters`;
+  const head = `${voiceName(run.voice)}, ${run.chars} characters${run.pieces ? `, streamed in ${run.pieces} ${run.pieces === 1 ? "piece" : "pieces"}` : ""}`;
   if (run.error) return `${head}: ${run.error}`;
   if (!run.timing) return head;
   return `${head}: ${timingText(run.timing)}`;
+}
+
+/** When a run was first heard: `First sound after 0.84 s`, or nothing if not known. */
+export function firstSoundText(run: Run): string {
+  return run.firstSound && run.firstSound > 0 ? `First sound after ${secs(run.firstSound)}` : "";
 }
 
 // Recognizing: speechd's `listen` hears a sample clip, or speech it makes from

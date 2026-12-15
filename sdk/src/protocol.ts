@@ -2220,6 +2220,14 @@ export type PageParams = { id: string };
  */
 export type PageSizes = { width: number; height: number; count: number };
 
+/** Which piece of a `stream`ed utterance is playing. */
+export type Piece = {
+  /** Counting from 0. */
+  index: number;
+  /** How many pieces there are. */
+  count: number;
+};
+
 /**
  * Params of `pin`: pin (or with `pinned` false, unpin) document `id`'s version
  * after change set `change_set`, so history compaction keeps it.
@@ -2843,17 +2851,33 @@ export type SpeakParams = {
   voice: string;
   /** What to say: 1 to `MAX_TEXT` bytes, not all space. */
   text: string;
+  /**
+   * Make and play it a piece at a time (a sentence or a few), each piece
+   * playing as soon as it's made while the next is made, rather than all of
+   * it once it's all made.
+   */
+  stream?: boolean;
 };
 
 /** Each part of a streamed `speak`. */
 export type SpeakPart =
   /** The runtime is making the speech. */
   | { state: "synthesizing" }
-  /** The speech is made, and starting to play. */
-  | { state: "speaking"; timing: Timing };
+  /**
+   * The speech (or, with `stream`, a piece of it) is made, and starting to
+   * play; `timing` is making that piece's.
+   */
+  | { state: "speaking"; timing: Timing; piece?: Piece | null };
 
 /** `speak`'s answer, once the speech has been heard to its end. */
-export type SpeakResult = { timing: Timing };
+export type SpeakResult = {
+  /** Making all of it: with `stream`, the pieces' timings added up. */
+  timing: Timing;
+  /** Seconds from the request to the speech starting to play. */
+  firstSound?: number;
+  /** How many pieces it was made in: 1 without `stream`. */
+  pieces?: number;
+};
 
 /**
  * Params of `splice`: edit the text at field `path` (dotted, such as `body` or
@@ -3251,7 +3275,10 @@ export type TimelineParams = {
 
 /** How long making an utterance took, in seconds. */
 export type Timing = {
-  /** From starting the runtime to having the speech, loading the model included. */
+  /**
+   * From asking for the speech to having it, loading the voice's model
+   * included when it wasn't loaded already.
+   */
   total: number;
   /** Making the speech, without loading the model. */
   generate: number;

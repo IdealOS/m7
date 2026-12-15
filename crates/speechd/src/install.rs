@@ -5,8 +5,8 @@
 //! The same five archives, from the same sherpa-onnx releases on GitHub, are
 //! streamed straight through bzip2 and tar, and only the files speechd reads
 //! are kept (as [`voices`](crate::voices) and [`listen`](crate::listen) lay
-//! them out). Nothing is saved but those files, so the 300 MB runtime archive
-//! never sits on the disk.
+//! them out). Nothing is saved but those files, so no archive ever sits on the
+//! disk.
 //!
 //! Each archive's SHA-256 is checked over every byte as it streams by, and its
 //! size must be the one below. The files go into a new directory beside the
@@ -52,7 +52,8 @@ impl Archive {
     }
 }
 
-/// The runtime's two programs, for the machine speechd runs on.
+/// The runtime: sherpa-onnx's C library and the one it needs, and its recognizer
+/// (which finds that one beside it), for the machine speechd runs on.
 const fn runtime(path: &'static str, sha256: &'static str, size: u64) -> Archive {
     Archive {
         name: "the speech runtime",
@@ -60,8 +61,12 @@ const fn runtime(path: &'static str, sha256: &'static str, size: u64) -> Archive
         sha256,
         size,
         keep: &[
-            ("bin/sherpa-onnx-offline-tts", "runtime/sherpa-onnx-offline-tts"),
             ("bin/sherpa-onnx-offline", "runtime/sherpa-onnx-offline"),
+            // One of each pair is in an archive: .so for Linux, .dylib for a Mac.
+            ("lib/libsherpa-onnx-c-api.so", "runtime/libsherpa-onnx-c-api.so"),
+            ("lib/libonnxruntime.so", "runtime/libonnxruntime.so"),
+            ("lib/libsherpa-onnx-c-api.dylib", "runtime/libsherpa-onnx-c-api.dylib"),
+            ("lib/libonnxruntime.dylib", "runtime/libonnxruntime.dylib"),
         ],
     }
 }
@@ -70,27 +75,27 @@ const fn runtime(path: &'static str, sha256: &'static str, size: u64) -> Archive
 pub fn runtime_archive() -> Option<Archive> {
     if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
         Some(runtime(
-            "v1.13.8/sherpa-onnx-v1.13.8-linux-aarch64-static.tar.bz2",
-            "d1c621ed68f2ff77738505ba0137b947141c27e431c12f266a6b4ba218e78a4e",
-            357_653_027,
+            "v1.13.8/sherpa-onnx-v1.13.8-linux-aarch64-shared-cpu.tar.bz2",
+            "4e3734f82bc1379fd91f219f5869c7e9d03b7a4f7561907d8abca4849c51a789",
+            28_091_778,
         ))
     } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         Some(runtime(
-            "v1.13.8/sherpa-onnx-v1.13.8-linux-x64-static.tar.bz2",
-            "d265986f7b990026e45bca573415575140106a2c663014924037d8f2c2e297cc",
-            404_135_811,
+            "v1.13.8/sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+            "c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4",
+            28_156_791,
         ))
     } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         Some(runtime(
-            "v1.13.8/sherpa-onnx-v1.13.8-osx-arm64-static.tar.bz2",
-            "d97d56f677168b0a35cf96e587f65e4f036fe5776e40476e4f84e3f47cd4d978",
-            250_713_094,
+            "v1.13.8/sherpa-onnx-v1.13.8-osx-arm64-shared.tar.bz2",
+            "b10e5c7e2c30ea03de9c442655d14860d9edc475c6251d58a8f5f06e913a1d56",
+            20_314_448,
         ))
     } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
         Some(runtime(
-            "v1.13.8/sherpa-onnx-v1.13.8-osx-x64-static.tar.bz2",
-            "74dccfe7e35c6d0cc63021d4e85e4c83d73d93a30de336f358046eb7f41f36d8",
-            286_373_738,
+            "v1.13.8/sherpa-onnx-v1.13.8-osx-x64-shared.tar.bz2",
+            "54aad64acee9d2d596535a6080d6f22602a720af5460e1d50461b1e1b06bee40",
+            22_846_038,
         ))
     } else {
         None
@@ -420,7 +425,7 @@ mod tests {
         let rt = tarball(
             "sherpa",
             &[
-                ("bin/sherpa-onnx-offline-tts", "tts", 0o755),
+                ("lib/libsherpa-onnx-c-api.so", "library", 0o755),
                 ("bin/sherpa-onnx-offline", "asr", 0o755),
                 ("bin/something-else", "no", 0o755),
                 ("lib/big.a", "no", 0o644),
@@ -442,8 +447,8 @@ mod tests {
                 sha256: sha(&rt),
                 size: rt.len() as u64,
                 keep: &[
-                    ("bin/sherpa-onnx-offline-tts", "runtime/sherpa-onnx-offline-tts"),
                     ("bin/sherpa-onnx-offline", "runtime/sherpa-onnx-offline"),
+                    ("lib/libsherpa-onnx-c-api.so", "runtime/libsherpa-onnx-c-api.so"),
                 ],
             },
             Archive {
@@ -469,7 +474,7 @@ mod tests {
         install(&source, &archives, &voices, &AtomicBool::new(false), &mut |p| parts.push(p)).unwrap();
 
         let read = |p: &str| fs::read_to_string(voices.join(p)).unwrap();
-        assert_eq!(read("runtime/sherpa-onnx-offline-tts"), "tts");
+        assert_eq!(read("runtime/libsherpa-onnx-c-api.so"), "library");
         assert_eq!(read("runtime/sherpa-onnx-offline"), "asr");
         assert_eq!(read("runtime/VERSION"), "v1.13.8\n");
         assert_eq!(read("v/model.onnx"), "model");
@@ -478,7 +483,7 @@ mod tests {
         assert!(!voices.join("runtime/something-else").exists());
         assert!(!d.join("voices.new").exists() && !d.join("voices.old").exists());
         let mode = |p: &str| fs::metadata(voices.join(p)).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode("runtime/sherpa-onnx-offline-tts"), 0o755);
+        assert_eq!(mode("runtime/libsherpa-onnx-c-api.so"), 0o755);
         assert_eq!(mode("v/model.onnx"), 0o644, "readable by the sandboxed runtime");
 
         let total: u64 = archives.iter().map(|a| a.size).sum();
@@ -537,7 +542,7 @@ mod tests {
         assert_eq!(kept(keep, Path::new("/a")), None);
     }
 
-    /// The real thing, from GitHub (about 520 MB on a Mac):
+    /// The real thing, from GitHub (about 290 MB):
     /// `SPEECHD_INSTALL_DIR=/tmp/v cargo test -p speechd fetches_the_real -- --ignored`.
     #[test]
     #[ignore]
