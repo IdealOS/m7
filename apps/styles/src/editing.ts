@@ -6,6 +6,7 @@ import { cascade, type Cascade } from "./cascade.ts";
 import { type Rule, rules, type Scope, type Splice } from "./rules.ts";
 import type { Theme, View } from "./rows.ts";
 import { mistakeRanges } from "./sheet.ts";
+import { writer } from "./writes.ts";
 
 export interface Editing {
   /** The sheet's text, and its document's id once there is one. */
@@ -32,10 +33,10 @@ export interface Editing {
   /**
    * Change the sheet, one change at a time, each worked out by `make` from the
    * text as stored when it's made, and undone by the text area's Command-Z. A
-   * newer change with the same `key` replaces one still waiting (a colour
-   * being dragged about).
+   * newer change with the same `key` replaces one still waiting, and a drag's
+   * (`dragging`) are spaced out and undone as one (writes.ts).
    */
-  write(key: string, make: (text: string) => Splice | null): Promise<void>;
+  write(key: string, make: (text: string) => Splice | null, dragging?: boolean): Promise<void>;
   /** Show characters `from` to `to` of the text in the code pane. */
   show(from: number, to: number): void;
   codeOpen(): boolean;
@@ -98,22 +99,15 @@ export function editing(o: EditingOptions): Editing {
     );
   });
 
-  let writing: Promise<void> = Promise.resolve();
-  const latest = new Map<string, number>();
-  let writes = 0;
-  const write = (key: string, make: (text: string) => Splice | null): Promise<void> => {
+  const writes = writer({
+    text: async (id) => String((await db.get(id)).data.css ?? ""),
+    splice: (id, s) => db.splice(id, "css", s.at, s.del, s.insert),
+    undoable: (sets) => o.editor.addUndo(sets),
+    failed: (e) => fail(e.message),
+  });
+  const write: Editing["write"] = (key, make, dragging) => {
     const id = doc();
-    if (id === undefined) return Promise.resolve();
-    const n = ++writes;
-    latest.set(key, n);
-    writing = writing
-      .then(async () => {
-        if (latest.get(key) !== n) return;
-        const s = make(String((await db.get(id)).data.css ?? ""));
-        if (s) o.editor.addUndo([await db.splice(id, "css", s.at, s.del, s.insert)]);
-      })
-      .catch((e: Error) => fail(e.message));
-    return writing;
+    return id === undefined ? Promise.resolve() : writes(id, key, make, dragging);
   };
 
   return {

@@ -56,6 +56,7 @@ pub mod render;
 pub mod reorder;
 pub mod rich;
 pub mod scene;
+pub mod scrub;
 pub mod selection;
 pub mod shader;
 pub mod shake;

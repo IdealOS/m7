@@ -831,11 +831,15 @@ pub struct StyleError {
     pub message: String,
 }
 
-/// Result of `system_style`: the built-in system style sheet, for reference.
+/// Result of `system_style`: the built-in system style sheet, for reference,
+/// and what a sheet may name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SystemStyleResult {
     pub css: String,
+    /// The font families installed, by name, for a `font-family`.
+    #[serde(default)]
+    pub fonts: Vec<String>,
 }
 
 /// Result of `screen`: the display, in logical pixels.

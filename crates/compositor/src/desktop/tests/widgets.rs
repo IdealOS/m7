@@ -535,3 +535,74 @@ fn text_area_marks_become_rects_on_their_rows() {
     d.relayout();
     assert_eq!(prop(&d, area, "_marks"), Value::Null);
 }
+
+/// A number field, a step every 4 pixels: dragged, it changes and its app hears
+/// each number; clicked, it's typed in.
+#[test]
+fn a_number_is_dragged_stepped_with_the_arrows_or_typed() {
+    let mut d = desk();
+    let range = json!({"step": 1, "min": 0, "max": 20});
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_field", "props": {"w": 120, "value": "6px", "scrub": range}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 12, "align": "start"}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]),
+    );
+    let field = global(&d, w, 2);
+    let (x, y) = center(&mut d, field);
+    let scrubs = |out: &[Out]| -> Vec<Value> {
+        events(out).into_iter().filter(|(_, e, _)| e == "scrub").map(|(.., v)| v).collect()
+    };
+    d.input(Input::MotionTo { x, y });
+    assert_eq!(d.cursor_shape(), Shape::ResizeEw);
+    d.input(Input::Button { pressed: true });
+    assert!(scrubs(&d.input(Input::MotionTo { x: x + 2.0, y }).1).is_empty(), "not yet a drag");
+    assert_eq!(scrubs(&d.input(Input::MotionTo { x: x + 12.0, y }).1), [json!("9px")]);
+    assert_eq!(d.holding(), Some("number"));
+    // The app's answers are late: they leave the number under the pointer be.
+    d.input(Input::MotionTo { x: x + 20.0, y });
+    commit(&mut d, 20, w, json!([{"op": "set", "id": 2, "props": {"value": "9px"}}]));
+    assert_eq!(prop(&d, field, "_value"), "11px");
+    assert_eq!(scrubs(&d.input(Input::MotionTo { x: x - 200.0, y }).1), [json!("0px")], "its least");
+    // Escape puts it back, and the drag is over.
+    assert_eq!(scrubs(&key(&mut d, Key::Escape)), [json!("6px")]);
+    assert!(scrubs(&d.input(Input::MotionTo { x: x + 12.0, y }).1).is_empty());
+    d.input(Input::Button { pressed: false });
+    assert_eq!(d.focus, None, "a drag doesn't start typing");
+
+    // A click does, and then the arrows step it.
+    click(&mut d, (x, y));
+    assert_eq!(d.focus, Some(field));
+    assert_eq!(d.cursor_shape(), Shape::Text);
+    assert_eq!(scrubs(&key(&mut d, Key::Up)), [json!("7px")]);
+    let shift = Mods { shift: true, ..Mods::default() };
+    assert_eq!(scrubs(&d.input(Input::Key { key: Key::Up, mods: shift }).1), [json!("17px")]);
+    assert!(scrubs(&typed(&mut d, "x")).is_empty(), "typing is only a change");
+}
+
+/// Without a number in it, it's a text field like any other.
+#[test]
+fn a_number_field_with_no_number_selects_text() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_field", "props": {"w": 160, "value": "var(--radius)", "scrub": {}}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 12, "align": "start"}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]),
+    );
+    let field = global(&d, w, 2);
+    let (x, y) = center(&mut d, field);
+    d.input(Input::MotionTo { x, y });
+    assert_eq!(d.cursor_shape(), Shape::Text);
+    d.input(Input::Button { pressed: true });
+    assert_eq!(d.holding(), Some("select"));
+    assert_eq!(d.focus, Some(field));
+}

@@ -77,7 +77,7 @@ mistakes (a window that doesn't grow, text cut off, a node sticking out), and
 | `slider({ value, min, max, step })` | a slider | `onChange(value)` |
 | `select({ options, value })` | a button that opens a menu and keeps the choice | `onChange(value)` |
 | `menu({ label, icon, options })` | a button that opens a menu of actions | `onChoose(option)` |
-| `textField({ value, placeholder })` | one line of text; `secret` for passwords | `onChange`, `onSubmit`, `onSelect` |
+| `textField({ value, placeholder })` | one line of text; `secret` for passwords, `scrub` for a number to drag | `onChange`, `onSubmit`, `onSelect`, `onScrub` |
 | `textArea({ value, syntax })` | many lines; `syntax` styles Markdown or code as it's typed | `onChange`, `onSelect` |
 | `icon({ name, size })` | a [Lucide](https://lucide.dev/icons) icon, by name | |
 | `image({ blob, fit })` | a PNG or JPEG from a blob | `onClick`, `onState` |

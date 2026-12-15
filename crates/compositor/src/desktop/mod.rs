@@ -40,6 +40,7 @@ use crate::printing;
 use crate::prompt;
 use crate::reorder::{self, Reorder};
 use crate::scene::{ROOT, Rect, Scene, num};
+use crate::scrub::{self, Scrub};
 use crate::selection::{self, Selection};
 use crate::sharing::Sharing;
 use crate::shell::{self, BAR_HEIGHT, WORKSPACES};
@@ -478,6 +479,8 @@ impl Follow {
 /// A pointer interaction in progress.
 enum Drag {
     Slider(NodeId),
+    /// A number field held, then dragged to change it (see `scrub`).
+    Scrub(Scrub),
     /// Selecting text with the pointer.
     Text(NodeId),
     /// Selecting read-only text (a page's, a selectable label's) with the
@@ -622,6 +625,8 @@ enum Over {
     Column(NodeId),
     /// Text the pointer selects or edits.
     Text,
+    /// A number to drag.
+    Number,
 }
 
 /// An open popup menu.

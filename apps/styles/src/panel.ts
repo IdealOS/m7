@@ -7,9 +7,11 @@ import {
   button, details, each, effect, hstack, label, memo, menu, rect, scroll, select, signal, textField, toggle, untrack, vstack, type UiNode,
 } from "@idealos/sdk";
 import { CLASSES, classPart, type Part, partKey, type Section, sections } from "./catalog.ts";
+import { controlFor } from "./controls.ts";
 import type { Editing } from "./editing.ts";
+import type { Pickers } from "./pickers.ts";
 import { valueRow } from "./row.ts";
-import { addable, explainProperty, filtered, partRows, type Row, sectionIsSet, statesSet } from "./rows.ts";
+import { addable, explainProperty, filtered, mistakeIn, partRows, type Row, sectionIsSet, statesSet } from "./rows.ts";
 import { fits, parseSelector, printSelector, removeDeclaration, type Scope, type Selector, setDeclaration, splitOff } from "./rules.ts";
 import type { Variables } from "./variables.ts";
 
@@ -25,7 +27,7 @@ export interface Panel {
   open(): string[];
 }
 
-export function panel(e: Editing, vars: Variables, builtinLength: number): Panel {
+export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLength: number): Panel {
   const [filter, setFilter] = signal("");
   const [opened, setOpened] = signal<ReadonlySet<string>>(new Set());
   const [single, setSingle] = signal(false);
@@ -84,13 +86,16 @@ export function panel(e: Editing, vars: Variables, builtinLength: number): Panel
   const propertyRow = (part: () => Part, row: () => Row) => {
     const key = () => `${partKey(part().selector)} ${row().name}`;
     return valueRow(row, {
-      set: async (value) => {
+      pickers,
+      control: (r) => controlFor(r.name, r.value, (n) => e.cascade().variable(n, e.theme())),
+      mistake: (r) => mistakeIn(r, e.mistakes(), e.marks()),
+      set: async (value, dragging) => {
         const [p, name, scope] = [part(), row().name, e.scope()];
         if (!fits(value)) {
           e.fail(`${value} can't be a value`);
           return false;
         }
-        await e.write(key(), (text) => setDeclaration(text, p.selector, scope, name, value));
+        await e.write(key(), (text) => setDeclaration(text, p.selector, scope, name, value), dragging);
         draft(p, name, false);
         return true;
       },

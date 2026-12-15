@@ -19,6 +19,13 @@ impl Desktop {
             self.cancel_node_drag();
             return Effect::default();
         }
+        // And a dragged number: it's what it was.
+        if key == Key::Escape && matches!(&self.drag, Some(Drag::Scrub(s)) if s.active) {
+            if let Some(Drag::Scrub(s)) = self.drag.take() {
+                self.scrub_to(s.node, &s.text);
+            }
+            return Effect::default();
+        }
         // Shortcuts the compositor keeps for itself.
         // The launch key: Command-Space, or Ctrl-Alt-Space on a host (a Mac) that
         // keeps Command-Space for itself.
@@ -177,8 +184,14 @@ impl Desktop {
                 true
             }
             // A one-line field has no lines to move between: plain Up and Down go
-            // on to a listener, so a search field can move through its results.
-            Some(NodeKind::TextField) if matches!(key, Key::Up | Key::Down) && !mods.alt && !mods.logo => {
+            // on to a listener, so a search field can move through its results. (In
+            // a number field they step it.)
+            Some(NodeKind::TextField)
+                if matches!(key, Key::Up | Key::Down)
+                    && !mods.alt
+                    && !mods.logo
+                    && !self.prop(node, "scrub").is_some_and(Value::is_object) =>
+            {
                 false
             }
             Some(NodeKind::TextField | NodeKind::TextArea) => {
