@@ -50,6 +50,44 @@ impl Desktop {
         self.show_caret(node);
     }
 
+    /// A press in text widget `node`, which is at `rect`: it takes the focus,
+    /// with its caret where the press was.
+    pub(super) fn press_text(&mut self, node: NodeId, rect: Rect, x: f32, y: f32) {
+        // Where that is, before focusing: focusing a field puts its caret at the
+        // end and scrolls there, which in a long text would move what was
+        // clicked on.
+        let at = self.index_at(node, rect, x, y);
+        let mut e = Edit::new(&self.text_value(node));
+        e.move_caret(Move::To(at), false);
+        self.edits.insert(node, e);
+        self.set_focus(Some(node));
+        self.edit(node, |e| {
+            e.move_caret(Move::To(at), false);
+            None
+        });
+    }
+
+    /// Whether a press on text field `node` drags its number (see `scrub`):
+    /// while it's being typed in, it selects text as any field's does.
+    pub(super) fn scrubs(&self, node: NodeId) -> bool {
+        self.kind(node) == Some(NodeKind::TextField)
+            && self.focus != Some(node)
+            && self.scene.node(node).is_some_and(|n| scrub::scrubs(&n.props, &self.text_value(node)))
+    }
+
+    /// Put `text`, its number as dragged or stepped, in field `node`, and tell
+    /// its app.
+    pub(super) fn scrub_to(&mut self, node: NodeId, text: &str) {
+        if self.text_value(node) == text {
+            return;
+        }
+        self.edit(node, |e| {
+            e.select_all();
+            Some(e.insert(text))
+        });
+        self.event(node, "scrub", json!(text));
+    }
+
     /// Undo (or redo) bound text field `node`'s newest group of edits, through
     /// db: each change set is undone with a new one, which redo undoes in turn.
     pub(super) fn undo_text(&mut self, node: NodeId, redo: bool) {
@@ -383,6 +421,15 @@ impl Desktop {
                 e.move_caret(Move::End, extend);
                 None
             }),
+            // A number field's steps.
+            Key::Up | Key::Down if !multiline => {
+                // (None here, for a field that isn't one.)
+                let by = if key == Key::Up { 1.0 } else { -1.0 } * if extend { 10.0 } else { 1.0 };
+                let props = &self.scene.node(node).expect("exists").props;
+                if let Some(to) = scrub::stepped(props, &self.text_value(node), by) {
+                    self.scrub_to(node, &to);
+                }
+            }
             Key::Up | Key::Down | Key::PageUp | Key::PageDown if multiline => {
                 let Some(e) = self.edits.get(&node).cloned() else { return };
                 // Wrapped as drawn: a text area outside a layout container has

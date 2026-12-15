@@ -81,6 +81,7 @@ const HANDLERS: Record<string, string> = {
   onChoose: "choose",
   onSelect: "select",
   onReorder: "reorder",
+  onScrub: "scrub",
   onSelectionChange: "selection",
   onActivate: "activate",
   onExpand: "expand",
@@ -794,6 +795,13 @@ function textNode(kind: "text_field" | "text_area", props: TextProps): UiNode {
   return n;
 }
 
+/** A number field's range, and how much each step changes it by (1 unless given). */
+export interface ScrubRange {
+  step?: number;
+  min?: number;
+  max?: number;
+}
+
 /**
  * One line of text. `secret` shows bullets instead (a password) and keeps it off
  * the clipboard; `onChange` still hears the text.
@@ -804,6 +812,16 @@ export function textField(
     onSubmit?: (value: string) => void;
     /** Show bullets instead of the text (a password), and keep it off the clipboard. */
     secret?: boolean;
+    /**
+     * Its text is a number, with or without a unit (`12`, `1.5rem`), to change
+     * by dragging across it: a step every few pixels, kept within this range.
+     * Up and Down step it too while it has the focus (with Shift, ten at a
+     * time), and a click edits it as text. Null, or text that isn't a number,
+     * makes it a field like any other.
+     */
+    scrub?: Prop<ScrubRange | null>;
+    /** It was dragged or stepped, with the text as it is now: each step, as it's made. */
+    onScrub?: (value: string) => void;
   },
 ): UiNode {
   return textNode("text_field", props);

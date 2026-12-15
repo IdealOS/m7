@@ -1231,6 +1231,11 @@ fn node_text_size(
 /// Where text sits, for carets, selections and clicks: shaped with the layout
 /// fonts and the renderer's metrics, so it lines up with what's drawn.
 impl Layout {
+    /// The font families installed, by name.
+    pub fn font_families(&self) -> Vec<String> {
+        crate::fonts::installed(self.fonts.db())
+    }
+
     /// How wide `text` is on one line in `font`.
     pub fn text_width(&mut self, text: &str, font: &Font) -> f32 {
         text_size(&mut self.fonts, &mut self.measured, text, font, None).0

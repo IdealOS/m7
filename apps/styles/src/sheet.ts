@@ -104,24 +104,6 @@ export function mistakeRanges(css: string, mistakes: readonly Mistake[]): [numbe
   });
 }
 
-/** Whether a value is a colour the swatches can show and the picker can change. */
-export function isColor(value: string): boolean {
-  return /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value.trim()) || /^(rgba?|hsla?)\(/i.test(value.trim());
-}
-
-/** `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` as `#rrggbb` and its alpha
- * (`""` when opaque); null for anything else. */
-export function splitHex(value: string): { rgb: string; alpha: string } | null {
-  const v = value.trim().toLowerCase();
-  let m = /^#([0-9a-f])([0-9a-f])([0-9a-f])([0-9a-f])?$/.exec(v);
-  if (m) {
-    const d = (s: string | undefined) => (s === undefined ? "" : s + s);
-    return { rgb: `#${d(m[1])}${d(m[2])}${d(m[3])}`, alpha: d(m[4]) };
-  }
-  m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/.exec(v);
-  return m ? { rgb: `#${m[1]}`, alpha: m[2] ?? "" } : null;
-}
-
 /** `value` with its `var(--name)` references followed through `lookup`, to
  * show a swatch for a variable that names another. Stops after a few hops. */
 export function resolve(value: string, lookup: (name: string) => string | undefined): string {
