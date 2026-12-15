@@ -22,6 +22,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::CheckStyleParams>();
     g.subschema_for::<protocol::scene::SetStyleParams>();
     g.subschema_for::<protocol::scene::CheckStyleResult>();
+    g.subschema_for::<protocol::scene::CommitResult>();
     g.subschema_for::<protocol::scene::SystemStyleResult>();
     g.subschema_for::<db::SpliceParams>();
     g.subschema_for::<protocol::session::AppParams>();
@@ -282,6 +283,7 @@ fn document() -> Value {
         "COMPOSITOR_SERVICE": constant(protocol::scene::SERVICE.into(), "The name the compositor claims."),
         "WINDOW_CONTENT": constant(protocol::scene::CONTENT.into(), "The node id of a window's content area in that window's commits."),
         "MAX_WINDOW_NODES": constant(protocol::scene::MAX_WINDOW_NODES.into(), "Most nodes one window may hold."),
+        "MAX_NODE_STYLES": constant(protocol::scene::MAX_NODE_STYLES.into(), "Most nodes of one window that may have a style sheet of their own."),
         "MAX_INSPECT_NODES": constant(protocol::scene::MAX_INSPECT_NODES.into(), "Most nodes inspect_tree describes; past it, it says how many it left out."),
         "INSPECT_EDITABLE": constant(json!(protocol::scene::INSPECT_EDITABLE), "Props inspect_set may change on an app's node."),
         "SESSION_SERVICE": constant(protocol::session::SERVICE.into(), "The name session claims."),

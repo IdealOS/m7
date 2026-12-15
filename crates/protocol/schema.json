@@ -1417,6 +1417,18 @@
       ],
       "type": "object"
     },
+    "CommitResult": {
+      "description": "Result of a `compositor.commit` that gave nodes style sheets with mistakes in\nthem (their `style` prop); null for any other. As in `open_window`'s, each\nmistake leaves out only what it's in, and the rest of the sheet applies.",
+      "properties": {
+        "style_errors": {
+          "items": {
+            "$ref": "#/$defs/NodeStyleErrors"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "CompactResult": {
       "description": "Result of `compact`: what history compaction removed. Everything from the last\n30 days stays; older, the last version of each day, and after a year, of each\nweek. Then blobs nothing needs any more are deleted.",
       "properties": {
@@ -4851,6 +4863,28 @@
           "type": "string"
         }
       ]
+    },
+    "NodeStyleErrors": {
+      "description": "The mistakes in the style sheet of one node of a commit.",
+      "properties": {
+        "errors": {
+          "items": {
+            "$ref": "#/$defs/StyleError"
+          },
+          "type": "array"
+        },
+        "node": {
+          "description": "The app's id for the node.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node",
+        "errors"
+      ],
+      "type": "object"
     },
     "OffsiteBackedUp": {
       "description": "What one offsite backup did. Sizes: `bytes_total` is everything the backup holds\n(plaintext), `bytes_uploaded` what this one sent (encrypted).",
@@ -10540,6 +10574,10 @@
     },
     "MAX_NAMES": {
       "description": "Most service names one connection may claim.",
+      "value": 64
+    },
+    "MAX_NODE_STYLES": {
+      "description": "Most nodes of one window that may have a style sheet of their own.",
       "value": 64
     },
     "MAX_PAGES": {

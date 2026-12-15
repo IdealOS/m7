@@ -830,7 +830,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | method | params | result |
 | --- | --- | --- |
 | `open_window` | `{title, width?, height?, style?, floating?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
-| `commit` | `{window, ops}` | null |
+| `commit` | `{window, ops}` | null, or `{style_errors: [{node, errors}]}` if a node's `style` has mistakes |
 | `get_clipboard` | none | `{text, doc?, html?, image?}` (needs `clipboard`) |
 | `set_clipboard` | `{text, doc?, html?, image?}` | null |
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
@@ -956,8 +956,11 @@ further lines, as CSS `flex-wrap: wrap` does, the lines placed as `align`
 places children, so a stack that fits on one line looks the same either way),
 `hidden`, `class` (style classes, separated by spaces), `force_state` (styled as
 if in this state, `hover`, `active`, `focus`, `disabled`, `checked`, `selected`
-or `odd`, and nothing more: no input or focus ring follows) and `transition`
-(see [Transitions](#transitions)). Colour props
+or `odd`, and nothing more: no input or focus ring follows), `style` (a style
+sheet for the node and everything in it, over the window's; null takes it away.
+At most 64 nodes of a window may have one. The commit's result is
+`{style_errors: [{node, errors}]}` if any has mistakes, each left out) and
+`transition` (see [Transitions](#transitions)). Colour props
 (`color`, `text_color`, `border_color`) take any colour a style sheet does (see
 [Style sheets](#style-sheets)), or a style variable as `$accent`; text takes `size` and `weight:
 "bold"`. Props starting with `_` belong to the compositor (focus, caret,

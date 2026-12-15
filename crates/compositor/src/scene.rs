@@ -267,9 +267,22 @@ struct Styles {
     builtin_scope: Scope,
     /// Nodes (and what's in them) styled by the built-in sheet only.
     pinned: HashSet<NodeId>,
-    /// Apps' sheets, by the node they style (a window's content area), with the
-    /// scope each makes.
-    apps: HashMap<NodeId, (Arc<Sheet>, Scope)>,
+    /// Apps' sheets, by the node they style with all that's in it: a window's
+    /// content area, or a node inside one given a sheet of its own.
+    apps: HashMap<NodeId, AppSheet>,
+    /// Those of them inside a window ([`Scene::set_node_style`]), which may move to
+    /// another scope. Most windows have none, so putting nodes in stays cheap.
+    inner: HashSet<NodeId>,
+}
+
+/// An app's sheet on a node, and the scope it makes inside the scope around it.
+#[derive(Debug)]
+struct AppSheet {
+    sheet: Arc<Sheet>,
+    scope: Scope,
+    /// The variables of the scope around it when `scope` was made, which tell one
+    /// scope from another: made again only when the node is in a different one.
+    within: Arc<crate::style::Vars>,
 }
 
 /// What changed since styles were last computed. A node's style comes from its
@@ -309,7 +322,16 @@ impl Styles {
     fn new(builtin: Arc<Sheet>, system: Arc<Sheet>, dark: bool, pinned: HashSet<NodeId>) -> Styles {
         let scope = Scope::system(system.clone(), dark);
         let builtin_scope = Scope::system(builtin.clone(), dark);
-        Styles { builtin, system, dark, scope, builtin_scope, pinned, apps: HashMap::default() }
+        Styles {
+            builtin,
+            system,
+            dark,
+            scope,
+            builtin_scope,
+            pinned,
+            apps: HashMap::default(),
+            inner: HashSet::default(),
+        }
     }
 }
 
@@ -1835,30 +1857,85 @@ impl Scene {
 
     /// Replace the system sheet and the theme, keeping apps' sheets.
     fn rebuild(&mut self, system: Arc<Sheet>, dark: bool) {
-        let apps: Vec<(NodeId, Arc<Sheet>)> =
-            self.styles.apps.iter().map(|(id, (s, _))| (*id, s.clone())).collect();
+        let apps = std::mem::take(&mut self.styles.apps);
+        let inner = std::mem::take(&mut self.styles.inner);
         let pinned = std::mem::take(&mut self.styles.pinned);
         self.styles = Styles::new(self.styles.builtin.clone(), system, dark, pinned);
-        for (id, sheet) in apps {
-            self.set_app_style(id, Some(sheet));
-        }
+        (self.styles.apps, self.styles.inner) = (apps, inner);
+        self.rescope(self.styles.apps.keys().copied().collect());
         self.style_marks.get_mut().all = true;
         self.restyled();
     }
 
-    /// Style node `id` (a window's content area) and everything in it with an app's
-    /// sheet as well as the system's, or (with `None`) the system's alone.
+    /// Style node `id` and everything in it with an app's sheet as well as those
+    /// around it, or (with `None`) with those alone. Around a window's content area
+    /// is the system's sheet; around a node in a window, the window's too, and that
+    /// of any node it's in with a sheet of its own.
     pub fn set_app_style(&mut self, id: NodeId, sheet: Option<Arc<Sheet>>) {
         match sheet {
             Some(sheet) => {
-                let scope = self.styles.scope.with_app(sheet.clone());
-                self.styles.apps.insert(id, (sheet, scope));
+                let around = self.scope_around(id);
+                let (scope, within) = (around.with_app(sheet.clone()), around.vars.clone());
+                self.styles.apps.insert(id, AppSheet { sheet, scope, within });
             }
             None => {
                 self.styles.apps.remove(&id);
             }
         }
+        self.rescope_in(id);
         self.restyled_under(id);
+    }
+
+    /// [`Scene::set_app_style`] for a node inside a window: its `style` prop.
+    pub fn set_node_style(&mut self, id: NodeId, sheet: Option<Arc<Sheet>>) {
+        match sheet {
+            Some(_) => self.styles.inner.insert(id),
+            None => self.styles.inner.remove(&id),
+        };
+        self.set_app_style(id, sheet);
+    }
+
+    /// Whether node `id`, inside a window, has a sheet of its own.
+    pub fn has_node_style(&self, id: NodeId) -> bool {
+        self.styles.inner.contains(&id)
+    }
+
+    /// The scope node `id` is in, whatever sheet it has itself.
+    fn scope_around(&self, id: NodeId) -> &Scope {
+        self.parent(id).map_or(&self.styles.scope, |p| self.scope_of(p))
+    }
+
+    /// Node `id` moved, or its scope changed: make again the scopes of the nodes
+    /// inside windows with sheets of their own that are it or in it.
+    fn rescope_in(&mut self, id: NodeId) {
+        let within = |mut at: NodeId| loop {
+            if at == id {
+                return true;
+            }
+            match self.parent(at) {
+                Some(p) => at = p,
+                None => return false,
+            }
+        };
+        let ids: Vec<NodeId> = self.styles.inner.iter().copied().filter(|&n| within(n)).collect();
+        self.rescope(ids);
+    }
+
+    /// Make again the scopes of those of nodes `ids` that are in a different scope
+    /// than theirs were made in, outermost first, as one is made from the other.
+    fn rescope(&mut self, mut ids: Vec<NodeId>) {
+        ids.sort_unstable_by_key(|&id| self.depth(id));
+        for id in ids {
+            let around = self.scope_around(id);
+            let Some(app) = self.styles.apps.get(&id) else { continue };
+            if Arc::ptr_eq(&around.vars, &app.within) {
+                continue;
+            }
+            let (scope, within) = (around.with_app(app.sheet.clone()), around.vars.clone());
+            let sheet = app.sheet.clone();
+            self.styles.apps.insert(id, AppSheet { sheet, scope, within });
+            self.restyled_under(id);
+        }
     }
 
     /// Lay node `id` out again in the next layout pass, though nothing about
@@ -1932,7 +2009,7 @@ impl Scene {
                 _ if self.styles.pinned.contains(&id) => {
                     (&self.styles.builtin_scope, self.styles.builtin_scope.root(None))
                 }
-                Some((_, app)) => (app, app.root(Some(&parent))),
+                Some(app) => (&app.scope, app.scope.root(Some(&parent))),
                 None => (scope, parent),
             };
             let style = scope.compute(&parent, &self.node_info(id, node));
@@ -1988,7 +2065,7 @@ impl Scene {
                     _ if self.styles.pinned.contains(&id) => {
                         (&self.styles.builtin_scope, self.styles.builtin_scope.root(None))
                     }
-                    Some((_, app)) => (app, app.root(Some(&parent))),
+                    Some(app) => (&app.scope, app.scope.root(Some(&parent))),
                     None => (scope, parent),
                 };
                 let style = scope.compute(&parent, &self.node_info(id, node));
@@ -2020,8 +2097,8 @@ impl Scene {
             if scope.is_none() {
                 if self.styles.pinned.contains(&at) {
                     scope = Some(&self.styles.builtin_scope);
-                } else if let Some((_, app)) = self.styles.apps.get(&at) {
-                    scope = Some(app);
+                } else if let Some(app) = self.styles.apps.get(&at) {
+                    scope = Some(&app.scope);
                 }
             }
             if at == ROOT {
@@ -2090,8 +2167,8 @@ impl Scene {
                 scope = &self.styles.builtin_scope;
                 break;
             }
-            if let Some((_, app)) = self.styles.apps.get(&n) {
-                scope = app;
+            if let Some(app) = self.styles.apps.get(&n) {
+                scope = &app.scope;
                 break;
             }
             at = self.parent(n);
@@ -2626,7 +2703,10 @@ impl Scene {
                     None => log::warn!("set: unknown node {id}"),
                 }
             }
-            SceneOp::Insert { parent, child, index } => self.insert(parent, child, index),
+            SceneOp::Insert { parent, child, index } => {
+                self.insert(parent, child, index);
+                self.rescope_in(child);
+            }
             SceneOp::Remove { parent, child } => {
                 if let Some(p) = self.nodes.get_mut(&parent) {
                     p.children.retain(|c| *c != child);
@@ -2772,6 +2852,7 @@ impl Scene {
         self.html_laid.remove(&id);
         self.style_marks.get_mut().gone.push(id);
         self.styles.apps.remove(&id);
+        self.styles.inner.remove(&id);
         self.shadowed.remove(&id);
         self.anim.get_mut().forget(id);
         self.toward.remove(&id);

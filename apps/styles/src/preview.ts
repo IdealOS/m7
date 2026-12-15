@@ -1,6 +1,7 @@
 // The preview: a sample of each section's elements, the ones open in the panel
 // or, with none open, all of them. Edits to the system sheet show in it as they
-// apply; an app's show in that app's own windows. Clicking one opens its section
+// apply; an app's sheet is put on the preview alone (a node's `style`), so it
+// shows here as it does in that app's windows. Clicking one opens its section
 // in the panel. Above them, the part being styled in each of its states (strip.ts).
 
 import {
@@ -26,7 +27,7 @@ type Show = (id: string, key?: string) => void;
 
 /** Each section's sample, by its id. What takes a press itself opens its section
  * as it's used; the rest open it when pressed anywhere. */
-function samples(show: Show): Record<string, () => UiNode[]> {
+function samples(show: Show, system: () => boolean): Record<string, () => UiNode[]> {
   const [on, setOn] = signal(true);
   const [level, setLevel] = signal(60);
   const [picked, setPicked] = signal<readonly number[]>([1]);
@@ -96,7 +97,8 @@ function samples(show: Show): Record<string, () => UiNode[]> {
     menu: () => [
       menu({ label: "Actions", options: ["Cut", "Copy", "Paste"], onChoose: () => show("menu") }),
       vstack(
-        { class: "menu-surface sample-menu", w: 120, padding: [4, 0], onClick: () => show("menu") },
+        // (An open menu is the system's to style, in an app too.)
+        { class: "menu-surface sample-menu", w: 120, padding: [4, 0], hidden: () => !system(), onClick: () => show("menu") },
         ...["Cut", "Copy", "Paste"].map((t) => hstack({ padding: [4, 12] }, label({ text: t }))),
       ),
     ],
@@ -132,30 +134,31 @@ function samples(show: Show): Record<string, () => UiNode[]> {
   };
 }
 
-export function previewPane(e: Editing, sections: readonly { id: string; title: string }[], panel: Panel): UiNode {
-  const all = samples(panel.show);
+export function previewPane(e: Editing, sections: readonly { id: string; title: string; system?: boolean }[], panel: Panel): UiNode {
+  const system = () => e.target() === "system";
+  const all = samples(panel.show, system);
   // The theme is everything's, so its sample is everything.
-  const shown = (id: string) => {
+  const shown = (id: string, systems = false) => {
+    if (systems && !system()) return false;
     const now = panel.open();
     return now.length === 0 || now.includes("theme") || now.includes(id);
   };
   return vstack(
-    { grow: 1, gap: 0 },
-    // (An app's sheet doesn't show here, so nor would its states.)
-    stateStrip(panel, () => e.target() === "system"),
+    { grow: 1, gap: 0, style: () => (system() ? null : e.css()) },
+    stateStrip(panel),
     scroll(
       { padding: 16, gap: 16, grow: 1 },
       label({
-        text: "This sheet is an app's: its changes show in the app's own windows, not here.",
+        text: "These samples show this sheet over the system's. The app's windows also have the sheet it came with.",
         color: "$muted",
-        hidden: () => e.target() === "system",
+        hidden: system,
       }),
-      ...sections.flatMap(({ id, title }) => {
+      ...sections.flatMap(({ id, title, system: systems }) => {
         const sample = all[id];
         if (!sample) return [];
         return [
           vstack(
-            { gap: 8, hidden: () => !shown(id) },
+            { gap: 8, hidden: () => !shown(id, systems) },
             hstack({ onClick: () => panel.show(id) }, label({ text: title.toUpperCase(), size: 11, weight: "bold", color: "$muted" })),
             // A stack that hears clicks takes them from the widgets in it, so
             // only those with nothing to work do.

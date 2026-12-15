@@ -351,7 +351,7 @@ impl Desktop {
                 let result =
                     parse::<Commit>(params).and_then(|c| self.apps.commit(&mut self.scene, &from, c));
                 match result {
-                    Ok(created) => {
+                    Ok((created, style_errors)) => {
                         self.keep_slider(held);
                         // The app's answer to a drop: the nodes go where it put them.
                         if window.is_some() && self.settling.as_ref().map(|s| s.window) == window {
@@ -369,7 +369,12 @@ impl Desktop {
                             }
                         }
                         self.catch_up_focus();
-                        self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
+                        let value = if style_errors.is_empty() {
+                            Value::Null
+                        } else {
+                            json!(protocol::scene::CommitResult { style_errors })
+                        };
+                        self.outbox.push(Out::Respond { id, result: Ok(value) });
                     }
                     Err(e) => self.outbox.push(fail(e)),
                 }
