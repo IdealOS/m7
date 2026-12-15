@@ -22,6 +22,8 @@ ureq.workspace = true
 sandbox = { path = "../sandbox" }
 pdf = { path = "../pdf" }
 drives = { path = "../drives" }
+# Computers sharing files, found on the network.
+mdns = { path = "../mdns" }
 md5 = "0.7"
 ring = "0.17"
 # Photos: EXIF, and thumbnails of JPEGs and PNGs (as Spike J measured them).
