@@ -1,0 +1,27 @@
+[package]
+name = "printd"
+description = "The print service: finds printers on the network, and draws and sends documents to them, a queue for each."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+protocol.workspace = true
+bus-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+# Reading the document as the app that asked, and drawing it, sandboxed (pdf-worker).
+pdfd = { path = "../pdfd" }
+print = { path = "../print" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+busd = { path = "../busd" }
+dbd = { path = "../dbd" }
+db = { path = "../db" }
+pdf = { path = "../pdf" }
+ipp = { version = "8", default-features = false }

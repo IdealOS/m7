@@ -9,7 +9,7 @@
 </defs>
 <rect x="0" y="0" width="1600" height="1420" rx="0" fill="#F2F4F6" stroke="none" stroke-width="0"/>
 <text x="24" y="46" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#17202B" text-anchor="start">IdealOS — high-level architecture</text>
-<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 12 Dec 2026</text>
+<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 15 Dec 2026</text>
 <rect x="24" y="76" width="1552" height="124" rx="12" fill="#E8ECF0" stroke="none" stroke-width="0"/>
 <text x="44" y="106" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#17202B" text-anchor="start">Apps</text>
 <text x="44" y="128" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">TypeScript, written</text>
@@ -189,10 +189,14 @@
 <rect x="1292" y="900.6363636363636" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
 <text x="1306" y="912.6363636363636" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">modeld</text>
 <text x="1306" y="929.6363636363636" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">On-device models: OCR for scanned PDFs</text>
-<rect x="1012" y="939.090909090909" width="548" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="939.090909090909" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <rect x="1012" y="946.090909090909" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
 <text x="1026" y="958.090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">passwordsd</text>
 <text x="1026" y="975.090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Website logins, locked by a passphrase</text>
+<rect x="1292" y="939.090909090909" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="946.090909090909" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
+<text x="1306" y="958.090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">printd</text>
+<text x="1306" y="975.090909090909" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">AirPrint printers and the print queue</text>
 <rect x="1012" y="984.5454545454545" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <rect x="1012" y="991.5454545454545" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
 <text x="1026" y="1003.5454545454545" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">jellyfind</text>

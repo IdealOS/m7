@@ -1,9 +1,9 @@
 //! `osctl print` with real processes and a pretend printer: session starts busd,
-//! permd and dbd, osctl reads a Document from them, has the sandboxed `pdf-worker`
-//! draw it, and sends it to an IPP printer on a loopback port, which keeps what it
+//! permd, dbd and printd, osctl has printd print a Document, which the sandboxed
+//! `pdf-worker` draws, and printd sends it to an IPP printer on a loopback port, which keeps what it
 //! was sent.
 //!
-//! Needs session, busd, permd, dbd and pdf-worker next to osctl's binary, which
+//! Needs session, busd, permd, dbd, printd and pdf-worker next to osctl's binary, which
 //! `cargo test --workspace` (and `make test`) builds.
 
 use std::io::{BufRead, BufReader, Cursor, Read, Write};
@@ -150,11 +150,13 @@ impl System {
         let text = format!(
             "bus   always  bus=broker  {} --socket {}\n\
              perm  always  bus=system  {}\n\
-             db    always  bus=system  {}\n",
+             db    always  bus=system  {}\n\
+             print always  bus=system  {} --no-find\n",
             sibling("busd").display(),
             dir.join("bus").display(),
             sibling("permd").display(),
             sibling("dbd").display(),
+            sibling("printd").display(),
         );
         std::fs::write(&conf, text).unwrap();
         let log = std::fs::File::create(dir.join("session.log")).unwrap();
@@ -193,6 +195,7 @@ impl System {
             assert!(Instant::now() < deadline, "osctl {args:?}: {said}");
             std::thread::sleep(Duration::from_millis(100));
         };
+        ask(&["print", "jobs"]);
         let said = ask(&["db", "put-blob", file.to_str().unwrap()]);
         let hash = said.split(|c: char| !c.is_ascii_hexdigit()).find(|w| w.len() == 64).expect("a hash");
         let data =
@@ -237,10 +240,11 @@ fn a_document_is_sent_as_raster_the_printer_takes() {
     let (uri, asked) = printer(false);
     let (ok, said) = system.osctl(&["print", &doc, "--printer", &uri, "--sides", "long", "--dpi", "100"]);
     assert!(ok, "{said}");
-    assert!(said.contains("Pretend Laser took 3 pages as job 42"), "{said}");
+    assert!(said.contains("job 1: printed 3 pages on 127.0.0.1"), "{said}");
     let first = asked.recv_timeout(Duration::from_secs(1)).unwrap();
     assert_eq!((first.operation, first.job.len()), (0x0b, 0), "asked what it takes first");
-    let job = asked.recv_timeout(Duration::from_secs(1)).unwrap();
+    // It may be asked how it is meanwhile.
+    let job = asked.iter().find(|a| a.operation != 0x0b).unwrap();
     assert_eq!(job.operation, 2, "then Print-Job");
     let of = |tag, name: &str| {
         job.attributes.first_of(tag).and_then(|g| g.get(name)).map(|a| a.value().to_string())

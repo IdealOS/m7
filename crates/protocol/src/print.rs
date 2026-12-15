@@ -1,0 +1,276 @@
+//! Printing: `printd` finds the AirPrint and IPP Everywhere printers on the network
+//! and prints documents on them, so an app hands a document over and can quit.
+//!
+//! printd claims `print`, and apps reach it with the `service:print` grant. It reads
+//! a document from `db` as the app that asked, so an app prints only what it may
+//! read, and an app names one of the printers printd found, never an address of its
+//! own. (A tool may give an `ipp://` address.)
+//!
+//! Jobs wait in a queue for each printer. An app sees and cancels only its own jobs;
+//! tools and system services see all of them. Finished jobs are listed for a while,
+//! and nothing outlasts printd: jobs waiting when it stops aren't printed.
+//!
+//! The default printer is the one the [`DEFAULT_KEY`] setting names, a
+//! [`DefaultPrinter`]; with no such setting, the only printer there is, if there's
+//! just one that can be used.
+
+use serde::{Deserialize, Serialize};
+
+/// The name printd claims.
+pub const SERVICE: &str = "print";
+
+/// The setting that says which printer is the default: a [`DefaultPrinter`].
+pub const DEFAULT_KEY: &str = "print.default";
+
+/// Most jobs waiting or printing at once, for every app together.
+pub const MAX_JOBS: usize = 50;
+/// Most copies of one job.
+pub const MAX_COPIES: u32 = 99;
+/// How many finished jobs `jobs` still lists.
+pub const KEPT_JOBS: usize = 20;
+
+/// printd's methods.
+///
+/// | method     | params           | result |
+/// |------------|------------------|--------|
+/// | `printers` | none             | [`PrintersResult`]: looks on the network, which takes about 2 s, unless it did lately |
+/// | `printer`  | [`PrinterParams`] | [`PrinterDetails`], asked of the printer |
+/// | `print`    | [`PrintParams`]  | [`PrintResult`], once the job is in the queue |
+/// | `jobs`     | none             | [`PrintJobs`] |
+/// | `watch`    | none             | streamed: [`PrintJobs`] now and at each change |
+/// | `cancel`   | [`CancelPrintParams`] | none |
+pub mod method {
+    pub const PRINTERS: &str = "printers";
+    pub const PRINTER: &str = "printer";
+    pub const PRINT: &str = "print";
+    pub const JOBS: &str = "jobs";
+    pub const WATCH: &str = "watch";
+    pub const CANCEL: &str = "cancel";
+}
+
+/// printd's error codes, beside the bus's own.
+pub mod code {
+    /// No such printer on the network, or no default to print to.
+    pub const NO_PRINTER: &str = "no_printer";
+    /// The printer didn't answer.
+    pub const UNREACHABLE: &str = "unreachable";
+}
+
+/// The [`DEFAULT_KEY`] setting's value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DefaultPrinter {
+    /// Its [`PrinterInfo::id`].
+    pub id: String,
+    /// What it was called when it was chosen, to show while it's off.
+    pub name: String,
+}
+
+/// A printer on the network, as it advertises itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrinterInfo {
+    /// The same for as long as it's the same printer, whatever it's called.
+    pub id: String,
+    pub name: String,
+    /// Its make and model, if it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Where it is, as its owner put it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    /// Its address.
+    pub uri: String,
+    /// Whether it prints in colour, and on both sides, if it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplex: Option<bool>,
+    /// Whether printd can print to it.
+    pub usable: bool,
+    /// Whether it's the default printer.
+    pub default: bool,
+}
+
+/// `printers`'s answer, by name.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintersResult {
+    pub printers: Vec<PrinterInfo>,
+    /// The default printer when it isn't among them: off, or on another network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_default: Option<DefaultPrinter>,
+}
+
+/// `printer`'s params.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrinterParams {
+    /// A [`PrinterInfo::id`]; the default printer if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printer: Option<String>,
+}
+
+/// Which sides of the paper to print on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum PrintSides {
+    #[default]
+    One,
+    /// Both, the sheet turning over like a book's page.
+    Long,
+    /// Both, turning over like a notepad's.
+    Short,
+}
+
+/// A paper size. Its sides are hundredths of a millimetre.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Paper {
+    /// Its PWG name, such as `na_letter_8.5x11in`.
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// What a printer can do, and how it is: `printer`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrinterDetails {
+    pub id: String,
+    pub name: String,
+    pub color: bool,
+    /// The ways it can print on paper, one side first.
+    pub sides: Vec<PrintSides>,
+    /// The most copies it makes of a job.
+    pub copies: u32,
+    /// The sizes it takes.
+    pub paper: Vec<Paper>,
+    /// The names of the sizes it has loaded, if it knows.
+    pub loaded: Vec<String>,
+    /// The size it uses unless told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usual: Option<String>,
+    /// Whether it has stopped until someone sees to it.
+    pub stopped: bool,
+    /// What's wrong or soon will be, in words: `toner or ink is low`.
+    pub problems: Vec<String>,
+}
+
+/// `print`'s params. What's left out suits the printer.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintParams {
+    /// The `Document` to print.
+    pub doc: String,
+    /// A [`PrinterInfo::id`]; the default printer if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printer: Option<String>,
+    /// The first and last page, from 1; all of them if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<(u32, u32)>,
+    /// At most [`MAX_COPIES`], and what the printer makes; 1 if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copies: Option<u32>,
+    #[serde(default)]
+    pub sides: PrintSides,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<bool>,
+    /// A [`Paper::name`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paper: Option<String>,
+    /// Dots an inch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dpi: Option<u32>,
+}
+
+/// `print`'s answer: the [`PrintJob::id`] to look for in `watch`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintResult {
+    pub job: u64,
+}
+
+/// `cancel`'s params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CancelPrintParams {
+    pub job: u64,
+}
+
+/// How far a job has got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum PrintState {
+    /// Waiting for the jobs before it.
+    Waiting,
+    /// Its pages are being drawn and sent.
+    Sending,
+    /// The printer has all of it.
+    Printing,
+    /// Being cancelled: a sheet or two may still come out.
+    Cancelling,
+    Done,
+    Cancelled,
+    Failed,
+}
+
+impl PrintState {
+    /// Whether nothing more will happen to the job.
+    pub fn over(self) -> bool {
+        matches!(self, PrintState::Done | PrintState::Cancelled | PrintState::Failed)
+    }
+}
+
+/// A print job.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintJob {
+    pub id: u64,
+    /// The document's title.
+    pub title: String,
+    /// The app that asked, if one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// The printer's id and name.
+    pub printer: String,
+    pub printer_name: String,
+    pub state: PrintState,
+    /// How many pages it has (0 until they're counted), and how many are sent.
+    pub pages: u32,
+    pub sent: u32,
+    /// What it's held up by, in words, while that lasts: `out of paper`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// Why it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// When it was asked for, in ms since the epoch.
+    pub created: i64,
+}
+
+/// `jobs`'s answer, and each part of `watch`: oldest first.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PrintJobs {
+    pub jobs: Vec<PrintJob>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_a_document_is_needed_to_print() {
+        let p: PrintParams = serde_json::from_value(json!({"doc": "d"})).unwrap();
+        assert_eq!(p, PrintParams { doc: "d".into(), ..PrintParams::default() });
+        let p: PrintParams =
+            serde_json::from_value(json!({"doc": "d", "pages": [2, 5], "sides": "long"})).unwrap();
+        assert_eq!((p.pages, p.sides), (Some((2, 5)), PrintSides::Long));
+    }
+}

@@ -47,6 +47,8 @@ pub struct Wanted {
     pub sides: Sides,
     /// Colour, or not, instead of colour if the printer has it.
     pub color: Option<bool>,
+    /// How many of it: 0 is one.
+    pub copies: u32,
 }
 
 /// How a job will be printed.
@@ -56,6 +58,7 @@ pub struct Plan {
     pub dpi: u32,
     pub gray: bool,
     pub sides: Sides,
+    pub copies: u32,
     sheet_back: SheetBack,
     margin: u32,
 }
@@ -88,6 +91,11 @@ impl Plan {
         if wanted.sides != Sides::One && !printer.sides.iter().any(|s| s == wanted.sides.keyword()) {
             return Err(format!("{} doesn't print {}", printer.name, wanted.sides.keyword()));
         }
+        let copies = wanted.copies.max(1);
+        let most = if printer.job_attributes.iter().any(|a| a == "copies") { printer.copies } else { 1 };
+        if copies > most {
+            return Err(format!("{} makes at most {most} copies", printer.name));
+        }
         let page = [f64::from(first.0) * POINT, f64::from(first.1) * POINT].map(|v| v as u32);
         let fits = |m: &&Media| {
             let near = |a: u32, b: u32| a.abs_diff(b) <= SAME;
@@ -102,7 +110,7 @@ impl Plan {
             .or_else(|| printer.media_ready.first().cloned())
             .ok_or(format!("{} doesn't say what paper it has", printer.name))?;
         let (sides, sheet_back, margin) = (wanted.sides, printer.sheet_back, printer.margin);
-        Ok(Plan { media, dpi, gray, sides, sheet_back, margin })
+        Ok(Plan { media, dpi, gray, sides, copies, sheet_back, margin })
     }
 
     /// The sheet's sides in pixels.

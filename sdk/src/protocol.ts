@@ -90,6 +90,9 @@ export const MAIL_SERVICE = "mail";
 /** Largest blob `put_blob` takes. */
 export const MAX_BLOB_BYTES = 4294967296;
 
+/** Most copies of one print job. */
+export const MAX_COPIES = 99;
+
 /** Most documents pdfd keeps open at once. */
 export const MAX_DOCUMENTS = 8;
 
@@ -191,6 +194,12 @@ export const PDF_SERVICE = "pdf";
 
 /** The name permd claims. */
 export const PERM_SERVICE = "perm";
+
+/** The Setting that says which printer is the default: a DefaultPrinter. */
+export const PRINT_DEFAULT_KEY = "print.default";
+
+/** The name printd claims. */
+export const PRINT_SERVICE = "print";
 
 /** The name ptyd claims. */
 export const PTY_SERVICE = "pty";
@@ -643,6 +652,9 @@ export type CacheBlobParams = { hash: string; doc: string; expires: number };
 /** Result of `cache_usage` (the cached blobs) and `clear_cache` (those let go). */
 export type CacheUsageResult = { blobs: number; bytes: number };
 
+/** `cancel`'s params. */
+export type CancelPrintParams = { job: number };
+
 /** A capability: `network`, `clipboard`, `permissions` or `service:NAME`. */
 export type CapabilityRule = { capability: string };
 
@@ -854,6 +866,14 @@ export type DataRule = {
    * Empty covers every document of the type.
    */
   filter?: Record<string, unknown>;
+};
+
+/** The `DEFAULT_KEY` setting's value. */
+export type DefaultPrinter = {
+  /** Its `id`. */
+  id: string;
+  /** What it was called when it was chosen, to show while it's off. */
+  name: string;
 };
 
 /**
@@ -2220,6 +2240,14 @@ export type PageParams = { id: string };
  */
 export type PageSizes = { width: number; height: number; count: number };
 
+/** A paper size. Its sides are hundredths of a millimetre. */
+export type Paper = {
+  /** Its PWG name, such as `na_letter_8.5x11in`. */
+  name: string;
+  width: number;
+  height: number;
+};
+
 /** Which piece of a `stream`ed utterance is playing. */
 export type Piece = {
   /** Counting from 0. */
@@ -2304,6 +2332,126 @@ export type Posted = {
 
 /** Params of `power`. */
 export type PowerParams = { on: boolean };
+
+/** A print job. */
+export type PrintJob = {
+  id: number;
+  /** The document's title. */
+  title: string;
+  /** The printer's id and name. */
+  printer: string;
+  printerName: string;
+  state: PrintState;
+  /** How many pages it has (0 until they're counted), and how many are sent. */
+  pages: number;
+  sent: number;
+  /** When it was asked for, in ms since the epoch. */
+  created: number;
+  /** The app that asked, if one did. */
+  app?: string | null;
+  /** Why it failed. */
+  error?: string | null;
+  /** What it's held up by, in words, while that lasts: `out of paper`. */
+  problem?: string | null;
+};
+
+/** `jobs`'s answer, and each part of `watch`: oldest first. */
+export type PrintJobs = { jobs: PrintJob[] };
+
+/** `print`'s params. What's left out suits the printer. */
+export type PrintParams = {
+  /** The `Document` to print. */
+  doc: string;
+  color?: boolean | null;
+  /** At most `MAX_COPIES`, and what the printer makes; 1 if left out. */
+  copies?: number | null;
+  /** Dots an inch. */
+  dpi?: number | null;
+  /** The first and last page, from 1; all of them if left out. */
+  pages?: [number, number] | null;
+  /** A `name`. */
+  paper?: string | null;
+  /** A `id`; the default printer if left out. */
+  printer?: string | null;
+  sides?: PrintSides;
+};
+
+/** `print`'s answer: the `id` to look for in `watch`. */
+export type PrintResult = { job: number };
+
+/** Which sides of the paper to print on. */
+export type PrintSides =
+  | "one"
+  /** Both, the sheet turning over like a book's page. */
+  | "long"
+  /** Both, turning over like a notepad's. */
+  | "short";
+
+/** How far a job has got. */
+export type PrintState =
+  | "done" | "cancelled" | "failed"
+  /** Waiting for the jobs before it. */
+  | "waiting"
+  /** Its pages are being drawn and sent. */
+  | "sending"
+  /** The printer has all of it. */
+  | "printing"
+  /** Being cancelled: a sheet or two may still come out. */
+  | "cancelling";
+
+/** What a printer can do, and how it is: `printer`'s answer. */
+export type PrinterDetails = {
+  id: string;
+  name: string;
+  color: boolean;
+  /** The ways it can print on paper, one side first. */
+  sides: PrintSides[];
+  /** The most copies it makes of a job. */
+  copies: number;
+  /** The sizes it takes. */
+  paper: Paper[];
+  /** The names of the sizes it has loaded, if it knows. */
+  loaded: string[];
+  /** Whether it has stopped until someone sees to it. */
+  stopped: boolean;
+  /** What's wrong or soon will be, in words: `toner or ink is low`. */
+  problems: string[];
+  /** The size it uses unless told. */
+  usual?: string | null;
+};
+
+/** A printer on the network, as it advertises itself. */
+export type PrinterInfo = {
+  /** The same for as long as it's the same printer, whatever it's called. */
+  id: string;
+  name: string;
+  /** Its address. */
+  uri: string;
+  /** Whether printd can print to it. */
+  usable: boolean;
+  /** Whether it's the default printer. */
+  default: boolean;
+  /** Whether it prints in colour, and on both sides, if it says. */
+  color?: boolean | null;
+  duplex?: boolean | null;
+  /** Its make and model, if it says. */
+  model?: string | null;
+  /** Where it is, as its owner put it. */
+  place?: string | null;
+};
+
+/** `printer`'s params. */
+export type PrinterParams = {
+  /** A `id`; the default printer if left out. */
+  printer?: string | null;
+};
+
+/** `printers`'s answer, by name. */
+export type PrintersResult = {
+  printers: PrinterInfo[];
+  /** The default printer when it isn't among them: off, or on another network. */
+  missingDefault?: DefaultPrinter | null;
+};
 
 /** One process. */
 export type Process = {

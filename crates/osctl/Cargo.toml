@@ -15,6 +15,7 @@ app-host = { path = "../app-host" }
 libc = "0.2"
 # Printing a Document (print): pdf-worker draws it, sandboxed.
 pdfd = { path = "../pdfd" }
+printd = { path = "../printd" }
 print = { path = "../print" }
 # Writing pages pdfd draws (pdf render).
 png.workspace = true

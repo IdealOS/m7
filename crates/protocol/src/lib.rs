@@ -24,6 +24,7 @@ pub mod net;
 pub mod passwords;
 pub mod pdf;
 pub mod perm;
+pub mod print;
 pub mod progress;
 pub mod pty;
 pub mod scene;
