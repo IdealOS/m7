@@ -206,7 +206,7 @@ impl Pdfd {
         self.fetching.insert(req, who.to_owned());
         let (bus, events, who) = (self.bus.clone(), self.events.clone(), who.to_owned());
         tokio::spawn(async move {
-            let result = fetch(&bus, &who, &p.doc).await;
+            let result = fetch(&bus, &who, &p.doc).await.map(|f| f.blob);
             let _ = events.send(Event::Fetched { req, result });
         });
         Ok(())
@@ -445,9 +445,17 @@ impl Pdfd {
     }
 }
 
+/// A document read from dbd.
+pub struct Fetched {
+    /// The PDF's bytes.
+    pub blob: OwnedFd,
+    /// What it's called, if it says.
+    pub title: Option<String>,
+}
+
 /// Read `Document` `doc` from dbd as `who` (`app:ID`, or anything else for the
 /// connection's own rights), and the PDF's bytes: a descriptor.
-pub async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<OwnedFd, BusError> {
+pub async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<Fetched, BusError> {
     let with_as = |mut params: Value| {
         if let Some(app) = who.strip_prefix("app:") {
             params["as"] = json!(app);
@@ -474,7 +482,9 @@ pub async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<OwnedFd, BusErr
         .request_with(db::SERVICE, db::method::GET_BLOB, with_as(json!({"hash": hash})), Vec::new(), None)
         .await
         .map_err(from_db)?;
-    reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))
+    let blob = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
+    let title = found.data.get("title").and_then(Value::as_str).map(str::to_owned);
+    Ok(Fetched { blob, title })
 }
 
 #[cfg(test)]

@@ -701,20 +701,48 @@ alone (`failed`) and the worker starts again; three in a row close the document
 nothing. `osctl pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]`
 draws one the same way and says how long it took.
 
-`osctl print DOC --printer ipp://HOST/ipp/print` prints a `Document` on an AirPrint
-or IPP Everywhere printer (`crates/print`). It isn't a service yet: osctl asks the
-printer what it takes, runs a `pdf-worker` itself, and sends each page as PWG raster
-while it's drawn. Paper, resolution and colour suit the printer unless
-`--media NAME` (`iso_a4_210x297mm`), `--dpi N` or `--color yes|no` says; also
-`--pages 2-5` and `--sides one|long|short`. A page that fits the paper keeps its
-size, a bigger one is shrunk inside the margins, and a landscape one is turned.
-`--out FILE.pwg` asks the printer but writes the job to a file instead of printing.
+## print: printers and print jobs
 
-`osctl printers` lists the printers on the network, each with its address for
-`--printer`, whether it prints in colour and on both sides, and the formats it
-takes. It looks for `_ipp._tcp` and `_ipps._tcp` over Bonjour (`crates/mdns`), and a
-printer that advertises both is listed once. A printer that doesn't take PWG raster,
-or only offers `ipps://`, is marked as one that can't be printed to yet.
+`printd` finds the AirPrint and IPP Everywhere printers on the network and prints
+`Document`s on them. Apps need `service:print`. It reads the document from db as the
+app that asked, so an app prints only what it may read, and the app can quit once
+the job is in the queue.
+
+| method | params | result |
+| --- | --- | --- |
+| `printers` | none | `{printers, missingDefault?}`: each `{id, name, model?, place?, uri, color?, duplex?, usable, default}`. Takes about 2 s, unless it looked in the last 10 |
+| `printer` | `{printer?}` | what that printer can do and how it is: `{id, name, color, sides, copies, paper, loaded, usual?, stopped, problems}` |
+| `print` | `{doc, printer?, pages?, copies?, sides?, color?, paper?, dpi?}` | `{job}`, once it's in the queue |
+| `jobs` | none | `{jobs}`, oldest first |
+| `watch` | none, streamed | `{jobs}` now and at each change |
+| `cancel` | `{job}` | none |
+
+`printer` is an `id` from `printers`; left out, it's the default printer: the one the
+`print.default` setting names (`{id, name}`), or with no such setting the only one
+there is. `pages` is `[first, last]`, `sides` is `one`, `long` or `short`, and `paper` a
+PWG name (`iso_a4_210x297mm`). What's left out suits the printer. An app can't give an
+address of its own, only a printer printd found (`no_printer` otherwise); a tool may.
+
+A job is `{id, title, app?, printer, printerName, state, pages, sent, problem?, error?,
+created}`. Its `state` goes from `waiting` to `sending`, `printing` (the printer has all
+of it) and `done`, or ends as `cancelled` or `failed`, with `error` saying why.
+`problem` says in words what holds it up for now (`out of paper`, `paper is jammed`): it
+waits for as long as that takes. A printer that says nothing for 2 minutes fails it. An
+app sees and cancels only its own jobs. Each printer does one job at a time, at most 2
+are drawn at once, 50 wait, and the last 20 finished are listed. Jobs don't outlast
+printd.
+
+A page that fits the paper keeps its size, a bigger one is shrunk inside the margins,
+and a landscape one is turned. Each page goes to the printer as PWG raster while a
+`pdf-worker` draws it, so a job is never held whole. A printer that doesn't take PWG
+raster, or only offers `ipps://`, is listed but isn't `usable` yet.
+
+`osctl print DOC [--printer NAME]` prints one and follows it to the end; also
+`--pages 2-5`, `--copies N`, `--sides one|long|short`, `--color yes|no`, `--media NAME`
+and `--dpi N`. `--out FILE.pwg` asks the printer but writes the job to a file instead.
+`osctl print jobs`, `osctl print cancel JOB` and `osctl print default [NAME|none]` do
+the rest. `osctl printers` looks for `_ipp._tcp` and `_ipps._tcp` over Bonjour
+(`crates/mdns`) by itself, without printd, and lists each printer's address and formats.
 
 ## video: videos on screen
 

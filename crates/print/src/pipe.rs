@@ -4,23 +4,33 @@
 //! were whole.
 
 use std::io::{self, Read, Write};
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::time::Duration;
 
 /// How much is written at once, and how many such pieces may wait.
 const PIECE: usize = 64 * 1024;
 const WAITING: usize = 4;
+/// How often a writer with nowhere to put a piece looks again.
+const LOOK_AGAIN: Duration = Duration::from_millis(5);
 
-/// The two ends of a job.
-pub fn pipe() -> (JobWriter, JobReader) {
+/// What writing fails with once the reader is gone: the reader knows why.
+pub const STOPPED: &str = "the printer stopped taking the job";
+
+/// The two ends of a job. Writing fails once `stop` is set, even while it waits for a
+/// reader that's stuck (a printer that stopped listening can hold one for minutes).
+pub fn pipe(stop: Arc<AtomicBool>) -> (JobWriter, JobReader) {
     let (to, from) = sync_channel(WAITING);
     (
-        JobWriter { to, piece: Vec::with_capacity(PIECE) },
+        JobWriter { to, stop, piece: Vec::with_capacity(PIECE) },
         JobReader { from, piece: Vec::new(), at: 0, ended: false },
     )
 }
 
 pub struct JobWriter {
     to: SyncSender<Vec<u8>>,
+    stop: Arc<AtomicBool>,
     piece: Vec<u8>,
 }
 
@@ -31,10 +41,20 @@ impl JobWriter {
         self.send(Vec::new())
     }
 
-    fn send(&self, piece: Vec<u8>) -> io::Result<()> {
-        self.to
-            .send(piece)
-            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "the printer stopped taking the job"))
+    fn send(&self, mut piece: Vec<u8>) -> io::Result<()> {
+        loop {
+            if self.stop.load(Ordering::Relaxed) {
+                return Err(io::Error::other("the job was stopped"));
+            }
+            piece = match self.to.try_send(piece) {
+                Ok(()) => return Ok(()),
+                Err(TrySendError::Disconnected(_)) => {
+                    return Err(io::Error::new(io::ErrorKind::BrokenPipe, STOPPED));
+                }
+                Err(TrySendError::Full(piece)) => piece,
+            };
+            std::thread::sleep(LOOK_AGAIN);
+        }
     }
 }
 
@@ -83,7 +103,7 @@ mod tests {
 
     #[test]
     fn a_finished_job_is_read_whole() {
-        let (mut w, mut r) = pipe();
+        let (mut w, mut r) = pipe(Arc::default());
         let bytes: Vec<u8> = (0..500_000u32).map(|i| i as u8).collect();
         let sent = bytes.clone();
         let writer = std::thread::spawn(move || {
@@ -101,7 +121,7 @@ mod tests {
 
     #[test]
     fn a_job_given_up_on_is_an_error_not_an_end() {
-        let (mut w, mut r) = pipe();
+        let (mut w, mut r) = pipe(Arc::default());
         w.write_all(b"half a page").unwrap();
         w.flush().unwrap();
         drop(w);
@@ -109,8 +129,24 @@ mod tests {
     }
 
     #[test]
+    fn a_writer_waiting_for_a_stuck_reader_can_be_stopped() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (mut w, _stuck) = pipe(stop.clone());
+        let writer = std::thread::spawn(move || {
+            loop {
+                w.write_all(&vec![0; PIECE])?;
+            }
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!writer.is_finished(), "it waits");
+        stop.store(true, Ordering::Relaxed);
+        let ended: io::Result<()> = writer.join().unwrap();
+        assert!(ended.is_err());
+    }
+
+    #[test]
     fn a_writer_hears_that_nobody_is_reading() {
-        let (mut w, r) = pipe();
+        let (mut w, r) = pipe(Arc::default());
         drop(r);
         assert_eq!(w.write_all(&vec![0; PIECE]).unwrap_err().kind(), io::ErrorKind::BrokenPipe);
     }

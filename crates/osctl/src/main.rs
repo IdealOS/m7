@@ -64,7 +64,9 @@
 //! osctl [--socket PATH] import undo CHANGE_SET        take an import back
 //! osctl [--socket PATH] pdf render DOC PAGE           have pdfd draw a page of a Document, written as page-N.png
 //!                       [--width W] [--height H] [--out FILE.png]   (1200 wide and as tall as the page, unless asked)
-//! osctl [--socket PATH] print DOC --printer URI          print a Document on an AirPrint printer (ipp://HOST/ipp/print)
+//! osctl [--socket PATH] print DOC [--printer NAME|URI]   print a Document (on the default printer), following it to the end
+//! osctl [--socket PATH] print jobs | cancel JOB      what's printing; cancel a job
+//! osctl [--socket PATH] print default [NAME|none]    which printer is the default, or make it one
 //! osctl printers                                      the printers on the network, and what they can do (needs no bus)
 //! osctl [--socket PATH] style reset TARGET            remove TARGET's edits
 //! osctl [--socket PATH] audio status                  what's playing, and the queue
@@ -156,8 +158,9 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | mail leave-out|include | limit BYTES)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
        osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]
-       osctl [--socket PATH] print DOC --printer ipp://HOST/ipp/print [--pages N[-M]] [--media NAME] \
+       osctl [--socket PATH] print DOC [--printer NAME|ID|ipp://HOST/ipp/print] [--pages N[-M]] [--copies N] [--media NAME] \
 [--sides one|long|short] [--color yes|no] [--dpi N] [--out FILE.pwg]
+       osctl [--socket PATH] print (jobs | cancel JOB | default [NAME|none])
        osctl printers
        osctl [--socket PATH] style (get [TARGET] | set TARGET FILE | check FILE | reset TARGET)
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \

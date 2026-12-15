@@ -11,7 +11,10 @@ pub const PWG_RASTER: &str = "image/pwg-raster";
 /// What to ask a printer for.
 pub const ATTRIBUTES: &[&str] = &[
     "printer-make-and-model",
+    "printer-state",
     "printer-state-reasons",
+    "operations-supported",
+    "copies-supported",
     "printer-resolution-supported",
     "document-format-supported",
     "pwg-raster-document-type-supported",
@@ -19,6 +22,7 @@ pub const ATTRIBUTES: &[&str] = &[
     "pwg-raster-document-sheet-back",
     "media-default",
     "media-ready",
+    "media-supported",
     "media-top-margin-supported",
     "media-bottom-margin-supported",
     "media-left-margin-supported",
@@ -26,6 +30,12 @@ pub const ATTRIBUTES: &[&str] = &[
     "sides-supported",
     "job-creation-attributes-supported",
 ];
+
+/// IPP operations a printer may offer, by number.
+const CREATE_JOB: i32 = 0x05;
+const SEND_DOCUMENT: i32 = 0x06;
+/// The most paper sizes read. The Brothers here list about 30.
+const MAX_MEDIA: usize = 200;
 
 /// How the back of a two-sided sheet must be sent, for the printer to put it the
 /// right way up (`pwg-raster-document-sheet-back`).
@@ -85,14 +95,47 @@ pub struct Printer {
     pub media_default: Option<Media>,
     /// The paper loaded, if it knows.
     pub media_ready: Vec<Media>,
+    /// Every size it takes, besides custom ones.
+    pub media: Vec<Media>,
     /// The widest margin it can't print in, on any side.
     pub margin: u32,
     /// "one-sided", "two-sided-long-edge", "two-sided-short-edge".
     pub sides: Vec<String>,
     /// The attributes a job may set.
     pub job_attributes: Vec<String>,
-    /// Why it isn't ready ("media-empty"), if it isn't.
+    /// The most copies it makes of a job itself: 1 if it doesn't.
+    pub copies: u32,
+    /// Whether a job can be made before it's sent, so its number is known from the
+    /// start (Create-Job and Send-Document).
+    pub makes_jobs: bool,
+    /// Whether it has stopped, and needs someone to see to it.
+    pub stopped: bool,
+    /// What it says about itself ("media-empty-error", "toner-low-warning").
     pub reasons: Vec<String>,
+}
+
+/// What a printer's reason means, in words.
+pub fn problem(reason: &str) -> String {
+    let what = ["-error", "-warning", "-report"].iter().find_map(|end| reason.strip_suffix(end));
+    match what.unwrap_or(reason) {
+        "media-empty" | "media-needed" | "input-tray-missing" => "out of paper".into(),
+        "media-low" => "paper is low".into(),
+        "media-jam" => "paper is jammed".into(),
+        "door-open" | "cover-open" | "interlock-open" => "a door is open".into(),
+        "toner-empty" | "marker-supply-empty" => "out of toner or ink".into(),
+        "toner-low" | "marker-supply-low" => "toner or ink is low".into(),
+        "output-area-full" | "output-tray-missing" => "the output tray is full".into(),
+        "paused" | "moving-to-paused" => "paused".into(),
+        "shutdown" => "off".into(),
+        // Its own word, cut short: it's shown to people.
+        other => other.replace('-', " ").chars().take(60).collect(),
+    }
+}
+
+/// Whether a reason keeps it from printing, and isn't just something to know.
+pub fn stops(reason: &str) -> bool {
+    let minor = reason.ends_with("-warning") || reason.ends_with("-report");
+    !(minor || reason.contains("low") || reason.contains("almost"))
 }
 
 impl Printer {
@@ -107,7 +150,11 @@ impl Printer {
             }
         };
         let words = |name: &str| -> Vec<String> { get(name).into_iter().filter_map(text).collect() };
-        let media = |name: &str| words(name).iter().filter_map(|m| Media::named(m)).collect::<Vec<_>>();
+        let media = |name: &str| {
+            let names = words(name).into_iter().filter(|m| !m.starts_with("custom_"));
+            names.filter_map(|m| Media::named(&m)).take(MAX_MEDIA).collect::<Vec<_>>()
+        };
+        let operations: Vec<i32> = get("operations-supported").into_iter().filter_map(code).collect();
         let resolutions = |name: &str| get(name).into_iter().filter_map(dpi).collect::<Vec<_>>();
         let margins = ["top", "bottom", "left", "right"].map(|side| {
             // A printer that can print without margins lists 0 beside what it does usually.
@@ -115,7 +162,7 @@ impl Printer {
             all.into_iter().filter_map(number).max().unwrap_or(0)
         });
         Printer {
-            name: words("printer-make-and-model").into_iter().next().unwrap_or_default(),
+            name: words("printer-make-and-model").into_iter().next().unwrap_or("the printer".into()),
             formats: words("document-format-supported"),
             raster_types: words("pwg-raster-document-type-supported"),
             dpi: resolutions("pwg-raster-document-resolution-supported"),
@@ -128,6 +175,13 @@ impl Printer {
             },
             media_default: media("media-default").into_iter().next(),
             media_ready: media("media-ready"),
+            media: media("media-supported"),
+            copies: match get("copies-supported").first() {
+                Some(IppValue::RangeOfInteger { max, .. }) => u32::try_from(*max).unwrap_or(1).clamp(1, 999),
+                _ => 1,
+            },
+            makes_jobs: [CREATE_JOB, SEND_DOCUMENT].iter().all(|o| operations.contains(o)),
+            stopped: get("printer-state").first().and_then(|v| code(v)) == Some(5),
             margin: margins.into_iter().max().unwrap_or(0).min(5000),
             sides: words("sides-supported"),
             job_attributes: words("job-creation-attributes-supported"),
@@ -146,6 +200,13 @@ fn text(v: &IppValue) -> Option<String> {
     };
     // Shown to people: nothing that could steer a terminal.
     Some(s.chars().filter(|c| !c.is_control()).collect())
+}
+
+fn code(v: &IppValue) -> Option<i32> {
+    match v {
+        IppValue::Enum(n) => Some(*n),
+        _ => None,
+    }
 }
 
 fn number(v: &IppValue) -> Option<u32> {
@@ -168,6 +229,22 @@ fn dpi(v: &IppValue) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_printers_reasons_are_put_in_words() {
+        assert_eq!(problem("media-empty-error"), "out of paper");
+        assert_eq!(problem("marker-waste-almost-full-report"), "marker waste almost full");
+        assert_eq!(problem("toner-low-warning"), "toner or ink is low");
+        for (reason, does) in [
+            ("media-empty-error", true),
+            ("media-jam", true),
+            ("door-open-report", false),
+            ("toner-low-warning", false),
+            ("toner-low", false),
+        ] {
+            assert_eq!(stops(reason), does, "{reason}");
+        }
+    }
 
     #[test]
     fn a_papers_size_is_in_its_name() {

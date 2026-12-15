@@ -131,6 +131,14 @@ fn document() -> Value {
     g.subschema_for::<protocol::bluetooth::PowerParams>();
     g.subschema_for::<protocol::bluetooth::ScanParams>();
     g.subschema_for::<protocol::bluetooth::AddressParams>();
+    g.subschema_for::<protocol::print::PrintersResult>();
+    g.subschema_for::<protocol::print::PrinterParams>();
+    g.subschema_for::<protocol::print::PrinterDetails>();
+    g.subschema_for::<protocol::print::PrintParams>();
+    g.subschema_for::<protocol::print::PrintResult>();
+    g.subschema_for::<protocol::print::CancelPrintParams>();
+    g.subschema_for::<protocol::print::PrintJobs>();
+    g.subschema_for::<protocol::print::DefaultPrinter>();
     g.subschema_for::<protocol::weather::PlaceSearchParams>();
     g.subschema_for::<protocol::weather::PlaceSearchResult>();
     g.subschema_for::<protocol::weather::WeatherParams>();
@@ -316,6 +324,9 @@ fn document() -> Value {
         "MAX_GRAPH_VALUES": constant(protocol::scene::MAX_GRAPH_VALUES.into(), "Most values a graph node draws; past it, the newest."),
         "WEB_SERVICE": constant(protocol::web::SERVICE.into(), "The name browser-host claims."),
         "MAX_PAGES": constant(protocol::web::MAX_PAGES.into(), "Most pages browser-host keeps open at once."),
+        "PRINT_SERVICE": constant(protocol::print::SERVICE.into(), "The name printd claims."),
+        "PRINT_DEFAULT_KEY": constant(protocol::print::DEFAULT_KEY.into(), "The Setting that says which printer is the default: a DefaultPrinter."),
+        "MAX_COPIES": constant(protocol::print::MAX_COPIES.into(), "Most copies of one print job."),
         "PDF_SERVICE": constant(protocol::pdf::SERVICE.into(), "The name pdfd claims."),
         "MAX_DOCUMENTS": constant(protocol::pdf::MAX_DOCUMENTS.into(), "Most documents pdfd keeps open at once."),
         "MAX_PDF_SURFACES": constant(protocol::pdf::MAX_SURFACES.into(), "Most pages of one document attached at once."),

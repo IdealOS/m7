@@ -1085,6 +1085,20 @@
       ],
       "type": "object"
     },
+    "CancelPrintParams": {
+      "description": "`cancel`'s params.",
+      "properties": {
+        "job": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "job"
+      ],
+      "type": "object"
+    },
     "CapabilityRule": {
       "description": "A capability: `network`, `clipboard`, `permissions` or `service:NAME`.",
       "properties": {
@@ -1641,6 +1655,24 @@
       "required": [
         "type",
         "access"
+      ],
+      "type": "object"
+    },
+    "DefaultPrinter": {
+      "description": "The `DEFAULT_KEY` setting's value.",
+      "properties": {
+        "id": {
+          "description": "Its `id`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "What it was called when it was chosen, to show while it's off.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
       ],
       "type": "object"
     },
@@ -5412,6 +5444,31 @@
       ],
       "type": "object"
     },
+    "Paper": {
+      "description": "A paper size. Its sides are hundredths of a millimetre.",
+      "properties": {
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "description": "Its PWG name, such as `na_letter_8.5x11in`.",
+          "type": "string"
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
     "Piece": {
       "description": "Which piece of a `stream`ed utterance is playing.",
       "properties": {
@@ -5614,6 +5671,406 @@
       },
       "required": [
         "on"
+      ],
+      "type": "object"
+    },
+    "PrintJob": {
+      "description": "A print job.",
+      "properties": {
+        "app": {
+          "description": "The app that asked, if one did.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created": {
+          "description": "When it was asked for, in ms since the epoch.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "error": {
+          "description": "Why it failed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pages": {
+          "description": "How many pages it has (0 until they're counted), and how many are sent.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "printer": {
+          "description": "The printer's id and name.",
+          "type": "string"
+        },
+        "printerName": {
+          "type": "string"
+        },
+        "problem": {
+          "description": "What it's held up by, in words, while that lasts: `out of paper`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sent": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/PrintState"
+        },
+        "title": {
+          "description": "The document's title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "printer",
+        "printerName",
+        "state",
+        "pages",
+        "sent",
+        "created"
+      ],
+      "type": "object"
+    },
+    "PrintJobs": {
+      "description": "`jobs`'s answer, and each part of `watch`: oldest first.",
+      "properties": {
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/PrintJob"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "jobs"
+      ],
+      "type": "object"
+    },
+    "PrintParams": {
+      "description": "`print`'s params. What's left out suits the printer.",
+      "properties": {
+        "color": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "copies": {
+          "description": "At most `MAX_COPIES`, and what the printer makes; 1 if left out.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "doc": {
+          "description": "The `Document` to print.",
+          "type": "string"
+        },
+        "dpi": {
+          "description": "Dots an inch.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pages": {
+          "description": "The first and last page, from 1; all of them if left out.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "paper": {
+          "description": "A `name`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "printer": {
+          "description": "A `id`; the default printer if left out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sides": {
+          "$ref": "#/$defs/PrintSides",
+          "default": "one"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
+    "PrintResult": {
+      "description": "`print`'s answer: the `id` to look for in `watch`.",
+      "properties": {
+        "job": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "job"
+      ],
+      "type": "object"
+    },
+    "PrintSides": {
+      "description": "Which sides of the paper to print on.",
+      "oneOf": [
+        {
+          "enum": [
+            "one"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "long",
+          "description": "Both, the sheet turning over like a book's page.",
+          "type": "string"
+        },
+        {
+          "const": "short",
+          "description": "Both, turning over like a notepad's.",
+          "type": "string"
+        }
+      ]
+    },
+    "PrintState": {
+      "description": "How far a job has got.",
+      "oneOf": [
+        {
+          "enum": [
+            "done",
+            "cancelled",
+            "failed"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "waiting",
+          "description": "Waiting for the jobs before it.",
+          "type": "string"
+        },
+        {
+          "const": "sending",
+          "description": "Its pages are being drawn and sent.",
+          "type": "string"
+        },
+        {
+          "const": "printing",
+          "description": "The printer has all of it.",
+          "type": "string"
+        },
+        {
+          "const": "cancelling",
+          "description": "Being cancelled: a sheet or two may still come out.",
+          "type": "string"
+        }
+      ]
+    },
+    "PrinterDetails": {
+      "description": "What a printer can do, and how it is: `printer`'s answer.",
+      "properties": {
+        "color": {
+          "type": "boolean"
+        },
+        "copies": {
+          "description": "The most copies it makes of a job.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "loaded": {
+          "description": "The names of the sizes it has loaded, if it knows.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "paper": {
+          "description": "The sizes it takes.",
+          "items": {
+            "$ref": "#/$defs/Paper"
+          },
+          "type": "array"
+        },
+        "problems": {
+          "description": "What's wrong or soon will be, in words: `toner or ink is low`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sides": {
+          "description": "The ways it can print on paper, one side first.",
+          "items": {
+            "$ref": "#/$defs/PrintSides"
+          },
+          "type": "array"
+        },
+        "stopped": {
+          "description": "Whether it has stopped until someone sees to it.",
+          "type": "boolean"
+        },
+        "usual": {
+          "description": "The size it uses unless told.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "color",
+        "sides",
+        "copies",
+        "paper",
+        "loaded",
+        "stopped",
+        "problems"
+      ],
+      "type": "object"
+    },
+    "PrinterInfo": {
+      "description": "A printer on the network, as it advertises itself.",
+      "properties": {
+        "color": {
+          "description": "Whether it prints in colour, and on both sides, if it says.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "default": {
+          "description": "Whether it's the default printer.",
+          "type": "boolean"
+        },
+        "duplex": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "The same for as long as it's the same printer, whatever it's called.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Its make and model, if it says.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "place": {
+          "description": "Where it is, as its owner put it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uri": {
+          "description": "Its address.",
+          "type": "string"
+        },
+        "usable": {
+          "description": "Whether printd can print to it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "uri",
+        "usable",
+        "default"
+      ],
+      "type": "object"
+    },
+    "PrinterParams": {
+      "description": "`printer`'s params.",
+      "properties": {
+        "printer": {
+          "description": "A `id`; the default printer if left out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "PrintersResult": {
+      "description": "`printers`'s answer, by name.",
+      "properties": {
+        "missingDefault": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DefaultPrinter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The default printer when it isn't among them: off, or on another network."
+        },
+        "printers": {
+          "items": {
+            "$ref": "#/$defs/PrinterInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "printers"
       ],
       "type": "object"
     },
@@ -9932,6 +10389,10 @@
       "description": "Largest blob `put_blob` takes.",
       "value": 4294967296
     },
+    "MAX_COPIES": {
+      "description": "Most copies of one print job.",
+      "value": 99
+    },
     "MAX_DOCUMENTS": {
       "description": "Most documents pdfd keeps open at once.",
       "value": 8
@@ -10059,6 +10520,14 @@
     "PERM_SERVICE": {
       "description": "The name permd claims.",
       "value": "perm"
+    },
+    "PRINT_DEFAULT_KEY": {
+      "description": "The Setting that says which printer is the default: a DefaultPrinter.",
+      "value": "print.default"
+    },
+    "PRINT_SERVICE": {
+      "description": "The name printd claims.",
+      "value": "print"
     },
     "PTY_SERVICE": {
       "description": "The name ptyd claims.",

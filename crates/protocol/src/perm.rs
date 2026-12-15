@@ -198,6 +198,7 @@ impl Rule {
                     Some("pty") => "run commands with full access to this device".into(),
                     Some("net") => "change your network connections".into(),
                     Some("bluetooth") => "pair and connect Bluetooth devices".into(),
+                    Some("print") => "see your printers and print on them".into(),
                     Some(s) => format!("use the {s} service"),
                     None => format!("have {other:?}"),
                 },

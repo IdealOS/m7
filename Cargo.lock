@@ -4440,6 +4440,7 @@ dependencies = [
  "pdfd",
  "png",
  "print",
+ "printd",
  "protocol",
  "serde",
  "serde_json",
@@ -4890,6 +4891,25 @@ dependencies = [
  "mdns",
  "pdf",
  "ureq",
+]
+
+[[package]]
+name = "printd"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "busd",
+ "db",
+ "dbd",
+ "ipp",
+ "log",
+ "pdf",
+ "pdfd",
+ "print",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
