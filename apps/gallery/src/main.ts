@@ -280,7 +280,7 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
         label({ text: "An italic note, in the muted colour.", class: "note" }),
       ),
       section(
-        "Effects (style.css: background-grain on a gradient, a flat colour and a button; a button that lights up on hover; inset, two-layer and mixed box-shadows; text-shadow and text-outline; a conic colour wheel and checkerboard; red to blue in sRGB, Oklab and Oklch, and with a hint at 20%)",
+        "Effects (style.css: background-grain on a gradient, a flat colour and a button; a button that lights up on hover; inset, two-layer and mixed box-shadows; text-shadow and text-outline; a conic colour wheel and checkerboard; red to blue in sRGB, Oklab and Oklch, and with a hint at 20%; text filled with gradients by background-clip: text)",
         hstack(
           { gap: 12, align: "center", debug: "effects" },
           rect({ class: "grain-sunset", w: 120, h: 72 }),
@@ -311,6 +311,15 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
             rect({ class: "grad-oklch", w: 200, h: 14 }),
             rect({ class: "grad-hint", w: 200, h: 14 }),
           ),
+        ),
+        vstack(
+          { gap: 4, debug: "gradient-text" },
+          hstack(
+            { gap: 16, align: "center" },
+            label({ text: "Sunset", class: "text-sunset" }),
+            label({ text: "Spectrum", class: "text-spectrum" }),
+          ),
+          label({ text: "Small gradient text, drawn through the glyph atlas", class: "text-small" }),
         ),
       ),
       section(

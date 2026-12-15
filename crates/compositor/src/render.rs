@@ -23,7 +23,7 @@ use wgpu::util::DeviceExt;
 
 use crate::scene::{
     BorderGradient, BorderMode, DrawList, Geometry, Gradient, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba,
-    TextItem, premultiplied,
+    TextFill, TextItem, premultiplied,
 };
 
 /// The glyph atlas's side in pixels from the start (see [`Renderer::grow_atlas`]):
@@ -185,9 +185,13 @@ fn packed_radius(q: &QuadItem, scale: f32) -> f32 {
 /// quad.wgsl's `CORNER_UNIT`.
 const CORNER_UNIT: f32 = 8192.0;
 
+/// What gradients share: the quad shader's, and text's paints (`paint.wgsl`,
+/// for the curves and glyphon shaders).
+pub(crate) const PAINT_WGSL: &str = concat!(include_str!("gradient.wgsl"), include_str!("paint.wgsl"));
 /// The quad and backdrop shaders, each after the noise they share (`noise.wgsl`):
 /// the dither's pattern and grain.
-const QUAD_WGSL: &str = concat!(include_str!("noise.wgsl"), include_str!("quad.wgsl"));
+const QUAD_WGSL: &str =
+    concat!(include_str!("noise.wgsl"), include_str!("gradient.wgsl"), include_str!("quad.wgsl"));
 const BACKDROP_WGSL: &str = concat!(include_str!("noise.wgsl"), include_str!("backdrop.wgsl"));
 
 /// What a gradient is, in `GradientInstance::params`'s last slot. A repeating
@@ -290,6 +294,105 @@ fn ramp(g: &Gradient, rect: Rect, scale: f32) -> (f32, [f32; 4], [Rgba; MAX_STOP
     let kind = if g.repeating { kind + KIND_REPEATING } else { kind };
     let kind = if stops.len() > 8 { kind + KIND_MANY } else { kind };
     (kind, line, std::array::from_fn(|i| stop(i).color), std::array::from_fn(|i| stop(i).at))
+}
+
+/// Gradient text's paint, as paint.wgsl's `Paint` reads it from the paints
+/// buffer: its gradient laid out across its box, physical px.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct PaintInstance {
+    rect: [f32; 4],
+    line: [f32; 4],
+    /// Its kind, then nothing.
+    kind: [f32; 4],
+    /// Premultiplied sRGB.
+    colors: [[f32; 4]; MAX_STOPS],
+    stops: [f32; MAX_STOPS],
+}
+
+impl PaintInstance {
+    fn of(fill: &TextFill, scale: f32) -> PaintInstance {
+        let (kind, line, colors, stops) = ramp(&fill.gradient, fill.rect, scale);
+        PaintInstance {
+            rect: phys(fill.rect, scale),
+            line,
+            kind: [kind, 0.0, 0.0, 0.0],
+            colors: colors.map(premultiplied),
+            stops,
+        }
+    }
+}
+
+/// The paints gradient text is drawn with (paint.wgsl), in a storage buffer
+/// both text renderers read at group 2: the curves renderer through `curves`,
+/// glyphon through the bind group its viewport holds.
+struct Paints {
+    buffer: wgpu::Buffer,
+    capacity: usize,
+    layout: wgpu::BindGroupLayout,
+    curves: wgpu::BindGroup,
+    /// glyphon's cache, for its own bind group of the buffer.
+    text: Cache,
+}
+
+impl Paints {
+    fn new(device: &wgpu::Device, text: Cache, viewport: &mut Viewport) -> Paints {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("paints"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let (buffer, curves) = Self::buffer(device, &layout, &text, viewport, 4);
+        Paints { buffer, capacity: 4, layout, curves, text }
+    }
+
+    fn buffer(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        text: &Cache,
+        viewport: &mut Viewport,
+        capacity: usize,
+    ) -> (wgpu::Buffer, wgpu::BindGroup) {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("paints"),
+            size: (capacity * std::mem::size_of::<PaintInstance>()) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let curves = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("paints"),
+            layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+        });
+        viewport.set_paint(text.create_paint_bind_group(device, &buffer));
+        (buffer, curves)
+    }
+
+    /// `paints` into the buffer, grown to hold them.
+    fn write(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        viewport: &mut Viewport,
+        paints: &[PaintInstance],
+    ) {
+        if paints.len() > self.capacity {
+            self.capacity = paints.len().next_power_of_two();
+            (self.buffer, self.curves) =
+                Self::buffer(device, &self.layout, &self.text, viewport, self.capacity);
+        }
+        if !paints.is_empty() {
+            queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(paints));
+        }
+    }
 }
 
 /// How a [`BorderInstance`] fills its border, in its `mode` slot.
@@ -669,6 +772,8 @@ pub struct Renderer {
     font_system: FontSystem,
     swash_cache: SwashCache,
     viewport: Viewport,
+    /// Gradient text's paints, this frame's.
+    paints: Paints,
     atlas: TextAtlas,
     /// One text renderer per layer, so text draws in stacking order.
     text_renderers: Vec<TextRenderer>,
@@ -1154,9 +1259,11 @@ impl Renderer {
         let image_capacity = 16;
         let image_instances = Self::image_buffer(device, image_capacity);
 
-        let cache = Cache::new(device);
-        let viewport = Viewport::new(device, &cache);
+        // Its text can be filled with gradients (paint.wgsl).
+        let cache = Cache::with_paint(device, PAINT_WGSL);
+        let mut viewport = Viewport::new(device, &cache);
         let atlas = TextAtlas::new(device, queue, &cache, format);
+        let paints = Paints::new(device, cache.clone(), &mut viewport);
 
         let mut r = Renderer {
             format,
@@ -1212,10 +1319,11 @@ impl Renderer {
             nv12: None,
             font_system: crate::fonts::system(),
             swash_cache: SwashCache::new(),
+            curves: crate::curves::Curves::new(device, &bgl, &paints.layout, format),
             viewport,
+            paints,
             atlas,
             text_renderers: Vec::new(),
-            curves: crate::curves::Curves::new(device, &bgl, format),
             curve_overlay: false,
             curve_threshold: crate::curves::THRESHOLD,
             texts: HashMap::new(),
@@ -1256,6 +1364,7 @@ impl Renderer {
             bounds: TextBounds { left: 0, top: 0, right: size as i32 * 2, bottom: size as i32 * 2 },
             default_color: Color::rgb(255, 255, 255),
             custom_glyphs: &[],
+            paint: 0,
         };
         self.viewport.update(queue, Resolution { width: size as u32 * 2, height: size as u32 * 2 });
         if let Err(e) = renderer.prepare(
@@ -2406,6 +2515,8 @@ impl Renderer {
         let (mut shape_time, mut glyph_time) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
         // Large text's glyphs, drawn from their curves after each layer's other text.
         let mut glyphs: Vec<(usize, CurveGlyph)> = Vec::new();
+        // Gradient text's paints; a text item's is its index plus one.
+        let mut paints: Vec<PaintInstance> = Vec::new();
         for (i, layer) in list.layers.iter().enumerate() {
             if !used[i] {
                 // Keep its shaped text cached for the next frame that draws it.
@@ -2435,14 +2546,26 @@ impl Renderer {
             // draw upright text), within its clip in its own space.
             let transformed = layer.transform.is_some();
             let threshold = if transformed { 0.0 } else { self.curve_threshold };
-            for t in drawn.iter().filter(|t| curved(t, scale, threshold)) {
+            let overlay = self.curve_overlay;
+            // Each one's paint: its gradient fill, if it has one (none to show the
+            // overlay's tint).
+            let paint_of: Vec<u32> = drawn
+                .iter()
+                .map(|t| match &t.fill {
+                    Some(fill) if !overlay => {
+                        paints.push(PaintInstance::of(fill, scale));
+                        paints.len() as u32
+                    }
+                    _ => 0,
+                })
+                .collect();
+            for (t, &paint) in drawn.iter().zip(&paint_of).filter(|(t, _)| curved(t, scale, threshold)) {
                 let cached = &self.texts[&(t.node, t.slot)];
                 let bounds = Px::xywh(phys(text_bounds(t), scale));
                 let clip = if transformed { bounds } else { bounds.intersect(&hull) }.to_xywh();
-                curve_glyphs(t, cached, scale, clip, transformed, |g| glyphs.push((i, g)));
+                curve_glyphs(t, cached, scale, clip, transformed, paint, |g| glyphs.push((i, g)));
             }
-            let overlay = self.curve_overlay;
-            let text_areas = drawn.into_iter().flat_map(|t| {
+            let text_areas = drawn.into_iter().zip(paint_of.iter().copied()).flat_map(|(t, paint)| {
                 let clip = phys(text_bounds(t), scale);
                 let cached = &self.texts[&(t.node, t.slot)];
                 // Cut to the damage too, so glyphon lays out only the lines in it.
@@ -2453,7 +2576,8 @@ impl Renderer {
                     bottom: ((clip[1] + clip[3]).ceil() as i32).min(hull.b as i32),
                 };
                 let color = if overlay {
-                    Color::rgba(30, 110, 255, t.color.0[3])
+                    // Gradient text shows its tint too, though its colour is clear.
+                    Color::rgba(30, 110, 255, if t.fill.is_some() { 255 } else { t.color.0[3] })
                 } else {
                     Color::rgba(t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3])
                 };
@@ -2467,6 +2591,7 @@ impl Renderer {
                     bounds,
                     default_color: color,
                     custom_glyphs: &[],
+                    paint,
                 });
                 let icon =
                     cached.icon.as_ref().filter(|_| !transformed).map(|(_, _, buffer, (x, top))| TextArea {
@@ -2477,6 +2602,7 @@ impl Renderer {
                         bounds,
                         default_color: color,
                         custom_glyphs: &[],
+                        paint,
                     });
                 text.into_iter().chain(icon)
             });
@@ -2494,6 +2620,7 @@ impl Renderer {
             }
             glyph_time += preparing.elapsed();
         }
+        self.paints.write(device, queue, &mut self.viewport, &paints);
 
         // Paths that show, drawn by the same renderer as large text, before it:
         // each fill's outline, or its stroke's, expanded once and kept.
@@ -2594,7 +2721,7 @@ impl Renderer {
                 bbox: p.bbox,
                 color: g.color,
                 clip: g.clip,
-                glyph: [p.bands, p.n, flags, 0],
+                glyph: [p.bands, p.n, flags, g.paint],
             });
         }
         self.curves.write_instances(device, queue, &curve_instances);
@@ -2724,11 +2851,11 @@ impl Renderer {
                             pass.draw(0..4, *at..*at + 1);
                         }
                     }
-                    self.curves.draw(&mut pass, globals, path_ranges[i].clone());
+                    self.curves.draw(&mut pass, globals, &self.paints.curves, path_ranges[i].clone());
                     if let Err(e) = self.text_renderers[i].render(&self.atlas, &self.viewport, &mut pass) {
                         log::error!("text render failed: {e}");
                     }
-                    self.curves.draw(&mut pass, globals, curve_ranges[i].clone());
+                    self.curves.draw(&mut pass, globals, &self.paints.curves, curve_ranges[i].clone());
                 }
             }
         }
@@ -2988,6 +3115,9 @@ struct CurveGlyph {
     /// Linear, straight alpha.
     color: [f32; 4],
     clip: [f32; 4],
+    /// Its paint plus one, or 0 (see paint.wgsl): a gradient fill's, its fill
+    /// pass only.
+    paint: u32,
 }
 
 /// Each laid out glyph of a text item, placed as glyphon would place it (but
@@ -2998,6 +3128,7 @@ fn curve_glyphs(
     scale: f32,
     clip: [f32; 4],
     with_icon: bool,
+    paint: u32,
     mut out: impl FnMut(CurveGlyph),
 ) {
     let left = t.rect.x * scale;
@@ -3050,6 +3181,9 @@ fn curve_glyphs(
                         let key = crate::curves::CurveKey::Path(shape.key(glyph));
                         (key, Some((glyph, shape)))
                     };
+                    // Its gradient fills the glyphs only, not their outlines,
+                    // shadow or stroke.
+                    let filled = matches!(pass, Pass::Fill) && paint != 0;
                     let ((key, shape), color, blur, at) = match (pass, &t.stroke) {
                         (Pass::Stroke, Some((ink, style))) => {
                             let width = style.width / g.font_size;
@@ -3074,7 +3208,7 @@ fn curve_glyphs(
                         }
                     };
                     // Outlined text with no fill: only its strokes.
-                    if color.0[3] == 0 {
+                    if color.0[3] == 0 && !filled {
                         continue;
                     }
                     out(CurveGlyph {
@@ -3088,6 +3222,7 @@ fn curve_glyphs(
                         size: g.font_size * scale,
                         color: color.to_linear(),
                         clip,
+                        paint: if filled { paint } else { 0 },
                     });
                 }
             }
@@ -4518,6 +4653,7 @@ mod background_tests {
                 runs: None,
                 stroke: None,
                 effects: None,
+                fill: None,
                 rect: r,
                 clip: r,
             };
@@ -4830,6 +4966,7 @@ mod text_tests {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect,
             clip,
         }
@@ -4925,6 +5062,73 @@ mod text_tests {
             assert_eq!(w2, 0, "at {size}: outlined only");
             // The same outline, give or take where the fill covered its inner half.
             assert!(r2 >= r && r2 < r * 3, "at {size}: {r2} red alone against {r} over the fill");
+        }
+    }
+
+    /// On the GPU when there is one: a gradient fills text's glyphs across its
+    /// box, red at the left to blue at the right, through the glyph atlas
+    /// (small), from curves (large) and inside a transform; its outline stays
+    /// its own colour, and an opaque colour covers the gradient.
+    #[test]
+    fn a_gradient_fills_texts_glyphs_across_its_box() {
+        use crate::scene::{DrawList, Effects, Layer, TextFill};
+        let (red, blue, green) = (Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255]), Rgba([0, 255, 0, 255]));
+        let clip = Rect { x: 0.0, y: 0.0, w: 400.0, h: 160.0 };
+        let shoot = |size: f32, color: Rgba, outline: bool, turned: bool| {
+            let rect = Rect { x: 20.0, y: 20.0, w: 360.0, h: 120.0 };
+            let gradient = Gradient::new(&[red, blue], None, 90.0).unwrap();
+            let effects = outline
+                .then(|| std::sync::Arc::new(Effects { outlines: vec![(green, 3.0)], shadows: Vec::new() }));
+            let item = TextItem {
+                // About as wide as the box.
+                text: "H".repeat((300.0 / (size * 0.75)) as usize),
+                font: crate::style::Font { size, ..Default::default() },
+                color,
+                effects,
+                fill: Some(std::sync::Arc::new(TextFill { gradient, rect })),
+                ..item(rect, clip)
+            };
+            let transform = turned.then(|| crate::transform::Affine::rotate(4.0));
+            let list = DrawList {
+                layers: vec![Layer { key: (1, 0), texts: vec![item], transform, ..Layer::default() }],
+                ..DrawList::default()
+            };
+            crate::headless::render(&list, 400, 160, 1.0)
+        };
+        // Red and blue in each third across: the left's, the right's.
+        let thirds = |img: &crate::headless::Image| {
+            let mut sums = [[0u64; 3]; 3];
+            for (i, c) in img.pixels.chunks(4).enumerate() {
+                let third = (i as u32 % img.width * 3 / img.width) as usize;
+                for k in 0..3 {
+                    sums[third][k] += c[k] as u64;
+                }
+            }
+            sums
+        };
+        for (size, turned) in [(24.0, false), (80.0, false), (24.0, true)] {
+            let Ok(img) = shoot(size, Rgba::TRANSPARENT, false, turned) else {
+                eprintln!("no GPU adapter: skipped");
+                return;
+            };
+            let [left, _, right] = thirds(&img);
+            assert!(left[0] > 1000 && left[0] > left[2] * 2, "at {size}, turned {turned}: left {left:?}");
+            assert!(
+                right[2] > 1000 && right[2] > right[0] * 2,
+                "at {size}, turned {turned}: right {right:?}"
+            );
+            // With an outline round it: still green, the glyphs' insides still
+            // the gradient.
+            let outlined = shoot(size, Rgba::TRANSPARENT, true, turned).unwrap();
+            let [left, _, right] = thirds(&outlined);
+            assert!(left[1] > 1000 && right[1] > 1000, "at {size}: the outline is green");
+            assert!(left[0] > left[2] * 2 && right[2] > right[0] * 2, "at {size}: {left:?} {right:?}");
+            // Opaque white over the gradient: grey at most, no colour.
+            let covered = shoot(size, Rgba([255, 255, 255, 255]), false, turned).unwrap();
+            assert!(
+                covered.pixels.chunks(4).all(|c| c[0].abs_diff(c[2]) < 8),
+                "at {size}: white covers the gradient"
+            );
         }
     }
 
@@ -5218,6 +5422,7 @@ mod culling_tests {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect,
             clip: rect,
         }

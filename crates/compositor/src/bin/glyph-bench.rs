@@ -146,6 +146,7 @@ fn main() {
             bounds: TextBounds { left: 0, top: 0, right: 800, bottom: 600 },
             default_color: Color::rgb(0, 0, 0),
             custom_glyphs: &[],
+            paint: 0,
         };
         let started = Instant::now();
         renderer

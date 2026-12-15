@@ -1006,6 +1006,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 runs,
                 stroke,
                 effects,
+                fill,
                 rect,
                 clip,
             } = a;
@@ -1022,6 +1023,11 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *runs == b.runs
                 && *stroke == b.stroke
                 && *effects == b.effects
+                // A gradient fill moves with its text.
+                && match (fill, &b.fill) {
+                    (Some(f), Some(g)) => f.gradient == g.gradient && near(f.rect, g.rect, dx, dy),
+                    (f, g) => f.is_none() && g.is_none(),
+                }
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {

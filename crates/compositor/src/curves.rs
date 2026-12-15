@@ -331,7 +331,7 @@ pub struct CurveInstance {
     /// Physical px: x, y, w, h.
     pub clip: [f32; 4],
     /// Where its bands start, bands each way, flags (1: overlay tint, 2: even-odd
-    /// fill), unused.
+    /// fill), and its paint plus one (0 for none: see paint.wgsl).
     pub glyph: [u32; 4],
 }
 
@@ -385,9 +385,11 @@ pub struct Curves {
 }
 
 impl Curves {
+    /// `paints` is the paints' layout (group 2: see paint.wgsl).
     pub fn new(
         device: &wgpu::Device,
         globals: &wgpu::BindGroupLayout,
+        paints: &wgpu::BindGroupLayout,
         format: wgpu::TextureFormat,
     ) -> Curves {
         let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
@@ -409,7 +411,7 @@ impl Curves {
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("curves"),
-            bind_group_layouts: &[Some(globals), Some(&layout)],
+            bind_group_layouts: &[Some(globals), Some(&layout), Some(paints)],
             immediate_size: 0,
         });
         let pipeline = Self::pipeline(device, &pipeline_layout, format, 0);
@@ -442,7 +444,8 @@ impl Curves {
         format: wgpu::TextureFormat,
         probe: u32,
     ) -> wgpu::RenderPipeline {
-        let source = include_str!("curves.wgsl")
+        // After the paints gradient text is drawn with (group 2).
+        let source = format!("{}{}", crate::render::PAINT_WGSL, include_str!("curves.wgsl"))
             .replace("const PROBE: u32 = 0u;", &format!("const PROBE: u32 = {probe}u;"));
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("curves"),
@@ -803,10 +806,12 @@ impl Curves {
     }
 
     /// Draw `range` of the instances last written.
+    /// `paints`: gradient text's (group 2, see paint.wgsl).
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         globals: &wgpu::BindGroup,
+        paints: &wgpu::BindGroup,
         range: std::ops::Range<u32>,
     ) {
         if range.is_empty() {
@@ -815,6 +820,7 @@ impl Curves {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, globals, &[]);
         pass.set_bind_group(1, &self.textures.bind_group, &[]);
+        pass.set_bind_group(2, paints, &[]);
         pass.set_vertex_buffer(0, self.instances.slice(..));
         pass.draw(0..4, range);
     }
@@ -936,6 +942,7 @@ mod gpu_tests {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect,
             clip: rect,
         }

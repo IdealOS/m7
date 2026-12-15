@@ -17,7 +17,7 @@ use serde_json::Value;
 use crate::layout::DIVIDER;
 use crate::scene::{
     Align, BorderGradient, BorderMode, Extent, Gradient, GradientShape, ImageItem, Inset, Layer, Length,
-    MAX_STOPS, Node, QuadItem, Rect, Rgba, TextItem, color, num,
+    MAX_STOPS, Node, QuadItem, Rect, Rgba, TextFill, TextItem, color, num,
 };
 use crate::style::{Font, Style};
 use crate::theme;
@@ -379,6 +379,7 @@ impl Out<'_> {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect,
             clip,
         });
@@ -400,6 +401,7 @@ impl Out<'_> {
             runs: None,
             stroke: None,
             effects: None,
+            fill: None,
             rect,
             clip,
         });
@@ -737,7 +739,36 @@ pub fn draw(
             }
         }
         NodeKind::Text | NodeKind::Label => {
-            if style.has_background() {
+            // `background-clip: text`: its gradient (over its background colour)
+            // fills its glyphs, laid out across its box inside the border, and
+            // not the box. Not rich text's.
+            let rich = p.get("runs").is_some_and(|r| !r.is_null()) && !flag(p, "truncate");
+            let text_fill = match (&style.background_image, style.background_clip_text) {
+                (Some(g), Some(true)) if !rich => {
+                    let inset = edge(style);
+                    let inner = Rect {
+                        x: rect.x + inset,
+                        y: rect.y + inset,
+                        w: (rect.w - 2.0 * inset).max(0.0),
+                        h: (rect.h - 2.0 * inset).max(0.0),
+                    };
+                    Some(std::sync::Arc::new(TextFill { gradient: (**g).clone().over(fill), rect: inner }))
+                }
+                _ => None,
+            };
+            if text_fill.is_some() {
+                // Only what's left of its background: a gradient border.
+                let boxed = Style {
+                    background: None,
+                    background_image: None,
+                    background_top: None,
+                    background_grain: None,
+                    ..style.clone()
+                };
+                if boxed.has_background() {
+                    o.background(rect, &boxed, Rgba::TRANSPARENT, border, edge(style), radius(p, style, 0.0));
+                }
+            } else if style.has_background() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
             let ink = color(p, "color", style, style.color);
@@ -779,6 +810,9 @@ pub fn draw(
             // Outlines and shadows behind the glyphs: its props', or its sheet's.
             if let (Some(fx), Some(t)) = (effects_of(p, style, true), o.layer.texts.last_mut()) {
                 t.effects = Some(std::sync::Arc::new(fx));
+            }
+            if let (Some(fill), Some(t)) = (text_fill, o.layer.texts.last_mut()) {
+                t.fill = Some(fill);
             }
         }
         NodeKind::Icon => {
@@ -2062,6 +2096,49 @@ mod tests {
         assert_eq!((own.outlines, own.shadows.len()), (vec![(Rgba([0, 0, 0, 255]), 5.0)], 2));
         // Without the class, nothing: text with none is drawn as before.
         assert_eq!(effects(json!({"text": "Hi"})), None);
+    }
+
+    #[test]
+    fn background_clip_text_fills_a_labels_glyphs_and_not_its_box() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = ".shine { background: linear-gradient(90deg, #ff0000, #0000ff) #00000080;
+                            background-clip: text; color: transparent }
+                   .framed { border: 4px solid #000000; background: linear-gradient(#ff0000, #0000ff);
+                             background-clip: text }
+                   .plain { background: linear-gradient(#ff0000, #0000ff) }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let rect = Rect { x: 10.0, y: 10.0, w: 200.0, h: 40.0 };
+        let drawn = |p: Value| {
+            let p = props(p);
+            let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Label, &p));
+            let node = Node { kind: NodeKind::Label, props: p, children: Vec::new(), parent: None };
+            let mut layer = Layer::default();
+            draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
+            layer
+        };
+        let shine = drawn(json!({"class": "shine", "text": "Shine"}));
+        assert!(shine.quads.is_empty(), "no box: {:?}", shine.quads);
+        let [t] = &shine.texts[..] else { panic!("{:?}", shine.texts) };
+        assert_eq!(t.color, Rgba::TRANSPARENT);
+        let fill = t.fill.as_deref().expect("a gradient fill");
+        assert_eq!(fill.rect, rect, "laid out across its box");
+        // Over its background colour, as the box's background would be.
+        let colors: Vec<Rgba> = fill.gradient.colors().collect();
+        assert_eq!(colors, [Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255])]);
+        assert_eq!(
+            fill.gradient,
+            crate::scene::Gradient::new(&colors, None, 90.0).unwrap().over(Rgba([0, 0, 0, 128]))
+        );
+        // Inside its border, which is drawn as before (a flat border draws no
+        // box for a label, as without the clip).
+        let framed = drawn(json!({"class": "framed", "text": "Framed"}));
+        let fill = framed.texts[0].fill.as_deref().unwrap();
+        assert_eq!(fill.rect, Rect { x: 14.0, y: 14.0, w: 192.0, h: 32.0 });
+        // Without the clip, the box as before; rich text keeps its box too.
+        let plain = drawn(json!({"class": "plain", "text": "Plain"}));
+        assert!(plain.texts[0].fill.is_none() && plain.quads.len() == 1);
+        let rich = drawn(json!({"class": "shine", "runs": [{"text": "Rich"}]}));
+        assert!(rich.texts[0].fill.is_none() && rich.quads.len() == 1, "rich text isn't filled");
     }
 
     #[test]
