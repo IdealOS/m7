@@ -14,6 +14,7 @@ import {
   batch,
   button,
   buttonGroup,
+  details,
   checkbox,
   clipboard,
   db,
@@ -1147,6 +1148,54 @@ test("a button group joins its buttons in a .segmented stack, a divider between 
   ]);
   assert.ok(JSON.stringify(host.commits()).includes("segment segment-last wide"), "the last one's class, with its own");
   assert.equal(creates.at(-1)?.props.gap, 8, "where it's placed goes on the outer stack");
+});
+
+test("details open and close by their row or chevron, one at a time when they share a name", async () => {
+  const host = fresh();
+  const [one, setOne] = signal(false);
+  const [second, setSecond] = signal(false);
+  const heard: string[] = [];
+  const section = (text: string, more: { open?: () => boolean } = {}) =>
+    details(
+      { summary: text, name: () => (one() ? "sections" : undefined), onToggle: (o) => heard.push(`${text} ${o}`), ...more },
+      label({ text: `in ${text}` }),
+    );
+  const opened = openWindow({ title: "Details" }, () =>
+    vstack({}, section("A"), section("B", { open: second }), section("C")),
+  );
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  type Op = { op: string; id: number; type: string; child: number; parent: number; props: Record<string, unknown>; events: string[] };
+  const ops = () => host.commits().flat() as unknown as Op[];
+  const parent = (id: number) => ops().find((op) => op.op === "insert" && op.child === id)!.parent;
+  const text = (t: string) => ops().find((op) => op.op === "create" && op.props.text === t)!.id;
+  // A summary's label is in the row that's clicked; a body's is in the stack that hides.
+  const click = (t: string) => host.streams[0].part({ kind: "event", node: parent(text(t)), event: "click", value: null });
+  const shown = (t: string) => {
+    const body = parent(text(`in ${t}`));
+    return ops().findLast((op) => op.op === "set" && op.id === body && "hidden" in op.props)!.props.hidden === false;
+  };
+  const open = () => ["A", "B", "C"].filter(shown).join("");
+
+  assert.equal(open(), "", "closed at first");
+  click("A");
+  click("C");
+  await tick();
+  assert.equal(open(), "AC", "with no name, each is its own");
+  const chevron = ops().find((op) => op.op === "insert" && op.parent === parent(text("A")))!.child;
+  assert.equal(ops().find((op) => op.op === "create" && op.id === chevron)!.props.class, "disclosure");
+  assert.equal(ops().findLast((op) => op.op === "set" && op.id === chevron)!.props.icon, "chevron-down");
+  setOne(true);
+  await tick();
+  assert.equal(open(), "A", "named alike, the first open stays");
+  setSecond(true);
+  await tick();
+  assert.equal(open(), "B", "opening one by its prop closes the others");
+  host.streams[0].part({ kind: "event", node: chevron, event: "click", value: null });
+  await tick();
+  assert.equal(open(), "A", "and so does a click, on the chevron too");
+  assert.deepEqual(heard, ["A true", "C true", "C false", "A false", "B false", "A true"]);
 });
 
 test("a style that follows a signal restyles the window as it changes", async () => {

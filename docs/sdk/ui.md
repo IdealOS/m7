@@ -91,6 +91,7 @@ mistakes (a window that doesn't grow, text cut off, a node sticking out), and
 | `surface({ service, id })` | frames another service draws: a web page, a PDF page, a video | |
 | `shader({ effect, blob })` | one of the compositor's GPU effects (frosted glass, shadow, CRT...) over a picture | |
 | `virtualList`, `table`, `treeTable` | long lists, tables and trees (below) | selection and more |
+| `details({ summary, open, name }, ...body)` | a section that opens and closes, as HTML's `<details>`; those with one `name` open one at a time | `onToggle(open)` |
 | `datePicker()`, `colorPicker()` | ready-made dialogs | `onPick`, `onChange` |
 
 Colours in props are written as in CSS (`"#336699"`, `"tomato"`) or as a theme

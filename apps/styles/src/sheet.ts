@@ -39,11 +39,6 @@ export function variableValues(css: string): Map<string, VarValues> {
   return out;
 }
 
-/** The value in effect in theme `theme`: one set for that theme alone, or for both. */
-export function valueIn(values: VarValues | undefined, theme: "light" | "dark"): string | undefined {
-  return values?.[theme] ?? values?.both;
-}
-
 /** Apply `s` to `text`, for tests and for working out what's next. */
 export function applySplice(text: string, s: Splice): string {
   const chars = Array.from(text);

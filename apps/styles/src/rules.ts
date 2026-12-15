@@ -94,7 +94,8 @@ export function printSelector(s: Selector): string {
   return (s.kind ?? "") + (s.class ? `.${s.class}` : "") + (s.state ? `:${s.state}` : "");
 }
 
-function same(a: Selector | null, b: Selector): boolean {
+/** Whether two selectors are one and the same. */
+export function same(a: Selector | null, b: Selector): boolean {
   return a !== null && a.root === b.root && a.kind === b.kind && a.class === b.class && a.state === b.state;
 }
 
@@ -255,6 +256,14 @@ export function resets(d: Pick<Decl, "name" | "value">): readonly string[] {
   return color && words(d.value).some((w) => parseColor(w)) ? [...all, color] : all;
 }
 
+/** Whether `value` can be written as a declaration's and stay one: a `;`, a
+ * brace or an unclosed string or comment would change what's round it. */
+export function fits(value: string): boolean {
+  const v = value.trim();
+  const [rule, ...more] = rules(`a{b:${v};c:d}e{}`);
+  return v !== "" && more.length === 1 && rule!.decls.length === 2 && rule!.decls[0]!.value === v;
+}
+
 /** The edit that adds `decl` (`name: value;`) to the end of a block, as its
  * other declarations are written. */
 export function addDeclaration(chars: readonly string[], block: { open: number; close: number }, decl: string): Splice {
@@ -323,8 +332,8 @@ export function appendRule(chars: readonly string[], selector: string, scope: Sc
  * is then one from the shorthand's on. A rule for the selector alone is
  * preferred to one it shares.
  */
-function locate(s: Scanned, selector: Selector, scope: Scope, prop: string): { rule?: Rule; decl?: Decl } {
-  const mine = s.rules.filter(
+export function locate(all: readonly Rule[], selector: Selector, scope: Scope, prop: string): { rule?: Rule; decl?: Decl } {
+  const mine = all.filter(
     (r) => applies(r) && r.scope === scope && r.selectors.some((w) => same(w.selector, selector)),
   );
   const name = propName(prop);
@@ -353,7 +362,7 @@ function locate(s: Scanned, selector: Selector, scope: Scope, prop: string): { r
  */
 export function setDeclaration(css: string, selector: Selector, scope: Scope, prop: string, value: string): Splice {
   const s = scan(css);
-  const { rule, decl } = locate(s, selector, scope, prop);
+  const { rule, decl } = locate(s.rules, selector, scope, prop);
   if (decl) return { at: decl.valueStart, del: decl.valueEnd - decl.valueStart, insert: value };
   const text = `${prop}: ${value};`;
   if (rule) return addDeclaration(s.chars, rule, text);
@@ -372,7 +381,7 @@ export function setDeclaration(css: string, selector: Selector, scope: Scope, pr
  * selectors, it goes for all of them. */
 export function removeDeclaration(css: string, selector: Selector, scope: Scope, prop: string): Splice | null {
   const s = scan(css);
-  const { decl } = locate(s, selector, scope, prop);
+  const { decl } = locate(s.rules, selector, scope, prop);
   return decl ? cutDeclaration(s.chars, decl) : null;
 }
 
@@ -381,7 +390,7 @@ export function removeDeclaration(css: string, selector: Selector, scope: Scope,
  * wins. Null where there's no shared rule to split from. */
 export function splitOff(css: string, selector: Selector, scope: Scope, prop: string, value: string): Splice | null {
   const s = scan(css);
-  const { rule } = locate(s, selector, scope, prop);
+  const { rule } = locate(s.rules, selector, scope, prop);
   if (!rule?.closed || rule.selectors.length < 2) return null;
   // Indented as the rule's first line is.
   const first = rule.selectors[0]!.start;

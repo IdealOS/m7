@@ -14,7 +14,7 @@ and dragging.
 
 - **Text and controls**: [label](#label), [button](#button), [buttonGroup](#buttongroup), [checkbox](#checkbox), [toggle](#toggle), [slider](#slider), [select](#select), [menu](#menu), [textField](#textfield), [textArea](#textarea)
 - **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [progress](#progress), [shader](#shader)
-- **Layout**: [vstack](#vstack), [hstack](#hstack), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [group](#group), [canvas](#canvas), [dialog](#dialog)
+- **Layout**: [vstack](#vstack), [hstack](#hstack), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [details](#details), [group](#group), [canvas](#canvas), [dialog](#dialog)
 - **Lists**: [each](#each), [virtualList](#virtuallist), [table](#table), [treeTable](#treetable), [listStatus](#liststatus)
 - **Ready-made dialogs**: [datePicker](#datepicker), [timePicker](#timepicker), [colorPicker](#colorpicker)
 - **Content from services**: [html](#html), [terminal](#terminal), [surface](#surface)
@@ -106,6 +106,7 @@ export default () => {
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
 
 ### checkbox
 
@@ -445,6 +446,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
 
 ### progress
 
@@ -509,6 +511,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
 
 ### hstack
 
@@ -533,6 +536,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
 
 ### grid
 
@@ -557,6 +561,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
 | `columns` (required) | `Prop<number>` | How many columns. |
 
 ### toolbar
@@ -584,6 +589,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
 
 ### split
 
@@ -628,6 +634,34 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+
+### details
+
+A section that opens and closes under its summary; those with the same `name` open one at a time.
+
+![details](widgets/details.png)
+
+```ts
+import { details, label, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 16, gap: 8 },
+    details({ summary: "Ingredients", name: "recipe", open: true, padding: [4, 0, 4, 22], gap: 4 },
+      label({ text: "Flour, butter, two eggs" }),
+      label({ text: "A pinch of salt", color: "$muted" })),
+    details({ summary: "Method", name: "recipe", padding: [4, 0, 4, 22] },
+      label({ text: "Rub the butter into the flour." })));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `summary` (required) | `Prop<string> \| UiNode` | What's always shown, beside the chevron: text, or a node of your own. |
+| `open` | `Prop<boolean>` | Whether the body shows (closed unless given). The user's clicks change it too; a signal that changes sets it again. |
+| `name` | `Prop<string \| undefined>` | Those of a window with the same name have at most one open: opening one closes the others, and of several already open the first stays. It may follow a signal; undefined for no group. |
+| `onToggle` | `(open: boolean) => void` | It was opened or closed, by the user or by another of its name opening. |
+| `gap` | `Prop<number>` | Pixels between the body's nodes. |
+| `padding` | `Prop<number \| number[]>` | Room round the body, as a stack's `padding`. |
 
 ### group
 
@@ -716,6 +750,7 @@ export default () => {
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
 
 ## Lists
 
@@ -886,6 +921,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
 
 ## Ready-made dialogs
 
@@ -985,6 +1021,7 @@ No picture: It shows a page app-host parsed, such as a help page (`helpPage`) or
 | `firstParty` | `boolean` | The page comes with the app (its help, made by `helpPage`), so it may use what first-party pages may: see simplehtml's `Profile`. Without it, every page is taken as untrusted, whatever made it says. Never set it for mail, feed items or anything else from outside the app. |
 | `find` | `Prop<HtmlFind \| null>` | Find in page: every match of `text` (ignoring case; a space matches any space or line break) is highlighted, match `at` (from 0) more strongly and scrolled into view. `null` or an empty `text` stops. |
 | `onFound` | `(found: HtmlFound) => void` | How many matches `find` found, and which is current (past the last is the last); told again when the page changes or is laid out anew. |
+| `onCommand` | `(command: HtmlCommand) => void` | A button with a custom command (`command="--name"`) was chosen, in a `firstParty` page only: the app carries it out. |
 
 ### terminal
 
