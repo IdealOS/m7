@@ -5412,6 +5412,28 @@
       ],
       "type": "object"
     },
+    "Piece": {
+      "description": "Which piece of a `stream`ed utterance is playing.",
+      "properties": {
+        "count": {
+          "description": "How many pieces there are.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "index": {
+          "description": "Counting from 0.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index",
+        "count"
+      ],
+      "type": "object"
+    },
     "PinParams": {
       "description": "Params of `pin`: pin (or with `pinned` false, unpin) document `id`'s version\nafter change set `change_set`, so history compaction keeps it.",
       "properties": {
@@ -7411,6 +7433,10 @@
     "SpeakParams": {
       "description": "`speak`'s params.",
       "properties": {
+        "stream": {
+          "description": "Make and play it a piece at a time (a sentence or a few), each piece\nplaying as soon as it's made while the next is made, rather than all of\nit once it's all made.",
+          "type": "boolean"
+        },
         "text": {
           "description": "What to say: 1 to `MAX_TEXT` bytes, not all space.",
           "type": "string"
@@ -7443,8 +7469,18 @@
           "type": "object"
         },
         {
-          "description": "The speech is made, and starting to play.",
+          "description": "The speech (or, with `stream`, a piece of it) is made, and starting to\nplay; `timing` is making that piece's.",
           "properties": {
+            "piece": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Piece"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "state": {
               "const": "speaking",
               "type": "string"
@@ -7464,8 +7500,22 @@
     "SpeakResult": {
       "description": "`speak`'s answer, once the speech has been heard to its end.",
       "properties": {
+        "firstSound": {
+          "default": 0.0,
+          "description": "Seconds from the request to the speech starting to play.",
+          "format": "double",
+          "type": "number"
+        },
+        "pieces": {
+          "default": 1,
+          "description": "How many pieces it was made in: 1 without `stream`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "timing": {
-          "$ref": "#/$defs/Timing"
+          "$ref": "#/$defs/Timing",
+          "description": "Making all of it: with `stream`, the pieces' timings added up."
         }
       },
       "required": [

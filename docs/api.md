@@ -364,7 +364,7 @@ copies the JSON an app ships for `sound.define`.
 | method | params | result |
 | --- | --- | --- |
 | `voices` | none | `{voices}`: each `{id, name, description, license, sampleRate, installed}` |
-| `speak` | `{voice, text}` | `{timing}` once the speech has been heard; streamed, `{state: "synthesizing"}` then `{state: "speaking", timing}` first |
+| `speak` | `{voice, text, stream?}` | `{timing, firstSound, pieces}` once the speech has been heard; streamed, `{state: "synthesizing"}` then `{state: "speaking", timing, piece?}` (one for each piece with `stream`) first |
 | `stop` | none | null: the utterance under way stops |
 | `recognizers` | none | `{recognizers, clips}`: each recognizer `{id, name, description, license, installed}`, each clip `{id, name, text, installed}` |
 | `listen` | `{recognizer, source}` | `{text, timing, speech?}`; streamed, `{state: "synthesizing"}` (a round trip only) then `{state: "recognizing", speech?}` first |
@@ -373,7 +373,23 @@ copies the JSON an app ships for `sound.define`.
 `timing` is `{total, generate, audio, rtf}` in seconds: from starting the runtime
 to having the speech (`total`, loading the model included), making it
 (`generate`), how long it is (`audio`), and `generate / audio` (`rtf`, under 1 is
-faster than it's spoken). The text is 1 to 2,000 bytes. One utterance at a time:
+faster than it's spoken). `firstSound` is the seconds from the request to the
+speech starting to play. The text is 1 to 2,000 bytes.
+
+With `stream: true`, `speak` makes the speech a piece at a time and plays each
+piece as soon as it's made, making the next while it plays, so it's heard after
+the first sentence is made rather than all of it. The first piece is the first
+sentence; each later one is a sentence or a few, at least as long as the one
+before (from 80 bytes up to 400), so it tends to be made before the one before
+has been heard. The runtime only writes a whole file per run, and loads the model
+each time, so each piece is a run of its own: a stream spends a little more CPU
+in all, and a pause between pieces is the sentence's end. Each piece's
+`speaking` part has its own `timing` and `piece: {index, count}`; the answer's
+`timing` adds the pieces' up, and `pieces` is how many there were (1 without
+`stream`). A piece that fails ends the `speak` with `failed` after the ones before
+it have been heard.
+
+One utterance at a time:
 a new `speak`, `stop`, or cancelling a streamed `speak` stops the one under way,
 whose request ends with `stopped`.
 

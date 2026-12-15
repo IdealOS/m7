@@ -2,9 +2,12 @@
 // with.
 //
 // Speak: pick a voice, type something, and Speak: speechd makes the speech with
-// the voice's model on the CPU and audiod plays it. The lab shows how long making
-// it took, with and without loading the model, and the real-time factor (under 1
-// is faster than it's spoken), and keeps the runs so far to compare the voices.
+// the voice's model on the CPU and audiod plays it. With Stream on (the default),
+// it's made a sentence or a few at a time and each piece plays as soon as it's
+// made, so it starts sooner; off, it plays once all of it is made. The lab shows
+// how long making it took, with and without loading the model, the real-time
+// factor (under 1 is faster than it's spoken) and how soon it was first heard,
+// and keeps the runs so far to compare the voices and the two ways.
 //
 // Recognize: pick a recognizer and what it hears, a sample clip or speech made
 // from the text with the chosen voice (a round trip, not played), and Listen.
@@ -20,6 +23,7 @@ import style from "./style.css";
 import {
   button,
   buttonGroup,
+  checkbox,
   each,
   hstack,
   label,
@@ -54,6 +58,7 @@ import {
   errorsText,
   errorText,
   firstRecognizer,
+  firstSoundText,
   firstVoice,
   installText,
   listenPhaseText,
@@ -87,6 +92,8 @@ const [voiceId, setVoiceId] = signal<string>("");
 const [text, setText] = signal(SAMPLE);
 const [phase, setPhase] = signal<Phase>({ kind: "idle" });
 const [runs, setRuns] = signal<Run[]>([]);
+/** Play the speech a piece at a time, as it's made (speechd's `stream`). */
+const [streamed, setStreamed] = signal(true);
 
 const [recognizers, setRecognizers] = signal<Recognizer[]>([]);
 const [clips, setClips] = signal<Clip[]>([]);
@@ -129,6 +136,7 @@ function load() {
 function speak() {
   const voice = voiceId();
   const said = text();
+  const inPieces = streamed();
   if (!voice || !said.trim()) return;
   // speechd stops the one before when a new one starts; stop hearing about it too.
   cancel?.();
@@ -137,7 +145,7 @@ function speak() {
   cancel = stream<SpeakPart, SpeakResult>(
     "speech",
     "speak",
-    { voice, text: said },
+    { voice, text: said, stream: inPieces },
     (part) => setPhase((p) => onPart(p.kind === "idle" || p.kind === "failed" ? { kind: "synthesizing", voice } : p, part)),
     (error, result) => {
       if (n !== count) return;
@@ -149,7 +157,9 @@ function speak() {
         setRuns((r) => addRun(r, { n, voice, chars, error: message }));
       } else {
         setPhase({ kind: "idle" });
-        setRuns((r) => addRun(r, { n, voice, chars, timing: result?.timing }));
+        setRuns((r) =>
+          addRun(r, { n, voice, chars, timing: result?.timing, firstSound: result?.firstSound, pieces: inPieces ? result?.pieces : undefined }),
+        );
       }
     },
   );
@@ -236,7 +246,13 @@ const speaking = () => tab() === "speak";
 const speakHead = () =>
   vstack(
     { gap: 10, hidden: () => !speaking() },
-    hstack({ gap: 8, align: "center" }, label({ text: "Voice" }), voiceMenu()),
+    hstack(
+      { gap: 8, align: "center" },
+      label({ text: "Voice" }),
+      voiceMenu(),
+      hstack({ grow: 1 }),
+      checkbox({ label: "Stream: play each sentence as it's made", checked: streamed, onChange: setStreamed }),
+    ),
     label({ class: "note", text: () => current()?.description ?? "No voices yet." }),
     label({
       class: "note",
@@ -325,7 +341,7 @@ const speakResults = () =>
           vstack(
             { gap: 2, padding: [4, 0] },
             label({ class: () => (r().error ? "run failed" : "run"), text: () => runText(r(), voiceName) }),
-            label({ class: "note", text: () => speedText(r().timing?.rtf ?? 0) }),
+            label({ class: "note", text: () => [firstSoundText(r()), speedText(r().timing?.rtf ?? 0)].filter((t) => t).join(", ") }),
           ),
         { gap: 4 },
       ),
