@@ -85,6 +85,17 @@ export function valueControl(row: () => Row, control: () => Control, on: Control
         label({ text: () => c().amount.toFixed(2), class: "code prop", w: 34 }),
       );
     },
+    icon: () => {
+      const c = as("icon");
+      return hstack(
+        {},
+        button({
+          icon: () => c().name,
+          label: () => c().name || "Choose an icon",
+          onClick: () => on.pickers.icon(row().name, c().name, (name) => void on.set(name, true), restore(row(), on)),
+        }),
+      );
+    },
     background: () => backgroundControl(row, as("background"), on),
     shadows: () => shadowsControl(row, as("shadows"), on),
     outlines: () => outlinesControl(row, as("outlines"), on),

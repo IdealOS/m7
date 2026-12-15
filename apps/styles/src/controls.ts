@@ -18,6 +18,8 @@ export type Control =
   | { kind: "choice"; options: readonly string[]; value: string }
   | { kind: "font"; font: FontChoice }
   | { kind: "grain"; amount: number }
+  /** An icon by its Lucide name. */
+  | { kind: "icon"; name: string }
   | { kind: "background"; background: Background }
   /** A box's, which can be inset, or a text's. */
   | { kind: "shadows"; shadows: Item<Shadow>[]; of: "box" | "text" }
@@ -108,8 +110,13 @@ function colorOf(name: string, value: string, lookup?: Lookup): Color | null {
 const most = (name: string): 1 | 4 => (parseValue(name, "1px 2px 3px 4px").type === "lengths" ? 4 : 1);
 const negative = (name: string) => parseValue(name, "-1px").type === "lengths";
 
-/** The control for a variable's value: by what it comes to, as it may be anything. */
-export function variableControl(value: string, lookup: Lookup): Control {
+/** The variables that name an icon, as the compositor has them. */
+const ICON_VARIABLES = new Set(["--disclosure-icon", "--disclosure-icon-open"]);
+
+/** The control for variable `name`'s value: by what it comes to, as it may be
+ * anything, but for those that are always an icon. */
+export function variableControl(name: string, value: string, lookup: Lookup): Control {
+  if (ICON_VARIABLES.has(name)) return { kind: "icon", name: value };
   const is = resolve(value, lookup);
   const color = parseColor(value);
   const comesTo = parseColor(is);

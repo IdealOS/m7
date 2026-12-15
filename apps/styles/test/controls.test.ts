@@ -7,6 +7,7 @@ import { ALL, SECTIONS } from "../src/catalog.ts";
 import {
   type Control, controlFor, convert, isSize, parseFont, printFont, printSizes, shortest, shownColor, typedSize, variableControl, withAlpha,
 } from "../src/controls.ts";
+import { iconsFor } from "../src/icons.ts";
 import { writeBackground, writeOutlines, writeShadows } from "../src/layers.ts";
 import { mistakeIn, partRows } from "../src/rows.ts";
 import { rules } from "../src/rules.ts";
@@ -130,7 +131,7 @@ test("sizes keep their unit and say no more sides than they need", () => {
 });
 
 test("a variable's control goes by what it comes to", () => {
-  const of = (v: string) => variableControl(v, lookup).kind;
+  const of = (v: string, name = "--mine") => variableControl(name, v, lookup).kind;
   assert.deepEqual([of("#abc"), of("var(--accent)"), of("6px"), of("var(--radius)"), of("0 1px 2px red"), of("var(--loop)"), of("var(--none)")], [
     "color", "color", "sizes", "sizes", "text", "text", "text",
   ]);
@@ -161,4 +162,18 @@ test("a mistake is shown at the row it's in", () => {
   const button = SECTIONS.find((s) => s.id === "button")!.parts[0]!;
   const found = partRows(view, button).map((r) => [r.name, mistakeIn(r, mistakes, mistakeRanges(sheet, mistakes))]);
   assert.deepEqual(found, [["color", "isn't a colour"], ["height", null]]);
+});
+
+test("a variable that names an icon gets the icon picker, whatever it says", () => {
+  const of = (name: string, v: string) => variableControl(name, v, () => undefined);
+  assert.deepEqual(of("--disclosure-icon", "chevron-right"), { kind: "icon", name: "chevron-right" });
+  assert.deepEqual(of("--disclosure-icon-open", "red"), { kind: "icon", name: "red" });
+  assert.equal(of("--mine", "chevron-right").kind, "text");
+});
+
+test("the icon picker finds icons by words in any order, the likely ones first", () => {
+  const all = ["arrow-down", "bug", "chevron-down", "chevron-right", "circle-chevron-right"];
+  assert.deepEqual(iconsFor(all, " "), ["chevron-right", "chevron-down", "arrow-down", "circle-chevron-right", "bug"]);
+  assert.deepEqual(iconsFor(all, "right Chev"), ["chevron-right", "circle-chevron-right"]);
+  assert.deepEqual(iconsFor(all, "nope"), []);
 });

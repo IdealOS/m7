@@ -44,7 +44,7 @@ const apps = await db.query({ type: "App", limit: 500 });
 const targets = ["system", ...apps.map((a) => `app:${String(a.data.id)}`).sort()];
 const name = (t: string) => (t === "system" ? "System" : (apps.find((a) => `app:${a.data.id}` === t)?.data.name as string | undefined) ?? t);
 // The built-in system sheet: what there is to change.
-const { css: builtin, fonts } = await request<SystemStyleResult>("compositor", "system_style", null);
+const { css: builtin, fonts, icons } = await request<SystemStyleResult>("compositor", "system_style", null);
 
 await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () => {
   const sheets = db.live({ type: TYPE, limit: 200 });
@@ -67,7 +67,7 @@ await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () 
     void db.put(TYPE, { target: t, css: t === "system" ? STARTER : "" }).catch((err: Error) => e.fail(err.message));
   });
 
-  const picks = pickers(e, fonts ?? []);
+  const picks = pickers(e, fonts ?? [], icons ?? []);
   const vars = variables(e, picks);
   const elements = panel(e, vars, picks, Array.from(builtin).length);
   const samples = [...SECTIONS, { id: CLASSES, title: "Effects" }];

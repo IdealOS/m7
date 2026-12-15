@@ -1,10 +1,11 @@
 // The dialogs values are chosen in: the colour picker, with a tab of the
-// theme's colours, and the fonts installed. One of each serves every row. What's
+// theme's colours, the fonts installed, and the icons. One of each serves every row. What's
 // chosen applies as it's chosen, and Cancel puts back what the sheet said.
 
 import { button, colorPicker, dialog, hstack, label, memo, signal, textField, virtualList, vstack, type UiNode } from "@idealos/sdk";
 import { isSize, shownColor, withAlpha } from "./controls.ts";
 import type { Editing } from "./editing.ts";
+import { iconsFor } from "./icons.ts";
 import { resolve, variableValues } from "./sheet.ts";
 import { type Color, printColor } from "./values.ts";
 
@@ -17,13 +18,17 @@ export interface Pickers {
   shown(color: Color | null): { rgb: string; alpha: string } | null;
   /** Choose a font: `choose` hears each tried. */
   font(family: string | null, choose: (family: string | null) => void, cancel: () => void): void;
+  /** Choose an icon for what's called `name`: `choose` hears each tried. */
+  icon(name: string, from: string, choose: (icon: string) => void, cancel: () => void): void;
   /** The variables that are sizes, but for the one a row is for. */
   sizes(but: string): string[];
   /** To put at the end of the window. */
   dialogs: UiNode[];
 }
 
-export function pickers(e: Editing, installed: readonly string[]): Pickers {
+/** Icons to a row of the picker. */
+const ACROSS = 8;
+export function pickers(e: Editing, installed: readonly string[], icons: readonly string[]): Pickers {
   const lookup = (n: string) => e.cascade().variable(n, e.theme());
   const shown = (c: Color | null) => c && shownColor(resolve(printColor(c), lookup));
   // Every variable, with what it comes to in the theme shown.
@@ -85,6 +90,47 @@ export function pickers(e: Editing, installed: readonly string[]): Pickers {
     ),
   );
 
+  const [iconOpen, setIconOpen] = signal(false);
+  const [iconFor, setIconFor] = signal("");
+  const [findIcon, setFindIcon] = signal("");
+  const [icon, setIcon] = signal("");
+  let chooseIcon: (name: string) => void = () => {};
+  let cancelIcon = () => {};
+  const foundIcons = memo(() => iconsFor(icons, findIcon()));
+  const iconDialog = dialog(
+    { hidden: () => !iconOpen(), onCancel: () => cancelIcon(), gap: 12, padding: 16, w: 360 },
+    label({ text: "Choose an icon", size: 16, weight: "bold" }),
+    label({ text: () => `${iconFor()}: ${icon()}`, class: "code", color: "$muted", truncate: true }),
+    textField({ placeholder: "Find an icon", value: findIcon, onChange: setFindIcon }),
+    virtualList({ count: () => Math.ceil(foundIcons().length / ACROSS), rowHeight: 40, h: 280 }, (row) =>
+      hstack(
+        { gap: 4, align: "center" },
+        ...Array.from({ length: ACROSS }, (_, i) => {
+          const name = () => foundIcons()[row * ACROSS + i] ?? "";
+          return button({
+            icon: name,
+            size: 18,
+            w: 36,
+            h: 36,
+            class: () => (name() === icon() ? "primary" : "flat"),
+            hidden: () => name() === "",
+            onClick: () => {
+              setIcon(name());
+              chooseIcon(name());
+            },
+          });
+        }),
+      ),
+    ),
+    label({ text: "No icon by that name.", color: "$muted", hidden: () => foundIcons().length > 0 }),
+    hstack(
+      { gap: 8 },
+      button({ label: "Cancel", onClick: () => cancelIcon() }),
+      vstack({ grow: 1 }),
+      button({ label: "Done", class: "primary", onClick: () => setIconOpen(false) }),
+    ),
+  );
+
   return {
     shown,
     color: (name, from, f, undo) => {
@@ -109,7 +155,22 @@ export function pickers(e: Editing, installed: readonly string[]): Pickers {
       };
       setFontOpen(true);
     },
+    icon: (name, from, f, undo) => {
+      setIconFor(name);
+      setFindIcon("");
+      setIcon(from);
+      let changed = false;
+      chooseIcon = (to) => {
+        changed = true;
+        f(to);
+      };
+      cancelIcon = () => {
+        if (changed) undo();
+        setIconOpen(false);
+      };
+      setIconOpen(true);
+    },
     sizes: (but) => all().flatMap(({ name, value }) => (name !== but && isSize(value) ? [name] : [])),
-    dialogs: [picker.node, fonts],
+    dialogs: [picker.node, fonts, iconDialog],
   };
 }

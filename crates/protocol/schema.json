@@ -9137,6 +9137,14 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "icons": {
+          "default": [],
+          "description": "The icons there are, by name in order, for a variable that holds one\n(`--disclosure-icon`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [

@@ -202,6 +202,18 @@ Use these instead of fixed colours, in sheets as `var(--name)` and in props as
 | `--terminal`, `--terminal-text`, `--terminal-cursor`, `--terminal-selection` | | terminals |
 | `--syntax-code`, `-keyword`, `-string`, `-comment`, `-number`, `-type`, `-function` | | a text area's syntax colours |
 
+Two more hold an icon's [Lucide](https://lucide.dev) name rather than a colour:
+
+| variable | built in | used for |
+| --- | --- | --- |
+| `--disclosure-icon` | `chevron-right` | what opens a `treeTable`'s row or a `details` |
+| `--disclosure-icon-open` | `chevron-down` | the same while it's open |
+
+`:root { --disclosure-icon: plus; --disclosure-icon-open: minus }` changes every
+tree and section. A name Lucide doesn't have is a mistake like any other: it's
+left out, and the icon before it stays. A button of your own shows them with
+`icon: "$disclosure-icon"`.
+
 The full sheet, with the dark values, is
 [`crates/compositor/src/system.css`](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/system.css).
 
@@ -251,7 +263,7 @@ restyles at once; `osctl style reset app:com.example.readinglist` puts it
 back. The Style Editor app does the
 same with a live preview: it has a section for each kind of element with the
 properties it reads, where each value comes from, and a control to change it
-(for both themes or one); every variable, with a swatch; and the sheet's text,
+(for both themes or one); every variable, with a swatch or an icon to pick; and the sheet's text,
 with each mistake marked as you type. Copy what you settle on into
 `src/style.css`.
 

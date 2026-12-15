@@ -323,6 +323,8 @@ fn the_compositor_checks_style_sheets_and_hands_out_its_own() {
     assert!(fonts.contains(&"Inter Variable") && fonts.contains(&"Space Mono"), "{fonts:?}");
     assert!(!fonts.contains(&"lucide"), "the icons aren't for text");
     assert!(fonts.is_sorted());
+    let icons: Vec<&str> = v["icons"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
+    assert!(icons.contains(&"chevron-right") && icons.is_sorted());
 }
 
 #[test]

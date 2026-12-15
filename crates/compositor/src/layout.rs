@@ -1007,7 +1007,7 @@ fn natural(
     // A control's height and side padding: the sheet's `height` and `padding`.
     let tall = style.height.unwrap_or(CONTROL_HEIGHT);
     let s = |key: &str| p.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
-    let icon = crate::draw::icon_of(p);
+    let icon = crate::draw::icon_of(p, style);
     let mut text = |t: &str, width: Option<f32>| text_size(fonts, cache, t, &font, width);
     let explicit = |key: &str| p.get(key).and_then(Value::as_f64).map(|v| v as f32);
     let own = p.get("text").and_then(Value::as_str).unwrap_or_default();
@@ -1037,7 +1037,7 @@ fn natural(
             }
         }
         NodeKind::Icon => {
-            let name = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon);
+            let name = p.get("name").and_then(Value::as_str).and_then(|n| crate::draw::icon_named(n, style));
             let font = crate::fonts::icon_font(font.size);
             let (w, h) = text_size(fonts, cache, &name.map(String::from).unwrap_or_default(), &font, None);
             (w.max(font.size), h)

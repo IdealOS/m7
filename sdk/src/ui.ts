@@ -538,7 +538,9 @@ export function label(props: LabelProps): UiNode {
 
 /**
  * A Lucide icon's name, as on lucide.dev: `"play"`, `"skip-forward"`,
- * `"list-music"`. An unknown name draws nothing.
+ * `"list-music"`. An unknown name draws nothing. `"$disclosure-icon"` and
+ * `"$disclosure-icon-open"` are the icons the style sheet chooses for what opens
+ * a row or a section, and for what closes it.
  */
 export type IconName = string;
 
@@ -620,11 +622,12 @@ export const DISCLOSURE = 18;
 
 /** The button that opens and closes something, a `treeTable`'s row or a
  * {@link details}: a chevron, pointing down while it's open. Style sheets theme
- * both as `.disclosure`. */
+ * both as `.disclosure`, and choose the icons: `--disclosure-icon` and
+ * `--disclosure-icon-open`. */
 export function disclosure(props: Common & { open: () => boolean; onClick: () => void }): UiNode {
   const { open, class: own, ...rest } = props;
   return button({
-    icon: () => (open() ? "chevron-down" : "chevron-right"),
+    icon: () => (open() ? "$disclosure-icon-open" : "$disclosure-icon"),
     size: 12,
     w: DISCLOSURE,
     h: DISCLOSURE,

@@ -1256,7 +1256,7 @@ test("details open and close by their row or chevron, one at a time when they sh
   assert.equal(open(), "AC", "with no name, each is its own");
   const chevron = ops().find((op) => op.op === "insert" && op.parent === parent(text("A")))!.child;
   assert.equal(ops().find((op) => op.op === "create" && op.id === chevron)!.props.class, "disclosure");
-  assert.equal(ops().findLast((op) => op.op === "set" && op.id === chevron)!.props.icon, "chevron-down");
+  assert.equal(ops().findLast((op) => op.op === "set" && op.id === chevron)!.props.icon, "$disclosure-icon-open", "the icon the style sheet chooses for it");
   setOne(true);
   await tick();
   assert.equal(open(), "A", "named alike, the first open stays");

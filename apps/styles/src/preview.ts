@@ -5,7 +5,7 @@
 // in the panel. Above them, the part being styled in each of its states (strip.ts).
 
 import {
-  button, buttonGroup, checkbox, graph, hstack, image, label, menu, progress, scroll, select, signal, slider, split, table, textArea,
+  button, buttonGroup, checkbox, details, graph, hstack, image, label, menu, progress, scroll, select, signal, slider, split, table, textArea,
   textField, toggle, toolbar, vstack, type UiNode,
 } from "@idealos/sdk";
 import type { Editing } from "./editing.ts";
@@ -80,6 +80,8 @@ function samples(show: Show, system: () => boolean): Record<string, () => UiNode
       label({ text: "Body text, and a muted line below it." }),
       label({ text: "Secondary text", color: "$muted" }),
       label({ text: "Something that went wrong", color: "$danger" }),
+      details({ summary: "A closed section" }, label({ text: "What's in it." })),
+      details({ summary: "An open section", open: true, padding: [0, 0, 0, 22] }, label({ text: "What's in it." })),
     ],
     button: () => [
       hstack({ gap: 8, wrap: true }, button({ label: "Plain", onClick: () => show("button", "button.") }), button({ label: "Icon", icon: "star", onClick: () => show("button", "button.") }),

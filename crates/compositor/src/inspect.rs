@@ -392,6 +392,7 @@ pub fn check_edit(kind: NodeKind, props: &Props) -> Result<(), String> {
             && let Some(name) = v.as_str()
             && !name.is_empty()
             && crate::fonts::icon(name).is_none()
+            && !name.strip_prefix('$').is_some_and(|v| crate::style::ICON_VARIABLES.contains(&v))
         {
             return Err(format!("Lucide has no icon {name:?} (see lucide.dev)"));
         }

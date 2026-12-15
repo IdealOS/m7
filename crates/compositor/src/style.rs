@@ -67,7 +67,8 @@
 //! variable is its length. As with colours, whichever sheet sets one last
 //! holds everywhere: an app's `:root { --control-pad-x: 6px }` tightens the
 //! system's buttons in its windows, and an app's rules can use the system's
-//! lengths without setting them.
+//! lengths without setting them. The variables in [`ICON_VARIABLES`] hold an
+//! icon's Lucide name instead, for a button's `icon: "$disclosure-icon"`.
 //! `background` and `background-image`
 //! take `linear-gradient()` and `radial-gradient()` as CSS writes them
 //! ([`crate::css_gradient`]), their stops colours like any other; a
@@ -297,6 +298,8 @@ struct Rule {
     decls: Vec<Decl>,
     /// `--name: value` declarations (in `:root` rules only).
     vars: Vec<(String, ColorRef)>,
+    /// Those of them that name an icon ([`ICON_VARIABLES`]), by its character.
+    icons: Vec<(String, char)>,
     theme: Theme,
 }
 
@@ -787,7 +790,7 @@ impl Parser<'_> {
             return None;
         }
         let stateful = selectors.iter().any(|s| s.state.is_some());
-        let (mut decls, mut vars) = (Vec::new(), Vec::new());
+        let (mut decls, mut vars, mut icons) = (Vec::new(), Vec::new(), Vec::new());
         loop {
             if !self.skip_or_end() {
                 self.note("a rule that never closes with `}`");
@@ -800,12 +803,12 @@ impl Parser<'_> {
             if self.eat_now(';') {
                 continue;
             }
-            if let Err(e) = self.declaration(root, stateful, &mut decls, &mut vars) {
+            if let Err(e) = self.declaration(root, stateful, &mut decls, &mut vars, &mut icons) {
                 self.errors.push(e);
                 self.skip_declaration();
             }
         }
-        Some(Rule { selectors, decls, vars, theme })
+        Some(Rule { selectors, decls, vars, icons, theme })
     }
 
     /// A rule's selectors, separated by commas, and the `{` after them.
@@ -826,6 +829,7 @@ impl Parser<'_> {
         stateful: bool,
         decls: &mut Vec<Decl>,
         vars: &mut Vec<(String, ColorRef)>,
+        icons: &mut Vec<(String, char)>,
     ) -> Result<(), ParseError> {
         if self.rest().starts_with("--") {
             self.pos += 2;
@@ -834,6 +838,13 @@ impl Parser<'_> {
                 return self.error(format!("--{name}: variables are set in :root only"));
             }
             self.expect(':')?;
+            if ICON_VARIABLES.contains(&name.as_str()) {
+                icons.push((name, self.icon()?));
+                if self.skip_or_end() {
+                    self.eat_now(';');
+                }
+                return Ok(());
+            }
             // A length (`--pad: 0.25rem`), for later values' lengths, or a colour.
             let start = self.pos;
             let text = self.value_text()?;
@@ -927,6 +938,23 @@ impl Parser<'_> {
             return self.error("selectors are a kind, a .class and a :state, with nothing between");
         }
         Ok(s)
+    }
+
+    /// An icon's name, as its character in the icon font.
+    fn icon(&mut self) -> Result<char, ParseError> {
+        self.skip()?;
+        let rest = self.rest();
+        let len = rest.find([';', '}']).unwrap_or(rest.len());
+        // (A comment may come after it.)
+        let len = rest[..len].find("/*").unwrap_or(len);
+        let name = rest[..len].trim();
+        match crate::fonts::icon(name) {
+            Some(icon) => {
+                self.pos += len;
+                Ok(icon)
+            }
+            None => self.error(format!("no icon {name:?} (they're Lucide's: see lucide.dev)")),
+        }
     }
 
     /// The raw text of a value, up to `;` or `}`.
@@ -1665,6 +1693,15 @@ pub const MAX_RADIUS: f32 = 256.0;
 /// Variables, by name without the `--`.
 pub type Vars = HashMap<String, Rgba>;
 
+/// The variables that hold an icon's Lucide name rather than a colour or a
+/// length, without the `--`: what opens a tree's row or a section, and what
+/// closes it. Only these, so a mistyped colour elsewhere is still a mistake.
+pub const ICON_VARIABLES: &[&str] = &["disclosure-icon", "disclosure-icon-open"];
+
+/// The icon variables in force, by name without the `--`: each one's character
+/// in the icon font.
+pub type Icons = HashMap<String, char>;
+
 /// A font, as text is shaped with it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Font {
@@ -1877,6 +1914,8 @@ fn resolve_shadows(list: &[ShadowDecl], vars: &Vars, current: Rgba) -> Option<Sh
 pub struct Style {
     /// The variables in force: the system's, and the app's inside its windows.
     pub vars: Arc<Vars>,
+    /// The icon variables in force, for an `icon: "$name"` prop.
+    pub icons: Arc<Icons>,
     pub color: Rgba,
     pub accent: Rgba,
     pub font: Font,
@@ -1960,6 +1999,7 @@ impl Style {
     /// children, is the same.
     pub fn same(&self, o: &Style) -> bool {
         (Arc::ptr_eq(&self.vars, &o.vars) || self.vars == o.vars)
+            && (Arc::ptr_eq(&self.icons, &o.icons) || self.icons == o.icons)
             && self.color == o.color
             && self.accent == o.accent
             && self.font == o.font
@@ -2081,6 +2121,7 @@ pub struct Scope {
     sheets: Vec<Arc<Sheet>>,
     dark: bool,
     pub vars: Arc<Vars>,
+    icons: Arc<Icons>,
     /// The sizes its sheets give scrollbars ([`Scope::scrollbar`]), worked out
     /// the first time they're asked for: a scope is made again when its
     /// sheets or theme change.
@@ -2117,7 +2158,8 @@ impl Scope {
     /// The system sheet alone, light or dark.
     pub fn system(sheet: Arc<Sheet>, dark: bool) -> Scope {
         let vars = Arc::new(collect_vars(std::slice::from_ref(&sheet), dark));
-        Scope { sheets: vec![sheet], dark, vars, scrollbar: Default::default() }
+        let icons = Arc::new(collect_icons(std::slice::from_ref(&sheet), dark));
+        Scope { sheets: vec![sheet], dark, vars, icons, scrollbar: Default::default() }
     }
 
     /// This scope with an app's sheet added, for the inside of its windows.
@@ -2134,7 +2176,8 @@ impl Scope {
         let before: Lengths = self.sheets.iter().flat_map(|s| s.lengths()).collect();
         sheets.push(Arc::new(app.resolved(&before, &Lengths::new())));
         let vars = Arc::new(collect_vars(&sheets, self.dark));
-        Scope { sheets, dark: self.dark, vars, scrollbar: Default::default() }
+        let icons = Arc::new(collect_icons(&sheets, self.dark));
+        Scope { sheets, dark: self.dark, vars, icons, scrollbar: Default::default() }
     }
 
     fn rules(&self) -> impl Iterator<Item = (usize, usize, &Rule)> {
@@ -2151,9 +2194,10 @@ impl Scope {
     /// the `:root` rules' colour and font applied.
     pub fn root(&self, parent: Option<&Style>) -> Style {
         let mut style = match parent {
-            Some(p) => Style { vars: self.vars.clone(), ..inherit(p) },
+            Some(p) => Style { vars: self.vars.clone(), icons: self.icons.clone(), ..inherit(p) },
             None => Style {
                 vars: self.vars.clone(),
+                icons: self.icons.clone(),
                 color: Rgba::BLACK,
                 accent: self.vars.get("accent").copied().unwrap_or(Rgba::BLACK),
                 font: Font::default(),
@@ -2234,6 +2278,7 @@ impl Scope {
 fn inherit(parent: &Style) -> Style {
     Style {
         vars: parent.vars.clone(),
+        icons: parent.icons.clone(),
         color: parent.color,
         accent: parent.accent,
         font: parent.font.clone(),
@@ -2461,24 +2506,28 @@ fn resolve_raw(c: &ColorRef, raw: &HashMap<String, ColorRef>, depth: usize) -> O
     }
 }
 
+/// The rules whose variables hold in a theme, the ones that win last: each
+/// sheet's, then those of its block for the theme.
+fn var_rules(sheets: &[Arc<Sheet>], dark: bool) -> impl Iterator<Item = &Rule> {
+    sheets.iter().flat_map(move |sheet| {
+        [false, true].into_iter().flat_map(move |themed| {
+            sheet.rules.iter().filter(move |r| (r.theme != Theme::Any) == themed && r.theme.applies(dark))
+        })
+    })
+}
+
+/// The icon variables `sheets` set, the last of each name.
+fn collect_icons(sheets: &[Arc<Sheet>], dark: bool) -> Icons {
+    var_rules(sheets, dark).flat_map(|r| r.icons.iter().cloned()).collect()
+}
+
 /// Every variable the sheets set, later sheets (and `@dark` or `@light`, in its
 /// theme) winning,
 /// with variables that name other variables followed (up to a few steps), and
 /// their fallbacks where those aren't set.
 fn collect_vars(sheets: &[Arc<Sheet>], dark: bool) -> Vars {
-    let mut raw: HashMap<String, ColorRef> = HashMap::new();
-    for sheet in sheets {
-        // The theme's own block wins over the sheet's plain rules.
-        for themed in [false, true] {
-            let rules =
-                sheet.rules.iter().filter(|r| (r.theme != Theme::Any) == themed && r.theme.applies(dark));
-            for rule in rules {
-                for (name, value) in &rule.vars {
-                    raw.insert(name.clone(), value.clone());
-                }
-            }
-        }
-    }
+    let raw: HashMap<String, ColorRef> =
+        var_rules(sheets, dark).flat_map(|r| r.vars.iter().cloned()).collect();
     raw.iter().filter_map(|(name, value)| Some((name.clone(), resolve_raw(value, &raw, 0)?))).collect()
 }
 
@@ -2498,6 +2547,38 @@ mod tests {
 
     fn hex(s: &str) -> Rgba {
         Rgba::parse(s).unwrap()
+    }
+
+    #[test]
+    fn icon_variables_name_icons_and_an_unknown_one_leaves_the_one_before() {
+        let icon = |name: &str| crate::fonts::icon(name).unwrap();
+        let system = Scope::system(Arc::new(Sheet::system()), false);
+        let shown = |scope: &Scope| {
+            let style = style_of(scope, NodeKind::Button, json!({"class": "disclosure"}));
+            let of = |name: &str| crate::draw::icon_of(&props(json!({"icon": name})), &style);
+            (of("$disclosure-icon").unwrap(), of("$disclosure-icon-open").unwrap())
+        };
+        assert_eq!(shown(&system), (icon("chevron-right"), icon("chevron-down")), "the built-in ones");
+        // An app's sheet, with one of them for the dark theme only.
+        let css = ":root { --disclosure-icon: plus /* not a chevron */; } @dark { :root { --disclosure-icon-open: minus; } }";
+        let app = Arc::new(Sheet::parse(css).strict().unwrap());
+        assert_eq!(shown(&system.with_app(app.clone())), (icon("plus"), icon("chevron-down")));
+        let dark = Scope::system(Arc::new(Sheet::system()), true);
+        assert_eq!(shown(&dark.with_app(app)), (icon("plus"), icon("minus")));
+        // No such icon (nor is a colour or a size one): a mistake, left out, so the
+        // one before it stands.
+        for bad in ["no-such-icon", "red", "4px", "var(--accent)"] {
+            let parsed = Sheet::parse(&format!(":root {{ --disclosure-icon: {bad}; --accent: #ff0000 }}"));
+            assert_eq!(parsed.errors.len(), 1, "{bad}");
+            assert!(parsed.errors[0].message.contains("no icon"), "{:?}", parsed.errors);
+            let scope = system.with_app(Arc::new(parsed.sheet));
+            assert_eq!(shown(&scope).0, icon("chevron-right"), "{bad}");
+            assert_eq!(scope.vars["accent"], hex("#ff0000"), "what's after it still applies");
+        }
+        // Other variables aren't icons, and a prop can't name just any variable.
+        assert!(Sheet::parse(":root { --other: plus }").strict().is_err());
+        let style = style_of(&system, NodeKind::Button, json!({}));
+        assert_eq!(crate::draw::icon_of(&props(json!({"icon": "$accent"})), &style), None);
     }
 
     #[test]
