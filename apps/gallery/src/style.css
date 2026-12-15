@@ -35,3 +35,13 @@
 .text-neon { color: #ffffff; font-size: 28px; font-weight: bold; text-shadow: 0 0 12px 2px #d946ef, 0 0 2px #a21caf; }
 .text-badge { color: #ffffff; font-size: 28px; font-weight: bold; text-outline: 2px #b91c1c, 2px #fde68a; }
 .text-lifted { font-size: 28px; font-weight: bold; text-shadow: 0 3px 6px #0006; }
+
+/* Gradients: a colour wheel and a checkerboard going round, and red to blue
+ * blended in sRGB, Oklab and Oklch, then in sRGB with a hint at 20%. */
+.grad-wheel { background: conic-gradient(in oklch, #ef4444, #eab308, #22c55e, #06b6d4, #3b82f6, #d946ef, #ef4444);
+              border-radius: 36px; }
+.grad-checks { background: repeating-conic-gradient(#8886 0 25%, #8882 0 50%); border-radius: 6px; }
+.grad-srgb { background: linear-gradient(to right, #ff0000, #0000ff); border-radius: 4px; }
+.grad-oklab { background: linear-gradient(to right in oklab, #ff0000, #0000ff); border-radius: 4px; }
+.grad-oklch { background: linear-gradient(to right in oklch, #ff0000, #0000ff); border-radius: 4px; }
+.grad-hint { background: linear-gradient(to right, #ff0000, 20%, #0000ff); border-radius: 4px; }

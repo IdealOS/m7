@@ -381,7 +381,7 @@ fn from_linear(v: f32) -> u8 {
 }
 
 /// sRGB to Oklab (Björn Ottosson's matrices).
-fn oklab(c: Rgba) -> [f32; 3] {
+pub(crate) fn oklab(c: Rgba) -> [f32; 3] {
     let [r, g, b] = [to_linear(c.0[0]), to_linear(c.0[1]), to_linear(c.0[2])];
     let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_99 * b).cbrt();
     let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
@@ -393,7 +393,7 @@ fn oklab(c: Rgba) -> [f32; 3] {
     ]
 }
 
-fn from_oklab([ll, a, b]: [f32; 3], alpha: u8) -> Rgba {
+pub(crate) fn from_oklab([ll, a, b]: [f32; 3], alpha: u8) -> Rgba {
     let l = (ll + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
     let m = (ll - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
     let s = (ll - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);

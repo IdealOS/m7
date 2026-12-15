@@ -106,6 +106,8 @@ fn shapes(rect: [f32; 4], scale: f32, color: Rgba, gradient: Option<&Gradient>) 
             let centre = [x + center[0] * scale, y + center[1] * scale];
             return rings(&corners, centre, radii.map(|r| r * scale), &slices(&stops));
         }
+        // Never a backdrop (`render::backdrop` leaves it a quad): its first colour.
+        Geometry::Conic { .. } => return flat(g.color_stops()[0].color),
     };
     if len <= 0.0 {
         return Vec::new();

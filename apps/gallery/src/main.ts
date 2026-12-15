@@ -280,7 +280,7 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
         label({ text: "An italic note, in the muted colour.", class: "note" }),
       ),
       section(
-        "Effects (style.css: background-grain on a gradient, a flat colour and a button; a button that lights up on hover; inset, two-layer and mixed box-shadows; text-shadow and text-outline)",
+        "Effects (style.css: background-grain on a gradient, a flat colour and a button; a button that lights up on hover; inset, two-layer and mixed box-shadows; text-shadow and text-outline; a conic colour wheel and checkerboard; red to blue in sRGB, Oklab and Oklch, and with a hint at 20%)",
         hstack(
           { gap: 12, align: "center", debug: "effects" },
           rect({ class: "grain-sunset", w: 120, h: 72 }),
@@ -299,6 +299,18 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () =
           label({ text: "Neon", class: "text-neon" }),
           label({ text: "Badge", class: "text-badge" }),
           label({ text: "Lifted", class: "text-lifted" }),
+        ),
+        hstack(
+          { gap: 12, align: "center", debug: "gradients" },
+          rect({ class: "grad-wheel", w: 72, h: 72 }),
+          rect({ class: "grad-checks", w: 72, h: 72 }),
+          vstack(
+            { gap: 4 },
+            rect({ class: "grad-srgb", w: 200, h: 14 }),
+            rect({ class: "grad-oklab", w: 200, h: 14 }),
+            rect({ class: "grad-oklch", w: 200, h: 14 }),
+            rect({ class: "grad-hint", w: 200, h: 14 }),
+          ),
         ),
       ),
       section(

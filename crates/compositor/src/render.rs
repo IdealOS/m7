@@ -192,11 +192,32 @@ const BACKDROP_WGSL: &str = concat!(include_str!("noise.wgsl"), include_str!("ba
 
 /// What a gradient is, in `GradientInstance::params`'s last slot. A repeating
 /// one is its kind plus [`KIND_REPEATING`] (see `shape_of` in quad.wgsl), which
-/// keeps the instance within its 16 attributes.
+/// keeps the vertex shader's attributes to five. Linear and radial ones, and
+/// repeating ones, are numbered as before conic gradients, so the shader most
+/// gradients take (fs_main) is the same few instructions; conic ones, and
+/// [`KIND_MANY`], only the full shaders take ([`full_kind`]).
 const KIND_NONE: f32 = 0.0;
 const KIND_LINEAR: f32 = 1.0;
 const KIND_RADIAL: f32 = 2.0;
+const KIND_CONIC: f32 = 5.0;
 const KIND_REPEATING: f32 = 2.0;
+/// Added to a gradient's kind when it has more than eight stops, so it takes
+/// the full shaders ([`full_kind`]), which read all sixteen; the others read
+/// only the first eight (see `few_segment` in quad.wgsl).
+const KIND_MANY: f32 = 16.0;
+
+/// A kind's shape, without its repeating or its many stops: [`KIND_LINEAR`],
+/// [`KIND_RADIAL`] or [`KIND_CONIC`].
+fn shape_of(kind: f32) -> f32 {
+    let kind = if kind > KIND_MANY - 0.5 { kind - KIND_MANY } else { kind };
+    if kind > KIND_CONIC - 0.5 {
+        KIND_CONIC
+    } else if kind > KIND_REPEATING + 0.5 {
+        kind - KIND_REPEATING
+    } else {
+        kind
+    }
+}
 
 /// A quad for the gradient pipeline: a gradient's, or any quad's while plain
 /// quads are off. The vertex shader reads its first five fields as attributes;
@@ -212,7 +233,8 @@ struct GradientInstance {
     clip: [f32; 4],
     /// For [`KIND_LINEAR`], its direction (a unit vector) and length (physical
     /// px), and nothing; for [`KIND_RADIAL`], its centre from the rect's top left
-    /// and its radii (physical px).
+    /// and its radii (physical px); for [`KIND_CONIC`], its centre and where its
+    /// turn starts (radians clockwise from straight up), and nothing.
     line: [f32; 4],
     /// Its colours, premultiplied sRGB, which is what CSS blends them in. Past its
     /// last, the last again.
@@ -261,8 +283,12 @@ fn ramp(g: &Gradient, rect: Rect, scale: f32) -> (f32, [f32; 4], [Rgba; MAX_STOP
         Geometry::Ellipse { center: [cx, cy], radii: [rx, ry] } => {
             (KIND_RADIAL, [cx * scale, cy * scale, rx * scale, ry * scale])
         }
+        Geometry::Conic { center: [cx, cy], from } => {
+            (KIND_CONIC, [cx * scale, cy * scale, from.to_radians(), 0.0])
+        }
     };
     let kind = if g.repeating { kind + KIND_REPEATING } else { kind };
+    let kind = if stops.len() > 8 { kind + KIND_MANY } else { kind };
     (kind, line, std::array::from_fn(|i| stop(i).color), std::array::from_fn(|i| stop(i).at))
 }
 
@@ -328,7 +354,8 @@ impl BorderInstance {
             };
             let inside = Rect { w: inside.w.max(0.0), h: inside.h.max(0.0), ..inside };
             let (kind, mut line, colors, stops) = ramp(g, inside, scale);
-            if kind == KIND_RADIAL || kind == KIND_RADIAL + KIND_REPEATING {
+            // Rings and turns are placed from the rect's corner.
+            if shape_of(kind) == KIND_RADIAL || shape_of(kind) == KIND_CONIC {
                 line[0] += (inside.x - q.rect.x) * scale;
                 line[1] += (inside.y - q.rect.y) * scale;
             }
@@ -360,7 +387,8 @@ impl BorderInstance {
         let inside =
             Rect { x: 0.0, y: 0.0, w: (q.rect.w - 2.0 * w).max(0.0), h: (q.rect.h - 2.0 * w).max(0.0) };
         let (kind, line, colors, stops) = ramp(g, inside, scale);
-        let (_, border_line, border_colors, border_stops) = ramp(&g.under(q.border_color), inside, scale);
+        let (_, border_line, border_colors, border_stops) =
+            ramp(&g.clone().under(q.border_color), inside, scale);
         BorderInstance {
             rect: phys(q.rect, scale),
             params: [packed_radius(q, scale), w * scale, kind, kind],
@@ -405,7 +433,19 @@ impl BackdropCache {
 enum Pipe {
     Plain,
     Gradient,
+    /// The gradient pipeline's other shader, for conic gradients and ones of
+    /// more than eight stops ([`full_kind`]); the same instances.
+    GradientFull,
     Border,
+    BorderFull,
+}
+
+/// Whether a gradient of `kind` takes the full shaders (`fs_full` and
+/// `fs_border_full` in quad.wgsl): a conic one, or one of more than eight stops.
+/// The rest take shaders without that code, which on the Pi's GPU costs a big
+/// gradient's pixels even where they don't run it.
+fn full_kind(kind: f32) -> bool {
+    kind > KIND_MANY - 0.5 || shape_of(kind) == KIND_CONIC
 }
 
 /// A vertex buffer of instances, grown (to the next power of two) when a frame
@@ -535,10 +575,13 @@ struct CachedText {
 
 pub struct Renderer {
     format: wgpu::TextureFormat,
-    /// Quads with a gradient.
+    /// Quads with a gradient; `full_pipeline` for those that need the full
+    /// shader ([`full_kind`]).
     pipeline: wgpu::RenderPipeline,
-    /// Quads with a gradient border.
+    full_pipeline: wgpu::RenderPipeline,
+    /// Quads with a gradient border, and those that need the full shader.
     border_pipeline: wgpu::RenderPipeline,
+    border_full_pipeline: wgpu::RenderPipeline,
     /// Quads of a single colour: nearly all of them, with far less to pass from
     /// vertex to fragment.
     plain_pipeline: wgpu::RenderPipeline,
@@ -838,12 +881,30 @@ impl Renderer {
             std::mem::size_of::<GradientInstance>() as u64,
             &gradient_attributes,
         );
+        let full_pipeline = quad_pipeline(
+            "quad gradient full",
+            &read_layout,
+            "vs_main",
+            "fs_full",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
         let border_attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
         let border_pipeline = quad_pipeline(
             "quad border",
             &read_layout,
             "vs_border",
             "fs_border",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<BorderInstance>() as u64,
+            &border_attributes,
+        );
+        let border_full_pipeline = quad_pipeline(
+            "quad border full",
+            &read_layout,
+            "vs_border",
+            "fs_border_full",
             Some(wgpu::BlendState::ALPHA_BLENDING),
             std::mem::size_of::<BorderInstance>() as u64,
             &border_attributes,
@@ -1100,8 +1161,10 @@ impl Renderer {
         let mut r = Renderer {
             format,
             pipeline,
+            full_pipeline,
             plain_pipeline,
             border_pipeline,
+            border_full_pipeline,
             occlude: true,
             plain_quads: true,
             solid: true,
@@ -1717,7 +1780,7 @@ impl Renderer {
         let clear = if elsewhere { Rgba::TRANSPARENT } else { background.map_or(clear, |q| q.color) };
         let key: Option<BackdropKey> = match background {
             Some(q) if q.gradient.is_some() && !elsewhere => {
-                Some((phys(q.rect, scale), scale, q.color, q.gradient))
+                Some((phys(q.rect, scale), scale, q.color, q.gradient.clone()))
             }
             _ if partial => Some(([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
             _ => None,
@@ -1726,14 +1789,14 @@ impl Renderer {
         let Some(key) = key else { return (clear, 0, background.is_some()) };
         // The same backdrop as the last one drawn is in the buffer already: a ring
         // mesh is thousands of vertices, and any upload costs the Pi.
-        if self.backdrop_key == Some(key) {
+        if self.backdrop_key.as_ref() == Some(&key) {
             // Still since the frame before: worth drawing once into the cache.
             if self.cache_backdrop && key.3.is_some() && !self.backdrop_cache.ready_for(size) {
                 self.fill_backdrop_cache(device, queue, size);
             }
         } else {
             self.backdrop_cache = BackdropCache::default();
-            let (rect, scale, color, gradient) = key;
+            let (rect, scale, color, gradient) = key.clone();
             let mesh = backdrop::mesh(rect, scale, color, gradient.as_ref());
             if mesh.len() > self.backdrop_capacity {
                 self.backdrop_capacity = mesh.len().next_power_of_two();
@@ -2266,11 +2329,17 @@ impl Renderer {
                             }
                             Instance::Gradient(quad) => {
                                 gradients.push(GradientInstance { clip, ..quad });
-                                (gradients.len() as u32 - 1, Pipe::Gradient)
+                                let pipe = if full_kind(quad.params[3]) {
+                                    Pipe::GradientFull
+                                } else {
+                                    Pipe::Gradient
+                                };
+                                (gradients.len() as u32 - 1, pipe)
                             }
                             Instance::Border(quad) => {
                                 borders.push(BorderInstance { clip, ..quad });
-                                (borders.len() as u32 - 1, Pipe::Border)
+                                let full = full_kind(quad.params[2]) || full_kind(quad.params[3]);
+                                (borders.len() as u32 - 1, if full { Pipe::BorderFull } else { Pipe::Border })
                             }
                         };
                         match runs.last_mut() {
@@ -2634,7 +2703,9 @@ impl Renderer {
                         let (pipeline, instances) = match pipe {
                             Pipe::Plain => (&self.plain_pipeline, &self.instances),
                             Pipe::Gradient => (&self.pipeline, &self.gradient_instances),
+                            Pipe::GradientFull => (&self.full_pipeline, &self.gradient_instances),
                             Pipe::Border => (&self.border_pipeline, &self.border_instances),
+                            Pipe::BorderFull => (&self.border_full_pipeline, &self.border_instances),
                         };
                         pass.set_pipeline(pipeline);
                         pass.set_bind_group(0, globals, &[]);
@@ -3118,9 +3189,12 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
             && (r.x + r.w) * scale >= w as f32
             && (r.y + r.h) * scale >= h as f32
     };
-    // The backdrop's mesh doesn't repeat a gradient: a repeating one is drawn as
-    // a quad.
-    let opaque = q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.is_opaque() && !g.repeating);
+    // The backdrop's mesh doesn't repeat a gradient or go round one: a
+    // repeating or conic one is drawn as a quad.
+    let opaque = q.color.0[3] == 255
+        && q.gradient.as_ref().is_none_or(|g| {
+            g.is_opaque() && !g.repeating && !matches!(g.shape, crate::scene::GradientShape::Conic { .. })
+        });
     let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
     (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
@@ -3222,14 +3296,16 @@ mod background_tests {
         let inst = GradientInstance::of(&q, 1.0);
         assert_eq!(inst.params[3], KIND_LINEAR);
         let [g, r, n] = [GREY, RED, NAVY].map(premultiplied);
-        assert_eq!(inst.colors, [g, r, n, n, n, n, n, n]);
-        assert_eq!(inst.stops, [0.0, 0.3, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(inst.colors[..4], [g, r, n, n]);
+        assert!(inst.colors[3..].iter().all(|&c| c == n), "padded with the last");
+        assert_eq!(inst.stops[..4], [0.0, 0.3, 1.0, 1.0]);
+        assert!(inst.stops[3..].iter().all(|&s| s == 1.0));
         // A plain quad in the gradient pipeline says it has none: its colour alone.
         let plain = GradientInstance::of(&quad(SCREEN, GREY), 1.0);
         assert_eq!((plain.params[3], plain.colors[0]), (KIND_NONE, g));
         // The two layouts are what the pipelines say they are.
         assert_eq!(std::mem::size_of::<QuadInstance>(), 80);
-        assert_eq!(std::mem::size_of::<GradientInstance>(), 16 * 16);
+        assert_eq!(std::mem::size_of::<GradientInstance>(), 26 * 16);
         // Its grain goes in its effects.
         let grained = QuadItem { gradient: q.gradient.map(|g| g.with_grain(0.25)), ..q };
         assert_eq!(GradientInstance::of(&grained, 1.0).effects, [0.25, 0.0, 0.0, 0.0]);
@@ -3245,7 +3321,7 @@ mod background_tests {
         assert_eq!(inst.line, [50.0, 40.0, 60.0, 20.0]);
         // Stops placed in px are a share of the x radius, as CSS's ray runs right.
         use crate::scene::{ColorStop, StopAt};
-        let px = |px| ColorStop { color: RED, at: Some(StopAt::Px(px)) };
+        let px = |px| ColorStop::new(RED, Some(StopAt::Px(px)));
         let shape = GradientShape::Radial {
             circle: true,
             center: [Length::fraction(0.5); 2],
@@ -3257,9 +3333,29 @@ mod background_tests {
     }
 
     #[test]
+    fn only_a_conic_gradient_or_one_of_more_than_eight_stops_takes_the_full_shaders() {
+        let rect = Rect { x: 0.0, y: 0.0, w: 100.0, h: 40.0 };
+        let kind = |n: usize| {
+            let colors: Vec<Rgba> = (0..n).map(|i| if i % 2 == 0 { RED } else { NAVY }).collect();
+            GradientInstance::of(&stops(rect, &colors, None, 90.0), 1.0).params[3]
+        };
+        assert_eq!(kind(8), KIND_LINEAR);
+        assert_eq!(kind(9), KIND_LINEAR + KIND_MANY);
+        assert_eq!(shape_of(kind(9)), KIND_LINEAR);
+        // Only those, and conic ones, take the full shaders.
+        assert!(!full_kind(kind(8)) && full_kind(kind(9)));
+        assert!(full_kind(KIND_CONIC) && full_kind(KIND_CONIC + KIND_REPEATING));
+        assert!(!full_kind(KIND_RADIAL + KIND_REPEATING) && !full_kind(KIND_NONE));
+        // Eight stops fill the first two vec4s, which is all the shader reads;
+        // the rest repeat the last.
+        let at = GradientInstance::of(&stops(rect, &[RED; 8], None, 90.0), 1.0).stops;
+        assert!(at[8..].iter().all(|&a| a == at[7]), "{at:?}");
+    }
+
+    #[test]
     fn stops_placed_in_pixels_land_where_the_rect_puts_them() {
         use crate::scene::{ColorStop, Gradient, StopAt};
-        let px = |px| ColorStop { color: RED, at: Some(StopAt::Px(px)) };
+        let px = |px| ColorStop::new(RED, Some(StopAt::Px(px)));
         let g =
             Gradient::from_stops(&[px(10.0), px(30.0)], crate::scene::GradientShape::Linear { angle: 180.0 })
                 .unwrap();
@@ -4062,7 +4158,7 @@ mod background_tests {
         // Colours as their bytes, red lowest; the fill's repeated, being one.
         assert_eq!(inst.colors, [u32::from_le_bytes(GREY.0); MAX_STOPS]);
         assert_eq!(inst.border_colors[0], 0xff28_28dc);
-        assert_eq!(std::mem::size_of::<BorderInstance>(), 14 * 16);
+        assert_eq!(std::mem::size_of::<BorderInstance>(), 22 * 16);
     }
 
     #[test]
@@ -4087,6 +4183,59 @@ mod background_tests {
         t.set_plain_quads(true);
         let stats = t.draw(&list(quads), 1.0, Rgba::BLACK, None).unwrap();
         assert_eq!(stats.pipes, [1, 1, 1]);
+    }
+
+    #[test]
+    fn a_conic_gradient_turns_clockwise_from_its_angle() {
+        // A quarter turn each of red, navy, grey and red again, hard edged,
+        // starting a quarter turn round (to the right).
+        let rect = Rect { x: 0.0, y: 0.0, w: 128.0, h: 128.0 };
+        let at = [0.0, 0.25, 0.25, 0.5, 0.5, 1.0];
+        let colors = [RED, RED, NAVY, NAVY, GREY, GREY];
+        let shape = GradientShape::Conic { from: 90.0, center: [Length::fraction(0.5); 2] };
+        let conic = QuadItem {
+            gradient: Gradient::new(&colors, Some(&at), 180.0).map(|g| g.with_shape(shape)),
+            ..quad(rect, RED)
+        };
+        let Some(img) = draw(&list(vec![conic]), 128, 128) else { return };
+        // Right of the centre, then clockwise: down, left and up.
+        for ((x, y), want) in
+            [((64 + 30, 64 + 20), RED), ((64 - 20, 64 + 30), NAVY), ((64 - 30, 64 - 20), GREY)]
+        {
+            assert!(near(img.pixel(x, y), want, 3), "at {x}, {y}: {:?}", img.pixel(x, y));
+        }
+        assert!(near(img.pixel(64 + 20, 64 - 30), GREY, 3), "the last quarter: {:?}", img.pixel(84, 34));
+        // Repeating: the turn's first half again in its second.
+        let half = [0.0, 0.25, 0.25, 0.5];
+        let twice = Gradient::new(&[RED, RED, NAVY, NAVY], Some(&half), 180.0).map(|g| {
+            g.with_shape(GradientShape::Conic { from: 0.0, center: [Length::fraction(0.5); 2] })
+                .with_repeating(true)
+        });
+        let Some(img) = draw(&list(vec![QuadItem { gradient: twice, ..quad(rect, RED) }]), 128, 128) else {
+            return;
+        };
+        // Up and right, red; down and right, navy; down and left, red again.
+        assert!(near(img.pixel(64 + 20, 64 - 30), RED, 3), "{:?}", img.pixel(84, 34));
+        assert!(near(img.pixel(64 + 20, 64 + 30), NAVY, 3), "{:?}", img.pixel(84, 94));
+        assert!(near(img.pixel(64 - 20, 64 + 30), RED, 3), "{:?}", img.pixel(44, 94));
+    }
+
+    #[test]
+    fn sixteen_stops_reach_the_gpu_and_each_shades_its_own_band() {
+        // Eight hard-edged bands, alternating red and navy: sixteen stops, a pair
+        // at each edge.
+        let n = MAX_STOPS;
+        let colors: Vec<Rgba> = (0..n).map(|i| if (i / 2) % 2 == 0 { RED } else { NAVY }).collect();
+        let at: Vec<f32> = (0..n).map(|i| i.div_ceil(2) as f32 / (n / 2) as f32).collect();
+        let rect = Rect { x: 0.0, y: 0.0, w: 256.0, h: 8.0 };
+        let bands = stops(rect, &colors, Some(&at), 90.0);
+        let Some(img) = draw(&list(vec![bands]), 256, 8) else { return };
+        // Eight bands 32 px wide, alternating; the last is past the eighth stop.
+        for band in 0..8u32 {
+            let want = if band % 2 == 0 { RED } else { NAVY };
+            let x = band * 32 + 16;
+            assert!(near(img.pixel(x, 4), want, 3), "band {band}: {:?}", img.pixel(x, 4));
+        }
     }
 
     #[test]

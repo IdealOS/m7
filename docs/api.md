@@ -1050,23 +1050,33 @@ own, sent with `open_window`. Layout stays in props.
   `cubic-bezier()`, `steps()`, and delays other than 0. Reduce motion turns
   every transition off, and a theme switch keeps its own fade.
 - **Gradients**: `background` (or `background-image`) takes
-  `linear-gradient()` and `radial-gradient()` as in CSS: angles in `deg`,
-  `rad`, `grad` or `turn`, `to` a side or corner; `circle` or `ellipse`,
-  the four extent keywords or radii in px (an ellipse's may be %), and `at` a
-  position of one, two or four values. Stops are a colour (any of the forms
-  below, `var()` and `currentcolor` too) and up to two positions in % or px, past
-  either end if need be; two to eight of them. `background` takes a gradient, a
+  `linear-gradient()`, `radial-gradient()` and `conic-gradient()` as in CSS:
+  angles in `deg`, `rad`, `grad` or `turn`, `to` a side or corner; `circle` or
+  `ellipse`, the four extent keywords or radii in px (an ellipse's may be %),
+  and `at` a position of one, two or four values; a conic one goes clockwise
+  round its `at` position (the middle by default) `from` an angle (0, straight
+  up, by default), and its stops are at angles or % of the turn, never px.
+  Stops are a colour (any of the forms below, `var()` and `currentcolor` too)
+  and up to two positions in % or px, past either end if need be; two to
+  sixteen of them. A position alone between two stops is a colour hint, where
+  their colours are half and half, as in `linear-gradient(red, 20%, blue)`.
+  `in srgb` (the default), `in oklab` or `in oklch` (the shorter hue) in the
+  first argument picks the colour space the stops blend in, as in
+  `linear-gradient(to right in oklch, red, blue)`. Hints and colour spaces are
+  drawn as stops added between the given ones, as many as there's room for
+  under sixteen; with none left, those stops blend straight in sRGB. `background` takes a gradient, a
   colour or both: the colour is drawn under the gradient, and as in CSS the
   shorthand resets what it leaves out (no image, `transparent` under it). With
   a border, a gradient is laid out across the inside of the border (CSS's
   padding box) and repeats out under it, with the border's colour over it, as
   CSS's defaults draw it; a Rect's `gradient` prop is drawn so too. A
-  gradient's colours fade with the theme. `repeating-linear-gradient()` and
-  `repeating-radial-gradient()` take the same arguments, and the run from the
-  first stop to the last tiles the line, so `repeating-linear-gradient(45deg,
-  red 0 10px, white 10px 20px)` draws stripes. Not supported, each with a
-  message saying so: `conic-gradient()` and its repeating form, colour hints,
-  `in <colorspace>`, other units, `url()`, background size, position and
+  gradient's colours fade with the theme. `repeating-linear-gradient()`,
+  `repeating-radial-gradient()` and `repeating-conic-gradient()` take the same
+  arguments, and the run from the first stop to the last tiles the line (or
+  the turn), so `repeating-linear-gradient(45deg, red 0 10px, white 10px 20px)`
+  draws stripes and `repeating-conic-gradient(#ccc 0 25%, white 0 50%)` a
+  checkerboard. Not supported, each with a message saying so: other colour
+  spaces and hue methods, other units, `url()`, background size, position and
   repeat, and more layers than the border idiom below. On a Rect, its own
   `gradient` prop beats the sheet's image and its `color` prop replaces the
   colour under it.
@@ -1141,7 +1151,7 @@ own, sent with `open_window`. Layout stays in props.
   the desktop shows, which Settings > Desktop and Photos' "Set as background"
   write. Its value is an object with a `kind`:
   `{"kind": "color", "color": "#336699"}`;
-  `{"kind": "gradient", "colors": [...2 to 8 colours], "stops": [0, ..., 1], "angle": 160}`
+  `{"kind": "gradient", "colors": [...2 to 16 colours], "stops": [0, ..., 1], "angle": 160}`
   (CSS degrees; stops optional, one per colour);
   `{"kind": "drift", "palette": "sunset" | "ocean" | "aurora" | "meadow", "speed": "slow" | "medium" | "fast"}`
   (a gradient moving through a palette, a few changes a second);

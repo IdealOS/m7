@@ -61,16 +61,17 @@ struct Instance {
     @location(4) clip: vec4<f32>,         // x, y, w, h (physical px)
 };
 
-// A gradient quad, as the vertex shader reads it: the first five of its sixteen
-// vec4s. The fragment shader reads the rest, its colours and stops, from the
+// A gradient quad, as the vertex shader reads it: the first five of its
+// twenty-six vec4s. The fragment shader reads the rest, its colours and stops, from the
 // instance buffer (Gradient, below).
 struct GradientInstance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (physical px)
     @location(1) border_color: vec4<f32>, // linear rgba
-    @location(2) params: vec4<f32>,       // radius, border width, blur, kind (0 none, 1 linear, 2 radial, +2 repeating)
+    @location(2) params: vec4<f32>,       // radius, border width, blur, kind (KIND_* in render.rs)
     @location(3) clip: vec4<f32>,         // x, y, w, h (physical px)
     // Linear: direction x, y, length (px), unused. Radial: centre x, y from the
-    // rect's top left, radii x, y (px).
+    // rect's top left, radii x, y (px). Conic: centre x, y, where its turn starts
+    // (radians clockwise from straight up), unused.
     @location(4) line: vec4<f32>,
 };
 
@@ -85,8 +86,8 @@ struct Gradient {
     params: vec4<f32>,
     clip: vec4<f32>,
     line: vec4<f32>,
-    colors: array<vec4<f32>, 8>,
-    stops: array<vec4<f32>, 2>,
+    colors: array<vec4<f32>, 16>,
+    stops: array<vec4<f32>, 4>,
     effects: vec4<f32>,
 };
 
@@ -267,11 +268,19 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, ins
     return out;
 }
 
-// How far along a gradient of `kind` (1 linear, 2 radial) with `line` (as
-// GradientInstance's) a pixel `local` from the top left of a rect `size` across
-// is: 0 at its start, 1 at its end.
-fn along(local: vec2<f32>, size: vec2<f32>, kind: f32, line: vec4<f32>) -> f32 {
-    if (shape_of(kind) > 1.5) {
+// How far along a gradient of `kind` (see shape_of()) with `line`
+// (as GradientInstance's) a pixel `local` from the top left of a rect `size`
+// across is: 0 at its start, 1 at its end. Only a `full` shader has conic
+// gradients (see fs_full).
+fn along(local: vec2<f32>, size: vec2<f32>, kind: f32, line: vec4<f32>, full: bool) -> f32 {
+    let shape = shape_of(kind, full);
+    if (full && shape > 2.5) {
+        // Conic: how far round the turn from where it starts, clockwise (y is
+        // down, so straight up is -y), 0 to 1.
+        let d = local - line.xy;
+        return fract((atan2(d.x, -d.y) - line.z) / 6.28318530718);
+    }
+    if (shape > 1.5) {
         // Radial: which ring it's on, 1 at the radii. A radius of 0 is, as in
         // CSS, a ring too small to see, so all of it is past the last stop.
         return length((local - line.xy) / max(line.zw, vec2<f32>(1e-6)));
@@ -282,18 +291,37 @@ fn along(local: vec2<f32>, size: vec2<f32>, kind: f32, line: vec4<f32>) -> f32 {
     return 0.0;
 }
 
-// A kind's shape (1 linear, 2 radial) without its repeating: 3 is a repeating
-// linear gradient, 4 a repeating radial one (KIND_REPEATING in render.rs).
-fn shape_of(kind: f32) -> f32 {
-    return select(kind, kind - 2.0, kind > 2.5);
+// What a gradient's kind is (KIND_* in render.rs): 1 linear, 2 radial, plus 2
+// for a repeating one, as fs_main takes them; then, only in a `full` shader
+// (fs_full), 5 conic and 7 repeating conic, and 16 more for any with more
+// than eight stops, which reads all sixteen (see few_segment()). With `full`
+// a constant false, these come down to fs_main's own few instructions.
+fn stripped(kind: f32, full: bool) -> f32 {
+    return select(kind, kind - 16.0, full && kind > 15.5);
+}
+
+fn many(kind: f32) -> bool {
+    return kind > 15.5;
+}
+
+// A kind's shape, without its repeating or its many stops: 1 linear, 2 radial,
+// 3 conic.
+fn shape_of(kind: f32, full: bool) -> f32 {
+    let k = stripped(kind, full);
+    if (full && k > 4.5) {
+        return 3.0;
+    }
+    return select(k, k - 2.0, k > 2.5);
 }
 
 // `t` along a gradient of `kind` whose stops run from `first` to `last`: for a
 // repeating one, brought within that run, as it tiles the line; otherwise as is.
 // A run of no length doesn't repeat.
-fn repeated(t: f32, kind: f32, first: f32, last: f32) -> f32 {
+fn repeated(t: f32, kind: f32, first: f32, last: f32, full: bool) -> f32 {
     let run = last - first;
-    if (kind < 2.5 || run <= 1e-6) {
+    let k = stripped(kind, full);
+    let repeating = select(k > 2.5, k > 5.5, full && k > 4.5);
+    if (!repeating || run <= 1e-6) {
         return t;
     }
     let u = t - first;
@@ -306,20 +334,45 @@ fn between(t: f32, a: f32, b: f32) -> f32 {
     return clamp((t - a) / max(b - a, 1e-6), 0.0, 1.0);
 }
 
-// Which of a gradient's seven segments `t` is in, given its stops `sa` and `sb`:
-// the last stop from the second on that it's past, or else the first segment.
-// Stops past the last repeat it, so they're never past. Its result is the
-// segment's index, 0 to 6, with the stops either end. Only that segment's two
-// colours are then blended, so a pixel costs one blend and one division, not
-// seven; the colour is exactly the one blending every segment in turn and keeping
-// the last it's past would give.
+// Which of a gradient's segments `t` is in: the last stop from the second on
+// that it's past, or else the first segment; its index, and the stops either
+// end. Stops past the last repeat it, so they're never past. Only that
+// segment's two colours are then blended, so a pixel costs one blend and one
+// division; the colour is exactly the one blending every segment in turn and
+// keeping the last it's past would give.
+//
+// A gradient of eight stops or fewer reads only the first two vec4s of stops
+// and compares them in turn (few_segment()). One of more (fs_full only) reads
+// all four at once and, as they're in order, counts how many of the second to
+// the fifteenth `t` is past with vector compares (past()). On the Pi's GPU a
+// big gradient's pixels are bound by what they read: all sixteen stops made
+// one a fifth slower, and finding the segment by halves, each read waiting on
+// the one before, a quarter. The ones for 16 stops come once for each list of
+// stops, as a function can't take a storage array.
 struct Segment {
     i: u32,
     a: f32,
     b: f32,
 };
 
-fn segment(t: f32, sa: vec4<f32>, sb: vec4<f32>) -> Segment {
+// Stop `k` of gradient quad `n`'s stops, and of border quad `n`'s fill and border.
+fn gstop(n: u32, k: u32) -> f32 {
+    return gradients[n].stops[k >> 2u][k & 3u];
+}
+
+fn fstop(n: u32, k: u32) -> f32 {
+    return borders[n].stops[k >> 2u][k & 3u];
+}
+
+fn bstop(n: u32, k: u32) -> f32 {
+    return borders[n].border_stops[k >> 2u][k & 3u];
+}
+
+// Which of the first seven segments `t` is in, for a gradient of eight stops
+// or fewer, `sa` and `sb` its stops (the rest repeat the eighth): only those
+// two vec4s are read. Most gradients have a few stops, and on the Pi's GPU a
+// big gradient's pixels cost about as much again for each further vec4 read.
+fn few_segment(t: f32, sa: vec4<f32>, sb: vec4<f32>) -> Segment {
     var s = Segment(0u, sa.x, sa.y);
     if (t > sa.y) { s = Segment(1u, sa.y, sa.z); }
     if (t > sa.z) { s = Segment(2u, sa.z, sa.w); }
@@ -328,6 +381,33 @@ fn segment(t: f32, sa: vec4<f32>, sb: vec4<f32>) -> Segment {
     if (t > sb.y) { s = Segment(5u, sb.y, sb.z); }
     if (t > sb.z) { s = Segment(6u, sb.z, sb.w); }
     return s;
+}
+
+// How many of `stops`' second to fifteenth `t` is past: the segment it's in.
+fn past(t: f32, stops: array<vec4<f32>, 4>) -> u32 {
+    let one = vec4<f32>(1.0);
+    let zero = vec4<f32>(0.0);
+    let v = vec4<f32>(t);
+    let n = dot(select(zero, one, v > stops[0]), vec4<f32>(0.0, 1.0, 1.0, 1.0))
+        + dot(select(zero, one, v > stops[1]), one)
+        + dot(select(zero, one, v > stops[2]), one)
+        + dot(select(zero, one, v > stops[3]), vec4<f32>(1.0, 1.0, 1.0, 0.0));
+    return u32(n);
+}
+
+fn gsegment(n: u32, t: f32, stops: array<vec4<f32>, 4>) -> Segment {
+    let i = past(t, stops);
+    return Segment(i, gstop(n, i), gstop(n, i + 1u));
+}
+
+fn fsegment(n: u32, t: f32, stops: array<vec4<f32>, 4>) -> Segment {
+    let i = past(t, stops);
+    return Segment(i, fstop(n, i), fstop(n, i + 1u));
+}
+
+fn bsegment(n: u32, t: f32, stops: array<vec4<f32>, 4>) -> Segment {
+    let i = past(t, stops);
+    return Segment(i, bstop(n, i), bstop(n, i + 1u));
 }
 
 // sRGB to linear light, exactly. (The usual three-term polynomial is a few 8-bit
@@ -356,14 +436,27 @@ fn quad_grain(pos: vec4<f32>, rect: vec4<f32>, amount: f32) -> f32 {
 // dithered by up to half a step of the 8-bit target, which hides the bands a
 // smooth gradient otherwise shows, and grained if it has grain; the target is
 // sRGB, so the noise goes on before the colour is made linear.
-fn fill(in: VOut) -> vec4<f32> {
+fn fill(in: VOut, full: bool) -> vec4<f32> {
     var c: vec4<f32>;
     var dither = 0.0;
     if (in.params.w > 0.5) {
-        let stops = gradients[in.instance].stops;
-        let along_t = along(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line);
-        let t = repeated(along_t, in.params.w, stops[0].x, stops[1].w);
-        let s = segment(t, stops[0], stops[1]);
+        let n = in.instance;
+        // The first eight stops read before anything else, so the reads are
+        // under way while along() works: on the Pi this order is a few percent
+        // faster.
+        let sa = gradients[n].stops[0];
+        let sb = gradients[n].stops[1];
+        let along_t = along(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line, full);
+        var t: f32;
+        var s: Segment;
+        if (full && many(in.params.w)) {
+            let stops = array<vec4<f32>, 4>(sa, sb, gradients[n].stops[2], gradients[n].stops[3]);
+            t = repeated(along_t, in.params.w, sa.x, stops[3].w, full);
+            s = gsegment(n, t, stops);
+        } else {
+            t = repeated(along_t, in.params.w, sa.x, sb.w, full);
+            s = few_segment(t, sa, sb);
+        }
         let lo = gradients[in.instance].colors[s.i];
         let hi = gradients[in.instance].colors[s.i + 1u];
         c = mix(lo, hi, between(t, s.a, s.b));
@@ -378,15 +471,31 @@ fn fill(in: VOut) -> vec4<f32> {
     return vec4<f32>(to_linear(c.rgb / c.a + vec3<f32>(noisy)), c.a);
 }
 
-@fragment
-fn fs_main(in: VOut) -> @location(0) vec4<f32> {
+fn gradient_quad(in: VOut, full: bool) -> vec4<f32> {
     // A border's colour only where there's a border, which a gradient quad has
     // only while plain quads are off; or an inset shadow's middle.
     var border_color = vec4<f32>(0.0);
     if (in.params.y != 0.0) {
         border_color = gradients[in.instance].border_color;
     }
-    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), border_color, in.params.xyz);
+    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in, full), border_color, in.params.xyz);
+}
+
+// Two shaders from the one source: fs_main for gradients of eight stops or
+// fewer that aren't conic, nearly every one, and fs_full for the rest (render.rs
+// picks, by kind: full_kind()). `full` is a constant in each, so fs_main has
+// none of the conic or sixteen-stop code, and comes out as it did before them.
+// Measured on the Pi, a big gradient's pixels cost about 8% more for that code
+// even where they never ran it, and fs_main also reads its stops first, which
+// let along() overlap the reads: another 6%.
+@fragment
+fn fs_main(in: VOut) -> @location(0) vec4<f32> {
+    return gradient_quad(in, false);
+}
+
+@fragment
+fn fs_full(in: VOut) -> @location(0) vec4<f32> {
+    return gradient_quad(in, true);
 }
 
 // --- A gradient border --------------------------------------------------------------
@@ -398,7 +507,7 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
 struct BorderInstance {
     @location(0) rect: vec4<f32>,
     // Radius, border width, the fill's kind of gradient and the border's (0 none,
-    // 1 linear, 2 radial).
+    // see shape_of()).
     @location(1) params: vec4<f32>,
     @location(2) clip: vec4<f32>,
 };
@@ -415,11 +524,11 @@ struct Border {
     params: vec4<f32>,
     clip: vec4<f32>,
     line: vec4<f32>,
-    colors: array<u32, 8>,
-    stops: array<vec4<f32>, 2>,
+    colors: array<u32, 16>,
+    stops: array<vec4<f32>, 4>,
     border_line: vec4<f32>,
-    border_colors: array<u32, 8>,
-    border_stops: array<vec4<f32>, 2>,
+    border_colors: array<u32, 16>,
+    border_stops: array<vec4<f32>, 4>,
     mode: vec4<f32>,
 };
 
@@ -449,32 +558,40 @@ fn unpack(c: u32) -> vec4<f32> {
     return vec4<f32>(v.rgb * v.a, v.a);
 }
 
-// The colour at `t` along a gradient whose stops are `stops`, as fill() blends
-// them, from the segment it's in; a repeating `kind` repeats it (see
-// repeated()). The segment's colours, packed, are then read and blended by
-// fill_ramp() or border_ramp(), so only those two are read.
-struct At {
-    // The segment, and how far along it.
-    i: u32,
-    f: f32,
-};
-
-fn segment_at(along_t: f32, kind: f32, stops: array<vec4<f32>, 2>) -> At {
-    let t = repeated(along_t, kind, stops[0].x, stops[1].w);
-    let s = segment(t, stops[0], stops[1]);
-    return At(s.i, between(t, s.a, s.b));
-}
-
-// The fill's gradient at `along_t`, premultiplied sRGB.
-fn fill_ramp(i: u32, along_t: f32, kind: f32) -> vec4<f32> {
-    let s = segment_at(along_t, kind, borders[i].stops);
-    return mix(unpack(borders[i].colors[s.i]), unpack(borders[i].colors[s.i + 1u]), s.f);
+// The fill's gradient at `along_t`, premultiplied sRGB, as fill() blends a
+// gradient: a repeating `kind` repeated (see repeated()), then the two colours
+// of the segment it's in, packed, read and blended.
+fn fill_ramp(n: u32, along_t: f32, kind: f32, full: bool) -> vec4<f32> {
+    var t: f32;
+    var s: Segment;
+    if (full && many(kind)) {
+        let stops = borders[n].stops;
+        t = repeated(along_t, kind, stops[0].x, stops[3].w, full);
+        s = fsegment(n, t, stops);
+    } else {
+        let sa = borders[n].stops[0];
+        let sb = borders[n].stops[1];
+        t = repeated(along_t, kind, sa.x, sb.w, full);
+        s = few_segment(t, sa, sb);
+    }
+    return mix(unpack(borders[n].colors[s.i]), unpack(borders[n].colors[s.i + 1u]), between(t, s.a, s.b));
 }
 
 // The border's gradient at `along_t`, premultiplied sRGB.
-fn border_ramp(i: u32, along_t: f32, kind: f32) -> vec4<f32> {
-    let s = segment_at(along_t, kind, borders[i].border_stops);
-    return mix(unpack(borders[i].border_colors[s.i]), unpack(borders[i].border_colors[s.i + 1u]), s.f);
+fn border_ramp(n: u32, along_t: f32, kind: f32, full: bool) -> vec4<f32> {
+    var t: f32;
+    var s: Segment;
+    if (full && many(kind)) {
+        let stops = borders[n].border_stops;
+        t = repeated(along_t, kind, stops[0].x, stops[3].w, full);
+        s = bsegment(n, t, stops);
+    } else {
+        let sa = borders[n].border_stops[0];
+        let sb = borders[n].border_stops[1];
+        t = repeated(along_t, kind, sa.x, sb.w, full);
+        s = few_segment(t, sa, sb);
+    }
+    return mix(unpack(borders[n].border_colors[s.i]), unpack(borders[n].border_colors[s.i + 1u]), between(t, s.a, s.b));
 }
 
 // Where `x`, across a side `size` long with a border `width` wide at each end,
@@ -503,8 +620,19 @@ fn tile(local: vec2<f32>, across: vec2<f32>, border: f32) -> vec2<f32> {
     return p - floor(p / across) * across;
 }
 
+// fs_border and fs_border_full, as fs_main and fs_full: fs_border_full for a
+// quad whose fill or border is conic or has more than eight stops.
 @fragment
 fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
+    return border_quad(in, false);
+}
+
+@fragment
+fn fs_border_full(in: BorderOut) -> @location(0) vec4<f32> {
+    return border_quad(in, true);
+}
+
+fn border_quad(in: BorderOut, full: bool) -> vec4<f32> {
     let local = quad_pos(in.pos) - in.rect.xy;
     let size = in.rect.zw;
     let half = size * 0.5;
@@ -527,7 +655,7 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
     }
     var fill: vec4<f32>;
     if (in.params.z > 0.5) {
-        fill = fill_ramp(in.instance, along(at, across, in.params.z, borders[in.instance].line), in.params.z);
+        fill = fill_ramp(in.instance, along(at, across, in.params.z, borders[in.instance].line, full), in.params.z, full);
     } else {
         fill = unpack(borders[in.instance].colors[0]);
     }
@@ -559,7 +687,7 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
     }
     var g = vec4<f32>(0.0);
     if (needed) {
-        g = border_ramp(in.instance, along(p, across, in.params.w, borders[in.instance].border_line), in.params.w);
+        g = border_ramp(in.instance, along(p, across, in.params.w, borders[in.instance].border_line, full), in.params.w, full);
     }
 
     var c = vec4<f32>(0.0);

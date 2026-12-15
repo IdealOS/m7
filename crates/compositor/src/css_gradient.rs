@@ -15,10 +15,19 @@
 //!   `farthest-corner` (the default); a radius in px for a circle, two lengths
 //!   (px or %) for an ellipse; a position of one, two or four values (keywords,
 //!   px, %).
+//! - `conic-gradient([from <angle>] [at <position>], <stops>)`: round the
+//!   position (the middle by default), clockwise from the angle (0, straight up,
+//!   by default); its stops' positions are angles, or `%` of the turn.
+//! - `in <colorspace>` in any of their first arguments, before or after the
+//!   rest: `srgb` (the default), `oklab` or `oklch` (with `shorter hue`, the
+//!   default, if it says).
 //! - Stops: `<color>`, `<color> <pos>` or `<color> <pos> <pos>`, positions in `%`
 //!   or `px`, past either end if need be; at least two, at most [`MAX_STOPS`].
-//! - `repeating-linear-gradient()` and `repeating-radial-gradient()`: the same,
-//!   with the run from the first stop to the last tiling the whole line, as in
+//!   Between two stops, a position alone is a colour hint: where their colours
+//!   are half and half.
+//! - `repeating-linear-gradient()`, `repeating-radial-gradient()` and
+//!   `repeating-conic-gradient()`: the same, with the run from the first stop to
+//!   the last tiling the whole line (or turn), as in
 //!   `repeating-linear-gradient(45deg, red 0 10px, white 10px 20px)`.
 //!
 //! - Two gradients stacked, as CSS writes background layers, the first on top:
@@ -34,13 +43,13 @@
 //!     idiom: A fills inside the border, B lies under the whole box and shows in
 //!     the border.
 //!
-//! What it doesn't, each with a message that says so: `conic-gradient()` and
-//! `repeating-conic-gradient()`, colour hints, `in <colorspace>`, other units, and
+//! What it doesn't, each with a message that says so: other colour spaces and
+//! hue methods than those, other units, and
 //! `url()` and the size, position and repeat parts of `background`; more than
 //! two layers, other clips or origins; and `fill`, `round`, `space`, `repeat`,
 //! more than one slice, and the width and outset of `border-image`.
 
-use crate::scene::{Extent, GradientShape, Length, MAX_STOPS, StopAt};
+use crate::scene::{Extent, GradientShape, Interp, Length, MAX_STOPS, StopAt};
 use crate::style::{ColorRef, parse_color_ref};
 
 /// One of a gradient's stops as written: its colour, which may name a variable,
@@ -49,6 +58,9 @@ use crate::style::{ColorRef, parse_color_ref};
 pub struct StopRef {
     pub color: ColorRef,
     pub at: Option<StopAt>,
+    /// A colour hint after it, where its colour and the next one's are half and
+    /// half.
+    pub hint: Option<StopAt>,
 }
 
 /// A gradient as written: its shape, and stops whose colours are looked up per
@@ -59,6 +71,8 @@ pub struct GradientRef {
     pub stops: Vec<StopRef>,
     /// Written `repeating-...-gradient()`.
     pub repeating: bool,
+    /// What `in <colorspace>` says its colours blend in.
+    pub space: Interp,
 }
 
 /// What a `background` declaration sets: its image (a gradient, or none) and
@@ -319,17 +333,23 @@ pub fn gradient(text: &str) -> Result<Option<GradientRef>, String> {
     let text = text.trim();
     let Some(open) = text.find('(') else { return Ok(None) };
     let name = text[..open].trim().to_ascii_lowercase();
-    let (linear, repeating) = match name.as_str() {
-        "linear-gradient" => (true, false),
-        "radial-gradient" => (false, false),
-        "repeating-linear-gradient" => (true, true),
-        "repeating-radial-gradient" => (false, true),
-        "conic-gradient" | "repeating-conic-gradient" => {
-            return Err(format!("{name}() isn't supported: linear or radial only"));
-        }
+    #[derive(PartialEq)]
+    enum Kind {
+        Linear,
+        Radial,
+        Conic,
+    }
+    let (kind, repeating) = match name.as_str() {
+        "linear-gradient" => (Kind::Linear, false),
+        "radial-gradient" => (Kind::Radial, false),
+        "conic-gradient" => (Kind::Conic, false),
+        "repeating-linear-gradient" => (Kind::Linear, true),
+        "repeating-radial-gradient" => (Kind::Radial, true),
+        "repeating-conic-gradient" => (Kind::Conic, true),
         // rgb(), var(), url(), ...: not a gradient.
         _ => return Ok(None),
     };
+    let conic = kind == Kind::Conic;
     let Some(inner) = text[open + 1..].strip_suffix(')') else {
         return Err(format!("{name}() never closes with `)`"));
     };
@@ -337,37 +357,115 @@ pub fn gradient(text: &str) -> Result<Option<GradientRef>, String> {
     if args.iter().any(|a| a.trim().is_empty()) {
         return Err(format!("{name}(): an empty argument (two commas, or one at an end)"));
     }
-    // The first argument is the shape unless it's a colour stop.
     let first = args.first().copied().unwrap_or_default();
     // A colour after the first word: a stop written the wrong way round.
     if words(first).iter().skip(1).any(|w| parse_color_ref(w, true).is_some()) {
-        stop(first)?;
+        stop(first, conic)?;
     }
+    // The first argument is the shape (and maybe its colour space) unless it's
+    // a colour stop.
     let prelude = if stop_color(first).is_some() { None } else { Some(args.remove(0)) };
-    let shape = match prelude {
-        Some(p) if p.split_whitespace().any(|w| w.eq_ignore_ascii_case("in")) => {
-            return Err(format!("{p:?}: `in <colorspace>` isn't supported: gradients blend in sRGB"));
+    let (prelude, space) = match prelude {
+        Some(p) => {
+            let (rest, space) = color_space(p)?;
+            (Some(rest).filter(|r| !r.is_empty()), space)
         }
-        Some(p) if linear => linear_shape(p)?,
-        Some(p) => radial_shape(p)?,
-        None if linear => GradientShape::Linear { angle: 180.0 },
-        None => GradientShape::Radial {
-            circle: false,
-            center: [Length::fraction(0.5); 2],
-            size: Extent::FarthestCorner,
-        },
+        None => (None, Interp::Srgb),
+    };
+    let center = [Length::fraction(0.5); 2];
+    let shape = match (prelude, kind) {
+        (Some(p), Kind::Linear) => linear_shape(&p)?,
+        (Some(p), Kind::Radial) => radial_shape(&p)?,
+        (Some(p), Kind::Conic) => conic_shape(&p)?,
+        (None, Kind::Linear) => GradientShape::Linear { angle: 180.0 },
+        (None, Kind::Radial) => GradientShape::Radial { circle: false, center, size: Extent::FarthestCorner },
+        (None, Kind::Conic) => GradientShape::Conic { from: 0.0, center },
     };
     if args.len() < 2 {
         return Err(format!("{name}(): at least two colour stops"));
     }
-    let mut stops = Vec::new();
-    for arg in args {
-        stops.extend(stop(arg)?);
+    let mut stops: Vec<StopRef> = Vec::new();
+    let mut hint_last = false;
+    let count = args.len();
+    for (i, arg) in args.into_iter().enumerate() {
+        if stop_color(arg).is_none() && words(arg).len() == 1 && position_of(arg, conic).is_some() {
+            // A hint: between two stops, never two together.
+            let at = position_of(arg, conic).and_then(Result::ok);
+            let (Some(at), Some(before)) = (at, stops.last_mut()) else {
+                return Err(format!("{arg:?}: a colour hint goes between two colour stops"));
+            };
+            if hint_last || i + 1 == count {
+                return Err(format!("{arg:?}: a colour hint goes between two colour stops"));
+            }
+            before.hint = Some(at);
+            hint_last = true;
+            continue;
+        }
+        hint_last = false;
+        stops.extend(stop(arg, conic)?);
     }
     if stops.len() > MAX_STOPS {
         return Err(format!("{name}(): at most {MAX_STOPS} stops (a colour with two positions is two)"));
     }
-    Ok(Some(GradientRef { shape, stops, repeating }))
+    Ok(Some(GradientRef { shape, stops, repeating, space }))
+}
+
+/// A gradient's first argument without its `in <colorspace>`, if it has one,
+/// and the colour space that says (sRGB if none).
+fn color_space(text: &str) -> Result<(String, Interp), String> {
+    let ws: Vec<&str> = text.split_whitespace().collect();
+    let Some(i) = ws.iter().position(|w| w.eq_ignore_ascii_case("in")) else {
+        return Ok((text.trim().to_owned(), Interp::Srgb));
+    };
+    let bad = |why: &str| Err(format!("{text:?}: {why}"));
+    let Some(name) = ws.get(i + 1).map(|w| w.to_ascii_lowercase()) else {
+        return bad("`in` takes a colour space: srgb, oklab or oklch");
+    };
+    let mut used = 2;
+    let space = match name.as_str() {
+        "srgb" => Interp::Srgb,
+        "oklab" => Interp::Oklab,
+        "oklch" => {
+            let method = ws.get(i + 2).map(|w| w.to_ascii_lowercase());
+            match method.as_deref() {
+                Some("shorter") if ws.get(i + 3).is_some_and(|w| w.eq_ignore_ascii_case("hue")) => used = 4,
+                Some("longer" | "increasing" | "decreasing") => {
+                    return bad("only the shorter hue: longer, increasing and decreasing aren't supported");
+                }
+                _ => {}
+            }
+            Interp::Oklch
+        }
+        _ => return bad("colour spaces other than srgb, oklab and oklch aren't supported"),
+    };
+    let rest: Vec<&str> =
+        ws.iter().enumerate().filter(|(k, _)| *k < i || *k >= i + used).map(|(_, w)| *w).collect();
+    Ok((rest.join(" "), space))
+}
+
+/// A conic gradient's first argument: `from` an angle, `at` a position, or both.
+fn conic_shape(text: &str) -> Result<GradientShape, String> {
+    let ws: Vec<&str> = text.split_whitespace().collect();
+    let (mut from, mut center, mut i) = (None, None, 0);
+    let bad = || Err(format!("{text:?}: `from` an angle, then `at` a position"));
+    while i < ws.len() {
+        match ws[i].to_ascii_lowercase().as_str() {
+            "from" if from.is_none() && center.is_none() => {
+                let Some(a) = ws.get(i + 1) else { return bad() };
+                from = Some(angle(a)?);
+                i += 2;
+            }
+            "at" if center.is_none() => {
+                center = Some(position(&ws[i + 1..]).map_err(|why| format!("{text:?}: {why}"))?);
+                i = ws.len();
+            }
+            _ => return bad(),
+        }
+    }
+    Ok(GradientShape::Conic {
+        from: from.unwrap_or(0.0),
+        center: center.unwrap_or([Length::fraction(0.5); 2]),
+    })
 }
 
 /// A linear gradient's first argument: an angle or `to <side-or-corner>`.
@@ -537,30 +635,44 @@ fn position(ws: &[&str]) -> Result<[Length; 2], String> {
     }
 }
 
+/// Where a stop or hint is, if `word` is a position: an angle or `%` of the
+/// turn for a `conic` gradient, `%` or px otherwise. `Some(Err)` for one that's
+/// the wrong kind.
+fn position_of(word: &str, conic: bool) -> Option<Result<StopAt, String>> {
+    if conic {
+        if let Some(l) = length(word).filter(|l| l.px == 0.0) {
+            return Some(Ok(StopAt::Fraction(l.fraction)));
+        }
+        if length(word).is_some() {
+            return Some(Err(format!("{word:?}: a conic gradient's stops are angles or %, not px")));
+        }
+        return angle(word).ok().map(|deg| Ok(StopAt::Fraction(deg / 360.0)));
+    }
+    length(word).map(|l| Ok(if l.px != 0.0 { StopAt::Px(l.px) } else { StopAt::Fraction(l.fraction) }))
+}
+
 /// A colour stop: a colour and none, one or two positions (two make two stops).
-fn stop(text: &str) -> Result<Vec<StopRef>, String> {
+fn stop(text: &str, conic: bool) -> Result<Vec<StopRef>, String> {
     let ws = words(text);
     let Some(color) = stop_color(text) else {
-        let only_lengths = !ws.is_empty() && ws.iter().all(|w| length(w).is_some());
-        return Err(if only_lengths {
-            format!("{text:?}: colour hints (a position alone between two stops) aren't supported")
-        } else if ws.len() > 1 && ws.iter().skip(1).any(|w| parse_color_ref(w, true).is_some()) {
+        return Err(if ws.len() > 1 && ws.iter().skip(1).any(|w| parse_color_ref(w, true).is_some()) {
             format!("{text:?}: a stop is its colour, then its position")
         } else {
             format!("{text:?}: a stop is a colour and up to two positions (px or %)")
         });
     };
-    let at = |w: &str| {
-        length(w)
-            .map(|l| if l.px != 0.0 { StopAt::Px(l.px) } else { StopAt::Fraction(l.fraction) })
-            .ok_or_else(|| format!("{w:?}: a stop's position is in % or px"))
+    let at = |w: &str| match position_of(w, conic) {
+        Some(at) => at,
+        None if conic => Err(format!("{w:?}: a conic gradient's stop is at an angle or a %")),
+        None => Err(format!("{w:?}: a stop's position is in % or px")),
     };
+    let one = |color, at| StopRef { color, at, hint: None };
     Ok(match &ws[1..] {
-        [] => vec![StopRef { color, at: None }],
-        [a] => vec![StopRef { color, at: Some(at(a)?) }],
+        [] => vec![one(color, None)],
+        [a] => vec![one(color, Some(at(a)?))],
         [a, b] => {
             let c2 = color.clone();
-            vec![StopRef { color, at: Some(at(a)?) }, StopRef { color: c2, at: Some(at(b)?) }]
+            vec![one(color, Some(at(a)?)), one(c2, Some(at(b)?))]
         }
         _ => return Err(format!("{text:?}: a stop is a colour and up to two positions")),
     })
@@ -687,16 +799,19 @@ mod tests {
         let stops =
             g("linear-gradient(#ff0000, rgb(0 128 0) 25%, var(--x, blue) 10px 60%, transparent)").stops;
         assert_eq!(stops.len(), 5, "a colour with two positions is two stops");
-        assert_eq!(stops[0], StopRef { color: rgb(255, 0, 0), at: None });
-        assert_eq!(stops[1], StopRef { color: rgb(0, 128, 0), at: Some(StopAt::Fraction(0.25)) });
+        assert_eq!(stops[0], StopRef { color: rgb(255, 0, 0), at: None, hint: None });
+        assert_eq!(stops[1], StopRef { color: rgb(0, 128, 0), at: Some(StopAt::Fraction(0.25)), hint: None });
         let var = ColorRef::Var("x".into(), Some(Box::new(rgb(0, 0, 255))));
-        assert_eq!(stops[2], StopRef { color: var.clone(), at: Some(StopAt::Px(10.0)) });
-        assert_eq!(stops[3], StopRef { color: var, at: Some(StopAt::Fraction(0.6)) });
+        assert_eq!(stops[2], StopRef { color: var.clone(), at: Some(StopAt::Px(10.0)), hint: None });
+        assert_eq!(stops[3], StopRef { color: var, at: Some(StopAt::Fraction(0.6)), hint: None });
         assert_eq!(stops[4].color, ColorRef::Value(Rgba::TRANSPARENT));
         // Past either end, and currentcolor.
         let past = g("linear-gradient(red -50%, currentcolor 150%)").stops;
         assert_eq!(past[0].at, Some(StopAt::Fraction(-0.5)));
-        assert_eq!(past[1], StopRef { color: ColorRef::Current, at: Some(StopAt::Fraction(1.5)) });
+        assert_eq!(
+            past[1],
+            StopRef { color: ColorRef::Current, at: Some(StopAt::Fraction(1.5)), hint: None }
+        );
         assert_eq!(g("linear-gradient(red 0, blue 0)").stops[1].at, Some(StopAt::Fraction(0.0)));
     }
 
@@ -758,13 +873,65 @@ mod tests {
     }
 
     #[test]
+    fn conic_gradients_turn_from_an_angle_round_a_position_their_stops_at_angles() {
+        let plain = g("conic-gradient(red, blue)");
+        assert_eq!(plain.shape, GradientShape::Conic { from: 0.0, center: MID });
+        let placed =
+            g("repeating-conic-gradient(from 0.25turn at 30% 10px, red 0deg, blue 45deg, red 12.5%)");
+        assert!(placed.repeating);
+        assert_eq!(
+            placed.shape,
+            GradientShape::Conic { from: 90.0, center: [Length::fraction(0.3), Length::px(10.0)] }
+        );
+        let at: Vec<_> = placed.stops.iter().map(|s| s.at).collect();
+        assert_eq!(
+            at,
+            [Some(StopAt::Fraction(0.0)), Some(StopAt::Fraction(0.125)), Some(StopAt::Fraction(0.125))]
+        );
+        // Either part alone, and `in` a colour space with them.
+        assert_eq!(
+            g("conic-gradient(at top left, red, blue)").shape,
+            GradientShape::Conic { from: 0.0, center: [Length::fraction(0.0); 2] }
+        );
+        let spaced = g("conic-gradient(in oklch from 45deg, red, blue)");
+        assert_eq!(
+            (spaced.shape, spaced.space),
+            (GradientShape::Conic { from: 45.0, center: MID }, Interp::Oklch)
+        );
+    }
+
+    #[test]
+    fn a_colour_space_and_hints_are_read_where_css_writes_them() {
+        assert_eq!(g("linear-gradient(red, blue)").space, Interp::Srgb);
+        assert_eq!(g("linear-gradient(in oklab, red, blue)").space, Interp::Oklab);
+        let both = g("linear-gradient(to right in oklch shorter hue, red, blue)");
+        assert_eq!((both.shape, both.space), (GradientShape::Linear { angle: 90.0 }, Interp::Oklch));
+        assert_eq!(
+            g("linear-gradient(in srgb 45deg, red, blue)").shape,
+            GradientShape::Linear { angle: 45.0 }
+        );
+        let r = g("radial-gradient(circle in oklab at 10% 20%, red, blue)");
+        assert_eq!(r.space, Interp::Oklab);
+        assert!(matches!(r.shape, GradientShape::Radial { circle: true, .. }));
+        // A hint goes on the stop before it.
+        let hinted = g("linear-gradient(red, 20%, blue 50%, 12px, green)");
+        let hints: Vec<_> = hinted.stops.iter().map(|s| s.hint).collect();
+        assert_eq!(hints, [Some(StopAt::Fraction(0.2)), Some(StopAt::Px(12.0)), None]);
+        assert_eq!(g("conic-gradient(red, 90deg, blue)").stops[0].hint, Some(StopAt::Fraction(0.25)));
+    }
+
+    #[test]
     fn what_isnt_supported_says_so() {
         for (text, says) in [
-            ("conic-gradient(red, blue)", "conic-gradient() isn't supported"),
-            ("repeating-conic-gradient(red, blue 10%)", "linear or radial only"),
-            ("linear-gradient(red, 30%, blue)", "colour hints"),
-            ("linear-gradient(in oklab, red, blue)", "in <colorspace>"),
-            ("linear-gradient(to right in hsl, red, blue)", "in <colorspace>"),
+            ("conic-gradient(red, blue 10px)", "angles or %, not px"),
+            ("conic-gradient(from 10px, red, blue)", "an angle"),
+            ("conic-gradient(at left from 10deg, red, blue)", "a position is"),
+            ("conic-gradient(sideways, red, blue)", "`from` an angle"),
+            ("linear-gradient(red, 30%, 40%, blue)", "between two colour stops"),
+            ("linear-gradient(red, blue, 30%)", "between two colour stops"),
+            ("linear-gradient(to right in hsl, red, blue)", "other than srgb, oklab and oklch"),
+            ("linear-gradient(in oklch longer hue, red, blue)", "only the shorter hue"),
+            ("linear-gradient(in, red, blue)", "takes a colour space"),
             ("linear-gradient(red 2em, blue)", "% or px"),
             ("linear-gradient(red, blue 1vw)", "% or px"),
             ("linear-gradient(45, red, blue)", "an angle in deg"),
@@ -777,8 +944,14 @@ mod tests {
             ("linear-gradient(10% red, blue)", "its colour, then its position"),
             ("linear-gradient(red 1% 2% 3%, blue)", "up to two positions"),
             ("linear-gradient(a, b, c, d, e, f, g, h, i)", "an angle"),
-            ("linear-gradient(red, red, red, red, red, red, red, red, red)", "at most 8 stops"),
-            ("linear-gradient(red 0 10%, red 0 10%, red 0 10%, red 0 10%, red)", "at most 8 stops"),
+            (
+                "linear-gradient(red, red, red, red, red, red, red, red, red, red, red, red, red, red, red, red, red)",
+                "at most 16 stops",
+            ),
+            (
+                "linear-gradient(red 0 10%, red 0 10%, red 0 10%, red 0 10%, red 0 10%, red 0 10%, red 0 10%, red 0 10%, red)",
+                "at most 16 stops",
+            ),
             ("radial-gradient(circle 50%, red, blue)", "in px, not %"),
             ("radial-gradient(circle 10px 20px, red, blue)", "one radius"),
             ("radial-gradient(ellipse 10px, red, blue)", "two radii"),

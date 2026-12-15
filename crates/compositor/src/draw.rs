@@ -99,10 +99,10 @@ fn gradient_of(p: &Props, style: &Style, prefix: &str, base: Rgba) -> Option<Gra
 /// as only the gradient pipelines draw grain. No grain takes its gradient's off.
 fn with_grain(quad: &mut QuadItem, grain: f32) {
     if grain.is_nan() || grain <= 0.0 {
-        quad.gradient = quad.gradient.map(|g| g.with_grain(0.0));
+        quad.gradient = quad.gradient.take().map(|g| g.with_grain(0.0));
         return;
     }
-    let gradient = match quad.gradient {
+    let gradient = match quad.gradient.take() {
         Some(g) => g,
         None => match Gradient::new(&[quad.color, quad.color], None, 180.0) {
             Some(g) => g,
@@ -247,8 +247,8 @@ impl Out<'_> {
         let own = self.layer.quads.len();
         self.quad_clipped(rect, fill, border, border_width, radius, clip);
         if let Some(quad) = self.layer.quads.last_mut() {
-            quad.gradient = style.background_image.as_deref().map(|g| g.over(fill));
-            quad.border_gradient = style.border_gradient.as_deref().copied();
+            quad.gradient = style.background_image.as_deref().map(|g| g.clone().over(fill));
+            quad.border_gradient = style.border_gradient.as_deref().cloned();
             quad.square = square;
         }
         // Its grain goes over the top of its background: the top layer if it
@@ -266,7 +266,7 @@ impl Out<'_> {
             let r = (radius - border_width).max(0.0);
             self.quad_clipped(inner, Rgba::TRANSPARENT, Rgba::TRANSPARENT, 0.0, r, clip);
             if let Some(quad) = self.layer.quads.last_mut() {
-                quad.gradient = Some(*top);
+                quad.gradient = Some(top.clone());
                 quad.square = square;
                 with_grain(quad, grain);
             }
@@ -723,7 +723,7 @@ pub fn draw(
             // Its own quad: after its shadow, if it has one, and before any side
             // rules.
             if let Some(quad) = o.layer.quads.get_mut(at) {
-                let sheets = quad.gradient.map_or(0.0, |g| g.grain);
+                let sheets = quad.gradient.as_ref().map_or(0.0, |g| g.grain);
                 if let Some(own) = gradient_of(p, style, "", fill) {
                     quad.gradient = Some(own);
                 }
@@ -1729,13 +1729,13 @@ mod tests {
         out.background(rect, &style, Rgba::TRANSPARENT, Rgba::BLACK, 2.0, 9.0);
         let [under, top] = &layer.quads[..] else { panic!("two quads: {:?}", layer.quads) };
         assert_eq!(under.rect, rect);
-        assert!(under.gradient.is_some_and(|g| g.colors().next() == Some(Rgba([255, 0, 0, 255]))));
+        assert!(under.gradient.as_ref().is_some_and(|g| g.colors().next() == Some(Rgba([255, 0, 0, 255]))));
         assert_eq!(
             (top.rect, top.radius, top.border_width),
             (Rect { x: 12.0, y: 22.0, w: 96.0, h: 26.0 }, 7.0, 0.0)
         );
         assert_eq!(top.color, Rgba::TRANSPARENT);
-        assert!(top.gradient.is_some_and(|g| g.colors().next() == Some(Rgba([255, 255, 255, 128]))));
+        assert!(top.gradient.as_ref().is_some_and(|g| g.colors().next() == Some(Rgba([255, 255, 255, 128]))));
     }
 
     #[test]
@@ -2084,25 +2084,25 @@ mod tests {
         let flat = quads(json!({"class": "grainy"}));
         let [shadow, own] = &flat[..] else { panic!("{flat:?}") };
         assert!(shadow.gradient.is_none(), "no grain on the shadow");
-        let g = own.gradient.expect("a gradient, so the gradient pipeline draws it");
+        let g = own.gradient.clone().expect("a gradient, so the gradient pipeline draws it");
         assert_eq!(g.grain, 0.4);
         let blue = crate::css_color::parse("#336699").unwrap();
         assert!(g.colors().all(|c| c == blue), "of one colour: {g:?}");
         // On a gradient it goes on the gradient, keeping its colours.
         let striped = quads(json!({"class": "striped"}));
-        let g = striped[0].gradient.unwrap();
+        let g = striped[0].gradient.clone().unwrap();
         assert_eq!((g.grain, g.colors().next()), (0.5, Some(Rgba([255, 0, 0, 255]))));
         // Two layers: on the top one only, which covers the first.
         let two = quads(json!({"class": "two"}));
         assert_eq!(two.len(), 1, "the gradient-border idiom is one quad: {two:?}");
-        assert_eq!(two[0].gradient.unwrap().grain, 0.3);
+        assert_eq!(two[0].gradient.as_ref().unwrap().grain, 0.3);
         // A Rect's own prop beats the sheet's, a flat colour's too; 0 takes it off.
         let own = quads(json!({"class": "grainy", "gradient_grain": 0.9}));
-        assert_eq!(own[1].gradient.unwrap().grain, 0.9);
+        assert_eq!(own[1].gradient.as_ref().unwrap().grain, 0.9);
         let off = quads(json!({"class": "striped", "gradient_grain": 0}));
-        assert_eq!(off[0].gradient.unwrap().grain, 0.0);
+        assert_eq!(off[0].gradient.as_ref().unwrap().grain, 0.0);
         let plain = quads(json!({"color": "#ff0000", "gradient_grain": 0.2}));
-        assert_eq!(plain[0].gradient.unwrap().grain, 0.2);
+        assert_eq!(plain[0].gradient.as_ref().unwrap().grain, 0.2);
         assert!(quads(json!({"color": "#ff0000"}))[0].gradient.is_none(), "no grain, no gradient");
     }
 
@@ -2168,7 +2168,7 @@ mod tests {
         let quad = &layer.quads[0];
         assert_eq!(quad.border_width, 4.0);
         assert!(quad.gradient.is_none());
-        assert_eq!(quad.border_gradient.map(|b| b.mode), Some(BorderMode::Layered));
+        assert_eq!(quad.border_gradient.as_ref().map(|b| b.mode), Some(BorderMode::Layered));
     }
 
     #[test]
@@ -2241,10 +2241,9 @@ mod tests {
         assert_eq!(stops_of(short, &style), even);
         let words = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff"], "gradient_stops": ["a", 0.5, 1]});
         assert_eq!(stops_of(words, &style), even);
-        // Eight at most: a ninth is left out.
-        let nine = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff", "#ff0000", "#00ff00",
-            "#0000ff", "#ff0000", "#00ff00", "#0000ff"]});
-        assert_eq!(stops_of(nine, &style).map(|s| s.len()), Some(MAX_STOPS));
+        // Sixteen at most: a seventeenth is left out.
+        let many = json!({"gradient": vec!["#ff0000"; MAX_STOPS + 1]});
+        assert_eq!(stops_of(many, &style).map(|s| s.len()), Some(MAX_STOPS));
         // Theme variables resolve; one that doesn't means no gradient, as does one colour.
         assert!(stops_of(json!({"gradient": ["$desktop", "$accent", "$desktop-end"]}), &style).is_some());
         assert_eq!(stops_of(json!({"gradient": ["#ff0000", "$no-such-colour"]}), &style), None);
