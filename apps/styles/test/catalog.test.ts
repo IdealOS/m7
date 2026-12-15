@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { cascade } from "../src/cascade.ts";
-import { CLASSES, partKey, type Part, SECTIONS, sections } from "../src/catalog.ts";
+import { CLASSES, partKey, type Part, SECTIONS, sections, statePart } from "../src/catalog.ts";
 import { addable, explainProperty, explainVariable, filtered, isSet, partRows, type Row, sectionIsSet, statesSet, variableRow, type View } from "../src/rows.ts";
 import { fits, parseSelector, printSelector, removeDeclaration, rules, type Scope, setDeclaration } from "../src/rules.ts";
 import { applySplice, resolve, setVariable } from "../src/sheet.ts";
@@ -141,6 +141,51 @@ test("a section is marked when the sheet sets something in it", () => {
   const marked = (css: string) => sections(rules(css), "system").filter((s) => sectionIsSet(rules(css), s)).map((s) => s.id);
   assert.deepEqual(marked(""), []);
   assert.deepEqual(marked(":root { --a: 1px } @dark { .list-row:odd { color: red } } .x { gap: 1px }"), ["theme", "list", CLASSES]);
+});
+
+test("a state's rows are the Normal state's until the sheet sets its own", () => {
+  const button = part("button");
+  const at = (sheet: string, theme: "light" | "dark" = "light") => partRows(view(sheet, { theme }), statePart(button, "hover"));
+  const of = (rows: Row[], name: string) => rows.find((r) => r.name === name)!;
+  // The built-in sheet has a hover background of its own; the width is Normal's.
+  assert.equal(of(at(""), "background").origin, "builtin");
+  assert.deepEqual([of(at(""), "border-width").value, of(at(""), "border-width").origin], ["1px", "normal-state"]);
+  // A state can't set a size, so its sizes aren't listed or offered.
+  const names = at("button { font-size: 20px }").map((r) => r.name);
+  for (const n of ["height", "padding", "gap", "font-size"]) {
+    assert.ok(!names.includes(n), n);
+    assert.ok(!addable(statePart(button, "hover"), []).includes(n), n);
+  }
+  // But one written there shows, to be put right.
+  assert.equal(of(at("button:hover { height: 3px }"), "height").origin, "here");
+  // Changing one writes the state's rule, and leaves the Normal one be.
+  const css = applySplice("button { border-width: 2px }", setDeclaration("button { border-width: 2px }", statePart(button, "active").selector, "both", "border-width", "4px"));
+  assert.match(css, /^button \{ border-width: 2px \}\n\nbutton:active \{\n {2}border-width: 4px;\n\}\n$/);
+  const active = partRows(view(css), statePart(button, "active")).find((r) => r.name === "border-width")!;
+  assert.deepEqual([active.value, active.origin, row(view(css), "button", "border-width")!.value], ["4px", "here", "2px"]);
+  assert.deepEqual(statesSet(rules(css), button), ["active"]);
+});
+
+test("every state of every part can be styled, and reset", () => {
+  for (const p of [...PARTS, ...sections(rules(".card:checked { color: red }"), "app").at(-1)!.parts]) {
+    for (const state of p.states) {
+      const s = statePart(p, state);
+      assert.ok(s.reads.length > 0, `${printSelector(s.selector)}`);
+      for (const name of s.reads) {
+        const css = applySplice("", setDeclaration("", s.selector, "both", name, "red"));
+        const r = partRows(view(css, { target: "app" }), s).find((x) => x.name === name);
+        assert.deepEqual([r?.value, r?.origin], ["red", "here"], `${printSelector(s.selector)} ${name}`);
+        const back = applySplice(css, removeDeclaration(css, s.selector, "both", name)!);
+        assert.ok(!partRows(view(back, { target: "app" }), s).some((x) => x.own), `${printSelector(s.selector)} ${name}`);
+      }
+    }
+  }
+});
+
+test("a class can be in the states any widget can, and those the sheet gives it", () => {
+  const states = (css: string) => sections(rules(css), "app").at(-1)!.parts[0]!.states;
+  assert.deepEqual(states(".card { color: red }"), ["hover", "active", "focus", "disabled"]);
+  assert.deepEqual(states(".card { color: red } .card:checked { color: blue }"), ["hover", "active", "focus", "disabled", "checked"]);
 });
 
 test("a filter finds sections, parts, properties and variables", () => {

@@ -1,12 +1,15 @@
 // The preview: a sample of each section's elements, the ones open in the panel
 // or, with none open, all of them. Edits to the system sheet show in it as they
-// apply; an app's show in that app's own windows.
+// apply; an app's show in that app's own windows. Clicking one opens its section
+// in the panel. Above them, the part being styled in each of its states (strip.ts).
 
 import {
   button, buttonGroup, checkbox, graph, hstack, image, label, menu, progress, scroll, select, signal, slider, split, table, textArea,
   textField, toggle, toolbar, vstack, type UiNode,
 } from "@idealos/sdk";
 import type { Editing } from "./editing.ts";
+import type { Panel } from "./panel.ts";
+import { stateStrip } from "./strip.ts";
 
 const BOOKS = [
   ["Middlemarch", "George Eliot"],
@@ -15,11 +18,26 @@ const BOOKS = [
   ["Emma", "Jane Austen"],
 ] as const;
 
-/** Each section's sample, by its id. */
-function samples(): Record<string, () => UiNode[]> {
+/** The samples with nothing in them to work. */
+const STILL = new Set(["theme", "window", "titlebar", "progress", "media", "classes"]);
+
+/** Opens a section of the panel, at a part if its key is given. */
+type Show = (id: string, key?: string) => void;
+
+/** Each section's sample, by its id. What takes a press itself opens its section
+ * as it's used; the rest open it when pressed anywhere. */
+function samples(show: Show): Record<string, () => UiNode[]> {
   const [on, setOn] = signal(true);
   const [level, setLevel] = signal(60);
   const [picked, setPicked] = signal<readonly number[]>([1]);
+  const turn = (id: string) => (to: boolean) => {
+    setOn(to);
+    show(id);
+  };
+  const slide = (to: number) => {
+    setLevel(to);
+    show("slider");
+  };
   const note = (text: string) => label({ text, color: "$muted", size: 12 });
   const titleBar = (candy: string) =>
     hstack(
@@ -48,7 +66,10 @@ function samples(): Record<string, () => UiNode[]> {
         striped: props.columns,
         selectable: "single",
         selected: picked,
-        onSelectionChange: setPicked,
+        onSelectionChange: (rows) => {
+          setPicked(rows);
+          show(props.columns ? "table" : "list");
+        },
         h: props.columns ? 130 : 104,
       },
       (i) => hstack({ align: "center" }, ...(BOOKS[i] ?? []).slice(0, props.columns ? 2 : 1).map((text) => label({ text, truncate: true }))),
@@ -60,25 +81,29 @@ function samples(): Record<string, () => UiNode[]> {
       label({ text: "Something that went wrong", color: "$danger" }),
     ],
     button: () => [
-      hstack({ gap: 8, wrap: true }, button({ label: "Plain" }), button({ label: "Icon", icon: "star" }), button({ label: "Main action", class: "primary" })),
+      hstack({ gap: 8, wrap: true }, button({ label: "Plain", onClick: () => show("button", "button.") }), button({ label: "Icon", icon: "star", onClick: () => show("button", "button.") }),
+        button({ label: "Main action", class: "primary", onClick: () => show("button", ".primary") })),
     ],
-    segmented: () => [buttonGroup({}, { label: "Day" }, { label: "Week" }, { label: "Month" })],
-    text: () => [textField({ placeholder: "A text field" }), textArea({ value: "A text area\nwith two lines", h: 60 })],
-    checkbox: () => [checkbox({ label: "Checkbox", checked: on, onChange: setOn })],
-    toggle: () => [toggle({ label: "Toggle", checked: on, onChange: setOn })],
-    slider: () => [slider({ value: level, min: 0, max: 100, w: 200, onChange: setLevel })],
-    select: () => [select({ options: ["One", "Two", "Three"], value: "One" })],
+    segmented: () => [buttonGroup({}, ...["Day", "Week", "Month"].map((t) => ({ label: t, onClick: () => show("segmented") })))],
+    text: () => [
+      textField({ placeholder: "A text field", onSelect: () => show("text", "text_field.") }),
+      textArea({ value: "A text area\nwith two lines", h: 60, onSelect: () => show("text", "text_area.") }),
+    ],
+    checkbox: () => [checkbox({ label: "Checkbox", checked: on, onChange: turn("checkbox") })],
+    toggle: () => [toggle({ label: "Toggle", checked: on, onChange: turn("toggle") })],
+    slider: () => [slider({ value: level, min: 0, max: 100, w: 200, onChange: slide })],
+    select: () => [select({ options: ["One", "Two", "Three"], value: "One", onChange: () => show("select") })],
     menu: () => [
-      menu({ label: "Actions", options: ["Cut", "Copy", "Paste"] }),
+      menu({ label: "Actions", options: ["Cut", "Copy", "Paste"], onChoose: () => show("menu") }),
       vstack(
-        { class: "menu-surface sample-menu", w: 120, padding: [4, 0] },
+        { class: "menu-surface sample-menu", w: 120, padding: [4, 0], onClick: () => show("menu") },
         ...["Cut", "Copy", "Paste"].map((t) => hstack({ padding: [4, 12] }, label({ text: t }))),
       ),
     ],
     window: () => [hstack({ padding: [4, 8, 24, 8] }, sampleWindow())],
     titlebar: () => [hstack({ gap: 20, wrap: true, padding: [4, 8, 24, 8] }, sampleWindow(), sampleWindow(" candy-titlebar"))],
     toolbar: () => [
-      toolbar({ class: "border-bottom" }, button({ label: "Back" }), button({ label: "Forward" })),
+      toolbar({ class: "border-bottom" }, button({ label: "Back", onClick: () => show("toolbar") }), button({ label: "Forward", onClick: () => show("toolbar") })),
       split({ h: 60 }, label({ text: "One side" }), label({ text: "The other" })),
       note("A dialog covers its window: the colour picker is one."),
     ],
@@ -107,23 +132,37 @@ function samples(): Record<string, () => UiNode[]> {
   };
 }
 
-export function previewPane(e: Editing, sections: readonly { id: string; title: string }[], open: () => string[]): UiNode {
-  const all = samples();
+export function previewPane(e: Editing, sections: readonly { id: string; title: string }[], panel: Panel): UiNode {
+  const all = samples(panel.show);
   // The theme is everything's, so its sample is everything.
   const shown = (id: string) => {
-    const now = open();
+    const now = panel.open();
     return now.length === 0 || now.includes("theme") || now.includes(id);
   };
-  return scroll(
-    { padding: 16, gap: 16, grow: 1 },
-    label({
-      text: "This sheet is an app's: its changes show in the app's own windows, not here.",
-      color: "$muted",
-      hidden: () => e.target() === "system",
-    }),
-    ...sections.flatMap(({ id, title }) => {
-      const sample = all[id];
-      return sample ? [vstack({ gap: 8, hidden: () => !shown(id) }, label({ text: title.toUpperCase(), size: 11, weight: "bold", color: "$muted" }), ...sample())] : [];
-    }),
+  return vstack(
+    { grow: 1, gap: 0 },
+    // (An app's sheet doesn't show here, so nor would its states.)
+    stateStrip(panel, () => e.target() === "system"),
+    scroll(
+      { padding: 16, gap: 16, grow: 1 },
+      label({
+        text: "This sheet is an app's: its changes show in the app's own windows, not here.",
+        color: "$muted",
+        hidden: () => e.target() === "system",
+      }),
+      ...sections.flatMap(({ id, title }) => {
+        const sample = all[id];
+        if (!sample) return [];
+        return [
+          vstack(
+            { gap: 8, hidden: () => !shown(id) },
+            hstack({ onClick: () => panel.show(id) }, label({ text: title.toUpperCase(), size: 11, weight: "bold", color: "$muted" })),
+            // A stack that hears clicks takes them from the widgets in it, so
+            // only those with nothing to work do.
+            vstack({ gap: 8, onClick: STILL.has(id) ? () => panel.show(id) : undefined }, ...sample()),
+          ),
+        ];
+      }),
+    ),
   );
 }

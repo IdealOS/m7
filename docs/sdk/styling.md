@@ -32,7 +32,8 @@ classes can follow state).
   class (`.primary`), or a kind and a class (`button.primary`), with at most one
   state: `:hover`, `:pressed`, `:focus`, `:disabled`, `:checked`. No
   combinators (`a b`, `a > b`) and no compound classes (`.a.b`). Commas share a
-  rule.
+  rule. To see a state's look without being in it, set `force_state: "hover"`
+  on the widget: it changes the style alone.
 - **Properties** are colours, fonts and borders: `color`, `background` (a
   colour or a gradient), `border` and its parts, `border-radius`,
   `font-family`, `font-size` (px), `font-weight`, `font-style`,

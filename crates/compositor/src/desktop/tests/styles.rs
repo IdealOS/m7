@@ -372,6 +372,71 @@ fn set_style_restyles_a_window_with_a_new_sheet_at_once() {
 }
 
 #[test]
+fn a_forced_state_changes_a_nodes_style_and_nothing_else() {
+    use crate::scene::Rgba;
+    let hex = |h: &str| Some(Rgba::parse(h).unwrap());
+    let mut d = desk();
+    d.call(Call::ReduceMotion { on: true });
+    let css = "button { background: #111111 } button:hover { background: #222222 } button:active { background: #333333 }
+        button:focus { background: #444444 } button:disabled { background: #555555 }
+        .slider-thumb:hover { background: #666666 } .row:selected { background: #777777 }";
+    let out = d.call(request(7, "open_window", json!({"title": "Forced", "style": css}), true));
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else { panic!() };
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "button", "props": {"label": "Hi"}},
+        {"op": "listen", "id": 2, "events": ["click"]},
+        {"op": "create", "id": 3, "type": "slider", "props": {"force_state": "hover"}},
+        {"op": "create", "id": 4, "type": "hstack", "props": {"class": "row", "force_state": "selected"}},
+        {"op": "create", "id": 5, "type": "vstack", "props": {}},
+        {"op": "insert", "parent": 5, "child": 2, "index": 0},
+        {"op": "insert", "parent": 5, "child": 3, "index": 1},
+        {"op": "insert", "parent": 5, "child": 4, "index": 2},
+        {"op": "insert", "parent": 1, "child": 5, "index": 0}
+    ]);
+    d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+    d.relayout();
+    let button = global(&d, window, 2);
+    let rect = d.scene.screen_rects()[&button].0;
+    let force = |d: &mut Desktop, state: Value| {
+        let ops = json!([{"op": "set", "id": 2, "props": {"force_state": state}}]);
+        let out = d.call(request(9, "commit", json!({"window": window, "ops": ops}), false));
+        assert!(matches!(&out[..], [Out::Respond { result: Ok(_), .. }]), "{out:?}");
+        d.scene.style(button).background
+    };
+    let (focus, quads) = (d.focus, d.draw_list().layers.iter().map(|l| l.quads.len()).sum::<usize>());
+    for (state, color) in [
+        ("hover", "#222222"),
+        ("active", "#333333"),
+        ("pressed", "#333333"),
+        ("focus", "#444444"),
+        ("disabled", "#555555"),
+        ("no such state", "#111111"),
+    ] {
+        assert_eq!(force(&mut d, json!(state)), hex(color), "{state}");
+        // It isn't in the state: no focus or ring, the same place, and no prop of it.
+        assert_eq!(d.focus, focus, "{state}");
+        assert_eq!(d.draw_list().layers.iter().map(|l| l.quads.len()).sum::<usize>(), quads, "{state}");
+        assert_eq!(d.scene.screen_rects()[&button].0, rect, "{state}");
+        for p in ["_hover", "pressed", "_focus", "disabled"] {
+            assert_eq!(prop(&d, button, p), Value::Null, "{state}: {p}");
+        }
+    }
+    assert_eq!(force(&mut d, Value::Null), hex("#111111"), "and back");
+    // Parts the compositor draws follow their widget's, and any state can be asked for.
+    assert_eq!(d.scene.style(global(&d, window, 4)).background, hex("#777777"));
+    let thumb = |d: &mut Desktop| {
+        let list = d.draw_list();
+        list.layers.iter().flat_map(|l| &l.quads).any(|q| Some(q.color) == hex("#666666"))
+    };
+    assert!(thumb(&mut d), "a slider's thumb");
+    // It still works: hovered for real, pressed and clicked.
+    force(&mut d, json!("focus"));
+    let at = center(&mut d, button);
+    assert_eq!(events(&click(&mut d, at)), [(2, "click".into(), Value::Null)]);
+}
+
+#[test]
 fn the_background_plane_setting_is_off_until_turned_on_and_redraws_nothing() {
     let mut d = desk();
     assert!(!d.background_plane(), "off unless turned on");

@@ -943,8 +943,10 @@ why, and a bad blob is reported in an `error` event, `{message}`.
 `wrap` (on a `vstack`, `hstack` or `toolbar`: children that don't fit go on
 further lines, as CSS `flex-wrap: wrap` does, the lines placed as `align`
 places children, so a stack that fits on one line looks the same either way),
-`hidden`, `class` (style classes, separated by spaces) and `transition` (see
-[Transitions](#transitions)). Colour props
+`hidden`, `class` (style classes, separated by spaces), `force_state` (styled as
+if in this state, `hover`, `active`, `focus`, `disabled`, `checked`, `selected`
+or `odd`, and nothing more: no input or focus ring follows) and `transition`
+(see [Transitions](#transitions)). Colour props
 (`color`, `text_color`, `border_color`) take any colour a style sheet does (see
 [Style sheets](#style-sheets)), or a style variable as `$accent`; text takes `size` and `weight:
 "bold"`. Props starting with `_` belong to the compositor (focus, caret,

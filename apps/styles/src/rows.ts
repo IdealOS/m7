@@ -3,7 +3,7 @@
 
 import type { Cascade, VariableSource } from "./cascade.ts";
 import { CLASSES, type Part, partKey, readsProperty, type Section } from "./catalog.ts";
-import { type Decl, isRoot, locate, propName, type Rule, same, type Scope } from "./rules.ts";
+import { type Decl, isRoot, locate, propName, type Rule, same, type Scope, type State } from "./rules.ts";
 import type { VarValues } from "./sheet.ts";
 
 export type Theme = "light" | "dark";
@@ -123,8 +123,8 @@ export function sectionIsSet(rules: readonly Rule[], section: Section): boolean 
   return section.parts.some((p) => isSet(rules, p));
 }
 
-/** The states the sheet has rules of `part` for, which the rows don't show. */
-export function statesSet(rules: readonly Rule[], part: Part): string[] {
+/** The states the sheet has rules of `part` for, in any theme. */
+export function statesSet(rules: readonly Rule[], part: Part): State[] {
   const key = partKey(part.selector);
   const found = rules.flatMap((r) =>
     r.selectors.flatMap((w) => (w.selector?.state && partKey(w.selector) === key ? [w.selector.state] : [])),

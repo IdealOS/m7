@@ -89,7 +89,7 @@ await openWindow({ title: "Style Editor", width: 1120, height: 720, style }, () 
     ),
     hstack(
       { grow: 1, gap: 0, align: "stretch" },
-      split({ ratio: 0.56, grow: 1 }, elements.node, previewPane(e, samples, elements.open)),
+      split({ ratio: 0.56, grow: 1 }, elements.node, previewPane(e, samples, elements)),
       codePane(e, builtin),
     ),
     ...picks.dialogs,
