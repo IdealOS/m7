@@ -48,6 +48,38 @@ fn keys_a_focused_node_does_not_use_go_up_to_its_key_listener() {
     assert_eq!(d.text_value(field), "ab");
 }
 
+/// Command-P is the app's from a list or a text field too, which keep their own.
+#[test]
+fn command_and_a_letter_goes_up_from_lists_and_fields() {
+    let mut d = desk();
+    let w = key_window(&mut d, false);
+    commit(
+        &mut d,
+        9,
+        w,
+        json!([
+            {"op": "create", "id": 20, "type": "dialog", "props": {}},
+            {"op": "create", "id": 21, "type": "text_field", "props": {"value": ""}},
+            {"op": "create", "id": 22, "type": "vlist", "props": {"count": 3, "row_height": 20, "h": 60, "scroll_keys": true}},
+            {"op": "insert", "parent": 2, "child": 20, "index": 2},
+            {"op": "insert", "parent": 20, "child": 21, "index": 0},
+            {"op": "insert", "parent": 20, "child": 22, "index": 1},
+            {"op": "listen", "id": 20, "events": ["key"]}
+        ]),
+    );
+    let mut press = |node: u64, c: char, logo: bool| {
+        let node = global(&d, w, node);
+        d.set_focus(Some(node));
+        let key = Input::Key { key: Key::Char(c), mods: Mods { logo, ..Mods::default() } };
+        keys_heard(&d.input(key).1).len()
+    };
+    for node in [21, 22] {
+        assert_eq!(press(node, 'p', true), 1, "{node}");
+        assert_eq!(press(node, 'a', true), 0, "{node}");
+        assert_eq!(press(node, 'p', false), 0, "{node}");
+    }
+}
+
 /// An open dialog keeps the keys: Escape cancels it, and the table behind
 /// hears nothing.
 #[test]

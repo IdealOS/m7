@@ -8,6 +8,7 @@ use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{RenderCache, RenderSettings};
 
 use crate::Document;
+use crate::picture::{Fitted, Picture};
 
 /// A sheet of paper in printer pixels, and where a page goes on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,21 +38,51 @@ impl Sheet {
 }
 
 /// A sheet with its page drawn.
-pub struct DrawnSheet {
+pub struct DrawnSheet<'a> {
     sheet: Sheet,
-    page: Pixmap,
+    page: Drawn<'a>,
+}
+
+enum Drawn<'a> {
+    Page(Pixmap),
+    Picture(Fitted<'a>),
+}
+
+impl Drawn<'_> {
+    fn pixel(&self, x: u32, y: u32) -> [u8; 3] {
+        match self {
+            Drawn::Page(p) => {
+                let at = (y as usize * usize::from(p.width()) + x as usize) * 4;
+                let p = &p.data_as_u8_slice()[at..at + 3];
+                [p[0], p[1], p[2]]
+            }
+            Drawn::Picture(p) => p.pixel(x, y),
+        }
+    }
+}
+
+impl Sheet {
+    /// The page's box before any turn.
+    fn page_box(&self) -> (u32, u32) {
+        if self.turned { (self.page_height, self.page_width) } else { (self.page_width, self.page_height) }
+    }
+}
+
+impl Picture {
+    /// The picture on white for `sheet`. None if it has no room there.
+    pub fn draw_sheet(&self, sheet: Sheet) -> Option<DrawnSheet<'_>> {
+        let (w, h) = sheet.page_box();
+        Some(DrawnSheet { sheet, page: Drawn::Picture(self.fitted(w, h)?) })
+    }
 }
 
 impl Document {
     /// Page `index` drawn on white for `sheet`. None if the page has no size, or
     /// there's no such page.
-    pub fn draw_sheet(&self, index: usize, sheet: Sheet) -> Option<DrawnSheet> {
+    pub fn draw_sheet(&self, index: usize, sheet: Sheet) -> Option<DrawnSheet<'static>> {
         let page = self.pdf.pages().get(index)?;
         let (w, h) = page.render_dimensions();
-        let (box_w, box_h) = match sheet.turned {
-            true => (sheet.page_height, sheet.page_width),
-            false => (sheet.page_width, sheet.page_height),
-        };
+        let (box_w, box_h) = sheet.page_box();
         if !(w > 0.0 && h > 0.0) || box_w == 0 || box_h == 0 {
             return None;
         }
@@ -65,15 +96,14 @@ impl Document {
             bg_color: WHITE,
         };
         let page = hayro::render(page, &RenderCache::new(), &InterpreterSettings::default(), &settings);
-        Some(DrawnSheet { sheet, page })
+        Some(DrawnSheet { sheet, page: Drawn::Page(page) })
     }
 }
 
-impl DrawnSheet {
+impl DrawnSheet<'_> {
     /// Give `each` every row of the sheet, in the order the printer wants them.
     pub fn rows<E>(&self, mut each: impl FnMut(&[u8]) -> Result<(), E>) -> Result<(), E> {
         let s = &self.sheet;
-        let (pw, rgba) = (usize::from(self.page.width()), self.page.data_as_u8_slice());
         let bytes = if s.gray { 1 } else { 3 };
         let mut row = vec![255u8; s.row_bytes()];
         for n in 0..s.height {
@@ -86,17 +116,16 @@ impl DrawnSheet {
                     // A quarter turn clockwise: the sheet's top row is the page's left
                     // column, read from the bottom up.
                     let (from_x, from_y) = match s.turned {
-                        true => (py as usize, (s.page_width - 1 - px) as usize),
-                        false => (px as usize, py as usize),
+                        true => (py, s.page_width - 1 - px),
+                        false => (px, py),
                     };
-                    let at = (from_y * pw + from_x) * 4;
                     let x = s.x + px;
                     let x = if s.mirror_x { s.width - 1 - x } else { x } as usize * bytes;
-                    let p = &rgba[at..at + 3];
+                    let p = self.page.pixel(from_x, from_y);
                     if s.gray {
                         row[x] = luma(p[0], p[1], p[2]);
                     } else {
-                        row[x..x + 3].copy_from_slice(p);
+                        row[x..x + 3].copy_from_slice(&p);
                     }
                 }
             }

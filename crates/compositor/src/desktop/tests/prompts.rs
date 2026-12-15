@@ -261,3 +261,85 @@ fn secrets_are_zeroed_as_they_shrink() {
     s.clear();
     assert_eq!(s.as_str(), "");
 }
+
+fn ask_print(id: u64, from: &str) -> Call {
+    Call::Request {
+        id,
+        from: Some(Sender::Service(from.into())),
+        method: "ask_print".into(),
+        params: json!({"name": "Reader", "title": "Garden Notes", "pages": 12}),
+        stream: false,
+    }
+}
+
+/// What the compositor asked `print`, and the token its answer goes back with.
+fn asked_print(out: &[Out]) -> (u64, String) {
+    match out {
+        [Out::Request { token, to, method, .. }] if to == "print" => (*token, method.clone()),
+        other => panic!("expected one request to print: {other:?}"),
+    }
+}
+
+fn printers_found() -> Value {
+    let printer = json!({"id": "a", "name": "Laser", "uri": "ipp://a/", "usable": true, "default": true});
+    json!({ "printers": [printer] })
+}
+
+fn laser() -> Value {
+    json!({
+        "id": "a", "name": "Laser", "color": false, "sides": ["one", "long"], "copies": 9,
+        "paper": [], "loaded": [], "stopped": false, "problems": [],
+    })
+}
+
+#[test]
+fn the_print_dialog_is_prints_alone_and_answers_with_whats_chosen() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let out = d.call(ask_print(1, "mail"));
+    assert!(matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "permission_denied"));
+    let (token, method) = asked_print(&d.call(ask_print(2, "print")));
+    assert_eq!(method, "printers");
+    let (token, method) = asked_print(&d.call(Call::Reply { token, result: Ok(printers_found()) }));
+    assert_eq!(method, "printer");
+    assert!(d.call(Call::Reply { token, result: Ok(laser()) }).is_empty());
+    let texts = prompt_texts(&mut d);
+    assert!(
+        texts.iter().any(|t| t == "Print “Garden Notes”") && texts.iter().any(|t| t == "Laser"),
+        "{texts:?}"
+    );
+    // It takes the keyboard from the window under it, and what's typed there.
+    let button = global(&d, w, 3);
+    let at = center(&mut d, button);
+    assert!(click(&mut d, at).is_empty());
+    key(&mut d, Key::Tab);
+    typed(&mut d, "x");
+    key(&mut d, Key::Up);
+    key(&mut d, Key::Tab);
+    typed(&mut d, "2-5");
+    let out = key(&mut d, Key::Enter);
+    let chosen = json!({"printer": "a", "pages": [2, 5], "copies": 2, "sides": "one", "color": false});
+    assert_eq!(out, [Out::Respond { id: 2, result: Ok(json!({ "chosen": chosen })) }]);
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+}
+
+#[test]
+fn the_print_dialog_goes_when_cancelled_or_given_up_on() {
+    let mut d = desk();
+    let (token, _) = asked_print(&d.call(ask_print(3, "print")));
+    assert_eq!(key(&mut d, Key::Escape), [Out::Respond { id: 3, result: Ok(json!({})) }]);
+    assert!(d.call(Call::Reply { token, result: Ok(printers_found()) }).is_empty(), "too late to matter");
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+
+    // Behind a permission prompt, it still hears of its printers.
+    d.call(prompt_call(4, perm()));
+    let (token, _) = asked_print(&d.call(ask_print(5, "print")));
+    let (token, _) = asked_print(&d.call(Call::Reply { token, result: Ok(printers_found()) }));
+    assert!(prompt_texts(&mut d).contains(&"“Photos” would like to".to_owned()));
+    let e = BusError { code: "no_such_service".into(), message: "no".into() };
+    d.call(Call::Reply { token, result: Err(e) });
+    key(&mut d, Key::Enter);
+    assert!(prompt_texts(&mut d).contains(&"Printing isn't running.".to_owned()));
+    d.call(Call::Cancel { id: 5 });
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+}

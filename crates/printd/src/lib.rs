@@ -1,8 +1,10 @@
 //! The `print` service: finding printers on the network and printing documents on
 //! them (see [`protocol::print`] for the methods).
 //!
-//! `print` reads the document from dbd as the app that asked (`"as"`), so dbd decides
-//! whether it may, and puts a job in the queue; the app can go away after that. Each
+//! An app may only `ask`: printd reads the document from dbd as the app (`"as"`), so dbd
+//! decides whether it may, has the compositor show the print dialog, and puts a job in
+//! the queue with what the user chose; the app can go away after that. A tool prints
+//! with `print`, which shows nothing. Each
 //! printer does one job at a time, and [`MAX_ACTIVE`] jobs at most are drawn at once,
 //! since a page takes up to 170 MB while it's drawn. A [`job`] runs on a thread of
 //! its own and says how it's going; printd itself never parses a PDF, which a
@@ -11,7 +13,7 @@
 pub mod draw;
 pub mod job;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,14 +28,15 @@ use print::find::Advert;
 use print::plan::{Sides, Wanted};
 use print::printer::{Media, problem};
 use protocol::bus::code as bus_code;
-use protocol::db;
+use protocol::perm::{self, capability};
 use protocol::print::{
-    CancelPrintParams, DEFAULT_KEY, DefaultPrinter, KEPT_JOBS, MAX_COPIES, MAX_JOBS, Paper, PrintJob,
-    PrintJobs, PrintParams, PrintResult, PrintSides, PrintState, PrinterDetails, PrinterInfo, PrinterParams,
-    PrintersResult, SERVICE, code, method,
+    AskToPrintParams, AskToPrintResult, CancelPrintParams, DEFAULT_KEY, DefaultPrinter, KEPT_JOBS,
+    MAX_COPIES, MAX_JOBS, PRINTABLE, Paper, PrintJob, PrintJobs, PrintParams, PrintResult, PrintSides,
+    PrintState, PrinterDetails, PrinterInfo, PrinterParams, PrintersResult, SERVICE, code, method,
 };
 use protocol::progress::{Progress, Unit};
-use protocol::{BusError, Sender};
+use protocol::scene::{self, AskPrintParams, AskPrintResult};
+use protocol::{BusError, Sender, db};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -46,6 +49,8 @@ const MAX_ACTIVE: usize = 2;
 const FIND_TIME: Duration = Duration::from_millis(1500);
 /// How long what was found is good for.
 const FOUND_FOR: Duration = Duration::from_secs(10);
+/// How long the print dialog may wait for the user.
+const ASK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// The least time between two parts of a `watch`.
 const WATCH_EVERY: Duration = Duration::from_millis(100);
 
@@ -108,6 +113,10 @@ struct Printd {
     printers: tokio::sync::Mutex<Printers>,
     jobs: Mutex<Jobs>,
     seen: watch::Sender<Seen>,
+    /// The apps granted `printers`, which see every job.
+    managers: Mutex<HashSet<String>>,
+    /// The apps with a print dialog up, or waiting to be.
+    asking: Mutex<HashSet<String>>,
 }
 
 /// Serve `print` on `bus` (which has claimed it) until the bus closes.
@@ -121,7 +130,11 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         printers: tokio::sync::Mutex::default(),
         jobs: Mutex::default(),
         seen,
+        managers: Mutex::default(),
+        asking: Mutex::default(),
     });
+    let following = tokio::spawn(follow_grants(printd.clone()));
+    // Requests that go on for long enough to be given up on.
     let mut watching: HashMap<u64, JoinHandle<()>> = HashMap::new();
     while let Some(incoming) = requests.next().await {
         match incoming {
@@ -138,14 +151,19 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                 let tool =
                     matches!(from, Some(Sender::Conn(_) | Sender::Service(_))) && !who.starts_with("app:");
                 let who = Who { name: who, tool };
-                if method == protocol::print::method::WATCH {
-                    watching.retain(|_, w| !w.is_finished());
-                    watching.insert(id, tokio::spawn(async move { p.watch(id, &who).await }));
+                let watches = method == protocol::print::method::WATCH;
+                let asks = method == protocol::print::method::ASK;
+                let task = if watches {
+                    tokio::spawn(async move { p.watch(id, &who).await })
                 } else {
                     tokio::spawn(async move {
                         let result = p.request(&who, &method, params).await;
                         let _ = p.bus.respond(id, result).await;
-                    });
+                    })
+                };
+                if watches || asks {
+                    watching.retain(|_, w| !w.is_finished());
+                    watching.insert(id, task);
                 }
             }
             Incoming::Cancel { id } => {
@@ -155,6 +173,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             }
         }
     }
+    following.abort();
     for w in watching.values() {
         w.abort();
     }
@@ -174,9 +193,22 @@ struct Who {
 }
 
 impl Who {
-    fn may_see(&self, owner: &str) -> bool {
-        self.tool || self.name == owner
+    fn app(&self) -> Option<&str> {
+        self.name.strip_prefix("app:")
     }
+}
+
+/// Taken off the list of those asking when it's dropped, however that comes about.
+struct Asking<'a>(&'a Printd, &'a str);
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.asking).remove(self.1);
+    }
+}
+
+fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A printer to print to.
@@ -193,7 +225,12 @@ fn id_of(a: &Advert) -> &str {
 
 impl Printd {
     fn jobs(&self) -> MutexGuard<'_, Jobs> {
-        self.jobs.lock().unwrap_or_else(|e| e.into_inner())
+        lock(&self.jobs)
+    }
+
+    /// Whether `who` may see and cancel every job.
+    fn sees_all(&self, who: &Who) -> bool {
+        who.tool || who.app().is_some_and(|app| lock(&self.managers).contains(app))
     }
 
     async fn request(self: &Arc<Self>, who: &Who, method: &str, params: Value) -> Result<Value, BusError> {
@@ -212,8 +249,12 @@ impl Printd {
                 })?;
                 Ok(to_value(details(target, printer)))
             }
+            method::ASK => self.ask(who, parse(params)?).await.map(|job| to_value(AskToPrintResult { job })),
+            method::PRINT if who.app().is_some() => {
+                Err(error(bus_code::PERMISSION_DENIED, "apps print with ask, which shows the print dialog"))
+            }
             method::PRINT => self.print(who, parse(params)?).await.map(|job| to_value(PrintResult { job })),
-            method::JOBS => Ok(to_value(visible(&self.seen.borrow(), who))),
+            method::JOBS => Ok(to_value(visible(&self.seen.borrow(), who, self.sees_all(who)))),
             method::CANCEL => self.cancel(who, parse::<CancelPrintParams>(params)?.job).map(|()| Value::Null),
             other => Err(bad_request(format!("print has no method {other:?}"))),
         }
@@ -237,7 +278,7 @@ impl Printd {
     /// The printer the setting names.
     async fn chosen(&self) -> Result<Option<DefaultPrinter>, BusError> {
         let query = json!({"type": "Setting", "where": {"key": DEFAULT_KEY}});
-        let found = self.bus.request(db::SERVICE, db::method::QUERY, query).await.map_err(from_db)?;
+        let found = self.bus.request(db::SERVICE, db::method::QUERY, query).await.map_err(from_bus)?;
         let found: db::DocsResult =
             serde_json::from_value(found).map_err(|e| error(bus_code::BAD_REQUEST, e.to_string()))?;
         // As other settings: the document changed last decides.
@@ -320,10 +361,64 @@ impl Printd {
     }
 
     async fn print(self: &Arc<Self>, who: &Who, p: PrintParams) -> Result<u64, BusError> {
-        let wanted = wanted(&p)?;
+        wanted(&p)?;
         self.room()?;
         let target = self.target(who, p.printer.as_deref()).await?;
-        let document = pdfd::fetch(&self.bus, &who.name, &p.doc).await?;
+        let document = pdfd::fetch(&self.bus, &who.name, &p.doc, PRINTABLE).await?;
+        self.queue(who, target, document, &p)
+    }
+
+    /// Show the user the print dialog for a document, and print it as they say.
+    async fn ask(self: &Arc<Self>, who: &Who, p: AskToPrintParams) -> Result<Option<u64>, BusError> {
+        if !lock(&self.asking).insert(who.name.clone()) {
+            return Err(error(bus_code::LIMIT_EXCEEDED, "its print dialog is already showing"));
+        }
+        let _asking = Asking(self, &who.name);
+        self.room()?;
+        // Read first: what's printed is what the dialog was about, whatever happens to
+        // the document meanwhile.
+        let document = pdfd::fetch(&self.bus, &who.name, &p.doc, PRINTABLE).await?;
+        let name = match who.app() {
+            Some(app) => self.app_name(app).await.unwrap_or_else(|| app.to_owned()),
+            None => "a tool".into(),
+        };
+        let what = AskPrintParams { name, title: title(document.title.as_deref()), pages: document.pages };
+        let answer = self
+            .bus
+            .request_timeout(scene::SERVICE, scene::method::ASK_PRINT, to_value(what), ASK_TIMEOUT)
+            .await
+            .map_err(from_bus)?;
+        let Some(chosen) = parse::<AskPrintResult>(answer)?.chosen else { return Ok(None) };
+        let p = PrintParams {
+            doc: p.doc,
+            printer: Some(chosen.printer),
+            pages: chosen.pages,
+            copies: Some(chosen.copies),
+            sides: chosen.sides,
+            color: Some(chosen.color),
+            paper: chosen.paper,
+            dpi: None,
+        };
+        let target = self.target(who, p.printer.as_deref()).await?;
+        self.queue(who, target, document, &p).map(Some)
+    }
+
+    /// The name app `app` was installed under, if it was.
+    async fn app_name(&self, app: &str) -> Option<String> {
+        let q = json!({"type": "App", "where": {"id": app}, "limit": 1});
+        let found = self.bus.request(db::SERVICE, db::method::QUERY, q).await.ok()?;
+        found["docs"][0]["data"]["name"].as_str().map(str::to_owned)
+    }
+
+    /// Put `document` in `target`'s queue, to print as `p` says.
+    fn queue(
+        self: &Arc<Self>,
+        who: &Who,
+        target: Target,
+        document: pdfd::Fetched,
+        p: &PrintParams,
+    ) -> Result<u64, BusError> {
+        let wanted = wanted(p)?;
         let title = title(document.title.as_deref());
         let work = Work {
             uri: target.uri,
@@ -343,7 +438,7 @@ impl Printd {
             let job = PrintJob {
                 id: jobs.last,
                 title,
-                app: who.name.strip_prefix("app:").map(str::to_owned),
+                app: who.app().map(str::to_owned),
                 printer: target.id,
                 printer_name: target.name,
                 state: PrintState::Waiting,
@@ -449,10 +544,11 @@ impl Printd {
     }
 
     fn cancel(self: &Arc<Self>, who: &Who, id: u64) -> Result<(), BusError> {
+        let all = self.sees_all(who);
         {
             let mut jobs = self.jobs();
             // Another app's job and no job look the same.
-            let e = jobs.all.iter_mut().find(|e| e.job.id == id && who.may_see(&e.owner));
+            let e = jobs.all.iter_mut().find(|e| e.job.id == id && (all || who.name == e.owner));
             let e = e.ok_or_else(|| bad_request(format!("there's no job {id}")))?;
             if e.job.state.over() {
                 return Ok(());
@@ -470,7 +566,7 @@ impl Printd {
         let mut seen = self.seen.subscribe();
         let mut told: Option<PrintJobs> = None;
         loop {
-            let jobs = visible(&seen.borrow_and_update(), who);
+            let jobs = visible(&seen.borrow_and_update(), who, self.sees_all(who));
             if told.as_ref() != Some(&jobs) {
                 if self.bus.stream(id, to_value(&jobs)).await.is_err() {
                     return;
@@ -485,15 +581,46 @@ impl Printd {
     }
 }
 
-fn from_db(e: CallError) -> BusError {
+/// Keep up with which apps are granted `printers`. They see only their own jobs until
+/// the grants are known.
+async fn follow_grants(printd: Arc<Printd>) {
+    let mut sub = match printd.bus.subscribe(perm::GRANTS_TOPIC).await {
+        Ok(sub) => sub,
+        Err(e) => return log::error!("printd: can't follow grants: {e}"),
+    };
+    let mut newest = -1;
+    let mut take = |table: Value| match serde_json::from_value::<perm::GrantsResult>(table) {
+        Ok(table) if table.version < newest => {}
+        Ok(table) => {
+            newest = table.version;
+            let all = perm::Rule::capability(capability::PRINTERS);
+            let managers = table.grants.into_iter().filter(|g| g.rule == all).map(|g| g.app);
+            *lock(&printd.managers) = managers.collect();
+            // Their watches show more, or less, now.
+            printd.seen.send_modify(|_| {});
+        }
+        Err(e) => log::warn!("printd: ignored grants that make no sense: {e}"),
+    };
+    match printd.bus.request(perm::SERVICE, perm::method::GRANTS, json!({})).await {
+        Ok(table) => take(table),
+        Err(e) => log::warn!("printd: can't read the grants yet: {e}"),
+    }
+    while let Some(p) = sub.next().await {
+        if p.from == Some(Sender::Service(perm::SERVICE.into())) {
+            take(p.data);
+        }
+    }
+}
+
+fn from_bus(e: CallError) -> BusError {
     match e {
         CallError::Bus(e) => e,
         CallError::Disconnected => error(bus_code::SERVICE_GONE, "printd lost the bus"),
     }
 }
 
-fn visible(seen: &Seen, who: &Who) -> PrintJobs {
-    let jobs = seen.iter().filter(|(owner, _)| who.may_see(owner)).map(|(_, job)| job.clone());
+fn visible(seen: &Seen, who: &Who, all: bool) -> PrintJobs {
+    let jobs = seen.iter().filter(|(owner, _)| all || who.name == *owner).map(|(_, job)| job.clone());
     PrintJobs { jobs: jobs.collect() }
 }
 

@@ -134,6 +134,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::print::PrintersResult>();
     g.subschema_for::<protocol::print::PrinterParams>();
     g.subschema_for::<protocol::print::PrinterDetails>();
+    g.subschema_for::<protocol::print::AskToPrintParams>();
+    g.subschema_for::<protocol::print::AskToPrintResult>();
     g.subschema_for::<protocol::print::PrintParams>();
     g.subschema_for::<protocol::print::PrintResult>();
     g.subschema_for::<protocol::print::CancelPrintParams>();

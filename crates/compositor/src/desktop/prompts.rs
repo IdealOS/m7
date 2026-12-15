@@ -1,4 +1,4 @@
-//! Permission prompts, and the compositor's own questions and notes (Shut Down,
+//! Permission prompts, the print dialog, and the compositor's own questions and notes (Shut Down,
 //! an app's About).
 
 use super::*;
@@ -14,9 +14,16 @@ impl Desktop {
     /// Show the first waiting prompt, or take the layer down if none is.
     pub(super) fn show_prompt(&mut self) {
         self.scene.apply(SceneOp::Destroy { id: prompt::PROMPT });
+        self.scene.apply(SceneOp::Destroy { id: prompt::PROMPT_LIST });
         self.shown_prompt = None;
         let Some(ask) = self.prompts.front() else { return };
+        let (w, h) = self.seat.bounds();
+        if let Ask::Print { dialog, .. } = ask {
+            let ops = dialog.ops(w, h);
+            return self.put_up(ops);
+        }
         let text = match ask {
+            Ask::Print { .. } => unreachable!("shown above"),
             Ask::Perm { params, .. } => prompt::Text::app(params),
             Ask::Viewer { address, .. } => prompt::Text::viewer(address),
             // session turns the power off on a device (Linux), not on a Mac.
@@ -34,13 +41,17 @@ impl Desktop {
         };
         // A note with only OK has the focus on it.
         let focused = self.allow_focused || text.deny.is_empty();
-        let (w, h) = self.seat.bounds();
         let (ops, shown) = prompt::ops(&text, w, h, focused);
+        self.put_up(ops);
+        self.shown_prompt = Some(shown);
+    }
+
+    /// Show a prompt's `ops` over everything.
+    fn put_up(&mut self, ops: Vec<SceneOp>) {
         self.close_menu();
         self.drag = None;
         self.wm.pointer_up();
         self.scene.apply_all(ops);
-        self.shown_prompt = Some(shown);
         self.restack();
     }
 
@@ -70,6 +81,11 @@ impl Desktop {
             // Only Cancel (or Escape) answers a passphrase prompt here.
             Ask::Passphrase(p) => {
                 self.outbox.push(Out::Respond { id: p.id, result: Ok(json!({"unlocked": false})) });
+            }
+            // Printing is answered with what was chosen, in `print_act`.
+            Ask::Print { id, .. } => {
+                let nothing = protocol::scene::AskPrintResult::default();
+                self.outbox.push(Out::Respond { id, result: Ok(json!(nothing)) });
             }
             Ask::ShutDown | Ask::About { .. } => {}
         }
@@ -226,10 +242,80 @@ impl Desktop {
         }
     }
 
+    /// Show the print dialog for `ask_print` request `id`, and look for printers.
+    pub(super) fn ask_print(&mut self, id: u64, what: protocol::scene::AskPrintParams) {
+        self.ask(Ask::Print { id, dialog: Box::new(printing::Dialog::new(what)) });
+        let (to, method) = (protocol::print::SERVICE, protocol::print::method::PRINTERS);
+        self.request(Some(Pending::Printers { id }), to, method, Value::Null);
+    }
+
+    /// `print` answered what the dialog of `ask_print` request `id` asked, if it's still
+    /// there (it may be waiting behind another prompt).
+    pub(super) fn print_answered(
+        &mut self,
+        id: u64,
+        take: impl FnOnce(&mut printing::Dialog) -> printing::Act,
+    ) {
+        let dialog = self.prompts.iter_mut().find_map(|a| match a {
+            Ask::Print { id: of, dialog } if *of == id => Some(dialog),
+            _ => None,
+        });
+        if let Some(dialog) = dialog {
+            let act = take(dialog);
+            self.print_act(id, act);
+        }
+    }
+
+    /// Do what an input to the print dialog of request `id` came to.
+    fn print_act(&mut self, id: u64, act: printing::Act) {
+        use printing::Act;
+        match act {
+            Act::Nothing => {}
+            Act::Redraw => self.show_prompt(),
+            Act::Ask(printer) => {
+                let (to, method) = (protocol::print::SERVICE, protocol::print::method::PRINTER);
+                let params = json!({ "printer": printer });
+                self.request(Some(Pending::Printer { id, printer }), to, method, params);
+                self.show_prompt();
+            }
+            Act::Cancel => self.answer_prompt(prompt::Choice::Deny),
+            Act::Print(chosen) => {
+                log::info!("prompt: the user is printing on {}", chosen.printer);
+                self.prompts.pop_front();
+                let chosen = protocol::scene::AskPrintResult { chosen: Some(chosen) };
+                self.outbox.push(Out::Respond { id, result: Ok(json!(chosen)) });
+                self.show_prompt();
+            }
+        }
+    }
+
+    /// Input while the print dialog is in front.
+    fn print_input(&mut self, input: Input) -> Effect {
+        let mut effect = Effect::default();
+        if matches!(input, Input::Motion { .. } | Input::MotionTo { .. }) {
+            effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
+        }
+        let (screen, at) = (self.seat.bounds(), self.seat.cursor());
+        let Some(Ask::Print { id, dialog }) = self.prompts.front_mut() else { return effect };
+        let act = match input {
+            Input::Motion { .. } | Input::MotionTo { .. } => dialog.hover(screen, at),
+            Input::Button { pressed: true } => dialog.press(screen, at),
+            Input::Scroll { dy, .. } => dialog.scroll(dy),
+            Input::Key { key, mods } if !mods.ctrl && !mods.logo => dialog.key(key, mods.shift),
+            _ => printing::Act::Nothing,
+        };
+        let id = *id;
+        self.print_act(id, act);
+        effect
+    }
+
     /// Input while a prompt is up: it goes to the prompt alone.
     pub(super) fn prompt_input(&mut self, input: Input) -> Effect {
         if self.shown_passphrase().is_some() {
             return self.passphrase_input(input);
+        }
+        if matches!(self.prompts.front(), Some(Ask::Print { .. })) {
+            return self.print_input(input);
         }
         match input {
             // The pointer moves (no window drag is going on), but nothing under the

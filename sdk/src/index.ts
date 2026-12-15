@@ -8,6 +8,7 @@ export * as db from "./db.ts";
 export * as opens from "./opens.ts";
 export * as pdf from "./pdf.ts";
 export * as permissions from "./permissions.ts";
+export * as printing from "./printing.ts";
 export * as pty from "./pty.ts";
 export * as sound from "./sound.ts";
 export * as video from "./video.ts";

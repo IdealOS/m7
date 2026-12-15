@@ -1,14 +1,19 @@
 //! Printing: `printd` finds the AirPrint and IPP Everywhere printers on the network
-//! and prints documents on them, so an app hands a document over and can quit.
+//! and prints documents and pictures on them, so an app hands one over and can quit.
 //!
-//! printd claims `print`, and apps reach it with the `service:print` grant. It reads
-//! a document from `db` as the app that asked, so an app prints only what it may
-//! read, and an app names one of the printers printd found, never an address of its
-//! own. (A tool may give an `ipp://` address.)
+//! printd claims `print`, and apps reach it with the `service:print` grant. An app
+//! can't print by itself: it uses `ask`, and the compositor shows the user a dialog,
+//! drawn where no app can draw, with the printer and how to print. What the user
+//! chose there is what's printed. printd reads the document from `db` as the app that
+//! asked, so an app prints only what it may read.
 //!
-//! Jobs wait in a queue for each printer. An app sees and cancels only its own jobs;
-//! tools and system services see all of them. Finished jobs are listed for a while,
-//! and nothing outlasts printd: jobs waiting when it stops aren't printed.
+//! Tools and system services may `print` without asking, and give a printer's
+//! `ipp://` address instead of naming one of those found.
+//!
+//! Jobs wait in a queue for each printer. An app sees and cancels only its own jobs,
+//! unless it's granted `printers`; tools and system services see all of them.
+//! Finished jobs are listed for a while, and nothing outlasts printd: jobs waiting
+//! when it stops aren't printed.
 //!
 //! The default printer is the one the [`DEFAULT_KEY`] setting names, a
 //! [`DefaultPrinter`]; with no such setting, the only printer there is, if there's
@@ -21,6 +26,10 @@ pub const SERVICE: &str = "print";
 
 /// The setting that says which printer is the default: a [`DefaultPrinter`].
 pub const DEFAULT_KEY: &str = "print.default";
+
+/// The types of document that can be printed: PDFs, and pictures (JPEG or PNG), which
+/// fill a page.
+pub const PRINTABLE: &[&str] = &["Document", "Image"];
 
 /// Most jobs waiting or printing at once, for every app together.
 pub const MAX_JOBS: usize = 50;
@@ -35,13 +44,15 @@ pub const KEPT_JOBS: usize = 20;
 /// |------------|------------------|--------|
 /// | `printers` | none             | [`PrintersResult`]: looks on the network, which takes about 2 s, unless it did lately |
 /// | `printer`  | [`PrinterParams`] | [`PrinterDetails`], asked of the printer |
-/// | `print`    | [`PrintParams`]  | [`PrintResult`], once the job is in the queue |
+/// | `ask`      | [`AskToPrintParams`] | [`AskToPrintResult`], once the user has printed or cancelled |
+/// | `print`    | [`PrintParams`]  | [`PrintResult`], once the job is in the queue; not for apps |
 /// | `jobs`     | none             | [`PrintJobs`] |
 /// | `watch`    | none             | streamed: [`PrintJobs`] now and at each change |
 /// | `cancel`   | [`CancelPrintParams`] | none |
 pub mod method {
     pub const PRINTERS: &str = "printers";
     pub const PRINTER: &str = "printer";
+    pub const ASK: &str = "ask";
     pub const PRINT: &str = "print";
     pub const JOBS: &str = "jobs";
     pub const WATCH: &str = "watch";
@@ -159,11 +170,28 @@ pub struct PrinterDetails {
     pub problems: Vec<String>,
 }
 
+/// `ask`'s params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AskToPrintParams {
+    /// The document to print, one of [`PRINTABLE`].
+    pub doc: String,
+}
+
+/// `ask`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AskToPrintResult {
+    /// The [`PrintJob::id`] to look for in `watch`; none if the user cancelled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<u64>,
+}
+
 /// `print`'s params. What's left out suits the printer.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PrintParams {
-    /// The `Document` to print.
+    /// The document to print, one of [`PRINTABLE`].
     pub doc: String,
     /// A [`PrinterInfo::id`]; the default printer if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]

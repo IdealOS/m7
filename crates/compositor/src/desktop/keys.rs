@@ -166,6 +166,11 @@ impl Desktop {
         // What the focused widget does with the key; one that doesn't use it goes
         // on to a key listener (see `key_to_listener`).
         let used = match self.kind(node) {
+            // Command and a letter that isn't text's or a list's own is the app's
+            // (Command-P), wherever the focus is.
+            Some(NodeKind::Vlist | NodeKind::TextField | NodeKind::TextArea) if app_command(key, mods) => {
+                false
+            }
             Some(NodeKind::Html | NodeKind::Label | NodeKind::Text) if self.read_key(node, key, mods) => true,
             Some(NodeKind::Vlist) => {
                 self.list_key(node, key, mods);
@@ -355,4 +360,11 @@ fn surface_edit_action(key: Key) -> Option<protocol::surface::EditAction> {
         Key::Char('a' | 'A') => Some(EditAction::SelectAll),
         _ => None,
     }
+}
+
+/// Whether a key is Command and a letter other than those of the Edit menu.
+fn app_command(key: Key, mods: Mods) -> bool {
+    mods.logo
+        && !mods.ctrl
+        && matches!(key, Key::Char(c) if c.is_ascii_alphabetic() && !"acvxz".contains(c.to_ascii_lowercase()))
 }

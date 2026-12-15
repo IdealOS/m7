@@ -8,6 +8,7 @@
     "name": "Photos",
     "autostart": false,
     "permissions": [
+      { "capability": "service:print" },
       { "type": "Image", "access": ["read", "write"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["desktop.background"] } } }
     ]

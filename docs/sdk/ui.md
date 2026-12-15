@@ -202,7 +202,8 @@ it).
   didn't use, as the web names them (`e.key` is `"ArrowLeft"`, `"Enter"`,
   `"z"`), with `e.mods` (`shift`, `ctrl`, `alt`, and `logo` for Command). Add
   `focusable: true` so Tab can reach it. Text fields, lists and buttons keep the
-  keys they use.
+  keys they use, but Command with a letter (other than the Edit menu's A, C, V,
+  X and Z) comes here from them too, so a window's Command-P works anywhere.
 
 ## Dragging
 
@@ -277,3 +278,33 @@ virtualList({
   onPaste: (e) => e.text.split("\n").forEach(addTodo),
 }, row);
 ```
+
+## Printing
+
+With the `service:print` capability, an app prints a `Document` (a PDF) or an
+`Image` (a JPEG or PNG) it may read:
+
+```ts
+import { button, printing, vstack } from "@idealos/sdk";
+
+vstack(
+  { onKey: (e) => printing.isPrintKey(e) && void printing.print(doc) }, // Command-P
+  button({ icon: "printer", label: "Print", onClick: () => void printing.print(doc) }),
+  printing.status(),
+);
+```
+
+`printing.print(id)` shows the system's print dialog, where the user picks the
+printer, the pages and so on. It resolves with the job's id once they press
+Print, or `undefined` if they cancel, and rejects if the app may not read the
+document (`permission_denied`) or its dialog is already showing
+(`limit_exceeded`). An app can't print without the dialog, or see what was chosen
+in it. The job goes on without the app.
+
+`printing.status()` is a node with a row for each of the app's jobs: how far it
+has got, what's holding it up ("out of paper"), and a Cancel button. It takes no
+room while there are none. To show them your own way, `printing.watchJobs()` is a
+signal of the jobs, `printing.jobText(job)` says how one is going, and
+`printing.cancel(id)` stops it.
+
+There's no way yet to print what an app draws itself: only documents.

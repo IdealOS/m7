@@ -21,6 +21,9 @@ use crate::theme;
 
 /// The prompt's scene ids. It's stacked above every other overlay (`Desktop::restack` raises it last).
 pub const PROMPT: NodeId = (1 << 40) + 20_000;
+/// A list open over the prompt. It's a root child of its own, as a layer's text draws
+/// over all its rects, and the list covers the prompt's text.
+pub const PROMPT_LIST: NodeId = PROMPT + 5_000;
 
 const CARD_W: f32 = 460.0;
 const PAD: f32 = 20.0;
@@ -70,16 +73,16 @@ pub struct Field {
     pub focused: bool,
 }
 
-fn create(id: NodeId, kind: NodeKind, props: Value) -> SceneOp {
+pub(crate) fn create(id: NodeId, kind: NodeKind, props: Value) -> SceneOp {
     SceneOp::Create { id, kind, props: props.as_object().cloned().unwrap_or_default() }
 }
 
-fn insert(parent: NodeId, child: NodeId) -> SceneOp {
+pub(crate) fn insert(parent: NodeId, child: NodeId) -> SceneOp {
     SceneOp::Insert { parent, child, index: usize::MAX }
 }
 
 /// At most `max` characters of `s`, with an ellipsis if cut.
-fn clip(s: &str, max: usize) -> String {
+pub(crate) fn clip(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         s.to_owned()
     } else {

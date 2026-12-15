@@ -4526,6 +4526,9 @@ name = "pdf"
 version = "0.1.0"
 dependencies = [
  "hayro",
+ "jpeg-decoder",
+ "jpeg-encoder",
+ "kamadak-exif",
  "kurbo",
  "libc",
  "png",
@@ -4905,6 +4908,7 @@ dependencies = [
  "log",
  "pdf",
  "pdfd",
+ "png",
  "print",
  "protocol",
  "serde",
