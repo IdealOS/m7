@@ -423,6 +423,7 @@ impl Desktop {
                 let style = protocol::scene::SystemStyleResult {
                     css: crate::style::SYSTEM.into(),
                     fonts: self.layout.font_families(),
+                    icons: crate::fonts::icon_names(),
                 };
                 self.outbox.push(Out::Respond { id, result: Ok(json!(style)) });
             }

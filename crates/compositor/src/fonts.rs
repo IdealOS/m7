@@ -18,9 +18,19 @@ const CODEPOINTS: &str = include_str!("../../osfonts/fonts/lucide-codepoints.jso
 /// Icon `name`'s character in the icon font (`ICON_FAMILY`), if Lucide has an
 /// icon by that name.
 pub fn icon(name: &str) -> Option<char> {
+    icons().get(name).copied().and_then(char::from_u32)
+}
+
+/// Every icon's name, in order.
+pub fn icon_names() -> Vec<String> {
+    let mut names: Vec<String> = icons().keys().cloned().collect();
+    names.sort_unstable();
+    names
+}
+
+fn icons() -> &'static HashMap<String, u32> {
     static ICONS: OnceLock<HashMap<String, u32>> = OnceLock::new();
-    let icons = ICONS.get_or_init(|| serde_json::from_str(CODEPOINTS).expect("the codepoints are JSON"));
-    icons.get(name).copied().and_then(char::from_u32)
+    ICONS.get_or_init(|| serde_json::from_str(CODEPOINTS).expect("the codepoints are JSON"))
 }
 
 /// How much bigger an icon is than the text beside it.

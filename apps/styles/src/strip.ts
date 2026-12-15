@@ -11,13 +11,13 @@ import { type Panel, stateName } from "./panel.ts";
 import { printSelector, type State } from "./rules.ts";
 
 /** What a button of these classes shows, where it isn't a word. */
-const ICONS: Record<string, "x" | "square" | "minus" | "menu" | "chevron-right"> = {
+const ICONS: Record<string, "x" | "square" | "minus" | "menu" | "$disclosure-icon"> = {
   "close-button": "x",
   "max-button": "square",
   "min-button": "minus",
   "menu-button": "menu",
   "titlebar-button": "x",
-  disclosure: "chevron-right",
+  disclosure: "$disclosure-icon",
 };
 
 /** `part` drawn in `state`, or as it is. */

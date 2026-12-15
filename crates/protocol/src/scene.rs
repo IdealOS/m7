@@ -840,6 +840,10 @@ pub struct SystemStyleResult {
     /// The font families installed, by name, for a `font-family`.
     #[serde(default)]
     pub fonts: Vec<String>,
+    /// The icons there are, by name in order, for a variable that holds one
+    /// (`--disclosure-icon`).
+    #[serde(default)]
+    pub icons: Vec<String>,
 }
 
 /// Result of `screen`: the display, in logical pixels.

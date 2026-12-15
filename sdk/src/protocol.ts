@@ -3391,6 +3391,11 @@ export type SystemStyleResult = {
   css: string;
   /** The font families installed, by name, for a `font-family`. */
   fonts?: string[];
+  /**
+   * The icons there are, by name in order, for a variable that holds one
+   * (`--disclosure-icon`).
+   */
+  icons?: string[];
 };
 
 /** The one trust level `adopt` names explicitly. */

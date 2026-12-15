@@ -14,6 +14,10 @@
   --control-height: 26px;
   --control-pad-y: 3px;
   --control-pad-x: 7px;
+  /* Icons, by their Lucide names: what opens a tree's row or a section, and
+     what closes it again (`.disclosure`). */
+  --disclosure-icon: chevron-right;
+  --disclosure-icon-open: chevron-down;
   /* The desktop is a gradient from --desktop (top) to --desktop-end. */
   --desktop: #dee2e6;
   --desktop-end: #ced4da;

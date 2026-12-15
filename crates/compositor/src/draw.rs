@@ -53,8 +53,17 @@ fn text_of(p: &Props, key: &str) -> String {
 
 /// The character of the icon a node names in its `icon` prop (a Lucide name),
 /// if it names one that exists.
-pub fn icon_of(p: &Props) -> Option<char> {
-    p.get("icon").and_then(Value::as_str).and_then(crate::fonts::icon)
+pub fn icon_of(p: &Props, style: &Style) -> Option<char> {
+    icon_named(p.get("icon")?.as_str()?, style)
+}
+
+/// Icon `name`'s character: a Lucide name, or a style variable's (`$disclosure-icon`),
+/// whose icon is the style's to choose.
+pub fn icon_named(name: &str, style: &Style) -> Option<char> {
+    match name.strip_prefix('$') {
+        Some(variable) => style.icons.get(variable).copied(),
+        None => crate::fonts::icon(name),
+    }
 }
 
 /// What a selection in a label with props `p`, drawn in `rect`, was measured
@@ -816,7 +825,7 @@ pub fn draw(
             }
         }
         NodeKind::Icon => {
-            if let Some(icon) = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon) {
+            if let Some(icon) = p.get("name").and_then(Value::as_str).and_then(|n| icon_named(n, style)) {
                 let ink = color(p, "color", style, style.color);
                 let font = crate::fonts::icon_font(size);
                 o.label(
@@ -924,7 +933,7 @@ pub fn draw(
             let text = color(p, "text_color", style, style.color);
             o.label(
                 0,
-                icon_of(p),
+                icon_of(p, style),
                 text_of(p, "label"),
                 &font,
                 text,
@@ -1012,7 +1021,7 @@ pub fn draw(
             };
             let inner = clip.intersect(&rect);
             let chosen = chosen.unwrap_or_default();
-            let icon = icon_of(p);
+            let icon = icon_of(p, style);
             if icon.is_some() && chosen.is_empty() {
                 // Just an icon (a ⋯ menu): drawn like an icon button, without the caret.
                 o.label(

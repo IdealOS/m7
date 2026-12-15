@@ -47,7 +47,7 @@ export function variables(e: Editing, pickers: Pickers): Variables {
         (n) =>
           valueRow(() => variableRow(e.view(), n(), (v) => resolve(v, lookup)), {
             pickers,
-            control: (row) => variableControl(row.value, lookup),
+            control: (row) => variableControl(row.name, row.value, lookup),
             mistake: (row) => mistakeIn(row, e.mistakes(), e.marks()),
             set: (v, dragging) => set(n(), v, dragging),
             reset: () => reset(n()),
