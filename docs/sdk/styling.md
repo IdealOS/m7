@@ -230,6 +230,31 @@ style.css` replaces the app's sheet on the running desktop, and every window
 restyles at once; `osctl style reset app:com.example.readinglist` puts it
 back. The Style Editor app does the
 same with a live preview: it has a section for each kind of element with the
-properties it reads, where each value comes from, and a field to change it (for
-both themes or one); every variable, with a swatch; and the sheet's text, with
-each mistake marked as you type. Copy what you settle on into `src/style.css`.
+properties it reads, where each value comes from, and a control to change it
+(for both themes or one); every variable, with a swatch; and the sheet's text,
+with each mistake marked as you type. Copy what you settle on into
+`src/style.css`.
+
+In the Style Editor, what can have several layers is a list of them, the first
+on top:
+
+- `background`: its gradients, and the colour under them. Choose a gradient to
+  change its kind, angle, middle and colour space, and its stops: press the bar
+  to add one, and drag them along it. Two gradients show at once, so one more
+  goes in hidden. A gradient border (`padding-box` and `border-box`) is text.
+- `box-shadow`, `text-shadow` and `text-outline`: up to four at once. "+" offers
+  a drop shadow, an inset one, a glow or a ring to start from.
+
+Drag a layer to move it, or use the arrows in its editor. The eye hides one, and
+keeps it in the sheet in a comment, with its place in the list:
+
+```css
+.card {
+  box-shadow: /* off 0: 0 0 14px 3px var(--accent) */ 0 1px 2px #0003;
+}
+```
+
+`transition` is a line for each property that fades, with how long it takes and
+its easing. Classes of your own go under **Your classes**, which lists every
+selector in the sheet that isn't one of the built-in elements. With the code
+open, what a control changes is flashed there.

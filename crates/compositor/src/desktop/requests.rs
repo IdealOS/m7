@@ -210,6 +210,7 @@ impl Desktop {
         self.coasting.retain(|(n, _)| scene.node(*n).is_some());
         if let Some(
             Drag::Slider(n)
+            | Drag::Track { node: n, .. }
             | Drag::Scrub(Scrub { node: n, .. })
             | Drag::Text(n)
             | Drag::Split(n)

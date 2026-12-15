@@ -31,7 +31,7 @@ export function codePane(e: Editing, builtin: string): UiNode {
         return id === undefined ? [] : [id];
       },
       (id) => id,
-      (id) => textArea({ bind: { doc: id(), path: "css" }, class: "code", syntax: "css", h: "fill", marks: e.marks, control: e.editor }),
+      (id) => textArea({ bind: { doc: id(), path: "css" }, class: "code", syntax: "css", h: "fill", marks: e.marks, highlight: e.flashing, control: e.editor }),
       { grow: 1 },
     ),
     // Each mistake, to click to its place in the text.

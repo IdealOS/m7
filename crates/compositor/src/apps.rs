@@ -222,6 +222,8 @@ pub struct Apps {
     keys: HashSet<NodeId>,
     /// Image nodes whose apps listen for their `state` events (shown, failed).
     states: HashSet<NodeId>,
+    /// Nodes that listen for `track`: a press on one, and where it's dragged.
+    tracks: HashSet<NodeId>,
     /// Which of the clipboard events (`copy`, `cut`, `paste`) each node's app
     /// listens for (see `Desktop::clip_key`).
     clips: HashMap<NodeId, Vec<String>>,
@@ -889,6 +891,11 @@ impl Apps {
                 } else {
                     self.states.remove(&global);
                 }
+                if events.iter().any(|e| e == "track") {
+                    self.tracks.insert(global);
+                } else {
+                    self.tracks.remove(&global);
+                }
                 let clips: Vec<String> =
                     events.iter().filter(|e| CLIP_EVENTS.contains(&e.as_str())).cloned().collect();
                 if clips.is_empty() {
@@ -994,6 +1001,7 @@ impl Apps {
         self.selects.retain(|g| scene.node(*g).is_some());
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
+        self.tracks.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
     }
 
@@ -1034,6 +1042,7 @@ impl Apps {
         self.selects.retain(|g| scene.node(*g).is_some());
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
+        self.tracks.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
         if self.pressed.is_some_and(|p| scene.node(p).is_none()) {
             self.pressed = None;
@@ -1064,6 +1073,23 @@ impl Apps {
         self.pressed = Some(node);
         scene.apply(SceneOp::Set { id: node, props: props(json!({"pressed": true})) });
         true
+    }
+
+    /// The node that hears a press at (`x`, `y`) in `window` as a `track`: the
+    /// topmost that listens for those, unless one that clicks is over it.
+    pub fn track_at(
+        &self,
+        scene: &Scene,
+        window: NodeId,
+        x: f32,
+        y: f32,
+        allow: impl Fn(NodeId) -> bool,
+    ) -> Option<NodeId> {
+        scene
+            .hit(window, x, y, |id| {
+                (self.tracks.contains(&id) || self.targets.contains_key(&id)) && allow(id)
+            })
+            .filter(|n| self.tracks.contains(n))
     }
 
     /// Whether scene node `node` is one of an app's own.

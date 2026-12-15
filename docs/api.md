@@ -989,6 +989,13 @@ buttons keep the keys they use, Tab moves the focus, Escape closes an open
 dialog, and an open dialog keeps keys from the listeners behind it. A `key`
 listener with `focusable: true` is a Tab stop, so the keyboard can get back to it.
 
+A node that listens for `track` hears where it's pressed, and where the pointer
+goes until it's let go: `{"phase": "start", "x": 12, "y": 4, "w": 280, "h": 20}`,
+the place from the node's top left and the node's size, then `move`s (past its
+edges too) and an `end`, or a `cancel` if Escape is pressed, for the app to put
+back what it changed. It takes the focus when it's pressed. A `click` listener
+over it keeps its own presses.
+
 A node that listens for `click` and has a `drag` prop, `{"group": "3", "rank":
 5}`, can be dragged. Moved more than 4 pixels while pressed, it lets go unclicked
 and takes the nodes of its group of that rank or higher with it (a card and the
@@ -1444,6 +1451,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   node (keeping its id and any transition under way). Widgets
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onScrub` (a `textField` with `scrub`: a number dragged or stepped),
+  `onTrack` (any node: where it's pressed and dragged, as a `TrackEvent`),
   `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`; any node can take `onKey` (a
   `KeyEvent`: the keys nothing focused used), `focusable`, and `onCopy`,

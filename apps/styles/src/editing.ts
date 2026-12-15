@@ -1,9 +1,9 @@
 // The sheet being edited, shared by the panes: its text (the only state there
 // is), what it comes to over the built-in one, and the one way to change it.
 
-import { batch, db, effect, memo, request, signal, type CheckStyleResult, type Doc, type StyleError, type TextControl } from "@idealos/sdk";
+import { batch, db, effect, memo, request, signal, untrack, type CheckStyleResult, type Doc, type StyleError, type TextControl } from "@idealos/sdk";
 import { cascade, type Cascade } from "./cascade.ts";
-import { type Rule, rules, type Scope, type Splice } from "./rules.ts";
+import { type Decl, type Rule, rules, type Scope, type Splice } from "./rules.ts";
 import type { Theme, View } from "./rows.ts";
 import { mistakeRanges } from "./sheet.ts";
 import { writer } from "./writes.ts";
@@ -39,11 +39,23 @@ export interface Editing {
   write(key: string, make: (text: string) => Splice | null, dragging?: boolean): Promise<void>;
   /** Show characters `from` to `to` of the text in the code pane. */
   show(from: number, to: number): void;
+  /** Where in the text to point out what the panel changed. */
+  flashing(): readonly (readonly [number, number])[];
+  /** The panel changed what `find` finds: select it in the code pane, if that's
+   * open, and flash it once the changes stop. */
+  changed(find: (rules: readonly Rule[]) => Decl | undefined): void;
   codeOpen(): boolean;
   setCodeOpen(open: boolean): void;
   /** The code pane's text area. */
   editor: TextControl;
 }
+
+/** How long each blink of a changed declaration is, in ms. */
+const FLASH = 140;
+/** How long it stays lit after them, in ms. */
+const HOLD = 500;
+/** How long a change has to reach the code pane, in ms. */
+const WAIT = 1500;
 
 export interface EditingOptions {
   target: () => string;
@@ -110,8 +122,41 @@ export function editing(o: EditingOptions): Editing {
     return id === undefined ? Promise.resolve() : writes(id, key, make, dragging);
   };
 
+  // The text the code pane shows follows the database, so what was changed is
+  // looked for each time that does.
+  const [change, setChange] = signal<{ find: (rules: readonly Rule[]) => Decl | undefined } | null>(null);
+  const [flashing, setFlashing] = signal<readonly (readonly [number, number])[]>([]);
+  let flash: ReturnType<typeof setTimeout> | undefined;
+  effect(() => {
+    const decl = change()?.find(parsed());
+    if (flash !== undefined) clearTimeout(flash);
+    if (!decl) return setFlashing([]);
+    const { start, end } = decl;
+    const range = [[start, end]] as const;
+    // (Which brings it into view.)
+    o.editor.select(start, end);
+    setFlashing(range);
+    const blink = (times: number) => {
+      flash = setTimeout(() => {
+        setFlashing(times % 2 === 0 ? [] : range);
+        if (times > 1) return blink(times - 1);
+        // Typing in the code later is none of its business.
+        flash = setTimeout(() => setChange(null), HOLD);
+      }, FLASH);
+    };
+    blink(4);
+  });
+
   return {
-    css, doc, target, builtin, scope, setScope, theme, status, failed, fail, mistakes, marks, write, codeOpen, setCodeOpen,
+    css, doc, target, builtin, scope, setScope, theme, status, failed, fail, mistakes, marks, flashing, write, codeOpen,
+    changed: (find) => {
+      if (!codeOpen()) return;
+      const to = { find };
+      setChange(to);
+      // One that never shows up (it was taken back, say) isn't waited for.
+      setTimeout(() => change() === to && setChange(null), WAIT);
+    },
+    setCodeOpen,
     rules: parsed,
     cascade: whole,
     view: () => ({ cascade: whole(), rules: parsed(), scope: scope(), theme: theme() }),

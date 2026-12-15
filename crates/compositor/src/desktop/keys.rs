@@ -19,6 +19,14 @@ impl Desktop {
             self.cancel_node_drag();
             return Effect::default();
         }
+        // What's tracked is let go, and its app puts back what it changed.
+        if key == Key::Escape
+            && let Some(&Drag::Track { node, .. }) = self.drag.as_ref()
+        {
+            self.track(node, "cancel", None);
+            self.drag = None;
+            return Effect::default();
+        }
         // And a dragged number: it's what it was.
         if key == Key::Escape && matches!(&self.drag, Some(Drag::Scrub(s)) if s.active) {
             if let Some(Drag::Scrub(s)) = self.drag.take() {

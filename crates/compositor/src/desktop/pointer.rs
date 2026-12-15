@@ -224,6 +224,12 @@ impl Desktop {
             }
             return Effect::default();
         }
+        if let Some(node) = self.apps.track_at(&self.scene, window, x, y, allow) {
+            self.set_focus(Some(node));
+            let at = self.track(node, "start", None);
+            self.drag = Some(Drag::Track { node, at });
+            return Effect::default();
+        }
         if self.apps.press_where(&mut self.scene, window, x, y, allow) {
             if let Some(n) = self.apps_pressed_node(window, x, y)
                 && self.apps.owns(n)
@@ -403,6 +409,22 @@ impl Desktop {
         })
     }
 
+    /// Tell the app of `node`, which is held, where the pointer is on it, in its
+    /// own coordinates (past its edges too, for one dragged off it), unless it
+    /// heard `last` already. Returns where it is.
+    pub(super) fn track(&mut self, node: NodeId, phase: &str, last: Option<(f32, f32)>) -> (f32, f32) {
+        let (x, y) = self.seat.cursor();
+        let (x, y) = self.local(node, x, y);
+        let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) else {
+            return last.unwrap_or_default();
+        };
+        let at = (x - r.x, y - r.y);
+        if last != Some(at) {
+            self.event(node, "track", json!({"phase": phase, "x": at.0, "y": at.1, "w": r.w, "h": r.h}));
+        }
+        at
+    }
+
     pub(super) fn release(&mut self) -> Effect {
         if std::mem::take(&mut self.swallow_release) {
             return Effect::default();
@@ -505,6 +527,11 @@ impl Desktop {
                 if self.scene.node(node).is_some() {
                     self.follow_link(node, i);
                 }
+                Effect::default()
+            }
+            Some(Drag::Track { node, .. }) => {
+                self.track(node, "end", None);
+                self.hover();
                 Effect::default()
             }
             Some(Drag::Scrub(s)) => {
@@ -631,6 +658,7 @@ impl Desktop {
         }
         Some(match self.drag.as_ref()? {
             Drag::Slider(_) => "slider",
+            Drag::Track { .. } => "track",
             Drag::Scrub(_) => "number",
             Drag::Text(_) | Drag::Cells { .. } | Drag::ReadText { .. } => "select",
             Drag::Split(_) => "split",
@@ -926,6 +954,7 @@ impl Desktop {
                 }
                 Drag::Slider(n)
             }
+            Drag::Track { node, at } => Drag::Track { node, at: self.track(node, "move", Some(at)) },
             Drag::Scrub(mut s) => {
                 let (x, _) = self.local(s.node, x, y);
                 let to = self.scene.node(s.node).and_then(|n| s.drag(&n.props, x));

@@ -82,6 +82,7 @@ const HANDLERS: Record<string, string> = {
   onSelect: "select",
   onReorder: "reorder",
   onScrub: "scrub",
+  onTrack: "track",
   onSelectionChange: "selection",
   onActivate: "activate",
   onExpand: "expand",
@@ -112,7 +113,7 @@ const RENAMED: Record<string, string> = {
 };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
-const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "paste"]);
+const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "paste", "track"]);
 
 type Handler = (value: unknown) => void;
 
@@ -214,6 +215,21 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
 }
 
 /** Layout props every node takes. */
+/** Where a node is being pressed: see `onTrack`. */
+export interface TrackEvent {
+  /** Just pressed, dragged since, let go, or taken back with Escape (put back
+   * what the drag changed). */
+  phase: "start" | "move" | "end" | "cancel";
+  /** Where, from the node's left. Dragged off the node, it's past its edges. */
+  x: number;
+  /** Where, from its top. */
+  y: number;
+  /** The node's width. */
+  w: number;
+  /** Its height. */
+  h: number;
+}
+
 /** A state a style sheet can ask for (`button:hover`). */
 export type WidgetState = "hover" | "active" | "focus" | "disabled" | "checked" | "selected" | "odd";
 
@@ -284,6 +300,15 @@ export interface Common {
    * The app needs no `clipboard` capability for this: the user pasted.
    */
   onPaste?: (e: PasteEvent) => void;
+  /**
+   * The pointer pressed the node and, until it's let go, where it goes: to make
+   * a control of your own that's dragged, such as a dial. The node holds the
+   * pointer meanwhile, off its edges too. A node over it that takes clicks keeps
+   * its own presses; other widgets in it don't get theirs. Dragging needs a
+   * pointer, so take the arrow keys too (`onKey` with `focusable`: pressing the
+   * node focuses it), or offer a field for the same value.
+   */
+  onTrack?: (e: TrackEvent) => void;
   /** With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. */
   focusable?: Prop<boolean>;
   /**
@@ -852,6 +877,12 @@ export interface TextAreaProps extends TextProps {
    * theme's `--danger`. A checker sets them as the text changes; `[]` clears.
    */
   marks?: Prop<readonly (readonly [number, number])[]>;
+  /**
+   * Stretches of the text to point out, as `marks` gives them, tinted in the
+   * theme's `--accent`: what something outside the text just changed, say.
+   * (A selection shows only while the area has the focus.) `[]` clears.
+   */
+  highlight?: Prop<readonly (readonly [number, number])[]>;
 }
 
 /** Several lines of editable text. */
