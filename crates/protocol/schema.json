@@ -8783,7 +8783,7 @@
           "type": "number"
         },
         "total": {
-          "description": "From starting the runtime to having the speech, loading the model included.",
+          "description": "From asking for the speech to having it, loading the voice's model\nincluded when it wasn't loaded already.",
           "format": "double",
           "type": "number"
         }

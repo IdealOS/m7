@@ -9,9 +9,11 @@
 //!
 //! With `stream` set, `speak` makes the speech a piece at a time (a sentence or
 //! a few) and plays each piece as soon as it's made, making the next while it
-//! plays: the first sound comes after the first sentence is made, not the whole
-//! text. The runtime makes a whole file per run, so each piece is a run of its
-//! own, loading the model again; a short text is quicker to hear without it.
+//! plays: the first sound comes soon after the first sentence is made, not the
+//! whole text. It starts only once the rest can be expected to be made in time,
+//! so a voice slower than it's spoken starts later instead of pausing. speechd
+//! keeps the last voice used loaded for a few minutes, so the next utterance is
+//! made sooner than the first.
 //!
 //! One utterance at a time: a new `speak` stops the one before, whose request
 //! ends with the error [`code::STOPPED`]. The speech plays as audiod's sound
@@ -43,7 +45,7 @@ pub const MAX_TEXT: usize = 2_000;
 /// | `install` | none           | null once the voices, recognizers and runtime are in; streamed, [`crate::progress::Part`]s first |
 ///
 /// `install` fetches everything from the sherpa-onnx releases on GitHub (about
-/// 630 MB of archives, of which 340 MB is kept), checks each archive's SHA-256,
+/// 300 MB of archives, of which 340 MB is kept), checks each archive's SHA-256,
 /// and swaps the new voices directory in for the old only once all are in, so a
 /// failed or cancelled install leaves the voices there as they were. Its
 /// progress counts the archives' bytes, with the one being fetched as its
@@ -116,7 +118,8 @@ pub struct SpeakParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Timing {
-    /// From starting the runtime to having the speech, loading the model included.
+    /// From asking for the speech to having it, loading the voice's model
+    /// included when it wasn't loaded already.
     pub total: f64,
     /// Making the speech, without loading the model.
     pub generate: f64,

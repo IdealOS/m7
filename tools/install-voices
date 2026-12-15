@@ -2,8 +2,8 @@
 # Put the speech runtime, the voices speechd speaks with and the recognizers it
 # listens with (crates/speechd) in a device's voices directory, /data/voices, or
 # with --local in this Mac's, ~/.local/share/idealos/voices (for make mac). They
-# aren't in the image: about 340 MB, fetched from the sherpa-onnx releases on
-# GitHub and checked against the SHA-256 sums below, and kept in target/voices so
+# aren't in the image: about 340 MB (300 MB to fetch), from the sherpa-onnx
+# releases on GitHub, checked against the SHA-256 sums below, and kept in target/voices so
 # they're fetched once.
 #
 # The runtime is sherpa-onnx 1.13.8, the last release with eSpeak NG built in to
@@ -44,14 +44,14 @@ MOON_BASE=sherpa-onnx-moonshine-base-en-quantized-2026-02-27
 MOON_BASE_SHA=43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891
 if [ "$HOST" = --local ]; then
 	case "$(uname -s)-$(uname -m)" in
-	Darwin-arm64) RUNTIME=sherpa-onnx-$VERSION-osx-arm64-static RUNTIME_SHA=d97d56f677168b0a35cf96e587f65e4f036fe5776e40476e4f84e3f47cd4d978 ;;
-	Darwin-x86_64) RUNTIME=sherpa-onnx-$VERSION-osx-x64-static RUNTIME_SHA=74dccfe7e35c6d0cc63021d4e85e4c83d73d93a30de336f358046eb7f41f36d8 ;;
-	Linux-x86_64) RUNTIME=sherpa-onnx-$VERSION-linux-x64-static RUNTIME_SHA=d265986f7b990026e45bca573415575140106a2c663014924037d8f2c2e297cc ;;
+	Darwin-arm64) RUNTIME=sherpa-onnx-$VERSION-osx-arm64-shared RUNTIME_SHA=b10e5c7e2c30ea03de9c442655d14860d9edc475c6251d58a8f5f06e913a1d56 ;;
+	Darwin-x86_64) RUNTIME=sherpa-onnx-$VERSION-osx-x64-shared RUNTIME_SHA=54aad64acee9d2d596535a6080d6f22602a720af5460e1d50461b1e1b06bee40 ;;
+	Linux-x86_64) RUNTIME=sherpa-onnx-$VERSION-linux-x64-shared RUNTIME_SHA=c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4 ;;
 	*) echo "install-voices: no runtime for $(uname -s) $(uname -m) here"; exit 1 ;;
 	esac
 else
-	RUNTIME=sherpa-onnx-$VERSION-linux-aarch64-static
-	RUNTIME_SHA=d1c621ed68f2ff77738505ba0137b947141c27e431c12f266a6b4ba218e78a4e
+	RUNTIME=sherpa-onnx-$VERSION-linux-aarch64-shared-cpu
+	RUNTIME_SHA=4e3734f82bc1379fd91f219f5869c7e9d03b7a4f7561907d8abca4849c51a789
 	. "$REPO/tools/_device.sh"
 	require_lease exclusive
 fi
@@ -85,8 +85,9 @@ fetch "$RELEASES/asr-models/$MOON_BASE.tar.bz2" "$MOON_BASE.tar.bz2" "$MOON_BASE
 OUT="$CACHE/voices"
 rm -rf "$OUT" "$CACHE/x"
 mkdir -p "$OUT/runtime" "$OUT/piper-lessac-medium" "$OUT/kitten-nano" "$OUT/clips" "$CACHE/x"
-tar xjf "$CACHE/$RUNTIME.tar.bz2" -C "$CACHE/x" "$RUNTIME/bin/sherpa-onnx-offline-tts" "$RUNTIME/bin/sherpa-onnx-offline"
-mv "$CACHE/x/$RUNTIME/bin/sherpa-onnx-offline-tts" "$CACHE/x/$RUNTIME/bin/sherpa-onnx-offline" "$OUT/runtime/"
+tar xjf "$CACHE/$RUNTIME.tar.bz2" -C "$CACHE/x"
+r="$CACHE/x/$RUNTIME"
+mv "$r/bin/sherpa-onnx-offline" "$r"/lib/libsherpa-onnx-c-api.* "$r"/lib/libonnxruntime.* "$OUT/runtime/"
 tar xjf "$CACHE/$PIPER.tar.bz2" -C "$CACHE/x"
 p="$CACHE/x/$PIPER"
 mv "$p/en_US-lessac-medium.onnx" "$p/tokens.txt" "$p/espeak-ng-data" "$p/MODEL_CARD" "$OUT/piper-lessac-medium/"

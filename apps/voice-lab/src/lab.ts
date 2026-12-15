@@ -131,14 +131,14 @@ export function anyMissing(voices: Voice[], recognizers: Recognizer[], clips: Cl
 export function installText(install: Install, missing: boolean): string {
   switch (install.kind) {
     case "installing":
-      return "Installing the voices. This fetches about 630 MB from GitHub and keeps 340 MB.";
+      return "Installing the voices. This fetches about 300 MB from GitHub and keeps 340 MB.";
     case "done":
       return "The voices are installed.";
     case "failed":
       return `Installing the voices failed: ${install.message}`;
     case "idle":
       return missing
-        ? "The voices aren't installed. Install them from GitHub: about 630 MB to fetch, 340 MB kept."
+        ? "The voices aren't installed. Install them from GitHub: about 300 MB to fetch, 340 MB kept."
         : "The voices are installed.";
   }
 }

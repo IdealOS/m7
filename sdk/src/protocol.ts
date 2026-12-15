@@ -3275,7 +3275,10 @@ export type TimelineParams = {
 
 /** How long making an utterance took, in seconds. */
 export type Timing = {
-  /** From starting the runtime to having the speech, loading the model included. */
+  /**
+   * From asking for the speech to having it, loading the voice's model
+   * included when it wasn't loaded already.
+   */
   total: number;
   /** Making the speech, without loading the model. */
   generate: number;

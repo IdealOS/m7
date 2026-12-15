@@ -370,32 +370,32 @@ copies the JSON an app ships for `sound.define`.
 | `listen` | `{recognizer, source}` | `{text, timing, speech?}`; streamed, `{state: "synthesizing"}` (a round trip only) then `{state: "recognizing", speech?}` first |
 | `install` | none | null once the voices, recognizers and runtime are in; streamed, `{progress}` parts first |
 
-`timing` is `{total, generate, audio, rtf}` in seconds: from starting the runtime
-to having the speech (`total`, loading the model included), making it
+`timing` is `{total, generate, audio, rtf}` in seconds: from asking for
+the speech to having it (`total`, loading the voice included if it wasn't loaded), making it
 (`generate`), how long it is (`audio`), and `generate / audio` (`rtf`, under 1 is
 faster than it's spoken). `firstSound` is the seconds from the request to the
 speech starting to play. The text is 1 to 2,000 bytes.
 
-With `stream: true`, `speak` makes the speech a piece at a time and plays each
-piece as soon as it's made, making the next while it plays, so it's heard after
-the first sentence is made rather than all of it. The first piece is the first
-sentence; each later one is a sentence or a few, at least as long as the one
-before (from 80 bytes up to 400), so it tends to be made before the one before
-has been heard. The runtime only writes a whole file per run, and loads the model
-each time, so each piece is a run of its own: a stream spends a little more CPU
-in all, and a pause between pieces is the sentence's end. Each piece's
-`speaking` part has its own `timing` and `piece: {index, count}`; the answer's
-`timing` adds the pieces' up, and `pieces` is how many there were (1 without
-`stream`). A piece that fails ends the `speak` with `failed` after the ones before
-it have been heard.
+With `stream: true`, `speak` makes the speech a piece at a time, a sentence each
+(very short ones after the first go together, and one over 400 bytes is cut at a
+comma), and plays the first while it makes the next. It starts as soon as the
+rest can be expected to be made in time, going by how the pieces so far went: a
+voice faster than it's spoken starts after a sentence or so, and a slower one
+waits just long enough not to pause. Each piece's `speaking` part has its own
+`timing` and `piece: {index, count}`; the answer's `timing` adds the pieces' up,
+and `pieces` is how many there were (1 without `stream`). A piece that fails ends
+the `speak` with `failed` after the ones before it have been heard.
 
-One utterance at a time:
-a new `speak`, `stop`, or cancelling a streamed `speak` stops the one under way,
+One utterance at a time: a new `speak`, `stop`, or cancelling a streamed `speak` stops the one under way,
 whose request ends with `stopped`.
 
 The voices are neural models run on the CPU by the sherpa-onnx runtime (1.13.8,
-the last with a phonemizer built in), once per utterance, sandboxed: no network,
-its own Unix user, and a directory of its own to write the speech to.
+the last with a phonemizer built in). speechd speaks with its engine, itself run
+again as `speechd --engine`, which opens sherpa-onnx's C library and keeps one
+voice loaded: the first utterance waits for that, later ones don't. It's let go
+after 5 minutes unused. It's sandboxed: no network, its own Unix user, and
+nowhere to write (the speech comes back over a pipe). A `stop` while speech is
+being made ends it, and the next `speak` loads the voice again.
 `piper-lessac-medium` is Piper (VITS) at 22 kHz, about 1.6x faster than it's
 spoken on a Pi 4; `kitten-nano` is Kitten TTS 0.8 nano (fp32) at 24 kHz, a
 little slower than it's spoken there (int8 models are slower still on a Pi 4).
@@ -403,8 +403,7 @@ They aren't in the image (about 340 MB): `install` fetches them (Voice Lab's
 Install button asks for it), as `tools/install-voices HOST` does from a Mac, into
 `/data/voices` on a device, or `~/.local/share/idealos/voices` for `make mac`
 (`tools/install-voices --local` too). It streams the same archives from the
-sherpa-onnx releases on GitHub (about 630 MB, the runtime's mostly programs it
-doesn't keep) through bzip2 and tar, keeps only the files it needs, checks each
+sherpa-onnx releases on GitHub (about 300 MB) through bzip2 and tar, keeps only the files it needs, checks each
 archive's SHA-256 and size, and swaps the new directory in only once all are in:
 a failed or cancelled install leaves the voices there as they were. Its progress
 counts the archives' bytes, with the archive being fetched as its `step`. One at

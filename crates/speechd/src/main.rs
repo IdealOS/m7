@@ -1,10 +1,11 @@
 //! `speechd [--socket PATH] [--voices DIR] [--scratch DIR] [--fake WAV]`: run the
 //! `speech` service. The voices (and the runtime) are in DIR, where
 //! `tools/install-voices` puts them: `/data/voices` on the device, else
-//! `~/.local/share/idealos/voices` (on a Mac, for `make mac`). Each utterance is made in
-//! a directory under the scratch directory. `--fake` "speaks" every utterance as a
+//! `~/.local/share/idealos/voices` (on a Mac, for `make mac`). Speech is written, and each
+//! recording heard, under the scratch directory. `--fake` "speaks" every utterance as a
 //! copy of WAV, and hears every `listen` as the same sentence, without the
-//! runtime.
+//! runtime. (`speechd --engine VOICE DIR` is the process it speaks with, which it
+//! starts itself.)
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,6 +35,7 @@ fn default_voices() -> PathBuf {
 }
 
 fn main() {
+    speechd::engine::serve_if_asked();
     service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let mut voices: Option<PathBuf> = None;
@@ -71,7 +73,7 @@ fn main() {
         ),
         None => {
             let sandboxed = std::env::var_os("IDEALOS_NO_SANDBOX").is_none();
-            let runtime = Arc::new(Runtime { voices: voices.clone(), scratch, sandboxed });
+            let runtime = Arc::new(Runtime::new(voices.clone(), scratch, sandboxed));
             (runtime.clone(), runtime)
         }
     };

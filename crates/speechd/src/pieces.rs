@@ -1,16 +1,16 @@
 //! Cutting text into pieces to make one after another, for a `stream`ed `speak`.
 //!
-//! The runtime makes a whole file per run and loads the model each time, so a
-//! piece is a sentence or a few: the first is the first sentence alone (to be
-//! heard soon), and each later one is at least as long as the one before, up to
-//! [`LONGEST`], so making the next tends to take no longer than hearing this one.
-//! A sentence longer than [`LONGEST`] is cut at a comma, else between words.
+//! The engine gives back a piece only once all of it is made, so the pieces are
+//! sentences: the shortest that still sound as they would in the whole text. A
+//! few short ones after the first go together, and a sentence longer than
+//! [`LONGEST`] is cut at a comma, else between words.
 
 /// The longest piece, in bytes, unless a word is longer.
 pub const LONGEST: usize = 400;
 
-/// The shortest a piece after the first grows to, in bytes, when there's enough.
-pub const SHORTEST_LATER: usize = 80;
+/// A piece after the first that's shorter than this, in bytes, takes the next
+/// sentence too: making a very short one takes longer for what's heard of it.
+pub const SHORT: usize = 40;
 
 /// Words that end in a full stop without ending the sentence.
 const ABBREVIATIONS: &[&str] =
@@ -20,16 +20,10 @@ const ABBREVIATIONS: &[&str] =
 pub fn pieces(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for sentence in sentences(text).into_iter().flat_map(cut_long) {
-        let want = match out.len() {
-            0 => 0,
-            1 => SHORTEST_LATER,
-            n => out[n - 1].len().max(SHORTEST_LATER),
-        };
         let later = out.len() > 1;
         match out.last_mut() {
-            // The first piece stays one sentence; a later one takes the next
-            // sentence while it's short of what it wants and there's room.
-            Some(last) if later && last.len() < want && last.len() + 1 + sentence.len() <= LONGEST => {
+            // The first piece stays one sentence, to be heard soon.
+            Some(last) if later && last.len() < SHORT && last.len() + 1 + sentence.len() <= LONGEST => {
                 last.push(' ');
                 last.push_str(&sentence);
             }
@@ -128,26 +122,18 @@ mod tests {
             "Good afternoon. You have three new messages, and your backup finished at two fifteen. The weather today is sunny with a high of sixty two degrees.",
         );
         assert_eq!(p[0], "Good afternoon.");
-        // The second sentence is short of SHORTEST_LATER, so it takes the third.
-        assert_eq!(
-            p[1],
-            "You have three new messages, and your backup finished at two fifteen. The weather today is sunny with a high of sixty two degrees."
-        );
-        assert_eq!(p.len(), 2);
+        assert_eq!(p[1], "You have three new messages, and your backup finished at two fifteen.");
+        assert_eq!(p[2], "The weather today is sunny with a high of sixty two degrees.");
+        assert_eq!(p.len(), 3);
     }
 
     #[test]
     fn short_sentences_after_the_first_are_put_together() {
         let p = pieces("Hi. One. Two. Three. Four. Five.");
-        assert_eq!(p, vec!["Hi.", "One. Two. Three. Four. Five."]);
-        // Each later piece grows to at least the one before.
-        let long =
-            "This sentence is here to be a good deal longer than eighty bytes, so it is a piece alone.";
-        let p = pieces(&format!(
-            "Hi. {long} Short one. Another short one. And a third short one, which ends it."
-        ));
-        assert_eq!(p[1], long);
-        assert!(p[2].len() >= long.len() || p.len() == 3, "{p:?}");
+        assert_eq!(p, ["Hi.", "One. Two. Three. Four. Five."]);
+        let p = pieces("Hi. One. This one is long enough to stand on its own. And so is this one, the last.");
+        assert_eq!(p[1], "One. This one is long enough to stand on its own.");
+        assert_eq!(p.len(), 3);
     }
 
     #[test]
