@@ -25,10 +25,15 @@ pub const LIBRARY: &str = if cfg!(target_os = "macos") {
 pub const ONNX_LIBRARY: &str =
     if cfg!(target_os = "macos") { "runtime/libonnxruntime.dylib" } else { "runtime/libonnxruntime.so" };
 
-/// Threads the runtime uses. Two leave the Pi 4's other cores to the
-/// compositor and apps, and on a Pi 4 four are hardly faster (Piper's real-time
-/// factor is 0.62 with four, 0.65 with two).
-pub const THREADS: u32 = 2;
+/// Threads a voice speaks with: all of a Pi 4's cores. Against two, Piper's
+/// real-time factor there is 0.42, not 0.58, and Kitten's 0.83, not 1.04: faster
+/// than it's spoken. While speech is made, an animation over the whole screen
+/// takes 47 ms a frame, not 43 (41 with no speech). Three threads cost it as much.
+pub const THREADS: u32 = 4;
+
+/// The niceness the engine runs at, so audiod, the compositor and apps get a core
+/// before it does. It counts only among programs of one session, as session's are.
+pub const NICE: i32 = 10;
 
 /// Which of sherpa-onnx's model families a voice is: their files differ.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,7 +61,7 @@ pub const VOICES: &[Known] = &[
     Known {
         id: "piper-lessac-medium",
         name: "Piper (lessac, medium)",
-        description: "Piper VITS, 63 MB. About 1.6x faster than it's spoken on a Pi 4.",
+        description: "Piper VITS, 63 MB. About 2.3x faster than it's spoken on a Pi 4.",
         license: "MIT model; voice from the Blizzard 2013 lessac data, which limits its use",
         sample_rate: 22_050,
         model: Model::Vits { model: "en_US-lessac-medium.onnx" },
@@ -64,7 +69,7 @@ pub const VOICES: &[Known] = &[
     Known {
         id: "kitten-nano",
         name: "Kitten nano",
-        description: "Kitten TTS 0.8 nano, 60 MB. A little slower than it's spoken on a Pi 4 (RTF about 1.2).",
+        description: "Kitten TTS 0.8 nano, 60 MB. A little faster than it's spoken on a Pi 4 (RTF about 0.8).",
         license: "Apache-2.0",
         sample_rate: 24_000,
         model: Model::Kitten { model: "model.fp32.onnx" },

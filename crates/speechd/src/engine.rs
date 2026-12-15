@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::synth::{Failed, MAX_WAV, RUNTIME_MEMORY, RUNTIME_TIME, RUNTIME_USER, last_lines, spawn};
-use crate::voices::{self, Known, Model, THREADS};
+use crate::voices::{self, Known, Model, NICE, THREADS};
 
 /// The argument that makes speechd the engine.
 const FLAG: &str = "--engine";
@@ -241,6 +241,11 @@ fn serve(voice: &str, dir: &Path) -> Result<(), String> {
         }
         std::fs::File::from_raw_fd(out)
     };
+    // Before the voice is loaded: the library's threads start then, and take it on.
+    // SAFETY: setpriority(2) on this process takes only numbers.
+    if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, NICE) } < 0 {
+        eprintln!("can't stand back for other programs: {}", std::io::Error::last_os_error());
+    }
     let tts = Tts::load(voice, dir)?;
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
