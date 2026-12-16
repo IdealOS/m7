@@ -929,9 +929,9 @@ impl Worker {
     /// `after`. Mail a kept snapshot still has as live stays until that snapshot
     /// goes, so its pictures are there if the snapshot is restored.
     fn purge(&mut self, after: i64) -> db::Result<db::Purged> {
-        let oldest = self.snapshots.list()?.iter().map(|s| s.taken).min().unwrap_or(i64::MAX);
-        let before = (now_ms() - KEEP_DELETED_MAIL.as_millis() as i64).min(oldest);
-        self.store.purge_deleted(&protocol::mail::TYPES, before, after, PURGE_BATCH)
+        let snapshots: Vec<i64> = self.snapshots.list()?.iter().map(|s| s.taken).collect();
+        let before = now_ms() - KEEP_DELETED_MAIL.as_millis() as i64;
+        self.store.purge_deleted(&protocol::mail::TYPES, before, &snapshots, after, PURGE_BATCH)
     }
 
     /// Thin history out and delete the blobs nothing needs, logging what went.

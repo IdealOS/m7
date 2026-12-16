@@ -526,8 +526,9 @@ async fn mail_a_kept_snapshot_has_is_not_erased() {
         let name = format!("snapshot-{}-{}.db", now - 10 * DAY_MS, store.newest_change_set().unwrap());
         store.connection().execute("VACUUM INTO ?1", [dir.join(name).to_string_lossy()]).unwrap();
         store.delete(&id, "t").unwrap();
-        let sql = "UPDATE documents SET deleted = ?2 WHERE id = ?1";
-        store.connection().execute(sql, rusqlite::params![id, now - 8 * DAY_MS]).unwrap();
+        let sql = "UPDATE documents SET created = ?2, deleted = ?3 WHERE id = ?1";
+        let times = rusqlite::params![id, now - 11 * DAY_MS, now - 8 * DAY_MS];
+        store.connection().execute(sql, times).unwrap();
         store
     };
     let s = Setup::start_with("purge-snapshot", open).await;
