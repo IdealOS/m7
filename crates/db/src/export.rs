@@ -97,7 +97,7 @@ impl Read<'_> {
     pub fn for_each_doc(
         &self,
         left_out: &[String],
-        mut f: impl FnMut(DocParts) -> Result<()>,
+        f: impl FnMut(DocParts) -> Result<()>,
     ) -> Result<LeftOut> {
         let types = serde_json::to_string(left_out).expect("strings serialize");
         // length() of a blob is in its record header: SQLite doesn't read the blob.
@@ -109,6 +109,14 @@ impl Read<'_> {
             [&types],
             |r| Ok(LeftOut { docs: r.get::<_, i64>(0)? as u64, bytes: r.get::<_, i64>(1)? as u64 }),
         )?;
+        self.each_doc(left_out, f)?;
+        Ok(skipped)
+    }
+
+    /// [`Read::for_each_doc`] without counting what's left out, which looks up every
+    /// mail document's size.
+    pub fn each_doc(&self, left_out: &[String], mut f: impl FnMut(DocParts) -> Result<()>) -> Result<()> {
+        let types = serde_json::to_string(left_out).expect("strings serialize");
         let mut docs = self.tx.prepare(
             "SELECT d.doc, d.id, d.type, d.created, d.updated, d.creator, s.snapshot
              FROM documents d JOIN doc_state s ON s.doc = d.doc
@@ -129,7 +137,7 @@ impl Read<'_> {
                 changes: changes.query_map([row], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?,
             })?;
         }
-        Ok(skipped)
+        Ok(())
     }
 
     /// The blobs live documents not of a type in `left_out` refer to, as (SHA-256

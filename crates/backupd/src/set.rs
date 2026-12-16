@@ -477,8 +477,14 @@ mod tests {
         set_field(&mut a, serde_json::json!({"$blob": first}), then);
         a.back_up(&set);
         set_field(&mut a, serde_json::Value::Null, then + 3_600_000);
-        let done =
-            db::compact_history(&mut a.store, &a.blobs, then + 100 * day, &db::Retention::default()).unwrap();
+        let done = db::compact_history(
+            &mut a.store,
+            &a.blobs,
+            then + 100 * day,
+            &db::Retention::default(),
+            &Default::default(),
+        )
+        .unwrap();
         assert_eq!(done.blobs, 1);
         let later = a.add(b"in a's later backups");
         for _ in 0..3 {

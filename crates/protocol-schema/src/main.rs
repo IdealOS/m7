@@ -67,6 +67,10 @@ fn document() -> Value {
     g.subschema_for::<db::SnapshotsResult>();
     g.subschema_for::<db::RestoreParams>();
     g.subschema_for::<db::RestoreResult>();
+    g.subschema_for::<db::RestorePointsResult>();
+    g.subschema_for::<db::TakeRestorePointResult>();
+    g.subschema_for::<db::GoBackParams>();
+    g.subschema_for::<db::GoBackResult>();
     g.subschema_for::<db::PinParams>();
     g.subschema_for::<db::CompactResult>();
     g.subschema_for::<db::CacheBlobParams>();

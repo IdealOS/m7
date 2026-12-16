@@ -2360,6 +2360,67 @@
       ],
       "type": "object"
     },
+    "GoBackParams": {
+      "description": "Params of `go_back`: put documents back as they were in a restore point. For\nsystem services and tools only. Documents made since stay, and so does mail.",
+      "properties": {
+        "docs": {
+          "description": "Only these documents, by id; all of the point's if absent.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "taken": {
+          "description": "The restore point's `taken`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "taken"
+      ],
+      "type": "object"
+    },
+    "GoBackResult": {
+      "description": "Result of `go_back`.",
+      "properties": {
+        "brought_back": {
+          "description": "Deleted documents brought back.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "change_set": {
+          "description": "The change set that did it, which `undo` takes; none if everything was as it\nhad been.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "changed": {
+          "description": "Documents whose data was put back.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "same": {
+          "description": "Documents that were the same already.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "changed",
+        "brought_back",
+        "same"
+      ],
+      "type": "object"
+    },
     "Gpu": {
       "description": "The GPU.",
       "properties": {
@@ -6959,6 +7020,54 @@
       ],
       "type": "object"
     },
+    "RestorePointInfo": {
+      "description": "A restore point: every document but mail as it was then, kept on the device.\ndbd takes one an hour when anything changed, and keeps them all for a day, the\nlast of each day for a month and the last of each week for a year.",
+      "properties": {
+        "change_set": {
+          "description": "The newest change set it holds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "docs": {
+          "description": "How many documents it holds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "taken": {
+          "description": "When it was taken, in ms since the epoch: what names it.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "taken",
+        "change_set",
+        "docs"
+      ],
+      "type": "object"
+    },
+    "RestorePointsResult": {
+      "description": "Result of `restore_points`: newest first, and what they take on disk together.",
+      "properties": {
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/RestorePointInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "points",
+        "bytes"
+      ],
+      "type": "object"
+    },
     "RestoreResult": {
       "description": "Result of `restore`: the snapshot of the state it replaced, so restoring that\none undoes the restore.",
       "properties": {
@@ -9271,6 +9380,22 @@
         "system"
       ],
       "type": "string"
+    },
+    "TakeRestorePointResult": {
+      "description": "Result of `take_restore_point`: the new one, or none if nothing has changed\nsince the newest.",
+      "properties": {
+        "taken": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestorePointInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
     },
     "TapAppEvent": {
       "description": "One part of a `tap_app` stream: one message, summarized.",

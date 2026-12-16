@@ -76,11 +76,14 @@ lives in blobs, named by their SHA-256.
 | `snapshot`, `snapshots` | none | take one now; list them |
 | `restore` | `{name, adopt?}` | `{saved}`: the snapshot of what it replaced |
 | `pin` | `{id, change_set, pinned?}` | null: history compaction keeps that version |
+| `restore_points` | none | `{points: [{taken, change_set, docs}], bytes}`, newest first |
+| `take_restore_point` | none | `{taken?}`: the new one, or nothing if nothing changed |
+| `go_back` | `{taken, docs?}` | `{change_set?, changed, brought_back, same}`: documents put back as they were |
 | `compact` | none | `{versions, change_sets, blobs, blob_bytes}`: what it removed |
 
-`restore` and `compact` are for system services and tools (an app may `pin`
+`restore`, `go_back` and `compact` are for system services and tools (an app may `pin`
 versions of documents it may change); `stats` and
-the snapshot methods need the `storage` capability.
+the snapshot and restore point methods need the `storage` capability.
 
 **Queries** look like `{"type": "Email", "where": {"from.address": "a@x"},
 "orderBy": [["date", "desc"]], "limit": 50}`. Filters use `$eq`, `$ne`, `$gt`,
@@ -98,6 +101,13 @@ document last changed and when it was made.
 version of each day, and after a year, of each week. Creations and pinned
 versions always stay. dbd compacts once a day and then deletes blobs no live
 document and no kept version uses.
+
+**Restore points** hold every document but mail as it was at a moment, in a small
+file beside the database. dbd takes one an hour when anything changed, and keeps
+them all for a day, the last of each day for 30 days and the last of each week for a
+year. `go_back` puts all of a point's documents, or only those named, back as they
+were, as one change set that `undo` takes. Documents made since stay, and so does
+mail. Files a kept point needs aren't deleted.
 
 **Deleted documents** keep their state and history, so a delete can be undone.
 Deleted mail (Email, Thread, Label and MailAccount) is the exception: Gmail has it,

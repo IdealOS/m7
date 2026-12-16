@@ -83,6 +83,25 @@ pub fn merge(map: &LoroMap, patch: &Map<String, Value>) -> LoroResult<()> {
     Ok(())
 }
 
+/// Make `map` hold exactly `want`, writing only what differs. Text that differs
+/// becomes a plain string (until it's next spliced).
+pub fn replace(map: &LoroMap, want: &Map<String, Value>) -> LoroResult<()> {
+    let gone: Vec<String> = map.keys().map(|k| k.to_string()).filter(|k| !want.contains_key(k)).collect();
+    for k in gone {
+        map.delete(&k)?;
+    }
+    for (k, v) in want {
+        match (v, map.get(k)) {
+            (Value::Object(o), Some(ValueOrContainer::Container(Container::Map(inner)))) => {
+                replace(&inner, o)?
+            }
+            (_, current) if current.as_ref().map(to_json).as_ref() == Some(v) => {}
+            _ => set(map, k, v)?,
+        }
+    }
+    Ok(())
+}
+
 /// A merge patch's nulls inside a new object mean "absent", so a replaced object
 /// is stored without them (RFC 7396 applies the patch to an empty object).
 fn strip_nulls(v: &Value) -> Value {

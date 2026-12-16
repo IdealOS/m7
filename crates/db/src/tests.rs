@@ -2064,7 +2064,7 @@ fn compaction_deletes_only_the_blobs_nothing_needs() {
     std::fs::File::open(blobs.path(&stray).unwrap()).unwrap().set_modified(long_ago).unwrap();
     let (uploading, _) = blobs.write(&mut &b"being uploaded"[..], blobs::MAX_BLOB_BYTES).unwrap();
 
-    let done = compact_history(&mut s, &blobs, NOW, &Retention::default()).unwrap();
+    let done = compact_history(&mut s, &blobs, NOW, &Retention::default(), &Default::default()).unwrap();
     assert_eq!(done.blobs, 3, "{done:?}");
     assert_eq!(done.blob_bytes, (b"thinned".len() + b"never used".len()) as u64 + stray_size);
     for h in [&thinned, &unused, &stray] {
@@ -2079,7 +2079,10 @@ fn compaction_deletes_only_the_blobs_nothing_needs() {
     let delete = s.history(&d).unwrap().last().unwrap().change_set;
     s.undo(delete, "t").unwrap();
     assert_eq!(s.get(&d).unwrap().data["f"], blob(&deleted));
-    assert_eq!(compact_history(&mut s, &blobs, NOW, &Retention::default()).unwrap().blobs, 0);
+    assert_eq!(
+        compact_history(&mut s, &blobs, NOW, &Retention::default(), &Default::default()).unwrap().blobs,
+        0
+    );
 }
 
 #[test]

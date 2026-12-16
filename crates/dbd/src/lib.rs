@@ -26,7 +26,7 @@
 //! requests; only recording the finished blob waits its turn.
 
 use bus_client::{Client, Incoming};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
@@ -40,13 +40,14 @@ use protocol::bus::{Sender, code as bus_code, valid_app_id};
 use protocol::db::{
     AtParams, AtResult, BacklinkInfo, BlobInfo, CacheBlobParams, CacheUsageResult, ChangeKind, ChangeSetInfo,
     ChangesParams, ChangesResult, CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult,
-    DocsResult, FieldChangeInfo, FindParams, FindResult, HashParams, HistoryResult, IdParams, LinkInfo,
-    LinksResult, MAX_BLOB_BYTES, MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult,
-    PinParams, Query, RestoreParams, RestoreResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams,
-    SnapshotInfo, SnapshotsResult, SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing,
-    SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TrimParams,
-    TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS,
-    VacuumResult, VersionInfo, WatchEvent, code, method,
+    DocsResult, FieldChangeInfo, FindParams, FindResult, GoBackParams, GoBackResult, HashParams,
+    HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_MISSING_BLOBS, MAX_WATCHES,
+    MissingBlobsParams, MissingBlobsResult, PinParams, Query, RestoreParams, RestorePointInfo,
+    RestorePointsResult, RestoreResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SnapshotInfo,
+    SnapshotsResult, SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing,
+    SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH,
+    TakeRestorePointResult, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams,
+    UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -54,8 +55,10 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot};
 
+pub mod restore_points;
 pub mod snapshotter;
 use bus_client::service::{error, parse, to_value};
+use restore_points::RestorePoints;
 use snapshotter::{Snapshotter, now_ms};
 
 /// Who a change is recorded as coming from.
@@ -294,11 +297,15 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             }
             Ok(to_value(TypesResult { types }))
         }
-        method::SNAPSHOT | method::SNAPSHOTS | method::STATS | method::USAGE => {
-            Err(denied(format!("{app} needs the storage capability for {method}")))
-        }
+        method::SNAPSHOT
+        | method::SNAPSHOTS
+        | method::RESTORE_POINTS
+        | method::TAKE_RESTORE_POINT
+        | method::STATS
+        | method::USAGE => Err(denied(format!("{app} needs the storage capability for {method}"))),
         method::RESTORE => Err(denied("only system services may restore a snapshot")),
-        method::TRIM
+        method::GO_BACK
+        | method::TRIM
         | method::VACUUM
         | method::SYNC_TYPES
         | method::SET_SYNC_TYPES
@@ -435,6 +442,10 @@ fn blob_info(b: db::BlobInfo) -> BlobInfo {
     BlobInfo { hash: b.hash, size: b.size, created: b.created, refs: b.refs }
 }
 
+fn point_info(p: db::PointInfo) -> RestorePointInfo {
+    RestorePointInfo { taken: p.taken, change_set: p.change_set, docs: p.docs }
+}
+
 fn snapshot_info(s: db::SnapshotInfo) -> SnapshotInfo {
     SnapshotInfo { name: s.name, taken: s.taken, change_set: s.change_set, bytes: s.bytes }
 }
@@ -484,14 +495,16 @@ pub const VACUUM_MARGIN: u64 = 64 << 20;
 #[derive(Debug, Clone)]
 pub struct Config {
     pub snapshots: PathBuf,
+    /// Restore points (see [`restore_points`]).
+    pub points: PathBuf,
     pub blobs: PathBuf,
 }
 
 impl Config {
-    /// `snapshots/` and `blobs/` next to the database at `db`.
+    /// `snapshots/`, `points/` and `blobs/` next to the database at `db`.
     pub fn beside(db: &std::path::Path) -> Config {
         let dir = db.parent().unwrap_or(std::path::Path::new("."));
-        Config { snapshots: dir.join("snapshots"), blobs: dir.join("blobs") }
+        Config { snapshots: dir.join("snapshots"), points: dir.join("points"), blobs: dir.join("blobs") }
     }
 }
 
@@ -557,6 +570,13 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
         }
         None => None,
     };
+    // Damaged restore points mustn't keep the database from being served.
+    let points = store.connection().path().filter(|p| !p.is_empty()).map(PathBuf::from).and_then(|db| {
+        RestorePoints::open(&config.points, db)
+            .map(Arc::new)
+            .inspect_err(|e| log::error!("dbd: no restore points: {e}"))
+            .ok()
+    });
     let blobs = Arc::new(Blobs::new(&config.blobs).map_err(|e| e.to_string())?);
     let missing = store.missing_indexes().to_vec();
     // Without one, queries go on without the missing indexes until the next start.
@@ -579,8 +599,9 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
     let worker = {
         let flush = flush.clone();
         let blobs = blobs.clone();
+        let points = points.clone();
         std::thread::spawn(move || {
-            work(Worker { store, snapshots, snapshotter, blobs }, queue, parts_tx, &flush)
+            work(Worker { store, snapshots, snapshotter, points, blobs }, queue, parts_tx, &flush)
         })
     };
 
@@ -611,6 +632,25 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
                 }
             }
             log::info!("dbd: titles filled in in {:.1} s", started.elapsed().as_secs_f64());
+        });
+    }
+
+    // Restore points. The task ends with the runtime or the store's thread.
+    if let Some(points) = points {
+        let weak_jobs = jobs.downgrade();
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval_at(
+                tokio::time::Instant::now() + restore_points::CHECK_EVERY,
+                restore_points::CHECK_EVERY,
+            );
+            loop {
+                every.tick().await;
+                if weak_jobs.upgrade().is_none() {
+                    break;
+                }
+                let points = points.clone();
+                let _ = tokio::task::spawn_blocking(move || points.check()).await;
+            }
         });
     }
 
@@ -882,6 +922,8 @@ struct Worker {
     snapshots: Snapshots,
     /// Takes snapshots of the database file on threads of their own.
     snapshotter: Option<Arc<Snapshotter>>,
+    /// Restore points; none for an in-memory store, or if they couldn't be opened.
+    points: Option<Arc<RestorePoints>>,
     blobs: Arc<Blobs>,
 }
 
@@ -936,7 +978,13 @@ impl Worker {
 
     /// Thin history out and delete the blobs nothing needs, logging what went.
     fn compact(&mut self) -> db::Result<db::Compacted> {
-        let done = db::compact_history(&mut self.store, &self.blobs, now_ms(), &db::Retention::default())?;
+        // Failing to read them fails the compaction, rather than lose a file they need.
+        let held = match &self.points {
+            Some(p) => p.points().held_blobs()?,
+            None => HashSet::new(),
+        };
+        let done =
+            db::compact_history(&mut self.store, &self.blobs, now_ms(), &db::Retention::default(), &held)?;
         if done != db::Compacted::default() {
             log::info!(
                 "dbd: compacted history: {} versions, {} change sets, {} blobs ({} bytes)",
@@ -947,6 +995,45 @@ impl Worker {
             );
         }
         Ok(done)
+    }
+
+    /// `restore_points` and `take_restore_point`.
+    fn points_method(&mut self, method: &str) -> Result<Value, BusError> {
+        let points = self.restore_points()?;
+        if method == method::TAKE_RESTORE_POINT {
+            let taken = points.take().map_err(err)?.map(point_info);
+            return Ok(to_value(TakeRestorePointResult { taken }));
+        }
+        let points = points.points();
+        let list = points.list().map_err(err)?.into_iter().map(point_info).collect();
+        Ok(to_value(RestorePointsResult { points: list, bytes: points.bytes().map_err(err)? }))
+    }
+
+    /// `go_back`: documents as they were in a restore point. What's here now goes
+    /// into a point of its own first, beside the change set that undoes it.
+    fn go_back(&mut self, origin: &str, params: Value) -> Result<Value, BusError> {
+        let p: GoBackParams = parse(params)?;
+        let points = self.restore_points()?;
+        let docs = points.points().read(p.taken, p.docs.as_deref()).map_err(err)?;
+        points.take().map_err(err)?;
+        let done = self.store.go_back(&docs, origin).map_err(err)?;
+        log::info!(
+            "dbd: went back to restore point {}: {} documents changed, {} brought back, {} the same",
+            p.taken,
+            done.changed,
+            done.brought_back,
+            done.same
+        );
+        Ok(to_value(GoBackResult {
+            change_set: done.change_set,
+            changed: done.changed,
+            brought_back: done.brought_back,
+            same: done.same,
+        }))
+    }
+
+    fn restore_points(&self) -> Result<Arc<RestorePoints>, BusError> {
+        self.points.clone().ok_or_else(|| error(code::INTERNAL, "there are no restore points here"))
     }
 
     /// One batch of `trim`.
@@ -1233,6 +1320,13 @@ fn work(
                         if may_store(&caller, &grants) =>
                     {
                         w.snapshot_method(&method, params)
+                    }
+                    method::RESTORE_POINTS | method::TAKE_RESTORE_POINT if may_store(&caller, &grants) => {
+                        w.points_method(&method)
+                    }
+                    method::GO_BACK if matches!(caller, Caller::System(_)) => {
+                        let Caller::System(origin) = &caller else { unreachable!("matched") };
+                        w.go_back(origin, params)
                     }
                     method::COMPACT if matches!(caller, Caller::System(_)) => {
                         crate::reply(w.compact().map(|c| CompactResult {

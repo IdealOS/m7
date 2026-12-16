@@ -1110,6 +1110,32 @@ export type GetLoginParams = { id: string; origin?: string | null };
 /** Result of `get`. */
 export type GetResult = { value: string };
 
+/**
+ * Params of `go_back`: put documents back as they were in a restore point. For
+ * system services and tools only. Documents made since stay, and so does mail.
+ */
+export type GoBackParams = {
+  /** The restore point's `taken`. */
+  taken: number;
+  /** Only these documents, by id; all of the point's if absent. */
+  docs?: string[] | null;
+};
+
+/** Result of `go_back`. */
+export type GoBackResult = {
+  /** Documents whose data was put back. */
+  changed: number;
+  /** Deleted documents brought back. */
+  brought_back: number;
+  /** Documents that were the same already. */
+  same: number;
+  /**
+   * The change set that did it, which `undo` takes; none if everything was as it
+   * had been.
+   */
+  change_set?: number | null;
+};
+
 /** The GPU. */
 export type Gpu = {
   /** Its kernel driver, such as `v3d` (a Pi 4) or `virtio_gpu` (QEMU). */
@@ -2793,6 +2819,23 @@ export type RestoreParams = {
 };
 
 /**
+ * A restore point: every document but mail as it was then, kept on the device.
+ * dbd takes one an hour when anything changed, and keeps them all for a day, the
+ * last of each day for a month and the last of each week for a year.
+ */
+export type RestorePointInfo = {
+  /** When it was taken, in ms since the epoch: what names it. */
+  taken: number;
+  /** The newest change set it holds. */
+  change_set: number;
+  /** How many documents it holds. */
+  docs: number;
+};
+
+/** Result of `restore_points`: newest first, and what they take on disk together. */
+export type RestorePointsResult = { points: RestorePointInfo[]; bytes: number };
+
+/**
  * Result of `restore`: the snapshot of the state it replaced, so restoring that
  * one undoes the restore.
  */
@@ -3444,6 +3487,12 @@ export type SystemStyleResult = {
 
 /** The one trust level `adopt` names explicitly. */
 export type SystemTrust = "system";
+
+/**
+ * Result of `take_restore_point`: the new one, or none if nothing has changed
+ * since the newest.
+ */
+export type TakeRestorePointResult = { taken?: RestorePointInfo | null };
 
 /** One part of a `tap_app` stream: one message, summarized. */
 export type TapAppEvent = {

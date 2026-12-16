@@ -31,6 +31,9 @@
 //! osctl [--socket PATH] db snapshot                    take a snapshot now
 //! osctl [--socket PATH] db snapshots                   list snapshots, newest first
 //! osctl [--socket PATH] db restore NAME                replace the database with a snapshot (saving the current state)
+//! osctl [--socket PATH] db restore-points              list restore points (all documents but mail), newest first
+//! osctl [--socket PATH] db take-restore-point          take one now, if anything changed (dbd does hourly)
+//! osctl [--socket PATH] db go-back TAKEN [ID...]       put everything, or those documents, back as it was in one
 //! osctl [--socket PATH] db pin ID CHANGE_SET          keep a version through history compaction
 //! osctl [--socket PATH] db unpin ID CHANGE_SET
 //! osctl [--socket PATH] db compact                     compact history now (dbd does daily)
@@ -151,7 +154,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] db (create TYPE [JSON] | get ID | update ID JSON | delete ID | query JSON \
 | search WORDS... [--type TYPE] [--limit N] | history ID | at ID CHANGE_SET | changes [--limit N] | undo CHANGE_SET \
 | watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas | snapshot | snapshots \
-| restore NAME | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | trim TYPE [WHERE] [--unset F,G] [--batch N] \
+| restore NAME | restore-points | take-restore-point | go-back TAKEN [ID...] | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | trim TYPE [WHERE] [--unset F,G] [--batch N] \
 | vacuum | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
@@ -814,12 +817,14 @@ fn db_command(
                 timeout: Some(VACUUM_TIMEOUT),
             });
         }
-        "schemas" | "snapshot" | "snapshots" => {
+        "schemas" | "snapshot" | "snapshots" | "restore-points" | "take-restore-point" => {
             arity(0, 0)?;
             allowed(&[])?;
             let m = match sub {
                 "schemas" => method::SCHEMAS,
                 "snapshot" => method::SNAPSHOT,
+                "restore-points" => method::RESTORE_POINTS,
+                "take-restore-point" => method::TAKE_RESTORE_POINT,
                 _ => method::SNAPSHOTS,
             };
             (m, json!({}))
@@ -834,6 +839,20 @@ fn db_command(
             arity(1, 1)?;
             allowed(&[])?;
             (method::RESTORE, json!({"name": positional[0]}))
+        }
+        "go-back" => {
+            if positional.is_empty() {
+                return Err("go-back takes a restore point, and documents' ids for only those".into());
+            }
+            allowed(&[])?;
+            let taken: i64 = positional[0]
+                .parse()
+                .map_err(|_| format!("not a restore point (its `taken`): {}", positional[0]))?;
+            let mut params = json!({"taken": taken});
+            if positional.len() > 1 {
+                params["docs"] = json!(positional[1..]);
+            }
+            (method::GO_BACK, params)
         }
         "trim" => {
             arity(1, 2)?;
@@ -926,6 +945,13 @@ mod tests {
         assert_eq!(parse_str("db diff a 0 7").unwrap().1, db("diff", json!({"id": "a", "from": 0, "to": 7})));
         assert_eq!(parse_str("db links a").unwrap().1, db("links", json!({"id": "a"})));
         assert_eq!(parse_str("db snapshots").unwrap().1, db("snapshots", json!({})));
+        assert_eq!(parse_str("db restore-points").unwrap().1, db("restore_points", json!({})));
+        assert_eq!(parse_str("db go-back 12").unwrap().1, db("go_back", json!({"taken": 12})));
+        assert_eq!(
+            parse_str("db go-back 12 a b").unwrap().1,
+            db("go_back", json!({"taken": 12, "docs": ["a", "b"]}))
+        );
+        assert!(parse_str("db go-back").is_err() && parse_str("db go-back yesterday").is_err());
         assert_eq!(
             parse_str("db compact").unwrap().1,
             Command::Call {

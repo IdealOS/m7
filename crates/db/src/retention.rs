@@ -23,6 +23,7 @@
 //! timestamps can be in 1970. Versions and blobs dated before [`CLOCK_FLOOR`] are
 //! never thinned or deleted, since their real age is unknown.
 
+use std::collections::HashSet;
 use std::time::SystemTime;
 
 use loro::Frontiers;
@@ -70,8 +71,15 @@ pub struct Compacted {
 }
 
 /// Thin history in `store` as of `now` (ms since the epoch), then delete the blobs
-/// in `blobs` that nothing needs any more.
-pub fn compact_history(store: &mut Store, blobs: &Blobs, now: i64, r: &Retention) -> Result<Compacted> {
+/// in `blobs` that nothing needs any more: not those in `held`, which restore points
+/// (see `points`) need.
+pub fn compact_history(
+    store: &mut Store,
+    blobs: &Blobs,
+    now: i64,
+    r: &Retention,
+    held: &HashSet<String>,
+) -> Result<Compacted> {
     let (versions, change_sets) = store.thin_history(now, r)?;
     let mut out = Compacted { versions, change_sets, ..Compacted::default() };
     // Cached copies past their time go first, whatever their age.
@@ -81,7 +89,7 @@ pub fn compact_history(store: &mut Store, blobs: &Blobs, now: i64, r: &Retention
         out.blob_bytes += size;
     }
     let before = now - r.blob_grace;
-    for (hash, size) in store.unused_blobs(before)? {
+    for (hash, size) in store.unused_blobs(before)?.into_iter().filter(|(h, _)| !held.contains(h)) {
         // Forget it first: a crash before the file goes leaves a file the database
         // doesn't know, which the next pass deletes.
         if store.forget_blob(&hash)? {
@@ -95,7 +103,7 @@ pub fn compact_history(store: &mut Store, blobs: &Blobs, now: i64, r: &Retention
             .duration_since(SystemTime::UNIX_EPOCH)
             .map(|d| (d.as_millis() as i64) < before)
             .unwrap_or(false);
-        if old && !store.knows_blob(&hash)? {
+        if old && !held.contains(&hash) && !store.knows_blob(&hash)? {
             blobs.remove(&hash)?;
             out.blobs += 1;
             out.blob_bytes += size;

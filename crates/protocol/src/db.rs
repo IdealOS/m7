@@ -76,6 +76,9 @@ pub const SERVICE: &str = "db";
 /// | `snapshot` | none           | [`SnapshotInfo`] |
 /// | `snapshots` | none          | [`SnapshotsResult`] |
 /// | `restore` | [`RestoreParams`] | [`RestoreResult`] |
+/// | `restore_points` | none     | [`RestorePointsResult`] |
+/// | `take_restore_point` | none | [`TakeRestorePointResult`] |
+/// | `go_back` | [`GoBackParams`] | [`GoBackResult`] |
 /// | `put_blob` | one descriptor | [`BlobInfo`] |
 /// | `get_blob` | [`HashParams`] | [`BlobInfo`] and one descriptor |
 /// | `blob_info` | [`HashParams`] | [`BlobInfo`] |
@@ -145,6 +148,9 @@ pub mod method {
     pub const USAGE: &str = "usage";
     pub const SNAPSHOT: &str = "snapshot";
     pub const SNAPSHOTS: &str = "snapshots";
+    pub const RESTORE_POINTS: &str = "restore_points";
+    pub const TAKE_RESTORE_POINT: &str = "take_restore_point";
+    pub const GO_BACK: &str = "go_back";
     pub const RESTORE: &str = "restore";
     pub const PUT_BLOB: &str = "put_blob";
     pub const GET_BLOB: &str = "get_blob";
@@ -726,6 +732,65 @@ pub struct RestoreParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RestoreResult {
     pub saved: SnapshotInfo,
+}
+
+/// A restore point: every document but mail as it was then, kept on the device.
+/// dbd takes one an hour when anything changed, and keeps them all for a day, the
+/// last of each day for a month and the last of each week for a year.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RestorePointInfo {
+    /// When it was taken, in ms since the epoch: what names it.
+    pub taken: i64,
+    /// The newest change set it holds.
+    pub change_set: i64,
+    /// How many documents it holds.
+    pub docs: u64,
+}
+
+/// Result of `restore_points`: newest first, and what they take on disk together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RestorePointsResult {
+    pub points: Vec<RestorePointInfo>,
+    pub bytes: u64,
+}
+
+/// Result of `take_restore_point`: the new one, or none if nothing has changed
+/// since the newest.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TakeRestorePointResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<RestorePointInfo>,
+}
+
+/// Params of `go_back`: put documents back as they were in a restore point. For
+/// system services and tools only. Documents made since stay, and so does mail.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct GoBackParams {
+    /// The restore point's `taken`.
+    pub taken: i64,
+    /// Only these documents, by id; all of the point's if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs: Option<Vec<String>>,
+}
+
+/// Result of `go_back`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct GoBackResult {
+    /// The change set that did it, which `undo` takes; none if everything was as it
+    /// had been.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_set: Option<i64>,
+    /// Documents whose data was put back.
+    pub changed: u64,
+    /// Deleted documents brought back.
+    pub brought_back: u64,
+    /// Documents that were the same already.
+    pub same: u64,
 }
 
 /// Params of `pin`: pin (or with `pinned` false, unpin) document `id`'s version
