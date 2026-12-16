@@ -116,7 +116,7 @@
 <text x="682" y="654" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5A6574" text-anchor="start">• Loro CRDT documents in SQLite</text>
 <text x="682" y="673" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5A6574" text-anchor="start">• Queries and live queries</text>
 <text x="682" y="692" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5A6574" text-anchor="start">• Full-text search and links</text>
-<text x="682" y="711" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5A6574" text-anchor="start">• Blobs, history, undo, snapshots</text>
+<text x="682" y="711" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#5A6574" text-anchor="start">• Blobs, history, undo, restore points</text>
 <rect x="1012" y="530" width="268" height="37.45454545454545" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <rect x="1012" y="537" width="4" height="23.454545454545453" rx="2" fill="#1C6A85"/>
 <text x="1026" y="549" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">permd</text>

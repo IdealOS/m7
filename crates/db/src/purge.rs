@@ -11,8 +11,7 @@
 //! with the next history compaction (see `retention`). The file keeps its size;
 //! SQLite reuses the pages, and [`Store::vacuum`] gives them back.
 //!
-//! These stay, whatever their age: documents a kept snapshot has as live, whose
-//! blobs must be there if it's restored; documents with a pinned version; documents of
+//! These stay, whatever their age: documents with a pinned version; documents of
 //! a type this device syncs, whose deletes must still reach other devices; and
 //! documents deleted while the clock was unset, whose real age is unknown.
 
@@ -35,21 +34,12 @@ pub struct Purged {
 
 impl Store {
     /// Erase up to `limit` documents of `types` deleted before `before` (ms since
-    /// the epoch), in creation order from just after cursor `after` (0 to start),
-    /// except those that were live at any of the times `snapshots` were taken.
-    pub fn purge_deleted(
-        &mut self,
-        types: &[&str],
-        before: i64,
-        snapshots: &[i64],
-        after: i64,
-        limit: u32,
-    ) -> Result<Purged> {
+    /// the epoch), in creation order from just after cursor `after` (0 to start).
+    pub fn purge_deleted(&mut self, types: &[&str], before: i64, after: i64, limit: u32) -> Result<Purged> {
         let tx = write_tx(&mut self.conn)?;
         let synced = sync::read_types(&tx)?;
         let types: Vec<&&str> = types.iter().filter(|t| !synced.iter().any(|s| s == **t)).collect();
         let types = serde_json::to_string(&types).map_err(|e| crate::Error::Invalid(e.to_string()))?;
-        let snapshots = serde_json::to_string(snapshots).map_err(|e| crate::Error::Invalid(e.to_string()))?;
         // The newest row stays: SQLite gives the next document the row after the
         // last, and a new document must not take over an erased one's.
         let rows: Vec<i64> = tx
@@ -59,11 +49,9 @@ impl Store {
                    AND deleted < ?2 AND deleted >= ?3
                    AND type IN (SELECT value FROM json_each(?4))
                    AND NOT EXISTS (SELECT 1 FROM doc_versions v WHERE v.doc = d.doc AND v.pinned)
-                   AND NOT EXISTS (SELECT 1 FROM json_each(?6) s
-                                   WHERE d.created <= s.value AND d.deleted >= s.value)
                  ORDER BY doc LIMIT ?5",
             )?
-            .query_map(params![after, before, CLOCK_FLOOR, types, limit, snapshots], |r| r.get(0))?
+            .query_map(params![after, before, CLOCK_FLOOR, types, limit], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         let mut out = Purged {
             docs: rows.len() as u64,
@@ -128,7 +116,7 @@ mod tests {
         delete_at(&mut s, &unset, 1_000);
         delete_at(&mut s, &pinned, WEEK_AGO - 1);
 
-        let done = s.purge_deleted(&["Memo"], WEEK_AGO, &[], 0, 100).unwrap();
+        let done = s.purge_deleted(&["Memo"], WEEK_AGO, 0, 100).unwrap();
         assert_eq!((done.docs, done.next), (1, None));
         assert!(done.bytes > 0);
         assert!(!there(&s, &old));
@@ -159,7 +147,7 @@ mod tests {
         let last: i64 = s.conn.query_row("SELECT max(doc) FROM documents", [], |r| r.get(0)).unwrap();
         let (mut after, mut docs, mut calls) = (Some(0), 0, 0);
         while let Some(a) = after {
-            let done = s.purge_deleted(&["Memo"], WEEK_AGO, &[], a, 2).unwrap();
+            let done = s.purge_deleted(&["Memo"], WEEK_AGO, a, 2).unwrap();
             (after, docs, calls) = (done.next, docs + done.docs, calls + 1);
         }
         assert_eq!((docs, calls), (4, 3), "all but the newest row, two at a time");
@@ -168,7 +156,7 @@ mod tests {
             s.conn.query_row("SELECT doc FROM documents WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
         assert!(row > last);
         // With a newer row there, it goes too.
-        assert_eq!(s.purge_deleted(&["Memo"], WEEK_AGO, &[], 0, 100).unwrap().docs, 1);
+        assert_eq!(s.purge_deleted(&["Memo"], WEEK_AGO, 0, 100).unwrap().docs, 1);
     }
 
     #[test]
@@ -178,25 +166,7 @@ mod tests {
         let id = make(&mut s, "Memo", "other devices must hear of the delete");
         make(&mut s, "Memo", "the newest row");
         delete_at(&mut s, &id, WEEK_AGO - 1);
-        assert_eq!(s.purge_deleted(&["Memo"], WEEK_AGO, &[], 0, 100).unwrap().docs, 0);
+        assert_eq!(s.purge_deleted(&["Memo"], WEEK_AGO, 0, 100).unwrap().docs, 0);
         assert!(there(&s, &id));
-    }
-
-    #[test]
-    fn documents_a_kept_snapshot_has_as_live_stay() {
-        let mut s = Store::open_in_memory().unwrap();
-        let taken = WEEK_AGO - 10_000;
-        let mut add = |created: i64, deleted: i64| {
-            let id = make(&mut s, "Memo", "x");
-            delete_at(&mut s, &id, deleted);
-            s.conn.execute("UPDATE documents SET created = ?2 WHERE id = ?1", params![id, created]).unwrap();
-            id
-        };
-        let before = add(taken - 2, taken - 1);
-        let during = add(taken - 1, taken + 1);
-        let after = add(taken + 1, taken + 2);
-        make(&mut s, "Memo", "the newest row");
-        assert_eq!(s.purge_deleted(&["Memo"], WEEK_AGO, &[taken], 0, 100).unwrap().docs, 2);
-        assert_eq!([&before, &during, &after].map(|id| there(&s, id)), [false, true, false]);
     }
 }

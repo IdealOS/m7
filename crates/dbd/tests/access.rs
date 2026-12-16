@@ -114,7 +114,7 @@ async fn an_app_without_grants_gets_permission_denied() {
         call(&app, "splice", json!({"id": note.id, "path": "title", "at": 0, "delete": 0, "insert": "x"}))
             .await
     ));
-    assert!(denied(call(&app, "snapshots", Value::Null).await));
+    assert!(denied(call(&app, "restore_points", Value::Null).await));
     assert!(call(&app, "compact", Value::Null).await.is_err(), "only the system compacts");
     assert!(denied(call(&app, "trim", json!({"type": "Note"})).await), "trims");
     assert!(denied(call(&app, "vacuum", Value::Null).await), "or vacuums");
@@ -362,18 +362,15 @@ async fn types_counts_only_what_an_app_may_read_and_stats_need_storage() {
     assert!(denied(create(&browser, "Note", json!({})).await.map(|_| Value::Null)), "but writes none");
 
     assert!(denied(browser.request(SERVICE, "stats", Value::Null).await));
-    assert!(denied(browser.request(SERVICE, "snapshots", Value::Null).await));
+    assert!(denied(browser.request(SERVICE, "restore_points", Value::Null).await));
     s.grant(&[("org.example.browser", Rule::capability("storage"))]).await;
     let stats = browser.request(SERVICE, "stats", Value::Null).await.unwrap();
     assert_eq!((stats["docs"].as_u64(), stats["types"].as_u64()), (Some(3), Some(2)));
     assert!(stats["db_bytes"].as_u64().unwrap() > 0);
-    browser.request(SERVICE, "snapshot", Value::Null).await.unwrap();
-    let snapshots = browser.request(SERVICE, "snapshots", Value::Null).await.unwrap();
-    assert!(
-        !snapshots["snapshots"].as_array().unwrap().is_empty(),
-        "the one it took (dbd takes one at startup too)"
-    );
-    assert!(denied(browser.request(SERVICE, "restore", json!({"name": "x"})).await), "never restore");
+    browser.request(SERVICE, "take_restore_point", Value::Null).await.unwrap();
+    let points = browser.request(SERVICE, "restore_points", Value::Null).await.unwrap();
+    assert_eq!(points["points"].as_array().unwrap().len(), 1, "the one it took");
+    assert!(denied(browser.request(SERVICE, "go_back", json!({"taken": 1})).await), "never goes back");
 }
 
 #[tokio::test]

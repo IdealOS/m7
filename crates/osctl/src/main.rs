@@ -28,9 +28,6 @@
 //! osctl [--socket PATH] db link ID FIELD TARGET        set FIELD of ID to a link to TARGET
 //! osctl [--socket PATH] db links ID                    links out of and into a document
 //! osctl [--socket PATH] db schemas                     the system types' JSON Schemas
-//! osctl [--socket PATH] db snapshot                    take a snapshot now
-//! osctl [--socket PATH] db snapshots                   list snapshots, newest first
-//! osctl [--socket PATH] db restore NAME                replace the database with a snapshot (saving the current state)
 //! osctl [--socket PATH] db restore-points              list restore points (all documents but mail), newest first
 //! osctl [--socket PATH] db take-restore-point          take one now, if anything changed (dbd does hourly)
 //! osctl [--socket PATH] db go-back TAKEN [ID...]       put everything, or those documents, back as it was in one
@@ -86,7 +83,7 @@
 //! osctl [--socket PATH] backup setup DRIVE            make a drive (sda1) a backup drive
 //! osctl [--socket PATH] backup now DRIVE              back up to it now
 //! osctl [--socket PATH] backup list DRIVE             the backups on it, newest first
-//! osctl [--socket PATH] backup restore DRIVE NAME     restore one (saving the current state as a snapshot)
+//! osctl [--socket PATH] backup restore DRIVE NAME     restore one (undoable, with db undo)
 //! osctl [--socket PATH] backup offsite setup SERVER INVITE [NAME]   set up offsite backup; prints the recovery code, once
 //! osctl [--socket PATH] backup offsite now            back up offsite now (only what changed goes up)
 //! osctl [--socket PATH] backup offsite test [keep]    restore the newest offsite backup into a scratch directory and compare it with the live data
@@ -153,7 +150,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | sub PATTERN | tap | echo NAME | bench [--seconds N] [--size BYTES])
        osctl [--socket PATH] db (create TYPE [JSON] | get ID | update ID JSON | delete ID | query JSON \
 | search WORDS... [--type TYPE] [--limit N] | history ID | at ID CHANGE_SET | changes [--limit N] | undo CHANGE_SET \
-| watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas | snapshot | snapshots \
+| watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas \
 | restore NAME | restore-points | take-restore-point | go-back TAKEN [ID...] | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | trim TYPE [WHERE] [--unset F,G] [--batch N] \
 | vacuum | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
@@ -817,15 +814,13 @@ fn db_command(
                 timeout: Some(VACUUM_TIMEOUT),
             });
         }
-        "schemas" | "snapshot" | "snapshots" | "restore-points" | "take-restore-point" => {
+        "schemas" | "restore-points" | "take-restore-point" => {
             arity(0, 0)?;
             allowed(&[])?;
             let m = match sub {
                 "schemas" => method::SCHEMAS,
-                "snapshot" => method::SNAPSHOT,
                 "restore-points" => method::RESTORE_POINTS,
-                "take-restore-point" => method::TAKE_RESTORE_POINT,
-                _ => method::SNAPSHOTS,
+                _ => method::TAKE_RESTORE_POINT,
             };
             (m, json!({}))
         }
@@ -834,11 +829,6 @@ fn db_command(
             allowed(&[])?;
             let set = change_set(&positional[1])?;
             (method::PIN, json!({"id": positional[0], "change_set": set, "pinned": sub == "pin"}))
-        }
-        "restore" => {
-            arity(1, 1)?;
-            allowed(&[])?;
-            (method::RESTORE, json!({"name": positional[0]}))
         }
         "go-back" => {
             if positional.is_empty() {
@@ -944,7 +934,7 @@ mod tests {
         );
         assert_eq!(parse_str("db diff a 0 7").unwrap().1, db("diff", json!({"id": "a", "from": 0, "to": 7})));
         assert_eq!(parse_str("db links a").unwrap().1, db("links", json!({"id": "a"})));
-        assert_eq!(parse_str("db snapshots").unwrap().1, db("snapshots", json!({})));
+        assert_eq!(parse_str("db restore-points").unwrap().1, db("restore_points", json!({})));
         assert_eq!(parse_str("db restore-points").unwrap().1, db("restore_points", json!({})));
         assert_eq!(parse_str("db go-back 12").unwrap().1, db("go_back", json!({"taken": 12})));
         assert_eq!(
@@ -986,10 +976,6 @@ mod tests {
         assert_eq!(
             parse_str("db unpin abc 12").unwrap().1,
             db("pin", json!({"id": "abc", "change_set": 12, "pinned": false}))
-        );
-        assert_eq!(
-            parse_str("db restore snapshot-1-2.db").unwrap().1,
-            db("restore", json!({"name": "snapshot-1-2.db"}))
         );
         assert_eq!(parse_str("db put-blob /tmp/x").unwrap().1, Command::PutBlob { file: "/tmp/x".into() });
         assert_eq!(
@@ -1075,7 +1061,7 @@ mod tests {
             "db diff a b c",
             "db put-blob",
             "db get-blob",
-            "db snapshot now",
+            "db restore-points now",
             "db watch [1]",
             "db watch {} --count x",
             "db watch {} --limit 1",

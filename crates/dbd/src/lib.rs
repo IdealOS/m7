@@ -19,9 +19,8 @@
 //! the app's window) adds `"as": "<app id>"` to the params, and is then treated,
 //! and recorded, as that app. Apps may not use `as`.
 //!
-//! dbd also takes a snapshot a day (none when nothing changed), on a thread of its
-//! own so requests aren't held up, and keeps as many as a share of the disk allows
-//! ([`snapshotter`]). Blobs are read from the descriptor a `put_blob`
+//! dbd also takes a restore point an hour (none when nothing changed), on a thread of
+//! its own so requests aren't held up ([`restore_points`]). Blobs are read from the descriptor a `put_blob`
 //! request carries off the store's thread, so a slow sender can't hold up other
 //! requests; only recording the finished blob waits its turn.
 
@@ -34,7 +33,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use db::access::Scope;
-use db::{Blobs, Error, Snapshots, Store, Watches};
+use db::{Blobs, Error, Store, Watches};
 use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code, valid_app_id};
 use protocol::db::{
@@ -42,10 +41,9 @@ use protocol::db::{
     ChangesParams, ChangesResult, CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult,
     DocsResult, FieldChangeInfo, FindParams, FindResult, GoBackParams, GoBackResult, HashParams,
     HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_MISSING_BLOBS, MAX_WATCHES,
-    MissingBlobsParams, MissingBlobsResult, PinParams, Query, RestoreParams, RestorePointInfo,
-    RestorePointsResult, RestoreResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SnapshotInfo,
-    SnapshotsResult, SpliceParams, StatsResult, SyncImportParams, SyncImported, SyncOutgoing,
-    SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH,
+    MissingBlobsParams, MissingBlobsResult, PinParams, Query, RestorePointInfo, RestorePointsResult,
+    SYNC_BATCH_BYTES, SchemasResult, SearchParams, SpliceParams, StatsResult, SyncImportParams, SyncImported,
+    SyncOutgoing, SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH,
     TakeRestorePointResult, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams,
     UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code, method,
 };
@@ -55,11 +53,11 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot};
 
+mod disk;
 pub mod restore_points;
-pub mod snapshotter;
 use bus_client::service::{error, parse, to_value};
+use disk::now_ms;
 use restore_points::RestorePoints;
-use snapshotter::{Snapshotter, now_ms};
 
 /// Who a change is recorded as coming from.
 pub fn origin(from: Option<&Sender>) -> String {
@@ -297,13 +295,9 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             }
             Ok(to_value(TypesResult { types }))
         }
-        method::SNAPSHOT
-        | method::SNAPSHOTS
-        | method::RESTORE_POINTS
-        | method::TAKE_RESTORE_POINT
-        | method::STATS
-        | method::USAGE => Err(denied(format!("{app} needs the storage capability for {method}"))),
-        method::RESTORE => Err(denied("only system services may restore a snapshot")),
+        method::RESTORE_POINTS | method::TAKE_RESTORE_POINT | method::STATS | method::USAGE => {
+            Err(denied(format!("{app} needs the storage capability for {method}")))
+        }
         method::GO_BACK
         | method::TRIM
         | method::VACUUM
@@ -446,10 +440,6 @@ fn point_info(p: db::PointInfo) -> RestorePointInfo {
     RestorePointInfo { taken: p.taken, change_set: p.change_set, docs: p.docs }
 }
 
-fn snapshot_info(s: db::SnapshotInfo) -> SnapshotInfo {
-    SnapshotInfo { name: s.name, taken: s.taken, change_set: s.change_set, bytes: s.bytes }
-}
-
 fn reply<T: Serialize>(result: db::Result<T>) -> Result<Value, BusError> {
     match result {
         Ok(v) => Ok(serde_json::to_value(v).expect("db results serialize")),
@@ -488,23 +478,26 @@ pub const PURGE_PAUSE: Duration = Duration::from_millis(50);
 pub const FILL_TITLES_FIRST: Duration = Duration::from_secs(20);
 pub const FILL_TITLES_PAUSE: Duration = Duration::from_millis(10);
 
+/// How often query statistics are refreshed, and how long after starting first.
+const OPTIMIZE_EVERY: Duration = Duration::from_secs(60 * 60);
+const OPTIMIZE_FIRST: Duration = Duration::from_secs(10 * 60);
+
 /// Free space `vacuum` leaves on the disk beyond its copy, in bytes.
 pub const VACUUM_MARGIN: u64 = 64 << 20;
 
 /// Where dbd keeps the files beside its database.
 #[derive(Debug, Clone)]
 pub struct Config {
-    pub snapshots: PathBuf,
     /// Restore points (see [`restore_points`]).
     pub points: PathBuf,
     pub blobs: PathBuf,
 }
 
 impl Config {
-    /// `snapshots/`, `points/` and `blobs/` next to the database at `db`.
+    /// `points/` and `blobs/` next to the database at `db`.
     pub fn beside(db: &std::path::Path) -> Config {
         let dir = db.parent().unwrap_or(std::path::Path::new("."));
-        Config { snapshots: dir.join("snapshots"), points: dir.join("points"), blobs: dir.join("blobs") }
+        Config { points: dir.join("points"), blobs: dir.join("blobs") }
     }
 }
 
@@ -523,7 +516,7 @@ enum Job {
     Unwatch { id: u64 },
     /// Re-run the live queries that changes since the last flush could affect.
     Flush,
-    /// Refresh query statistics, and check snapshots: take one if due, and prune.
+    /// Refresh query statistics.
     Check,
     /// Erase a batch of mail deleted more than [`KEEP_DELETED_MAIL`] ago, from just
     /// after cursor `after`.
@@ -552,24 +545,8 @@ enum Part {
 }
 
 /// Serve `store` on `bus`, which must already have claimed the `db` name, until
-/// the connection closes. Fails only if the snapshot or blob directory can't be
-/// made.
+/// the connection closes. Fails only if the blob directory can't be made.
 pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), String> {
-    let snapshots = Snapshots::new(&config.snapshots).map_err(|e| e.to_string())?;
-    // Copies a killed dbd left half-written; nothing is taking one yet.
-    match snapshots.remove_partial() {
-        Ok(gone) if !gone.is_empty() => log::warn!("dbd: deleted {} half-written snapshot files", gone.len()),
-        Ok(_) => {}
-        Err(e) => log::error!("dbd: clearing half-written snapshots: {e}"),
-    }
-    // Snapshots of a database file are taken off the store's thread; an in-memory
-    // store (tests) has no file to copy from, so its snapshots stay on it.
-    let snapshotter = match store.connection().path().filter(|p| !p.is_empty()) {
-        Some(db) => {
-            Some(Arc::new(Snapshotter::new(&config.snapshots, db.into()).map_err(|e| e.to_string())?))
-        }
-        None => None,
-    };
     // Damaged restore points mustn't keep the database from being served.
     let points = store.connection().path().filter(|p| !p.is_empty()).map(PathBuf::from).and_then(|db| {
         RestorePoints::open(&config.points, db)
@@ -600,9 +577,7 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
         let flush = flush.clone();
         let blobs = blobs.clone();
         let points = points.clone();
-        std::thread::spawn(move || {
-            work(Worker { store, snapshots, snapshotter, points, blobs }, queue, parts_tx, &flush)
-        })
+        std::thread::spawn(move || work(Worker { store, points, blobs }, queue, parts_tx, &flush))
     };
 
     // Indexes too slow to build before serving are built now, one at a time.
@@ -654,11 +629,11 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
         });
     }
 
-    // The hourly check for a snapshot, first a while after starting.
+    // Query statistics are refreshed hourly, first a while after starting.
     let weak_jobs = jobs.downgrade();
     tokio::spawn(async move {
-        let first = tokio::time::Instant::now() + snapshotter::CHECK_FIRST;
-        let mut every = tokio::time::interval_at(first, snapshotter::CHECK_EVERY);
+        let first = tokio::time::Instant::now() + OPTIMIZE_FIRST;
+        let mut every = tokio::time::interval_at(first, OPTIMIZE_EVERY);
         loop {
             every.tick().await;
             let Some(jobs) = weak_jobs.upgrade() else { break };
@@ -799,7 +774,7 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
     Ok(())
 }
 
-/// Whether `caller` may see storage stats and list and take snapshots.
+/// Whether `caller` may see storage stats and list and take restore points.
 fn may_store(caller: &Caller, grants: &Grants) -> bool {
     match caller {
         Caller::System(_) => true,
@@ -919,22 +894,18 @@ fn reply_err(e: Error) -> Result<Value, BusError> {
 /// What the store's thread owns.
 struct Worker {
     store: Store,
-    snapshots: Snapshots,
-    /// Takes snapshots of the database file on threads of their own.
-    snapshotter: Option<Arc<Snapshotter>>,
     /// Restore points; none for an in-memory store, or if they couldn't be opened.
     points: Option<Arc<RestorePoints>>,
     blobs: Arc<Blobs>,
 }
 
 impl Worker {
-    /// The snapshot methods, which need the snapshot directory as well as the store.
-    fn snapshot_method(&mut self, method: &str, params: Value) -> Result<Value, BusError> {
+    /// `stats` and `usage`.
+    fn storage_method(&mut self, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
             method::STATS => {
                 let (docs, types, change_sets, blobs, blob_bytes) = self.store.counts().map_err(err)?;
                 let db_bytes = self.store.file_bytes().map_err(err)?;
-                let snapshot_bytes = self.snapshots.list().map_err(err)?.iter().map(|s| s.bytes).sum();
                 Ok(to_value(StatsResult {
                     db_bytes,
                     docs,
@@ -942,38 +913,21 @@ impl Worker {
                     change_sets,
                     blobs,
                     blob_bytes,
-                    snapshot_bytes,
                     device: format!("{:016x}", self.store.peer()),
                 }))
             }
-            method::USAGE => {
+            _ => {
                 let p: UsageParams = parse(params)?;
                 reply(self.store.usage(p.doc_type.as_deref()).map(|types| UsageResult { types }))
-            }
-            method::SNAPSHOT => reply(self.snapshots.take(&self.store).map(snapshot_info)),
-            method::SNAPSHOTS => reply(
-                self.snapshots
-                    .list()
-                    .map(|list| SnapshotsResult { snapshots: list.into_iter().map(snapshot_info).collect() }),
-            ),
-            _ => {
-                let p: RestoreParams = parse(params)?;
-                let saved = self.snapshots.restore_as(&mut self.store, &p.name, p.adopt);
-                if saved.is_ok() {
-                    log::warn!("dbd: restored snapshot {}", p.name);
-                }
-                reply(saved.map(|s| RestoreResult { saved: snapshot_info(s) }))
             }
         }
     }
 
     /// Erase a batch of the mail deleted long enough ago, from just after cursor
-    /// `after`. Mail a kept snapshot still has as live stays until that snapshot
-    /// goes, so its pictures are there if the snapshot is restored.
+    /// `after`.
     fn purge(&mut self, after: i64) -> db::Result<db::Purged> {
-        let snapshots: Vec<i64> = self.snapshots.list()?.iter().map(|s| s.taken).collect();
         let before = now_ms() - KEEP_DELETED_MAIL.as_millis() as i64;
-        self.store.purge_deleted(&protocol::mail::TYPES, before, &snapshots, after, PURGE_BATCH)
+        self.store.purge_deleted(&protocol::mail::TYPES, before, after, PURGE_BATCH)
     }
 
     /// Thin history out and delete the blobs nothing needs, logging what went.
@@ -1070,14 +1024,12 @@ impl Worker {
     }
 
     /// Rewrite the database file without its free pages, if there's room for the
-    /// copy: not while a snapshot is being taken from it.
+    /// copy.
     fn vacuum(&mut self) -> Result<Value, BusError> {
-        let s = self.snapshotter.clone();
-        let _busy = s.as_deref().map(Snapshotter::hold);
         let path = self.store.connection().path().filter(|p| !p.is_empty()).map(std::path::PathBuf::from);
         if let Some(dir) = path.as_deref().and_then(std::path::Path::parent) {
             let need = self.store.vacuumed_bytes().map_err(err)?;
-            let (_, free) = snapshotter::disk_space(dir).map_err(|e| error(code::INTERNAL, e.to_string()))?;
+            let free = disk::free(dir).map_err(|e| error(code::INTERNAL, e.to_string()))?;
             // The copy, and a margin for everything else still writing to the disk.
             let wanted = need + need / 20 + VACUUM_MARGIN;
             if free < wanted {
@@ -1322,22 +1274,10 @@ fn work(
     while let Some(job) = queue.blocking_recv() {
         let _slow = SlowJob::start(&job);
         match job {
-            // A snapshot of a big database takes a while: copy it on a thread of its
-            // own, which answers when done.
-            Job::Call { caller, method, reply, .. }
-                if method == method::SNAPSHOT && may_store(&caller, &grants) && w.snapshotter.is_some() =>
-            {
-                let s = w.snapshotter.clone().expect("checked");
-                std::thread::spawn(move || {
-                    let _ = reply.send(crate::reply(s.take().map(snapshot_info)));
-                });
-            }
             Job::Call { caller, method, params, reply } => {
                 let answer = match method.as_str() {
-                    method::SNAPSHOT | method::SNAPSHOTS | method::STATS | method::USAGE
-                        if may_store(&caller, &grants) =>
-                    {
-                        w.snapshot_method(&method, params)
+                    method::STATS | method::USAGE if may_store(&caller, &grants) => {
+                        w.storage_method(&method, params)
                     }
                     method::RESTORE_POINTS | method::TAKE_RESTORE_POINT if may_store(&caller, &grants) => {
                         w.points_method(&method)
@@ -1377,18 +1317,6 @@ fn work(
                     {
                         w.sync(&method, params)
                     }
-                    method::RESTORE if matches!(caller, Caller::System(_)) => {
-                        // Not while a snapshot is being copied from the database.
-                        let s = w.snapshotter.clone();
-                        let _busy = s.as_deref().map(Snapshotter::hold);
-                        let restoring = method == method::RESTORE;
-                        let answer = w.snapshot_method(&method, params);
-                        // The database changed under every live query.
-                        if restoring && answer.is_ok() {
-                            send_parts(&parts, watches.reset(&w.store));
-                        }
-                        answer
-                    }
                     _ => handle(&mut w.store, &caller, &grants, &method, params),
                 };
                 let _ = reply.send(answer);
@@ -1399,15 +1327,6 @@ fn work(
             Job::Check => {
                 if let Err(e) = w.store.optimize() {
                     log::error!("dbd: refreshing query statistics: {e}");
-                }
-                match w.snapshotter.clone() {
-                    Some(s) => {
-                        std::thread::spawn(move || s.check());
-                    }
-                    None => match w.snapshots.take(&w.store) {
-                        Ok(s) => log::info!("dbd: snapshot {} ({} bytes)", s.name, s.bytes),
-                        Err(e) => log::error!("dbd: snapshot failed: {e}"),
-                    },
                 }
             }
             Job::Purge { after, done } => {

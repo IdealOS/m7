@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use db::export::Reader;
 use db::{PointInfo, Points};
 
-use crate::snapshotter::now_ms;
+use crate::disk::now_ms;
 
 /// How often dbd takes a restore point, when anything changed.
 pub const EVERY: Duration = Duration::from_secs(60 * 60);

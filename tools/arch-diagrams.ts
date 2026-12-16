@@ -309,7 +309,7 @@ export function detailSvg(asOf: string): string {
       "• Loro CRDT documents in SQLite",
       "• Queries and live queries",
       "• Full-text search and links",
-      "• Blobs, history, undo, snapshots",
+      "• Blobs, history, undo, restore points",
     ],
     18,
   );

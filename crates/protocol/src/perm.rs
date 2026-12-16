@@ -62,7 +62,8 @@ pub mod capability {
     pub const CLIPBOARD: &str = "clipboard";
     /// Managing other apps' grants: Settings.
     pub const PERMISSIONS: &str = "permissions";
-    /// Seeing how much the database holds, and listing and taking snapshots:
+    /// Seeing how much the database holds, and listing and taking restore
+    /// points:
     /// Settings.
     pub const STORAGE: &str = "storage";
     /// Seeing what's in every app's windows, and changing how it looks while it
