@@ -770,6 +770,8 @@ pub struct Desktop {
     /// The app window whose title bar the pointer is over, and the one being
     /// dragged by it.
     hovered_title: Option<u64>,
+    /// The table with a row under the pointer (`_hover_row`).
+    hovered_table: Option<NodeId>,
     pressed_title: Option<u64>,
     /// The app window that's active (frontmost), whose title bar shows it.
     active_window: Option<u64>,
@@ -989,6 +991,7 @@ impl Desktop {
             settling: None,
             hovered: None,
             hovered_title: None,
+            hovered_table: None,
             pressed_title: None,
             active_window: None,
             thumb: None,

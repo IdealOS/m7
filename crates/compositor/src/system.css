@@ -82,6 +82,8 @@
   /* Every other row of a table, and selected rows in a list that doesn't have
      the focus (one that does shows --selection). */
   --row-alt: #ececec;
+  /* A table's row under the pointer. */
+  --row-hover: #ffedd6;
   /* A table's header (`.table-header`). */
   --header: #aaaaaa;
   --row-inactive: #d8d8d8;
@@ -233,7 +235,10 @@ toolbar { background: var(--surface-alt); }
 
 /* A list's rows are `.list-row`, `:odd` by their index, and `:selected` while
    selected in a list with the focus. The compositor paints those two
-   backgrounds under the rows, made or not; what's in a row takes its colour. */
+   backgrounds under the rows, made or not; what's in a row takes its colour,
+   and in a selected one so does text that asks for $text, $muted or $accent.
+   `:hover` is a selectable table's row under the pointer: its background only. */
+.list-row:hover { background: var(--row-hover); }
 .list-row:selected { background: var(--accent); color: var(--accent-text); }
 
 /* `height` sets how tall title bars are (without one, the title's font does),
@@ -345,6 +350,7 @@ terminal {
     --divider-hover: #777777;
     --terminal: #161616;
     --row-alt: #303030;
+    --row-hover: #4a3a24;
     --header: #3e3e3e;
     --row-inactive: #3a3a3a;
     --syntax-code: #f9a8d4;

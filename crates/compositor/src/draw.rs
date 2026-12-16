@@ -466,6 +466,14 @@ fn draw_rows(
     if selection::Mode::of(p.get("selectable")).is_none() || count == 0 {
         return;
     }
+    // The row under the pointer (`_hover_row`), over its stripe. A
+    // selected one is painted over it.
+    if let Some(h) = p.get("_hover_row").and_then(Value::as_u64).map(|h| h as usize)
+        && (first..end.min(count)).contains(&h)
+        && let Some(tint) = parts.and_then(|l| l.hover.background)
+    {
+        o.quad_clipped(at(h, 1), tint, Rgba::TRANSPARENT, 0.0, 0.0, shown);
+    }
     let ink = if focused {
         parts
             .and_then(|l| l.selected.background)
@@ -655,12 +663,14 @@ pub fn graph_bars(rect: Rect, p: &Props) -> Vec<Rect> {
 /// Append what node `id` draws at `rect` (on screen) within `clip`, in `style`.
 /// The styles of a list's parts the compositor draws (see
 /// `Scene::part_style`): a table's `.table-header`, and the `.list-row` it
-/// paints under odd rows (`:odd`) and selected ones (`:selected`).
+/// paints under odd rows (`:odd`), a table's row under the pointer (`:hover`)
+/// and selected ones (`:selected`).
 pub struct ListParts {
     pub header: Option<Style>,
     /// A table's `.table-grid`: lines between its rows and columns.
     pub grid: Option<Style>,
     pub odd: Style,
+    pub hover: Style,
     pub selected: Style,
     /// Its header's and scrollbar's sizes (`Scene::table_metrics`).
     pub metrics: crate::table::Metrics,
@@ -787,7 +797,7 @@ pub fn draw(
             } else if style.has_background() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
-            let ink = color(p, "color", style, style.color);
+            let ink = style.ink(p.get("color").and_then(Value::as_str));
             let truncate = flag(p, "truncate");
             // One line, centered down its rectangle, clipped to it.
             let (at, clip) =
@@ -807,7 +817,7 @@ pub fn draw(
             match p
                 .get("runs")
                 .filter(|_| !truncate)
-                .and_then(|v| crate::rich::parse(v, |c| style.resolve(c)))
+                .and_then(|v| crate::rich::parse(v, |c| style.resolve(c).map(|_| style.ink(Some(c)))))
             {
                 Some((text, runs)) => {
                     o.label(0, None, text, &font, ink, align_of(p), false, at, clip);
@@ -833,7 +843,7 @@ pub fn draw(
         }
         NodeKind::Icon => {
             if let Some(icon) = p.get("name").and_then(Value::as_str).and_then(|n| icon_named(n, style)) {
-                let ink = color(p, "color", style, style.color);
+                let ink = style.ink(p.get("color").and_then(Value::as_str));
                 let font = crate::fonts::icon_font(size);
                 o.label(
                     0,
