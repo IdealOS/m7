@@ -1930,6 +1930,10 @@ fn resolve_shadows(list: &[ShadowDecl], vars: &Vars, current: Rgba) -> Option<Sh
     resolved.map(|l| Shadows::new(&l))
 }
 
+/// The theme's variables for text on a surface, which give way in a selected
+/// row to the row's own colour (see [`Style::ink`]).
+const SURFACE_INKS: [&str; 3] = ["text", "muted", "accent"];
+
 /// A node's computed style.
 #[derive(Debug, Clone)]
 pub struct Style {
@@ -1989,6 +1993,10 @@ pub struct Style {
     /// innermost first, each a shadow whose spread is its width (its
     /// `outlines` prop beats it). Inherited.
     pub text_outline: Option<Shadows>,
+    /// Whether it's in a list's selected row whose `:selected` rule sets the
+    /// text's colour (see [`Style::ink`]). Inherited, up to something with a
+    /// background of its own.
+    pub on_selection: bool,
     /// `gap`: between a widget's icon and its label, in px. Not inherited.
     pub gap: Option<f32>,
     /// `background-grain`: how much still, film-like noise goes over its
@@ -2044,10 +2052,28 @@ impl Style {
             && self.shadow == o.shadow
             && self.text_shadow == o.text_shadow
             && self.text_outline == o.text_outline
+            && self.on_selection == o.on_selection
             && self.gap == o.gap
             && self.background_grain == o.background_grain
             && self.background_clip_text == o.background_clip_text
             && self.transition == o.transition
+    }
+
+    /// The colour text or an icon is drawn in, given its `color` prop: that, or
+    /// `color` without one. In a selected row the theme's text colours give way
+    /// to the row's: they're chosen to read on a surface, not on the accent (and
+    /// `$accent` itself would vanish there). Any other colour stays. A sheet's
+    /// `color: var(--muted)` gives way the same, as the style is computed.
+    pub fn ink(&self, prop: Option<&str>) -> Rgba {
+        match prop {
+            Some(c)
+                if self.on_selection && c.strip_prefix('$').is_some_and(|c| SURFACE_INKS.contains(&c)) =>
+            {
+                self.color
+            }
+            Some(c) => self.resolve(c).unwrap_or(self.color),
+            None => self.color,
+        }
     }
 
     /// Its padding on `side` (0 top, 1 right, 2 bottom, 3 left), or `default`
@@ -2240,6 +2266,7 @@ impl Scope {
                 shadow: None,
                 text_shadow: None,
                 text_outline: None,
+                on_selection: false,
                 gap: None,
                 background_grain: None,
                 background_clip_text: None,
@@ -2273,9 +2300,18 @@ impl Scope {
         // specificity, then the more specific rule, then the later one.
         matched.sort_by_key(|&(spec, origin, order, _)| (origin, spec, order));
         let mut style = inherit(parent);
+        // Whether its `color` is one of the theme's, and from a `:selected` rule.
+        let (mut themed, mut selected) = (false, false);
         let mut late = Late::default();
         for (_, _, _, rule) in matched {
             apply(&mut style, &rule.decls, &self.vars, &mut late);
+            for decl in rule.decls.iter() {
+                if let Decl::Color(Prop::Color, c) = decl {
+                    themed = matches!(c, ColorRef::Var(name, _) if SURFACE_INKS.contains(&name.as_str()));
+                    selected |=
+                        rule.selectors.iter().any(|s| s.state == Some(State::Selected) && s.matches(node));
+                }
+            }
             // A press fades only where a `:pressed` rule asks for a transition.
             if rule.decls.iter().any(|d| matches!(d, Decl::Transition(_)))
                 && let Some(t) = style.transition.as_mut()
@@ -2286,6 +2322,12 @@ impl Scope {
             }
         }
         late.finish(&mut style);
+        // What has a background of its own isn't on the selection's.
+        let covered = style.background.is_some_and(|b| b.0[3] > 0) || style.background_image.is_some();
+        style.on_selection = selected || (parent.on_selection && !covered);
+        if themed && !selected && style.on_selection {
+            style.color = parent.color;
+        }
         // The gap goes with the font the widget's label is shaped in, and like
         // `gap` itself isn't inherited.
         style.font.icon_gap = style.gap;
@@ -2321,6 +2363,7 @@ fn inherit(parent: &Style) -> Style {
         shadow: None,
         text_shadow: parent.text_shadow,
         text_outline: parent.text_outline,
+        on_selection: parent.on_selection,
         gap: None,
         background_grain: None,
         background_clip_text: None,

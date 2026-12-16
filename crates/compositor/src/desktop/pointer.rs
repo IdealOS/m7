@@ -50,6 +50,12 @@ impl Desktop {
                 let (dx, dy) = if self.reverse_scroll { (-dx, -dy) } else { (dx, dy) };
                 if !self.surface_wheel(dx, dy) {
                     self.wheel(dx, dy);
+                    // The rows moved under a pointer that didn't.
+                    if self.menu.is_none() && self.drag.is_none() {
+                        let (x, y) = self.seat.cursor();
+                        let over = self.over(x, y);
+                        self.hover_row(over);
+                    }
                 }
                 Effect::default()
             }
@@ -558,6 +564,34 @@ impl Desktop {
         }
     }
 
+    /// Mark the selectable table's row under the pointer (`_hover_row`), on a
+    /// control or text in it too, and the last one not.
+    fn hover_row(&mut self, over: Over) {
+        let (x, y) = self.seat.cursor();
+        let at = matches!(over, Over::Nothing | Over::Control(_) | Over::Text | Over::Number)
+            .then(|| self.wm.window_at(&self.scene, x, y))
+            .flatten()
+            .and_then(|window| {
+                let root = self.dialog_in(window).unwrap_or(window);
+                self.selectable_at(root, x, y)
+            })
+            .and_then(|(list, row)| Some((list, row?)))
+            .filter(|&(list, _)| self.scene.node(list).is_some_and(|n| table::is_table(&n.props)));
+        let list = at.map(|(list, _)| list);
+        if list != self.hovered_table
+            && let Some(old) = self.hovered_table.take()
+            && self.scene.node(old).is_some()
+        {
+            self.set(old, json!({"_hover_row": Value::Null}));
+        }
+        self.hovered_table = list;
+        if let Some((list, row)) = at
+            && self.prop(list, "_hover_row").and_then(Value::as_u64) != Some(row as u64)
+        {
+            self.set(list, json!({"_hover_row": row}));
+        }
+    }
+
     /// Mark the control under the pointer as hovered (`_hover`), and the last one
     /// not. While something is dragged, the hover stays where it was.
     pub(super) fn hover(&mut self) {
@@ -595,6 +629,7 @@ impl Desktop {
             }
             self.hovered = node;
         }
+        self.hover_row(over);
         // A title bar.
         let title = match over {
             Over::Title(w) => Some(w),

@@ -158,6 +158,11 @@ Some widgets have parts a sheet styles by class:
 - **Button groups** (`buttonGroup`): `.segmented` is the group's outline,
   `.segment` each button (`.segment-first`, `.segment-last` and
   `.segment-only` round the ends), and `.segment-divider` the lines between.
+- **List rows**: `.list-row`, with `:odd`, `:selected` (while the list has the
+  focus) and, in a selectable table or tree table, `:hover` (its `background`
+  only). What's in a selected row takes the `:selected` rule's `color`, even
+  text that asks for `$text`, `$muted` or `$accent`, as those are chosen to
+  read on a surface; any other colour stays.
 
 ## The dark theme
 
@@ -194,6 +199,7 @@ Use these instead of fixed colours, in sheets as `var(--name)` and in props as
 | `--focus` | `#3b82f6` | the focus ring |
 | `--selection` | `#bfdbfe` | selected text and rows |
 | `--row-alt` | `#f6f8fa` | every other row of a table |
+| `--row-hover` | `#ffedd6` | a table's row under the pointer |
 | `--row-inactive` | `#e2e7ee` | selected rows in a list without the focus |
 | `--danger` | `#ef4444` | destructive actions and errors |
 | `--backdrop`, `--scrim` | | shading behind dialogs and menus |
