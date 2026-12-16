@@ -156,7 +156,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | vacuum | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
-       osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME)
+       osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME | forget-drives)
        osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | test [keep] | mail leave-out|include | limit BYTES)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
        osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]

@@ -1491,7 +1491,7 @@ function backupSection(shown: () => boolean): UiNode {
   const describeDrive = (d: Drive) => {
     const size = `${bytes(d.bytes)}, ${bytes(d.free)} free`;
     if (!d.set_up) return `${d.id} · ${size} · not used for backups`;
-    return `${d.id} · ${size} · ${d.last ? `last backup ${since(d.last.taken)}` : "no backup of this device yet"}`;
+    return `${d.id} · ${size} · ${d.last ? `last backup ${dateTimeText(d.last.taken)}` : "no backup of this device yet"}`;
   };
   return vstack(
     { gap: 10, hidden: () => !shown() },
@@ -1505,7 +1505,7 @@ function backupSection(shown: () => boolean): UiNode {
         (p) =>
           vstack(
             { gap: 4 },
-            label({ text: () => backupPlaceLine(p(), since) }),
+            label({ text: () => backupPlaceLine(p(), dateTimeText) }),
             label({ text: () => p().problem ?? "", color: "$danger", size: 13, hidden: () => !p().problem }),
             hstack(
               { hidden: () => p().place !== "drive" || !p().problem },
@@ -1568,7 +1568,7 @@ function backupSection(shown: () => boolean): UiNode {
       (b) =>
         hstack(
           { gap: 10, align: "center" },
-          label({ text: () => since(b().taken), w: 140 }),
+          label({ text: () => dateTimeText(b().taken), w: 200 }),
           muted(() => `${bytes(b().bytes)} · ${b().this_device ? "this device" : `device ${b().device.slice(0, 6)}`}`),
           button({ label: "Restore…", onClick: () => setConfirm({ drive: listed()!.drive, backup: b() }) }),
         ),
@@ -1784,7 +1784,7 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       label({ text: () => `Backing up to ${o()?.server ?? "…"}` }),
       note(() => {
         const last = o()?.last;
-        return last ? lastLine(last, (ms) => `on ${since(ms)}`, bytes) : "No backup on the server yet.";
+        return last ? lastLine(last, (ms) => `on ${dateTimeText(ms)}`, bytes) : "No backup on the server yet.";
       }),
       label({ text: () => (o()?.busy ? progressLine(o()!.busy!, bytes) : ""), color: "$muted", size: 13, hidden: () => !o()?.busy }),
       progressBar({ value: () => o()?.busy ?? null, text: false, max_w: 360, hidden: () => !o()?.busy }),
@@ -1813,7 +1813,7 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       ),
       note(() => {
         const s = sync();
-        return s ? syncLine(s, (ms) => since(ms)) : "";
+        return s ? syncLine(s, (ms) => dateTimeText(ms)) : "";
       }),
     ),
     note(message),
