@@ -822,6 +822,49 @@
       ],
       "type": "object"
     },
+    "BandParams": {
+      "description": "Params of `set_band`: join saved network `ssid` by `band` only, or by whichever\nthe network manager picks (null). If the device is on it now, it joins again,\nwhich drops the connection for a few seconds; if that fails, the choice is\nput back and it joins as before.",
+      "properties": {
+        "band": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WifiBand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ssid": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ssid"
+      ],
+      "type": "object"
+    },
+    "BandSignal": {
+      "description": "How well a network is heard on one band.",
+      "properties": {
+        "band": {
+          "$ref": "#/$defs/WifiBand"
+        },
+        "strength": {
+          "description": "Its strongest access point's signal there, 0 to 100.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "band",
+        "strength"
+      ],
+      "type": "object"
+    },
     "BinaryInfo": {
       "description": "One of the system's binaries, for `about`.",
       "properties": {
@@ -10636,6 +10679,21 @@
       ],
       "type": "object"
     },
+    "WifiBand": {
+      "description": "A Wi-Fi radio band.",
+      "oneOf": [
+        {
+          "const": "2.4",
+          "description": "2.4 GHz: reaches further, slower and more crowded.",
+          "type": "string"
+        },
+        {
+          "const": "5",
+          "description": "5 GHz: faster, over a shorter distance.",
+          "type": "string"
+        }
+      ]
+    },
     "WifiNetwork": {
       "description": "A Wi-Fi network in range.",
       "properties": {
@@ -10643,9 +10701,38 @@
           "description": "The device is on it now.",
           "type": "boolean"
         },
+        "band": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WifiBand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The only band to join it by, if one was chosen (`set_band`)."
+        },
+        "bands": {
+          "description": "The bands it's heard on, lowest first.",
+          "items": {
+            "$ref": "#/$defs/BandSignal"
+          },
+          "type": "array"
+        },
         "known": {
           "description": "Joined before: its password is saved.",
           "type": "boolean"
+        },
+        "on_band": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WifiBand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The band the device is on it by now, if it's on it."
         },
         "secure": {
           "description": "Needs a password.",
@@ -10655,7 +10742,7 @@
           "type": "string"
         },
         "strength": {
-          "description": "Signal strength, 0 to 100.",
+          "description": "Signal strength, 0 to 100: of the access point the device is on, else the strongest.",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,

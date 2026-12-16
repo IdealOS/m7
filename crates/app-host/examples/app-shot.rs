@@ -480,7 +480,7 @@ async fn start_services(
     // The app connects without an identity here, so it's let in as the Passwords app.
     let passwords = passwordsd::Service::for_screenshots(sample_vault(vault)?);
     tokio::task::spawn_local(passwordsd::serve(claim(protocol::passwords::SERVICE).await?, passwords));
-    let network = netd::Backend::Fake(Default::default());
+    let network = netd::Backend::Fake(netd::fake::Fake::at_home());
     tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
     let bluetooth = btd::Backend::Fake(Default::default());
     tokio::spawn(btd::serve(claim(protocol::bluetooth::SERVICE).await?, bluetooth));

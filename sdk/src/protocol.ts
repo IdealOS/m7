@@ -551,6 +551,21 @@ export type BackupStatus = {
 /** Result of `backups`: every backup on the drive, newest first. */
 export type BackupsResult = { backups: BackupInfo[] };
 
+/**
+ * Params of `set_band`: join saved network `ssid` by `band` only, or by whichever
+ * the network manager picks (null). If the device is on it now, it joins again,
+ * which drops the connection for a few seconds; if that fails, the choice is
+ * put back and it joins as before.
+ */
+export type BandParams = { ssid: string; band?: WifiBand | null };
+
+/** How well a network is heard on one band. */
+export type BandSignal = {
+  band: WifiBand;
+  /** Its strongest access point's signal there, 0 to 100. */
+  strength: number;
+};
+
 /** One of the system's binaries, for `about`. */
 export type BinaryInfo = {
   name: string;
@@ -4007,10 +4022,17 @@ export type WentBack = {
   passwords?: PasswordsBack | null;
 };
 
+/** A Wi-Fi radio band. */
+export type WifiBand =
+  /** 2.4 GHz: reaches further, slower and more crowded. */
+  | "2.4"
+  /** 5 GHz: faster, over a shorter distance. */
+  | "5";
+
 /** A Wi-Fi network in range. */
 export type WifiNetwork = {
   ssid: string;
-  /** Signal strength, 0 to 100. */
+  /** Signal strength, 0 to 100: of the access point the device is on, else the strongest. */
   strength: number;
   /** Needs a password. */
   secure: boolean;
@@ -4018,6 +4040,12 @@ export type WifiNetwork = {
   active: boolean;
   /** Joined before: its password is saved. */
   known: boolean;
+  /** The only band to join it by, if one was chosen (`set_band`). */
+  band?: WifiBand | null;
+  /** The bands it's heard on, lowest first. */
+  bands?: BandSignal[];
+  /** The band the device is on it by now, if it's on it. */
+  on_band?: WifiBand | null;
 };
 
 /** Params of `set_wifi`. */

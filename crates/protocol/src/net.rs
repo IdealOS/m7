@@ -20,6 +20,7 @@ pub const SERVICE: &str = "net";
 /// | `disconnect` | none               | null |
 /// | `forget`     | [`SsidParams`]     | null |
 /// | `set_wifi`   | [`WifiParams`]     | null |
+/// | `set_band`   | [`BandParams`]     | null, once on that band (or an error, and it's as it was) |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -28,6 +29,7 @@ pub mod method {
     pub const DISCONNECT: &str = "disconnect";
     pub const FORGET: &str = "forget";
     pub const SET_WIFI: &str = "set_wifi";
+    pub const SET_BAND: &str = "set_band";
 }
 
 /// Error codes netd sends, besides the broker's.
@@ -91,12 +93,44 @@ pub struct NetworksParams {
     pub rescan: bool,
 }
 
+/// A Wi-Fi radio band.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum WifiBand {
+    /// 2.4 GHz: reaches further, slower and more crowded.
+    #[serde(rename = "2.4")]
+    Two,
+    /// 5 GHz: faster, over a shorter distance.
+    #[serde(rename = "5")]
+    Five,
+}
+
+impl WifiBand {
+    /// The band `mhz` is in, if it's one of these (6 GHz isn't).
+    pub fn of(mhz: u32) -> Option<WifiBand> {
+        match mhz {
+            2400..=2500 => Some(WifiBand::Two),
+            4900..=5895 => Some(WifiBand::Five),
+            _ => None,
+        }
+    }
+}
+
+/// How well a network is heard on one band.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BandSignal {
+    pub band: WifiBand,
+    /// Its strongest access point's signal there, 0 to 100.
+    pub strength: u8,
+}
+
 /// A Wi-Fi network in range.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WifiNetwork {
     pub ssid: String,
-    /// Signal strength, 0 to 100.
+    /// Signal strength, 0 to 100: of the access point the device is on, else the strongest.
     pub strength: u8,
     /// Needs a password.
     pub secure: bool,
@@ -104,6 +138,15 @@ pub struct WifiNetwork {
     pub active: bool,
     /// Joined before: its password is saved.
     pub known: bool,
+    /// The bands it's heard on, lowest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<BandSignal>,
+    /// The band the device is on it by now, if it's on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_band: Option<WifiBand>,
+    /// The only band to join it by, if one was chosen (`set_band`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub band: Option<WifiBand>,
 }
 
 /// Result of `networks`: strongest first, one entry per name.
@@ -128,6 +171,18 @@ pub struct ConnectParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SsidParams {
     pub ssid: String,
+}
+
+/// Params of `set_band`: join saved network `ssid` by `band` only, or by whichever
+/// the network manager picks (null). If the device is on it now, it joins again,
+/// which drops the connection for a few seconds; if that fails, the choice is
+/// put back and it joins as before.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BandParams {
+    pub ssid: String,
+    #[serde(default)]
+    pub band: Option<WifiBand>,
 }
 
 /// Params of `set_wifi`.

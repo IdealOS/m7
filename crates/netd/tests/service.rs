@@ -46,6 +46,19 @@ async fn settings_can_join_wifi_and_hear_the_change() {
     let nets: NetworksResult =
         serde_json::from_value(settings.request("net", "networks", json!(null)).await.unwrap()).unwrap();
     assert!(nets.networks[0].active && nets.networks[0].known);
+
+    // Home is on both bands: it can be told to keep to one, and back.
+    let home = async || -> serde_json::Value {
+        settings.request("net", "networks", json!(null)).await.unwrap()["networks"][0].clone()
+    };
+    assert_eq!(home().await["bands"].as_array().unwrap().len(), 2);
+    assert_eq!((home().await["on_band"].clone(), home().await["band"].clone()), (json!("2.4"), json!(null)));
+    settings.request("net", "set_band", json!({"ssid": "Home", "band": "5"})).await.unwrap();
+    assert_eq!((home().await["on_band"].clone(), home().await["band"].clone()), (json!("5"), json!("5")));
+    settings.request("net", "set_band", json!({"ssid": "Home", "band": null})).await.unwrap();
+    assert_eq!(home().await["band"], json!(null));
+    let e = settings.request("net", "set_band", json!({"ssid": "Cafe", "band": "5"})).await.unwrap_err();
+    assert_eq!(e.code(), "not_found", "only a saved network");
     settings.request("net", "forget", json!({"ssid": "Home"})).await.unwrap();
     settings.request("net", "set_wifi", json!({"enabled": false})).await.unwrap();
     let off: NetStatus =

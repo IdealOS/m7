@@ -1,11 +1,12 @@
 //! A pretend network, for developing on machines without NetworkManager and for
 //! tests: a wired connection that's always up, and three Wi-Fi networks. "Home"
-//! and "Neighbor" are secure, and their password is `password`.
+//! and "Neighbor" are secure, and their password is `password`. "Home" is on both
+//! bands, and the others on 2.4 GHz only.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-use protocol::net::{Connection, NetState, NetStatus, WifiNetwork};
+use protocol::net::{BandSignal, Connection, NetState, NetStatus, WifiBand, WifiNetwork};
 
 use crate::Error;
 
@@ -17,17 +18,42 @@ struct State {
     wifi: bool,
     joined: Option<String>,
     known: HashSet<String>,
+    /// The band chosen for a network.
+    bands: HashMap<String, WifiBand>,
 }
 
 const NETWORKS: &[(&str, u8, bool)] = &[("Home", 82, true), ("Cafe", 55, false), ("Neighbor", 31, true)];
 
+/// The bands network `ssid`, `strength` strong, is heard on.
+fn bands(ssid: &str, strength: u8) -> Vec<BandSignal> {
+    let mut bands = vec![BandSignal { band: WifiBand::Two, strength }];
+    if ssid == "Home" {
+        bands.push(BandSignal { band: WifiBand::Five, strength: strength - 14 });
+    }
+    bands
+}
+
 impl Default for Fake {
     fn default() -> Fake {
-        Fake { state: Mutex::new(State { wifi: true, joined: None, known: HashSet::new() }) }
+        Fake {
+            state: Mutex::new(State {
+                wifi: true,
+                joined: None,
+                known: HashSet::new(),
+                bands: HashMap::new(),
+            }),
+        }
     }
 }
 
 impl Fake {
+    /// On "Home" from the start, as a device that has been set up is.
+    pub fn at_home() -> Fake {
+        let fake = Fake::default();
+        fake.connect("Home", Some("password")).expect("it's in range");
+        fake
+    }
+
     pub fn status(&self) -> NetStatus {
         let s = self.state.lock().unwrap();
         let mut connections = vec![Connection {
@@ -54,12 +80,20 @@ impl Fake {
         }
         Ok(NETWORKS
             .iter()
-            .map(|&(ssid, strength, secure)| WifiNetwork {
-                ssid: ssid.into(),
-                strength,
-                secure,
-                active: s.joined.as_deref() == Some(ssid),
-                known: s.known.contains(ssid),
+            .map(|&(ssid, strength, secure)| {
+                let (active, band) = (s.joined.as_deref() == Some(ssid), s.bands.get(ssid).copied());
+                let bands = bands(ssid, strength);
+                let on = active.then(|| bands.iter().find(|b| band.is_none_or(|c| c == b.band))).flatten();
+                WifiNetwork {
+                    ssid: ssid.into(),
+                    strength: on.map_or(strength, |b| b.strength),
+                    secure,
+                    active,
+                    known: s.known.contains(ssid),
+                    on_band: on.map(|b| b.band),
+                    band,
+                    bands,
+                }
             })
             .collect())
     }
@@ -89,9 +123,26 @@ impl Fake {
         if !s.known.remove(ssid) {
             return Err(Error::not_found(format!("{ssid:?} isn't a saved network")));
         }
+        s.bands.remove(ssid);
         if s.joined.as_deref() == Some(ssid) {
             s.joined = None;
         }
+        Ok(())
+    }
+
+    pub fn set_band(&self, ssid: &str, band: Option<WifiBand>) -> Result<(), Error> {
+        let mut s = self.state.lock().unwrap();
+        if !s.known.contains(ssid) {
+            return Err(Error::not_found(format!("{ssid:?} isn't a saved network")));
+        }
+        let heard = |b: WifiBand| bands(ssid, 50).iter().any(|h| h.band == b);
+        if s.joined.as_deref() == Some(ssid) && band.is_some_and(|b| !heard(b)) {
+            return Err(Error::failed(format!("couldn't join {ssid:?} on that band")));
+        }
+        match band {
+            Some(b) => s.bands.insert(ssid.into(), b),
+            None => s.bands.remove(ssid),
+        };
         Ok(())
     }
 

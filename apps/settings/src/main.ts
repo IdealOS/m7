@@ -90,6 +90,7 @@ import {
   type Space,
   type StatsResult,
   type UiNode,
+  type WifiBand,
   type WifiNetwork,
 } from "@idealos/sdk";
 import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pairedDevices, summary } from "./bluetooth.ts";
@@ -107,7 +108,7 @@ import {
   WINDOW_SHADOWS_KEY,
 } from "./display.ts";
 import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
-import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
+import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { FIRST_POINTS, wentBackLine } from "./restore-points.ts";
 import {
@@ -286,11 +287,11 @@ function network(): UiNode {
   const [password, setPassword] = signal("");
   stream<NetStatus>("net", "watch", null, setStatus, (e) => e && setMessage(`netd: ${e.message}`));
 
-  const scan = async (rescan: boolean) => {
-    setMessage(rescan ? "Scanning…" : "");
+  const scan = async (rescan: boolean, keepMessage = false) => {
+    if (!keepMessage) setMessage(rescan ? "Scanning…" : "");
     try {
       setNetworks((await request<NetworksResult>("net", "networks", { rescan })).networks);
-      setMessage("");
+      if (!keepMessage) setMessage("");
     } catch (e) {
       setMessage(errorText(e));
     }
@@ -304,6 +305,19 @@ function network(): UiNode {
       setMessage(errorText(e));
     }
     void scan(false);
+  };
+  const chooseBand = async (n: WifiNetwork, band: WifiBand | null) => {
+    setMessage(n.active ? `Joining ${n.ssid} again…` : "");
+    // Shown as chosen meanwhile; the list read afterwards says how it went.
+    setNetworks((all) => all.map((x) => (x.ssid === n.ssid ? { ...x, band } : x)));
+    try {
+      // Long enough to fail to join and then go back.
+      await request("net", "set_band", { ssid: n.ssid, band }, { timeoutMs: 90_000 });
+      setMessage("");
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+    await scan(false, true);
   };
   const act = async (method: string, params: unknown) => {
     try {
@@ -341,22 +355,35 @@ function network(): UiNode {
       networks,
       (n) => n.ssid,
       (n) =>
-        hstack(
-          { gap: 10, align: "center" },
-          label({ text: () => n().ssid, w: 180 }),
-          muted(() => `${n().strength}%${n().secure ? " · secured" : ""}${n().active ? " · connected" : n().known ? " · saved" : ""}`),
-          button({
-            label: () => (n().active ? "Disconnect" : "Join"),
-            onClick: () => {
-              const it = n();
-              if (it.active) void act("disconnect", null);
-              else if (it.secure && !it.known) {
-                setPassword("");
-                setJoining(it.ssid);
-              } else void join(it.ssid);
-            },
-          }),
-          button({ label: "Forget", hidden: () => !n().known, onClick: () => void act("forget", { ssid: n().ssid }) }),
+        vstack(
+          { gap: 6 },
+          hstack(
+            { gap: 10, align: "center" },
+            label({ text: () => n().ssid, w: 180 }),
+            muted(() => `${n().strength}%${n().secure ? " · secured" : ""}${n().active ? " · connected" : n().known ? " · saved" : ""}`),
+            button({
+              label: () => (n().active ? "Disconnect" : "Join"),
+              onClick: () => {
+                const it = n();
+                if (it.active) void act("disconnect", null);
+                else if (it.secure && !it.known) {
+                  setPassword("");
+                  setJoining(it.ssid);
+                } else void join(it.ssid);
+              },
+            }),
+            button({ label: "Forget", hidden: () => !n().known, onClick: () => void act("forget", { ssid: n().ssid }) }),
+          ),
+          // One name on both bands: which to use.
+          hstack(
+            { gap: 10, align: "center", hidden: () => bandOptions(n()).length === 0 },
+            label({ text: "Band", w: 180, color: "$muted" }),
+            select({
+              options: () => bandOptions(n()),
+              value: () => bandName(n().band),
+              onChange: (option) => void chooseBand(n(), bandOf(option)),
+            }),
+          ),
         ),
       { gap: 6 },
     ),

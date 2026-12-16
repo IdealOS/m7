@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "../src/format.ts";
+import { addressLine, bandName, bandOf, bandOptions, connectionLine, count, ffplayCommand, hostAddress } from "../src/format.ts";
 
 test("counts group their thousands", () => {
   assert.equal(count(0), "0");
@@ -28,10 +28,23 @@ test("a Wi-Fi connection shows its signal, a wired one doesn't", () => {
   const wifi = { name: "Home", kind: "wifi", device: "wlan0", ip4: "192.168.86.51/24" };
   assert.equal(connectionLine(wifi, [cafe, home]), "Wi-Fi “Home” on wlan0 · signal 72%");
   assert.equal(connectionLine(wifi, []), "Wi-Fi “Home” on wlan0", "no list yet");
+  assert.equal(connectionLine(wifi, [{ ...home, on_band: "5" }]), "Wi-Fi “Home” on wlan0 · 5 GHz · signal 72%");
   // A profile named apart from its network: the network the device is on.
   assert.equal(connectionLine({ ...wifi, name: "Home 1" }, [cafe, home]), "Wi-Fi “Home 1” on wlan0 · signal 72%");
   const wired = { name: "Wired connection 1", kind: "ethernet", device: "eth0" };
   assert.equal(connectionLine(wired, [home]), "Wired “Wired connection 1” on eth0");
+});
+
+test("a saved network on both bands offers them, and Automatic", () => {
+  const two = { band: "2.4", strength: 63 } as const;
+  const five = { band: "5", strength: 55 } as const;
+  const both = { ...home, bands: [two, five] };
+  assert.deepEqual(bandOptions(both), ["Automatic", "2.4 GHz", "5 GHz"]);
+  assert.deepEqual(bandOptions({ ...both, known: false }), [], "not joined yet");
+  assert.deepEqual(bandOptions({ ...home, bands: [two] }), [], "nothing to choose");
+  assert.deepEqual(bandOptions({ ...home, bands: [two], band: "5" }), ["Automatic", "2.4 GHz", "5 GHz"], "kept to one not in range: a way back");
+  assert.deepEqual(bandOptions(both).map(bandOf), [null, "2.4", "5"]);
+  assert.equal(bandName(null), "Automatic");
 });
 
 test("the address is said to be this computer's", () => {
