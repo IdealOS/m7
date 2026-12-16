@@ -319,39 +319,6 @@ async fn a_live_query_bigger_than_a_bus_message_comes_in_parts() {
     assert_eq!(added, vec![last]);
 }
 
-#[tokio::test]
-async fn snapshots_restore_over_the_bus_and_live_queries_follow() {
-    use protocol::db::{RestoreResult, SnapshotInfo, SnapshotsResult, WatchEvent};
-    let s = Setup::start("snap").await;
-    let c = s.client().await;
-    let d = doc(call(&c, "create", json!({"type": "Note", "data": {"v": 1}})).await.unwrap());
-    let first: SnapshotInfo =
-        serde_json::from_value(call(&c, "snapshot", Value::Null).await.unwrap()).unwrap();
-    call(&c, "update", json!({"id": d.id, "patch": {"v": 2}})).await.unwrap();
-    let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Note"})).await.unwrap();
-    let WatchEvent::Initial { docs, .. } = next_part(&mut live).await else { panic!() };
-    assert_eq!(docs[0].data["v"], 2);
-
-    let list: SnapshotsResult =
-        serde_json::from_value(call(&c, "snapshots", Value::Null).await.unwrap()).unwrap();
-    // The startup snapshot (if dbd took one before the first write) and ours.
-    assert!(list.snapshots.iter().any(|x| x == &first));
-    let restored: RestoreResult =
-        serde_json::from_value(call(&c, "restore", json!({"name": first.name})).await.unwrap()).unwrap();
-    assert_eq!(doc(call(&c, "get", json!({"id": d.id})).await.unwrap()).data["v"], 1);
-    // The live query sees the restored state.
-    let WatchEvent::Diff { changed, .. } = next_part(&mut live).await else { panic!() };
-    assert_eq!(changed[0].data["v"], 1);
-    // And the restore can be undone.
-    call(&c, "restore", json!({"name": restored.saved.name})).await.unwrap();
-    assert_eq!(doc(call(&c, "get", json!({"id": d.id})).await.unwrap()).data["v"], 2);
-    assert_eq!(call(&c, "restore", json!({"name": "../test.db"})).await.unwrap_err().code(), "bad_request");
-    assert_eq!(
-        call(&c, "restore", json!({"name": "snapshot-1-1.db"})).await.unwrap_err().code(),
-        code::NOT_FOUND
-    );
-}
-
 /// A file with `text` in it, unlinked, as a descriptor.
 fn file_with(dir: &std::path::Path, text: &[u8]) -> std::os::fd::OwnedFd {
     use std::io::{Seek, Write};
@@ -507,34 +474,6 @@ async fn compacting_erases_mail_deleted_over_a_week_ago() {
     for id in [&fresh, &note] {
         assert!(call(&c, "history", json!({"id": id})).await.is_ok(), "can still be brought back");
     }
-}
-
-#[tokio::test]
-async fn mail_a_kept_snapshot_has_is_not_erased() {
-    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
-    let mut id = String::new();
-    let open = |db: &std::path::Path| {
-        let mut store = db::Store::open(db).unwrap();
-        let data = json!({"gmailId": "L", "name": "Label", "kind": "user"});
-        id = store.create("Label", data.as_object().unwrap(), "t").unwrap().id;
-        // A row after it: the newest always stays.
-        store.create("Note", json!({"n": 1}).as_object().unwrap(), "t").unwrap();
-        let dir = db.parent().unwrap().join("snapshots");
-        std::fs::create_dir_all(&dir).unwrap();
-        // A snapshot from ten days ago, as a whole file, and the delete after it.
-        let name = format!("snapshot-{}-{}.db", now - 10 * DAY_MS, store.newest_change_set().unwrap());
-        store.connection().execute("VACUUM INTO ?1", [dir.join(name).to_string_lossy()]).unwrap();
-        store.delete(&id, "t").unwrap();
-        let sql = "UPDATE documents SET created = ?2, deleted = ?3 WHERE id = ?1";
-        let times = rusqlite::params![id, now - 11 * DAY_MS, now - 8 * DAY_MS];
-        store.connection().execute(sql, times).unwrap();
-        store
-    };
-    let s = Setup::start_with("purge-snapshot", open).await;
-    let c = s.client().await;
-    call(&c, "compact", Value::Null).await.unwrap();
-    assert!(call(&c, "history", json!({"id": id})).await.is_ok());
 }
 
 #[tokio::test]

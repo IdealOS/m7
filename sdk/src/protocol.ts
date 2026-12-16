@@ -2834,16 +2834,6 @@ export type ResizeParams = { id: string; cols: number; rows: number };
  */
 export type RestoreBackupParams = { drive: string; name: string };
 
-/** Params of `restore`: replace the database with snapshot `name`. */
-export type RestoreParams = {
-  name: string;
-  /**
-   * Take a snapshot of another device's database too, and become that device.
-   * backupd sets it to restore a backup onto a new device.
-   */
-  adopt?: boolean;
-};
-
 /**
  * A restore point: every document but mail as it was then, kept on the device.
  * dbd takes one an hour when anything changed, and keeps them all for a day, the
@@ -2860,12 +2850,6 @@ export type RestorePointInfo = {
 
 /** Result of `restore_points`: newest first, and what they take on disk together. */
 export type RestorePointsResult = { points: RestorePointInfo[]; bytes: number };
-
-/**
- * Result of `restore`: the snapshot of the state it replaced, so restoring that
- * one undoes the restore.
- */
-export type RestoreResult = { saved: SnapshotInfo };
 
 /** Params of `revoke`: the grants with these ids, and every grant of `app`. */
 export type RevokeParams = { app?: string | null; ids?: number[] };
@@ -3110,20 +3094,6 @@ export type SharesResult = { shares: RemoteShare[] };
 /** Params of `shuffle`. */
 export type ShuffleParams = { on: boolean };
 
-/** A snapshot of the database. */
-export type SnapshotInfo = {
-  /** Its name, which `restore` takes. */
-  name: string;
-  /** When it was taken, in milliseconds since the Unix epoch. */
-  taken: number;
-  /** The newest change set it holds. */
-  change_set: number;
-  bytes: number;
-};
-
-/** Result of `snapshots`, newest first. */
-export type SnapshotsResult = { snapshots: SnapshotInfo[] };
-
 /** Where files come from. */
 export type Source =
   /** A share on another computer, over SMB: macOS File Sharing, Windows, a NAS. */
@@ -3228,8 +3198,6 @@ export type StatsResult = {
   change_sets: number;
   blobs: number;
   blob_bytes: number;
-  /** The snapshots directory. */
-  snapshot_bytes: number;
   /** This device, as backups name it: its database's peer id, in hex. */
   device?: string;
 };

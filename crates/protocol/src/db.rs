@@ -73,9 +73,6 @@ pub const SERVICE: &str = "db";
 /// | `types`   | none            | [`TypesResult`] |
 /// | `stats`   | none            | [`StatsResult`] |
 /// | `usage`   | [`UsageParams`] | [`UsageResult`]: how many documents of each type, and their bytes |
-/// | `snapshot` | none           | [`SnapshotInfo`] |
-/// | `snapshots` | none          | [`SnapshotsResult`] |
-/// | `restore` | [`RestoreParams`] | [`RestoreResult`] |
 /// | `restore_points` | none     | [`RestorePointsResult`] |
 /// | `take_restore_point` | none | [`TakeRestorePointResult`] |
 /// | `go_back` | [`GoBackParams`] | [`GoBackResult`] |
@@ -146,12 +143,9 @@ pub mod method {
     pub const TYPES: &str = "types";
     pub const STATS: &str = "stats";
     pub const USAGE: &str = "usage";
-    pub const SNAPSHOT: &str = "snapshot";
-    pub const SNAPSHOTS: &str = "snapshots";
     pub const RESTORE_POINTS: &str = "restore_points";
     pub const TAKE_RESTORE_POINT: &str = "take_restore_point";
     pub const GO_BACK: &str = "go_back";
-    pub const RESTORE: &str = "restore";
     pub const PUT_BLOB: &str = "put_blob";
     pub const GET_BLOB: &str = "get_blob";
     pub const BLOB_INFO: &str = "blob_info";
@@ -688,50 +682,9 @@ pub struct StatsResult {
     pub change_sets: u64,
     pub blobs: u64,
     pub blob_bytes: u64,
-    /// The snapshots directory.
-    pub snapshot_bytes: u64,
     /// This device, as backups name it: its database's peer id, in hex.
     #[serde(default)]
     pub device: String,
-}
-
-/// A snapshot of the database.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct SnapshotInfo {
-    /// Its name, which `restore` takes.
-    pub name: String,
-    /// When it was taken, in milliseconds since the Unix epoch.
-    pub taken: i64,
-    /// The newest change set it holds.
-    pub change_set: i64,
-    pub bytes: u64,
-}
-
-/// Result of `snapshots`, newest first.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct SnapshotsResult {
-    pub snapshots: Vec<SnapshotInfo>,
-}
-
-/// Params of `restore`: replace the database with snapshot `name`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct RestoreParams {
-    pub name: String,
-    /// Take a snapshot of another device's database too, and become that device.
-    /// backupd sets it to restore a backup onto a new device.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub adopt: bool,
-}
-
-/// Result of `restore`: the snapshot of the state it replaced, so restoring that
-/// one undoes the restore.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct RestoreResult {
-    pub saved: SnapshotInfo,
 }
 
 /// A restore point: every document but mail as it was then, kept on the device.

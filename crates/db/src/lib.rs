@@ -23,7 +23,6 @@ mod history;
 pub mod import;
 pub mod live;
 mod loro_json;
-mod pages;
 pub mod points;
 mod purge;
 pub mod query;
@@ -33,7 +32,6 @@ pub mod retention;
 pub mod schemas;
 /// SHA-256, which names blobs (in the protocol crate, which osctl uses too).
 pub use protocol::sha256;
-pub mod snapshot;
 pub mod sync;
 
 pub use blobs::{BlobInfo, Blobs};
@@ -46,7 +44,6 @@ pub use purge::Purged;
 pub use reclaim::{MAX_TRIM_BATCH, Trimmed, Vacuumed};
 pub use refs::{Backlink, Link};
 pub use retention::{Compacted, Retention, compact_history};
-pub use snapshot::{SnapshotInfo, Snapshots};
 pub use sync::{Outgoing, Record};
 
 use std::path::Path;

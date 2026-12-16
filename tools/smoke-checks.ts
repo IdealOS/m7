@@ -44,8 +44,8 @@ export const GUEST_SCRIPT = [
   // A live query: its first part, then a diff once another client creates a match.
   `(sleep 1; osctl db create SmokeLive '{"n":1}' >/dev/null) &`,
   `echo SMOKE db-watch $(timeout 10 osctl db watch '{"type":"SmokeLive"}' --count 2 2>&1 | grep -o '"kind":"[a-z]*"' | tr '\\n' ' ')`,
-  // A snapshot lands beside the database on /data.
-  `SN=$(osctl db snapshot 2>&1 | grep -o 'snapshot-[0-9]*-[0-9]*\\.db' | head -1); echo SMOKE db-snapshot $(ls /data/db/snapshots/$SN 2>&1)`,
+  // A restore point of the documents, and it's in the list.
+  `osctl db take-restore-point >/dev/null 2>&1; echo SMOKE db-point $(osctl db restore-points 2>&1 | grep -o '"taken":[0-9]*' | head -1 | cut -d: -f1)`,
   // A link, followed back from its target.
   `LA=$(osctl db create Contact '{"name":"Smoke"}' | sed 's/.*"id":"\\([^"]*\\)".*/\\1/'); LB=$(osctl db create Note '{}' | sed 's/.*"id":"\\([^"]*\\)".*/\\1/'); osctl db link "$LB" about "$LA" >/dev/null`,
   `echo SMOKE db-links $(osctl db links "$LA" 2>&1 | grep -c '"path":"about"')`,
@@ -210,11 +210,7 @@ export function evaluate(log: string): Check[] {
     fact("db-roundtrip", "1", "a document went into the database and came back from a query"),
     fact("db-undo", '"v":1', "undoing a change brought the old value back"),
     fact("db-watch", '"kind":"initial" "kind":"diff"', "a live query reported a new document"),
-    {
-      name: "a snapshot was written to /data/db/snapshots",
-      ok: /^\/data\/db\/snapshots\/snapshot-\d+-\d+\.db$/.test(f.get("db-snapshot") ?? ""),
-      detail: f.get("db-snapshot") ?? "not reported",
-    },
+    fact("db-point", '"taken"', "a restore point was taken and listed"),
     fact("db-links", "1", "a link was followed back from its target"),
     fact("db-blob", "smoke-blob 1", "a blob went in from a file and came back through a descriptor"),
     fact("db-schema", "1", "the Contact schema refused a contact without a name"),

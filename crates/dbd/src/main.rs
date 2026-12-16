@@ -1,10 +1,9 @@
-//! `dbd [--db PATH] [--snapshots DIR] [--blobs DIR] [--socket PATH]`: run the `db` service.
+//! `dbd [--db PATH] [--blobs DIR] [--socket PATH]`: run the `db` service.
 //!
 //! The database is `/data/db/idealos.db` on the device, and otherwise
 //! `$XDG_DATA_HOME/idealos/idealos.db` (or `~/.local/share/idealos/idealos.db`).
-//! `IDEALOS_DB` overrides that, and `--db` overrides both. Snapshots and blobs go in
-//! `snapshots/` and `blobs/` beside the database unless `--snapshots` or `--blobs`
-//! say otherwise.
+//! `IDEALOS_DB` overrides that, and `--db` overrides both. Restore points and
+//! blobs go in `points/` and `blobs/` beside the database; `--blobs` moves the blobs.
 //!
 //! Started by session as a `bus=system` service, it uses the bus connection session
 //! made for it; otherwise it connects to the default socket (or `--socket`).
@@ -18,11 +17,7 @@ fn main() {
     let Args { db: db_path, config, socket } = match parse_args(std::env::args().skip(1)) {
         Ok(p) => p,
         Err(e) => {
-            service::usage_error(
-                "dbd",
-                &e,
-                "usage: dbd [--db PATH] [--snapshots DIR] [--blobs DIR] [--socket PATH]",
-            );
+            service::usage_error("dbd", &e, "usage: dbd [--db PATH] [--blobs DIR] [--socket PATH]");
         }
     };
     service::run("dbd", run(db_path, config, socket));
@@ -36,23 +31,18 @@ struct Args {
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut db = std::env::var_os("IDEALOS_DB").map(PathBuf::from).unwrap_or_else(default_db_path);
-    let (mut snapshots, mut blobs, mut socket): (Option<PathBuf>, Option<PathBuf>, _) = (None, None, None);
+    let (mut blobs, mut socket): (Option<PathBuf>, _) = (None, None);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} needs a path"));
         match arg.as_str() {
             "--db" => db = value()?.into(),
-            "--snapshots" => snapshots = Some(value()?.into()),
             "--blobs" => blobs = Some(value()?.into()),
             "--socket" => socket = Some(value()?.into()),
             other => return Err(format!("unknown argument {other}")),
         }
     }
     let beside = dbd::Config::beside(&db);
-    let config = dbd::Config {
-        snapshots: snapshots.unwrap_or(beside.snapshots),
-        points: beside.points,
-        blobs: blobs.unwrap_or(beside.blobs),
-    };
+    let config = dbd::Config { points: beside.points, blobs: blobs.unwrap_or(beside.blobs) };
     Ok(Args { db, config, socket })
 }
 
@@ -74,10 +64,10 @@ async fn run(db_path: PathBuf, config: dbd::Config, socket: Option<PathBuf>) -> 
     let store = db::Store::open(&db_path).map_err(|e| format!("cannot open {}: {e}", db_path.display()))?;
     let bus = service::connect_and_claim(socket, protocol::db::SERVICE).await?;
     log::info!(
-        "dbd: serving {} from {} (snapshots in {}, blobs in {})",
+        "dbd: serving {} from {} (restore points in {}, blobs in {})",
         protocol::db::SERVICE,
         db_path.display(),
-        config.snapshots.display(),
+        config.points.display(),
         config.blobs.display()
     );
     dbd::serve(bus, store, config).await

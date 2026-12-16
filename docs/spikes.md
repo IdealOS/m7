@@ -1192,8 +1192,9 @@ The database was built so this would be possible:
 
 - **Blobs are named by SHA-256** (`crates/db/src/blobs.rs`): deduplicated and
   incremental by construction.
-- **Snapshots store each distinct SQLite page once** (`crates/db/src/pages.rs`): a day's
-  snapshot costs the few percent of pages that changed, not another copy.
+- **Snapshots store each distinct SQLite page once** (`crates/db/src/pages.rs`, since
+  removed for restore points): a day's snapshot costs the few percent of pages that
+  changed, not another copy.
 - **Every document is a Loro CRDT** (`crates/db/src/lib.rs`): concurrent edits merge on
   their own. The feature list's "sync designed in via CRDTs" holds up.
 - **USB backup and restore** (`crates/backupd`), **history compaction and blob

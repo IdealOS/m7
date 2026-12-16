@@ -40,7 +40,7 @@ const GOOD = [
   "SMOKE db-roundtrip 1",
   'SMOKE db-undo "v":1',
   'SMOKE db-watch "kind":"initial" "kind":"diff"',
-  "SMOKE db-snapshot /data/db/snapshots/snapshot-1795000000000-12.db",
+  'SMOKE db-point "taken"',
   "SMOKE db-links 1",
   "SMOKE db-blob smoke-blob 1",
   "SMOKE db-schema 1",
@@ -388,7 +388,7 @@ test("a missing database service is reported", () => {
     .replace("SMOKE db-roundtrip 1", "SMOKE db-roundtrip 0")
     .replace('SMOKE db-undo "v":1', "SMOKE db-undo")
     .replace('SMOKE db-watch "kind":"initial" "kind":"diff"', 'SMOKE db-watch "kind":"initial"')
-    .replace("SMOKE db-snapshot /data/db/snapshots/snapshot-1795000000000-12.db", "SMOKE db-snapshot osctl: no_such_service: no service named db")
+    .replace('SMOKE db-point "taken"', "SMOKE db-point osctl: no_such_service: no service named db")
     .replace("SMOKE db-links 1", "SMOKE db-links 0")
     .replace("SMOKE db-blob smoke-blob 1", "SMOKE db-blob osctl: no_such_service: no service named db 0")
     .replace("SMOKE db-schema 1", "SMOKE db-schema 0")
@@ -400,7 +400,7 @@ test("a missing database service is reported", () => {
     "a document went into the database and came back from a query",
     "undoing a change brought the old value back",
     "a live query reported a new document",
-    "a snapshot was written to /data/db/snapshots",
+    "a restore point was taken and listed",
     "a link was followed back from its target",
     "a blob went in from a file and came back through a descriptor",
     "the Contact schema refused a contact without a name",

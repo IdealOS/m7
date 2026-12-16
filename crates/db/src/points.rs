@@ -1,8 +1,8 @@
 //! Local restore points: every document as it was at a moment, mail left out but for
 //! emails still to be sent.
 //!
-//! A snapshot (see [`crate::snapshot`]) copies the database's pages, so on a device
-//! with mail it's gigabytes. A restore point is per document, like an offsite backup:
+//! A copy of the database's pages would be gigabytes on a device with mail, so a
+//! restore point is per document, like an offsite backup:
 //! each live document's Loro snapshot and the updates logged since
 //! ([`crate::export::DocParts`]), each stored once however many points hold it. An
 //! hour's edits cost those edits, and a Pi full of mail starts from about 3 MB.
@@ -498,7 +498,7 @@ mod tests {
             .conn
             .execute("UPDATE documents SET deleted = ?1 WHERE id = ?2", params![NOW, erased])
             .unwrap();
-        assert_eq!(s.store.purge_deleted(&["Note"], NOW + 1, &[], 0, 10).unwrap().docs, 1);
+        assert_eq!(s.store.purge_deleted(&["Note"], NOW + 1, 0, 10).unwrap().docs, 1);
 
         let done = s.back(taken.taken);
         assert_eq!((done.changed, done.brought_back, done.same), (1, 2, 1));
@@ -569,7 +569,7 @@ mod tests {
         // Erased, history and all, and long ago.
         s.store.delete(&photo, "t").unwrap();
         s.store.create("Photo", &obj(json!({})), "t").unwrap();
-        assert_eq!(s.store.purge_deleted(&["Photo"], i64::MAX, &[], 0, 10).unwrap().docs, 1);
+        assert_eq!(s.store.purge_deleted(&["Photo"], i64::MAX, 0, 10).unwrap().docs, 1);
         let later = now_ms() + 2 * KEEP_WEEKLY;
         let r = crate::Retention::default();
         let held = s.points.held_blobs().unwrap();
@@ -579,7 +579,7 @@ mod tests {
 
         s.store.delete(&photo, "t").unwrap();
         s.store.create("Photo", &obj(json!({})), "t").unwrap();
-        s.store.purge_deleted(&["Photo"], i64::MAX, &[], 0, 10).unwrap();
+        s.store.purge_deleted(&["Photo"], i64::MAX, 0, 10).unwrap();
         assert_eq!(
             crate::compact_history(&mut s.store, &blobs, later, &r, &HashSet::new()).unwrap().blobs,
             1,

@@ -15,8 +15,8 @@
 //! gone, a blob no live document and no kept version uses can be deleted.
 //!
 //! The kept versions cover every state a document was in during the last
-//! `keep_all`, so a blob a recent snapshot refers to is never deleted, and
-//! restoring one of dbd's snapshots never finds a blob missing. A deleted document
+//! `keep_all`, so undoing a recent change never finds a blob missing; a restore
+//! point's blobs are held for it (see `points`). A deleted document
 //! keeps its last version (for undo), so it keeps its blobs too.
 //!
 //! The Pi has no clock that survives power-off: until the network sets the time,

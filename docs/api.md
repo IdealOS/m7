@@ -73,17 +73,15 @@ lives in blobs, named by their SHA-256.
 | `get_blob` | `{hash}` | the blob's info, and a read-only descriptor |
 | `blob_info` | `{hash}` | `{hash, size, created, refs}` |
 | `schemas`, `types`, `stats` | none | the system schemas; types and counts; sizes (and `device`) |
-| `snapshot`, `snapshots` | none | take one now; list them |
-| `restore` | `{name, adopt?}` | `{saved}`: the snapshot of what it replaced |
 | `pin` | `{id, change_set, pinned?}` | null: history compaction keeps that version |
 | `restore_points` | none | `{points: [{taken, change_set, docs}], bytes}`, newest first |
 | `take_restore_point` | none | `{taken?}`: the new one, or nothing if nothing changed |
 | `go_back` | `{taken, docs?, file?, replace?}` | `{change_set?, changed, brought_back, deleted, same}`: documents put back as they were |
 | `compact` | none | `{versions, change_sets, blobs, blob_bytes}`: what it removed |
 
-`restore`, `go_back` and `compact` are for system services and tools (an app may `pin`
+`go_back` and `compact` are for system services and tools (an app may `pin`
 versions of documents it may change); `stats` and
-the snapshot and restore point methods need the `storage` capability.
+the restore point methods need the `storage` capability.
 
 **Queries** look like `{"type": "Email", "where": {"from.address": "a@x"},
 "orderBy": [["date", "desc"]], "limit": 50}`. Filters use `$eq`, `$ne`, `$gt`,
@@ -114,16 +112,15 @@ to try again, which looks for it in Gmail first.
 
 **Deleted documents** keep their state and history, so a delete can be undone.
 Deleted mail (Email, Thread, Label and MailAccount) is the exception: Gmail has it,
-so dbd erases it for good a week after it was deleted, or later if a kept snapshot
-still has it.
+so dbd erases it for good a week after it was deleted.
 
 **System types** have JSON Schemas (`schemas/`): App, Contact, Email, Image,
 Message, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are
 checked against them.
 
 Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
-`search`, `watch`, `history`, `at`, `diff`, `undo`, `links`, `snapshot`,
-`snapshots`, `restore`, `pin`, `unpin`, `compact`, `put-blob`, `get-blob`.
+`search`, `watch`, `history`, `at`, `diff`, `undo`, `links`,
+`restore-points`, `take-restore-point`, `go-back`, `pin`, `unpin`, `compact`, `put-blob`, `get-blob`.
 
 ## backup: backups to a USB drive, and offsite
 

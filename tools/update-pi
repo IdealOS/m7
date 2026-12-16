@@ -13,7 +13,7 @@
 # restart (or pulling the power, if it hangs) is back on the old slot, whose
 # files are untouched.
 #
-# Before the switch it takes a database snapshot (osctl db snapshot), and moves
+# Before the switch it takes a restore point (osctl db take-restore-point), and moves
 # the dev overlay (/data/dev-overlay, the binaries deploy-one pushed to
 # /opt/idealos) and /data/session.conf aside to /data/*.before-SLOT, so the new
 # image runs its own binaries and service list. --keep-overlay keeps them.
@@ -179,10 +179,11 @@ remote "set -e; $mount_boot
 remote "set -e; cd $BOOT; cat > tryboot.txt.new; mv tryboot.txt.new tryboot.txt; sync; cd /; umount $BOOT" <"$STAGE/tryboot.txt"
 echo "Boot files for slot $TO in place."
 
-echo "Taking a database snapshot first..."
-if ! remote "$OSCTL"' $o db snapshot' </dev/null >/dev/null 2>"$STAGE/snapshot.err"; then
-	echo "No snapshot ($(head -c 200 "$STAGE/snapshot.err")). Going on: if the new dbd migrates the database, the old slot may not open it."
+echo "Taking a restore point first..."
+if ! remote "$OSCTL"' $o db take-restore-point' </dev/null >/dev/null 2>"$STAGE/point.err"; then
+	echo "No restore point ($(head -c 200 "$STAGE/point.err")). Going on."
 fi
+echo "If the new dbd migrates the database, the old slot can't open it (#685)."
 if [ "$KEEP_OVERLAY" = no ]; then
 	remote "set -e
 		rm -rf /data/dev-overlay.before-$TO /data/session.conf.before-$TO

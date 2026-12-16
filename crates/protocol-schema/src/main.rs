@@ -63,10 +63,6 @@ fn document() -> Value {
     g.subschema_for::<db::DiffParams>();
     g.subschema_for::<db::DiffResult>();
     g.subschema_for::<db::SchemasResult>();
-    g.subschema_for::<db::SnapshotInfo>();
-    g.subschema_for::<db::SnapshotsResult>();
-    g.subschema_for::<db::RestoreParams>();
-    g.subschema_for::<db::RestoreResult>();
     g.subschema_for::<db::RestorePointsResult>();
     g.subschema_for::<db::TakeRestorePointResult>();
     g.subschema_for::<db::GoBackParams>();

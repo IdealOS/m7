@@ -3,7 +3,7 @@
 // permd), the display and the desktop's
 // background (through the compositor), sound (through audiod), how far back
 // mail is kept (through maild), storage (the
-// database and its snapshots), the mouse and keyboard (through the compositor),
+// database and its cached pictures), the mouse and keyboard (through the compositor),
 // backups to a USB drive and to a backup server
 // (through backupd) and about.
 //
@@ -86,7 +86,6 @@ import {
   opens,
   type ScreenInfo,
   type ShareStatus,
-  type SnapshotInfo,
   type CacheUsageResult,
   type Space,
   type StatsResult,
@@ -1385,14 +1384,12 @@ function mailSection(shown: () => boolean): UiNode {
 function storageSection(shown: () => boolean): UiNode {
   const [stats, setStats] = signal<StatsResult | null>(null);
   const [cache, setCache] = signal<CacheUsageResult | null>(null);
-  const [snapshots, setSnapshots] = signal<SnapshotInfo[]>([]);
   const [message, setMessage] = signal("");
   const [cacheMessage, setCacheMessage] = signal("");
   const refresh = async () => {
     try {
       setStats(await request<StatsResult>("db", "stats", null));
       setCache(await request<CacheUsageResult>("db", "cache_usage", null));
-      setSnapshots((await request<{ snapshots: SnapshotInfo[] }>("db", "snapshots", null)).snapshots);
     } catch (e) {
       setMessage(errorText(e));
     }
@@ -1415,7 +1412,6 @@ function storageSection(shown: () => boolean): UiNode {
     heading("Storage"),
     label({ text: () => (s() ? `Database: ${bytes(s()!.db_bytes)}, ${count(s()!.docs)} documents of ${count(s()!.types)} types` : "…") }),
     muted(() => (s() ? `${count(s()!.blobs)} blobs (${bytes(s()!.blob_bytes)}), ${count(s()!.change_sets)} changes in history` : "")),
-    muted(() => (s() ? `Snapshots: ${bytes(s()!.snapshot_bytes)}` : "")),
     hstack(
       { gap: 10, align: "center" },
       button({ icon: "database", label: "Browse the database", onClick: () => void openDatabase() }),
@@ -1440,26 +1436,7 @@ function storageSection(shown: () => boolean): UiNode {
     ),
     muted("Pictures from the web in Feeds, and in emails whose pictures you chose to show, are kept for 30 days."),
     muted(cacheMessage),
-    button({
-      label: "Take a snapshot now",
-      onClick: async () => {
-        setMessage("Taking a snapshot…");
-        try {
-          await request("db", "snapshot", null, { timeoutMs: 120_000 });
-          setMessage("Done.");
-        } catch (e) {
-          setMessage(errorText(e));
-        }
-        void refresh();
-      },
-    }),
     muted(message),
-    each(
-      snapshots,
-      (sn) => sn.name,
-      (sn) => muted(() => `${since(sn().taken)}  ${bytes(sn().bytes)}  (change ${count(sn().change_set)})`),
-      { gap: 2 },
-    ),
   );
 }
 
