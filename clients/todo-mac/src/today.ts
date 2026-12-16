@@ -1,13 +1,8 @@
-// When a completed to-do is logged: at the end of the day it was completed, not
-// before. Until then it stays, ticked, in the lists it was in. The day comes from
-// the to-do itself, so changing views or opening the app again makes no difference.
+// The day, kept current while the window stays open.
 
 import { useSyncExternalStore } from "react";
 import { dayOf } from "../../../apps/todo/src/todo.ts";
-import type { Day, Todo } from "../../../apps/todo/src/todo.ts";
-
-/** Whether `t` was completed today, so it isn't in the Logbook yet. */
-export const doneToday = (t: Todo, today: Day) => t.completed !== null && dayOf(t.completed) >= today;
+import type { Day } from "../../../apps/todo/src/todo.ts";
 
 /** How often the window checks whether the day has changed. */
 const DAY_CHECK_MS = 30_000;
