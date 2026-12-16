@@ -38,6 +38,7 @@ pub mod smb;
 pub mod source;
 pub mod thumb;
 
+use std::collections::{BTreeSet, HashMap};
 use std::io::Read;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
@@ -51,8 +52,8 @@ use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
-    BrowseParams, BrowseResult, Computer, ComputersResult, DrivesResult, ImportParams, ImportStatus, Kind,
-    Login, LoginParams, LoginsResult, LogoutParams, MAX_ERRORS, MAX_TEXT_BYTES, Origin, RemoteShare,
+    BrowseParams, BrowseResult, Computer, ComputersResult, DrivesResult, Entry, ImportParams, ImportStatus,
+    Kind, Login, LoginParams, LoginsResult, LogoutParams, MAX_ERRORS, MAX_TEXT_BYTES, Origin, RemoteShare,
     SOURCE_FIELD, SharesParams, SharesResult, Source, UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
@@ -203,12 +204,16 @@ impl Service {
             method::BROWSE => {
                 let p: BrowseParams = parse(params)?;
                 let opened = self.open(&p.source).await?;
-                let entries = tokio::task::spawn_blocking(move || {
+                let mut entries = tokio::task::spawn_blocking(move || {
                     let dir = opened.resolve(&p.path).map_err(|e| error(bus_code::BAD_REQUEST, e))?;
                     source::list(&dir).map_err(|e| error(code::NOT_FOUND, format!("{}: {e}", p.path)))
                 })
                 .await
                 .map_err(|e| error(code::UNREACHABLE, e.to_string()))??;
+                // The folder is worth showing without the marks.
+                if let Err(e) = self.mark_imported(&mut entries).await {
+                    log::warn!("importd: finding what's imported already: {e}");
+                }
                 Ok(to_value(BrowseResult { entries }))
             }
             method::IMPORT => self.start(parse(params)?).await.map(to_value),
@@ -261,6 +266,58 @@ impl Service {
                     .map_err(|e| error(code::UNREACHABLE, e))
             }
         }
+    }
+
+    /// Set [`Entry::imported`] on the files a document was made of already: one
+    /// whose source has the same file name and size, wherever it came from.
+    async fn mark_imported(&self, entries: &mut [Entry]) -> Result<(), String> {
+        const PAGE: usize = 1000;
+        let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, e) in entries.iter().enumerate() {
+            by_name.entry(e.name.clone()).or_default().push(i);
+        }
+        let types: BTreeSet<&str> = entries.iter().filter_map(|e| doc_type(e.kind)).collect();
+        for doc_type in types {
+            let mut offset = 0;
+            loop {
+                let query = json!({
+                    "type": doc_type,
+                    "where": {format!("{SOURCE_FIELD}.hash"): {"$exists": true}},
+                    "fields": [SOURCE_FIELD],
+                    "limit": PAGE,
+                    "offset": offset,
+                });
+                let page: DocsResult = self.db(db::method::QUERY, query).await?;
+                let n = page.docs.len();
+                offset += n;
+                for doc in page.docs {
+                    let Some(origin) = doc.data.get(SOURCE_FIELD) else { continue };
+                    let Ok(origin) = serde_json::from_value::<Origin>(origin.clone()) else { continue };
+                    let name = origin.path.rsplit('/').next().unwrap_or(&origin.path);
+                    let Some(named) = by_name.get(name) else { continue };
+                    if named.iter().all(|&i| entries[i].imported) {
+                        continue;
+                    }
+                    // An older document doesn't say its file's size, but the file is
+                    // its blob (a text's isn't kept, so that stays unmarked).
+                    let size = match origin.size {
+                        Some(s) => Some(s),
+                        None => self
+                            .db::<BlobInfo>(db::method::BLOB_INFO, json!({"hash": origin.hash}))
+                            .await
+                            .ok()
+                            .map(|b| b.size),
+                    };
+                    for &i in named {
+                        entries[i].imported |= size == Some(entries[i].size);
+                    }
+                }
+                if n < PAGE {
+                    break;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The password kept for `user` on `host` (by `login`, or a `shares` that worked).
@@ -683,14 +740,7 @@ impl Service {
         file: &File,
         set: &mut Option<i64>,
     ) -> Result<Outcome, String> {
-        let doc_type = match file.kind {
-            Kind::Text => "TextDocument",
-            Kind::Image => "Image",
-            Kind::Audio => "Track",
-            Kind::Pdf => "Document",
-            Kind::Video => "Video",
-            _ => return Ok(Outcome::Ignored),
-        };
+        let Some(doc_type) = doc_type(file.kind) else { return Ok(Outcome::Ignored) };
         if file.kind == Kind::Text && file.size > MAX_TEXT_BYTES {
             return Err(format!(
                 "too long for a document ({} KB, at most {} KB)",
@@ -730,8 +780,13 @@ impl Service {
             return Ok(Outcome::Skipped);
         }
         let name = file.path.rsplit('/').next().unwrap_or(&file.path);
-        let origin =
-            Origin { from: from.into(), path: file.path.clone(), hash: hash.clone(), imported: now_ms() };
+        let origin = Origin {
+            from: from.into(),
+            path: file.path.clone(),
+            hash: hash.clone(),
+            size: Some(file.size),
+            imported: now_ms(),
+        };
         // A PDF's page text, written as DocumentTexts once its Document exists.
         let mut page_text = Vec::new();
         let data = match file.kind {
@@ -1038,6 +1093,18 @@ fn own_thumb(photo: Option<&PhotoFound>, size: Option<(u32, u32)>, bytes: u64) -
 
 /// The fields of an `Image` a photo's EXIF and thumbnail fill in.
 const PHOTO_FIELDS: [&str; 5] = ["taken", "thumb", "camera", "location", "orientation"];
+
+/// The type of the document a file of `kind` is made into, if it's imported at all.
+fn doc_type(kind: Kind) -> Option<&'static str> {
+    match kind {
+        Kind::Text => Some("TextDocument"),
+        Kind::Image => Some("Image"),
+        Kind::Audio => Some("Track"),
+        Kind::Pdf => Some("Document"),
+        Kind::Video => Some("Video"),
+        Kind::Folder | Kind::Other => None,
+    }
+}
 
 /// What importing one file (or refreshing one picture) did.
 enum Outcome {

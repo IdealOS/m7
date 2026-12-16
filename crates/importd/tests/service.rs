@@ -293,6 +293,25 @@ async fn files_come_in_once_as_documents_and_blobs() {
         }
     }
 
+    // Browsing marks what came in, by name and size; a folder, a file that
+    // failed and one of another size aren't.
+    let marked = async |path: &str| -> Vec<String> {
+        let v = call(&c, "browse", json!({"source": source, "path": path})).await.unwrap();
+        let r: BrowseResult = serde_json::from_value(v).unwrap();
+        r.entries.into_iter().filter(|e| e.imported).map(|e| e.name).collect()
+    };
+    assert_eq!(marked("").await, ["cat.png", "readme.pdf", "song.mp3"]);
+    assert_eq!(marked("Notes").await, ["Garden plan.md", "list.txt"]);
+    std::fs::write(files.join("Notes/list.txt"), "milk, eggs").unwrap();
+    assert_eq!(marked("Notes").await, ["Garden plan.md"]);
+    std::fs::write(files.join("Notes/list.txt"), "milk").unwrap();
+    // A document from before sizes were kept: its blob says.
+    let cat = docs(&c, "Image").await.remove(0);
+    let mut origin = cat.data["source"].clone();
+    assert!(origin.as_object_mut().unwrap().remove("size").is_some());
+    let patch = json!({"id": cat.id, "patch": {"source": origin}});
+    c.request(protocol::db::SERVICE, "update", patch).await.unwrap();
+    assert_eq!(marked("").await, ["cat.png", "readme.pdf", "song.mp3"]);
     // Again: everything's there already.
     call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
     let s = finished(&c).await;

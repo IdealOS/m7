@@ -177,7 +177,8 @@ table(
 
 `treeTable` is a table whose rows open and close, with `treeModel` and
 `loadChildren` to load children as they're opened (Files and the Inspector use
-it).
+it). `children.refresh(item)` loads a row's again, its old ones shown until the
+new come; `children.forget()` drops them, to load when next opened.
 
 ## Menus, dialogs and keys
 

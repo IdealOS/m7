@@ -125,6 +125,16 @@ await openWindow({ title: "Files", width: 900, height: 600 }, () => {
     }
   };
 
+  /** Look at the network again now, and list every share again. */
+  const rescan = () => {
+    void lookForDrives();
+    for (const c of computers()) {
+      const login = loginFor(c, logins());
+      if (login) void listShares(c, login);
+    }
+    void lookForComputers();
+  };
+
   const askToLogIn = (c: Computer) => {
     setLoggingIn(c);
     setPassword("");
@@ -284,6 +294,7 @@ await openWindow({ title: "Files", width: 900, height: 600 }, () => {
         chosen: () => chosen()?.key,
         choose,
         logOut: (p) => (p.kind === "computer" || p.kind === "share") && void logOut(p.computer),
+        rescan,
         connect: () => setConnecting(true),
       }),
       vstack(
