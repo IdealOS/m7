@@ -7,9 +7,9 @@ import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
 import { useSyncStatus, useTodos, syncLine } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
-import { doneToday, useToday } from "./logging.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { TodoList } from "./TodoList.tsx";
+import { useToday } from "./today.ts";
 
 interface Props {
   backend: Backend;
@@ -25,7 +25,6 @@ export function App({ backend, now = Date.now }: Props) {
   const [entry, setEntry] = useState("");
   const [joining, setJoining] = useState(false);
   const today = useToday(now);
-  const keep = new Set(s.todos.filter((t) => doneToday(t, today)).map((t) => t.id));
   const title = viewTitle(view, s.projects, s.areas);
   const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
   const project = view.kind === "project" ? s.projects.find((p) => p.id === view.id) : undefined;
@@ -97,10 +96,9 @@ export function App({ backend, now = Date.now }: Props) {
           <TodoList
             view={view}
             title={title}
-            todos={view.kind === "logbook" ? s.todos.filter((t) => !keep.has(t.id)) : s.todos}
+            todos={s.todos}
             projects={s.projects}
             today={today}
-            keep={keep}
             selected={selected}
             onSelect={setSelected}
             onOpenProject={(id) => show({ kind: "project", id })}

@@ -66,7 +66,7 @@ export function listPane(s: Store, props: ListProps): UiNode {
   const rows = memo((): Row[] =>
     searching()
       ? search(s.todos(), s.search(), projectTitle).map((todo) => ({ kind: "todo", todo }))
-      : rowsFor(s.view(), s.todos(), s.projects(), s.today(), s.keep()),
+      : rowsFor(s.view(), s.todos(), s.projects(), s.today()),
   );
   const idOf = (r: Row | undefined) => (r?.kind === "todo" ? r.todo.id : r?.kind === "project" ? r.project.id : undefined);
   const selectedRows = () => {

@@ -10,8 +10,6 @@ interface Props {
   todos: Todo[];
   projects: Project[];
   today: Day;
-  /** Completed today: they stay put until the day ends (see logging.ts). */
-  keep: ReadonlySet<string>;
   selected: string | null;
   onSelect(id: string | null): void;
   onOpenProject(id: string): void;
@@ -22,19 +20,8 @@ const key = (r: Row) =>
   r.kind === "todo" ? r.todo.id : r.kind === "project" ? `project:${r.project.id}` : `day:${r.key}`;
 
 /** The view's rows: to-dos with a box to tick, a project to open, or a day's heading. */
-export function TodoList({
-  view,
-  title,
-  todos,
-  projects,
-  today,
-  keep,
-  selected,
-  onSelect,
-  onOpenProject,
-  onDone,
-}: Props) {
-  const rows = rowsFor(view, todos, projects, today, keep);
+export function TodoList({ view, title, todos, projects, today, selected, onSelect, onOpenProject, onDone }: Props) {
+  const rows = rowsFor(view, todos, projects, today);
   const headings = rows.filter((r) => r.kind === "heading").map(key);
   const select = (s: Selection) => {
     const k = s === "all" ? null : ([...s][0] ?? null);

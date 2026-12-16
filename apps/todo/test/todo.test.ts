@@ -137,9 +137,22 @@ test("each list holds the to-dos its rules say", () => {
   assert.deepEqual(list(view("logbook")), ["done later", "done"]);
   assert.deepEqual(list(view("project", "p1")), ["project", "unsorted project"]);
   assert.deepEqual(counts(all, TODAY), { inbox: 1, today: 3, late: 0 });
+});
 
-  const kept = todosIn(all, view("anytime"), TODAY, new Set([all[9].id]));
-  assert.ok(titles(kept).includes("done"), "completed while open, it stays where it was");
+test("a to-do completed today stays in its lists until the day ends, then is logged", () => {
+  const start = new Date(2026, 10, 30).getTime();
+  const all = [
+    todo({ title: "just before midnight", start: "anytime", when: TODAY, completed: start - 1 }),
+    todo({ title: "at midnight", start: "anytime", when: TODAY, completed: start }),
+    todo({ title: "tonight", start: "anytime", when: TODAY, project: link("p"), completed: start + 23 * 3_600_000 }),
+  ];
+  const list = (kind: View["kind"], day = TODAY) => titles(todosIn(all, view(kind, "p"), day));
+  assert.deepEqual(list("today"), ["at midnight", "tonight"]);
+  assert.deepEqual(list("project"), ["tonight"]);
+  assert.deepEqual(list("logbook"), ["just before midnight"]);
+  assert.equal(counts(all, TODAY).today, 0, "completed ones aren't counted");
+  assert.deepEqual(list("today", "2026-12-01"), []);
+  assert.deepEqual(list("logbook", "2026-12-01"), ["tonight", "at midnight", "just before midnight"]);
 });
 
 test("to-dos are in their order, and Upcoming is by day with headings", () => {

@@ -45,8 +45,6 @@ export interface Store {
   /** The selected rows of the main list, by document id. */
   selected: () => string[];
   select(ids: string[]): void;
-  /** To-dos completed while the window has been open, which stay where they were. */
-  keep: () => ReadonlySet<string>;
   /** The last write that failed, for the user. */
   problem: () => string;
   undoable: () => Undoable | null;
@@ -91,7 +89,6 @@ export function createStore(): Store {
   const [view, setView] = signal<View>({ kind: "today" });
   const [search, setSearch] = signal("");
   const [selected, select] = signal<string[]>([]);
-  const [keep, setKeep] = signal<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = signal("");
   const [undoable, setUndoable] = signal<Undoable | null>(null);
   const [fresh, setFresh] = signal<string | null>(null);
@@ -120,7 +117,6 @@ export function createStore(): Store {
       fail(e as Error);
     }
   };
-  const keepAll = (ids: string[]) => setKeep((k) => new Set([...k, ...ids]));
 
   return {
     todos,
@@ -135,8 +131,6 @@ export function createStore(): Store {
         setView(v);
         setSearch("");
         select([]);
-        // What was completed elsewhere goes to the Logbook now.
-        setKeep(new Set());
       }),
     search,
     setSearch: (text) =>
@@ -146,7 +140,6 @@ export function createStore(): Store {
       }),
     selected,
     select,
-    keep,
     problem,
     undoable,
     undo: () => {
@@ -160,13 +153,9 @@ export function createStore(): Store {
 
     update,
     updateAll,
-    complete: (t, done) => {
-      if (done) keepAll([t.id]);
-      update(t.id, completedPatch(done, Date.now()));
-    },
+    complete: (t, done) => update(t.id, completedPatch(done, Date.now())),
     move: (ids, place) => {
       const byId = new Map(todos().map((t) => [t.id, t]));
-      if (place.kind === "logbook") keepAll(ids);
       for (const id of ids) {
         const t = byId.get(id);
         const patch = t && movedTo(t, place, today(), Date.now());

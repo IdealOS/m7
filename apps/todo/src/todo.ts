@@ -11,7 +11,9 @@
 //   Anytime   sorted, and not put off: everything open but the Inbox,
 //             Someday and Upcoming (Today's to-dos are here too)
 //   Someday   start "someday": put off, with no day
-//   Logbook   completed, newest first
+//   Logbook   completed on an earlier day, newest first
+//
+// A to-do completed today stays, ticked, where it was until the day ends.
 //
 // Days are local calendar days, "YYYY-MM-DD", so they sort as text. Every list
 // keeps one order, `order`: moving a to-do puts it between its new neighbours,
@@ -274,6 +276,9 @@ function swap(m: RegExpExecArray | null): [string, string, string, string | unde
 
 export const isOpen = (t: Todo) => t.completed === null;
 
+/** When day `d` starts here, in milliseconds since the epoch. */
+const startOf = (d: Day) => plain(d).toZonedDateTime(Temporal.Now.timeZoneId()).epochMilliseconds;
+
 export const inInbox = (t: Todo) => t.start === "inbox" && t.project === null && t.area === null && t.when === null;
 
 export const inToday = (t: Todo, today: Day) =>
@@ -308,14 +313,15 @@ export function belongs(t: Todo, v: View, today: Day): boolean {
 }
 
 /**
- * The to-dos view `v` lists, in order: the open ones that belong there, and
- * those completed while the window has been open (`keep`), so a mistaken click
- * can be undone where it happened. The Logbook has the completed ones, newest
+ * The to-dos view `v` lists, in order: those that belong there and are open, or
+ * were completed today. The Logbook has those completed on earlier days, newest
  * first; Upcoming is by day.
  */
-export function todosIn(all: Todo[], v: View, today: Day, keep: ReadonlySet<string> = new Set()): Todo[] {
-  if (v.kind === "logbook") return all.filter((t) => !isOpen(t)).sort((a, b) => (b.completed ?? 0) - (a.completed ?? 0));
-  const shown = byOrder(all.filter((t) => (isOpen(t) || keep.has(t.id)) && belongs(t, v, today)));
+export function todosIn(all: Todo[], v: View, today: Day): Todo[] {
+  const dayStart = startOf(today);
+  const logged = (t: Todo) => t.completed !== null && t.completed < dayStart;
+  if (v.kind === "logbook") return all.filter(logged).sort((a, b) => (b.completed ?? 0) - (a.completed ?? 0));
+  const shown = byOrder(all.filter((t) => !logged(t) && belongs(t, v, today)));
   if (v.kind === "upcoming") return shown.sort((a, b) => (a.when ?? "").localeCompare(b.when ?? "") || a.order - b.order);
   return shown;
 }
@@ -353,8 +359,8 @@ export type Row =
  * The rows view `v` shows. Upcoming has a heading for each day; an area lists
  * its projects, then its own to-dos; the Logbook its completed projects too.
  */
-export function rowsFor(v: View, todos: Todo[], projects: Project[], today: Day, keep: ReadonlySet<string> = new Set()): Row[] {
-  const items = todosIn(todos, v, today, keep);
+export function rowsFor(v: View, todos: Todo[], projects: Project[], today: Day): Row[] {
+  const items = todosIn(todos, v, today);
   const todoRows = (ts: Todo[]): Row[] => ts.map((todo) => ({ kind: "todo", todo }));
   if (v.kind === "upcoming") {
     const rows: Row[] = [];
