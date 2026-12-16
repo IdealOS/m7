@@ -277,7 +277,14 @@ pub(super) struct Passphrase {
     pub who: String,
     /// Choosing the first passphrase (typed twice) rather than unlocking.
     pub setup: bool,
-    pub fields: [Secret; 2],
+    /// Choosing another with the recovery code, after "Forgot It…".
+    pub reset: bool,
+    /// Whether the recovery code can reset the passphrase, once passwordsd has said.
+    pub can_reset: Option<bool>,
+    /// The passphrase (and again, to set up), or the recovery code, the new passphrase
+    /// and that again, to reset.
+    pub fields: [Secret; prompt::MAX_FIELDS],
+    /// The field typing goes to, or one past them for "Forgot It…".
     pub focus: usize,
     /// What happened last: an error (true), or what's going on (false).
     pub status: Option<(String, bool)>,
@@ -444,6 +451,8 @@ enum Pending {
     About { window: u64, app: String },
     /// passwordsd's answer to the passphrase that `ask_passphrase` request `id` gave it.
     Passphrase { id: u64 },
+    /// The vault's status, for the passphrase prompt of that request.
+    Vault { id: u64 },
     /// The printers, for the print dialog of `ask_print` request `id`.
     Printers { id: u64 },
     /// What printer `printer` can do, for that dialog.
@@ -1810,6 +1819,7 @@ impl Desktop {
                 let name = field("name").or_else(|| self.window_title(window)).unwrap_or_else(|| app.clone());
                 self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
+            (Pending::Vault { id }, result) => self.vault_status(id, result),
             (Pending::Passphrase { id }, result) => self.passphrase_answered(id, result),
             (Pending::Printers { id }, result) => {
                 self.print_answered(id, |d| d.take_printers(read_print(result)));

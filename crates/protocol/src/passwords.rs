@@ -14,7 +14,8 @@
 //! - **The compositor and tools** (`osctl`) may `setup`, `unlock` and
 //!   `change_passphrase`, since that's where the passphrase is typed, and `list`
 //!   (no passwords). Nothing outside the Passwords app and Web sees a password.
-//! - **backupd** may give back a vault from a backup (`restore`), still sealed.
+//! - **backupd** may give back a vault from a backup (`restore`), still sealed, and say
+//!   which recovery code can reset the passphrase (`set_reset_key`).
 //! - **Anyone** may ask for the `status` and `lock` the vault.
 //!
 //! Apps other than the Passwords app are refused even if granted the service.
@@ -52,6 +53,8 @@ pub const MAX_NOTES_BYTES: usize = 32 * 1024;
 /// | `setup`             | [`SetupParams`]          | null; the vault is unlocked | compositor, tools |
 /// | `unlock`            | [`UnlockParams`]         | null | compositor, tools |
 /// | `change_passphrase` | [`ChangePassphraseParams`] | null | compositor, tools |
+/// | `reset_passphrase`  | [`ResetPassphraseParams`] | null; the vault is unlocked | compositor, tools |
+/// | `set_reset_key`     | [`SetResetKeyParams`]    | null | backupd |
 /// | `list`              | none                     | [`SavedLoginsResult`] | Passwords app, compositor, tools |
 /// | `matches`           | [`OriginParams`]         | [`SavedLoginsResult`] | Passwords app, Web |
 /// | `get`               | [`GetLoginParams`]            | [`SavedLogin`] | Passwords app; Web with `origin` |
@@ -64,6 +67,8 @@ pub mod method {
     pub const SETUP: &str = "setup";
     pub const UNLOCK: &str = "unlock";
     pub const CHANGE_PASSPHRASE: &str = "change_passphrase";
+    pub const RESET_PASSPHRASE: &str = "reset_passphrase";
+    pub const SET_RESET_KEY: &str = "set_reset_key";
     pub const LIST: &str = "list";
     pub const MATCHES: &str = "matches";
     pub const GET: &str = "get";
@@ -84,6 +89,10 @@ pub mod code {
     pub const WRONG_PASSPHRASE: &str = "wrong_passphrase";
     /// Too many wrong passphrases: wait before trying again (the message says how long).
     pub const TRY_LATER: &str = "try_later";
+    /// The recovery code isn't one, or isn't the one that can reset this vault.
+    pub const WRONG_CODE: &str = "wrong_code";
+    /// No recovery code can reset this vault: it was last unlocked before one was set up.
+    pub const NO_CODE: &str = "no_code";
     /// No login has that id (or, for Web, none for that origin).
     pub const NOT_FOUND: &str = "not_found";
 }
@@ -95,6 +104,27 @@ pub struct VaultStatus {
     /// Whether the vault has a passphrase.
     pub set_up: bool,
     pub locked: bool,
+    /// Whether the backup recovery code can reset a forgotten passphrase
+    /// (`reset_passphrase`), or will once the vault is set up.
+    #[serde(default)]
+    pub can_reset: bool,
+}
+
+/// Params of `reset_passphrase`: the backup recovery code's twelve words, as typed, and
+/// the new passphrase.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ResetPassphraseParams {
+    pub recovery_code: String,
+    pub new: String,
+}
+
+/// Params of `set_reset_key`: the public half of the recovery code's reset key, in hex
+/// (`backup_crypto::reset`). It counts from when the vault is next unlocked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SetResetKeyParams {
+    pub key: String,
 }
 
 /// Params of `setup`: the vault's first passphrase.
@@ -129,7 +159,7 @@ macro_rules! redacted_debug {
         }
     )+};
 }
-redacted_debug!(SetupParams, UnlockParams, ChangePassphraseParams);
+redacted_debug!(SetupParams, UnlockParams, ChangePassphraseParams, ResetPassphraseParams);
 
 /// Params of `matches`: a page's origin, such as `https://bsky.app`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

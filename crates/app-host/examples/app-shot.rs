@@ -835,6 +835,7 @@ async fn serve_backup(bus: Client) {
         busy: None,
         error: None,
         offsite: OffsiteStatus {
+            resets_passwords: true,
             set_up: true,
             server: Some("https://backup.example.com".into()),
             leave_out_mail: true,

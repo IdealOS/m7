@@ -84,3 +84,11 @@ export function progressLine(p: Progress, size: (n: number) => string): string {
   const pct = Math.floor((100 * p.done) / p.total);
   return `Backing up offsite: ${pct}% (${size(p.done)} of ${size(p.total)})`;
 }
+
+/** What the recovery code is for, and whether it needs checking to reset passwords. */
+export function recoveryCodeText(resetsPasswords: boolean): string {
+  const what = "The twelve words shown when the backup server was set up get your backups back on a new device";
+  return resetsPasswords
+    ? `${what}, and reset a forgotten passphrase for your saved passwords.`
+    : `${what}. Check them once, and they can also reset a forgotten passphrase for your saved passwords.`;
+}

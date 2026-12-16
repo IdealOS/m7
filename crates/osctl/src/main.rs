@@ -88,6 +88,7 @@
 //! osctl [--socket PATH] backup offsite setup SERVER INVITE [NAME]   set up offsite backup; prints the recovery code, once
 //! osctl [--socket PATH] backup offsite now            back up offsite now (only what changed goes up)
 //! osctl [--socket PATH] backup offsite test [keep]    restore the newest offsite backup into a scratch directory and compare it with the live data
+//! osctl [--socket PATH] backup offsite check-code     check the recovery code (typed, not shown), so it can also reset the password vault's passphrase
 //! osctl [--socket PATH] backup offsite mail leave-out|include       mail in offsite backups (left out by default)
 //! osctl [--socket PATH] backup offsite limit BYTES    upload rate, bytes a second (0: no limit)
 //! osctl [--socket PATH] jellyfin status               the Jellyfin server signed in to, and how syncing goes
@@ -98,6 +99,7 @@
 //! osctl [--socket PATH] passwords setup               give the vault its passphrase (read from standard input)
 //! osctl [--socket PATH] passwords unlock | lock       unlock the vault (the passphrase read from standard input), or lock it
 //! osctl [--socket PATH] passwords passphrase          change the vault's passphrase
+//! osctl [--socket PATH] passwords reset               set a new passphrase with the backup recovery code
 //! osctl [--socket PATH] passwords list                every login's title, username and sites; never a password
 //! osctl [--socket PATH] mail status                   the account, and how syncing goes
 //! osctl [--socket PATH] mail sync                     sync now
@@ -157,7 +159,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
        osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME | forget-drives)
-       osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | test [keep] | mail leave-out|include | limit BYTES)
+       osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | test [keep] | check-code | mail leave-out|include | limit BYTES)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
        osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]
        osctl [--socket PATH] print DOC [--printer NAME|ID|ipp://HOST/ipp/print] [--pages N[-M]] [--copies N] [--media NAME] \
@@ -170,7 +172,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
        osctl [--socket PATH] bluetooth (status | watch | scan [--seconds N] | power on|off \
 | pair DEVICE | connect DEVICE | disconnect DEVICE | forget DEVICE)
-       osctl [--socket PATH] passwords (status | setup | unlock | lock | passphrase | list)
+       osctl [--socket PATH] passwords (status | setup | unlock | lock | passphrase | reset | list)
        osctl [--socket PATH] mail (status | sync | login [--client FILE [--print yes]] | connect | disconnect \
 | backfill on|off [--since YYYY-MM-DD | --days N])
        osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...] \
@@ -594,6 +596,10 @@ fn backup_command(
                     };
                     // Downloads the whole backup.
                     (method::OFFSITE_TEST, json!({"keep": keep}), Some(Duration::from_secs(24 * 60 * 60)))
+                }
+                "check-code" => {
+                    none(0)?;
+                    return Ok(Command::Passwords(passwords::Passwords::CheckCode));
                 }
                 "mail" => {
                     none(1)?;

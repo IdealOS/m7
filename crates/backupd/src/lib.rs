@@ -40,9 +40,9 @@ use bus_client::{Client, Incoming, activity};
 use protocol::BusError;
 use protocol::backup::{
     BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, GoBackToParams, OffsiteBackedUp,
-    OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, OffsiteTestParams, OffsiteTested,
-    PasswordsBack, RestoreBackupParams, SERVICE, SyncRun, SyncSettingsParams, SyncStatus, WentBack, code,
-    method,
+    OffsiteCheckCodeParams, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus,
+    OffsiteTestParams, OffsiteTested, PasswordsBack, RestoreBackupParams, SERVICE, SyncRun,
+    SyncSettingsParams, SyncStatus, WentBack, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, StatsResult};
@@ -94,6 +94,9 @@ pub struct Config {
     /// Let offsite backup use a plain `http://` server: tests only.
     pub allow_http: bool,
 }
+
+/// The setting the recovery code's reset key (its public half) is kept in.
+const RESET_KEY: &str = "reset_key";
 
 /// The shared state: what `status` answers.
 #[derive(Default)]
@@ -642,14 +645,20 @@ impl Service {
                 state.setting::<OffsiteTested>("last_test")?,
                 state.setting::<Kept>("drive_kept")?,
                 state.setting::<Kept>("server_kept")?,
+                state.setting::<String>(RESET_KEY)?,
             ))
         })
         .await;
+        // passwordsd may have missed it, or have a new vault.
+        if let Ok((.., Some(key))) = &loaded {
+            self.give_reset_key(key).await;
+        }
         let keys = self.offsite_keys().await;
         self.update(|s| {
             let o = &mut s.status.offsite;
             match loaded {
-                Ok((leave_out_mail, limit, last, last_test, drive, server)) => {
+                Ok((leave_out_mail, limit, last, last_test, drive, server, reset_key)) => {
+                    o.resets_passwords = reset_key.is_some();
                     (s.drive, s.server) = (drive, server);
                     // Set up before this was remembered.
                     if s.server.is_none() && matches!(&keys, Ok(Some(_))) {
@@ -708,9 +717,41 @@ impl Service {
             (o.set_up, o.server, o.last, o.error) = (true, Some(keys.server.clone()), None, None);
             o.last_test = None;
         });
+        self.keep_reset_key(&recovery).await?;
         let fresh = Kept { since: now_ms(), ..Kept::default() };
         self.remember("server_kept", |s| &mut s.server, |k| *k = Some(fresh)).await;
         Ok(OffsiteSetUp { recovery_code: recovery.display(), advice: backup_crypto::STORAGE_ADVICE.into() })
+    }
+
+    /// Remember the public half of `code`'s reset key, and tell passwordsd, so the code
+    /// can reset the password vault's passphrase.
+    async fn keep_reset_key(&self, code: &backup_crypto::RecoveryCode) -> Result<(), BusError> {
+        let key = code.reset_key().to_hex();
+        let (path, kept) = (self.offsite_record(), key.clone());
+        Self::blocking(move || Ok(offsite::state::State::open(&path)?.set_setting(RESET_KEY, &kept)?))
+            .await?;
+        self.give_reset_key(&key).await;
+        self.update(|s| s.status.offsite.resets_passwords = true);
+        Ok(())
+    }
+
+    /// Tell passwordsd; if it isn't there, the next start does.
+    async fn give_reset_key(&self, key: &str) {
+        let params = json!({"key": key});
+        if let Err(e) = self.bus.request(passwords::SERVICE, passwords::method::SET_RESET_KEY, params).await {
+            log::warn!("backupd: telling passwordsd which recovery code resets its passphrase: {e}");
+        }
+    }
+
+    /// Check that the person has the right recovery code, and let it reset the password
+    /// vault's passphrase.
+    async fn offsite_check_code(&self, p: OffsiteCheckCodeParams) -> Result<(), BusError> {
+        let keys = self
+            .offsite_keys()
+            .await?
+            .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
+        let code = Self::blocking(move || Ok(offsite::check_code(&keys, &p.recovery_code)?)).await?;
+        self.keep_reset_key(&code).await
     }
 
     async fn offsite_back_up(self: &Arc<Self>) -> Result<OffsiteBackedUp, BusError> {
@@ -1063,6 +1104,7 @@ impl Service {
                 self.remember("drive_kept", |s| &mut s.drive, |k| *k = None).await;
                 Ok(Value::Null)
             }
+            method::OFFSITE_CHECK_CODE => self.offsite_check_code(parse(params)?).await.map(|()| Value::Null),
             method::OFFSITE_SETUP => self.offsite_setup(parse(params)?).await.map(to_value),
             method::OFFSITE_BACK_UP => self.offsite_back_up().await.map(to_value),
             method::OFFSITE_TEST => self.offsite_test(parse(params)?).await.map(to_value),

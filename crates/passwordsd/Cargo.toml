@@ -8,6 +8,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+# The recovery code, to reset a forgotten passphrase.
+backup-crypto = { path = "../backup-crypto" }
 protocol.workspace = true
 bus-client.workspace = true
 rusqlite.workspace = true

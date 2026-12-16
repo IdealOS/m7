@@ -4,6 +4,7 @@
 //! recovery code (12 words, 128 bits)
 //!   ├─ HKDF ──────────────► signing key (Ed25519): the device's credential on the server
 //!   ├─ HKDF ──────────────► key file name ("keyfile-…"), a manifest on the server
+//!   ├─ HKDF ──────────────► reset key (X25519): opens the password vault's key (`reset.rs`)
 //!   └─ Argon2id (salt and settings in the key file) ─► wrapping key
 //!                                                        └─ unwraps ─► vault key (random, 32 bytes)
 //!                                                                        ├─ HKDF ─► pack key

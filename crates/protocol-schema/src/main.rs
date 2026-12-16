@@ -113,6 +113,8 @@ fn document() -> Value {
     g.subschema_for::<passwords::GetLoginParams>();
     g.subschema_for::<passwords::LoginIdParams>();
     g.subschema_for::<passwords::RestoreVaultParams>();
+    g.subschema_for::<passwords::ResetPassphraseParams>();
+    g.subschema_for::<passwords::SetResetKeyParams>();
     g.subschema_for::<passwords::RestoredVault>();
     g.subschema_for::<passwords::SavedLoginsResult>();
     g.subschema_for::<passwords::SavedLogin>();

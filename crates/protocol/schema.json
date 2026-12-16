@@ -768,6 +768,7 @@
           "default": {
             "leave_out_mail": false,
             "limit": 0,
+            "resets_passwords": false,
             "set_up": false
           },
           "description": "Offsite backup."
@@ -5225,6 +5226,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "resets_passwords": {
+          "default": false,
+          "description": "Whether the recovery code can reset the password vault's passphrase. Codes made\nbefore it could need checking once (`offsite_check_code`).",
+          "type": "boolean"
+        },
         "server": {
           "description": "The backup server's address, once set up.",
           "type": [
@@ -7097,6 +7103,22 @@
       ],
       "type": "object"
     },
+    "ResetPassphraseParams": {
+      "description": "Params of `reset_passphrase`: the backup recovery code's twelve words, as typed, and\nthe new passphrase.",
+      "properties": {
+        "new": {
+          "type": "string"
+        },
+        "recovery_code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "recovery_code",
+        "new"
+      ],
+      "type": "object"
+    },
     "ResizeParams": {
       "description": "Params of `resize`.",
       "properties": {
@@ -7986,6 +8008,18 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "SetResetKeyParams": {
+      "description": "Params of `set_reset_key`: the public half of the recovery code's reset key, in hex\n(`backup_crypto::reset`). It counts from when the vault is next unlocked.",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
       ],
       "type": "object"
     },
@@ -10087,6 +10121,11 @@
     "VaultStatus": {
       "description": "Result of `status`.",
       "properties": {
+        "can_reset": {
+          "default": false,
+          "description": "Whether the backup recovery code can reset a forgotten passphrase\n(`reset_passphrase`), or will once the vault is set up.",
+          "type": "boolean"
+        },
         "locked": {
           "type": "boolean"
         },

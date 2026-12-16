@@ -207,10 +207,16 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     })
     .await;
 
-    // Saved passwords, in a vault passwordsd isn't running for.
+    // Saved passwords.
     std::fs::create_dir_all(tmp.0.join("pi/passwords")).unwrap();
     let vault_file = tmp.0.join("pi/passwords/vault.db");
-    passwordsd::Vault::open(&vault_file, passwordsd::Kdf::TEST).unwrap().setup("correct horse").unwrap();
+    let v = passwordsd::Vault::open(&vault_file, passwordsd::Kdf::TEST).unwrap();
+    let bus = Client::connect(tmp.0.join("pi/bus.sock")).await.unwrap();
+    bus.claim(protocol::passwords::SERVICE).await.unwrap();
+    tokio::spawn(passwordsd::serve(bus, passwordsd::Service::new(v)));
+    let passwords = async |method: &str, p: Value| {
+        c.request(protocol::passwords::SERVICE, method, p).await.map_err(|e| e.code().to_owned())
+    };
 
     // Not set up yet.
     assert_eq!(call(&c, "offsite_back_up", Value::Null).await.unwrap_err().code(), code::NOT_SET_UP);
@@ -222,6 +228,19 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     assert!(set_up.advice.contains("password manager"));
     let words = set_up.recovery_code.clone();
     assert_eq!(call(&c, "offsite_setup", setup).await.unwrap_err().code(), code::SET_UP);
+    // From now on the recovery code can reset the passphrase of the password vault.
+    assert_eq!(passwords("status", Value::Null).await.unwrap()["can_reset"], true);
+    passwords("setup", json!({"passphrase": "a forgotten one"})).await.unwrap();
+    let reset = json!({"recovery_code": words, "new": "correct horse"});
+    passwords("reset_passphrase", reset).await.unwrap();
+    // Checking the code: only this vault's passes.
+    call(&c, "offsite_check_code", json!({"recovery_code": words})).await.unwrap();
+    let other = backup_crypto::RecoveryCode::generate().words().join(" ");
+    for wrong in [other.as_str(), "apple"] {
+        let e = call(&c, "offsite_check_code", json!({"recovery_code": wrong})).await.unwrap_err();
+        assert_eq!(e.code(), code::FAILED);
+    }
+    assert_eq!(passwords("set_reset_key", json!({"key": "00"})).await.unwrap_err(), "permission_denied");
     let status: BackupStatus =
         serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
     assert!(status.offsite.set_up && status.offsite.leave_out_mail);

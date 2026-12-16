@@ -172,6 +172,21 @@ pub fn join(server: &str, invite: &str, recovery: &str, name: &str, allow_http: 
     Ok(Keys { server, signing, vault })
 }
 
+/// Check that `typed` is the recovery code of the vault `keys` are for: that it opens the
+/// key file on the server. Returns the code.
+pub fn check_code(keys: &Keys, typed: &str) -> Result<RecoveryCode> {
+    let code = RecoveryCode::parse(typed).map_err(|e| Error::Local(e.to_string()))?;
+    let wrong = || Error::Local("that's a recovery code, but not the one for these backups".into());
+    let file = keys.client(0).get("manifests", &code.key_file_name(), 1 << 20)?.ok_or_else(wrong)?;
+    let vault = KeyFile::from_json(&file)
+        .and_then(|f| f.open(&code))
+        .map_err(|e| Error::Local(format!("opening the vault key: {e}")))?;
+    if *vault.to_bytes() != *keys.vault.to_bytes() {
+        return Err(wrong());
+    }
+    Ok(code)
+}
+
 /// The server's address, trimmed, if it's `https://` (or `http://` in tests).
 fn checked_server(server: &str, allow_http: bool) -> Result<String> {
     let server = server.trim().trim_end_matches('/');

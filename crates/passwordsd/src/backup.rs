@@ -282,6 +282,20 @@ mod tests {
     }
 
     #[test]
+    fn the_recovery_code_comes_with_the_vault() {
+        let code = backup_crypto::RecoveryCode::generate();
+        let mut old = Vault::open_in_memory(Kdf::TEST).unwrap();
+        old.set_reset_key(&code.reset_key()).unwrap();
+        old.setup("correct horse").unwrap();
+        old.save(&login("a", "hunter2")).unwrap();
+        let mut new = Vault::open_in_memory(Kdf::TEST).unwrap();
+        new.restore(&backed_up(&mut old)).unwrap();
+        assert!(new.can_reset().unwrap());
+        new.reset_passphrase(&code.words().join(" "), "battery staple").unwrap();
+        assert_eq!(new.get("a").unwrap().password, "hunter2");
+    }
+
+    #[test]
     fn another_vaults_logins_are_left_alone() {
         let mut old = vault("correct horse");
         old.save(&login("a", "hunter2")).unwrap();
