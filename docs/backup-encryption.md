@@ -45,6 +45,7 @@ write down the new one. Losing both the device and the code loses the backups.
 recovery code (12 words, 128 bits)
   ├─ HKDF ──────────────► signing key (Ed25519): the device's credential on the server
   ├─ HKDF ──────────────► key file name ("keyfile-…"), a manifest on the server
+  ├─ HKDF ──────────────► reset key (X25519): opens the password vault's key
   └─ Argon2id (salt and settings in the key file) ─► wrapping key
                                                        └─ unwraps ─► vault key (random, 32 bytes)
                                                                        ├─ HKDF ─► pack key
@@ -67,6 +68,12 @@ recovery code (12 words, 128 bits)
   is. Argon2 protects the wrapped vault key on top, and its settings can change per key
   file. A key file asking for more than 1 GiB or 16 passes is refused, so a tampered
   one can't exhaust a 2 GB Pi.
+- **The reset key** lets the code reset a forgotten passphrase of the password vault
+  (#790). passwordsd's vault key is sealed to its public half, which the device keeps:
+  X25519 with a fresh key pair, HKDF over the shared secret and both public keys, then
+  XChaCha20-Poly1305. The private half comes only from the code, so the device, its
+  backups and the server can't open the vault, whatever else they hold. Anyone with the
+  code *and* the vault (from the device, a drive, or the decrypted backup) can.
 - **Objects** (packs, blobs, manifests) are encrypted in 1 MiB chunks with
   XChaCha20-Poly1305, the STREAM construction: each chunk's nonce holds a random
   prefix, its number and a last-chunk flag, and the header and the object's name are
@@ -96,6 +103,9 @@ secretsd.
 **Restore onto a fresh card** (#146): the person types the server's address and the
 code; the device signs in with the code's key, fetches the key file, opens it
 (about a second of Argon2) and downloads and decrypts the backup.
+
+**Check the code** (`offsite_check_code`): it has to open the key file on the server.
+That also gives passwordsd the reset key, which devices set up before it existed lack.
 
 **Change the code:** open the key file with the old code (or take the vault key from
 secretsd), seal it under the new code and upload it, then `POST /v1/rotate` from the

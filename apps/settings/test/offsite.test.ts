@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "../src/offsite.ts";
+import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, recoveryCodeText, SYNC_TYPES, syncLine, typedBackProblem } from "../src/offsite.ts";
 
 // As backupd's RecoveryCode::display lays it out.
 const display = [
@@ -91,4 +91,9 @@ test("how the backups in a place are, in a line", () => {
   assert.equal(backupPlaceLine({ place: "drive" }, when), "USB drive: none yet");
   assert.equal(backupPlaceLine({ place: "drive", good: 5 }, when), "USB drive: at 5");
   assert.equal(backupPlaceLine({ place: "server", good: 5, restored: 4 }, when), "Backup server: at 5 · test restore worked at 4");
+});
+
+test("a code not checked yet is asked to be, for the passwords", () => {
+  assert.match(recoveryCodeText(false), /Check them once/);
+  assert.match(recoveryCodeText(true), /and reset a forgotten passphrase/);
 });

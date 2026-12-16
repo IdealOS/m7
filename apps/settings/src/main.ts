@@ -158,7 +158,7 @@ import {
   zoneNamed,
 } from "./datetime.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
-import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
+import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, recoveryCodeText, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 
@@ -1722,6 +1722,8 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
   const [message, setMessage] = signal("");
   const [setUp, setSetUp] = signal<OffsiteSetUp | null>(null);
   const [typed, setTyped] = signal("");
+  const [checking, setChecking] = signal(false);
+  const [check, setCheck] = signal("");
   const hour = 60 * 60 * 1000;
   const o = () => offsite();
   const isSetUp = () => o()?.set_up ?? false;
@@ -1755,6 +1757,13 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
     act("Syncing…", async () => {
       const r = await request<SyncRun>("backup", "sync_now", null, { timeoutMs: 10 * 60_000 });
       return `Synced: ${r.sent} sent, ${r.received} received.`;
+    });
+  const checkCode = () =>
+    act("Checking your recovery code…", async () => {
+      await request("backup", "offsite_check_code", { recovery_code: check().trim() }, { timeoutMs: 120_000 });
+      setCheck("");
+      setChecking(false);
+      return "That's the right recovery code.";
     });
   const backUpNow = () =>
     act("Backing up to the server…", async () => {
@@ -1804,6 +1813,21 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       ),
       toggle({ label: "Include mail", checked: () => !(o()?.leave_out_mail ?? true), onChange: (on) => settings({ leave_out_mail: !on }) }),
       muted("Mail can be fetched again from its server, so it's left out unless you include it."),
+      label({ text: "Recovery code", size: 15, weight: "bold" }),
+      muted(() => recoveryCodeText(o()?.resets_passwords ?? false)),
+      hstack({ hidden: checking }, button({ label: "Check My Code…", onClick: () => setChecking(true) })),
+      hstack(
+        { gap: 8, align: "center", hidden: () => !checking() },
+        textField({ placeholder: "The twelve words", value: check, onChange: setCheck, onSubmit: () => void checkCode(), w: 360 }),
+        button({ label: "Check", onClick: () => void checkCode() }),
+        button({
+          label: "Cancel",
+          onClick: () => {
+            setCheck("");
+            setChecking(false);
+          },
+        }),
+      ),
       label({ text: "Sync", size: 15, weight: "bold" }),
       muted("To-dos sync every minute with the other devices in this vault, encrypted like backups."),
       hstack(

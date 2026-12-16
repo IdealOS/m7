@@ -143,6 +143,17 @@ fn ask_passphrase(id: u64, from: Option<Sender>, setup: bool) -> Call {
     }
 }
 
+/// Ask for the passphrase, with passwordsd saying whether the recovery code can reset it.
+fn asked(d: &mut Desktop, id: u64, from: Option<Sender>, setup: bool, can_reset: bool) {
+    let out = d.call(ask_passphrase(id, from, setup));
+    let [Out::Request { token, to, method, .. }] = &out[..] else {
+        panic!("expected the vault's status to be asked for: {out:?}")
+    };
+    assert_eq!((to.as_str(), method.as_str()), ("passwords", "status"));
+    let status = json!({"set_up": !setup, "locked": true, "can_reset": can_reset});
+    assert!(d.call(Call::Reply { token: *token, result: Ok(status) }).is_empty());
+}
+
 fn prompt_texts(d: &mut Desktop) -> Vec<String> {
     d.draw_list().layers.last().unwrap().texts.iter().map(|t| t.text.clone()).collect()
 }
@@ -168,14 +179,14 @@ fn only_the_passwords_app_and_web_may_ask_for_the_passphrase() {
         );
     }
     assert!(d.scene.node(prompt::PROMPT).is_none());
-    assert!(d.call(ask_passphrase(2, Some(Sender::Service("web".into())), false)).is_empty());
+    asked(&mut d, 2, Some(Sender::Service("web".into())), false, false);
     assert!(prompt_texts(&mut d).contains(&"Asked by Web".to_owned()));
 }
 
 #[test]
 fn the_passphrase_is_typed_in_the_prompt_and_given_to_passwordsd() {
     let mut d = desk();
-    assert!(d.call(ask_passphrase(5, passwords_app(), false)).is_empty(), "waits for the person");
+    asked(&mut d, 5, passwords_app(), false, false);
     assert!(prompt_texts(&mut d).contains(&"Unlock your passwords".to_owned()));
     typed(&mut d, "correct horsf");
     key(&mut d, Key::Backspace);
@@ -203,7 +214,7 @@ fn the_passphrase_is_typed_in_the_prompt_and_given_to_passwordsd() {
 #[test]
 fn setting_up_asks_twice_and_escape_cancels() {
     let mut d = desk();
-    d.call(ask_passphrase(6, passwords_app(), true));
+    asked(&mut d, 6, passwords_app(), true, false);
     typed(&mut d, "short");
     key(&mut d, Key::Enter);
     typed(&mut d, "short");
@@ -217,6 +228,7 @@ fn setting_up_asks_twice_and_escape_cancels() {
     for _ in 0..5 {
         key(&mut d, Key::Backspace);
     }
+    key(&mut d, Key::Tab);
     typed(&mut d, "a long passphrase");
     key(&mut d, Key::Tab);
     typed(&mut d, "a long passphrasf");
@@ -227,9 +239,53 @@ fn setting_up_asks_twice_and_escape_cancels() {
     assert_eq!((method.as_str(), passphrase.as_str()), ("setup", "a long passphrase"));
 
     let mut d = desk();
-    d.call(ask_passphrase(7, passwords_app(), false));
+    asked(&mut d, 7, passwords_app(), false, false);
     typed(&mut d, "whatever");
     assert_eq!(key(&mut d, Key::Escape), [Out::Respond { id: 7, result: Ok(json!({"unlocked": false})) }]);
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+}
+
+#[test]
+fn a_forgotten_passphrase_is_reset_with_the_recovery_code() {
+    let mut d = desk();
+    asked(&mut d, 8, passwords_app(), false, false);
+    assert!(!prompt_texts(&mut d).contains(&"Forgot It…".to_owned()), "no code can");
+    key(&mut d, Key::Escape);
+
+    asked(&mut d, 9, passwords_app(), false, true);
+    assert!(prompt_texts(&mut d).contains(&"Forgot It…".to_owned()));
+    typed(&mut d, "a guess");
+    key(&mut d, Key::Tab);
+    typed(&mut d, "x");
+    assert!(key(&mut d, Key::Enter).is_empty());
+    typed(&mut d, "apple bear");
+    assert!(prompt_texts(&mut d).contains(&"apple bear|".to_owned()), "the code shows, without the guess");
+    key(&mut d, Key::Enter);
+    typed(&mut d, "a new passphrase");
+    key(&mut d, Key::Enter);
+    typed(&mut d, "a new passphrasf");
+    assert!(key(&mut d, Key::Enter).is_empty());
+    assert!(prompt_texts(&mut d).contains(&"The two don't match. Type it again.".to_owned()));
+    typed(&mut d, "a new passphrase");
+    let reset = |out: Vec<Out>, code: &str| match &out[..] {
+        [Out::Request { token, to, method, params }] => {
+            assert_eq!((to.as_str(), method.as_str()), ("passwords", "reset_passphrase"));
+            assert_eq!(params, &json!({"recovery_code": code, "new": "a new passphrase"}));
+            *token
+        }
+        other => panic!("{other:?}"),
+    };
+    let token = reset(key(&mut d, Key::Enter), "apple bear");
+    // A wrong code can be put right where it is.
+    let e = BusError { code: "wrong_code".into(), message: "a recovery code is 12 words; that was 2".into() };
+    d.call(Call::Reply { token, result: Err(e) });
+    assert!(prompt_texts(&mut d).contains(&"A recovery code is 12 words; that was 2.".to_owned()));
+    typed(&mut d, " cat");
+    key(&mut d, Key::Enter);
+    key(&mut d, Key::Enter);
+    let token = reset(key(&mut d, Key::Enter), "apple bear cat");
+    let out = d.call(Call::Reply { token, result: Ok(Value::Null) });
+    assert_eq!(out, [Out::Respond { id: 9, result: Ok(json!({"unlocked": true})) }]);
     assert!(d.scene.node(prompt::PROMPT).is_none());
 }
 

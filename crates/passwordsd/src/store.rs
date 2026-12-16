@@ -14,13 +14,17 @@
 //! which takes well under a millisecond each.
 //!
 //! The vault key never changes, so a new passphrase only re-wraps it. Each way of
-//! opening the vault is a row in `keys`: `passphrase` now, and the backup recovery
-//! code later (#790). The vault key is held only while unlocked, and dropped (and
+//! opening the vault is a row in `keys`: `passphrase`, and `recovery`, the vault key sealed
+//! to the backup recovery code's reset key ([`backup_crypto::reset`]), which can set a
+//! new passphrase. backupd gives that key's public half ([`Vault::set_reset_key`]), and
+//! the row is made when the vault is next opened; nothing on the device can open it. The vault key is held only while unlocked, and dropped (and
 //! zeroed) on lock.
 
 use std::path::Path;
 
 use argon2::{Algorithm, Argon2, Params, Version};
+use backup_crypto::reset::Sealed;
+use backup_crypto::{RecoveryCode, ResetKey};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use protocol::passwords::{
@@ -39,6 +43,10 @@ pub enum Error {
     AlreadySetUp,
     Locked,
     WrongPassphrase,
+    /// A recovery code that isn't one, or isn't the one the vault can be reset with.
+    WrongCode(String),
+    /// No recovery code can reset this vault.
+    NoCode,
     NotFound,
     /// The file, the database, or a sealed login that won't open.
     Internal(String),
@@ -47,7 +55,8 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Error::Invalid(why) | Error::Internal(why) => f.write_str(why),
+            Error::Invalid(why) | Error::Internal(why) | Error::WrongCode(why) => f.write_str(why),
+            Error::NoCode => f.write_str("no recovery code can reset this vault's passphrase"),
             Error::NotSetUp => f.write_str("the password vault isn't set up yet"),
             Error::AlreadySetUp => f.write_str("the password vault is already set up"),
             Error::Locked => f.write_str("the password vault is locked"),
@@ -103,6 +112,10 @@ impl Kdf {
 
 /// The `keys` row for the passphrase.
 pub(crate) const PASSPHRASE: &str = "passphrase";
+/// The `keys` row for the recovery code. Its `kdf` names the reset key it's sealed to.
+const RECOVERY: &str = "recovery";
+/// The `about` row with the reset key to seal to.
+const RESET_KEY: &str = "reset_key";
 const KEY_AAD: &[u8] = b"idealos-passwords key v1\0";
 const ENTRY_AAD: &[u8] = b"idealos-passwords entry v1\0";
 
@@ -241,6 +254,7 @@ impl Vault {
         check_new_passphrase(passphrase)?;
         let key = Zeroizing::new(random(32)?);
         self.wrap(passphrase, &key)?;
+        self.keep_for_code(&key);
         self.open = Some(cipher(&key)?);
         Ok(())
     }
@@ -248,6 +262,7 @@ impl Vault {
     /// Unwrap the vault key with `passphrase`.
     pub fn unlock(&mut self, passphrase: &str) -> Result<()> {
         let key = self.unwrap(passphrase)?;
+        self.keep_for_code(&key);
         self.open = Some(cipher(&key)?);
         Ok(())
     }
@@ -257,7 +272,96 @@ impl Vault {
         check_new_passphrase(new)?;
         let key = self.unwrap(old)?;
         self.wrap(new, &key)?;
+        self.keep_for_code(&key);
         self.open = Some(cipher(&key)?);
+        Ok(())
+    }
+
+    /// Let the recovery code with this reset key reset the passphrase, from when the
+    /// vault is next opened.
+    pub fn set_reset_key(&self, key: &ResetKey) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO about (key, value) VALUES (?1, ?2)",
+            [RESET_KEY, &key.to_hex()],
+        )?;
+        Ok(())
+    }
+
+    /// The reset key the vault was told to seal to.
+    fn reset_key(&self) -> Result<Option<ResetKey>> {
+        let key: Option<String> = self
+            .conn
+            .query_row("SELECT value FROM about WHERE key = ?1", [RESET_KEY], |r| r.get(0))
+            .optional()?;
+        Ok(key.and_then(|k| ResetKey::from_hex(&k)))
+    }
+
+    /// Whether a recovery code can reset the passphrase; for a vault not set up yet,
+    /// whether one will.
+    pub fn can_reset(&self) -> Result<bool> {
+        if !self.is_set_up()? {
+            return Ok(self.reset_key()?.is_some());
+        }
+        Ok(self
+            .conn
+            .query_row("SELECT EXISTS (SELECT 1 FROM keys WHERE kind = ?1)", [RECOVERY], |r| r.get(0))?)
+    }
+
+    /// Set a new passphrase with the recovery code `typed`, and leave the vault
+    /// unlocked. The logins aren't touched.
+    pub fn reset_passphrase(&mut self, typed: &str, new: &str) -> Result<()> {
+        if !self.is_set_up()? {
+            return Err(Error::NotSetUp);
+        }
+        type Row = (Vec<u8>, Vec<u8>, Vec<u8>);
+        let row: Option<Row> = self
+            .conn
+            .query_row("SELECT salt, nonce, sealed FROM keys WHERE kind = ?1", [RECOVERY], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .optional()?;
+        let (ephemeral, nonce, sealed) = row.ok_or(Error::NoCode)?;
+        check_new_passphrase(new)?;
+        let code = RecoveryCode::parse(typed).map_err(|e| Error::WrongCode(e.to_string()))?;
+        let damaged = |_| Error::Internal("the key sealed for the recovery code is damaged".into());
+        let sealed = Sealed {
+            ephemeral: ephemeral.try_into().map_err(damaged)?,
+            nonce: nonce.try_into().map_err(damaged)?,
+            sealed,
+        };
+        let key =
+            code.open_sealed(&sealed, &with_prefix(KEY_AAD, RECOVERY)).filter(|k| k.len() == 32).ok_or_else(
+                || Error::WrongCode("that isn't the recovery code this vault was set up with".into()),
+            )?;
+        self.wrap(new, &key)?;
+        self.open = Some(cipher(&key)?);
+        Ok(())
+    }
+
+    /// [`Vault::wrap_for_code`], where failing mustn't keep the vault shut.
+    fn keep_for_code(&self, key: &[u8]) {
+        if let Err(e) = self.wrap_for_code(key) {
+            log::error!("passwordsd: the recovery code can't reset the passphrase: {e}");
+        }
+    }
+
+    /// Seal the vault key to the reset key, unless it is already.
+    fn wrap_for_code(&self, key: &[u8]) -> Result<()> {
+        let Some(to) = self.reset_key()? else { return Ok(()) };
+        let kdf = format!("x25519 {}", to.to_hex());
+        let have: Option<String> = self
+            .conn
+            .query_row("SELECT kdf FROM keys WHERE kind = ?1", [RECOVERY], |r| r.get(0))
+            .optional()?;
+        if have.as_ref() == Some(&kdf) {
+            return Ok(());
+        }
+        let s = backup_crypto::reset::seal(&to, key, &with_prefix(KEY_AAD, RECOVERY))
+            .ok_or_else(|| Error::Internal("the recovery code's reset key is unusable".into()))?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO keys (kind, kdf, salt, nonce, sealed, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![RECOVERY, kdf, &s.ephemeral[..], &s.nonce[..], s.sealed, now_ms()],
+        )?;
         Ok(())
     }
 
@@ -409,6 +513,44 @@ fn summaries(entries: impl Iterator<Item = SavedLogin>) -> Vec<LoginSummary> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_recovery_code_resets_a_forgotten_passphrase() {
+        let code = RecoveryCode::generate();
+        let words = code.words().join(" ");
+        let mut v = Vault::open_in_memory(Kdf::TEST).unwrap();
+        assert!(matches!(v.reset_passphrase(&words, "battery staple"), Err(Error::NotSetUp)));
+        v.setup("correct horse").unwrap();
+        v.save(&entry("a", "A", "https://a.example", "pw")).unwrap();
+        assert!(!v.can_reset().unwrap());
+        assert!(matches!(v.reset_passphrase(&words, "battery staple"), Err(Error::NoCode)));
+
+        // Told of the code while set up already: it counts from the next unlock.
+        v.set_reset_key(&code.reset_key()).unwrap();
+        assert!(!v.can_reset().unwrap());
+        v.lock();
+        v.unlock("correct horse").unwrap();
+        assert!(v.can_reset().unwrap());
+        v.lock();
+
+        let other = RecoveryCode::generate().words().join(" ");
+        assert!(matches!(v.reset_passphrase(&other, "battery staple"), Err(Error::WrongCode(_))));
+        assert!(matches!(v.reset_passphrase("apple", "battery staple"), Err(Error::WrongCode(_))));
+        assert!(matches!(v.reset_passphrase(&words, "short"), Err(Error::Invalid(_))));
+        assert!(v.is_locked());
+        v.reset_passphrase(&words, "battery staple").unwrap();
+        assert_eq!(v.get("a").unwrap().password, "pw");
+        v.lock();
+        assert!(matches!(v.unlock("correct horse"), Err(Error::WrongPassphrase)));
+        v.unlock("battery staple").unwrap();
+
+        // A new recovery code takes over from the old one.
+        let newer = RecoveryCode::generate();
+        v.set_reset_key(&newer.reset_key()).unwrap();
+        v.unlock("battery staple").unwrap();
+        assert!(matches!(v.reset_passphrase(&words, "another one"), Err(Error::WrongCode(_))));
+        v.reset_passphrase(&newer.words().join(" "), "another one").unwrap();
+    }
 
     fn entry(id: &str, title: &str, origin: &str, password: &str) -> SavedLogin {
         SavedLogin {

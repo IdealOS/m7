@@ -2199,6 +2199,11 @@ export type OffsiteStatus = {
   /** The newest finished offsite backup. */
   last?: OffsiteBackedUp | null;
   last_test?: OffsiteTested | null;
+  /**
+   * Whether the recovery code can reset the password vault's passphrase. Codes made
+   * before it could need checking once (`offsite_check_code`).
+   */
+  resets_passwords?: boolean;
   /** The backup server's address, once set up. */
   server?: string | null;
   /**
@@ -2867,6 +2872,12 @@ export type RequestResult = {
   granted: boolean;
 };
 
+/**
+ * Params of `reset_passphrase`: the backup recovery code's twelve words, as typed, and
+ * the new passphrase.
+ */
+export type ResetPassphraseParams = { recovery_code: string; new: string };
+
 /** Params of `resize`. */
 export type ResizeParams = { id: string; cols: number; rows: number };
 
@@ -3083,6 +3094,12 @@ export type SessionEvent =
 
 /** Params of `play` and `pause`: the session, as `opened` named it. */
 export type SessionParams = { id: string };
+
+/**
+ * Params of `set_reset_key`: the public half of the recovery code's reset key, in hex
+ * (`backup_crypto::reset`). It counts from when the vault is next unlocked.
+ */
+export type SetResetKeyParams = { key: string };
 
 /**
  * Params of `set_style`: a new style sheet for one of the sender's windows, in
@@ -3811,6 +3828,11 @@ export type VaultStatus = {
   /** Whether the vault has a passphrase. */
   set_up: boolean;
   locked: boolean;
+  /**
+   * Whether the backup recovery code can reset a forgotten passphrase
+   * (`reset_passphrase`), or will once the vault is set up.
+   */
+  can_reset?: boolean;
 };
 
 /** One change set's effect on one document. */

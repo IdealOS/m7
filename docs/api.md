@@ -142,6 +142,7 @@ and restores them; and backs them up, encrypted, to a backup server
 | `offsite_setup` | `{server, invite, name?}` | `{recovery_code, advice}`: the code, shown this once |
 | `offsite_back_up` | none | `{name, taken, docs, blobs, left_out_docs, left_out_bytes, pieces_uploaded, objects_uploaded, bytes_uploaded, bytes_total}` once done |
 | `offsite_test` | `{keep?}` | `{name, taken, tested, docs, blobs, bytes_downloaded, same, changed_since, added_since, deleted_since, problem_count, problems}` once done: the newest backup restored into a scratch directory and compared with the live data |
+| `offsite_check_code` | `{recovery_code}` | null: it's this vault's, and can reset the password vault's passphrase (`failed` says what's wrong with it) |
 | `offsite_settings` | `{leave_out_mail?, limit?}` | the `offsite` status |
 
 A drive (`sda1`) is a backup drive once it holds an `idealos-backup` folder. It
@@ -630,11 +631,13 @@ nothing but the Passwords app and Web sees a password.
 
 | method | params | result | who |
 | --- | --- | --- | --- |
-| `status` | none | `{set_up, locked}` | anyone |
+| `status` | none | `{set_up, locked, can_reset}` | anyone |
 | `lock` | none | null | anyone |
 | `setup` | `{passphrase}` | null; unlocked | compositor, tools |
 | `unlock` | `{passphrase}` | null | compositor, tools |
 | `change_passphrase` | `{old, new}` | null | compositor, tools |
+| `reset_passphrase` | `{recovery_code, new}` | null; unlocked | compositor, tools |
+| `set_reset_key` | `{key}` | null | backupd |
 | `list` | none | `{entries}`: `{id, title, origins, username, modified, last_used?}` by title | Passwords app, compositor, tools |
 | `matches` | `{origin}` | `{entries}` for exactly that origin | Passwords app, Web |
 | `get` | `{id, origin?}` | the login, with `password`, `notes` and `otp?` | Passwords app; Web with the page's `origin` |
@@ -654,6 +657,13 @@ directory. On a device with no logins it becomes the vault, locked, with the pas
 it had. Into the same vault it adds the logins that are missing, the newer of two
 versions of one staying, and keeps the current passphrase. If the device has logins in
 another vault, it changes nothing (`other_vault`).
+
+A forgotten passphrase is reset with the backup recovery code: "Forgot It…" in the
+prompt asks for its twelve words and a new passphrase (`reset_passphrase`; `wrong_code`,
+or `no_code` if none can). The vault key is sealed to a public key that comes from the
+code (`docs/backup-encryption.md`), which backupd gives passwordsd (`set_reset_key`) at
+setup, and it counts from when the vault is next unlocked. Nothing on the device can
+open it without the code. `can_reset` in `status` says whether there is one.
 
 Origins are `scheme://host[:port]` (`http` or `https`), and a whole URL is cut
 down to one. From Web, `put` without an `id` saves a login for its `origin`

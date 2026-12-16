@@ -8,6 +8,7 @@
 use std::io::Write;
 
 use bus_client::Client;
+use protocol::backup;
 use protocol::passwords::{LoginSummary, SERVICE, SavedLoginsResult, VaultStatus, method};
 use serde_json::{Value, json};
 
@@ -19,6 +20,9 @@ pub enum Passwords {
     Unlock,
     Lock,
     ChangePassphrase,
+    Reset,
+    /// `backup offsite check-code`: a request to backupd, but reading a secret.
+    CheckCode,
     List,
 }
 
@@ -33,6 +37,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
         "unlock" => Passwords::Unlock,
         "lock" => Passwords::Lock,
         "passphrase" => Passwords::ChangePassphrase,
+        "reset" => Passwords::Reset,
         "list" => Passwords::List,
         other => return Err(format!("unknown passwords subcommand {other}")),
     };
@@ -103,6 +108,22 @@ pub async fn run(bus: &Client, what: Passwords, out: &mut impl Write) -> Result<
             call(method::CHANGE_PASSPHRASE, json!({"old": old, "new": new})).await?;
             writeln!(out, "passphrase changed").map_err(w)
         }
+        Passwords::Reset => {
+            let code = ask("Backup recovery code (12 words): ")?;
+            let new = ask_new("New passphrase: ")?;
+            call(method::RESET_PASSPHRASE, json!({"recovery_code": code, "new": new})).await?;
+            writeln!(out, "passphrase reset").map_err(w)
+        }
+        Passwords::CheckCode => {
+            let params = json!({"recovery_code": ask("Recovery code (12 words): ")?});
+            // Argon2 (about a second on a Pi 4) and a request to the server.
+            let (to, method) = (backup::SERVICE, backup::method::OFFSITE_CHECK_CODE);
+            bus.request_timeout(to, method, params, std::time::Duration::from_secs(120))
+                .await
+                .map_err(|e| e.to_string())?;
+            writeln!(out, "that's the recovery code; it can also reset the password vault's passphrase")
+                .map_err(w)
+        }
         Passwords::List => {
             let l: SavedLoginsResult =
                 serde_json::from_value(call(method::LIST, Value::Null).await?).map_err(|e| e.to_string())?;
@@ -125,8 +146,8 @@ mod tests {
         assert!(parse("get", &[], &[]).is_err(), "osctl never shows a password");
         assert!(parse("list", &["x".into()], &[]).is_err());
         assert!(parse("lock", &[], &[("x".into(), "y".into())]).is_err());
-        assert_eq!(status_line(&VaultStatus { set_up: true, locked: true }), "locked");
-        assert_eq!(status_line(&VaultStatus { set_up: false, locked: true }), "not set up");
+        assert_eq!(status_line(&VaultStatus { set_up: true, locked: true, can_reset: false }), "locked");
+        assert_eq!(status_line(&VaultStatus { set_up: false, locked: true, can_reset: false }), "not set up");
         let s = LoginSummary {
             id: "a".into(),
             title: "Bluesky".into(),

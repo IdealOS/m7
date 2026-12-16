@@ -7,6 +7,7 @@
 //! - [`keys`]: the vault key that encrypts everything, and the key file on the server
 //!   that holds it wrapped under the recovery code.
 //! - [`object`]: the encrypted object format, and object names.
+//! - [`reset`]: sealing the password vault's key so the code can reset its passphrase.
 //! - [`request`]: signing requests to the backup server.
 //! - [`sync`]: sealing sync records, and naming their logs.
 //! - [`STORAGE_ADVICE`]: what to tell people about keeping the code.
@@ -27,11 +28,13 @@ pub mod keys;
 pub mod object;
 pub mod recovery;
 pub mod request;
+pub mod reset;
 pub mod sync;
 
 pub use keys::{KdfParams, KeyFile, KeyFileError, VaultKey};
 pub use object::{DecryptError, ObjectKind, decrypt, encrypt, encrypted_len, object_name};
 pub use recovery::{CodeError, RecoveryCode};
+pub use reset::ResetKey;
 
 /// What to tell someone about their recovery code, shown with it at setup.
 pub const STORAGE_ADVICE: &str = "\

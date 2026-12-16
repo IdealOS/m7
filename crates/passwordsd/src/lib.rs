@@ -20,8 +20,8 @@ use protocol::BusError;
 use protocol::bus::{Sender, code};
 use protocol::passwords::{
     self as pw, ChangePassphraseParams, GetLoginParams, LoginIdParams, OriginParams, PutLoginParams,
-    PutLoginResult, RestoreVaultParams, RestoredVault, SavedLogin, SavedLoginsResult, SetupParams,
-    UnlockParams, VaultStatus, method,
+    PutLoginResult, ResetPassphraseParams, RestoreVaultParams, RestoredVault, SavedLogin, SavedLoginsResult,
+    SetResetKeyParams, SetupParams, UnlockParams, VaultStatus, method,
 };
 use serde_json::Value;
 
@@ -119,6 +119,8 @@ fn err(e: Error) -> BusError {
         Error::AlreadySetUp => error(pw::code::ALREADY_SET_UP, e.to_string()),
         Error::Locked => error(pw::code::LOCKED, e.to_string()),
         Error::WrongPassphrase => error(pw::code::WRONG_PASSPHRASE, e.to_string()),
+        Error::WrongCode(why) => error(pw::code::WRONG_CODE, why),
+        Error::NoCode => error(pw::code::NO_CODE, e.to_string()),
         Error::NotFound => error(pw::code::NOT_FOUND, e.to_string()),
         Error::Internal(why) => {
             log::error!("passwordsd: {why}");
@@ -196,12 +198,15 @@ impl Service {
             method::STATUS => Ok(to_value(VaultStatus {
                 set_up: self.vault.is_set_up().map_err(err)?,
                 locked: self.vault.is_locked(),
+                can_reset: self.vault.can_reset().map_err(err)?,
             })),
             method::LOCK => {
                 self.vault.lock();
                 Ok(Value::Null)
             }
-            method::SETUP | method::UNLOCK | method::CHANGE_PASSPHRASE if caller != Caller::Prompt => {
+            method::SETUP | method::UNLOCK | method::CHANGE_PASSPHRASE | method::RESET_PASSPHRASE
+                if caller != Caller::Prompt =>
+            {
                 Err(error(
                     code::PERMISSION_DENIED,
                     "the passphrase is typed in the system's own prompt, not given by apps",
@@ -223,6 +228,23 @@ impl Service {
                 let r = self.vault.change_passphrase(&p.old, &p.new);
                 self.passphrase_result(r, now)
             }
+            method::RESET_PASSPHRASE => {
+                let p: ResetPassphraseParams = parse(params)?;
+                // Codes are too long to guess, so wrong ones needn't wait.
+                self.vault.reset_passphrase(&p.recovery_code, &p.new).map_err(err)?;
+                log::info!("passwordsd: the recovery code set a new passphrase");
+                self.tries.succeeded();
+                Ok(Value::Null)
+            }
+            method::SET_RESET_KEY => match caller {
+                Caller::Backup => {
+                    let p: SetResetKeyParams = parse(params)?;
+                    let key = backup_crypto::ResetKey::from_hex(&p.key)
+                        .ok_or_else(|| error(code::BAD_REQUEST, "a reset key is 32 bytes in hex"))?;
+                    self.vault.set_reset_key(&key).map(|()| Value::Null).map_err(err)
+                }
+                _ => Err(denied("say which recovery code resets the passphrase")),
+            },
             method::LIST => match caller {
                 Caller::App | Caller::Prompt => {
                     self.vault.list().map(|entries| to_value(SavedLoginsResult { entries })).map_err(err)
@@ -455,14 +477,21 @@ mod tests {
         for from in
             [app(), web(), Sender::App { app: "org.x.evil".into(), conn: 2 }, Sender::Service("maild".into())]
         {
-            let e = call(&mut s, &from, "setup", json!({"passphrase": "correct horse"})).unwrap_err();
-            assert_eq!(e.code, code::PERMISSION_DENIED);
+            for (method, params) in [
+                ("setup", json!({"passphrase": "correct horse"})),
+                ("reset_passphrase", json!({"recovery_code": "x", "new": "correct horse"})),
+                ("set_reset_key", json!({"key": "00"})),
+                ("restore", json!({"file": "restore-x"})),
+            ] {
+                let e = call(&mut s, &from, method, params).unwrap_err();
+                assert_eq!(e.code, code::PERMISSION_DENIED, "{method}");
+            }
         }
         let compositor = Sender::Service("compositor".into());
         call(&mut s, &compositor, "setup", json!({"passphrase": "correct horse"})).unwrap();
         assert_eq!(
             call(&mut s, &app(), "status", json!({})).unwrap(),
-            json!({"set_up": true, "locked": false})
+            json!({"set_up": true, "locked": false, "can_reset": false})
         );
     }
 

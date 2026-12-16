@@ -63,6 +63,7 @@ pub const FOLDER: &str = "idealos-backup";
 /// | `offsite_back_up` | none | [`OffsiteBackedUp`], once done |
 /// | `offsite_test` | [`OffsiteTestParams`] | [`OffsiteTested`], once done |
 /// | `offsite_settings` | [`OffsiteSettingsParams`] | [`OffsiteStatus`] |
+/// | `offsite_check_code` | [`OffsiteCheckCodeParams`] | null: it's this vault's recovery code, and can reset the password vault's passphrase |
 /// | `sync_settings` | [`SyncSettingsParams`] | [`SyncStatus`] |
 /// | `sync_now` | none | [`SyncRun`], once done |
 pub mod method {
@@ -79,6 +80,7 @@ pub mod method {
     pub const OFFSITE_BACK_UP: &str = "offsite_back_up";
     pub const OFFSITE_TEST: &str = "offsite_test";
     pub const OFFSITE_SETTINGS: &str = "offsite_settings";
+    pub const OFFSITE_CHECK_CODE: &str = "offsite_check_code";
     pub const SYNC_SETTINGS: &str = "sync_settings";
     pub const SYNC_NOW: &str = "sync_now";
 }
@@ -316,6 +318,23 @@ pub struct OffsiteStatus {
     /// Why the last offsite backup failed, until one succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Whether the recovery code can reset the password vault's passphrase. Codes made
+    /// before it could need checking once (`offsite_check_code`).
+    #[serde(default)]
+    pub resets_passwords: bool,
+}
+
+/// Params of `offsite_check_code`: the twelve words, as typed.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteCheckCodeParams {
+    pub recovery_code: String,
+}
+
+impl std::fmt::Debug for OffsiteCheckCodeParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OffsiteCheckCodeParams(..)")
+    }
 }
 
 /// Params of `offsite_setup`: the backup server's address (`https://…`) and an invite

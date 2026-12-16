@@ -199,7 +199,7 @@ async fn back_up_then_restore_onto_a_new_device() {
     // The vault is here too, locked, and opens with the old device's passphrase.
     assert_eq!(went["passwords"], json!({"brought_back": 0}));
     let vault = passwords(&n, "status", Value::Null).await.unwrap();
-    assert_eq!(vault, json!({"set_up": true, "locked": true}));
+    assert_eq!(vault, json!({"set_up": true, "locked": true, "can_reset": false}));
     assert!(passwords(&n, "unlock", json!({"passphrase": "wrong horse"})).await.is_err());
     passwords(&n, "unlock", json!({"passphrase": "correct horse"})).await.unwrap();
     let left = std::fs::read_dir(tmp.0.join("new/passwords")).unwrap().count();
