@@ -127,7 +127,7 @@ pub fn list(dir: &Path) -> std::io::Result<Vec<Entry>> {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_millis() as i64);
         if meta.is_dir() || meta.is_file() {
-            entries.push(Entry { name, kind, size, modified });
+            entries.push(Entry { name, kind, size, modified, imported: false });
         }
     }
     entries.sort_by(|a, b| (a.kind != Kind::Folder, &a.name).cmp(&(b.kind != Kind::Folder, &b.name)));

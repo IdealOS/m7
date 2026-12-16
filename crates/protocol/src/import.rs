@@ -327,6 +327,10 @@ pub struct Entry {
     /// When it was last changed, in ms since the epoch, if the source says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modified: Option<i64>,
+    /// Whether a file of this name and size has been imported (from anywhere) and
+    /// is still there. A guess for people: importing goes by the file's contents.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub imported: bool,
 }
 
 /// Result of `browse`: the folder's entries, folders first, then by name.
@@ -390,6 +394,9 @@ pub struct Origin {
     pub path: String,
     /// The file's SHA-256, in hex.
     pub hash: String,
+    /// The file's size in bytes. Documents imported before this was kept have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
     /// When it was imported, in milliseconds since the Unix epoch.
     pub imported: i64,
 }

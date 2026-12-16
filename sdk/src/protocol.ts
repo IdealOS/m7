@@ -1032,6 +1032,11 @@ export type Entry = {
   kind: Kind;
   /** Bytes (0 for a folder). */
   size: number;
+  /**
+   * Whether a file of this name and size has been imported (from anywhere) and
+   * is still there. A guess for people: importing goes by the file's contents.
+   */
+  imported?: boolean;
   /** When it was last changed, in ms since the epoch, if the source says. */
   modified?: number | null;
 };
@@ -2303,6 +2308,8 @@ export type Origin = {
   hash: string;
   /** When it was imported, in milliseconds since the Unix epoch. */
   imported: number;
+  /** The file's size in bytes. Documents imported before this was kept have none. */
+  size?: number | null;
 };
 
 /** Params of `matches`: a page's origin, such as `https://bsky.app`. */

@@ -1,7 +1,7 @@
 // The Files app's logic, apart from the widgets so it can be tested: sources
 // written as text, paths inside them, and how entries and progress read.
 
-import type { Computer, Entry, ImportStatus, Login, RemoteShare, Source, UsbDrive } from "@idealos/sdk";
+import type { Computer, Entry, ImportStatus, Login, RemoteShare, Sort, Source, UsbDrive } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { relativeDayText, timeText, whenText } from "../../../sdk/src/date.ts";
@@ -197,6 +197,30 @@ export function modifiedText(ms: number | null | undefined, now: number, locale?
   if (!ms || ms <= 0) return "";
   if (new Date(ms).toDateString() === new Date(now).toDateString()) return `${relativeDayText(0, locale)} ${timeText(ms, locale)}`;
   return whenText(ms, now, locale);
+}
+
+/**
+ * A folder's entries in the order of column `sort`, folders always first. Equal
+ * ones, and folders by a column they have nothing in (Type and Size), go by name.
+ */
+export function sortEntries<T>(items: readonly T[], entry: (item: T) => Entry, sort: Sort): T[] {
+  const dir = sort.dir === "desc" ? -1 : 1;
+  const byName = (a: Entry, b: Entry) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  const order = (a: Entry, b: Entry): number => {
+    const folders = Number(b.kind === "folder") - Number(a.kind === "folder");
+    if (folders !== 0) return folders;
+    switch (sort.key) {
+      case "type":
+        return dir * fileType(a).localeCompare(fileType(b)) || byName(a, b);
+      case "size":
+        return (a.kind === "folder" ? 0 : dir * (a.size - b.size)) || byName(a, b);
+      case "modified":
+        return dir * ((a.modified ?? 0) - (b.modified ?? 0)) || byName(a, b);
+      default:
+        return dir * byName(a, b);
+    }
+  };
+  return [...items].sort((a, b) => order(entry(a), entry(b)));
 }
 
 /** Names a computer in the sidebar, the same from one look at the network to the next. */

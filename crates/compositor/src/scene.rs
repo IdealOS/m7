@@ -394,6 +394,7 @@ const VISUAL: &[&str] = &[
     "_selected",
     "_anchor_row",
     "_cursor_row",
+    "_hover_row",
     "_header_pressed",
     "_thumb_x",
     "context_menu",
@@ -2209,6 +2210,7 @@ impl Scene {
             header,
             grid: crate::table::is_table(&node.props).then(|| self.part_style(id, "table-grid")),
             odd: self.part_style_in(id, "list-row", vec![State::Odd]),
+            hover: self.part_style_in(id, "list-row", vec![State::Hover]),
             selected: self.part_style_in(id, "list-row", vec![State::Selected]),
         }
     }

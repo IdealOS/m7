@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ImportStatus, UsbDrive } from "@idealos/sdk";
+import type { Entry, ImportStatus, UsbDrive } from "@idealos/sdk";
 import {
   addressOf,
   computerKey,
@@ -14,6 +14,7 @@ import {
   modifiedText,
   sidebarRows,
   sizeText,
+  sortEntries,
   typedComputer,
   inside, loginOf, parseSource, progress, reachOf, shareOn, topOf, trail, up } from "../src/places.ts";
 
@@ -24,6 +25,26 @@ test("a computer found on the network is reached by its address", () => {
   assert.deepEqual(shareOn(mac, "Joshua Marinacci", "Music"), {
     share: { host: "192.168.86.30", share: "Music", user: "Joshua Marinacci" },
   });
+});
+
+test("entries sort by any column, folders first, equal ones by name", () => {
+  const e = (name: string, kind: Entry["kind"], size: number, modified?: number): Entry => ({ name, kind, size, modified });
+  const all = [
+    e("b.mp3", "audio", 300, 3),
+    e("Zoo", "folder", 0, 9),
+    e("track 10.mp3", "audio", 100, 1),
+    e("track 2.mp3", "audio", 100, 2),
+    e("a.pdf", "pdf", 200),
+    e("art", "folder", 0, 4),
+  ];
+  const by = (key: string, dir: "asc" | "desc") => sortEntries(all, (x) => x, { key, dir }).map((x) => x.name);
+  assert.deepEqual(by("name", "asc"), ["art", "Zoo", "a.pdf", "b.mp3", "track 2.mp3", "track 10.mp3"]);
+  assert.deepEqual(by("name", "desc"), ["Zoo", "art", "track 10.mp3", "track 2.mp3", "b.mp3", "a.pdf"]);
+  assert.deepEqual(by("type", "asc"), ["art", "Zoo", "b.mp3", "track 2.mp3", "track 10.mp3", "a.pdf"]);
+  assert.deepEqual(by("type", "desc"), ["art", "Zoo", "a.pdf", "b.mp3", "track 2.mp3", "track 10.mp3"]);
+  assert.deepEqual(by("size", "desc"), ["art", "Zoo", "b.mp3", "a.pdf", "track 2.mp3", "track 10.mp3"]);
+  assert.deepEqual(by("modified", "asc"), ["art", "Zoo", "a.pdf", "track 10.mp3", "track 2.mp3", "b.mp3"]);
+  assert.equal(all[0]!.name, "b.mp3", "what was given stays as it was");
 });
 
 test("a source written out reads back the same", () => {

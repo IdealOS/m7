@@ -2118,6 +2118,10 @@
     "Entry": {
       "description": "One entry of a folder.",
       "properties": {
+        "imported": {
+          "description": "Whether a file of this name and size has been imported (from anywhere) and\nis still there. A guess for people: importing goes by the file's contents.",
+          "type": "boolean"
+        },
         "kind": {
           "$ref": "#/$defs/Kind"
         },
@@ -5489,6 +5493,15 @@
         "path": {
           "description": "The file's path in the source.",
           "type": "string"
+        },
+        "size": {
+          "description": "The file's size in bytes. Documents imported before this was kept have none.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
