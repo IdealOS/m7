@@ -107,7 +107,10 @@ file beside the database. dbd takes one an hour when anything changed, and keeps
 them all for a day, the last of each day for 30 days and the last of each week for a
 year. `go_back` puts all of a point's documents, or only those named, back as they
 were, as one change set that `undo` takes. Documents made since stay, and so does
-mail. Files a kept point needs aren't deleted.
+mail. Files a kept point needs aren't deleted. Emails still to be sent are in points
+and backups too, as Gmail doesn't have them. Going back never makes one unsent again;
+where the email isn't known at all (a new device), it comes back held, and Mail offers
+to try again, which looks for it in Gmail first.
 
 **Deleted documents** keep their state and history, so a delete can be undone.
 Deleted mail (Email, Thread, Label and MailAccount) is the exception: Gmail has it,
@@ -146,7 +149,7 @@ and restores them; and backs them up, encrypted, to a backup server
 A drive (`sda1`) is a backup drive once it holds an `idealos-backup` folder. It
 gets a backup when it's set up, whenever it's plugged in and its newest backup
 is over an hour old, and daily while it stays in. A backup is a restore point (see
-`db`) in a file of its own: every document but mail, which Gmail holds, plus the
+`db`) in a file of its own: every document but mail Gmail holds, plus the
 blobs they refer to that the drive doesn't have yet. Each device keeps a day's
 backups, then the last of each day for 30 days and of each week for a year.
 

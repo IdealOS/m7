@@ -56,6 +56,19 @@ impl Store {
     }
 }
 
+/// An unsent email's `parts` as they go into a database in use: held back, with the
+/// reason where a failed send's is, until the user asks for it to be sent (see
+/// [`protocol::mail::RESTORED`]). It may have been sent since they were saved.
+pub(crate) fn hold_unsent(parts: &DocParts, peer: u64) -> Result<DocParts> {
+    let doc = assemble(parts)?;
+    doc.set_peer_id(peer)?;
+    let data = loro_json::data(&doc);
+    data.insert("sendError", protocol::mail::RESTORED)?;
+    data.insert("sendStarted", true)?;
+    doc.commit();
+    Ok(DocParts { snapshot: doc.export(ExportMode::Snapshot)?, changes: Vec::new(), ..parts.clone() })
+}
+
 /// Put a document that isn't here in from its parts, as part of change set `set`.
 pub(crate) fn insert_doc(tx: &Transaction, parts: &DocParts, set: i64) -> Result<()> {
     let doc = assemble(parts)?;

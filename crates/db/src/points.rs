@@ -1,4 +1,5 @@
-//! Local restore points: every document as it was at a moment, mail left out.
+//! Local restore points: every document as it was at a moment, mail left out but for
+//! emails still to be sent.
 //!
 //! A snapshot (see [`crate::snapshot`]) copies the database's pages, so on a device
 //! with mail it's gigabytes. A restore point is per document, like an offsite backup:
@@ -21,7 +22,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::export::{DocParts, Read};
-use crate::import::{assemble, insert_doc};
+use crate::import::{assemble, hold_unsent, insert_doc};
 use crate::retention::DAY_MS;
 use crate::{
     Before, Error, Result, Store, change_set, delete_row, invalid, load, log_change, log_state, loro_json,
@@ -367,9 +368,15 @@ impl Store {
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()?;
+            let was = loro_json::read(&assemble(parts)?);
+            let unsent = protocol::mail::is_unsent(&parts.doc_type, &was);
             // Erased since: its old state is all there is.
             let Some((row, doc_type, deleted)) = found else {
-                insert_doc(&tx, parts, set)?;
+                if unsent {
+                    insert_doc(&tx, &hold_unsent(parts, peer)?, set)?;
+                } else {
+                    insert_doc(&tx, parts, set)?;
+                }
                 out.brought_back += 1;
                 continue;
             };
@@ -379,7 +386,11 @@ impl Store {
                     parts.id, parts.doc_type
                 ));
             }
-            let was = loro_json::read(&assemble(parts)?);
+            // Sent or discarded since, or still waiting: never back to being sent.
+            if unsent {
+                out.same += 1;
+                continue;
+            }
             let doc = load(&tx, row, peer)?;
             let before = Before::of(&doc);
             if loro_json::read(&doc) != was {
@@ -598,6 +609,46 @@ mod tests {
         assert!(new.store.get(&letter).is_ok(), "but not its mail");
         new.store.undo(done.change_set.unwrap(), "t").unwrap();
         assert!(new.store.get(&own).is_ok() && new.store.get(&note).is_err());
+    }
+
+    #[test]
+    fn unsent_mail_is_kept_but_never_sent_by_going_back() {
+        let mut s = setup("unsent");
+        let mail = |outbox: bool| {
+            let mut m =
+                obj(json!({"from": {"address": "me@example.com"}, "threadId": "outbox-1", "date": NOW}));
+            m.insert("subject".into(), "Milk".into());
+            if outbox {
+                m.insert("outbox".into(), true.into());
+            }
+            m
+        };
+        let left_out: Vec<String> = protocol::mail::TYPES.map(String::from).to_vec();
+        let unsent = s.store.create("Email", &mail(true), "t").unwrap().id;
+        let synced = s.store.create("Email", &mail(false), "t").unwrap().id;
+        let file = s.dir.join("backup.docs");
+        let mut reader = Reader::open(&s.dir.join("idealos.db")).unwrap();
+        reader.read(|live| Points::write_file(&file, live, &left_out, NOW)).unwrap();
+        let left = reader.read(|live| live.for_each_doc(&left_out, |_| Ok(()))).unwrap();
+        assert_eq!(left.docs, 1, "only Gmail's");
+        let docs = Points::open_file(&file).unwrap().0.read(NOW, None).unwrap();
+        assert_eq!(docs.iter().map(|d| &d.id).collect::<Vec<_>>(), [&unsent]);
+
+        // Sent since: it isn't made unsent again.
+        s.store.update(&unsent, &obj(json!({"outbox": null, "gmailId": "g1"})), "t").unwrap();
+        assert_eq!(s.store.go_back(&docs, None, "t").unwrap().change_set, None);
+        // Discarded since: it stays so.
+        s.store.delete(&unsent, "t").unwrap();
+        assert_eq!(s.store.go_back(&docs, None, "t").unwrap().change_set, None);
+        assert!(s.store.get(&synced).is_ok());
+
+        // On a new card, nobody knows: it comes back held, to be checked with Gmail.
+        let mut new = setup("unsent-new");
+        assert_eq!(new.store.go_back(&docs, Some(&left_out), "t").unwrap().brought_back, 1);
+        let data = new.store.get(&unsent).unwrap().data;
+        assert_eq!((&data["outbox"], &data["subject"]), (&json!(true), &json!("Milk")));
+        assert_eq!(data["sendError"], protocol::mail::RESTORED);
+        assert_eq!(data["sendStarted"], true);
     }
 
     #[test]
