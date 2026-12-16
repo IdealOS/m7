@@ -1,4 +1,5 @@
-//! `backupd [--db-dir DIR] [--state-dir DIR] [--dir PATH] [--manual] [--socket PATH]`:
+//! `backupd [--db-dir DIR] [--state-dir DIR] [--passwords-dir DIR] [--dir PATH]
+//! [--manual] [--socket PATH]`:
 //! run the `backup` service.
 //!
 //! dbd's database and blobs are read from `DIR/idealos.db` and `DIR/blobs`
@@ -6,7 +7,8 @@
 //! exFAT, unless `--dir` makes a directory stand in for one (for development).
 //! `--manual` turns off the automatic backups (when a backup drive is plugged in, and
 //! daily offsite). backupd keeps its own files (the record of offsite uploads) in
-//! `--state-dir` (`/data/backup`).
+//! `--state-dir` (`/data/backup`). passwordsd's vault is in `--passwords-dir`
+//! (`/data/passwords`).
 //!
 //! Started by session as a `bus=system` service, it uses the bus connection session
 //! made for it; otherwise it connects to the default socket (or `--socket`).
@@ -23,6 +25,7 @@ fn main() {
     let mut db_dir = PathBuf::from("/data/db");
     let mut dir: Option<PathBuf> = None;
     let mut state_dir = PathBuf::from("/data/backup");
+    let mut passwords_dir = PathBuf::from("/data/passwords");
     let mut automatic = true;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -32,10 +35,10 @@ fn main() {
             "--db-dir" => db_dir = value().unwrap_or(db_dir),
             "--dir" => dir = value(),
             "--state-dir" => state_dir = value().unwrap_or(state_dir),
+            "--passwords-dir" => passwords_dir = value().unwrap_or(passwords_dir),
             "--manual" => automatic = false,
             other => {
-                let usage =
-                    "usage: backupd [--db-dir DIR] [--state-dir DIR] [--dir PATH] [--manual] [--socket PATH]";
+                let usage = "usage: backupd [--db-dir DIR] [--state-dir DIR] [--passwords-dir DIR] [--dir PATH] [--manual] [--socket PATH]";
                 service::usage_error("backupd", &format!("unknown argument {other}"), usage);
             }
         }
@@ -49,6 +52,7 @@ fn main() {
         drives,
         automatic,
         state_dir,
+        passwords_dir,
         kdf: backup_crypto::KdfParams::DEFAULT,
         allow_http: false,
     };

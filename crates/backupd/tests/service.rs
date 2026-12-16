@@ -41,10 +41,17 @@ impl Device {
             drives: Drives::Dir(drive.to_owned()),
             automatic: false,
             state_dir: dir.join("backup"),
+            passwords_dir: dir.join("passwords"),
             kdf: backup_crypto::KdfParams { memory_kib: 64, iterations: 1, parallelism: 1 },
             allow_http: true,
         };
         tokio::spawn(backupd::serve(backup_bus, config));
+        let vault_dir = dir.join("passwords");
+        std::fs::create_dir_all(&vault_dir).unwrap();
+        let vault = passwordsd::Vault::open(&vault_dir.join("vault.db"), passwordsd::Kdf::TEST).unwrap();
+        let bus = Client::connect(&socket).await.unwrap();
+        bus.claim(protocol::passwords::SERVICE).await.unwrap();
+        tokio::spawn(passwordsd::serve(bus, passwordsd::Service::new(vault).in_dir(&vault_dir)));
         Device { socket, db_dir }
     }
 
@@ -55,6 +62,10 @@ impl Device {
 
 async fn call(c: &Client, method: &str, params: Value) -> Result<Value, CallError> {
     c.request(protocol::backup::SERVICE, method, params).await
+}
+
+async fn passwords(c: &Client, method: &str, params: Value) -> Result<Value, CallError> {
+    c.request(protocol::passwords::SERVICE, method, params).await
 }
 
 async fn db(c: &Client, method: &str, params: Value) -> Value {
@@ -130,6 +141,8 @@ async fn back_up_then_restore_onto_a_new_device() {
     let again: BackedUp =
         serde_json::from_value(call(&c, "back_up", json!({"drive": "dir"})).await.unwrap()).unwrap();
     assert_eq!((again.backup.name.as_str(), again.bytes_copied), (first.backup.name.as_str(), 0));
+    // Saved passwords go too.
+    passwords(&c, "setup", json!({"passphrase": "correct horse"})).await.unwrap();
     // A change: a new backup, but the photo isn't copied again.
     db(&c, "create", json!({"type": "Note", "data": {"title": "Later"}})).await;
     let second: BackedUp =
@@ -182,7 +195,15 @@ async fn back_up_then_restore_onto_a_new_device() {
     assert!(!list.backups[0].this_device, "the backups are of the old device");
     let bad = call(&n, "restore", json!({"drive": "dir", "name": "../../etc/passwd"})).await.unwrap_err();
     assert_eq!(bad.code(), code::NOT_FOUND);
-    call(&n, "restore", json!({"drive": "dir", "name": second.backup.name})).await.unwrap();
+    let went = call(&n, "restore", json!({"drive": "dir", "name": second.backup.name})).await.unwrap();
+    // The vault is here too, locked, and opens with the old device's passphrase.
+    assert_eq!(went["passwords"], json!({"brought_back": 0}));
+    let vault = passwords(&n, "status", Value::Null).await.unwrap();
+    assert_eq!(vault, json!({"set_up": true, "locked": true}));
+    assert!(passwords(&n, "unlock", json!({"passphrase": "wrong horse"})).await.is_err());
+    passwords(&n, "unlock", json!({"passphrase": "correct horse"})).await.unwrap();
+    let left = std::fs::read_dir(tmp.0.join("new/passwords")).unwrap().count();
+    assert_eq!(left, 1, "only the vault");
 
     let docs = db(&n, "query", json!({"type": "Note", "order_by": [["title", "asc"]]})).await;
     let docs: Vec<Doc> = serde_json::from_value(docs["docs"].clone()).unwrap();

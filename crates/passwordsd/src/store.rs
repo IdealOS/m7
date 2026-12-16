@@ -102,12 +102,12 @@ impl Kdf {
 }
 
 /// The `keys` row for the passphrase.
-const PASSPHRASE: &str = "passphrase";
+pub(crate) const PASSPHRASE: &str = "passphrase";
 const KEY_AAD: &[u8] = b"idealos-passwords key v1\0";
 const ENTRY_AAD: &[u8] = b"idealos-passwords entry v1\0";
 
 pub struct Vault {
-    conn: Connection,
+    pub(crate) conn: Connection,
     /// Settings for wrapping a new passphrase.
     kdf: Kdf,
     /// The vault key, while unlocked.
@@ -121,7 +121,7 @@ pub fn random(n: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -202,6 +202,8 @@ impl Vault {
                 sealed  BLOB NOT NULL,
                 updated INTEGER NOT NULL
             ) STRICT;
+            -- `vault`: the vault's random id, so a backup of it is known as its own.
+            CREATE TABLE IF NOT EXISTS about (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
             CREATE TABLE IF NOT EXISTS entries (
                 id      TEXT PRIMARY KEY,
                 nonce   BLOB NOT NULL,
@@ -209,7 +211,9 @@ impl Vault {
                 updated INTEGER NOT NULL
             ) STRICT;",
         )?;
-        Ok(Vault { conn, kdf, open: None })
+        let vault = Vault { conn, kdf, open: None };
+        vault.ensure_id()?;
+        Ok(vault)
     }
 
     pub fn is_set_up(&self) -> Result<bool> {

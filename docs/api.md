@@ -162,13 +162,16 @@ each backup is read back before it counts, and a damaged blob on a drive copied 
 Restoring a backup of this device puts its documents back as they were, and leaves
 ones made since. A backup of another device replaces every document but mail with
 its own, so a new SD card gets its data back; the device keeps its own name for
-backups. Either way it's one change, which `undo_go_back` undoes.
+backups. Either way it's one change, which `undo_go_back` undoes. Saved passwords come
+back too (`passwords: {brought_back, problem?}` in the result; see passwordsd's
+`restore`), and undoing leaves them.
 Error codes: `not_found`, `busy`, `not_set_up`, `failed`.
 
 On the drive: `idealos-backup/<device>/backup-<ms>-<change set>.docs` and
 `idealos-backup/blobs/ab/cdef…`. Backups used to be whole databases (`.db`); those
-still restore, without their mail. Backups hold documents and blobs only, not
-secrets or Wi-Fi passwords, and aren't encrypted yet.
+still restore, without their mail. Beside each, `.passwords` holds the password vault as
+passwordsd keeps it, sealed under its passphrase. Secrets and Wi-Fi passwords aren't
+backed up, and nothing else on the drive is encrypted.
 
 Offsite: `offsite_setup` enrols the device with an invite code made on the server
 and returns its recovery code. Then backupd backs up daily, and on
@@ -637,6 +640,7 @@ nothing but the Passwords app and Web sees a password.
 | `get` | `{id, origin?}` | the login, with `password`, `notes` and `otp?` | Passwords app; Web with the page's `origin` |
 | `put` | `{id?, title, origins, username, password, notes, otp?, origin?}` | `{id}` | Passwords app; Web with the page's `origin` |
 | `delete` | `{id}` | null | Passwords app |
+| `restore` | `{file}` | `{brought_back, other_vault}` | backupd |
 
 The passphrase is typed in the compositor's trusted prompt: the Passwords app
 (or Web) calls the compositor's `ask_passphrase` (`{setup?}`), and the
@@ -644,6 +648,12 @@ compositor sends what was typed to `setup` or `unlock` itself, asking again in
 the same prompt when it's wrong; the asker hears only `{unlocked}`. The vault
 locks when the display goes to sleep and after an hour unused (`status` and
 `lock` don't count as use).
+
+`restore` takes a vault from a backup, still sealed, which backupd left in passwordsd's
+directory. On a device with no logins it becomes the vault, locked, with the passphrase
+it had. Into the same vault it adds the logins that are missing, the newer of two
+versions of one staying, and keeps the current passphrase. If the device has logins in
+another vault, it changes nothing (`other_vault`).
 
 Origins are `scheme://host[:port]` (`http` or `https`), and a whole URL is cut
 down to one. From Web, `put` without an `id` saves a login for its `origin`

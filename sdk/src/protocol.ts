@@ -2410,6 +2410,17 @@ export type Paper = {
   height: number;
 };
 
+/**
+ * What restoring a backup did with the saved passwords in it. `undo_go_back` leaves
+ * them.
+ */
+export type PasswordsBack = {
+  /** Logins brought back. The ones already here stay, unless the backup's is newer. */
+  brought_back: number;
+  /** Why the backup's weren't brought back. */
+  problem?: string | null;
+};
+
 /** Which piece of a `stream`ed utterance is playing. */
 export type Piece = {
   /** Counting from 0. */
@@ -2882,6 +2893,23 @@ export type RestorePointInfo = {
 
 /** Result of `restore_points`: newest first, and what they take on disk together. */
 export type RestorePointsResult = { points: RestorePointInfo[]; bytes: number };
+
+/** Params of `restore`. */
+export type RestoreVaultParams = {
+  /**
+   * A backed-up vault's file (`restore-…`), which backupd left in passwordsd's own
+   * directory.
+   */
+  file: string;
+};
+
+/** Result of `restore`. */
+export type RestoredVault = {
+  /** Logins added, or put back as the backup has them, being newer there. */
+  brought_back: number;
+  /** The device has logins in another vault, so nothing was changed. */
+  other_vault: boolean;
+};
 
 /** Params of `revoke`: the grants with these ids, and every grant of `app`. */
 export type RevokeParams = { app?: string | null; ids?: number[] };
@@ -3953,6 +3981,8 @@ export type WentBack = {
   brought_back: number;
   /** Documents deleted, as another device's backup replaced them. */
   deleted: number;
+  /** The saved passwords, if a backup had them (restore points don't). */
+  passwords?: PasswordsBack | null;
 };
 
 /** A Wi-Fi network in range. */

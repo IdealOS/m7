@@ -1524,7 +1524,7 @@ function backupSection(shown: () => boolean): UiNode {
     ),
     points.part,
     subheading("Backup drives"),
-    muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Mail, secrets and Wi-Fi passwords aren't included, and backups aren't encrypted."),
+    muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Saved passwords go too, locked with their passphrase; everything else in a drive's backups can be read by anyone who has it. Mail and Wi-Fi passwords aren't included."),
     label({ text: () => (status() ? (status()!.drives.length ? "" : "Plug in a USB drive formatted as exFAT.") : "Asking backupd…"), hidden: () => (status()?.drives.length ?? 0) > 0 }),
     each(
       () => status()?.drives ?? [],
@@ -1583,7 +1583,7 @@ function backupSection(shown: () => boolean): UiNode {
         const from = `the backup from ${dateTimeText(c.backup.taken)}`;
         return c.backup.this_device
           ? `Documents you've changed or deleted go back to how they were in ${from}. Anything you've made since stays, and mail isn't touched. You can undo this.`
-          : `It's of another device. Every document here, other than mail, is replaced with ${from}. You can undo this.`;
+          : `It's of another device. Every document here, other than mail, is replaced with ${from}. You can undo this. Its saved passwords come too, unless this device has some already.`;
       }),
       hstack(
         { gap: 8 },

@@ -9,6 +9,8 @@
 //! read back before it's kept.
 //!
 //! A backup is a restore point in a file of its own ([`db::Points::write_file`]).
+//! Saved passwords go beside it, in a file of the same name ending `.passwords`: the
+//! vault, sealed ([`passwordsd::backup`]).
 //! Backups used to be copies of the whole database (`.db`): those are still listed,
 //! thinned out and restored, without their mail.
 
@@ -21,6 +23,8 @@ use db::export::Reader;
 use db::points::to_prune;
 use db::sha256::Sha256;
 use protocol::backup::{BackupInfo, FOLDER};
+
+use crate::offsite::run::Source;
 
 /// Why a backup-folder operation failed.
 #[derive(Debug, Clone, PartialEq)]
@@ -114,21 +118,20 @@ impl BackupSet {
         Ok(out)
     }
 
-    /// Back up the live database file `db`, leaving out the types `left_out`, as of
-    /// `now`, with the blobs its documents refer to, read from the device's blob
-    /// directory `blobs`. Blobs already on the drive aren't copied, and a backup like
-    /// the last one isn't written if that's younger than `again`. The documents go
-    /// first, under a temporary name, and are renamed into place last, once their blobs
-    /// are there.
+    /// Back up `source`, leaving out the document types `left_out`, as of `now`, with the
+    /// blobs its documents refer to. Blobs already on the drive aren't copied, and a
+    /// backup like the last one isn't written if that's younger than `again`. The
+    /// documents go first, under a temporary name, and are renamed into place last, once
+    /// their blobs are there.
     pub fn back_up(
         &self,
-        db: &Path,
+        source: &Source,
         left_out: &[String],
-        blobs: &Path,
         now: i64,
         again: i64,
         progress: Progress,
     ) -> Result<Written> {
+        let &Source { db, blobs, passwords } = source;
         let scratch = format!(".incoming-{}", uuid::Uuid::now_v7());
         let tmp = self.root.join(&scratch);
         let result = (|| {
@@ -148,6 +151,7 @@ impl BackupSet {
             let last = self.list(&device)?.into_iter().find(|b| b.this_device);
             if let Some(last) = last.filter(|b| (0..again).contains(&(now - b.taken)))
                 && self.same(&points, now, &last)
+                && self.passwords(&last.name)?.as_deref() == passwords
             {
                 return Ok(Written { backup: last, blobs_copied: 0, bytes_copied: 0 });
             }
@@ -160,6 +164,9 @@ impl BackupSet {
             check_sample(&needed, blobs, &self.root.join("blobs"), now as usize)?;
             let name = backup_name(now, taken.change_set);
             let target = dir.join(&name);
+            if let Some(passwords) = passwords {
+                write_checked(&passwords_path(&target), &self.root, passwords)?;
+            }
             std::fs::rename(&tmp, &target).map_err(|e| io(&target, e))?;
             let backup = BackupInfo {
                 name: format!("{device}/{name}"),
@@ -174,6 +181,16 @@ impl BackupSet {
         // Renamed away if it was kept.
         let _ = std::fs::remove_file(&tmp);
         result
+    }
+
+    /// The sealed password vault in backup `name`, if it has one.
+    pub fn passwords(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        let path = passwords_path(&self.backup_path(name)?);
+        match std::fs::read(&path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(io(&path, e)),
+        }
     }
 
     /// Whether backup `b` holds just what point `taken` of `points` does.
@@ -193,7 +210,21 @@ impl BackupSet {
         for old in own.iter().filter(|b| old.contains(&b.taken)) {
             let path = self.root.join(&old.name);
             std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
+            let passwords = passwords_path(&path);
+            if passwords.exists() {
+                std::fs::remove_file(&passwords).map_err(|e| io(&passwords, e))?;
+            }
             pruned += 1;
+        }
+        // A vault written just before its backup was cut short has none.
+        for entry in std::fs::read_dir(self.root.join(device)).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "passwords")
+                && !path.with_extension("docs").exists()
+                && !path.with_extension("db").exists()
+            {
+                std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
+            }
         }
         let mut needed = std::collections::HashSet::new();
         for b in self.list(device)? {
@@ -282,6 +313,29 @@ fn valid_device(s: &str) -> bool {
 
 fn backup_name(taken: i64, change_set: i64) -> String {
     format!("backup-{taken}-{change_set}.docs")
+}
+
+/// Where the password vault of the backup at `path` is.
+fn passwords_path(path: &Path) -> PathBuf {
+    path.with_extension("passwords")
+}
+
+/// Write `bytes` to `to` through a temporary file in `tmp_dir`, and read them back.
+fn write_checked(to: &Path, tmp_dir: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = tmp_dir.join(format!(".incoming-{}", uuid::Uuid::now_v7()));
+    let result = (|| {
+        std::fs::write(&tmp, bytes).map_err(|e| io(&tmp, e))?;
+        sync(&tmp)?;
+        forget_cached(&tmp);
+        if std::fs::read(&tmp).map_err(|e| io(&tmp, e))? != bytes {
+            return Err(Error::Failed("the copy of your passwords on the drive is damaged".into()));
+        }
+        std::fs::rename(&tmp, to).map_err(|e| io(to, e))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 /// (taken, change set, whether it's a whole database) from a backup's file name.
@@ -517,6 +571,7 @@ mod tests {
 
     /// A device: a store with one blob per call to `add`, snapshots and blobs.
     struct Device {
+        passwords: Option<Vec<u8>>,
         store: db::Store,
         blobs: db::Blobs,
         dir: PathBuf,
@@ -526,6 +581,7 @@ mod tests {
         fn new(dir: PathBuf) -> Device {
             std::fs::create_dir_all(&dir).unwrap();
             Device {
+                passwords: None,
                 store: db::Store::open(&dir.join("db")).unwrap(),
                 blobs: db::Blobs::new(dir.join("blobs")).unwrap(),
                 dir,
@@ -543,7 +599,9 @@ mod tests {
 
         fn back_up(&self, set: &BackupSet, now: i64) -> Result<Written> {
             let left_out = ["Thread".to_string()];
-            set.back_up(&self.dir.join("db"), &left_out, &self.dir.join("blobs"), now, 1000, &mut |_, _| {})
+            let (db, blobs) = (self.dir.join("db"), self.dir.join("blobs"));
+            let source = Source { db: &db, blobs: &blobs, passwords: self.passwords.as_deref() };
+            set.back_up(&source, &left_out, now, 1000, &mut |_, _| {})
         }
 
         fn name(&self) -> String {
@@ -633,6 +691,36 @@ mod tests {
         a.add(b"newer still");
         assert!(a.back_up(&set, NOW + 2 * DAY).is_err());
         assert_eq!(set.list(&a.name()).unwrap().len(), 2, "not counted as a backup");
+    }
+
+    #[test]
+    fn passwords_go_and_come_back_with_a_backup() {
+        let tmp = Tmp::new("passwords");
+        let set = BackupSet::create(&tmp.0.join("drive")).unwrap();
+        let mut a = Device::new(tmp.0.join("a"));
+        a.add(b"a blob");
+        let bare = a.back_up(&set, NOW - 2 * DAY).unwrap().backup;
+        assert_eq!(set.passwords(&bare.name).unwrap(), None);
+        a.passwords = Some(b"sealed".to_vec());
+        let first = a.back_up(&set, NOW - 1500).unwrap().backup;
+        assert_eq!(set.passwords(&first.name).unwrap().as_deref(), Some(&b"sealed"[..]));
+        assert_eq!(a.back_up(&set, NOW - 1000).unwrap().backup, first, "nothing has changed");
+        // A saved password alone is worth a backup.
+        a.passwords = Some(b"sealed again".to_vec());
+        let second = a.back_up(&set, NOW - 900).unwrap().backup;
+        assert_ne!(second, first);
+        assert_eq!(set.passwords(&second.name).unwrap().as_deref(), Some(&b"sealed again"[..]));
+        // Thinned out with their backup.
+        let dir = set.root.join(a.name());
+        let files = || std::fs::read_dir(&dir).unwrap().count();
+        a.passwords = Some(b"and again".to_vec());
+        a.back_up(&set, NOW).unwrap();
+        // One from a backup cut short.
+        std::fs::write(dir.join("backup-5-5.passwords"), b"x").unwrap();
+        assert_eq!(files(), 8);
+        assert_eq!(set.prune(&a.name(), &[], NOW + 40 * DAY).unwrap(), 2);
+        assert!(set.passwords(&first.name).is_err());
+        assert_eq!(files(), 4, "two backups, each with its passwords");
     }
 
     #[test]

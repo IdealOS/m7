@@ -19,6 +19,8 @@ use super::format::{At, BlobEntry, FORMAT, Manifest, Piece, VERSION};
 use super::run::{Progress, Source};
 use super::{Error, Result};
 
+/// The file a backup's password vault is restored to, still sealed.
+pub const PASSWORDS: &str = "passwords.json";
 /// Who a restored document's first change set is by.
 const ORIGIN: &str = "service:backup";
 /// The biggest object or manifest taken from the server: a pack may end with one big
@@ -47,7 +49,8 @@ pub fn newest(client: &Client, device: &str) -> Result<Option<String>> {
     Ok(names.filter_map(|n| Some((taken(&n)?, n))).max().map(|(_, n)| n))
 }
 
-/// Rebuild backup `name` in `dir`, which mustn't exist: `idealos.db` and `blobs/`.
+/// Rebuild backup `name` in `dir`, which mustn't exist: `idealos.db`, `blobs/`, and
+/// [`PASSWORDS`] if it has them.
 /// Left half done if it fails, for the caller to delete.
 pub fn restore(
     vault: &VaultKey,
@@ -140,6 +143,14 @@ pub fn restore(
             Err(e) => return Err(local(e)),
         }
         progress(done, total);
+    }
+    if let Some(p) = &manifest.passwords {
+        let sealed = pieces.get(p)?;
+        if let Err(e) = passwordsd::backup::Sealed::from_bytes(&sealed) {
+            refused.push(format!("saved passwords: {e}"));
+        }
+        let path = dir.join(PASSWORDS);
+        std::fs::write(&path, &sealed).map_err(|e| io(&path, e))?;
     }
     let (packs, downloaded) = (pieces.dir.clone(), pieces.downloaded);
     drop(pieces);
