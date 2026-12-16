@@ -42,7 +42,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::io::Read;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -361,9 +361,22 @@ impl Service {
             log::info!("importd: importing {} files from {from}", files.len());
             let mut set = None;
             let music = files.iter().any(|f| f.kind == Kind::Audio);
-            for file in files {
+            // The next file is read while this one is stored: reading waits for the
+            // network and storing for the disk, so together they take less time.
+            let mut ahead: Option<Reading> = None;
+            for (i, file) in files.iter().enumerate() {
                 this.begin(&file.path);
-                let outcome = this.import_one(&opened, &from, &file, &mut set).await;
+                let reading = ahead.take().unwrap_or_else(|| this.read_whole(&opened, file));
+                reading.shown.store(true, Ordering::Relaxed);
+                let read = reading.task.await.unwrap_or_else(|e| Err(e.to_string()));
+                ahead = files
+                    .get(i + 1)
+                    .filter(|next| reads_ahead(file, next))
+                    .map(|next| this.read_whole(&opened, next));
+                let outcome = match read {
+                    Ok(read) => this.import_one(&opened, &from, file, read, &mut set).await,
+                    Err(e) => Err(e),
+                };
                 if set.is_some() {
                     this.update(|s| s.change_set = set);
                 }
@@ -731,42 +744,54 @@ impl Service {
         fields
     }
 
-    /// Make a document of one file, unless it's there already.
+    /// Start reading `file` through, for its hash: nothing of one that isn't
+    /// imported, or is too long to be.
+    fn read_whole(&self, opened: &Opened, file: &File) -> Reading {
+        let shown = Arc::new(AtomicBool::new(false));
+        let (root, file, status, show) =
+            (opened.root.clone(), file.clone(), self.status.clone(), shown.clone());
+        let task = tokio::task::spawn_blocking(move || {
+            if doc_type(file.kind).is_none() {
+                return Ok(WholeFile::default());
+            }
+            if file.kind == Kind::Text && file.size > MAX_TEXT_BYTES {
+                return Err(format!(
+                    "too long for a document ({} KB, at most {} KB)",
+                    file.size / 1024,
+                    MAX_TEXT_BYTES / 1024
+                ));
+            }
+            let f = source::open_in(&root, &file.path)?;
+            // Reading it is what takes long over a share: say how far it's got,
+            // once it's this file's turn.
+            let mut reporter = Reporter::new(|p: Progress| {
+                if show.load(Ordering::Relaxed) {
+                    status.send_modify(|s| {
+                        if let Some(now) = &mut s.progress {
+                            now.item = Some(Box::new(p));
+                        }
+                    })
+                }
+            });
+            let read = CountingReader::new(f, Some(file.size), &mut reporter);
+            let hashed = hash_file(read).map_err(|e| format!("reading it: {e}"));
+            reporter.finish();
+            hashed
+        });
+        Reading { task, shown }
+    }
+
+    /// Make a document of one file, read already, unless it's there already.
     /// `set` is the import's change set, once its first document has made one.
     async fn import_one(
         &self,
         opened: &Opened,
         from: &str,
         file: &File,
+        WholeFile { hash, head, modified }: WholeFile,
         set: &mut Option<i64>,
     ) -> Result<Outcome, String> {
         let Some(doc_type) = doc_type(file.kind) else { return Ok(Outcome::Ignored) };
-        if file.kind == Kind::Text && file.size > MAX_TEXT_BYTES {
-            return Err(format!(
-                "too long for a document ({} KB, at most {} KB)",
-                file.size / 1024,
-                MAX_TEXT_BYTES / 1024
-            ));
-        }
-        let (root, path) = (opened.root.clone(), file.path.clone());
-        // Reading it for its hash is what takes long over a share: say how far it's got.
-        let (status, size) = (self.status.clone(), file.size);
-        let (hash, head, modified) = tokio::task::spawn_blocking(move || {
-            let f = source::open_in(&root, &path)?;
-            let mut reporter = Reporter::new(|p: Progress| {
-                status.send_modify(|s| {
-                    if let Some(now) = &mut s.progress {
-                        now.item = Some(Box::new(p));
-                    }
-                })
-            });
-            let read = CountingReader::new(f, Some(size), &mut reporter);
-            let hashed = hash_file(read).map_err(|e| format!("reading it: {e}"));
-            reporter.finish();
-            hashed
-        })
-        .await
-        .map_err(|e| e.to_string())??;
         if file.kind == Kind::Pdf && !is_pdf(&head) {
             return Err("not a PDF (it doesn't start with %PDF-)".into());
         }
@@ -1106,6 +1131,34 @@ fn doc_type(kind: Kind) -> Option<&'static str> {
     }
 }
 
+/// What reading a file through says about it.
+#[derive(Debug, Default)]
+struct WholeFile {
+    /// Its SHA-256, in hex.
+    hash: String,
+    /// Its first [`MAX_TEXT_BYTES`]: all of a text file.
+    head: Vec<u8>,
+    /// When it was last changed, in ms since the epoch.
+    modified: Option<i64>,
+}
+
+/// A file being read through (see [`Service::read_whole`]).
+struct Reading {
+    task: tokio::task::JoinHandle<Result<WholeFile, String>>,
+    /// Set once it's the file the status is about, so its progress shows.
+    shown: Arc<AtomicBool>,
+}
+
+/// The most bytes two files may have for the second to be read while the first is
+/// stored. Storing reads a file again, from the kernel's cache of it; reading a
+/// big one meanwhile could push it out, and it would come over the network twice.
+const READ_AHEAD_BYTES: u64 = 64 << 20;
+
+/// Whether to read `next` while `file` is stored.
+fn reads_ahead(file: &File, next: &File) -> bool {
+    file.size.saturating_add(next.size) <= READ_AHEAD_BYTES
+}
+
 /// What importing one file (or refreshing one picture) did.
 enum Outcome {
     Imported,
@@ -1132,9 +1185,7 @@ fn connect(host: &str, port: u16) -> Result<std::net::TcpStream, String> {
 /// A file's SHA-256 in hex, its first bytes (all of a text file small enough to
 /// be a document), and when it was last changed, in milliseconds since the
 /// Unix epoch.
-fn hash_file<F: FnMut(Progress)>(
-    mut f: CountingReader<'_, std::fs::File, F>,
-) -> std::io::Result<(String, Vec<u8>, Option<i64>)> {
+fn hash_file<F: FnMut(Progress)>(mut f: CountingReader<'_, std::fs::File, F>) -> std::io::Result<WholeFile> {
     let modified = f
         .get_ref()
         .metadata()
@@ -1154,7 +1205,7 @@ fn hash_file<F: FnMut(Progress)>(
         let room = (MAX_TEXT_BYTES as usize).saturating_sub(head.len());
         head.extend_from_slice(&buf[..n.min(room)]);
     }
-    Ok((hash.hex(), head, modified))
+    Ok(WholeFile { hash: hash.hex(), head, modified })
 }
 
 /// The drives to tell apps about: each serial number once (two drives can share
@@ -1245,6 +1296,20 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     }
     activity.abort();
     Ok(())
+}
+
+#[cfg(test)]
+mod read_ahead_tests {
+    use super::*;
+
+    #[test]
+    fn only_files_that_fit_in_the_cache_together_are_read_ahead() {
+        let of = |size| File { path: "a.mp3".into(), size, kind: Kind::Audio };
+        assert!(reads_ahead(&of(5_000_000), &of(9_000_000)));
+        assert!(!reads_ahead(&of(5_000_000), &of(READ_AHEAD_BYTES)), "a big one next");
+        assert!(!reads_ahead(&of(READ_AHEAD_BYTES), &of(5_000_000)), "a big one now");
+        assert!(!reads_ahead(&of(u64::MAX), &of(1)));
+    }
 }
 
 #[cfg(test)]
