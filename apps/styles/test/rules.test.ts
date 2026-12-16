@@ -246,3 +246,20 @@ test("a declaration set in any built-in rule can be set, read back and removed",
     }
   }
 });
+
+test("taking out a rule's last declaration takes the rule, and leaves the text as it was before it", () => {
+  for (const [css, scope] of [["/* Mine. */\n", "both"], ["", "both"], ["label { gap: 2px; }\n", "dark"]] as const) {
+    assert.equal(remove(set(css, "button", scope, "gap", "4px"), "button", scope, "gap"), css);
+  }
+  // In the middle, and on one line.
+  assert.equal(remove("a { gap: 1px; }\n\nb {\n  gap: 2px;\n}\n\nc { gap: 3px; }\n", "b", "both", "gap"), "a { gap: 1px; }\n\nc { gap: 3px; }\n");
+  assert.equal(remove("a { gap: 1px } b { gap: 2px } c { gap: 3px }", "b", "both", "gap"), "a { gap: 1px }  c { gap: 3px }");
+  // A theme block goes with the last of its rules only.
+  assert.equal(remove("@dark {\n  a { gap: 1px; }\n  b { gap: 2px; }\n}\n", "b", "dark", "gap"), "@dark {\n  a { gap: 1px; }\n}\n");
+  // What else is in it stays: another declaration, or a comment.
+  assert.equal(remove("a { gap: 1px; color: red; }", "a", "both", "gap"), "a { color: red; }");
+  assert.equal(remove("a { /* wide */ gap: 1px; }", "a", "both", "gap"), "a { /* wide */ }");
+  assert.equal(remove("/* A. */ @dark { a { gap: 1px; } }", "a", "dark", "gap"), "/* A. */ ");
+  // One that was empty before is nobody's business here.
+  assert.equal(remove("b { }\na { gap: 1px; }\n", "a", "both", "gap"), "b { }\n");
+});

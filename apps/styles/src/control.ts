@@ -354,12 +354,19 @@ function sizesControl(row: () => Row, control: () => Extract<Control, { kind: "s
   };
   return hstack(
     { gap: 6, align: "center", grow: 1, wrap: true },
-    ...[null, 0, 1, 2, 3].map((i) =>
-      hstack(
-        { gap: 3, align: "center", hidden: () => "variable" in sizes() || split() !== (i !== null) },
-        ...(i === null ? [] : [label({ text: () => names()[i]!, size: 10, color: "$muted" })]),
-        field(i),
-      ),
+    hstack({ hidden: () => "variable" in sizes() || split() }, field(null)),
+    // (Made when they differ: few do, and there are hundreds of rows.)
+    each(
+      () => (split() ? ["sides"] : []),
+      (k) => k,
+      () =>
+        hstack(
+          { gap: 6, wrap: true },
+          ...[0, 1, 2, 3].map((i) =>
+            hstack({ gap: 3, align: "center" }, label({ text: () => names()[i]!, size: 10, color: "$muted" }), field(i)),
+          ),
+        ),
+      { hidden: () => !split() },
     ),
     button({
       icon: () => (split() ? "unlink-2" : "link-2"),

@@ -4,7 +4,7 @@
 // characters (code points), as db.splice and a text area's marks count them.
 // rules.ts finds the rules.
 
-import { addDeclaration, appendRule, cutDeclaration, type Decl, isRoot, scan, type Scope, type Splice } from "./rules.ts";
+import { addDeclaration, appendRule, cutFrom, type Decl, isRoot, scan, type Scope, type Splice } from "./rules.ts";
 
 export type { Scope, Splice } from "./rules.ts";
 
@@ -60,10 +60,15 @@ export function setVariable(css: string, name: string, value: string, scope: Sco
 }
 
 /** The edit that takes the last declaration of `name` for `scope` out of `css`
- * (with the line it's on, if it's alone there), or null if there's none. */
+ * (with the line it's on, if it's alone there, and a block left empty), or null
+ * if there's none. */
 export function removeVariable(css: string, name: string, scope: Scope): Splice | null {
-  const had = variables(css).findLast((v) => v.name === name && v.scope === scope);
-  return had ? cutDeclaration(Array.from(css), had) : null;
+  const s = scan(css);
+  for (const rule of s.rules.filter((r) => isRoot(r) && r.scope === scope).reverse()) {
+    const decl = rule.decls.findLast((d) => d.name === name);
+    if (decl) return cutFrom(s, rule, decl);
+  }
+  return null;
 }
 
 /** A mistake as the compositor reports it: line and column from 1, in characters. */

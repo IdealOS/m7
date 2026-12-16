@@ -3,13 +3,14 @@
 // one writes it into the sheet (sheet.ts finds where), as typing it there would.
 
 import { each, memo, type UiNode } from "@idealos/sdk";
+import { resolveAll } from "./cascade.ts";
 import { variableControl } from "./controls.ts";
 import type { Editing } from "./editing.ts";
 import type { Pickers } from "./pickers.ts";
 import { valueRow } from "./row.ts";
 import { explainVariable, mistakeIn, variableNames, variableRow } from "./rows.ts";
 import { fits, isRoot } from "./rules.ts";
-import { removeVariable, resolve, setVariable, variableValues } from "./sheet.ts";
+import { removeVariable, setVariable, variableValues } from "./sheet.ts";
 
 export interface Variables {
   /** Their names, in order. */
@@ -18,10 +19,12 @@ export interface Variables {
   rows(shown: (name: string) => boolean): UiNode;
 }
 
+const sameList = (a: readonly string[], b: readonly string[]) => a.join() === b.join();
+
 export function variables(e: Editing, pickers: Pickers): Variables {
   const builtin = memo(() => variableValues(e.builtin()));
   const own = memo(() => variableValues(e.css()));
-  const names = () => variableNames(builtin(), own());
+  const names = memo(() => variableNames(builtin(), own()), sameList);
   const lookup = (n: string) => e.cascade().variable(n, e.theme());
 
   const set = async (n: string, v: string, dragging?: boolean) => {
@@ -45,7 +48,7 @@ export function variables(e: Editing, pickers: Pickers): Variables {
         () => names().filter(shown),
         (n) => n,
         (n) =>
-          valueRow(() => variableRow(e.view(), n(), (v) => resolve(v, lookup)), {
+          valueRow(memo(() => variableRow(e.view(), n(), (v) => resolveAll(v, lookup))), {
             pickers,
             control: (row) => variableControl(row.name, row.value, lookup),
             mistake: (row) => mistakeIn(row, e.mistakes(), e.marks()),

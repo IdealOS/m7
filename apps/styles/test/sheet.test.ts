@@ -85,6 +85,8 @@ test("removing a variable takes its line when it's alone there", () => {
   assert.ok(remove(SHEET, "--radius", "both")!.includes("  --accent: #ffa733;\n}\n"));
   assert.ok(remove(SHEET, "--accent", "dark")!.includes(':root { --text: "x;y"; }'));
   assert.equal(remove(SHEET, "--nothing", "both"), null);
+  // A block with nothing left in it goes too.
+  assert.equal(remove("/* Mine. */\n\n:root {\n  --a: 1;\n}\n", "--a", "both"), "/* Mine. */\n");
 });
 
 test("mistakes mark what they're in, from their column", () => {

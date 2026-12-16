@@ -102,9 +102,14 @@ export function editing(o: EditingOptions): Editing {
       (r) => {
         if (n !== checks) return;
         const found = r.errors ?? (r.error ? [r.error] : []);
-        setMistakes(found);
-        setMarks(mistakeRanges(text, found));
         const count = found.length === 1 ? "1 mistake" : `${found.length} mistakes`;
+        batch(() => {
+          // (None, as before, is no change.)
+          if (found.length > 0 || mistakes().length > 0) {
+            setMistakes(found);
+            setMarks(mistakeRanges(text, found));
+          }
+        });
         say(found.length === 0 ? "Applied" : `Applied, leaving out ${count}`, found.length > 0);
       },
       (e: Error) => fail(e.message),

@@ -3,10 +3,10 @@
 // The dot opens what's behind it: the rule, the value as text, and where the
 // code says it.
 
-import { button, each, hstack, label, memo, signal, vstack, type UiNode } from "@idealos/sdk";
+import { button, each, hstack, label, memo, signal, untrack, vstack, type UiNode } from "@idealos/sdk";
 import { type ControlActions, rawField, valueControl } from "./control.ts";
 import type { Control } from "./controls.ts";
-import type { Row } from "./rows.ts";
+import { alike, type Row } from "./rows.ts";
 
 export interface RowActions extends ControlActions {
   /** The control its value gets. */
@@ -27,10 +27,17 @@ export interface RowActions extends ControlActions {
 
 const ICONS = { here: "circle-dot", elsewhere: "circle-dot", builtin: "circle", "normal-state": "circle", unset: "circle-dashed" } as const;
 
-export function valueRow(row: () => Row, on: RowActions): UiNode {
+/** `now` changes with every edit to the sheet, if only in where things are. */
+export function valueRow(now: () => Row, on: RowActions): UiNode {
   const [open, setOpen] = signal(false);
-  const control = memo(() => on.control(row()));
-  const mistake = memo(() => on.mistake(row()));
+  // What's shown follows this, so an edit redraws only the rows it changes.
+  const row = memo(now, alike);
+  // (`resolved` changes with any variable the control would look up.)
+  const control = memo(() => {
+    const r = row();
+    return untrack(() => on.control(r));
+  });
+  const mistake = memo(() => on.mistake(now()));
   const wrong = () => row().beaten || mistake() !== null;
   const dim = () => (row().origin === "normal-state" ? "inherited" : "");
   return vstack(
@@ -72,8 +79,8 @@ export function valueRow(row: () => Row, on: RowActions): UiNode {
       () =>
         vstack(
           { gap: 6, padding: [2, 32, 6, 26] },
-          label({ text: () => on.explain(row()), size: 12, color: "$muted" }),
-          label({ text: () => on.rule?.(row()) ?? "", class: "code rule", hidden: () => !open() || !on.rule?.(row()) }),
+          label({ text: () => on.explain(now()), size: 12, color: "$muted" }),
+          label({ text: () => (open() && on.rule?.(now())) || "", class: "code rule", hidden: () => !open() || !on.rule?.(now()) }),
           // (Where the control isn't already that.)
           hstack(
             { gap: 8, align: "center", hidden: () => !open() || control().kind === "text" },
@@ -82,8 +89,8 @@ export function valueRow(row: () => Row, on: RowActions): UiNode {
           ),
           hstack(
             { gap: 6, hidden: () => !open() || row().own === null },
-            button({ label: "Show in code", onClick: () => on.show(row()) }),
-            button({ label: "Split off", hidden: () => row().shared.length === 0 || !on.splitOff, onClick: () => on.splitOff?.(row()) }),
+            button({ label: "Show in code", onClick: () => on.show(now()) }),
+            button({ label: "Split off", hidden: () => row().shared.length === 0 || !on.splitOff, onClick: () => on.splitOff?.(now()) }),
             button({ label: "Reset", onClick: () => on.reset() }),
           ),
         ),

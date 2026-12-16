@@ -43,8 +43,23 @@ export type Origin = { name?: string; at?: string };
  * anonymous function given to `openWindow`), there's no name.
  */
 export function origin(): Origin {
+  const stack = new Error().stack ?? "";
+  let made = origins.get(stack);
+  if (!made) {
+    if (origins.size >= MOST_ORIGINS) origins.clear();
+    origins.set(stack, (made = read(stack)));
+  }
+  return made;
+}
+
+/** What each stack came to: most nodes are made where others were (the rows of a
+ * list, say), and reading a stack takes about as long as all the rest of making one. */
+const origins = new Map<string, Origin>();
+const MOST_ORIGINS = 1000;
+
+function read(stack: string): Origin {
   let at: string | undefined;
-  for (const f of frames(new Error().stack ?? "")) {
+  for (const f of frames(stack)) {
     const ours = f.file !== null && sdk.some((r) => r.file === f.file && f.line >= r.from && f.line <= r.to);
     if (ours) {
       if (at !== undefined) return { at };
