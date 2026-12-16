@@ -14,5 +14,7 @@ export function wentBackLine(w: WentBack, at: string): string {
     w.brought_back > 0 ? `${countText(w.brought_back, "document", "documents")} brought back` : "",
     w.deleted > 0 ? `${countText(w.deleted, "document", "documents")} replaced` : "",
   ].filter((s) => s !== "");
-  return did.length ? `Went back to ${at}: ${did.join(", ")}.` : `Nothing has changed since ${at}.`;
+  const p = w.passwords;
+  const passwords = p?.problem ? ` ${p.problem}` : p && p.brought_back > 0 ? ` ${countText(p.brought_back, "saved password", "saved passwords")} brought back.` : "";
+  return (did.length ? `Went back to ${at}: ${did.join(", ")}.` : `Nothing has changed since ${at}.`) + passwords;
 }

@@ -18,7 +18,8 @@
 //! up once.
 //!
 //! The **manifest** says what one backup holds: every document (its id, type, times
-//! and pieces) and blob (its hash, size and pieces), and where each piece is. It's
+//! and pieces) and blob (its hash, size and pieces), the sealed password vault (one
+//! piece), and where each piece is. It's
 //! uploaded last, as manifest `snapshot-<device>-<taken ms>`, so a backup cut short
 //! leaves pieces that the next one reuses but no manifest that names missing ones.
 
@@ -50,6 +51,9 @@ pub struct Manifest {
     pub packs: Vec<String>,
     pub docs: Vec<DocEntry>,
     pub blobs: Vec<BlobEntry>,
+    /// The password vault, sealed under its own passphrase ([`passwordsd::backup`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passwords: Option<Piece>,
 }
 
 /// One document: import its pieces, in order, into a `LoroDoc`.

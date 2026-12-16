@@ -58,5 +58,5 @@ async fn run(dir: PathBuf, socket: Option<PathBuf>) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let bus = service::connect_and_claim(socket, protocol::passwords::SERVICE).await?;
     log::info!("passwordsd: serving {} from {}", protocol::passwords::SERVICE, dir.display());
-    passwordsd::serve(bus, passwordsd::Service::new(vault)).await
+    passwordsd::serve(bus, passwordsd::Service::new(vault).in_dir(&dir)).await
 }

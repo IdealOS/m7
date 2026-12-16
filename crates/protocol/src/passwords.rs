@@ -14,6 +14,7 @@
 //! - **The compositor and tools** (`osctl`) may `setup`, `unlock` and
 //!   `change_passphrase`, since that's where the passphrase is typed, and `list`
 //!   (no passwords). Nothing outside the Passwords app and Web sees a password.
+//! - **backupd** may give back a vault from a backup (`restore`), still sealed.
 //! - **Anyone** may ask for the `status` and `lock` the vault.
 //!
 //! Apps other than the Passwords app are refused even if granted the service.
@@ -56,6 +57,7 @@ pub const MAX_NOTES_BYTES: usize = 32 * 1024;
 /// | `get`               | [`GetLoginParams`]            | [`SavedLogin`] | Passwords app; Web with `origin` |
 /// | `put`               | [`PutLoginParams`]            | [`PutLoginResult`] | Passwords app; Web with `origin` |
 /// | `delete`            | [`LoginIdParams`]             | null | Passwords app |
+/// | `restore`           | [`RestoreVaultParams`]        | [`RestoredVault`] | backupd |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const LOCK: &str = "lock";
@@ -67,6 +69,7 @@ pub mod method {
     pub const GET: &str = "get";
     pub const PUT: &str = "put";
     pub const DELETE: &str = "delete";
+    pub const RESTORE: &str = "restore";
 }
 
 /// passwordsd's own error codes, beside the bus's.
@@ -150,6 +153,25 @@ pub struct GetLoginParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct LoginIdParams {
     pub id: String,
+}
+
+/// Params of `restore`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RestoreVaultParams {
+    /// A backed-up vault's file (`restore-…`), which backupd left in passwordsd's own
+    /// directory.
+    pub file: String,
+}
+
+/// Result of `restore`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RestoredVault {
+    /// Logins added, or put back as the backup has them, being newer there.
+    pub brought_back: u64,
+    /// The device has logins in another vault, so nothing was changed.
+    pub other_vault: bool,
 }
 
 /// A login without its password, as `list` and `matches` give them.

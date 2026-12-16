@@ -41,10 +41,12 @@ use protocol::BusError;
 use protocol::backup::{
     BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, GoBackToParams, OffsiteBackedUp,
     OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, OffsiteTestParams, OffsiteTested,
-    RestoreBackupParams, SERVICE, SyncRun, SyncSettingsParams, SyncStatus, WentBack, code, method,
+    PasswordsBack, RestoreBackupParams, SERVICE, SyncRun, SyncSettingsParams, SyncStatus, WentBack, code,
+    method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, StatsResult};
+use protocol::passwords::{self, RestoredVault};
 use protocol::progress::Progress;
 use protocol::secrets;
 use serde::de::DeserializeOwned;
@@ -83,6 +85,9 @@ pub struct Config {
     /// Where backupd keeps its own files: the record of offsite uploads
     /// (`offsite.db`). `/data/backup` on the device.
     pub state_dir: PathBuf,
+    /// passwordsd's directory, whose vault is backed up as it is, sealed:
+    /// `/data/passwords` on the device.
+    pub passwords_dir: PathBuf,
     /// How hard the recovery code's key file is to open: [`backup_crypto::KdfParams::DEFAULT`]
     /// (about a second on a Pi 4) but in tests.
     pub kdf: backup_crypto::KdfParams,
@@ -406,7 +411,9 @@ impl Service {
             let (db, blobs) = (this.config.db_dir.join("idealos.db"), this.config.db_dir.join("blobs"));
             let (mail, now) = (offsite::MAIL_TYPES.map(String::from), now_ms());
             let again = ON_PLUG_IN.as_millis() as i64;
-            let written = set.back_up(&db, &mail, &blobs, now, again, &mut progress)?;
+            let passwords = this.passwords();
+            let source = offsite::run::Source { db: &db, blobs: &blobs, passwords: passwords.as_deref() };
+            let written = set.back_up(&source, &mail, now, again, &mut progress)?;
             let pruned = set.prune(&written.backup.device, &mail, now)?;
             Ok(BackedUp {
                 backup: written.backup,
@@ -416,6 +423,46 @@ impl Service {
             })
         })
         .await
+    }
+
+    /// The password vault, sealed, to back up. One that can't be read mustn't keep
+    /// everything else from being backed up.
+    fn passwords(&self) -> Option<Vec<u8>> {
+        passwordsd::backup::read(&self.config.passwords_dir.join("vault.db")).unwrap_or_else(|e| {
+            log::error!("backupd: saved passwords aren't in this backup: {e}");
+            None
+        })
+    }
+
+    /// Give passwordsd the vault `sealed` from a backup.
+    async fn restore_passwords(&self, sealed: &[u8]) -> PasswordsBack {
+        let file = format!("restore-{}.json", uuid::Uuid::now_v7());
+        let at = self.config.passwords_dir.join(&file);
+        let restored = match std::fs::write(&at, sealed) {
+            Ok(()) => self
+                .bus
+                .request(passwords::SERVICE, passwords::method::RESTORE, json!({"file": file}))
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|v| serde_json::from_value::<RestoredVault>(v).map_err(|e| e.to_string())),
+            Err(e) => Err(e.to_string()),
+        };
+        let _ = std::fs::remove_file(&at);
+        match restored {
+            Ok(r) => PasswordsBack {
+                brought_back: r.brought_back,
+                problem: r.other_vault.then(|| {
+                    "This device has saved passwords of its own, so the backup's were left out.".into()
+                }),
+            },
+            Err(e) => {
+                log::error!("backupd: restoring saved passwords failed: {e}");
+                PasswordsBack {
+                    brought_back: 0,
+                    problem: Some(format!("The saved passwords couldn't be restored: {e}")),
+                }
+            }
+        }
     }
 
     async fn backups(self: &Arc<Self>, drive: &str) -> Result<BackupsResult, BusError> {
@@ -458,8 +505,13 @@ impl Service {
     async fn go_back_with(self: &Arc<Self>, params: Value) -> Result<WentBack, BusError> {
         let taken = params["taken"].as_i64().unwrap_or_default();
         let done: db::GoBackResult = call(&self.bus, db::method::GO_BACK, params, Some(DB_TIMEOUT)).await?;
-        let went =
-            WentBack { taken, changed: done.changed, brought_back: done.brought_back, deleted: done.deleted };
+        let went = WentBack {
+            taken,
+            changed: done.changed,
+            brought_back: done.brought_back,
+            deleted: done.deleted,
+            passwords: None,
+        };
         // Having changed nothing, it leaves an earlier one to undo.
         if done.change_set.is_some() {
             self.update(|s| {
@@ -499,13 +551,22 @@ impl Service {
                 let set = BackupSet::open(&mount.path)
                     .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
                 let mail = offsite::MAIL_TYPES.map(String::from);
-                Ok(set.fetch(&name, &mail, &this.config.db_dir.join("blobs"), &to, &mut progress)?)
+                let passwords = set.passwords(&name)?;
+                Ok((
+                    set.fetch(&name, &mail, &this.config.db_dir.join("blobs"), &to, &mut progress)?,
+                    passwords,
+                ))
             })
             .await;
         let result = match fetched {
-            Ok(taken) => {
+            Ok((taken, passwords)) => {
                 let other = !p.name.starts_with(&format!("{device}/"));
-                self.go_back_with(json!({"taken": taken, "file": file, "replace": other})).await
+                let mut went =
+                    self.go_back_with(json!({"taken": taken, "file": file, "replace": other})).await;
+                if let (Ok(w), Some(sealed)) = (&mut went, passwords) {
+                    w.passwords = Some(self.restore_passwords(&sealed).await);
+                }
+                went
             }
             Err(e) => Err(e),
         };
@@ -699,7 +760,9 @@ impl Service {
         let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
         let (path, spool) = (self.offsite_record(), self.config.state_dir.join("offsite.spool"));
         let mut progress = self.offsite_progress(|o| &mut o.busy);
+        let this = self.clone();
         Self::blocking(move || {
+            let passwords = this.passwords();
             let mut state = offsite::state::State::open(&path)?;
             let client = keys.client(limit);
             let now = now_ms();
@@ -713,7 +776,7 @@ impl Service {
                 }
                 state.set_setting("verified", &now)?;
             }
-            let source = offsite::run::Source { db: &db, blobs: &blobs };
+            let source = offsite::run::Source { db: &db, blobs: &blobs, passwords: passwords.as_deref() };
             let target = offsite::run::Target { vault: &keys.vault, client: &client, left_out: &left_out };
             let report = offsite::run::back_up(&source, &target, &mut state, &spool, now, &mut progress)?;
             state.add_run(now, &report)?;
@@ -739,7 +802,7 @@ impl Service {
         let (record, dir) = (self.offsite_record(), self.config.state_dir.join("restore-test"));
         let mut progress = self.offsite_progress(|o| &mut o.testing);
         let result = Self::blocking(move || {
-            let live = offsite::run::Source { db: &db, blobs: &blobs };
+            let live = offsite::run::Source { db: &db, blobs: &blobs, passwords: None };
             let client = keys.client(0);
             let vault = &keys.vault;
             let scratch = offsite::restore::Scratch { dir: &dir, keep: p.keep };

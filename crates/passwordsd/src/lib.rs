@@ -8,8 +8,10 @@
 //! Wrong passphrases are slowed down: after [`FREE_TRIES`] in a row, each more
 //! waits twice as long as the last, up to [`MAX_WAIT`].
 
+pub mod backup;
 pub mod store;
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use bus_client::service::{error, parse, to_value};
@@ -18,7 +20,8 @@ use protocol::BusError;
 use protocol::bus::{Sender, code};
 use protocol::passwords::{
     self as pw, ChangePassphraseParams, GetLoginParams, LoginIdParams, OriginParams, PutLoginParams,
-    PutLoginResult, SavedLogin, SavedLoginsResult, SetupParams, UnlockParams, VaultStatus, method,
+    PutLoginResult, RestoreVaultParams, RestoredVault, SavedLogin, SavedLoginsResult, SetupParams,
+    UnlockParams, VaultStatus, method,
 };
 use serde_json::Value;
 
@@ -43,6 +46,8 @@ pub enum Caller {
     Web,
     /// Where the passphrase is typed: the compositor's trusted prompt, or a tool.
     Prompt,
+    /// backupd, giving back a backed-up vault.
+    Backup,
     /// Any other service or app.
     Other,
 }
@@ -53,6 +58,7 @@ impl Caller {
             Some(Sender::App { app, .. }) if app == pw::APP => Caller::App,
             Some(Sender::Service(name)) if name == pw::WEB => Caller::Web,
             Some(Sender::Service(name)) if name == protocol::scene::SERVICE => Caller::Prompt,
+            Some(Sender::Service(name)) if name == protocol::backup::SERVICE => Caller::Backup,
             Some(Sender::Conn(_)) => Caller::Prompt,
             _ => Caller::Other,
         }
@@ -93,6 +99,8 @@ impl Tries {
 
 pub struct Service {
     vault: Vault,
+    /// Where its file is, if it has one.
+    dir: Option<PathBuf>,
     tries: Tries,
     /// Count tools as the Passwords app (see [`Service::for_screenshots`]).
     tools_are_the_app: bool,
@@ -133,7 +141,12 @@ fn host_of(origin: &str) -> &str {
 
 impl Service {
     pub fn new(vault: Vault) -> Service {
-        Service { vault, tries: Tries::default(), tools_are_the_app: false, last_used: None }
+        Service { vault, dir: None, tries: Tries::default(), tools_are_the_app: false, last_used: None }
+    }
+
+    /// The vault's directory, where backupd leaves one to restore.
+    pub fn in_dir(self, dir: &Path) -> Service {
+        Service { dir: Some(dir.to_owned()), ..self }
     }
 
     /// For app-host's app-shot only, which runs apps on connections with no app
@@ -264,8 +277,34 @@ impl Service {
                 }
                 _ => Err(denied("delete a login")),
             },
+            method::RESTORE => match caller {
+                Caller::Backup => {
+                    let p: RestoreVaultParams = parse(params)?;
+                    self.restore(&p.file)
+                }
+                _ => Err(denied("restore the vault")),
+            },
             other => Err(error(code::BAD_REQUEST, format!("passwords has no method {other:?}"))),
         }
+    }
+
+    /// Bring back the vault backupd left in `file`, beside this one.
+    fn restore(&mut self, file: &str) -> Result<Value, BusError> {
+        let dir = self.dir.as_ref().ok_or_else(|| error("internal", "this vault isn't in a file"))?;
+        if !file.starts_with("restore-") || file.contains('/') {
+            return Err(error(code::BAD_REQUEST, "a vault to restore is named restore-…"));
+        }
+        let from = backup::from_file(&dir.join(file)).map_err(err)?;
+        let result = match self.vault.restore(&from).map_err(err)? {
+            backup::Restored::BroughtBack(n) => RestoredVault { brought_back: n, other_vault: false },
+            backup::Restored::OtherVault => RestoredVault { brought_back: 0, other_vault: true },
+        };
+        log::info!(
+            "passwordsd: restored a backup: {} logins brought back{}",
+            result.brought_back,
+            if result.other_vault { " (it's of another vault)" } else { "" }
+        );
+        Ok(to_value(result))
     }
 
     fn passphrase_result(&mut self, r: store::Result<()>, now: Instant) -> Result<Value, BusError> {

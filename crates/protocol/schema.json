@@ -5840,6 +5840,28 @@
       ],
       "type": "object"
     },
+    "PasswordsBack": {
+      "description": "What restoring a backup did with the saved passwords in it. `undo_go_back` leaves\nthem.",
+      "properties": {
+        "brought_back": {
+          "description": "Logins brought back. The ones already here stay, unless the backup's is newer.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "problem": {
+          "description": "Why the backup's weren't brought back.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "brought_back"
+      ],
+      "type": "object"
+    },
     "Piece": {
       "description": "Which piece of a `stream`ed utterance is playing.",
       "properties": {
@@ -7162,6 +7184,39 @@
       "required": [
         "points",
         "bytes"
+      ],
+      "type": "object"
+    },
+    "RestoreVaultParams": {
+      "description": "Params of `restore`.",
+      "properties": {
+        "file": {
+          "description": "A backed-up vault's file (`restore-…`), which backupd left in passwordsd's own\ndirectory.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
+    "RestoredVault": {
+      "description": "Result of `restore`.",
+      "properties": {
+        "brought_back": {
+          "description": "Logins added, or put back as the backup has them, being newer there.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "other_vault": {
+          "description": "The device has logins in another vault, so nothing was changed.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "brought_back",
+        "other_vault"
       ],
       "type": "object"
     },
@@ -10516,6 +10571,17 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "passwords": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PasswordsBack"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The saved passwords, if a backup had them (restore points don't)."
         },
         "taken": {
           "description": "The restore point's or backup's `taken`.",

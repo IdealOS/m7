@@ -484,6 +484,7 @@ dependencies = [
  "libc",
  "log",
  "loro",
+ "passwordsd",
  "protocol",
  "rusqlite",
  "secretsd",

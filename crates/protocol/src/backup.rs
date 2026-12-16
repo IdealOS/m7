@@ -21,8 +21,9 @@
 //! `restore_points`): every document but mail, which Gmail holds. Blobs already on the
 //! drive aren't copied again. Each device keeps a day's backups, then the last of each
 //! day for a month and of each week for a year; blobs no kept backup needs are
-//! deleted. Secrets, Wi-Fi passwords and settings outside the database aren't in it,
-//! and it isn't encrypted. Older drives have whole databases too (`.db`), which still
+//! deleted. Saved passwords are in it as passwordsd keeps them, sealed under their
+//! passphrase. Secrets, Wi-Fi passwords and settings outside the database aren't, and
+//! the rest of it isn't encrypted. Older drives have whole databases too (`.db`), which still
 //! restore, without their mail.
 //!
 //! Restoring a backup of this device puts its documents back as they were, leaving
@@ -270,6 +271,21 @@ pub struct WentBack {
     pub brought_back: u64,
     /// Documents deleted, as another device's backup replaced them.
     pub deleted: u64,
+    /// The saved passwords, if a backup had them (restore points don't).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passwords: Option<PasswordsBack>,
+}
+
+/// What restoring a backup did with the saved passwords in it. `undo_go_back` leaves
+/// them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PasswordsBack {
+    /// Logins brought back. The ones already here stay, unless the backup's is newer.
+    pub brought_back: u64,
+    /// Why the backup's weren't brought back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
 }
 
 /// Offsite backup: whether it's set up, its settings, and how it's going.

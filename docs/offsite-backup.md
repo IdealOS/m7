@@ -70,6 +70,8 @@ manifest  (ObjectKind::Manifest)  snapshot-<device>-<taken ms>: every document a
 - Objects are named by a keyed hash of their plaintext
   ([`backup_crypto::object_name`](../crates/backup-crypto/src/object.rs)), so the same
   bytes go up once, from any of the vault's devices.
+- The password vault goes up as passwordsd keeps it, sealed under its own passphrase, so
+  the recovery code alone doesn't open it.
 - The manifest goes up last: a backup cut short leaves pieces the next backup reuses,
   never a manifest naming pieces that aren't there. The format is
   [`format.rs`](../crates/backupd/src/offsite/format.rs).

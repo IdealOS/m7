@@ -145,6 +145,7 @@ async fn device(dir: &Path, before: impl FnOnce(&mut db::Store, &db::Blobs)) -> 
         drives: Drives::Dir(dir.join("no-drive")),
         automatic: false,
         state_dir: dir.join("backup"),
+        passwords_dir: dir.join("passwords"),
         kdf: FAST_KDF,
         allow_http: true,
     };
@@ -205,6 +206,11 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
         add_blob(store, blobs, "Email", email, &attachment);
     })
     .await;
+
+    // Saved passwords, in a vault passwordsd isn't running for.
+    std::fs::create_dir_all(tmp.0.join("pi/passwords")).unwrap();
+    let vault_file = tmp.0.join("pi/passwords/vault.db");
+    passwordsd::Vault::open(&vault_file, passwordsd::Kdf::TEST).unwrap().setup("correct horse").unwrap();
 
     // Not set up yet.
     assert_eq!(call(&c, "offsite_back_up", Value::Null).await.unwrap_err().code(), code::NOT_SET_UP);
@@ -276,6 +282,10 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
         let back = db::Store::open(&scratch.join("idealos.db")).unwrap();
         assert_eq!(back.get(&id).unwrap().data["title"], "Shopping: milk");
         assert!(back.query(&protocol::db::Query::all("Email")).unwrap().is_empty());
+        let sealed = passwordsd::backup::from_file(&scratch.join("passwords.json")).unwrap();
+        let mut vault = passwordsd::Vault::open_in_memory(passwordsd::Kdf::TEST).unwrap();
+        vault.restore(&sealed).unwrap();
+        vault.unlock("correct horse").unwrap();
     }
     // An edit since the backup isn't a fault, and the scratch copy goes after.
     c.request(protocol::db::SERVICE, "update", json!({"id": id, "patch": {"title": "Shopping: eggs"}}))
@@ -400,7 +410,7 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
     let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
     let client = keys.client(0);
     let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
-    let source = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs") };
+    let source = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs"), passwords: None };
     let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
     let spool = tmp.0.join("spool");
 
@@ -453,7 +463,7 @@ fn a_backup_damaged_on_the_server_fails_its_test() {
     let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
     let client = keys.client(0);
     let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
-    let live = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs") };
+    let live = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs"), passwords: None };
     let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
     // Two backups: the newer one counts, and another device's never does.
     for taken in [999, 1000] {

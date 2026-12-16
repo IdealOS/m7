@@ -26,10 +26,11 @@ use super::state::{Located, State};
 use super::{Error, Result};
 
 /// Where a backup's documents and blobs come from: dbd's database file and blob
-/// directory.
+/// directory, and the password vault, sealed ([`passwordsd::backup::read`]).
 pub struct Source<'a> {
     pub db: &'a Path,
     pub blobs: &'a Path,
+    pub passwords: Option<&'a [u8]>,
 }
 
 /// What a backup sends: the vault key, the server, and the types to leave out.
@@ -98,6 +99,14 @@ pub fn back_up(
             Ok((r.peer()?, r.newest_change_set()?.map_or(0, |c| c.0), left, r.blobs(target.left_out)?))
         })
         .map_err(local)?;
+    let passwords = source.passwords.map(|bytes| (protocol::sha256::hex(bytes), bytes));
+    if let Some((sha, bytes)) = &passwords
+        && seen.insert(sha.clone())
+        && state.piece(sha)?.is_none()
+    {
+        let offset = spooled.add(bytes)?;
+        pending.push(Pending::Spooled { sha256: sha.clone(), offset, len: bytes.len() as u64 });
+    }
     let spooled = spooled.finish()?;
     let device = crate::set::device_name(peer);
 
@@ -194,6 +203,13 @@ pub fn back_up(
         };
         blob_entries.push(BlobEntry { hash: hash.clone(), size: *size, pieces });
     }
+    let passwords = match passwords {
+        Some((sha, bytes)) => {
+            bytes_total += bytes.len() as u64;
+            Some(locate(&sha, bytes.len() as u64)?)
+        }
+        None => None,
+    };
     let manifest = Manifest {
         format: FORMAT.into(),
         version: VERSION,
@@ -204,6 +220,7 @@ pub fn back_up(
         packs,
         docs: entries,
         blobs: blob_entries,
+        passwords,
     };
     let name = manifest_name(&device, taken);
     let plain = serde_json::to_vec(&manifest).expect("a manifest serializes");
