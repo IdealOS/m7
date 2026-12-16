@@ -236,7 +236,7 @@ fn a_candy_cane_title_has_a_backing_that_fits_it_and_follows_the_setting() {
     let a = open(&mut d, 7, json!([]));
     d.draw_list();
     let back = d.apps.title_back(a).unwrap();
-    let title = d.apps.title_parts(a).unwrap()[2];
+    let title = d.apps.title_parts(a).unwrap()[1];
     let hidden = |d: &Desktop| d.scene.node(back).unwrap().props.get("hidden") == Some(&json!(true));
     let rect = |d: &Desktop, n: NodeId| d.scene.local_rect(n).unwrap();
     assert!(hidden(&d), "no backing on a plain title bar");
@@ -264,8 +264,7 @@ fn the_candy_cane_setting_stripes_every_title_bar_in_each_state_and_back() {
     d.draw_list();
     let parts = |d: &Desktop, w: u64| d.apps.title_parts(w).unwrap();
     let s = d.scene.style(parts(&d, b)[0]);
-    // The state's stripe colour (two stops), then its base, repeating; for the
-    // rounded top and the filler under it alike.
+    // The state's stripe colour (two stops), then its base, repeating.
     let stripes = |d: &Desktop, n: NodeId| {
         d.scene.style(n).background_image.as_deref().map(|g| {
             let colors: Vec<_> = g.colors().collect();
@@ -275,14 +274,12 @@ fn the_candy_cane_setting_stripes_every_title_bar_in_each_state_and_back() {
     let want =
         |state: &str| Some((true, s.var(&format!("candy-stripe{state}")), s.var(&format!("candy{state}"))));
     d.call(Call::CandyCaneTitleBars { on: true });
-    for n in &parts(&d, b)[..2] {
-        assert_eq!(stripes(&d, *n), want("-active"));
-    }
+    assert_eq!(stripes(&d, parts(&d, b)[0]), want("-active"));
     assert_eq!(stripes(&d, parts(&d, a)[0]), want(""));
     // A window opened now has them too.
     let c = open(&mut d, 9, json!([]));
     d.draw_list();
-    assert_eq!(stripes(&d, parts(&d, c)[1]), want("-active"));
+    assert_eq!(stripes(&d, parts(&d, c)[0]), want("-active"));
     assert_eq!(stripes(&d, parts(&d, b)[0]), want(""), "no longer the active one");
     // Hovered and pressed.
     let f = d.scene.local_rect(d.apps.frame_of(c).unwrap()).unwrap();
@@ -292,8 +289,7 @@ fn the_candy_cane_setting_stripes_every_title_bar_in_each_state_and_back() {
     assert_eq!(stripes(&d, parts(&d, c)[0]), want("-pressed"));
     d.input(Input::Button { pressed: false });
     // Shaded over the stripes in every state: dark along the bottom, a shine
-    // along the top, placed in px from the bottom so the rounded top and the
-    // filler under it shade alike.
+    // along the top.
     let shade = |d: &Desktop, n: NodeId| {
         d.scene.style(n).background_top.as_deref().map(|g| {
             let colors: Vec<_> = g.colors().collect();
@@ -301,14 +297,13 @@ fn the_candy_cane_setting_stripes_every_title_bar_in_each_state_and_back() {
         })
     };
     let shaded = Some((s.var("candy-shade"), s.var("candy-shine")));
-    for n in [parts(&d, a)[0], parts(&d, b)[1], parts(&d, c)[0], parts(&d, c)[1]] {
+    for n in [a, b, c].map(|w| parts(&d, w)[0]) {
         assert_eq!(shade(&d, n), shaded);
     }
     // Off again: plain.
     d.call(Call::CandyCaneTitleBars { on: false });
     for w in [a, b, c] {
         assert_eq!(stripes(&d, parts(&d, w)[0]), None);
-        assert_eq!(stripes(&d, parts(&d, w)[1]), None);
         assert_eq!(shade(&d, parts(&d, w)[0]), None);
     }
 }

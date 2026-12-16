@@ -177,6 +177,13 @@ export function typedSize(text: string, unit: Unit): { n: number; unit: Unit } |
   return m && { n: Number(m[1]), unit: (m[2]?.toLowerCase() as Unit | undefined) ?? unit };
 }
 
+/** How tall the compositor draws a title bar whose `height` comes to `value`
+ * (`Desktop::fit_title_bars`), as far as a sample needs: 28 for a `calc()`. */
+export function titleBarHeight(value: string | undefined): number {
+  const size = typedSize(value ?? "", "px");
+  return size ? Math.min(Math.max(Math.round(convert(size.n, size.unit, "px")), 19), 120) : 28;
+}
+
 /** A `font-family` list as a font and its fallback, or null for one that names more. */
 export function parseFont(value: string): FontChoice | null {
   if (value.trim() === "") return { family: null, fallback: "sans-serif" };

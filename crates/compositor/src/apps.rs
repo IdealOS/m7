@@ -112,9 +112,8 @@ struct Window {
 #[derive(Debug, Clone, Copy)]
 struct Parts {
     bg: NodeId,
-    /// The title bar's rounded top, and a filler squaring its bottom corners.
+    /// The title bar.
     bar: NodeId,
-    fill: NodeId,
     /// The line under the title bar.
     line: NodeId,
     title: NodeId,
@@ -253,8 +252,8 @@ fn back_width(title: f32, room: f32) -> f32 {
     if shown > 0.0 { shown + 2.0 * BACK_PAD.0 } else { 0.0 }
 }
 
-/// The class of a window's title bar (its rounded top and the filler under it):
-/// `.titlebar`, and `.candy-titlebar` too while title bars are candy canes.
+/// The class of a window's title bar: `.titlebar`, and `.candy-titlebar` too
+/// while title bars are candy canes.
 pub fn titlebar_class(candy_cane: bool) -> &'static str {
     if candy_cane { "titlebar candy-titlebar" } else { "titlebar" }
 }
@@ -495,9 +494,9 @@ impl Apps {
     }
 
     /// Window `window`'s title bar parts, which take its hover, pressed and active
-    /// states: the bar, its filler and the title.
-    pub fn title_parts(&self, window: u64) -> Option<[NodeId; 3]> {
-        self.windows.get(&window).map(|w| [w.parts.bar, w.parts.fill, w.parts.title])
+    /// states: the bar and the title.
+    pub fn title_parts(&self, window: u64) -> Option<[NodeId; 2]> {
+        self.windows.get(&window).map(|w| [w.parts.bar, w.parts.title])
     }
 
     /// Window `window`'s surface: its frame's background (`.window`), whose
@@ -630,9 +629,9 @@ impl Apps {
         } else {
             self.place(w as f32, h as f32 + bar, screen)
         };
-        let [frame, bg, bar_top, fill, line, title, close, max, min, menu, content, back] =
+        let [frame, bg, title_bar, line, title, close, max, min, menu, content, back] =
             std::array::from_fn(|_| self.alloc());
-        let parts = Parts { bg, bar: bar_top, fill, line, title, close, max, min, menu, back };
+        let parts = Parts { bg, bar: title_bar, line, title, close, max, min, menu, back };
         let titlebar = titlebar_class(self.candy_cane);
         // Where each part goes and how big it is comes after, from `frame_ops`.
         let ops = [
@@ -650,10 +649,13 @@ impl Apps {
                 json!({"color": "$surface", "border_color": "$border", "class": "window"}),
             ),
             // The title bar, styled by the system sheet (`.titlebar`, with :hover,
-            // :pressed, and :focus while it's the active window): a rounded top,
-            // a filler squaring its bottom corners, and a line under it.
-            create(bar_top, NodeKind::Rect, json!({"x": 1, "y": 1, "class": titlebar, "hidden": floating})),
-            create(fill, NodeKind::Rect, json!({"x": 1, "radius": 0, "class": titlebar, "hidden": floating})),
+            // :pressed, and :focus while it's the active window), whose radius
+            // rounds its top corners only, and a line under it.
+            create(
+                title_bar,
+                NodeKind::Rect,
+                json!({"x": 1, "y": 1, "class": titlebar, "_square_bottom": true, "hidden": floating}),
+            ),
             create(
                 line,
                 NodeKind::Rect,
@@ -695,8 +697,7 @@ impl Apps {
             ),
             create(content, NodeKind::Group, json!({"clip": true})),
             insert(frame, bg),
-            insert(frame, bar_top),
-            insert(frame, fill),
+            insert(frame, title_bar),
             insert(frame, line),
             insert(frame, back),
             insert(frame, title),
@@ -1314,7 +1315,6 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
         set(win.frame, json!({"w": fw, "h": fh, "title_height": bar})),
         set(p.bg, json!({"w": fw, "h": fh})),
         set(p.bar, json!({"w": fw - 2.0, "h": bar - 1.0})),
-        set(p.fill, json!({"y": bar / 2.0, "w": fw - 2.0, "h": bar / 2.0})),
         set(p.line, json!({"y": bar - 1.0, "w": fw - 2.0})),
         set(
             p.back,
@@ -1491,7 +1491,7 @@ mod tests {
         let before = scene.len();
         assert!(apps.close_request(&mut scene, 9));
         assert!(scene.node(frame).is_none());
-        assert_eq!(before - scene.len(), 12 + 3, "the frame's twelve nodes and the app's three");
+        assert_eq!(before - scene.len(), 11 + 3, "the frame's eleven nodes and the app's three");
         assert!(apps.is_empty() && apps.targets.is_empty() && apps.owners.is_empty());
         assert!(!apps.close_request(&mut scene, 9));
     }

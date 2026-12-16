@@ -15,7 +15,7 @@ fn the_frame_buttons_are_at_the_left_and_the_app_menu_at_the_right() {
     let frame = d.apps.frame_of(w).unwrap();
     let frame = rect(&mut d, frame);
     let [close, max, min, menu] = d.apps.frame_buttons(w)[..] else { panic!() };
-    let title = d.apps.title_parts(w).unwrap()[2];
+    let title = d.apps.title_parts(w).unwrap()[1];
     let [close, max, min, menu, title] = [close, max, min, menu, title].map(|n| rect(&mut d, n));
     assert_eq!(close.x, frame.x + 10.0, "close first, at the left edge");
     assert!(
@@ -127,4 +127,80 @@ fn a_title_bars_buttons_have_classes_a_sheet_can_style() {
     let red = crate::css_color::parse("#ff0000");
     assert_eq!(d.scene.style(close).background, red, "each has its own class too");
     assert_ne!(d.scene.style(max).background, red);
+}
+
+/// A system sheet edit, applied.
+fn edit(d: &mut Desktop, css: &str) {
+    let edits = crate::style::Sheet::parse(css).strict().unwrap();
+    d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+    d.draw_list();
+}
+
+#[test]
+fn every_part_of_a_title_bar_follows_its_height() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    d.call(Call::CandyCaneTitleBars { on: true });
+    for h in [19.0, 28.0, 44.0, 80.0] {
+        edit(&mut d, &format!(":root {{ --titlebar-height: {h}px }}"));
+        let frame = d.apps.frame_of(w).unwrap();
+        let top = rect(&mut d, frame).y;
+        // The bar from the frame's border to the line under it, with nothing else
+        // to fill it.
+        let [bar, title] = d.apps.title_parts(w).unwrap();
+        let bar = rect(&mut d, bar);
+        assert_eq!((bar.y, bar.h), (top + 1.0, h - 1.0), "{h}");
+        let content = d.apps.content_of(w).unwrap();
+        assert_eq!(rect(&mut d, content).y, top + h, "{h}");
+        // Title, backing and buttons centred in it (to the nearest pixel), and
+        // the buttons inside it.
+        let back = d.apps.title_back(w).unwrap();
+        let mut parts = d.apps.frame_buttons(w);
+        parts.extend([title, back]);
+        for part in parts {
+            let r = rect(&mut d, part);
+            assert!((r.y + r.h / 2.0 - (top + h / 2.0)).abs() <= 0.5, "{h}: {r:?} in {bar:?}");
+        }
+        let close = d.apps.frame_buttons(w)[0];
+        let close = rect(&mut d, close);
+        assert!(close.y > bar.y && close.y + close.h < bar.y + bar.h, "{h}: {close:?} in {bar:?}");
+        // What's pressed to drag it, too.
+        assert_eq!(crate::wm::title_height(&d.scene, frame), h);
+    }
+}
+
+#[test]
+fn a_candy_cane_shine_reaches_the_top_at_any_height_and_its_own_height_counts() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    d.call(Call::CandyCaneTitleBars { on: true });
+    let height = |d: &Desktop| prop(d, d.apps.frame_of(w).unwrap(), "title_height");
+    for h in [28.0, 44.0] {
+        edit(&mut d, &format!(".titlebar {{ height: {h}px; border-radius: 6px }}"));
+        let bar = d.apps.title_parts(w).unwrap()[0];
+        let rect = rect(&mut d, bar);
+        let list = d.draw_list();
+        // Its stripes, and the shading over them, each over the whole bar with
+        // only its top corners round.
+        let quads: Vec<_> = list
+            .layers
+            .iter()
+            .flat_map(|l| &l.quads)
+            .filter(|q| q.rect == rect && q.gradient.is_some())
+            .collect();
+        assert_eq!(quads.len(), 2, "{h}");
+        for q in &quads {
+            assert_eq!((q.radius, q.square), (6.0, crate::scene::QuadItem::SQUARE_BOTTOM));
+        }
+        let top = quads[1].gradient.as_ref().unwrap();
+        let shine = d.scene.style(bar).var("candy-shine");
+        assert_eq!(top.colors().last(), Some(shine));
+        assert_eq!(top.stops(rect.h).last().unwrap().at, 1.0, "full at the top, {h}");
+    }
+    // `.candy-titlebar` may have a height of its own, only while it's on.
+    edit(&mut d, ".candy-titlebar { height: 50px }");
+    assert_eq!(height(&d), json!(50.0));
+    d.call(Call::CandyCaneTitleBars { on: false });
+    d.draw_list();
+    assert_eq!(height(&d), json!(28.0));
 }

@@ -20,8 +20,11 @@ const ICONS: Record<string, "x" | "square" | "minus" | "menu" | "$disclosure-ico
   disclosure: "$disclosure-icon",
 };
 
+/** How tall a title bar of class `titlebar` or `candy-titlebar` is. */
+export type BarHeight = (cls: "titlebar" | "candy-titlebar") => number;
+
 /** `part` drawn in `state`, or as it is. */
-function drawn(part: Part, state: State | null): UiNode {
+function drawn(part: Part, state: State | null, barHeight: BarHeight): UiNode {
   const own = part.selector.class ?? "";
   // A check mark is a prop's to draw, and brings its state.
   const checked = state === "checked";
@@ -35,7 +38,7 @@ function drawn(part: Part, state: State | null): UiNode {
       return vstack({ ...look, class: "window sample-window", w: 110, h: 64, padding: 10 }, label({ text: "A window" }));
     case "titlebar":
     case "candy-titlebar":
-      return hstack({ ...look, w: 110, h: 28, align: "center", justify: "center" }, label({ text: "A window", ...look, class: "window-title" }));
+      return hstack({ ...look, w: 110, h: () => barHeight(own), align: "center", justify: "center" }, label({ text: "A window", ...look, class: "window-title" }));
     case "window-title":
       return label({ text: "A window", ...look });
     case "list-row":
@@ -78,7 +81,7 @@ function drawn(part: Part, state: State | null): UiNode {
 
 const nameOf = (part: Part) => part.name || printSelector(part.selector);
 
-export function stateStrip(panel: Panel): UiNode {
+export function stateStrip(panel: Panel, barHeight: BarHeight): UiNode {
   const styled = panel.styled;
   const choose = (name: string) => {
     const part = styled()?.parts.find((p) => nameOf(p) === name);
@@ -107,7 +110,7 @@ export function stateStrip(panel: Panel): UiNode {
           ...[null, ...p().states].map((state) =>
             vstack(
               { gap: 6, align: "center" },
-              drawn(p(), state),
+              drawn(p(), state, barHeight),
               label({ text: state ? stateName(p(), state) : "Normal", size: 11, color: "$muted" }),
             ),
           ),
