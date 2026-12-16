@@ -2122,8 +2122,52 @@ export type OffsiteStatus = {
   error?: string | null;
   /** The newest finished offsite backup. */
   last?: OffsiteBackedUp | null;
+  last_test?: OffsiteTested | null;
   /** The backup server's address, once set up. */
   server?: string | null;
+  /**
+   * A test of the newest backup in progress (`offsite_test`), and how the last one
+   * that finished went.
+   */
+  testing?: Progress | null;
+};
+
+/**
+ * Params of `offsite_test`, which restores this device's newest offsite backup into a
+ * scratch directory and compares it with the live data, changing none of it.
+ */
+export type OffsiteTestParams = {
+  /** Keep what was restored (`restore-test` in backupd's directory), to look at. */
+  keep?: boolean;
+};
+
+/**
+ * What a test of the newest offsite backup found. The backup is good if
+ * `problem_count` is 0.
+ */
+export type OffsiteTested = {
+  /**
+   * The backup's name, when it was taken and when it was tested (ms since the
+   * Unix epoch).
+   */
+  name: string;
+  taken: number;
+  tested: number;
+  /** Documents and blobs it holds. Every blob was checked against its SHA-256. */
+  docs: number;
+  blobs: number;
+  bytes_downloaded: number;
+  /**
+   * Documents that came back exactly as they are on the device, and those edited,
+   * made or deleted on the device since the backup.
+   */
+  same: number;
+  changed_since: number;
+  added_since: number;
+  deleted_since: number;
+  /** Documents that didn't come back as they should have, and the first of them. */
+  problem_count: number;
+  problems: string[];
 };
 
 /** Params of `open`: the `Document` to show. */

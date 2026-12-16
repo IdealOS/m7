@@ -20,6 +20,7 @@ mod cache;
 pub mod export;
 pub mod find;
 mod history;
+pub mod import;
 pub mod live;
 mod loro_json;
 mod pages;

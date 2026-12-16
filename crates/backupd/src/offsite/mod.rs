@@ -12,12 +12,15 @@
 //!   default ([`MAIL_TYPES`]): Gmail still holds it, and it's most of the database.
 //! - [`state`] remembers what's uploaded, so a backup asks the server nothing about
 //!   pieces it has sent, and a backup cut short carries on where it stopped.
+//! - [`restore`] rebuilds a database and its blobs from a backup, and tests one by
+//!   doing that in a scratch directory and comparing it with the live database.
 //!
 //! Blocking work throughout (HTTP, SQLite, files); the service runs it on a blocking
 //! thread.
 
 pub mod client;
 pub mod format;
+pub mod restore;
 pub mod run;
 pub mod state;
 pub mod sync;
