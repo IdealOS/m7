@@ -79,6 +79,7 @@
 //! osctl [--socket PATH] bluetooth scan [--seconds N]  look for devices nearby (10 s)
 //! osctl [--socket PATH] bluetooth pair|connect|disconnect|forget DEVICE   by address or name
 //! osctl [--socket PATH] bluetooth power on|off
+//! osctl [--socket PATH] backup forget-drives          no more reminders to back up to a USB drive
 //! osctl [--socket PATH] backup status                 drives, and any backup or restore in progress
 //! osctl [--socket PATH] backup setup DRIVE            make a drive (sda1) a backup drive
 //! osctl [--socket PATH] backup now DRIVE              back up to it now
@@ -155,7 +156,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | vacuum | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
-       osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME)
+       osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME | forget-drives)
        osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | test [keep] | mail leave-out|include | limit BYTES)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
        osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]
@@ -548,6 +549,10 @@ fn backup_command(
                 _ => method::BACKUPS,
             };
             (m, json!({"drive": positional[0]}), if sub == "now" { long } else { None })
+        }
+        "forget-drives" => {
+            arity(0, 0)?;
+            (method::FORGET_DRIVES, json!({}), None)
         }
         "restore" => {
             arity(2, 2)?;
@@ -1123,6 +1128,7 @@ mod tests {
                 Some(Duration::from_secs(120))
             )
         );
+        assert_eq!(parse_str("backup forget-drives").unwrap().1, backup("forget_drives", json!({}), None));
         assert_eq!(
             parse_str("backup offsite now").unwrap().1,
             backup("offsite_back_up", json!({}), Some(Duration::from_secs(86400)))

@@ -158,7 +158,7 @@ import {
   zoneNamed,
 } from "./datetime.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
-import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
+import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 
@@ -1491,11 +1491,37 @@ function backupSection(shown: () => boolean): UiNode {
   const describeDrive = (d: Drive) => {
     const size = `${bytes(d.bytes)}, ${bytes(d.free)} free`;
     if (!d.set_up) return `${d.id} · ${size} · not used for backups`;
-    return `${d.id} · ${size} · ${d.last ? `last backup ${since(d.last.taken)}` : "no backup of this device yet"}`;
+    return `${d.id} · ${size} · ${d.last ? `last backup ${dateTimeText(d.last.taken)}` : "no backup of this device yet"}`;
   };
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Backup"),
+    vstack(
+      { gap: 6, hidden: () => (status()?.places ?? []).length === 0 },
+      subheading("Last good backups"),
+      each(
+        () => status()?.places ?? [],
+        (p) => p.place,
+        (p) =>
+          vstack(
+            { gap: 4 },
+            label({ text: () => backupPlaceLine(p(), dateTimeText) }),
+            label({ text: () => p().problem ?? "", color: "$danger", size: 13, hidden: () => !p().problem }),
+            hstack(
+              { hidden: () => p().place !== "drive" || !p().problem },
+              button({
+                label: "Stop using a USB drive",
+                onClick: () => void act("", async () => {
+                  await request("backup", "forget_drives", null);
+                  return "No more reminders, until you back up to a drive again.";
+                }),
+              }),
+            ),
+          ),
+        { gap: 8 },
+      ),
+      muted("Some of each backup is read back to check it. The newest one on the server is restored weekly as a test."),
+    ),
     points.part,
     subheading("Backup drives"),
     muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Mail, secrets and Wi-Fi passwords aren't included, and backups aren't encrypted."),
@@ -1542,7 +1568,7 @@ function backupSection(shown: () => boolean): UiNode {
       (b) =>
         hstack(
           { gap: 10, align: "center" },
-          label({ text: () => since(b().taken), w: 140 }),
+          label({ text: () => dateTimeText(b().taken), w: 200 }),
           muted(() => `${bytes(b().bytes)} · ${b().this_device ? "this device" : `device ${b().device.slice(0, 6)}`}`),
           button({ label: "Restore…", onClick: () => setConfirm({ drive: listed()!.drive, backup: b() }) }),
         ),
@@ -1758,7 +1784,7 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       label({ text: () => `Backing up to ${o()?.server ?? "…"}` }),
       note(() => {
         const last = o()?.last;
-        return last ? lastLine(last, (ms) => `on ${since(ms)}`, bytes) : "No backup on the server yet.";
+        return last ? lastLine(last, (ms) => `on ${dateTimeText(ms)}`, bytes) : "No backup on the server yet.";
       }),
       label({ text: () => (o()?.busy ? progressLine(o()!.busy!, bytes) : ""), color: "$muted", size: 13, hidden: () => !o()?.busy }),
       progressBar({ value: () => o()?.busy ?? null, text: false, max_w: 360, hidden: () => !o()?.busy }),
@@ -1787,7 +1813,7 @@ function offsitePart(offsite: () => OffsiteStatus | null, sync: () => SyncStatus
       ),
       note(() => {
         const s = sync();
-        return s ? syncLine(s, (ms) => since(ms)) : "";
+        return s ? syncLine(s, (ms) => dateTimeText(ms)) : "";
       }),
     ),
     note(message),

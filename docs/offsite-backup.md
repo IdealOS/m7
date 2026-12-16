@@ -114,6 +114,17 @@ does one, without touching the live data
    named in the answer and the log.
 3. It deletes the copy, unless asked to keep it (`osctl backup offsite test keep`).
 
+Part of the backup missing from the server, or damaged there, is a problem too, and is
+sent again with the next backup. The server never replaces an object, so a damaged one's
+contents go up under another name (the record keeps the damaged names).
+
+backupd tests the newest backup by itself once a week, and after a test that found
+problems, as soon as there's a newer backup. It starts 15 minutes after backupd does at
+the earliest; a test that couldn't be done (no network, no room) is tried again a day
+later. After every backup, the manifest and up to four objects are also read back and
+decrypted; the backup counts only if they're whole. When a place's backups need the
+person, see `places` in [api.md](api.md) and [`health.rs`](../crates/backupd/src/health.rs).
+
 The rebuilt database has a Loro peer id of its own, not the backed-up device's: the
 device may have synced edits made after the backup, and new ones under the same id would
 reuse their numbers (`crates/db/src/import.rs`).

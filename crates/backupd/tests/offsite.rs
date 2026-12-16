@@ -14,7 +14,7 @@ use backupd::drives::Drives;
 use backupd::offsite::client::Client as Http;
 use backupd::offsite::format::{At, Manifest, Piece, pack_index};
 use bus_client::{CallError, Client};
-use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteSetUp, OffsiteTested, code};
+use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteSetUp, OffsiteTested, Place, code};
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
 
@@ -256,6 +256,11 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     let status: BackupStatus =
         serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
     assert_eq!(status.offsite.last.as_ref(), Some(&edited));
+    let place = &status.places[..];
+    assert!(
+        matches!(place, [p] if p.place == Place::Server && p.good == Some(edited.taken) && p.restored.is_none() && p.problem.is_none()),
+        "{place:?}"
+    );
     assert_eq!(status.offsite.error, None);
 
     // A test restores it all beside the live data and finds nothing amiss.
@@ -282,6 +287,7 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     assert!(!scratch.exists());
     let status: BackupStatus =
         serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
+    assert_eq!(status.places[0].restored, Some(moved.tested));
     assert_eq!((status.offsite.last_test, status.offsite.testing), (Some(moved), None));
 
     // A fresh card: only the words (as typed) and the server's address.
@@ -461,7 +467,7 @@ fn a_backup_damaged_on_the_server_fails_its_test() {
         let scratch = Scratch { dir: &dir, keep: false };
         test(&keys.vault, &client, &device, &live, scratch, 2000, &mut |_, _| {})
     };
-    assert_eq!(run().unwrap().problem_count, 0);
+    assert_eq!(run().unwrap().0.problem_count, 0);
 
     // One byte of the pack changed on the server's disk, then the pack gone.
     let pack = std::fs::read_dir(server.data.join("vaults").join(&vault).join("objects"))
@@ -476,9 +482,24 @@ fn a_backup_damaged_on_the_server_fails_its_test() {
     bytes[middle] ^= 1;
     std::fs::remove_file(&pack).unwrap();
     std::fs::write(&pack, &bytes).unwrap();
-    assert!(matches!(run(), Err(Error::Server(_))));
-    std::fs::remove_file(&pack).unwrap();
-    assert!(matches!(run(), Err(Error::Server(_))));
+    let bad = run().unwrap().0;
+    assert_eq!((bad.problem_count, bad.taken), (1, 1000), "{bad:?}");
+    assert!(bad.problems[0].contains("didn't decrypt"), "{bad:?}");
+    // A backup reads some of what's there back, and finds it out too. The next sends
+    // that again (in another pack, with the new note).
+    store.create("Note", &obj(json!({"title": "Later"})), "notes").unwrap();
+    let mut again = |now| back_up(&live, &target, &mut state, &tmp.0.join("spool"), now, &mut |_, _| {});
+    let found = again(1500).unwrap_err();
+    assert!(
+        matches!(&found, Error::Damaged { why, .. } if why.contains("reading some of the backup back")),
+        "{found:?}"
+    );
+    assert_eq!(again(1600).unwrap().pieces_uploaded, 1, "under another name: the server has the old one");
+    assert_eq!(run().unwrap().0.problem_count, 0, "whole again");
+    // Objects gone altogether.
+    std::fs::remove_dir_all(server.data.join("vaults").join(&vault).join("objects")).unwrap();
+    let bad = run().unwrap().0;
+    assert!(bad.problem_count == 1 && bad.problems[0].contains("isn't on the server"), "{bad:?}");
     assert!(!dir.exists(), "a failed test leaves nothing behind");
 }
 

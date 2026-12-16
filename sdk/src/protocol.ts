@@ -511,6 +511,23 @@ export type BackupInfo = {
   bytes: number;
 };
 
+/** One kind of place backups go, and how the backups there are. */
+export type BackupPlace = {
+  place: Place2;
+  /**
+   * When the newest good backup there was taken (ms since the Unix epoch). Some of
+   * each backup is read back before it counts.
+   */
+  good?: number | null;
+  /** What the person should look at: it's overdue, or a test found problems. */
+  problem?: string | null;
+  /**
+   * When one was last restored as a test, and came back whole: from the server,
+   * weekly.
+   */
+  restored?: number | null;
+};
+
 /** Everything backupd knows: the drives, and what it's doing. */
 export type BackupStatus = {
   drives: Drive[];
@@ -520,6 +537,8 @@ export type BackupStatus = {
   error?: string | null;
   /** Offsite backup. */
   offsite?: OffsiteStatus;
+  /** The places backups go that are in use, and how the backups there are. */
+  places?: BackupPlace[];
   /** Sync with the vault's other devices. */
   sync?: SyncStatus;
   /**
@@ -2423,6 +2442,12 @@ export type Place = {
   /** Its time zone's IANA name, such as `America/Los_Angeles`. */
   zone?: string | null;
 };
+
+export type Place2 =
+  /** USB drives, whichever was used last. */
+  | "drive"
+  /** The backup server. */
+  | "server";
 
 /** `search`'s params. */
 export type PlaceSearchParams = {

@@ -26,6 +26,10 @@ getrandom = "0.3"
 rusqlite.workspace = true
 ureq.workspace = true
 
+# posix_fadvise, to read a backup back from the drive rather than from memory.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 busd = { path = "../busd" }
 dbd = { path = "../dbd" }

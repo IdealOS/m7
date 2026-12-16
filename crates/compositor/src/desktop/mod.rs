@@ -230,6 +230,8 @@ pub enum Call {
     /// What audiod is playing now (a part of its `watch` stream), or `None` when
     /// audiod went away.
     Audio(Option<Box<protocol::audio::AudioStatus>>),
+    /// Whether backups need looking at, as backupd says.
+    BackupProblem(bool),
 }
 
 /// An open `inspect_highlight` request: its bus id, and the node it boxes.
@@ -841,6 +843,8 @@ pub struct Desktop {
     next_token: u64,
     /// What audiod last said it's playing, for the media control and keys.
     audio: Option<Box<protocol::audio::AudioStatus>>,
+    /// Whether the top bar says backups need looking at.
+    backup_problem: bool,
     /// The volume Mute took away, for the next Mute to give back.
     muted_from: Option<f64>,
     outbox: Vec<Out>,
@@ -1024,6 +1028,7 @@ impl Desktop {
             pending: HashMap::new(),
             next_token: 1,
             audio: None,
+            backup_problem: false,
             muted_from: None,
             outbox: Vec::new(),
             images: HashMap::new(),
@@ -1269,6 +1274,7 @@ impl Desktop {
         shell::set_clock(&mut self.scene, &clock);
         // install puts the media control back as it started: hidden.
         shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
+        shell::set_backup_notice(&mut self.scene, self.backup_problem);
         self.show_prompt();
     }
 

@@ -209,6 +209,7 @@ pub fn back_up(
     let plain = serde_json::to_vec(&manifest).expect("a manifest serializes");
     let sealed = seal(target.vault, ObjectKind::Manifest, &name, &plain)?;
     sent.put(target.client, "manifests", &name, &sealed)?;
+    check_sample(target, state, &name, &plain, &manifest)?;
 
     Ok(OffsiteBackedUp {
         name,
@@ -222,6 +223,49 @@ pub fn back_up(
         bytes_uploaded: sent.bytes,
         bytes_total,
     })
+}
+
+/// Objects read back after a backup.
+const SAMPLE: usize = 4;
+
+/// Read the manifest back from the server, and some of the objects it names. One that
+/// doesn't come back as it went is forgotten, to go up again with the next backup.
+fn check_sample(
+    target: &Target,
+    state: &mut State,
+    name: &str,
+    plain: &[u8],
+    manifest: &Manifest,
+) -> Result<()> {
+    let mut downloaded = 0;
+    let mut get = |kind: &str, object: ObjectKind, name: &str| {
+        super::restore::fetch(target.vault, target.client, kind, object, name, &mut downloaded)
+    };
+    if get("manifests", ObjectKind::Manifest, name)? != plain {
+        return Err(Error::Damaged {
+            object: name.to_owned(),
+            why: "the list of what's in the backup came back different".into(),
+        });
+    }
+    let alone = manifest.blobs.iter().flat_map(|b| &b.pieces).filter_map(|p| match &p.at {
+        At::Alone { object } => Some((ObjectKind::Blob, object)),
+        At::Packed { .. } => None,
+    });
+    let objects: Vec<_> = manifest.packs.iter().map(|p| (ObjectKind::Pack, p)).chain(alone).collect();
+    let count = objects.len().min(SAMPLE);
+    for i in 0..count {
+        let (kind, object) = objects[(manifest.taken as usize + i * objects.len() / count) % objects.len()];
+        // Decrypting checks every byte, and that it's the object it should be.
+        match get("objects", kind, object) {
+            Err(Error::Damaged { object, why }) => {
+                state.add_damaged(&object)?;
+                let why = format!("reading some of the backup back failed: {why}");
+                return Err(Error::Damaged { object, why });
+            }
+            got => got.map(|_| ())?,
+        }
+    }
+    Ok(())
 }
 
 /// Forget pieces whose object the server no longer holds. Returns how many.
@@ -266,11 +310,26 @@ impl Sent {
     }
 }
 
+/// The name for an object whose plaintext has `digest`: the same for the same bytes, so
+/// they go up once. But the server keeps what it has under a name, so if that's damaged
+/// its replacement needs another.
+fn name_for(vault: &VaultKey, state: &State, kind: ObjectKind, mut digest: [u8; 32]) -> Result<String> {
+    loop {
+        let name = object_name(vault, kind, &digest);
+        if !state.is_damaged(&name)? {
+            return Ok(name);
+        }
+        let mut next = Sha256::default();
+        next.update(&digest);
+        digest = next.digest();
+    }
+}
+
 fn upload_pack(target: &Target, state: &mut State, pack: &mut PackBuilder, sent: &mut Sent) -> Result<()> {
     let (plain, items) = pack.finish();
     let mut hasher = Sha256::default();
     hasher.update(&plain);
-    let name = object_name(target.vault, ObjectKind::Pack, &hasher.digest());
+    let name = name_for(target.vault, state, ObjectKind::Pack, hasher.digest())?;
     let sealed = seal(target.vault, ObjectKind::Pack, &name, &plain)?;
     sent.put(target.client, "objects", &name, &sealed)?;
     sent.pieces += items.len() as u64;
@@ -310,7 +369,7 @@ fn upload_big_blob(
         if state.piece(&sha)?.is_none() {
             let mut hasher = Sha256::default();
             hasher.update(part);
-            let name = object_name(target.vault, ObjectKind::Blob, &hasher.digest());
+            let name = name_for(target.vault, state, ObjectKind::Blob, hasher.digest())?;
             let sealed = seal(target.vault, ObjectKind::Blob, &name, part)?;
             sent.put(target.client, "objects", &name, &sealed)?;
             sent.pieces += 1;

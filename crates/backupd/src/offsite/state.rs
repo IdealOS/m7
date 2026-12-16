@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS pieces (
 CREATE INDEX IF NOT EXISTS pieces_object ON pieces (object);
 -- Big blobs uploaded in parts: their parts' SHA-256s, in order (JSON).
 CREATE TABLE IF NOT EXISTS big_blobs (hash TEXT PRIMARY KEY, parts TEXT NOT NULL) STRICT;
+-- Objects that came back from the server damaged: their names aren't used again.
+CREATE TABLE IF NOT EXISTS damaged (object TEXT PRIMARY KEY) STRICT;
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value ANY) STRICT;
 -- Each finished backup's report (JSON), newest kept.
 CREATE TABLE IF NOT EXISTS runs (taken INTEGER PRIMARY KEY, report TEXT NOT NULL) STRICT;
@@ -124,6 +126,12 @@ impl State {
     /// Forget every piece whose object isn't among `objects` (the server's), and the
     /// big blobs with such a part. Returns how many pieces went.
     pub fn keep_only(&mut self, objects: &HashSet<String>) -> Result<u64> {
+        self.forget(|object| !objects.contains(object))
+    }
+
+    /// Forget every piece whose object `is_gone`, and the big blobs with such a part, to
+    /// go up again. Returns how many pieces went.
+    pub fn forget(&mut self, is_gone: impl Fn(&str) -> bool) -> Result<u64> {
         let tx = self.conn.transaction().map_err(db)?;
         let gone: Vec<(String, String)> = {
             let mut stmt = tx.prepare("SELECT sha256, object FROM pieces").map_err(db)?;
@@ -132,7 +140,7 @@ impl State {
                 .collect::<rusqlite::Result<Vec<(String, String)>>>()
                 .map_err(db)?
                 .into_iter()
-                .filter(|(_, object)| !objects.contains(object))
+                .filter(|(_, object)| is_gone(object))
                 .collect()
         };
         let gone_shas: HashSet<&str> = gone.iter().map(|(s, _)| s.as_str()).collect();
@@ -156,9 +164,27 @@ impl State {
         Ok(gone.len() as u64)
     }
 
+    /// `object` came back from the server damaged, or not at all: what it held goes up
+    /// again, in another.
+    pub fn add_damaged(&mut self, object: &str) -> Result<()> {
+        self.conn.execute("INSERT OR IGNORE INTO damaged (object) VALUES (?1)", [object]).map_err(db)?;
+        self.forget(|o| o == object)?;
+        Ok(())
+    }
+
+    pub fn is_damaged(&self, object: &str) -> Result<bool> {
+        self.conn
+            .query_row("SELECT EXISTS (SELECT 1 FROM damaged WHERE object = ?1)", [object], |r| r.get(0))
+            .map_err(db)
+    }
+
     /// Forget everything uploaded (settings stay): for a new vault.
     pub fn forget_uploads(&mut self) -> Result<()> {
-        self.conn.execute_batch("DELETE FROM pieces; DELETE FROM big_blobs; DELETE FROM runs;").map_err(db)
+        self.conn
+            .execute_batch(
+                "DELETE FROM pieces; DELETE FROM big_blobs; DELETE FROM damaged; DELETE FROM runs;",
+            )
+            .map_err(db)
     }
 
     pub fn setting<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
