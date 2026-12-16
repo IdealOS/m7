@@ -477,14 +477,21 @@ mod tests {
         for from in
             [app(), web(), Sender::App { app: "org.x.evil".into(), conn: 2 }, Sender::Service("maild".into())]
         {
-            let e = call(&mut s, &from, "setup", json!({"passphrase": "correct horse"})).unwrap_err();
-            assert_eq!(e.code, code::PERMISSION_DENIED);
+            for (method, params) in [
+                ("setup", json!({"passphrase": "correct horse"})),
+                ("reset_passphrase", json!({"recovery_code": "x", "new": "correct horse"})),
+                ("set_reset_key", json!({"key": "00"})),
+                ("restore", json!({"file": "restore-x"})),
+            ] {
+                let e = call(&mut s, &from, method, params).unwrap_err();
+                assert_eq!(e.code, code::PERMISSION_DENIED, "{method}");
+            }
         }
         let compositor = Sender::Service("compositor".into());
         call(&mut s, &compositor, "setup", json!({"passphrase": "correct horse"})).unwrap();
         assert_eq!(
             call(&mut s, &app(), "status", json!({})).unwrap(),
-            json!({"set_up": true, "locked": false})
+            json!({"set_up": true, "locked": false, "can_reset": false})
         );
     }
 
