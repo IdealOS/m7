@@ -179,7 +179,7 @@ export const SECTIONS: readonly Section[] = [
     id: "list",
     title: "List",
     parts: [
-      part("Row", ".list-row", ["odd", "selected"], ["background", "color"], { kind: "rect" }),
+      part("Row", ".list-row", ["hover", "odd", "selected"], ["background", "color"], { kind: "rect" }),
       button("Arrow that opens a row or section", ".disclosure"),
     ],
   },
