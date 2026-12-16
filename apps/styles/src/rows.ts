@@ -1,7 +1,7 @@
 // The panel's rows, worked out from the sheets: for each property of a part (or
 // variable), the value in use, where it's from, and what the sheet itself says.
 
-import type { Cascade, VariableSource } from "./cascade.ts";
+import { type Cascade, resolveAll, type VariableSource } from "./cascade.ts";
 import { CLASSES, type Part, partKey, readsProperty, type Section } from "./catalog.ts";
 import { type Decl, isRoot, locate, propName, type Rule, same, type Scope, type State } from "./rules.ts";
 import type { VarValues } from "./sheet.ts";
@@ -57,13 +57,13 @@ export function partRows(view: View, part: Part, drafts: readonly string[] = [])
     .sort((a, b) => place(a) - place(b))
     .map((name) => {
       const used = computed.get(name);
-      const found = locate(rules, part.selector, scope, name);
+      const found = locate(mine, part.selector, scope, name);
       const own = found.decl ? { decl: found.decl, rule: found.rule! } : null;
       const wins = own !== null && used?.from === "sheet" && used.decl.start === own.decl.start;
       return {
         name,
         value: used?.decl.value ?? own?.decl.value ?? "",
-        resolved: used?.value ?? own?.decl.value ?? "",
+        resolved: used?.value ?? (own ? resolveAll(own.decl.value, (n) => cascade.variable(n, theme)) : ""),
         origin: wins ? "here" : !used ? "unset" : used.origin === "sheet" ? "elsewhere" : used.origin,
         source: used ? { rule: used.rule, from: used.from } : null,
         own,
@@ -71,6 +71,15 @@ export function partRows(view: View, part: Part, drafts: readonly string[] = [])
         shared: own ? own.rule.selectors.filter((w) => !same(w.selector, part.selector)).map((w) => w.text) : [],
       };
     });
+}
+
+/** Whether two rows show the same. Where in the text theirs are doesn't count:
+ * an edit moves all that's after it. */
+export function alike(a: Row, b: Row): boolean {
+  return (
+    a.name === b.name && a.value === b.value && a.resolved === b.resolved && a.origin === b.origin && a.beaten === b.beaten &&
+    a.own?.decl.value === b.own?.decl.value && a.shared.join() === b.shared.join()
+  );
 }
 
 /** What of `part` can still be added: what it reads that has no row. */

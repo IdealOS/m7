@@ -4,11 +4,12 @@
 // text (rows.ts); each change is an edit to that text.
 
 import {
-  button, details, each, effect, hstack, label, memo, menu, rect, scroll, select, signal, textField, toggle, untrack, vstack, type UiNode,
+  button, details, each, effect, hstack, label, memo, menu, progress, rect, scroll, select, signal, textField, toggle, untrack, vstack, type UiNode,
 } from "@idealos/sdk";
 import { CLASSES, classPart, type Part, partKey, type Section, sections, statePart } from "./catalog.ts";
 import { controlFor } from "./controls.ts";
 import type { Editing } from "./editing.ts";
+import { inPieces } from "./pieces.ts";
 import type { Pickers } from "./pickers.ts";
 import { valueRow } from "./row.ts";
 import { addable, explainProperty, filtered, mistakeIn, partRows, type Row, sectionIsSet, statesSet } from "./rows.ts";
@@ -46,8 +47,25 @@ export function stateName(part: Part, state: State): string {
 }
 const FRAME = new Set(["window", "titlebar", "candy-titlebar", "window-title"]);
 
+/** How long typing in the filter stops before it's looked for, in ms. */
+const TYPING = 150;
+/** The variables made at a time. */
+const VARIABLES = 6;
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLength: number): Panel {
+  // What's typed, and what's looked for once the typing stops.
+  const [typed, setTyped] = signal("");
   const [filter, setFilter] = signal("");
+  let typing: ReturnType<typeof setTimeout> | undefined;
+  const type = (text: string) => {
+    setTyped(text);
+    if (typing !== undefined) clearTimeout(typing);
+    const find = text.trim().toLowerCase();
+    if (find === "") return setFilter("");
+    typing = setTimeout(() => setFilter(find), TYPING);
+  };
   const [opened, setOpened] = signal<ReadonlySet<string>>(new Set());
   const [single, setSingle] = signal(false);
   // Classes named here that the sheet has no rule for yet, and properties
@@ -68,13 +86,12 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
     });
   });
 
-  const all = memo(() => sections(e.rules(), e.target(), added()));
+  // (Most edits leave the sections as they were.)
+  const all = memo(() => sections(e.rules(), e.target(), added()), sameJson);
   const section = (id: string) => all().find((s) => s.id === id);
-  const shown = (id: string) => {
-    const s = section(id);
-    return s ? filtered(s, vars.names(), filter()) : null;
-  };
-  const filtering = () => filter().trim() !== "";
+  const found = memo(() => new Map(all().map((s) => [s.id, filtered(s, vars.names(), filter())])));
+  const shown = (id: string) => found().get(id) ?? null;
+  const filtering = () => filter() !== "";
   // A filter opens what it finds.
   const isOpen = (id: string) => filtering() || opened().has(id);
   const turned = (was: ReadonlySet<string>, id: string, on: boolean) => {
@@ -83,6 +100,29 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
     else now.delete(id);
     return now;
   };
+  const variableShown = (name: string) => {
+    const v = shown("theme")?.variables;
+    return v === "all" || (v === "matching" && name.toLowerCase().includes(filter()));
+  };
+
+  // The rows of what's open are made a piece at a time, from the top, so what's
+  // in sight is there at once and the window answers while the rest are made.
+  const variablePieces = memo(() => {
+    const names = isOpen("theme") ? vars.names().filter(variableShown) : [];
+    return new Map(names.map((n, i) => [n, `theme --${Math.floor(i / VARIABLES)}`]));
+  });
+  const partPiece = (id: string, part: Part) => `${id} ${partKey(part.selector)}`;
+  const partsShown = (id: string) => section(id)?.parts.filter((p) => shown(id)?.parts.has(partKey(p.selector))) ?? [];
+  const wanted = memo(() =>
+    all()
+      .filter((s) => isOpen(s.id))
+      .flatMap((s) => [
+        ...(s.id === "theme" ? new Set(variablePieces().values()) : []),
+        ...partsShown(s.id).map((p) => partPiece(s.id, p)),
+      ]),
+  );
+  const pieces = inPieces(wanted);
+
   const mark = (id: string, open: boolean) => setOpened((was) => turned(was, id, open));
   const pick = (id: string, part: Part) => setPicked({ id, key: partKey(part.selector) });
   // The part picked, or with its section closed, the first of the one opened last.
@@ -161,10 +201,9 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
       if (done) untrack(() => draft(part(), done.name, false));
     });
     // With a filter that only some of its properties match, just those.
-    const matches = (name: string) =>
-      shown(id)?.parts.get(key()) !== "matching" || name.includes(filter().trim().toLowerCase());
-    const visible = () => rows().filter((r) => matches(r.name));
-    const more = () => addable(part(), rows()).filter(matches);
+    const only = memo(() => (shown(id)?.parts.get(key()) === "matching" ? filter() : ""));
+    const visible = () => rows().filter((r) => r.name.includes(only()));
+    const more = memo(() => addable(part(), rows()).filter((name) => name.includes(only())), sameJson);
     return {
       rows: each(visible, (r) => r.name, (r) => propertyRow(id, part, r), { gap: 2 }),
       add: menu({
@@ -208,7 +247,9 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
     );
   };
 
-  const partView = (id: string, part: () => Part) => {
+  const partView = (id: string, now: () => Part) => {
+    // (Another part made beside it isn't a change to this one.)
+    const part = memo(now);
     const view = partRowsView(id, part);
     // (Ones it's never in: nothing here shows them.)
     const others = () => statesSet(e.rules(), part()).filter((s) => !part().states.includes(s));
@@ -252,15 +293,12 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
       { gap: 4 },
       ...(id === "theme"
         ? [
-            vars.rows((n) => {
-              const v = shown(id)?.variables;
-              return v === "all" || (v === "matching" && n.toLowerCase().includes(filter().trim().toLowerCase()));
-            }),
+            vars.rows((n) => pieces.made(variablePieces().get(n) ?? "")),
           ]
         : []),
       ...(id === CLASSES ? [newClass()] : []),
       each(
-        () => section(id)?.parts.filter((p) => shown(id)?.parts.has(partKey(p.selector))) ?? [],
+        () => partsShown(id).filter((p) => pieces.made(partPiece(id, p))),
         (p) => partKey(p.selector),
         (p) => partView(id, p),
       ),
@@ -297,7 +335,7 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
       { gap: 8, padding: 12, class: "border-bottom" },
       hstack(
         { gap: 8, align: "center" },
-        textField({ placeholder: "Filter elements, properties and variables", value: filter, onChange: setFilter, grow: 1 }),
+        textField({ placeholder: "Filter elements, properties and variables", value: typed, onChange: type, grow: 1 }),
         select({
           options: SCOPES.map(([l]) => l),
           value: () => SCOPES.find(([, s]) => s === e.scope())![0],
@@ -314,6 +352,11 @@ export function panel(e: Editing, vars: Variables, pickers: Pickers, builtinLeng
           },
         }),
         toggle({ label: "One at a time", checked: single, onChange: setSingle }),
+        hstack(
+          { gap: 8, align: "center", grow: 1, justify: "end", hidden: () => pieces.progress() === null },
+          label({ text: "Opening…", size: 12, color: "$muted" }),
+          progress({ value: () => pieces.progress() ?? 1, w: 90 }),
+        ),
       ),
     ),
     scroll(

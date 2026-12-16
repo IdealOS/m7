@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { cascade } from "../src/cascade.ts";
 import { CLASSES, partKey, type Part, SECTIONS, sections, statePart } from "../src/catalog.ts";
-import { addable, explainProperty, explainVariable, filtered, isSet, partRows, type Row, sectionIsSet, statesSet, variableRow, type View } from "../src/rows.ts";
+import { addable, alike, explainProperty, explainVariable, filtered, isSet, partRows, type Row, sectionIsSet, statesSet, variableRow, type View } from "../src/rows.ts";
 import { fits, parseSelector, printSelector, removeDeclaration, rules, type Scope, setDeclaration } from "../src/rules.ts";
 import { applySplice, resolve, setVariable } from "../src/sheet.ts";
 
@@ -205,4 +205,16 @@ test("a value that would end its declaration is refused", () => {
 
 test("every catalog selector reads back as written", () => {
   for (const p of PARTS) assert.deepEqual(parseSelector(printSelector(p.selector)), p.selector);
+});
+
+test("a row is as it was when only its place in the text changed, or another's value", () => {
+  const css = "button { gap: 4px; color: var(--mine); }\n:root { --mine: #111; }\n";
+  const [gap, color] = ["gap", "color"].map((name) => row(view(css), "button", name)!);
+  const moved = view(`/* Above. */ ${css.replace("#111", "#222")}`);
+  assert.ok(alike(gap!, row(moved, "button", "gap")!));
+  // A variable it uses is a change to it.
+  assert.ok(!alike(color!, row(moved, "button", "color")!));
+  assert.ok(!alike(gap!, row(view(css.replace("4px", "5px")), "button", "gap")!));
+  assert.ok(!alike(gap!, row(view(css.replace("gap: 4px;", "")), "button", "gap")!));
+  assert.ok(!alike(gap!, row(view(css.replace("button", "button, label")), "button", "gap")!));
 });

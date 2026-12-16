@@ -312,6 +312,38 @@ export function cutDeclaration(chars: readonly string[], d: Decl): Splice {
   return { at: start, del: end - start, insert: "" };
 }
 
+/** The edit that takes `d` out of `rule`, and the rule too if that leaves it
+ * empty, with the blank line before it: what `appendRule` added. A theme block
+ * left with nothing in it goes as well. */
+export function cutFrom(s: Scanned, rule: Rule, d: Decl): Splice {
+  const { chars, themes } = s;
+  const blank = (from: number, to: number) => chars.slice(from, to).every((c) => /\s/.test(c));
+  const first = rule.selectors[0]!.start;
+  // (A comment in it is somebody's to keep.)
+  const bare = blank(rule.open + 1, d.start) && blank(d.end, rule.close) && !chars.slice(first, rule.open).join("").includes("/*");
+  if (!rule.closed || !bare) return cutDeclaration(chars, d);
+  let [from, to] = [first, rule.close + 1];
+  const theme = themes.find((t) => t.open < first && rule.close < t.close);
+  if (theme && blank(theme.open + 1, from) && blank(to, theme.close)) {
+    // Its prelude is all that's between it and what came before.
+    let at = theme.open;
+    while (at > 0 && !"};/".includes(chars[at - 1]!)) at--;
+    while (/\s/.test(chars[at]!)) at++;
+    [from, to] = [at, theme.close + 1];
+  }
+  // With its lines, if it has them to itself.
+  let ls = from;
+  while (chars[ls - 1] === " " || chars[ls - 1] === "\t") ls--;
+  let le = to;
+  while (chars[le] === " " || chars[le] === "\t") le++;
+  if ((ls === 0 || chars[ls - 1] === "\n") && (le === chars.length || chars[le] === "\n")) {
+    from = ls;
+    to = Math.min(le + 1, chars.length);
+    if (chars[from - 1] === "\n" && (from === 1 || chars[from - 2] === "\n")) from--;
+  }
+  return { at: from, del: to - from, insert: "" };
+}
+
 /** The edit that adds a rule holding `decl` at the end of a sheet, in a theme
  * block of its own for one theme. */
 export function appendRule(chars: readonly string[], selector: string, scope: Scope, decl: string): Splice {
@@ -378,11 +410,11 @@ export function setDeclaration(css: string, selector: Selector, scope: Scope, pr
 
 /** The edit that takes the declaration of `prop` in force for `selector` in
  * `scope` out of `css`, or null if there's none. From a rule with several
- * selectors, it goes for all of them. */
+ * selectors, it goes for all of them. A rule left empty goes too. */
 export function removeDeclaration(css: string, selector: Selector, scope: Scope, prop: string): Splice | null {
   const s = scan(css);
-  const { decl } = locate(s.rules, selector, scope, prop);
-  return decl ? cutDeclaration(s.chars, decl) : null;
+  const { rule, decl } = locate(s.rules, selector, scope, prop);
+  return rule && decl ? cutFrom(s, rule, decl) : null;
 }
 
 /** The edit that sets `prop` for `selector` alone where `setDeclaration`

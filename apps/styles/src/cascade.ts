@@ -2,7 +2,7 @@
 // property that's in force, and where it's from, by the compositor's rules
 // (`Scope::compute` in style.rs).
 
-import { applies, type Decl, propName, resets, type Rule, rules, type Scope, type Selector } from "./rules.ts";
+import { applies, type Decl, printSelector, propName, resets, type Rule, rules, type Scope, type Selector } from "./rules.ts";
 import { resolve, variableValues, type VarValues } from "./sheet.ts";
 
 /** The built-in sheet and the one being edited over it. */
@@ -91,17 +91,39 @@ export function resolveAll(value: string, lookup: (name: string) => string | und
   return out + value.slice(i);
 }
 
-/** The built-in sheet read last: it's long, and stays as the other is typed in. */
-let read: { css: string; rules: Rule[]; names: Map<string, VarValues> } | null = null;
+/** A rule that applies to what's asked about, and how it weighs against others. */
+interface Match {
+  rule: Rule;
+  from: "builtin" | "sheet";
+  layer: number;
+  order: number;
+  stateful: boolean;
+  weight: number;
+}
+
+/** The built-in sheet read last, and which of its rules apply to what's been
+ * asked about: it's long, and stays as the other is typed in. */
+let read: { css: string; rules: Rule[]; names: Map<string, VarValues>; matches: Map<string, Match[]> } | null = null;
+
+/** Those of `rules` that apply to `selector` in `theme`. `order` is the first one's. */
+function matching(
+  rules: readonly Rule[], selector: Selector, theme: "light" | "dark", classes: readonly string[],
+  as: Pick<Match, "from" | "layer" | "order">,
+): Match[] {
+  return rules.flatMap((rule, i) => {
+    if ((rule.scope !== "both" && rule.scope !== theme) || !applies(rule)) return [];
+    const by = rule.selectors.map((w) => w.selector!).filter((s) => covers(s, selector, classes));
+    if (by.length === 0) return [];
+    const stateful = by.some((s) => s.state !== null);
+    return [{ rule, from: as.from, layer: as.layer, order: as.order + i, stateful, weight: Math.max(...by.map(specificity)) }];
+  });
+}
 
 export function cascade({ builtin, sheet, target }: Sheets): Cascade {
-  if (read?.css !== builtin) read = { css: builtin, rules: rules(builtin), names: variableValues(builtin) };
-  const own = target === "app" ? 1 : 0;
-  const all = [
-    ...read.rules.map((rule) => ({ rule, from: "builtin" as const, layer: 0 })),
-    ...rules(sheet).map((rule) => ({ rule, from: "sheet" as const, layer: own })),
-  ].filter(({ rule }) => applies(rule));
-  const [mine, base] = [variableValues(sheet), read.names];
+  if (read?.css !== builtin) read = { css: builtin, rules: rules(builtin), names: variableValues(builtin), matches: new Map() };
+  const { rules: under, names: base, matches } = read;
+  const over = rules(sheet);
+  const mine = variableValues(sheet);
 
   const variableSource = (name: string, theme: "light" | "dark"): VariableSource | undefined => {
     const at = (from: "builtin" | "sheet", scope: Scope) => {
@@ -116,14 +138,13 @@ export function cascade({ builtin, sheet, target }: Sheets): Cascade {
   const variable = (name: string, theme: "light" | "dark") => variableSource(name, theme)?.value;
 
   const computed = (selector: Selector, theme: "light" | "dark", classes: readonly string[] = []) => {
-    const inTheme = (s: Scope) => s === "both" || s === theme;
-    const matched = all.flatMap((r, order) => {
-      if (!inTheme(r.rule.scope)) return [];
-      const by = r.rule.selectors.map((w) => w.selector!).filter((s) => covers(s, selector, classes));
-      if (by.length === 0) return [];
-      const stateful = by.some((s) => s.state !== null);
-      return [{ ...r, order, stateful, weight: Math.max(...by.map(specificity)) }];
-    });
+    const key = [theme, printSelector(selector), ...classes].join(" ");
+    let known = matches.get(key);
+    if (!known) matches.set(key, (known = matching(under, selector, theme, classes, { from: "builtin", layer: 0, order: 0 })));
+    const matched = [
+      ...known,
+      ...matching(over, selector, theme, classes, { from: "sheet", layer: target === "app" ? 1 : 0, order: under.length }),
+    ];
     matched.sort((a, b) => a.layer - b.layer || a.weight - b.weight || a.order - b.order);
     const out = new Map<string, Computed>();
     for (const { rule, from, stateful } of matched) {
@@ -138,10 +159,12 @@ export function cascade({ builtin, sheet, target }: Sheets): Cascade {
           rule,
           from,
           origin: selector.state !== null && !stateful ? "normal-state" : from,
-          value: resolveAll(decl.value, (n) => variable(n, theme)),
+          value: decl.value,
         });
       }
     }
+    // (Of those left: most are replaced by a later one.)
+    for (const c of out.values()) c.value = resolveAll(c.value, (n) => variable(n, theme));
     return out;
   };
   return { computed, variable, variableSource };
