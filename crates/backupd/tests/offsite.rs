@@ -14,7 +14,7 @@ use backupd::drives::Drives;
 use backupd::offsite::client::Client as Http;
 use backupd::offsite::format::{At, Manifest, Piece, pack_index};
 use bus_client::{CallError, Client};
-use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteSetUp, code};
+use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteSetUp, OffsiteTested, code};
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
 
@@ -197,7 +197,7 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     let big = noise((16 << 20) + 300_000, 2);
     let attachment = noise(4000, 3);
     let mut hashes = (String::new(), String::new());
-    let (c, _) = device(&tmp.0.join("pi"), |store, blobs| {
+    let (c, db_dir) = device(&tmp.0.join("pi"), |store, blobs| {
         store.create("Note", &obj(json!({"title": "Shopping"})), "notes").unwrap();
         hashes.0 = add_blob(store, blobs, "Note", json!({"title": "Scan"}), &small);
         hashes.1 = add_blob(store, blobs, "Note", json!({"title": "Video"}), &big);
@@ -224,6 +224,9 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
     // As fast as the test can go (the default is 1 MB/s).
     let settings: Value = call(&c, "offsite_settings", json!({"limit": 0})).await.unwrap();
     assert_eq!(settings["limit"], 0);
+
+    // Nothing to test yet.
+    assert!(call(&c, "offsite_test", json!({})).await.is_err());
 
     // The first backup: the notes and their blobs; the email and its attachment stay.
     let first = back_up(&c).await;
@@ -254,6 +257,32 @@ async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
         serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
     assert_eq!(status.offsite.last.as_ref(), Some(&edited));
     assert_eq!(status.offsite.error, None);
+
+    // A test restores it all beside the live data and finds nothing amiss.
+    let scratch = tmp.0.join("pi/backup/restore-test");
+    let good: OffsiteTested =
+        serde_json::from_value(call(&c, "offsite_test", json!({"keep": true})).await.unwrap()).unwrap();
+    assert_eq!((good.name.as_str(), good.docs, good.blobs), (edited.name.as_str(), 3, 2), "{good:?}");
+    assert_eq!((good.same, good.problem_count), (3, 0), "{good:?}");
+    assert!(good.bytes_downloaded > big.len() as u64);
+    let file = |dir: &Path, h: &str| std::fs::read(dir.join("blobs").join(&h[..2]).join(&h[2..])).unwrap();
+    assert!(file(&scratch, &hashes.1) == file(&db_dir, &hashes.1), "the big blob, byte for byte");
+    {
+        let back = db::Store::open(&scratch.join("idealos.db")).unwrap();
+        assert_eq!(back.get(&id).unwrap().data["title"], "Shopping: milk");
+        assert!(back.query(&protocol::db::Query::all("Email")).unwrap().is_empty());
+    }
+    // An edit since the backup isn't a fault, and the scratch copy goes after.
+    c.request(protocol::db::SERVICE, "update", json!({"id": id, "patch": {"title": "Shopping: eggs"}}))
+        .await
+        .unwrap();
+    let moved: OffsiteTested =
+        serde_json::from_value(call(&c, "offsite_test", json!({})).await.unwrap()).unwrap();
+    assert_eq!((moved.same, moved.changed_since, moved.problem_count), (2, 1, 0), "{moved:?}");
+    assert!(!scratch.exists());
+    let status: BackupStatus =
+        serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
+    assert_eq!((status.offsite.last_test, status.offsite.testing), (Some(moved), None));
 
     // A fresh card: only the words (as typed) and the server's address.
     let restored = tokio::task::spawn_blocking({
@@ -399,6 +428,58 @@ fn a_backup_cut_short_carries_on_where_it_stopped() {
     assert_eq!(backupd::offsite::run::verify(&client, &mut state).unwrap(), 1, "the pack's one piece");
     let report = back_up(&source, &target, &mut state, &spool, 3, &mut |_, _| {}).unwrap();
     assert_eq!(report.objects_uploaded, 1, "{report:?}");
+}
+
+#[test]
+fn a_backup_damaged_on_the_server_fails_its_test() {
+    use backupd::offsite::restore::{Scratch, newest, test};
+    use backupd::offsite::run::{Source, Target, back_up};
+    use backupd::offsite::{Error, set_up, state::State};
+
+    let tmp = temp("damaged");
+    let server = BackupServer::start(tmp.0.join("server"));
+    let db_dir = tmp.0.join("db");
+    std::fs::create_dir_all(&db_dir).unwrap();
+    let mut store = db::Store::open(&db_dir.join("idealos.db")).unwrap();
+    store.create("Note", &obj(json!({"title": "Shopping"})), "notes").unwrap();
+    let device = format!("{:016x}", store.peer());
+    let vault = server.vault(1 << 30);
+    let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
+    let client = keys.client(0);
+    let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
+    let live = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs") };
+    let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
+    // Two backups: the newer one counts, and another device's never does.
+    for taken in [999, 1000] {
+        back_up(&live, &target, &mut state, &tmp.0.join("spool"), taken, &mut |_, _| {}).unwrap();
+    }
+    assert_eq!(newest(&client, &device).unwrap(), Some(format!("snapshot-{device}-1000")));
+    assert_eq!(newest(&client, "0123456789abcdef").unwrap(), None);
+
+    let dir = tmp.0.join("scratch");
+    let run = || {
+        let scratch = Scratch { dir: &dir, keep: false };
+        test(&keys.vault, &client, &device, &live, scratch, 2000, &mut |_, _| {})
+    };
+    assert_eq!(run().unwrap().problem_count, 0);
+
+    // One byte of the pack changed on the server's disk, then the pack gone.
+    let pack = std::fs::read_dir(server.data.join("vaults").join(&vault).join("objects"))
+        .unwrap()
+        .flatten()
+        .flat_map(|d| std::fs::read_dir(d.path()).unwrap().flatten())
+        .next()
+        .unwrap()
+        .path();
+    let mut bytes = std::fs::read(&pack).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    std::fs::remove_file(&pack).unwrap();
+    std::fs::write(&pack, &bytes).unwrap();
+    assert!(matches!(run(), Err(Error::Server(_))));
+    std::fs::remove_file(&pack).unwrap();
+    assert!(matches!(run(), Err(Error::Server(_))));
+    assert!(!dir.exists(), "a failed test leaves nothing behind");
 }
 
 /// How long the sync test waits for a round before calling it stuck.

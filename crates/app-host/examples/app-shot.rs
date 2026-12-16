@@ -850,6 +850,8 @@ async fn serve_backup(bus: Client) {
                 objects_uploaded: 3,
             }),
             busy: None,
+            testing: None,
+            last_test: None,
             error: None,
         },
         sync: SyncStatus {

@@ -36,8 +36,8 @@ use bus_client::{Client, Incoming, activity};
 use protocol::BusError;
 use protocol::backup::{
     BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, KEEP, OffsiteBackedUp,
-    OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, RestoreBackupParams, SERVICE,
-    SyncRun, SyncSettingsParams, SyncStatus, code, method,
+    OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, OffsiteTestParams, OffsiteTested,
+    RestoreBackupParams, SERVICE, SyncRun, SyncSettingsParams, SyncStatus, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, RestoreResult, SnapshotInfo, StatsResult};
@@ -450,6 +450,7 @@ impl Service {
                 state.setting::<bool>("leave_out_mail")?.unwrap_or(true),
                 state.setting::<u64>("limit")?.unwrap_or(offsite::DEFAULT_LIMIT),
                 state.last_run::<OffsiteBackedUp>()?,
+                state.setting::<OffsiteTested>("last_test")?,
             ))
         })
         .await;
@@ -457,8 +458,9 @@ impl Service {
         self.update(|s| {
             let o = &mut s.status.offsite;
             match loaded {
-                Ok((leave_out_mail, limit, last)) => {
-                    (o.leave_out_mail, o.limit, o.last) = (leave_out_mail, limit, last)
+                Ok((leave_out_mail, limit, last, last_test)) => {
+                    (o.leave_out_mail, o.limit, o.last) = (leave_out_mail, limit, last);
+                    o.last_test = last_test;
                 }
                 Err(e) => o.error = Some(e.message),
             }
@@ -548,19 +550,7 @@ impl Service {
             if leave_out_mail { offsite::MAIL_TYPES.map(String::from).to_vec() } else { Vec::new() };
         let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
         let (path, spool) = (self.offsite_record(), self.config.state_dir.join("offsite.spool"));
-        let mut progress = {
-            let this = self.clone();
-            let mut last = std::time::Instant::now();
-            move |done: u64, total: u64| {
-                if done < total && last.elapsed() < Duration::from_millis(250) {
-                    return;
-                }
-                last = std::time::Instant::now();
-                this.update(|s| {
-                    s.status.offsite.busy = Some(Progress::bytes(done, (total > 0).then_some(total)))
-                });
-            }
-        };
+        let mut progress = self.offsite_progress(|o| &mut o.busy);
         Self::blocking(move || {
             let mut state = offsite::state::State::open(&path)?;
             let client = keys.client(limit);
@@ -582,6 +572,79 @@ impl Service {
             Ok(report)
         })
         .await
+    }
+
+    /// Restore the newest offsite backup into a scratch directory and compare it with
+    /// the live data (see [`offsite::restore::test`]). No backup runs meanwhile.
+    async fn offsite_test(self: &Arc<Self>, p: OffsiteTestParams) -> Result<OffsiteTested, BusError> {
+        let _held = self
+            .offsite_lock
+            .try_lock()
+            .map_err(|_| error(code::BUSY, "an offsite backup is in progress"))?;
+        let keys = self
+            .offsite_keys()
+            .await?
+            .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
+        let device = self.device().await?;
+        self.update(|s| s.status.offsite.testing = Some(Progress::bytes(0, None)));
+        let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
+        let (record, dir) = (self.offsite_record(), self.config.state_dir.join("restore-test"));
+        let mut progress = self.offsite_progress(|o| &mut o.testing);
+        let result = Self::blocking(move || {
+            let live = offsite::run::Source { db: &db, blobs: &blobs };
+            let client = keys.client(0);
+            let vault = &keys.vault;
+            let scratch = offsite::restore::Scratch { dir: &dir, keep: p.keep };
+            let report =
+                offsite::restore::test(vault, &client, &device, &live, scratch, now_ms(), &mut progress)?;
+            offsite::state::State::open(&record)?.set_setting("last_test", &report)?;
+            Ok(report)
+        })
+        .await;
+        self.update(|s| {
+            let o = &mut s.status.offsite;
+            o.testing = None;
+            if let Ok(r) = &result {
+                o.last_test = Some(r.clone());
+            }
+        });
+        match &result {
+            Ok(r) if r.problem_count == 0 => log::info!(
+                "backupd: tested offsite backup {}: {} documents and {} blobs came back ({} the same, {} changed since)",
+                r.name,
+                r.docs,
+                r.blobs,
+                r.same,
+                r.changed_since
+            ),
+            Ok(r) => log::error!(
+                "backupd: offsite backup {} has {} problems: {}",
+                r.name,
+                r.problem_count,
+                r.problems.join("; ")
+            ),
+            Err(e) => log::error!("backupd: testing the offsite backup failed: {}", e.message),
+        }
+        result
+    }
+
+    /// A progress callback for the offsite status's field `of`, at most a few times a
+    /// second.
+    fn offsite_progress(
+        self: &Arc<Self>,
+        of: fn(&mut OffsiteStatus) -> &mut Option<Progress>,
+    ) -> impl FnMut(u64, u64) + Send + 'static {
+        let this = self.clone();
+        let mut last = std::time::Instant::now();
+        move |done: u64, total: u64| {
+            if done < total && last.elapsed() < Duration::from_millis(250) {
+                return;
+            }
+            last = std::time::Instant::now();
+            this.update(|s| {
+                *of(&mut s.status.offsite) = Some(Progress::bytes(done, (total > 0).then_some(total)))
+            });
+        }
     }
 
     async fn offsite_settings(self: &Arc<Self>, p: OffsiteSettingsParams) -> Result<OffsiteStatus, BusError> {
@@ -742,6 +805,7 @@ impl Service {
             method::RESTORE => self.restore(parse(params)?).await.map(to_value),
             method::OFFSITE_SETUP => self.offsite_setup(parse(params)?).await.map(to_value),
             method::OFFSITE_BACK_UP => self.offsite_back_up().await.map(to_value),
+            method::OFFSITE_TEST => self.offsite_test(parse(params)?).await.map(to_value),
             method::OFFSITE_SETTINGS => self.offsite_settings(parse(params)?).await.map(to_value),
             method::SYNC_SETTINGS => self.sync_settings(parse(params)?).await.map(to_value),
             method::SYNC_NOW => self.sync_now().await.map(to_value),
@@ -844,6 +908,18 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                         .busy
                         .as_ref()
                         .map(|p| activity::Work::new("Backing up offsite", Some(p.clone())))
+                },
+            );
+            let _testing = activity::follow(
+                service.bus.clone(),
+                SERVICE,
+                "offsite-test",
+                seen.subscribe(),
+                |s: &BackupStatus| {
+                    s.offsite
+                        .testing
+                        .as_ref()
+                        .map(|p| activity::Work::new("Testing the offsite backup", Some(p.clone())))
                 },
             );
             let mut last = None;

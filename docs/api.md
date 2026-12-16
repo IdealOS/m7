@@ -123,6 +123,7 @@ and restores them; and backs them up, encrypted, to a backup server
 | `restore` | `{drive, name}` | `{saved}`: dbd's snapshot of the state it replaced |
 | `offsite_setup` | `{server, invite, name?}` | `{recovery_code, advice}`: the code, shown this once |
 | `offsite_back_up` | none | `{name, taken, docs, blobs, left_out_docs, left_out_bytes, pieces_uploaded, objects_uploaded, bytes_uploaded, bytes_total}` once done |
+| `offsite_test` | `{keep?}` | `{name, taken, tested, docs, blobs, bytes_downloaded, same, changed_since, added_since, deleted_since, problem_count, problems}` once done: the newest backup restored into a scratch directory and compared with the live data |
 | `offsite_settings` | `{leave_out_mail?, limit?}` | the `offsite` status |
 
 A drive (`sda1`) is a backup drive once it holds an `idealos-backup` folder. It
@@ -147,7 +148,7 @@ quota).
 
 Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 `restore DRIVE NAME`, and `osctl backup offsite setup SERVER INVITE [NAME]`,
-`offsite now`, `offsite mail leave-out|include`, `offsite limit BYTES`.
+`offsite now`, `offsite test [keep]`, `offsite mail leave-out|include`, `offsite limit BYTES`.
 
 ## import: files into the database
 

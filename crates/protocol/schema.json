@@ -5054,6 +5054,16 @@
           ],
           "description": "The newest finished offsite backup."
         },
+        "last_test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OffsiteTested"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "leave_out_mail": {
           "description": "Whether mail is left out (it is unless asked for).",
           "type": "boolean"
@@ -5073,12 +5083,115 @@
         },
         "set_up": {
           "type": "boolean"
+        },
+        "testing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A test of the newest backup in progress (`offsite_test`), and how the last one\nthat finished went."
         }
       },
       "required": [
         "set_up",
         "leave_out_mail",
         "limit"
+      ],
+      "type": "object"
+    },
+    "OffsiteTestParams": {
+      "description": "Params of `offsite_test`, which restores this device's newest offsite backup into a\nscratch directory and compares it with the live data, changing none of it.",
+      "properties": {
+        "keep": {
+          "default": false,
+          "description": "Keep what was restored (`restore-test` in backupd's directory), to look at.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "OffsiteTested": {
+      "description": "What a test of the newest offsite backup found. The backup is good if\n`problem_count` is 0.",
+      "properties": {
+        "added_since": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blobs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes_downloaded": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "changed_since": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deleted_since": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "docs": {
+          "description": "Documents and blobs it holds. Every blob was checked against its SHA-256.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "description": "The backup's name, when it was taken and when it was tested (ms since the\nUnix epoch).",
+          "type": "string"
+        },
+        "problem_count": {
+          "description": "Documents that didn't come back as they should have, and the first of them.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "problems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "same": {
+          "description": "Documents that came back exactly as they are on the device, and those edited,\nmade or deleted on the device since the backup.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "taken": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "tested": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "taken",
+        "tested",
+        "docs",
+        "blobs",
+        "bytes_downloaded",
+        "same",
+        "changed_since",
+        "added_since",
+        "deleted_since",
+        "problem_count",
+        "problems"
       ],
       "type": "object"
     },

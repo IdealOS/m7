@@ -86,6 +86,7 @@
 //! osctl [--socket PATH] backup restore DRIVE NAME     restore one (saving the current state as a snapshot)
 //! osctl [--socket PATH] backup offsite setup SERVER INVITE [NAME]   set up offsite backup; prints the recovery code, once
 //! osctl [--socket PATH] backup offsite now            back up offsite now (only what changed goes up)
+//! osctl [--socket PATH] backup offsite test [keep]    restore the newest offsite backup into a scratch directory and compare it with the live data
 //! osctl [--socket PATH] backup offsite mail leave-out|include       mail in offsite backups (left out by default)
 //! osctl [--socket PATH] backup offsite limit BYTES    upload rate, bytes a second (0: no limit)
 //! osctl [--socket PATH] jellyfin status               the Jellyfin server signed in to, and how syncing goes
@@ -155,7 +156,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
        osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME)
-       osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | mail leave-out|include | limit BYTES)
+       osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | test [keep] | mail leave-out|include | limit BYTES)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
        osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]
        osctl [--socket PATH] print DOC [--printer NAME|ID|ipp://HOST/ipp/print] [--pages N[-M]] [--copies N] [--media NAME] \
@@ -579,6 +580,15 @@ fn backup_command(
                     none(0)?;
                     // The first backup sends every blob: hours at a home connection's rate.
                     (method::OFFSITE_BACK_UP, json!({}), Some(Duration::from_secs(24 * 60 * 60)))
+                }
+                "test" => {
+                    let keep = match rest {
+                        [] => false,
+                        [k] if k == "keep" => true,
+                        _ => return Err("usage: backup offsite test [keep]".into()),
+                    };
+                    // Downloads the whole backup.
+                    (method::OFFSITE_TEST, json!({"keep": keep}), Some(Duration::from_secs(24 * 60 * 60)))
                 }
                 "mail" => {
                     none(1)?;
@@ -1087,6 +1097,12 @@ mod tests {
             parse_str("backup offsite now").unwrap().1,
             backup("offsite_back_up", json!({}), Some(Duration::from_secs(86400)))
         );
+        for (text, keep) in [("backup offsite test", false), ("backup offsite test keep", true)] {
+            assert_eq!(
+                parse_str(text).unwrap().1,
+                backup("offsite_test", json!({"keep": keep}), Some(Duration::from_secs(86400)))
+            );
+        }
         assert_eq!(
             parse_str("backup offsite mail include").unwrap().1,
             backup("offsite_settings", json!({"leave_out_mail": false}), None)
@@ -1105,6 +1121,7 @@ mod tests {
             "backup offsite mail maybe",
             "backup offsite limit fast",
             "backup offsite now please",
+            "backup offsite test twice",
             "backup offsite prune",
         ] {
             assert!(parse_str(bad).is_err(), "{bad}");

@@ -53,6 +53,7 @@ pub const FOLDER: &str = "idealos-backup";
 /// | `restore` | [`RestoreBackupParams`]  | [`crate::db::RestoreResult`], once done |
 /// | `offsite_setup` | [`OffsiteSetupParams`] | [`OffsiteSetUp`]: the recovery code, shown once |
 /// | `offsite_back_up` | none | [`OffsiteBackedUp`], once done |
+/// | `offsite_test` | [`OffsiteTestParams`] | [`OffsiteTested`], once done |
 /// | `offsite_settings` | [`OffsiteSettingsParams`] | [`OffsiteStatus`] |
 /// | `sync_settings` | [`SyncSettingsParams`] | [`SyncStatus`] |
 /// | `sync_now` | none | [`SyncRun`], once done |
@@ -65,6 +66,7 @@ pub mod method {
     pub const RESTORE: &str = "restore";
     pub const OFFSITE_SETUP: &str = "offsite_setup";
     pub const OFFSITE_BACK_UP: &str = "offsite_back_up";
+    pub const OFFSITE_TEST: &str = "offsite_test";
     pub const OFFSITE_SETTINGS: &str = "offsite_settings";
     pub const SYNC_SETTINGS: &str = "sync_settings";
     pub const SYNC_NOW: &str = "sync_now";
@@ -221,6 +223,12 @@ pub struct OffsiteStatus {
     /// it's still looking for what changed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busy: Option<crate::progress::Progress>,
+    /// A test of the newest backup in progress (`offsite_test`), and how the last one
+    /// that finished went.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub testing: Option<crate::progress::Progress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_test: Option<OffsiteTested>,
     /// Why the last offsite backup failed, until one succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -250,6 +258,41 @@ pub struct OffsiteSetUp {
     /// Twelve words, numbered.
     pub recovery_code: String,
     pub advice: String,
+}
+
+/// Params of `offsite_test`, which restores this device's newest offsite backup into a
+/// scratch directory and compares it with the live data, changing none of it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteTestParams {
+    /// Keep what was restored (`restore-test` in backupd's directory), to look at.
+    #[serde(default)]
+    pub keep: bool,
+}
+
+/// What a test of the newest offsite backup found. The backup is good if
+/// `problem_count` is 0.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteTested {
+    /// The backup's name, when it was taken and when it was tested (ms since the
+    /// Unix epoch).
+    pub name: String,
+    pub taken: i64,
+    pub tested: i64,
+    /// Documents and blobs it holds. Every blob was checked against its SHA-256.
+    pub docs: u64,
+    pub blobs: u64,
+    pub bytes_downloaded: u64,
+    /// Documents that came back exactly as they are on the device, and those edited,
+    /// made or deleted on the device since the backup.
+    pub same: u64,
+    pub changed_since: u64,
+    pub added_since: u64,
+    pub deleted_since: u64,
+    /// Documents that didn't come back as they should have, and the first of them.
+    pub problem_count: u64,
+    pub problems: Vec<String>,
 }
 
 /// Params of `offsite_settings`: what to change; the rest stays.

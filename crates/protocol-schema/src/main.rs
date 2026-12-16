@@ -205,6 +205,8 @@ fn document() -> Value {
     g.subschema_for::<backup::OffsiteSetUp>();
     g.subschema_for::<backup::OffsiteSettingsParams>();
     g.subschema_for::<backup::OffsiteBackedUp>();
+    g.subschema_for::<backup::OffsiteTestParams>();
+    g.subschema_for::<backup::OffsiteTested>();
     g.subschema_for::<backup::SyncStatus>();
     g.subschema_for::<backup::SyncSettingsParams>();
     g.subschema_for::<backup::SyncRun>();
