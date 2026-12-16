@@ -2,7 +2,7 @@
 //!
 //! Nothing else frees a document's bytes. Loro keeps every operation, so an update
 //! that removes a field leaves its old value in the document's state; a deleted
-//! document keeps its state for undo; and history compaction (see `retention`)
+//! document keeps its state for undo (unless it's mail: see `purge`); and history compaction (see `retention`)
 //! thins `doc_versions` and blobs, not states. SQLite reuses the pages it frees,
 //! but the file never shrinks by itself.
 //!
@@ -199,7 +199,7 @@ impl Store {
 }
 
 /// Document `row`'s bytes: its Loro state, logged updates and JSON copy.
-fn doc_bytes(conn: &Connection, row: i64) -> Result<u64> {
+pub(crate) fn doc_bytes(conn: &Connection, row: i64) -> Result<u64> {
     let n: Option<i64> = conn
         .query_row(
             "SELECT length(s.snapshot)

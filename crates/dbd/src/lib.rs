@@ -56,7 +56,7 @@ use tokio::sync::{Notify, mpsc, oneshot};
 
 pub mod snapshotter;
 use bus_client::service::{error, parse, to_value};
-use snapshotter::Snapshotter;
+use snapshotter::{Snapshotter, now_ms};
 
 /// Who a change is recorded as coming from.
 pub fn origin(from: Option<&Sender>) -> String {
@@ -462,6 +462,15 @@ pub const BATCH: Duration = Duration::from_millis(16);
 pub const COMPACT_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub const COMPACT_FIRST: Duration = Duration::from_secs(10 * 60);
 
+/// How long deleted mail can be brought back. Then dbd erases it, just before the
+/// daily compaction: Gmail has it, and maild deletes a lot by itself.
+pub const KEEP_DELETED_MAIL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// How many deleted documents are erased at a time, and the pause between batches,
+/// so requests get the store's thread in between. Erasing an email reads all its
+/// pages, about 40 KB on average, and a Pi reads its SD card at about 12 MB/s.
+pub const PURGE_BATCH: u32 = 25;
+pub const PURGE_PAUSE: Duration = Duration::from_millis(50);
+
 /// How long after starting dbd begins giving documents title rows for `find`,
 /// after the migration that adds them, so it isn't part of booting; and the
 /// pause between batches, so requests get the store's thread in between.
@@ -503,6 +512,9 @@ enum Job {
     Flush,
     /// Refresh query statistics, and check snapshots: take one if due, and prune.
     Check,
+    /// Erase a batch of mail deleted more than [`KEEP_DELETED_MAIL`] ago, from just
+    /// after cursor `after`.
+    Purge { after: i64, done: oneshot::Sender<db::Result<db::Purged>> },
     /// The daily history compaction.
     Compact,
     /// Record a blob whose file was just written.
@@ -616,12 +628,14 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
         }
     });
 
-    // The daily compaction, first a while after starting.
+    // The daily compaction, after erasing old deleted mail; first a while after
+    // starting.
     let weak_jobs = jobs.downgrade();
     tokio::spawn(async move {
         let mut every = tokio::time::interval_at(tokio::time::Instant::now() + COMPACT_FIRST, COMPACT_EVERY);
         loop {
             every.tick().await;
+            purge(&weak_jobs).await;
             let Some(jobs) = weak_jobs.upgrade() else { break };
             if jobs.send(Job::Compact).await.is_err() {
                 break;
@@ -714,6 +728,20 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
                     }
                 });
                 Job::GetBlob { hash, caller, reply }
+            }
+            // As the daily compaction: old deleted mail goes first, in batches.
+            (Incoming::Request { id, method, params, .. }, caller @ Caller::System(_))
+                if method == method::COMPACT =>
+            {
+                let reply = answer_later(&bus, id);
+                let weak_jobs = jobs.downgrade();
+                tokio::spawn(async move {
+                    purge(&weak_jobs).await;
+                    if let Some(jobs) = weak_jobs.upgrade() {
+                        let _ = jobs.send(Job::Call { caller, method, params, reply }).await;
+                    }
+                });
+                continue;
             }
             (Incoming::Request { id, method, params, .. }, caller) => {
                 Job::Call { caller, method, params, reply: answer_later(&bus, id) }
@@ -897,13 +925,18 @@ impl Worker {
         }
     }
 
+    /// Erase a batch of the mail deleted long enough ago, from just after cursor
+    /// `after`. Mail a kept snapshot still has as live stays until that snapshot
+    /// goes, so its pictures are there if the snapshot is restored.
+    fn purge(&mut self, after: i64) -> db::Result<db::Purged> {
+        let oldest = self.snapshots.list()?.iter().map(|s| s.taken).min().unwrap_or(i64::MAX);
+        let before = (now_ms() - KEEP_DELETED_MAIL.as_millis() as i64).min(oldest);
+        self.store.purge_deleted(&protocol::mail::TYPES, before, after, PURGE_BATCH)
+    }
+
     /// Thin history out and delete the blobs nothing needs, logging what went.
     fn compact(&mut self) -> db::Result<db::Compacted> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
-        let done = db::compact_history(&mut self.store, &self.blobs, now, &db::Retention::default())?;
+        let done = db::compact_history(&mut self.store, &self.blobs, now_ms(), &db::Retention::default())?;
         if done != db::Compacted::default() {
             log::info!(
                 "dbd: compacted history: {} versions, {} change sets, {} blobs ({} bytes)",
@@ -1082,6 +1115,44 @@ impl Worker {
 /// finishes: nothing else is answered meanwhile, so callers time out.
 const SLOW_JOB: Duration = Duration::from_secs(2);
 
+/// Erase the mail deleted long enough ago, a batch at a time, logging what went.
+async fn purge(jobs: &mpsc::WeakSender<Job>) {
+    let started = tokio::time::Instant::now();
+    let mut total = db::Purged::default();
+    let mut after = 0;
+    loop {
+        let Some(jobs) = jobs.upgrade() else { return };
+        let (done, answer) = oneshot::channel();
+        if jobs.send(Job::Purge { after, done }).await.is_err() {
+            return;
+        }
+        drop(jobs);
+        match answer.await {
+            Ok(Ok(p)) => {
+                total.docs += p.docs;
+                total.bytes += p.bytes;
+                let Some(next) = p.next else { break };
+                after = next;
+            }
+            // What's left goes another day.
+            Ok(Err(e)) => {
+                log::error!("dbd: erasing deleted mail: {e}");
+                break;
+            }
+            Err(_) => return,
+        }
+        tokio::time::sleep(PURGE_PAUSE).await;
+    }
+    if total.docs > 0 {
+        log::info!(
+            "dbd: erased {} deleted mail documents ({} MB) in {:.1} s",
+            total.docs,
+            total.bytes >> 20,
+            started.elapsed().as_secs_f64()
+        );
+    }
+}
+
 /// Logs the job it was started for if that took longer than [`SLOW_JOB`].
 struct SlowJob {
     started: std::time::Instant,
@@ -1104,6 +1175,7 @@ impl SlowJob {
             Job::Unwatch { .. } => "unwatch".into(),
             Job::Flush => "refreshing live queries".into(),
             Job::Check => "hourly check".into(),
+            Job::Purge { .. } => "erasing deleted mail".into(),
             Job::Compact => "compact".into(),
             Job::AddBlob { .. } => "add blob".into(),
             Job::GetBlob { .. } => "get blob".into(),
@@ -1225,6 +1297,9 @@ fn work(
                         Err(e) => log::error!("dbd: snapshot failed: {e}"),
                     },
                 }
+            }
+            Job::Purge { after, done } => {
+                let _ = done.send(w.purge(after));
             }
             Job::Compact => {
                 if let Err(e) = w.compact() {

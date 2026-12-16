@@ -473,6 +473,70 @@ async fn pinning_and_compacting_over_the_bus() {
 }
 
 #[tokio::test]
+async fn compacting_erases_mail_deleted_over_a_week_ago() {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    // More than one batch of old deleted mail, one label deleted a day ago, and a
+    // note as old as the mail.
+    let mut labels = Vec::new();
+    let (mut fresh, mut note) = (String::new(), String::new());
+    let open = |db: &std::path::Path| {
+        let mut store = db::Store::open(db).unwrap();
+        let mut make = |doc_type: &str, data: Value, deleted: i64| {
+            let id = store.create(doc_type, data.as_object().unwrap(), "t").unwrap().id;
+            store.delete(&id, "t").unwrap();
+            let sql = "UPDATE documents SET deleted = ?2 WHERE id = ?1";
+            store.connection().execute(sql, rusqlite::params![id, deleted]).unwrap();
+            id
+        };
+        for n in 0..dbd::PURGE_BATCH + 5 {
+            let data = json!({"gmailId": format!("L{n}"), "name": format!("Label {n}"), "kind": "user"});
+            labels.push(make("Label", data, now - 8 * DAY_MS));
+        }
+        fresh = make("Label", json!({"gmailId": "F", "name": "Fresh", "kind": "user"}), now - DAY_MS);
+        note = make("Note", json!({"text": "mine"}), now - 8 * DAY_MS);
+        store
+    };
+    let s = Setup::start_with("purge", open).await;
+    let c = s.client().await;
+    call(&c, "compact", Value::Null).await.unwrap();
+    for id in &labels {
+        let err = call(&c, "history", json!({"id": id})).await.unwrap_err();
+        assert_eq!(err.code(), code::NOT_FOUND);
+    }
+    for id in [&fresh, &note] {
+        assert!(call(&c, "history", json!({"id": id})).await.is_ok(), "can still be brought back");
+    }
+}
+
+#[tokio::test]
+async fn mail_a_kept_snapshot_has_is_not_erased() {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    let mut id = String::new();
+    let open = |db: &std::path::Path| {
+        let mut store = db::Store::open(db).unwrap();
+        let data = json!({"gmailId": "L", "name": "Label", "kind": "user"});
+        id = store.create("Label", data.as_object().unwrap(), "t").unwrap().id;
+        // A row after it: the newest always stays.
+        store.create("Note", json!({"n": 1}).as_object().unwrap(), "t").unwrap();
+        let dir = db.parent().unwrap().join("snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        // A snapshot from ten days ago, as a whole file, and the delete after it.
+        let name = format!("snapshot-{}-{}.db", now - 10 * DAY_MS, store.newest_change_set().unwrap());
+        store.connection().execute("VACUUM INTO ?1", [dir.join(name).to_string_lossy()]).unwrap();
+        store.delete(&id, "t").unwrap();
+        let sql = "UPDATE documents SET deleted = ?2 WHERE id = ?1";
+        store.connection().execute(sql, rusqlite::params![id, now - 8 * DAY_MS]).unwrap();
+        store
+    };
+    let s = Setup::start_with("purge-snapshot", open).await;
+    let c = s.client().await;
+    call(&c, "compact", Value::Null).await.unwrap();
+    assert!(call(&c, "history", json!({"id": id})).await.is_ok());
+}
+
+#[tokio::test]
 async fn trimming_and_vacuuming_over_the_bus() {
     let s = Setup::start("trim").await;
     let c = s.client().await;

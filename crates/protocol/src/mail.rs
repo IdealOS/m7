@@ -85,6 +85,10 @@ use serde::{Deserialize, Serialize};
 /// The name maild claims.
 pub const SERVICE: &str = "mail";
 
+/// The document types that are mail, all of which Gmail holds too: offsite backups
+/// leave them out unless asked, and dbd erases deleted ones for good after a week.
+pub const TYPES: [&str; 4] = ["Email", "Thread", "Label", "MailAccount"];
+
 /// How many messages a full sync fetches: the inbox's first, then the newest
 /// of the rest.
 pub const FULL_SYNC_MESSAGES: u32 = 2000;
