@@ -15,6 +15,8 @@ and the Rust side is IdealOS's own code.
   Keychain (`org.idealos.todo`).
 - **The rules** for filing a to-do (Inbox, Today, Upcoming, …) are the IdealOS
   Todo app's own, `apps/todo/src/todo.ts`, imported from the repo.
+- **Completed to-dos** stay ticked in their lists until the day ends, then move
+  to the Logbook (`src/logging.ts`).
 
 ## Building
 

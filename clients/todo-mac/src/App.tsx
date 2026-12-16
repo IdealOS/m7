@@ -1,12 +1,13 @@
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button, Input, TextField } from "react-aria-components";
-import { PROJECT, TODO, completedPatch, dayOf, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
+import { PROJECT, TODO, completedPatch, newTodo, orderAfter, viewTitle } from "../../../apps/todo/src/todo.ts";
 import type { Todo, View } from "../../../apps/todo/src/todo.ts";
 import type { Backend } from "./backend.ts";
 import { Detail } from "./Detail.tsx";
 import { useSyncStatus, useTodos, syncLine } from "./hooks.ts";
 import { JoinDialog } from "./Join.tsx";
+import { doneToday, useToday } from "./logging.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { TodoList } from "./TodoList.tsx";
 
@@ -21,10 +22,10 @@ export function App({ backend, now = Date.now }: Props) {
   const sync = useSyncStatus(backend);
   const [view, setView] = useState<View>({ kind: "inbox" });
   const [selected, setSelected] = useState<string | null>(null);
-  const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
   const [entry, setEntry] = useState("");
   const [joining, setJoining] = useState(false);
-  const today = dayOf(now());
+  const today = useToday(now);
+  const keep = new Set(s.todos.filter((t) => doneToday(t, today)).map((t) => t.id));
   const title = viewTitle(view, s.projects, s.areas);
   const selectedTodo = s.todos.find((t) => t.id === selected) ?? null;
   const project = view.kind === "project" ? s.projects.find((p) => p.id === view.id) : undefined;
@@ -32,7 +33,6 @@ export function App({ backend, now = Date.now }: Props) {
   const show = (v: View) => {
     setView(v);
     setSelected(null);
-    setKeep(new Set());
   };
   const add = async () => {
     const data = newTodo(entry, view, today, orderAfter(s.todos));
@@ -44,7 +44,6 @@ export function App({ backend, now = Date.now }: Props) {
     }
   };
   const done = (t: Todo, isDone: boolean) => {
-    if (isDone) setKeep(new Set([...keep, t.id]));
     void s.update(t.id, completedPatch(isDone, now()));
   };
   const newProject = async () => {
@@ -98,7 +97,7 @@ export function App({ backend, now = Date.now }: Props) {
           <TodoList
             view={view}
             title={title}
-            todos={s.todos}
+            todos={view.kind === "logbook" ? s.todos.filter((t) => !keep.has(t.id)) : s.todos}
             projects={s.projects}
             today={today}
             keep={keep}
