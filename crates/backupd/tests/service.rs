@@ -113,7 +113,8 @@ async fn back_up_then_restore_onto_a_new_device() {
     assert_eq!(first.blobs_copied, 1);
     assert!(first.bytes_copied > photo.len() as u64);
     assert!(drive.join("idealos-backup/blobs").join(&hash[..2]).join(&hash[2..]).exists());
-    // Nothing changed: the same backup, nothing copied.
+    // Nothing changed but mail: the same backup, nothing copied.
+    db(&c, "create", json!({"type": "Thread", "data": {"threadId": "1", "date": 1}})).await;
     let again: BackedUp =
         serde_json::from_value(call(&c, "back_up", json!({"drive": "dir"})).await.unwrap()).unwrap();
     assert_eq!((again.backup.name.as_str(), again.bytes_copied), (first.backup.name.as_str(), 0));
@@ -128,9 +129,20 @@ async fn back_up_then_restore_onto_a_new_device() {
     assert_eq!(status.drives[0].last.as_ref().unwrap().name, second.backup.name);
     assert_eq!(status.error, None);
 
-    // The SD card dies. A new device, with an empty database and no blobs.
+    // Back on the same device: what changed goes back, and what's new since stays.
+    let holiday = db(&c, "query", json!({"type": "Note", "where": {"title": "Holiday"}})).await;
+    db(&c, "delete", json!({"id": holiday["docs"][0]["id"]})).await;
+    db(&c, "create", json!({"type": "Note", "data": {"title": "Newest"}})).await;
+    let went = call(&c, "restore", json!({"drive": "dir", "name": second.backup.name})).await.unwrap();
+    assert_eq!(
+        (&went["changed"], &went["brought_back"], &went["deleted"]),
+        (&json!(0), &json!(1), &json!(0))
+    );
+
+    // The SD card dies. A new device, with a document of its own and no blobs.
     let new = Device::start(&tmp.0.join("new"), &drive, |_, _| {}).await;
     let n = new.client().await;
+    db(&n, "create", json!({"type": "Note", "data": {"title": "Its own"}})).await;
     found_drive(&n).await;
     let list: BackupsResult =
         serde_json::from_value(call(&n, "backups", json!({"drive": "dir"})).await.unwrap()).unwrap();
@@ -148,10 +160,17 @@ async fn back_up_then_restore_onto_a_new_device() {
     let blob = new.db_dir.join("blobs").join(&hash[..2]).join(&hash[2..]);
     assert_eq!(std::fs::read(&blob).unwrap(), photo);
     assert_eq!(db(&n, "blob_info", json!({"hash": hash})).await["refs"], 1);
-    // The new device is now the old one: its backups are this device's.
-    let list: BackupsResult =
-        serde_json::from_value(call(&n, "backups", json!({"drive": "dir"})).await.unwrap()).unwrap();
-    assert!(list.backups.iter().all(|b| b.this_device));
+    assert!(
+        std::fs::read_dir(new.db_dir.join("points"))
+            .unwrap()
+            .flatten()
+            .all(|f| { f.file_name().to_string_lossy().starts_with("points.db") })
+    );
+    // All of it can be undone.
+    call(&n, "undo_go_back", Value::Null).await.unwrap();
+    let docs = db(&n, "query", json!({"type": "Note"})).await;
+    assert_eq!(docs["docs"].as_array().unwrap().len(), 1);
+    assert_eq!(docs["docs"][0]["data"]["title"], "Its own");
 }
 
 #[tokio::test]
@@ -174,7 +193,7 @@ async fn going_back_to_a_restore_point_and_undoing_it() {
     db(&c, "update", json!({"id": note["id"], "patch": {"n": 2}})).await;
 
     let went = call(&c, "go_back", json!({"taken": taken})).await.unwrap();
-    assert_eq!(went, json!({"taken": taken, "changed": 1, "brought_back": 0}));
+    assert_eq!(went, json!({"taken": taken, "changed": 1, "brought_back": 0, "deleted": 0}));
     assert_eq!(n().await, 1);
     // Going back again changes nothing, and leaves the first to undo.
     assert_eq!(call(&c, "go_back", json!({"taken": taken})).await.unwrap()["changed"], 0);

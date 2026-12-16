@@ -78,7 +78,7 @@ lives in blobs, named by their SHA-256.
 | `pin` | `{id, change_set, pinned?}` | null: history compaction keeps that version |
 | `restore_points` | none | `{points: [{taken, change_set, docs}], bytes}`, newest first |
 | `take_restore_point` | none | `{taken?}`: the new one, or nothing if nothing changed |
-| `go_back` | `{taken, docs?}` | `{change_set?, changed, brought_back, same}`: documents put back as they were |
+| `go_back` | `{taken, docs?, file?, replace?}` | `{change_set?, changed, brought_back, deleted, same}`: documents put back as they were |
 | `compact` | none | `{versions, change_sets, blobs, blob_bytes}`: what it removed |
 
 `restore`, `go_back` and `compact` are for system services and tools (an app may `pin`
@@ -135,9 +135,9 @@ and restores them; and backs them up, encrypted, to a backup server
 | `setup` | `{drive}` | null: the drive is now a backup drive |
 | `back_up` | `{drive}` | `{backup, blobs_copied, bytes_copied, pruned}` once done |
 | `backups` | `{drive}` | `{backups}`, newest first, every device's |
-| `restore` | `{drive, name}` | `{saved}`: dbd's snapshot of the state it replaced |
-| `go_back` | `{taken}` | `{taken, changed, brought_back}`: dbd's `go_back` to one of its `restore_points`, for apps |
-| `undo_go_back` | none | null: the last `go_back` is undone |
+| `restore` | `{drive, name}` | `{taken, changed, brought_back, deleted}` |
+| `go_back` | `{taken}` | `{taken, changed, brought_back, deleted}`: dbd's `go_back` to one of its `restore_points`, for apps |
+| `undo_go_back` | none | null: the last `go_back` or `restore` is undone |
 | `offsite_setup` | `{server, invite, name?}` | `{recovery_code, advice}`: the code, shown this once |
 | `offsite_back_up` | none | `{name, taken, docs, blobs, left_out_docs, left_out_bytes, pieces_uploaded, objects_uploaded, bytes_uploaded, bytes_total}` once done |
 | `offsite_test` | `{keep?}` | `{name, taken, tested, docs, blobs, bytes_downloaded, same, changed_since, added_since, deleted_since, problem_count, problems}` once done: the newest backup restored into a scratch directory and compared with the live data |
@@ -145,13 +145,20 @@ and restores them; and backs them up, encrypted, to a backup server
 
 A drive (`sda1`) is a backup drive once it holds an `idealos-backup` folder. It
 gets a backup when it's set up, whenever it's plugged in and its newest backup
-is over an hour old, and daily while it stays in. A backup is a fresh snapshot of
-the database plus the blobs it records that the drive doesn't have yet. Each
-device keeps its newest 30. Restoring a backup of another device makes this
-device that one. Error codes: `not_found`, `busy`, `not_set_up`, `failed`.
+is over an hour old, and daily while it stays in. A backup is a restore point (see
+`db`) in a file of its own: every document but mail, which Gmail holds, plus the
+blobs they refer to that the drive doesn't have yet. Each device keeps a day's
+backups, then the last of each day for 30 days and of each week for a year.
 
-On the drive: `idealos-backup/<device>/backup-<ms>-<change set>.db` and
-`idealos-backup/blobs/ab/cdef…`. Backups hold documents and blobs only, not
+Restoring a backup of this device puts its documents back as they were, and leaves
+ones made since. A backup of another device replaces every document but mail with
+its own, so a new SD card gets its data back; the device keeps its own name for
+backups. Either way it's one change, which `undo_go_back` undoes.
+Error codes: `not_found`, `busy`, `not_set_up`, `failed`.
+
+On the drive: `idealos-backup/<device>/backup-<ms>-<change set>.docs` and
+`idealos-backup/blobs/ab/cdef…`. Backups used to be whole databases (`.db`); those
+still restore, without their mail. Backups hold documents and blobs only, not
 secrets or Wi-Fi passwords, and aren't encrypted yet.
 
 Offsite: `offsite_setup` enrols the device with an invite code made on the server

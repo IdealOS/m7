@@ -1,12 +1,11 @@
 //! The `backup` service: backs the database and its blobs up to a USB drive, and
 //! restores them (see [`protocol::backup`] for the methods and the drive's layout).
 //!
-//! backupd asks dbd for a fresh snapshot, then writes it to the drive as a
-//! database file, with the blobs it records ([`set`]); blob files and snapshots
-//! are read straight from dbd's directories (snapshots through
-//! [`::db::Snapshots::export`]). Restoring copies the blobs back into dbd's blob
-//! directory, puts the backup's database in dbd's snapshot directory, and asks dbd
-//! to restore it.
+//! A backup is the documents, but for mail, in a file of its own, and the blobs they
+//! refer to ([`set`]). backupd reads both straight from dbd's directory, the database
+//! through a read-only connection beside dbd's. Restoring copies the blobs back into
+//! dbd's blob directory and the file into its restore points directory, and asks dbd
+//! to go back to it.
 //!
 //! It looks for drives every [`POLL`] ([`drives`]). When a backup drive appears it
 //! backs up if this device's newest backup there is over [`ON_PLUG_IN`] old, and
@@ -35,13 +34,12 @@ use std::time::Duration;
 use bus_client::{Client, Incoming, activity};
 use protocol::BusError;
 use protocol::backup::{
-    BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, GoBackToParams, KEEP,
-    OffsiteBackedUp, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus,
-    OffsiteTestParams, OffsiteTested, RestoreBackupParams, SERVICE, SyncRun, SyncSettingsParams, SyncStatus,
-    WentBack, code, method,
+    BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, GoBackToParams, OffsiteBackedUp,
+    OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, OffsiteTestParams, OffsiteTested,
+    RestoreBackupParams, SERVICE, SyncRun, SyncSettingsParams, SyncStatus, WentBack, code, method,
 };
 use protocol::bus::code as bus_code;
-use protocol::db::{self, RestoreResult, SnapshotInfo, StatsResult};
+use protocol::db::{self, StatsResult};
 use protocol::progress::Progress;
 use protocol::secrets;
 use serde::de::DeserializeOwned;
@@ -60,13 +58,14 @@ pub const ON_PLUG_IN: Duration = Duration::from_secs(60 * 60);
 pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often sync runs while it's on.
 pub const SYNC_EVERY: Duration = Duration::from_secs(60);
-/// How long dbd gets to snapshot or restore a large database.
+/// How long dbd gets to put every document back.
 const DB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// What backupd needs to know.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Where dbd keeps its snapshots (`snapshots/`) and blobs (`blobs/`):
+    /// Where dbd keeps its database (`idealos.db`), blobs (`blobs/`) and restore points
+    /// (`points/`):
     /// `/data/db` on the device.
     pub db_dir: PathBuf,
     pub drives: Drives,
@@ -317,24 +316,17 @@ impl Service {
     }
 
     async fn back_up_now(self: &Arc<Self>, drive: &str) -> Result<BackedUp, BusError> {
-        let device = self.device().await?;
-        let snap: SnapshotInfo = call(&self.bus, db::method::SNAPSHOT, json!({}), Some(DB_TIMEOUT)).await?;
         let id = drive.to_owned();
         let mut progress = self.progress();
         self.with_drive(move |this| {
             let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
             let set = BackupSet::open(&mount.path)
                 .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive yet")))?;
-            let snapshots = ::db::Snapshots::new(this.config.db_dir.join("snapshots"))
-                .map_err(|e| error(code::FAILED, e.to_string()))?;
-            let written = set.back_up(
-                &snapshots,
-                &snap.name,
-                &device,
-                &this.config.db_dir.join("blobs"),
-                &mut progress,
-            )?;
-            let pruned = set.prune(&device, KEEP)?;
+            let (db, blobs) = (this.config.db_dir.join("idealos.db"), this.config.db_dir.join("blobs"));
+            let (mail, now) = (offsite::MAIL_TYPES.map(String::from), now_ms());
+            let again = ON_PLUG_IN.as_millis() as i64;
+            let written = set.back_up(&db, &mail, &blobs, now, again, &mut progress)?;
+            let pruned = set.prune(&written.backup.device, &mail, now)?;
             Ok(BackedUp {
                 backup: written.backup,
                 blobs_copied: written.blobs_copied,
@@ -357,19 +349,19 @@ impl Service {
         .await
     }
 
-    async fn restore(self: &Arc<Self>, p: RestoreBackupParams) -> Result<RestoreResult, BusError> {
+    async fn restore(self: &Arc<Self>, p: RestoreBackupParams) -> Result<WentBack, BusError> {
         self.start(&p.drive, Doing::Restoring)?;
         let result = self.restore_now(&p).await;
         self.finish(&result);
         match &result {
-            Ok(_) => {
-                log::warn!("backupd: restored {} from {}", p.name, p.drive);
-                // The device may be another one now.
-                self.update(|s| s.device = None);
-                let device = self.device().await.unwrap_or_default();
-                log::info!("backupd: this device is {device}");
-                self.reinspect(&p.drive).await;
-            }
+            Ok(w) => log::warn!(
+                "backupd: restored {} from {}: {} documents put back, {} brought back, {} deleted",
+                p.name,
+                p.drive,
+                w.changed,
+                w.brought_back,
+                w.deleted
+            ),
             Err(e) => log::error!("backupd: restoring {} failed: {}", p.name, e.message),
         }
         result
@@ -378,9 +370,15 @@ impl Service {
     /// Go back to a restore point, for an app: dbd takes `go_back` only from system
     /// services.
     async fn go_back(self: &Arc<Self>, p: GoBackToParams) -> Result<WentBack, BusError> {
-        let done: db::GoBackResult =
-            call(&self.bus, db::method::GO_BACK, json!({"taken": p.taken}), Some(DB_TIMEOUT)).await?;
-        let went = WentBack { taken: p.taken, changed: done.changed, brought_back: done.brought_back };
+        self.go_back_with(json!({"taken": p.taken})).await
+    }
+
+    /// dbd's `go_back` with `params`, remembered so it can be undone.
+    async fn go_back_with(self: &Arc<Self>, params: Value) -> Result<WentBack, BusError> {
+        let taken = params["taken"].as_i64().unwrap_or_default();
+        let done: db::GoBackResult = call(&self.bus, db::method::GO_BACK, params, Some(DB_TIMEOUT)).await?;
+        let went =
+            WentBack { taken, changed: done.changed, brought_back: done.brought_back, deleted: done.deleted };
         // Having changed nothing, it leaves an earlier one to undo.
         if done.change_set.is_some() {
             self.update(|s| {
@@ -405,21 +403,33 @@ impl Service {
         Ok(())
     }
 
-    async fn restore_now(self: &Arc<Self>, p: &RestoreBackupParams) -> Result<RestoreResult, BusError> {
+    async fn restore_now(self: &Arc<Self>, p: &RestoreBackupParams) -> Result<WentBack, BusError> {
+        let device = self.device().await?;
         let (id, name) = (p.drive.clone(), p.name.clone());
         let mut progress = self.progress();
-        // Blobs first, so the restored database finds every one it refers to.
-        let snapshot = self
+        // Where dbd's `go_back` looks for it.
+        let file = format!("restore-{}.docs", uuid::Uuid::now_v7());
+        let at = self.config.db_dir.join("points").join(&file);
+        let to = at.clone();
+        // Blobs too, so the documents find every one they refer to.
+        let fetched = self
             .with_drive(move |this| {
                 let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
                 let set = BackupSet::open(&mount.path)
                     .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
-                let (backup, _) =
-                    set.restore_blobs(&name, &this.config.db_dir.join("blobs"), &mut progress)?;
-                Ok(set::place_snapshot(&backup, &this.config.db_dir.join("snapshots"))?)
+                let mail = offsite::MAIL_TYPES.map(String::from);
+                Ok(set.fetch(&name, &mail, &this.config.db_dir.join("blobs"), &to, &mut progress)?)
             })
-            .await?;
-        call(&self.bus, db::method::RESTORE, json!({"name": snapshot, "adopt": true}), Some(DB_TIMEOUT)).await
+            .await;
+        let result = match fetched {
+            Ok(taken) => {
+                let other = !p.name.starts_with(&format!("{device}/"));
+                self.go_back_with(json!({"taken": taken, "file": file, "replace": other})).await
+            }
+            Err(e) => Err(e),
+        };
+        let _ = std::fs::remove_file(&at);
+        result
     }
 
     /// Back up to every backup drive that's due.

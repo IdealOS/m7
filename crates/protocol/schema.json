@@ -590,13 +590,13 @@
           "type": "integer"
         },
         "bytes_copied": {
-          "description": "Bytes copied this time, the database included.",
+          "description": "Bytes copied this time, the documents included.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
         "pruned": {
-          "description": "Old backups deleted to keep `KEEP`.",
+          "description": "Old backups deleted, as they thin out with age.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -663,7 +663,7 @@
       "description": "One backup on a drive.",
       "properties": {
         "bytes": {
-          "description": "The database copy's size; its blobs are shared and not counted.",
+          "description": "The size of its documents; its blobs are shared and not counted.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -755,7 +755,7 @@
               "type": "null"
             }
           ],
-          "description": "The last `go_back`, while `undo_go_back` can undo it: until it has, or backupd\nrestarts."
+          "description": "The last `go_back` or `restore`, while `undo_go_back` can undo it: until it has, or backupd\nrestarts."
         }
       },
       "required": [
@@ -2384,6 +2384,17 @@
             "null"
           ]
         },
+        "file": {
+          "description": "The point is a backup's, in the file of this name in dbd's `points` directory,\nand the blobs it needs are in dbd's blob directory: backupd puts them there.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "replace": {
+          "description": "Delete the documents it doesn't hold, other than mail: for a backup of another\ndevice, whose settings and apps would otherwise be there twice.",
+          "type": "boolean"
+        },
         "taken": {
           "description": "The restore point's `taken`.",
           "format": "int64",
@@ -2399,7 +2410,7 @@
       "description": "Result of `go_back`.",
       "properties": {
         "brought_back": {
-          "description": "Deleted documents brought back.",
+          "description": "Deleted documents brought back, and ones this device never had.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -2418,6 +2429,12 @@
           "minimum": 0,
           "type": "integer"
         },
+        "deleted": {
+          "description": "Documents deleted by `replace`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "same": {
           "description": "Documents that were the same already.",
           "format": "uint64",
@@ -2428,6 +2445,7 @@
       "required": [
         "changed",
         "brought_back",
+        "deleted",
         "same"
       ],
       "type": "object"
@@ -7014,7 +7032,7 @@
       "type": "object"
     },
     "RestoreBackupParams": {
-      "description": "Params of `restore`: replace the database with backup `name` from `drive`,\nbringing its blobs back too. The state replaced is kept as a snapshot, so the\nrestore can be undone. A backup of another device makes this device that one.",
+      "description": "Params of `restore`: put documents back as they were in backup `name` from `drive`,\nbringing its blobs back too. A backup of another device replaces every document\nbut mail with its own.",
       "properties": {
         "drive": {
           "type": "string"
@@ -10490,10 +10508,10 @@
       "type": "object"
     },
     "WentBack": {
-      "description": "What a `go_back` did.",
+      "description": "What a `go_back` or `restore` did.",
       "properties": {
         "brought_back": {
-          "description": "Deleted documents brought back.",
+          "description": "Deleted documents brought back, and ones this device never had.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -10504,8 +10522,14 @@
           "minimum": 0,
           "type": "integer"
         },
+        "deleted": {
+          "description": "Documents deleted, as another device's backup replaced them.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "taken": {
-          "description": "The restore point's `taken`.",
+          "description": "The restore point's or backup's `taken`.",
           "format": "int64",
           "type": "integer"
         }
@@ -10513,7 +10537,8 @@
       "required": [
         "taken",
         "changed",
-        "brought_back"
+        "brought_back",
+        "deleted"
       ],
       "type": "object"
     },

@@ -1,7 +1,7 @@
 //! `backupd [--db-dir DIR] [--state-dir DIR] [--dir PATH] [--manual] [--socket PATH]`:
 //! run the `backup` service.
 //!
-//! dbd's snapshots and blobs are read from `DIR/snapshots` and `DIR/blobs`
+//! dbd's database and blobs are read from `DIR/idealos.db` and `DIR/blobs`
 //! (`/data/db` on the device, as dbd keeps them). Drives are USB drives holding
 //! exFAT, unless `--dir` makes a directory stand in for one (for development).
 //! `--manual` turns off the automatic backups (when a backup drive is plugged in, and

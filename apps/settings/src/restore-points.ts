@@ -11,7 +11,8 @@ export const FIRST_POINTS = 5;
 export function wentBackLine(w: WentBack, at: string): string {
   const did = [
     w.changed > 0 ? `${countText(w.changed, "document", "documents")} put back as ${w.changed === 1 ? "it was" : "they were"}` : "",
-    w.brought_back > 0 ? `${countText(w.brought_back, "deleted document", "deleted documents")} brought back` : "",
+    w.brought_back > 0 ? `${countText(w.brought_back, "document", "documents")} brought back` : "",
+    w.deleted > 0 ? `${countText(w.deleted, "document", "documents")} replaced` : "",
   ].filter((s) => s !== "");
   return did.length ? `Went back to ${at}: ${did.join(", ")}.` : `Nothing has changed since ${at}.`;
 }

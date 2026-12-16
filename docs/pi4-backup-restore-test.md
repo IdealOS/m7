@@ -1,5 +1,9 @@
 # Pi 4 test plan: back up to a USB stick, restore onto a new card
 
+> Written when a backup was a copy of the whole database. Backups are now only the
+> documents, without mail ([api.md](api.md#backup-backups-to-a-usb-drive-and-offsite)),
+> so the sizes and times below no longer apply, and a restored device keeps its own name.
+
 **Status:** not run. Written 2026-12-02 from the code on main (b7eac41) and a
 read-only look at the Pi 4 the same day.
 
