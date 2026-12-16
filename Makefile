@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-census html-compare fuzz bench-html slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-census html-compare fuzz bench-html slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -86,6 +86,9 @@ app-shots:         ## Every app but the web browser, each window alone, to targe
 
 desktop-shots:     ## Whole desktops, the scenes in tools/desktop-shots/, to target/desktop-shots/: pictures, and videos the scenes ask for (needs ffmpeg) (SCALE=1, SCENES="candy-cane-snow", OUT_DIR=dir, VIDEO_DIR=dir or none)
 	node tools/desktop-shots.ts --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/desktop-shots) $(if $(VIDEO_DIR),--videos $(VIDEO_DIR)) $(SCENES)
+
+demo-videos:       ## Demo videos of the apps, the scenes in tools/demos/, filmed to target/demos/ (needs ffmpeg) (SCENES="mail cards", OUT_DIR=dir)
+	node tools/demo-videos.ts --out $(or $(OUT_DIR),target/demos) $(SCENES)
 
 test:
 	cargo test --workspace

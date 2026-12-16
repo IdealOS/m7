@@ -39,6 +39,7 @@ make screenshot    # render the demo offscreen to docs/screenshots/phase0.png
 make gallery-shot  # the widget gallery's whole window to docs/screenshots/gallery.png (see below)
 make app-shots     # every app's window but the web browser's, to target/app-shots/ (see below)
 make desktop-shots # whole desktops of several apps (tools/desktop-shots/), to target/desktop-shots/
+make demo-videos   # demo videos of the apps (tools/demos/), to target/demos/ (see below)
 make test          # all Rust tests (includes a real GPU render-and-readback test)
 make lint          # rustfmt, clippy, and the device-only compositor build
 make lint-device   # clippy on the Linux-only KMS code, in the build VM
@@ -173,7 +174,7 @@ on them, to `target/desktop-shots/NAME.png`: one for each scene in
 size and theme, the settings to start with (candy-cane title bars, the
 background), and each window's app, place, size and clicks; each app's
 `screenshot.json` documents come too. The `desktop-shot` example
-(`crates/app-host/examples/desktop-shot.rs`) runs them with the same stand-in
+(`crates/app-host/examples/desktop-shot/`) runs them with the same stand-in
 services as `app-shot`, and holds the clock, the snow and animated shaders
 still, so the same scene gives the same picture every time. CI captures them to
 [`docs/screenshots/desktops/`](docs/screenshots/desktops/) beside the app
@@ -190,6 +191,24 @@ each run (its "desktop-videos" artifact) rather than committing them.
 make desktop-shots SCENES="candy-cane-snow shader-lab-wave"   # just these
 make desktop-shots SCALE=1 OUT_DIR=/tmp/desk                  # smaller, elsewhere
 make desktop-shots VIDEO_DIR=none                             # pictures only
+```
+
+### Demo videos
+
+`make demo-videos` films the apps being used, to `target/demos/NAME.mp4`
+(1920x1080, 60 frames a second): one for each scene in
+[`tools/demos/`](tools/demos/). It needs ffmpeg. A scene sets up a desktop as
+above, then its `film` lists what to do on camera: text to click, points to click
+or drag between, typing, keys, scrolling, waits, captions, and new mail arriving.
+The pointer glides from one to the next. The documents and mail are made up, so
+nothing of yours is in a video, and games deal the same cards every time, so you
+can film a scene again after the app changes. The steps are listed at the top of
+`crates/app-host/examples/desktop-shot/main.rs`. To add a demo, add a JSON file to
+tools/demos/.
+
+```sh
+make demo-videos SCENES="mail"             # just this one
+make demo-videos OUT_DIR=~/Movies/idealos  # elsewhere
 ```
 
 ### Inspecting layout
