@@ -4,7 +4,7 @@
 use protocol::{NodeId, NodeKind, SceneOp};
 use serde_json::{Value, json};
 
-use crate::scene::ROOT;
+use crate::scene::{ROOT, Scene};
 use crate::wm::TITLE_BAR_HEIGHT;
 
 pub const DESKTOP: NodeId = 1;
@@ -54,8 +54,13 @@ pub fn build(w: f32, h: f32, windows: usize) -> Vec<SceneOp> {
         }),
     );
 
+    // Title bars as tall as the built-in sheet says, as an app's window has them.
+    let bar = match windows {
+        0 => TITLE_BAR_HEIGHT,
+        _ => Scene::new().sheet_style(NodeKind::Rect, "titlebar").height.unwrap_or(TITLE_BAR_HEIGHT),
+    };
     for i in 0..windows {
-        add_window(&mut b, i, w, h);
+        add_window(&mut b, i, w, h, bar);
     }
 
     // The top bar goes last so it stays above every window.
@@ -97,7 +102,7 @@ pub fn hud(text: &str) -> SceneOp {
     SceneOp::Set { id: HUD, props: json!({"text": text}).as_object().expect("object").clone() }
 }
 
-fn add_window(b: &mut Builder, i: usize, screen_w: f32, screen_h: f32) {
+fn add_window(b: &mut Builder, i: usize, screen_w: f32, screen_h: f32, bar: f32) {
     let (ww, wh) = (380.0_f32, 260.0_f32);
     // Cascade in columns of ten so twenty windows fill a laptop-sized screen.
     let col = (i / 10) as f32;
@@ -112,7 +117,7 @@ fn add_window(b: &mut Builder, i: usize, screen_w: f32, screen_h: f32) {
         id,
         ROOT,
         NodeKind::Group,
-        json!({"window": true, "x": x, "y": y, "w": ww, "h": wh, "clip": true, "title": format!("{app} — window {}", i + 1)}),
+        json!({"window": true, "x": x, "y": y, "w": ww, "h": wh, "clip": true, "title_height": bar, "title": format!("{app} — window {}", i + 1)}),
     );
     // Body with a hairline border, then the title bar on top of it.
     b.node(
@@ -125,28 +130,28 @@ fn add_window(b: &mut Builder, i: usize, screen_w: f32, screen_h: f32) {
         id + 2,
         id,
         NodeKind::Rect,
-        json!({"x": 1, "y": 1, "w": ww - 2.0, "h": TITLE_BAR_HEIGHT - 1.0, "radius": 9, "color": "$surface-alt"}),
+        json!({"x": 1, "y": 1, "w": ww - 2.0, "h": bar - 1.0, "radius": 9, "color": "$surface-alt"}),
     );
     b.node(
         id + 3,
         id,
         NodeKind::Rect,
-        json!({"x": 1, "y": TITLE_BAR_HEIGHT - 12.0, "w": ww - 2.0, "h": 12, "color": "$surface-alt"}),
+        json!({"x": 1, "y": bar - 12.0, "w": ww - 2.0, "h": 12, "color": "$surface-alt"}),
     );
-    b.node(id + 4, id, NodeKind::Rect, json!({"y": TITLE_BAR_HEIGHT, "w": ww, "h": 1, "color": "$border"}));
+    b.node(id + 4, id, NodeKind::Rect, json!({"y": bar, "w": ww, "h": 1, "color": "$border"}));
     for (j, c) in ["#f87171", "#fbbf24", "#34d399"].iter().enumerate() {
         b.node(
             id + 5 + j as NodeId,
             id,
             NodeKind::Rect,
-            json!({"x": 14.0 + j as f32 * 18.0, "y": 12, "w": 12, "h": 12, "radius": 6, "color": c}),
+            json!({"x": 14.0 + j as f32 * 18.0, "y": ((bar - 12.0) / 2.0).round(), "w": 12, "h": 12, "radius": 6, "color": c}),
         );
     }
     b.node(
         id + 10,
         id,
         NodeKind::Text,
-        json!({"x": 74, "y": 9, "w": ww - 90.0, "h": 20, "text": format!("{app} — window {}", i + 1), "size": 13, "weight": "bold", "color": "$text"}),
+        json!({"x": 74, "y": ((bar - 17.0) / 2.0).round(), "w": ww - 90.0, "h": 20, "text": format!("{app} — window {}", i + 1), "size": 13, "weight": "bold", "color": "$text"}),
     );
 
     // Body: an accent chip, a heading and a few lines of text.

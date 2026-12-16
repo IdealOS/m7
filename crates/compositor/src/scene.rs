@@ -526,6 +526,8 @@ pub struct Inset {
 }
 
 impl QuadItem {
+    /// The bottom right and bottom left corners square.
+    pub const SQUARE_BOTTOM: u8 = 0b1100;
     /// All four corners square.
     pub const SQUARE_ALL: u8 = 0b1111;
 
@@ -2266,7 +2268,8 @@ impl Scene {
     /// window chrome, which is the same in every window.
     pub fn sheet_style(&self, kind: NodeKind, class: &str) -> Style {
         let scope = &self.styles.scope;
-        let info = crate::style::NodeInfo { kind, classes: vec![class], states: Vec::new() };
+        let info =
+            crate::style::NodeInfo { kind, classes: class.split_whitespace().collect(), states: Vec::new() };
         scope.compute(&scope.root(None), &info)
     }
 

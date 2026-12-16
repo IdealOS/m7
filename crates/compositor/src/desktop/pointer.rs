@@ -812,11 +812,9 @@ impl Desktop {
         let class = crate::apps::titlebar_class(on);
         let windows: Vec<u64> = self.apps.windows().collect();
         for w in windows {
-            let Some([bar, fill, _]) = self.apps.title_parts(w) else { continue };
-            for part in [bar, fill] {
-                if self.scene.node(part).is_some() {
-                    self.set(part, json!({ "class": class }));
-                }
+            let Some([bar, _]) = self.apps.title_parts(w) else { continue };
+            if self.scene.node(bar).is_some() {
+                self.set(bar, json!({ "class": class }));
             }
             if let Some(back) = self.apps.title_back(w).filter(|&b| self.scene.node(b).is_some()) {
                 self.set(back, json!({ "hidden": !on }));
@@ -824,8 +822,9 @@ impl Desktop {
         }
     }
 
-    /// Make title bars as tall as the system sheet says: `.titlebar`'s `height`,
-    /// or where it has none, as tall as the title's font (`.window-title`, see
+    /// Make title bars as tall as the system sheet says: `.titlebar`'s `height`
+    /// (or `.candy-titlebar`'s, while they're candy canes), or where it has none,
+    /// as tall as the title's font (`.window-title`, see
     /// [`crate::apps::title_bar_height`]). Both are the same for every window, so
     /// they come from the sheet, not a window, and a window opens at the right
     /// height. A changed font measures every title again, for the candy-cane
@@ -833,7 +832,8 @@ impl Desktop {
     pub(super) fn fit_title_bars(&mut self) {
         let size = self.scene.sheet_style(NodeKind::Text, "window-title").font.size;
         let line = crate::apps::title_line(size);
-        let height = match self.scene.sheet_style(NodeKind::Rect, "titlebar").height {
+        let bar = crate::apps::titlebar_class(self.apps.candy_cane);
+        let height = match self.scene.sheet_style(NodeKind::Rect, bar).height {
             // Never shorter than the title.
             Some(h) => h.round().max(line + 2.0).min(120.0),
             None => crate::apps::title_bar_height(size),
@@ -853,7 +853,7 @@ impl Desktop {
     /// Fit the backing behind window `window`'s title (shown with candy-cane title
     /// bars) to the title's text, measured in the font it's drawn in.
     pub(super) fn measure_title(&mut self, window: u64) {
-        let Some([_, _, title]) = self.apps.title_parts(window) else { return };
+        let Some([_, title]) = self.apps.title_parts(window) else { return };
         let text = self.prop(title, "text").and_then(Value::as_str).unwrap_or_default().to_owned();
         let font = self.font_of(title);
         let width = if text.is_empty() { 0.0 } else { self.layout.text_width(&text, &font) };

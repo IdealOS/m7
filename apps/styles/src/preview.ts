@@ -8,9 +8,10 @@ import {
   button, buttonGroup, checkbox, details, graph, hstack, image, label, menu, progress, scroll, select, signal, slider, split, table, textArea,
   textField, toggle, toolbar, vstack, type UiNode,
 } from "@idealos/sdk";
+import { titleBarHeight } from "./controls.ts";
 import type { Editing } from "./editing.ts";
 import type { Panel } from "./panel.ts";
-import { stateStrip } from "./strip.ts";
+import { type BarHeight, stateStrip } from "./strip.ts";
 
 const BOOKS = [
   ["Middlemarch", "George Eliot"],
@@ -27,7 +28,7 @@ type Show = (id: string, key?: string) => void;
 
 /** Each section's sample, by its id. What takes a press itself opens its section
  * as it's used; the rest open it when pressed anywhere. */
-function samples(show: Show, system: () => boolean): Record<string, () => UiNode[]> {
+function samples(show: Show, system: () => boolean, barHeight: BarHeight): Record<string, () => UiNode[]> {
   const [on, setOn] = signal(true);
   const [level, setLevel] = signal(60);
   const [picked, setPicked] = signal<readonly number[]>([1]);
@@ -40,14 +41,20 @@ function samples(show: Show, system: () => boolean): Record<string, () => UiNode
     show("slider");
   };
   const note = (text: string) => label({ text, color: "$muted", size: 12 });
-  const titleBar = (candy: string) =>
-    hstack(
-      { class: `titlebar${candy}`, h: 28, align: "center", gap: 2, padding: [0, 4] },
-      button({ icon: "x", class: "titlebar-button close-button", w: 20, h: 20 }),
-      button({ icon: "minus", class: "titlebar-button min-button", w: 20, h: 20 }),
+  const titleBar = (candy: string) => {
+    const h = () => barHeight(candy ? "candy-titlebar" : "titlebar");
+    // As the compositor sizes them: two thirds of the bar, their icons about half that.
+    const size = () => Math.round((h() * 2) / 3);
+    const frameButton = (icon: "x" | "minus" | "menu", cls: string) =>
+      button({ icon, class: `titlebar-button ${cls}`, w: size, h: size, size: () => Math.round((size() * 13) / 24) });
+    return hstack(
+      { class: `titlebar${candy}`, h, align: "center", gap: 2, padding: [0, 4] },
+      frameButton("x", "close-button"),
+      frameButton("minus", "min-button"),
       hstack({ grow: 1, justify: "center" }, hstack({ padding: [0, 6], class: candy && "candy-title-back" }, label({ text: "A window", class: "window-title" }))),
-      button({ icon: "menu", class: "titlebar-button menu-button", w: 20, h: 20 }),
+      frameButton("menu", "menu-button"),
     );
+  };
   const sampleWindow = (candy = "") =>
     vstack(
       { class: "window sample-window", w: 220, gap: 0 },
@@ -138,7 +145,11 @@ function samples(show: Show, system: () => boolean): Record<string, () => UiNode
 
 export function previewPane(e: Editing, sections: readonly { id: string; title: string; system?: boolean }[], panel: Panel): UiNode {
   const system = () => e.target() === "system";
-  const all = samples(panel.show, system);
+  const barHeight: BarHeight = (cls) => {
+    const style = e.cascade().computed({ root: false, kind: null, class: cls, state: null }, e.theme(), ["titlebar"]);
+    return titleBarHeight(style.get("height")?.value);
+  };
+  const all = samples(panel.show, system, barHeight);
   // The theme is everything's, so its sample is everything.
   const shown = (id: string, systems = false) => {
     if (systems && !system()) return false;
@@ -147,7 +158,7 @@ export function previewPane(e: Editing, sections: readonly { id: string; title: 
   };
   return vstack(
     { grow: 1, gap: 0, style: () => (system() ? null : e.css()) },
-    stateStrip(panel),
+    stateStrip(panel, barHeight),
     scroll(
       { padding: 16, gap: 16, grow: 1 },
       label({

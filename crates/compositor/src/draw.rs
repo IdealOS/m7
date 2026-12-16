@@ -723,6 +723,7 @@ pub fn draw(
             // its own `gradient` replaces the gradient.
             let fill = color(p, "color", style, fill);
             let border = color(p, "border_color", style, border);
+            let first = o.layer.quads.len();
             let at = o.background(
                 rect,
                 style,
@@ -745,6 +746,12 @@ pub fn draw(
                 // whatever it's filled with, a flat colour too.
                 let grain = p.get("gradient_grain").and_then(Value::as_f64).map_or(sheets, |g| g as f32);
                 with_grain(quad, grain);
+            }
+            // A window's title bar: the sheet's radius rounds its top only.
+            if flag(p, "_square_bottom") {
+                for quad in &mut o.layer.quads[first..] {
+                    quad.square |= QuadItem::SQUARE_BOTTOM;
+                }
             }
         }
         NodeKind::Text | NodeKind::Label => {

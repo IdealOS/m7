@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { cascade } from "../src/cascade.ts";
 import { ALL, SECTIONS } from "../src/catalog.ts";
 import {
-  type Control, controlFor, convert, isSize, parseFont, printFont, printSizes, shortest, shownColor, typedSize, variableControl, withAlpha,
+  type Control, controlFor, convert, isSize, parseFont, printFont, printSizes, shortest, shownColor, titleBarHeight, typedSize, variableControl, withAlpha,
 } from "../src/controls.ts";
 import { iconsFor } from "../src/icons.ts";
 import { writeBackground, writeOutlines, writeShadows } from "../src/layers.ts";
@@ -176,4 +176,13 @@ test("the icon picker finds icons by words in any order, the likely ones first",
   assert.deepEqual(iconsFor(all, " "), ["chevron-right", "chevron-down", "arrow-down", "circle-chevron-right", "bug"]);
   assert.deepEqual(iconsFor(all, "right Chev"), ["chevron-right", "circle-chevron-right"]);
   assert.deepEqual(iconsFor(all, "nope"), []);
+});
+
+test("a sample title bar is as tall as the compositor draws one", () => {
+  assert.equal(titleBarHeight("44px"), 44);
+  assert.equal(titleBarHeight("2rem"), 32);
+  assert.equal(titleBarHeight("4px"), 19, "never shorter than its title");
+  assert.equal(titleBarHeight("500px"), 120);
+  assert.equal(titleBarHeight("calc(1rem + 2px)"), 28);
+  assert.equal(titleBarHeight(undefined), 28);
 });

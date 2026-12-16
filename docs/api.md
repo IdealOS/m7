@@ -1379,10 +1379,14 @@ example, an edit that lifts the active window higher:
 ```
 
 The close, maximize and minimize buttons are at the title bar's left end, and
-the app menu's button at its right end. The title bar's height comes from
-`.window-title`'s `font-size`: 2.75 times it (36px for the built-in 13px), with
-the buttons two thirds of that, so `.window-title { font-size: 16px }` in an
-edit to the system sheet (`make style-watch`) makes every title bar 44px tall.
+the app menu's button at its right end. The title bar's height is `.titlebar`'s
+`height`, which the system sheet sets to `--titlebar-height` (28px), so
+`:root { --titlebar-height: 44px }` in an edit to the system sheet
+(`make style-watch`) makes every title bar 44px tall. `.candy-titlebar` may have
+a height of its own. The buttons are two thirds of it, the title and buttons are
+centred in it, and it's kept between its title's line and 120px. With no height
+set, it's 2.75 times `.window-title`'s `font-size`. `.titlebar`'s `border-radius`
+rounds its top corners only.
 
 The app menu lists About, which shows the app's name, id and version (its
 package.json's `version`, as installed), then Edit, then the app's own items.
