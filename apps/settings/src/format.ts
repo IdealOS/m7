@@ -3,7 +3,7 @@
 // this computer's address, and the command another computer watches a shared
 // screen with.
 
-import type { Connection as NetConnection, WifiNetwork } from "@idealos/sdk";
+import type { Connection as NetConnection, WifiBand, WifiNetwork } from "@idealos/sdk";
 
 /**
  * `12,345,678`: a count with its thousands grouped. The app runtime (QuickJS)
@@ -24,15 +24,36 @@ export function hostAddress(ip4: string): string {
 }
 
 /**
- * A connection in a line: `Wi-Fi “Home” on wlan0 · signal 72%`, the signal from
- * the Wi-Fi network list (the network the device is on), when it's there.
+ * A connection in a line: `Wi-Fi “Home” on wlan0 · 5 GHz · signal 72%`, the band and
+ * signal from the Wi-Fi network list (the network the device is on), when it's there.
  */
 export function connectionLine(c: NetConnection, networks: readonly WifiNetwork[]): string {
   const wifi = c.kind === "wifi";
   const kind = wifi ? "Wi-Fi" : c.kind === "ethernet" ? "Wired" : c.kind;
   const on = networks.find((n) => n.active && n.ssid === c.name) ?? (wifi ? networks.find((n) => n.active) : undefined);
-  const signal = wifi && on ? ` · signal ${on.strength}%` : "";
+  const signal = wifi && on ? `${on.on_band ? ` · ${bandName(on.on_band)}` : ""} · signal ${on.strength}%` : "";
   return `${kind} “${c.name}” on ${c.device}${signal}`;
+}
+
+const ANY_BAND = "Automatic";
+
+/** The choices of band for network `n`, or none if there's nothing to choose:
+ * it isn't saved, or it has one band and isn't kept to either. */
+export function bandOptions(n: WifiNetwork): string[] {
+  const bands = n.bands ?? [];
+  if (!n.known || (bands.length < 2 && !n.band)) return [];
+  const all = new Set([...bands.map((b) => b.band), ...(n.band ? [n.band] : [])]);
+  return [ANY_BAND, ...[...all].sort().map(bandName)];
+}
+
+/** A band, for people: "5 GHz"; "Automatic" for none. */
+export function bandName(band: WifiBand | null | undefined): string {
+  return band ? `${band} GHz` : ANY_BAND;
+}
+
+/** The band a choice from `bandOptions` stands for. */
+export function bandOf(option: string): WifiBand | null {
+  return option === bandName("2.4") ? "2.4" : option === bandName("5") ? "5" : null;
 }
 
 /** What a connection's address is, said so it isn't taken for the router's. */

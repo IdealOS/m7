@@ -6,10 +6,10 @@
 //! and deleting connections. Properties are read fresh each time (no caching,
 //! no signal subscriptions), which is plenty for a settings screen.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::Duration;
 
-use protocol::net::{Connection, NetState, NetStatus, WifiNetwork};
+use protocol::net::{BandSignal, Connection, NetState, NetStatus, WifiBand, WifiNetwork};
 use zbus::proxy::CacheProperties;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
@@ -44,6 +44,71 @@ impl From<zbus::Error> for Error {
 }
 
 type Settings = HashMap<String, HashMap<String, OwnedValue>>;
+
+/// The settings group of a Wi-Fi profile, and the one with its password.
+const WIFI_GROUP: &str = "802-11-wireless";
+const SECURITY_GROUP: &str = "802-11-wireless-security";
+
+/// A saved Wi-Fi network.
+struct Profile {
+    path: String,
+    /// The only band it may be joined by.
+    band: Option<WifiBand>,
+}
+
+/// An access point in range.
+#[derive(Debug, Clone)]
+struct Ap {
+    path: String,
+    ssid: String,
+    strength: u8,
+    secure: bool,
+    band: Option<WifiBand>,
+}
+
+/// NetworkManager's name for a band.
+fn nm_band(band: WifiBand) -> &'static str {
+    match band {
+        WifiBand::Two => "bg",
+        WifiBand::Five => "a",
+    }
+}
+
+fn text(v: &OwnedValue) -> Option<String> {
+    v.try_clone().ok()?.try_into().ok()
+}
+
+/// The networks `aps` (strongest first) make up, one per SSID, the device being on `active`.
+fn group(aps: &[Ap], active: &str, known: &HashMap<String, Profile>) -> Vec<WifiNetwork> {
+    let mut out: Vec<WifiNetwork> = Vec::new();
+    for ap in aps {
+        let i = out.iter().position(|n| n.ssid == ap.ssid).unwrap_or_else(|| {
+            let profile = known.get(&ap.ssid);
+            out.push(WifiNetwork {
+                ssid: ap.ssid.clone(),
+                strength: ap.strength,
+                secure: ap.secure,
+                active: false,
+                known: profile.is_some(),
+                bands: Vec::new(),
+                on_band: None,
+                band: profile.and_then(|p| p.band),
+            });
+            out.len() - 1
+        });
+        let n = &mut out[i];
+        if ap.path == active {
+            (n.active, n.strength, n.on_band) = (true, ap.strength, ap.band);
+        }
+        if let Some(band) = ap.band
+            && !n.bands.iter().any(|b| b.band == band)
+        {
+            n.bands.push(BandSignal { band, strength: ap.strength });
+            n.bands.sort_by_key(|b| b.band);
+        }
+    }
+    out
+}
 
 impl Nm {
     pub async fn connect() -> Result<Nm, Error> {
@@ -136,25 +201,29 @@ impl Nm {
     }
 
     /// Saved Wi-Fi profiles, by SSID.
-    async fn profiles(&self) -> Result<HashMap<String, String>, Error> {
+    async fn profiles(&self) -> Result<HashMap<String, Profile>, Error> {
         let settings = self.proxy(SETTINGS_PATH, SETTINGS).await?;
         let list: Vec<OwnedObjectPath> = settings.call("ListConnections", &()).await?;
         let mut out = HashMap::new();
         for path in list {
             let s: Settings = self.proxy(path.as_str(), PROFILE).await?.call("GetSettings", &()).await?;
-            if let Some(ssid) =
-                s.get("802-11-wireless").and_then(|w| w.get("ssid")).and_then(|v| v.try_clone().ok())
+            let Some(wifi) = s.get(WIFI_GROUP) else { continue };
+            if let Some(ssid) = wifi.get("ssid").and_then(|v| v.try_clone().ok())
                 && let Ok(bytes) = Vec::<u8>::try_from(ssid)
             {
-                out.insert(String::from_utf8_lossy(&bytes).into_owned(), path.to_string());
+                let band = wifi.get("band").and_then(text);
+                let band = [WifiBand::Two, WifiBand::Five]
+                    .into_iter()
+                    .find(|b| band.as_deref() == Some(nm_band(*b)));
+                let profile = Profile { path: path.to_string(), band };
+                out.insert(String::from_utf8_lossy(&bytes).into_owned(), profile);
             }
         }
         Ok(out)
     }
 
-    /// Access points in range: (path, SSID, strength, secure), strongest first,
-    /// one per SSID.
-    async fn access_points(&self, device: &str) -> Result<Vec<(String, String, u8, bool)>, Error> {
+    /// Access points in range, strongest first.
+    async fn access_points(&self, device: &str) -> Result<Vec<Ap>, Error> {
         let wireless = self.proxy(device, WIRELESS).await?;
         let list: Vec<OwnedObjectPath> = wireless.call("GetAllAccessPoints", &()).await?;
         let mut aps = Vec::new();
@@ -168,16 +237,16 @@ impl Nm {
             let flags: u32 = self.prop(p, ACCESS_POINT, "Flags").await?;
             let wpa: u32 = self.prop(p, ACCESS_POINT, "WpaFlags").await?;
             let rsn: u32 = self.prop(p, ACCESS_POINT, "RsnFlags").await?;
-            aps.push((
-                p.to_owned(),
-                String::from_utf8_lossy(&ssid).into_owned(),
+            let mhz: u32 = self.prop(p, ACCESS_POINT, "Frequency").await?;
+            aps.push(Ap {
+                path: p.to_owned(),
+                ssid: String::from_utf8_lossy(&ssid).into_owned(),
                 strength,
-                flags & 1 != 0 || wpa != 0 || rsn != 0,
-            ));
+                secure: flags & 1 != 0 || wpa != 0 || rsn != 0,
+                band: WifiBand::of(mhz),
+            });
         }
-        aps.sort_by_key(|a| std::cmp::Reverse(a.2));
-        let mut seen = HashSet::new();
-        aps.retain(|a| seen.insert(a.1.clone()));
+        aps.sort_by_key(|a| std::cmp::Reverse(a.strength));
         Ok(aps)
     }
 
@@ -192,18 +261,7 @@ impl Nm {
         }
         let active: OwnedObjectPath = self.prop(&device, WIRELESS, "ActiveAccessPoint").await?;
         let known = self.profiles().await?;
-        Ok(self
-            .access_points(&device)
-            .await?
-            .into_iter()
-            .map(|(path, ssid, strength, secure)| WifiNetwork {
-                active: path == active.as_str(),
-                known: known.contains_key(&ssid),
-                ssid,
-                strength,
-                secure,
-            })
-            .collect())
+        Ok(group(&self.access_points(&device).await?, active.as_str(), &known))
     }
 
     pub async fn connect_wifi(&self, ssid: &str, password: Option<&str>) -> Result<(), Error> {
@@ -214,12 +272,12 @@ impl Nm {
         let (active, made): (OwnedObjectPath, Option<OwnedObjectPath>) =
             match self.profiles().await?.get(ssid) {
                 Some(profile) => {
-                    let profile = ObjectPath::try_from(profile.as_str()).map_err(zbus::Error::from)?;
+                    let profile = ObjectPath::try_from(profile.path.as_str()).map_err(zbus::Error::from)?;
                     (nm.call("ActivateConnection", &(profile, &dev, &none)).await?, None)
                 }
                 None => {
-                    let (ap, _, _, secure) =
-                        self.access_points(&device).await?.into_iter().find(|a| a.1 == ssid).ok_or_else(
+                    let Ap { path: ap, secure, .. } =
+                        self.access_points(&device).await?.into_iter().find(|a| a.ssid == ssid).ok_or_else(
                             || Error::not_found(format!("no network called {ssid:?} in range")),
                         )?;
                     let mut settings: HashMap<&str, HashMap<&str, Value>> = HashMap::new();
@@ -248,25 +306,70 @@ impl Nm {
                     (active, Some(profile))
                 }
             };
+        if self.joined(active.as_str()).await {
+            return Ok(());
+        }
+        // Don't keep a profile with a password that didn't work.
+        if let Some(profile) = made {
+            let _: Result<(), _> = self.proxy(profile.as_str(), PROFILE).await?.call("Delete", &()).await;
+        }
+        Err(Error::failed(format!("couldn't join {ssid:?}: wrong password, or out of range?")))
+    }
+
+    /// Wait for active connection `active` to be up: whether it came up in time.
+    async fn joined(&self, active: &str) -> bool {
         let deadline = tokio::time::Instant::now() + CONNECT_TIMEOUT;
         loop {
             // The active connection object goes away when activation fails.
-            let state = self.prop::<u32>(active.as_str(), ACTIVE, "State").await.unwrap_or(DEACTIVATED);
-            if state == ACTIVATED {
-                return Ok(());
+            match self.prop::<u32>(active, ACTIVE, "State").await.unwrap_or(DEACTIVATED) {
+                ACTIVATED => return true,
+                DEACTIVATED => return false,
+                _ if tokio::time::Instant::now() > deadline => return false,
+                _ => tokio::time::sleep(Duration::from_millis(500)).await,
             }
-            if state == DEACTIVATED || tokio::time::Instant::now() > deadline {
-                // Don't keep a profile with a password that didn't work.
-                if let Some(profile) = made {
-                    let _: Result<(), _> =
-                        self.proxy(profile.as_str(), PROFILE).await?.call("Delete", &()).await;
-                }
-                return Err(Error::failed(format!(
-                    "couldn't join {ssid:?}: wrong password, or out of range?"
-                )));
-            }
-            tokio::time::sleep(Duration::from_millis(500)).await;
         }
+    }
+
+    /// Join saved network `ssid` by `band` only (or any). If the device is on it,
+    /// it joins again now; if it can't, the profile is put back and joined as it was.
+    pub async fn set_band(&self, ssid: &str, band: Option<WifiBand>) -> Result<(), Error> {
+        let profiles = self.profiles().await?;
+        let profile =
+            profiles.get(ssid).ok_or_else(|| Error::not_found(format!("{ssid:?} isn't a saved network")))?;
+        if profile.band == band {
+            return Ok(());
+        }
+        // Asked before the change, since nothing is active once it fails.
+        let active = self.networks(false).await?.into_iter().any(|n| n.active && n.ssid == ssid);
+        self.write_band(&profile.path, band).await?;
+        if !active {
+            return Ok(());
+        }
+        let Err(e) = self.connect_wifi(ssid, None).await else { return Ok(()) };
+        log::warn!("netd: {ssid:?} by {band:?}: {}; going back", e.message);
+        self.write_band(&profile.path, profile.band).await?;
+        self.connect_wifi(ssid, None).await?;
+        Err(Error::failed(format!("couldn't join {ssid:?} on that band, so it's as it was")))
+    }
+
+    /// Save `band` in the profile at `path`. An update replaces the whole profile,
+    /// and reading one leaves its password out, so that's asked for and put back in.
+    async fn write_band(&self, path: &str, band: Option<WifiBand>) -> Result<(), Error> {
+        let profile = self.proxy(path, PROFILE).await?;
+        let mut settings: Settings = profile.call("GetSettings", &()).await?;
+        if let Some(security) = settings.get_mut(SECURITY_GROUP) {
+            let mut secrets: Settings = profile.call("GetSecrets", &(SECURITY_GROUP,)).await?;
+            security.extend(secrets.remove(SECURITY_GROUP).unwrap_or_default());
+        }
+        let wifi = settings.entry(WIFI_GROUP.into()).or_default();
+        // A profile tied to one channel of the other band couldn't be joined.
+        wifi.remove("channel");
+        match band {
+            Some(b) => wifi.insert("band".into(), OwnedValue::from(zbus::zvariant::Str::from(nm_band(b)))),
+            None => wifi.remove("band"),
+        };
+        let _: () = profile.call("Update", &(settings,)).await?;
+        Ok(())
     }
 
     pub async fn disconnect(&self) -> Result<(), Error> {
@@ -279,7 +382,7 @@ impl Nm {
         let profiles = self.profiles().await?;
         let profile =
             profiles.get(ssid).ok_or_else(|| Error::not_found(format!("{ssid:?} isn't a saved network")))?;
-        let _: () = self.proxy(profile, PROFILE).await?.call("Delete", &()).await?;
+        let _: () = self.proxy(&profile.path, PROFILE).await?.call("Delete", &()).await?;
         Ok(())
     }
 
@@ -290,5 +393,40 @@ impl Nm {
             .await
             .map_err(zbus::Error::from)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ap(path: &str, ssid: &str, strength: u8, mhz: u32) -> Ap {
+        Ap { path: path.into(), ssid: ssid.into(), strength, secure: true, band: WifiBand::of(mhz) }
+    }
+
+    #[test]
+    fn access_points_of_one_name_are_one_network_with_its_bands() {
+        // As the Pi hears them: two on 2.4 GHz and one on 5 GHz, on the weakest.
+        let aps = [
+            ap("/1", "Home", 63, 2412),
+            ap("/2", "Home", 60, 2437),
+            ap("/3", "Cafe", 57, 2452),
+            ap("/4", "Home", 55, 5745),
+        ];
+        let known =
+            HashMap::from([("Home".into(), Profile { path: "/p".into(), band: Some(WifiBand::Five) })]);
+        let nets = group(&aps, "/4", &known);
+        assert_eq!(nets.len(), 2);
+        let home = &nets[0];
+        assert!(home.active && home.known, "active by an access point that isn't the strongest");
+        assert_eq!(
+            (home.strength, home.on_band, home.band),
+            (55, Some(WifiBand::Five), Some(WifiBand::Five))
+        );
+        let signal = |band, strength| BandSignal { band, strength };
+        assert_eq!(home.bands, [signal(WifiBand::Two, 63), signal(WifiBand::Five, 55)]);
+        assert!(!nets[1].active && !nets[1].known && nets[1].on_band.is_none() && nets[1].bands.len() == 1);
+        // 6 GHz is listed as a network, with no band to choose.
+        assert!(group(&[ap("/5", "New", 50, 5975)], "/", &known)[0].bands.is_empty());
     }
 }
