@@ -205,6 +205,8 @@ fn document() -> Value {
     g.subschema_for::<backup::BackedUp>();
     g.subschema_for::<backup::BackupsResult>();
     g.subschema_for::<backup::RestoreBackupParams>();
+    g.subschema_for::<backup::GoBackToParams>();
+    g.subschema_for::<backup::WentBack>();
     g.subschema_for::<backup::OffsiteSetupParams>();
     g.subschema_for::<backup::OffsiteSetUp>();
     g.subschema_for::<backup::OffsiteSettingsParams>();

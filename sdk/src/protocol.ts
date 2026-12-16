@@ -522,6 +522,11 @@ export type BackupStatus = {
   offsite?: OffsiteStatus;
   /** Sync with the vault's other devices. */
   sync?: SyncStatus;
+  /**
+   * The last `go_back`, while `undo_go_back` can undo it: until it has, or backupd
+   * restarts.
+   */
+  went_back?: WentBack | null;
 };
 
 /** Result of `backups`: every backup on the drive, newest first. */
@@ -1134,6 +1139,15 @@ export type GoBackResult = {
    * had been.
    */
   change_set?: number | null;
+};
+
+/**
+ * Params of `go_back`: put every document but mail back as it was in a restore point
+ * (dbd's `restore_points`). Documents made since stay.
+ */
+export type GoBackToParams = {
+  /** The restore point's `taken`. */
+  taken: number;
 };
 
 /** The GPU. */
@@ -3915,6 +3929,16 @@ export type WeatherParams = {
   latitude: number;
   /** Degrees east, from -180 to 180. */
   longitude: number;
+};
+
+/** What a `go_back` did. */
+export type WentBack = {
+  /** The restore point's `taken`. */
+  taken: number;
+  /** Documents whose data was put back. */
+  changed: number;
+  /** Deleted documents brought back. */
+  brought_back: number;
 };
 
 /** A Wi-Fi network in range. */

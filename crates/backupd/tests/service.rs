@@ -153,3 +153,35 @@ async fn back_up_then_restore_onto_a_new_device() {
         serde_json::from_value(call(&n, "backups", json!({"drive": "dir"})).await.unwrap()).unwrap();
     assert!(list.backups.iter().all(|b| b.this_device));
 }
+
+#[tokio::test]
+async fn going_back_to_a_restore_point_and_undoing_it() {
+    let dir = std::env::temp_dir().join(format!("backupd-go-back-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = TempDir(dir);
+    let drive = tmp.0.join("drive");
+    std::fs::create_dir_all(&drive).unwrap();
+    let d = Device::start(&tmp.0.join("device"), &drive, |_, _| {}).await;
+    let c = d.client().await;
+    let n = async || db(&c, "query", json!({"type": "Note"})).await["docs"][0]["data"]["n"].clone();
+    let status = async || -> BackupStatus {
+        serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap()
+    };
+
+    assert_eq!(call(&c, "undo_go_back", Value::Null).await.unwrap_err().code(), code::NOT_FOUND);
+    let note = db(&c, "create", json!({"type": "Note", "data": {"n": 1}})).await;
+    let taken = db(&c, "take_restore_point", Value::Null).await["taken"]["taken"].clone();
+    db(&c, "update", json!({"id": note["id"], "patch": {"n": 2}})).await;
+
+    let went = call(&c, "go_back", json!({"taken": taken})).await.unwrap();
+    assert_eq!(went, json!({"taken": taken, "changed": 1, "brought_back": 0}));
+    assert_eq!(n().await, 1);
+    // Going back again changes nothing, and leaves the first to undo.
+    assert_eq!(call(&c, "go_back", json!({"taken": taken})).await.unwrap()["changed"], 0);
+    assert_eq!(status().await.went_back.unwrap().changed, 1);
+
+    call(&c, "undo_go_back", Value::Null).await.unwrap();
+    assert_eq!(n().await, 2);
+    assert_eq!(status().await.went_back, None);
+    assert!(call(&c, "undo_go_back", Value::Null).await.is_err(), "once");
+}
