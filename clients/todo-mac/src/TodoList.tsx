@@ -10,7 +10,7 @@ interface Props {
   todos: Todo[];
   projects: Project[];
   today: Day;
-  /** Completed while the window has been open: they stay put, so a slip can be undone. */
+  /** Completed today: they stay put until the day ends (see logging.ts). */
   keep: ReadonlySet<string>;
   selected: string | null;
   onSelect(id: string | null): void;

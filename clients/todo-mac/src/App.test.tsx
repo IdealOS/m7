@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "./App.tsx";
@@ -51,6 +51,44 @@ describe("the To-Do window", () => {
     await waitFor(async () => expect((await backend.docs()).find((d) => d.id === "a")?.data.completed).toBe(NOW));
     // Still listed, so a slip can be undone.
     expect(within(list).getByRole("checkbox", { name: "Done: Water plants" })).toBeChecked();
+  });
+
+  it("keeps a completed to-do in its list across views, and logs it when the day ends", async () => {
+    let time = NOW;
+    const clock = () => time;
+    const user = userEvent.setup();
+    render(
+      <App backend={memoryBackend([todo("a", { title: "Water plants", when: "2026-12-11" })], clock)} now={clock} />,
+    );
+    const open = (name: RegExp) => user.click(screen.getByRole("button", { name }));
+    await open(/Today/);
+    await user.click(await screen.findByRole("checkbox", { name: "Done: Water plants" }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Done: Water plants" })).toBeChecked());
+
+    // Not logged yet, and still in Today after looking elsewhere.
+    await open(/Logbook/);
+    expect(screen.queryByText("Water plants")).toBeNull();
+    await open(/Today/);
+    expect(screen.getByRole("checkbox", { name: "Done: Water plants" })).toBeChecked();
+
+    // The next day, with the window left open, it has moved to the Logbook.
+    time = NOW + 24 * 60 * 60 * 1000;
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(screen.queryByText("Water plants")).toBeNull();
+    await open(/Logbook/);
+    expect(screen.getByText("Water plants")).toBeInTheDocument();
+  });
+
+  it("shows what was completed earlier today when the app is opened again", async () => {
+    const { user } = setup([
+      todo("a", { title: "Done this morning", start: "inbox", completed: NOW - 60_000 }),
+      todo("b", { title: "Done yesterday", start: "inbox", completed: NOW - 24 * 60 * 60 * 1000 }),
+    ]);
+    expect(await screen.findByRole("checkbox", { name: "Done: Done this morning" })).toBeChecked();
+    expect(screen.queryByText("Done yesterday")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Logbook/ }));
+    expect(screen.getByText("Done yesterday")).toBeInTheDocument();
+    expect(screen.queryByText("Done this morning")).toBeNull();
   });
 
   it("edits and deletes a to-do in the detail panel", async () => {
