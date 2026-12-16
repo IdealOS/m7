@@ -89,6 +89,18 @@ pub const SERVICE: &str = "mail";
 /// leave them out unless asked, and dbd erases deleted ones for good after a week.
 pub const TYPES: [&str; 4] = ["Email", "Thread", "Label", "MailAccount"];
 
+/// Whether a document is an email still to be sent: the one kind of mail Gmail doesn't
+/// hold, so backups and restore points have it whatever mail they leave out.
+pub fn is_unsent(doc_type: &str, data: &serde_json::Map<String, serde_json::Value>) -> bool {
+    doc_type == "Email" && data.get("outbox") == Some(&serde_json::Value::Bool(true))
+}
+
+/// What `sendError` says of an unsent email brought back from a backup. It may have
+/// gone since the backup, so it waits to be asked for; `sendStarted` is set too, so
+/// that maild then looks for it in Gmail before sending.
+pub const RESTORED: &str =
+    "it came back from a backup. If you try again, Gmail is checked first, so it won't go twice.";
+
 /// How many messages a full sync fetches: the inbox's first, then the newest
 /// of the rest.
 pub const FULL_SYNC_MESSAGES: u32 = 2000;

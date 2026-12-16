@@ -991,6 +991,7 @@ impl<D: Docs> Engine<D> {
     pub async fn push(&self) -> Result<()> {
         let pending = self.all_of(EMAIL, json!({"pending": true}), LABEL_FIELDS).await?;
         let outbox = self.all(EMAIL, json!({"outbox": true, "sendError": {"$exists": false}})).await?;
+        self.show_held().await?;
         if pending.is_empty() && outbox.is_empty() {
             return Ok(());
         }
@@ -1045,6 +1046,21 @@ impl<D: Docs> Engine<D> {
             self.send_outbox(e).await?;
         }
         self.refresh_threads(threads).await
+    }
+
+    /// Emails that won't go until asked are shown in their threads, which one brought
+    /// back from a backup doesn't have yet: backups leave threads out.
+    async fn show_held(&self) -> Result<()> {
+        let held = json!({"outbox": true, "sendError": {"$exists": true}});
+        let mut missing = BTreeSet::new();
+        for e in self.all_of(EMAIL, held, &["threadId"]).await? {
+            if let Some(t) = text(&e, "threadId")
+                && self.one(THREAD, json!({"threadId": t})).await?.is_none()
+            {
+                missing.insert(t.to_owned());
+            }
+        }
+        self.refresh_threads(missing).await
     }
 
     /// Add and remove labels on messages `ids` in Gmail. Trash has methods of its own.
@@ -1482,6 +1498,44 @@ mod tests {
         assert_eq!(fake.messages().len(), before + 1, "sent once");
         let doc = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
         assert!(doc.data["gmailId"].is_string() && doc.data.get("outbox").is_none());
+    }
+
+    #[tokio::test]
+    async fn an_unsent_email_from_a_backup_waits_and_isnt_sent_twice() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let restored = |thread: &str| {
+            json!({"to": [{"address": "rosa@example.com"}], "subject": "Hi", "text": "Hello", "threadId": thread,
+                   "sendError": protocol::mail::RESTORED, "sendStarted": true})
+        };
+        let gone = app_send(&e, restored("outbox-1")).await;
+        let raw = message::compose(
+            "you@example.com",
+            &Outgoing::default(),
+            None,
+            "d",
+            &format!("<{gone}@idealos>"),
+        );
+        fake.send(&raw, None).unwrap();
+        let waiting = app_send(&e, restored("outbox-2")).await;
+        let before = fake.messages().len();
+        e.push().await.unwrap();
+        assert_eq!(fake.messages().len(), before, "nothing goes by itself");
+        for t in ["outbox-1", "outbox-2"] {
+            assert!(e.one(THREAD, json!({"threadId": t})).await.unwrap().is_some(), "{t} is shown");
+        }
+        // "Try again" on both: only the one Gmail doesn't have goes.
+        for id in [&gone, &waiting] {
+            let again = json!({"sendError": null}).as_object().cloned().unwrap();
+            e.docs.update(id, again).await.unwrap();
+        }
+        e.push().await.unwrap();
+        assert_eq!(fake.messages().len(), before + 1);
+        for id in [&gone, &waiting] {
+            let doc = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+            assert!(doc.data["gmailId"].is_string() && doc.data.get("outbox").is_none());
+        }
     }
 
     #[tokio::test]
