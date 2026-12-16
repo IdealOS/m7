@@ -130,12 +130,14 @@ and restores them; and backs them up, encrypted, to a backup server
 
 | method | params | result |
 | --- | --- | --- |
-| `status` | none | `{drives, busy?, error?, offsite}` |
+| `status` | none | `{drives, busy?, error?, offsite, sync, went_back?}`: `went_back` while it can be undone |
 | `watch` | none, streamed | the status now, then at each change (progress included) |
 | `setup` | `{drive}` | null: the drive is now a backup drive |
 | `back_up` | `{drive}` | `{backup, blobs_copied, bytes_copied, pruned}` once done |
 | `backups` | `{drive}` | `{backups}`, newest first, every device's |
 | `restore` | `{drive, name}` | `{saved}`: dbd's snapshot of the state it replaced |
+| `go_back` | `{taken}` | `{taken, changed, brought_back}`: dbd's `go_back` to one of its `restore_points`, for apps |
+| `undo_go_back` | none | null: the last `go_back` is undone |
 | `offsite_setup` | `{server, invite, name?}` | `{recovery_code, advice}`: the code, shown this once |
 | `offsite_back_up` | none | `{name, taken, docs, blobs, left_out_docs, left_out_bytes, pieces_uploaded, objects_uploaded, bytes_uploaded, bytes_total}` once done |
 | `offsite_test` | `{keep?}` | `{name, taken, tested, docs, blobs, bytes_downloaded, same, changed_since, added_since, deleted_since, problem_count, problems}` once done: the newest backup restored into a scratch directory and compared with the live data |

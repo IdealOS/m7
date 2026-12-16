@@ -745,6 +745,17 @@
             "types": []
           },
           "description": "Sync with the vault's other devices."
+        },
+        "went_back": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WentBack"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last `go_back`, while `undo_go_back` can undo it: until it has, or backupd\nrestarts."
         }
       },
       "required": [
@@ -2418,6 +2429,20 @@
         "changed",
         "brought_back",
         "same"
+      ],
+      "type": "object"
+    },
+    "GoBackToParams": {
+      "description": "Params of `go_back`: put every document but mail back as it was in a restore point\n(dbd's `restore_points`). Documents made since stay.",
+      "properties": {
+        "taken": {
+          "description": "The restore point's `taken`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "taken"
       ],
       "type": "object"
     },
@@ -10461,6 +10486,34 @@
       "required": [
         "latitude",
         "longitude"
+      ],
+      "type": "object"
+    },
+    "WentBack": {
+      "description": "What a `go_back` did.",
+      "properties": {
+        "brought_back": {
+          "description": "Deleted documents brought back.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "changed": {
+          "description": "Documents whose data was put back.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "taken": {
+          "description": "The restore point's `taken`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "taken",
+        "changed",
+        "brought_back"
       ],
       "type": "object"
     },

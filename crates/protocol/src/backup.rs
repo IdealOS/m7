@@ -51,6 +51,8 @@ pub const FOLDER: &str = "idealos-backup";
 /// | `back_up` | [`DriveParams`]    | [`BackedUp`], once done |
 /// | `backups` | [`DriveParams`]    | [`BackupsResult`] |
 /// | `restore` | [`RestoreBackupParams`]  | [`crate::db::RestoreResult`], once done |
+/// | `go_back` | [`GoBackToParams`] | [`WentBack`], once done |
+/// | `undo_go_back` | none | null: what the last `go_back` did is undone |
 /// | `offsite_setup` | [`OffsiteSetupParams`] | [`OffsiteSetUp`]: the recovery code, shown once |
 /// | `offsite_back_up` | none | [`OffsiteBackedUp`], once done |
 /// | `offsite_test` | [`OffsiteTestParams`] | [`OffsiteTested`], once done |
@@ -64,6 +66,8 @@ pub mod method {
     pub const BACK_UP: &str = "back_up";
     pub const BACKUPS: &str = "backups";
     pub const RESTORE: &str = "restore";
+    pub const GO_BACK: &str = "go_back";
+    pub const UNDO_GO_BACK: &str = "undo_go_back";
     pub const OFFSITE_SETUP: &str = "offsite_setup";
     pub const OFFSITE_BACK_UP: &str = "offsite_back_up";
     pub const OFFSITE_TEST: &str = "offsite_test";
@@ -111,6 +115,10 @@ pub struct BackupStatus {
     /// Sync with the vault's other devices.
     #[serde(default)]
     pub sync: SyncStatus,
+    /// The last `go_back`, while `undo_go_back` can undo it: until it has, or backupd
+    /// restarts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub went_back: Option<WentBack>,
 }
 
 /// A drive backupd can use: a plugged-in exFAT drive.
@@ -202,6 +210,27 @@ pub struct BackupsResult {
 pub struct RestoreBackupParams {
     pub drive: String,
     pub name: String,
+}
+
+/// Params of `go_back`: put every document but mail back as it was in a restore point
+/// (dbd's `restore_points`). Documents made since stay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct GoBackToParams {
+    /// The restore point's `taken`.
+    pub taken: i64,
+}
+
+/// What a `go_back` did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WentBack {
+    /// The restore point's `taken`.
+    pub taken: i64,
+    /// Documents whose data was put back.
+    pub changed: u64,
+    /// Deleted documents brought back.
+    pub brought_back: u64,
 }
 
 /// Offsite backup: whether it's set up, its settings, and how it's going.

@@ -74,6 +74,11 @@ import {
   type NetworksResult,
   type OutputDevice,
   type OutputsResult,
+  type RestorePointInfo,
+  type RestorePointsResult,
+  type TakeRestorePointResult,
+  type WentBack,
+  dateTimeText,
   type Place as FoundPlace,
   type PlaceSearchResult,
   type Weather,
@@ -105,6 +110,7 @@ import {
 import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
+import { FIRST_POINTS, wentBackLine } from "./restore-points.ts";
 import {
   delayLabel,
   rateLabel,
@@ -1503,6 +1509,7 @@ function backupSection(shown: () => boolean): UiNode {
     () => status()?.offsite ?? null,
     () => status()?.sync ?? null,
   );
+  const points = restorePointsPart(shown, () => status()?.went_back ?? null);
   const describeDrive = (d: Drive) => {
     const size = `${bytes(d.bytes)}, ${bytes(d.free)} free`;
     if (!d.set_up) return `${d.id} · ${size} · not used for backups`;
@@ -1511,6 +1518,8 @@ function backupSection(shown: () => boolean): UiNode {
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Backup"),
+    points.part,
+    subheading("Backup drives"),
     muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Secrets and Wi-Fi passwords aren't included, and backups aren't encrypted."),
     label({ text: () => (status() ? (status()!.drives.length ? "" : "Plug in a USB drive formatted as exFAT.") : "Asking backupd…"), hidden: () => (status()?.drives.length ?? 0) > 0 }),
     each(
@@ -1584,8 +1593,113 @@ function backupSection(shown: () => boolean): UiNode {
       ),
     ),
     // Last: a dialog is drawn in order, over what comes before it.
+    points.dialog,
     offsite.codeDialog,
   );
+}
+
+// Restore points: every document but mail as it was, which dbd takes hourly. Going
+// back is one undoable change, done through backupd (dbd takes it only from system
+// services).
+/** The part, and the dialog that asks first, to put at the section's top level. */
+function restorePointsPart(shown: () => boolean, wentBack: () => WentBack | null): { part: UiNode; dialog: UiNode } {
+  const [list, setList] = signal<RestorePointsResult | null>(null);
+  const [all, setAll] = signal(false);
+  const [message, setMessage] = signal("");
+  const [working, setWorking] = signal(false);
+  const [confirm, setConfirm] = signal<RestorePointInfo | null>(null);
+  const timeoutMs = 10 * 60_000;
+  const refresh = async () => {
+    try {
+      setList(await request<RestorePointsResult>("db", "restore_points", null));
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+  };
+  const act = async (doing: string, f: () => Promise<string>) => {
+    if (working()) return;
+    setWorking(true);
+    setMessage(doing);
+    try {
+      setMessage(await f());
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+    setWorking(false);
+    void refresh();
+  };
+  const takeNow = () =>
+    act("Taking a restore point…", async () => {
+      const r = await request<TakeRestorePointResult>("db", "take_restore_point", null, { timeoutMs });
+      return r.taken ? "" : "Nothing has changed since the newest one.";
+    });
+  const goBack = (p: RestorePointInfo) =>
+    act("Going back…", async () => {
+      const w = await request<WentBack>("backup", "go_back", { taken: p.taken }, { timeoutMs });
+      // The status says what it did, beside Undo, unless it did nothing.
+      return w.changed + w.brought_back > 0 ? "" : wentBackLine(w, dateTimeText(w.taken));
+    });
+  const undo = () =>
+    act("Undoing…", async () => {
+      await request("backup", "undo_go_back", null, { timeoutMs });
+      return "Undone. Everything is as it was before you went back.";
+    });
+  const rows = () => {
+    const points = list()?.points ?? [];
+    return all() ? points : points.slice(0, FIRST_POINTS);
+  };
+  whenShown(shown, refresh);
+  const part = vstack(
+    { gap: 8 },
+    subheading("Restore points"),
+    muted("Your documents as they were, kept on this device. One is taken every hour when something has changed. Mail isn't included. They're lost if the device is, so keep a backup too."),
+    label({ text: "None yet.", color: "$muted", size: 13, hidden: () => list()?.points.length !== 0 }),
+    each(
+      rows,
+      (p) => String(p.taken),
+      (p) =>
+        hstack(
+          { gap: 10, align: "center" },
+          label({ text: () => dateTimeText(p().taken), w: 200 }),
+          muted(() => countText(p().docs, "document", "documents")),
+          button({ label: "Go back…", onClick: () => setConfirm(p()) }),
+        ),
+      { gap: 4 },
+    ),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ label: "Take one now", onClick: () => void takeNow() }),
+      button({
+        label: () => (all() ? "Show fewer" : `Show all ${list()?.points.length ?? 0}`),
+        hidden: () => (list()?.points.length ?? 0) <= FIRST_POINTS,
+        onClick: () => setAll(!all()),
+      }),
+    ),
+    hstack(
+      { gap: 10, align: "center", hidden: () => wentBack() === null },
+      label({ text: () => (wentBack() ? wentBackLine(wentBack()!, dateTimeText(wentBack()!.taken)) : "") }),
+      button({ label: "Undo", onClick: () => void undo() }),
+    ),
+    label({ text: message, color: "$muted", size: 13, hidden: () => message() === "" }),
+  );
+  const ask = dialog(
+    { hidden: () => confirm() === null, onCancel: () => setConfirm(null), gap: 10, padding: 16, w: 440 },
+    label({ text: () => (confirm() ? `Go back to ${dateTimeText(confirm()!.taken)}?` : ""), size: 16, weight: "bold" }),
+    muted("Documents you've changed or deleted since go back to how they were then. Anything you've made since stays, and mail isn't touched. You can undo this."),
+    hstack(
+      { gap: 8 },
+      button({ label: "Cancel", onClick: () => setConfirm(null) }),
+      button({
+        label: "Go back",
+        onClick: () => {
+          const p = confirm();
+          setConfirm(null);
+          if (p) void goBack(p);
+        },
+      }),
+    ),
+  );
+  return { part, dialog: ask };
 }
 
 // The backup server: set up with an invite, then a backup daily and on demand,

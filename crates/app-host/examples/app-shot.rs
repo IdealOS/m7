@@ -861,6 +861,7 @@ async fn serve_backup(bus: Client) {
             busy: false,
             error: None,
         },
+        went_back: None,
     };
     let value = serde_json::to_value(&status).expect("serializes");
     while let Some(incoming) = requests.next().await {

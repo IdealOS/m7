@@ -35,9 +35,10 @@ use std::time::Duration;
 use bus_client::{Client, Incoming, activity};
 use protocol::BusError;
 use protocol::backup::{
-    BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, KEEP, OffsiteBackedUp,
-    OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, OffsiteTestParams, OffsiteTested,
-    RestoreBackupParams, SERVICE, SyncRun, SyncSettingsParams, SyncStatus, code, method,
+    BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, GoBackToParams, KEEP,
+    OffsiteBackedUp, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus,
+    OffsiteTestParams, OffsiteTested, RestoreBackupParams, SERVICE, SyncRun, SyncSettingsParams, SyncStatus,
+    WentBack, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, RestoreResult, SnapshotInfo, StatsResult};
@@ -91,6 +92,8 @@ struct State {
     /// Drives plugged in at the last look: those that were there already don't
     /// count as just plugged in.
     seen: HashMap<String, u64>,
+    /// The change set of `status.went_back`, for undoing it.
+    went_back_set: Option<i64>,
     /// When the last automatic offsite backup started: another waits [`offsite::RETRY`].
     offsite_started: Option<std::time::Instant>,
 }
@@ -370,6 +373,36 @@ impl Service {
             Err(e) => log::error!("backupd: restoring {} failed: {}", p.name, e.message),
         }
         result
+    }
+
+    /// Go back to a restore point, for an app: dbd takes `go_back` only from system
+    /// services.
+    async fn go_back(self: &Arc<Self>, p: GoBackToParams) -> Result<WentBack, BusError> {
+        let done: db::GoBackResult =
+            call(&self.bus, db::method::GO_BACK, json!({"taken": p.taken}), Some(DB_TIMEOUT)).await?;
+        let went = WentBack { taken: p.taken, changed: done.changed, brought_back: done.brought_back };
+        // Having changed nothing, it leaves an earlier one to undo.
+        if done.change_set.is_some() {
+            self.update(|s| {
+                s.went_back_set = done.change_set;
+                s.status.went_back = Some(went.clone());
+            });
+        }
+        Ok(went)
+    }
+
+    async fn undo_go_back(self: &Arc<Self>) -> Result<(), BusError> {
+        let set = self.state.lock().expect("state lock").went_back_set;
+        let set = set.ok_or_else(|| error(code::NOT_FOUND, "there's nothing to undo"))?;
+        let _: Value =
+            call(&self.bus, db::method::UNDO, json!({"change_set": set}), Some(DB_TIMEOUT)).await?;
+        self.update(|s| {
+            // Not a newer one's, gone back to meanwhile.
+            if s.went_back_set == Some(set) {
+                (s.went_back_set, s.status.went_back) = (None, None);
+            }
+        });
+        Ok(())
     }
 
     async fn restore_now(self: &Arc<Self>, p: &RestoreBackupParams) -> Result<RestoreResult, BusError> {
@@ -803,6 +836,8 @@ impl Service {
             method::BACK_UP => self.back_up(&drive()?).await.map(to_value),
             method::BACKUPS => self.backups(&drive()?).await.map(to_value),
             method::RESTORE => self.restore(parse(params)?).await.map(to_value),
+            method::GO_BACK => self.go_back(parse(params)?).await.map(to_value),
+            method::UNDO_GO_BACK => self.undo_go_back().await.map(|()| Value::Null),
             method::OFFSITE_SETUP => self.offsite_setup(parse(params)?).await.map(to_value),
             method::OFFSITE_BACK_UP => self.offsite_back_up().await.map(to_value),
             method::OFFSITE_TEST => self.offsite_test(parse(params)?).await.map(to_value),
