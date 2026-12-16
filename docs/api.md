@@ -1037,7 +1037,8 @@ own, sent with `open_window`. Layout stays in props.
   wherever it's used. As with colours, the sheet that sets a variable last
   wins everywhere: the system sheet's `--radius`, `--control-height`,
   `--control-pad-y` and `--control-pad-x` size every control, and an app that
-  sets them changes its windows' controls. `set_style` swaps a window's sheet
+  sets them changes its windows' controls. One set in an `@dark` or `@light`
+  section holds only in that theme. `set_style` swaps a window's sheet
   while it's open.
 - **Primary buttons**: `class: "primary"` on a button gives it the accent,
   shaded by `--accent-hover` and `--accent-pressed` when hovered and pressed.

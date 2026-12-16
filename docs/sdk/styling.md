@@ -167,7 +167,8 @@ applies only in the dark theme, and an `@light { ... }` block (or
 `@media (prefers-color-scheme: light)`) only in the light one. The system's variables already change with the
 theme, so a sheet that uses `var(--surface)`, `var(--text)` and the rest, and
 props that use theme tokens (`color: "$muted"`), needs no `@dark` block at all.
-Fixed colours are what need one.
+Fixed colours are what need one. A block can set lengths for its theme too:
+`@dark { :root { --control-height: 30px; } }`.
 
 To see both, switch the theme in Settings > Display while the app is open.
 

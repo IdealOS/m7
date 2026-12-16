@@ -559,3 +559,29 @@ fn a_toggle_and_a_slider_are_laid_out_as_big_as_their_thumbs() {
     assert_eq!(after.w - before.w, 2.0 * (30.0 - 16.0), "{before:?} → {after:?}");
     assert_eq!(list_rect(&mut d, slider).h, 40.0);
 }
+
+#[test]
+fn a_length_set_in_dark_resizes_controls_as_the_theme_switches() {
+    let mut d = desk();
+    let a = open(&mut d, 7, json!([]));
+    commit(
+        &mut d,
+        7,
+        a,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"align": "start"}},
+            {"op": "create", "id": 3, "type": "button", "props": {"label": "Go"}},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]),
+    );
+    let css = "@media (prefers-color-scheme: dark) { :root { --control-height: 40px } }";
+    let edits = crate::style::Sheet::parse(css).strict().unwrap();
+    d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+    let button = global(&d, a, 3);
+    for (dark, h) in [(false, 26.0), (true, 40.0), (false, 26.0)] {
+        d.scene.set_dark(dark);
+        d.relayout();
+        assert_eq!(d.scene.screen_rects()[&button].0.h, h, "dark: {dark}");
+    }
+}

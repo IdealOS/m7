@@ -65,7 +65,8 @@
 //! instead (`--pad: 0.25rem`): a length anywhere is px, `rem` (16px) or a
 //! `calc()` of them (`+ - * /`, brackets), and `var(--name)` of a length
 //! variable is its length. As with colours, whichever sheet sets one last
-//! holds everywhere: an app's `:root { --control-pad-x: 6px }` tightens the
+//! holds everywhere, above where it's set too, and one set in `@dark` or
+//! `@light` only in that theme: an app's `:root { --control-pad-x: 6px }` tightens the
 //! system's buttons in its windows, and an app's rules can use the system's
 //! lengths without setting them. The variables in [`ICON_VARIABLES`] hold an
 //! icon's Lucide name instead, for a button's `icon: "$disclosure-icon"`.
@@ -327,23 +328,28 @@ impl Theme {
 #[derive(Debug, Clone, Default)]
 pub struct Sheet {
     rules: Vec<Rule>,
-    /// What it was parsed from, a source for each sheet [`Sheet::then`] joined,
-    /// kept to parse again when a later sheet sets a length variable that an
-    /// earlier one's rules use (see [`Scope::with_app`]).
-    sources: Vec<Source>,
+    /// The length variables its `:root` rules set, in order.
+    lengths: Vec<LengthVar>,
+    /// What it was parsed from, a text for each sheet [`Sheet::then`] joined,
+    /// kept to parse again with other lengths (see [`Sheet::with_lengths`]).
+    sources: Vec<Arc<str>>,
+    /// The lengths its rules were parsed with, if they all had the same.
+    known: Option<Lengths>,
 }
 
 impl PartialEq for Sheet {
     fn eq(&self, other: &Sheet) -> bool {
-        self.rules == other.rules
+        self.rules == other.rules && self.lengths == other.lengths
     }
 }
 
-/// One sheet's text, and the length variables its `:root` sets, in px.
+/// A `:root` variable that holds a length, as written (`calc(var(--pad) * 2)`):
+/// what that comes to depends on the theme and the sheets around it.
 #[derive(Debug, Clone, PartialEq)]
-struct Source {
-    text: Arc<str>,
-    lengths: Vec<(String, f32)>,
+struct LengthVar {
+    name: String,
+    text: String,
+    theme: Theme,
 }
 
 /// Length variables by name, in px.
@@ -397,7 +403,7 @@ impl Sheet {
             let message = format!("over {MAX_SHEET_BYTES} bytes");
             return Parsed { sheet: Sheet::default(), errors: vec![ParseError { line: 1, col: 1, message }] };
         }
-        let mut parsed = Parser::new(src, builtin_lengths().clone(), Lengths::new()).sheet();
+        let mut parsed = parse_over(src, builtin_lengths());
         // An app's sheet is untrusted: its mistakes go to the log and back over the
         // bus, so a sheet of nothing but mistakes mustn't flood either.
         if parsed.errors.len() > MAX_ERRORS {
@@ -410,75 +416,89 @@ impl Sheet {
 
     /// The built-in system sheet.
     pub fn system() -> Sheet {
-        Parser::new(SYSTEM, Lengths::new(), Lengths::new())
-            .sheet()
-            .strict()
-            .expect("the system style sheet parses")
+        parse_over(SYSTEM, &[]).strict().expect("the system style sheet parses")
     }
 
     /// This sheet's rules, then `other`'s: `other` overrides this one where they
     /// match equally, as if it were written at the end. As in CSS, a length
-    /// variable `other` sets holds in this sheet's rules too.
+    /// variable `other` sets holds in this sheet's rules too, once they're in a
+    /// [`Scope`].
     pub fn then(&self, other: &Sheet) -> Sheet {
-        let sources: Vec<Source> = self.sources.iter().chain(&other.sources).cloned().collect();
-        if sources.len() < self.sources.len() + other.sources.len() || other.lengths().is_empty() {
-            // Nothing to parse again (or nothing to parse it from).
-            let mut sheet =
-                Sheet { rules: self.rules.iter().chain(&other.rules).cloned().collect(), sources };
-            if other.sources.is_empty() {
-                sheet.sources.clear();
-            }
-            return sheet;
+        Sheet {
+            rules: self.rules.iter().chain(&other.rules).cloned().collect(),
+            lengths: self.lengths.iter().chain(&other.lengths).cloned().collect(),
+            sources: self.sources.iter().chain(&other.sources).cloned().collect(),
+            known: self.known.clone().filter(|k| other.known.as_ref() == Some(k)),
         }
-        resolve_sheet(&sources, &Lengths::new(), &Lengths::new())
     }
 
-    /// The length variables this sheet sets, in px: the last of each name.
-    fn lengths(&self) -> Lengths {
-        self.sources.iter().flat_map(|s| s.lengths.iter().cloned()).collect()
-    }
-
-    /// This sheet parsed again with the length variables `before` it (which its
-    /// own replace) and `after` it (which replace its own).
-    fn resolved(&self, before: &Lengths, after: &Lengths) -> Sheet {
-        if self.sources.is_empty() {
+    /// This sheet with its rules parsed with `lengths`: again, unless they were
+    /// already. Mistakes were reported when it was first parsed, so they're
+    /// dropped here.
+    fn with_lengths(self: &Arc<Sheet>, lengths: &Lengths) -> Arc<Sheet> {
+        if self.known.as_ref() == Some(lengths) {
             return self.clone();
         }
-        resolve_sheet(&self.sources, before, after)
+        let parse = |src: &Arc<str>| Parser::new(src, lengths.clone()).sheet().sheet.rules;
+        Arc::new(Sheet {
+            rules: self.sources.iter().flat_map(parse).collect(),
+            lengths: self.lengths.clone(),
+            sources: self.sources.clone(),
+            known: Some(lengths.clone()),
+        })
     }
 }
 
-/// `sources` parsed in turn, each with the length variables set before it, and
-/// those set after it (by a later source, then `after`) in place of its own: a
-/// variable holds wherever it's used, as in CSS, whichever sheet sets it last.
-/// Mistakes were reported when each was first parsed, so they're dropped here.
-fn resolve_sheet(sources: &[Source], before: &Lengths, after: &Lengths) -> Sheet {
-    let mut seen = before.clone();
-    let mut sheet = Sheet::default();
-    for (i, source) in sources.iter().enumerate() {
-        let mut pinned: Lengths = sources[i + 1..].iter().flat_map(|s| s.lengths.iter().cloned()).collect();
-        pinned.extend(after.iter().map(|(k, v)| (k.clone(), *v)));
-        let mut known = seen.clone();
-        known.extend(pinned.iter().map(|(k, v)| (k.clone(), *v)));
-        let parsed = Parser::new(&source.text, known, pinned.clone()).sheet().sheet;
-        for s in parsed.sources {
-            for (name, px) in &s.lengths {
-                if !pinned.contains_key(name) {
-                    seen.insert(name.clone(), *px);
-                }
-            }
-            sheet.sources.push(s);
+/// `src` parsed with the length variables it sets, and `under`, those of the sheet
+/// under it. Those for one theme count in both here: this is for the mistakes,
+/// and a [`Scope`] parses again for its theme.
+fn parse_over(src: &str, under: &[LengthVar]) -> Parsed {
+    let mut parsed = Parser::new(src, settle(under)).sheet();
+    // Each pass knows the variables the one before found, so can work out those
+    // that use them.
+    for _ in 0..MAX_VAR_DEPTH {
+        let found = parsed.sheet.lengths.len();
+        if found == 0 {
+            break;
         }
-        sheet.rules.extend(parsed.rules);
+        parsed = Parser::new(src, settle(under.iter().chain(&parsed.sheet.lengths))).sheet();
+        if parsed.sheet.lengths.len() <= found {
+            break;
+        }
     }
-    sheet
+    parsed
+}
+
+/// What length variables come to, in px: the last of each name in `set`, its
+/// `var()`s looked up among the rest. One that can't be worked out (it names
+/// itself, say) is left out.
+fn settle<'a>(set: impl IntoIterator<Item = &'a LengthVar>) -> Lengths {
+    let set: Vec<&LengthVar> = set.into_iter().collect();
+    let last: HashMap<&str, usize> = set.iter().enumerate().map(|(i, v)| (v.name.as_str(), i)).collect();
+    let mut out = Lengths::new();
+    // Again while any changes, as one may use another set after it. Each is put in
+    // as px, never as text, so variables that name each other can't grow.
+    for _ in 0..=MAX_VAR_DEPTH {
+        let mut changed = false;
+        for (i, v) in set.iter().enumerate() {
+            if last[v.name.as_str()] == i
+                && let Some(px) = lengths(&v.text, &out).ok().and_then(|text| one_length(&text))
+            {
+                changed |= out.insert(v.name.clone(), px) != Some(px);
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    out
 }
 
 /// The length variables the built-in system sheet sets: an app's sheet can use
 /// them (`padding: var(--control-pad-x)`) without setting them itself.
-fn builtin_lengths() -> &'static Lengths {
-    static LENGTHS: std::sync::OnceLock<Lengths> = std::sync::OnceLock::new();
-    LENGTHS.get_or_init(|| Sheet::system().lengths())
+fn builtin_lengths() -> &'static [LengthVar] {
+    static LENGTHS: std::sync::OnceLock<Vec<LengthVar>> = std::sync::OnceLock::new();
+    LENGTHS.get_or_init(|| Sheet::system().lengths)
 }
 
 struct Parser<'a> {
@@ -486,19 +506,16 @@ struct Parser<'a> {
     pos: usize,
     /// The mistakes so far, each of which dropped what it was in.
     errors: Vec<ParseError>,
-    /// The `:root` variables that hold a length, in px, so far: a value's
-    /// `var(--name)` of one is that length (see [`lengths`]).
+    /// The length variables in force, in px: a value's `var(--name)` of one is
+    /// that length (see [`lengths`]).
     lengths: Lengths,
-    /// Length variables a later sheet sets, which this one's settings of the
-    /// same names don't replace.
-    pinned: Lengths,
     /// The length variables this sheet sets, in order.
-    defined: Vec<(String, f32)>,
+    defined: Vec<LengthVar>,
 }
 
 impl<'a> Parser<'a> {
-    fn new(src: &'a str, lengths: Lengths, pinned: Lengths) -> Parser<'a> {
-        Parser { src, pos: 0, errors: Vec::new(), lengths, pinned, defined: Vec::new() }
+    fn new(src: &'a str, lengths: Lengths) -> Parser<'a> {
+        Parser { src, pos: 0, errors: Vec::new(), lengths, defined: Vec::new() }
     }
 }
 
@@ -690,8 +707,13 @@ impl Parser<'_> {
                 rules.push(rule);
             }
         }
-        let source = Source { text: Arc::from(self.src), lengths: self.defined };
-        Parsed { sheet: Sheet { rules, sources: vec![source] }, errors: self.errors }
+        let sheet = Sheet {
+            rules,
+            lengths: self.defined,
+            sources: vec![Arc::from(self.src)],
+            known: Some(self.lengths),
+        };
+        Parsed { sheet, errors: self.errors }
     }
 
     /// An at-rule: `@dark` or `@light` (or its `@media`) and the rules it holds,
@@ -803,7 +825,7 @@ impl Parser<'_> {
             if self.eat_now(';') {
                 continue;
             }
-            if let Err(e) = self.declaration(root, stateful, &mut decls, &mut vars, &mut icons) {
+            if let Err(e) = self.declaration(theme, root, stateful, &mut decls, &mut vars, &mut icons) {
                 self.errors.push(e);
                 self.skip_declaration();
             }
@@ -825,6 +847,7 @@ impl Parser<'_> {
     /// a variable to `vars`) only if all of it is right.
     fn declaration(
         &mut self,
+        theme: Theme,
         root: bool,
         stateful: bool,
         decls: &mut Vec<Decl>,
@@ -848,11 +871,9 @@ impl Parser<'_> {
             // A length (`--pad: 0.25rem`), for later values' lengths, or a colour.
             let start = self.pos;
             let text = self.value_text()?;
-            if let Some(px) = one_length(&text) {
-                self.defined.push((name.clone(), px));
-                if !self.pinned.contains_key(&name) {
-                    self.lengths.insert(name, px);
-                }
+            if one_length(&text).is_some() {
+                let text = self.src[start..self.pos].trim().to_owned();
+                self.defined.push(LengthVar { name, text, theme });
             } else {
                 self.pos = start;
                 vars.push((name, self.color(false)?));
@@ -2157,27 +2178,25 @@ impl Scope {
 
     /// The system sheet alone, light or dark.
     pub fn system(sheet: Arc<Sheet>, dark: bool) -> Scope {
-        let vars = Arc::new(collect_vars(std::slice::from_ref(&sheet), dark));
-        let icons = Arc::new(collect_icons(std::slice::from_ref(&sheet), dark));
-        Scope { sheets: vec![sheet], dark, vars, icons, scrollbar: Default::default() }
+        Scope::of(&[sheet], dark)
     }
 
     /// This scope with an app's sheet added, for the inside of its windows.
     pub fn with_app(&self, app: Arc<Sheet>) -> Scope {
+        let mut sheets = self.sheets.clone();
+        sheets.push(app);
+        Scope::of(&sheets, self.dark)
+    }
+
+    fn of(sheets: &[Arc<Sheet>], dark: bool) -> Scope {
         // Length variables hold across sheets, as in CSS: the system sheet's
         // in the app's rules, and the app's (a tighter `--control-pad-x`, say)
-        // in the system sheet's, so both are parsed again with the other's.
-        let set = app.lengths();
-        let mut sheets: Vec<Arc<Sheet>> = if set.is_empty() {
-            self.sheets.clone()
-        } else {
-            self.sheets.iter().map(|s| Arc::new(s.resolved(&Lengths::new(), &set))).collect()
-        };
-        let before: Lengths = self.sheets.iter().flat_map(|s| s.lengths()).collect();
-        sheets.push(Arc::new(app.resolved(&before, &Lengths::new())));
-        let vars = Arc::new(collect_vars(&sheets, self.dark));
-        let icons = Arc::new(collect_icons(&sheets, self.dark));
-        Scope { sheets, dark: self.dark, vars, icons, scrollbar: Default::default() }
+        // in the system sheet's. So each is parsed with those of them all.
+        let lengths = collect_lengths(sheets, dark);
+        let sheets: Vec<Arc<Sheet>> = sheets.iter().map(|s| s.with_lengths(&lengths)).collect();
+        let vars = Arc::new(collect_vars(&sheets, dark));
+        let icons = Arc::new(collect_icons(&sheets, dark));
+        Scope { sheets, dark, vars, icons, scrollbar: Default::default() }
     }
 
     fn rules(&self) -> impl Iterator<Item = (usize, usize, &Rule)> {
@@ -2506,14 +2525,29 @@ fn resolve_raw(c: &ColorRef, raw: &HashMap<String, ColorRef>, depth: usize) -> O
     }
 }
 
-/// The rules whose variables hold in a theme, the ones that win last: each
-/// sheet's, then those of its block for the theme.
-fn var_rules(sheets: &[Arc<Sheet>], dark: bool) -> impl Iterator<Item = &Rule> {
+/// What of `items(sheet)` holds in a theme, the ones that win last: each
+/// sheet's, then those of its blocks for the theme.
+fn themed<'a, T: 'a>(
+    sheets: &'a [Arc<Sheet>],
+    dark: bool,
+    items: fn(&Sheet) -> &[T],
+    theme: fn(&T) -> Theme,
+) -> impl Iterator<Item = &'a T> {
     sheets.iter().flat_map(move |sheet| {
-        [false, true].into_iter().flat_map(move |themed| {
-            sheet.rules.iter().filter(move |r| (r.theme != Theme::Any) == themed && r.theme.applies(dark))
+        [false, true].into_iter().flat_map(move |only| {
+            items(sheet).iter().filter(move |t| (theme(t) != Theme::Any) == only && theme(t).applies(dark))
         })
     })
+}
+
+/// The rules whose variables hold in a theme, the ones that win last.
+fn var_rules(sheets: &[Arc<Sheet>], dark: bool) -> impl Iterator<Item = &Rule> {
+    themed(sheets, dark, |s| &s.rules, |r| r.theme)
+}
+
+/// The length variables `sheets` set, in px, the winning one of each name.
+fn collect_lengths(sheets: &[Arc<Sheet>], dark: bool) -> Lengths {
+    settle(themed(sheets, dark, |s| &s.lengths, |l| l.theme))
 }
 
 /// The icon variables `sheets` set, the last of each name.
@@ -2761,6 +2795,90 @@ mod tests {
             .then(&Sheet::parse(":root { --radius: 8px }").strict().unwrap());
         let s = Scope::system(Arc::new(edited), false);
         assert_eq!(style_of(&s, NodeKind::Button, json!({})).radius, Some(8.0));
+    }
+
+    /// A button's height, and the space beside its label, in the light theme and
+    /// in the dark one, with `system` as the system's sheet and `app` as an app's.
+    fn button_sizes(system: &str, app: Option<&str>) -> [[Option<f32>; 2]; 2] {
+        let parse = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
+        [false, true].map(|dark| {
+            let scope = Scope::system(parse(system), dark);
+            let scope = app.map_or(scope.clone(), |app| scope.with_app(parse(app)));
+            let b = style_of(&scope, NodeKind::Button, json!({}));
+            [b.height, b.padding[3]]
+        })
+    }
+
+    #[test]
+    fn a_length_set_for_one_theme_holds_only_in_it() {
+        let system = |block: &str, h: u32| {
+            format!(
+                ":root {{ --h: 26px; --pad: calc(var(--h) / 2) }}
+                 button {{ height: var(--h); padding-left: var(--pad) }}
+                 {block} {{ :root {{ --h: {h}px }} }}"
+            )
+        };
+        let both = |l: f32, d: f32| [l, d].map(|h| [Some(h), Some(h / 2.0)]);
+        // Above where it's set too, and in variables worked out from it.
+        for block in ["@dark", "@media (prefers-color-scheme: dark)"] {
+            assert_eq!(button_sizes(&system(block, 40), None), both(26.0, 40.0), "{block}");
+        }
+        for block in ["@light", "@media (prefers-color-scheme: light)"] {
+            assert_eq!(button_sizes(&system(block, 40), None), both(40.0, 26.0), "{block}");
+        }
+        // Wherever the blocks are, as with colours.
+        let first = "@dark { :root { --h: 40px } } :root { --h: 26px } button { height: var(--h); padding-left: 1px }";
+        assert_eq!(button_sizes(first, None).map(|s| s[0]), [Some(26.0), Some(40.0)]);
+        // Set for one theme only: in the other, what uses it is left out.
+        let alone = "button { height: 20px; height: var(--only); padding-left: var(--only, 3px) } @dark { :root { --only: 40px } }";
+        assert_eq!(button_sizes(alone, None), [[Some(20.0), Some(3.0)], [Some(40.0), Some(40.0)]]);
+    }
+
+    #[test]
+    fn an_apps_lengths_follow_the_theme_in_the_system_sheets_rules() {
+        let system = ":root { --h: 26px } button { height: var(--h); padding-left: 1px } @dark { :root { --h: 30px } }";
+        let heights = |app: &str| button_sizes(system, Some(app)).map(|s| s[0].unwrap());
+        assert_eq!(heights("label { color: red }"), [26.0, 30.0], "the system's own");
+        assert_eq!(heights("@dark { :root { --h: 40px } }"), [26.0, 40.0]);
+        assert_eq!(heights("@media (prefers-color-scheme: dark) { :root { --h: 40px } }"), [26.0, 40.0]);
+        assert_eq!(heights(":root { --h: 50px }"), [50.0, 50.0], "an app's beats the system's for the theme");
+        // Edits are part of the system's sheet, so its @dark still beats them.
+        let edited = |css: &str| {
+            let parse = |css: &str| Sheet::parse(css).strict().unwrap();
+            let sheet = Arc::new(parse(system).then(&parse(css)));
+            [false, true].map(|dark| {
+                style_of(&Scope::system(sheet.clone(), dark), NodeKind::Button, json!({})).height.unwrap()
+            })
+        };
+        assert_eq!(edited("@dark { :root { --h: 40px } }"), [26.0, 40.0]);
+        assert_eq!(edited(":root { --h: 50px }"), [50.0, 30.0]);
+    }
+
+    #[test]
+    fn a_length_may_be_used_above_where_its_set_but_not_in_itself() {
+        let css = "button { height: var(--b); padding-left: var(--a) } :root { --b: calc(var(--a) * 2); --a: 1px; --a: 4px }";
+        assert_eq!(button_sizes(css, None)[0], [Some(8.0), Some(4.0)], "and the last one wins");
+        // One that names itself is a mistake, so the system's stands.
+        let parsed = Sheet::parse(":root { --control-height: calc(var(--control-height) * 2) }");
+        assert_eq!(parsed.errors.len(), 1, "{:?}", parsed.errors);
+        let app = Scope::system(Arc::new(Sheet::system()), false).with_app(Arc::new(parsed.sheet));
+        assert_eq!(style_of(&app, NodeKind::Button, json!({})).height, Some(26.0));
+        // Variables that name each other many times over don't grow.
+        let many = |n: usize| vec![format!("var(--v{n})"); 200].join(" + ");
+        let vars: String = (0..8).map(|n| format!("--v{n}: calc({}); ", many(n + 1))).collect();
+        Sheet::parse(&format!(":root {{ {vars} --v8: 1px }}"));
+    }
+
+    /// A scope parses its sheets again only for lengths they weren't parsed with.
+    #[test]
+    fn a_sheet_is_parsed_again_only_for_other_lengths() {
+        let system = Arc::new(Sheet::system());
+        let scope = Scope::system(system.clone(), true);
+        assert!(Arc::ptr_eq(&scope.sheets[0], &system));
+        let app = scope.with_app(Arc::new(Sheet::parse(".a { color: red }").sheet));
+        assert!(Arc::ptr_eq(&app.sheets[0], &system));
+        let roomy = scope.with_app(Arc::new(Sheet::parse(":root { --control-height: 34px }").sheet));
+        assert!(!Arc::ptr_eq(&roomy.sheets[0], &system));
     }
 
     #[test]

@@ -112,6 +112,20 @@ test("an app's variables beat the built-in ones; edits to the system's share its
   assert.equal(look({ ...sheets, target: "system" }, "button", "dark").color![0], "dark");
 });
 
+test("a length set for one theme holds only in it, above where it's set too", () => {
+  // As the compositor has it (style.rs: a_length_set_for_one_theme_holds_only_in_it).
+  const builtin = ":root { --h: 26px; --pad: calc(var(--h) / 2); } button { height: var(--h); padding-left: var(--pad); }";
+  for (const block of ["@dark", "@media (prefers-color-scheme: dark)"]) {
+    for (const target of ["system", "app"] as const) {
+      const at = (theme: "light" | "dark") =>
+        look({ builtin, sheet: `${block} { :root { --h: 40px; } }`, target }, "button", theme);
+      assert.equal(at("light").height![0], "26px");
+      assert.equal(at("dark").height![0], "40px");
+      assert.equal(at("dark")["padding-left"]![0], "calc(40px / 2)");
+    }
+  }
+});
+
 test("the built-in sheet's own rules come out as it says", () => {
   const at = (s: string, theme: "light" | "dark" = "light") => look({ builtin: SYSTEM }, s, theme);
   assert.deepEqual(at("button:hover").background, ["#ececec", "builtin"]);
