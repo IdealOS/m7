@@ -19,7 +19,7 @@ async fn the_vault_on_a_bus() {
     let tool = bus.system().await;
     assert_eq!(
         tool.request("passwords", "status", json!({})).await.unwrap(),
-        json!({"set_up": false, "locked": true})
+        json!({"set_up": false, "locked": true, "can_reset": false})
     );
     tool.request("passwords", "setup", json!({"passphrase": "correct horse"})).await.unwrap();
 
