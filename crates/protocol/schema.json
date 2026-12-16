@@ -701,6 +701,41 @@
       ],
       "type": "object"
     },
+    "BackupPlace": {
+      "description": "One kind of place backups go, and how the backups there are.",
+      "properties": {
+        "good": {
+          "description": "When the newest good backup there was taken (ms since the Unix epoch). Some of\neach backup is read back before it counts.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "place": {
+          "$ref": "#/$defs/Place2"
+        },
+        "problem": {
+          "description": "What the person should look at: it's overdue, or a test found problems.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "restored": {
+          "description": "When one was last restored as a test, and came back whole: from the server,\nweekly.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "place"
+      ],
+      "type": "object"
+    },
     "BackupStatus": {
       "description": "Everything backupd knows: the drives, and what it's doing.",
       "properties": {
@@ -736,6 +771,14 @@
             "set_up": false
           },
           "description": "Offsite backup."
+        },
+        "places": {
+          "default": [],
+          "description": "The places backups go that are in use, and how the backups there are.",
+          "items": {
+            "$ref": "#/$defs/BackupPlace"
+          },
+          "type": "array"
         },
         "sync": {
           "$ref": "#/$defs/SyncStatus",
@@ -5872,6 +5915,20 @@
         "longitude"
       ],
       "type": "object"
+    },
+    "Place2": {
+      "oneOf": [
+        {
+          "const": "drive",
+          "description": "USB drives, whichever was used last.",
+          "type": "string"
+        },
+        {
+          "const": "server",
+          "description": "The backup server.",
+          "type": "string"
+        }
+      ]
     },
     "PlaceSearchParams": {
       "description": "`search`'s params.",

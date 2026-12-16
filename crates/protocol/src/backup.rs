@@ -57,6 +57,7 @@ pub const FOLDER: &str = "idealos-backup";
 /// | `restore` | [`RestoreBackupParams`]  | [`WentBack`], once done |
 /// | `go_back` | [`GoBackToParams`] | [`WentBack`], once done |
 /// | `undo_go_back` | none | null: what the last `go_back` did is undone |
+/// | `forget_drives` | none | null: no more reminders about USB drives, until one is used again |
 /// | `offsite_setup` | [`OffsiteSetupParams`] | [`OffsiteSetUp`]: the recovery code, shown once |
 /// | `offsite_back_up` | none | [`OffsiteBackedUp`], once done |
 /// | `offsite_test` | [`OffsiteTestParams`] | [`OffsiteTested`], once done |
@@ -72,6 +73,7 @@ pub mod method {
     pub const RESTORE: &str = "restore";
     pub const GO_BACK: &str = "go_back";
     pub const UNDO_GO_BACK: &str = "undo_go_back";
+    pub const FORGET_DRIVES: &str = "forget_drives";
     pub const OFFSITE_SETUP: &str = "offsite_setup";
     pub const OFFSITE_BACK_UP: &str = "offsite_back_up";
     pub const OFFSITE_TEST: &str = "offsite_test";
@@ -123,6 +125,37 @@ pub struct BackupStatus {
     /// restarts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went_back: Option<WentBack>,
+    /// The places backups go that are in use, and how the backups there are.
+    #[serde(default)]
+    pub places: Vec<BackupPlace>,
+}
+
+/// One kind of place backups go, and how the backups there are.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BackupPlace {
+    pub place: Place,
+    /// When the newest good backup there was taken (ms since the Unix epoch). Some of
+    /// each backup is read back before it counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub good: Option<i64>,
+    /// When one was last restored as a test, and came back whole: from the server,
+    /// weekly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored: Option<i64>,
+    /// What the person should look at: it's overdue, or a test found problems.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    /// USB drives, whichever was used last.
+    Drive,
+    /// The backup server.
+    Server,
 }
 
 /// A drive backupd can use: a plugged-in exFAT drive.

@@ -59,7 +59,7 @@ pub fn restore(
     let mut downloaded = 0;
     let plain = fetch(vault, client, "manifests", ObjectKind::Manifest, name, &mut downloaded)?;
     let manifest: Manifest =
-        serde_json::from_slice(&plain).map_err(|e| Error::Server(format!("backup {name}: {e}")))?;
+        serde_json::from_slice(&plain).map_err(|e| damaged(name, format!("backup {name}: {e}")))?;
     drop(plain);
     if manifest.format != FORMAT || manifest.version != VERSION {
         return Err(Error::Local(format!(
@@ -155,7 +155,8 @@ pub struct Scratch<'a> {
 }
 
 /// Restore the newest backup of `device` into `scratch` (replacing what an earlier test
-/// left there) and compare it with the live database and blobs at `live`.
+/// left there) and compare it with the live database and blobs at `live`. Also returns
+/// the object that kept it from being restored, if one did.
 pub fn test(
     vault: &VaultKey,
     client: &Client,
@@ -164,13 +165,33 @@ pub fn test(
     scratch: Scratch,
     now: i64,
     progress: Progress,
-) -> Result<OffsiteTested> {
+) -> Result<(OffsiteTested, Option<String>)> {
     let Scratch { dir, keep } = scratch;
     let _ = remove(dir);
     let result = (|| {
         let name = newest(client, device)?
             .ok_or_else(|| Error::Local("there's no backup of this device on the server yet".into()))?;
-        let restored = restore(vault, client, &name, dir, progress)?;
+        let restored = match restore(vault, client, &name, dir, progress) {
+            // It can't all be brought back: the worst a test can find.
+            Err(Error::Damaged { object, why }) => {
+                let report = OffsiteTested {
+                    taken: name.rsplit('-').next().and_then(|t| t.parse().ok()).unwrap_or(0),
+                    name,
+                    tested: now,
+                    docs: 0,
+                    blobs: 0,
+                    bytes_downloaded: 0,
+                    same: 0,
+                    changed_since: 0,
+                    added_since: 0,
+                    deleted_since: 0,
+                    problem_count: 1,
+                    problems: vec![why],
+                };
+                return Ok((report, Some(object).filter(|o| !o.is_empty())));
+            }
+            other => other?,
+        };
         let local = |e: db::Error| Error::Local(format!("comparing with the live database: {e}"));
         let m = &restored.manifest;
         let Compared { same, changed_since, added_since, deleted_since, different, missing } =
@@ -184,7 +205,7 @@ pub fn test(
         problems.extend(different.iter().map(|id| format!("{id}: not as it is on this device")));
         let problem_count = problems.len() as u64;
         problems.truncate(NAMED);
-        Ok(OffsiteTested {
+        let report = OffsiteTested {
             name,
             taken: m.taken,
             tested: now,
@@ -197,7 +218,8 @@ pub fn test(
             deleted_since,
             problem_count,
             problems,
-        })
+        };
+        Ok((report, None))
     })();
     if !keep || result.is_err() {
         let removed = remove(dir);
@@ -248,7 +270,11 @@ impl Pieces<'_> {
             }
         };
         if protocol::sha256::hex(&bytes) != piece.sha256 {
-            return Err(Error::Server(format!("piece {} of the backup is damaged", piece.sha256)));
+            let object = match &piece.at {
+                At::Alone { object } => object,
+                At::Packed { pack, .. } => &self.packs[*pack as usize],
+            };
+            return Err(damaged(object, format!("piece {} of the backup is damaged", piece.sha256)));
         }
         Ok(bytes)
     }
@@ -257,7 +283,7 @@ impl Pieces<'_> {
         let name = self
             .packs
             .get(pack as usize)
-            .ok_or_else(|| Error::Server(format!("the backup names pack {pack}, which it doesn't list")))?;
+            .ok_or_else(|| damaged("", format!("the backup names pack {pack}, which it doesn't list")))?;
         let plain = fetch(self.vault, self.client, "objects", ObjectKind::Pack, name, &mut self.downloaded)?;
         let path = self.dir.join(pack.to_string());
         std::fs::write(&path, &plain).and_then(|()| File::open(&path)).map_err(|e| io(&path, e))
@@ -299,13 +325,13 @@ fn write_blob(files: &db::Blobs, pieces: &mut Pieces, blob: &BlobEntry) -> Resul
     }
     let (hash, size) = written.map_err(|e| Error::Local(format!("blob {}: {e}", blob.hash)))?;
     if hash != blob.hash || size != blob.size {
-        return Err(Error::Server(format!("blob {} came back as something else", blob.hash)));
+        return Err(damaged("", format!("blob {} came back as something else", blob.hash)));
     }
     Ok(())
 }
 
 /// Download and decrypt one object or manifest.
-fn fetch(
+pub(super) fn fetch(
     vault: &VaultKey,
     client: &Client,
     kind: &str,
@@ -315,12 +341,16 @@ fn fetch(
 ) -> Result<Vec<u8>> {
     let sealed = client
         .get(kind, name, MOST)?
-        .ok_or_else(|| Error::Server(format!("{name}, part of the backup, isn't on the server")))?;
+        .ok_or_else(|| damaged(name, format!("{name}, part of the backup, isn't on the server")))?;
     *downloaded += sealed.len() as u64;
     let mut plain = Vec::with_capacity(sealed.len());
     decrypt(vault, object, name, &sealed[..], &mut plain)
-        .map_err(|e| Error::Server(format!("{name} didn't decrypt: {e}")))?;
+        .map_err(|e| damaged(name, format!("{name} didn't decrypt: {e}")))?;
     Ok(plain)
+}
+
+fn damaged(object: &str, why: String) -> Error {
+    Error::Damaged { object: object.to_owned(), why }
 }
 
 fn io(path: &Path, e: std::io::Error) -> Error {

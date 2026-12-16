@@ -17,12 +17,17 @@
 //! `offsite_setup`: daily while [`Config::automatic`], and on `offsite_back_up`. An
 //! offsite backup runs beside a USB one; one offsite backup runs at a time.
 //!
+//! Some of each backup is read back once it's written. The newest server backup is
+//! restored weekly as a test, and [`health`] says when a place's backups need the
+//! person: overdue, or not coming back whole.
+//!
 //! Through the same server and vault it syncs documents with the vault's other
 //! devices ([`offsite::sync`], #150): every [`SYNC_EVERY`] while sync is on
 //! (`sync_settings`), and on `sync_now`. Which types sync is dbd's to keep; the
 //! switch and the server cursor are kept here, beside the offsite record.
 
 pub mod drives;
+pub mod health;
 pub mod offsite;
 pub mod set;
 
@@ -48,6 +53,7 @@ use tokio::sync::Notify;
 
 use bus_client::service::{error, parse, to_value};
 use drives::Drives;
+use health::Kept;
 use set::BackupSet;
 
 /// How often backupd looks for drives.
@@ -58,6 +64,8 @@ pub const ON_PLUG_IN: Duration = Duration::from_secs(60 * 60);
 pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often sync runs while it's on.
 pub const SYNC_EVERY: Duration = Duration::from_secs(60);
+/// After an automatic test that couldn't be done, how long until the next try.
+const TEST_RETRY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How long dbd gets to put every document back.
 const DB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
@@ -95,12 +103,21 @@ struct State {
     went_back_set: Option<i64>,
     /// When the last automatic offsite backup started: another waits [`offsite::RETRY`].
     offsite_started: Option<std::time::Instant>,
+    /// The same for a test, which waits [`TEST_RETRY`].
+    test_started: Option<std::time::Instant>,
+    /// Drives whose last backup failed, and when: another waits [`offsite::RETRY`].
+    drive_failed: HashMap<String, std::time::Instant>,
+    /// What's remembered of USB drives and the server, once used.
+    drive: Option<Kept>,
+    server: Option<Kept>,
 }
 
 struct Service {
     bus: Client,
     config: Config,
     state: Mutex<State>,
+    /// When backupd started.
+    started: std::time::Instant,
     changed: Notify,
     /// Held while a drive is mounted: a drive can't be mounted twice at once.
     drive_lock: tokio::sync::Mutex<()>,
@@ -116,7 +133,9 @@ impl From<offsite::Error> for BusError {
             offsite::Error::Network(_) => code::UNREACHABLE,
             offsite::Error::Refused(_) => code::REFUSED,
             offsite::Error::Full(_) => code::FULL,
-            offsite::Error::Server(_) | offsite::Error::Local(_) => code::FAILED,
+            offsite::Error::Server(_) | offsite::Error::Damaged { .. } | offsite::Error::Local(_) => {
+                code::FAILED
+            }
         };
         error(c, e.to_string())
     }
@@ -143,7 +162,63 @@ impl Service {
     }
 
     fn status(&self) -> BackupStatus {
-        self.state.lock().expect("state lock").status.clone()
+        let s = self.state.lock().expect("state lock");
+        let mut status = s.status.clone();
+        let (drive, server) = (s.drive.as_ref(), s.server.as_ref());
+        status.places = health::places(drive, server, &status.offsite, now_ms(), self.started.elapsed());
+        status
+    }
+
+    /// Change what's remembered of USB drives or the server, here and on disk.
+    async fn remember(
+        &self,
+        key: &'static str,
+        of: fn(&mut State) -> &mut Option<Kept>,
+        f: impl FnOnce(&mut Option<Kept>),
+    ) {
+        let (before, after) = {
+            let mut s = self.state.lock().expect("state lock");
+            let kept = of(&mut s);
+            let before = *kept;
+            f(kept);
+            (before, *kept)
+        };
+        if before == after {
+            return;
+        }
+        self.changed.notify_one();
+        let path = self.offsite_record();
+        let saved = Self::blocking(move || Ok(offsite::state::State::open(&path)?.set_setting(key, &after)?));
+        if let Err(e) = saved.await {
+            log::error!("backupd: remembering how the backups are: {}", e.message);
+        }
+    }
+
+    /// Note the newest backup on any drive plugged in, so it's known once it's gone.
+    async fn note_drives(&self) {
+        let used: Vec<Option<i64>> = self
+            .state
+            .lock()
+            .expect("state lock")
+            .status
+            .drives
+            .iter()
+            .filter(|d| d.set_up)
+            .map(|d| d.last.as_ref().map(|b| b.taken))
+            .collect();
+        if used.is_empty() {
+            return;
+        }
+        let newest = used.into_iter().flatten().max();
+        self.remember(
+            "drive_kept",
+            |s| &mut s.drive,
+            |k| {
+                let k = k.get_or_insert(Kept { since: now_ms(), ..Kept::default() });
+                k.good = k.good.max(newest);
+            },
+        )
+        .await;
     }
 
     fn update(&self, f: impl FnOnce(&mut State)) {
@@ -208,6 +283,7 @@ impl Service {
         } else {
             self.state.lock().expect("state lock").seen = seen;
         }
+        self.note_drives().await;
         appeared
     }
 
@@ -237,6 +313,7 @@ impl Service {
                     *d = drive;
                 }
             });
+            self.note_drives().await;
         }
     }
 
@@ -302,6 +379,10 @@ impl Service {
         self.start(drive, Doing::BackingUp)?;
         let result = self.back_up_now(drive).await;
         self.finish(&result);
+        self.update(|s| match &result {
+            Ok(_) => drop(s.drive_failed.remove(drive)),
+            Err(_) => drop(s.drive_failed.insert(drive.to_owned(), std::time::Instant::now())),
+        });
         self.reinspect(drive).await;
         match &result {
             Ok(b) => log::info!(
@@ -437,11 +518,15 @@ impl Service {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
+        let failed = self.state.lock().expect("state lock").drive_failed.clone();
+        let waits = |id: &String| {
+            !appeared.contains(id) && failed.get(id).is_some_and(|t| t.elapsed() < offsite::RETRY)
+        };
         let due: Vec<String> = self
             .status()
             .drives
             .iter()
-            .filter(|d| d.set_up)
+            .filter(|d| d.set_up && !waits(&d.id))
             .filter(|d| {
                 let age = d.last.as_ref().map_or(i64::MAX, |b| now - b.taken);
                 let limit = if appeared.contains(&d.id) { ON_PLUG_IN } else { EVERY };
@@ -494,6 +579,8 @@ impl Service {
                 state.setting::<u64>("limit")?.unwrap_or(offsite::DEFAULT_LIMIT),
                 state.last_run::<OffsiteBackedUp>()?,
                 state.setting::<OffsiteTested>("last_test")?,
+                state.setting::<Kept>("drive_kept")?,
+                state.setting::<Kept>("server_kept")?,
             ))
         })
         .await;
@@ -501,7 +588,16 @@ impl Service {
         self.update(|s| {
             let o = &mut s.status.offsite;
             match loaded {
-                Ok((leave_out_mail, limit, last, last_test)) => {
+                Ok((leave_out_mail, limit, last, last_test, drive, server)) => {
+                    (s.drive, s.server) = (drive, server);
+                    // Set up before this was remembered.
+                    if s.server.is_none() && matches!(&keys, Ok(Some(_))) {
+                        s.server = Some(Kept {
+                            since: now_ms(),
+                            good: last.as_ref().map(|l| l.taken),
+                            restored: last_test.as_ref().filter(|t| t.problem_count == 0).map(|t| t.tested),
+                        });
+                    }
                     (o.leave_out_mail, o.limit, o.last) = (leave_out_mail, limit, last);
                     o.last_test = last_test;
                 }
@@ -549,7 +645,10 @@ impl Service {
         self.update(|s| {
             let o = &mut s.status.offsite;
             (o.set_up, o.server, o.last, o.error) = (true, Some(keys.server.clone()), None, None);
+            o.last_test = None;
         });
+        let fresh = Kept { since: now_ms(), ..Kept::default() };
+        self.remember("server_kept", |s| &mut s.server, |k| *k = Some(fresh)).await;
         Ok(OffsiteSetUp { recovery_code: recovery.display(), advice: backup_crypto::STORAGE_ADVICE.into() })
     }
 
@@ -572,6 +671,12 @@ impl Service {
                 Err(e) => o.error = Some(e.message.clone()),
             }
         });
+        if let Ok(r) = &result {
+            let set = |k: &mut Option<Kept>| {
+                k.get_or_insert(Kept { since: r.taken, ..Kept::default() }).good = Some(r.taken);
+            };
+            self.remember("server_kept", |s| &mut s.server, set).await;
+        }
         match &result {
             Ok(r) => log::info!(
                 "backupd: backed up offsite: {} ({} documents, {} blobs; {} pieces in {} objects, {} bytes sent)",
@@ -638,9 +743,17 @@ impl Service {
             let client = keys.client(0);
             let vault = &keys.vault;
             let scratch = offsite::restore::Scratch { dir: &dir, keep: p.keep };
-            let report =
+            let (report, damaged) =
                 offsite::restore::test(vault, &client, &device, &live, scratch, now_ms(), &mut progress)?;
-            offsite::state::State::open(&record)?.set_setting("last_test", &report)?;
+            let mut state = offsite::state::State::open(&record)?;
+            if let Some(object) = damaged {
+                state.add_damaged(&object)?;
+            }
+            state.set_setting("last_test", &report)?;
+            if report.problem_count > 0 {
+                // The next backup checks what's on the server, to send again what isn't.
+                state.set_setting("verified", &0)?;
+            }
             Ok(report)
         })
         .await;
@@ -651,6 +764,14 @@ impl Service {
                 o.last_test = Some(r.clone());
             }
         });
+        if let Ok(r) = &result
+            && r.problem_count == 0
+        {
+            let set = |k: &mut Option<Kept>| {
+                k.get_or_insert(Kept { since: r.tested, ..Kept::default() }).restored = Some(r.tested);
+            };
+            self.remember("server_kept", |s| &mut s.server, set).await;
+        }
         match &result {
             Ok(r) if r.problem_count == 0 => log::info!(
                 "backupd: tested offsite backup {}: {} documents and {} blobs came back ({} the same, {} changed since)",
@@ -838,6 +959,33 @@ impl Service {
         }
     }
 
+    /// Start an automatic test of the newest server backup if one is due, once the
+    /// device has settled.
+    fn test_if_due(self: &Arc<Self>) {
+        if self.started.elapsed() < health::GRACE {
+            return;
+        }
+        let due = {
+            let mut s = self.state.lock().expect("state lock");
+            let due = health::test_due(s.server.as_ref(), &s.status.offsite, now_ms())
+                && s.test_started.is_none_or(|t| t.elapsed() > TEST_RETRY);
+            if due {
+                s.test_started = Some(std::time::Instant::now());
+            }
+            due
+        };
+        if due {
+            let this = self.clone();
+            tokio::spawn(async move {
+                let tested = this.offsite_test(OffsiteTestParams::default()).await;
+                if tested.is_err_and(|e| e.code == code::BUSY) {
+                    // A backup started first: the test goes after it.
+                    this.state.lock().expect("state lock").test_started = None;
+                }
+            });
+        }
+    }
+
     async fn call(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, BusError> {
         let drive = || parse::<DriveParams>(params.clone()).map(|p| p.drive);
         match method {
@@ -848,6 +996,10 @@ impl Service {
             method::RESTORE => self.restore(parse(params)?).await.map(to_value),
             method::GO_BACK => self.go_back(parse(params)?).await.map(to_value),
             method::UNDO_GO_BACK => self.undo_go_back().await.map(|()| Value::Null),
+            method::FORGET_DRIVES => {
+                self.remember("drive_kept", |s| &mut s.drive, |k| *k = None).await;
+                Ok(Value::Null)
+            }
             method::OFFSITE_SETUP => self.offsite_setup(parse(params)?).await.map(to_value),
             method::OFFSITE_BACK_UP => self.offsite_back_up().await.map(to_value),
             method::OFFSITE_TEST => self.offsite_test(parse(params)?).await.map(to_value),
@@ -885,6 +1037,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         bus: bus.clone(),
         config,
         state: Mutex::new(State::default()),
+        started: std::time::Instant::now(),
         changed: Notify::new(),
         drive_lock: tokio::sync::Mutex::new(()),
         offsite_lock: tokio::sync::Mutex::new(()),
@@ -902,8 +1055,11 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                 let appeared = service.look().await;
                 if service.config.automatic {
                     service.offsite_if_due();
+                    service.test_if_due();
                     service.automatic(&appeared).await;
                 }
+                // A backup may have become overdue.
+                service.changed.notify_one();
                 tokio::time::sleep(POLL).await;
             }
         })

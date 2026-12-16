@@ -78,6 +78,7 @@ pub fn connect_with(
                 tokio::spawn(follow_theme(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_style_sheets(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_audio(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(follow_backups(bus.clone(), calls_tx.clone(), wake.clone()));
                 let sender = bus.clone();
                 let replies = calls_tx.clone();
                 let woken = wake.clone();
@@ -629,6 +630,33 @@ async fn follow_audio(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             Err(_) => {}
         }
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+}
+
+/// Follow whether backups need looking at, for the top bar's notice: what backupd says
+/// of the places they go. While it isn't there, what it last said stands.
+async fn follow_backups(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use protocol::backup::{self, BackupStatus};
+    let mut told = false;
+    loop {
+        if let Ok(mut parts) =
+            bus.request_stream(backup::SERVICE, backup::method::WATCH, serde_json::json!({})).await
+        {
+            while let Some(Ok(part)) = parts.next().await {
+                let Ok(status) = serde_json::from_value::<BackupStatus>(part) else { continue };
+                let problem = status.places.iter().any(|p| p.problem.is_some());
+                // Its status also changes with every bit of progress.
+                if problem == told {
+                    continue;
+                }
+                told = problem;
+                if calls.send(Call::BackupProblem(problem)).is_err() {
+                    return;
+                }
+                wake();
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
     }
 }
 

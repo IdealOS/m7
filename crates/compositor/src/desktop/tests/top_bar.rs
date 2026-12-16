@@ -90,6 +90,27 @@ fn the_top_bar_follows_audiod_and_controls_it() {
 }
 
 #[test]
+fn the_top_bar_says_when_backups_need_looking_at() {
+    let mut d = desk();
+    let hidden = |d: &Desktop| prop(d, 32, "hidden") == json!(true);
+    assert!(hidden(&d));
+    d.call(Call::BackupProblem(true));
+    assert!(!hidden(&d));
+    // A resize puts the bar back together, with the notice still on it.
+    d.set_screen(1600.0, 900.0);
+    assert!(!hidden(&d));
+    let notice = center(&mut d, 32);
+    let out = click(&mut d, notice);
+    assert!(
+        out.iter().any(|o| matches!(o, Out::Request { to, method, params, .. }
+            if to == "session" && method == "open_url" && params["url"] == "settings:backup")),
+        "{out:?}"
+    );
+    d.call(Call::BackupProblem(false));
+    assert!(hidden(&d));
+}
+
+#[test]
 fn clicking_whats_playing_shows_music() {
     let mut d = desk();
     d.call(audio_status("playing", 1.0));

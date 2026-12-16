@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "../src/offsite.ts";
+import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "../src/offsite.ts";
 
 // As backupd's RecoveryCode::display lays it out.
 const display = [
@@ -84,4 +84,11 @@ test("sync in a line", () => {
 
 test("sync carries the Todo app's projects and areas with its to-dos", () => {
   assert.deepEqual([...SYNC_TYPES].sort(), ["Area", "Project", "Todo"]);
+});
+
+test("how the backups in a place are, in a line", () => {
+  const when = (ms: number) => `at ${ms}`;
+  assert.equal(backupPlaceLine({ place: "drive" }, when), "USB drive: none yet");
+  assert.equal(backupPlaceLine({ place: "drive", good: 5 }, when), "USB drive: at 5");
+  assert.equal(backupPlaceLine({ place: "server", good: 5, restored: 4 }, when), "Backup server: at 5 · test restore worked at 4");
 });

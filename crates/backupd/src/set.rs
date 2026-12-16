@@ -140,6 +140,7 @@ impl BackupSet {
                 })
                 .map_err(failed)?;
             sync(&tmp)?;
+            forget_cached(&tmp);
             let (points, _) = Points::open_file(&tmp).map_err(failed)?;
             points
                 .read(now, None)
@@ -156,6 +157,7 @@ impl BackupSet {
             let needed = points.blobs(now).map_err(failed)?;
             drop(points);
             let copied = copy_blobs(&needed, blobs, &self.root.join("blobs"), bytes, progress, |_| Ok(()))?;
+            check_sample(&needed, blobs, &self.root.join("blobs"), now as usize)?;
             let name = backup_name(now, taken.change_set);
             let target = dir.join(&name);
             std::fs::rename(&tmp, &target).map_err(|e| io(&target, e))?;
@@ -420,6 +422,68 @@ fn copy_to(from: &Path, tmp: &Path, hash: Option<&str>, progress: &mut dyn FnMut
     Ok(n)
 }
 
+/// Blobs read back after a backup, and the most bytes of them.
+const SAMPLE: usize = 24;
+const SAMPLE_BYTES: u64 = 64 << 20;
+
+/// Read back some of the blobs `needed` from the drive's blob directory `on`, spread out
+/// from the `pick`th, so drives that lose data are found out. A damaged one is copied
+/// again from `from`, once; if that's no good either, the drive isn't.
+fn check_sample(needed: &[String], from: &Path, on: &Path, pick: usize) -> Result<()> {
+    let count = needed.len().min(SAMPLE);
+    let mut read = 0;
+    for i in 0..count {
+        let hash = &needed[(pick + i * needed.len() / count) % needed.len()];
+        let path = blob_path(on, hash);
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+        // One at least, however big.
+        if !valid_hash(hash) || (read > 0 && read + size > SAMPLE_BYTES) {
+            continue;
+        }
+        read += size;
+        if sound(&path, hash) {
+            continue;
+        }
+        log::warn!("backupd: blob {hash} on the drive is damaged; copying it again");
+        let _ = std::fs::remove_file(&path);
+        copy(&blob_path(from, hash), &path, on, Some(hash), &mut |_| {})?;
+        if !sound(&path, hash) {
+            let _ = std::fs::remove_file(&path);
+            return Err(Error::Failed(
+                "the drive doesn't give back what's written to it; use another one".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Whether the drive holds blob `hash` whole at `path`.
+fn sound(path: &Path, hash: &str) -> bool {
+    forget_cached(path);
+    let Ok(mut file) = File::open(path) else { return false };
+    let mut hasher = Sha256::default();
+    let mut buf = vec![0u8; 1024 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => return hasher.hex() == hash,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(_) => return false,
+        }
+    }
+}
+
+/// Drop what memory holds of the file (already synced), so reading it asks the drive.
+fn forget_cached(path: &Path) {
+    #[cfg(target_os = "linux")]
+    if let Ok(file) = File::open(path) {
+        use std::os::fd::AsRawFd;
+        // SAFETY: an advisory call on a descriptor that's open throughout.
+        unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = path;
+}
+
 fn sync(path: &Path) -> Result<()> {
     File::options().write(true).open(path).and_then(|f| f.sync_all()).map_err(|e| io(path, e))
 }
@@ -541,6 +605,34 @@ mod tests {
             let stray = std::fs::read_dir(dir).unwrap().flatten();
             assert_eq!(stray.filter(|e| e.file_name().to_string_lossy().starts_with('.')).count(), 0);
         }
+    }
+
+    #[test]
+    fn a_blob_the_drive_has_damaged_is_found_and_copied_again() {
+        let tmp = Tmp::new("rot");
+        let set = BackupSet::create(&tmp.0.join("drive")).unwrap();
+        let mut a = Device::new(tmp.0.join("a"));
+        let hashes: Vec<String> = (0..5u8).map(|n| a.add(&[n; 100])).collect();
+        a.back_up(&set, NOW).unwrap();
+        for h in &hashes {
+            let path = blob_path(&set.root.join("blobs"), h);
+            let _ = std::fs::remove_file(&path);
+            std::fs::write(&path, b"rotten").unwrap();
+        }
+        a.add(b"something new");
+        a.back_up(&set, NOW + DAY).unwrap();
+        for h in &hashes {
+            assert!(sound(&blob_path(&set.root.join("blobs"), h), h));
+        }
+        // The device's own copy is damaged too: there's nothing to mend it with.
+        for dir in [set.root.join("blobs"), a.dir.join("blobs")] {
+            let path = blob_path(&dir, &hashes[0]);
+            let _ = std::fs::remove_file(&path);
+            std::fs::write(&path, b"rotten").unwrap();
+        }
+        a.add(b"newer still");
+        assert!(a.back_up(&set, NOW + 2 * DAY).is_err());
+        assert_eq!(set.list(&a.name()).unwrap().len(), 2, "not counted as a backup");
     }
 
     #[test]

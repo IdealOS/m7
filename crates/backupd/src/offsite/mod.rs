@@ -59,6 +59,9 @@ pub enum Error {
     Full(String),
     /// The server answered something unexpected.
     Server(String),
+    /// Part of a backup on the server, the object `object`, is missing or isn't what was
+    /// sent.
+    Damaged { object: String, why: String },
     /// Something on the device: reading the database or a blob, the record.
     Local(String),
 }
@@ -66,9 +69,12 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Error::Network(m) | Error::Refused(m) | Error::Full(m) | Error::Server(m) | Error::Local(m) => {
-                f.write_str(m)
-            }
+            Error::Network(m)
+            | Error::Refused(m)
+            | Error::Full(m)
+            | Error::Server(m)
+            | Error::Damaged { why: m, .. }
+            | Error::Local(m) => f.write_str(m),
         }
     }
 }

@@ -826,7 +826,9 @@ async fn serve_session(bus: Client) {
 /// A stand-in backupd: no drive, offsite backup set up with a backup done this
 /// morning, and to-dos syncing. It answers `status` and `watch`, and nothing else.
 async fn serve_backup(bus: Client) {
-    use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteStatus, SyncRun, SyncStatus, method};
+    use protocol::backup::{
+        BackupPlace, BackupStatus, OffsiteBackedUp, OffsiteStatus, Place, SyncRun, SyncStatus, method,
+    };
     let Some(mut requests) = bus.take_requests() else { return };
     let status = BackupStatus {
         drives: Vec::new(),
@@ -862,6 +864,20 @@ async fn serve_backup(bus: Client) {
             error: None,
         },
         went_back: None,
+        places: vec![
+            BackupPlace {
+                place: Place::Drive,
+                good: Some(NOW - 2 * 86_400_000),
+                restored: None,
+                problem: None,
+            },
+            BackupPlace {
+                place: Place::Server,
+                good: Some(SEEDED),
+                restored: Some(NOW - 3 * 86_400_000),
+                problem: None,
+            },
+        ],
     };
     let value = serde_json::to_value(&status).expect("serializes");
     while let Some(incoming) = requests.next().await {

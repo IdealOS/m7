@@ -158,6 +158,11 @@ impl Desktop {
                 self.audio = status;
                 shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
             }
+            Call::BackupProblem(problem) => {
+                self.backup_problem = problem;
+                shell::set_backup_notice(&mut self.scene, problem);
+                self.show_minimized();
+            }
             Call::Reply { token, result } => self.reply(token, result),
             Call::Blob { hash, app, result } => self.blob_loaded(hash, app, result),
             Call::Request { id, from, method, params, stream } => {

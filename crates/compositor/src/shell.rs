@@ -37,6 +37,9 @@ const PLAYING: NodeId = 24;
 const SHARING: NodeId = 25;
 /// The sharing indicator's width; it sits left of the frame-time readout.
 const SHARING_W: f32 = 150.0;
+/// The notice that backups need looking at; left of the sharing indicator.
+const BACKUP: NodeId = 32;
+const BACKUP_W: f32 = 130.0;
 /// The media control's nodes, in order along the bar.
 const MEDIA: [NodeId; 4] = [PREVIOUS, PLAY, NEXT, PLAYING];
 /// Where the media control starts: after the workspace buttons, or the launcher
@@ -57,6 +60,8 @@ pub enum Action {
     Workspace(u32),
     Media(media::Action),
     StopSharing,
+    /// Open Settings at Backup.
+    Backup,
     /// Restore this minimized window (a root child).
     Restore(NodeId),
 }
@@ -123,6 +128,12 @@ pub fn install(scene: &mut Scene, w: f32, workspace: u32) {
     );
     add(
         scene,
+        BACKUP,
+        NodeKind::Button,
+        json!({"x": w - 404.0 - SHARING_W - BACKUP_W, "y": 3, "w": BACKUP_W, "h": 24, "label": "Check backups", "icon": "circle-alert", "size": 12, "hidden": true}),
+    );
+    add(
+        scene,
         CLOCK,
         NodeKind::Text,
         json!({"x": w - 62.0, "y": 7, "w": 54, "h": 18, "text": "", "size": 13, "weight": "bold", "color": "$text", "align": "center"}),
@@ -179,15 +190,28 @@ pub fn set_sharing(scene: &mut Scene, label: Option<&str>) {
     }
 }
 
+/// Show the notice that backups need looking at, or hide it.
+pub fn set_backup_notice(scene: &mut Scene, show: bool) {
+    if scene.node(BACKUP).is_some() && shown(scene, BACKUP) != show {
+        scene.apply(SceneOp::Set { id: BACKUP, props: props(json!({"hidden": !show})) });
+    }
+}
+
+fn shown(scene: &Scene, id: NodeId) -> bool {
+    scene.node(id).is_some_and(|n| n.props.get("hidden").and_then(Value::as_bool) != Some(true))
+}
+
 /// Show an entry for each of `windows` (minimized windows' frames, and titles),
-/// up to [`MAX_MINIMIZED`], in a row ending left of the sharing indicator, on a bar
-/// `w` wide. Entries for windows no longer given go.
+/// up to [`MAX_MINIMIZED`], in a row ending left of the sharing indicator (and of
+/// the backup notice, while it's there), on a bar `w` wide. Entries for windows no longer given go.
 pub fn set_minimized(scene: &mut Scene, w: f32, windows: &[(NodeId, String)]) {
     if scene.node(TOP_BAR).is_none() {
         return;
     }
     let shown = windows.len().min(MAX_MINIMIZED);
-    let right = w - 404.0 - SHARING_W;
+    let notice =
+        if scene.node(BACKUP).is_some() && self::shown(scene, BACKUP) { BACKUP_W + 4.0 } else { 0.0 };
+    let right = w - 404.0 - SHARING_W - notice;
     for (i, (frame, title)) in windows.iter().take(shown).enumerate() {
         let x = right - (shown - i) as f32 * (MINIMIZED_W + MINIMIZED_GAP);
         add(
@@ -221,11 +245,12 @@ pub fn press(scene: &Scene, x: f32, y: f32) -> Option<Action> {
     if hit(LAUNCHER) {
         return Some(Action::Launcher);
     }
-    let shown = |id: NodeId| {
-        scene.node(id).is_some_and(|n| n.props.get("hidden").and_then(Value::as_bool) != Some(true))
-    };
+    let shown = |id: NodeId| shown(scene, id);
     if shown(SHARING) && hit(SHARING) {
         return Some(Action::StopSharing);
+    }
+    if shown(BACKUP) && hit(BACKUP) {
+        return Some(Action::Backup);
     }
     for id in (0..MAX_MINIMIZED as NodeId).map(|i| FIRST_MINIMIZED + i) {
         if hit(id)

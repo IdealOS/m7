@@ -130,13 +130,14 @@ and restores them; and backs them up, encrypted, to a backup server
 
 | method | params | result |
 | --- | --- | --- |
-| `status` | none | `{drives, busy?, error?, offsite, sync, went_back?}`: `went_back` while it can be undone |
+| `status` | none | `{drives, busy?, error?, offsite, sync, went_back?, places}`: `went_back` while it can be undone; `places` below |
 | `watch` | none, streamed | the status now, then at each change (progress included) |
 | `setup` | `{drive}` | null: the drive is now a backup drive |
 | `back_up` | `{drive}` | `{backup, blobs_copied, bytes_copied, pruned}` once done |
 | `backups` | `{drive}` | `{backups}`, newest first, every device's |
 | `restore` | `{drive, name}` | `{taken, changed, brought_back, deleted}` |
 | `go_back` | `{taken}` | `{taken, changed, brought_back, deleted}`: dbd's `go_back` to one of its `restore_points`, for apps |
+| `forget_drives` | none | null: no more reminders about USB drives, until one is used again |
 | `undo_go_back` | none | null: the last `go_back` or `restore` is undone |
 | `offsite_setup` | `{server, invite, name?}` | `{recovery_code, advice}`: the code, shown this once |
 | `offsite_back_up` | none | `{name, taken, docs, blobs, left_out_docs, left_out_bytes, pieces_uploaded, objects_uploaded, bytes_uploaded, bytes_total}` once done |
@@ -149,6 +150,14 @@ is over an hour old, and daily while it stays in. A backup is a restore point (s
 `db`) in a file of its own: every document but mail Gmail holds, plus the
 blobs they refer to that the drive doesn't have yet. Each device keeps a day's
 backups, then the last of each day for 30 days and of each week for a year.
+
+`places` lists where backups go that's in use, `drive` and `server`: each `{place,
+good?, restored?, problem?}`. `good` is when the newest good backup there was taken (known
+for a drive that's unplugged too), `restored` when a test restore last worked, and
+`problem` what the person should look at: nothing on the server for 3 days, nothing on a
+drive for 14, a test that found problems, or none that worked for 21 days. While there's
+a `problem`, the top bar shows "Check backups", which opens Settings at Backup. Some of
+each backup is read back before it counts, and a damaged blob on a drive copied again.
 
 Restoring a backup of this device puts its documents back as they were, and leaves
 ones made since. A backup of another device replaces every document but mail with
@@ -171,7 +180,7 @@ unless `leave_out_mail` is false; `limit` is the upload rate in bytes a second
 quota).
 
 Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
-`restore DRIVE NAME`, and `osctl backup offsite setup SERVER INVITE [NAME]`,
+`restore DRIVE NAME`, `forget-drives`, and `osctl backup offsite setup SERVER INVITE [NAME]`,
 `offsite now`, `offsite test [keep]`, `offsite mail leave-out|include`, `offsite limit BYTES`.
 
 ## import: files into the database

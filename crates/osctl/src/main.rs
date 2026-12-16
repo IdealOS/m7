@@ -79,6 +79,7 @@
 //! osctl [--socket PATH] bluetooth scan [--seconds N]  look for devices nearby (10 s)
 //! osctl [--socket PATH] bluetooth pair|connect|disconnect|forget DEVICE   by address or name
 //! osctl [--socket PATH] bluetooth power on|off
+//! osctl [--socket PATH] backup forget-drives          no more reminders to back up to a USB drive
 //! osctl [--socket PATH] backup status                 drives, and any backup or restore in progress
 //! osctl [--socket PATH] backup setup DRIVE            make a drive (sda1) a backup drive
 //! osctl [--socket PATH] backup now DRIVE              back up to it now
@@ -548,6 +549,10 @@ fn backup_command(
                 _ => method::BACKUPS,
             };
             (m, json!({"drive": positional[0]}), if sub == "now" { long } else { None })
+        }
+        "forget-drives" => {
+            arity(0, 0)?;
+            (method::FORGET_DRIVES, json!({}), None)
         }
         "restore" => {
             arity(2, 2)?;
@@ -1123,6 +1128,7 @@ mod tests {
                 Some(Duration::from_secs(120))
             )
         );
+        assert_eq!(parse_str("backup forget-drives").unwrap().1, backup("forget_drives", json!({}), None));
         assert_eq!(
             parse_str("backup offsite now").unwrap().1,
             backup("offsite_back_up", json!({}), Some(Duration::from_secs(86400)))

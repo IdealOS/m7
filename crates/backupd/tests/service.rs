@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use backupd::drives::Drives;
 use bus_client::{CallError, Client};
-use protocol::backup::{BackedUp, BackupStatus, BackupsResult, code};
+use protocol::backup::{BackedUp, BackupStatus, BackupsResult, Place, code};
 use protocol::db::Doc;
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
@@ -73,6 +73,18 @@ async fn found_drive(c: &Client) -> BackupStatus {
     panic!("backupd never found the drive");
 }
 
+/// The same, for a drive that comes back: backupd looks every 5 s.
+async fn found_drive_slowly(c: &Client) {
+    for _ in 0..300 {
+        let s: BackupStatus = serde_json::from_value(call(c, "status", Value::Null).await.unwrap()).unwrap();
+        if !s.drives.is_empty() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("backupd never found the drive again");
+}
+
 struct TempDir(PathBuf);
 
 impl Drop for TempDir {
@@ -127,6 +139,25 @@ async fn back_up_then_restore_onto_a_new_device() {
     let status: BackupStatus =
         serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
     assert_eq!(status.drives[0].last.as_ref().unwrap().name, second.backup.name);
+    let good = |s: &BackupStatus| s.places.iter().map(|p| (p.place, p.good)).collect::<Vec<_>>();
+    assert_eq!(good(&status), [(Place::Drive, Some(second.backup.taken))]);
+    // Unplugged, it's still known when the last one was; told to, it's forgotten.
+    let aside = tmp.0.join("aside");
+    std::fs::rename(&drive, &aside).unwrap();
+    for wait in 0.. {
+        let s: BackupStatus = serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
+        assert_eq!(good(&s), [(Place::Drive, Some(second.backup.taken))]);
+        if s.drives.is_empty() {
+            break;
+        }
+        assert!(wait < 600, "never noticed the drive go");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    call(&c, "forget_drives", Value::Null).await.unwrap();
+    let s: BackupStatus = serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
+    assert!(s.places.is_empty(), "{:?}", s.places);
+    std::fs::rename(&aside, &drive).unwrap();
+    found_drive_slowly(&c).await;
     assert_eq!(status.error, None);
 
     // Back on the same device: what changed goes back, and what's new since stays.

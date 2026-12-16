@@ -2,7 +2,7 @@
 // typed back, the upload rates offered, and lines about the last backup and one in
 // progress. The UI is in main.ts (backupSection).
 
-import type { OffsiteBackedUp, Progress, SyncStatus } from "@idealos/sdk";
+import type { BackupPlace, OffsiteBackedUp, Progress, SyncStatus } from "@idealos/sdk";
 import { countText } from "../../../sdk/src/count.ts";
 
 /** The recovery code's twelve words, from backupd's numbered display of them. */
@@ -44,6 +44,14 @@ export function limitLabel(limit: number): string {
 
 export function limitFrom(label: string): number | undefined {
   return LIMITS.find(([, l]) => l === label)?.[0];
+}
+
+/** How the backups in a place are, in a line; `when` formats a time. */
+export function backupPlaceLine(p: BackupPlace, when: (ms: number) => string): string {
+  const name = p.place === "drive" ? "USB drive" : "Backup server";
+  if (p.good == null) return `${name}: none yet`;
+  const tested = p.restored == null ? "" : ` · test restore worked ${when(p.restored)}`;
+  return `${name}: ${when(p.good)}${tested}`;
 }
 
 /** The last offsite backup, in a line; `when` and `size` format a time and bytes. */

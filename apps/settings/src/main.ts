@@ -158,7 +158,7 @@ import {
   zoneNamed,
 } from "./datetime.ts";
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
-import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
+import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 
@@ -1496,6 +1496,32 @@ function backupSection(shown: () => boolean): UiNode {
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Backup"),
+    vstack(
+      { gap: 6, hidden: () => (status()?.places ?? []).length === 0 },
+      subheading("Last good backups"),
+      each(
+        () => status()?.places ?? [],
+        (p) => p.place,
+        (p) =>
+          vstack(
+            { gap: 4 },
+            label({ text: () => backupPlaceLine(p(), since) }),
+            label({ text: () => p().problem ?? "", color: "$danger", size: 13, hidden: () => !p().problem }),
+            hstack(
+              { hidden: () => p().place !== "drive" || !p().problem },
+              button({
+                label: "Stop using a USB drive",
+                onClick: () => void act("", async () => {
+                  await request("backup", "forget_drives", null);
+                  return "No more reminders, until you back up to a drive again.";
+                }),
+              }),
+            ),
+          ),
+        { gap: 8 },
+      ),
+      muted("Some of each backup is read back to check it. The newest one on the server is restored weekly as a test."),
+    ),
     points.part,
     subheading("Backup drives"),
     muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Mail, secrets and Wi-Fi passwords aren't included, and backups aren't encrypted."),
