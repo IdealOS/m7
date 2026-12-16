@@ -313,7 +313,7 @@ fn import(doc: &LoroDoc, record: &Record) -> Result<()> {
     Ok(())
 }
 
-fn read_types(conn: &Connection) -> Result<Vec<String>> {
+pub(crate) fn read_types(conn: &Connection) -> Result<Vec<String>> {
     let json: String = conn.query_row("SELECT value FROM meta WHERE key = 'sync_types'", [], |r| r.get(0))?;
     serde_json::from_str(&json).map_err(|e| crate::Error::Invalid(format!("sync_types: {e}")))
 }

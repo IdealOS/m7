@@ -35,7 +35,7 @@ use zeroize::Zeroizing;
 use client::Client;
 
 /// The document types that are mail, left out unless asked for: Gmail holds them.
-pub const MAIL_TYPES: [&str; 4] = ["Email", "Thread", "Label", "MailAccount"];
+pub use protocol::mail::TYPES as MAIL_TYPES;
 /// How often an automatic offsite backup runs.
 pub const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// After a failed automatic backup, how long until the next try.

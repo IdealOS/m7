@@ -676,7 +676,7 @@ fn perm_command(
     Ok(Command::Call { to: protocol::perm::SERVICE.into(), method: method.into(), params, timeout: None })
 }
 
-/// How long `db vacuum` waits for dbd.
+/// How long `db vacuum` and `db compact` wait for dbd.
 const VACUUM_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 fn db_command(
@@ -803,13 +803,23 @@ fn db_command(
                 _ => (method::BLOB_INFO, json!({"hash": positional[0]})),
             }
         }
-        "schemas" | "snapshot" | "snapshots" | "compact" => {
+        "compact" => {
+            arity(0, 0)?;
+            allowed(&[])?;
+            // The first one after a lot of mail was deleted erases it all: minutes.
+            return Ok(Command::Call {
+                to: protocol::db::SERVICE.into(),
+                method: method::COMPACT.into(),
+                params: json!({}),
+                timeout: Some(VACUUM_TIMEOUT),
+            });
+        }
+        "schemas" | "snapshot" | "snapshots" => {
             arity(0, 0)?;
             allowed(&[])?;
             let m = match sub {
                 "schemas" => method::SCHEMAS,
                 "snapshot" => method::SNAPSHOT,
-                "compact" => method::COMPACT,
                 _ => method::SNAPSHOTS,
             };
             (m, json!({}))
@@ -916,7 +926,15 @@ mod tests {
         assert_eq!(parse_str("db diff a 0 7").unwrap().1, db("diff", json!({"id": "a", "from": 0, "to": 7})));
         assert_eq!(parse_str("db links a").unwrap().1, db("links", json!({"id": "a"})));
         assert_eq!(parse_str("db snapshots").unwrap().1, db("snapshots", json!({})));
-        assert_eq!(parse_str("db compact").unwrap().1, db("compact", json!({})));
+        assert_eq!(
+            parse_str("db compact").unwrap().1,
+            Command::Call {
+                to: "db".into(),
+                method: "compact".into(),
+                params: json!({}),
+                timeout: Some(VACUUM_TIMEOUT)
+            }
+        );
         assert_eq!(
             parse_str("db trim Email").unwrap().1,
             Command::DbTrim { params: json!({"type": "Email", "where": {}}) }

@@ -99,6 +99,11 @@ version of each day, and after a year, of each week. Creations and pinned
 versions always stay. dbd compacts once a day and then deletes blobs no live
 document and no kept version uses.
 
+**Deleted documents** keep their state and history, so a delete can be undone.
+Deleted mail (Email, Thread, Label and MailAccount) is the exception: Gmail has it,
+so dbd erases it for good a week after it was deleted, or later if a kept snapshot
+still has it.
+
 **System types** have JSON Schemas (`schemas/`): App, Contact, Email, Image,
 Message, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are
 checked against them.
