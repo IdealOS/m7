@@ -538,6 +538,33 @@ async fn mail_a_kept_snapshot_has_is_not_erased() {
 }
 
 #[tokio::test]
+async fn going_back_to_a_restore_point_over_the_bus() {
+    let s = Setup::start("points").await;
+    let c = s.client().await;
+    let note = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 1}})).await.unwrap());
+    let first =
+        call(&c, "take_restore_point", Value::Null).await.unwrap()["taken"]["taken"].as_i64().unwrap();
+    assert_eq!(call(&c, "take_restore_point", Value::Null).await.unwrap(), json!({}), "nothing changed");
+
+    call(&c, "update", json!({"id": note.id, "patch": {"n": 2}})).await.unwrap();
+    let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Note"})).await.unwrap();
+    next_part(&mut live).await;
+    let done = call(&c, "go_back", json!({"taken": first})).await.unwrap();
+    assert_eq!((&done["changed"], &done["brought_back"], &done["same"]), (&json!(1), &json!(0), &json!(0)));
+    next_part(&mut live).await;
+    let data = doc(call(&c, "get", json!({"id": note.id})).await.unwrap()).data;
+    assert_eq!(data["n"], 1);
+    // What was there before has a point of its own, and the way back is an undo.
+    let list = call(&c, "restore_points", Value::Null).await.unwrap();
+    assert_eq!(list["points"].as_array().unwrap().len(), 2);
+    assert_eq!(list["points"][1]["taken"], first);
+    call(&c, "undo", json!({"change_set": done["change_set"]})).await.unwrap();
+    assert_eq!(doc(call(&c, "get", json!({"id": note.id})).await.unwrap()).data["n"], 2);
+    let err = call(&c, "go_back", json!({"taken": 5})).await.unwrap_err();
+    assert_eq!(err.code(), code::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn trimming_and_vacuuming_over_the_bus() {
     let s = Setup::start("trim").await;
     let c = s.client().await;

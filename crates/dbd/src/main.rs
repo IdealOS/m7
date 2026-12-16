@@ -50,6 +50,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let beside = dbd::Config::beside(&db);
     let config = dbd::Config {
         snapshots: snapshots.unwrap_or(beside.snapshots),
+        points: beside.points,
         blobs: blobs.unwrap_or(beside.blobs),
     };
     Ok(Args { db, config, socket })

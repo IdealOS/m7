@@ -13,7 +13,7 @@ use std::collections::HashSet;
 
 use loro::{ExportMode, Frontiers, LoroDoc};
 use protocol::db::valid_type;
-use rusqlite::params;
+use rusqlite::{Transaction, params};
 
 use crate::export::{DocParts, Read};
 use crate::{
@@ -22,7 +22,7 @@ use crate::{
 };
 
 /// A document's parts put together.
-fn assemble(parts: &DocParts) -> Result<LoroDoc> {
+pub(crate) fn assemble(parts: &DocParts) -> Result<LoroDoc> {
     let doc = LoroDoc::new();
     let pieces: Vec<Vec<u8>> = std::iter::once(&parts.snapshot).chain(&parts.changes).cloned().collect();
     if doc.import_batch(&pieces)?.pending.is_some() {
@@ -42,31 +42,36 @@ impl Store {
         if uuid::Uuid::parse_str(&parts.id).is_err() {
             return invalid(format!("not a document id: {:?}", parts.id));
         }
-        let doc = assemble(parts)?;
-        let json = checked_json(&doc)?;
         let tx = write_tx(&mut self.conn)?;
         if tx.prepare_cached("SELECT 1 FROM documents WHERE id = ?1")?.exists([&parts.id])? {
             return invalid(format!("document {} is here already", parts.id));
         }
-        tx.execute(
-            "INSERT INTO documents (id, type, created, updated, creator) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![parts.id, parts.doc_type, parts.created, parts.updated, parts.creator],
-        )?;
-        let row = tx.last_insert_rowid();
-        tx.execute(
-            "INSERT INTO doc_state (doc, snapshot) VALUES (?1, ?2)",
-            params![row, doc.export(ExportMode::Snapshot)?],
-        )?;
         let set = match join {
             Some(set) => joinable(&tx, set, origin)?,
             None => change_set(&tx, now_ms(), origin, None)?,
         };
-        record_version(&tx, row, set, Kind::Create, &Frontiers::default(), &doc.oplog_frontiers())?;
-        write_views(&tx, row, &parts.doc_type, &json, false)?;
-        retention::record_blobs(&tx, row, set)?;
+        insert_doc(&tx, parts, set)?;
         tx.commit()?;
         Ok(set)
     }
+}
+
+/// Put a document that isn't here in from its parts, as part of change set `set`.
+pub(crate) fn insert_doc(tx: &Transaction, parts: &DocParts, set: i64) -> Result<()> {
+    let doc = assemble(parts)?;
+    let json = checked_json(&doc)?;
+    tx.execute(
+        "INSERT INTO documents (id, type, created, updated, creator) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![parts.id, parts.doc_type, parts.created, parts.updated, parts.creator],
+    )?;
+    let row = tx.last_insert_rowid();
+    tx.execute(
+        "INSERT INTO doc_state (doc, snapshot) VALUES (?1, ?2)",
+        params![row, doc.export(ExportMode::Snapshot)?],
+    )?;
+    record_version(tx, row, set, Kind::Create, &Frontiers::default(), &doc.oplog_frontiers())?;
+    write_views(tx, row, &parts.doc_type, &json, false)?;
+    retention::record_blobs(tx, row, set)
 }
 
 /// How a restored database compares with the live one it was backed up from.
