@@ -472,9 +472,9 @@ export type BackedUp = {
   backup: BackupInfo;
   /** Blobs copied this time; the rest were on the drive already. */
   blobs_copied: number;
-  /** Bytes copied this time, the database included. */
+  /** Bytes copied this time, the documents included. */
   bytes_copied: number;
-  /** Old backups deleted to keep `KEEP`. */
+  /** Old backups deleted, as they thin out with age. */
   pruned: number;
 };
 
@@ -507,7 +507,7 @@ export type BackupInfo = {
   taken: number;
   /** The newest change set it holds. */
   change_set: number;
-  /** The database copy's size; its blobs are shared and not counted. */
+  /** The size of its documents; its blobs are shared and not counted. */
   bytes: number;
 };
 
@@ -523,7 +523,7 @@ export type BackupStatus = {
   /** Sync with the vault's other devices. */
   sync?: SyncStatus;
   /**
-   * The last `go_back`, while `undo_go_back` can undo it: until it has, or backupd
+   * The last `go_back` or `restore`, while `undo_go_back` can undo it: until it has, or backupd
    * restarts.
    */
   went_back?: WentBack | null;
@@ -1124,14 +1124,26 @@ export type GoBackParams = {
   taken: number;
   /** Only these documents, by id; all of the point's if absent. */
   docs?: string[] | null;
+  /**
+   * The point is a backup's, in the file of this name in dbd's `points` directory,
+   * and the blobs it needs are in dbd's blob directory: backupd puts them there.
+   */
+  file?: string | null;
+  /**
+   * Delete the documents it doesn't hold, other than mail: for a backup of another
+   * device, whose settings and apps would otherwise be there twice.
+   */
+  replace?: boolean;
 };
 
 /** Result of `go_back`. */
 export type GoBackResult = {
   /** Documents whose data was put back. */
   changed: number;
-  /** Deleted documents brought back. */
+  /** Deleted documents brought back, and ones this device never had. */
   brought_back: number;
+  /** Documents deleted by `replace`. */
+  deleted: number;
   /** Documents that were the same already. */
   same: number;
   /**
@@ -2816,9 +2828,9 @@ export type RequestResult = {
 export type ResizeParams = { id: string; cols: number; rows: number };
 
 /**
- * Params of `restore`: replace the database with backup `name` from `drive`,
- * bringing its blobs back too. The state replaced is kept as a snapshot, so the
- * restore can be undone. A backup of another device makes this device that one.
+ * Params of `restore`: put documents back as they were in backup `name` from `drive`,
+ * bringing its blobs back too. A backup of another device replaces every document
+ * but mail with its own.
  */
 export type RestoreBackupParams = { drive: string; name: string };
 
@@ -3931,14 +3943,16 @@ export type WeatherParams = {
   longitude: number;
 };
 
-/** What a `go_back` did. */
+/** What a `go_back` or `restore` did. */
 export type WentBack = {
-  /** The restore point's `taken`. */
+  /** The restore point's or backup's `taken`. */
   taken: number;
   /** Documents whose data was put back. */
   changed: number;
-  /** Deleted documents brought back. */
+  /** Deleted documents brought back, and ones this device never had. */
   brought_back: number;
+  /** Documents deleted, as another device's backup replaced them. */
+  deleted: number;
 };
 
 /** A Wi-Fi network in range. */

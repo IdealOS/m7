@@ -13,14 +13,21 @@
 //! ```text
 //! idealos-backup/
 //!   blobs/ab/cdef…                  every backed-up blob, named by its SHA-256
-//!   <device>/backup-<ms>-<cs>.db    a database snapshot: when, and its newest change set
+//!   <device>/backup-<ms>-<cs>.docs  the documents: when, and the newest change set
 //! ```
 //!
 //! `<device>` is the database's peer id in hex, so several devices can share a
-//! drive (and its blobs). Blobs already on the drive aren't copied again. Each
-//! device keeps its newest [`KEEP`] backups; blobs no kept backup records are
-//! deleted. A backup holds documents and blobs only: not secrets, Wi-Fi passwords
-//! or settings outside the database, and it isn't encrypted.
+//! drive (and its blobs). A backup holds what a restore point does (dbd's
+//! `restore_points`): every document but mail, which Gmail holds. Blobs already on the
+//! drive aren't copied again. Each device keeps a day's backups, then the last of each
+//! day for a month and of each week for a year; blobs no kept backup needs are
+//! deleted. Secrets, Wi-Fi passwords and settings outside the database aren't in it,
+//! and it isn't encrypted. Older drives have whole databases too (`.db`), which still
+//! restore, without their mail.
+//!
+//! Restoring a backup of this device puts its documents back as they were, leaving
+//! ones made since. A backup of another device replaces every document but mail.
+//! Either way it's one change, which `undo_go_back` undoes.
 //!
 //! **Offsite** (`offsite_*`, #144): backupd also backs up to a backup server
 //! (`docs/backup-server.md`), encrypted on the device under keys from a recovery code
@@ -35,9 +42,6 @@ use serde::{Deserialize, Serialize};
 /// The name backupd claims.
 pub const SERVICE: &str = "backup";
 
-/// Backups each device keeps on a drive.
-pub const KEEP: usize = 30;
-
 /// The folder on a drive that makes it a backup drive.
 pub const FOLDER: &str = "idealos-backup";
 
@@ -50,7 +54,7 @@ pub const FOLDER: &str = "idealos-backup";
 /// | `setup`   | [`DriveParams`]    | null: the drive is now a backup drive |
 /// | `back_up` | [`DriveParams`]    | [`BackedUp`], once done |
 /// | `backups` | [`DriveParams`]    | [`BackupsResult`] |
-/// | `restore` | [`RestoreBackupParams`]  | [`crate::db::RestoreResult`], once done |
+/// | `restore` | [`RestoreBackupParams`]  | [`WentBack`], once done |
 /// | `go_back` | [`GoBackToParams`] | [`WentBack`], once done |
 /// | `undo_go_back` | none | null: what the last `go_back` did is undone |
 /// | `offsite_setup` | [`OffsiteSetupParams`] | [`OffsiteSetUp`]: the recovery code, shown once |
@@ -115,7 +119,7 @@ pub struct BackupStatus {
     /// Sync with the vault's other devices.
     #[serde(default)]
     pub sync: SyncStatus,
-    /// The last `go_back`, while `undo_go_back` can undo it: until it has, or backupd
+    /// The last `go_back` or `restore`, while `undo_go_back` can undo it: until it has, or backupd
     /// restarts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went_back: Option<WentBack>,
@@ -171,7 +175,7 @@ pub struct BackupInfo {
     pub taken: i64,
     /// The newest change set it holds.
     pub change_set: i64,
-    /// The database copy's size; its blobs are shared and not counted.
+    /// The size of its documents; its blobs are shared and not counted.
     pub bytes: u64,
 }
 
@@ -189,9 +193,9 @@ pub struct BackedUp {
     pub backup: BackupInfo,
     /// Blobs copied this time; the rest were on the drive already.
     pub blobs_copied: u64,
-    /// Bytes copied this time, the database included.
+    /// Bytes copied this time, the documents included.
     pub bytes_copied: u64,
-    /// Old backups deleted to keep [`KEEP`].
+    /// Old backups deleted, as they thin out with age.
     pub pruned: u64,
 }
 
@@ -202,9 +206,9 @@ pub struct BackupsResult {
     pub backups: Vec<BackupInfo>,
 }
 
-/// Params of `restore`: replace the database with backup `name` from `drive`,
-/// bringing its blobs back too. The state replaced is kept as a snapshot, so the
-/// restore can be undone. A backup of another device makes this device that one.
+/// Params of `restore`: put documents back as they were in backup `name` from `drive`,
+/// bringing its blobs back too. A backup of another device replaces every document
+/// but mail with its own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RestoreBackupParams {
@@ -221,16 +225,18 @@ pub struct GoBackToParams {
     pub taken: i64,
 }
 
-/// What a `go_back` did.
+/// What a `go_back` or `restore` did.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WentBack {
-    /// The restore point's `taken`.
+    /// The restore point's or backup's `taken`.
     pub taken: i64,
     /// Documents whose data was put back.
     pub changed: u64,
-    /// Deleted documents brought back.
+    /// Deleted documents brought back, and ones this device never had.
     pub brought_back: u64,
+    /// Documents deleted, as another device's backup replaced them.
+    pub deleted: u64,
 }
 
 /// Offsite backup: whether it's set up, its settings, and how it's going.

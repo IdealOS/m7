@@ -1014,20 +1014,38 @@ impl Worker {
     fn go_back(&mut self, origin: &str, params: Value) -> Result<Value, BusError> {
         let p: GoBackParams = parse(params)?;
         let points = self.restore_points()?;
-        let docs = points.points().read(p.taken, p.docs.as_deref()).map_err(err)?;
+        let docs = match &p.file {
+            None => points.points().read(p.taken, p.docs.as_deref()).map_err(err)?,
+            Some(file) => {
+                let (backup, _) = points.backup(file).map_err(err)?;
+                for hash in backup.blobs(p.taken).map_err(err)? {
+                    let path = self.blobs.path(&hash).map_err(err)?;
+                    let size = std::fs::metadata(&path)
+                        .map_err(|e| error(code::NOT_FOUND, format!("blob {hash}: {e}")))?
+                        .len();
+                    self.store.add_blob(&hash, size).map_err(err)?;
+                }
+                backup.read(p.taken, p.docs.as_deref()).map_err(err)?
+            }
+        };
         points.take().map_err(err)?;
-        let done = self.store.go_back(&docs, origin).map_err(err)?;
+        let done = self
+            .store
+            .go_back(&docs, p.replace.then_some(&restore_points::left_out()), origin)
+            .map_err(err)?;
         log::info!(
-            "dbd: went back to restore point {}: {} documents changed, {} brought back, {} the same",
+            "dbd: went back to restore point {}: {} documents changed, {} brought back, {} deleted, {} the same",
             p.taken,
             done.changed,
             done.brought_back,
+            done.deleted,
             done.same
         );
         Ok(to_value(GoBackResult {
             change_set: done.change_set,
             changed: done.changed,
             brought_back: done.brought_back,
+            deleted: done.deleted,
             same: done.same,
         }))
     }

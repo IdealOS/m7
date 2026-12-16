@@ -1495,9 +1495,10 @@ function backupSection(shown: () => boolean): UiNode {
     });
   const restore = (drive: string, b: BackupInfo) =>
     act("Restoring…", async () => {
-      await request("backup", "restore", { drive, name: b.name }, { timeoutMs: hour });
+      const w = await request<WentBack>("backup", "restore", { drive, name: b.name }, { timeoutMs: hour });
       setListed(null);
-      return `Restored the backup from ${since(b.taken)}. What was here before is kept as a snapshot (Storage).`;
+      const undo = w.changed + w.brought_back + w.deleted > 0 ? " You can undo it under Restore points." : "";
+      return `${wentBackLine(w, dateTimeText(w.taken))}${undo}`;
     });
   const progress = () => {
     const b = status()?.busy;
@@ -1520,7 +1521,7 @@ function backupSection(shown: () => boolean): UiNode {
     heading("Backup"),
     points.part,
     subheading("Backup drives"),
-    muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Secrets and Wi-Fi passwords aren't included, and backups aren't encrypted."),
+    muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Mail, secrets and Wi-Fi passwords aren't included, and backups aren't encrypted."),
     label({ text: () => (status() ? (status()!.drives.length ? "" : "Plug in a USB drive formatted as exFAT.") : "Asking backupd…"), hidden: () => (status()?.drives.length ?? 0) > 0 }),
     each(
       () => status()?.drives ?? [],
@@ -1571,13 +1572,15 @@ function backupSection(shown: () => boolean): UiNode {
       { gap: 4 },
     ),
     dialog(
-      { hidden: () => confirm() === null, onCancel: () => setConfirm(null), gap: 10, padding: 16 },
+      { hidden: () => confirm() === null, onCancel: () => setConfirm(null), gap: 10, padding: 16, w: 440 },
       label({ text: "Restore this backup?", size: 16, weight: "bold" }),
       muted(() => {
         const c = confirm();
         if (!c) return "";
-        const other = c.backup.this_device ? "" : " It's of another device, which this one becomes.";
-        return `Everything on this device is replaced with the backup from ${since(c.backup.taken)}.${other} What's here now is kept as a snapshot, so you can go back.`;
+        const from = `the backup from ${dateTimeText(c.backup.taken)}`;
+        return c.backup.this_device
+          ? `Documents you've changed or deleted go back to how they were in ${from}. Anything you've made since stays, and mail isn't touched. You can undo this.`
+          : `It's of another device. Every document here, other than mail, is replaced with ${from}. You can undo this.`;
       }),
       hstack(
         { gap: 8 },
@@ -1637,7 +1640,7 @@ function restorePointsPart(shown: () => boolean, wentBack: () => WentBack | null
     act("Going back…", async () => {
       const w = await request<WentBack>("backup", "go_back", { taken: p.taken }, { timeoutMs });
       // The status says what it did, beside Undo, unless it did nothing.
-      return w.changed + w.brought_back > 0 ? "" : wentBackLine(w, dateTimeText(w.taken));
+      return w.changed + w.brought_back + w.deleted > 0 ? "" : wentBackLine(w, dateTimeText(w.taken));
     });
   const undo = () =>
     act("Undoing…", async () => {

@@ -775,6 +775,14 @@ pub struct GoBackParams {
     /// Only these documents, by id; all of the point's if absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub docs: Option<Vec<String>>,
+    /// The point is a backup's, in the file of this name in dbd's `points` directory,
+    /// and the blobs it needs are in dbd's blob directory: backupd puts them there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// Delete the documents it doesn't hold, other than mail: for a backup of another
+    /// device, whose settings and apps would otherwise be there twice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace: bool,
 }
 
 /// Result of `go_back`.
@@ -787,8 +795,10 @@ pub struct GoBackResult {
     pub change_set: Option<i64>,
     /// Documents whose data was put back.
     pub changed: u64,
-    /// Deleted documents brought back.
+    /// Deleted documents brought back, and ones this device never had.
     pub brought_back: u64,
+    /// Documents deleted by `replace`.
+    pub deleted: u64,
     /// Documents that were the same already.
     pub same: u64,
 }

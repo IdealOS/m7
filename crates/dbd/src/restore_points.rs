@@ -20,9 +20,15 @@ pub const EVERY: Duration = Duration::from_secs(60 * 60);
 /// isn't part of booting.
 pub const CHECK_EVERY: Duration = Duration::from_secs(5 * 60);
 
+/// The types points don't hold.
+pub fn left_out() -> [String; protocol::mail::TYPES.len()] {
+    protocol::mail::TYPES.map(String::from)
+}
+
 /// The restore points of the database file at `db`.
 pub struct RestorePoints {
     points: Mutex<Points>,
+    dir: PathBuf,
     db: PathBuf,
     /// When the regular check last looked for changes: if only mail had changed, it
     /// took none, and looking again before [`EVERY`] would read everything for nothing.
@@ -32,17 +38,30 @@ pub struct RestorePoints {
 impl RestorePoints {
     /// Those kept in `dir`.
     pub fn open(dir: &Path, db: PathBuf) -> db::Result<RestorePoints> {
-        Ok(RestorePoints { points: Mutex::new(Points::open(dir)?), db, looked: Mutex::new(None) })
+        Ok(RestorePoints {
+            points: Mutex::new(Points::open(dir)?),
+            dir: dir.into(),
+            db,
+            looked: Mutex::new(None),
+        })
     }
 
     pub fn points(&self) -> MutexGuard<'_, Points> {
         self.points.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The backup backupd left here as `file`.
+    pub fn backup(&self, file: &str) -> db::Result<(Points, PointInfo)> {
+        if file.contains(['/', '\\']) || file.starts_with('.') || file == db::points::FILE {
+            return Err(db::Error::Invalid(format!("not a backup's file name: {file:?}")));
+        }
+        Points::open_file(&self.dir.join(file))
+    }
+
     /// Take one now. None if the newest holds the same.
     pub fn take(&self) -> db::Result<Option<PointInfo>> {
         let started = Instant::now();
-        let mail = protocol::mail::TYPES.map(String::from);
+        let mail = left_out();
         let mut points = self.points();
         let taken = Reader::open(&self.db)?.read(|live| points.take(live, &mail, now_ms()))?;
         if let Some(p) = taken {

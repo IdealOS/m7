@@ -17,15 +17,15 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::export::{DocParts, Read};
 use crate::import::{assemble, insert_doc};
 use crate::retention::DAY_MS;
 use crate::{
-    Before, Error, Result, Store, change_set, invalid, load, log_change, log_state, loro_json, now_ms,
-    restore_row, sha256, sync, write_tx,
+    Before, Error, Result, Store, change_set, delete_row, invalid, load, log_change, log_state, loro_json,
+    now_ms, restore_row, sha256, sync, write_tx,
 };
 
 /// The file restore points are kept in.
@@ -97,6 +97,36 @@ impl Points {
         conn.pragma_update(None, "synchronous", "FULL")?;
         conn.execute_batch(SCHEMA)?;
         Ok(Points { conn })
+    }
+
+    /// Write one point of `live` as a file of its own at `path`, which must not exist:
+    /// a backup on a drive. The caller syncs it.
+    pub fn write_file(path: &Path, live: &Read, left_out: &[String], now: i64) -> Result<PointInfo> {
+        let conn = Connection::open(path)?;
+        // One file, with no journal beside it: half-written, it's thrown away.
+        conn.pragma_update(None, "journal_mode", "OFF")?;
+        conn.pragma_update(None, "synchronous", "OFF")?;
+        conn.execute_batch(SCHEMA)?;
+        let info = Points { conn }.take(live, left_out, now)?;
+        Ok(info.expect("the first point is always taken"))
+    }
+
+    /// The point in the file [`Points::write_file`] wrote at `path`, read-only.
+    pub fn open_file(path: &Path) -> Result<(Points, PointInfo)> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let points = Points { conn };
+        let info = points.list()?.first().copied();
+        Ok((points, info.ok_or_else(|| Error::Invalid(format!("{} holds nothing", path.display())))?))
+    }
+
+    /// Whether point `taken` holds just what point `other_taken` of `other` does.
+    pub fn same(&self, taken: i64, other: &Points, other_taken: i64) -> Result<bool> {
+        Ok(read_body(&self.conn, taken)? == read_body(&other.conn, other_taken)?)
+    }
+
+    /// The blobs the documents in point `taken` refer to.
+    pub fn blobs(&self, taken: i64) -> Result<Vec<String>> {
+        Ok(read_body(&self.conn, taken)?.blobs)
     }
 
     /// Take a point of `live`, leaving out the types `left_out`, unless the newest
@@ -211,7 +241,8 @@ impl Points {
     /// Delete the points [`to_prune`] picks as of `now`, with the pieces only they
     /// held. Returns how many points went.
     pub fn prune(&mut self, now: i64) -> Result<usize> {
-        let old = to_prune(&self.list()?, now);
+        let taken: Vec<i64> = self.list()?.iter().map(|p| p.taken).collect();
+        let old = to_prune(&taken, now);
         if old.is_empty() {
             return Ok(0);
         }
@@ -255,21 +286,21 @@ fn read_body(conn: &Connection, taken: i64) -> Result<Body> {
         .ok_or_else(|| Error::Invalid(format!("restore point {taken} is damaged")))
 }
 
-/// Which of `list` (newest first) to delete as of `now`: past [`KEEP_ALL`], all but
+/// Which of the points taken at `list` (newest first) to delete as of `now`: past [`KEEP_ALL`], all but
 /// the last of each day; past [`KEEP_DAILY`], all but the last of each week; past
 /// [`KEEP_WEEKLY`], all. The newest always stays.
-pub fn to_prune(list: &[PointInfo], now: i64) -> Vec<i64> {
+pub fn to_prune(list: &[i64], now: i64) -> Vec<i64> {
     let mut seen = HashSet::new();
     let mut old = Vec::new();
-    for (i, p) in list.iter().enumerate() {
-        let age = now - p.taken;
+    for (i, &taken) in list.iter().enumerate() {
+        let age = now - taken;
         // Weeks are negative, so the two never collide.
         let keep = i == 0
             || age < KEEP_ALL
-            || (age < KEEP_DAILY && seen.insert(p.taken.div_euclid(DAY_MS)))
-            || (KEEP_DAILY..KEEP_WEEKLY).contains(&age) && seen.insert(-1 - p.taken.div_euclid(7 * DAY_MS));
+            || (age < KEEP_DAILY && seen.insert(taken.div_euclid(DAY_MS)))
+            || (KEEP_DAILY..KEEP_WEEKLY).contains(&age) && seen.insert(-1 - taken.div_euclid(7 * DAY_MS));
         if !keep {
-            old.push(p.taken);
+            old.push(taken);
         }
     }
     old
@@ -285,23 +316,49 @@ pub struct WentBack {
     pub changed: u64,
     /// Deleted documents brought back.
     pub brought_back: u64,
+    /// Documents it didn't hold, deleted: only when asked to.
+    pub deleted: u64,
     /// Documents that were as they had been.
     pub same: u64,
 }
 
 impl Store {
     /// Put `docs`, from a restore point, back as they were then, as one change set by
-    /// `origin`. Documents made since aren't touched. All of it happens, or none.
+    /// `origin`. Documents made since aren't touched, unless `replace` says to delete
+    /// those that aren't in `docs`, except of the types it lists. All of it happens, or
+    /// none.
     ///
     /// Their data is written back as a new edit, rather than their old Loro state put
     /// in place of the new: other devices may have the edits made since, and those
     /// stay in the history, so this can be undone.
-    pub fn go_back(&mut self, docs: &[DocParts], origin: &str) -> Result<WentBack> {
+    pub fn go_back(
+        &mut self,
+        docs: &[DocParts],
+        replace: Option<&[String]>,
+        origin: &str,
+    ) -> Result<WentBack> {
         let peer = self.peer;
         let tx = write_tx(&mut self.conn)?;
         let now = now_ms();
         let mut out = WentBack::default();
         let set = change_set(&tx, now, origin, None)?;
+        if let Some(except) = replace {
+            let kept: HashSet<&str> = docs.iter().map(|d| d.id.as_str()).collect();
+            let types = serde_json::to_string(except).expect("strings serialize");
+            let live: Vec<(i64, String, String)> = tx
+                .prepare(
+                    "SELECT doc, id, type FROM documents
+                     WHERE deleted IS NULL AND type NOT IN (SELECT value FROM json_each(?1))",
+                )?
+                .query_map([&types], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            for (row, _, doc_type) in live.iter().filter(|(_, id, _)| !kept.contains(id.as_str())) {
+                let doc = load(&tx, *row, peer)?;
+                sync::mark_deleted(&tx, *row, doc_type, &doc, true, set)?;
+                delete_row(&tx, *row, set, now, &doc.oplog_frontiers())?;
+                out.deleted += 1;
+            }
+        }
         for parts in docs {
             let found: Option<(i64, String, bool)> = tx
                 .query_row(
@@ -350,7 +407,7 @@ impl Store {
             }
         }
         // Nothing done: dropping the transaction forgets the empty change set.
-        if out.changed + out.brought_back > 0 {
+        if out.changed + out.brought_back + out.deleted > 0 {
             tx.commit()?;
             out.change_set = Some(set);
         }
@@ -398,7 +455,7 @@ mod tests {
 
         fn back(&mut self, taken: i64) -> WentBack {
             let docs = self.points.read(taken, None).unwrap();
-            self.store.go_back(&docs, "t").unwrap()
+            self.store.go_back(&docs, None, "t").unwrap()
         }
     }
 
@@ -459,7 +516,7 @@ mod tests {
             s.store.update(id, &obj(json!({"n": 2})), "t").unwrap();
         }
         let docs = s.points.read(taken, Some(std::slice::from_ref(&a))).unwrap();
-        assert_eq!(s.store.go_back(&docs, "t").unwrap().changed, 1);
+        assert_eq!(s.store.go_back(&docs, None, "t").unwrap().changed, 1);
         assert_eq!(
             (&s.store.get(&a).unwrap().data["n"], &s.store.get(&b).unwrap().data["n"]),
             (&json!(1), &json!(2))
@@ -520,6 +577,30 @@ mod tests {
     }
 
     #[test]
+    fn a_point_in_a_file_replaces_another_devices_documents() {
+        let mut old = setup("file-old");
+        let note = old.store.create("Note", &obj(json!({"n": 1})), "t").unwrap().id;
+        let file = old.dir.join("backup.docs");
+        let left_out = ["Letter".to_string()];
+        let mut reader = Reader::open(&old.dir.join("idealos.db")).unwrap();
+        reader.read(|live| Points::write_file(&file, live, &left_out, NOW)).unwrap();
+
+        let mut new = setup("file-new");
+        let own = new.store.create("Note", &obj(json!({"n": 2})), "t").unwrap().id;
+        let letter = new.store.create("Letter", &obj(json!({})), "t").unwrap().id;
+        let (points, info) = Points::open_file(&file).unwrap();
+        assert_eq!((info.taken, info.docs), (NOW, 1));
+        let docs = points.read(NOW, None).unwrap();
+        let done = new.store.go_back(&docs, Some(&left_out), "t").unwrap();
+        assert_eq!((done.brought_back, done.deleted), (1, 1));
+        assert_eq!(new.store.get(&note).unwrap().data["n"], 1);
+        assert!(new.store.get(&own).is_err(), "its own documents are replaced");
+        assert!(new.store.get(&letter).is_ok(), "but not its mail");
+        new.store.undo(done.change_set.unwrap(), "t").unwrap();
+        assert!(new.store.get(&own).is_ok() && new.store.get(&note).is_err());
+    }
+
+    #[test]
     fn damage_is_noticed() {
         let mut s = setup("damage");
         s.store.create("Note", &obj(json!({"n": 1})), "t").unwrap();
@@ -531,12 +612,10 @@ mod tests {
 
     #[test]
     fn hourly_for_a_day_then_daily_then_weekly() {
-        let point = |age: i64| PointInfo { taken: NOW - age, change_set: 0, docs: 0 };
         // One an hour for two years, as if none had ever gone.
-        let list: Vec<PointInfo> = (0..2 * 365 * 24).map(|h| point(h * HOUR)).collect();
+        let list: Vec<i64> = (0..2 * 365 * 24).map(|h| NOW - h * HOUR).collect();
         let old: HashSet<i64> = to_prune(&list, NOW).into_iter().collect();
-        let kept: Vec<i64> =
-            list.iter().map(|p| NOW - p.taken).filter(|a| !old.contains(&(NOW - a))).collect();
+        let kept: Vec<i64> = list.iter().filter(|t| !old.contains(t)).map(|t| NOW - t).collect();
         let between = |from: i64, to: i64| kept.iter().filter(|a| (from..to).contains(*a)).count();
         assert_eq!(between(0, KEEP_ALL), 24);
         assert_eq!(between(KEEP_ALL, KEEP_DAILY), 30, "29 whole days touch 30 dates");
@@ -547,9 +626,9 @@ mod tests {
         );
         assert_eq!(between(KEEP_WEEKLY, i64::MAX), 0);
         // Pruning again as time goes on keeps the same days and weeks.
-        let left: Vec<PointInfo> = list.into_iter().filter(|p| !old.contains(&p.taken)).collect();
+        let left: Vec<i64> = list.into_iter().filter(|t| !old.contains(t)).collect();
         assert_eq!(to_prune(&left, NOW), Vec::<i64>::new());
         // The newest stays, however old.
-        assert_eq!(to_prune(&[point(3 * KEEP_WEEKLY)], NOW), Vec::<i64>::new());
+        assert_eq!(to_prune(&[NOW - 3 * KEEP_WEEKLY], NOW), Vec::<i64>::new());
     }
 }
