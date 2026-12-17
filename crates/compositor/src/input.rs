@@ -6,52 +6,31 @@
 //! are tested here without a device.
 
 use protocol::NodeId;
+use protocol::keymap::{Chord, ChordKey, Held, ModKey, ModKeys};
 
 use crate::scene::Scene;
 use crate::wm::WindowManager;
 
-/// The XKB keysym for Tab (`XKB_KEY_Tab`).
-pub const KEY_TAB: u32 = 0xff09;
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Input {
     /// Relative pointer motion from a mouse or touchpad, in pixels.
-    Motion {
-        dx: f32,
-        dy: f32,
-    },
+    Motion { dx: f32, dy: f32 },
     /// Absolute pointer position from a tablet or a hosted window, in pixels.
-    MotionTo {
-        x: f32,
-        y: f32,
-    },
+    MotionTo { x: f32, y: f32 },
     /// The primary (left) button.
-    Button {
-        pressed: bool,
-    },
+    Button { pressed: bool },
     /// The secondary (right) button, or a two-finger click on a touchpad, or
     /// Control-click on a Mac: it opens a node's context menu.
-    Secondary {
-        pressed: bool,
-    },
+    Secondary { pressed: bool },
     /// A key press (or a repeat). Releases aren't reported.
-    Key {
-        key: Key,
-        mods: Mods,
-    },
+    Key { key: Key, mods: Mods },
     /// Scrolling, in pixels: positive `dy` moves content up (a wheel turned
     /// toward you), as on every desktop.
-    Scroll {
-        dx: f32,
-        dy: f32,
-    },
+    Scroll { dx: f32, dy: f32 },
     /// A two-finger pinch on a touchpad, as the factor it grew by since the last
     /// one (above 1 spreading apart, below 1 pinching in). It zooms a canvas
     /// about the pointer.
-    Pinch {
-        scale: f32,
-    },
-    Shortcut(Shortcut),
+    Pinch { scale: f32 },
     /// The modifier keys held changed (sent before a click they change, so a
     /// Shift-click or Command-click can see them).
     Modifiers(Mods),
@@ -132,11 +111,75 @@ pub struct Mods {
     pub logo: bool,
 }
 
+/// What the modifier keys held mean to a widget that's typed into. Text takes a
+/// Mac's and a PC's editing keys at once, whichever keys are Mod and Sys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Typing {
+    /// Shift: the selection grows.
+    pub extend: bool,
+    /// Arrows, Backspace and Delete go by words: Option as on a Mac, Ctrl as on a PC.
+    pub word: bool,
+    /// They go to the line's ends (up and down, the text's): Command.
+    pub line: bool,
+    /// Home and End go to the whole text's ends: Command or Ctrl.
+    pub whole: bool,
+    /// Up and Down go by paragraphs: Option.
+    pub paragraph: bool,
+    /// Ctrl and a letter edits as in Emacs, and as macOS text fields do.
+    pub emacs: bool,
+    /// A command key is held: a letter types nothing.
+    pub command: bool,
+    /// One is held that isn't Ctrl: nothing a shell or a page takes.
+    pub command_only: bool,
+}
+
 impl Mods {
-    /// The editing-shortcut modifier: Command on a Mac keyboard, Ctrl elsewhere.
-    pub fn primary(&self) -> bool {
-        self.ctrl || self.logo
+    /// The one place that says what each key does in text.
+    pub fn typing(&self, keys: ModKeys) -> Typing {
+        let alt_is_mod = self.alt && keys.mod_key() == ModKey::Alt;
+        Typing {
+            extend: self.shift,
+            word: self.alt || (self.ctrl && !self.logo),
+            line: self.logo,
+            whole: self.ctrl || self.logo,
+            paragraph: self.alt,
+            emacs: self.ctrl && !self.logo && !self.alt,
+            command: self.ctrl || self.logo || alt_is_mod,
+            command_only: self.logo || alt_is_mod,
+        }
     }
+
+    /// Whether `key` with these is a control character, as a terminal takes it:
+    /// Ctrl alone with a letter or a bracket (Ctrl-C).
+    pub fn control_character(&self, key: ChordKey) -> bool {
+        self.ctrl
+            && !self.logo
+            && !self.alt
+            && !self.shift
+            && matches!(key, ChordKey::Char(c) if c.is_ascii_alphabetic() || matches!(c, '[' | ']' | '\\'))
+    }
+}
+
+/// The chord `key` with `mods` held is, where `keys` are Mod and Sys.
+pub fn chord(key: Key, mods: Mods, keys: ModKeys) -> Chord {
+    let key = match key {
+        Key::Tab => ChordKey::Tab,
+        Key::Enter => ChordKey::Enter,
+        Key::Escape => ChordKey::Escape,
+        Key::Backspace => ChordKey::Backspace,
+        Key::Delete => ChordKey::Delete,
+        Key::Left => ChordKey::Left,
+        Key::Right => ChordKey::Right,
+        Key::Up => ChordKey::Up,
+        Key::Down => ChordKey::Down,
+        Key::Home => ChordKey::Home,
+        Key::End => ChordKey::End,
+        Key::PageUp => ChordKey::PageUp,
+        Key::PageDown => ChordKey::PageDown,
+        Key::Char(c) => ChordKey::Char(c),
+    };
+    let held = Held { command: mods.logo, ctrl: mods.ctrl, alt: mods.alt, shift: mods.shift };
+    Chord::pressed(key, held, keys)
 }
 
 /// The [`Key`] for an XKB keysym, given the character it types (`utf32`, 0 if
@@ -166,21 +209,6 @@ pub fn key_from_keysym(keysym: u32, utf32: u32) -> Option<Key> {
     })
 }
 
-/// Keyboard shortcuts the compositor handles itself, before any app sees the key.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Shortcut {
-    /// Raise the bottom-most window, so repeating it visits every window.
-    NextWindow,
-}
-
-/// The shortcut a key press triggers, if any. `keysym` is an XKB keysym.
-pub fn shortcut(keysym: u32, alt: bool, logo: bool) -> Option<Shortcut> {
-    match keysym {
-        KEY_TAB if alt || logo => Some(Shortcut::NextWindow),
-        _ => None,
-    }
-}
-
 /// What one input changed, for the backend to act on.
 #[derive(Debug, Default, PartialEq)]
 pub struct Effect {
@@ -188,7 +216,7 @@ pub struct Effect {
     pub cursor_moved: bool,
     /// A title-bar drag of this window ended.
     pub dropped: Option<NodeId>,
-    /// A shortcut raised this window.
+    /// An action raised this window.
     pub raised: Option<NodeId>,
 }
 
@@ -244,9 +272,6 @@ impl Seat {
             Input::Modifiers(mods) => {
                 self.mods = mods;
                 Effect::default()
-            }
-            Input::Shortcut(Shortcut::NextWindow) => {
-                Effect { raised: wm.raise_next(scene), ..Effect::default() }
             }
         }
     }
@@ -331,15 +356,23 @@ mod tests {
 
     #[test]
     fn next_window_visits_every_window_in_turn() {
-        let (mut scene, mut wm, mut seat) = desktop();
+        let (mut scene, mut wm, _) = desktop();
         let start = windows(&scene);
         let mut raised = Vec::new();
         for _ in 0..start.len() {
-            let effect = seat.handle(Input::Shortcut(Shortcut::NextWindow), &mut scene, &mut wm);
-            raised.push(effect.raised.unwrap());
+            raised.push(wm.raise_next(&mut scene).unwrap());
         }
         assert_eq!(raised, start, "each press raises the bottom-most window");
         assert_eq!(windows(&scene), start, "a full cycle restores the stacking order");
+        // Previous undoes next, wherever it is in the cycle.
+        wm.raise_next(&mut scene);
+        wm.raise_next(&mut scene);
+        wm.raise_previous(&mut scene);
+        wm.raise_previous(&mut scene);
+        assert_eq!(windows(&scene), start);
+        let back: Vec<NodeId> = start.iter().map(|_| wm.raise_previous(&mut scene).unwrap()).collect();
+        assert_eq!(back, [start[1], start[0], start[2]], "each press goes one window back");
+        assert_eq!(windows(&scene), start);
     }
 
     #[test]
@@ -353,7 +386,6 @@ mod tests {
         assert_eq!(key_from_keysym('A' as u32, 'A' as u32), Some(Key::Char('A')));
         assert_eq!(key_from_keysym(0x20ac, 0x20ac), Some(Key::Char('€')));
         assert_eq!(key_from_keysym(0xffe1, 0), None, "Shift alone types nothing");
-        assert!(Mods { logo: true, ..Mods::default() }.primary());
     }
 
     #[test]
@@ -378,11 +410,22 @@ mod tests {
         assert_eq!(scroll_speed(Some(&json!(100))), SCROLL_SPEEDS.1);
     }
 
+    /// The same key is Mod or Sys by the user's choice; what it does to the caret
+    /// doesn't change, but a letter with Mod never types.
     #[test]
-    fn tab_is_a_shortcut_only_with_alt_or_logo() {
-        assert_eq!(shortcut(KEY_TAB, false, false), None);
-        assert_eq!(shortcut(KEY_TAB, true, false), Some(Shortcut::NextWindow));
-        assert_eq!(shortcut(KEY_TAB, false, true), Some(Shortcut::NextWindow));
-        assert_eq!(shortcut('a' as u32, true, true), None);
+    fn modifiers_mean_what_the_user_chose() {
+        let ctrl = Mods { ctrl: true, ..Mods::default() };
+        let alt = Mods { alt: true, ..Mods::default() };
+        assert_eq!(chord(Key::Char('c'), ctrl, ModKeys::MAC).to_string(), "Sys+C");
+        assert_eq!(chord(Key::Char('c'), ctrl, ModKeys::PC).to_string(), "Mod+C");
+        for keys in [ModKeys::MAC, ModKeys::PC] {
+            assert!(ctrl.typing(keys).word && ctrl.typing(keys).emacs && ctrl.typing(keys).command);
+            assert!(alt.typing(keys).word && !alt.typing(keys).command, "Option types accents");
+        }
+        let alt_mod = ModKeys::new(ModKey::Alt, ModKey::Ctrl).unwrap();
+        assert!(alt.typing(alt_mod).command);
+        assert!(ctrl.control_character(ChordKey::Char('c')));
+        assert!(!ctrl.control_character(ChordKey::Left));
+        assert!(!Mods { shift: true, ..ctrl }.control_character(ChordKey::Char('c')));
     }
 }

@@ -1,194 +1,87 @@
-//! The keyboard: shortcuts, and where each key goes.
+//! The keyboard: a key asks for an action (see `actions`), or is typing for the
+//! focused widget or the app.
+
+use protocol::keymap::{ActionKind, ChordKey, Standard};
 
 use super::*;
 
 impl Desktop {
+    /// A key pressed: the action the keymap has for it, or else typing.
     pub(super) fn key(&mut self, key: Key, mods: Mods) -> Effect {
-        // Escape stops picking for the inspector, and nothing else hears it.
-        if key == Key::Escape && self.picking.is_some() {
-            self.end_pick(None, true);
-            return Effect::default();
-        }
-        // Escape drops a dragged row back where it was, and nothing else hears it.
-        if key == Key::Escape && matches!(self.drag, Some(Drag::Reorder(_))) {
-            self.cancel_reorder();
-            return Effect::default();
-        }
-        // So do dragged nodes: they slide back.
-        if key == Key::Escape && matches!(&self.drag, Some(Drag::Nodes(d)) if d.active()) {
-            self.cancel_node_drag();
-            return Effect::default();
-        }
-        // What's tracked is let go, and its app puts back what it changed.
-        if key == Key::Escape
-            && let Some(&Drag::Track { node, .. }) = self.drag.as_ref()
-        {
-            self.track(node, "cancel", None);
-            self.drag = None;
-            return Effect::default();
-        }
-        // And a dragged number: it's what it was.
-        if key == Key::Escape && matches!(&self.drag, Some(Drag::Scrub(s)) if s.active) {
-            if let Some(Drag::Scrub(s)) = self.drag.take() {
-                self.scrub_to(s.node, &s.text);
-            }
-            return Effect::default();
-        }
-        // Shortcuts the compositor keeps for itself.
-        // The launch key: Command-Space, or Ctrl-Alt-Space on a host (a Mac) that
-        // keeps Command-Space for itself.
-        if key == Key::Char(' ')
-            && ((mods.logo && !mods.ctrl && !mods.alt) || (mods.ctrl && mods.alt && !mods.logo))
-        {
-            self.launch_key();
-            return Effect::default();
-        }
-        if key == Key::Escape
-            && self.menu.is_none()
-            && let Some(frame) = self.shown_floating()
-        {
-            self.hide_floating(frame);
-            return Effect::default();
-        }
-        if key == Key::Tab && (mods.alt || mods.logo) {
-            let effect =
-                self.seat.handle(Input::Shortcut(Shortcut::NextWindow), &mut self.scene, &mut self.wm);
-            if let Some(raised) = effect.raised.filter(|&r| self.wm.is_minimized(r)) {
-                self.restore(raised);
-            }
-            self.restack();
-            self.show_switcher(effect.raised);
-            return effect;
-        }
-        if mods.ctrl && mods.alt {
-            // The inspector's overlay. A Mac's Option turns the letter into another
-            // character (ø, π), so those count too.
-            let toggle = |on: bool| Some(!on);
-            let s = self.inspector.state;
-            let p = match key {
-                Key::Char('i' | 'I' | 'ˆ') => Some(protocol::scene::InspectOverlayParams {
-                    hover: toggle(s.hover),
-                    ..Default::default()
-                }),
-                Key::Char('o' | 'O' | 'ø' | 'Ø') => Some(protocol::scene::InspectOverlayParams {
-                    outlines: toggle(s.outlines),
-                    ..Default::default()
-                }),
-                Key::Char('p' | 'P' | 'π' | '∏') => Some(protocol::scene::InspectOverlayParams {
-                    flash: toggle(s.flash),
-                    ..Default::default()
-                }),
-                _ => None,
-            };
-            if let Some(p) = p {
-                self.set_inspector(p);
-                return Effect::default();
-            }
-            match key {
-                Key::Left => {
-                    self.switch_workspace(if self.workspace > 1 { self.workspace - 1 } else { WORKSPACES })
-                }
-                Key::Right => self.switch_workspace(self.workspace % WORKSPACES + 1),
-                Key::Up => self.maximize_top(),
-                Key::Down => self.minimize_top(),
-                Key::Char(c) => {
-                    // Shift changes what the digit types ("!" on many layouts), so
-                    // also accept the shifted symbols of a US layout.
-                    let n = match c {
-                        '1'..='9' => c as u32 - '0' as u32,
-                        '!' => 1,
-                        '@' => 2,
-                        '#' => 3,
-                        '$' => 4,
-                        _ => 0,
-                    };
-                    if (1..=WORKSPACES).contains(&n) {
-                        if mods.shift { self.move_top_window(n) } else { self.switch_workspace(n) }
-                    }
-                }
-                _ => {}
-            }
-            return Effect::default();
-        }
-        // Command-Up maximizes, except in a text area, which takes it as the
-        // start of its text (Ctrl-Alt-Up maximizes from anywhere).
-        let in_text_area = self.focus.is_some_and(|f| self.kind(f) == Some(NodeKind::TextArea));
-        if mods.logo && key == Key::Up && !in_text_area {
-            self.maximize_top();
-            return Effect::default();
-        }
-        // Command-M minimizes, as on a Mac (Ctrl-Alt-Down too).
-        if mods.logo && !mods.ctrl && matches!(key, Key::Char('m' | 'M')) {
-            self.minimize_top();
+        let chord = self.chord(key, mods);
+        let cancel = self.global_action(&chord) == Some(Standard::Cancel.into());
+        // What's half done is cancelled first, and nothing else hears the key.
+        if cancel && self.cancel_pending() {
             return Effect::default();
         }
         if self.menu.is_some() {
-            self.menu_key(key);
+            // An open menu has the keyboard, but for the system's own chords.
+            match self.global_action(&chord) {
+                Some(a)
+                    if matches!(
+                        a.kind(),
+                        ActionKind::System | ActionKind::Window | ActionKind::Navigation
+                    ) =>
+                {
+                    return self.act(&a).effect;
+                }
+                _ => self.menu_key(key),
+            }
             return Effect::default();
         }
-        // A focused terminal gets every other key, Tab and Escape included.
+        if let Some(action) = self.action_for(&chord, mods) {
+            let acted = self.act(&action);
+            if acted.by.is_some() {
+                return acted.effect;
+            }
+        }
+        self.typed(key, mods);
+        Effect::default()
+    }
+
+    /// A key that asked for no action, or for one nothing does: typing, for the
+    /// focused widget or the app listening for keys.
+    pub(super) fn typed(&mut self, key: Key, mods: Mods) {
+        let chord = self.chord(key, mods);
+        let typing = mods.typing(self.mod_keys);
+        // A focused terminal gets every key but Command's.
         if let Some(node) = self.focus.filter(|&n| self.kind(n) == Some(NodeKind::Terminal)) {
-            self.terminal_key(node, key, mods);
-            return Effect::default();
+            if !typing.command_only {
+                self.terminal_key(node, key, mods);
+            }
+            return;
         }
-        // A web page's Command (or Ctrl) with C, X, V or A: an Edit command, the
-        // same on every platform, carrying the clipboard to a paste.
-        if let Some(node) =
-            self.focus.filter(|&n| self.kind(n) == Some(NodeKind::Surface) && self.web_surface(n))
-            && !mods.shift
-            && !mods.alt
-            && mods.ctrl != mods.logo
-            && let Some(action) = surface_edit_action(key)
-        {
-            self.surface_edit(node, action);
-            return Effect::default();
-        }
-        // So does a focused surface, but Command shortcuts stay the system's.
-        if !mods.logo
+        // So does a focused surface.
+        if !typing.command_only
             && let Some(node) = self.focus.filter(|&n| self.kind(n) == Some(NodeKind::Surface))
         {
             self.surface_key(node, key, mods);
-            return Effect::default();
-        }
-        if key == Key::Escape
-            && let Some(window) = self.top_window()
-            && let Some(d) = self.dialog_in(window)
-        {
-            let reply = self.apps.event(d, "cancel", None);
-            self.send(reply);
-            return Effect::default();
-        }
-        if key == Key::Tab {
-            self.move_focus(mods.shift);
-            return Effect::default();
+            return;
         }
         let focus = self.focus.filter(|&n| self.scene.node(n).is_some());
-        // Cut, copy and paste where the focus isn't text go to the app that
-        // listens for them, if one does. Text fields, text areas and read-only
-        // text with something selected copy their own selection.
-        let in_text = focus.is_some_and(|n| {
-            matches!(self.kind(n), Some(NodeKind::TextField | NodeKind::TextArea))
-                || self.has_read_selection(n)
-        });
-        if !in_text && self.clip_key(focus, key, mods) {
-            return Effect::default();
-        }
         let Some(node) = focus else {
             self.key_to_listener(None, key, mods);
-            return Effect::default();
+            return;
         };
         let activate = matches!(key, Key::Enter | Key::Char(' '));
         // What the focused widget does with the key; one that doesn't use it goes
         // on to a key listener (see `key_to_listener`).
         let used = match self.kind(node) {
-            // Command and a letter that isn't text's or a list's own is the app's
-            // (Command-P), wherever the focus is.
-            Some(NodeKind::Vlist | NodeKind::TextField | NodeKind::TextArea) if app_command(key, mods) => {
+            // Mod and a letter that isn't text's or a list's own is the app's
+            // (Mod+P), wherever the focus is.
+            Some(NodeKind::Vlist | NodeKind::TextField | NodeKind::TextArea)
+                if chord.mod_key
+                    && !chord.sys
+                    && !typing.emacs
+                    && matches!(chord.key, ChordKey::Char(c) if c.is_ascii_alphabetic() && c != 'a') =>
+            {
                 false
             }
-            Some(NodeKind::Html | NodeKind::Label | NodeKind::Text) if self.read_key(node, key, mods) => true,
+            Some(NodeKind::Html | NodeKind::Label | NodeKind::Text) if self.read_key(node, key, typing) => {
+                true
+            }
             Some(NodeKind::Vlist) => {
-                self.list_key(node, key, mods);
+                self.list_key(node, key, typing);
                 true
             }
             // A one-line field has no lines to move between: plain Up and Down go
@@ -197,13 +90,13 @@ impl Desktop {
             Some(NodeKind::TextField)
                 if matches!(key, Key::Up | Key::Down)
                     && !mods.alt
-                    && !mods.logo
+                    && !typing.command_only
                     && !self.prop(node, "scrub").is_some_and(Value::is_object) =>
             {
                 false
             }
             Some(NodeKind::TextField | NodeKind::TextArea) => {
-                self.text_key(node, key, mods);
+                self.text_key(node, key, typing);
                 true
             }
             Some(NodeKind::Button) if activate => {
@@ -276,7 +169,6 @@ impl Desktop {
         if !used {
             self.key_to_listener(Some(node), key, mods);
         }
-        Effect::default()
     }
 
     /// Send a key nothing else used to the app listening for keys (`onKey`): the
@@ -329,24 +221,20 @@ impl Desktop {
         (n == Some(root)).then_some(target)
     }
 
-    /// Command or Ctrl with X, C or V (and not Shift or Alt, or Ctrl with
-    /// Command), as a `cut`, `copy` or `paste` event to the app listening for
-    /// it: the nearest of `from` and its ancestors that listens, or with
-    /// nothing focused, the first listener in the top window, as for keys (see
-    /// `key_to_listener`). A copy or cut from a selectable list says which rows
-    /// are selected (`{rows: [[first, last], ...]}`); a paste carries what's on
-    /// the clipboard (`{text, doc}`), which an app may read this way without
+    /// Cut, copy or paste as a `cut`, `copy` or `paste` event to the app
+    /// listening for it: the nearest of `from` and its ancestors that listens, or
+    /// with nothing focused, the first listener in the top window, as for keys
+    /// (see `key_to_listener`). A copy or cut from a selectable list says which
+    /// rows are selected (`{rows: [[first, last], ...]}`); a paste carries what's
+    /// on the clipboard (`{text, doc}`), which an app may read this way without
     /// the `clipboard` capability, since the user asked. Returns whether an
     /// app heard it.
-    pub(super) fn clip_key(&mut self, from: Option<NodeId>, key: Key, mods: Mods) -> bool {
-        if mods.shift || mods.alt || mods.ctrl == mods.logo {
-            return false;
-        }
-        let event = match key {
-            Key::Char('x' | 'X') => "cut",
-            Key::Char('c' | 'C') => "copy",
-            Key::Char('v' | 'V') => "paste",
-            _ => return false,
+    pub(super) fn clip_event(&mut self, from: Option<NodeId>, cmd: EditCmd) -> bool {
+        let event = match cmd {
+            EditCmd::Cut => "cut",
+            EditCmd::Copy => "copy",
+            EditCmd::Paste => "paste",
+            EditCmd::Undo | EditCmd::Redo | EditCmd::SelectAll => return false,
         };
         let Some(target) = self.listener(from, |d, n| d.apps.listens_for_clip(n, event)) else {
             return false;
@@ -367,25 +255,4 @@ impl Desktop {
         self.send(reply);
         true
     }
-
-    // --- Menus -------------------------------------------------------------------
-}
-
-/// The Edit command a shortcut's letter asks a surface for.
-fn surface_edit_action(key: Key) -> Option<protocol::surface::EditAction> {
-    use protocol::surface::EditAction;
-    match key {
-        Key::Char('c' | 'C') => Some(EditAction::Copy),
-        Key::Char('x' | 'X') => Some(EditAction::Cut),
-        Key::Char('v' | 'V') => Some(EditAction::Paste),
-        Key::Char('a' | 'A') => Some(EditAction::SelectAll),
-        _ => None,
-    }
-}
-
-/// Whether a key is Command and a letter other than those of the Edit menu.
-fn app_command(key: Key, mods: Mods) -> bool {
-    mods.logo
-        && !mods.ctrl
-        && matches!(key, Key::Char(c) if c.is_ascii_alphabetic() && !"acvxz".contains(c.to_ascii_lowercase()))
 }

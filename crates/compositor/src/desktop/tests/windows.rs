@@ -404,3 +404,63 @@ fn a_split_with_a_hidden_pane_has_no_divider() {
     d.relayout();
     assert!(prop(&d, split, "_divider").is_number());
 }
+
+fn press(d: &mut Desktop, key: Key, mods: Mods) -> Vec<Out> {
+    d.input(Input::Key { key, mods }).1
+}
+
+/// Alt-Tab goes to the next window and Alt-Shift-Tab back, whichever keys Mod
+/// and Sys are, and the shown one after a minimized window comes back.
+#[test]
+fn alt_shift_tab_goes_back_a_window() {
+    let mut d = desk();
+    let frames: Vec<NodeId> = [7, 20, 30]
+        .into_iter()
+        .map(|id| {
+            let w = open(&mut d, id, json!([]));
+            d.apps.frame_of(w).unwrap()
+        })
+        .collect();
+    let alt = Mods { alt: true, ..Mods::default() };
+    let back = Mods { shift: true, ..alt };
+    press(&mut d, Key::Tab, alt);
+    assert_eq!(d.top_window(), Some(frames[0]));
+    press(&mut d, Key::Tab, back);
+    assert_eq!(d.top_window(), Some(frames[2]), "as it was");
+    press(&mut d, Key::Tab, back);
+    assert_eq!(d.top_window(), Some(frames[1]));
+    d.minimize(frames[2]);
+    press(&mut d, Key::Tab, Mods { logo: true, shift: true, ..Mods::default() });
+    assert_eq!(d.top_window(), Some(frames[0]));
+    press(&mut d, Key::Tab, back);
+    assert_eq!(d.top_window(), Some(frames[2]), "back from the top bar");
+}
+
+#[test]
+fn windows_tile_to_halves_and_center_at_their_own_size() {
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    let frame = d.apps.frame_of(w).unwrap();
+    let rect = |d: &Desktop| d.scene.local_rect(frame).unwrap();
+    let before = rect(&d);
+    let mod_sys = Mods { ctrl: true, logo: true, ..Mods::default() };
+    let out = press(&mut d, Key::Left, mod_sys);
+    assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 640), "{out:?}");
+    let left = rect(&d);
+    assert_eq!((left.x, left.w), (0.0, 640.0));
+    // The other half, by the chord macOS leaves alone.
+    press(&mut d, Key::Right, Mods { ctrl: true, alt: true, shift: true, ..Mods::default() });
+    let right = rect(&d);
+    assert_eq!((right.x, right.y, right.w, right.h), (640.0, left.y, 640.0, left.h));
+    assert!(!d.apps.is_maximized(w));
+    press(&mut d, Key::Char('c'), mod_sys);
+    let center = rect(&d);
+    assert_eq!((center.w, center.h), (before.w, before.h));
+    assert_eq!(center.x, (1280.0 - before.w) / 2.0);
+    // From maximized too.
+    press(&mut d, Key::Char('f'), mod_sys);
+    assert!(d.apps.is_maximized(w));
+    press(&mut d, Key::Char('c'), mod_sys);
+    assert!(!d.apps.is_maximized(w));
+    assert_eq!(rect(&d).w, before.w);
+}
