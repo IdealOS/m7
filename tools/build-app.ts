@@ -22,6 +22,9 @@
 // Files in its help/ folder (help pages, `index.html` first, and the pictures
 // they show) are assets too, named `help-` and their name: the SDK's
 // `openHelp()` shows them.
+//
+// Its keymap.json, if it has one, gives its actions their first keys. It goes in
+// the manifest, for the compositor: the app's own code never sees it.
 
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -47,6 +50,8 @@ export interface Manifest {
   schemes?: string[];
   /** The Apps menu's submenu the app is listed in, such as "Games": at the top level without one. */
   category?: string;
+  /** The keys its actions have to begin with, from the app's keymap.json: chords such as "Mod+Shift+A", and actions' ids. */
+  keymap?: Record<string, string>;
 }
 
 /** The manifest from a package.json's text, checked. */
@@ -88,6 +93,24 @@ export function manifest(packageJson: string): Manifest {
     m.category = app.category;
   }
   return m;
+}
+
+/** The keys in an app's keymap.json, its text. app-host checks them fully (that
+ * the chords and actions exist, and none is the system's) when it's installed. */
+export function keymap(json: string): Record<string, string> {
+  const keys = JSON.parse(json) as unknown;
+  if (typeof keys !== "object" || keys === null || Array.isArray(keys)) {
+    throw new Error('keymap.json is an object such as {"Mod+Shift+A": "mail.archive"}');
+  }
+  for (const [chord, action] of Object.entries(keys)) {
+    if (!/^((Mod|Sys|Alt|Shift)\+)+[^+]+$/.test(chord) || !/(Mod|Sys|Alt)\+/.test(chord)) {
+      throw new Error(`keymap.json: "${chord}" isn't a chord with Mod, Sys or Alt, such as "Mod+Shift+A"`);
+    }
+    if (typeof action !== "string" || !/^([a-z0-9]+(-[a-z0-9]+)*\.)?[a-z0-9]+(-[a-z0-9]+)*$/.test(action)) {
+      throw new Error(`keymap.json: ${chord}: ${JSON.stringify(action)} isn't an action, such as "mail.archive"`);
+    }
+  }
+  return keys as Record<string, string>;
 }
 
 /** Names an asset may have, as app-host's installer takes them. */
@@ -333,6 +356,8 @@ export function importsOf(js: string): string[] {
 
 export function build(dir: string): Manifest {
   const m = manifest(readFileSync(join(dir, "package.json"), "utf8"));
+  const keys = join(dir, "keymap.json");
+  if (existsSync(keys)) m.keymap = keymap(readFileSync(keys, "utf8"));
   mkdirSync(join(dir, "dist"), { recursive: true });
   const files = [...assets(join(dir, "assets")), ...helpAssets(join(dir, "help"))];
   const names = new Set<string>();

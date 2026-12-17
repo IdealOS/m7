@@ -21,8 +21,7 @@ test("the keys", () => {
   assert.deepEqual(keyAction(key("Escape")), { type: "deselect" });
   assert.deepEqual(keyAction(key("h")), { type: "hint" });
   assert.deepEqual(keyAction(key("s")), { type: "shuffle" });
-  assert.deepEqual(keyAction(key("z", { logo: true })), { type: "undo" });
-  assert.deepEqual(keyAction(key("z", { logo: true, shift: true })), { type: "redo" });
+  assert.equal(keyAction(key("s", { logo: true })), null, "a chord is the keymap's");
   assert.equal(keyAction(key("q")), null);
 });
 

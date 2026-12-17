@@ -3,7 +3,7 @@
 //! dimmed where they couldn't.
 
 use super::*;
-use crate::desktop::editmenu::DISABLED_ITEM;
+use crate::desktop::menus::DISABLED_ITEM;
 
 /// A window with a text field (app id 4), a secret one (5), and a selectable
 /// list (2) of three rows, all in a vstack (3) listening for `listens`.
@@ -37,7 +37,7 @@ fn edit_menu(d: &mut Desktop, w: u64) -> Vec<(String, bool)> {
     key(d, Key::Down);
     key(d, Key::Right);
     let sub = d.menu.as_ref().and_then(|m| m.sub.as_ref()).expect("the Edit submenu");
-    sub.labels.iter().cloned().zip(sub.values.iter().map(|v| v != DISABLED_ITEM)).collect()
+    sub.labels.iter().cloned().zip(sub.values.iter().map(|v| !v.starts_with(DISABLED_ITEM))).collect()
 }
 
 /// Choose `label` from window `w`'s Edit submenu.
@@ -129,7 +129,7 @@ fn a_secondary_click_on_a_text_field_offers_its_edit_commands() {
     assert_eq!(d.focus, Some(field), "it takes the focus");
     let m = d.menu.as_ref().expect("open");
     assert_eq!(m.labels, ["Cut", "Copy", "Paste", "Select All"]);
-    let on: Vec<bool> = m.values.iter().map(|v| v != DISABLED_ITEM).collect();
+    let on: Vec<bool> = m.values.iter().map(|v| !v.starts_with(DISABLED_ITEM)).collect();
     assert_eq!(on, [false, false, true, true]);
     // Paste is the third.
     key(&mut d, Key::Down);

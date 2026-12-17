@@ -7,6 +7,7 @@
 // the database (store.ts).
 
 import {
+  type AppAction,
   type KeyEvent,
   asset,
   button,
@@ -76,9 +77,12 @@ const ordered = (): Stats[] => {
 
 const MUTE = "Turn Off Sounds";
 const UNMUTE = "Turn On Sounds";
-const menu = () => [soundsOn() ? MUTE : UNMUTE];
 
-const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style, menu, onMenu: (item) => setSoundsOn(item === UNMUTE) }, () => {
+/** What the game does, by name: set once the window is built. */
+let actions: () => AppAction[] = () => [];
+const MENU = ["new-document", "mahjong.restart", "mahjong.hint", "mahjong.shuffle", "mahjong.sounds", "mahjong.help"].map((action) => ({ action }));
+
+const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style, menu: MENU, actions: () => actions() }, () => {
   const setting = stored("mahjong.sounds", (v) => v !== false);
   const [chosen, setChosen] = signal<boolean | null>(null);
   soundsOn = () => chosen() ?? setting.value();
@@ -96,6 +100,16 @@ const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style
   };
   const chooser = newGameDialog((layout) => dispatch({ type: "new", seed: newSeed(), layout }));
   const openNewGame = () => chooser.open(session().layout);
+  actions = () => [
+    { id: "new-document", label: "New Game", run: openNewGame },
+    { id: "undo", enabled: session().past.length > 0, run: () => dispatch({ type: "undo" }) },
+    { id: "redo", enabled: session().future.length > 0, run: () => dispatch({ type: "redo" }) },
+    { id: "mahjong.restart", label: "Restart", run: () => dispatch({ type: "restart" }) },
+    { id: "mahjong.hint", label: "Hint", run: () => dispatch({ type: "hint" }) },
+    { id: "mahjong.shuffle", label: "Shuffle", run: () => dispatch({ type: "shuffle" }) },
+    { id: "mahjong.sounds", label: soundsOn() ? MUTE : UNMUTE, run: () => setSoundsOn(!soundsOn()) },
+    { id: "mahjong.help", label: "How to Play", run: () => setShowHelp(true) },
+  ];
   const isWon = () => won(session().board);
   const pairsFree = () => available(session().layout, session().board).length;
   const stuck = () => !isWon() && pairsFree() === 0;

@@ -1,0 +1,6 @@
+{
+  "Mod+R": "mail.reply",
+  "Mod+Shift+R": "mail.reply-all",
+  "Mod+Shift+F": "mail.forward",
+  "Mod+Shift+A": "mail.archive"
+}

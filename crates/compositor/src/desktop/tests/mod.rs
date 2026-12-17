@@ -7,6 +7,7 @@ use crate::demo;
 use protocol::WindowEvent;
 
 mod animation;
+mod app_actions;
 mod bound;
 mod canvas;
 mod drawing;

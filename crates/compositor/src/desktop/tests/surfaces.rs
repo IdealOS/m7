@@ -276,7 +276,8 @@ fn a_right_click_on_a_web_page_offers_its_edit_commands() {
     assert_eq!(d.focus, Some(node));
     let m = d.menu.as_ref().expect("open");
     assert_eq!(m.labels, ["Cut", "Copy", "Paste", "Select All"]);
-    let dimmed: Vec<bool> = m.values.iter().map(|v| v == crate::desktop::editmenu::DISABLED_ITEM).collect();
+    let dimmed: Vec<bool> =
+        m.values.iter().map(|v| v.starts_with(crate::desktop::menus::DISABLED_ITEM)).collect();
     assert_eq!(dimmed, [false, false, true, false], "nothing to paste");
     // Copy, the second.
     d.input(Input::Key { key: Key::Down, mods: Mods::default() });

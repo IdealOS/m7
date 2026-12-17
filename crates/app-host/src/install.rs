@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use bus_client::{CallError, Client};
 use protocol::db::{self, Doc, DocsResult};
+use protocol::keymap::Bindings;
 use protocol::perm::{self, Grant, GrantsResult, Rule};
 use protocol::session;
 use serde::Deserialize;
@@ -49,6 +50,10 @@ pub struct Manifest {
     /// without one.
     #[serde(default)]
     pub category: Option<String>,
+    /// The keys its actions have to begin with (its package's `keymap.json`).
+    /// The compositor reads them; the app never sees a key.
+    #[serde(default)]
+    pub keymap: Option<Bindings>,
 }
 
 /// Settings: the one app that may show `settings:` addresses.
@@ -79,6 +84,9 @@ impl Manifest {
                 "{}: schemes {bad:?}: only \"https\" and \"http\" can be opened (\"settings\" by Settings)",
                 path.display()
             ));
+        }
+        if let Some(keys) = &m.keymap {
+            keys.check_app().map_err(|e| format!("{}: keymap: {e}", path.display()))?;
         }
         Ok(m)
     }
@@ -209,6 +217,10 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
     if let Some(c) = &manifest.category {
         data["category"] = json!(c);
     }
+    // Likewise the keys of apps that have some.
+    if let Some(keys) = &manifest.keymap {
+        data["keymap"] = json!(keys);
+    }
     // Only apps with assets have the field, so others' documents don't change.
     if !assets.is_empty() {
         data["assets"] = Value::Object(assets);
@@ -218,6 +230,7 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
             let changed = doc.data.iter().any(|(k, v)| data.get(k) != Some(v))
                 || data.as_object().is_some_and(|d| d.keys().any(|k| !doc.data.contains_key(k)));
             if changed {
+                drop_old_keys(&mut data, doc.data.get("keymap"));
                 bus.request(db::SERVICE, db::method::UPDATE, json!({"id": doc.id, "patch": data})).await?;
             }
             Ok(Installed { doc: doc.id, hash, changed })
@@ -228,6 +241,18 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
             let doc = created["id"].as_str().unwrap_or_default().to_owned();
             Ok(Installed { doc, hash, changed: true })
         }
+    }
+}
+
+/// Have the patch `data` take out the keys in `old` that it no longer has: an
+/// object in a patch merges into the one there.
+fn drop_old_keys(data: &mut Value, old: Option<&Value>) {
+    let Some(old) = old.and_then(Value::as_object) else { return };
+    match data.get_mut("keymap").and_then(Value::as_object_mut) {
+        Some(new) => old.keys().for_each(|k| {
+            new.entry(k).or_insert(Value::Null);
+        }),
+        None => data["keymap"] = Value::Null,
     }
 }
 
@@ -364,6 +389,31 @@ mod tests {
             ("org.idealos.settings", r#"["file"]"#),
         ] {
             assert!(read(id, schemes).is_err(), "{id} {schemes}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_apps_keymap_is_checked() {
+        let dir = std::env::temp_dir().join(format!("app-host-keymap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("manifest.json");
+        let read = |keymap: &str| {
+            std::fs::write(&path, format!(r#"{{"id": "a.b", "name": "X", "keymap": {keymap}}}"#)).unwrap();
+            Manifest::read(&path)
+        };
+        let keys = read(r#"{"mod+shift+a": "x.archive"}"#).unwrap().keymap.unwrap();
+        assert_eq!(json!(keys), json!({"Mod+Shift+A": "x.archive"}), "as chords are written");
+        // An update takes out the ones it had before, and all of them once it has none.
+        let old = json!({"Mod+J": "x.jump", "Mod+Shift+A": "x.archive"});
+        let mut data = json!({"keymap": keys});
+        drop_old_keys(&mut data, Some(&old));
+        assert_eq!(data, json!({"keymap": {"Mod+J": null, "Mod+Shift+A": "x.archive"}}));
+        let mut data = json!({"id": "a.b"});
+        drop_old_keys(&mut data, Some(&old));
+        assert_eq!(data, json!({"id": "a.b", "keymap": null}));
+        for bad in [r#"{"Mod+Q": "x.archive"}"#, r#"{"A": "x.archive"}"#, r#"{"Mod+J": "jump"}"#] {
+            assert!(read(bad).is_err(), "{bad}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }

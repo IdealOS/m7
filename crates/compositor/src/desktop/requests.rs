@@ -87,6 +87,7 @@ impl Desktop {
                 log::info!("desktop: Mod is {:?}, Sys is {:?}", keys.mod_key(), keys.sys());
                 self.mod_keys = keys;
             }
+            Call::AppKeymaps { keymaps } => self.take_app_keymaps(keymaps),
             Call::TimeZone { name } => {
                 log::info!(
                     "desktop: the clock shows {}",
@@ -378,6 +379,7 @@ impl Desktop {
                             }
                         }
                         self.catch_up_focus();
+                        self.refresh_menu();
                         let value = if style_errors.is_empty() {
                             Value::Null
                         } else {

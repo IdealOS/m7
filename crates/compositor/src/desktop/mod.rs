@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use glyphon::FontSystem;
 use protocol::bus::code;
-use protocol::keymap::{Keymap, ModKeys};
+use protocol::keymap::{Bindings, Keymap, ModKeys};
 use protocol::perm::{AppGrants, GrantsResult, capability};
 use protocol::scene::{InspectMemory, InspectWindow, PromptParams, method};
 use protocol::{BusError, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender};
@@ -55,7 +55,7 @@ use crate::textedit::{Edit, Move, Splice};
 use crate::texthistory::{Kind, TextHistory};
 use crate::theme;
 use crate::wm::{self, WindowManager};
-use editmenu::{DISABLED_ITEM, EditCmd};
+use editmenu::EditCmd;
 use readtext::{ReadClick, ReadSel, Spot, Unit};
 
 mod actions;
@@ -173,6 +173,11 @@ pub enum Call {
     /// and Sys are.
     ModKeys {
         keys: ModKeys,
+    },
+    /// An app was installed, changed or removed: every app's own keys, from its
+    /// package, by app id.
+    AppKeymaps {
+        keymaps: Vec<(String, Bindings)>,
     },
     /// The `desktop.grain` setting changed: how much still grain goes over the
     /// background, 0 to 1.

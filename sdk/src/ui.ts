@@ -40,12 +40,31 @@ export interface KeyEvent {
   readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly logo: boolean };
 }
 
-/** Whether `e` is Command (or Ctrl) with `letter` and nothing else: a window's
- * shortcut, heard by `onKey` on what holds the window's content, such as
- * `isCommand(e, "n")` for Command-N. */
+/** Whether `e` is Command (or Ctrl) with `letter` and nothing else.
+ *
+ * @deprecated Declare an action (`openWindow`'s `actions`) instead: which keys ask
+ * for it is the user's choice, and a menu or a script can ask for it too. */
 export function isCommand(e: KeyEvent, letter: string): boolean {
   return e.key.toLowerCase() === letter && (e.mods.logo || e.mods.ctrl) && !e.mods.alt && !e.mods.shift;
 }
+
+/**
+ * Something the app does, by name: `new-document`, `undo`, `print` (the standard
+ * ones are in docs/keymap.md), or one of its own, named `app.name-of-action`
+ * (`mail.archive`). The app never hears which key, menu or script asked.
+ */
+export interface AppAction {
+  id: string;
+  /** What menus call it. A standard action has a name of its own without one. */
+  label?: string;
+  /** Whether it can be done now: it's dimmed in menus when it can't. */
+  enabled?: boolean;
+  run: () => void;
+}
+
+/** An item of a menu: a label the app hears, or one of its `actions`, shown with
+ * its name there and the keys that ask for it. */
+export type MenuItem = string | { readonly action: string };
 
 /** A copy or cut heard by `onCopy` or `onCut`: in a selectable list, its
  * selected rows as `[first, last]` ranges. */
@@ -290,10 +309,11 @@ export interface Common {
    * What a secondary click on the node offers (the right button, a two-finger
    * click, Control-click on a Mac): a menu of these at the pointer. On a
    * selectable list the click first selects the row under it, unless it's
-   * selected already, so act on the selection in `onContextMenu`.
+   * selected already, so act on the selection in `onContextMenu`. An item that's
+   * an action (`{ action: "delete" }`) runs the window's action of that name.
    */
-  contextMenu?: Prop<readonly string[]>;
-  /** An item of `contextMenu` was chosen. */
+  contextMenu?: Prop<readonly MenuItem[]>;
+  /** A label in `contextMenu` was chosen. */
   onContextMenu?: (item: string) => void;
   /**
    * A key the focused widget didn't use: heard by the nearest node with `onKey`
@@ -468,11 +488,17 @@ export function split(props: SplitProps, first: UiNode, second: UiNode): UiNode 
 export interface DialogProps extends StackProps {
   /** Escape was pressed. */
   onCancel?: () => void;
+  /** What can be asked for while it's open, as `openWindow`'s `actions`: the
+   * window's own wait until it closes. */
+  actions?: Prop<readonly AppAction[]>;
 }
 
 /** A panel over its window, which takes all of the window's input while shown. */
 export function dialog(props: DialogProps, ...children: UiNode[]): UiNode {
-  return node("dialog", { ...props }, children);
+  const { actions, ...rest } = props;
+  const made = node("dialog", rest, children);
+  if (actions !== undefined) declare(win(), made.id, actions);
+  return made;
 }
 
 /** A run of rich text: its text, and whatever of the label's style it changes. */
@@ -1820,9 +1846,16 @@ export interface WindowOptions {
    * end, after the About item every window has (which shows the app's version,
    * from its package.json). A function makes them follow signals.
    */
-  menu?: Prop<string[]>;
-  /** Called with an item's label when the user chooses it from the app menu. */
+  menu?: Prop<readonly MenuItem[]>;
+  /** Called with a label in `menu` when the user chooses it. */
   onMenu?: (item: string) => void;
+  /**
+   * What the app does, by name. The system asks for one when its keys are pressed,
+   * wherever the focus is, and when it's chosen from a menu; `undo`, `copy` and the
+   * other editing actions go to the focused text field first, and come here if it
+   * has no use for them. A function makes them follow signals (`enabled`, say).
+   */
+  actions?: Prop<readonly AppAction[]>;
   /**
    * A floating window: no title bar, centred near the top, above the others,
    * and hidden until it's shown. Only the assistant's is shown, by the launch
@@ -1865,6 +1898,27 @@ function followStyle(style: () => string, sent: string, setStyle: (css: string) 
     if (css === last) return;
     last = css;
     setStyle(css).catch((e: Error) => logError("set_style failed:", e));
+  });
+}
+
+/** Say what actions node `id` does, following them if they're a function, and run
+ * each as it's asked for. */
+function declare(w: Win, id: number, actions: Prop<readonly AppAction[]>) {
+  let now: readonly AppAction[] = [];
+  let last = "";
+  w.on(id, "action", (value) => {
+    const asked = (value as { id?: unknown } | null)?.id;
+    const action = now.find((a) => a.id === asked);
+    // One turned off since it was asked for isn't run.
+    if (action && action.enabled !== false) action.run();
+  });
+  effect(() => {
+    now = typeof actions === "function" ? actions() : actions;
+    const shown = now.map(({ id, label, enabled }) => ({ id, label, enabled }));
+    const seen = JSON.stringify(shown);
+    if (seen === last) return;
+    last = seen;
+    w.send({ op: "set", id, props: { actions: JSON.parse(seen) } });
   });
 }
 
@@ -1921,6 +1975,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
             try {
               const top = build();
               opened.send({ op: "insert", parent: CONTENT, child: top.id, index: 0 });
+              if (options.actions !== undefined) declare(opened, CONTENT, options.actions);
               appMenu(opened, options);
               if (typeof style === "function") followStyle(style, firstStyle ?? "", setStyle);
             } finally {

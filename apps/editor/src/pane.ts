@@ -3,7 +3,7 @@
 // with counts and the caret's line and column. Focus mode hides all but the body
 // and the status line.
 
-import { button, db, effect, hstack, label, menu, onCleanup, printing, select, signal, textArea, textControl, textField, untrack, vstack, type Doc, type UiNode } from "@idealos/sdk";
+import { button, db, effect, hstack, label, menu, onCleanup, printing, select, signal, textArea, textControl, textField, untrack, vstack, type AppAction, type Doc, type UiNode } from "@idealos/sdk";
 import { findBar } from "./find.ts";
 import { historyPanel } from "./history.ts";
 import { formatName, formatNamed, formatOf, FORMATS, isCode, parseTags, syntaxOf, tagsOf, titleOf } from "./library.ts";
@@ -37,6 +37,8 @@ export interface PaneProps {
   remove: (id: string) => void;
   open: (id: string) => void;
   fail: (e: Error) => void;
+  /** Told what can be done to the document shown, and none when it's gone. */
+  onActions: (actions: () => AppAction[]) => void;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -190,15 +192,19 @@ export function documentPane(p: PaneProps): UiNode {
       if (e.code !== "limit_exceeded") fail(new Error(`This document couldn't be printed: ${e.message}`));
     });
 
+  const openFind = () => {
+    setFinding(true);
+    findField.focus();
+  };
+  p.onActions(() => [
+    { id: "print", run: askToPrint },
+    { id: "find", enabled: !plain(), run: openFind },
+  ]);
+  onCleanup(() => p.onActions(() => []));
+
   const toolbar = hstack(
     { gap: 8, align: "center", hidden: plain },
-    button({
-      label: "Find",
-      onClick: () => {
-        setFinding(true);
-        findField.focus();
-      },
-    }),
+    button({ label: "Find", onClick: openFind }),
     button({ label: "Preview", hidden: () => !markdown(), class: () => (p.panel() === "preview" ? "primary" : ""), onClick: () => togglePanel("preview") }),
     button({ label: "History", class: () => (p.panel() === "history" ? "primary" : ""), onClick: () => togglePanel("history") }),
     menu({ label: "Insert", options: [LINK, IMAGE], hidden: () => !markdown(), onChoose: (o) => openPicker(o === LINK ? "link" : "image") }),
@@ -280,7 +286,7 @@ export function documentPane(p: PaneProps): UiNode {
     p.docs().filter((d) => d.id !== id).map((d) => ({ key: d.id, label: titleOf(d) }));
 
   return vstack(
-    { gap: 8, padding: 12, grow: 1, onKey: (e) => printing.isPrintKey(e) && askToPrint() },
+    { gap: 8, padding: 12, grow: 1 },
     toolbar,
     heading,
     tags,

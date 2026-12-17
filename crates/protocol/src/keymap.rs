@@ -32,6 +32,13 @@ pub enum ActionKind {
     App,
 }
 
+impl ActionKind {
+    /// Whether apps declare and do these, rather than the system alone.
+    pub fn is_apps(self) -> bool {
+        matches!(self, ActionKind::Edit | ActionKind::App)
+    }
+}
+
 macro_rules! actions {
     ($($kind:ident { $($name:ident $id:literal $label:literal,)* })*) => {
         /// An action every app and the system agree on the meaning of.
@@ -353,14 +360,17 @@ impl Chord {
         }
     }
 
+    /// Whether typing it holds `key` down.
+    pub fn holds(&self, key: ModKey, keys: ModKeys) -> bool {
+        (self.mod_key && key == keys.mod_key())
+            || (self.sys && key == keys.sys())
+            || (self.alt && key == keys.alt())
+    }
+
     /// How the chord is shown to someone: `⇧⌘Z`, or `Ctrl+Shift+Z`, naming the
     /// keys they press.
     pub fn label(&self, keys: ModKeys, style: KeyStyle) -> String {
-        let held = |k: ModKey| {
-            (self.mod_key && k == keys.mod_key())
-                || (self.sys && k == keys.sys())
-                || (self.alt && k == keys.alt())
-        };
+        let held = |k: ModKey| self.holds(k, keys);
         let named = NAMED.iter().find(|n| n.0 == self.key);
         match style {
             KeyStyle::Mac => {
@@ -669,6 +679,31 @@ impl<'de> Deserialize<'de> for Bindings {
     }
 }
 
+impl Bindings {
+    /// Whether an app may ship these (its package's `keymap.json`): keys for
+    /// its own actions and for the standard editing and app ones. Each chord has
+    /// Mod, Sys or Alt, since a key alone is typing, and none is the system's own.
+    pub fn check_app(&self) -> Result<(), String> {
+        let system = Keymap::system();
+        for (chord, action) in &self.0 {
+            if !(chord.mod_key || chord.sys || chord.alt) {
+                return Err(format!("{chord}: an app's key needs Mod, Sys or Alt"));
+            }
+            // (`null` would be lost in db, where it removes a field.)
+            let Some(a) = action else { return Err(format!("{chord}: an app can't unbind a key")) };
+            if !a.kind().is_apps() {
+                return Err(format!("{chord}: {a} is the system's, not an app's to bind"));
+            }
+            if let Some(Some(taken)) = system.get(&Context::Global, chord)
+                && !taken.kind().is_apps()
+            {
+                return Err(format!("{chord} is the system's, for {taken}"));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Bindings by context, as a keymap file holds them.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 #[serde(transparent)]
@@ -891,6 +926,24 @@ mod tests {
                 });
                 assert!(row.is_some(), "docs/keymap.md: no row with `{action}` and `{chord}` ({context})");
             }
+        }
+    }
+
+    #[test]
+    fn an_app_binds_only_its_own_and_the_standard_app_actions() {
+        let check = |json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app();
+        assert_eq!(
+            check(r#"{"Mod+Shift+A": "mail.archive", "Mod+R": "mail.reply", "Mod+Y": "redo"}"#),
+            Ok(())
+        );
+        for (bad, why) in [
+            (r#"{"A": "mail.archive"}"#, "needs Mod"),
+            (r#"{"Mod+Shift+A": "quit-app"}"#, "not an app's to bind"),
+            (r#"{"Mod+Q": "mail.archive"}"#, "for quit-app"),
+            (r#"{"Mod+Tab": "mail.archive"}"#, "for next-window"),
+            (r#"{"Mod+N": null}"#, "can't unbind"),
+        ] {
+            assert!(check(bad).unwrap_err().contains(why), "{bad}");
         }
     }
 }

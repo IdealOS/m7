@@ -103,7 +103,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       class: "viewer",
       onCancel: () => lib.close(),
       onCopy: copy,
-      onKey: (e) => printing.isPrintKey(e) && print(),
+      actions: [{ id: "print", run: print }],
     },
     toolbar(
       { h: BAR, align: "center" },

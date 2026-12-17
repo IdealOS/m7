@@ -8,7 +8,6 @@ import {
   button,
   dialog,
   hstack,
-  isCommand,
   label,
   openWindow,
   signal,
@@ -27,7 +26,7 @@ export interface ComposeProps {
   draft: Draft;
   /** Put the draft in the outbox: what's wrong with it, or "" once it's there. */
   send: (d: Draft) => Promise<string>;
-  /** Start another new message (Command-N). */
+  /** Start another new message (the new-document action). */
   another: () => void;
 }
 
@@ -45,9 +44,9 @@ export async function openComposer(props: ComposeProps): Promise<void> {
   const cancel = () => {
     if (mayClose()) close();
   };
-  win = await openWindow({ title: props.draft.title, width: 660, height: 520, style, onClose: mayClose }, () =>
+  win = await openWindow({ title: props.draft.title, width: 660, height: 520, style, onClose: mayClose, actions: [{ id: "new-document", label: "New Mail", run: props.another }] }, () =>
     vstack(
-      { grow: 1, onKey: (k) => isCommand(k, "n") && props.another() },
+      { grow: 1 },
       form(),
       dialog(
         { hidden: () => !asking(), gap: 14, padding: 20, w: 340, onCancel: () => setAsking(false) },

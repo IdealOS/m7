@@ -22,7 +22,6 @@ import {
   hstack,
   html,
   icon,
-  isCommand,
   label,
   listStatus,
   memo,
@@ -48,6 +47,8 @@ import {
   type MailStatus,
   type Progress,
   type UiNode,
+  type AppAction,
+  type MenuItem,
 } from "@idealos/sdk";
 import { openComposer } from "./compose.ts";
 import { labelPicker, type Picking } from "./labels.ts";
@@ -123,10 +124,11 @@ const SMALLER = "Smaller Text";
 const NORMAL = "Normal Text Size";
 const HELP = "Help";
 const TEXT_MENU = [BIGGER, SMALLER, NORMAL];
-/** What the app's menu does: set once the window is built. */
-let choose: (item: string) => void = () => {};
+const MENU: MenuItem[] = ["new-document", "print", "mail.reply", "mail.archive", "delete", "zoom-in", "zoom-out", "zoom-reset", "mail.help"].map((action) => ({ action }));
+/** What Mail does, by name: set once the window is built. */
+let actions: () => AppAction[] = () => [];
 
-await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: [NEW_MAIL, ...TEXT_MENU, HELP], onMenu: (item) => choose(item) }, () => {
+await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, actions: () => actions() }, () => {
   const threadDocs = db.live({ type: "Thread", orderBy: [["date", "desc"]], limit: 10_000 });
   const labelDocs = db.live({ type: "Label", limit: 500 });
   const accountDocs = db.live({ type: "MailAccount", limit: 1 });
@@ -287,20 +289,14 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: [NEW_MA
     textStore.save(scale);
   };
   const help = () => void openHelp({ title: "Mail Help" });
-  choose = (item) => {
-    if (item === NEW_MAIL) write(newDraft());
-    else if (item === BIGGER) setTextScale(nextTextScale(textScale(), 1));
-    else if (item === SMALLER) setTextScale(nextTextScale(textScale(), -1));
-    else if (item === NORMAL) setTextScale(1);
-    else if (item === HELP) help();
-  };
+  const zoom = (item: string) => setTextScale(item === NORMAL ? 1 : nextTextScale(textScale(), item === BIGGER ? 1 : -1));
 
   const bar = toolbar(
     { gap: 8, padding: [6, 10], align: "center" },
     button({ icon: "panel-left", class: () => (showSidebar() ? "on" : ""), onClick: toggleSidebar }),
     button({ icon: "square-pen", label: NEW_MAIL, class: "primary", onClick: () => write(newDraft()) }),
     label({ text: "", grow: 1 }),
-    menu({ icon: "a-large-small", options: TEXT_MENU, onChoose: choose }),
+    menu({ icon: "a-large-small", options: TEXT_MENU, onChoose: zoom }),
     button({ icon: "circle-help", label: HELP, onClick: help }),
   );
 
@@ -456,7 +452,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: [NEW_MA
       ),
     );
   }
-  const THREAD_MENU = ["Archive", "Mark as read", "Mark as unread", "Star", "Unstar", "Move to Trash"];
+  const THREAD_MENU: MenuItem[] = ["mail.archive", "mail.mark-read", "mail.mark-unread", "mail.star", "mail.unstar", "delete"].map((action) => ({ action }));
   const middle = vstack(
     { grow: 1 },
     hstack(
@@ -481,16 +477,6 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: [NEW_MA
           if (t && t.id !== openId()) open(t);
         },
         contextMenu: THREAD_MENU,
-        onContextMenu: (item) => {
-          const t = opened();
-          if (!t) return;
-          if (item === "Archive") archive(t);
-          else if (item === "Mark as read") change(t, [], ["UNREAD"]);
-          else if (item === "Mark as unread") change(t, ["UNREAD"], []);
-          else if (item === "Star") change(t, ["STARRED"], []);
-          else if (item === "Unstar") change(t, [], ["STARRED"]);
-          else if (item === "Move to Trash") trash(t);
-        },
       },
       threadRow,
     ),
@@ -499,10 +485,10 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: [NEW_MA
 
   // --- The open thread ---------------------------------------------------------------
 
-  // How each message shown is printed: the last one's is what Command-P
-  // does, wherever in the window the keyboard is.
+  // How each message shown is printed: the last one's is what the print action does.
   const printers = new Map<string, () => void>();
-  let printNewest = () => {};
+  /** The open thread's last message, which print and reply are for. */
+  let newest: () => Email | undefined = () => undefined;
   const [printError, setPrintError] = signal("");
 
   const message = (e: () => Email | undefined, last: () => boolean) => {
@@ -662,8 +648,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: [NEW_MA
     const emailDocs = db.live({ type: "Email", where: { threadId: t.threadId }, orderBy: [["date", "asc"]], limit: 500, fields: READER_FIELDS });
     onCleanup(() => emailDocs.close());
     const emails = memo(() => emailDocs().map(emailOf));
-    printNewest = () => printers.get(emails()[emails().length - 1]?.id ?? "")?.();
-    onCleanup(() => (printNewest = () => {}));
+    newest = () => emails()[emails().length - 1];
+    onCleanup(() => (newest = () => undefined));
     const current = () => opened() ?? t;
     const chips = () =>
       current()
@@ -730,14 +716,46 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: [NEW_MA
     ),
   );
 
-  return vstack(
-    {
-      grow: 1,
-      onKey: (k) => {
-        if (printing.isPrintKey(k)) printNewest();
-        else if (isCommand(k, "n")) choose(NEW_MAIL);
+  actions = () => {
+    const t = opened();
+    const has = (l: string) => t?.labels.includes(l) === true;
+    /** One that's done to the open thread, when `can`. */
+    const onThread = (id: string, label: string, can: boolean, run: (t: Thread) => unknown): AppAction => ({
+      id,
+      label,
+      enabled: t !== null && can,
+      run: () => {
+        const now = opened();
+        if (now) run(now);
       },
-    },
+    });
+    /** Write what `draft` makes of the open thread's last message. */
+    const answer = (draft: (e: Email) => Draft) => () => {
+      const e = newest();
+      if (e && !e.outbox) write(draft(e));
+    };
+    return [
+      { id: "new-document", label: NEW_MAIL, run: () => write(newDraft()) },
+      onThread("print", "Print…", true, () => printers.get(newest()?.id ?? "")?.()),
+      onThread("mail.reply", "Reply", true, answer((e) => replyDraft(e, me(), false))),
+      onThread("mail.reply-all", "Reply All", true, answer((e) => replyDraft(e, me(), true))),
+      onThread("mail.forward", "Forward", true, answer(forwardDraft)),
+      onThread("mail.archive", "Archive", has("INBOX"), archive),
+      onThread("delete", "Move to Trash", !has("TRASH"), trash),
+      onThread("mail.mark-read", "Mark as Read", (t?.unread ?? 0) > 0, (t) => change(t, [], ["UNREAD"])),
+      onThread("mail.mark-unread", "Mark as Unread", t?.unread === 0, (t) => change(t, ["UNREAD"], [])),
+      onThread("mail.star", "Star", !has("STARRED"), (t) => change(t, ["STARRED"], [])),
+      onThread("mail.unstar", "Unstar", has("STARRED"), (t) => change(t, [], ["STARRED"])),
+      { id: "undo", enabled: undo() !== null, run: undoIt },
+      { id: "zoom-in", label: BIGGER, run: () => zoom(BIGGER) },
+      { id: "zoom-out", label: SMALLER, run: () => zoom(SMALLER) },
+      { id: "zoom-reset", label: NORMAL, run: () => zoom(NORMAL) },
+      { id: "mail.help", label: HELP, run: help },
+    ];
+  };
+
+  return vstack(
+    { grow: 1 },
     bar,
     printing.status(),
     split({ ratio: 0.17, grow: 1 }, sidebar, split({ ratio: 0.42, grow: 1 }, middle, right)),

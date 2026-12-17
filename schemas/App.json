@@ -33,6 +33,11 @@
       "items": { "enum": ["https", "http", "settings"] }
     },
     "category": { "type": "string", "minLength": 1, "maxLength": 32, "description": "The Apps menu's submenu it's listed in, such as Games; at the top level without one." },
+    "keymap": {
+      "type": "object",
+      "description": "The keys its actions have to begin with (its package's keymap.json): chords such as Mod+Shift+A, and an action's id. Only the compositor uses them.",
+      "additionalProperties": { "type": "string" }
+    },
     "signature": { "type": "string", "description": "The developer's ed25519 signature over the manifest." }
   },
   "x-indexes": ["id"]

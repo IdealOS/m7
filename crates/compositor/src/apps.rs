@@ -13,8 +13,13 @@
 //! `.window-title`), so a style sheet sets it.
 //!
 //! The app menu lists `About` and then the app's own items: the content area's
-//! `app_menu` prop, a list of labels, the one prop an app may set on node 1. A
-//! chosen item is a `menu` event on node 1 with its label.
+//! `app_menu` prop, a list of labels and of `{"action": id}`. A chosen label is a
+//! `menu` event on node 1.
+//!
+//! An app says what actions it does in `actions`, a prop of its content area or of
+//! a dialog (while that's open, only the dialog's count). Whatever asks for one (a
+//! key, a menu), the app hears an `action` event there with its id. These two are
+//! the only props an app may set on node 1.
 //!
 //! Pointer presses on nodes an app listens to (and on the frame's buttons)
 //! become [`WindowEvent`]s for that app; widgets the desktop drives send
@@ -32,8 +37,10 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
+use protocol::keymap::Action;
 use protocol::scene::{CONTENT, MAX_NODE_STYLES, MAX_WINDOW_NODES, NodeStyleErrors};
 use protocol::{Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender, WindowEvent};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::scene::{ROOT, Scene};
@@ -56,6 +63,62 @@ const TITLE_GAP: f32 = 12.0;
 const BAR_PER_FONT: f32 = 2.75;
 /// The app menu's prop on the content area: its items' labels.
 pub const APP_MENU: &str = "app_menu";
+/// The prop on the content area, or on a dialog, that says what actions the app
+/// does there (see [`AppAction`]).
+pub const ACTIONS: &str = "actions";
+/// The most actions, and the most menu items, one node lists.
+const MAX_ACTIONS: usize = 128;
+const MAX_MENU_ITEMS: usize = 64;
+
+/// An action an app says it does: one of a node's `actions`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppAction {
+    pub id: Action,
+    /// What menus call it: a standard action's own name without one.
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl AppAction {
+    pub fn label(&self) -> &str {
+        match (&self.label, &self.id) {
+            (Some(label), _) => label,
+            (None, Action::Standard(a)) => a.label(),
+            (None, Action::App(id)) => id,
+        }
+    }
+}
+
+/// An item of an app menu or a context menu.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum MenuItem {
+    /// The app hears this label when it's chosen.
+    Label(String),
+    /// One of the app's actions, shown as it's declared and with its keys.
+    Action { action: Action },
+}
+
+/// The items listed in a node's menu prop. What isn't an item is left out.
+pub fn menu_prop(v: Option<&Value>) -> Vec<MenuItem> {
+    let items = v.and_then(Value::as_array).into_iter().flatten();
+    items
+        .filter_map(|v| MenuItem::deserialize(v).ok())
+        .filter(|i| match i {
+            // The desktop's own items' values start with this.
+            MenuItem::Label(l) => !l.starts_with('\0'),
+            MenuItem::Action { action } => action.kind().is_apps(),
+        })
+        .take(MAX_MENU_ITEMS)
+        .collect()
+}
 /// How far a candy-cane title bar's backing (behind the title, so it reads over
 /// the stripes) reaches past the title's text on each side, and above and below.
 const BACK_PAD: (f32, f32) = (8.0, 4.0);
@@ -580,22 +643,32 @@ impl Apps {
 
     /// The items window `window`'s app put in its app menu (its content area's
     /// `app_menu`).
-    pub fn menu_items(&self, scene: &Scene, window: u64) -> Vec<String> {
+    pub fn menu_items(&self, scene: &Scene, window: u64) -> Vec<MenuItem> {
         let Some(w) = self.windows.get(&window) else { return Vec::new() };
-        scene
-            .node(w.content)
-            .and_then(|n| n.props.get(APP_MENU))
-            .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-            .unwrap_or_default()
+        menu_prop(scene.node(w.content).and_then(|n| n.props.get(APP_MENU)))
     }
 
     /// The event telling window `window`'s app that `item` was chosen from its
     /// app menu.
     pub fn menu_chosen(&self, window: u64, item: &str) -> Option<Reply> {
+        self.content_event(window, "menu", json!(item))
+    }
+
+    /// An event on window `window`'s content area.
+    fn content_event(&self, window: u64, event: &str, value: Value) -> Option<Reply> {
         let w = self.windows.get(&window)?;
-        let event = WindowEvent::Event { node: CONTENT, event: "menu".into(), value: Some(json!(item)) };
+        let event = WindowEvent::Event { node: CONTENT, event: event.into(), value: Some(value) };
         Some(Reply { request: w.request, event })
+    }
+
+    /// The event telling an app to do `action`, which `node` (a content area, or
+    /// a dialog) declares.
+    pub fn action_event(&self, node: NodeId, action: &Action) -> Option<Reply> {
+        let value = json!({"id": action});
+        match self.windows.iter().find(|(_, w)| w.content == node) {
+            Some((&window, _)) => self.content_event(window, "action", value),
+            None => self.event(node, "action", Some(value)),
+        }
     }
 
     /// The window whose app menu button was just clicked, for the desktop to open
@@ -1063,7 +1136,7 @@ impl Apps {
             }
         };
         // Only `insert` and `remove` may name the content area, as the parent, and
-        // `set` its app menu (see `content_props`).
+        // `set` its app menu and actions (see `content_props`).
         let own = |w: &Window, id: NodeId| -> Result<NodeId, String> {
             if id <= CONTENT {
                 return Err(format!("node {id} is the window's; use ids above {CONTENT}"));
@@ -1087,12 +1160,14 @@ impl Apps {
                         g
                     }
                 };
+                check_actions(&props)?;
                 SceneOp::Create { id: global, kind, props: app_props(props) }
             }
             SceneOp::Set { id: CONTENT, props } => {
                 SceneOp::Set { id: w.content, props: content_props(props)? }
             }
             SceneOp::Set { id, props } => {
+                check_actions(&props)?;
                 // An app setting a widget's value replaces what the user typed there.
                 let mut p = app_props(props);
                 if let Some(v) = p.get("value").cloned() {
@@ -1406,18 +1481,43 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
 }
 
 /// The props an app sets on its content area: only its app menu, a list of
-/// labels (or null for none).
+/// labels and actions, and the actions it does (or null for none).
 fn content_props(p: Props) -> Result<Props, String> {
     for (k, v) in &p {
-        if k != APP_MENU {
-            return Err(format!("node {CONTENT} is the window's; only {APP_MENU} can be set on it"));
-        }
-        let labels = v.as_array().is_some_and(|a| a.len() <= 64 && a.iter().all(Value::is_string));
-        if !(v.is_null() || labels) {
-            return Err(format!("{APP_MENU} is a list of at most 64 labels"));
+        match k.as_str() {
+            ACTIONS => {}
+            APP_MENU => {
+                let items = v.as_array().is_some_and(|a| {
+                    a.len() <= MAX_MENU_ITEMS && a.iter().all(|i| MenuItem::deserialize(i).is_ok())
+                });
+                if !(v.is_null() || items) {
+                    return Err(format!(
+                        "{APP_MENU} is a list of at most {MAX_MENU_ITEMS} labels and {{\"action\": id}} items"
+                    ));
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "node {CONTENT} is the window's; only {APP_MENU} and {ACTIONS} can be set on it"
+                ));
+            }
         }
     }
+    check_actions(&p)?;
     Ok(p)
+}
+
+/// Whether a node's `actions`, if it has any, are ones an app may do.
+fn check_actions(p: &Props) -> Result<(), String> {
+    let Some(v) = p.get(ACTIONS).filter(|v| !v.is_null()) else { return Ok(()) };
+    let actions = Vec::<AppAction>::deserialize(v).map_err(|e| format!("{ACTIONS}: {e}"))?;
+    if actions.len() > MAX_ACTIONS {
+        return Err(format!("{ACTIONS} is a list of at most {MAX_ACTIONS}"));
+    }
+    match actions.iter().find(|a| !a.id.kind().is_apps()) {
+        Some(a) => Err(format!("{ACTIONS}: {} is the system's, not an app's to do", a.id)),
+        None => Ok(()),
+    }
 }
 
 /// A floating window `w` wide: centred across the screen, a fifth of the way down.

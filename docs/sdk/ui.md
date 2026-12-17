@@ -10,7 +10,7 @@ compositor's side.
 
 ```ts
 const win = await openWindow(
-  { title: "Reading List", width: 400, height: 460, style, menu: ["Help"], onMenu, onClose },
+  { title: "Reading List", width: 400, height: 460, style, actions, menu: [{ action: "new-document" }], onClose },
   () => vstack({ padding: 12 }, /* ... */),
 );
 await win.closed;
@@ -26,6 +26,33 @@ await win.closed;
 - `win.close()` closes it from code. `win.closed` resolves when it's gone,
   either way.
 - An app may open several windows. It keeps running while any is open.
+
+## Actions
+
+An app never handles shortcuts. It says what it does, by name, and the system asks:
+
+```ts
+await openWindow({
+  title: "Reading List",
+  actions: () => [
+    { id: "new-document", label: "New Book", run: addBook },
+    { id: "undo", enabled: canUndo(), run: undo },
+    { id: "readinglist.archive", label: "Archive", enabled: chosen() !== null, run: archive },
+  ],
+  menu: [{ action: "new-document" }, { action: "readinglist.archive" }],
+}, build);
+```
+
+- Which keys ask for an action is [the keymap](../keymap.md)'s business, and the user's.
+  The standard actions there have keys already; give your own (`app.name-of-action`)
+  their first keys in [`keymap.json`](app-structure.md#keys).
+- `undo`, `copy` and the other editing actions go to the focused text field, list or
+  page first, and come to the app if it has no use for them.
+- `enabled: false` dims it in menus, and nothing runs it. Give `actions` as a function
+  so it follows signals.
+- A `dialog` takes `actions` too. While it's open, the window's own wait.
+- In `menu` and `contextMenu`, `{ action: id }` is an item with the action's label and
+  its keys.
 
 ## Layout
 
@@ -204,9 +231,9 @@ new come; `children.forget()` drops them, to load when next opened.
   `"z"`), with `e.mods` (`shift`, `ctrl`, `alt`, and `logo` for Command). Add
   `focusable: true` so Tab can reach it. Text fields, lists and buttons keep the
   keys they use, but Command with a letter (other than the Edit menu's A, C, V,
-  X and Z) comes here from them too, so a window's Command-P works anywhere.
-  `isCommand(e, "n")` is whether it's Command (or Ctrl) and that letter; give
-  the same action an item in the app's menu (`openWindow`'s `menu`).
+  X and Z) comes here from them too. It's for keys that are the app's input, such
+  as a game's arrows. For a command, declare an [action](#actions) instead
+  (`isCommand` and `printing.isPrintKey` are deprecated).
 
 ## Dragging
 
@@ -288,13 +315,14 @@ With the `service:print` capability, an app prints a `Document` (a PDF) or an
 `Image` (a JPEG or PNG) it may read:
 
 ```ts
-import { button, printing, vstack } from "@idealos/sdk";
+import { button, openWindow, printing, vstack } from "@idealos/sdk";
 
-vstack(
-  { onKey: (e) => printing.isPrintKey(e) && void printing.print(doc) }, // Command-P
-  button({ icon: "printer", label: "Print", onClick: () => void printing.print(doc) }),
+const print = () => void printing.print(doc);
+openWindow({ title: "Letter", actions: [{ id: "print", run: print }], menu: [{ action: "print" }] }, () => vstack(
+  {},
+  button({ icon: "printer", label: "Print", onClick: print }),
   printing.status(),
-);
+));
 ```
 
 `printing.print(id)` shows the system's print dialog, where the user picks the
