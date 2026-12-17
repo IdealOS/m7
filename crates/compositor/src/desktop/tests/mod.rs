@@ -11,6 +11,7 @@ mod app_actions;
 mod bound;
 mod canvas;
 mod closing;
+mod devices;
 mod drawing;
 mod edit_menu;
 mod effects;

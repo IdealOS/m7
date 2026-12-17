@@ -26,6 +26,16 @@ pub(super) enum By {
     System,
 }
 
+impl From<By> for ActionBy {
+    fn from(by: By) -> ActionBy {
+        match by {
+            By::Widget => ActionBy::Widget,
+            By::App => ActionBy::App,
+            By::System => ActionBy::System,
+        }
+    }
+}
+
 /// What became of an action.
 #[derive(Debug, Default)]
 pub(super) struct Acted {
@@ -144,17 +154,12 @@ impl Desktop {
             None => true,
         };
         let acted = if there { self.act(action) } else { Acted::default() };
-        let by = match acted.by {
-            Some(By::Widget) => ActionBy::Widget,
-            Some(By::App) => ActionBy::App,
-            Some(By::System) => ActionBy::System,
-            None => ActionBy::None,
-        };
+        let by = acted.by.map_or(ActionBy::None, ActionBy::from);
         (ActionDone { action: action.to_string(), by, close: None }, acted.closing, self.drain())
     }
 
     /// The id of the app whose window is on top.
-    fn top_app(&self) -> Option<String> {
+    pub(super) fn top_app(&self) -> Option<String> {
         self.apps.app_of_window(self.apps.window_of(self.top_window()?)?)
     }
 

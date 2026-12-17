@@ -1978,6 +1978,54 @@
       ],
       "type": "object"
     },
+    "DeviceEvent": {
+      "description": "A part of the answer to `watch_devices`.",
+      "oneOf": [
+        {
+          "description": "Every device there is now.",
+          "properties": {
+            "devices": {
+              "items": {
+                "$ref": "#/$defs/InputDevice"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "devices",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "devices"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A pad's button was pressed: the kernel's number for it.",
+          "properties": {
+            "button": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "device": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "pressed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "device",
+            "button"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "DiffParams": {
       "description": "Params of `diff`: document `id` from just after change set `from` (0 for\nbefore it was created) to just after change set `to`.",
       "properties": {
@@ -3164,6 +3212,23 @@
       ],
       "type": "string"
     },
+    "InputDevice": {
+      "description": "A keyboard or macro pad.",
+      "properties": {
+        "id": {
+          "description": "Its USB vendor and product, and its serial number or else where it's plugged\nin: `feed:6060:0001`, `feed:6060@usb-1.2`. The same each time.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
     "InputEvent": {
       "description": "One event of `inspect_input`. Points are on screen, in logical pixels.",
       "oneOf": [
@@ -3372,6 +3437,29 @@
           "required": [
             "kind",
             "action"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Button `button` of macro pad `device` (as `input.devices/<id>` names it, plugged\nin or not): what the pad's map says it does.",
+          "properties": {
+            "button": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "device": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "pad_button",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "device",
+            "button"
           ],
           "type": "object"
         }
@@ -10763,6 +10851,20 @@
       },
       "required": [
         "volume"
+      ],
+      "type": "object"
+    },
+    "WatchDevicesParams": {
+      "description": "Params of `watch_devices` (a streamed request): which keyboards and macro pads\nare plugged in, then each change, as `DeviceEvent`s. While window `window` is on\ntop, a pad's button pressed is told too, and does nothing else. Only Settings may\nask, for a window of its own.",
+      "properties": {
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
       ],
       "type": "object"
     },

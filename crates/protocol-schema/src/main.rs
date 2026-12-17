@@ -112,6 +112,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::KeymapDescription>();
     g.subschema_for::<protocol::scene::CaptureChordParams>();
     g.subschema_for::<protocol::scene::CapturedChord>();
+    g.subschema_for::<protocol::scene::WatchDevicesParams>();
+    g.subschema_for::<protocol::scene::DeviceEvent>();
     g.subschema_for::<protocol::scene::ActionDone>();
     g.subschema_for::<protocol::scene::AskPassphraseResult>();
     g.subschema_for::<passwords::SetupParams>();

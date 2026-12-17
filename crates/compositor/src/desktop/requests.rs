@@ -84,6 +84,7 @@ impl Desktop {
                 self.scroll_speed = speed;
             }
             Call::Keymaps { chosen, doc, profiles } => self.take_keymaps(chosen, doc, profiles),
+            Call::DeviceKeys { keys } => self.take_device_keys(keys),
             Call::AppKeymaps { keymaps } => self.take_app_keymaps(keymaps),
             Call::TimeZone { name } => {
                 log::info!(
@@ -139,7 +140,7 @@ impl Desktop {
             }
             Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
             Call::Cancel { id } if self.highlight.is_some_and(|h| h.id == id) => self.end_highlight(false),
-            Call::Cancel { id } if self.cancel_capture(id) => {}
+            Call::Cancel { id } if self.cancel_capture(id) || self.cancel_devices(id) => {}
             Call::Cancel { id } => {
                 self.asked_closes.retain(|a| a.id != id);
                 self.window_ended(id);
@@ -348,7 +349,7 @@ impl Desktop {
                     Err(e) => fail(e),
                 });
             }
-            method::DESCRIBE_KEYMAP | method::CAPTURE_CHORD => {
+            method::DESCRIBE_KEYMAP | method::CAPTURE_CHORD | method::WATCH_DEVICES => {
                 // A tool may look, too.
                 let may = match &from {
                     Sender::App { app, .. } => app == protocol::scene::SETTINGS_APP,
@@ -359,11 +360,14 @@ impl Desktop {
                     let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
                     return self.outbox.push(Out::Respond { id, result: Err(e) });
                 }
-                let result = if method == method::DESCRIBE_KEYMAP {
-                    parse(params).map(|p| Some(json!(self.describe_keymap(&p))))
-                } else {
+                let result = match method {
+                    method::DESCRIBE_KEYMAP => parse(params).map(|p| Some(json!(self.describe_keymap(&p)))),
                     // The keys answer it.
-                    parse(params).and_then(|p| self.capture_chord(id, &from, &p)).map(|()| None)
+                    method::CAPTURE_CHORD => {
+                        parse(params).and_then(|p| self.capture_chord(id, &from, &p)).map(|()| None)
+                    }
+                    _ if !stream => Err("watch_devices is a streamed request".into()),
+                    _ => parse(params).and_then(|p| self.watch_devices(id, &from, &p)).map(|()| None),
                 };
                 match result {
                     Ok(Some(v)) => self.outbox.push(Out::Respond { id, result: Ok(v) }),
@@ -712,6 +716,12 @@ impl Desktop {
                     let (done, closing, outs) = self.do_action(&action, window);
                     asked.add(done, closing);
                     outs
+                }
+                Step::PadButton { device, button } => {
+                    for (done, closing) in self.pad_button(&device, button, &mut Effect::default()) {
+                        asked.add(done, closing);
+                    }
+                    self.drain()
                 }
             });
         }

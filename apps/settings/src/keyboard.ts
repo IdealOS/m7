@@ -19,6 +19,7 @@ import {
   type KeymapDescription,
   type UiNode,
 } from "@idealos/sdk";
+import { devicesPart } from "./devices-part.ts";
 import {
   addKeys,
   changed,
@@ -245,8 +246,11 @@ export function keymapPart(shown: () => boolean, window: () => number): UiNode {
     });
   };
 
+  const appList = () =>
+    apps().flatMap((a) => (typeof a.data.id === "string" ? [{ id: a.data.id, name: appName(a.data.id) }] : []));
   return vstack(
     { gap: 10 },
+    devicesPart(shown, window, { names, described, apps: appList }),
     label({ text: "Shortcuts", weight: "bold", size: 14 }),
     hstack(
       { gap: 10, align: "center" },

@@ -22,6 +22,7 @@ pub mod keymap;
 pub mod mail;
 pub mod model;
 pub mod net;
+pub mod pad;
 pub mod passwords;
 pub mod pdf;
 pub mod perm;

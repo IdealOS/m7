@@ -18,6 +18,7 @@ use input::event::{DeviceEvent, EventTrait, GestureEvent, KeyboardEvent, Pointer
 use input::{DeviceCapability, Libinput, LibinputInterface};
 use xkbcommon::xkb;
 
+use crate::desktop::Connected;
 use crate::input::{Input, Mods, key_from_keysym, media_from_keysym};
 use crate::key_repeat::Repeater;
 
@@ -64,6 +65,15 @@ pub struct Devices {
     pinch: f64,
     /// The key held, repeating (libinput reports no repeats; see [`crate::key_repeat`]).
     repeat: Repeater,
+    /// The keyboards and pads there are, by the kernel's name for each (`event3`).
+    connected: Vec<(String, Connected)>,
+    /// Whether they changed since [`Devices::take_connected`] last gave them.
+    changed: bool,
+    /// The numbers of those that are macro pads.
+    pads: Vec<u32>,
+    /// The number the next one gets, and the one last typed on.
+    next: u32,
+    typed_on: Option<u32>,
 }
 
 impl Devices {
@@ -82,6 +92,11 @@ impl Devices {
             mods: Mods::default(),
             pinch: 1.0,
             repeat: Repeater::default(),
+            connected: Vec::new(),
+            changed: false,
+            pads: Vec::new(),
+            next: 0,
+            typed_on: None,
         })
     }
 
@@ -101,6 +116,21 @@ impl Devices {
                 log::info!("input: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });
             }
             Err(e) => log::warn!("input: {e}; Caps Lock stays as it was"),
+        }
+    }
+
+    /// The keyboards and pads there are, if they changed since last asked.
+    pub fn take_connected(&mut self) -> Option<Vec<Connected>> {
+        std::mem::take(&mut self.changed).then(|| self.connected.iter().map(|(_, c)| c.clone()).collect())
+    }
+
+    /// Which devices are macro pads, by number: their keys are sent as
+    /// [`Input::PadButton`]. Keys held as that changes count as let go.
+    pub fn set_pads(&mut self, pads: Vec<u32>) {
+        if pads != self.pads {
+            self.keyboard = xkb::State::new(&self.keyboard.get_keymap());
+            self.repeat.stop();
+            self.pads = pads;
         }
     }
 
@@ -149,9 +179,23 @@ impl Devices {
                 input::Event::Device(DeviceEvent::Added(e)) => {
                     let device = e.device();
                     log::info!("input: added {} ({})", device.name(), capabilities(&device));
+                    if device.has_capability(DeviceCapability::Keyboard) {
+                        let found = Connected {
+                            number: self.next,
+                            id: device_id(&device),
+                            name: device.name().into_owned(),
+                        };
+                        self.connected.push((device.sysname().to_owned(), found));
+                        self.next += 1;
+                        self.changed = true;
+                    }
                 }
                 input::Event::Device(DeviceEvent::Removed(e)) => {
-                    log::info!("input: removed {}", e.device().name());
+                    let device = e.device();
+                    log::info!("input: removed {}", device.name());
+                    let before = self.connected.len();
+                    self.connected.retain(|(sysname, _)| sysname != device.sysname());
+                    self.changed |= self.connected.len() != before;
                 }
                 input::Event::Pointer(PointerEvent::Motion(m)) => {
                     out.push(Input::Motion { dx: m.dx() as f32, dy: m.dy() as f32 });
@@ -191,6 +235,19 @@ impl Devices {
                 input::Event::Keyboard(KeyboardEvent::Key(k)) => {
                     let code = xkb::Keycode::new(k.key() + EVDEV_TO_XKB);
                     let pressed = k.key_state() == KeyState::Pressed;
+                    let device = k.device();
+                    let number =
+                        self.connected.iter().find(|(s, _)| s == device.sysname()).map(|(_, c)| c.number);
+                    if let Some(device) = number.filter(|n| self.pads.contains(n)) {
+                        if pressed {
+                            out.push(Input::PadButton { device, code: k.key() });
+                        }
+                        continue;
+                    }
+                    if let Some(device) = number.filter(|_| pressed && number != self.typed_on) {
+                        self.typed_on = number;
+                        out.push(Input::Keyboard { device });
+                    }
                     if pressed {
                         // Look up the symbol before updating, so a modifier's own
                         // press doesn't count toward itself. The character comes from
@@ -245,6 +302,16 @@ fn keymap(context: &xkb::Context, caps_lock_control: bool) -> Result<xkb::Keymap
 
 fn modifier(keyboard: &xkb::State, name: &str) -> bool {
     keyboard.mod_name_is_active(name, xkb::STATE_MODS_EFFECTIVE)
+}
+
+/// What `device` is called each time it's plugged in, from what the kernel says of
+/// it under `/sys`.
+fn device_id(device: &input::Device) -> String {
+    let says = |what: &str| {
+        std::fs::read_to_string(format!("/sys/class/input/{}/device/{what}", device.sysname()))
+            .unwrap_or_default()
+    };
+    crate::input::device_id(device.id_vendor(), device.id_product(), &says("uniq"), &says("phys"))
 }
 
 fn capabilities(device: &input::Device) -> String {

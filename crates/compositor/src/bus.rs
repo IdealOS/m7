@@ -656,16 +656,18 @@ async fn follow_app_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dy
     }
 }
 
-/// Follow the user's keymap profiles and which one is in use, passing them all to
-/// the frame loop whenever they change.
+/// Follow the user's keymap profiles, which one is in use, and what they set for
+/// each keyboard and macro pad, passing them all to the frame loop whenever they
+/// change.
 async fn follow_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
-    use crate::desktop::{KEYMAP_CHOSEN_KEY, KEYMAP_PROFILE_PREFIX};
+    use crate::desktop::{DEVICE_PREFIX, KEYMAP_CHOSEN_KEY, KEYMAP_PROFILE_PREFIX};
     use protocol::db::{Doc, WatchEvent};
-    // Everything that starts with the prefix: '0' comes after '/'.
-    let end = KEYMAP_PROFILE_PREFIX.replace('/', "0");
+    // Everything that starts with a prefix: '0' comes after '/'.
+    let starts = |prefix: &str| serde_json::json!({"$gte": prefix, "$lt": prefix.replace('/', "0")});
     let query = serde_json::json!({"type": "Setting", "limit": 1000, "where": {"$or": [
         {"key": KEYMAP_CHOSEN_KEY},
-        {"key": {"$gte": KEYMAP_PROFILE_PREFIX, "$lt": end}},
+        {"key": starts(KEYMAP_PROFILE_PREFIX)},
+        {"key": starts(DEVICE_PREFIX)},
     ]}});
     loop {
         let Ok(mut stream) = bus.request_stream("db", "watch", query.clone()).await else {
@@ -688,8 +690,10 @@ async fn follow_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn
                 }
                 Err(_) => continue,
             }
-            if calls.send(keymaps(docs.values())).is_err() {
-                return;
+            for call in keymaps(docs.values()) {
+                if calls.send(call).is_err() {
+                    return;
+                }
             }
             wake();
         }
@@ -698,8 +702,8 @@ async fn follow_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn
 }
 
 /// What keymap settings say, the newest of any that are there twice.
-fn keymaps<'a>(docs: impl Iterator<Item = &'a protocol::db::Doc>) -> Call {
-    use crate::desktop::{KEYMAP_CHOSEN_KEY, KEYMAP_PROFILE_PREFIX};
+fn keymaps<'a>(docs: impl Iterator<Item = &'a protocol::db::Doc>) -> [Call; 2] {
+    use crate::desktop::{DEVICE_PREFIX, KEYMAP_CHOSEN_KEY, KEYMAP_PROFILE_PREFIX};
     let mut newest: std::collections::BTreeMap<&str, &protocol::db::Doc> = std::collections::BTreeMap::new();
     for d in docs {
         let Some(key) = d.data.get("key").and_then(serde_json::Value::as_str) else { continue };
@@ -708,7 +712,16 @@ fn keymaps<'a>(docs: impl Iterator<Item = &'a protocol::db::Doc>) -> Call {
         }
     }
     let chosen = newest.remove(KEYMAP_CHOSEN_KEY);
-    let profiles = newest.into_iter().filter_map(|(key, d)| {
+    let devices = newest.iter().filter_map(|(key, d)| {
+        let id = key.strip_prefix(DEVICE_PREFIX)?;
+        let (keys, problems) = protocol::pad::DeviceKeys::read(d.data.get("value")?);
+        for p in problems {
+            log::warn!("bus: the keys of {id}: left out: {p}");
+        }
+        Some((id.to_owned(), keys))
+    });
+    let devices = Call::DeviceKeys { keys: devices.collect() };
+    let profiles = newest.iter().filter_map(|(key, d)| {
         let name = key.strip_prefix(KEYMAP_PROFILE_PREFIX).filter(|n| protocol::keymap::profile_name(n))?;
         let (profile, problems) = Profile::read(name, d.data.get("value")?);
         for p in problems {
@@ -716,11 +729,12 @@ fn keymaps<'a>(docs: impl Iterator<Item = &'a protocol::db::Doc>) -> Call {
         }
         Some(profile)
     });
-    Call::Keymaps {
+    let keymaps = Call::Keymaps {
         profiles: profiles.collect(),
         chosen: chosen.and_then(|d| Some(d.data.get("value")?.as_str()?.to_owned())),
         doc: chosen.map(|d| d.id.clone()),
-    }
+    };
+    [keymaps, devices]
 }
 
 /// The keys an `App` document has, by its app's id. Ones an app may not have

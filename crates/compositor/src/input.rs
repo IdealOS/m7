@@ -34,6 +34,11 @@ pub enum Input {
     /// The modifier keys held changed (sent before a click they change, so a
     /// Shift-click or Command-click can see them).
     Modifiers(Mods),
+    /// The keys that follow are typed on this device (its number in
+    /// [`crate::desktop::Connected`]). Sent as it changes.
+    Keyboard { device: u32 },
+    /// A macro pad's button was pressed: the kernel's code for it. It types nothing.
+    PadButton { device: u32, code: u32 },
     /// A media key (play/pause, next, volume). The compositor sends it to audiod;
     /// no app sees it.
     Media(MediaKey),
@@ -51,6 +56,21 @@ pub enum MediaKey {
     VolumeUp,
     VolumeDown,
     Mute,
+}
+
+/// What a keyboard or pad is called each time it's plugged in: its USB vendor and
+/// product, then its serial number (`uniq`, as the kernel says it) or else the port
+/// it's in (from `phys`: `usb-0000:01:00.0-1.2/input0`). Its parts, such as a
+/// keyboard's volume knob, are one device.
+pub fn device_id(vendor: u32, product: u32, uniq: &str, phys: &str) -> String {
+    let kind = format!("{vendor:04x}:{product:04x}");
+    let port = phys.trim().split('/').next().unwrap_or_default();
+    match (uniq.trim(), port) {
+        ("", "") => kind,
+        ("", port) => format!("{kind}@{port}"),
+        // The setting's key has a slash of its own.
+        (serial, _) => format!("{kind}:{}", serial.replace('/', "-")),
+    }
 }
 
 /// The scroll wheel's speeds to choose from (`input.scroll_speed`), as multiples
@@ -277,6 +297,8 @@ impl Seat {
             Input::Key { .. }
             | Input::Scroll { .. }
             | Input::Pinch { .. }
+            | Input::Keyboard { .. }
+            | Input::PadButton { .. }
             | Input::Media(_)
             | Input::Secondary { .. } => Effect::default(),
             Input::Modifiers(mods) => {
@@ -319,6 +341,14 @@ mod tests {
 
     fn windows(scene: &Scene) -> Vec<NodeId> {
         scene.top_level().iter().copied().filter(|&id| id >= 1000).collect()
+    }
+
+    #[test]
+    fn a_device_is_known_by_its_serial_or_else_its_port() {
+        let port = "usb-0000:01:00.0-1.2/input1\n";
+        assert_eq!(device_id(0xfeed, 0x6060, "A1/2\n", port), "feed:6060:A1-2");
+        assert_eq!(device_id(0xfeed, 0x60, "\n", port), "feed:0060@usb-0000:01:00.0-1.2");
+        assert_eq!(device_id(0, 0, "", ""), "0000:0000");
     }
 
     #[test]

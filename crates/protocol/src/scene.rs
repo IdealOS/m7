@@ -332,6 +332,7 @@ pub mod method {
     pub const RUN_ACTION: &str = "run_action";
     pub const DESCRIBE_KEYMAP: &str = "describe_keymap";
     pub const CAPTURE_CHORD: &str = "capture_chord";
+    pub const WATCH_DEVICES: &str = "watch_devices";
 }
 
 /// The assistant: its floating window is the one the launch key (Command-Space)
@@ -384,7 +385,8 @@ pub struct RunActionParams {
     pub action: String,
 }
 
-/// Settings: the one app that may ask for `describe_keymap` and `capture_chord`.
+/// Settings: the one app that may ask for `describe_keymap`, `capture_chord` and
+/// `watch_devices`.
 pub const SETTINGS_APP: &str = "org.idealos.settings";
 
 /// Params of `describe_keymap`: what every action's keys are with a keymap
@@ -472,6 +474,37 @@ pub enum KeysFrom {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CaptureChordParams {
     pub window: u64,
+}
+
+/// Params of `watch_devices` (a streamed request): which keyboards and macro pads
+/// are plugged in, then each change, as [`DeviceEvent`]s. While window `window` is on
+/// top, a pad's button pressed is told too, and does nothing else. Only Settings may
+/// ask, for a window of its own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WatchDevicesParams {
+    pub window: u64,
+}
+
+/// A part of the answer to `watch_devices`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DeviceEvent {
+    /// Every device there is now.
+    Devices { devices: Vec<InputDevice> },
+    /// A pad's button was pressed: the kernel's number for it.
+    Pressed { device: String, button: u32 },
+}
+
+/// A keyboard or macro pad.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InputDevice {
+    /// Its USB vendor and product, and its serial number or else where it's plugged
+    /// in: `feed:6060:0001`, `feed:6060@usb-1.2`. The same each time.
+    pub id: String,
+    pub name: String,
 }
 
 /// Result of `capture_chord`: keys with Mod, Sys or Alt. None if the user pressed
@@ -958,6 +991,10 @@ pub enum InputEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         window: Option<u64>,
     },
+    /// Button `button` of macro pad `device` (as `input.devices/<id>` names it, plugged
+    /// in or not): what the pad's map says it does.
+    #[serde(rename = "pad_button")]
+    PadButton { device: String, button: u32 },
 }
 
 /// Params of `screenshot`: the whole screen, or with `app` that app's frontmost
