@@ -5,8 +5,7 @@
 // QuickJS imports it (crates/app-host/src/modules.rs). Building only gathers the
 // files: dist/sources.json holds src/main.ts and every file it imports, in turn,
 // as written (the app's own, the SDK's, a shader from the compositor), each named
-// by its path from the folder they all share (the repository: `apps/x/src/main.ts`,
-// `sdk/src/ui.ts`), with an import map saying `@idealos/sdk` is
+// by its path from the repository (`apps/x/src/main.ts`, `sdk/src/ui.ts`), with an import map saying `@idealos/sdk` is
 // `sdk/src/index.ts`. dist/manifest.json is the `idealos` section of the app's
 // package.json plus its version. That pair is what `osctl app install` and
 // `app-host --install` take.
@@ -27,7 +26,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Settings: the only app that may show `settings:` links. */
@@ -132,10 +131,20 @@ const IMPORTABLE = /\.(ts|mts|js|mjs|css|wgsl|json)$/;
 
 /**
  * Gather the app whose entry module is `entry` (an absolute path): it and every
- * file it imports, in turn, named by their path from the folder they all share.
- * `sdk` is the SDK's entry module, which `@idealos/sdk` names.
+ * file it imports, in turn, named by their path from the folder that holds sdk/
+ * (the repository). An app kept somewhere else, as ones made with the packed SDK
+ * are, has its own files named as if it were in apps/, so where it's kept on this
+ * computer isn't in what's installed. `sdk` is the SDK's entry module, which
+ * `@idealos/sdk` names.
  */
 export function gather(entry: string, sdk: string, assetHashes: Record<string, string> = {}): Sources {
+  const root = resolve(dirname(sdk), "..", "..");
+  const app = resolve(dirname(entry), "..");
+  const name = (file: string): string => {
+    const from = within(root, file) ?? (within(root, app) === undefined ? within(app, file) : undefined);
+    if (from === undefined) throw new Error(`${file} is outside the app's folder and ${root}`);
+    return within(root, file) === undefined ? `apps/${basename(app)}/${from}` : from;
+  };
   const found = new Map<string, string>();
   const todo = [resolve(entry)];
   while (todo.length > 0) {
@@ -148,17 +157,28 @@ export function gather(entry: string, sdk: string, assetHashes: Record<string, s
     if (!/\.(ts|mts|js|mjs)$/.test(file)) continue;
     const js = /\.m?ts$/.test(file) ? stripTypes(text) : text;
     for (const specifier of importsOf(js)) {
-      if (specifier.startsWith("./") || specifier.startsWith("../")) todo.push(resolve(dirname(file), specifier));
+      if (specifier.startsWith("./") || specifier.startsWith("../")) {
+        const to = resolve(dirname(file), specifier);
+        // app-host follows the specifier from the importing file's name.
+        if (posix.join(posix.dirname(name(file)), specifier) !== name(to)) {
+          throw new Error(`${file}: imports ${JSON.stringify(specifier)}, outside the app's folder: import the SDK as ${SDK}`);
+        }
+        todo.push(to);
+      }
       else if (specifier === SDK) todo.push(resolve(sdk));
       else throw new Error(`${file}: imports ${JSON.stringify(specifier)}: only relative paths and ${SDK} can be imported`);
     }
   }
-  const root = sharedFolder([...found.keys()]);
-  const name = (file: string) => relative(root, file).split(sep).join("/");
   const files: Record<string, string> = {};
   for (const file of [...found.keys()].sort()) files[name(file)] = found.get(file)!;
   const imports: Record<string, string> = found.has(resolve(sdk)) ? { [SDK]: name(resolve(sdk)) } : {};
   return { entry: name(resolve(entry)), imports, assets: assetHashes, files };
+}
+
+/** `file`'s path from `folder`, `/`-separated, if it's inside it. */
+function within(folder: string, file: string): string | undefined {
+  const path = relative(folder, file).split(sep).join("/");
+  return path === "" || path === ".." || path.startsWith("../") || isAbsolute(path) ? undefined : path;
 }
 
 /** TypeScript `text` as JavaScript, for finding its imports (so `import type`
@@ -171,18 +191,6 @@ function stripTypes(text: string): string {
   } finally {
     process.emitWarning = warn;
   }
-}
-
-/** The deepest folder all of `files` are in. */
-function sharedFolder(files: string[]): string {
-  let parts = dirname(files[0]).split(sep);
-  for (const f of files) {
-    const p = dirname(f).split(sep);
-    let n = 0;
-    while (n < parts.length && n < p.length && parts[n] === p[n]) n++;
-    parts = parts.slice(0, n);
-  }
-  return parts.join(sep) || sep;
 }
 
 /** Words after which a `/` starts a regular expression rather than dividing. */

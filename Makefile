@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-census html-compare fuzz bench-html slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-census html-compare fuzz bench-html slug-bench drag-bench bus bus-bench db audio load-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -52,6 +52,9 @@ slug-bench:        ## Large text drawn from its curves against glyphon's atlas: 
 
 drag-bench:        ## Moving and resizing a window full of text (or --animate: window animations): ms per frame, damage share (ARGS="--size 3440x1440 --windows 20")
 	cargo run --release -p compositor --bin drag-bench -- $(ARGS)
+
+load-bench:        ## Apps loading from their sources and from an esbuild bundle: ms, QuickJS heap and peak memory, each way (APPS="music mail" RUNS=5)
+	node tools/load-bench.ts --runs $(or $(RUNS),5) $(APPS)
 
 db-bench:          ## The document store at 10,000 emails: writes, queries, live queries, snapshots, blobs
 	cargo run --release -p db --bin store-bench
@@ -117,7 +120,7 @@ sdk-pack:          ## Pack the app SDK for developers to download: target/sdk/id
 widget-docs:       ## The SDK's widget reference, docs/sdk/widgets.md, with a picture of each example in sdk/widget-examples/ (NAMES="button slider": just those pictures)
 	node tools/widget-docs.ts $(NAMES)
 
-apps:              ## Bundle every app in apps/ and the test apps in fixtures/apps/ (dist/app.js and dist/manifest.json)
+apps:              ## Gather every app in apps/ and the test apps in fixtures/apps/ to install (dist/sources.json and dist/manifest.json)
 	node tools/build-app.ts apps/*/ fixtures/apps/*/
 
 apps-check:        ## Type-check and unit-test the apps that have tests (apps/*/check)

@@ -14,9 +14,9 @@
 //! it's built again.
 //!
 //! `source_read` shows where one node was made: devd finds the node's
-//! `debug_src` (the call that made it, in the app's bundle) in the window's
-//! tree, and `tools/ui-source.ts` leads it back through the app's source map to
-//! the TypeScript file and line, and reads the file. Only files in the
+//! `debug_src` (the call that made it, in the app's source) in the window's
+//! tree, and `tools/ui-source.ts` reads that TypeScript file (for an app run
+//! from a bundle, the one its source map leads to). Only files in the
 //! repository are read.
 
 use serde::{Deserialize, Serialize};

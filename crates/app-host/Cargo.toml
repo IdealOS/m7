@@ -61,5 +61,6 @@ weatherd = { path = "../weatherd" }
 speechd = { path = "../speechd" }
 sociald = { path = "../sociald" }
 passwordsd = { path = "../passwordsd" }
+libc = "0.2"
 rusqlite.workspace = true
 wgpu.workspace = true

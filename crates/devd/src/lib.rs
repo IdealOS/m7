@@ -150,13 +150,28 @@ pub fn chain_of(node: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Where in the app's bundle the call that made `node` is, `LINE:COL`, as the
-/// SDK sends it; nothing else is passed to ui-source.
+/// Where the call that made `node` is, as the SDK sends it: `FILE:LINE:COL`, FILE
+/// the source file from the repository, or `LINE:COL` for an app run from a
+/// bundle. Only a place of that shape is passed to ui-source, which looks for
+/// FILE in the repository alone.
 pub fn debug_src(node: &Value) -> Option<String> {
     let src = node.get("props")?.get("debug_src")?.as_str()?;
-    let ok =
-        !src.is_empty() && src.split(':').count() <= 2 && src.split(':').all(|p| p.parse::<u32>().is_ok());
+    let place = match src.split_once(".ts:") {
+        Some((file, place)) if is_plain_path(file) => place,
+        Some(_) => return None,
+        None => src,
+    };
+    let ok = place.split(':').count() <= 2 && place.split(':').all(|p| p.parse::<u32>().is_ok());
     ok.then(|| src.to_string())
+}
+
+/// A relative path of plain names: `apps/notes/src/main`.
+fn is_plain_path(path: &str) -> bool {
+    path.split('/').all(|name| {
+        !name.is_empty()
+            && !name.starts_with(['.', '-'])
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    })
 }
 
 /// Reads ui-source's `--json` output, for the app in `app`.
@@ -324,11 +339,28 @@ mod tests {
             {"id": 2, "type": "label", "props": {"debug_src": "40:12"}},
             {"id": 3, "type": "label", "props": {"debug_src": "--evil"}},
             {"id": 4, "type": "label", "props": {"debug_src": "41"}},
+            {"id": 5, "type": "label", "props": {"debug_src": "apps/type-lab/src/main.ts:12:5"}},
         ]});
         assert_eq!(find_node(&tree, 2).and_then(debug_src).as_deref(), Some("40:12"));
         assert_eq!(find_node(&tree, 4).and_then(debug_src).as_deref(), Some("41"));
         assert_eq!(find_node(&tree, 3).and_then(debug_src), None, "only a place goes to ui-source");
         assert_eq!(find_node(&tree, 1).and_then(debug_src), None);
+        assert_eq!(
+            find_node(&tree, 5).and_then(debug_src).as_deref(),
+            Some("apps/type-lab/src/main.ts:12:5")
+        );
+        for bad in [
+            "",
+            "../x.ts:1:1",
+            "/etc/x.ts:1:1",
+            "--x.ts:1:1",
+            "a b.ts:1:1",
+            "a.ts:",
+            "a.ts:1:1:1",
+            "a.js:1:1",
+        ] {
+            assert_eq!(debug_src(&json!({"props": {"debug_src": bad}})), None, "{bad}");
+        }
         assert!(find_node(&tree, 9).is_none());
     }
 

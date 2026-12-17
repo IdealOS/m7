@@ -221,6 +221,7 @@ dependencies = [
  "icu_time",
  "importd",
  "jiff",
+ "libc",
  "log",
  "maild",
  "netd",

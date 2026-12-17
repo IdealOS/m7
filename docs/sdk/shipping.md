@@ -8,13 +8,13 @@ idealos install ~/code/reading-list --device 192.168.1.50
 
 This builds the app, copies `dist/` to the device over ssh (as `root`, unless
 `--user` says otherwise), and runs `osctl app install` there, which stores the
-bundle and assets in the database, grants the manifest's permissions, and
+sources and assets in the database, grants the manifest's permissions, and
 launches the app. The copy on disk is removed afterwards: an installed app is
 its `App` document. Run it again to update; an unchanged app is left as it is.
 
 It needs ssh access to a developer image; `--port` and `--key` pass through to
 ssh. On a device you're logged in to, the same is `osctl app install DIR`,
-where `DIR` holds `app.js` and `manifest.json`.
+where `DIR` holds `sources.json` and `manifest.json`.
 
 ## Versions
 
@@ -26,7 +26,7 @@ app's id, not its version. So keep the id, and keep reading the documents
 older versions wrote.
 
 The SDK's own version is in `sdk/package.json`. At 0.x, a release may change
-the API. The bundle carries its own copy of the library, so what an app depends
+the API. An installed app carries its own copy of the library, so what an app depends
 on from the system is the services it calls on the bus. There's no
 compatibility promise between SDK and system releases yet: build with the SDK
 that matches the system you're installing on.

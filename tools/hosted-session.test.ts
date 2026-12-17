@@ -96,18 +96,18 @@ function fakeRepo(): { root: string; app: string; sdk: string; touch: (path: str
   return { root, app, sdk, touch };
 }
 
-test("an app is stale with no bundle, or sources or the SDK newer than it", () => {
+test("an app is stale when not built, or with sources or the SDK newer than it", () => {
   const { root, app, sdk, touch } = fakeRepo();
   try {
     assert.equal(stale(app, sdk), true, "never built");
     mkdirSync(join(app, "dist"));
-    touch(join(app, "dist", "app.js"), 50);
+    touch(join(app, "dist", "sources.json"), 50);
     assert.equal(stale(app, sdk), true, "no manifest yet");
     touch(join(app, "dist", "manifest.json"), 50);
     assert.equal(stale(app, sdk), false, "built after its sources");
     touch(join(app, "src", "main.ts"), 10);
     assert.equal(stale(app, sdk), true, "a source changed");
-    touch(join(app, "dist", "app.js"), 5);
+    touch(join(app, "dist", "sources.json"), 5);
     touch(join(app, "dist", "manifest.json"), 5);
     assert.equal(stale(app, sdk), false);
     mkdirSync(join(sdk, "widgets"));

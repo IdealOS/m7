@@ -7,8 +7,6 @@
 import { type RequestError, stream } from "./bus.ts";
 import type { Progress, ProgressPart } from "./protocol.ts";
 import { byteText } from "./bytes.ts";
-
-export { byteText };
 import { signal } from "./signals.ts";
 import { label, progress, type Prop, type StackProps, type UiNode, vstack } from "./ui.ts";
 

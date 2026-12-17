@@ -1,5 +1,5 @@
 #!/bin/sh
-# Push new device binaries and app bundles to a running dev image and restart
+# Push new device binaries and apps to a running dev image and restart
 # session to run them.
 # Usage: tools/deploy-to-pi HOST [PORT]
 #   Pi:   tools/deploy-to-pi 192.168.1.50   (its address: Settings → Network)

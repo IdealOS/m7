@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { countText } from "../src/count.ts";
-import { byteText, loadWithProgress, progressFraction, progressText, requestWithProgress } from "../src/progress.ts";
+import { byteText } from "../src/bytes.ts";
+import { loadWithProgress, progressFraction, progressText, requestWithProgress } from "../src/progress.ts";
 
 type Stream = {
   to: string;

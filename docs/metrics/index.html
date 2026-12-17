@@ -267,7 +267,7 @@ const CODE = [
   { title: "Documentation", note: "Non-blank lines of Markdown.", series: [{ key: "loc.docs", label: "Markdown" }] },
 ];
 const BUILDS = [
-  { title: "App bundles", note: "Every app's dist/app.js together, recorded by CI on each merge.", series: [{ key: "bundle.total_bytes", label: "Apps" }], fmt: bytes },
+  { title: "App code", note: "Every app's dist/sources.json (dist/app.js before apps ran from their sources) together, recorded by CI on each merge.", series: [{ key: "bundle.total_bytes", label: "Apps" }], fmt: bytes },
   { title: "Device programs", note: "The image's programs built for release, x86 in CI nightly: a trend, not the Pi's sizes.", series: [{ key: "bin.total_bytes", label: "Programs" }], fmt: bytes },
   { title: "Device image", note: "The built Pi image, recorded by tools/metrics.ts record.", series: [{ key: "image.rpi4_bytes", label: "rpi4" }], fmt: bytes },
 ];

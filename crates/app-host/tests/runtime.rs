@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use app_host::runtime::{self, Exit};
+use app_host::modules::{App, Sources};
+use app_host::runtime::{self, Exit, Program};
 use bus_client::{Client, Incoming};
 use serde_json::{Value, json};
 use tokio::net::UnixListener;
@@ -199,4 +200,69 @@ async fn html_pages_are_read_from_blobs_and_made_trees() {
         __idealos.exit(0);
     "#;
     assert_eq!(run(&bus, script).await, Exit::Code(0));
+}
+
+/// Run the app packed in `sources` (a `sources.json`'s value).
+async fn run_sources(bus: &Bus, sources: Value) -> Exit {
+    let client = bus.client().await;
+    let app = App::packed(Sources::parse(&sources.to_string()).unwrap());
+    let local = tokio::task::LocalSet::new();
+    let running = local.run_until(runtime::run_program(client, Program::Sources(app), None));
+    tokio::time::timeout(Duration::from_secs(10), running).await.expect("finished in time").unwrap()
+}
+
+/// TypeScript files, each a module: imports (the SDK's by name, a dynamic one,
+/// two that import each other), text files, assets, and errors that say where
+/// in the `.ts` they are.
+#[tokio::test]
+async fn an_app_runs_from_its_typescript_sources() {
+    let bus = Bus::start("sources");
+    let main = r#"import { greet, type Greeting } from "@idealos/sdk";
+import style from "./style.css";
+import { even } from "./even.ts";
+
+const hi: Greeting = greet("you" as string);
+const fail = (n: number): void => __idealos.exit(n);
+if (hi !== "hi you") fail(1);
+if (style !== "a { color: red }") fail(2);
+if (!even(4)) fail(3);
+if (__IDEALOS_ASSETS__["back.png"] !== "ab12") fail(4);
+const later = await import("./later.ts");
+if (later.default !== 7) fail(5);
+function where(): string { return new Error().stack ?? ""; }
+if (!where().includes("(apps/x/src/main.ts:13:")) { console.log(where()); fail(6); }
+__idealos.exit(0);
+"#;
+    let files = json!({
+        "apps/x/src/main.ts": main,
+        "apps/x/src/style.css": "a { color: red }",
+        "apps/x/src/even.ts": "import { odd } from './odd.ts';\nexport const even = (n: number): boolean => n === 0 || odd(n - 1);\n",
+        "apps/x/src/odd.ts": "import { even } from './even.ts';\nexport const odd = (n: number): boolean => n !== 0 && even(n - 1);\n",
+        "apps/x/src/later.ts": "const n: number = 7;\nexport default n;\n",
+        "sdk/src/index.ts": "export type Greeting = string;\nexport * from './greet.ts';\n",
+        "sdk/src/greet.ts": "export const greet = (who: string) => `hi ${who}`;\n",
+    });
+    let app = json!({
+        "entry": "apps/x/src/main.ts",
+        "imports": {"@idealos/sdk": "sdk/src/index.ts"},
+        "assets": {"back.png": "ab12"},
+        "files": files,
+    });
+    assert_eq!(run_sources(&bus, app).await, Exit::Code(0));
+}
+
+#[tokio::test]
+async fn sources_that_wont_load_say_which_file_and_why() {
+    let bus = Bus::start("bad-sources");
+    let app = |main: &str, other: &str| json!({"entry": "a/main.ts", "files": {"a/main.ts": main, "a/b.ts": other}});
+    for (main, other, want) in [
+        ("import './gone.ts';", "", "a/gone.ts"),
+        ("import 'left-pad';", "", "left-pad"),
+        ("import './b.ts';", "enum E { A }", "a/b.ts"),
+        ("enum E { A }", "", "a/main.ts"),
+        ("import './b.ts';", "\nthrow new Error('broken');", "a/b.ts:2"),
+    ] {
+        let Exit::Failed(why) = run_sources(&bus, app(main, other)).await else { panic!("{main} ran") };
+        assert!(why.contains(want), "{main}: {why}");
+    }
 }

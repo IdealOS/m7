@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { applyWatch } from "../src/db.ts";
 import { helpCommand, helpLink, helpTarget } from "../src/help.ts";
-import { frames, here } from "../src/debug.ts";
+import { frames, here, originOf } from "../src/debug.ts";
 import type { Doc, PrintJob, SceneOp } from "../src/protocol.ts";
 import {
   batch,
@@ -1142,6 +1142,18 @@ test("stack frames are read in QuickJS's form and in V8's", () => {
     { name: "map", file: null, line: 0, col: 0 },
     { name: "run", file: "node:internal/test", line: 7, col: 9 },
   ]);
+});
+
+test("a node's origin names the source file for an app run from its sources, and only the place otherwise", () => {
+  // As app-host runs apps: each file a module, named by its path from the repository.
+  assert.deepEqual(originOf("    at threadRow (apps/x/src/main.ts:12:5)\n    at map (native)\n"), {
+    name: "threadRow",
+    at: "apps/x/src/main.ts:12:5",
+  });
+  assert.deepEqual(originOf("    at <anonymous> (apps/x/src/main.ts:12:5)\n"), { at: "apps/x/src/main.ts:12:5" });
+  // A bundle, and Node's file:// modules.
+  assert.equal(originOf("    at threadRow (/opt/idealos/apps/x/app.js:9:2)\n").at, "9:2");
+  assert.equal(originOf("    at row (file:///x/apps/x/src/main.ts:4:2)\n").at, "4:2");
 });
 
 test("asset() gives the hash build-app built in for a file of assets/, and refuses others", async () => {

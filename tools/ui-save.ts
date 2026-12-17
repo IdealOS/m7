@@ -25,7 +25,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -106,8 +106,12 @@ export type Located =
 export function locate(appDir: string, src: string, repo = REPO): Located {
   const named = /^(.+\.m?ts):(\d+)(?::(\d+))?$/.exec(src);
   if (named) {
-    const file = resolve(repo, named[1]);
-    if (relative(repo, file).split("/")[0] === ".." || named[1].startsWith("/")) return { error: `${named[1]} is outside the repository` };
+    // An app kept outside the repository is named as if it were in apps/ (tools/build-app.ts).
+    const own = `apps/${basename(resolve(appDir))}/`;
+    const away = relative(repo, resolve(appDir)).split("/")[0] === ".." && named[1].startsWith(own);
+    const file = away ? resolve(appDir, named[1].slice(own.length)) : resolve(repo, named[1]);
+    if (away && relative(resolve(appDir), file).split("/")[0] === "..") return { error: `${named[1]} is outside the app's folder` };
+    if (!away && (relative(repo, file).split("/")[0] === ".." || named[1].startsWith("/"))) return { error: `${named[1]} is outside the repository` };
     if (!existsSync(file)) return { error: `${named[1]} is gone` };
     const packed = join(appDir, "dist", "sources.json");
     return { file, line: Number(named[2]), col: Number(named[3] ?? 1), built: existsSync(packed) ? statSync(packed).mtimeMs : undefined };

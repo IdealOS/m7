@@ -53,7 +53,7 @@ export function origin(): Origin {
   let made = origins.get(stack);
   if (!made) {
     if (origins.size >= MOST_ORIGINS) origins.clear();
-    origins.set(stack, (made = read(stack)));
+    origins.set(stack, (made = originOf(stack)));
   }
   return made;
 }
@@ -63,7 +63,8 @@ export function origin(): Origin {
 const origins = new Map<string, Origin>();
 const MOST_ORIGINS = 1000;
 
-function read(stack: string): Origin {
+/** The origin an Error's `stack` leads to, read past the SDK's frames. */
+export function originOf(stack: string): Origin {
   let at: string | undefined;
   for (const f of frames(stack)) {
     const ours = f.file !== null && sdk.some((r) => r.file === f.file && f.line >= r.from && f.line <= r.to);

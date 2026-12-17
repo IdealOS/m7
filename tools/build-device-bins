@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rebuild the device binaries (DEVICE_BINS in tools/_bins.sh) with the image's
-# Buildroot toolchain and copy them to target/device, and bundle the apps into
+# Buildroot toolchain and copy them to target/device, and gather the apps into
 # apps/*/dist. Needs a built image (tools/build-image) for BOARD.
 # Both boards share the toolchain (aarch64 cortex-a72, same glibc), so binaries
 # from either output run on both.
@@ -12,7 +12,7 @@ set -eu
 . "$(dirname "$0")/_bins.sh"
 BIN="$REPO/target/device"
 
-# Bundle the apps here: the VM has no Node. The image installs apps/*/dist (and
+# Gather the apps here: the VM has no Node. The image installs apps/*/dist (and
 # the QEMU image fixtures/apps/*/dist, which deploy-to-pi pushes there).
 node "$REPO/tools/build-app.ts" "$REPO"/apps/*/ "$REPO"/fixtures/apps/*/
 

@@ -44,7 +44,7 @@ make test          # all Rust tests (includes a real GPU render-and-readback tes
 make lint          # rustfmt, clippy, and the device-only compositor build
 make lint-device   # clippy on the Linux-only KMS code, in the build VM
 make sdk           # type-check the TypeScript SDK and run its tests
-make apps          # bundle the apps in apps/ with esbuild (via npx)
+make apps          # gather the apps' sources in apps/ to install (nothing is compiled)
 make apps-check    # type-check and unit-test the apps that have tests
 make tools-check   # type-check and unit-test the TypeScript tools in tools/
 make lint-sh       # shellcheck on the shell scripts (brew install shellcheck)
@@ -55,7 +55,7 @@ make lint-sh       # shellcheck on the shell scripts (brew install shellcheck)
 CI has two suites. **Every push and pull request** (`.github/workflows/ci.yml`)
 runs the checks that guard against breakage, each passing or failing the same
 way every time: `make lint` and `make test`, `make sdk`, `make apps-check`,
-`make tools-check`, `make lint-sh`, a bundle of every app, the app and
+`make tools-check`, `make lint-sh`, gathering every app to install, the app and
 desktop screenshots, a minute of each HTML renderer fuzz target
 (`crates/simplehtml/fuzz`), and the HTML renderer's instruction counts
 (`make bench-html`, `crates/simplehtml/bench`), which fail a PR more than 3%
@@ -72,7 +72,7 @@ or keeps growing, belongs in `nightly.yml`. Device checks (`smoke-qemu`,
 
 **Metrics** (`.github/workflows/metrics.yml`, on every merge to main and each
 evening) record the project's numbers with `tools/metrics.ts`: lines of code,
-tests, crates, apps, dependencies, app bundle sizes and, nightly, release binary
+tests, crates, apps, dependencies, app source sizes and, nightly, release binary
 sizes. Each run appends a JSON line to `metrics.jsonl` on the `metrics` branch,
 public at <https://raw.githubusercontent.com/IdealOS/m7/metrics/metrics.jsonl>,
 and [docs/metrics](https://idealos.github.io/m7/metrics/) charts it. The Pi's
@@ -163,7 +163,7 @@ make gallery-shot THEME=dark SCALE=1    # to docs/screenshots/gallery-dark.png
 make gallery-shot OUT=/tmp/try.png      # anywhere else, to compare
 make app-shots APPS="music editor"      # just these
 make app-shots THEME=dark               # to target/app-shots/dark/
-cargo run -p app-host --example app-shot -- apps/editor/dist/app.js editor.png --scale 2 --setup apps/editor/screenshot.json
+cargo run -p app-host --example app-shot -- apps/editor/dist/sources.json editor.png --scale 2 --setup apps/editor/screenshot.json
 ```
 
 ### Whole desktops as pictures
@@ -298,8 +298,8 @@ not saved on their own; `tools/ui-save.ts` writes them into the source (below).
 
 To keep a change, save it to the app's source: `tools/ui-save.ts` reads the
 window's tree, finds the call that made each changed node (the SDK sends where
-it is in the bundle, `debug_src`, and `dist/app.js.map`, which `build-app.ts`
-writes beside it, leads back to the `.ts`), and writes the new value there:
+it is, `debug_src`, as a file, line and column: apps run from their `.ts` files,
+so that's the place itself), and writes the new value there:
 
 ```sh
 node tools/ui-save.ts apps/editor --dry-run          # what it would change
@@ -327,7 +327,7 @@ and **Save** writes it, listing each change as saved or not and why. They go
 through `devd`, a service only that desktop runs, which finds the app's folder
 by the window's owner and runs ui-save with `--json`. The device has no devd, so
 there the Inspector shows neither button. Save changes only the source: the app
-keeps running the bundle it was installed with, and so does a relaunch from the
+keeps running the sources it was installed with, and so does a relaunch from the
 app menu, until the app is built and installed again. The edit–save loop below
 does that for you.
 
@@ -368,12 +368,12 @@ make mac APPS="notes inspector"
 2. In the Inspector, choose the app's window, change what you want, and press
    **Preview** to see what would be written, then **Save**.
 3. Save writes the `.ts` files, the watcher sees them change, and the app
-   relaunches from the new bundle. Its new window shows your changes as the
+   relaunches from the new sources. Its new window shows your changes as the
    app's own values, with no **edited** marks. The old window is gone, so the
    Inspector chooses the frontmost window, usually the new one (choose it again
    if not), and no node: choose the next one to edit.
-4. Edit again. The new build's source map matches the files Save just wrote,
-   so the next Save works too.
+4. Edit again. The relaunched app runs the files Save just wrote, so the next
+   Save finds its places in them too.
 
 Editing the source in your editor goes through the same watcher, so the app
 also relaunches on every save there.
@@ -391,7 +391,7 @@ Things to know:
   the call. It reports the rest with where they are, and those you change by
   hand.
 - **Only the apps named are watched.** One started from the app menu runs the
-  bundle installed when the desktop started. Watch it from another terminal:
+  sources installed when the desktop started. Watch it from another terminal:
   `target/debug/osctl --socket target/hosted/bus.sock app install --watch
   apps/NAME`.
 - **Without the watchers** (`make mac WATCH=no`, or `tools/run-hosted
@@ -638,9 +638,9 @@ docs/               feature list, implementation plan, architecture.html (an int
 | --- | --- |
 | Compositor on the bus | **Works** hosted and in the QEMU image. It claims `compositor` on a bus thread that hands requests to the frame loop and wakes it (a winit user event hosted, a socket pair in the KMS loop's `poll`), so rendering never waits on I/O. `open_window` is a streamed request: its first part names the window, later parts are the window's events, and the window lasts exactly as long as the request, so an app that exits or crashes leaves nothing behind. Each window gets a frame the compositor draws (title, close button) and a content area. Apps name nodes with their own ids, translated per window, so an app reaches only its own nodes; a commit is checked whole before any of it applies, only the window's opener may commit to it, and a window holds at most 20,000 nodes. |
 | Widgets so far | `vstack` and `hstack` lay out their children (`gap`, `padding`, sizes from props or content); `label`; `button`, drawn pressed while held, with clicks sent to the app; `rect`, `text`, `group`. Presses go to the topmost window only. New windows open side by side, then in rows. M5 replaced this with taffy layout and the full widget set (below). |
-| `app-host` | One process per app: QuickJS (rquickjs) runs the app's bundle as an ES module after a prelude that provides `console`, timers and `__idealos` (requests, streamed requests and cancels on the bus). Everything runs on one thread; JavaScript and Rust exchange only ids and JSON. It ends when the app exits or has nothing left to wait for; errors in callbacks are logged and the app carries on. 256 MB heap limit. |
+| `app-host` | One process per app: QuickJS (rquickjs) runs the app's TypeScript sources, an ES module per file, after a prelude that provides `console`, timers and `__idealos` (requests, streamed requests and cancels on the bus). Everything runs on one thread; JavaScript and Rust exchange only ids and JSON. It ends when the app exits or has nothing left to wait for; errors in callbacks are logged and the app carries on. 256 MB heap limit. |
 | `@idealos/sdk` | `request`/`stream`; `db` (`query`, `get`, `put`, `update`, `remove`, `search`, and `live`, a signal that follows `watch`); SolidJS-style `signal`, `effect`, `memo`, `batch`, `root`; `openWindow`, `vstack`, `hstack`, `label`, `button`, `rect`, and `each` for keyed lists. UI is built once; function-valued props are reactive, only changed values are sent, and ops go out as one commit per microtask. Tested against a fake app-host (`sdk/check`). |
-| Apps | Counter and Notes (a live list of Notes that can add one), now test apps in `fixtures/apps`: only the QEMU image carries them, for its smoke test. `tools/build-app.ts` bundles an app with esbuild (via npx, pinned to 0.28.2, so nothing is installed in the repo) into `dist/app.js` and `dist/manifest.json`. |
+| Apps | Counter and Notes (a live list of Notes that can add one), now test apps in `fixtures/apps`: only the QEMU image carries them, for its smoke test. Apps run from their TypeScript: `tools/build-app.ts` gathers an app's files, as written, into `dist/sources.json` beside `dist/manifest.json`, and `app-host` strips the types as each loads (`crates/app-host/src/modules.rs`); [loading](docs/app-loading.md) has what that costs. |
 | Installing and launching | An installed app is an `App` document whose bundle is a blob. `osctl app install DIR [--watch]` builds, installs and asks session to `launch` it; session runs `app-host --app ID` with an `app:ID` bus connection and restarts it if it crashes, but not when it quits (its last window closed: app-host exits cleanly) until it is launched again (`stop` and `apps` too; only trusted connections may call them). The image ships the apps under `/usr/share/idealos/apps`; `app-host --install` puts them in the database at boot and launches the autostart ones. |
 | Tests | An end-to-end test runs a real broker, dbd, the compositor's bus bridge and an app in app-host, clicks the app's button through the compositor's input path and reads the result off the scene. Visual check: `compositor --screenshot out.png --serve-for N --click LABEL` serves app windows on the bus, presses buttons and renders. The QEMU smoke test checks that session runs both apps and that they opened their windows under their own app ids. |
 | Not done | Memory per app process on the Pi (no Pi yet). App bundles aren't signed. |

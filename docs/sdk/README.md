@@ -19,13 +19,13 @@ idealos-sdk-0.1.1/
   docs/                the guide, and the full API reference (api.md)
   sdk/src/             the @idealos/sdk library, as TypeScript source
   sdk/templates/       what `idealos create` starts an app from
-  tools/build-app.ts   the bundler the command line runs
+  tools/build-app.ts   gathers an app's sources, for the command line
   examples/            Counter, Notes and Tasks, ready to build
 ```
 
 You need [Node.js](https://nodejs.org) 22.18 or later, which runs the command
-line and the tests, and an internet connection the first time you build or
-check, when `npx` fetches esbuild and TypeScript into its cache. Nothing is
+line and the tests, and an internet connection the first time you check an app,
+when `npx` fetches TypeScript into its cache. Nothing is
 installed into your app's folder: there's no `node_modules`.
 
 ## The guide

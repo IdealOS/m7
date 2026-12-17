@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { assets, gather, helpAssets, importsOf, manifest } from "./build-app.ts";
 
@@ -73,6 +73,20 @@ test("an app's sources are its entry and every file it imports, named from the f
       "shaders/wave.wgsl",
     ], "type-only imports and files nothing imports are left out");
     assert.equal(s.files["apps/x/src/style.css"], "a {}", "as written");
+    // An app kept elsewhere is named as if it were in apps/, not by where it is.
+    const away = join(repo, "..", `${basename(repo)}-away`, "hello");
+    mkdirSync(join(away, "src"), { recursive: true });
+    try {
+      writeFileSync(join(away, "src", "main.ts"), 'import { label } from "@idealos/sdk";\nimport "./view.ts";\n');
+      writeFileSync(join(away, "src", "view.ts"), "");
+      const t = gather(join(away, "src/main.ts"), join(repo, "sdk/src/index.ts"));
+      assert.equal(t.entry, "apps/hello/src/main.ts");
+      assert.deepEqual(Object.keys(t.files), ["apps/hello/src/main.ts", "apps/hello/src/view.ts", "sdk/src/index.ts", "sdk/src/ui.ts"]);
+      writeFileSync(join(away, "src", "main.ts"), `import "../../../${basename(repo)}/sdk/src/ui.ts";\n`);
+      assert.throws(() => gather(join(away, "src/main.ts"), join(repo, "sdk/src/index.ts")), /outside the app's folder/);
+    } finally {
+      rmSync(join(away, ".."), { recursive: true, force: true });
+    }
     write("apps/x/src/main.ts", 'import pad from "left-pad";\n');
     assert.throws(() => gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts")), /only relative paths and @idealos\/sdk/);
     write("apps/x/src/main.ts", 'import { v } from "./view";\n');
