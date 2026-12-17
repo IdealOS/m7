@@ -93,7 +93,14 @@ impl Desktop {
             profile.mods.sys()
         );
         self.mod_keys = profile.mods;
-        self.keymap = Keymap::layered(&self.keymaps.apps, &profile.keys);
+        let mut keymap = Keymap::layered(&self.keymaps.apps, &profile.keys);
+        // The keys that switch keymaps in any of them, where this one has no use
+        // for them (or turns them off).
+        let everywhere = keymap.0.entry(Context::Global).or_default();
+        for (chord, action) in self.keymaps.profiles.iter().flat_map(|p| p.switching(profile.mods)) {
+            everywhere.0.entry(chord).or_insert(Some(action));
+        }
+        self.keymap = keymap;
     }
 
     /// Use the profile after the one in use (but on a keyboard with its own).

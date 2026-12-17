@@ -179,7 +179,7 @@ impl Devices {
                 input::Event::Device(DeviceEvent::Added(e)) => {
                     let device = e.device();
                     log::info!("input: added {} ({})", device.name(), capabilities(&device));
-                    if device.has_capability(DeviceCapability::Keyboard) {
+                    if device.has_capability(DeviceCapability::Keyboard) && !is_tv(&device) {
                         let found = Connected {
                             number: self.next,
                             id: device_id(&device),
@@ -302,6 +302,14 @@ fn keymap(context: &xkb::Context, caps_lock_control: bool) -> Result<xkb::Keymap
 
 fn modifier(keyboard: &xkb::State, name: &str) -> bool {
     keyboard.mod_name_is_active(name, xkb::STATE_MODS_EFFECTIVE)
+}
+
+/// Whether `device` is an HDMI port, which sends the keys of the TV's remote: to the
+/// kernel that's a keyboard, but there's none to set up.
+fn is_tv(device: &input::Device) -> bool {
+    const BUS_CEC: &str = "001e";
+    let bus = format!("/sys/class/input/{}/device/id/bustype", device.sysname());
+    std::fs::read_to_string(bus).is_ok_and(|b| b.trim() == BUS_CEC)
 }
 
 /// What `device` is called each time it's plugged in, from what the kernel says of

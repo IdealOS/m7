@@ -96,7 +96,7 @@ impl Desktop {
         true
     }
 
-    /// Scroll the scroll view html node `node` is in so the part of it from
+    /// Scroll the scroll view `node` is in so the part of it from
     /// `top` to `bottom` (in the node's coordinates) shows: at the top of the
     /// view with `to_top`, otherwise only as far as it takes.
     pub(super) fn reveal_in_scroll(&mut self, node: NodeId, top: f32, bottom: f32, to_top: bool) {
@@ -110,6 +110,9 @@ impl Desktop {
         let (top, bottom) = (at.y + top, at.y + bottom);
         let dy = if to_top {
             top - view.y
+        } else if top < view.y && bottom > view.y + view.h {
+            // It fills the view already.
+            0.0
         } else if top - REVEAL_MARGIN < view.y {
             top - REVEAL_MARGIN - view.y
         } else if bottom + REVEAL_MARGIN > view.y + view.h {

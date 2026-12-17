@@ -93,7 +93,9 @@ never reach an app, so to give `Mod+W` to one, unbind it in `global` as above. S
 does that when it replaces keys.
 
 `next-keymap` uses the next profile, and `switch-keymap:<name>` the one named. Either says
-so on screen and is kept as the setting.
+so on screen and is kept as the setting. Keys a profile gives these two work in every other
+profile too, unless it binds them itself, so the keys that leave a profile come back to it.
+They're the same keys on the keyboard, whatever Mod and Sys are there.
 
 Settings > Keyboard lists every action with its keys and where they come from. It asks
 the compositor what a profile comes to (`describe_keymap`) and for the next keys pressed

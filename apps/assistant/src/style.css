@@ -2,7 +2,7 @@
    window with no title bar. */
 
 /* What's typed: big enough to read at a glance. */
-.query { font-size: 22px; }
+.query { font-size: 22px; height: 40px; }
 
 /* A group's heading (Apps, Mail, ...): small and muted. */
 .heading-text { font-size: 12px; font-weight: bold; color: var(--muted); }

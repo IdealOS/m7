@@ -159,3 +159,21 @@ fn settings_captures_the_next_keys_which_do_nothing_else() {
     let theirs = ask(&mut d, 26, settings(), "capture_chord", json!({"window": other}));
     assert!(matches!(&theirs[..], [Out::Respond { result: Err(_), .. }]), "not its window: {theirs:?}");
 }
+
+#[test]
+fn the_keys_that_leave_a_keymap_come_back_to_it() {
+    let mut d = desk();
+    let value = json!({"keys": {"global": {"Mod+Alt+K": "next-keymap", "Mod+Alt+J": "undo"}}});
+    let own = Profile::read("Mine", &value).0;
+    d.call(Call::Keymaps { chosen: Some("Mine".into()), doc: Some("k".into()), profiles: vec![own] });
+    let keys = Mods { alt: true, ..CMD };
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        press(&mut d, Key::Char('k'), keys);
+        seen.push(prop(&d, SWITCHER + 10, "text"));
+    }
+    // The same keys in each, though Command is Mod in some and Sys in PC-style.
+    assert_eq!(seen, ["Default Keymap", "PC-style Keymap", "Mine Keymap", "Default Keymap"]);
+    let others = d.keymap.0.values().flat_map(|b| &b.0);
+    assert!(!others.into_iter().any(|(k, a)| k.alt && *a == "undo".parse().ok()), "only those keys");
+}

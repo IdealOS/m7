@@ -374,3 +374,41 @@ fn a_scroll_view_scrolls_to_a_point_the_app_asks_for() {
     d.relayout();
     assert_eq!(scrolled(&d), 0.0);
 }
+
+#[test]
+fn tab_scrolls_what_it_focuses_into_view() {
+    let mut d = desk();
+    let mut ops = vec![
+        json!({"op": "create", "id": 4, "type": "scroll", "props": {"grow": 1}}),
+        json!({"op": "insert", "parent": 1, "child": 4, "index": 0}),
+        json!({"op": "create", "id": 5, "type": "vstack", "props": {}}),
+        json!({"op": "insert", "parent": 4, "child": 5, "index": 0}),
+    ];
+    for id in 10..50 {
+        ops.push(json!({"op": "create", "id": id, "type": "button", "props": {"label": "B", "h": 30}}));
+        ops.push(json!({"op": "insert", "parent": 5, "child": id, "index": id - 10}));
+    }
+    let w = open(&mut d, 7, json!(ops));
+    d.relayout();
+    let scroll = global(&d, w, 4);
+    // Whether what has the focus shows, whole.
+    let shows = |d: &Desktop| {
+        let rects = d.scene.screen_rects();
+        let (f, view) = (rects[&d.focus.unwrap()].0, rects[&scroll].0);
+        f.y >= view.y && f.y + f.h <= view.y + view.h
+    };
+    for i in 0..40 {
+        d.input(Input::Key { key: Key::Tab, mods: Mods::default() });
+        d.relayout();
+        assert!(shows(&d), "control {i}");
+    }
+    let end = num(&d.scene.node(scroll).unwrap().props, "_scroll", 0.0);
+    assert!(end > 100.0, "scrolled to the last: {end}");
+    // Round to the first, then back to the last.
+    d.input(Input::Key { key: Key::Tab, mods: Mods::default() });
+    d.relayout();
+    assert!(shows(&d));
+    d.input(Input::Key { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } });
+    d.relayout();
+    assert!(shows(&d));
+}
