@@ -18,6 +18,7 @@ pub mod feed;
 pub mod google_oauth;
 pub mod import;
 pub mod jellyfin;
+pub mod keymap;
 pub mod mail;
 pub mod model;
 pub mod net;
