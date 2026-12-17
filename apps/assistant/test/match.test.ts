@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { appEntries, matchApps, moved, score, type AppEntry } from "../src/match.ts";
+import { appEntries, matchActions, matchApps, moved, score, type AppEntry } from "../src/match.ts";
 
 const apps: AppEntry[] = [
   "Mail",
@@ -58,4 +58,13 @@ test("app documents become entries, without the assistant", () => {
     { data: { id: "org.x.nameless" } },
   ];
   assert.deepEqual(appEntries(docs, "org.idealos.assistant"), [{ id: "org.idealos.mail", name: "Mail" }]);
+});
+
+test("a window's actions are found by label, but for those it can't do now", () => {
+  const a = (label: string, enabled = true) => ({ label, enabled });
+  const all = [a("Move to Trash"), a("Archive"), a("Reply"), a("Reply All"), a("Redo", false)];
+  assert.deepEqual(matchActions(all, "re").map((x) => x.label), ["Reply", "Reply All"]);
+  assert.deepEqual(matchActions(all, "trash").map((x) => x.label), ["Move to Trash"]);
+  assert.deepEqual(matchActions(all, ""), []);
+  assert.equal(matchActions(all, "r", 1).length, 1);
 });

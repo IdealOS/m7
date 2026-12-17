@@ -72,6 +72,21 @@ export function matchApps(apps: readonly AppEntry[], typed: string, max = MAX_RE
   return found.slice(0, max);
 }
 
+/** The most of a window's actions shown. */
+export const MAX_ACTIONS = 5;
+
+/** The actions that can be done now whose labels match `typed`, best first. */
+export function matchActions<A extends { label: string; enabled: boolean }>(actions: readonly A[], typed: string, max = MAX_ACTIONS): A[] {
+  return actions
+    .flatMap((action) => {
+      const s = action.enabled ? score(action.label, typed) : null;
+      return s === null ? [] : [{ action, s }];
+    })
+    .sort((a, b) => b.s - a.s || a.action.label.localeCompare(b.action.label))
+    .slice(0, max)
+    .map((m) => m.action);
+}
+
 /** The selection after a move of `by` rows through `count` results, wrapping
  * around; 0 with none. */
 export function moved(selected: number, by: number, count: number): number {

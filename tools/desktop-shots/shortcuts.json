@@ -1,0 +1,6 @@
+{
+  "size": [1300, 800],
+  "theme": "light",
+  "focus": -1,
+  "windows": [{"app": "mail", "x": 60, "y": 50, "w": 1180, "h": 720, "steps": [{"action": "show-shortcuts"}]}]
+}

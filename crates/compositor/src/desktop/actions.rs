@@ -212,6 +212,7 @@ impl Desktop {
         let on = self.inspector.state;
         match action {
             Standard::ShowLauncher => self.launch_key(),
+            Standard::ShowShortcuts => self.toggle_shortcuts(),
             Standard::OpenInspector => self.open_app(INSPECTOR_APP),
             Standard::OpenActivityMonitor => self.open_app(MONITOR_APP),
             Standard::ToggleInspectorHover => {
@@ -310,9 +311,13 @@ impl Desktop {
         true
     }
 
-    /// Put back what's half done with the pointer (an inspector's pick, a drag),
-    /// or else hide the floating window. Whether there was any.
+    /// Put the shortcut sheet away, or put back what's half done with the pointer
+    /// (an inspector's pick, a drag), or else hide the floating window. Whether
+    /// there was any.
     pub(super) fn cancel_pending(&mut self) -> bool {
+        if self.hide_shortcuts() {
+            return true;
+        }
         if self.picking.is_some() {
             self.end_pick(None, true);
             return true;

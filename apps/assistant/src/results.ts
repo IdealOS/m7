@@ -1,12 +1,12 @@
-// What the assistant lists for what's typed: the apps that match, then the
-// documents db's `find` found, grouped by kind, each with a line of context and
+// What the assistant lists for what's typed: the apps that match, then what the
+// window behind it can do (its app's actions, by label), then the documents db's `find` found, grouped by kind, each with a line of context and
 // the app it opens in. Pure, so it's tested without a desktop.
 //
 // Results come from providers (apps, documents; later settings, math and
 // commands), each answering a query on its own; `rows` merges their answers
 // into the one list the window shows.
 
-import type { Hit } from "@idealos/sdk";
+import type { Hit, WindowAction, WindowActionsResult } from "@idealos/sdk";
 import type { Match } from "./match.ts";
 
 /** The kinds of document searched, in the order their groups are listed,
@@ -45,6 +45,7 @@ export const APPS_SHOWN = 4;
 export type Row =
   | { kind: "heading"; key: string; text: string }
   | { kind: "app"; key: string; id: string; name: string }
+  | { kind: "action"; key: string; id: string; title: string; keys?: string }
   | { kind: "doc"; key: string; id: string; type: string; title: string; context: string; app?: string };
 
 /** Whether `typed` is long enough to search documents for. */
@@ -52,14 +53,21 @@ export function searchesDocs(typed: string): boolean {
   return typed.trim().replace(/\s+/g, "").length >= DOCS_FROM;
 }
 
-/** The list for `apps` and `hits`: Apps first, then each kind's documents in
+/** The list for `apps`, `doable` and `hits`: Apps first, then what the window
+ * behind does (under its title), then each kind's documents in
  * `KINDS` order, at most `PER_KIND` of each. `openers` names the app that
  * opens each type (from the apps' manifests), for the rows that have one. */
-export function rows(apps: readonly Match[], hits: readonly Hit[], openers: ReadonlyMap<string, string>, now: number): Row[] {
+export function rows(apps: readonly Match[], doable: { title: string; actions: readonly WindowAction[] }, hits: readonly Hit[], openers: ReadonlyMap<string, string>, now: number): Row[] {
   const out: Row[] = [];
   if (apps.length > 0) {
     out.push({ kind: "heading", key: "h:apps", text: "Apps" });
     for (const m of apps.slice(0, APPS_SHOWN)) out.push({ kind: "app", key: `a:${m.app.id}`, id: m.app.id, name: m.app.name });
+  }
+  if (doable.actions.length > 0) {
+    out.push({ kind: "heading", key: "h:actions", text: doable.title });
+    for (const a of doable.actions) {
+      out.push({ kind: "action", key: `x:${a.action}`, id: a.action, title: a.label, ...(a.keys ? { keys: a.keys } : {}) });
+    }
   }
   const byType = new Map<string, Hit[]>();
   for (const h of hits) {
@@ -118,6 +126,9 @@ export function when(ms: number, now: number): string {
   const d = new Date(ms);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
+
+/** No window behind the assistant, or none that says what it does. */
+export const NO_ACTIONS: WindowActionsResult = { title: "", actions: [] };
 
 /** The rows Up, Down and Enter move through and open: all but headings. */
 export function choosable(list: readonly Row[]): Exclude<Row, { kind: "heading" }>[] {

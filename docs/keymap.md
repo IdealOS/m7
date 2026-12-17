@@ -7,8 +7,7 @@ accessibility device or a test script can ask for the same thing in the same way
 
 > **Status** (epic [#935](https://github.com/IdealOS/m7/issues/935)). The
 > compositor does the editing, window, navigation and system actions, and apps do
-> the ones they declare. Still to come: `show-shortcuts` and `next-keymap`, which do
-> nothing yet.
+> the ones they declare. Still to come: `next-keymap`, which does nothing yet.
 
 The vocabulary and chords are in `crates/protocol/src/keymap.rs`, the default keymap in
 `crates/protocol/src/keymap.json`, and what each action does in
@@ -183,6 +182,11 @@ on is brought forward, so what it asks can be seen. A floating window is only hi
 | `move-to-workspace-2` | Move Window to Workspace 2 | `Mod+Sys+Shift+2`, `Sys+Alt+Shift+2` |
 | `move-to-workspace-3` | Move Window to Workspace 3 | `Mod+Sys+Shift+3`, `Sys+Alt+Shift+3` |
 | `move-to-workspace-4` | Move Window to Workspace 4 | `Mod+Sys+Shift+4`, `Sys+Alt+Shift+4` |
+
+`show-shortcuts` lists what the top window's app does and everything else that has keys,
+with the keys as they are now. Escape, the same keys or a click puts it away; any other
+key puts it away and does what it does. The launcher finds the top window's actions by
+name too (type `arch` over Mail for Archive) and runs the one chosen.
 
 A script asks for any action with `osctl inspect action ID`, or an `action` event to
 the compositor's `inspect_input`, which answers with who did it (`widget`, `app`,

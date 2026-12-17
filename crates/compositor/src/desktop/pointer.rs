@@ -141,6 +141,11 @@ impl Desktop {
         self.last_press = Some(((x, y), Instant::now()));
         // Nodes still waiting where they were dropped go to their places first.
         self.settle();
+        // A press anywhere puts the shortcut sheet away, and does nothing else.
+        if self.hide_shortcuts() {
+            self.swallow_release = true;
+            return Effect::default();
+        }
         // Picking for the inspector: a click on an app's node picks it, and the
         // app never hears it. Anywhere else (a title bar, the desktop) works as
         // usual, so windows can still be moved out of the way.
