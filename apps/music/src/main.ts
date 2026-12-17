@@ -145,6 +145,12 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
     if (r.kind === "playlist" && c.ready() && !playlistAt(r.id)) batch(() => go("albums"));
   });
 
+  // So does an album whose songs were all deleted.
+  effect(() => {
+    const r = route();
+    if (r.kind === "album" && docs.ready() && !albumAt(r.key)) batch(() => (routes().length > 1 ? back() : go("albums")));
+  });
+
   // Searching shows songs from an album or artist page, where it would filter nothing.
   effect(() => {
     if (ws().length > 0) {
@@ -313,7 +319,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
     }),
     hstack(
       { gap: 10, align: "center", padding: [0, 16], hidden: () => c.deleted() === null },
-      label({ text: () => `Deleted “${c.deleted()?.name ?? ""}”.` }),
+      label({ text: () => `Deleted ${c.deleted()?.name ?? ""}.` }),
       button({ label: "Undo", onClick: c.restore }),
     ),
     listStatus({ loading: docs.loading, empty: emptiness }),
@@ -324,7 +330,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
         const r = route();
         switch (r.kind) {
           case "albums":
-            return albumGrid(shownAlbums, cols, openAlbum);
+            return albumGrid(p, c, shownAlbums, cols, openAlbum);
           case "album":
             return albumPage(p, c, () => albumAt(r.key));
           case "artists":
@@ -336,7 +342,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
           case "artist":
           case "genre":
           case "year":
-            return albumGrid(() => shelfAt(r.kind, r.name)?.albums ?? [], cols, openAlbum);
+            return albumGrid(p, c, () => shelfAt(r.kind, r.name)?.albums ?? [], cols, openAlbum);
           case "songs":
             return songList(p, c, songs);
           case "playing":

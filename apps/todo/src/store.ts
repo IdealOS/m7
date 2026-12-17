@@ -6,6 +6,7 @@ import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
 import {
   AREA,
   areaOf,
+  blankTodo,
   completedPatch,
   dayOf,
   movedTo,
@@ -49,8 +50,10 @@ export interface Store {
   problem: () => string;
   undoable: () => Undoable | null;
   undo(): void;
-  /** A project or area just made, whose title field should take the focus. */
+  /** A to-do, project or area just made, whose title field should take the focus. */
   fresh: () => string | null;
+  /** The fresh one's title has had the focus. */
+  focused(): void;
 
   update(id: string, patch: Patch): void;
   /** Several documents' changes, together. */
@@ -58,6 +61,9 @@ export interface Store {
   complete(t: Todo, done: boolean): void;
   move(ids: string[], place: Place): void;
   addTodo(text: string): boolean;
+  /** Make a to-do without a title yet, and open it to type one. It goes in
+   * the list shown, or the Inbox from the Logbook. */
+  newTodo(): void;
   /** A to-do for each of `texts`, in that order after the rest (a paste). */
   addTodos(texts: string[]): void;
   removeTodos(ids: string[]): void;
@@ -150,6 +156,7 @@ export function createStore(): Store {
       u.changeSets.forEach((c) => db.undo(c).catch(fail));
     },
     fresh,
+    focused: () => setFresh(null),
 
     update,
     updateAll,
@@ -168,6 +175,21 @@ export function createStore(): Store {
       setProblem("");
       db.put(TODO, data).catch(fail);
       return true;
+    },
+    newTodo: () => {
+      setProblem("");
+      batch(() => {
+        setSearch("");
+        if (view().kind === "logbook") setView({ kind: "inbox" });
+      });
+      db.put(TODO, blankTodo(view(), today(), orderAfter(todos())))
+        .then((d) =>
+          batch(() => {
+            setFresh(d.id);
+            select([d.id]);
+          }),
+        )
+        .catch(fail);
     },
     addTodos: (texts) => {
       setProblem("");

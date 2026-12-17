@@ -13,6 +13,7 @@ import {
   deadlineText,
   link,
   movedTo,
+  blankTodo,
   newTodo,
   parseDay,
   pastedTodos,
@@ -215,6 +216,11 @@ test("quick entry takes #tags out of the title, and files the to-do where it was
   assert.equal(newTodo("Milk", view("someday"), TODAY, 1)?.start, "someday");
   assert.deepEqual(newTodo("Milk", view("project", "p1"), TODAY, 1)?.project, { $link: "p1" });
   assert.deepEqual(newTodo("Milk", view("area", "a1"), TODAY, 1)?.area, { $link: "a1" });
+});
+
+test("a new task goes in the list shown, without a title yet", () => {
+  assert.deepEqual(blankTodo(view("today"), TODAY, 2), { title: "", notes: "", checklist: [], tags: [], start: "anytime", order: 2, when: TODAY });
+  assert.equal(blankTodo(view("inbox"), TODAY, 1).start, "inbox");
 });
 
 test("copied to-dos are lines of title and tags, and pasting them makes them again", () => {

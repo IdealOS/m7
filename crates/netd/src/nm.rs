@@ -30,8 +30,9 @@ const TYPE_WIFI: u32 = 2;
 /// `NM_ACTIVE_CONNECTION_STATE_*`.
 const ACTIVATED: u32 = 2;
 const DEACTIVATED: u32 = 4;
-/// How long joining a network may take.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long joining a network may take. NetworkManager gives a failed try up
+/// after about 25 s and tries again, so this leaves room for a second one.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub struct Nm {
     conn: zbus::Connection,

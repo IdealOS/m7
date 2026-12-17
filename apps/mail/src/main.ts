@@ -1,8 +1,10 @@
 // Mail: the account maild keeps in sync, read from the database.
 //
-// Mailboxes down the left (Gmail's own and the user's labels, with unread
-// counts), the threads of the one chosen in the middle (newest first, live), and
-// the thread opened on the right, each message in full. The app needs only the
+// A toolbar along the top; mailboxes down the left (Gmail's own and the user's
+// labels, with unread counts; the toolbar hides them), the threads of the one
+// chosen in the middle (newest first, live), and the thread opened on the
+// right, each message in full. Messages are written in windows of their own
+// (compose.ts). The app needs only the
 // database: maild syncs whether it's open or not, and says what it's doing in
 // the MailAccount document. Changes are changes to documents: reading,
 // archiving, starring and trashing set a thread's emails' labels (marked
@@ -16,12 +18,15 @@ import {
   db,
   each,
   effect,
+  group,
   hstack,
   html,
   icon,
+  isCommand,
   label,
   listStatus,
   memo,
+  menu,
   onCleanup,
   openHelp,
   openWindow,
@@ -33,8 +38,10 @@ import {
   setClipboard,
   signal,
   split,
+  stored,
   stream,
   textField,
+  toolbar,
   untrack,
   virtualList,
   vstack,
@@ -42,8 +49,9 @@ import {
   type Progress,
   type UiNode,
 } from "@idealos/sdk";
-import { composer } from "./compose.ts";
+import { openComposer } from "./compose.ts";
 import { labelPicker, type Picking } from "./labels.ts";
+import { changed, dropped, WAIT, waiting, withChanges, type Changes } from "./pending.ts";
 import {
   dateText,
   emailOf,
@@ -59,6 +67,7 @@ import {
   matches,
   moveToLabel,
   newDraft,
+  nextTextScale,
   outboxEmail,
   printPage,
   relabeled,
@@ -66,6 +75,7 @@ import {
   sizeText,
   statusText,
   storageText,
+  textScaleFrom,
   threadOf,
   toggleLabel,
   unreadIn,
@@ -98,7 +108,25 @@ const READER_FIELDS = [
 ];
 /** A thread's row: three lines (who and when, the subject, the snippet). */
 const THREAD_ROW = 78;
-await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
+/** How tall the notice that something was archived is, and how long it takes
+ * to slide in or out. */
+const NOTICE = 48;
+/** It's as wide as what it says, up to this: a long subject is cut short. */
+const NOTICE_WIDTH = 330;
+const SLIDE = 180;
+/** A message's own text, before the text size the user chose. */
+const TEXT = 14;
+
+const NEW_MAIL = "New Mail";
+const BIGGER = "Bigger Text";
+const SMALLER = "Smaller Text";
+const NORMAL = "Normal Text Size";
+const HELP = "Help";
+const TEXT_MENU = [BIGGER, SMALLER, NORMAL];
+/** What the app's menu does: set once the window is built. */
+let choose: (item: string) => void = () => {};
+
+await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: [NEW_MAIL, ...TEXT_MENU, HELP], onMenu: (item) => choose(item) }, () => {
   const threadDocs = db.live({ type: "Thread", orderBy: [["date", "desc"]], limit: 10_000 });
   const labelDocs = db.live({ type: "Label", limit: 500 });
   const accountDocs = db.live({ type: "MailAccount", limit: 1 });
@@ -111,12 +139,11 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   const [boxKey, setBoxKey] = signal("INBOX");
   const [search, setSearch] = signal("");
   const [openId, setOpenId] = signal<string | null>(null);
-  const [draft, setDraft] = signal<Draft | null>(null);
   /** A web link followed in an email, shown to copy: Mail can't open it yet. */
   const [webLink, setWebLink] = signal<string | null>(null);
   const followLink = (href: string) => {
     const action = linkAction(href);
-    if (action?.kind === "compose") setDraft(action.draft);
+    if (action?.kind === "compose") write(action.draft);
     else if (action?.kind === "show") setWebLink(action.href);
   };
   const [problem, setProblem] = signal("");
@@ -139,7 +166,22 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     ),
   );
   const me = () => (typeof account()?.data.address === "string" ? (account()!.data.address as string) : "");
-  const threads = memo(() => threadDocs().map(threadOf));
+  // The address mail is sent from, kept for a message still being written
+  // after this window closes.
+  let from = "";
+  effect(() => {
+    from = me();
+  });
+  // What's been archived, deleted or read here shows at once, ahead of the
+  // threads in the database (see pending.ts).
+  const saved = memo(() => threadDocs().map(threadOf));
+  const [pending, setPending] = signal<Changes>(new Map());
+  const threads = memo(() => withChanges(saved(), pending()));
+  const settle = () => setPending((all) => waiting(all, untrack(saved), Date.now()));
+  effect(() => {
+    saved();
+    untrack(settle);
+  });
   const userBoxes = memo(() => labelBoxes(labelDocs()));
   const boxes = memo((): Mailbox[] => [...MAILBOXES, ...userBoxes()]);
   const box = () => boxes().find((b) => b.key === boxKey()) ?? MAILBOXES[0];
@@ -154,10 +196,17 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
    * to tell Gmail. A failure shows above the threads. */
   const change = (t: Thread, add: string[], remove: string[]): Promise<string[]> => {
     setProblem("");
+    setPending((all) => changed(all, t.threadId, add, remove, Date.now()));
+    setTimeout(settle, WAIT + 100);
     return db
       .query({ type: "Email", where: { threadId: t.threadId }, limit: 500, fields: ["labels", "outbox"] })
       .then((docs) => relabel(docs.filter((d) => !emailOf(d).outbox), add, remove))
+      .then((ids) => {
+        if (ids.length === 0) setPending((all) => dropped(all, t.threadId));
+        return ids;
+      })
       .catch((e: Error) => {
+        setPending((all) => dropped(all, t.threadId));
         setProblem(e.message);
         return [];
       });
@@ -178,12 +227,17 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   // Archive and Trash can be undone for a while, as in Gmail: the undo puts
   // back what they changed, on the emails they changed.
   const [undo, setUndo] = signal<{ text: string; thread: Thread; emails: string[]; add: string[]; remove: string[] } | null>(null);
+  // What the notice says, kept while it slides away.
+  const [undoText, setUndoText] = signal("");
   let undoTimer = -1;
   onCleanup(() => clearTimeout(undoTimer));
   const offerUndo = (text: string, thread: Thread, add: string[], remove: string[], emails: string[]) => {
     clearTimeout(undoTimer);
     if (emails.length === 0) return;
-    setUndo({ text, thread, emails, add, remove });
+    batch(() => {
+      setUndoText(text);
+      setUndo({ text, thread, emails, add, remove });
+    });
     undoTimer = setTimeout(() => setUndo(null), 10_000);
   };
   const undoIt = () => {
@@ -191,14 +245,19 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     if (!u) return;
     setUndo(null);
     clearTimeout(undoTimer);
+    setPending((all) => changed(all, u.thread.threadId, u.remove, u.add, Date.now()));
+    setTimeout(settle, WAIT + 100);
     db.query({ type: "Email", where: { $id: u.emails }, limit: 500, fields: ["labels"] })
       .then((docs) => relabel(docs, u.remove, u.add))
       .then(() => setOpenId(u.thread.id))
-      .catch((e: Error) => setProblem(e.message));
+      .catch((e: Error) => {
+        setPending((all) => dropped(all, u.thread.threadId));
+        setProblem(e.message);
+      });
   };
   /** Put draft `d` in the outbox. */
   const send = async (d: Draft): Promise<string> => {
-    const ready = outboxEmail(d, me(), Date.now(), `outbox-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    const ready = outboxEmail(d, from, Date.now(), `outbox-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     if ("problem" in ready) return ready.problem;
     try {
       await db.put("Email", ready.data);
@@ -207,6 +266,43 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       return `Couldn't keep it to send: ${(e as Error).message}`;
     }
   };
+
+  /** Write message `d`, in a window of its own. */
+  const write = (d: Draft) => void openComposer({ draft: d, send, another: () => write(newDraft()) });
+
+  // How the window is set up, kept between runs.
+  const sidebarStore = stored("mail.sidebar", (v) => v !== false);
+  const textStore = stored("mail.textSize", textScaleFrom);
+  const [sidebarNow, setSidebarNow] = signal<boolean | null>(null);
+  const [textNow, setTextNow] = signal<number | null>(null);
+  const showSidebar = () => sidebarNow() ?? sidebarStore.value();
+  const textScale = () => textNow() ?? textStore.value();
+  const toggleSidebar = () => {
+    const show = !showSidebar();
+    setSidebarNow(show);
+    sidebarStore.save(show);
+  };
+  const setTextScale = (scale: number) => {
+    setTextNow(scale);
+    textStore.save(scale);
+  };
+  const help = () => void openHelp({ title: "Mail Help" });
+  choose = (item) => {
+    if (item === NEW_MAIL) write(newDraft());
+    else if (item === BIGGER) setTextScale(nextTextScale(textScale(), 1));
+    else if (item === SMALLER) setTextScale(nextTextScale(textScale(), -1));
+    else if (item === NORMAL) setTextScale(1);
+    else if (item === HELP) help();
+  };
+
+  const bar = toolbar(
+    { gap: 8, padding: [6, 10], align: "center" },
+    button({ icon: "panel-left", class: () => (showSidebar() ? "on" : ""), onClick: toggleSidebar }),
+    button({ icon: "square-pen", label: NEW_MAIL, class: "primary", onClick: () => write(newDraft()) }),
+    label({ text: "", grow: 1 }),
+    menu({ icon: "a-large-small", options: TEXT_MENU, onChoose: choose }),
+    button({ icon: "circle-help", label: HELP, onClick: help }),
+  );
 
   /** Open thread `t`, reading it. */
   const open = (t: Thread | undefined) => {
@@ -259,32 +355,38 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     );
   };
   const sidebar = vstack(
-    { gap: 8, padding: 10 },
-    button({ icon: "square-pen", label: "Compose", class: "primary", onClick: () => setDraft(newDraft()) }),
-    virtualList(
-      {
-        count: () => boxes().length,
-        rowHeight: BOX_ROW,
-        grow: 1,
-        selectable: "single",
-        selected: () => {
-          const i = boxes().findIndex((b) => b.key === boxKey());
-          return i >= 0 ? [i] : [];
+    { hidden: () => !showSidebar() },
+    vstack(
+      { grow: 1, padding: 10 },
+      virtualList(
+        {
+          count: () => boxes().length,
+          rowHeight: BOX_ROW,
+          grow: 1,
+          selectable: "single",
+          selected: () => {
+            const i = boxes().findIndex((b) => b.key === boxKey());
+            return i >= 0 ? [i] : [];
+          },
+          onSelectionChange: (rows) => {
+            const b = boxes()[rows[0]];
+            if (b && b.key !== boxKey()) {
+              setBoxKey(b.key);
+              setOpenId(null);
+            }
+          },
         },
-        onSelectionChange: (rows) => {
-          const b = boxes()[rows[0]];
-          if (b && b.key !== boxKey()) {
-            setBoxKey(b.key);
-            setOpenId(null);
-          }
-        },
-      },
-      boxRow,
+        boxRow,
+      ),
     ),
-    label({ text: () => me(), size: 12, color: "$muted", truncate: true, hidden: () => me() === "" }),
-    label({ text: () => statusText(account(), now(), syncProgress()), size: 12, color: "$muted" }),
-    label({ text: () => storageText(account()), size: 12, color: "$muted", hidden: () => storageText(account()) === "" }),
-    button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Mail Help" }) }),
+    // Whose mail it is and how it's doing, apart from the mailboxes.
+    rect({ h: 1, color: "$border" }),
+    vstack(
+      { gap: 4, padding: [10, 14], class: "account" },
+      label({ text: () => me(), size: 12, weight: "bold", truncate: true, hidden: () => me() === "" }),
+      label({ text: () => statusText(account(), now(), syncProgress()), size: 12, color: "$muted" }),
+      label({ text: () => storageText(account()), size: 12, color: "$muted", hidden: () => storageText(account()) === "" }),
+    ),
   );
 
   // --- The threads ---------------------------------------------------------------
@@ -324,6 +426,36 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     if (shown().length === 0) return search().trim() ? "No threads match." : `Nothing in ${box().name}.`;
     return "";
   };
+  /** What was just archived or trashed, with Undo: it slides up under the
+   * threads, so none of them move. */
+  function notice(): UiNode {
+    // Its room stays until it has slid away.
+    const [room, setRoom] = signal(false);
+    let timer = -1;
+    onCleanup(() => clearTimeout(timer));
+    effect(() => {
+      clearTimeout(timer);
+      if (undo() !== null) setRoom(true);
+      else timer = setTimeout(() => setRoom(false), SLIDE);
+    });
+    return group(
+      { h: () => (room() ? NOTICE : 0), clip: true },
+      hstack(
+        {
+          h: NOTICE,
+          padding: 6,
+          x: 0,
+          y: () => (undo() !== null ? 0 : NOTICE),
+          transition: { y: [SLIDE, "ease-out"] },
+        },
+        hstack(
+          { gap: 10, h: NOTICE - 12, max_w: NOTICE_WIDTH, align: "center", padding: [0, 6, 0, 12], class: "notice" },
+          label({ text: undoText, grow: 1, truncate: true }),
+          button({ label: "Undo", onClick: undoIt }),
+        ),
+      ),
+    );
+  }
   const THREAD_MENU = ["Archive", "Mark as read", "Mark as unread", "Star", "Unstar", "Move to Trash"];
   const middle = vstack(
     { grow: 1 },
@@ -333,11 +465,6 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     ),
     hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
     label({ text: () => problem() || loaded(), class: "err", hidden: () => problem() === "" && loaded() === "" }),
-    hstack(
-      { gap: 8, align: "center", padding: [0, 12, 6, 12], hidden: () => undo() === null },
-      label({ text: () => undo()?.text ?? "", grow: 1, truncate: true }),
-      button({ label: "Undo", onClick: undoIt }),
-    ),
     listStatus({ loading: threadDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(
       {
@@ -367,6 +494,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       },
       threadRow,
     ),
+    notice(),
   );
 
   // --- The open thread ---------------------------------------------------------------
@@ -479,7 +607,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       ),
       label({ text: to, size: 12, color: "$muted", hidden: () => to() === "" }),
       listStatus({ loading: fetching }),
-      label({ text: () => e()?.text || "(no text)", hidden: () => fetching() || tree() !== null }),
+      label({ text: () => e()?.text || "(no text)", size: () => Math.round(TEXT * textScale()), hidden: () => fetching() || tree() !== null }),
       hstack(
         { gap: 8, align: "center", padding: [6, 10], class: "pictures", hidden: () => !hidingPictures() },
         icon({ name: "image-off", color: "$muted" }),
@@ -491,7 +619,11 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         }),
       ),
       progressBar({ value: pictures, noun: "pictures", padding: [6, 10], hidden: () => pictures() === null }),
-      html({ doc: tree, images, source: () => (e() ? `mail ${e()!.id}` : ""), hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
+      // On white in either theme: that's what its sender designed it for.
+      vstack(
+        { class: "paper", padding: 10, hidden: () => tree() === null },
+        html({ doc: tree, images, textScale, source: () => (e() ? `mail ${e()!.id}` : ""), onLink: (l) => followLink(l.href) }),
+      ),
       label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),
       hstack(
         { gap: 8, align: "center", hidden: () => !e()?.outbox },
@@ -518,9 +650,9 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       ),
       hstack(
         { gap: 6, hidden: () => !last() || e()?.outbox === true },
-        button({ icon: "reply", label: "Reply", onClick: () => e() && setDraft(replyDraft(e()!, me(), false)) }),
-        button({ icon: "reply-all", label: "Reply all", onClick: () => e() && setDraft(replyDraft(e()!, me(), true)) }),
-        button({ icon: "forward", label: "Forward", onClick: () => e() && setDraft(forwardDraft(e()!)) }),
+        button({ icon: "reply", label: "Reply", onClick: () => e() && write(replyDraft(e()!, me(), false)) }),
+        button({ icon: "reply-all", label: "Reply all", onClick: () => e() && write(replyDraft(e()!, me(), true)) }),
+        button({ icon: "forward", label: "Forward", onClick: () => e() && write(forwardDraft(e()!)) }),
       ),
     );
   };
@@ -599,10 +731,16 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   );
 
   return vstack(
-    { grow: 1, onKey: (k) => printing.isPrintKey(k) && printNewest() },
+    {
+      grow: 1,
+      onKey: (k) => {
+        if (printing.isPrintKey(k)) printNewest();
+        else if (isCommand(k, "n")) choose(NEW_MAIL);
+      },
+    },
+    bar,
     printing.status(),
     split({ ratio: 0.17, grow: 1 }, sidebar, split({ ratio: 0.42, grow: 1 }, middle, right)),
-    composer({ draft, setDraft, send }),
     labelPicker({
       picking,
       setPicking,

@@ -25,7 +25,7 @@
     {"wait": 700},
     "Lunch on Friday?",
     {"wait": 1600},
-    {"click_at": [400, 86]},
+    {"click_at": [400, 125]},
     {"key": "a", "mods": ["logo"]},
     {"key": "Backspace"},
     {"caption": "New mail shows up by itself"},

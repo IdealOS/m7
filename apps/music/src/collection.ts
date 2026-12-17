@@ -24,8 +24,8 @@ export interface Collection {
   ready(): boolean;
   /** What last went wrong saving, if anything. */
   problem(): string;
-  /** A playlist just deleted, which `restore` brings back. */
-  deleted(): { name: string; changeSet: number } | null;
+  /** What was just deleted (a playlist, songs), which `restore` brings back. */
+  deleted(): { name: string; changeSets: number[] } | null;
   rate(trackId: string, rating: number | null): void;
   /** Make a playlist; resolves to its id, or null if it failed. */
   create(name: string, content: { tracks: string[] } | { smart: Rule }): Promise<string | null>;
@@ -36,6 +36,8 @@ export interface Collection {
   removeAt(p: Playlist, at: readonly number[]): void;
   move(p: Playlist, from: number, to: number): void;
   remove(p: Playlist): void;
+  /** Delete songs from the library; `name` is what the notice calls them. */
+  deleteTracks(name: string, trackIds: readonly string[]): void;
   restore(): void;
 }
 
@@ -43,7 +45,7 @@ export function collection(): Collection {
   const docs = db.live({ type: PLAYLIST, limit: 1000 });
   onCleanup(() => docs.close());
   const [problem, setProblem] = signal("");
-  const [deleted, setDeleted] = signal<{ name: string; changeSet: number } | null>(null);
+  const [deleted, setDeleted] = signal<{ name: string; changeSets: number[] } | null>(null);
   const fail = (e: Error) => setProblem(e.message);
   const save = (id: string, patch: Record<string, unknown>) => {
     setProblem("");
@@ -74,13 +76,24 @@ export function collection(): Collection {
     move: (p, from, to) => setTracks(p, move(p.tracks, from, to)),
     remove: (p) => {
       setProblem("");
-      db.remove(p.id).then((changeSet) => setDeleted({ name: p.name, changeSet }), fail);
+      db.remove(p.id).then((changeSet) => setDeleted({ name: `“${p.name}”`, changeSets: [changeSet] }), fail);
+    },
+    deleteTracks: (name, ids) => {
+      if (ids.length === 0) return;
+      setProblem("");
+      void Promise.allSettled(ids.map((id) => db.remove(id))).then((results) => {
+        const changeSets = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+        // What did go can still come back when some of it couldn't.
+        if (changeSets.length > 0) setDeleted({ name, changeSets });
+        const failed = results.find((r) => r.status === "rejected");
+        if (failed) fail(failed.reason as Error);
+      });
     },
     restore: () => {
       const d = deleted();
       if (!d) return;
       setDeleted(null);
-      void db.undo(d.changeSet).catch(fail);
+      void Promise.all(d.changeSets.map((n) => db.undo(n))).catch(fail);
     },
   };
 }

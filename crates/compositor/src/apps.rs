@@ -30,6 +30,7 @@
 //! [`Apps::take_asked`].
 
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use protocol::scene::{CONTENT, MAX_NODE_STYLES, MAX_WINDOW_NODES, NodeStyleErrors};
 use protocol::{Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender, WindowEvent};
@@ -213,8 +214,8 @@ pub struct Apps {
     pub workspace: u32,
     /// What each widget reported to its app that the app hasn't sent back yet,
     /// oldest first: a text widget's text (`change` events), a list's selection
-    /// (`selection` events). See [`Apps::reported`].
-    reported: HashMap<NodeId, std::collections::VecDeque<Value>>,
+    /// (`selection` events), each with when. See [`Apps::reported`].
+    reported: HashMap<NodeId, std::collections::VecDeque<(Instant, Value)>>,
     /// Text widgets whose app listens for `select`.
     selects: HashSet<NodeId>,
     /// Nodes whose apps listen for their `key` events (see `Desktop::key_to_listener`).
@@ -223,6 +224,8 @@ pub struct Apps {
     states: HashSet<NodeId>,
     /// Nodes that listen for `track`: a press on one, and where it's dragged.
     tracks: HashSet<NodeId>,
+    /// Nodes whose apps listen for `hover`.
+    hovers: HashSet<NodeId>,
     /// Which of the clipboard events (`copy`, `cut`, `paste`) each node's app
     /// listens for (see `Desktop::clip_key`).
     clips: HashMap<NodeId, Vec<String>>,
@@ -260,6 +263,9 @@ pub fn titlebar_class(candy_cane: bool) -> &'static str {
 
 /// How many unanswered reports a text widget remembers.
 const MAX_REPORTED: usize = 64;
+/// How long after a list told its app of a selection the app choosing the same
+/// one is taken as an echo.
+const SELECTION_ECHO: Duration = Duration::from_secs(1);
 
 impl Apps {
     pub fn new() -> Apps {
@@ -376,14 +382,32 @@ impl Apps {
         if q.len() == MAX_REPORTED {
             q.pop_front();
         }
-        q.push_back(value);
+        q.push_back((Instant::now(), value));
+    }
+
+    /// Forget the selections list `node` told its app of more than a moment
+    /// ago. The SDK doesn't send back a selection it was told, so they'd stay
+    /// here, and an app that later chose one of those rows (what was selected
+    /// moved there when the list was sorted) would be ignored.
+    fn forget_old_selections(&mut self, node: NodeId) {
+        if let Some(q) = self.reported.get_mut(&node) {
+            q.retain(|(at, _)| at.elapsed() < SELECTION_ECHO);
+        }
+    }
+
+    /// Make every report older by `by`, as if that long had passed.
+    #[cfg(test)]
+    pub fn age_reports(&mut self, by: Duration) {
+        for (at, _) in self.reported.values_mut().flatten() {
+            *at -= by;
+        }
     }
 
     /// Whether the app setting widget `node` to `value` is an echo of something
     /// it was told (forgetting that report and older ones), rather than new.
     fn is_echo(&mut self, node: NodeId, value: &Value) -> bool {
         let Some(q) = self.reported.get_mut(&node) else { return false };
-        match q.iter().position(|r| r == value) {
+        match q.iter().position(|(_, r)| r == value) {
             Some(i) => {
                 q.drain(..=i);
                 true
@@ -817,6 +841,9 @@ impl Apps {
                             if fetches && !created.contains(id) {
                                 created.push(*id);
                             }
+                            if props.contains_key("_selected") {
+                                self.forget_old_selections(*id);
+                            }
                             for held in ["_value", "_selected", "_view"] {
                                 if let Some(v) = props.get(held).cloned()
                                     && self.is_echo(*id, &v)
@@ -916,6 +943,11 @@ impl Apps {
                     self.tracks.insert(global);
                 } else {
                     self.tracks.remove(&global);
+                }
+                if events.iter().any(|e| e == "hover") {
+                    self.hovers.insert(global);
+                } else {
+                    self.hovers.remove(&global);
                 }
                 let clips: Vec<String> =
                     events.iter().filter(|e| CLIP_EVENTS.contains(&e.as_str())).cloned().collect();
@@ -1075,6 +1107,7 @@ impl Apps {
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
         self.tracks.retain(|g| scene.node(*g).is_some());
+        self.hovers.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
     }
 
@@ -1099,6 +1132,11 @@ impl Apps {
         self.states.contains(&node)
     }
 
+    /// Whether `node`'s app listens for its `hover` events.
+    pub fn listens_for_hover(&self, node: NodeId) -> bool {
+        self.hovers.contains(&node)
+    }
+
     /// What apps asked of their widgets since this was last called, in order.
     pub fn take_asked(&mut self) -> Vec<(NodeId, Asked)> {
         std::mem::take(&mut self.asked)
@@ -1116,6 +1154,7 @@ impl Apps {
         self.keys.retain(|g| scene.node(*g).is_some());
         self.states.retain(|g| scene.node(*g).is_some());
         self.tracks.retain(|g| scene.node(*g).is_some());
+        self.hovers.retain(|g| scene.node(*g).is_some());
         self.clips.retain(|g, _| scene.node(*g).is_some());
         if self.pressed.is_some_and(|p| scene.node(p).is_none()) {
             self.pressed = None;

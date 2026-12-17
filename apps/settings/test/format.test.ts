@@ -43,6 +43,7 @@ test("a saved network on both bands offers them, and Automatic", () => {
   assert.deepEqual(bandOptions({ ...both, known: false }), [], "not joined yet");
   assert.deepEqual(bandOptions({ ...home, bands: [two] }), [], "nothing to choose");
   assert.deepEqual(bandOptions({ ...home, bands: [two], band: "5" }), ["Automatic", "2.4 GHz", "5 GHz"], "kept to one not in range: a way back");
+  assert.deepEqual(bandOptions({ ...home, bands: [two], band: "2.4" }), ["Automatic", "2.4 GHz", "5 GHz"], "kept to the only one heard: the other may be there");
   assert.deepEqual(bandOptions(both).map(bandOf), [null, "2.4", "5"]);
   assert.equal(bandName(null), "Automatic");
 });

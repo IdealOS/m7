@@ -30,6 +30,11 @@ import {
   words,
   type Thread,
   loadProblem,
+  edited,
+  newDraft,
+  nextTextScale,
+  TEXT_SCALES,
+  textScaleFrom,
 } from "../src/mail.ts";
 import { dayText, timeText } from "../../../sdk/src/date.ts";
 // Intl gives U+202F before AM/PM in app-host, a plain space in Node.
@@ -237,4 +242,21 @@ test("an email prints with who it's from, to and when above it", () => {
   const rich = printPage(e, tree, { "logo@x": "ab" });
   assert.deepEqual([rich.html, rich.images, rich.text], [tree, { "logo@x": "ab" }, undefined]);
   assert.equal(printPage({ ...e, subject: "", text: "" }, null, {}).title, "(no subject)");
+});
+
+test("text sizes step through the list and stop at its ends", () => {
+  assert.equal(nextTextScale(1, 1), 1.15);
+  assert.equal(nextTextScale(1, -1), 0.85);
+  assert.equal(nextTextScale(0.85, -1), 0.85);
+  assert.equal(nextTextScale(TEXT_SCALES.at(-1)!, 1), 2);
+  assert.equal(textScaleFrom(1.5), 1.5);
+  assert.equal(textScaleFrom(40), 1);
+  assert.equal(textScaleFrom(undefined), 1);
+});
+
+test("a draft is only edited once something in it changed from how it started", () => {
+  const start = { ...newDraft(), to: "ada@example.com" };
+  assert.equal(edited({ ...start }, start), false);
+  assert.equal(edited({ ...start, text: "Hi" }, start), true);
+  assert.equal(edited({ ...start, to: "" }, start), true);
 });

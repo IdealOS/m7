@@ -28,6 +28,7 @@ import {
   words,
   yearsOf,
   type Track,
+  queuePlaces,
 } from "../src/library.ts";
 
 let next = 0;
@@ -299,4 +300,9 @@ test("songs sort by a column either way, ties keeping their order and blanks las
   // A playlist can hold a song twice: rows keep their own places through a sort.
   const rows = [songs[1], songs[0], songs[1]].map((t, at) => ({ t, at }));
   assert.deepEqual(sortBy(rows, (r) => r.t, "title", "asc").map((r) => r.at), [0, 2, 1]);
+});
+
+test("songs being deleted come off the queue from its end, wherever they are in it", () => {
+  assert.deepEqual(queuePlaces(["a", "b", "a", "c"], ["a", "c"]), [3, 2, 0]);
+  assert.deepEqual(queuePlaces(["a"], ["b"]), []);
 });

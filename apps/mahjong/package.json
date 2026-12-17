@@ -24,6 +24,20 @@
           "write",
           "create"
         ]
+      },
+      {
+        "type": "Setting",
+        "access": [
+          "read",
+          "write",
+          "create"
+        ],
+        "filter": {
+          "key": "mahjong.sounds"
+        }
+      },
+      {
+        "capability": "service:synth"
       }
     ]
   },

@@ -299,7 +299,7 @@ function network(): UiNode {
   const join = async (ssid: string, pass?: string) => {
     setMessage(`Joining ${ssid}…`);
     try {
-      await request("net", "connect", pass === undefined ? { ssid } : { ssid, password: pass }, { timeoutMs: 45_000 });
+      await request("net", "connect", pass === undefined ? { ssid } : { ssid, password: pass }, { timeoutMs: 75_000 });
       setMessage(`Joined ${ssid}.`);
     } catch (e) {
       setMessage(errorText(e));
@@ -312,7 +312,7 @@ function network(): UiNode {
     setNetworks((all) => all.map((x) => (x.ssid === n.ssid ? { ...x, band } : x)));
     try {
       // Long enough to fail to join and then go back.
-      await request("net", "set_band", { ssid: n.ssid, band }, { timeoutMs: 90_000 });
+      await request("net", "set_band", { ssid: n.ssid, band }, { timeoutMs: 150_000 });
       setMessage("");
     } catch (e) {
       setMessage(errorText(e));

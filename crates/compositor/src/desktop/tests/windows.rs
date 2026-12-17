@@ -379,3 +379,28 @@ fn a_dialogs_backdrop_fades_in() {
     d.tick(t0 + crate::anim::STATE_FADE);
     assert_eq!(backdrop(&mut d).0, Some(full));
 }
+
+#[test]
+fn a_split_with_a_hidden_pane_has_no_divider() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "split", "props": {"ratio": 0.5}},
+        {"op": "create", "id": 3, "type": "vstack", "props": {}},
+        {"op": "create", "id": 4, "type": "vstack", "props": {}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        {"op": "insert", "parent": 2, "child": 4, "index": 1}
+    ]);
+    let w = open(&mut d, 7, ops);
+    let (split, first, second) = (global(&d, w, 2), global(&d, w, 3), global(&d, w, 4));
+    d.relayout();
+    assert!(prop(&d, split, "_divider").is_number());
+    d.scene.apply(SceneOp::Set { id: first, props: json!({"hidden": true}).as_object().unwrap().clone() });
+    d.relayout();
+    assert_eq!(prop(&d, split, "_divider"), Value::Null);
+    let (all, pane) = (d.scene.screen_rects()[&split].0, d.scene.screen_rects()[&second].0);
+    assert_eq!((pane.x, pane.w), (all.x, all.w), "the other pane takes it all");
+    d.scene.apply(SceneOp::Set { id: first, props: json!({"hidden": false}).as_object().unwrap().clone() });
+    d.relayout();
+    assert!(prop(&d, split, "_divider").is_number());
+}

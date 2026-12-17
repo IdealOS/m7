@@ -8,6 +8,7 @@ import { available, canMatch, freeTiles, isFree } from "../src/board.ts";
 import { LAYOUTS } from "../src/layouts.ts";
 import { restore, saved } from "../src/save.ts";
 import { type Action, reduce, type Session, start } from "../src/session.ts";
+import { soundOf } from "../src/sounds.ts";
 import { outcomes, record, empty, statsOf } from "../src/stats.ts";
 
 const layout = LAYOUTS[0];
@@ -124,4 +125,24 @@ test("a game is played at its first pair, won when cleared, and lost when left u
   assert.deepEqual(stats, { layout: "steps", played: 1, won: 1, clean: 1, streak: 1, bestStreak: 1 });
   assert.deepEqual(statsOf({ ...stats }), stats);
   assert.equal(statsOf({ layout: "steps", played: -1 }), null);
+});
+
+test("a match and a miss each have a sound, picking and putting down have none", () => {
+  const s = start(layout, 3);
+  const heard = (before: Session, a: Action) => soundOf(before, reduce(before, a), a);
+  const [a, b] = firstPair(s);
+  const other = freeTiles(layout, s.board).find((x) => x !== a && !canMatch(layout, s.board, a, x))!;
+  const blocked = s.board.tiles.findIndex((_, i) => !isFree(layout, s.board, i));
+  const picked = run(s, { type: "tile", spot: a });
+  assert.equal(heard(s, { type: "tile", spot: a }), null);
+  assert.equal(heard(picked, { type: "tile", spot: a }), null);
+  assert.equal(heard(picked, { type: "tile", spot: b }), "match");
+  assert.equal(heard(picked, { type: "tile", spot: other }), "miss");
+  assert.equal(heard(picked, { type: "tile", spot: blocked }), "miss");
+  assert.equal(heard(s, { type: "drag", spot: a, to: b }), "match");
+  assert.equal(heard(s, { type: "drag", spot: a, to: other }), "miss");
+  assert.equal(heard(s, { type: "drag", spot: a, to: null }), null);
+  assert.equal(heard({ ...picked, cursor: b }, { type: "press" }), "match");
+  assert.equal(heard({ ...picked, cursor: other }, { type: "press" }), "miss");
+  assert.equal(heard(picked, { type: "undo" }), null);
 });

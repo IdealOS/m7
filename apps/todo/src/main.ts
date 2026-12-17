@@ -7,17 +7,22 @@
 // the lists follow the database as it changes, from here or anywhere else.
 
 import style from "./style.css";
-import { openWindow, split, textControl, vstack } from "@idealos/sdk";
+import { isCommand, openWindow, split, textControl, vstack } from "@idealos/sdk";
 import { detailPane } from "./detail.ts";
 import { listPane } from "./list.ts";
 import { sidebar } from "./sidebar.ts";
 import { createStore } from "./store.ts";
 
-await openWindow({ title: "Tasks", width: 1120, height: 720, style }, () => {
+const NEW_TASK = "New Task";
+/** Set once the window is built: the app menu and Command-N share it. */
+let newTask = () => {};
+
+await openWindow({ title: "Tasks", width: 1120, height: 720, style, menu: [NEW_TASK], onMenu: (item) => item === NEW_TASK && newTask() }, () => {
   const s = createStore();
+  newTask = s.newTodo;
   const title = textControl();
   return vstack(
-    { grow: 1 },
+    { grow: 1, onKey: (k) => isCommand(k, "n") && newTask() },
     split(
       { ratio: 0.22, grow: 1 },
       sidebar(s),

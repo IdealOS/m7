@@ -11,4 +11,5 @@
   }
 }
 
+.felt { background: linear-gradient(160deg, var(--table), var(--table-end)); }
 .tile { background: transparent; border-color: transparent; border-width: 0; }

@@ -45,6 +45,25 @@ pub fn parse_as(value: Value, first_party: bool) -> Result<Arc<Doc>, String> {
     Ok(Arc::new(doc))
 }
 
+/// How big an html node's text is, as a share of its own size (`textScale`).
+pub fn text_scale(p: &Props) -> f32 {
+    p.get("textScale").and_then(Value::as_f64).map_or(1.0, |s| s.clamp(0.5, 3.0) as f32)
+}
+
+/// `doc` with its text `scale` times its size, boxes and pictures as they
+/// are: unlike a zoom, it works in an email of a fixed width, which is
+/// already shown as big as fits.
+pub fn with_text_scale(doc: &Doc, scale: f32) -> Doc {
+    let mut doc = doc.clone();
+    for s in &mut doc.styles {
+        s.font_size *= scale;
+        if let simplehtml::style::LineHeight::Px(h) = &mut s.line_height {
+            *h *= scale;
+        }
+    }
+    doc
+}
+
 /// One thing a laid-out document draws, in the node's coordinates.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
@@ -1012,6 +1031,14 @@ pub fn draw(
     let (ox, oy) = (rect.x, rect.y);
     let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
     let shown = clip.intersect(&rect);
+    // Pages from outside the app are written for a white page, so in a dark
+    // theme they're given one, as a browser does.
+    if laid.doc.profile != simplehtml::Profile::FirstParty
+        && is_light(style.color)
+        && laid.background.0[3] < 255
+    {
+        layer.quads.push(plain(rect, Rgba([255, 255, 255, 255]), shown));
+    }
     if laid.background.0[3] > 0 {
         layer.quads.push(plain(rect, laid.background, shown));
     }

@@ -15,7 +15,7 @@ import { progressBar } from "./progress.ts";
 import { MAX_COPIES, PRINT_SERVICE } from "./protocol.ts";
 import type { AskToPrintParams, AskToPrintResult, PrintJob, PrintJobs, PrintPage } from "./protocol.ts";
 import { effect, onCleanup, signal, untrack } from "./signals.ts";
-import { button, each, hstack, label, vstack, type KeyEvent, type UiNode } from "./ui.ts";
+import { button, each, hstack, isCommand, label, vstack, type KeyEvent, type UiNode } from "./ui.ts";
 
 export { MAX_COPIES };
 export type { PrintPage };
@@ -48,7 +48,7 @@ export async function print(what: string | PrintPage): Promise<number | undefine
 
 /** Whether a key an `onKey` node heard is the one that prints: Command-P, or Ctrl-P. */
 export function isPrintKey(e: KeyEvent): boolean {
-  return e.key.toLowerCase() === "p" && (e.mods.logo || e.mods.ctrl) && !e.mods.alt && !e.mods.shift;
+  return isCommand(e, "p");
 }
 
 /** Stop job `job`: a sheet or two may still come out. */

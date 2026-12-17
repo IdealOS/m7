@@ -634,6 +634,7 @@ impl Desktop {
             self.hovered = node;
         }
         self.hover_row(over);
+        self.tell_hover(over);
         // A title bar.
         let title = match over {
             Over::Title(w) => Some(w),
@@ -725,6 +726,30 @@ impl Desktop {
                 }
             }
             _ => self.cursor,
+        }
+    }
+
+    /// Tell apps listening for it (`hover`) that the pointer came onto one of
+    /// their nodes, or left it: only the topmost such node under it has it.
+    fn tell_hover(&mut self, over: Over) {
+        let (x, y) = self.seat.cursor();
+        let at = (!matches!(over, Over::Edge(_)))
+            .then(|| self.wm.window_at(&self.scene, x, y))
+            .flatten()
+            .and_then(|window| {
+                let root = self.dialog_in(window).unwrap_or(window);
+                self.scene.hit(root, x, y, |id| self.apps.listens_for_hover(id))
+            });
+        if at == self.hover_heard {
+            return;
+        }
+        if let Some(old) = std::mem::replace(&mut self.hover_heard, at)
+            && self.scene.node(old).is_some()
+        {
+            self.event(old, "hover", json!(false));
+        }
+        if let Some(new) = at {
+            self.event(new, "hover", json!(true));
         }
     }
 

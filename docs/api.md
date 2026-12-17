@@ -1521,6 +1521,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onScrub` (a `textField` with `scrub`: a number dragged or stepped),
   `onTrack` (any node: where it's pressed and dragged, as a `TrackEvent`),
+  `onHover` (any node: the pointer came onto it, or left it),
   `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`; any node can take `onKey` (a
   `KeyEvent`: the keys nothing focused used), `focusable`, and `onCopy`,

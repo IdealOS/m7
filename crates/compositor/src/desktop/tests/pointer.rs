@@ -381,3 +381,28 @@ fn a_split_divider_shows_hover_and_a_resize_cursor() {
 }
 
 // --- The media control ---------------------------------------------------------
+
+#[test]
+fn an_app_hears_the_pointer_come_onto_a_node_and_leave_it() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "group", "props": {"w": 200, "h": 100}},
+        {"op": "create", "id": 3, "type": "rect", "props": {"x": 0, "y": 0, "w": 60, "h": 60}},
+        {"op": "create", "id": 4, "type": "rect", "props": {"x": 30, "y": 0, "w": 60, "h": 60}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        {"op": "insert", "parent": 2, "child": 4, "index": 1},
+        {"op": "listen", "id": 3, "events": ["hover"]},
+        {"op": "listen", "id": 4, "events": ["hover"]}
+    ]);
+    let window = open(&mut d, 7, ops);
+    let group = global(&d, window, 2);
+    d.relayout();
+    let at = d.scene.screen_rects()[&group].0;
+    let mut to = |x: f32| events(&d.input(Input::MotionTo { x: at.x + x, y: at.y + 10.0 }).1);
+    let over = |id: u64, on: bool| (id, "hover".to_owned(), json!(on));
+    assert_eq!(to(10.0), vec![over(3, true)]);
+    assert_eq!(to(12.0), vec![], "said once");
+    assert_eq!(to(40.0), vec![over(3, false), over(4, true)], "the one on top");
+    assert_eq!(to(150.0), vec![over(4, false)]);
+}

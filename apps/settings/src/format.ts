@@ -38,12 +38,13 @@ export function connectionLine(c: NetConnection, networks: readonly WifiNetwork[
 const ANY_BAND = "Automatic";
 
 /** The choices of band for network `n`, or none if there's nothing to choose:
- * it isn't saved, or it has one band and isn't kept to either. */
+ * it isn't saved, or it has one band and isn't kept to either. One kept to a
+ * band offers both: while joined, only the band in use may be heard. */
 export function bandOptions(n: WifiNetwork): string[] {
   const bands = n.bands ?? [];
   if (!n.known || (bands.length < 2 && !n.band)) return [];
-  const all = new Set([...bands.map((b) => b.band), ...(n.band ? [n.band] : [])]);
-  return [ANY_BAND, ...[...all].sort().map(bandName)];
+  const all: WifiBand[] = ["2.4", "5"];
+  return [ANY_BAND, ...all.filter((b) => n.band || bands.some((x) => x.band === b)).map(bandName)];
 }
 
 /** A band, for people: "5 GHz"; "Automatic" for none. */

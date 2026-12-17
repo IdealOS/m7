@@ -4069,7 +4069,8 @@ export type WindowEvent =
    * `choose` (a menu's chosen option), `cancel` (Escape in a dialog), `copy`,
    * `cut` and `paste` (to a node that listens for them: the editing shortcuts
    * where the focus isn't text; `{rows}` from a selectable list, or the
-   * clipboard's `{text, doc}`), or `menu`
+   * clipboard's `{text, doc}`), `hover` (to a node that listens for it: the
+   * pointer came onto it, `true`, or left it, `false`), or `menu`
    * (on node 1, the content area: the label of the item chosen from the app
    * menu, which lists the content area's `app_menu` labels after About).
    */

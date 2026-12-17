@@ -115,10 +115,12 @@ pub struct Layout {
 type HtmlKept = HashMap<NodeId, HtmlEntry>;
 
 /// An html node's tree laid out at a few widths, latest last, with the
-/// pictures' sizes (`_sizes`) it was laid out with and its nodes' intrinsic
+/// text's scale and the pictures' sizes (`_sizes`) it was laid out with and its nodes' intrinsic
 /// widths, which hold at any width.
 struct HtmlEntry {
     doc: Arc<simplehtml::Doc>,
+    /// `doc` with its text at the node's `textScale`, if it has one.
+    scaled: Option<Arc<simplehtml::Doc>>,
     pictures: Value,
     sizes: Vec<HtmlAt>,
     intrinsics: simplehtml::layout::Intrinsics,
@@ -136,6 +138,7 @@ impl HtmlEntry {
     fn new(doc: Arc<simplehtml::Doc>, pictures: Value) -> HtmlEntry {
         HtmlEntry {
             doc,
+            scaled: None,
             pictures,
             sizes: Vec::new(),
             intrinsics: Default::default(),
@@ -196,12 +199,18 @@ fn html_laid(
     let doc = scene.html_doc(id)?;
     let w = crate::html::layout_width(width);
     let props = &scene.node(id)?.props;
-    // What sizes its pictures: their own, and the large ones' boxes.
-    let pictures = serde_json::json!([props.get("_sizes"), props.get("largeImages")]);
+    // What sizes its pictures: their own, and the large ones' boxes. And its text.
+    let scale = crate::html::text_scale(props);
+    let pictures = serde_json::json!([props.get("_sizes"), props.get("largeImages"), scale]);
     let entry = kept.entry(id).or_insert_with(|| HtmlEntry::new(doc.clone(), pictures.clone()));
     if !Arc::ptr_eq(&entry.doc, doc) || entry.pictures != pictures {
         *entry = HtmlEntry::new(doc.clone(), pictures);
     }
+    let doc = if scale == 1.0 {
+        doc
+    } else {
+        &*entry.scaled.get_or_insert_with(|| Arc::new(crate::html::with_text_scale(doc, scale)))
+    };
     let size = |cid: &str| {
         crate::html::image_size(props, cid)
             .or_else(|| crate::html::large_label(props, cid).map(|_| crate::html::LARGE_BOX))
