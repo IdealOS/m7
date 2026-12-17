@@ -3,7 +3,8 @@
 //!
 //! Album covers for music without one are looked up at the iTunes Search API,
 //! or at `--covers URL` (a server answering the same way), or not at all with
-//! `--covers off`.
+//! `--covers off`. Covers asked for in Music are also looked for in MusicBrainz,
+//! unless `--covers` is given.
 //!
 //! USB drives and shares are mounted under `DIR` while in use
 //! (`/run/idealos/import`). `--drive` makes a folder stand in for one USB drive
@@ -34,6 +35,7 @@ fn main() {
         reader: beside.unwrap_or_else(|| "import-reader".into()),
         zone: importd::photo::Zone::Device,
         covers: Some(importd::covers::ITUNES.to_owned()),
+        archive: Some(Default::default()),
         cover_pause: std::time::Duration::from_secs(3),
     };
     let mut args = std::env::args().skip(1);
@@ -46,6 +48,7 @@ fn main() {
             "--mounts" => config.mounts = value().unwrap_or(config.mounts),
             "--reader" => config.reader = value().unwrap_or(config.reader),
             "--covers" => {
+                config.archive = None;
                 config.covers = match args.next().as_deref() {
                     Some("off") => None,
                     Some(url) => Some(url.to_owned()),

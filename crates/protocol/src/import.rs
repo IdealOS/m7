@@ -63,6 +63,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `status` | none              | [`ImportStatus`] |
 /// | `watch`  | none, streamed    | parts: [`ImportStatus`], now and as it changes (at most every 100 ms); it never ends |
 /// | `refresh` | none             | [`ImportStatus`]: the refresh has started |
+/// | `find_covers` | [`FindCoversParams`], streamed | parts: a [`FoundCover`] each, as its picture arrives; it ends with [`FindCoversResult`] |
 /// | `undo`   | [`crate::db::UndoParams`] | [`crate::db::UndoResult`]: an import taken back |
 ///
 /// One import (or refresh) runs at a time; `status` tells where it is and `watch` follows it. Everything one
@@ -70,6 +71,10 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// takes back (an app can't undo importd's change sets through db itself). A
 /// refresh's `total` is the pictures it reads again, `imported` those it filled
 /// something in for (all in one change set), and `skipped` those with nothing new.
+///
+/// `find_covers` searches iTunes and MusicBrainz for what a person typed and
+/// changes nothing: the app sets a track's `artwork` to the cover they pick. It's
+/// `unreachable` when neither could be asked, or looking covers up is turned off.
 pub mod method {
     pub const DRIVES: &str = "drives";
     pub const COMPUTERS: &str = "computers";
@@ -83,6 +88,41 @@ pub mod method {
     pub const WATCH: &str = "watch";
     pub const UNDO: &str = "undo";
     pub const REFRESH: &str = "refresh";
+    pub const FIND_COVERS: &str = "find_covers";
+}
+
+/// The longest search `find_covers` takes, in characters.
+pub const MAX_COVER_SEARCH: usize = 200;
+
+/// Params of `find_covers`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FindCoversParams {
+    /// What to search for: an album's title, its artist, or both.
+    pub text: String,
+    /// A `Track` of the album. An app that may read it may read the covers found,
+    /// which are cached for it for a day ([`crate::db`], `cache_blob`).
+    pub track: String,
+}
+
+/// A part of `find_covers`: an album found, and its cover.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FoundCover {
+    pub title: String,
+    pub artist: String,
+    /// The cover, 500 or 600 pixels square: a blob's hash.
+    pub blob: String,
+}
+
+/// How `find_covers` ends.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FindCoversResult {
+    /// The places that couldn't be asked (`iTunes`, `MusicBrainz`): a search
+    /// again later may find more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
 }
 
 /// Error codes importd sends, besides the broker's.

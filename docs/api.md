@@ -190,7 +190,7 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 ## import: files into the database
 
 `importd` copies files in as typed documents, their bytes as blobs. Apps need
-`service:import`; importd writes with its own rights.
+`service:import` (Files and Music have it); importd writes with its own rights.
 
 | method | params | result |
 | --- | --- | --- |
@@ -199,7 +199,14 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 | `browse` | `{source, path?}` | `{entries}`: `{name, kind, size}`, folders first |
 | `import` | `{source, paths}` | the status: the import has started |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
+| `find_covers` | `{text, track}`, streamed | parts: `{title, artist, blob}`, an album found and its cover; ends with `{missing?}` |
 | `undo` | `{change_set}` | `{change_set}`: an import taken back |
+
+`find_covers` looks for an album's cover for someone to pick from: it searches
+iTunes and MusicBrainz (with the Cover Art Archive's pictures) for `text`, and
+nothing but `text` is sent. The covers are cached blobs for a day, for `track`, one
+of the album's tracks; it changes no document, so the app sets `artwork` on the
+album's tracks itself (Music does). `missing` names a place that didn't answer.
 
 A source is `{"drive": {serial}}`, a USB drive (FAT or exFAT) by its volume
 serial number (`1A2B-3C4D`, which stays the same from one plug-in to the next),

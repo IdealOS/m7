@@ -355,3 +355,22 @@ export function queuePlaces(queue: readonly string[], ids: readonly string[]): n
   const gone = new Set(ids);
   return queue.flatMap((id, i) => (gone.has(id) ? [i] : [])).reverse();
 }
+
+/** What to search for to find `a`'s cover: its title, without what's in brackets
+ * (a disc, an edition) if that leaves anything, and its artist, if it has one. */
+export function coverSearch(a: Pick<Album, "title" | "artist">): string {
+  const bare = a.title.replace(/[([][^)\]]*[)\]]/g, " ").replace(/\s+/g, " ").trim();
+  const title = bare || a.title.trim();
+  const nobody = a.artist === VARIOUS || a.artist === UNKNOWN_ARTIST;
+  const artist = nobody || fold(title).includes(fold(a.artist)) ? "" : a.artist.trim();
+  return Array.from(`${title} ${artist}`.trim()).slice(0, 200).join("");
+}
+
+/** `found` with `cover` added after those as likely to be `a`'s: first the
+ * albums with its title and artist, then those with its title, then the rest. */
+export function withCover<T extends { title: string; artist: string }>(found: readonly T[], cover: T, a: Pick<Album, "title" | "artist">): T[] {
+  const letters = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const rank = (c: T) => (letters(c.title) !== letters(a.title) ? 2 : letters(c.artist) !== letters(a.artist) ? 1 : 0);
+  const at = found.filter((c) => rank(c) <= rank(cover)).length;
+  return [...found.slice(0, at), cover, ...found.slice(at)];
+}

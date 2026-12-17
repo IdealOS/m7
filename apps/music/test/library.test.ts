@@ -9,6 +9,8 @@ import {
   albumKey,
   albumMatches,
   albumsOf,
+  coverSearch,
+  withCover,
   artistsOf,
   coverColor,
   fold,
@@ -305,4 +307,24 @@ test("songs sort by a column either way, ties keeping their order and blanks las
 test("songs being deleted come off the queue from its end, wherever they are in it", () => {
   assert.deepEqual(queuePlaces(["a", "b", "a", "c"], ["a", "c"]), [3, 2, 0]);
   assert.deepEqual(queuePlaces(["a"], ["b"]), []);
+});
+
+test("a cover is searched for by the album's title and artist", () => {
+  const s = (title: string, artist: string) => coverSearch({ title, artist });
+  assert.equal(s("Making Spirits Bright", "Dean Martin"), "Making Spirits Bright Dean Martin");
+  assert.equal(s("Abbey Lane (Deluxe) [Disc 2]", "The Testers"), "Abbey Lane The Testers");
+  assert.equal(s("(1992)", "The Testers"), "(1992) The Testers", "all of a title in brackets stays");
+  assert.equal(s("Hits", VARIOUS), "Hits");
+  assert.equal(s("Christmas Jump & Jive", "Christmas Jump & Jive"), "Christmas Jump & Jive", "not twice");
+  assert.equal(Array.from(s("x".repeat(300), "y")).length, 200, "importd takes no more");
+});
+
+test("covers of the same album come first, then those called the same", () => {
+  const covers = ["Other/X", "spirits/X", "More/Dean", "Spirits!/Dean", "Spirits/Y"].map((s) => {
+    const [title, artist] = s.split("/");
+    return { title, artist };
+  });
+  const album = { title: "Spirits", artist: "Dean" };
+  const found = covers.reduce<typeof covers>((all, c) => withCover(all, c, album), []);
+  assert.deepEqual(found.map((f) => `${f.title}/${f.artist}`), ["Spirits!/Dean", "spirits/X", "Spirits/Y", "Other/X", "More/Dean"]);
 });

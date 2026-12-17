@@ -2557,6 +2557,37 @@
       ],
       "type": "object"
     },
+    "FindCoversParams": {
+      "description": "Params of `find_covers`.",
+      "properties": {
+        "text": {
+          "description": "What to search for: an album's title, its artist, or both.",
+          "type": "string"
+        },
+        "track": {
+          "description": "A `Track` of the album. An app that may read it may read the covers found,\nwhich are cached for it for a day (`db`, `cache_blob`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "track"
+      ],
+      "type": "object"
+    },
+    "FindCoversResult": {
+      "description": "How `find_covers` ends.",
+      "properties": {
+        "missing": {
+          "description": "The places that couldn't be asked (`iTunes`, `MusicBrainz`): a search\nagain later may find more.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "FindParams": {
       "description": "Params of `find`: search as the user types. The last word is a prefix unless\n`text` ends in a space, so \"din\" finds \"dinner\". Documents whose title (the\nfirst of `title`, `name`, `subject` or `key` that is a non-empty string)\nmatches come first, best first; then documents with the words anywhere, once\nthe prefix has at least `FIND_BODY_MIN_CHARS` letters or digits (or, with no\nprefix, the whole text has).",
       "properties": {
@@ -2604,6 +2635,27 @@
       },
       "required": [
         "hits"
+      ],
+      "type": "object"
+    },
+    "FoundCover": {
+      "description": "A part of `find_covers`: an album found, and its cover.",
+      "properties": {
+        "artist": {
+          "type": "string"
+        },
+        "blob": {
+          "description": "The cover, 500 or 600 pixels square: a blob's hash.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "artist",
+        "blob"
       ],
       "type": "object"
     },

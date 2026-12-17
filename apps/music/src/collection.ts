@@ -27,6 +27,8 @@ export interface Collection {
   /** What was just deleted (a playlist, songs), which `restore` brings back. */
   deleted(): { name: string; changeSets: number[] } | null;
   rate(trackId: string, rating: number | null): void;
+  /** Give these tracks (an album's) the cover whose blob this is. */
+  setCover(trackIds: readonly string[], blob: string): void;
   /** Make a playlist; resolves to its id, or null if it failed. */
   create(name: string, content: { tracks: string[] } | { smart: Rule }): Promise<string | null>;
   rename(p: Playlist, name: string): void;
@@ -59,6 +61,10 @@ export function collection(): Collection {
     problem,
     deleted,
     rate: (trackId, rating) => save(trackId, { rating }),
+    setCover: (ids, blob) => {
+      setProblem("");
+      void Promise.all(ids.map((id) => db.update(id, { artwork: { $blob: blob } }))).catch(fail);
+    },
     create: async (name, content) => {
       setProblem("");
       try {
