@@ -160,6 +160,7 @@ pub struct Host {
     /// its own threads, shortly after it's closed).
     trim_at: Option<Instant>,
     budget: crate::budget::Budget,
+    runaway: crate::runaway::Watch,
 }
 
 fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
@@ -175,7 +176,15 @@ impl Host {
         let servo = ServoBuilder::default().preferences(prefs).event_loop_waker(Box::new(waker)).build();
         let budget = crate::budget::Budget::from_env();
         log::info!("browser-host: memory budget {} MB", budget.limit >> 20);
-        Host { servo, pages: HashMap::new(), next: 1, out, trim_at: None, budget }
+        Host {
+            servo,
+            pages: HashMap::new(),
+            next: 1,
+            out,
+            trim_at: None,
+            budget,
+            runaway: Default::default(),
+        }
     }
 
     fn send(&self, id: u64, data: impl serde::Serialize) {
@@ -372,6 +381,16 @@ impl Host {
             if let Some(s) = page.surface {
                 self.respond(s.req, Ok(Value::Null));
             }
+        }
+    }
+
+    /// Whether closed pages are still running, with no page open ([`crate::runaway`]).
+    pub fn ran_away(&mut self) -> bool {
+        if self.pages.is_empty() {
+            self.runaway.no_pages(Instant::now(), crate::runaway::cpu_time())
+        } else {
+            self.runaway.pages_open();
+            false
         }
     }
 
