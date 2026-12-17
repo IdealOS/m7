@@ -80,10 +80,8 @@ impl Desktop {
                 self.surface_motion();
                 effect
             }
-            Input::Shortcut(_) | Input::Modifiers(_) => {
-                self.seat.handle(input, &mut self.scene, &mut self.wm)
-            }
-            Input::Media(_) => Effect::default(), // handled above
+            Input::Modifiers(_) => Effect::default(), // handled above
+            Input::Media(_) => Effect::default(),     // handled above
         };
         (effect, self.drain())
     }
@@ -172,7 +170,7 @@ impl Desktop {
                     self.request(None, "session", protocol::session::method::OPEN_URL, url);
                 }
                 shell::Action::Restore(frame) => self.restore(frame),
-                shell::Action::Media(media::Action::Open) => self.open_music(),
+                shell::Action::Media(media::Action::Open) => self.open_app(media::MUSIC_APP),
                 shell::Action::Media(action) => {
                     if let Some((method, params)) = media::request_for(action) {
                         self.request(None, protocol::audio::SERVICE, method, params);
@@ -1311,9 +1309,9 @@ impl Desktop {
             if !rect.intersect(&clip).contains(x, y) {
                 continue;
             }
-            // A canvas pans, or with Ctrl zooms, as far as it goes.
+            // A canvas pans, or with Ctrl or Command zooms, as far as it goes.
             if self.kind(id) == Some(NodeKind::Canvas) {
-                if self.seat.mods().ctrl {
+                if self.command_held(self.seat.mods()) {
                     self.zoom_canvas(id, rect, (-dy * CTRL_ZOOM).exp(), x, y);
                 } else {
                     self.move_canvas(id, rect, |v| v.panned(dx, dy));

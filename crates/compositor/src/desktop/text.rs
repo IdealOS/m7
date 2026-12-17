@@ -268,16 +268,56 @@ impl Desktop {
         }
     }
 
-    pub(super) fn text_key(&mut self, node: NodeId, key: Key, mods: Mods) {
+    /// Undo, redo, cut, copy, paste or select all in text widget `node`.
+    pub(super) fn text_edit(&mut self, node: NodeId, cmd: EditCmd) {
+        match cmd {
+            // Bound fields: db keeps their changes.
+            EditCmd::Undo => self.undo_text(node, false),
+            EditCmd::Redo => self.undo_text(node, true),
+            EditCmd::SelectAll => self.edit(node, |e| {
+                e.select_all();
+                None
+            }),
+            // A secret field's text never goes on the clipboard.
+            EditCmd::Copy | EditCmd::Cut
+                if self.prop(node, "secret").and_then(Value::as_bool) == Some(true) => {}
+            EditCmd::Copy => {
+                let text = self.edits.get(&node).map(Edit::selected_text).unwrap_or_default();
+                if !text.is_empty() {
+                    self.clipboard = Clipboard::text(text);
+                }
+            }
+            EditCmd::Cut => {
+                let mut cut = None;
+                self.edit(node, |e| {
+                    let (text, splice) = e.cut()?;
+                    cut = Some(text);
+                    Some(splice)
+                });
+                if let Some(text) = cut {
+                    self.clipboard = Clipboard::text(text);
+                }
+            }
+            // A picture goes to the app, if it takes pastes here (the Editor puts
+            // it in the document): a text widget can't.
+            EditCmd::Paste if self.clipboard.image.is_some() && self.clip_event(Some(node), cmd) => {}
+            EditCmd::Paste => {
+                let mut text = self.clipboard.text.clone();
+                if self.kind(node) != Some(NodeKind::TextArea) {
+                    text = text.replace(['\n', '\r'], " ");
+                }
+                if !text.is_empty() {
+                    self.edit(node, |e| Some(e.insert(&text)));
+                }
+            }
+        }
+    }
+
+    pub(super) fn text_key(&mut self, node: NodeId, key: Key, typing: Typing) {
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
-        let extend = mods.shift;
-        // Words: Option (Alt) as on a Mac, or Ctrl as on a PC.
-        let word = mods.alt || (mods.ctrl && !mods.logo);
-        // Emacs keys, as macOS text fields take them: Ctrl and a letter, without
-        // Command. Ctrl-C, Ctrl-X and Ctrl-V stay copy, cut and paste.
-        if mods.ctrl
-            && !mods.logo
-            && !mods.alt
+        let Typing { extend, word, line, .. } = typing;
+        // Emacs keys, as macOS text fields take them.
+        if typing.emacs
             && let Key::Char(c) = key
         {
             let moved = |m: Move| {
@@ -286,13 +326,14 @@ impl Desktop {
                     None
                 }
             };
+            let arrow = Typing { extend, ..Typing::default() };
             match c.to_ascii_lowercase() {
                 'a' => return self.edit(node, moved(Move::LineStart)),
                 'e' => return self.edit(node, moved(Move::LineEnd)),
                 'f' => return self.edit(node, moved(Move::Right)),
                 'b' => return self.edit(node, moved(Move::Left)),
-                'n' => return self.text_key(node, Key::Down, Mods { shift: extend, ..Mods::default() }),
-                'p' => return self.text_key(node, Key::Up, Mods { shift: extend, ..Mods::default() }),
+                'n' => return self.text_key(node, Key::Down, arrow),
+                'p' => return self.text_key(node, Key::Up, arrow),
                 'd' => return self.edit(node, Edit::delete),
                 'h' => return self.edit(node, Edit::backspace),
                 'k' => {
@@ -319,55 +360,8 @@ impl Desktop {
             }
         }
         match key {
-            // Command (Super on a PC keyboard) for the clipboard and select-all;
-            // Ctrl works for the clipboard too.
-            Key::Char(c)
-                if mods.logo || (mods.ctrl && matches!(c.to_ascii_lowercase(), 'c' | 'x' | 'v' | 'z')) =>
-            {
-                match c.to_ascii_lowercase() {
-                    // Command-Z undoes, Command-Shift-Z redoes (bound fields: db
-                    // keeps their changes).
-                    'z' => self.undo_text(node, mods.shift),
-                    'a' => self.edit(node, |e| {
-                        e.select_all();
-                        None
-                    }),
-                    // A secret field's text never goes on the clipboard.
-                    'c' | 'x' if self.prop(node, "secret").and_then(Value::as_bool) == Some(true) => {}
-                    'c' => {
-                        let text = self.edits.get(&node).map(Edit::selected_text).unwrap_or_default();
-                        if !text.is_empty() {
-                            self.clipboard = Clipboard::text(text);
-                        }
-                    }
-                    'x' => {
-                        let mut cut = None;
-                        self.edit(node, |e| {
-                            let (text, splice) = e.cut()?;
-                            cut = Some(text);
-                            Some(splice)
-                        });
-                        if let Some(text) = cut {
-                            self.clipboard = Clipboard::text(text);
-                        }
-                    }
-                    // A picture goes to the app, if it takes pastes here (the
-                    // Editor puts it in the document): a text widget can't.
-                    'v' if self.clipboard.image.is_some() && self.clip_key(Some(node), key, mods) => {}
-                    'v' => {
-                        let mut text = self.clipboard.text.clone();
-                        if !multiline {
-                            text = text.replace(['\n', '\r'], " ");
-                        }
-                        if !text.is_empty() {
-                            self.edit(node, |e| Some(e.insert(&text)));
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            // Ctrl with another letter types nothing (Option-letter types accents).
-            Key::Char(_) if mods.ctrl => {}
+            // Another letter with a command key types nothing (Option-letter types accents).
+            Key::Char(_) if typing.command => {}
             Key::Char(c) => self.edit(node, |e| Some(e.insert(&c.to_string()))),
             Key::Enter if multiline => self.edit(node, |e| Some(e.insert("\n"))),
             Key::Enter => {
@@ -375,15 +369,15 @@ impl Desktop {
                 self.event(node, "submit", json!(text));
             }
             // Command-Backspace deletes to the line's start; Option (or Ctrl) a word.
-            Key::Backspace if mods.logo => self.edit(node, |e| e.delete_to(Move::LineStart)),
+            Key::Backspace if line => self.edit(node, |e| e.delete_to(Move::LineStart)),
             Key::Backspace if word => self.edit(node, |e| e.delete_to(Move::WordLeft)),
             Key::Backspace => self.edit(node, Edit::backspace),
-            Key::Delete if mods.logo => self.edit(node, |e| e.delete_to(Move::LineEnd)),
+            Key::Delete if line => self.edit(node, |e| e.delete_to(Move::LineEnd)),
             Key::Delete if word => self.edit(node, |e| e.delete_to(Move::WordRight)),
             Key::Delete => self.edit(node, Edit::delete),
             // Command-Left and -Right: the line's ends.
             Key::Left => self.edit(node, |e| {
-                let m = if mods.logo {
+                let m = if line {
                     Move::LineStart
                 } else if word {
                     Move::WordLeft
@@ -394,7 +388,7 @@ impl Desktop {
                 None
             }),
             Key::Right => self.edit(node, |e| {
-                let m = if mods.logo {
+                let m = if line {
                     Move::LineEnd
                 } else if word {
                     Move::WordRight
@@ -406,28 +400,28 @@ impl Desktop {
             }),
             // Home and End: the line's ends; with Ctrl or Command, the whole text's.
             Key::Home => self.edit(node, |e| {
-                e.move_caret(if mods.primary() { Move::Home } else { Move::LineStart }, extend);
+                e.move_caret(if typing.whole { Move::Home } else { Move::LineStart }, extend);
                 None
             }),
             Key::End => self.edit(node, |e| {
-                e.move_caret(if mods.primary() { Move::End } else { Move::LineEnd }, extend);
+                e.move_caret(if typing.whole { Move::End } else { Move::LineEnd }, extend);
                 None
             }),
             // Option-Up and -Down: by paragraph.
-            Key::Up if mods.alt => self.edit(node, |e| {
+            Key::Up if typing.paragraph => self.edit(node, |e| {
                 e.move_caret(Move::ParagraphUp, extend);
                 None
             }),
-            Key::Down if mods.alt => self.edit(node, |e| {
+            Key::Down if typing.paragraph => self.edit(node, |e| {
                 e.move_caret(Move::ParagraphDown, extend);
                 None
             }),
             // Command-Up and -Down: the start and end of the text.
-            Key::Up if mods.logo => self.edit(node, |e| {
+            Key::Up if line => self.edit(node, |e| {
                 e.move_caret(Move::Home, extend);
                 None
             }),
-            Key::Down if mods.logo => self.edit(node, |e| {
+            Key::Down if line => self.edit(node, |e| {
                 e.move_caret(Move::End, extend);
                 None
             }),

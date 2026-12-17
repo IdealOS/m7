@@ -343,36 +343,41 @@ impl Desktop {
         self.set_terminal_sel(node, Some(sel));
     }
 
-    /// Key `key` typed into terminal node `node`: bytes for its shell, or a paste
-    /// (Command+V, or Ctrl+Shift+V, since Ctrl+V is the shell's), or a copy
-    /// (Command+C, or Ctrl+Shift+C, since Ctrl+C is the shell's interrupt), or
-    /// Command+A, which selects the whole screen.
+    /// Copy, paste or select all in terminal node `node`. False for what a
+    /// terminal doesn't do.
+    pub(super) fn terminal_edit(&mut self, node: NodeId, cmd: EditCmd) -> bool {
+        let Some(view) = self.terms.get(&node) else { return false };
+        match cmd {
+            EditCmd::Copy => {
+                let text = view.selected_text();
+                if !text.is_empty() {
+                    self.clipboard = protocol::Clipboard::text(text);
+                }
+            }
+            EditCmd::Paste => {
+                let data = view.paste(&self.clipboard.text);
+                self.terminal_write(node, data);
+            }
+            EditCmd::SelectAll => {
+                let all = view.everything();
+                self.set_terminal_sel(node, Some(all));
+            }
+            EditCmd::Undo | EditCmd::Redo | EditCmd::Cut => return false,
+        }
+        true
+    }
+
+    /// Key `key` typed into terminal node `node`: bytes for its shell.
     pub(super) fn terminal_key(&mut self, node: NodeId, key: Key, mods: Mods) {
         let Some(view) = self.terms.get(&node) else { return };
-        let letter = |c: char| key == Key::Char(c) || key == Key::Char(c.to_ascii_uppercase());
-        if letter('c') && (mods.logo || (mods.ctrl && mods.shift)) {
-            let text = view.selected_text();
-            if !text.is_empty() {
-                self.clipboard = protocol::Clipboard::text(text);
-            }
-            return;
+        if let Some(data) = terminal::key_bytes(key, mods, view.app_cursor) {
+            self.terminal_write(node, data);
         }
-        if letter('a') && mods.logo {
-            let all = view.everything();
-            self.set_terminal_sel(node, Some(all));
-            return;
-        }
-        let paste = key == Key::Char('v') || key == Key::Char('V');
-        let data = if paste && (mods.logo || (mods.ctrl && mods.shift)) {
-            view.paste(&self.clipboard.text)
-        } else if mods.logo {
-            return; // Command shortcuts aren't the shell's
-        } else {
-            match terminal::key_bytes(key, mods, view.app_cursor) {
-                Some(d) => d,
-                None => return,
-            }
-        };
+    }
+
+    /// Send `data` to terminal node `node`'s shell.
+    fn terminal_write(&mut self, node: NodeId, data: String) {
+        let Some(view) = self.terms.get(&node) else { return };
         if data.is_empty() {
             return;
         }

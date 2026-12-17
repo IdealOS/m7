@@ -12,6 +12,7 @@
 //! out. `desktop::prompts` asks `print` about the printers and answers the request.
 
 use protocol::SceneOp;
+use protocol::keymap::Standard;
 use protocol::print::{MAX_COPIES, Paper, PrintSides, PrinterDetails, PrinterInfo, PrintersResult};
 use protocol::scene::{AskPrintParams, PrintChoices};
 use protocol::{NodeId, NodeKind};
@@ -400,13 +401,35 @@ impl Dialog {
         }
     }
 
-    /// A key, and whether Shift is down.
-    pub fn key(&mut self, key: Key, shift: bool) -> Act {
+    /// An action that moves through the dialog.
+    pub fn act(&mut self, action: Standard) -> Act {
+        match (action, self.list.is_some()) {
+            (Standard::Cancel, true) => {
+                self.list = None;
+                Act::Redraw
+            }
+            (Standard::Cancel, false) => Act::Cancel,
+            (Standard::NextControl | Standard::PreviousControl, true) => self.pick(),
+            (Standard::NextControl | Standard::PreviousControl, false) => {
+                let all = self.controls();
+                let at = all.iter().position(|c| *c == self.focus).unwrap_or(0);
+                let by = if action == Standard::PreviousControl { all.len() - 1 } else { 1 };
+                self.focus_on(all[(at + by) % all.len()]);
+                Act::Redraw
+            }
+            (Standard::ActivateControl, _) => self.key(Key::Enter),
+            (Standard::ScrollUp, _) => self.key(Key::PageUp),
+            (Standard::ScrollDown, _) => self.key(Key::PageDown),
+            _ => Act::Nothing,
+        }
+    }
+
+    /// A key typed.
+    pub fn key(&mut self, key: Key) -> Act {
         if let Some(l) = self.list {
             let last = self.choices(l.of).0.len() - 1;
             match key {
-                Key::Escape => self.list = None,
-                Key::Enter | Key::Char(' ') | Key::Tab => return self.pick(),
+                Key::Enter | Key::Char(' ') => return self.pick(),
                 Key::Up => self.highlight(l.at.saturating_sub(1)),
                 Key::Down => self.highlight((l.at + 1).min(last)),
                 Key::PageUp => self.highlight(l.at.saturating_sub(MOST_ITEMS)),
@@ -418,13 +441,6 @@ impl Dialog {
             return Act::Redraw;
         }
         match (self.focus, key) {
-            (_, Key::Escape) => Act::Cancel,
-            (_, Key::Tab) => {
-                let all = self.controls();
-                let at = all.iter().position(|c| *c == self.focus).unwrap_or(0);
-                self.focus_on(all[(at + if shift { all.len() - 1 } else { 1 }) % all.len()]);
-                Act::Redraw
-            }
             (Control::Cancel, Key::Enter | Key::Char(' ')) => Act::Cancel,
             (Control::Print, Key::Enter | Key::Char(' ')) => self.print(),
             (Control::Cancel, Key::Right) | (Control::Print, Key::Left) => {
@@ -811,7 +827,14 @@ mod tests {
     }
 
     fn keys(d: &mut Dialog, keys: &[Key]) -> Act {
-        keys.iter().map(|k| d.key(*k, false)).last().unwrap()
+        keys.iter()
+            .map(|k| match k {
+                Key::Tab => d.act(Standard::NextControl),
+                Key::Escape => d.act(Standard::Cancel),
+                k => d.key(*k),
+            })
+            .last()
+            .unwrap()
     }
 
     fn texts(d: &Dialog) -> Vec<String> {
@@ -872,11 +895,11 @@ mod tests {
             paper: Some("na_index-4x6_4x6in".into()),
         };
         assert_eq!(printed, Act::Print(chosen));
-        assert_eq!(d.key(Tab, false), Act::Redraw);
+        assert_eq!(d.act(Standard::NextControl), Act::Redraw);
         assert_eq!(d.focus, Control::Printer, "round again");
-        d.key(Tab, true);
+        d.act(Standard::PreviousControl);
         assert_eq!(d.focus, Control::Print, "and back");
-        assert_eq!(d.key(Escape, false), Act::Cancel);
+        assert_eq!(d.act(Standard::Cancel), Act::Cancel);
     }
 
     #[test]
@@ -901,11 +924,11 @@ mod tests {
     fn a_stray_return_or_space_prints_nothing() {
         let mut d = dialog(None);
         for key in [Key::Enter, Key::Char(' ')] {
-            assert!(!matches!(d.key(key, false), Act::Print(_)));
+            assert!(!matches!(d.key(key), Act::Print(_)));
         }
         let mut d = ready(None);
         for key in [Key::Enter, Key::Enter, Key::Char(' '), Key::Char(' '), Key::Enter] {
-            assert!(!matches!(d.key(key, false), Act::Print(_)), "{key:?}");
+            assert!(!matches!(d.key(key), Act::Print(_)), "{key:?}");
         }
     }
 
@@ -947,7 +970,7 @@ mod tests {
         assert_eq!(d.focus, Control::Pages);
         assert!(says(&d, "such as 2-5."));
         keys(&mut d, &[Key::Char('9'), Key::Char('-'), Key::Char('3'), Key::Char('0')]);
-        assert_eq!(d.key(Key::Enter, false), Act::Redraw);
+        assert_eq!(d.key(Key::Enter), Act::Redraw);
         assert!(says(&d, "It has 12 pages."));
         d.pages.clear();
         press(&mut d, Control::Copies);
@@ -1015,7 +1038,7 @@ mod tests {
         d.press(SCREEN, (2.0, 2.0));
         assert!(d.list.is_none(), "a press elsewhere only closes it");
         press(&mut d, Control::Paper);
-        assert_eq!(d.key(Key::Escape, false), Act::Redraw, "and so does Escape");
+        assert_eq!(d.act(Standard::Cancel), Act::Redraw, "and so does Escape");
     }
 
     #[test]

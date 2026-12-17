@@ -1,12 +1,15 @@
 //! The Edit menu every app window has: Undo, Redo, Cut, Copy, Paste and Select
 //! All, under the app menu, and on a secondary click on text (a text field or
-//! area, a terminal, or read-only text). Each item does what its shortcut does
-//! where the focus is, so the menu and the keyboard can't disagree: the
+//! area, a terminal, or read-only text). Each item is an action (see `actions`)
+//! done where the focus is, so the menu and the keyboard can't disagree: the
 //! compositor's own editing in a text widget, a terminal's copy and paste, a
 //! read-only selection's copy, or else the app's `cut`, `copy` and `paste`
 //! events (and its `onKey` for Undo, Redo and Select All). Items that couldn't
 //! act now are dimmed.
 
+use protocol::keymap::Standard;
+
+use super::actions::By;
 use super::*;
 
 /// A command of the Edit menu, named as #117's standard vocabulary names it.
@@ -62,8 +65,21 @@ impl EditCmd {
         Self::ALL.into_iter().find(|c| value.strip_prefix('\u{0}') == Some(c.name()))
     }
 
-    /// The shortcut it does: Command with Z (and Shift, to redo), X, C, V or A.
-    fn shortcut(self) -> (Key, Mods) {
+    /// The command that `action` is, if it's one.
+    pub(super) fn of(action: Standard) -> Option<EditCmd> {
+        Some(match action {
+            Standard::Undo => EditCmd::Undo,
+            Standard::Redo => EditCmd::Redo,
+            Standard::Cut => EditCmd::Cut,
+            Standard::Copy => EditCmd::Copy,
+            Standard::Paste => EditCmd::Paste,
+            Standard::SelectAll => EditCmd::SelectAll,
+            _ => return None,
+        })
+    }
+
+    /// The key an app's `onKey` hears for it, if nothing else does it.
+    fn key(self) -> (Key, Mods) {
         let key = match self {
             EditCmd::Undo | EditCmd::Redo => 'z',
             EditCmd::Cut => 'x',
@@ -76,10 +92,52 @@ impl EditCmd {
 }
 
 impl Desktop {
-    /// Do `cmd` where the focus is, as its shortcut does.
+    /// Do `cmd` where the focus is, from a menu: as its keys do.
     pub(super) fn edit_command(&mut self, cmd: EditCmd) {
-        let (key, mods) = cmd.shortcut();
-        self.key(key, mods);
+        if self.edit_action(cmd).is_none() {
+            let (key, mods) = cmd.key();
+            self.typed(key, mods);
+        }
+    }
+
+    /// Do `cmd` where the focus is: in the focused widget if it can, or else in
+    /// the app. Returns who did it, None if nothing does.
+    pub(super) fn edit_action(&mut self, cmd: EditCmd) -> Option<By> {
+        use protocol::surface::EditAction;
+        let focus = self.focus.filter(|&n| self.scene.node(n).is_some());
+        if let Some(node) = focus {
+            match self.kind(node) {
+                Some(NodeKind::TextField | NodeKind::TextArea) => {
+                    self.text_edit(node, cmd);
+                    return Some(By::Widget);
+                }
+                Some(NodeKind::Terminal) => return self.terminal_edit(node, cmd).then_some(By::Widget),
+                Some(NodeKind::Surface) if self.web_surface(node) => {
+                    let action = match cmd {
+                        EditCmd::Copy => EditAction::Copy,
+                        EditCmd::Cut => EditAction::Cut,
+                        EditCmd::Paste => EditAction::Paste,
+                        EditCmd::SelectAll => EditAction::SelectAll,
+                        EditCmd::Undo | EditCmd::Redo => return None,
+                    };
+                    self.surface_edit(node, action);
+                    return Some(By::Widget);
+                }
+                _ if cmd == EditCmd::Copy && self.has_read_selection(node) => {
+                    self.copy_read(node);
+                    return Some(By::Widget);
+                }
+                Some(NodeKind::Html | NodeKind::Label | NodeKind::Text) if cmd == EditCmd::SelectAll => {
+                    self.select_all_read(node);
+                    return Some(By::Widget);
+                }
+                Some(NodeKind::Vlist) if cmd == EditCmd::SelectAll && self.select_all_rows(node) => {
+                    return Some(By::Widget);
+                }
+                _ => {}
+            }
+        }
+        self.clip_event(focus, cmd).then_some(By::App)
     }
 
     /// Whether `cmd` would do something where the focus is now.
@@ -138,7 +196,7 @@ impl Desktop {
         }
     }
 
-    /// Whether the app hears `cmd` from `focus` (see `clip_key` and
+    /// Whether the app hears `cmd` from `focus` (see `clip_event` and
     /// `key_to_listener`): Cut, Copy and Paste if it listens for them (and for
     /// a paste, something's on the clipboard), the rest if it listens for keys.
     fn app_edit_enabled(&self, focus: Option<NodeId>, cmd: EditCmd, pasting: bool) -> bool {

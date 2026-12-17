@@ -420,3 +420,94 @@ fn a_picture_with_no_app_to_take_it_pastes_its_text() {
     assert!(!heard.iter().any(|(_, e, _)| e == "paste"));
     assert_eq!(d.text_value(field), "A cat");
 }
+
+/// The user's choice of Mod: the same chords, on other keys.
+#[test]
+fn mod_can_be_ctrl() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let field = global(&d, w, 7);
+    d.call(Call::ModKeys { keys: protocol::keymap::ModKeys::PC });
+    d.set_focus(Some(field));
+    typed(&mut d, "hello world");
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    let logo = Mods { logo: true, ..Mods::default() };
+    key_with(&mut d, Key::Char('a'), ctrl);
+    key_with(&mut d, Key::Char('c'), ctrl);
+    assert_eq!(d.clipboard.text, "hello world", "Ctrl-A selects all, rather than going to the line's start");
+    key_with(&mut d, Key::Right, ctrl);
+    key_with(&mut d, Key::Left, ctrl);
+    assert_eq!(d.edits[&field].caret(), 6, "Ctrl-Left still goes by words");
+    key_with(&mut d, Key::Char('k'), ctrl);
+    assert_eq!(d.text_value(field), "hello ", "a letter nothing is bound to still edits");
+    // Ctrl-M minimizes now.
+    key_with(&mut d, Key::Char('m'), ctrl);
+    assert_eq!(d.top_window(), None);
+    // Super, as Sys, is accepted for Mod by what widgets do.
+    d.restore_last();
+    d.set_focus(Some(field));
+    key_with(&mut d, Key::Char('a'), ctrl);
+    key_with(&mut d, Key::Char('x'), logo);
+    assert_eq!((d.clipboard.text.as_str(), d.text_value(field).as_str()), ("hello ", ""));
+}
+
+/// Command-Up maximizes, but in text it's the caret's.
+#[test]
+fn mod_up_maximizes_unless_text_has_the_focus() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let up = Input::Key { key: Key::Up, mods: Mods { logo: true, ..Mods::default() } };
+    d.set_focus(Some(global(&d, w, 7)));
+    d.input(up);
+    assert!(!d.apps.is_maximized(w));
+    d.set_focus(None);
+    d.input(up);
+    assert!(d.apps.is_maximized(w));
+}
+
+/// An action nothing does is still a key for the app: apps that check keys
+/// themselves hear Command-N, and Ctrl-N where it isn't typing.
+#[test]
+fn a_chord_whose_action_nobody_has_goes_to_the_key_listener() {
+    let mut d = desk();
+    key_window(&mut d, false);
+    for mods in [Mods { logo: true, ..Mods::default() }, Mods { ctrl: true, ..Mods::default() }] {
+        let out = d.input(Input::Key { key: Key::Char('n'), mods }).1;
+        assert_eq!(keys_heard(&out).len(), 1, "{mods:?}");
+    }
+    // The compositor's own never get there.
+    let ctrl_alt = Mods { ctrl: true, alt: true, ..Mods::default() };
+    assert!(keys_heard(&d.input(Input::Key { key: Key::Char('1'), mods: ctrl_alt }).1).is_empty());
+}
+
+/// Next-group goes from pane to pane of a split view.
+#[test]
+fn mod_alt_tab_goes_from_pane_to_pane() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "split", "props": {}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 4, "type": "vstack", "props": {}},
+            {"op": "create", "id": 5, "type": "button", "props": {"text": "A"}},
+            {"op": "create", "id": 6, "type": "button", "props": {"text": "B"}},
+            {"op": "create", "id": 7, "type": "button", "props": {"text": "C"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "insert", "parent": 3, "child": 5, "index": 0},
+            {"op": "insert", "parent": 3, "child": 6, "index": 1},
+            {"op": "insert", "parent": 4, "child": 7, "index": 0}
+        ]),
+    );
+    let mods = Mods { logo: true, alt: true, ..Mods::default() };
+    let mut stops = Vec::new();
+    for shift in [false, false, false, true] {
+        key_with(&mut d, Key::Tab, Mods { shift, ..mods });
+        stops.push(d.focus.unwrap());
+    }
+    let (a, c) = (global(&d, w, 5), global(&d, w, 7));
+    assert_eq!(stops, [a, c, a, c]);
+}

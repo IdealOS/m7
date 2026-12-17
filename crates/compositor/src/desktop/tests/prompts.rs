@@ -245,6 +245,20 @@ fn setting_up_asks_twice_and_escape_cancels() {
     assert!(d.scene.node(prompt::PROMPT).is_none());
 }
 
+/// Shift-Tab goes back a field: prompts take the actions, not the keys.
+#[test]
+fn shift_tab_goes_back_in_the_passphrase_prompt() {
+    let mut d = desk();
+    asked(&mut d, 6, passwords_app(), true, false);
+    key(&mut d, Key::Tab);
+    typed(&mut d, "a long passphrase");
+    key_with(&mut d, Key::Tab, Mods { shift: true, ..Mods::default() });
+    typed(&mut d, "a long passphrase");
+    key(&mut d, Key::Tab);
+    let (_, method, passphrase) = sent_passphrase(&key(&mut d, Key::Enter));
+    assert_eq!((method.as_str(), passphrase.as_str()), ("setup", "a long passphrase"));
+}
+
 #[test]
 fn a_forgotten_passphrase_is_reset_with_the_recovery_code() {
     let mut d = desk();

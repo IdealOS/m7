@@ -157,19 +157,47 @@ impl Desktop {
         }
     }
 
-    /// Show the Music app: its window if it has one (on its workspace, raised),
-    /// or else start it. (session's `launch` would restart a running app.)
-    pub(super) fn open_music(&mut self) {
-        let Some(frame) = self.apps.frame_of_app(media::MUSIC_APP) else {
-            self.request(None, "session", "launch", json!({"app": media::MUSIC_APP}));
+    /// Show app `app`: its window if it has one (on its workspace, raised), or
+    /// else start it. (session's `launch` would restart a running app.)
+    pub(super) fn open_app(&mut self, app: &str) {
+        let Some(frame) = self.apps.frame_of_app(app) else {
+            self.request(None, "session", "launch", json!({"app": app}));
             return;
         };
+        if self.wm.is_minimized(frame) {
+            return self.restore(frame);
+        }
         let ws = self.prop(frame, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
         if ws != self.workspace {
             self.switch_workspace(ws);
         }
         self.scene.raise(frame);
         self.restack();
+    }
+
+    /// Restore the window minimized last on this workspace.
+    pub(super) fn restore_last(&mut self) {
+        let last = self.wm.minimized().iter().rev().copied().find(|&f| self.wm.restorable(&self.scene, f));
+        if let Some(frame) = last {
+            self.restore(frame);
+        }
+    }
+
+    /// Raise the bottom-most window of the top window's app, so that repeating
+    /// this visits each of its windows.
+    pub(super) fn raise_next_of_app(&mut self) {
+        let app_of = |d: &Desktop, f: NodeId| d.apps.window_of(f).and_then(|w| d.apps.app_of_window(w));
+        let Some(app) = self.top_window().and_then(|f| app_of(self, f)) else { return };
+        let next = self
+            .scene
+            .top_level()
+            .iter()
+            .copied()
+            .find(|&f| wm::is_window(&self.scene, f) && app_of(self, f).as_ref() == Some(&app));
+        if let Some(frame) = next {
+            self.scene.raise(frame);
+            self.restack();
+        }
     }
 
     /// Send the topmost window to workspace `n`.
@@ -189,10 +217,23 @@ impl Desktop {
     /// before grows or shrinks into its new place, crossfading into it laid out
     /// at its new size.
     pub(super) fn toggle_maximize(&mut self, window: u64) {
+        self.zoom_to(window, |apps, scene| apps.toggle_maximize(scene, window));
+    }
+
+    /// Tile or center the topmost window.
+    pub(super) fn place_top(&mut self, place: crate::apps::Place) {
+        let top = self.top_window().filter(|&f| !self.apps.is_floating(f));
+        if let Some(window) = top.and_then(|f| self.apps.window_of(f)) {
+            self.zoom_to(window, |apps, scene| apps.tile(scene, window, place));
+        }
+    }
+
+    /// Change app window `window`'s place and size with `change`, zooming.
+    fn zoom_to(&mut self, window: u64, change: impl FnOnce(&mut Apps, &mut Scene) -> Option<Reply>) {
         let Some(frame) = self.apps.frame_of(window) else { return };
         let before = self.scene.local_rect(frame);
         let snapshot = self.scene.snapshot(frame);
-        let reply = self.apps.toggle_maximize(&mut self.scene, window);
+        let reply = change(&mut self.apps, &mut self.scene);
         let after = self.scene.local_rect(frame);
         match (snapshot, before, after) {
             (Some((snap, from)), Some(b), Some(a)) if reply.is_some() => {

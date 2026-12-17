@@ -1,0 +1,263 @@
+//! Actions (`undo`, `next-window`; see `docs/keymap.md`): which one a chord asks
+//! for, and doing it. Whatever asks (a key, a menu, a script), it comes through
+//! [`Desktop::act`].
+
+use protocol::keymap::{Action, ActionKind, Chord, Context, Standard};
+
+use super::*;
+use crate::input::chord;
+
+/// The app that shows windows' insides.
+const INSPECTOR_APP: &str = "org.idealos.inspector";
+/// The app that lists what's running, and stops it.
+const MONITOR_APP: &str = "org.idealos.monitor";
+
+/// Who did an action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum By {
+    /// The focused widget.
+    Widget,
+    /// The app, which was told.
+    App,
+    /// The compositor.
+    System,
+}
+
+/// What became of an action.
+#[derive(Debug, Default)]
+pub(super) struct Acted {
+    /// None if nothing here does it.
+    pub by: Option<By>,
+    pub effect: Effect,
+}
+
+impl Acted {
+    fn by(by: By) -> Acted {
+        Acted { by: Some(by), effect: Effect::default() }
+    }
+
+    fn if_by(done: bool, by: By) -> Acted {
+        Acted { by: done.then_some(by), effect: Effect::default() }
+    }
+}
+
+impl Desktop {
+    /// The chord `key` with `mods` is, with the user's Mod and Sys.
+    pub(super) fn chord(&self, key: Key, mods: Mods) -> Chord {
+        chord(key, mods, self.mod_keys)
+    }
+
+    /// Whether Mod or Sys is held: for a click or the wheel, either will do.
+    pub(super) fn command_held(&self, mods: Mods) -> bool {
+        let c = self.chord(Key::Enter, mods);
+        c.mod_key || c.sys
+    }
+
+    /// What the focus is, to the keymap.
+    fn focus_context(&self) -> Option<Context> {
+        match self.kind(self.focus?)? {
+            NodeKind::TextField | NodeKind::TextArea => Some(Context::Text),
+            NodeKind::Terminal => Some(Context::Terminal),
+            NodeKind::Surface => Some(Context::Surface),
+            _ => None,
+        }
+    }
+
+    /// What `chord` is bound to, asking each of `contexts` in turn. Unbound
+    /// (`null`) in one, the rest aren't asked.
+    fn bound(&self, contexts: &[Context], chord: &Chord) -> Option<Option<Action>> {
+        contexts.iter().find_map(|c| self.keymap.get(c, chord)).cloned()
+    }
+
+    /// The action `chord` asks for anywhere, whatever has the focus.
+    pub(super) fn global_action(&self, chord: &Chord) -> Option<Action> {
+        self.bound(&[Context::Global], chord).flatten()
+    }
+
+    /// The action `chord` (pressed with `mods`) asks for where the focus is. None
+    /// if it's typing.
+    pub(super) fn action_for(&self, chord: &Chord, mods: Mods) -> Option<Action> {
+        let focus = self.focus_context();
+        // Ctrl and a letter is the shell's, even where Ctrl is Mod.
+        if focus == Some(Context::Terminal) && mods.control_character(chord.key) {
+            return None;
+        }
+        let contexts: Vec<Context> = focus.clone().into_iter().chain([Context::Global]).collect();
+        if let Some(found) = self.bound(&contexts, chord) {
+            return found;
+        }
+        // Sys does for Mod where nothing else is meant by it, for what apps and
+        // widgets do; but a terminal, and a view drawn by its app, take what's typed.
+        let typed_into = match focus {
+            Some(Context::Terminal) => true,
+            Some(Context::Surface) => !self.focus.is_some_and(|f| self.web_surface(f)),
+            _ => false,
+        };
+        if !chord.sys || chord.mod_key || typed_into {
+            return None;
+        }
+        let with_mod = Chord { mod_key: true, sys: false, ..*chord };
+        self.bound(&contexts, &with_mod).flatten().filter(|a| match a.kind() {
+            ActionKind::Edit => true,
+            ActionKind::App => focus != Some(Context::Surface),
+            _ => false,
+        })
+    }
+
+    /// Do `action`. What nothing here does says so (`by` is None), and a key that
+    /// asked for it goes on as typing.
+    pub(super) fn act(&mut self, action: &Action) -> Acted {
+        let Action::Standard(action) = action else { return Acted::default() };
+        match action.kind() {
+            ActionKind::System => Acted::if_by(self.system_action(*action), By::System),
+            ActionKind::Window => self.window_action(*action),
+            ActionKind::Navigation => Acted::if_by(self.navigate(*action), By::System),
+            ActionKind::Edit => match EditCmd::of(*action) {
+                Some(cmd) => Acted { by: self.edit_action(cmd), effect: Effect::default() },
+                None => Acted::default(),
+            },
+            ActionKind::App => Acted::default(),
+        }
+    }
+
+    fn system_action(&mut self, action: Standard) -> bool {
+        use crate::input::MediaKey;
+        use protocol::scene::InspectOverlayParams as Overlay;
+        let on = self.inspector.state;
+        match action {
+            Standard::ShowLauncher => self.launch_key(),
+            Standard::OpenInspector => self.open_app(INSPECTOR_APP),
+            Standard::OpenActivityMonitor => self.open_app(MONITOR_APP),
+            Standard::ToggleInspectorHover => {
+                self.set_inspector(Overlay { hover: Some(!on.hover), ..Default::default() });
+            }
+            Standard::ToggleInspectorOutlines => {
+                self.set_inspector(Overlay { outlines: Some(!on.outlines), ..Default::default() });
+            }
+            Standard::ToggleInspectorFlash => {
+                self.set_inspector(Overlay { flash: Some(!on.flash), ..Default::default() });
+            }
+            Standard::SleepScreen => self.sleep(),
+            Standard::MediaPlayPause => self.media_key(MediaKey::PlayPause),
+            Standard::MediaNext => self.media_key(MediaKey::Next),
+            Standard::MediaPrevious => self.media_key(MediaKey::Previous),
+            Standard::VolumeUp => self.media_key(MediaKey::VolumeUp),
+            Standard::VolumeDown => self.media_key(MediaKey::VolumeDown),
+            Standard::VolumeMute => self.media_key(MediaKey::Mute),
+            _ => return false,
+        }
+        true
+    }
+
+    fn window_action(&mut self, action: Standard) -> Acted {
+        use Standard::*;
+        let next = self.workspace % WORKSPACES + 1;
+        let previous = if self.workspace > 1 { self.workspace - 1 } else { WORKSPACES };
+        match action {
+            NextWindow => return self.cycle_windows(WindowManager::raise_next),
+            PreviousWindow => return self.cycle_windows(WindowManager::raise_previous),
+            NextWindowSameApp => self.raise_next_of_app(),
+            MinimizeWindow => self.minimize_top(),
+            RestoreWindow => self.restore_last(),
+            MaximizeWindow => self.maximize_top(),
+            TileLeft => self.place_top(crate::apps::Place::Left),
+            TileRight => self.place_top(crate::apps::Place::Right),
+            CenterWindow => self.place_top(crate::apps::Place::Center),
+            NextWorkspace => self.switch_workspace(next),
+            PreviousWorkspace => self.switch_workspace(previous),
+            SwitchWorkspace1 => self.switch_workspace(1),
+            SwitchWorkspace2 => self.switch_workspace(2),
+            SwitchWorkspace3 => self.switch_workspace(3),
+            SwitchWorkspace4 => self.switch_workspace(4),
+            MoveToNextWorkspace => self.move_top_window(next),
+            MoveToPreviousWorkspace => self.move_top_window(previous),
+            MoveToWorkspace1 => self.move_top_window(1),
+            MoveToWorkspace2 => self.move_top_window(2),
+            MoveToWorkspace3 => self.move_top_window(3),
+            MoveToWorkspace4 => self.move_top_window(4),
+            _ => return Acted::default(),
+        }
+        Acted::by(By::System)
+    }
+
+    /// Show another window, as `raise` picks it, and the switcher.
+    fn cycle_windows(&mut self, raise: fn(&mut WindowManager, &mut Scene) -> Option<NodeId>) -> Acted {
+        let raised = raise(&mut self.wm, &mut self.scene);
+        if let Some(raised) = raised.filter(|&r| self.wm.is_minimized(r)) {
+            self.restore(raised);
+        }
+        self.restack();
+        self.show_switcher(raised);
+        Acted { by: Some(By::System), effect: Effect { raised, ..Effect::default() } }
+    }
+
+    /// Move the focus, or what's in view. False if there's nothing to do it to.
+    fn navigate(&mut self, action: Standard) -> bool {
+        if self.menu.is_some() {
+            self.menu_key(match action {
+                Standard::NextControl => Key::Down,
+                Standard::PreviousControl => Key::Up,
+                Standard::ActivateControl => Key::Enter,
+                Standard::Cancel => Key::Escape,
+                _ => return false,
+            });
+            return true;
+        }
+        match action {
+            Standard::NextControl => self.move_focus(false),
+            Standard::PreviousControl => self.move_focus(true),
+            Standard::NextGroup => return self.move_group(false),
+            Standard::PreviousGroup => return self.move_group(true),
+            Standard::ActivateControl => {
+                if self.focus.is_none() {
+                    return false;
+                }
+                self.typed(Key::Enter, Mods::default());
+            }
+            Standard::ScrollUp => return self.scroll_page(true),
+            Standard::ScrollDown => return self.scroll_page(false),
+            Standard::Cancel => return self.cancel_pending() || self.cancel_dialog(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Put back what's half done with the pointer (an inspector's pick, a drag),
+    /// or else hide the floating window. Whether there was any.
+    pub(super) fn cancel_pending(&mut self) -> bool {
+        if self.picking.is_some() {
+            self.end_pick(None, true);
+            return true;
+        }
+        match &self.drag {
+            // A dragged row goes back where it was.
+            Some(Drag::Reorder(_)) => self.cancel_reorder(),
+            // So do dragged nodes: they slide back.
+            Some(Drag::Nodes(d)) if d.active() => self.cancel_node_drag(),
+            // What's tracked is let go, and its app puts back what it changed.
+            &Some(Drag::Track { node, .. }) => {
+                self.track(node, "cancel", None);
+                self.drag = None;
+            }
+            // And a dragged number: it's what it was.
+            Some(Drag::Scrub(s)) if s.active => {
+                if let Some(Drag::Scrub(s)) = self.drag.take() {
+                    self.scrub_to(s.node, &s.text);
+                }
+            }
+            _ => {
+                let Some(frame) = self.shown_floating().filter(|_| self.menu.is_none()) else { return false };
+                self.hide_floating(frame);
+            }
+        }
+        true
+    }
+
+    /// Tell the top window's open dialog, if it has one, that it's cancelled.
+    fn cancel_dialog(&mut self) -> bool {
+        let Some(dialog) = self.top_window().and_then(|w| self.dialog_in(w)) else { return false };
+        let reply = self.apps.event(dialog, "cancel", None);
+        self.send(reply);
+        true
+    }
+}

@@ -83,6 +83,10 @@ impl Desktop {
                 log::info!("desktop: the scroll wheel scrolls {speed}× as far");
                 self.scroll_speed = speed;
             }
+            Call::ModKeys { keys } => {
+                log::info!("desktop: Mod is {:?}, Sys is {:?}", keys.mod_key(), keys.sys());
+                self.mod_keys = keys;
+            }
             Call::TimeZone { name } => {
                 log::info!(
                     "desktop: the clock shows {}",

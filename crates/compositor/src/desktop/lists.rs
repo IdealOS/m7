@@ -118,7 +118,7 @@ impl Desktop {
         let mods = self.seat.mods();
         let Some((s, ..)) = self.list_selection(list) else { return false };
         let several = s.ranges.iter().map(|&(a, b)| b - a + 1).sum::<usize>() > 1;
-        !mods.shift && !mods.primary() && several && selection::contains(&s.ranges, row)
+        !mods.shift && !self.command_held(mods) && several && selection::contains(&s.ranges, row)
     }
 
     /// Another list in the same window as `source` that takes drops on the row
@@ -294,7 +294,7 @@ impl Desktop {
     pub(super) fn press_row(&mut self, list: NodeId, row: Option<usize>) {
         let now = Instant::now();
         let mods = self.seat.mods();
-        let plain = !mods.shift && !mods.primary();
+        let plain = !mods.shift && !self.command_held(mods);
         if let (Some(r), Some((l, last, at))) = (row, self.last_click)
             && plain
             && l == list
@@ -307,7 +307,7 @@ impl Desktop {
         }
         self.last_click = row.filter(|_| plain).map(|r| (list, r, now));
         let Some((s, count, mode)) = self.list_selection(list) else { return };
-        let click = selection::Click { extend: mods.shift, toggle: mods.primary() };
+        let click = selection::Click { extend: mods.shift, toggle: self.command_held(mods) };
         // A list that picks one thing (a sidebar) reports every click on a row,
         // the one chosen already too: clicking it again goes back to its page.
         let always = mode == selection::Mode::Single && row.is_some_and(|r| r < count);
@@ -318,7 +318,7 @@ impl Desktop {
     /// move through it (with Shift, selecting as they go), Command-A selects
     /// every row, and Enter activates the row the keyboard is on. In a `tree`
     /// list, Left and Right ask the app to close or open that row.
-    pub(super) fn list_key(&mut self, list: NodeId, key: Key, mods: Mods) {
+    pub(super) fn list_key(&mut self, list: NodeId, key: Key, typing: Typing) {
         use selection::Nav;
         if self.scroll_keys(list) {
             return self.scroll_key(list, key);
@@ -351,23 +351,26 @@ impl Desktop {
                 }
                 return;
             }
-            Key::Char('a' | 'A') if mods.primary() && mode == selection::Mode::Multiple => {
-                self.set_selection(list, s.all(count), false);
-                return;
-            }
             _ => return,
         };
         let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
         let p = &self.scene.node(list).expect("has a rect").props;
         let row = num(p, "row_height", 28.0).max(1.0);
         let page = (table::body(view, p, self.scene.table_metrics(list)).h / row).floor().max(1.0) as usize;
-        if let Some(next) = s.key(nav, count, page, mode, mods.shift) {
+        if let Some(next) = s.key(nav, count, page, mode, typing.extend) {
             let cursor = next.cursor;
             self.set_selection(list, next, false);
             if let Some(c) = cursor {
                 self.scroll_to_row(list, c);
             }
         }
+    }
+
+    /// Select every row of list `list`. False if it doesn't select several.
+    pub(super) fn select_all_rows(&mut self, list: NodeId) -> bool {
+        let Some((s, count, selection::Mode::Multiple)) = self.list_selection(list) else { return false };
+        self.set_selection(list, s.all(count), false);
+        true
     }
 
     /// A key for focused list `list`, which has no selection: arrows scroll a

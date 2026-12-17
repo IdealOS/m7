@@ -384,19 +384,11 @@ impl Desktop {
         self.set_read_sel(node, ends.0, ends.1);
     }
 
-    /// A key typed while read-only text `node` has the keyboard: Command-C
-    /// (or Ctrl-C) copies, Command-A selects it all. Whether it was one.
-    pub(super) fn read_key(&mut self, node: NodeId, key: Key, mods: Mods) -> bool {
-        if mods.shift && matches!(key, Key::Left | Key::Right | Key::Up | Key::Down) {
-            return self.extend_read(node, key, mods.alt);
-        }
-        let Key::Char(c) = key else { return false };
-        match c.to_ascii_lowercase() {
-            'c' if mods.logo || mods.ctrl => self.copy_read(node),
-            'a' if mods.logo => self.select_all_read(node),
-            _ => return false,
-        }
-        true
+    /// A key typed while read-only text `node` has the keyboard. Whether it was used.
+    pub(super) fn read_key(&mut self, node: NodeId, key: Key, typing: Typing) -> bool {
+        typing.extend
+            && matches!(key, Key::Left | Key::Right | Key::Up | Key::Down)
+            && self.extend_read(node, key, typing.word)
     }
 
     /// Shift and an arrow key in read-only text `node`: the selection's moving

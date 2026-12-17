@@ -464,6 +464,21 @@ pub enum ModKey {
     Alt,
 }
 
+impl ModKey {
+    /// Its name in settings.
+    pub fn name(self) -> &'static str {
+        match self {
+            ModKey::Command => "command",
+            ModKey::Ctrl => "ctrl",
+            ModKey::Alt => "alt",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<ModKey> {
+        [ModKey::Command, ModKey::Ctrl, ModKey::Alt].into_iter().find(|k| k.name() == name)
+    }
+}
+
 /// The modifier keys down during a key press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Held {
@@ -500,6 +515,15 @@ impl ModKeys {
     /// None if they're the same key.
     pub fn new(mod_key: ModKey, sys: ModKey) -> Option<ModKeys> {
         (mod_key != sys).then_some(ModKeys { mod_key, sys })
+    }
+
+    /// What the `input.mod_key` and `input.sys_key` settings ask for: Mac-style
+    /// without them. A Sys that's missing, or the same as Mod, is the usual one
+    /// beside that Mod.
+    pub fn from_settings(mod_key: Option<ModKey>, sys: Option<ModKey>) -> ModKeys {
+        let mod_key = mod_key.unwrap_or(ModKey::Command);
+        let usual = if mod_key == ModKey::Ctrl { ModKey::Command } else { ModKey::Ctrl };
+        ModKeys { mod_key, sys: sys.filter(|s| *s != mod_key).unwrap_or(usual) }
     }
 
     pub fn mod_key(&self) -> ModKey {
@@ -784,6 +808,14 @@ mod tests {
         let alt = ModKeys::new(ModKey::Alt, ModKey::Ctrl).unwrap();
         assert_eq!(press(Held { command: true, ..Held::default() }, alt), "Alt+N");
         assert_eq!(press(Held { alt: true, ..Held::default() }, alt), "Mod+N");
+        // From settings, whatever they hold.
+        let set = ModKeys::from_settings;
+        assert_eq!(set(None, None), ModKeys::MAC);
+        assert_eq!(set(Some(ModKey::Ctrl), None), ModKeys::PC);
+        assert_eq!(set(Some(ModKey::Ctrl), Some(ModKey::Ctrl)), ModKeys::PC);
+        assert_eq!(set(None, Some(ModKey::Alt)).sys(), ModKey::Alt);
+        assert_eq!(ModKey::from_name("alt"), Some(ModKey::Alt));
+        assert_eq!(ModKey::from_name("super"), None);
     }
 
     #[test]

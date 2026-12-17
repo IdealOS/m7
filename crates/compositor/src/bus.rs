@@ -14,6 +14,7 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use bus_client::{Client, Incoming};
+use protocol::keymap::{ModKey, ModKeys};
 use protocol::scene::SERVICE;
 
 use crate::desktop::{Call, Out};
@@ -341,6 +342,12 @@ pub const REVERSE_SCROLL_KEY: &str = "input.reverse_scroll";
 /// The setting for how far the scroll wheel scrolls, as a multiple of its usual
 /// step: a number from [`crate::input::SCROLL_SPEEDS`]'s least to its most. 1 without it.
 pub const SCROLL_SPEED_KEY: &str = "input.scroll_speed";
+
+/// The settings for which keys Mod and Sys are in shortcuts: `command`, `ctrl` or
+/// `alt` (see [`ModKeys::from_settings`]).
+pub const MOD_KEY_KEY: &str = "input.mod_key";
+/// See [`MOD_KEY_KEY`].
+pub const SYS_KEY_KEY: &str = "input.sys_key";
 /// The setting that makes Caps Lock another Control key: `true` or `false`. Off
 /// without it. On a device only (the hosted window gets its keys from the OS).
 pub const CAPS_LOCK_CTRL_KEY: &str = "input.caps_lock_is_control";
@@ -398,6 +405,8 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         SLEEP_AFTER_KEY,
         CURVE_FROM_KEY,
         SCROLL_SPEED_KEY,
+        MOD_KEY_KEY,
+        SYS_KEY_KEY,
         KEY_REPEAT_DELAY_KEY,
         KEY_REPEAT_RATE_KEY,
         TIME_ZONE_KEY,
@@ -429,6 +438,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_scroll_speed: Option<f32> = None;
+        let mut last_mod_keys: Option<ModKeys> = None;
         let mut last_key_repeat: Option<(std::time::Duration, f32)> = None;
         let mut last_zone: Option<Option<String>> = None;
         let mut last_language: Option<Option<String>> = None;
@@ -495,6 +505,12 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_scroll_speed != Some(speed) {
                 last_scroll_speed = Some(speed);
                 sent.push(Call::ScrollSpeed { speed });
+            }
+            let mod_key = |key| latest(key).and_then(|d| ModKey::from_name(d.data.get("value")?.as_str()?));
+            let keys = ModKeys::from_settings(mod_key(MOD_KEY_KEY), mod_key(SYS_KEY_KEY));
+            if last_mod_keys != Some(keys) {
+                last_mod_keys = Some(keys);
+                sent.push(Call::ModKeys { keys });
             }
             let repeat = (
                 crate::key_repeat::delay_from(latest(KEY_REPEAT_DELAY_KEY).and_then(|d| d.data.get("value"))),

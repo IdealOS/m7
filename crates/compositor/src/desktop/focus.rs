@@ -246,6 +246,74 @@ impl Desktop {
         }
     }
 
+    /// Move the focus to the first widget in the next part of the window (a pane
+    /// of a split view), or the one before. False if it has just one.
+    pub(super) fn move_group(&mut self, back: bool) -> bool {
+        let Some(window) = self.top_window() else { return false };
+        let root = self.dialog_in(window).unwrap_or(window);
+        // Each pane with something to focus, in order, and its first such widget.
+        let mut panes: Vec<(Option<NodeId>, NodeId)> = Vec::new();
+        for n in self.focusable(root) {
+            let pane = self.pane_of(n, root);
+            if panes.iter().all(|(p, _)| *p != pane) {
+                panes.push((pane, n));
+            }
+        }
+        if panes.len() < 2 {
+            return false;
+        }
+        let here = self.focus.map(|f| self.pane_of(f, root));
+        let at = here.and_then(|h| panes.iter().position(|(p, _)| *p == h));
+        let next = match (at, back) {
+            (None, false) => 0,
+            (None, true) => panes.len() - 1,
+            (Some(i), false) => (i + 1) % panes.len(),
+            (Some(i), true) => (i + panes.len() - 1) % panes.len(),
+        };
+        self.set_focus(Some(panes[next].1));
+        true
+    }
+
+    /// The pane of the innermost split view in `root` that `node` is in.
+    fn pane_of(&self, mut node: NodeId, root: NodeId) -> Option<NodeId> {
+        while node != root {
+            let parent = self.scene.parent(node)?;
+            if self.kind(parent) == Some(NodeKind::Split) {
+                return Some(node);
+            }
+            node = parent;
+        }
+        None
+    }
+
+    /// Scroll what the focus is in, or else what's under the pointer, by most of
+    /// its height. False if nothing there scrolls.
+    pub(super) fn scroll_page(&mut self, up: bool) -> bool {
+        // From the focus out, then whatever is under the pointer, topmost first.
+        let mut tries = Vec::new();
+        let mut at = self.focus.filter(|&f| self.scene.node(f).is_some());
+        while let Some(n) = at {
+            tries.push(n);
+            at = self.scene.parent(n);
+        }
+        let (x, y) = self.seat.cursor();
+        if let Some(window) = self.wm.window_at(&self.scene, x, y) {
+            let root = self.dialog_in(window).unwrap_or(window);
+            let under = self.scene.paint_order(root).into_iter().rev();
+            tries
+                .extend(under.filter(|(_, r, clip, ..)| r.intersect(clip).contains(x, y)).map(|(id, ..)| id));
+        }
+        let Some(view) = tries.into_iter().find(|&id| {
+            matches!(self.kind(id), Some(NodeKind::Scroll | NodeKind::Vlist | NodeKind::TextArea))
+                && self.scroll_extent(id) > 0.0
+        }) else {
+            return false;
+        };
+        let height = self.scene.screen_rects().get(&view).map_or(0.0, |r| r.0.h);
+        self.scroll_by(view, if up { -0.9 } else { 0.9 } * height);
+        true
+    }
+
     // --- Text --------------------------------------------------------------------
 }
 

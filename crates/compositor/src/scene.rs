@@ -2887,6 +2887,20 @@ impl Scene {
         }
     }
 
+    /// Move root child `id` to just under root child `below`.
+    pub fn lower(&mut self, id: NodeId, below: NodeId) {
+        let children = &mut self.nodes.get_mut(&ROOT).expect("root always exists").children;
+        if id == below || !children.contains(&below) {
+            return;
+        }
+        if let Some(from) = children.iter().position(|c| *c == id) {
+            children.remove(from);
+            let to = children.iter().position(|c| *c == below).expect("it's there");
+            children.insert(to, id);
+            self.dirty = true;
+        }
+    }
+
     /// Root children, bottom to top.
     pub fn top_level(&self) -> &[NodeId] {
         &self.nodes[&ROOT].children

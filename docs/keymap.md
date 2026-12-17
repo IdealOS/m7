@@ -5,10 +5,15 @@ which keys ask for which action, and only the system reads it. An app is sent th
 action and never sees the keys, so a menu, the launcher, a macro pad, an
 accessibility device or a test script can ask for the same thing in the same way.
 
-> **Status.** This is the plan and its data (epic
-> [#935](https://github.com/IdealOS/m7/issues/935)). The actions, chords and the
-> default keymap are in `crates/protocol/src/keymap.rs` and
-> `crates/protocol/src/keymap.json`. The compositor doesn't read them yet.
+> **Status** (epic [#935](https://github.com/IdealOS/m7/issues/935)). The
+> compositor does the editing, window, navigation and system actions. Still to come:
+> apps declaring the actions they have (until then an app's `onKey` hears those
+> chords as keys), and `close-window`, `quit-app`, `show-shortcuts` and
+> `next-keymap`, which do nothing yet.
+
+The vocabulary and chords are in `crates/protocol/src/keymap.rs`, the default keymap in
+`crates/protocol/src/keymap.json`, and what each action does in
+`crates/compositor/src/desktop/actions.rs`.
 
 ## Chords
 
@@ -22,7 +27,12 @@ A chord is keys held together, written with abstract modifiers, in this order:
 | `Shift` | variants, and selecting | Shift | Shift |
 
 No rule, widget or app names Command or Ctrl: the user picks which keys Mod and Sys
-are. The two always differ, and `Alt` is the key neither uses.
+are, with the settings `input.mod_key` and `input.sys_key` (`command`, `ctrl` or `alt`;
+`command` is Super on a PC keyboard). The two always differ, and `Alt` is the key
+neither uses. Without the settings the keys are Mac-style on every keyboard.
+
+Moving the caret is typing, not a chord. Text takes a Mac's and a PC's keys at once
+whatever Mod is: Option or Ctrl with the arrows goes by words, and Command to the ends.
 
 After the modifiers comes the key, by what it types without Shift (`Mod+Shift+/`,
 not `Mod+?`), or by name: `Tab`, `Enter`, `Escape`, `Backspace`, `Delete`, `Left`,
@@ -48,6 +58,9 @@ thing: a test fails if two contexts that can hold at once give it two actions.
 The Emacs keys of text fields are `Sys` and a letter, unbound in `text`
 (`Sys+A`, `Sys+B`, `Sys+D`, `Sys+E`, `Sys+F`, `Sys+H`, `Sys+K`, `Sys+N`, `Sys+P`, `Sys+T`, `Sys+Y`,
 and with `Shift`).
+
+In a terminal, Ctrl and a letter is always the shell's, even where Ctrl is Mod. Use
+`Shift` with it for Copy and Paste.
 
 **Mod or Sys.** A chord with Sys and not Mod that nothing binds is tried again with
 Mod, for an app or editing action. So with the Mac-style keys both Command-N and

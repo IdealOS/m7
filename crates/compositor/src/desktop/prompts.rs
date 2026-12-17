@@ -1,6 +1,8 @@
 //! Permission prompts, the print dialog, and the compositor's own questions and notes (Shut Down,
 //! an app's About).
 
+use protocol::keymap::{Action, ActionKind, Standard};
+
 use super::*;
 use protocol::passwords as pw;
 
@@ -158,18 +160,15 @@ impl Desktop {
         }
     }
 
-    /// Typing into the passphrase prompt in front.
-    fn passphrase_input(&mut self, input: Input) -> Effect {
-        let Some(p) = self.shown_passphrase() else { return Effect::default() };
+    /// Input for the passphrase prompt in front.
+    fn passphrase_input(&mut self, input: PromptInput) {
+        let Some(p) = self.shown_passphrase() else { return };
         let busy = p.busy;
         let mut submit = false;
         let mut cancel = false;
         let mut forgot = false;
         match input {
-            Input::Motion { .. } | Input::MotionTo { .. } => {
-                return self.seat.handle(input, &mut self.scene, &mut self.wm);
-            }
-            Input::Button { pressed: true } => {
+            PromptInput::Other(Input::Button { pressed: true }) => {
                 let (x, y) = self.seat.cursor();
                 match self.shown_prompt.and_then(|s| s.hit(x, y)) {
                     Some(prompt::Choice::Allow) => submit = true,
@@ -180,11 +179,11 @@ impl Desktop {
                             p.focus = i;
                         }
                     }
-                    None => return Effect::default(),
+                    None => return,
                 }
             }
-            Input::Key { key: Key::Escape, .. } => cancel = true,
-            Input::Key { key, mods } if !busy => {
+            PromptInput::Act(Standard::Cancel) => cancel = true,
+            PromptInput::Act(_) | PromptInput::Key(..) if !busy => {
                 let p = self.shown_passphrase().expect("checked above");
                 let fields = match (p.reset, p.setup) {
                     (true, _) => 3,
@@ -192,22 +191,37 @@ impl Desktop {
                     (false, false) => 1,
                 };
                 let can_forget = fields == 1 && p.can_reset == Some(true);
+                let stops = fields + usize::from(can_forget);
+                let (key, typing) = match input {
+                    PromptInput::Act(Standard::NextControl) => {
+                        p.focus = (p.focus + 1) % stops;
+                        self.show_prompt();
+                        return;
+                    }
+                    PromptInput::Act(Standard::PreviousControl) => {
+                        p.focus = (p.focus + stops - 1) % stops;
+                        self.show_prompt();
+                        return;
+                    }
+                    PromptInput::Act(Standard::ActivateControl) => (Key::Enter, Typing::default()),
+                    PromptInput::Key(key, typing) => (key, typing),
+                    _ => return,
+                };
                 match key {
                     Key::Enter | Key::Char(' ') if p.focus == fields => forgot = true,
                     Key::Enter if p.focus + 1 < fields => p.focus += 1,
                     Key::Enter => submit = true,
-                    Key::Tab => p.focus = (p.focus + 1) % (fields + usize::from(can_forget)),
-                    _ if p.focus == fields => return Effect::default(),
+                    _ if p.focus == fields => return,
                     Key::Backspace => p.fields[p.focus].pop(),
-                    Key::Char(c) if !mods.ctrl && !mods.logo && !c.is_control() => {
+                    Key::Char(c) if !typing.command && !c.is_control() => {
                         if p.fields[p.focus].as_str().len() < protocol::passwords::MAX_PASSPHRASE_BYTES {
                             p.fields[p.focus].push(c);
                         }
                     }
-                    _ => return Effect::default(),
+                    _ => return,
                 }
             }
-            _ => return Effect::default(),
+            _ => return,
         }
         if cancel {
             self.answer_prompt(prompt::Choice::Deny);
@@ -222,7 +236,6 @@ impl Desktop {
         } else {
             self.show_prompt();
         }
-        Effect::default()
     }
 
     /// Check what was typed and hand it to passwordsd.
@@ -353,70 +366,79 @@ impl Desktop {
     }
 
     /// Input while the print dialog is in front.
-    fn print_input(&mut self, input: Input) -> Effect {
-        let mut effect = Effect::default();
-        if matches!(input, Input::Motion { .. } | Input::MotionTo { .. }) {
-            effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
-        }
+    fn print_input(&mut self, input: PromptInput) {
         let (screen, at) = (self.seat.bounds(), self.seat.cursor());
-        let Some(Ask::Print { id, dialog }) = self.prompts.front_mut() else { return effect };
+        let Some(Ask::Print { id, dialog }) = self.prompts.front_mut() else { return };
         let act = match input {
-            Input::Motion { .. } | Input::MotionTo { .. } => dialog.hover(screen, at),
-            Input::Button { pressed: true } => dialog.press(screen, at),
-            Input::Scroll { dy, .. } => dialog.scroll(dy),
-            Input::Key { key, mods } if !mods.ctrl && !mods.logo => dialog.key(key, mods.shift),
+            PromptInput::Act(action) => dialog.act(action),
+            PromptInput::Key(key, typing) if !typing.command => dialog.key(key),
+            PromptInput::Other(Input::Motion { .. } | Input::MotionTo { .. }) => dialog.hover(screen, at),
+            PromptInput::Other(Input::Button { pressed: true }) => dialog.press(screen, at),
+            PromptInput::Other(Input::Scroll { dy, .. }) => dialog.scroll(dy),
             _ => printing::Act::Nothing,
         };
         let id = *id;
         self.print_act(id, act);
+    }
+
+    /// Input while a prompt is up: it goes to the prompt alone. A key that moves
+    /// the focus or cancels is that action, whichever key it is.
+    pub(super) fn prompt_input(&mut self, input: Input) -> Effect {
+        // The pointer moves (no window drag is going on), but nothing under the
+        // prompt hears it.
+        let mut effect = Effect::default();
+        if matches!(input, Input::Motion { .. } | Input::MotionTo { .. }) {
+            effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
+        }
+        let input = match input {
+            Input::Key { key, mods } => match self.global_action(&self.chord(key, mods)) {
+                Some(Action::Standard(a)) if a.kind() == ActionKind::Navigation => PromptInput::Act(a),
+                _ => PromptInput::Key(key, mods.typing(self.mod_keys)),
+            },
+            other => PromptInput::Other(other),
+        };
+        self.prompt_takes(input);
         effect
     }
 
-    /// Input while a prompt is up: it goes to the prompt alone.
-    pub(super) fn prompt_input(&mut self, input: Input) -> Effect {
+    /// Give the prompt in front `input`.
+    fn prompt_takes(&mut self, input: PromptInput) {
         if self.shown_passphrase().is_some() {
-            return self.passphrase_input(input);
+            self.passphrase_input(input);
+            return;
         }
         if matches!(self.prompts.front(), Some(Ask::Print { .. })) {
-            return self.print_input(input);
+            self.print_input(input);
+            return;
         }
         match input {
-            // The pointer moves (no window drag is going on), but nothing under the
-            // prompt hears it.
-            Input::Motion { .. } | Input::MotionTo { .. } => {
-                self.seat.handle(input, &mut self.scene, &mut self.wm)
+            PromptInput::Act(Standard::Cancel) => self.answer_prompt(prompt::Choice::Deny),
+            PromptInput::Act(Standard::NextControl | Standard::PreviousControl)
+            | PromptInput::Key(Key::Left | Key::Right, _) => {
+                self.allow_focused = !self.allow_focused;
+                self.show_prompt();
             }
-            Input::Button { pressed: true } => {
+            PromptInput::Act(Standard::ActivateControl)
+            | PromptInput::Key(Key::Enter | Key::Char(' '), _) => {
+                let choice = if self.allow_focused { prompt::Choice::Allow } else { prompt::Choice::Deny };
+                self.answer_prompt(choice);
+            }
+            PromptInput::Other(Input::Button { pressed: true }) => {
                 let (x, y) = self.seat.cursor();
                 match self.shown_prompt.and_then(|s| s.hit(x, y)) {
                     Some(prompt::Choice::Field(_) | prompt::Choice::Other) | None => {}
                     Some(choice) => self.answer_prompt(choice),
                 }
-                Effect::default()
             }
-            Input::Key { key, .. } => {
-                match key {
-                    Key::Escape => self.answer_prompt(prompt::Choice::Deny),
-                    Key::Tab | Key::Left | Key::Right => {
-                        self.allow_focused = !self.allow_focused;
-                        self.show_prompt();
-                    }
-                    Key::Enter | Key::Char(' ') => {
-                        let choice =
-                            if self.allow_focused { prompt::Choice::Allow } else { prompt::Choice::Deny };
-                        self.answer_prompt(choice);
-                    }
-                    _ => {}
-                }
-                Effect::default()
-            }
-            Input::Button { pressed: false }
-            | Input::Secondary { .. }
-            | Input::Scroll { .. }
-            | Input::Pinch { .. }
-            | Input::Shortcut(_)
-            | Input::Modifiers(_) // handled before the prompt
-            | Input::Media(_) => Effect::default(),
+            _ => {}
         }
     }
+}
+
+/// What a prompt is given: an action that moves through it, a key typed, or the
+/// pointer.
+enum PromptInput {
+    Act(Standard),
+    Key(Key, Typing),
+    Other(Input),
 }

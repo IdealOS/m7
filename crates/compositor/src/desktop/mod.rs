@@ -11,7 +11,7 @@
 //! from a click or a key to the scene and the app is tested without a display.
 //!
 //! This file holds the `Desktop` state, building it, laying it out and drawing it.
-//! Its methods for each area are in a file of their own (`pointer`, `keys`, `text`,
+//! Its methods for each area are in a file of their own (`pointer`, `keys`, `actions`, `text`,
 //! `lists`, `focus`, `menus`, `workspaces`, `frames`, `effects`, `requests`,
 //! `system`, `bound`, `surfaces`, `prompts` and `images`), each an `impl Desktop`
 //! block. A method used from another of those files is `pub(super)`.
@@ -21,6 +21,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use glyphon::FontSystem;
 use protocol::bus::code;
+use protocol::keymap::{Keymap, ModKeys};
 use protocol::perm::{AppGrants, GrantsResult, capability};
 use protocol::scene::{InspectMemory, InspectWindow, PromptParams, method};
 use protocol::{BusError, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender};
@@ -32,7 +33,7 @@ use crate::background::{self, Background};
 use crate::cursor::Shape;
 use crate::demo::{DESKTOP, DESKTOP_PHOTO, TOP_BAR};
 use crate::draw::field_pad;
-use crate::input::{Effect, Input, Key, Mods, Seat, Shortcut};
+use crate::input::{Effect, Input, Key, Mods, Seat, Typing};
 use crate::layout::{DIVIDER, Layout};
 use crate::media;
 use crate::node_drag::{self, Moving, NodeDrag};
@@ -57,6 +58,7 @@ use crate::wm::{self, WindowManager};
 use editmenu::{DISABLED_ITEM, EditCmd};
 use readtext::{ReadClick, ReadSel, Spot, Unit};
 
+mod actions;
 mod bound;
 mod editmenu;
 mod effects;
@@ -166,6 +168,11 @@ pub enum Call {
     /// the scroll wheel scrolls.
     ScrollSpeed {
         speed: f32,
+    },
+    /// The `input.mod_key` or `input.sys_key` setting changed: which keys Mod
+    /// and Sys are.
+    ModKeys {
+        keys: ModKeys,
     },
     /// The `desktop.grain` setting changed: how much still grain goes over the
     /// background, 0 to 1.
@@ -896,6 +903,10 @@ pub struct Desktop {
     sleep: Sleep,
     /// The scroll wheel turned around (`input.reverse_scroll`).
     reverse_scroll: bool,
+    /// Which keys Mod and Sys are (`input.mod_key`, `input.sys_key`).
+    mod_keys: ModKeys,
+    /// The chords that ask for actions.
+    keymap: Keymap,
     /// How many times its usual step the scroll wheel scrolls (`input.scroll_speed`).
     scroll_speed: f32,
     /// The time zone the menu bar's clock shows (`time.zone`); the device's own without it.
@@ -1062,6 +1073,8 @@ impl Desktop {
             sleep: Sleep::default(),
             reverse_scroll: false,
             scroll_speed: 1.0,
+            mod_keys: ModKeys::MAC,
+            keymap: Keymap::system(),
             time_zone: None,
             caps_lock_control: false,
             key_repeat: (

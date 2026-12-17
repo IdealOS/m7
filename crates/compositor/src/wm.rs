@@ -88,6 +88,27 @@ impl WindowManager {
         Some(bottom)
     }
 
+    /// Undo [`WindowManager::raise_next`]: the top window goes under all the
+    /// others, and the one that was below it is on top. A minimized window above
+    /// them all comes back first. Returns the window now on top.
+    pub fn raise_previous(&mut self, scene: &mut Scene) -> Option<NodeId> {
+        if self.drag.is_some() {
+            return None;
+        }
+        let order: Vec<NodeId> = scene
+            .top_level()
+            .iter()
+            .copied()
+            .filter(|&id| is_window(scene, id) || self.restorable(scene, id))
+            .collect();
+        let (&bottom, &top) = (order.first()?, order.last()?);
+        if order.len() == 1 || self.is_minimized(top) {
+            return Some(top);
+        }
+        scene.lower(top, bottom);
+        Some(order[order.len() - 2])
+    }
+
     /// Whether `id` is a window minimized on the workspace shown. A floating
     /// window put away isn't: it comes back only when it's asked for.
     pub fn restorable(&self, scene: &Scene, id: NodeId) -> bool {

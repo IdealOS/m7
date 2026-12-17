@@ -116,7 +116,6 @@ impl Sleep {
         let wakes = match input {
             Input::Button { pressed } | Input::Secondary { pressed } => *pressed,
             Input::Key { .. }
-            | Input::Shortcut(_)
             | Input::Motion { .. }
             | Input::MotionTo { .. }
             | Input::Scroll { .. }

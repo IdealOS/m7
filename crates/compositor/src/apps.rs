@@ -102,6 +102,8 @@ struct Window {
     size: (u32, u32),
     /// Where and how big it was before it was maximized.
     restore: Option<(f32, f32, u32, u32)>,
+    /// While tiled: the size it had before.
+    untiled: Option<(u32, u32)>,
     /// The app's node ids to scene ids.
     ids: HashMap<NodeId, NodeId>,
     /// A floating window (`OpenWindowParams::floating`): no title bar, shown and
@@ -267,6 +269,14 @@ const MAX_REPORTED: usize = 64;
 /// one is taken as an echo.
 const SELECTION_ECHO: Duration = Duration::from_secs(1);
 
+/// Where [`Apps::tile`] puts a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Left,
+    Right,
+    Center,
+}
+
 impl Apps {
     pub fn new() -> Apps {
         Apps {
@@ -428,6 +438,7 @@ impl Apps {
             return None;
         }
         win.size = (w, h);
+        win.untiled = None;
         scene.apply_all(frame_ops(win));
         Some(Reply { request: win.request, event: WindowEvent::Resized { width: w, height: h } })
     }
@@ -450,6 +461,30 @@ impl Apps {
         let maximized = win.restore.is_some();
         scene.apply(set(frame, json!({"x": x, "y": y, "_maximized": maximized})));
         self.resize(scene, window, w, h)
+    }
+
+    /// Put window `window` in a half of the work area, or in its middle at the
+    /// size it had before it was tiled or maximized.
+    pub fn tile(&mut self, scene: &mut Scene, window: u64, place: Place) -> Option<Reply> {
+        let (wx, wy, ww, wh) = self.work;
+        let win = self.windows.get_mut(&window)?;
+        let (frame, bar) = (win.frame, win.bar);
+        let before = win.restore.take().map(|(.., w, h)| (w, h)).or(win.untiled).unwrap_or(win.size);
+        let half = (ww / 2.0).floor();
+        let (x, y, w, h) = match place {
+            Place::Left => (wx, wy, half as u32, (wh - bar).max(60.0) as u32),
+            Place::Right => (wx + half, wy, (ww - half) as u32, (wh - bar).max(60.0) as u32),
+            Place::Center => {
+                let (w, h) = before;
+                let x = wx + ((ww - w as f32) / 2.0).max(0.0);
+                let y = wy + ((wh - h as f32 - bar) / 2.0).max(0.0);
+                (x.round(), y.round(), w, h)
+            }
+        };
+        scene.apply(set(frame, json!({"x": x, "y": y, "_maximized": false})));
+        let reply = self.resize(scene, window, w, h);
+        self.windows.get_mut(&window)?.untiled = (place != Place::Center).then_some(before);
+        reply
     }
 
     /// Whether window `window` is maximized.
@@ -749,6 +784,7 @@ impl Apps {
             title_width: None,
             size: (w, h),
             restore: None,
+            untiled: None,
             ids: HashMap::new(),
             floating,
         };
