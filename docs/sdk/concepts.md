@@ -7,7 +7,7 @@ shows the whole system.
 ## One process per app, in a sandbox
 
 When an app starts, `session` (the system's supervisor) starts an `app-host`
-process for it, which runs the app's bundle (`dist/app.js`) in
+process for it, which runs the app's TypeScript, a module per file, in
 [QuickJS](https://bellard.org/quickjs/), a small JavaScript engine. Each app is
 its own process, in its own sandbox: it sees no file system beyond its own
 scratch folder, has no network unless granted it, runs as its own user on the
@@ -119,9 +119,11 @@ time, which shows the user a prompt drawn by the system, not the app. See
 
 ## What happens when it's installed
 
-`idealos build` bundles the app with esbuild into one module and writes its
-manifest. Installing stores both in the database: the bundle as a blob and the
+`idealos build` gathers the app's source files into one, `dist/sources.json`, and
+writes its manifest. Installing stores both in the database: the sources as a blob and the
 manifest as an `App` document, which the Apps menu lists. Launching it, from
 the menu or by `idealos install`, has `session` start an `app-host` that reads
-the bundle from the database and runs it. There's nothing to clean up on disk:
+the sources from the database and runs them, stripping the types from each file
+as it's imported. Lines and columns stay where they were, so an exception's
+stack trace points into your `.ts` files. There's nothing to clean up on disk:
 the app is its document.

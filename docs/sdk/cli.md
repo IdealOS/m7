@@ -31,10 +31,11 @@ SDK, so editors and `check` find `@idealos/sdk`.
 idealos build [DIR]
 ```
 
-Bundles `src/main.ts`, everything it imports and the SDK into `dist/app.js`
-with esbuild, checks the manifest and writes `dist/manifest.json`, and copies
-`assets/` and `help/` into `dist/assets/`. Also writes `dist/app.js.map`, which
-stays on your computer. esbuild comes from npx's cache, fetched the first time.
+Gathers `src/main.ts` and everything it imports, the SDK's files included, into
+`dist/sources.json`, as you wrote them: nothing is compiled or bundled. Checks
+the manifest and writes `dist/manifest.json`, and copies `assets/` and `help/`
+into `dist/assets/`. An import that can't be resolved fails here, not on the
+device. It downloads nothing.
 
 ## check
 

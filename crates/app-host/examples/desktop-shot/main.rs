@@ -20,7 +20,7 @@
 //! ```
 //!
 //! A window's `app` is a folder in DIR (`apps` without `--apps`), built
-//! (`dist/app.js`). `docs` go in the database first, then each window's app's
+//! (`dist/sources.json`). `docs` go in the database first, then each window's app's
 //! `screenshot.json` docs, as app-shot reads them, with `$blob` and `$link`
 //! (`"setup": false` leaves it out), and its `mail`. Apps open in order,
 //! each placed at `x`, `y` and sized `w` by `h` once it has drawn, then given
@@ -275,7 +275,7 @@ impl SceneFile {
         let mut windows = Vec::new();
         for w in file.get("windows").and_then(Value::as_array).ok_or_else(|| at(&"no windows"))? {
             let app = w.get("app").and_then(Value::as_str).ok_or_else(|| at(&"a window has no app"))?;
-            let bundle = apps.join(app).join("dist").join("app.js");
+            let bundle = apps.join(app).join("dist").join(app_host::install::SOURCES_FILE);
             let mut steps = Vec::new();
             let setup = apps.join(app).join("screenshot.json");
             let use_setup = w.get("setup").and_then(Value::as_bool).unwrap_or(true);
@@ -424,20 +424,18 @@ fn capture(
     let random = if filming { seeded_random(scene.random) } else { String::new() };
     let mut opened: Vec<u64> = Vec::new();
     for win in &scene.windows {
-        let source =
-            std::fs::read_to_string(&win.bundle).map_err(|e| format!("{}: {e}", win.bundle.display()))?;
-        let source = format!(
+        let program = app_host::runtime::Program::read(&win.bundle)?;
+        let preamble = format!(
             "{{ const Real = Date; globalThis.Date = class extends Real {{ \
-               constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}{random}\n{source}"
+               constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}{random}\n"
         );
-        let name = win.bundle.display().to_string();
         let app_socket = socket.clone();
         std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
             let local = tokio::task::LocalSet::new();
             let ended = local.block_on(&rt, async move {
                 let client = Client::connect(&app_socket).await.map_err(|e| e.to_string())?;
-                app_host::runtime::run(client, &name, &source).await
+                app_host::runtime::run_program_with(client, program, None, Some(&preamble)).await
             });
             log::info!("the app ended: {ended:?}");
         });

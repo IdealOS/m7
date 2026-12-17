@@ -105,7 +105,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     build(dir);
     for (const { name, setup } of shotsOf(app, readdirSync(dir))) {
       const out = join(options.out, `${name}.png`);
-      const args = [join(dir, "dist", "app.js"), out, "--scale", options.scale, "--theme", options.theme];
+      const args = [join(dir, "dist", "sources.json"), out, "--scale", options.scale, "--theme", options.theme];
       if (setup) args.push("--setup", join(dir, setup));
       try {
         // The same language and time zone everywhere, so dates read the same on

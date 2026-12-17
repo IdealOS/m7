@@ -146,7 +146,6 @@ fi
 
 for a in $APPS; do
 	[ -d "$REPO/apps/$a" ] || { echo "No app apps/$a"; exit 1; }
-	node "$REPO/tools/build-app.ts" "$REPO/apps/$a/"
 done
 services="$("$BIN/osctl" bus list 2>/dev/null)" || { echo "No bus on the default socket: run make bus and make db first."; exit 1; }
 serves() { echo "$services" | grep -q "^$1 "; }
@@ -165,7 +164,8 @@ fi
 compositor=$!
 sleep 2
 for a in $APPS; do
-	"$BIN/app-host" --bundle "$REPO/apps/$a/dist/app.js" 2>"app-$a.log" &
+	# Straight from its sources, each file read as it's imported: nothing to build.
+	"$BIN/app-host" --source "$REPO/apps/$a" 2>"app-$a.log" &
 done
 echo "run-hosted: $APPS on the default bus; logs in target/hosted. Ctrl-C to stop."
 wait "$compositor"

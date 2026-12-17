@@ -6,7 +6,7 @@
 //
 // The same hash in many nodes is one picture, decoded and uploaded once.
 
-/** Asset names to their SHA-256s, defined by tools/build-app.ts's esbuild. */
+/** Asset names to their SHA-256s, which app-host sets from the app's dist/sources.json (tools/build-app.ts). */
 declare const __IDEALOS_ASSETS__: Record<string, string> | undefined;
 
 function all(): Record<string, string> {

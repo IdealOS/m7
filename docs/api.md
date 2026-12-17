@@ -381,8 +381,8 @@ and `bad_request` for a sound out of range, or a saved one that is.
 
 In the SDK, `sound.play(name)` or `sound.play({sound})` / `({melody})`, with
 `{alarm: true}` as a second argument for an alarm, and
-`sound.stop(id)`. An app's own sounds, shipped as JSON imported into its bundle
-and named with `sound.define({...})`, are found by name before saved and
+`sound.stop(id)`. An app's own sounds, shipped as JSON it imports
+and names with `sound.define({...})`, are found by name before saved and
 starter ones. synthd renders with web-audio-api-rs
 on its own clock, with no sound device, and streams to audiod (see `synth` in
 [audio](#audio-playing-music)); with nothing playing for two seconds it stops
@@ -1465,9 +1465,9 @@ SDK, give `openWindow` `menu` (a list, or a function returning one) and
 For a guide to writing apps, with a tutorial, see the [app SDK guide](sdk/README.md).
 This section is the reference.
 
-Apps are TypeScript, bundled with `@idealos/sdk` into one module and run in
-QuickJS by `app-host`, sandboxed. `node tools/build-app.ts apps/NAME` bundles
-one; `osctl app install apps/NAME` installs and starts it. The manifest is the
+Apps are TypeScript, run as written in QuickJS by `app-host`, sandboxed: each
+file is a module, whose types are stripped as it loads. `node
+tools/build-app.ts apps/NAME` gathers an app's files, with `@idealos/sdk`'s, to install; `osctl app install apps/NAME` installs and starts it. The manifest is the
 `idealos` section of the app's `package.json`: `id`, `name`, `autostart`, the
 `permissions` rules it's granted, and the document types it `opens` (see
 [session](#session)).
@@ -1538,8 +1538,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   with the keyboard with `scrollKeys` (a list without a selection), and given a
   `control` from `listControl()` can be told to `scrollTo(row)` and `focus()`.
 - **Assets**: files in an app's `assets/` folder (images it ships with).
-  `tools/build-app.ts` copies them to `dist/assets/` and builds each one's
-  SHA-256 into the bundle; installing stores them as blobs, listed by name in
+  `tools/build-app.ts` copies them to `dist/assets/` and puts each one's
+  SHA-256 in `dist/sources.json`; installing stores them as blobs, listed by name in
   the App document's `assets`, which the app may read as it may its own App
   document. `asset("back.png")` gives the hash, for an `image`'s `blob`; the
   same hash in many nodes is one picture, decoded and uploaded once.

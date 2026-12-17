@@ -225,8 +225,8 @@ export function detailSvg(asOf: string): string {
     const gap = 16;
     const cw = (X1 - X0 - gap * 2) / 3;
     card(X0, yRt + 12, cw, 76, "app-host", "crates/app-host", [
-      "QuickJS (rquickjs) runs the app bundle as an",
-      "ES module; the bus is its only way out",
+      "QuickJS (rquickjs) runs the app's TypeScript",
+      "modules; the bus is its only way out",
     ]);
     card(X0 + cw + gap, yRt + 12, cw, 76, "@idealos/sdk", "sdk/", [
       "Signals, windows and widgets, db queries and",

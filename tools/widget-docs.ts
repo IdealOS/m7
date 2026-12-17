@@ -22,7 +22,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build } from "./build-app.ts";
@@ -94,14 +94,14 @@ function shoot(name: string, appShot: string) {
     // The example in a column of its own, at its natural height (or the
     // window's, for one that exports a height: dialogs fill their window),
     // which app-shot crops the picture to by its debug name.
-    `import { openWindow, vstack } from "@idealos/sdk";\nimport * as ex from ${JSON.stringify(join(EXAMPLES, `${name}.ts`))};\n` +
+    `import { openWindow, vstack } from "@idealos/sdk";\nimport * as ex from ${JSON.stringify(relative(join(dir, "src"), join(EXAMPLES, `${name}.ts`)))};\n` +
       `const height = Reflect.get(ex, "height") as number | undefined;\n` +
       `await openWindow({ title: ${JSON.stringify(name)}, width: 400, height: height ?? 600 }, () =>\n` +
       `  vstack({ debug: false }, vstack({ debug: "widget-shot", h: height === undefined ? undefined : "fill" }, ex.default())));\n`,
   );
   build(dir);
   mkdirSync(OUT, { recursive: true });
-  execFileSync(appShot, [join(dir, "dist", "app.js"), join(OUT, `${name}.png`), "--scale", "2", "--crop-to", "widget-shot"], { stdio: ["ignore", "ignore", "inherit"] });
+  execFileSync(appShot, [join(dir, "dist", "sources.json"), join(OUT, `${name}.png`), "--scale", "2", "--crop-to", "widget-shot"], { stdio: ["ignore", "ignore", "inherit"] });
   console.log(`drew ${name}`);
 }
 

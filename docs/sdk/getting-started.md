@@ -61,7 +61,7 @@ any. Your editor will type-check too: open the folder in VS Code and
 idealos build ~/code/hello
 ```
 
-`dist/` now holds `app.js` (your code and the SDK in one module),
+`dist/` now holds `sources.json` (your source files and the SDK's, as written),
 `manifest.json`, and any assets. That's what installing takes.
 
 ## 5. Run it
@@ -127,8 +127,8 @@ Things to try next:
 
 - **`idealos: no command`** or a syntax error from Node: Node is older than
   22.18. `node --version` says.
-- **`npx` can't fetch esbuild or TypeScript**: the first build and check need
-  the network; after that they come from npx's cache.
+- **`npx` can't fetch TypeScript**: the first check needs the network; after
+  that it comes from npx's cache.
 - **`osctl: not found`**: set `IDEALOS_OSCTL` to the `osctl` your desktop was
   built with, as above.
 - **`no_such_service`** or a connection error from `osctl`: the desktop isn't

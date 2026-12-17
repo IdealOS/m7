@@ -5,7 +5,7 @@
 //!
 //! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME] [--border PX]
 //!
-//! BUNDLE is a built app (apps/NAME/dist/app.js). The services apps use run here
+//! BUNDLE is a built app (apps/NAME/dist/sources.json, or a bundle). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
 //! monitor, network and Bluetooth devices, a terminal whose shell shows a made-up home folder, an
 //! import service with one USB drive, speech from a pretend runtime, the pdf service (when pdf-worker is built
@@ -258,13 +258,12 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
 }
 
 fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let source =
-        std::fs::read_to_string(&args.bundle).map_err(|e| format!("{}: {e}", args.bundle.display()))?;
+    let program = app_host::runtime::Program::read(&args.bundle)?;
     // The app's clock stands still, so what it shows of the time (dates said
     // relative to today) is the same every time.
-    let source = format!(
+    let preamble = format!(
         "{{ const Real = Date; globalThis.Date = class extends Real {{ \
-           constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}\n{source}"
+           constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}\n"
     );
     let setup = args.setup.as_deref().map(Setup::read).transpose()?.unwrap_or_default();
     std::fs::create_dir_all(dir)?;
@@ -307,13 +306,12 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     desktop.set_frame_stats(FRAMES);
 
     // The app, in app-host's runtime on its own thread.
-    let name = args.bundle.display().to_string();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         let ended = local.block_on(&rt, async move {
             let client = Client::connect(&socket).await.map_err(|e| e.to_string())?;
-            app_host::runtime::run(client, &name, &source).await
+            app_host::runtime::run_program_with(client, program, None, Some(&preamble)).await
         });
         log::info!("the app ended: {ended:?}");
     });

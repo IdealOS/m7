@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
-import { assets, esbuildArgs, helpAssets, manifest } from "./build-app.ts";
+import { assets, gather, helpAssets, importsOf, manifest } from "./build-app.ts";
 
 test("the manifest comes from package.json's idealos section", () => {
   const m = manifest(JSON.stringify({ version: "1.2.0", idealos: { id: "org.idealos.notes", name: "Notes", autostart: true } }));
@@ -45,17 +45,82 @@ test("bad manifests are refused", () => {
   assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b c", name: "N" } })), /reverse-DNS/);
 });
 
-test("esbuild bundles main.ts and the SDK into one ES module", () => {
-  const args = esbuildArgs("/r/apps/x", "/r/sdk/src/index.ts");
-  assert.equal(args[0], "/r/apps/x/src/main.ts");
-  assert.ok(args.includes("--bundle") && args.includes("--format=esm"));
-  assert.ok(args.includes("--alias:@idealos/sdk=/r/sdk/src/index.ts"));
-  assert.ok(args.includes("--outfile=/r/apps/x/dist/app.js"));
-  assert.ok(args.includes("--loader:.css=text"), "style sheets import as text");
-  assert.ok(args.includes("--sourcemap=external"), "a source map beside the bundle, for tools/ui-save.ts");
+test("an app's sources are its entry and every file it imports, named from the folder they share", () => {
+  const repo = mkdtempSync(join(tmpdir(), "build-app-gather-"));
+  try {
+    mkdirSync(join(repo, "apps", "x", "src"), { recursive: true });
+    mkdirSync(join(repo, "sdk", "src"), { recursive: true });
+    mkdirSync(join(repo, "shaders"));
+    const write = (path: string, text: string) => writeFileSync(join(repo, path), text);
+    write("apps/x/src/main.ts", 'import { label } from "@idealos/sdk";\nimport { type V, view } from "./view.ts";\nimport style from "./style.css";\n');
+    write("apps/x/src/view.ts", 'import type { Only } from "./types.ts";\nimport code from "../../../shaders/wave.wgsl";\nexport type V = Only;\nexport const view = code;\n');
+    write("apps/x/src/types.ts", "export type Only = number;\n");
+    write("apps/x/src/style.css", "a {}");
+    write("shaders/wave.wgsl", "fn main() {}");
+    write("sdk/src/index.ts", 'export * from "./ui.ts";\n');
+    write("sdk/src/ui.ts", "export const label = 1;\n");
+    write("apps/x/src/unused.ts", "");
+    const s = gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts"), { "back.png": "ab" });
+    assert.equal(s.entry, "apps/x/src/main.ts");
+    assert.deepEqual(s.imports, { "@idealos/sdk": "sdk/src/index.ts" });
+    assert.deepEqual(s.assets, { "back.png": "ab" });
+    assert.deepEqual(Object.keys(s.files), [
+      "apps/x/src/main.ts",
+      "apps/x/src/style.css",
+      "apps/x/src/view.ts",
+      "sdk/src/index.ts",
+      "sdk/src/ui.ts",
+      "shaders/wave.wgsl",
+    ], "type-only imports and files nothing imports are left out");
+    assert.equal(s.files["apps/x/src/style.css"], "a {}", "as written");
+    // An app kept elsewhere is named as if it were in apps/, not by where it is.
+    const away = join(repo, "..", `${basename(repo)}-away`, "hello");
+    mkdirSync(join(away, "src"), { recursive: true });
+    try {
+      writeFileSync(join(away, "src", "main.ts"), 'import { label } from "@idealos/sdk";\nimport "./view.ts";\n');
+      writeFileSync(join(away, "src", "view.ts"), "");
+      const t = gather(join(away, "src/main.ts"), join(repo, "sdk/src/index.ts"));
+      assert.equal(t.entry, "apps/hello/src/main.ts");
+      assert.deepEqual(Object.keys(t.files), ["apps/hello/src/main.ts", "apps/hello/src/view.ts", "sdk/src/index.ts", "sdk/src/ui.ts"]);
+      writeFileSync(join(away, "src", "main.ts"), `import "../../../${basename(repo)}/sdk/src/ui.ts";\n`);
+      assert.throws(() => gather(join(away, "src/main.ts"), join(repo, "sdk/src/index.ts")), /outside the app's folder/);
+    } finally {
+      rmSync(join(away, ".."), { recursive: true, force: true });
+    }
+    write("apps/x/src/main.ts", 'import pad from "left-pad";\n');
+    assert.throws(() => gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts")), /only relative paths and @idealos\/sdk/);
+    write("apps/x/src/main.ts", 'import { v } from "./view";\n');
+    assert.throws(() => gather(join(repo, "apps/x/src/main.ts"), join(repo, "sdk/src/index.ts")), /can't import a file like this/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
-test("an app's assets are its files by name, with their SHA-256s built into the bundle", () => {
+test("imports are found in every form, and not in strings, comments, templates or regular expressions", () => {
+  const js = [
+    'import a from "./a.ts";',
+    "import { b, c as d } from './b.ts';",
+    'import * as e from "./e.ts";',
+    'import "./side.ts";',
+    'import {\n  f,\n  g,\n} from "./multi.ts";',
+    'export { h } from "./h.ts";',
+    'export * from "./all.ts";',
+    'export * as ns from "./ns.ts";',
+    'const lazy = import("./lazy.ts");',
+    'export const x = 1;',
+    'export { x as y };',
+    'const s = "import z from \'./no1.ts\'";',
+    "// import z from './no2.ts';",
+    "/* export * from './no3.ts'; */",
+    "const t = `import z from \"./no4.ts\" ${a + `${'x'}`} import \"./no5.ts\"`;",
+    'const r = /"import \\/[\'"]/g, q = a / 2 / 3;',
+    "const m = import.meta.url;",
+    'obj.import("./no6.ts");',
+  ].join("\n");
+  assert.deepEqual(importsOf(js), ["./a.ts", "./b.ts", "./e.ts", "./side.ts", "./multi.ts", "./h.ts", "./all.ts", "./ns.ts", "./lazy.ts"]);
+});
+
+test("an app's assets are its files by name, with their SHA-256s", () => {
   const dir = mkdtempSync(join(tmpdir(), "build-app-assets-"));
   try {
     assert.deepEqual(assets(join(dir, "none")), [], "no folder, no assets");
@@ -73,9 +138,6 @@ test("an app's assets are its files by name, with their SHA-256s built into the 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  const args = esbuildArgs("/r/apps/x", "/r/sdk/src/index.ts", { "back.png": "ab" });
-  assert.ok(args.includes('--define:__IDEALOS_ASSETS__={"back.png":"ab"}'));
-  assert.ok(esbuildArgs("/r/apps/x", "/r/sdk/src/index.ts").includes("--define:__IDEALOS_ASSETS__={}"), "always defined");
 });
 
 test("an app's help pages are assets named help- and their name", () => {

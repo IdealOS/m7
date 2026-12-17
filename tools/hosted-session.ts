@@ -99,9 +99,9 @@ function newest(path: string): number {
   return latest;
 }
 
-/** Whether the app in `dir` needs building: no bundle, or sources newer than it. */
+/** Whether the app in `dir` needs building: not built, or sources newer than the build. */
 export function stale(dir: string, sdk: string): boolean {
-  const built = Math.min(newest(join(dir, "dist", "app.js")), newest(join(dir, "dist", "manifest.json")));
+  const built = Math.min(newest(join(dir, "dist", "sources.json")), newest(join(dir, "dist", "manifest.json")));
   if (built === 0) return true;
   return Math.max(newest(join(dir, "src")), newest(join(dir, "assets")), newest(join(dir, "package.json")), newest(sdk)) > built;
 }
@@ -157,7 +157,7 @@ function stageApps(dir: string, named: string[], autostart: boolean): void {
     const m = JSON.parse(readFileSync(join(src, "dist", "manifest.json"), "utf8")) as Manifest;
     mkdirSync(join(out, name), { recursive: true });
     writeFileSync(join(out, name, "manifest.json"), JSON.stringify(hostedManifest(m, autostart && named.includes(name)), null, 2) + "\n");
-    symlinkSync(join(src, "dist", "app.js"), join(out, name, "app.js"));
+    symlinkSync(join(src, "dist", "sources.json"), join(out, name, "sources.json"));
     // The images it ships with, which installing stores as blobs.
     if (existsSync(join(src, "dist", "assets"))) symlinkSync(join(src, "dist", "assets"), join(out, name, "assets"));
   }

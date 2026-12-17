@@ -12,21 +12,30 @@ my-app/
   help/                help pages: index.html first, and the pictures they show
   test/*.test.ts       unit tests, run by idealos check
   test/tsconfig.json   the tests' TypeScript settings (adds Node's types)
-  dist/                what idealos build makes: app.js, manifest.json, assets/
+  dist/                what idealos build makes: sources.json, manifest.json, assets/
 ```
 
-`src/main.ts` is bundled, with everything it imports and the SDK, into
-`dist/app.js`. Imports work as in any TypeScript project, with one addition:
-a `.css` file imports as its text, for `openWindow`'s `style` (a `.wgsl` file
-does too):
+IdealOS runs your TypeScript as it is. Each file is a module of its own;
+`idealos build` packs `src/main.ts` and every file it imports, the SDK's too,
+into `dist/sources.json`, and the device strips the types as each one loads.
+Two things follow:
+
+- A relative import names the file exactly, extension and all: `"./view.ts"`,
+  not `"./view"`. The SDK is `"@idealos/sdk"`.
+- Types must be erasable: no `enum`, `namespace` with code in it, or parameter
+  properties (`constructor(private x)`). Import types with `import type` or
+  `import { type X }`. `idealos check` reports any that aren't.
+
+Besides `.ts`, an app can import `.js` modules, a `.css` file as its text, for
+`openWindow`'s `style` (a `.wgsl` file too), and a `.json` file as its value:
 
 ```ts
 import style from "./style.css";
 ```
 
-The app can't import npm packages that need Node or a browser (anything that
-touches the DOM, `fs` or `fetch`), but plain JavaScript libraries bundle fine:
-put them in a `node_modules` with npm as usual and import them.
+npm packages can't be imported by name. To use a plain JavaScript library (one
+that doesn't touch the DOM, `fs` or `fetch`), put its ES module build, a single
+`.js` file, in `src/` and import that: `"./vendor/library.js"`.
 
 ## The manifest
 
@@ -83,7 +92,7 @@ whichever app shows it with `request("session", "open", { doc })`.
 ## Assets
 
 Files in `assets/` ship with the app: images, sounds, JSON. `idealos build`
-copies them to `dist/assets/` and builds each one's SHA-256 into the bundle;
+copies them to `dist/assets/` and puts each one's SHA-256 in `dist/sources.json`;
 installing stores them as blobs, which the app may read. Names are letters,
 digits, `.`, `-` and `_`, with no folders.
 

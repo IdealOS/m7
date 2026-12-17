@@ -1,7 +1,9 @@
 //! Installing apps: what `osctl app install` and `app-host --install` share.
 //!
 //! An installed app is an `App` document (see `schemas/App.json`) whose `bundle`
-//! is the blob holding its JavaScript. Installing stores the bundle with
+//! is the blob holding its code, and whose `entry` says which kind of code that
+//! is: `sources.json`, the app's TypeScript sources as `tools/build-app.ts` packs
+//! them (see [`crate::modules`]), or `app.js`, one JavaScript bundle. Installing stores the bundle with
 //! `put_blob`, then creates the document or updates the one with the same app id;
 //! session's `launch` then starts it, or restarts it if it was running.
 //!
@@ -107,8 +109,19 @@ pub struct Scan {
     pub skipped: Vec<String>,
 }
 
-/// Find the apps under `dir`: each folder with a `manifest.json` and an
-/// `app.js`. Folders whose names aren't plain (see [`plain_folder_name`]) and
+/// The packed sources an app's built folder holds.
+pub const SOURCES_FILE: &str = "sources.json";
+/// The bundle an app's built folder may hold instead (an app bundled with
+/// esbuild, as every app was before they ran from their sources).
+pub const BUNDLE_FILE: &str = "app.js";
+
+/// The app's code in built folder `dir`: its `sources.json`, or else its `app.js`.
+pub fn code_file(dir: &Path) -> Option<PathBuf> {
+    [SOURCES_FILE, BUNDLE_FILE].iter().map(|f| dir.join(f)).find(|p| p.is_file())
+}
+
+/// Find the apps under `dir`: each folder with a `manifest.json` and its code
+/// (`sources.json` or `app.js`, see [`code_file`]). Folders whose names aren't plain (see [`plain_folder_name`]) and
 /// unreadable manifests are skipped. When two folders give the same app id,
 /// the first by name wins and the other is skipped, since installing both
 /// would leave whichever came last in the database.
@@ -116,7 +129,7 @@ pub fn scan(dir: &Path) -> Result<Scan, String> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.join("manifest.json").is_file() && p.join("app.js").is_file())
+        .filter(|p| p.join("manifest.json").is_file() && code_file(p).is_some())
         .collect();
     entries.sort();
     let mut scan = Scan::default();
@@ -158,8 +171,19 @@ pub struct Installed {
     pub changed: bool,
 }
 
-/// Install the bundle at `bundle` as the app `manifest` describes.
+/// Install the code at `bundle` (a `sources.json` or an `app.js`, see
+/// [`code_file`]) as the app `manifest` describes.
 pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result<Installed, CallError> {
+    let entry = match bundle.file_name().and_then(|n| n.to_str()) {
+        Some(SOURCES_FILE) => {
+            // Refused here, not when the app starts.
+            let text =
+                std::fs::read_to_string(bundle).map_err(|e| local(format!("{}: {e}", bundle.display())))?;
+            crate::modules::Sources::parse(&text).map_err(|e| local(format!("{}: {e}", bundle.display())))?;
+            SOURCES_FILE
+        }
+        _ => BUNDLE_FILE,
+    };
     let hash = put_blob(bus, bundle).await?;
     let mut assets = serde_json::Map::new();
     if let Some(dir) = bundle.parent() {
@@ -171,7 +195,7 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
         "id": manifest.id,
         "name": manifest.name,
         "version": manifest.version,
-        "entry": "app.js",
+        "entry": entry,
         "bundle": {"$blob": hash},
         "autostart": manifest.autostart,
         "permissions": manifest.permissions,
@@ -282,9 +306,21 @@ pub async fn installed(bus: &Client) -> Result<Vec<Doc>, CallError> {
     Ok(docs.docs)
 }
 
-/// The JavaScript of installed app `id`.
-pub async fn fetch_bundle(bus: &Client, id: &str) -> Result<String, CallError> {
+/// Installed app `id`'s code, to run.
+pub async fn fetch_program(bus: &Client, id: &str) -> Result<crate::runtime::Program, CallError> {
     let doc = find(bus, id).await?.ok_or_else(|| local(format!("no app {id} is installed")))?;
+    let sources = doc.data.get("entry").and_then(Value::as_str) == Some(SOURCES_FILE);
+    let text = fetch_code(bus, id, &doc).await?;
+    Ok(if sources {
+        let s = crate::modules::Sources::parse(&text).map_err(|e| local(format!("app {id}: {e}")))?;
+        crate::runtime::Program::Sources(crate::modules::App::packed(s))
+    } else {
+        crate::runtime::Program::Bundle { name: format!("{id}/app.js"), source: text }
+    })
+}
+
+/// The text of the code blob of installed app `id`, whose document is `doc`.
+async fn fetch_code(bus: &Client, id: &str, doc: &Doc) -> Result<String, CallError> {
     let hash = doc.data.get("bundle").and_then(|b| b.get("$blob")).and_then(Value::as_str);
     let hash = hash.ok_or_else(|| local(format!("app {id} has no bundle")))?;
     let reply =
@@ -292,7 +328,7 @@ pub async fn fetch_bundle(bus: &Client, id: &str) -> Result<String, CallError> {
     let fd = reply.fds.into_iter().next().ok_or_else(|| local("get_blob sent no descriptor".into()))?;
     let mut text = String::new();
     std::io::Read::read_to_string(&mut std::fs::File::from(fd), &mut text)
-        .map_err(|e| local(format!("reading app {id}'s bundle: {e}")))?;
+        .map_err(|e| local(format!("reading app {id}'s code: {e}")))?;
     Ok(text)
 }
 

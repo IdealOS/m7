@@ -1,5 +1,5 @@
 #!/bin/sh
-# Push new device binaries and app bundles to a running dev image and restart
+# Push new device binaries and apps to a running dev image and restart
 # session to run them.
 # Usage: tools/deploy-to-pi HOST [PORT]
 #   Pi:   tools/deploy-to-pi 192.168.1.50   (its address: Settings → Network)
@@ -56,7 +56,7 @@ fi
 apps=0
 # shellcheck disable=SC2086 # $fixtures is a pattern to expand
 for dist in "$REPO"/apps/*/dist $fixtures; do
-	[ -f "$dist/manifest.json" ] && [ -f "$dist/app.js" ] || continue
+	[ -f "$dist/manifest.json" ] && [ -f "$dist/sources.json" ] || continue
 	# A folder left with only an old dist/ (an app moved away) isn't an app.
 	[ -f "$(dirname "$dist")/package.json" ] || continue
 	name="$(basename "$(dirname "$dist")")"
@@ -68,7 +68,9 @@ for dist in "$REPO"/apps/*/dist $fixtures; do
 	else
 		push "/opt/idealos/apps/$name/manifest.json" 644 <"$dist/manifest.json"
 	fi
-	push "/opt/idealos/apps/$name/app.js" 644 <"$dist/app.js"
+	push "/opt/idealos/apps/$name/sources.json" 644 <"$dist/sources.json"
+	# A bundle pushed before apps ran from their sources would be installed instead.
+	remote "rm -f /opt/idealos/apps/$name/app.js"
 	# The images it ships with (see tools/build-app.ts), stored as blobs at install.
 	for asset in "$dist"/assets/*; do
 		[ -f "$asset" ] || continue
