@@ -51,6 +51,7 @@ type RowAction = [string, () => void];
 const MOVE_UP = "Move up";
 const MOVE_DOWN = "Move down";
 const REMOVE = "Remove from playlist";
+const FIND_COVER = "Find cover…";
 const DELETE = "Delete from library";
 const addTo = (name: string) => `Add to “${name}”`;
 
@@ -134,9 +135,16 @@ function cover(album: () => Album | undefined, size: number, open?: () => void):
  * rows' tiles are made again, in the same commit, so no frame goes without
  * them. (A new list has no rows until the compositor says which are in view.)
  * It scrolls to keep the album that was first in view on top. A right-click on
- * an album plays, queues or deletes it.
+ * an album plays, queues or deletes it, or finds it a cover (`findCover`).
  */
-export function albumGrid(p: Player, c: Collection, albums: () => Album[], cols: () => number, open: (a: Album) => void): UiNode {
+export function albumGrid(
+  p: Player,
+  c: Collection,
+  albums: () => Album[],
+  cols: () => number,
+  open: (a: Album) => void,
+  findCover: (a: Album) => void,
+): UiNode {
   const control = listControl();
   /** The first album in view, as the compositor last said. */
   let first = 0;
@@ -173,13 +181,14 @@ export function albumGrid(p: Player, c: Collection, albums: () => Album[], cols:
                   w: TILE,
                   gap: 2,
                   hidden: () => album() === undefined,
-                  contextMenu: [PLAY, PLAY_NEXT, ADD, DELETE],
+                  contextMenu: [PLAY, PLAY_NEXT, ADD, FIND_COVER, DELETE],
                   onContextMenu: (o) => {
                     const a = album();
                     if (!a) return;
                     const ids = a.tracks.map((t) => t.id);
                     if (o === PLAY) p.play(ids, 0);
                     else if (o === DELETE) deleteAlbum(p, c, a);
+                    else if (o === FIND_COVER) findCover(a);
                     else p.enqueue(ids, o === PLAY_NEXT);
                   },
                 },
@@ -395,8 +404,8 @@ function trackTable(p: Player, c: Collection, tracks: () => Track[], opts: Table
   return node;
 }
 
-/** An album: its cover, what it is, and its tracks. */
-export function albumPage(p: Player, c: Collection, album: () => Album | undefined): UiNode {
+/** An album: its cover (or a button that finds it one), what it is, and its tracks. */
+export function albumPage(p: Player, c: Collection, album: () => Album | undefined, findCover: (a: Album) => void): UiNode {
   const ids = () => album()?.tracks.map((t) => t.id) ?? [];
   const shuffle = () => {
     const n = ids().length;
@@ -432,6 +441,15 @@ export function albumPage(p: Player, c: Collection, album: () => Album | undefin
             hidden: () => addable(c).length === 0,
             options: () => addable(c).map((pl) => addTo(pl.name)),
             onChoose: (o) => void addToChosen(c, o, ids()),
+          }),
+          button({
+            icon: "image",
+            label: "Find cover",
+            hidden: () => album()?.artwork !== undefined,
+            onClick: () => {
+              const a = album();
+              if (a) findCover(a);
+            },
           }),
           button({
             icon: "trash-2",

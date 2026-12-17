@@ -11,6 +11,7 @@
 import style from "./style.css";
 import { batch, button, db, each, effect, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textField, virtualList, vstack } from "@idealos/sdk";
 import { collection } from "./collection.ts";
+import { coverDialog } from "./covers.ts";
 import { playlistDialog, type Draft } from "./dialog.ts";
 import {
   albumMatches,
@@ -69,6 +70,8 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
   const c = collection();
   rememberViews({ widths: stored(COLUMNS_KEY, widthsFrom), sorts: stored(SORTS_KEY, sortsFrom) });
   const [draft, setDraft] = signal<Draft | null>(null);
+  /** The album a cover is being found for. */
+  const [coverless, setCoverless] = signal<Album | null>(null);
   const [routes, setRoutes] = signal<Route[]>([{ kind: "albums" }]);
   const [search, setSearch] = signal("");
 
@@ -330,9 +333,9 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
         const r = route();
         switch (r.kind) {
           case "albums":
-            return albumGrid(p, c, shownAlbums, cols, openAlbum);
+            return albumGrid(p, c, shownAlbums, cols, openAlbum, setCoverless);
           case "album":
-            return albumPage(p, c, () => albumAt(r.key));
+            return albumPage(p, c, () => albumAt(r.key), setCoverless);
           case "artists":
             return shelfList(shownArtists, openShelf("artist"));
           case "genres":
@@ -342,7 +345,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
           case "artist":
           case "genre":
           case "year":
-            return albumGrid(p, c, () => shelfAt(r.kind, r.name)?.albums ?? [], cols, openAlbum);
+            return albumGrid(p, c, () => shelfAt(r.kind, r.name)?.albums ?? [], cols, openAlbum, setCoverless);
           case "songs":
             return songList(p, c, songs);
           case "playing":
@@ -360,6 +363,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
     split({ ratio, grow: 1, onChange: setRatio }, sidebar, main),
     nowPlaying(p, c, (id) => trackById().get(id), (id) => byTrack().get(id), () => go("playing")),
     playlistDialog({ draft, setDraft, artists: () => artists().map((a) => a.name), genres: () => genres().map((g) => g.name), save: saveDraft }),
+    coverDialog({ album: coverless, close: () => setCoverless(null), pick: (a, blob) => c.setCover(a.tracks.map((t) => t.id), blob) }),
   );
 
   /** A playlist's page: its own tracks, or what a smart playlist's rule finds. */

@@ -52,9 +52,10 @@ use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
-    BrowseParams, BrowseResult, Computer, ComputersResult, DrivesResult, Entry, ImportParams, ImportStatus,
-    Kind, Login, LoginParams, LoginsResult, LogoutParams, MAX_ERRORS, MAX_TEXT_BYTES, Origin, RemoteShare,
-    SOURCE_FIELD, SharesParams, SharesResult, Source, UsbDrive, code, method,
+    BrowseParams, BrowseResult, Computer, ComputersResult, DrivesResult, Entry, FindCoversParams,
+    FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams, LoginsResult,
+    LogoutParams, MAX_COVER_SEARCH, MAX_ERRORS, MAX_TEXT_BYTES, Origin, RemoteShare, SOURCE_FIELD,
+    SharesParams, SharesResult, Source, UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -78,6 +79,9 @@ const BLOB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// How long videod may take to read a video and decode its poster frame.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// How long a cover found for `find_covers` is kept unless it's picked.
+const FOUND_COVER_MS: i64 = 24 * 60 * 60 * 1000;
+
 /// What importd needs to know.
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -95,6 +99,8 @@ pub struct Config {
     pub zone: photo::Zone,
     /// Where album covers are looked up ([`covers::ITUNES`]), or None not to.
     pub covers: Option<String>,
+    /// Where covers a person asks for are looked for besides, if `covers` is set.
+    pub archive: Option<covers::Archive>,
     /// How long to wait between two lookups, so as not to ask too often.
     pub cover_pause: Duration,
 }
@@ -104,7 +110,7 @@ struct Service {
     config: Config,
     /// What the running (or last) import is doing; `watch` follows it.
     status: tokio::sync::watch::Sender<ImportStatus>,
-    /// The `watch` streams open, by request id.
+    /// The `watch` and `find_covers` streams open, by request id.
     watchers: Mutex<std::collections::HashMap<u64, tokio::task::AbortHandle>>,
     /// Numbers mount points, so a browse and an import can mount at once.
     mounts: AtomicU64,
@@ -581,6 +587,85 @@ impl Service {
             s.progress = Some(Progress::items(s.done, Some(s.total)));
         });
         *set
+    }
+
+    /// Search for `p.text`, sending the albums found with a cover as parts of
+    /// request `id`, each as soon as its picture is here.
+    async fn find_covers(&self, id: u64, p: FindCoversParams) -> Result<Value, BusError> {
+        let text = p.text.trim().to_owned();
+        if text.is_empty() || text.chars().count() > MAX_COVER_SEARCH {
+            return Err(error(bus_code::BAD_REQUEST, format!("text is 1 to {MAX_COVER_SEARCH} characters")));
+        }
+        let track: Doc =
+            serde_json::from_value(self.ask(db::SERVICE, db::method::GET, json!({"id": p.track})).await?)
+                .map_err(|e| error(bus_code::BAD_REQUEST, format!("db answered oddly: {e}")))?;
+        if track.doc_type != "Track" {
+            return Err(error(bus_code::BAD_REQUEST, format!("{} isn't a Track", p.track)));
+        }
+        let Some(base) = &self.config.covers else {
+            return Err(error(code::UNREACHABLE, "looking covers up is turned off"));
+        };
+        let lookup = Arc::new(covers::Lookup::new(base));
+        // Each place is asked at once, and its pictures fetched at once.
+        let mut searches = tokio::task::JoinSet::new();
+        let (l, t) = (lookup.clone(), text.clone());
+        searches.spawn_blocking(move || ("iTunes", l.itunes(&t)));
+        if let Some(archive) = self.config.archive.clone() {
+            let l = lookup.clone();
+            searches.spawn_blocking(move || ("MusicBrainz", l.archive(&archive, &text)));
+        }
+        let mut pictures = tokio::task::JoinSet::new();
+        let (mut answered, mut problem) = (false, String::new());
+        let mut missing = Vec::new();
+        let mut sent = BTreeSet::new();
+        loop {
+            tokio::select! {
+                Some(found) = searches.join_next() => match found {
+                    Ok((_, Ok(albums))) => {
+                        answered = true;
+                        for album in albums {
+                            let l = lookup.clone();
+                            pictures.spawn_blocking(move || (l.picture(&album.url), album));
+                        }
+                    }
+                    Ok((place, Err(e))) => {
+                        log::warn!("importd: finding covers: {place}: {e:?}");
+                        missing.push(place.to_owned());
+                        problem = match e {
+                            covers::Miss::Unreachable(e) | covers::Miss::Bad(e) => e,
+                            covers::Miss::NotFound => "the search isn't there".into(),
+                        };
+                    }
+                    Err(e) => problem = e.to_string(),
+                },
+                Some(got) = pictures.join_next() => {
+                    // Many albums in the archive have no picture: leave them out.
+                    let Ok((Ok(bytes), album)) = got else { continue };
+                    let kept = async {
+                        let hash = self.store_bytes(&bytes).await?;
+                        let cache = json!({"hash": hash, "doc": p.track, "expires": now_ms() + FOUND_COVER_MS});
+                        let _: Value = self.db(db::method::CACHE_BLOB, cache).await?;
+                        Ok::<_, String>(hash)
+                    };
+                    match kept.await {
+                        Ok(blob) if sent.insert(blob.clone()) => {
+                            let part = FoundCover { title: album.title, artist: album.artist, blob };
+                            if self.bus.stream(id, to_value(part)).await.is_err() {
+                                break;
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(e) => log::warn!("importd: keeping a cover found: {e}"),
+                    }
+                }
+                else => break,
+            }
+        }
+        if answered {
+            Ok(to_value(FindCoversResult { missing }))
+        } else {
+            Err(error(code::UNREACHABLE, problem))
+        }
     }
 
     /// Every `Track`, with the fields [`covers::albums`] reads, as (id, data).
@@ -1279,6 +1364,26 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                 }
                 let task = tokio::spawn(watch(bus.clone(), service.clone(), id));
                 service.watchers.lock().expect("watchers").insert(id, task.abort_handle());
+            }
+            Incoming::Request { id, method, params, stream, .. } if method == method::FIND_COVERS => {
+                if !stream {
+                    let e = error(bus_code::BAD_REQUEST, "find_covers must be sent as a streamed request");
+                    let _ = bus.respond(id, Err(e)).await;
+                    continue;
+                }
+                let (bus, service) = (bus.clone(), service.clone());
+                // Held until the task is listed, so it can't end before it is.
+                let mut watchers = service.watchers.lock().expect("watchers");
+                let this = service.clone();
+                let task = tokio::spawn(async move {
+                    let answer = match parse(params) {
+                        Ok(p) => this.find_covers(id, p).await,
+                        Err(e) => Err(e),
+                    };
+                    let _ = bus.respond(id, answer).await;
+                    this.watchers.lock().expect("watchers").remove(&id);
+                });
+                watchers.insert(id, task.abort_handle());
             }
             Incoming::Request { id, method, params, .. } => {
                 let (bus, service) = (bus.clone(), service.clone());

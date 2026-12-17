@@ -1195,6 +1195,26 @@ export type FieldChangeInfo = {
   before?: unknown;
 };
 
+/** Params of `find_covers`. */
+export type FindCoversParams = {
+  /** What to search for: an album's title, its artist, or both. */
+  text: string;
+  /**
+   * A `Track` of the album. An app that may read it may read the covers found,
+   * which are cached for it for a day (`db`, `cache_blob`).
+   */
+  track: string;
+};
+
+/** How `find_covers` ends. */
+export type FindCoversResult = {
+  /**
+   * The places that couldn't be asked (`iTunes`, `MusicBrainz`): a search
+   * again later may find more.
+   */
+  missing?: string[];
+};
+
 /**
  * Params of `find`: search as the user types. The last word is a prefix unless
  * `text` ends in a space, so "din" finds "dinner". Documents whose title (the
@@ -1218,6 +1238,14 @@ export type FindParams = {
 
 /** Result of `find`. */
 export type FindResult = { hits: Hit[] };
+
+/** A part of `find_covers`: an album found, and its cover. */
+export type FoundCover = {
+  title: string;
+  artist: string;
+  /** The cover, 500 or 600 pixels square: a blob's hash. */
+  blob: string;
+};
 
 /** The compositor's frames over one second, as the top bar's readout shows them. */
 export type FrameStats = {

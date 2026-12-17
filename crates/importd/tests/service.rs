@@ -46,7 +46,13 @@ async fn start_full(dir: &Path, files: &Path, reader: PathBuf, covers: Option<St
     tokio::spawn(videod::serve(video_bus, videod::Config { make_source: videod::source::fake::make(4) }));
     let import_bus = Client::connect(&socket).await.unwrap();
     import_bus.claim(protocol::import::SERVICE).await.unwrap();
+    // The stand-in for iTunes stands in for the archive too.
+    let archive = covers.as_ref().map(|c| {
+        let base = c.trim_end_matches("/search");
+        importd::covers::Archive { search: format!("{base}/archive"), art: format!("{base}/art") }
+    });
     let config = importd::Config {
+        archive,
         mounts: dir.join("mounts"),
         drives: drives::Drives::Dir(files.join("drive")),
         dir_root: Some(files.to_owned()),
@@ -590,7 +596,13 @@ fn cover_server() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
             a.lock().unwrap().push(path.clone());
             let (kind, body): (&str, Vec<u8>) = if path.starts_with("/cover/") {
                 ("image/jpeg", jpeg())
-            } else if path.contains("term=The+Testers+Found") {
+            } else if path.starts_with("/art/release-group/has-art/") {
+                ("image/png", png())
+            } else if path.starts_with("/archive") {
+                let release = |title: &str, group: &str| json!({"title": title, "artist-credit": [{"name": "Dean"}], "release-group": {"id": group}});
+                let answer = json!({"releases": [release("Spirits", "has-art"), release("Plain", "no-art")]});
+                ("application/json", answer.to_string().into_bytes())
+            } else if path.contains("term=The+Testers+Found") || path.contains("term=spirits") {
                 let answer = json!({"results": [
                     {"collectionName": "Found Again", "artistName": "The Testers", "artworkUrl100": format!("{b}/wrong/100x100bb.jpg")},
                     {"collectionName": "Found (Deluxe)", "artistName": "The Testers", "artworkUrl100": format!("{b}/cover/100x100bb.jpg")},
@@ -648,4 +660,39 @@ async fn albums_without_covers_get_one_found_online_or_from_a_sibling() {
     let set = status.change_set.expect("a change set");
     call(&c, "undo", json!({"change_set": set})).await.unwrap();
     assert!(docs(&c, "Track").await.is_empty());
+}
+
+#[tokio::test]
+async fn covers_asked_for_come_from_both_places_and_change_nothing() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-find-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let (search, _) = cover_server();
+    let c = start_full(&dir.0, &files, env!("CARGO_BIN_EXE_import-reader").into(), Some(search)).await;
+    wav_of(&files.join("t.wav"), "T", "Bare", 1, None);
+    std::fs::write(files.join("n.txt"), "not music").unwrap();
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
+    assert_eq!(finished(&c).await.imported, 2);
+    let track = docs(&c, "Track").await[0].id.clone();
+    let other = docs(&c, "TextDocument").await[0].id.clone();
+
+    let find = |params: Value| c.request_stream(protocol::import::SERVICE, "find_covers", params);
+    let mut covers = find(json!({"text": " spirits ", "track": track})).await.unwrap();
+    let mut found = Vec::new();
+    while let Some(part) = covers.next().await {
+        let cover: protocol::import::FoundCover = serde_json::from_value(part.unwrap()).unwrap();
+        found.push((cover.title, cover.artist, blob(&c, &cover.blob).await));
+    }
+    assert_eq!(covers.result(), Some(&json!({})), "both places answered");
+    found.sort();
+    // The one with no picture is left out; so is one whose picture was sent already.
+    let expect = [("Found (Deluxe)", "The Testers", jpeg()), ("Spirits", "Dean", png())];
+    assert_eq!(found, expect.map(|(t, a, b)| (t.to_owned(), a.to_owned(), b)));
+    assert!(docs(&c, "Track").await[0].data.get("artwork").is_none());
+
+    for bad in [json!({"text": "  ", "track": track}), json!({"text": "x", "track": other})] {
+        let mut s = find(bad).await.unwrap();
+        assert!(matches!(s.next().await, Some(Err(_))));
+    }
 }
