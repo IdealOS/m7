@@ -467,6 +467,9 @@ impl Desktop {
         if self.apps.pressing() {
             let reply = self.apps.release(&mut self.scene, x, y);
             self.send(reply);
+            if let Some(window) = self.apps.take_close() {
+                self.ask_to_close(window, false);
+            }
             if let Some(frame) = self.apps.take_minimize().and_then(|w| self.apps.frame_of(w)) {
                 self.minimize(frame);
             }

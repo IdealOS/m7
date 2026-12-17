@@ -107,6 +107,10 @@ impl Desktop {
                 log::info!("desktop: keys repeat after {} ms, {rate} times a second", delay.as_millis());
                 self.key_repeat = (delay, rate);
             }
+            Call::CloseGrace { grace } => {
+                log::info!("desktop: apps have {} ms to close a window", grace.as_millis());
+                self.close_grace = grace;
+            }
             Call::SleepAfter { after } => {
                 match after {
                     Some(a) => log::info!("desktop: sleeps after {} minutes without input", a.as_secs() / 60),
@@ -138,26 +142,7 @@ impl Desktop {
             }
             Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
             Call::Cancel { id } if self.highlight.is_some_and(|h| h.id == id) => self.end_highlight(false),
-            Call::Cancel { id } => {
-                // A window shown leaves a ghost that fades and shrinks away, its
-                // app gone or not (it crashed, or was killed).
-                let frame = self.apps.frame_of_request(id);
-                let ghost = frame.is_some_and(|f| wm::is_window(&self.scene, f) && self.scene.ghost(f));
-                if self.apps.close_request(&mut self.scene, id) {
-                    log::info!("apps: closed a window (request {id} ended)");
-                    if let Some(f) = frame {
-                        self.revealing.remove(&f);
-                        self.spill_snow_cap(f);
-                        if ghost {
-                            let a = crate::winanim::close(self.scene.reduce_motion());
-                            self.scene.animate_window(f, a);
-                        }
-                    }
-                    self.forget_gone();
-                    self.inspect_chosen();
-                    self.mark_active();
-                }
-            }
+            Call::Cancel { id } => self.window_ended(id),
             Call::Doc { node, event } => self.doc_changed(node, event),
             Call::Audio(status) => {
                 self.audio = status;
@@ -354,6 +339,13 @@ impl Desktop {
                     }
                     Err(e) => self.outbox.push(fail(e)),
                 }
+            }
+            method::ANSWER_CLOSE => {
+                let answered = parse(params).and_then(|p| self.close_answered(&from, p));
+                self.outbox.push(match answered {
+                    Ok(()) => Out::Respond { id, result: Ok(Value::Null) },
+                    Err(e) => fail(e),
+                });
             }
             method::COMMIT => {
                 let window = params.get("window").and_then(Value::as_u64);

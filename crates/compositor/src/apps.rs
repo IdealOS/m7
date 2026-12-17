@@ -296,6 +296,8 @@ pub struct Apps {
     clips: HashMap<NodeId, Vec<String>>,
     /// What apps asked of their widgets in commits, not yet done.
     asked: Vec<(NodeId, Asked)>,
+    /// A window whose close button was clicked, for the desktop to ask its app.
+    close: Option<u64>,
     /// A window whose minimize button was clicked, for the desktop to minimize.
     minimize: Option<u64>,
     /// A window whose maximize button was clicked, for the desktop to maximize
@@ -1342,6 +1344,42 @@ impl Apps {
         self.by_request.get(&request).and_then(|w| self.windows.get(w)).map(|w| w.frame)
     }
 
+    /// The window whose close button was just clicked, for the desktop to ask its app.
+    pub fn take_close(&mut self) -> Option<u64> {
+        self.close.take()
+    }
+
+    /// Ask window `window`'s app to close it, or to quit.
+    pub fn close_event(&self, window: u64, quit: bool) -> Option<Reply> {
+        let w = self.windows.get(&window)?;
+        Some(Reply { request: w.request, event: WindowEvent::Close { quit } })
+    }
+
+    /// The request that opened window `window`.
+    pub fn request_of(&self, window: u64) -> Option<u64> {
+        self.windows.get(&window).map(|w| w.request)
+    }
+
+    /// Whether `from` opened window `window`.
+    pub fn owned_by(&self, window: u64, from: &Sender) -> bool {
+        self.windows.get(&window).is_some_and(|w| &w.owner == from)
+    }
+
+    /// The app session runs that opened window `window`: None for a tool's, or
+    /// an app's run by hand, whatever it says it is.
+    pub fn session_app(&self, window: u64) -> Option<String> {
+        match &self.windows.get(&window)?.owner {
+            Sender::App { app, .. } => Some(app.clone()),
+            _ => None,
+        }
+    }
+
+    /// Every window of the app that opened `window`, that one included.
+    pub fn windows_with(&self, window: u64) -> Vec<u64> {
+        let Some(of) = self.windows.get(&window).map(|w| &w.owner) else { return Vec::new() };
+        self.windows.iter().filter(|(_, w)| &w.owner == of).map(|(id, _)| *id).collect()
+    }
+
     /// Tell window `window`'s app it's hidden (minimized) or shown again.
     pub fn visibility(&self, window: u64, shown: bool) -> Option<Reply> {
         let w = self.windows.get(&window)?;
@@ -1404,7 +1442,10 @@ impl Apps {
             Target::Node(_, app_id) => {
                 WindowEvent::Event { node: app_id, event: "click".into(), value: None }
             }
-            Target::Close(_) => WindowEvent::Close,
+            Target::Close(window) => {
+                self.close = Some(window);
+                return None;
+            }
             Target::Max(window) => {
                 self.maximize = Some(window);
                 return None;
@@ -1660,7 +1701,8 @@ mod tests {
         // The close button is at the title bar's left end.
         let (cx, cy) = (r.x + 22.0, r.y + 18.0);
         assert!(apps.press(&mut scene, frame, cx, cy));
-        assert_eq!(apps.release(&mut scene, cx, cy), Some(Reply { request: 9, event: WindowEvent::Close }));
+        assert_eq!(apps.release(&mut scene, cx, cy), None);
+        assert!(apps.take_close().is_some());
         assert!(scene.node(frame).is_some(), "the app decides");
 
         let before = scene.len();

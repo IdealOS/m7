@@ -892,6 +892,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | --- | --- | --- |
 | `open_window` | `{title, width?, height?, style?, floating?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
 | `commit` | `{window, ops}` | null, or `{style_errors: [{node, errors}]}` if a node's `style` has mistakes |
+| `answer_close` | `{window, answer}`: `holding` or `refuse` | null: what the app does about a `close` event, other than closing the window |
 | `get_clipboard` | none | `{text, doc?, html?, image?}` (needs `clipboard`) |
 | `set_clipboard` | `{text, doc?, html?, image?}` | null |
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
@@ -917,6 +918,13 @@ A window lasts as long as its `open_window` request. Its events are `event`
 `close`. Mistakes in a `style` don't fail `open_window`: each leaves out only
 what it's in (see [Mistakes](#mistakes)) and comes back in `style_errors` with its
 line and column. The SDK logs each as a warning in the app's log.
+
+`close` means the user closed the window, or with `quit: true` quit the app, all of
+whose windows are asked. The app closes the window by cancelling its `open_window`,
+or sends `answer_close`: `holding` while it asks the user something, for as long as
+that takes, or `refuse`. If it does none of these in time (the setting
+`window.close_grace_ms`, 1000 without it), the compositor closes the window, and has
+`session` stop the app if that was its last.
 
 A `floating` window (the assistant's) has no title bar, sits centred near the
 top of the screen and opens hidden, sending `hidden`. The launch key

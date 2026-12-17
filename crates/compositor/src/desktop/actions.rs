@@ -222,6 +222,8 @@ impl Desktop {
             NextWindow => return self.cycle_windows(WindowManager::raise_next),
             PreviousWindow => return self.cycle_windows(WindowManager::raise_previous),
             NextWindowSameApp => self.raise_next_of_app(),
+            CloseWindow => return Acted::if_by(self.close_top(), By::System),
+            QuitApp => return Acted::if_by(self.quit_top(), By::System),
             MinimizeWindow => self.minimize_top(),
             RestoreWindow => self.restore_last(),
             MaximizeWindow => self.maximize_top(),

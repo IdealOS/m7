@@ -21,8 +21,11 @@ await win.closed;
   it; `win.size()` follows.
 - The build function runs once. Everything reactive in the window is a signal
   read inside it, and effects made in it end when the window closes.
-- `onClose` is called when the user clicks the close button; return `false` to
-  keep the window open (to ask about unsaved changes).
+- `onClose` is called when the user closes the window or quits the app. Return
+  nothing to let it close, `false` to hold on to it while you ask about unsaved
+  changes (then call `win.close()` if it's to close), or `"refuse"` to keep it.
+  Answer at once: an app that says nothing for a second has its window closed
+  for it.
 - `win.close()` closes it from code. `win.closed` resolves when it's gone,
   either way.
 - An app may open several windows. It keeps running while any is open.
