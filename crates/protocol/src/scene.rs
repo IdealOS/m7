@@ -330,6 +330,8 @@ pub mod method {
     pub const ACTIVATE: &str = "activate";
     pub const WINDOW_ACTIONS: &str = "window_actions";
     pub const RUN_ACTION: &str = "run_action";
+    pub const DESCRIBE_KEYMAP: &str = "describe_keymap";
+    pub const CAPTURE_CHORD: &str = "capture_chord";
 }
 
 /// The assistant: its floating window is the one the launch key (Command-Space)
@@ -380,6 +382,106 @@ pub struct WindowAction {
 pub struct RunActionParams {
     pub window: u64,
     pub action: String,
+}
+
+/// Settings: the one app that may ask for `describe_keymap` and `capture_chord`.
+pub const SETTINGS_APP: &str = "org.idealos.settings";
+
+/// Params of `describe_keymap`: what every action's keys are with a keymap
+/// profile, in use or not. Only Settings and tools may ask.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DescribeKeymapParams {
+    /// The profile. One of the shipped ones is itself, whatever `value` says.
+    pub name: String,
+    /// The user's own as it's stored (the setting `input.keymaps/<name>`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<Value>,
+}
+
+/// Result of `describe_keymap`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct KeymapDescription {
+    /// The key Mod is: `command`, `ctrl` or `alt`.
+    pub mod_key: String,
+    /// The key Sys is.
+    pub sys_key: String,
+    /// The profiles every device has, which can't be changed.
+    pub shipped: Vec<String>,
+    /// The standard actions, then each app's.
+    pub actions: Vec<KeymapAction>,
+}
+
+/// One of [`KeymapDescription::actions`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct KeymapAction {
+    /// Its id, such as `print` or `mail.archive`.
+    pub action: String,
+    pub label: String,
+    pub kind: KeymapKind,
+    /// The app it's for, if its keys are for that app alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// The keys that ask for it.
+    pub keys: Vec<KeymapKeys>,
+    /// What they'd be without the profile's changes.
+    pub defaults: Vec<KeymapKeys>,
+}
+
+/// What sort of action a [`KeymapAction`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum KeymapKind {
+    System,
+    Window,
+    Navigation,
+    Edit,
+    App,
+}
+
+/// Keys that ask for a [`KeymapAction`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct KeymapKeys {
+    /// As keymaps write them: `Mod+Shift+Z`.
+    pub chord: String,
+    /// As they're shown to the user: `⇧⌘Z`.
+    pub label: String,
+    /// Where they hold: `global`, `text`, `terminal`, `surface` or `app:<id>`.
+    pub context: String,
+    pub from: KeysFrom,
+}
+
+/// Who bound some keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum KeysFrom {
+    Default,
+    App,
+    Profile,
+}
+
+/// Params of `capture_chord`: the next keys pressed in window `window`, while it's
+/// on top, are the answer (a [`CapturedChord`]) and do nothing else. Only Settings
+/// may ask, for a window of its own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CaptureChordParams {
+    pub window: u64,
+}
+
+/// Result of `capture_chord`: keys with Mod, Sys or Alt. None if the user pressed
+/// Escape or clicked, or went to another window.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CapturedChord {
+    /// As keymaps write them: `Mod+Shift+Z`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chord: Option<String>,
 }
 
 /// A rectangle on screen, in logical pixels.

@@ -130,7 +130,7 @@ impl Desktop {
         let here = self.declared(action).map(|(_, a)| a);
         let edit = match action {
             Action::Standard(a) => EditCmd::of(*a),
-            Action::App(_) => None,
+            _ => None,
         };
         let enabled = match edit {
             Some(cmd) => self.edit_enabled(cmd),
@@ -143,8 +143,7 @@ impl Desktop {
         };
         let label = match (here.or_else(behind), action) {
             (Some(a), _) => a.label().to_owned(),
-            (None, Action::Standard(a)) => a.label().to_owned(),
-            (None, Action::App(id)) => id.clone(),
+            (None, action) => action.label(),
         };
         (label, action_item(action, enabled))
     }

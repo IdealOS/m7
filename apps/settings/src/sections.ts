@@ -10,7 +10,8 @@ export const SECTIONS = [
   "Display",
   "Desktop",
   "Sound",
-  "Input",
+  "Mouse",
+  "Keyboard",
   "Date & Time",
   "Language",
   "Location",
@@ -32,5 +33,7 @@ export function slugOf(section: Section): string {
 /** The section a `settings:` link opens, if it names one. */
 export function sectionFor(url: string): Section | undefined {
   const m = /^settings:([a-z0-9-]+)$/i.exec(url.trim());
-  return m ? SECTIONS.find((s) => slugOf(s) === m[1].toLowerCase()) : undefined;
+  const slug = m?.[1].toLowerCase();
+  // What Keyboard and Mouse were as one.
+  return slug === "input" ? "Keyboard" : SECTIONS.find((s) => slugOf(s) === slug);
 }

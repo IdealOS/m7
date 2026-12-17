@@ -898,6 +898,8 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
 | `window_actions` | none | `{window?, title, actions: [{action, label, keys?, enabled}]}`: what the app of the window behind the assistant does there. Only the assistant may ask |
 | `run_action` | `{window, action}` | `{action, by}`: hides the assistant and has that window's app do one of its actions (`by` is `app`, or `none` if it can't now). Only the assistant may ask |
+| `describe_keymap` | `{name, value?}` | `{mod_key, sys_key, shipped, actions: [{action, label, kind, app?, keys, defaults}]}`: every action with its keys (`{chord, label, context, from}`) in a keymap profile (see [keymap.md](keymap.md#profiles)). Only Settings and tools may ask |
+| `capture_chord` | `{window}` | `{chord?}`, once keys with Mod, Sys or Alt are pressed in the asking app's window `window`; they do nothing else. None after Escape or a click. Only Settings may ask |
 | `screen` | none | `{width, height, workspace, workspaces}` |
 | `check_style` | `{css}` | `{error?, errors?}`: each mistake as `{line, col, message}`, `error` the first |
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |

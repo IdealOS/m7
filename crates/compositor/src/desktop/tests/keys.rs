@@ -427,7 +427,7 @@ fn mod_can_be_ctrl() {
     let mut d = desk();
     let w = open(&mut d, 7, widgets());
     let field = global(&d, w, 7);
-    d.call(Call::ModKeys { keys: protocol::keymap::ModKeys::PC });
+    d.call(Call::Keymaps { chosen: Some("PC-style".into()), doc: None, profiles: vec![] });
     d.set_focus(Some(field));
     typed(&mut d, "hello world");
     let ctrl = Mods { ctrl: true, ..Mods::default() };

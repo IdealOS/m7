@@ -1318,6 +1318,33 @@
       ],
       "type": "object"
     },
+    "CaptureChordParams": {
+      "description": "Params of `capture_chord`: the next keys pressed in window `window`, while it's\non top, are the answer (a `CapturedChord`) and do nothing else. Only Settings\nmay ask, for a window of its own.",
+      "properties": {
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "type": "object"
+    },
+    "CapturedChord": {
+      "description": "Result of `capture_chord`: keys with Mod, Sys or Alt. None if the user pressed\nEscape or clicked, or went to another window.",
+      "properties": {
+        "chord": {
+          "description": "As keymaps write them: `Mod+Shift+Z`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "ChangeKind": {
       "description": "What a change set did to a document.",
       "oneOf": [
@@ -1931,6 +1958,22 @@
       },
       "required": [
         "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "DescribeKeymapParams": {
+      "description": "Params of `describe_keymap`: what every action's keys are with a keymap\nprofile, in use or not. Only Settings and tools may ask.",
+      "properties": {
+        "name": {
+          "description": "The profile. One of the shipped ones is itself, whatever `value` says.",
+          "type": "string"
+        },
+        "value": {
+          "description": "The user's own as it's stored (the setting `input.keymaps/<name>`)."
+        }
+      },
+      "required": [
         "name"
       ],
       "type": "object"
@@ -3972,6 +4015,131 @@
         "windows"
       ],
       "type": "object"
+    },
+    "KeymapAction": {
+      "description": "One of `actions`.",
+      "properties": {
+        "action": {
+          "description": "Its id, such as `print` or `mail.archive`.",
+          "type": "string"
+        },
+        "app": {
+          "description": "The app it's for, if its keys are for that app alone.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "defaults": {
+          "description": "What they'd be without the profile's changes.",
+          "items": {
+            "$ref": "#/$defs/KeymapKeys"
+          },
+          "type": "array"
+        },
+        "keys": {
+          "description": "The keys that ask for it.",
+          "items": {
+            "$ref": "#/$defs/KeymapKeys"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/KeymapKind"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "label",
+        "kind",
+        "keys",
+        "defaults"
+      ],
+      "type": "object"
+    },
+    "KeymapDescription": {
+      "description": "Result of `describe_keymap`.",
+      "properties": {
+        "actions": {
+          "description": "The standard actions, then each app's.",
+          "items": {
+            "$ref": "#/$defs/KeymapAction"
+          },
+          "type": "array"
+        },
+        "mod_key": {
+          "description": "The key Mod is: `command`, `ctrl` or `alt`.",
+          "type": "string"
+        },
+        "shipped": {
+          "description": "The profiles every device has, which can't be changed.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sys_key": {
+          "description": "The key Sys is.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mod_key",
+        "sys_key",
+        "shipped",
+        "actions"
+      ],
+      "type": "object"
+    },
+    "KeymapKeys": {
+      "description": "Keys that ask for a `KeymapAction`.",
+      "properties": {
+        "chord": {
+          "description": "As keymaps write them: `Mod+Shift+Z`.",
+          "type": "string"
+        },
+        "context": {
+          "description": "Where they hold: `global`, `text`, `terminal`, `surface` or `app:<id>`.",
+          "type": "string"
+        },
+        "from": {
+          "$ref": "#/$defs/KeysFrom"
+        },
+        "label": {
+          "description": "As they're shown to the user: `⇧⌘Z`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "chord",
+        "label",
+        "context",
+        "from"
+      ],
+      "type": "object"
+    },
+    "KeymapKind": {
+      "description": "What sort of action a `KeymapAction` is.",
+      "enum": [
+        "system",
+        "window",
+        "navigation",
+        "edit",
+        "app"
+      ],
+      "type": "string"
+    },
+    "KeysFrom": {
+      "description": "Who bound some keys.",
+      "enum": [
+        "default",
+        "app",
+        "profile"
+      ],
+      "type": "string"
     },
     "Kind": {
       "description": "What a file is, by its name, and so what importing it makes.",

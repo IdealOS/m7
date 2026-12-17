@@ -7,7 +7,7 @@ accessibility device or a test script can ask for the same thing in the same way
 
 > **Status** (epic [#935](https://github.com/IdealOS/m7/issues/935)). The
 > compositor does the editing, window, navigation and system actions, and apps do
-> the ones they declare. Still to come: `next-keymap`, which does nothing yet.
+> the ones they declare. Still to come: a keymap for each device.
 
 The vocabulary and chords are in `crates/protocol/src/keymap.rs`, the default keymap in
 `crates/protocol/src/keymap.json`, and what each action does in
@@ -25,9 +25,9 @@ A chord is keys held together, written with abstract modifiers, in this order:
 | `Shift` | variants, and selecting | Shift | Shift |
 
 No rule, widget or app names Command or Ctrl: the user picks which keys Mod and Sys
-are, with the settings `input.mod_key` and `input.sys_key` (`command`, `ctrl` or `alt`;
+are, in Settings > Keyboard or a profile's `mod_key` and `sys_key` (`command`, `ctrl` or `alt`;
 `command` is Super on a PC keyboard). The two always differ, and `Alt` is the key
-neither uses. Without the settings the keys are Mac-style on every keyboard.
+neither uses. Until the user chooses, the keys are Mac-style on every keyboard.
 
 Moving the caret is typing, not a chord. Text takes a Mac's and a PC's keys at once
 whatever Mod is: Option or Ctrl with the arrows goes by words, and Command to the ends.
@@ -66,6 +66,38 @@ Ctrl-N are `new-document`, except where Ctrl-N is typing.
 
 **Hosted on a Mac,** macOS keeps some chords for itself (Command-Space, Command-Tab,
 Command-Q). The system's chords have a second one with `Sys+Alt` (Ctrl-Option).
+
+## Profiles
+
+A **profile** is a keymap the user can choose: which keys Mod and Sys are, and what it
+changes in the default keymap. Every device has `Default` (Mac-style) and `PC-style`,
+which can't be changed, only copied. The user's own are settings, backed up with the rest:
+
+| Setting | Holds |
+|---|---|
+| `input.keymap` | the name of the profile in use |
+| `input.keymaps/<name>` | a profile: `{mod_key, sys_key, keys: {context: {chord: action}}}` |
+
+```json
+{"mod_key": "ctrl", "sys_key": "command",
+ "keys": {"global": {"Mod+K": "undo", "Mod+W": false}, "app:org.idealos.mail": {"Mod+W": "mail.archive"}}}
+```
+
+`false` unbinds a chord (the database drops a `null`). A line that can't be read is left
+out and logged, and the rest holds. A letter or sign needs Mod, Sys or Alt.
+
+The layers, the top one first: the profile's keys, the app's own, the default keymap. A
+chord the profile binds in `global` means that in every app and text field too, whatever
+they had it for, but `terminal` and `surface` keep theirs. The system's own chords still
+never reach an app, so to give `Mod+W` to one, unbind it in `global` as above. Settings
+does that when it replaces keys.
+
+`next-keymap` uses the next profile, and `switch-keymap:<name>` the one named. Either says
+so on screen and is kept as the setting.
+
+Settings > Keyboard lists every action with its keys and where they come from. It asks
+the compositor what a profile comes to (`describe_keymap`) and for the next keys pressed
+(`capture_chord`), which do nothing else.
 
 ## Actions
 

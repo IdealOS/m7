@@ -253,7 +253,6 @@ impl Desktop {
 
     /// Show the window switcher for a moment, with `raised` highlighted.
     pub(super) fn show_switcher(&mut self, raised: Option<NodeId>) {
-        let showing = self.switcher_until.is_some();
         let windows: Vec<(NodeId, String)> = self
             .scene
             .top_level()
@@ -269,12 +268,24 @@ impl Desktop {
             })
             .take(8)
             .collect();
+        let chosen = windows.iter().position(|(id, _)| Some(*id) == raised);
+        self.show_list(windows.into_iter().map(|(_, title)| title).collect(), chosen);
+    }
+
+    /// Say `text` for a moment, where the window switcher shows.
+    pub(super) fn show_note(&mut self, text: &str) {
+        self.show_list(vec![text.to_owned()], None);
+    }
+
+    /// Show `rows` for a moment in the middle of the screen, the `chosen`th marked.
+    fn show_list(&mut self, rows: Vec<String>, chosen: Option<usize>) {
+        let showing = self.switcher_until.is_some();
         self.scene.apply(SceneOp::Destroy { id: SWITCHER });
-        if windows.is_empty() {
+        if rows.is_empty() {
             return;
         }
         let (sw, sh) = self.seat.bounds();
-        let (w, h) = (320.0, windows.len() as f32 * ROW + 16.0);
+        let (w, h) = (320.0, rows.len() as f32 * ROW + 16.0);
         let mut ops = vec![
             create(
                 SWITCHER,
@@ -289,14 +300,14 @@ impl Desktop {
             insert(SWITCHER, SWITCHER + 1),
             insert(ROOT, SWITCHER),
         ];
-        for (i, (id, title)) in windows.iter().enumerate() {
+        for (i, text) in rows.iter().enumerate() {
             let y = 8.0 + i as f32 * ROW;
-            if Some(*id) == raised {
+            if Some(i) == chosen {
                 ops.push(create(SWITCHER + 2, NodeKind::Rect, json!({"x": 8, "y": y, "w": w - 16.0, "h": ROW, "color": "$selection", "radius": theme::radius::S})));
                 ops.push(insert(SWITCHER, SWITCHER + 2));
             }
             let t = SWITCHER + 10 + i as NodeId;
-            ops.push(create(t, NodeKind::Text, json!({"x": 18, "y": y + 5.0, "w": w - 36.0, "h": 18, "text": title, "size": 14, "color": "$text"})));
+            ops.push(create(t, NodeKind::Text, json!({"x": 18, "y": y + 5.0, "w": w - 36.0, "h": 18, "text": text, "size": 14, "color": "$text"})));
             ops.push(insert(SWITCHER, t));
         }
         self.scene.apply_all(ops);

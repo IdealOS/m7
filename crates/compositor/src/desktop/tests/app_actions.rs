@@ -1,8 +1,6 @@
 //! Actions an app declares (`actions` on its window or a dialog): asked for by a
 //! key, its menus and the Edit menu, and shown with their keys.
 
-use protocol::keymap::ModKeys;
-
 use super::*;
 
 /// A window with a text field (2) and a focusable group (3), whose app does
@@ -140,7 +138,7 @@ fn the_app_menu_shows_its_actions_with_their_keys_and_asks_for_them() {
     key(&mut d, Key::Down);
     assert_eq!(events(&key(&mut d, Key::Enter)), did(1, "new-document"));
     // With Ctrl as Mod, the same items have a PC's keys.
-    d.call(Call::ModKeys { keys: ModKeys::PC });
+    d.call(Call::Keymaps { chosen: Some("PC-style".into()), doc: None, profiles: vec![] });
     click(&mut d, at);
     assert_eq!(shown_keys(&d, MENU)[2], pair("New Note", "Ctrl+N"));
     // However wide its items are, it stays under its button.

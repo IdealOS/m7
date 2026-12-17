@@ -18,6 +18,7 @@ mod floating;
 mod html;
 mod images;
 mod inspector;
+mod keymaps;
 mod keys;
 mod lists;
 mod paths;

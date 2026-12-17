@@ -108,6 +108,10 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::ActivateParams>();
     g.subschema_for::<protocol::scene::WindowActionsResult>();
     g.subschema_for::<protocol::scene::RunActionParams>();
+    g.subschema_for::<protocol::scene::DescribeKeymapParams>();
+    g.subschema_for::<protocol::scene::KeymapDescription>();
+    g.subschema_for::<protocol::scene::CaptureChordParams>();
+    g.subschema_for::<protocol::scene::CapturedChord>();
     g.subschema_for::<protocol::scene::ActionDone>();
     g.subschema_for::<protocol::scene::AskPassphraseResult>();
     g.subschema_for::<passwords::SetupParams>();

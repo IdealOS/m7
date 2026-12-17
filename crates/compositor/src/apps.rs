@@ -91,7 +91,7 @@ impl AppAction {
         match (&self.label, &self.id) {
             (Some(label), _) => label,
             (None, Action::Standard(a)) => a.label(),
-            (None, Action::App(id)) => id,
+            (None, action) => action.id(),
         }
     }
 }
