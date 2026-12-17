@@ -836,6 +836,30 @@ impl fmt::Display for Conflict {
     }
 }
 
+impl Profile {
+    /// Its chords that change which keymap is in use, as the keys pressed for them
+    /// are written with another profile's `mods`. They work in every profile, so
+    /// the keys that leave one come back to it.
+    pub fn switching(&self, mods: ModKeys) -> Vec<(Chord, Action)> {
+        let everywhere = self.keys.0.get(&Context::Global).into_iter().flat_map(|b| &b.0);
+        everywhere
+            .filter_map(|(chord, action)| {
+                let action = action.as_ref()?;
+                let switches =
+                    matches!(action, Action::SwitchKeymap(_) | Action::Standard(Standard::NextKeymap));
+                let holds = |key| chord.holds(key, self.mods);
+                let held = Held {
+                    command: holds(ModKey::Command),
+                    ctrl: holds(ModKey::Ctrl),
+                    alt: holds(ModKey::Alt),
+                    shift: chord.shift,
+                };
+                switches.then(|| (Chord::pressed(chord.key, held, mods), action.clone()))
+            })
+            .collect()
+    }
+}
+
 impl Keymap {
     /// The built-in keymap.
     pub fn system() -> Keymap {

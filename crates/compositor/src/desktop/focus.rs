@@ -252,6 +252,16 @@ impl Desktop {
         if self.kind(n) == Some(NodeKind::Html) {
             let count = self.html_links(n);
             self.focus_link(n, if back { count - 1 } else { 0 });
+        } else {
+            self.show_focused(n);
+        }
+    }
+
+    /// Scroll what `node` is in so it can be seen, if it can't be: the keyboard
+    /// moved the focus there.
+    fn show_focused(&mut self, node: NodeId) {
+        if let Some(&(r, _)) = self.scene.screen_rects().get(&node) {
+            self.reveal_in_scroll(node, 0.0, r.h, false);
         }
     }
 
@@ -280,6 +290,7 @@ impl Desktop {
             (Some(i), true) => (i + panes.len() - 1) % panes.len(),
         };
         self.set_focus(Some(panes[next].1));
+        self.show_focused(panes[next].1);
         true
     }
 
