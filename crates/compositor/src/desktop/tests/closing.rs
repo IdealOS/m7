@@ -134,3 +134,81 @@ fn the_grace_setting_is_kept_within_reason() {
     assert_eq!(close_grace_from(None).as_millis(), 1000);
     assert_eq!((ms(json!(2500)), ms(json!(0)), ms(json!(1e12)), ms(json!("x"))), (2500, 100, 60_000, 1000));
 }
+
+/// Ask for `events` as a script does.
+fn script(d: &mut Desktop, id: u64, events: Value) -> Vec<Out> {
+    d.allow_injected_input(true);
+    let params = json!({"events": events});
+    d.call(Call::Request {
+        id,
+        from: Some(Sender::Conn(9)),
+        method: "inspect_input".into(),
+        params,
+        stream: false,
+    })
+}
+
+/// What request `id` was answered.
+fn answered(out: &[Out], id: u64) -> Option<Value> {
+    out.iter().find_map(|o| match o {
+        Out::Respond { id: i, result: Ok(v) } if *i == id => Some(v.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_script_hears_who_did_an_action() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "text_field", "props": {"w": 200, "value": "hi"}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "set", "id": 1, "props": {"actions": [{"id": "mail.archive"}, {"id": "print", "enabled": false}]}},
+    ]);
+    let w = open(&mut d, 7, ops);
+    open(&mut d, 8, json!([]));
+    let all = json!([
+        {"kind": "action", "action": "mail.archive"},
+        {"kind": "action", "action": "mail.archive", "window": w},
+        {"kind": "action", "action": "print"},
+        {"kind": "action", "action": "next-window", "window": 12345},
+        {"kind": "action", "action": "center-window"},
+    ]);
+    let out = script(&mut d, 60, all);
+    let by: Vec<Value> =
+        answered(&out, 60).unwrap()["actions"].as_array().unwrap().iter().map(|a| a["by"].clone()).collect();
+    assert_eq!(by, ["none", "app", "none", "none", "system"], "the second in the window it names");
+    let field = global(&d, w, 2);
+    d.set_focus(Some(field));
+    let out = script(&mut d, 61, json!([{"kind": "action", "action": "select-all"}]));
+    let done = json!({"applied": 1, "actions": [{"action": "select-all", "by": "widget"}]});
+    assert_eq!(answered(&out, 61), Some(done));
+    let out = script(&mut d, 62, json!([{"kind": "action", "action": "selectall"}]));
+    assert!(matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "bad_request"), "{out:?}");
+}
+
+#[test]
+fn a_script_hears_how_a_close_ended() {
+    let close = |action: &str| json!([{"kind": "action", "action": action}]);
+    let how = |out: &[Out], id| answered(out, id).map(|v| v["actions"][0]["close"].clone());
+    let mut d = desk();
+    let w = open(&mut d, 7, json!([]));
+    for said in ["holding", "refuse"] {
+        let out = script(&mut d, 60, close("close-window"));
+        assert_eq!(asked(&out), [(7, false)]);
+        assert_eq!(how(&out, 60), None, "not until the app has answered");
+        assert_eq!(how(&answer(&mut d, w, said), 60), Some(json!(said)));
+    }
+    script(&mut d, 61, close("close-window"));
+    assert_eq!(how(&d.call(Call::Cancel { id: 7 }), 61), Some(json!("done")));
+    open(&mut d, 8, json!([]));
+    script(&mut d, 62, close("close-window"));
+    assert_eq!(how(&run_out(&mut d), 62), Some(json!("timeout")));
+    assert_eq!(how(&script(&mut d, 63, close("close-window")), 63), Some(Value::Null), "no window left");
+
+    // Quitting ends when every window has settled, as the one that held out longest did.
+    let one = open(&mut d, 9, json!([]));
+    open(&mut d, 10, json!([]));
+    script(&mut d, 64, close("quit-app"));
+    assert_eq!(how(&answer(&mut d, one, "refuse"), 64), None);
+    assert_eq!(how(&d.call(Call::Cancel { id: 10 }), 64), Some(json!("refuse")));
+}

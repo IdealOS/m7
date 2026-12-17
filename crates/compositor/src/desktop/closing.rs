@@ -2,8 +2,9 @@
 //! [`Desktop::close_grace`] to say what it's doing about it. One that says nothing
 //! (it's hung, say) has its window closed, and is ended if that was its last.
 
+use super::actions::{Acted, By};
 use super::*;
-use protocol::scene::{AnswerCloseParams, CloseAnswer};
+use protocol::scene::{ActionDone, AnswerCloseParams, CloseAnswer, CloseOutcome, InspectInputResult};
 
 /// A window whose app was asked to close it and hasn't answered.
 pub(super) struct Closing {
@@ -12,33 +13,64 @@ pub(super) struct Closing {
     quit: bool,
 }
 
-impl Desktop {
-    /// Close the top window, or put it away if it's a floating one. False if
-    /// there's none.
-    pub(super) fn close_top(&mut self) -> bool {
-        let Some(frame) = self.top_window() else { return false };
-        if self.apps.is_floating(frame) {
-            self.hide_floating(frame);
-            return true;
-        }
-        let Some(window) = self.apps.window_of(frame) else { return false };
-        self.ask_to_close(window, false);
-        true
+/// A script's `inspect_input`, with what became of its actions so far: it's
+/// answered once every window they asked to close has settled.
+pub(super) struct AskedCloses {
+    pub id: u64,
+    result: InspectInputResult,
+    /// The windows still to settle, each with the action that asked.
+    windows: Vec<(u64, usize)>,
+}
+
+impl AskedCloses {
+    pub fn new(id: u64, applied: u32) -> AskedCloses {
+        AskedCloses { id, result: InspectInputResult { applied, actions: Vec::new() }, windows: Vec::new() }
     }
 
-    /// Quit the top window's app: every window it has is asked to close, and an
-    /// app ends once it has none.
-    pub(super) fn quit_top(&mut self) -> bool {
-        let Some(frame) = self.top_window() else { return false };
+    /// Add an action that was done, and the windows it asked to close.
+    pub fn add(&mut self, done: ActionDone, closing: Vec<u64>) {
+        let n = self.result.actions.len();
+        self.windows.extend(closing.into_iter().map(|w| (w, n)));
+        self.result.actions.push(done);
+    }
+
+    pub fn waiting(&self) -> bool {
+        !self.windows.is_empty()
+    }
+
+    pub fn answer(self) -> Value {
+        json!(self.result)
+    }
+
+    fn settle(&mut self, window: u64, how: CloseOutcome) {
+        let actions = &mut self.result.actions;
+        self.windows.retain(|&(w, n)| {
+            if w == window {
+                actions[n].close = actions[n].close.max(Some(how));
+            }
+            w != window
+        });
+    }
+}
+
+impl Desktop {
+    /// Close the top window, or (`quit`) quit its app: every window it has is asked
+    /// to close, and an app ends once it has none. A floating window is put away.
+    pub(super) fn close_top(&mut self, quit: bool) -> Acted {
+        let mut acted = Acted::default();
+        let Some(frame) = self.top_window() else { return acted };
         if self.apps.is_floating(frame) {
             self.hide_floating(frame);
-            return true;
+        } else if let Some(window) = self.apps.window_of(frame) {
+            acted.closing = if quit { self.apps.windows_with(window) } else { vec![window] };
+            for &w in &acted.closing {
+                self.ask_to_close(w, quit);
+            }
+        } else {
+            return acted;
         }
-        let Some(window) = self.apps.window_of(frame) else { return false };
-        for w in self.apps.windows_with(window) {
-            self.ask_to_close(w, true);
-        }
-        true
+        acted.by = Some(By::System);
+        acted
     }
 
     /// Ask window `window`'s app to close it. Asked again before it has answered,
@@ -62,6 +94,13 @@ impl Desktop {
         if !self.apps.owned_by(p.window, from) {
             return Err(format!("no window {} of yours", p.window));
         }
+        self.close_settled(
+            p.window,
+            match p.answer {
+                CloseAnswer::Holding => CloseOutcome::Holding,
+                CloseAnswer::Refuse => CloseOutcome::Refuse,
+            },
+        );
         if self.closing.remove(&p.window).is_some()
             && p.answer == CloseAnswer::Holding
             && let Some(frame) = self.apps.frame_of(p.window)
@@ -84,6 +123,7 @@ impl Desktop {
                 app.as_deref().unwrap_or("an app")
             );
             self.outbox.push(Out::Respond { id: request, result: Ok(Value::Null) });
+            self.close_settled(window, CloseOutcome::Timeout);
             self.window_ended(request);
             if let Some(app) = app
                 && self.apps.frame_of_app(&app).is_none()
@@ -99,6 +139,18 @@ impl Desktop {
         }
     }
 
+    /// Asking to close window `window` ended in `how`: tell the scripts that asked.
+    fn close_settled(&mut self, window: u64, how: CloseOutcome) {
+        for mut asked in std::mem::take(&mut self.asked_closes) {
+            asked.settle(window, how);
+            if asked.waiting() {
+                self.asked_closes.push(asked);
+            } else {
+                self.outbox.push(Out::Respond { id: asked.id, result: Ok(asked.answer()) });
+            }
+        }
+    }
+
     /// When [`Desktop::close_overdue`] next has something to do.
     pub(super) fn next_overdue(&self) -> Option<Instant> {
         self.closing.values().map(|c| c.until).min()
@@ -109,6 +161,9 @@ impl Desktop {
         // A window shown leaves a ghost that fades and shrinks away, its
         // app gone or not (it crashed, or was killed).
         let frame = self.apps.frame_of_request(request);
+        if let Some(w) = frame.and_then(|f| self.apps.window_of(f)) {
+            self.close_settled(w, CloseOutcome::Done);
+        }
         let ghost = frame.is_some_and(|f| wm::is_window(&self.scene, f) && self.scene.ghost(f));
         if !self.apps.close_request(&mut self.scene, request) {
             return;

@@ -184,6 +184,10 @@ on is brought forward, so what it asks can be seen. A floating window is only hi
 | `move-to-workspace-3` | Move Window to Workspace 3 | `Mod+Sys+Shift+3`, `Sys+Alt+Shift+3` |
 | `move-to-workspace-4` | Move Window to Workspace 4 | `Mod+Sys+Shift+4`, `Sys+Alt+Shift+4` |
 
+A script asks for any action with `osctl inspect action ID`, or an `action` event to
+the compositor's `inspect_input`, which answers with who did it (`widget`, `app`,
+`system` or `none`) and how a close ended: `done`, `holding`, `refuse` or `timeout`.
+
 ### Navigation
 
 The compositor's, so a switch device or a dial can move through a window. Enter and

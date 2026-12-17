@@ -112,6 +112,58 @@
       ],
       "type": "object"
     },
+    "ActionBy": {
+      "description": "Who did an action.",
+      "oneOf": [
+        {
+          "const": "widget",
+          "description": "The focused widget.",
+          "type": "string"
+        },
+        {
+          "const": "app",
+          "description": "The app, which was sent it.",
+          "type": "string"
+        },
+        {
+          "const": "system",
+          "description": "The compositor.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "Nobody: nothing there does it, or not now.",
+          "type": "string"
+        }
+      ]
+    },
+    "ActionDone": {
+      "description": "What became of an action `inspect_input` asked for.",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/ActionBy"
+        },
+        "close": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CloseOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For `close-window` and `quit-app`: what the app did about it."
+        }
+      },
+      "required": [
+        "action",
+        "by"
+      ],
+      "type": "object"
+    },
     "ActivateParams": {
       "description": "Params of `activate`: bring app `app` forward, its topmost window raised and\nfocused (restored if minimized), or launch it if it has none open. Then the\ncaller's floating window hides. Only the assistant may ask.",
       "properties": {
@@ -1509,6 +1561,31 @@
         {
           "const": "refuse",
           "description": "The window stays open.",
+          "type": "string"
+        }
+      ]
+    },
+    "CloseOutcome": {
+      "description": "How asking an app to close a window, or to quit, ended. Quitting, with several\nwindows asked, is the last of these that any of them came to.",
+      "oneOf": [
+        {
+          "const": "done",
+          "description": "The app closed it.",
+          "type": "string"
+        },
+        {
+          "const": "timeout",
+          "description": "The app didn't answer in time, so the system closed it.",
+          "type": "string"
+        },
+        {
+          "const": "holding",
+          "description": "The app is seeing to it: asking about unsaved changes, say.",
+          "type": "string"
+        },
+        {
+          "const": "refuse",
+          "description": "The app kept it open.",
           "type": "string"
         }
       ]
@@ -3229,6 +3306,31 @@
             "dy"
           ],
           "type": "object"
+        },
+        {
+          "description": "An action, by its id (`undo`, `close-window`, `mail.archive`; see\n`docs/keymap.md`), done as if its keys had been pressed where the focus is,\nwhatever they are. With `window`, that window is brought forward first.",
+          "properties": {
+            "action": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "action",
+              "type": "string"
+            },
+            "window": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "action"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -3384,8 +3486,14 @@
       "type": "object"
     },
     "InspectInputResult": {
-      "description": "Result of `inspect_input`: how many events were handled.",
+      "description": "Result of `inspect_input`: how many events were handled, and what became of\neach `action` among them, in order.",
       "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/ActionDone"
+          },
+          "type": "array"
+        },
         "applied": {
           "format": "uint32",
           "minimum": 0,

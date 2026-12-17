@@ -265,7 +265,7 @@ pub const SERVICE: &str = "compositor";
 /// `inspect_input` feeds pointer and keyboard input to the desktop as if a
 /// person had moved, clicked and typed, so tools can drive apps' windows (to
 /// check a UI change, say). It answers once every event has been handled, in
-/// order. Since such input could do anything a person can, it's refused unless
+/// order, and any app asked to close a window has answered or run out of time. Since such input could do anything a person can, it's refused unless
 /// the compositor was started allowing it (`--inject`, off unless given), refused
 /// to apps whatever they're granted, and refused while a prompt waits for the
 /// person, so it can never answer one.
@@ -643,11 +643,56 @@ pub struct InspectInputParams {
     pub events: Vec<InputEvent>,
 }
 
-/// Result of `inspect_input`: how many events were handled.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+/// Result of `inspect_input`: how many events were handled, and what became of
+/// each `action` among them, in order.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InspectInputResult {
     pub applied: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<ActionDone>,
+}
+
+/// What became of an action `inspect_input` asked for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ActionDone {
+    pub action: String,
+    pub by: ActionBy,
+    /// For `close-window` and `quit-app`: what the app did about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close: Option<CloseOutcome>,
+}
+
+/// Who did an action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum ActionBy {
+    /// The focused widget.
+    Widget,
+    /// The app, which was sent it.
+    App,
+    /// The compositor.
+    System,
+    /// Nobody: nothing there does it, or not now.
+    None,
+}
+
+/// How asking an app to close a window, or to quit, ended. Quitting, with several
+/// windows asked, is the last of these that any of them came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum CloseOutcome {
+    /// The app closed it.
+    Done,
+    /// The app didn't answer in time, so the system closed it.
+    Timeout,
+    /// The app is seeing to it: asking about unsaved changes, say.
+    Holding,
+    /// The app kept it open.
+    Refuse,
 }
 
 /// Result of `inspect_background`: what the desktop background is and what
@@ -763,6 +808,14 @@ pub enum InputEvent {
         y: Option<f32>,
         dx: f32,
         dy: f32,
+    },
+    /// An action, by its id (`undo`, `close-window`, `mail.archive`; see
+    /// `docs/keymap.md`), done as if its keys had been pressed where the focus is,
+    /// whatever they are. With `window`, that window is brought forward first.
+    Action {
+        action: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window: Option<u64>,
     },
 }
 

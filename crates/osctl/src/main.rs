@@ -178,7 +178,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...] \
 | set NODE PROP=VALUE... [--window N | --app ID] | reset [NODE [PROP...]] [--window N | --app ID]) [--json yes]
        osctl [--socket PATH] inspect (click (X Y | --node N | --text T) [--right yes] [--double yes] [--mods cmd,shift,...] \
-| move (X Y | --node N | --text T) | type TEXT... | key KEY [--mods ...] | scroll DX DY [X Y | --node N | --text T] \
+| move (X Y | --node N | --text T) | type TEXT... | key KEY [--mods ...] | action ID | scroll DX DY [X Y | --node N | --text T] \
 | drag X1 Y1 X2 Y2 [--steps N] [--pace MS]) [--window N | --app ID] [--settle MS]
        osctl [--socket PATH] screenshot OUT.png [--app ID]
        osctl boot (status | tryboot)";

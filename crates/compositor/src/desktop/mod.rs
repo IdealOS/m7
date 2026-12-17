@@ -1004,6 +1004,8 @@ pub struct Desktop {
     revealing: HashMap<NodeId, Instant>,
     /// Windows whose apps were asked to close them, and haven't answered.
     closing: HashMap<u64, closing::Closing>,
+    /// Scripts' requests waiting to hear how those end.
+    asked_closes: Vec<closing::AskedCloses>,
     /// How long they have to (`window.close_grace_ms`).
     close_grace: std::time::Duration,
 }
@@ -1134,6 +1136,7 @@ impl Desktop {
             injected_input: false,
             revealing: HashMap::new(),
             closing: HashMap::new(),
+            asked_closes: Vec::new(),
             close_grace: CLOSE_GRACE,
         }
     }
