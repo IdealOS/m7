@@ -53,6 +53,12 @@ if remote '[ -d /usr/share/idealos/apps/notes ]'; then
 else
 	remote 'rm -rf /opt/idealos/apps/counter /opt/idealos/apps/notes'
 fi
+# An image built before apps ran from their sources has an install-apps (in the
+# read-only image, so not replaced here) that passes over a pushed folder with no
+# app.js and installs the image's own, older app. It gets one, saying nothing:
+# app-host installs sources.json when a folder has both.
+old_installer=""
+remote 'grep -q sources.json /usr/libexec/idealos/install-apps' || old_installer=1
 apps=0
 # shellcheck disable=SC2086 # $fixtures is a pattern to expand
 for dist in "$REPO"/apps/*/dist $fixtures; do
@@ -69,8 +75,13 @@ for dist in "$REPO"/apps/*/dist $fixtures; do
 		push "/opt/idealos/apps/$name/manifest.json" 644 <"$dist/manifest.json"
 	fi
 	push "/opt/idealos/apps/$name/sources.json" 644 <"$dist/sources.json"
-	# A bundle pushed before apps ran from their sources would be installed instead.
-	remote "rm -f /opt/idealos/apps/$name/app.js"
+	if [ -n "$old_installer" ]; then
+		echo '// The app is in sources.json: this file is for images whose install-apps looks for app.js.' |
+			push "/opt/idealos/apps/$name/app.js" 644
+	else
+		# A bundle pushed before apps ran from their sources.
+		remote "rm -f /opt/idealos/apps/$name/app.js"
+	fi
 	# The images it ships with (see tools/build-app.ts), stored as blobs at install.
 	for asset in "$dist"/assets/*; do
 		[ -f "$asset" ] || continue

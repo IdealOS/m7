@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use app_host::install::{plain_folder_name, scan};
+use app_host::install::{code_file, plain_folder_name, scan};
 
 struct Dir(PathBuf);
 impl Drop for Dir {
@@ -60,4 +60,16 @@ fn skips_backups_and_duplicate_ids() {
         "{dup}"
     );
     assert!(dup.contains(&format!("which {} already gives", dir.0.join("notes").display())), "{dup}");
+}
+
+/// tools/deploy-to-pi leaves a placeholder app.js beside the sources, for a device
+/// whose installer is from before apps ran from them.
+#[test]
+fn an_apps_sources_win_over_a_bundle_beside_them() {
+    let dir = Dir(std::env::temp_dir().join(format!("ah-both-{}", std::process::id())));
+    app(&dir.0, "notes", "org.idealos.notes");
+    let notes = dir.0.join("notes");
+    assert_eq!(code_file(&notes), Some(notes.join("app.js")));
+    std::fs::write(notes.join("sources.json"), "{}").unwrap();
+    assert_eq!(code_file(&notes), Some(notes.join("sources.json")));
 }
