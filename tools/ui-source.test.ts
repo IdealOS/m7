@@ -39,6 +39,10 @@ test("a place in the app's sources is the place itself, no map needed", () => {
   const { repo, app } = scratch();
   try {
     writeFileSync(join(app, "dist", "sources.json"), "{}");
+    // Built 30 s ago, after the source (60 s ago): an edit now is newer, even
+    // where writing both takes less than the file system's clock resolution.
+    const built = new Date(Date.now() - 30_000);
+    utimesSync(join(app, "dist", "sources.json"), built, built);
     const s = source(app, "apps/x/src/main.ts:3:3", repo);
     assert.deepEqual({ ...s, text: undefined }, { file: "src/main.ts", line: 3, col: 3, stale: false, text: undefined });
     writeFileSync(join(app, "src", "main.ts"), "changed\n");
