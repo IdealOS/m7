@@ -7,8 +7,8 @@ accessibility device or a test script can ask for the same thing in the same way
 
 > **Status** (epic [#935](https://github.com/IdealOS/m7/issues/935)). The
 > compositor does the editing, window, navigation and system actions, and apps do
-> the ones they declare. Still to come: `close-window`, `quit-app`, `show-shortcuts`
-> and `next-keymap`, which do nothing yet.
+> the ones they declare. Still to come: `show-shortcuts` and `next-keymap`, which do
+> nothing yet.
 
 The vocabulary and chords are in `crates/protocol/src/keymap.rs`, the default keymap in
 `crates/protocol/src/keymap.json`, and what each action does in
@@ -151,7 +151,12 @@ The focused widget's, if it can, or else the app's.
 
 ### Windows and workspaces
 
-The compositor's. `close-window` and `quit-app` ask the app first.
+The compositor's. `close-window` and `quit-app` ask the app first, as the close button
+does; `quit-app` asks each of its windows. The app closes the window, or answers that
+it's `holding` on (it's asking about unsaved changes, say) or `refuse`s. If it does none
+of those within the setting `window.close_grace_ms` (1000 unless set, from 100 to 60000),
+the system closes the window, and ends the app if that was its last. A window that holds
+on is brought forward, so what it asks can be seen. A floating window is only hidden.
 
 | Action | Does | Keys |
 |---|---|---|

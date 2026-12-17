@@ -96,20 +96,26 @@ impl Desktop {
         self.apps.floating_frame_of_app(ASSISTANT_APP).filter(|&f| !self.wm.is_minimized(f))
     }
 
+    /// Show window `frame` above the others, restored if it was minimized, on
+    /// the workspace it's in.
+    pub(super) fn bring_forward(&mut self, frame: NodeId) {
+        if self.wm.is_minimized(frame) {
+            return self.restore(frame);
+        }
+        let ws = self.prop(frame, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
+        if ws != self.workspace {
+            self.switch_workspace(ws);
+        }
+        self.scene.raise(frame);
+        self.restack();
+        self.mark_active();
+    }
+
     /// `activate`, from the assistant: bring app `app`'s topmost window forward,
     /// or launch the app if it has none; then hide the assistant.
     pub(super) fn activate(&mut self, app: &str) {
         match self.apps.frame_of_app(app).filter(|&f| !self.apps.is_floating(f)) {
-            Some(frame) if self.wm.is_minimized(frame) => self.restore(frame),
-            Some(frame) => {
-                let ws = self.prop(frame, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
-                if ws != self.workspace {
-                    self.switch_workspace(ws);
-                }
-                self.scene.raise(frame);
-                self.restack();
-                self.mark_active();
-            }
+            Some(frame) => self.bring_forward(frame),
             None => self.request(None, "session", "launch", json!({"app": app})),
         }
         if let Some(frame) = self.shown_floating() {

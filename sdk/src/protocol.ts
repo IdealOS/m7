@@ -344,6 +344,12 @@ export type AdoptResult = { conn: number };
 /** A system service's connection: it may claim names and tap the bus. */
 export type AdoptSystem = { trust: SystemTrust };
 
+/**
+ * Params of `answer_close`: the answer to a `Close` for window
+ * `window`, one of the asking app's own.
+ */
+export type AnswerCloseParams = { window: number; answer: CloseAnswer };
+
 /** Params of `launch` and `stop`. */
 export type AppParams = {
   /** The app id, such as `org.idealos.notes`. */
@@ -800,6 +806,16 @@ export type Clipboard = {
    */
   image?: ClipImage | null;
 };
+
+/** What an app does about a `Close`, other than closing the window. */
+export type CloseAnswer =
+  /**
+   * It's seeing to it, and will close the window itself if it's to close: it's
+   * asking the user about unsaved changes, say. It has as long as it likes.
+   */
+  | "holding"
+  /** The window stays open. */
+  | "refuse";
 
 /** How a video frame's YCbCr values map to RGB: the matrix and the range of values. */
 export type Colour = {
@@ -4078,10 +4094,13 @@ export type WindowEvent =
   /** The window's content area changed size (the user resized or maximized it). */
   | { kind: "resized"; width: number; height: number }
   /**
-   * The user asked to close the window. It stays until the app cancels the
-   * request (or answers it).
+   * The user asked to close the window, or (`quit`) the whole app, all of whose
+   * windows are asked. The app closes it by cancelling the request, or answers
+   * with `answer_close` that it's holding on or won't. If it does neither in time
+   * (the setting `window.close_grace_ms`), the system closes the window, and ends
+   * the app if it was the last one.
    */
-  | { kind: "close" }
+  | { kind: "close"; quit?: boolean }
   /**
    * The window was minimized: it's off the screen until it's shown again, so the
    * app may stop drawing into it.

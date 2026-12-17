@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, SceneOp, StyleError, WindowEvent } from "./protocol.ts";
+import type { AnswerCloseParams, CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, SceneOp, StyleError, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 
 /** Where this module starts, so debug names pass over its frames. */
@@ -1839,8 +1839,16 @@ export interface WindowOptions {
    * adds `:root { --control-pad-x: 6px; --control-height: 26px }`.
    */
   style?: string | (() => string);
-  /** Called when the user clicks the close button; return false to keep the window. */
-  onClose?: () => boolean | void;
+  /**
+   * Called when the user closes the window (its button, or the keys for it) or
+   * quits the app, which asks every window. Return nothing to let it close;
+   * `false` to hold on to it while you see to something (ask about unsaved
+   * changes, say), then `close()` it yourself if it's to close; or `"refuse"` to
+   * keep it. An app that doesn't answer within a second (the setting
+   * `window.close_grace_ms`) has its window closed for it, so don't do slow work
+   * here: hold on, and do it after.
+   */
+  onClose?: () => boolean | "refuse" | void;
   /**
    * The app's own items in the menu behind the button at the title bar's right
    * end, after the About item every window has (which shows the app's version,
@@ -1996,7 +2004,11 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
         } else if (event.kind === "hidden") {
           options.onHidden?.();
         } else if (event.kind === "close") {
-          if (options.onClose?.() !== false) close();
+          const answer = options.onClose?.();
+          if (answer !== false && answer !== "refuse") return close();
+          const params: AnswerCloseParams = { window: w!.id, answer: answer === false ? "holding" : "refuse" };
+          // It's gone already if the answer came too late.
+          request("compositor", "answer_close", params).catch((e) => logError("close:", e));
         }
       },
       (error) => {

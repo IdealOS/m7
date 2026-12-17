@@ -60,6 +60,7 @@ use readtext::{ReadClick, ReadSel, Spot, Unit};
 
 mod actions;
 mod bound;
+mod closing;
 mod editmenu;
 mod effects;
 mod find;
@@ -198,6 +199,11 @@ pub enum Call {
     KeyRepeat {
         delay: std::time::Duration,
         rate: f32,
+    },
+    /// The `window.close_grace_ms` setting changed: how long an app has to answer
+    /// when it's asked to close a window.
+    CloseGrace {
+        grace: std::time::Duration,
     },
     /// The `appearance.candy_cane_title_bars` setting changed.
     CandyCaneTitleBars {
@@ -730,6 +736,19 @@ const SWITCHER: NodeId = (1 << 40) + 10_000;
 /// The line showing where a dragged row would drop, and the outline on the row.
 const DROP: NodeId = (1 << 40) + 30_000;
 const ROW: f32 = 28.0;
+/// How long an app has to answer when it's asked to close a window, without the
+/// setting `window.close_grace_ms`, and the least and most that can say.
+const CLOSE_GRACE: std::time::Duration = std::time::Duration::from_millis(1000);
+const CLOSE_GRACES_MS: (f64, f64) = (100.0, 60_000.0);
+
+/// The time a `window.close_grace_ms` setting's value asks for.
+pub fn close_grace_from(value: Option<&Value>) -> std::time::Duration {
+    match value.and_then(Value::as_f64) {
+        Some(ms) => std::time::Duration::from_millis(ms.clamp(CLOSE_GRACES_MS.0, CLOSE_GRACES_MS.1) as u64),
+        None => CLOSE_GRACE,
+    }
+}
+
 /// How long the window switcher stays up after Alt+Tab.
 const SWITCHER_SHOWS: Duration = Duration::from_millis(1200);
 /// During a resize, the app is told its new size at most this often, so a layout
@@ -983,6 +1002,10 @@ pub struct Desktop {
     /// New windows' frames held back until their app's first commit, each with
     /// when it fades in without one.
     revealing: HashMap<NodeId, Instant>,
+    /// Windows whose apps were asked to close them, and haven't answered.
+    closing: HashMap<u64, closing::Closing>,
+    /// How long they have to (`window.close_grace_ms`).
+    close_grace: std::time::Duration,
 }
 
 impl Desktop {
@@ -1110,6 +1133,8 @@ impl Desktop {
             frame_stats: protocol::scene::FrameStats::default(),
             injected_input: false,
             revealing: HashMap::new(),
+            closing: HashMap::new(),
+            close_grace: CLOSE_GRACE,
         }
     }
 

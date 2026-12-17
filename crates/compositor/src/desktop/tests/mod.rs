@@ -10,6 +10,7 @@ mod animation;
 mod app_actions;
 mod bound;
 mod canvas;
+mod closing;
 mod drawing;
 mod edit_menu;
 mod effects;

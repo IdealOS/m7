@@ -241,6 +241,24 @@
       ],
       "type": "object"
     },
+    "AnswerCloseParams": {
+      "description": "Params of `answer_close`: the answer to a `Close` for window\n`window`, one of the asking app's own.",
+      "properties": {
+        "answer": {
+          "$ref": "#/$defs/CloseAnswer"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window",
+        "answer"
+      ],
+      "type": "object"
+    },
     "AppParams": {
       "description": "Params of `launch` and `stop`.",
       "properties": {
@@ -1479,6 +1497,21 @@
         "text"
       ],
       "type": "object"
+    },
+    "CloseAnswer": {
+      "description": "What an app does about a `Close`, other than closing the window.",
+      "oneOf": [
+        {
+          "const": "holding",
+          "description": "It's seeing to it, and will close the window itself if it's to close: it's\nasking the user about unsaved changes, say. It has as long as it likes.",
+          "type": "string"
+        },
+        {
+          "const": "refuse",
+          "description": "The window stays open.",
+          "type": "string"
+        }
+      ]
     },
     "Colour": {
       "description": "How a video frame's YCbCr values map to RGB: the matrix and the range of values.",
@@ -10860,11 +10893,14 @@
           "type": "object"
         },
         {
-          "description": "The user asked to close the window. It stays until the app cancels the\nrequest (or answers it).",
+          "description": "The user asked to close the window, or (`quit`) the whole app, all of whose\nwindows are asked. The app closes it by cancelling the request, or answers\nwith `answer_close` that it's holding on or won't. If it does neither in time\n(the setting `window.close_grace_ms`), the system closes the window, and ends\nthe app if it was the last one.",
           "properties": {
             "kind": {
               "const": "close",
               "type": "string"
+            },
+            "quit": {
+              "type": "boolean"
             }
           },
           "required": [
