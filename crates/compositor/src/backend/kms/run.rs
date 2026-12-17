@@ -575,6 +575,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             }
             if ready.input {
                 d.read((w, h), &mut inputs)?;
+                if let Some(connected) = d.take_connected() {
+                    let outs = desktop.set_devices(connected);
+                    if let Some(b) = &bridge {
+                        b.send(outs);
+                    }
+                    d.set_pads(desktop.pads());
+                }
             }
             d.repeat(Instant::now(), &mut inputs);
             input_at = Instant::now();
@@ -622,6 +629,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     d.set_caps_lock_control(desktop.caps_lock_control());
                     let (delay, rate) = desktop.key_repeat();
                     d.set_key_repeat(delay, rate);
+                    d.set_pads(desktop.pads());
                 }
                 // Input a tool injected (--inject) is measured as a person's is.
                 if desktop.seat.cursor() != cursor {

@@ -45,9 +45,11 @@ impl Keymaps {
         Keymaps { chosen: profiles[0].name.clone(), profiles, doc: None, apps: Vec::new(), capturing: None }
     }
 
-    /// The profile in use: the first if the one chosen is gone.
-    fn current(&self) -> &Profile {
-        self.named(&self.chosen).unwrap_or(&self.profiles[0])
+    /// The profile in use: `own`, a keyboard's, if there is one, or else the one
+    /// chosen; the first if that's gone.
+    fn current(&self, own: Option<&str>) -> &Profile {
+        let own = own.and_then(|name| self.named(name));
+        own.or_else(|| self.named(&self.chosen)).unwrap_or(&self.profiles[0])
     }
 
     fn named(&self, name: &str) -> Option<&Profile> {
@@ -82,8 +84,8 @@ impl Desktop {
         self.apply_keymap();
     }
 
-    fn apply_keymap(&mut self) {
-        let profile = self.keymaps.current();
+    pub(super) fn apply_keymap(&mut self) {
+        let profile = self.keymaps.current(self.devices.profile());
         log::info!(
             "desktop: the {} keymap: Mod is {:?}, Sys is {:?}",
             profile.name,
@@ -94,10 +96,10 @@ impl Desktop {
         self.keymap = Keymap::layered(&self.keymaps.apps, &profile.keys);
     }
 
-    /// Use the profile after the one in use.
+    /// Use the profile after the one in use (but on a keyboard with its own).
     pub(super) fn next_keymap(&mut self) {
         let k = &self.keymaps;
-        let at = k.profiles.iter().position(|p| p.name == k.current().name).unwrap_or(0);
+        let at = k.profiles.iter().position(|p| p.name == k.current(None).name).unwrap_or(0);
         let next = k.profiles[(at + 1) % k.profiles.len()].name.clone();
         self.switch_keymap(&next);
     }
@@ -223,6 +225,12 @@ impl Desktop {
         apps
     }
 
+    /// Whether `window` is the app's that asks.
+    pub(super) fn is_window_of(&self, from: &Sender, window: u64) -> bool {
+        let theirs = self.apps.app_of_window(window);
+        matches!(from, Sender::App { app, .. } if theirs.as_ref() == Some(app))
+    }
+
     /// `capture_chord`, from Settings: request `id` is answered by the next keys.
     pub(super) fn capture_chord(
         &mut self,
@@ -230,8 +238,7 @@ impl Desktop {
         from: &Sender,
         p: &CaptureChordParams,
     ) -> Result<(), String> {
-        let theirs = self.apps.app_of_window(p.window);
-        if !matches!(from, Sender::App { app, .. } if theirs.as_ref() == Some(app)) {
+        if !self.is_window_of(from, p.window) {
             return Err(format!("no window {} of yours", p.window));
         }
         self.end_capture(None);

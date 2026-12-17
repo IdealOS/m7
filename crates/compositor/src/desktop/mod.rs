@@ -61,6 +61,7 @@ use readtext::{ReadClick, ReadSel, Spot, Unit};
 mod actions;
 mod bound;
 mod closing;
+mod devices;
 mod editmenu;
 mod effects;
 mod find;
@@ -83,6 +84,7 @@ mod system;
 mod text;
 mod workspaces;
 
+pub use devices::{Connected, DEVICE_PREFIX};
 pub use keymaps::{CHOSEN_KEY as KEYMAP_CHOSEN_KEY, PROFILE_PREFIX as KEYMAP_PROFILE_PREFIX};
 
 /// A request (or a cancel) addressed to the compositor, or the answer to one the
@@ -180,6 +182,10 @@ pub enum Call {
         chosen: Option<String>,
         doc: Option<String>,
         profiles: Vec<Profile>,
+    },
+    /// What the user set for keyboards and macro pads changed: all of it, by device id.
+    DeviceKeys {
+        keys: std::collections::BTreeMap<String, protocol::pad::DeviceKeys>,
     },
     /// An app was installed, changed or removed: every app's own keys, from its
     /// package, by app id.
@@ -939,6 +945,8 @@ pub struct Desktop {
     keymap: Keymap,
     /// The profiles and apps' keys it's made from.
     keymaps: keymaps::Keymaps,
+    /// Keyboards with keys of their own, and macro pads.
+    devices: devices::Devices,
     /// How many times its usual step the scroll wheel scrolls (`input.scroll_speed`).
     scroll_speed: f32,
     /// The time zone the menu bar's clock shows (`time.zone`); the device's own without it.
@@ -1114,6 +1122,7 @@ impl Desktop {
             mod_keys: ModKeys::MAC,
             keymap: Keymap::system(),
             keymaps: keymaps::Keymaps::new(),
+            devices: devices::Devices::default(),
             time_zone: None,
             caps_lock_control: false,
             key_repeat: (

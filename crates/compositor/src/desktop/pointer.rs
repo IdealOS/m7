@@ -17,6 +17,10 @@ impl Desktop {
             self.media_key(key);
             return (Effect::default(), self.drain());
         }
+        if let Input::Keyboard { device } = input {
+            self.typing_on(device);
+            return (Effect::default(), self.drain());
+        }
         // Asleep, the input that wakes the display goes nowhere else (see crate::sleep).
         match self.sleep.judge(&input, Instant::now()) {
             sleep::Verdict::Handle => {}
@@ -81,7 +85,9 @@ impl Desktop {
                 effect
             }
             Input::Modifiers(_) => Effect::default(), // handled above
-            Input::Media(_) => Effect::default(),     // handled above
+            Input::PadButton { device, code } => self.pad_pressed(device, code),
+            Input::Keyboard { .. } => Effect::default(), // handled above
+            Input::Media(_) => Effect::default(),        // handled above
         };
         (effect, self.drain())
     }

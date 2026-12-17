@@ -1015,6 +1015,13 @@ export type DescribeKeymapParams = {
   value?: unknown;
 };
 
+/** A part of the answer to `watch_devices`. */
+export type DeviceEvent =
+  /** Every device there is now. */
+  | { kind: "devices"; devices: InputDevice[] }
+  /** A pad's button was pressed: the kernel's number for it. */
+  | { kind: "pressed"; device: string; button: number };
+
 /**
  * Params of `diff`: document `id` from just after change set `from` (0 for
  * before it was created) to just after change set `to`.
@@ -1433,6 +1440,16 @@ export type InfoResult = {
 /** A mouse button `inspect_input` presses. */
 export type InputButton = "primary" | "secondary";
 
+/** A keyboard or macro pad. */
+export type InputDevice = {
+  /**
+   * Its USB vendor and product, and its serial number or else where it's plugged
+   * in: `feed:6060:0001`, `feed:6060@usb-1.2`. The same each time.
+   */
+  id: string;
+  name: string;
+};
+
 /** One event of `inspect_input`. Points are on screen, in logical pixels. */
 export type InputEvent =
   /** The pointer moves to a point. */
@@ -1471,7 +1488,12 @@ export type InputEvent =
    * `docs/keymap.md`), done as if its keys had been pressed where the focus is,
    * whatever they are. With `window`, that window is brought forward first.
    */
-  | { kind: "action"; action: string; window?: number | null };
+  | { kind: "action"; action: string; window?: number | null }
+  /**
+   * Button `button` of macro pad `device` (as `input.devices/<id>` names it, plugged
+   * in or not): what the pad's map says it does.
+   */
+  | { kind: "pad_button"; device: string; button: number };
 
 /** Modifier keys held for an `inspect_input` key or click. */
 export type InputMods = {
@@ -4058,6 +4080,14 @@ export type VolumeParams = {
   /** 0 (silent) to 1; values outside are clamped. */
   volume: number;
 };
+
+/**
+ * Params of `watch_devices` (a streamed request): which keyboards and macro pads
+ * are plugged in, then each change, as `DeviceEvent`s. While window `window` is on
+ * top, a pad's button pressed is told too, and does nothing else. Only Settings may
+ * ask, for a window of its own.
+ */
+export type WatchDevicesParams = { window: number };
 
 /**
  * A part of `watch`'s streamed answer.

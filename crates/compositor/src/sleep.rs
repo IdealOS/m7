@@ -122,7 +122,8 @@ impl Sleep {
             | Input::Pinch { .. } => true,
             // A modifier pressed or let go: the seat still follows it (see Desktop::input).
             Input::Modifiers(_) => true,
-            Input::Media(_) => false,
+            Input::PadButton { .. } => true,
+            Input::Keyboard { .. } | Input::Media(_) => false,
         };
         if !wakes || now.saturating_duration_since(since) < GRACE {
             return Verdict::Ignore;

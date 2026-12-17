@@ -17,6 +17,11 @@ pub enum Step {
         action: Action,
         window: Option<u64>,
     },
+    /// A button of the macro pad with this id.
+    PadButton {
+        device: String,
+        button: u32,
+    },
 }
 
 /// What `events` stand for, in order, or why one can't be read.
@@ -27,18 +32,21 @@ pub fn steps(events: &[InputEvent]) -> Result<Vec<Step>, String> {
             InputEvent::Action { action, window } => {
                 steps.push(Step::Action { action: action.parse()?, window: *window })
             }
+            InputEvent::PadButton { device, button } => {
+                steps.push(Step::PadButton { device: device.clone(), button: *button })
+            }
             e => steps.extend(inputs(std::slice::from_ref(e))?.into_iter().map(Step::Input)),
         }
     }
     Ok(steps)
 }
 
-/// The inputs `events` stand for: none for an action, which isn't one.
+/// The inputs `events` stand for: none for an action or a pad's button, which aren't.
 fn inputs(events: &[InputEvent]) -> Result<Vec<Input>, String> {
     let mut out = Vec::new();
     for e in events {
         match e {
-            InputEvent::Action { .. } => {}
+            InputEvent::Action { .. } | InputEvent::PadButton { .. } => {}
             InputEvent::Move { x, y } => out.push(Input::MotionTo { x: *x, y: *y }),
             InputEvent::Down { button } => out.push(press(*button, true)),
             InputEvent::Up { button } => out.push(press(*button, false)),

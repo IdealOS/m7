@@ -900,6 +900,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `run_action` | `{window, action}` | `{action, by}`: hides the assistant and has that window's app do one of its actions (`by` is `app`, or `none` if it can't now). Only the assistant may ask |
 | `describe_keymap` | `{name, value?}` | `{mod_key, sys_key, shipped, actions: [{action, label, kind, app?, keys, defaults}]}`: every action with its keys (`{chord, label, context, from}`) in a keymap profile (see [keymap.md](keymap.md#profiles)). Only Settings and tools may ask |
 | `capture_chord` | `{window}` | `{chord?}`, once keys with Mod, Sys or Alt are pressed in the asking app's window `window`; they do nothing else. None after Escape or a click. Only Settings may ask |
+| `watch_devices` (streamed) | `{window}` | `{kind: "devices", devices: [{id, name}]}`, the keyboards and macro pads plugged in, now and as they change; and while the asking app's window `window` is on top, `{kind: "pressed", device, button}` for a pad's button, which does nothing else. Only Settings may ask |
 | `screen` | none | `{width, height, workspace, workspaces}` |
 | `check_style` | `{css}` | `{error?, errors?}`: each mistake as `{line, col, message}`, `error` the first |
 | `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |

@@ -7,7 +7,7 @@ accessibility device or a test script can ask for the same thing in the same way
 
 > **Status** (epic [#935](https://github.com/IdealOS/m7/issues/935)). The
 > compositor does the editing, window, navigation and system actions, and apps do
-> the ones they declare. Still to come: a keymap for each device.
+> the ones they declare.
 
 The vocabulary and chords are in `crates/protocol/src/keymap.rs`, the default keymap in
 `crates/protocol/src/keymap.json`, and what each action does in
@@ -98,6 +98,39 @@ so on screen and is kept as the setting.
 Settings > Keyboard lists every action with its keys and where they come from. It asks
 the compositor what a profile comes to (`describe_keymap`) and for the next keys pressed
 (`capture_chord`), which do nothing else.
+
+## Devices
+
+A keyboard can have a profile of its own, and a macro pad a map of its own. Each is a
+setting, `input.devices/<id>`, where the id is the USB vendor and product with the serial
+number (`feed:6060:A1`), or else the port it's in (`feed:6060@usb-0000:01:00.0-1.2`), so
+it's the same each time it's plugged in. The parts of one device, such as a keyboard and
+its volume knob, have one id.
+
+```json
+{"name": "PC Keyboard", "profile": "PC-style"}
+{"name": "Desk Pad", "pad": {
+  "Base": {"global": {"183": "undo", "184": ["copy", "next-window", "paste"], "185": "switch-layer:Music"},
+           "app:org.idealos.photos": {"183": "photos.rotate"}},
+  "Music": {"global": {"183": "media-play-pause", "185": "switch-layer:Base"}}}}
+```
+
+- **A keyboard's `profile`** is used while it's typed on, in place of `input.keymap`. A
+  keyboard without one uses that.
+- **A `pad`'s keys are buttons**, by the kernel's number for each. They're never chords
+  and type nothing, and one that's not in the map does nothing. A button asks for an
+  action, a list of them in order, or another layer of the pad (`switch-layer:<name>`).
+- **A button is looked up** in the pad's layer, for the app on top and then `global`, and
+  then in `Base` the same way. A pad starts in `Base`, and stays in a layer until a
+  button switches it or the desktop restarts.
+
+Only devices that Linux sees as keyboards are here: most pads send keys. One that only
+has joystick buttons isn't. The hosted desktop on a Mac doesn't know its keyboards
+apart, but a script can press a pad's buttons anywhere (`pad_button` in
+`inspect_input`).
+
+Settings > Keyboard lists the devices. While it's on top, a pad's button pressed is shown
+there and does nothing else (`watch_devices`).
 
 ## Actions
 
