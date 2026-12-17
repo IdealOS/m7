@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { AnswerCloseParams, CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, SceneOp, StyleError, WindowEvent } from "./protocol.ts";
+import type { ActionDone, AnswerCloseParams, CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 
 /** Where this module starts, so debug names pass over its frames. */
@@ -2027,6 +2027,18 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
  * none open) and hide the asking app's floating window. Only the assistant may. */
 export function activateApp(app: string): Promise<void> {
   return request("compositor", "activate", { app }).then(() => undefined);
+}
+
+/** What the app of the window behind the asking app's floating one says it does
+ * there. Only the assistant may ask. */
+export function windowActions(): Promise<WindowActionsResult> {
+  return request<WindowActionsResult>("compositor", "window_actions");
+}
+
+/** Hide the asking app's floating window and have window `window`'s app do
+ * `action`, one of its {@link windowActions}. Only the assistant may. */
+export function runAction(window: number, action: string): Promise<ActionDone> {
+  return request<ActionDone>("compositor", "run_action", { window, action });
 }
 
 /** What's on the compositor's clipboard: its text, the document it came from,

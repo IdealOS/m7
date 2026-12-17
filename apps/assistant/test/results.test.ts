@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { Hit } from "@idealos/sdk";
 import type { Match } from "../src/match.ts";
-import { choosable, context, Latest, OneAtATime, openersOf, PER_KIND, rows, searchesDocs, shortened, when } from "../src/results.ts";
+import { choosable, context, Latest, OneAtATime, openersOf, PER_KIND, rows, searchesDocs, shortened, when, NO_ACTIONS } from "../src/results.ts";
 
 const NOW = Date.UTC(2026, 11, 12, 18);
 const DAY = 86_400_000;
@@ -36,7 +36,7 @@ test("apps come first, then documents grouped by kind in a fixed order, a few of
     hit("c1", "Contact", "Marta Lund"),
     hit("x1", "MailAccount", "not searched, not shown"),
   ];
-  const list = rows([mail], hits, new Map([["Email", "Mail"]]), NOW);
+  const list = rows([mail], NO_ACTIONS, hits, new Map([["Email", "Mail"]]), NOW);
   assert.deepEqual(
     list.map((r) => (r.kind === "heading" ? `# ${r.text}` : r.kind === "app" ? r.name : r.title)),
     ["# Apps", "Mail", "# Contacts", "Marta Lund", "# Mail", "Lunch?", "Re: Lunch?", "Lunch photos", "# To-dos", "Mail the forms"],
@@ -49,9 +49,9 @@ test("apps come first, then documents grouped by kind in a fixed order, a few of
 });
 
 test("headings aren't chosen", () => {
-  const list = rows([mail], [hit("c1", "Contact", "Marta")], new Map(), NOW);
+  const list = rows([mail], NO_ACTIONS, [hit("c1", "Contact", "Marta")], new Map(), NOW);
   assert.deepEqual(choosable(list).map((r) => r.key), ["a:org.idealos.mail", "d:c1"]);
-  assert.deepEqual(rows([], [], new Map(), NOW), []);
+  assert.deepEqual(rows([], NO_ACTIONS, [], new Map(), NOW), []);
 });
 
 test("a document's context is its snippet, or else when it changed", () => {
@@ -62,7 +62,7 @@ test("a document's context is its snippet, or else when it changed", () => {
   assert.equal(when(Date.UTC(2026, 0, 5), NOW), "2026-01-05");
   assert.equal(shortened("Mark where the tomatoes go, and the marigolds by the fence.", 30), "Mark where the tomatoes go…");
   assert.equal(shortened("short", 30), "short");
-  const [, untitled] = rows([], [hit("1", "Todo", "")], new Map(), NOW);
+  const [, untitled] = rows([], NO_ACTIONS, [hit("1", "Todo", "")], new Map(), NOW);
   assert.ok(untitled?.kind === "doc" && untitled.title === "Untitled");
 });
 
@@ -104,4 +104,12 @@ test("searches run one at a time, and only the newest waiting one runs next", as
   await new Promise((r) => setTimeout(r, 0));
   one.ask("marta");
   assert.deepEqual(ran, ["ma", "mart", "marta"], "idle again: runs at once");
+});
+
+test("the window's actions come after the apps, under its title, with their keys", () => {
+  const actions = [{ action: "mail.archive", label: "Archive", keys: "⇧⌘A", enabled: true }, { action: "x.y", label: "Arrange", enabled: true }];
+  const list = rows([mail], { title: "Mail", actions }, [hit("c1", "Contact", "Arne")], new Map(), NOW);
+  assert.deepEqual(list.map((r) => r.key), ["h:apps", "a:org.idealos.mail", "h:actions", "x:mail.archive", "x:x.y", "h:Contact", "d:c1"]);
+  assert.deepEqual(list[2], { kind: "heading", key: "h:actions", text: "Mail" });
+  assert.deepEqual(list[3], { kind: "action", key: "x:mail.archive", id: "mail.archive", title: "Archive", keys: "⇧⌘A" });
 });

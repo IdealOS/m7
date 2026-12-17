@@ -7503,6 +7503,24 @@
       ],
       "type": "object"
     },
+    "RunActionParams": {
+      "description": "Params of `run_action`: hide the assistant and have window `window`'s app do\n`action`, one it declares. Answered with an `ActionDone`. Only the assistant\nmay ask.",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window",
+        "action"
+      ],
+      "type": "object"
+    },
     "Sample": {
       "description": "How busy the device is: one reading, with rates since the one before.",
       "properties": {
@@ -10908,6 +10926,64 @@
       },
       "required": [
         "enabled"
+      ],
+      "type": "object"
+    },
+    "WindowAction": {
+      "description": "One of `actions`.",
+      "properties": {
+        "action": {
+          "description": "Its id, such as `print` or `mail.archive`.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Whether the app can do it now.",
+          "type": "boolean"
+        },
+        "keys": {
+          "description": "The keys that ask for it now, as they're shown to the user.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "label",
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "WindowActionsResult": {
+      "description": "Result of `window_actions`: what the app of the window behind the assistant says\nit does there, for the assistant to find by name. Only the assistant may ask.",
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/WindowAction"
+          },
+          "type": "array"
+        },
+        "title": {
+          "description": "The window's title.",
+          "type": "string"
+        },
+        "window": {
+          "description": "None if there's no window.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "actions"
       ],
       "type": "object"
     },

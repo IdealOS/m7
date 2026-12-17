@@ -24,6 +24,7 @@ mod paths;
 mod pointer;
 mod prompts;
 mod scrolling;
+mod shortcut_sheet;
 mod styles;
 mod surfaces;
 mod system;

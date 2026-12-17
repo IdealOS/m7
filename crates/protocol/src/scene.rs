@@ -328,6 +328,8 @@ pub mod method {
     pub const SLEEP: &str = "sleep";
     pub const WAKE: &str = "wake";
     pub const ACTIVATE: &str = "activate";
+    pub const WINDOW_ACTIONS: &str = "window_actions";
+    pub const RUN_ACTION: &str = "run_action";
 }
 
 /// The assistant: its floating window is the one the launch key (Command-Space)
@@ -341,6 +343,43 @@ pub const ASSISTANT_APP: &str = "org.idealos.assistant";
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ActivateParams {
     pub app: String,
+}
+
+/// Result of `window_actions`: what the app of the window behind the assistant says
+/// it does there, for the assistant to find by name. Only the assistant may ask.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WindowActionsResult {
+    /// None if there's no window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<u64>,
+    /// The window's title.
+    pub title: String,
+    pub actions: Vec<WindowAction>,
+}
+
+/// One of [`WindowActionsResult::actions`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WindowAction {
+    /// Its id, such as `print` or `mail.archive`.
+    pub action: String,
+    pub label: String,
+    /// The keys that ask for it now, as they're shown to the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<String>,
+    /// Whether the app can do it now.
+    pub enabled: bool,
+}
+
+/// Params of `run_action`: hide the assistant and have window `window`'s app do
+/// `action`, one it declares. Answered with an [`ActionDone`]. Only the assistant
+/// may ask.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RunActionParams {
+    pub window: u64,
+    pub action: String,
 }
 
 /// A rectangle on screen, in logical pixels.

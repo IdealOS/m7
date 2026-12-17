@@ -3018,6 +3018,13 @@ export type Run = {
   underline?: boolean;
 };
 
+/**
+ * Params of `run_action`: hide the assistant and have window `window`'s app do
+ * `action`, one it declares. Answered with an `ActionDone`. Only the assistant
+ * may ask.
+ */
+export type RunActionParams = { window: number; action: string };
+
 /** How busy the device is: one reading, with rates since the one before. */
 export type Sample = {
   /** Seconds since the device started. */
@@ -4108,6 +4115,29 @@ export type WifiNetwork = {
 
 /** Params of `set_wifi`. */
 export type WifiParams = { enabled: boolean };
+
+/** One of `actions`. */
+export type WindowAction = {
+  /** Its id, such as `print` or `mail.archive`. */
+  action: string;
+  label: string;
+  /** Whether the app can do it now. */
+  enabled: boolean;
+  /** The keys that ask for it now, as they're shown to the user. */
+  keys?: string | null;
+};
+
+/**
+ * Result of `window_actions`: what the app of the window behind the assistant says
+ * it does there, for the assistant to find by name. Only the assistant may ask.
+ */
+export type WindowActionsResult = {
+  /** The window's title. */
+  title: string;
+  actions: WindowAction[];
+  /** None if there's no window. */
+  window?: number | null;
+};
 
 /** A part of `open_window`'s streamed answer. */
 export type WindowEvent =

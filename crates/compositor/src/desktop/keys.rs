@@ -14,6 +14,10 @@ impl Desktop {
         if cancel && self.cancel_pending() {
             return Effect::default();
         }
+        // Any other key puts the shortcut sheet away, and does what it does.
+        if self.global_action(&chord) != Some(Standard::ShowShortcuts.into()) {
+            self.hide_shortcuts();
+        }
         if self.menu.is_some() {
             // An open menu has the keyboard, but for the system's own chords.
             match self.global_action(&chord) {

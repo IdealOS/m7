@@ -76,6 +76,7 @@ mod pointer;
 mod prompts;
 mod readtext;
 mod requests;
+mod shortcuts;
 mod surfaces;
 mod system;
 mod text;

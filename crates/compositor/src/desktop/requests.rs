@@ -327,21 +327,28 @@ impl Desktop {
                 }
                 Err(e) => self.outbox.push(fail(e)),
             },
-            method::ACTIVATE => {
+            method::ACTIVATE | method::WINDOW_ACTIONS | method::RUN_ACTION => {
                 let from_assistant =
                     matches!(&from, Sender::App { app, .. } if app == protocol::scene::ASSISTANT_APP);
                 if !from_assistant {
-                    let message = "only the assistant may activate apps".to_owned();
+                    let message = format!("only the assistant may ask for {method}");
                     let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
                     return self.outbox.push(Out::Respond { id, result: Err(e) });
                 }
-                match parse::<protocol::scene::ActivateParams>(params) {
-                    Ok(p) => {
+                let result = match method {
+                    method::ACTIVATE => parse::<protocol::scene::ActivateParams>(params).map(|p| {
                         self.activate(&p.app);
-                        self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
+                        Value::Null
+                    }),
+                    method::RUN_ACTION => {
+                        parse(params).and_then(|p| self.run_action(&p)).map(|done| json!(done))
                     }
-                    Err(e) => self.outbox.push(fail(e)),
-                }
+                    _ => Ok(json!(self.actions_behind())),
+                };
+                self.outbox.push(match result {
+                    Ok(v) => Out::Respond { id, result: Ok(v) },
+                    Err(e) => fail(e),
+                });
             }
             method::ANSWER_CLOSE => {
                 let answered = parse(params).and_then(|p| self.close_answered(&from, p));
