@@ -296,6 +296,25 @@ export type AccountParams = {
 /** `accounts`' answer: every connected account, in the order they were connected. */
 export type AccountsResult = { accounts: Account[] };
 
+/** Who did an action. */
+export type ActionBy =
+  /** The focused widget. */
+  | "widget"
+  /** The app, which was sent it. */
+  | "app"
+  /** The compositor. */
+  | "system"
+  /** Nobody: nothing there does it, or not now. */
+  | "none";
+
+/** What became of an action `inspect_input` asked for. */
+export type ActionDone = {
+  action: string;
+  by: ActionBy;
+  /** For `close-window` and `quit-app`: what the app did about it. */
+  close?: CloseOutcome | null;
+};
+
 /**
  * Params of `activate`: bring app `app` forward, its topmost window raised and
  * focused (restored if minimized), or launch it if it has none open. Then the
@@ -343,6 +362,12 @@ export type AdoptResult = { conn: number };
 
 /** A system service's connection: it may claim names and tap the bus. */
 export type AdoptSystem = { trust: SystemTrust };
+
+/**
+ * Params of `answer_close`: the answer to a `Close` for window
+ * `window`, one of the asking app's own.
+ */
+export type AnswerCloseParams = { window: number; answer: CloseAnswer };
 
 /** Params of `launch` and `stop`. */
 export type AppParams = {
@@ -800,6 +825,30 @@ export type Clipboard = {
    */
   image?: ClipImage | null;
 };
+
+/** What an app does about a `Close`, other than closing the window. */
+export type CloseAnswer =
+  /**
+   * It's seeing to it, and will close the window itself if it's to close: it's
+   * asking the user about unsaved changes, say. It has as long as it likes.
+   */
+  | "holding"
+  /** The window stays open. */
+  | "refuse";
+
+/**
+ * How asking an app to close a window, or to quit, ended. Quitting, with several
+ * windows asked, is the last of these that any of them came to.
+ */
+export type CloseOutcome =
+  /** The app closed it. */
+  | "done"
+  /** The app didn't answer in time, so the system closed it. */
+  | "timeout"
+  /** The app is seeing to it: asking about unsaved changes, say. */
+  | "holding"
+  /** The app kept it open. */
+  | "refuse";
 
 /** How a video frame's YCbCr values map to RGB: the matrix and the range of values. */
 export type Colour = {
@@ -1389,7 +1438,13 @@ export type InputEvent =
    * Scrolling, in pixels, at a point if one's given (else where the pointer
    * is): positive `dy` moves content up.
    */
-  | { kind: "scroll"; dx: number; dy: number; x?: number | null; y?: number | null };
+  | { kind: "scroll"; dx: number; dy: number; x?: number | null; y?: number | null }
+  /**
+   * An action, by its id (`undo`, `close-window`, `mail.archive`; see
+   * `docs/keymap.md`), done as if its keys had been pressed where the focus is,
+   * whatever they are. With `window`, that window is brought forward first.
+   */
+  | { kind: "action"; action: string; window?: number | null };
 
 /** Modifier keys held for an `inspect_input` key or click. */
 export type InputMods = {
@@ -1444,8 +1499,11 @@ export type InspectBackgroundResult = {
 /** Params of `inspect_input`: the events, in the order they're handled. */
 export type InspectInputParams = { events: InputEvent[] };
 
-/** Result of `inspect_input`: how many events were handled. */
-export type InspectInputResult = { applied: number };
+/**
+ * Result of `inspect_input`: how many events were handled, and what became of
+ * each `action` among them, in order.
+ */
+export type InspectInputResult = { applied: number; actions?: ActionDone[] };
 
 /**
  * What a window takes in the compositor, by the compositor's own count: its
@@ -4078,10 +4136,13 @@ export type WindowEvent =
   /** The window's content area changed size (the user resized or maximized it). */
   | { kind: "resized"; width: number; height: number }
   /**
-   * The user asked to close the window. It stays until the app cancels the
-   * request (or answers it).
+   * The user asked to close the window, or (`quit`) the whole app, all of whose
+   * windows are asked. The app closes it by cancelling the request, or answers
+   * with `answer_close` that it's holding on or won't. If it does neither in time
+   * (the setting `window.close_grace_ms`), the system closes the window, and ends
+   * the app if it was the last one.
    */
-  | { kind: "close" }
+  | { kind: "close"; quit?: boolean }
   /**
    * The window was minimized: it's off the screen until it's shown again, so the
    * app may stop drawing into it.

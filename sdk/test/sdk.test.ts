@@ -261,6 +261,27 @@ test("a window is built once, committed per microtask, and clicks reach handlers
   await win.closed;
 });
 
+test("onClose can hold on to the window or refuse, and says so", async () => {
+  const host = fresh();
+  let answer: boolean | "refuse" | undefined = false;
+  const opened = openWindow({ title: "Draft", onClose: () => answer }, () => label({ text: "hi" }));
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 3, width: 100, height: 100 });
+  const win = await opened;
+  const answers = () => host.requests.filter((r) => r.method === "answer_close").map((r) => r.params);
+  s.part({ kind: "close" });
+  assert.deepEqual(answers(), [{ window: 3, answer: "holding" }]);
+  answer = "refuse";
+  s.part({ kind: "close", quit: true });
+  assert.deepEqual(answers()[1], { window: 3, answer: "refuse" });
+  assert.ok(!s.cancelled);
+  answer = undefined;
+  s.part({ kind: "close" });
+  assert.ok(s.cancelled, "closing it is the answer");
+  assert.equal(answers().length, 2);
+  await win.closed;
+});
+
 test("a window's app menu items follow a signal, and choosing one calls onMenu", async () => {
   const host = fresh();
   const [items, setItems] = signal(["New"]);

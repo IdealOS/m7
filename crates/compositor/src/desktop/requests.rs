@@ -107,6 +107,10 @@ impl Desktop {
                 log::info!("desktop: keys repeat after {} ms, {rate} times a second", delay.as_millis());
                 self.key_repeat = (delay, rate);
             }
+            Call::CloseGrace { grace } => {
+                log::info!("desktop: apps have {} ms to close a window", grace.as_millis());
+                self.close_grace = grace;
+            }
             Call::SleepAfter { after } => {
                 match after {
                     Some(a) => log::info!("desktop: sleeps after {} minutes without input", a.as_secs() / 60),
@@ -139,24 +143,8 @@ impl Desktop {
             Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
             Call::Cancel { id } if self.highlight.is_some_and(|h| h.id == id) => self.end_highlight(false),
             Call::Cancel { id } => {
-                // A window shown leaves a ghost that fades and shrinks away, its
-                // app gone or not (it crashed, or was killed).
-                let frame = self.apps.frame_of_request(id);
-                let ghost = frame.is_some_and(|f| wm::is_window(&self.scene, f) && self.scene.ghost(f));
-                if self.apps.close_request(&mut self.scene, id) {
-                    log::info!("apps: closed a window (request {id} ended)");
-                    if let Some(f) = frame {
-                        self.revealing.remove(&f);
-                        self.spill_snow_cap(f);
-                        if ghost {
-                            let a = crate::winanim::close(self.scene.reduce_motion());
-                            self.scene.animate_window(f, a);
-                        }
-                    }
-                    self.forget_gone();
-                    self.inspect_chosen();
-                    self.mark_active();
-                }
+                self.asked_closes.retain(|a| a.id != id);
+                self.window_ended(id);
             }
             Call::Doc { node, event } => self.doc_changed(node, event),
             Call::Audio(status) => {
@@ -355,6 +343,13 @@ impl Desktop {
                     Err(e) => self.outbox.push(fail(e)),
                 }
             }
+            method::ANSWER_CLOSE => {
+                let answered = parse(params).and_then(|p| self.close_answered(&from, p));
+                self.outbox.push(match answered {
+                    Ok(()) => Out::Respond { id, result: Ok(Value::Null) },
+                    Err(e) => fail(e),
+                });
+            }
             method::COMMIT => {
                 let window = params.get("window").and_then(Value::as_u64);
                 let held = self.held_slider();
@@ -502,8 +497,10 @@ impl Desktop {
                 self.outbox.push(Out::Respond { id, result });
             }
             method::INSPECT_INPUT => {
-                let result = self.inspect_input(&from, params);
-                self.outbox.push(Out::Respond { id, result });
+                // Nothing yet if an app has still to say whether it closes a window.
+                if let Some(result) = self.inspect_input(id, &from, params).transpose() {
+                    self.outbox.push(Out::Respond { id, result });
+                }
             }
             method::INSPECT_PICK => match self.may_inspect(&from) {
                 Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
@@ -646,8 +643,14 @@ impl Desktop {
     /// the three gates hold: this compositor allows it, the sender is no app, and
     /// no prompt waits for the person (checked before every event, as one may
     /// open part way through).
-    pub(super) fn inspect_input(&mut self, from: &Sender, params: Value) -> Result<Value, BusError> {
-        use protocol::scene::{InspectInputParams, InspectInputResult, MAX_INPUT_EVENTS};
+    pub(super) fn inspect_input(
+        &mut self,
+        id: u64,
+        from: &Sender,
+        params: Value,
+    ) -> Result<Option<Value>, BusError> {
+        use crate::injected::Step;
+        use protocol::scene::{InspectInputParams, MAX_INPUT_EVENTS};
         let refuse = |code: &str, message: String| BusError { code: code.into(), message };
         if !self.injected_input {
             return Err(refuse(
@@ -663,21 +666,32 @@ impl Desktop {
         if p.events.len() > MAX_INPUT_EVENTS {
             return Err(refuse(code::BAD_REQUEST, format!("at most {MAX_INPUT_EVENTS} events a request")));
         }
-        let inputs = crate::injected::inputs(&p.events).map_err(|e| refuse(code::BAD_REQUEST, e))?;
+        let steps = crate::injected::steps(&p.events).map_err(|e| refuse(code::BAD_REQUEST, e))?;
         // What the inputs send is held here and put back after, so it goes out
         // ahead of this answer, as the backends' own input would.
         let mut sent = std::mem::take(&mut self.outbox);
-        for (n, input) in inputs.into_iter().enumerate() {
+        let mut asked = closing::AskedCloses::new(id, p.events.len() as u32);
+        for (n, step) in steps.into_iter().enumerate() {
             if !self.prompts.is_empty() {
                 self.outbox.splice(0..0, sent);
                 let message =
                     format!("a prompt is waiting for the person; {n} inputs were handled before it");
                 return Err(refuse(code::PERMISSION_DENIED, message));
             }
-            let (_, outs) = self.input(input);
-            sent.extend(outs);
+            sent.extend(match step {
+                Step::Input(input) => self.input(input).1,
+                Step::Action { action, window } => {
+                    let (done, closing, outs) = self.do_action(&action, window);
+                    asked.add(done, closing);
+                    outs
+                }
+            });
         }
         self.outbox.splice(0..0, sent);
-        Ok(serde_json::to_value(InspectInputResult { applied: p.events.len() as u32 }).unwrap())
+        if asked.waiting() {
+            self.asked_closes.push(asked);
+            return Ok(None);
+        }
+        Ok(Some(asked.answer()))
     }
 }

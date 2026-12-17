@@ -50,6 +50,7 @@ impl Desktop {
         if self.settling.as_ref().is_some_and(|s| now >= s.until) {
             self.settle();
         }
+        self.close_overdue(now);
         if self.switcher_until.is_some_and(|t| now >= t) {
             self.switcher_until = None;
             self.scene.apply(SceneOp::Destroy { id: SWITCHER });
@@ -173,6 +174,7 @@ impl Desktop {
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let minute = now + Duration::from_secs(60 - secs % 60);
         let wake = self.switcher_until.map_or(minute, |t| t.min(minute));
+        let wake = self.next_overdue().map_or(wake, |t| t.min(wake));
         let wake = self.settling.as_ref().map_or(wake, |s| s.until.min(wake));
         let wake = self.revealing.values().fold(wake, |w, t| w.min(*t));
         let wake = match &self.drag {

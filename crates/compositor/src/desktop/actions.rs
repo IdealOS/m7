@@ -3,6 +3,7 @@
 //! [`Desktop::act`].
 
 use protocol::keymap::{Action, ActionKind, Bindings, Chord, Context, KeyStyle, ModKey, Standard};
+use protocol::scene::{ActionBy, ActionDone};
 use serde::Deserialize;
 
 use super::*;
@@ -31,15 +32,17 @@ pub(super) struct Acted {
     /// None if nothing here does it.
     pub by: Option<By>,
     pub effect: Effect,
+    /// The windows whose apps it asked to close them.
+    pub closing: Vec<u64>,
 }
 
 impl Acted {
     fn by(by: By) -> Acted {
-        Acted { by: Some(by), effect: Effect::default() }
+        Acted::if_by(true, by)
     }
 
     fn if_by(done: bool, by: By) -> Acted {
-        Acted { by: done.then_some(by), effect: Effect::default() }
+        Acted { by: done.then_some(by), ..Acted::default() }
     }
 }
 
@@ -115,18 +118,36 @@ impl Desktop {
     /// asked for it goes on as typing.
     pub(super) fn act(&mut self, action: &Action) -> Acted {
         let Action::Standard(action) = action else {
-            return Acted { by: self.app_action(action), effect: Effect::default() };
+            return Acted { by: self.app_action(action), ..Acted::default() };
         };
         match action.kind() {
             ActionKind::System => Acted::if_by(self.system_action(*action), By::System),
             ActionKind::Window => self.window_action(*action),
             ActionKind::Navigation => Acted::if_by(self.navigate(*action), By::System),
             ActionKind::Edit => match EditCmd::of(*action) {
-                Some(cmd) => Acted { by: self.edit_action(cmd), effect: Effect::default() },
+                Some(cmd) => Acted { by: self.edit_action(cmd), ..Acted::default() },
                 None => Acted::default(),
             },
-            ActionKind::App => Acted { by: self.app_action(&(*action).into()), effect: Effect::default() },
+            ActionKind::App => Acted { by: self.app_action(&(*action).into()), ..Acted::default() },
         }
+    }
+
+    /// Do `action` as a script asks for it, in window `window` if it names one: what
+    /// became of it, the windows it asked apps to close, and what to send.
+    pub fn do_action(&mut self, action: &Action, window: Option<u64>) -> (ActionDone, Vec<u64>, Vec<Out>) {
+        self.relayout();
+        let there = match window {
+            Some(w) => self.apps.frame_of(w).map(|f| self.bring_forward(f)).is_some(),
+            None => true,
+        };
+        let acted = if there { self.act(action) } else { Acted::default() };
+        let by = match acted.by {
+            Some(By::Widget) => ActionBy::Widget,
+            Some(By::App) => ActionBy::App,
+            Some(By::System) => ActionBy::System,
+            None => ActionBy::None,
+        };
+        (ActionDone { action: action.to_string(), by, close: None }, acted.closing, self.drain())
     }
 
     /// The id of the app whose window is on top.
@@ -222,6 +243,8 @@ impl Desktop {
             NextWindow => return self.cycle_windows(WindowManager::raise_next),
             PreviousWindow => return self.cycle_windows(WindowManager::raise_previous),
             NextWindowSameApp => self.raise_next_of_app(),
+            CloseWindow => return self.close_top(false),
+            QuitApp => return self.close_top(true),
             MinimizeWindow => self.minimize_top(),
             RestoreWindow => self.restore_last(),
             MaximizeWindow => self.maximize_top(),
@@ -253,7 +276,7 @@ impl Desktop {
         }
         self.restack();
         self.show_switcher(raised);
-        Acted { by: Some(By::System), effect: Effect { raised, ..Effect::default() } }
+        Acted { by: Some(By::System), effect: Effect { raised, ..Effect::default() }, ..Acted::default() }
     }
 
     /// Move the focus, or what's in view. False if there's nothing to do it to.

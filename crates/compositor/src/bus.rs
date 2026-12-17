@@ -340,6 +340,10 @@ pub const CURVE_FROM_KEY: &str = "display.curve_text_from";
 /// The setting that turns the scroll wheel around (scrolling down moves the
 /// content down, as on a touchpad): `true` or `false`. Off without it.
 pub const REVERSE_SCROLL_KEY: &str = "input.reverse_scroll";
+/// The setting for how long an app has to answer when it's asked to close a window
+/// or quit, in milliseconds, before the system does it (see
+/// [`crate::desktop::close_grace_from`]).
+pub const CLOSE_GRACE_KEY: &str = "window.close_grace_ms";
 /// The setting for how far the scroll wheel scrolls, as a multiple of its usual
 /// step: a number from [`crate::input::SCROLL_SPEEDS`]'s least to its most. 1 without it.
 pub const SCROLL_SPEED_KEY: &str = "input.scroll_speed";
@@ -410,6 +414,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         SYS_KEY_KEY,
         KEY_REPEAT_DELAY_KEY,
         KEY_REPEAT_RATE_KEY,
+        CLOSE_GRACE_KEY,
         TIME_ZONE_KEY,
         LANGUAGE_KEY,
     ]
@@ -440,6 +445,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_scroll_speed: Option<f32> = None;
         let mut last_mod_keys: Option<ModKeys> = None;
+        let mut last_close_grace = None;
         let mut last_key_repeat: Option<(std::time::Duration, f32)> = None;
         let mut last_zone: Option<Option<String>> = None;
         let mut last_language: Option<Option<String>> = None;
@@ -520,6 +526,12 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_key_repeat != Some(repeat) {
                 last_key_repeat = Some(repeat);
                 sent.push(Call::KeyRepeat { delay: repeat.0, rate: repeat.1 });
+            }
+            let grace =
+                crate::desktop::close_grace_from(latest(CLOSE_GRACE_KEY).and_then(|d| d.data.get("value")));
+            if last_close_grace != Some(grace) {
+                last_close_grace = Some(grace);
+                sent.push(Call::CloseGrace { grace });
             }
             let zone = name_setting(latest(TIME_ZONE_KEY).and_then(|d| d.data.get("value")));
             if last_zone.as_ref() != Some(&zone) {
