@@ -349,7 +349,12 @@ impl Desktop {
                 });
             }
             method::DESCRIBE_KEYMAP | method::CAPTURE_CHORD => {
-                if !matches!(&from, Sender::App { app, .. } if app == protocol::scene::SETTINGS_APP) {
+                // A tool may look, too.
+                let may = match &from {
+                    Sender::App { app, .. } => app == protocol::scene::SETTINGS_APP,
+                    _ => method == method::DESCRIBE_KEYMAP,
+                };
+                if !may {
                     let message = format!("only Settings may ask for {method}");
                     let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
                     return self.outbox.push(Out::Respond { id, result: Err(e) });

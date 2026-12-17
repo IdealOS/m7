@@ -47,7 +47,7 @@ import {
 
 /** How long to wait for keys to be pressed, before giving up. */
 const CAPTURE_MS = 5 * 60_000;
-const NAME_W = 220;
+const NAME_W = 165;
 
 /** A chord the user pressed for an action, that's something else's. */
 interface Taking {
@@ -108,7 +108,10 @@ export function keymapPart(shown: () => boolean, window: () => number): UiNode {
   };
   effect(() => {
     if (!shown()) return;
-    const name = current();
+    // Not `current`, which follows the answer, so this would ask again for ever.
+    // A profile that's gone comes to the same as the first.
+    const chosen = doc(CHOSEN_KEY)?.data.value;
+    const name = typeof chosen === "string" ? chosen : DEFAULT_PROFILE;
     const value = stored(name);
     untrack(() => describe(name, value));
   });
@@ -182,20 +185,18 @@ export function keymapPart(shown: () => boolean, window: () => number): UiNode {
       { gap: 4 },
       hstack(
         { gap: 8, align: "center" },
-        label({ text: () => a().label, w: NAME_W, truncate: true }),
+        vstack({ gap: 1, w: NAME_W }, label({ text: () => a().label }), muted(() => originText(a()))),
         each(
           () => a().keys,
           (k) => `${k.context} ${k.chord}`,
           (k) =>
             hstack(
               { gap: 6, align: "center" },
-              label({ text: () => k().label, w: 84 }),
+              label({ text: () => `${k().label}${placeText(k())}`, w: 172 }),
               button({ icon: "x", onClick: () => change((p, d) => removeKeys(p, d, untrack(k))) }),
-              muted(() => placeText(k())),
             ),
-          { gap: 2, w: 190 },
+          { gap: 2, grow: 1 },
         ),
-        label({ text: () => originText(a()), color: "$muted", size: 13, grow: 1, truncate: true }),
         button({ label: "Put Back", hidden: () => !changed(a()), onClick: () => change((p, d) => putBack(p, d, untrack(a))) }),
         button({ label: () => (waits() ? "Press Keys…" : "Add Keys"), onClick: () => void capture(untrack(a)) }),
       ),
@@ -288,7 +289,7 @@ export function keymapPart(shown: () => boolean, window: () => number): UiNode {
       () => described()?.sys_key ?? "ctrl",
       () => modifierChoices(described()?.mod_key),
       (key) => change((p) => ({ ...p, sys_key: key })),
-      "Held too for windows and workspaces.",
+      "For windows and workspaces.",
     ),
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
     hstack({ padding: [8, 0, 0, 0] }, textField({ placeholder: "Find an action or keys", value: search, onChange: setSearch, w: 260 })),

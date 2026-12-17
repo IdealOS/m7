@@ -384,11 +384,11 @@ pub struct RunActionParams {
     pub action: String,
 }
 
-/// Settings: only it may ask for `describe_keymap` and `capture_chord`.
+/// Settings: the one app that may ask for `describe_keymap` and `capture_chord`.
 pub const SETTINGS_APP: &str = "org.idealos.settings";
 
 /// Params of `describe_keymap`: what every action's keys are with a keymap
-/// profile, in use or not. Only Settings may ask.
+/// profile, in use or not. Only Settings and tools may ask.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DescribeKeymapParams {

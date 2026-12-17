@@ -565,7 +565,7 @@ impl ModKeys {
         (mod_key != sys).then_some(ModKeys { mod_key, sys })
     }
 
-    /// What the `input.mod_key` and `input.sys_key` settings ask for: Mac-style
+    /// What a profile's `mod_key` and `sys_key` ask for: Mac-style
     /// without them. A Sys that's missing, or the same as Mod, is the usual one
     /// beside that Mod.
     pub fn from_settings(mod_key: Option<ModKey>, sys: Option<ModKey>) -> ModKeys {

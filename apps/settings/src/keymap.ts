@@ -173,9 +173,9 @@ export function originText(action: KeymapAction): string {
   return action.keys.some((k) => k.from === "app") ? "From the app" : "Default";
 }
 
-/** Where some keys hold, if that isn't simply wherever their action is. */
+/** Where some keys hold, to follow them, if that isn't simply wherever their action is. */
 export function placeText(keys: KeymapKeys): string {
-  const places: Record<string, string> = { text: "in text", terminal: "in terminals", surface: "in pages" };
+  const places: Record<string, string> = { text: " in text", terminal: " in terminals", surface: " in pages" };
   return places[keys.context] ?? "";
 }
 

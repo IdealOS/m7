@@ -1,4 +1,4 @@
-// The Input section's scroll speed, apart from the widgets so it can be tested:
+// The Mouse section's scroll speed and the Keyboard section's key repeat, apart from the widgets so it can be tested:
 // the `input.scroll_speed` setting the compositor follows, a multiple of the
 // wheel's usual step (crates/compositor/src/input.rs keeps it within the same
 // bounds).

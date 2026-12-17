@@ -1006,7 +1006,7 @@ export type DefaultPrinter = {
 
 /**
  * Params of `describe_keymap`: what every action's keys are with a keymap
- * profile, in use or not. Only Settings may ask.
+ * profile, in use or not. Only Settings and tools may ask.
  */
 export type DescribeKeymapParams = {
   /** The profile. One of the shipped ones is itself, whatever `value` says. */

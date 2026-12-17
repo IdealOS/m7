@@ -1,4 +1,18 @@
 {
-  "docs": [{ "type": "Setting", "data": { "key": "input.key_repeat_delay", "value": 350 } }],
+  "docs": [
+    { "type": "Setting", "data": { "key": "input.key_repeat_delay", "value": 350 } },
+    { "type": "Setting", "data": { "key": "input.keymap", "value": "My Keys" } },
+    {
+      "type": "Setting",
+      "data": {
+        "key": "input.keymaps/My Keys",
+        "value": {
+          "mod_key": "ctrl",
+          "sys_key": "command",
+          "keys": { "global": { "Mod+Alt+M": "maximize-window", "Sys+Alt+Up": false, "Mod+M": false, "Sys+Alt+Down": false } }
+        }
+      }
+    }
+  ],
   "steps": ["Keyboard"]
 }

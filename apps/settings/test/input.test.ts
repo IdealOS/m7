@@ -1,4 +1,4 @@
-// The Input section's scroll speed and key repeat.
+// The Mouse section's scroll speed and the Keyboard section's key repeat.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

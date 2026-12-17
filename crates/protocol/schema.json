@@ -1963,7 +1963,7 @@
       "type": "object"
     },
     "DescribeKeymapParams": {
-      "description": "Params of `describe_keymap`: what every action's keys are with a keymap\nprofile, in use or not. Only Settings may ask.",
+      "description": "Params of `describe_keymap`: what every action's keys are with a keymap\nprofile, in use or not. Only Settings and tools may ask.",
       "properties": {
         "name": {
           "description": "The profile. One of the shipped ones is itself, whatever `value` says.",
