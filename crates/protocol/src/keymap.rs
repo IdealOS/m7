@@ -175,13 +175,44 @@ pub enum Action {
     /// An app's own: its namespace, a dot and a name, lowercase words joined
     /// with hyphens.
     App(String),
+    /// Use the keymap profile named after the colon: `switch-keymap:PC-style`.
+    SwitchKeymap(String),
 }
+
+/// How [`Action::SwitchKeymap`] starts, before the profile's name.
+const SWITCH_KEYMAP: &str = "switch-keymap:";
 
 impl Action {
     pub fn id(&self) -> &str {
         match self {
             Action::Standard(a) => a.id(),
-            Action::App(id) => id,
+            Action::App(id) | Action::SwitchKeymap(id) => id,
+        }
+    }
+
+    /// What menus and Settings call it, unless its app says otherwise:
+    /// `mail.mark-read` is Mark Read.
+    pub fn label(&self) -> String {
+        match self {
+            Action::Standard(a) => a.label().to_owned(),
+            Action::SwitchKeymap(_) => format!("Use the {} Keymap", self.profile().unwrap_or_default()),
+            Action::App(id) => {
+                let name = id.split_once('.').map_or(id.as_str(), |(_, name)| name);
+                let words = name.split('-').map(|w| {
+                    let mut letters = w.chars();
+                    let first = letters.next().map(|c| c.to_ascii_uppercase());
+                    first.into_iter().chain(letters).collect::<String>()
+                });
+                words.collect::<Vec<_>>().join(" ")
+            }
+        }
+    }
+
+    /// The profile a `switch-keymap` asks for.
+    pub fn profile(&self) -> Option<&str> {
+        match self {
+            Action::SwitchKeymap(id) => id.strip_prefix(SWITCH_KEYMAP),
+            _ => None,
         }
     }
 
@@ -189,6 +220,7 @@ impl Action {
         match self {
             Action::Standard(a) => a.kind(),
             Action::App(_) => ActionKind::App,
+            Action::SwitchKeymap(_) => ActionKind::System,
         }
     }
 }
@@ -210,6 +242,12 @@ impl FromStr for Action {
     fn from_str(id: &str) -> Result<Action, String> {
         if let Some(a) = Standard::from_id(id) {
             return Ok(Action::Standard(a));
+        }
+        if let Some(name) = id.strip_prefix(SWITCH_KEYMAP) {
+            return match profile_name(name) {
+                true => Ok(Action::SwitchKeymap(id.to_owned())),
+                false => Err(format!("action {id:?}: no keymap has that name")),
+            };
         }
         match id.split_once('.') {
             Some((space, name)) if is_kebab(space) && is_kebab(name) => Ok(Action::App(id.to_owned())),
@@ -715,6 +753,74 @@ impl<'de> Deserialize<'de> for Keymap {
     }
 }
 
+/// Whether a profile may have this name: some text, not too long, on one line.
+pub fn profile_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= 40 && name.trim() == name && !name.contains(char::is_control)
+}
+
+/// A keymap the user can choose: which keys Mod and Sys are, and what it changes
+/// in the keys the system and apps come with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub name: String,
+    pub mods: ModKeys,
+    /// Its own bindings. `None` unbinds a chord.
+    pub keys: Keymap,
+}
+
+impl Profile {
+    /// The profiles every device has, the first in use until another is chosen.
+    /// They can't be changed, only copied.
+    pub fn shipped() -> Vec<Profile> {
+        [("Default", ModKeys::MAC), ("PC-style", ModKeys::PC)]
+            .map(|(name, mods)| Profile { name: name.to_owned(), mods, keys: Keymap::default() })
+            .into()
+    }
+
+    /// The profile stored as `value`: `{mod_key, sys_key, keys: {context: {chord:
+    /// action}}}`, with `false` for a chord it unbinds (db drops a `null`). What it
+    /// can't mean is left out, and said in the second part, so one bad line doesn't
+    /// take the user's other keys away.
+    pub fn read(name: &str, value: &serde_json::Value) -> (Profile, Vec<String>) {
+        use serde_json::Value;
+        let mut problems = Vec::new();
+        let mod_key = |key: &str| value.get(key).and_then(Value::as_str).and_then(ModKey::from_name);
+        let mut keys = Keymap::default();
+        for (context, bindings) in value.get("keys").and_then(Value::as_object).into_iter().flatten() {
+            let context: Context = match context.parse() {
+                Ok(c) => c,
+                Err(e) => {
+                    problems.push(e);
+                    continue;
+                }
+            };
+            for (chord, action) in bindings.as_object().into_iter().flatten() {
+                match binding(chord, action) {
+                    Ok((chord, action)) => {
+                        keys.0.entry(context.clone()).or_default().0.insert(chord, action);
+                    }
+                    Err(e) => problems.push(e),
+                }
+            }
+        }
+        let mods = ModKeys::from_settings(mod_key("mod_key"), mod_key("sys_key"));
+        (Profile { name: name.to_owned(), mods, keys }, problems)
+    }
+}
+
+/// One of a stored profile's bindings.
+fn binding(chord: &str, action: &serde_json::Value) -> Result<(Chord, Option<Action>), String> {
+    let c: Chord = chord.parse()?;
+    if matches!(c.key, ChordKey::Char(_)) && !(c.mod_key || c.sys || c.alt) {
+        return Err(format!("{chord} is typing"));
+    }
+    match action {
+        serde_json::Value::Bool(false) => Ok((c, None)),
+        serde_json::Value::String(a) => Ok((c, Some(a.parse()?))),
+        other => Err(format!("{chord}: {other} is not an action")),
+    }
+}
+
 /// A chord that asks for two things at once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conflict {
@@ -734,6 +840,28 @@ impl Keymap {
     /// The built-in keymap.
     pub fn system() -> Keymap {
         serde_json::from_str(DEFAULT_KEYMAP).expect("keymap.json is tested")
+    }
+
+    /// The built-in keymap with `apps`' own keys, and over them `profile`'s. A chord
+    /// the profile binds everywhere means that in every app and text field too,
+    /// whatever they had it for; what's typed into a terminal or a view an app
+    /// draws itself stays theirs.
+    pub fn layered(apps: &[(String, Bindings)], profile: &Keymap) -> Keymap {
+        let mut all = Keymap::system();
+        all.0.extend(apps.iter().map(|(app, b)| (Context::App(app.clone()), b.clone())));
+        let everywhere = profile.0.get(&Context::Global).into_iter().flat_map(|b| &b.0);
+        for (chord, _) in everywhere.filter(|(_, a)| a.is_some()) {
+            for (context, b) in &mut all.0 {
+                if matches!(context, Context::App(_) | Context::Text) {
+                    b.0.remove(chord);
+                }
+            }
+        }
+        for (context, b) in &profile.0 {
+            let under = all.0.entry(context.clone()).or_default();
+            under.0.extend(b.0.iter().map(|(chord, action)| (*chord, action.clone())));
+        }
+        all
     }
 
     /// What `chord` is bound to in `context` alone: `Some(None)` if it's unbound there.
@@ -771,6 +899,63 @@ mod tests {
 
     fn chord(s: &str) -> Chord {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn a_profile_goes_over_apps_keys_and_the_systems() {
+        let bindings = |v: serde_json::Value| serde_json::from_value::<Bindings>(v).unwrap();
+        let mail =
+            ("mail".to_owned(), bindings(serde_json::json!({"Mod+R": "mail.reply", "Mod+J": "mail.junk"})));
+        let (profile, problems) = Profile::read(
+            "Mine",
+            &serde_json::json!({
+                "mod_key": "ctrl",
+                "keys": {
+                    "global": {"Mod+J": "next-window", "Mod+Up": "open", "Mod+W": false, "Sys+9": "switch-keymap:Default"},
+                    "app:mail": {"Mod+W": "mail.archive"},
+                },
+            }),
+        );
+        assert_eq!(problems, [] as [String; 0]);
+        assert_eq!(profile.mods, ModKeys::PC);
+        let all = Keymap::layered(&[mail], &profile.keys);
+        let at = |context: &str, c: &str| all.get(&context.parse().unwrap(), &chord(c)).cloned();
+        let action = |id: &str| Some(Some(id.parse::<Action>().unwrap()));
+        assert_eq!(at("app:mail", "Mod+R"), action("mail.reply"), "an app's own stay");
+        assert_eq!(at("global", "Mod+Q"), action("quit-app"), "as do the system's");
+        assert_eq!(at("global", "Mod+J"), action("next-window"));
+        assert_eq!(at("app:mail", "Mod+J"), None, "what's bound everywhere is, in apps too");
+        assert_eq!(at("text", "Mod+Up"), None, "and in text");
+        assert_eq!(at("global", "Mod+W"), Some(None), "unbound");
+        assert_eq!(at("app:mail", "Mod+W"), action("mail.archive"), "and free for an app");
+        assert_eq!(Keymap::layered(&[], &Keymap::default()), Keymap::system());
+    }
+
+    #[test]
+    fn a_profiles_bad_lines_are_left_out() {
+        let value = serde_json::json!({
+            "mod_key": "hyper",
+            "keys": {"global": {"Mod+K": "undo", "K": "undo", "Mod+KK": "undo", "Mod+L": "nope", "Mod+M": 3}, "moon": {}},
+        });
+        let (profile, problems) = Profile::read("Mine", &value);
+        assert_eq!(profile.mods, ModKeys::MAC);
+        assert_eq!(profile.keys.0[&Context::Global].0.len(), 1);
+        assert_eq!(problems.len(), 5, "{problems:?}");
+        assert_eq!(Profile::read("Mine", &serde_json::json!("x")).0.keys, Keymap::default());
+    }
+
+    #[test]
+    fn switching_names_its_profile() {
+        let a: Action = "switch-keymap:PC-style".parse().unwrap();
+        assert_eq!(
+            (a.profile(), a.kind(), a.id()),
+            (Some("PC-style"), ActionKind::System, "switch-keymap:PC-style")
+        );
+        assert_eq!(a.label(), "Use the PC-style Keymap");
+        assert_eq!("mail.mark-read".parse::<Action>().unwrap().label(), "Mark Read");
+        for bad in ["switch-keymap:", "switch-keymap", "switch-keymap: x"] {
+            assert!(bad.parse::<Action>().is_err(), "{bad:?}");
+        }
     }
 
     #[test]

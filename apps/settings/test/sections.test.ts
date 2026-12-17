@@ -13,6 +13,7 @@ test("each section has a link of its own", () => {
 
 test("anything else opens no section", () => {
   assert.equal(sectionFor("settings:BLUETOOTH"), "Bluetooth", "case doesn't matter");
+  assert.equal(sectionFor("settings:input"), "Keyboard", "its old name");
   for (const bad of ["settings:", "settings:nope", "https://x.example/", "bluetooth", "settings:date & time"]) {
     assert.equal(sectionFor(bad), undefined, bad);
   }

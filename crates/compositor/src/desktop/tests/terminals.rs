@@ -287,7 +287,7 @@ fn the_shell_keeps_ctrl_letters_when_ctrl_is_mod() {
         ]),
     );
     let term = global(&d, w, 2);
-    d.call(Call::ModKeys { keys: protocol::keymap::ModKeys::PC });
+    d.call(Call::Keymaps { chosen: Some("PC-style".into()), doc: None, profiles: vec![] });
     d.set_focus(Some(term));
     let written = |out: &[Out]| {
         out.iter()

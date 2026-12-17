@@ -2,7 +2,7 @@
 //! for, and doing it. Whatever asks (a key, a menu, a script), it comes through
 //! [`Desktop::act`].
 
-use protocol::keymap::{Action, ActionKind, Bindings, Chord, Context, KeyStyle, ModKey, Standard};
+use protocol::keymap::{Action, ActionKind, Chord, Context, Standard};
 use protocol::scene::{ActionBy, ActionDone};
 use serde::Deserialize;
 
@@ -117,6 +117,9 @@ impl Desktop {
     /// Do `action`. What nothing here does says so (`by` is None), and a key that
     /// asked for it goes on as typing.
     pub(super) fn act(&mut self, action: &Action) -> Acted {
+        if let Some(name) = action.profile() {
+            return Acted::if_by(self.switch_keymap(name), By::System);
+        }
         let Action::Standard(action) = action else {
             return Acted { by: self.app_action(action), ..Acted::default() };
         };
@@ -193,17 +196,9 @@ impl Desktop {
             .min_by_key(|k| (!k.mod_key, k.sys, k.alt, k.shift, *k))
     }
 
-    /// How [`Desktop::chord_of`] `action` is shown: as a Mac writes keys where
-    /// Mod is Command, and otherwise as a PC does.
+    /// How [`Desktop::chord_of`] `action` is shown.
     pub(super) fn keys_of(&self, action: &Action) -> Option<String> {
-        let style = if self.mod_keys.mod_key() == ModKey::Command { KeyStyle::Mac } else { KeyStyle::Pc };
-        Some(self.chord_of(action)?.label(self.mod_keys, style))
-    }
-
-    /// Take the keys apps' packages give their actions, in place of those before.
-    pub(super) fn take_app_keymaps(&mut self, keymaps: Vec<(String, Bindings)>) {
-        self.keymap.0.retain(|c, _| !matches!(c, Context::App(_)));
-        self.keymap.0.extend(keymaps.into_iter().map(|(app, b)| (Context::App(app), b)));
+        Some(self.chord_of(action)?.label(self.mod_keys, keymaps::style(self.mod_keys)))
     }
 
     fn system_action(&mut self, action: Standard) -> bool {
@@ -225,6 +220,7 @@ impl Desktop {
                 self.set_inspector(Overlay { flash: Some(!on.flash), ..Default::default() });
             }
             Standard::SleepScreen => self.sleep(),
+            Standard::NextKeymap => self.next_keymap(),
             Standard::MediaPlayPause => self.media_key(MediaKey::PlayPause),
             Standard::MediaNext => self.media_key(MediaKey::Next),
             Standard::MediaPrevious => self.media_key(MediaKey::Previous),

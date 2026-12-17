@@ -141,6 +141,8 @@ impl Desktop {
         self.last_press = Some(((x, y), Instant::now()));
         // Nodes still waiting where they were dropped go to their places first.
         self.settle();
+        // Settings stops waiting for keys, and the click does what it does.
+        self.end_capture(None);
         // A press anywhere puts the shortcut sheet away, and does nothing else.
         if self.hide_shortcuts() {
             self.swallow_release = true;

@@ -161,6 +161,7 @@ import {
 import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
 import { codeWords, lastLine, backupPlaceLine, limitFrom, limitLabel, LIMITS, progressLine, recoveryCodeText, SYNC_TYPES, syncLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
+import { keymapPart } from "./keyboard.ts";
 import { SECTIONS, sectionFor, type Section } from "./sections.ts";
 
 
@@ -173,7 +174,8 @@ const SECTION_ICONS: Record<Section, string> = {
   Display: "monitor",
   Desktop: "image",
   Sound: "volume-2",
-  Input: "keyboard",
+  Mouse: "mouse",
+  Keyboard: "keyboard",
   "Date & Time": "clock",
   Language: "languages",
   Location: "map-pin",
@@ -951,25 +953,17 @@ const CAPS_LOCK_CTRL_KEY = "input.caps_lock_is_control";
 const REPEAT_DELAY_KEY = "input.key_repeat_delay";
 const REPEAT_RATE_KEY = "input.key_repeat_rate";
 
-/** The mouse and keyboard. */
-function inputSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY, CAPS_LOCK_CTRL_KEY, REPEAT_DELAY_KEY, REPEAT_RATE_KEY] } } });
+function mouseSection(shown: () => boolean): UiNode {
+  const settings = db.live({ type: "Setting", where: { key: { $in: [REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   // The slider's value while it's dragged, so it doesn't jump back while saves catch up.
   const [dragged, setDragged] = signal<number | null>(null);
   const saveSpeed = latestOnly((v: number) => save(SCROLL_SPEED_KEY, v));
   const speed = () => dragged() ?? scrollSpeed(setting(SCROLL_SPEED_KEY)?.data.value);
-  const [draggedDelay, setDraggedDelay] = signal<number | null>(null);
-  const saveDelay = latestOnly((v: number) => save(REPEAT_DELAY_KEY, v));
-  const delay = () => draggedDelay() ?? repeatDelay(setting(REPEAT_DELAY_KEY)?.data.value);
-  const [draggedRate, setDraggedRate] = signal<number | null>(null);
-  const saveRate = latestOnly((v: number) => save(REPEAT_RATE_KEY, v));
-  const rate = () => draggedRate() ?? repeatRate(setting(REPEAT_RATE_KEY)?.data.value);
   return vstack(
     { gap: 10, hidden: () => !shown() },
-    heading("Input"),
-    label({ text: "Mouse", weight: "bold", size: 14 }),
+    heading("Mouse"),
     toggle({
       label: "Reverse scrolling direction",
       checked: () => setting(REVERSE_SCROLL_KEY)?.data.value === true,
@@ -997,7 +991,24 @@ function inputSection(shown: () => boolean): UiNode {
     ),
     errorFor(SCROLL_SPEED_KEY),
     muted("How far each turn of the scroll wheel moves what's shown."),
-    vstack({ padding: [8, 0, 0, 0] }, label({ text: "Keyboard", weight: "bold", size: 14 })),
+  );
+}
+
+/** The keyboard: Caps Lock, key repeat, and which keys do what. `window` is the
+ * window's id. */
+function keyboardSection(shown: () => boolean, window: () => number): UiNode {
+  const settings = db.live({ type: "Setting", where: { key: { $in: [CAPS_LOCK_CTRL_KEY, REPEAT_DELAY_KEY, REPEAT_RATE_KEY] } } });
+  const setting = (key: string) => settings().find((d) => d.data.key === key);
+  const { save, errorFor } = settingSaver(setting);
+  const [draggedDelay, setDraggedDelay] = signal<number | null>(null);
+  const saveDelay = latestOnly((v: number) => save(REPEAT_DELAY_KEY, v));
+  const delay = () => draggedDelay() ?? repeatDelay(setting(REPEAT_DELAY_KEY)?.data.value);
+  const [draggedRate, setDraggedRate] = signal<number | null>(null);
+  const saveRate = latestOnly((v: number) => save(REPEAT_RATE_KEY, v));
+  const rate = () => draggedRate() ?? repeatRate(setting(REPEAT_RATE_KEY)?.data.value);
+  return vstack(
+    { gap: 10, hidden: () => !shown() },
+    heading("Keyboard"),
     toggle({
       label: "Use Caps Lock as Control",
       checked: () => setting(CAPS_LOCK_CTRL_KEY)?.data.value === true,
@@ -1044,6 +1055,7 @@ function inputSection(shown: () => boolean): UiNode {
     ),
     errorFor(REPEAT_RATE_KEY),
     muted("Holding a key types it again and again: after this long, this many times a second."),
+    vstack({ padding: [8, 0, 0, 0] }, keymapPart(shown, window)),
   );
 }
 
@@ -1983,7 +1995,9 @@ function aboutSection(shown: () => boolean): UiNode {
   );
 }
 
-await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
+/** The window's id, once it's open. */
+let windowId = 0;
+const opened = await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
   const [section, setSection] = signal<Section>("Network");
   // Links to a section (a help page's `settings:bluetooth`) open it here.
   opens.onOpen(
@@ -2027,7 +2041,8 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
     displaySection(pane("Display")),
     desktopSection(pane("Desktop")),
     soundSection(pane("Sound")),
-    inputSection(pane("Input")),
+    mouseSection(pane("Mouse")),
+    keyboardSection(pane("Keyboard"), () => windowId),
     dateTimeSection(pane("Date & Time")),
     languageSection(pane("Language")),
     locationSection(pane("Location")),
@@ -2038,3 +2053,4 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
   );
   return split({ ratio: 0.22, grow: 1 }, nav, content);
 });
+windowId = opened.id;

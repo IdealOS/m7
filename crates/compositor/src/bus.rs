@@ -14,7 +14,7 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use bus_client::{Client, Incoming};
-use protocol::keymap::{Bindings, ModKey, ModKeys};
+use protocol::keymap::{Bindings, Profile};
 use protocol::scene::SERVICE;
 
 use crate::desktop::{Call, Out};
@@ -78,6 +78,7 @@ pub fn connect_with(
                 tokio::spawn(follow_grants(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_theme(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_style_sheets(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(follow_keymaps(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_app_keymaps(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_audio(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_backups(bus.clone(), calls_tx.clone(), wake.clone()));
@@ -348,11 +349,6 @@ pub const CLOSE_GRACE_KEY: &str = "window.close_grace_ms";
 /// step: a number from [`crate::input::SCROLL_SPEEDS`]'s least to its most. 1 without it.
 pub const SCROLL_SPEED_KEY: &str = "input.scroll_speed";
 
-/// The settings for which keys Mod and Sys are in shortcuts: `command`, `ctrl` or
-/// `alt` (see [`ModKeys::from_settings`]).
-pub const MOD_KEY_KEY: &str = "input.mod_key";
-/// See [`MOD_KEY_KEY`].
-pub const SYS_KEY_KEY: &str = "input.sys_key";
 /// The setting that makes Caps Lock another Control key: `true` or `false`. Off
 /// without it. On a device only (the hosted window gets its keys from the OS).
 pub const CAPS_LOCK_CTRL_KEY: &str = "input.caps_lock_is_control";
@@ -410,8 +406,6 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         SLEEP_AFTER_KEY,
         CURVE_FROM_KEY,
         SCROLL_SPEED_KEY,
-        MOD_KEY_KEY,
-        SYS_KEY_KEY,
         KEY_REPEAT_DELAY_KEY,
         KEY_REPEAT_RATE_KEY,
         CLOSE_GRACE_KEY,
@@ -444,7 +438,6 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_scroll_speed: Option<f32> = None;
-        let mut last_mod_keys: Option<ModKeys> = None;
         let mut last_close_grace = None;
         let mut last_key_repeat: Option<(std::time::Duration, f32)> = None;
         let mut last_zone: Option<Option<String>> = None;
@@ -512,12 +505,6 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_scroll_speed != Some(speed) {
                 last_scroll_speed = Some(speed);
                 sent.push(Call::ScrollSpeed { speed });
-            }
-            let mod_key = |key| latest(key).and_then(|d| ModKey::from_name(d.data.get("value")?.as_str()?));
-            let keys = ModKeys::from_settings(mod_key(MOD_KEY_KEY), mod_key(SYS_KEY_KEY));
-            if last_mod_keys != Some(keys) {
-                last_mod_keys = Some(keys);
-                sent.push(Call::ModKeys { keys });
             }
             let repeat = (
                 crate::key_repeat::delay_from(latest(KEY_REPEAT_DELAY_KEY).and_then(|d| d.data.get("value"))),
@@ -666,6 +653,73 @@ async fn follow_app_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dy
             }
         }
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+}
+
+/// Follow the user's keymap profiles and which one is in use, passing them all to
+/// the frame loop whenever they change.
+async fn follow_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use crate::desktop::{KEYMAP_CHOSEN_KEY, KEYMAP_PROFILE_PREFIX};
+    use protocol::db::{Doc, WatchEvent};
+    // Everything that starts with the prefix: '0' comes after '/'.
+    let end = KEYMAP_PROFILE_PREFIX.replace('/', "0");
+    let query = serde_json::json!({"type": "Setting", "limit": 1000, "where": {"$or": [
+        {"key": KEYMAP_CHOSEN_KEY},
+        {"key": {"$gte": KEYMAP_PROFILE_PREFIX, "$lt": end}},
+    ]}});
+    loop {
+        let Ok(mut stream) = bus.request_stream("db", "watch", query.clone()).await else {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            continue;
+        };
+        let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
+        while let Some(Ok(part)) = stream.next().await {
+            match serde_json::from_value::<WatchEvent>(part) {
+                Ok(WatchEvent::Initial { docs: all, .. }) => {
+                    docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
+                }
+                Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
+                    for id in removed {
+                        docs.remove(&id);
+                    }
+                    for d in added.into_iter().chain(changed) {
+                        docs.insert(d.id.clone(), d);
+                    }
+                }
+                Err(_) => continue,
+            }
+            if calls.send(keymaps(docs.values())).is_err() {
+                return;
+            }
+            wake();
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+}
+
+/// What keymap settings say, the newest of any that are there twice.
+fn keymaps<'a>(docs: impl Iterator<Item = &'a protocol::db::Doc>) -> Call {
+    use crate::desktop::{KEYMAP_CHOSEN_KEY, KEYMAP_PROFILE_PREFIX};
+    let mut newest: std::collections::BTreeMap<&str, &protocol::db::Doc> = std::collections::BTreeMap::new();
+    for d in docs {
+        let Some(key) = d.data.get("key").and_then(serde_json::Value::as_str) else { continue };
+        if newest.get(key).is_none_or(|o| o.updated < d.updated) {
+            newest.insert(key, d);
+        }
+    }
+    let chosen = newest.remove(KEYMAP_CHOSEN_KEY);
+    let profiles = newest.into_iter().filter_map(|(key, d)| {
+        let name = key.strip_prefix(KEYMAP_PROFILE_PREFIX).filter(|n| protocol::keymap::profile_name(n))?;
+        let (profile, problems) = Profile::read(name, d.data.get("value")?);
+        for p in problems {
+            log::warn!("bus: the {name} keymap: left out: {p}");
+        }
+        Some(profile)
+    });
+    Call::Keymaps {
+        profiles: profiles.collect(),
+        chosen: chosen.and_then(|d| Some(d.data.get("value")?.as_str()?.to_owned())),
+        doc: chosen.map(|d| d.id.clone()),
     }
 }
 

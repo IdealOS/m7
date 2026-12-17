@@ -21,7 +21,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use glyphon::FontSystem;
 use protocol::bus::code;
-use protocol::keymap::{Bindings, Keymap, ModKeys};
+use protocol::keymap::{Bindings, Keymap, ModKeys, Profile};
 use protocol::perm::{AppGrants, GrantsResult, capability};
 use protocol::scene::{InspectMemory, InspectWindow, PromptParams, method};
 use protocol::{BusError, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender};
@@ -69,6 +69,7 @@ mod focus;
 mod frames;
 mod html;
 mod images;
+mod keymaps;
 mod keys;
 mod lists;
 mod menus;
@@ -81,6 +82,8 @@ mod surfaces;
 mod system;
 mod text;
 mod workspaces;
+
+pub use keymaps::{CHOSEN_KEY as KEYMAP_CHOSEN_KEY, PROFILE_PREFIX as KEYMAP_PROFILE_PREFIX};
 
 /// A request (or a cancel) addressed to the compositor, or the answer to one the
 /// compositor sent.
@@ -171,10 +174,12 @@ pub enum Call {
     ScrollSpeed {
         speed: f32,
     },
-    /// The `input.mod_key` or `input.sys_key` setting changed: which keys Mod
-    /// and Sys are.
-    ModKeys {
-        keys: ModKeys,
+    /// The user's keymap profiles changed, or which one is in use (none said is
+    /// the first shipped one). `doc` is the setting that says so.
+    Keymaps {
+        chosen: Option<String>,
+        doc: Option<String>,
+        profiles: Vec<Profile>,
     },
     /// An app was installed, changed or removed: every app's own keys, from its
     /// package, by app id.
@@ -928,10 +933,12 @@ pub struct Desktop {
     sleep: Sleep,
     /// The scroll wheel turned around (`input.reverse_scroll`).
     reverse_scroll: bool,
-    /// Which keys Mod and Sys are (`input.mod_key`, `input.sys_key`).
+    /// Which keys Mod and Sys are, as the keymap profile in use says.
     mod_keys: ModKeys,
     /// The chords that ask for actions.
     keymap: Keymap,
+    /// The profiles and apps' keys it's made from.
+    keymaps: keymaps::Keymaps,
     /// How many times its usual step the scroll wheel scrolls (`input.scroll_speed`).
     scroll_speed: f32,
     /// The time zone the menu bar's clock shows (`time.zone`); the device's own without it.
@@ -1106,6 +1113,7 @@ impl Desktop {
             scroll_speed: 1.0,
             mod_keys: ModKeys::MAC,
             keymap: Keymap::system(),
+            keymaps: keymaps::Keymaps::new(),
             time_zone: None,
             caps_lock_control: false,
             key_repeat: (

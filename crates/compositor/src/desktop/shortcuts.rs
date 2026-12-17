@@ -197,7 +197,7 @@ impl Desktop {
 
     /// What window `frame`'s app says it does there (or in its open dialog), with
     /// the keys that ask for each where the focus is.
-    fn window_actions(&self, frame: NodeId) -> Vec<WindowAction> {
+    pub(super) fn window_actions(&self, frame: NodeId) -> Vec<WindowAction> {
         let content = || self.apps.content_of(self.apps.window_of(frame)?);
         let Some(node) = self.dialog_in(frame).or_else(content) else { return Vec::new() };
         let all = self.prop(node, ACTIONS).and_then(Value::as_array);
@@ -207,8 +207,7 @@ impl Desktop {
             .map(|a| WindowAction {
                 label: match (&a.label, &a.id) {
                     (Some(label), _) => label.clone(),
-                    (None, Action::Standard(s)) => s.label().to_owned(),
-                    (None, Action::App(id)) => id.clone(),
+                    (None, action) => action.label(),
                 },
                 keys: self.keys_of(&a.id),
                 enabled: a.enabled,

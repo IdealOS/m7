@@ -739,6 +739,22 @@ export type CancelPrintParams = { job: number };
 /** A capability: `network`, `clipboard`, `permissions` or `service:NAME`. */
 export type CapabilityRule = { capability: string };
 
+/**
+ * Params of `capture_chord`: the next keys pressed in window `window`, while it's
+ * on top, are the answer (a `CapturedChord`) and do nothing else. Only Settings
+ * may ask, for a window of its own.
+ */
+export type CaptureChordParams = { window: number };
+
+/**
+ * Result of `capture_chord`: keys with Mod, Sys or Alt. None if the user pressed
+ * Escape or clicked, or went to another window.
+ */
+export type CapturedChord = {
+  /** As keymaps write them: `Mod+Shift+Z`. */
+  chord?: string | null;
+};
+
 /** What a change set did to a document. */
 export type ChangeKind =
   | "create" | "update" | "delete"
@@ -986,6 +1002,17 @@ export type DefaultPrinter = {
   id: string;
   /** What it was called when it was chosen, to show while it's off. */
   name: string;
+};
+
+/**
+ * Params of `describe_keymap`: what every action's keys are with a keymap
+ * profile, in use or not. Only Settings may ask.
+ */
+export type DescribeKeymapParams = {
+  /** The profile. One of the shipped ones is itself, whatever `value` says. */
+  name: string;
+  /** The user's own as it's stored (the setting `input.keymaps/<name>`). */
+  value?: unknown;
 };
 
 /**
@@ -1681,6 +1708,49 @@ export type InspectWindow = {
 
 /** Result of `inspect_windows`: every app window, frontmost first. */
 export type InspectWindowsResult = { windows: InspectWindow[] };
+
+/** One of `actions`. */
+export type KeymapAction = {
+  /** Its id, such as `print` or `mail.archive`. */
+  action: string;
+  label: string;
+  kind: KeymapKind;
+  /** The keys that ask for it. */
+  keys: KeymapKeys[];
+  /** What they'd be without the profile's changes. */
+  defaults: KeymapKeys[];
+  /** The app it's for, if its keys are for that app alone. */
+  app?: string | null;
+};
+
+/** Result of `describe_keymap`. */
+export type KeymapDescription = {
+  /** The key Mod is: `command`, `ctrl` or `alt`. */
+  mod_key: string;
+  /** The key Sys is. */
+  sys_key: string;
+  /** The profiles every device has, which can't be changed. */
+  shipped: string[];
+  /** The standard actions, then each app's. */
+  actions: KeymapAction[];
+};
+
+/** Keys that ask for a `KeymapAction`. */
+export type KeymapKeys = {
+  /** As keymaps write them: `Mod+Shift+Z`. */
+  chord: string;
+  /** As they're shown to the user: `⇧⌘Z`. */
+  label: string;
+  /** Where they hold: `global`, `text`, `terminal`, `surface` or `app:<id>`. */
+  context: string;
+  from: KeysFrom;
+};
+
+/** What sort of action a `KeymapAction` is. */
+export type KeymapKind = "system" | "window" | "navigation" | "edit" | "app";
+
+/** Who bound some keys. */
+export type KeysFrom = "default" | "app" | "profile";
 
 /** What a file is, by its name, and so what importing it makes. */
 export type Kind =

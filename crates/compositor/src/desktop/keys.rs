@@ -9,6 +9,9 @@ impl Desktop {
     /// A key pressed: the action the keymap has for it, or else typing.
     pub(super) fn key(&mut self, key: Key, mods: Mods) -> Effect {
         let chord = self.chord(key, mods);
+        if self.captured(&chord) {
+            return Effect::default();
+        }
         let cancel = self.global_action(&chord) == Some(Standard::Cancel.into());
         // What's half done is cancelled first, and nothing else hears the key.
         if cancel && self.cancel_pending() {

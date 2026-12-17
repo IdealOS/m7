@@ -83,10 +83,7 @@ impl Desktop {
                 log::info!("desktop: the scroll wheel scrolls {speed}× as far");
                 self.scroll_speed = speed;
             }
-            Call::ModKeys { keys } => {
-                log::info!("desktop: Mod is {:?}, Sys is {:?}", keys.mod_key(), keys.sys());
-                self.mod_keys = keys;
-            }
+            Call::Keymaps { chosen, doc, profiles } => self.take_keymaps(chosen, doc, profiles),
             Call::AppKeymaps { keymaps } => self.take_app_keymaps(keymaps),
             Call::TimeZone { name } => {
                 log::info!(
@@ -142,6 +139,7 @@ impl Desktop {
             }
             Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
             Call::Cancel { id } if self.highlight.is_some_and(|h| h.id == id) => self.end_highlight(false),
+            Call::Cancel { id } if self.cancel_capture(id) => {}
             Call::Cancel { id } => {
                 self.asked_closes.retain(|a| a.id != id);
                 self.window_ended(id);
@@ -349,6 +347,24 @@ impl Desktop {
                     Ok(v) => Out::Respond { id, result: Ok(v) },
                     Err(e) => fail(e),
                 });
+            }
+            method::DESCRIBE_KEYMAP | method::CAPTURE_CHORD => {
+                if !matches!(&from, Sender::App { app, .. } if app == protocol::scene::SETTINGS_APP) {
+                    let message = format!("only Settings may ask for {method}");
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                let result = if method == method::DESCRIBE_KEYMAP {
+                    parse(params).map(|p| Some(json!(self.describe_keymap(&p))))
+                } else {
+                    // The keys answer it.
+                    parse(params).and_then(|p| self.capture_chord(id, &from, &p)).map(|()| None)
+                };
+                match result {
+                    Ok(Some(v)) => self.outbox.push(Out::Respond { id, result: Ok(v) }),
+                    Ok(None) => {}
+                    Err(e) => self.outbox.push(fail(e)),
+                }
             }
             method::ANSWER_CLOSE => {
                 let answered = parse(params).and_then(|p| self.close_answered(&from, p));
