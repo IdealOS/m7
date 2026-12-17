@@ -1,0 +1,180 @@
+# Actions and the keymap
+
+Keys ask for **actions**: `undo`, `new-document`, `next-window`. A **keymap** says
+which keys ask for which action, and only the system reads it. An app is sent the
+action and never sees the keys, so a menu, the launcher, a macro pad, an
+accessibility device or a test script can ask for the same thing in the same way.
+
+> **Status.** This is the plan and its data (epic
+> [#935](https://github.com/IdealOS/m7/issues/935)). The actions, chords and the
+> default keymap are in `crates/protocol/src/keymap.rs` and
+> `crates/protocol/src/keymap.json`. The compositor doesn't read them yet.
+
+## Chords
+
+A chord is keys held together, written with abstract modifiers, in this order:
+
+| Written | Is | Mac-style (the default) | PC-style |
+|---|---|---|---|
+| `Mod` | the key of every app command | Command | Ctrl |
+| `Sys` | with Mod, the key of windows and workspaces | Ctrl | Super |
+| `Alt` | variants, and words in text | Option | Alt |
+| `Shift` | variants, and selecting | Shift | Shift |
+
+No rule, widget or app names Command or Ctrl: the user picks which keys Mod and Sys
+are. The two always differ, and `Alt` is the key neither uses.
+
+After the modifiers comes the key, by what it types without Shift (`Mod+Shift+/`,
+not `Mod+?`), or by name: `Tab`, `Enter`, `Escape`, `Backspace`, `Delete`, `Left`,
+`Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `Space`, `Plus`. A
+letter's case doesn't matter, and a Mac's Option characters (`π` for Option-P) count
+as their key. Shifted signs are a US keyboard's.
+
+## Where a chord holds
+
+| Context | When |
+|---|---|
+| `global` | always |
+| `text` | a text field or area has the focus |
+| `terminal` | a terminal has the focus |
+| `surface` | a view that an app or web page draws itself has the focus |
+| `app:<id>` | that app's window is on top |
+
+The focus's own context is asked first. A chord bound to `null` there is unbound: it's
+typing, even if `global` has it. So `Mod+Up` maximizes a window, but in text it moves
+the caret, and a terminal gets `Tab` and `Escape`. Apart from that a chord means one
+thing: a test fails if two contexts that can hold at once give it two actions.
+
+The Emacs keys of text fields are `Sys` and a letter, unbound in `text`
+(`Sys+A`, `Sys+B`, `Sys+D`, `Sys+E`, `Sys+F`, `Sys+H`, `Sys+K`, `Sys+N`, `Sys+P`, `Sys+T`, `Sys+Y`,
+and with `Shift`).
+
+**Mod or Sys.** A chord with Sys and not Mod that nothing binds is tried again with
+Mod, for an app or editing action. So with the Mac-style keys both Command-N and
+Ctrl-N are `new-document`, except where Ctrl-N is typing.
+
+**Hosted on a Mac,** macOS keeps some chords for itself (Command-Space, Command-Tab,
+Command-Q). The system's chords have a second one with `Sys+Alt` (Ctrl-Option).
+
+## Actions
+
+An app's own actions are written with its namespace: `mail.archive`.
+
+### App
+
+The focused app's, if it has them. One it doesn't have does nothing.
+
+| Action | Does | Keys |
+|---|---|---|
+| `new-document` | New | `Mod+N` |
+| `new-window` | New Window | `Mod+Shift+N` |
+| `new-tab` | New Tab | `Mod+T` |
+| `open` | Open… | `Mod+O` |
+| `save` | Save | `Mod+S` |
+| `save-as` | Save As… | `Mod+Shift+S` |
+| `print` | Print… | `Mod+P` |
+| `find` | Find… | `Mod+F` |
+| `find-next` | Find Next | `Mod+G` |
+| `find-previous` | Find Previous | `Mod+Shift+G` |
+| `app-settings` | Settings… | `Mod+,` |
+| `refresh` | Refresh | `Mod+R` |
+| `zoom-in` | Zoom In | `Mod+=`, `Mod+Shift+=`, `Mod+Plus` |
+| `zoom-out` | Zoom Out | `Mod+-` |
+| `zoom-reset` | Actual Size | `Mod+0` |
+| `back` | Back | `Mod+[` |
+| `forward` | Forward | `Mod+]` |
+| `go-to-location` | Go to Location… | `Mod+L` |
+| `get-info` | Get Info | `Mod+I` |
+| `submit` | Send | `Mod+Enter` |
+| `delete` | Delete | `Mod+Backspace` |
+| `show-view-1` | View 1 | `Mod+1` |
+| `show-view-2` | View 2 | `Mod+2` |
+| `show-view-3` | View 3 | `Mod+3` |
+| `show-view-4` | View 4 | `Mod+4` |
+| `show-view-5` | View 5 | `Mod+5` |
+| `show-view-6` | View 6 | `Mod+6` |
+| `show-view-7` | View 7 | `Mod+7` |
+| `show-view-8` | View 8 | `Mod+8` |
+| `show-view-9` | View 9 | `Mod+9` |
+
+### Editing
+
+The focused widget's, if it can, or else the app's.
+
+| Action | Does | Keys |
+|---|---|---|
+| `undo` | Undo | `Mod+Z` |
+| `redo` | Redo | `Mod+Shift+Z` |
+| `cut` | Cut | `Mod+X` |
+| `copy` | Copy | `Mod+C`, `Mod+Shift+C` (terminal), `Sys+Shift+C` (terminal) |
+| `paste` | Paste | `Mod+V`, `Mod+Shift+V` (terminal), `Sys+Shift+V` (terminal) |
+| `select-all` | Select All | `Mod+A` |
+
+### Windows and workspaces
+
+The compositor's. `close-window` and `quit-app` ask the app first.
+
+| Action | Does | Keys |
+|---|---|---|
+| `close-window` | Close Window | `Mod+W`, `Sys+Alt+W` |
+| `quit-app` | Quit | `Mod+Q`, `Sys+Alt+Q` |
+| `minimize-window` | Minimize Window | `Mod+M`, `Sys+Alt+Down` |
+| `restore-window` | Restore Last Minimized Window | `Mod+Shift+M` |
+| `maximize-window` | Maximize Window | `Mod+Sys+F`, `Mod+Sys+Up`, `Mod+Up`, `Sys+Alt+Up` |
+| `tile-left` | Tile Window to the Left | `Mod+Sys+Left`, `Sys+Alt+Shift+Left` |
+| `tile-right` | Tile Window to the Right | `Mod+Sys+Right`, `Sys+Alt+Shift+Right` |
+| `center-window` | Center Window | `Mod+Sys+C`, `Sys+Alt+C` |
+| `next-window` | Next Window | `Mod+Tab`, `Alt+Tab` |
+| `previous-window` | Previous Window | `Mod+Shift+Tab`, `Alt+Shift+Tab` |
+| `next-window-same-app` | Next Window of This App | `Mod+``, `Sys+Alt+`` |
+| `next-workspace` | Next Workspace | `Sys+Alt+Right` |
+| `previous-workspace` | Previous Workspace | `Sys+Alt+Left` |
+| `switch-workspace-1` | Workspace 1 | `Mod+Sys+1`, `Sys+Alt+1` |
+| `switch-workspace-2` | Workspace 2 | `Mod+Sys+2`, `Sys+Alt+2` |
+| `switch-workspace-3` | Workspace 3 | `Mod+Sys+3`, `Sys+Alt+3` |
+| `switch-workspace-4` | Workspace 4 | `Mod+Sys+4`, `Sys+Alt+4` |
+| `move-to-next-workspace` | Move Window to Next Workspace | `Mod+Sys+Shift+Right` |
+| `move-to-previous-workspace` | Move Window to Previous Workspace | `Mod+Sys+Shift+Left` |
+| `move-to-workspace-1` | Move Window to Workspace 1 | `Mod+Sys+Shift+1`, `Sys+Alt+Shift+1` |
+| `move-to-workspace-2` | Move Window to Workspace 2 | `Mod+Sys+Shift+2`, `Sys+Alt+Shift+2` |
+| `move-to-workspace-3` | Move Window to Workspace 3 | `Mod+Sys+Shift+3`, `Sys+Alt+Shift+3` |
+| `move-to-workspace-4` | Move Window to Workspace 4 | `Mod+Sys+Shift+4`, `Sys+Alt+Shift+4` |
+
+### Navigation
+
+The compositor's, so a switch device or a dial can move through a window. Enter and
+Space press the focused control, and Page Up and Page Down scroll, as keys that the
+focused widget takes, so those actions have no chords of their own.
+
+| Action | Does | Keys |
+|---|---|---|
+| `next-control` | Next Control | `Tab` |
+| `previous-control` | Previous Control | `Shift+Tab` |
+| `activate-control` | Press the Focused Control | – |
+| `next-group` | Next Part of the Window | `Mod+Alt+Tab` |
+| `previous-group` | Previous Part of the Window | `Mod+Alt+Shift+Tab` |
+| `scroll-up` | Scroll Up | – |
+| `scroll-down` | Scroll Down | – |
+| `cancel` | Cancel | `Escape` |
+
+### System
+
+The compositor's. A keyboard's media keys aren't chords, and need no binding.
+
+| Action | Does | Keys |
+|---|---|---|
+| `show-launcher` | Open the Launcher | `Mod+Space`, `Sys+Alt+Space` |
+| `show-shortcuts` | Show Keyboard Shortcuts | `Mod+/`, `Sys+Alt+/` |
+| `open-inspector` | Open the Inspector | `Mod+Alt+I` |
+| `toggle-inspector-hover` | Inspector: Outline What's Pointed At | `Sys+Alt+I` |
+| `toggle-inspector-outlines` | Inspector: Outline Everything | `Sys+Alt+O` |
+| `toggle-inspector-flash` | Inspector: Flash Redraws | `Sys+Alt+P` |
+| `open-activity-monitor` | Open Activity Monitor | `Mod+Alt+Escape`, `Sys+Alt+Escape` |
+| `sleep-screen` | Turn the Screen Off | `Mod+Sys+Q`, `Sys+Alt+L` |
+| `next-keymap` | Next Keymap | – |
+| `media-play-pause` | Play or Pause | – |
+| `media-next` | Next Track | – |
+| `media-previous` | Previous Track | – |
+| `volume-up` | Volume Up | – |
+| `volume-down` | Volume Down | – |
+| `volume-mute` | Mute | – |
