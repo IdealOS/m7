@@ -30,9 +30,33 @@
 //! none, so a menu the steps opened stays open), and
 //! `snow_caps` piles snow on the windows' tops, as if it had snowed a while.
 //!
+//! A demo video: with OUT ending in `.mp4`, the scene's `film` steps are played
+//! once its windows are as the steps above left them, and filmed (see [`film`]):
+//! the pointer glides to what it clicks, and text is typed at a person's pace.
+//!
+//! cargo run --release -p app-host --example desktop-shot -- SCENE.json OUT.mp4
+//!
+//! ```json
+//! {"size": [1440, 810], "video": {"width": 1920, "fps": 60}, "random": 7,
+//!  "windows": [{"app": "mail", "x": 130, "y": 50, "w": 1180, "h": 660}],
+//!  "film": [{"caption": "Search as you type"}, "Search", {"type": "lunch"}, {"wait": 800}]}
+//! ```
+//!
+//! The steps are the same as a window's, in the window shown active (or the one
+//! `"window"` says), and more besides, which a window's can use too:
+//! `{"key": "Enter", "mods": ["shift"]}` a key; `{"drag": [x, y], "to": [x, y]}`
+//! a drag between points in the frame; `{"scroll": 300}` the wheel, where the
+//! pointer is; `{"caption": "..."}` words under the action (`""` takes them
+//! away); `{"deliver": {"from", "subject", "text"}}` new mail arriving.
+//! `random` seeds the apps' `Math.random`, so a game deals the same cards every
+//! time. `mail` can be a list of messages for the sample mailbox, beside the ones
+//! it has: `{"from", "subject", "text" or "html", "hours_ago", "labels"}`.
+//!
 //! Like app-shot, the same scene gives the same picture every time: seeded
 //! documents get fixed ids and times, the apps' clocks and the menu bar's stand
 //! at [`NOW`], and the snow and animated shaders at [`HELD_SECONDS`].
+
+mod film;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -43,6 +67,7 @@ use bus_client::Client;
 use compositor::desktop::Desktop;
 use compositor::input::{Input, Key, Mods};
 use compositor::{bus, demo, headless};
+use film::{Camera, VideoSpec};
 use serde_json::{Map, Value};
 
 const SETTLE: Duration = Duration::from_millis(500);
@@ -56,12 +81,57 @@ const FRAMES: protocol::scene::FrameStats = protocol::scene::FrameStats { fps: 6
 /// snow covers the screen.
 const HELD_SECONDS: f32 = 30.0;
 
+#[derive(Debug, Clone, PartialEq)]
 enum Step {
     Click(String),
     Type(String),
     ClickAt(f32, f32),
     Wait(u64),
     MoveTo(f32, f32),
+    Key(Key, Mods),
+    Drag((f32, f32), (f32, f32)),
+    Scroll(f32),
+    /// Words shown under the action; empty takes them away. Only on film.
+    Caption(String),
+    Deliver(Letter),
+}
+
+/// A message for the sample mailbox.
+#[derive(Debug, Clone, PartialEq)]
+struct Letter {
+    from: String,
+    subject: String,
+    text: String,
+    html: Option<String>,
+    hours_ago: f64,
+    labels: Vec<String>,
+}
+
+impl Letter {
+    fn read(v: &Value) -> Result<Letter, String> {
+        let text = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
+        let labels = v
+            .get("labels")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect());
+        Ok(Letter {
+            from: text("from").ok_or("a message has no \"from\"")?,
+            subject: text("subject").ok_or("a message has no \"subject\"")?,
+            text: text("text").unwrap_or_default(),
+            html: text("html"),
+            hours_ago: v.get("hours_ago").and_then(Value::as_f64).unwrap_or(0.0),
+            labels: labels.unwrap_or_else(|| vec!["INBOX".into(), "UNREAD".into()]),
+        })
+    }
+
+    fn deliver(&self, to: &maild::fake::Fake) {
+        let date = NOW - (self.hours_ago * 3_600_000.0) as i64;
+        let labels: Vec<&str> = self.labels.iter().map(String::as_str).collect();
+        match &self.html {
+            Some(html) => to.deliver_html_at(&self.from, &self.subject, html, date, &labels),
+            None => to.deliver_at(&self.from, &self.subject, &self.text, date, &labels, None),
+        };
+    }
 }
 
 struct Win {
@@ -76,13 +146,64 @@ struct Win {
 struct SceneFile {
     size: (f32, f32),
     dark: bool,
-    mail: bool,
+    /// Whether there's a mailbox, and the messages in it beside the sample's.
+    mail: Option<Vec<Letter>>,
     snow_caps: bool,
     docs: Vec<(Value, PathBuf)>,
     windows: Vec<Win>,
     focus: Option<usize>,
     /// `"focus": -1`: click no title bar (a menu the steps opened stays open).
     no_focus: bool,
+    video: VideoSpec,
+    /// What to film, each with the window it's in (the one in focus if none).
+    film: Vec<(Step, Option<usize>)>,
+    random: u32,
+}
+
+fn point(v: &Value, what: &str) -> Result<(f32, f32), String> {
+    match v.as_array().map(Vec::as_slice) {
+        Some([x, y]) if x.is_number() && y.is_number() => {
+            Ok((x.as_f64().unwrap_or(0.0) as f32, y.as_f64().unwrap_or(0.0) as f32))
+        }
+        _ => Err(format!("{what} is [x, y]")),
+    }
+}
+
+/// A key by its name (`Enter`, `Left`), or the character it types.
+fn key_named(name: &str) -> Result<Key, String> {
+    Ok(match name {
+        "Tab" => Key::Tab,
+        "Enter" => Key::Enter,
+        "Escape" => Key::Escape,
+        "Backspace" => Key::Backspace,
+        "Delete" => Key::Delete,
+        "Left" => Key::Left,
+        "Right" => Key::Right,
+        "Up" => Key::Up,
+        "Down" => Key::Down,
+        "Home" => Key::Home,
+        "End" => Key::End,
+        "PageUp" => Key::PageUp,
+        "PageDown" => Key::PageDown,
+        _ => match (name.chars().next(), name.chars().count()) {
+            (Some(c), 1) => Key::Char(c),
+            _ => return Err(format!("no key named {name:?}")),
+        },
+    })
+}
+
+fn mods_of(v: Option<&Value>) -> Result<Mods, String> {
+    let mut mods = Mods::default();
+    for m in v.and_then(Value::as_array).into_iter().flatten() {
+        match m.as_str() {
+            Some("ctrl") => mods.ctrl = true,
+            Some("alt") => mods.alt = true,
+            Some("shift") => mods.shift = true,
+            Some("logo") => mods.logo = true,
+            _ => return Err(format!("no modifier key {m}")),
+        }
+    }
+    Ok(mods)
 }
 
 fn steps_of(v: Option<&Value>) -> Result<Vec<Step>, String> {
@@ -94,19 +215,36 @@ fn steps_of(v: Option<&Value>) -> Result<Vec<Step>, String> {
             if let Value::String(s) = v {
                 return Ok(Step::Click(s.clone()));
             }
+            if let Some(t) = v.get("click").and_then(Value::as_str) {
+                return Ok(Step::Click(t.to_owned()));
+            }
             if let Some(t) = v.get("type").and_then(Value::as_str) {
                 return Ok(Step::Type(t.to_owned()));
             }
             if let Some(ms) = v.get("wait").and_then(Value::as_u64) {
                 return Ok(Step::Wait(ms));
             }
-            if let Some([x, y]) = v.get("move_to").and_then(Value::as_array).map(|a| a.as_slice()) {
-                let n = |v: &Value| v.as_f64().map(|f| f as f32).ok_or("move_to is [x, y]");
-                return Ok(Step::MoveTo(n(x)?, n(y)?));
+            if let Some(to) = v.get("move_to") {
+                return point(to, "move_to").map(|(x, y)| Step::MoveTo(x, y));
             }
-            if let Some([x, y]) = v.get("click_at").and_then(Value::as_array).map(|a| a.as_slice()) {
-                let n = |v: &Value| v.as_f64().map(|f| f as f32).ok_or("click_at is [x, y]");
-                return Ok(Step::ClickAt(n(x)?, n(y)?));
+            if let Some(at) = v.get("click_at") {
+                return point(at, "click_at").map(|(x, y)| Step::ClickAt(x, y));
+            }
+            if let Some(from) = v.get("drag") {
+                let to = v.get("to").ok_or("a drag has no \"to\"")?;
+                return Ok(Step::Drag(point(from, "drag")?, point(to, "to")?));
+            }
+            if let Some(k) = v.get("key").and_then(Value::as_str) {
+                return Ok(Step::Key(key_named(k)?, mods_of(v.get("mods"))?));
+            }
+            if let Some(dy) = v.get("scroll").and_then(Value::as_f64) {
+                return Ok(Step::Scroll(dy as f32));
+            }
+            if let Some(t) = v.get("caption").and_then(Value::as_str) {
+                return Ok(Step::Caption(t.to_owned()));
+            }
+            if let Some(m) = v.get("deliver") {
+                return Letter::read(m).map(Step::Deliver);
             }
             Err(format!("a step I don't know: {v}"))
         })
@@ -128,7 +266,12 @@ impl SceneFile {
             .and_then(Value::as_array)
             .map(|a| a.iter().map(|d| (d.clone(), here.clone())).collect())
             .unwrap_or_default();
-        let mut mail = file.get("mail").and_then(Value::as_bool).unwrap_or(false);
+        let mut mail = match file.get("mail") {
+            Some(Value::Array(letters)) => {
+                Some(letters.iter().map(Letter::read).collect::<Result<_, _>>().map_err(|e| at(&e))?)
+            }
+            v => v.and_then(Value::as_bool).unwrap_or(false).then(Vec::new),
+        };
         let mut windows = Vec::new();
         for w in file.get("windows").and_then(Value::as_array).ok_or_else(|| at(&"no windows"))? {
             let app = w.get("app").and_then(Value::as_str).ok_or_else(|| at(&"a window has no app"))?;
@@ -143,7 +286,9 @@ impl SceneFile {
                 for d in s.get("docs").and_then(Value::as_array).into_iter().flatten() {
                     docs.push((d.clone(), dir.clone()));
                 }
-                mail |= s.get("mail").and_then(Value::as_bool).unwrap_or(false);
+                if s.get("mail").and_then(Value::as_bool).unwrap_or(false) {
+                    mail.get_or_insert_default();
+                }
                 if !w.get("skip_setup_steps").and_then(Value::as_bool).unwrap_or(false) {
                     steps.extend(steps_of(s.get("steps")).map_err(|e| at(&e))?);
                 }
@@ -159,6 +304,13 @@ impl SceneFile {
                 steps,
             });
         }
+        let steps = steps_of(file.get("film")).map_err(|e| at(&e))?;
+        let places = file.get("film").and_then(Value::as_array).into_iter().flatten();
+        let places = places.map(|v| v.get("window").and_then(Value::as_u64).map(|n| n as usize));
+        let film: Vec<_> = steps.into_iter().zip(places).collect();
+        if let Some(n) = film.iter().filter_map(|(_, w)| *w).find(|n| *n >= windows.len()) {
+            return Err(at(&format!("a film step is in window {n}, which isn't there")));
+        }
         Ok(SceneFile {
             size,
             dark: file.get("theme").and_then(Value::as_str) == Some("dark"),
@@ -168,6 +320,9 @@ impl SceneFile {
             windows,
             focus: file.get("focus").and_then(Value::as_u64).map(|n| n as usize),
             no_focus: file.get("focus").and_then(Value::as_i64) == Some(-1),
+            video: VideoSpec::of(file.get("video")),
+            film,
+            random: file.get("random").and_then(Value::as_u64).unwrap_or(1) as u32,
         })
     }
 }
@@ -196,7 +351,7 @@ fn main() -> ExitCode {
     let [scene, out] = match <[PathBuf; 2]>::try_from(files) {
         Ok(f) => f,
         Err(_) => {
-            eprintln!("usage: desktop-shot SCENE.json OUT.png [--scale S] [--apps DIR]");
+            eprintln!("usage: desktop-shot SCENE.json OUT.png|OUT.mp4 [--scale S] [--apps DIR]");
             return ExitCode::from(2);
         }
     };
@@ -227,14 +382,20 @@ fn capture(
     std::fs::create_dir_all(dir)?;
     let socket = dir.join("bus.sock");
 
+    let filming = out.extension().is_some_and(|e| e == "mp4");
+
     let (ready_tx, ready) = std::sync::mpsc::channel();
+    let (post, letters) = tokio::sync::mpsc::unbounded_channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
-    let (docs, mail) = (scene.docs.clone(), scene.mail);
+    let (docs, mail) = (scene.docs.clone(), scene.mail.clone());
+    // The images each app ships with, beside its bundle, as installing stores them.
+    let assets: Vec<PathBuf> = scene.windows.iter().map(|w| w.bundle.with_file_name("assets")).collect();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
-            let started = start_services(&services_socket, &services_dir, &docs, mail).await;
+            let started =
+                start_services(&services_socket, &services_dir, &docs, &assets, mail, letters).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -258,13 +419,16 @@ fn capture(
     // Let the settings (theme, background, title bars) arrive.
     serve_for(&mut desktop, &bridge, Duration::from_millis(800));
 
+    let mut stage = Stage { desktop, bridge, post, camera: None };
+    // Filmed, a game deals the same cards every time.
+    let random = if filming { seeded_random(scene.random) } else { String::new() };
     let mut opened: Vec<u64> = Vec::new();
     for win in &scene.windows {
         let source =
             std::fs::read_to_string(&win.bundle).map_err(|e| format!("{}: {e}", win.bundle.display()))?;
         let source = format!(
             "{{ const Real = Date; globalThis.Date = class extends Real {{ \
-               constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}\n{source}"
+               constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}{random}\n{source}"
         );
         let name = win.bundle.display().to_string();
         let app_socket = socket.clone();
@@ -278,61 +442,51 @@ fn capture(
             log::info!("the app ended: {ended:?}");
         });
         let want = opened.len() + 1;
-        serve_until_quiet(&mut desktop, &bridge, Instant::now(), want)?;
-        let window = desktop
+        stage.settle(want)?;
+        let window = stage
+            .desktop
             .apps
             .windows()
             .find(|w| !opened.contains(w))
             .ok_or_else(|| format!("no window from {}", win.bundle.display()))?;
         opened.push(window);
-        bridge.send(desktop.place_window(window, win.x, win.y, win.w, win.h));
-        serve_until_quiet(&mut desktop, &bridge, Instant::now(), want)?;
+        stage.bridge.send(stage.desktop.place_window(window, win.x, win.y, win.w, win.h));
+        stage.settle(want)?;
         for step in &win.steps {
-            match step {
-                Step::Click(label) => {
-                    let deadline = Instant::now() + TIMEOUT;
-                    let r = loop {
-                        let list = desktop.draw_list();
-                        if let Some(t) = list.layers.iter().flat_map(|l| &l.texts).rfind(|t| &t.text == label)
-                        {
-                            break t.rect;
-                        }
-                        if Instant::now() > deadline {
-                            return Err(format!("nothing says {label:?} to click").into());
-                        }
-                        serve_for(&mut desktop, &bridge, Duration::from_millis(50));
-                    };
-                    click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
-                }
-                Step::ClickAt(x, y) => {
-                    let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
-                    let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
-                    click(&mut desktop, &bridge, r.x + x, r.y + y);
-                }
-                Step::Type(text) => {
-                    for c in text.chars() {
-                        let key = Input::Key { key: Key::Char(c), mods: Mods::default() };
-                        bridge.send(desktop.input(key).1);
-                    }
-                }
-                Step::MoveTo(x, y) => {
-                    let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
-                    let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
-                    bridge.send(desktop.input(Input::MotionTo { x: r.x + x, y: r.y + y }).1);
-                }
-                Step::Wait(ms) => serve_for(&mut desktop, &bridge, Duration::from_millis(*ms)),
-            }
-            serve_until_quiet(&mut desktop, &bridge, Instant::now(), want)?;
+            stage.perform(step, window)?;
+            stage.settle(want)?;
         }
     }
     // Show the chosen window active: click its title bar, away from its title.
     let focus = scene.focus.and_then(|i| opened.get(i)).or(opened.last()).copied();
     if let Some(window) = focus.filter(|_| !scene.no_focus) {
-        let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
-        let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
-        click(&mut desktop, &bridge, r.x + r.w - 160.0, r.y + 10.0);
-        serve_until_quiet(&mut desktop, &bridge, Instant::now(), opened.len())?;
+        let r = stage.frame(window)?;
+        stage.click(r.x + r.w - 160.0, r.y + 10.0)?;
+        stage.settle(opened.len())?;
     }
+    if filming {
+        stage.pass(Duration::from_millis(1500))?;
+        let mut camera = Camera::open(out, scene.size, scene.video)?;
+        // Out of the way, and where the desktop thinks it is.
+        camera.pointer = (w * 0.62, h * 0.95);
+        stage
+            .bridge
+            .send(stage.desktop.input(Input::MotionTo { x: camera.pointer.0, y: camera.pointer.1 }).1);
+        stage.camera = Some(camera);
+        for (i, (step, place)) in scene.film.iter().enumerate() {
+            let window = place.and_then(|i| opened.get(i).copied()).or(focus).ok_or("no window to film")?;
+            let at = stage.camera.as_ref().map_or(0.0, Camera::at);
+            log::info!("{at:6.2}s film[{i}]: {step:?}");
+            stage.perform(step, window).map_err(|e| format!("film[{i}]: {e}"))?;
+            if !matches!(step, Step::Caption(_) | Step::Wait(_)) {
+                stage.settle(opened.len())?;
+            }
+        }
+        let seconds = stage.camera.take().map(Camera::finish).transpose()?.unwrap_or(0.0);
+        println!("{seconds:.1} seconds");
+        return Ok(());
+    }
+    let Stage { mut desktop, bridge, .. } = stage;
     // The pointer off to the top bar's empty middle, so nothing shows hovered,
     // and transitions finished.
     bridge.send(desktop.input(Input::MotionTo { x: w / 2.0, y: 8.0 }).1);
@@ -359,6 +513,183 @@ fn capture(
     Ok(())
 }
 
+/// The desktop and what's done on it: at once, or on film once there's a camera.
+struct Stage {
+    desktop: Desktop,
+    bridge: bus::Bridge,
+    /// New mail, for the pretend mailbox.
+    post: tokio::sync::mpsc::UnboundedSender<Letter>,
+    camera: Option<Camera>,
+}
+
+impl Stage {
+    /// Where window `window`'s frame is.
+    fn frame(&self, window: u64) -> Result<compositor::scene::Rect, String> {
+        let frame = self.desktop.apps.frame_of(window).ok_or("the window closed")?;
+        self.desktop.scene.local_rect(frame).ok_or_else(|| "the window closed".into())
+    }
+
+    fn input(&mut self, input: Input) {
+        self.bridge.send(self.desktop.input(input).1);
+    }
+
+    /// Let `time` go by, filming it if there's a camera.
+    fn pass(&mut self, time: Duration) -> Result<(), String> {
+        let Some(camera) = &mut self.camera else {
+            serve_for(&mut self.desktop, &self.bridge, time);
+            return Ok(());
+        };
+        let until = camera.at() + time.as_secs_f32();
+        while camera.at() < until {
+            camera.shoot(&mut self.desktop, &self.bridge)?;
+        }
+        Ok(())
+    }
+
+    /// Let the apps answer, until they've been quiet for [`SETTLE`]. On film, for a
+    /// few seconds at most: something may well be moving all along.
+    fn settle(&mut self, windows: usize) -> Result<(), String> {
+        let Some(camera) = &mut self.camera else {
+            return serve_until_quiet(&mut self.desktop, &self.bridge, Instant::now(), windows);
+        };
+        let began = camera.at();
+        let mut busy = began;
+        while camera.at() - busy < SETTLE.as_secs_f32() && camera.at() - began < 4.0 {
+            if camera.shoot(&mut self.desktop, &self.bridge)? || self.desktop.decoding_images() {
+                busy = camera.at();
+            }
+        }
+        Ok(())
+    }
+
+    /// Move the pointer to (`x`, `y`): at once, or on film, gliding there.
+    fn point(&mut self, x: f32, y: f32) -> Result<(), String> {
+        let Some((from, start)) = self.camera.as_ref().map(|c| (c.pointer, c.at())) else {
+            self.input(Input::MotionTo { x, y });
+            return Ok(());
+        };
+        let time = film::glide_time((x - from.0).hypot(y - from.1));
+        loop {
+            let at = self.camera.as_ref().map_or(0.0, Camera::at);
+            let p = if time > 0.0 { film::ease((at - start) / time) } else { 1.0 };
+            let to = (from.0 + (x - from.0) * p, from.1 + (y - from.1) * p);
+            self.input(Input::MotionTo { x: to.0, y: to.1 });
+            if let Some(camera) = &mut self.camera {
+                camera.pointer = to;
+                camera.shoot(&mut self.desktop, &self.bridge)?;
+            }
+            if p >= 1.0 {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Click at (`x`, `y`) on the desktop, at a person's pace.
+    fn click(&mut self, x: f32, y: f32) -> Result<(), String> {
+        let beat = Duration::from_millis(80);
+        self.point(x, y)?;
+        self.pass(beat)?;
+        self.button(true)?;
+        self.pass(beat)?;
+        self.button(false)?;
+        self.pass(beat)
+    }
+
+    fn button(&mut self, pressed: bool) -> Result<(), String> {
+        if let Some(camera) = self.camera.as_mut().filter(|_| pressed) {
+            camera.clicked();
+        }
+        self.input(Input::Button { pressed });
+        Ok(())
+    }
+
+    /// Where the text `label` is, the topmost if several say it, once there is one.
+    fn find(&mut self, label: &str) -> Result<compositor::scene::Rect, String> {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let list = self.desktop.draw_list();
+            if let Some(t) = list.layers.iter().flat_map(|l| &l.texts).rfind(|t| t.text == label) {
+                return Ok(t.rect);
+            }
+            if Instant::now() > deadline {
+                return Err(format!("nothing says {label:?} to click"));
+            }
+            self.pass(Duration::from_millis(50))?;
+        }
+    }
+
+    /// Do `step`, its points in window `window`'s frame.
+    fn perform(&mut self, step: &Step, window: u64) -> Result<(), String> {
+        match step {
+            Step::Click(label) => {
+                let r = self.find(label)?;
+                self.click(r.x + r.w / 2.0, r.y + r.h / 2.0)
+            }
+            Step::ClickAt(x, y) => {
+                let r = self.frame(window)?;
+                self.click(r.x + x, r.y + y)
+            }
+            Step::MoveTo(x, y) => {
+                let r = self.frame(window)?;
+                self.point(r.x + x, r.y + y)
+            }
+            Step::Drag(from, to) => {
+                let r = self.frame(window)?;
+                self.point(r.x + from.0, r.y + from.1)?;
+                self.pass(Duration::from_millis(80))?;
+                self.button(true)?;
+                self.pass(Duration::from_millis(120))?;
+                self.point(r.x + to.0, r.y + to.1)?;
+                self.pass(Duration::from_millis(120))?;
+                self.button(false)
+            }
+            Step::Type(text) => {
+                for (i, c) in text.chars().enumerate() {
+                    let key = if c == '\n' { Key::Enter } else { Key::Char(c) };
+                    self.input(Input::Key { key, mods: Mods::default() });
+                    if self.camera.is_some() {
+                        self.pass(Duration::from_secs_f32(film::key_time(c, i)))?;
+                    }
+                }
+                Ok(())
+            }
+            Step::Key(key, mods) => {
+                self.input(Input::Key { key: *key, mods: *mods });
+                Ok(())
+            }
+            Step::Scroll(dy) => {
+                // A little at a time, as a finger on a wheel does.
+                const PARTS: u16 = 24;
+                for _ in 0..PARTS {
+                    self.input(Input::Scroll { dx: 0.0, dy: dy / f32::from(PARTS) });
+                    self.pass(Duration::from_millis(16))?;
+                }
+                Ok(())
+            }
+            Step::Caption(text) => {
+                if let Some(camera) = &mut self.camera {
+                    camera.caption(text);
+                }
+                Ok(())
+            }
+            Step::Deliver(letter) => {
+                self.post.send(letter.clone()).map_err(|_| "there's no mailbox".to_string())
+            }
+            Step::Wait(ms) => self.pass(Duration::from_millis(*ms)),
+        }
+    }
+}
+
+/// JavaScript that makes `Math.random` give the same numbers every time, from
+/// `seed` (mulberry32).
+fn seeded_random(seed: u32) -> String {
+    format!(
+        "{{ let s = {seed}; Math.random = () => {{ s = (s + 0x6d2b79f5) | 0; \
+           let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; \
+           return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }}; }}"
+    )
+}
+
 /// `--frames N --fps F`: N frames, F a second, instead of one picture.
 #[derive(Clone, Copy)]
 struct Video {
@@ -374,7 +705,9 @@ async fn start_services(
     socket: &Path,
     dir: &Path,
     docs: &[(Value, PathBuf)],
-    mail: bool,
+    assets: &[PathBuf],
+    mail: Option<Vec<Letter>>,
+    mut letters: tokio::sync::mpsc::UnboundedReceiver<Letter>,
 ) -> Result<(), String> {
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
@@ -388,6 +721,7 @@ async fn start_services(
     let config = dbd::Config::beside(&db_path);
     let mut store = db::Store::open(&db_path).map_err(|e| e.to_string())?;
     seed(&mut store, &config.blobs, docs)?;
+    assets.iter().try_for_each(|a| store_assets(&mut store, &config.blobs, a))?;
     tokio::spawn(dbd::serve(claim(protocol::db::SERVICE).await?, store, config));
 
     let silent = audiod::Config { silent: true, volume: 0.0, ..Default::default() };
@@ -411,10 +745,31 @@ async fn start_services(
     tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
     tokio::spawn(ptyd::serve(claim(protocol::pty::SERVICE).await?, shell));
-    if mail {
-        let fake = maild::fake::Fake::sample();
+    if let Some(first) = mail {
+        let fake = std::sync::Arc::new(maild::fake::Fake::sample());
         fake.set_clock(NOW);
-        let source = maild::Source::Fake(std::sync::Arc::new(fake));
+        first.iter().for_each(|m| m.deliver(&fake));
+        // HTML emails are read by html-worker, built beside the examples' folder;
+        // without it they show as text.
+        let beside = std::env::current_exe().ok();
+        let worker = beside.as_deref().and_then(|e| e.parent()?.parent()).map(|d| d.join("html-worker"));
+        if let Some(worker) = worker.filter(|w| w.is_file()) {
+            maild::html::set_worker(worker);
+        }
+        let source = maild::Source::Fake(fake.clone());
+        // Mail that comes while filming: maild hears of it at once, not at its
+        // next look.
+        let bus = Client::connect(socket).await.map_err(|e| e.to_string())?;
+        tokio::task::spawn_local(async move {
+            while let Some(m) = letters.recv().await {
+                m.deliver(&fake);
+                if let Err(e) =
+                    bus.request(protocol::mail::SERVICE, protocol::mail::method::SYNC, Value::Null).await
+                {
+                    log::warn!("new mail: {e}");
+                }
+            }
+        });
         tokio::task::spawn_local(maild::serve(claim(protocol::mail::SERVICE).await?, source));
     }
     Ok(())
@@ -431,6 +786,18 @@ fn shell(home: &Path) -> Result<Vec<String>, String> {
     }
     let script = "printf '$ ls -F\\n'; ls -F; exec env -i HOME=\"$PWD\" TERM=\"$TERM\" PS1='$ ' /bin/sh -i";
     Ok(["/bin/sh", "-c", script].map(String::from).to_vec())
+}
+
+/// Store each of an app's asset files (its `assets` folder) as a blob, as
+/// installing it does, so its images show: `asset(name)` names them by hash.
+fn store_assets(store: &mut db::Store, blobs: &Path, assets: &Path) -> Result<(), String> {
+    let blobs = db::Blobs::new(blobs).map_err(|e| e.to_string())?;
+    for (_, path) in app_host::install::asset_files(assets)? {
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (hash, size) = blobs.write(&mut bytes.as_slice(), u64::MAX).map_err(|e| e.to_string())?;
+        store.add_blob(&hash, size).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// Create the setup's `docs` in `store`, in order, with their blobs in
@@ -554,15 +921,6 @@ fn serve_for(desktop: &mut Desktop, bridge: &bus::Bridge, time: Duration) {
     }
 }
 
-/// Click at (`x`, `y`) on the desktop, at a person's pace.
-fn click(desktop: &mut Desktop, bridge: &bus::Bridge, x: f32, y: f32) {
-    for input in [Input::MotionTo { x, y }, Input::Button { pressed: true }, Input::Button { pressed: false }]
-    {
-        bridge.send(desktop.input(input).1);
-        serve_for(desktop, bridge, Duration::from_millis(80));
-    }
-}
-
 /// Serve the app until its window is open and nothing has happened for
 /// [`SETTLE`].
 fn serve_until_quiet(
@@ -589,5 +947,56 @@ fn serve_until_quiet(
             return Err(format!("no window from the app in {TIMEOUT:?}"));
         }
         std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn steps_read_as_written() {
+        let steps = steps_of(Some(&json!([
+            "Songs",
+            {"click": "Reply", "window": 1},
+            {"type": "hi"},
+            {"drag": [1, 2], "to": [3, 4]},
+            {"key": "z", "mods": ["logo", "shift"]},
+            {"key": "Enter"},
+            {"scroll": 200},
+            {"caption": ""},
+        ])));
+        let mods = Mods { logo: true, shift: true, ..Mods::default() };
+        assert_eq!(
+            steps.unwrap(),
+            [
+                Step::Click("Songs".into()),
+                Step::Click("Reply".into()),
+                Step::Type("hi".into()),
+                Step::Drag((1.0, 2.0), (3.0, 4.0)),
+                Step::Key(Key::Char('z'), mods),
+                Step::Key(Key::Enter, Mods::default()),
+                Step::Scroll(200.0),
+                Step::Caption(String::new()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_step_that_makes_no_sense_says_so() {
+        let wrong = |v: Value| steps_of(Some(&json!([v]))).unwrap_err();
+        assert!(wrong(json!({"drag": [1, 2]})).contains("no \"to\""));
+        assert!(wrong(json!({"key": "Entre"})).contains("no key named"));
+        assert!(wrong(json!({"key": "a", "mods": ["hyper"]})).contains("no modifier"));
+        assert!(wrong(json!({"click_at": [1]})).contains("click_at is [x, y]"));
+        assert!(wrong(json!({"deliver": {"from": "a@example.com"}})).contains("no \"subject\""));
+        assert!(wrong(json!({"jump": 1})).contains("don't know"));
+    }
+
+    #[test]
+    fn a_message_is_new_and_unread_unless_it_says() {
+        let m = Letter::read(&json!({"from": "a@example.com", "subject": "Hi"})).unwrap();
+        assert_eq!((m.labels, m.hours_ago), (vec!["INBOX".to_string(), "UNREAD".into()], 0.0));
     }
 }
