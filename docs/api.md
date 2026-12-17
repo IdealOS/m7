@@ -707,6 +707,9 @@ fetches pages itself, so they need no network grant.
 
 An app shows a page with a `surface` node (`service: "web"`, `id`); cancelling
 `open` closes the page. A page belongs to whoever opened it. At most 8 are open.
+Servo can't interrupt a closed page's script, so if browser-host is still busy
+about 20 seconds after the last page closed, it exits and session starts it
+again (which forgets the cookies, kept only in memory).
 
 ### Surfaces
 

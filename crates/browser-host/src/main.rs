@@ -21,6 +21,7 @@ mod host;
 mod malloc;
 mod prefs;
 mod readback;
+mod runaway;
 #[cfg(target_os = "linux")]
 mod share;
 mod shm;
@@ -189,6 +190,16 @@ fn main() {
             }
         }
         host.run();
+        if host.ran_away() {
+            log::warn!(
+                "browser-host: still busy with no pages open: a closed page's script won't stop. \
+                 Exiting, for session to start a fresh one"
+            );
+            // Not `exit`: it would run the libraries' cleanup under the script
+            // that's still going.
+            // Safety: _exit ends the process and touches nothing in it.
+            unsafe { libc::_exit(0) };
+        }
     }
 }
 
