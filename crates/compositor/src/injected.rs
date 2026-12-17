@@ -3,15 +3,42 @@
 //! before what they change and let go after, and typed text is a key a
 //! character.
 
+use protocol::keymap::Action;
 use protocol::scene::{InputButton, InputEvent, InputMods};
 
 use crate::input::{Input, Key, Mods};
 
-/// The inputs `events` stand for, in order, or why one can't be read.
-pub fn inputs(events: &[InputEvent]) -> Result<Vec<Input>, String> {
+/// What an event comes to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Input(Input),
+    /// An action, in window `window` if it names one.
+    Action {
+        action: Action,
+        window: Option<u64>,
+    },
+}
+
+/// What `events` stand for, in order, or why one can't be read.
+pub fn steps(events: &[InputEvent]) -> Result<Vec<Step>, String> {
+    let mut steps = Vec::new();
+    for e in events {
+        match e {
+            InputEvent::Action { action, window } => {
+                steps.push(Step::Action { action: action.parse()?, window: *window })
+            }
+            e => steps.extend(inputs(std::slice::from_ref(e))?.into_iter().map(Step::Input)),
+        }
+    }
+    Ok(steps)
+}
+
+/// The inputs `events` stand for: none for an action, which isn't one.
+fn inputs(events: &[InputEvent]) -> Result<Vec<Input>, String> {
     let mut out = Vec::new();
     for e in events {
         match e {
+            InputEvent::Action { .. } => {}
             InputEvent::Move { x, y } => out.push(Input::MotionTo { x: *x, y: *y }),
             InputEvent::Down { button } => out.push(press(*button, true)),
             InputEvent::Up { button } => out.push(press(*button, false)),

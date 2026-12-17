@@ -26,7 +26,7 @@
     "Lunch on Friday?",
     {"wait": 1600},
     {"click_at": [400, 125]},
-    {"key": "a", "mods": ["logo"]},
+    {"action": "select-all"},
     {"key": "Backspace"},
     {"caption": "New mail shows up by itself"},
     {"deliver": {"from": "Rosa Mendes <rosa@example.com>", "subject": "The table is booked", "text": "Friday, half past twelve, by the window. Theo might join us, is that all right?\n\nRosa"}},

@@ -240,7 +240,7 @@ counts in both, and the GPU keeps a copy as big); surfaces are the frame buffers
 a service shares for a surface node (a web page). The GPU's driver may keep more,
 and the app's own process isn't counted here.
 
-`osctl inspect click`, `move`, `type`, `key`, `scroll` and `drag` drive the
+`osctl inspect click`, `move`, `type`, `key`, `action`, `scroll` and `drag` drive the
 desktop as a person would, through the window manager like real input. The
 compositor takes them only when started with `--inject`: `make mac` does; on a
 Pi, add it to the compositor's line in a dev `/data/session.conf` (copy
@@ -251,8 +251,13 @@ waits for the person.
 ```sh
 osctl inspect drag 300 12 700 200     # drag a title bar
 osctl inspect click --text New --app org.idealos.editor
-osctl inspect key tab --mods alt      # Alt+Tab
+osctl inspect action next-window      # Alt+Tab, whatever its keys are
+osctl inspect action mail.archive --app org.idealos.mail
 ```
+
+`action` asks for an [action](docs/keymap.md) by name, so a script keeps working when
+the keys change. It prints who did it, and for `close-window` and `quit-app` what the
+app answered (`done`, `holding`, `refuse` or `timeout`). It fails if nothing did it.
 
 Nodes from a TypeScript app carry the name of the app function that made them,
 which the SDK reads off the call stack: `const noteRow = (n) => hstack(...)` makes

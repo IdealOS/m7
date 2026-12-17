@@ -44,7 +44,8 @@
 //!
 //! The steps are the same as a window's, in the window shown active (or the one
 //! `"window"` says), and more besides, which a window's can use too:
-//! `{"key": "Enter", "mods": ["shift"]}` a key; `{"drag": [x, y], "to": [x, y]}`
+//! `{"key": "Enter", "mods": ["shift"]}` a key; `{"action": "undo"}` asks for an
+//! action (see docs/keymap.md), whatever its keys are; `{"drag": [x, y], "to": [x, y]}`
 //! a drag between points in the frame; `{"scroll": 300}` the wheel, where the
 //! pointer is; `{"caption": "..."}` words under the action (`""` takes them
 //! away); `{"deliver": {"from", "subject", "text"}}` new mail arriving.
@@ -89,6 +90,7 @@ enum Step {
     Wait(u64),
     MoveTo(f32, f32),
     Key(Key, Mods),
+    Act(protocol::keymap::Action),
     Drag((f32, f32), (f32, f32)),
     Scroll(f32),
     /// Words shown under the action; empty takes them away. Only on film.
@@ -238,6 +240,9 @@ fn steps_of(v: Option<&Value>) -> Result<Vec<Step>, String> {
             }
             if let Some(k) = v.get("key").and_then(Value::as_str) {
                 return Ok(Step::Key(key_named(k)?, mods_of(v.get("mods"))?));
+            }
+            if let Some(a) = v.get("action").and_then(Value::as_str) {
+                return Ok(Step::Act(a.parse()?));
             }
             if let Some(dy) = v.get("scroll").and_then(Value::as_f64) {
                 return Ok(Step::Scroll(dy as f32));
@@ -670,6 +675,14 @@ impl Stage {
                 self.input(Input::Key { key: *key, mods: *mods });
                 Ok(())
             }
+            Step::Act(action) => {
+                let (done, _, out) = self.desktop.do_action(action, None);
+                self.bridge.send(out);
+                if done.by == protocol::scene::ActionBy::None {
+                    return Err(format!("nothing did {action}"));
+                }
+                Ok(())
+            }
             Step::Scroll(dy) => {
                 // A little at a time, as a finger on a wheel does.
                 const PARTS: u16 = 24;
@@ -977,6 +990,7 @@ mod tests {
             {"drag": [1, 2], "to": [3, 4]},
             {"key": "z", "mods": ["logo", "shift"]},
             {"key": "Enter"},
+            {"action": "undo"},
             {"scroll": 200},
             {"caption": ""},
         ])));
@@ -990,6 +1004,7 @@ mod tests {
                 Step::Drag((1.0, 2.0), (3.0, 4.0)),
                 Step::Key(Key::Char('z'), mods),
                 Step::Key(Key::Enter, Mods::default()),
+                Step::Act(protocol::keymap::Standard::Undo.into()),
                 Step::Scroll(200.0),
                 Step::Caption(String::new()),
             ]
@@ -1000,6 +1015,7 @@ mod tests {
     fn a_step_that_makes_no_sense_says_so() {
         let wrong = |v: Value| steps_of(Some(&json!([v]))).unwrap_err();
         assert!(wrong(json!({"drag": [1, 2]})).contains("no \"to\""));
+        wrong(json!({"action": "undoo"}));
         assert!(wrong(json!({"key": "Entre"})).contains("no key named"));
         assert!(wrong(json!({"key": "a", "mods": ["hyper"]})).contains("no modifier"));
         assert!(wrong(json!({"click_at": [1]})).contains("click_at is [x, y]"));
