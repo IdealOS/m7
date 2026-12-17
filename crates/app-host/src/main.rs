@@ -2,9 +2,13 @@
 //!
 //! ```text
 //! app-host --app ID        run installed app ID (what session's `launch` starts)
-//! app-host --bundle FILE   run a bundle file directly (development)
-//! app-host --install DIR   install each DIR/*/{manifest.json,app.js}, launching
-//!                          the ones marked autostart; then exit
+//! app-host --source DIR    run the app in DIR straight from its TypeScript
+//!                          sources, read as they're imported (development)
+//! app-host --bundle FILE   run a packed app (dist/sources.json) or a JavaScript
+//!                          bundle (app.js) directly
+//! app-host --install DIR   install each DIR/*/{manifest.json,sources.json}
+//!                          (or app.js), launching the ones marked autostart;
+//!                          then exit
 //! ```
 //!
 //! It uses the bus connection session made for it (which identifies an app by its
@@ -14,11 +18,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use app_host::install;
-use app_host::runtime::{self, Exit};
+use app_host::modules::App;
+use app_host::runtime::{self, Exit, Program};
 use bus_client::Client;
 
 enum Mode {
     App(String),
+    Source(PathBuf),
     Bundle(PathBuf),
     Install(PathBuf),
 }
@@ -37,7 +43,9 @@ fn main() -> ExitCode {
     let mode = match parse(std::env::args().skip(1)) {
         Ok(m) => m,
         Err(e) => {
-            eprintln!("app-host: {e}\nusage: app-host (--app ID | --bundle FILE | --install DIR)");
+            eprintln!(
+                "app-host: {e}\nusage: app-host (--app ID | --source DIR | --bundle FILE | --install DIR)"
+            );
             return ExitCode::from(2);
         }
     };
@@ -60,6 +68,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Mode, String> {
     }
     match flag.as_str() {
         "--app" => Ok(Mode::App(value)),
+        "--source" => Ok(Mode::Source(value.into())),
         "--bundle" => Ok(Mode::Bundle(value.into())),
         "--install" => Ok(Mode::Install(value.into())),
         other => Err(format!("unknown argument {other}")),
@@ -68,20 +77,24 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Mode, String> {
 
 async fn run(mode: Mode) -> Result<ExitCode, String> {
     let bus = Client::connect_default().await.map_err(|e| format!("cannot reach the bus: {e}"))?;
-    let (name, source) = match mode {
+    let (name, program, app) = match mode {
         Mode::Install(dir) => return install_all(&bus, &dir).await.map(|()| ExitCode::SUCCESS),
+        Mode::Source(dir) => {
+            let app = App::from_dir(&dir)?;
+            (app.entry.clone(), Program::Sources(app), None)
+        }
         Mode::Bundle(path) => {
-            let source = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            (path.display().to_string(), source)
+            let name = path.display().to_string();
+            let app = name.strip_suffix("/app.js").map(str::to_owned);
+            (name, Program::read(&path)?, app)
         }
         Mode::App(id) => {
-            let source = install::fetch_bundle(&bus, &id).await.map_err(|e| e.to_string())?;
-            (format!("{id}/app.js"), source)
+            let program = install::fetch_program(&bus, &id).await.map_err(|e| e.to_string())?;
+            (id.clone(), program, Some(id))
         }
     };
     log::info!("app-host: running {name}");
-    let app = name.strip_suffix("/app.js").map(str::to_owned);
-    Ok(match runtime::run_app(bus, &name, &source, app.as_deref()).await? {
+    Ok(match runtime::run_program(bus, program, app.as_deref()).await? {
         Exit::Code(code) => ExitCode::from(code.clamp(0, 255) as u8),
         Exit::Idle => ExitCode::SUCCESS,
         Exit::Failed(e) => {
@@ -130,7 +143,8 @@ async fn install_all(bus: &Client, dir: &Path) -> Result<(), String> {
         log::error!("app-host: {why}");
     }
     for (app, manifest) in scan.apps {
-        match install::install(bus, &manifest, &app.join("app.js")).await {
+        let Some(code) = install::code_file(&app) else { continue };
+        match install::install(bus, &manifest, &code).await {
             Ok(done) => log::info!(
                 "app-host: {} {}",
                 manifest.id,

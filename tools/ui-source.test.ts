@@ -35,6 +35,21 @@ test("a bundle place leads to the source file, line and text", () => {
   }
 });
 
+test("a place in the app's sources is the place itself, no map needed", () => {
+  const { repo, app } = scratch();
+  try {
+    writeFileSync(join(app, "dist", "sources.json"), "{}");
+    const s = source(app, "apps/x/src/main.ts:3:3", repo);
+    assert.deepEqual({ ...s, text: undefined }, { file: "src/main.ts", line: 3, col: 3, stale: false, text: undefined });
+    writeFileSync(join(app, "src", "main.ts"), "changed\n");
+    assert.equal(source(app, "apps/x/src/main.ts:1:1", repo).stale, true, "edited since the build");
+    assert.throws(() => source(app, "../outside.ts:1:1", repo), /outside the repository/);
+    assert.throws(() => source(app, "apps/x/src/gone.ts:1:1", repo), /gone/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("a place the map doesn't know, a bad place, or a file outside the repository is refused", () => {
   const { repo, app } = scratch(["../../../../etc/passwd"]);
   try {

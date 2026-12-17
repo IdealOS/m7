@@ -79,7 +79,7 @@ screenshot:        ## Render the demo offscreen to docs/screenshots/phase0.png
 
 gallery-shot:      ## The widget gallery's whole window to docs/screenshots/gallery.png, no desktop (THEME=dark, SCALE=1, OUT=file)
 	node tools/build-app.ts apps/gallery/
-	cargo run -q -p app-host --example app-shot -- apps/gallery/dist/app.js $(or $(OUT),docs/screenshots/gallery$(if $(filter dark,$(THEME)),-dark).png) --scale $(or $(SCALE),2) --theme $(or $(THEME),light)
+	cargo run -q -p app-host --example app-shot -- apps/gallery/dist/sources.json $(or $(OUT),docs/screenshots/gallery$(if $(filter dark,$(THEME)),-dark).png) --scale $(or $(SCALE),2) --theme $(or $(THEME),light)
 
 app-shots:         ## Every app but the web browser, each window alone, to target/app-shots/ (THEME=dark, SCALE=1, APPS="music editor", OUT_DIR=dir)
 	node tools/app-shots.ts --theme $(or $(THEME),light) --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/app-shots$(if $(filter dark,$(THEME)),/dark)) $(APPS)

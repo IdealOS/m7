@@ -13,7 +13,8 @@ rm -rf "$dir"
 mkdir -p "$dir"
 for src in /usr/share/idealos/apps /opt/idealos/apps; do
 	for app in "$src"/*; do
-		[ -f "$app/manifest.json" ] && [ -f "$app/app.js" ] || continue
+		# Its sources (sources.json), or a bundle (app.js).
+		[ -f "$app/manifest.json" ] && { [ -f "$app/sources.json" ] || [ -f "$app/app.js" ]; } || continue
 		case "$(basename "$app")" in
 		*[!A-Za-z0-9_-]* | -*) echo "install-apps: skipping $app: not a plain app folder name" >&2; continue ;;
 		esac

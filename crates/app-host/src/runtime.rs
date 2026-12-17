@@ -1,7 +1,8 @@
-//! Running an app's bundle: QuickJS, timers and the bus, on one thread.
+//! Running an app: QuickJS, timers and the bus, on one thread.
 //!
-//! The bundle is an ES module (esbuild's output), evaluated after the prelude that
-//! sets up `console`, timers and `__idealos`. The native side, `__host`, takes and
+//! The app is its sources, a module per file that QuickJS loads as imports reach
+//! it (see [`crate::modules`]), or one ES module bundling them all; either is
+//! evaluated after the prelude that sets up `console`, timers and `__idealos`. The native side, `__host`, takes and
 //! gives numbers and JSON strings only: JavaScript keeps its own callback table and
 //! is called back through `__dispatch(id, kind, data)`, so Rust never holds a JS
 //! value between turns of the loop.
@@ -20,6 +21,8 @@ use std::time::{Duration, Instant};
 use bus_client::Client;
 use rquickjs::function::Opt;
 use rquickjs::{CatchResultExt, Context, Function, Module, Object, Runtime, promise::PromiseState};
+
+use crate::modules::{App, AppLoader};
 use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -59,6 +62,28 @@ pub enum Exit {
     Failed(String),
 }
 
+/// What to run.
+pub enum Program {
+    /// One ES module, named `name`: a bundle of the app.
+    Bundle { name: String, source: String },
+    /// The app's sources, a module each.
+    Sources(App),
+}
+
+/// How loading went: the time from a fresh runtime to the app's modules all
+/// evaluated (their top level run, not anything it started), and the QuickJS heap
+/// then.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadStats {
+    pub load: Duration,
+    /// Of `load`, the time spent stripping types.
+    pub strip: Duration,
+    /// Modules loaded: 1 for a bundle.
+    pub modules: usize,
+    /// Bytes QuickJS has allocated.
+    pub heap: i64,
+}
+
 /// Run `source` (an ES module named `name`) against `bus` until it ends. Must be
 /// called inside a [`tokio::task::LocalSet`] on a current-thread runtime.
 pub async fn run(bus: Client, name: &str, source: &str) -> Result<Exit, String> {
@@ -69,6 +94,83 @@ pub async fn run(bus: Client, name: &str, source: &str) -> Result<Exit, String> 
 /// on when it opens a window, which matters only where the broker gave the
 /// connection no app identity (an app run by hand on a Mac, with no session).
 pub async fn run_app(bus: Client, name: &str, source: &str, app: Option<&str>) -> Result<Exit, String> {
+    let program = Program::Bundle { name: name.to_owned(), source: source.to_owned() };
+    run_program(bus, program, app).await
+}
+
+impl Program {
+    /// The app in file `path`: packed sources (a `sources.json`), or else a bundle.
+    pub fn read(path: &std::path::Path) -> Result<Program, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let name = path.display().to_string();
+        if path.file_name().and_then(|n| n.to_str()) == Some(crate::install::SOURCES_FILE) {
+            let sources = crate::modules::Sources::parse(&text).map_err(|e| format!("{name}: {e}"))?;
+            Ok(Program::Sources(App::packed(sources)))
+        } else {
+            Ok(Program::Bundle { name, source: text })
+        }
+    }
+}
+
+/// Run `program` against `bus` until it ends, as [`run_app`] does.
+pub async fn run_program(bus: Client, program: Program, app: Option<&str>) -> Result<Exit, String> {
+    run_program_with(bus, program, app, None).await
+}
+
+/// [`run_program`], running script `preamble` before the app (after the
+/// prelude): the picture-taking examples stop the clock with one.
+pub async fn run_program_with(
+    bus: Client,
+    program: Program,
+    app: Option<&str>,
+    preamble: Option<&str>,
+) -> Result<Exit, String> {
+    match start(bus, program, app, preamble)? {
+        Started::Failed(e) => Ok(Exit::Failed(e)),
+        Started::Running(running) => running.run().await,
+    }
+}
+
+/// Load `program` and stop once its modules have been evaluated, saying how long
+/// that took and how much memory it used (`examples/load-bench.rs`).
+pub fn load(bus: Client, program: Program) -> Result<Result<LoadStats, String>, String> {
+    let started = Instant::now();
+    let running = match start(bus, program, None, None)? {
+        Started::Failed(e) => return Ok(Err(e)),
+        Started::Running(r) => r,
+    };
+    // A module's top level is evaluated by its evaluation's jobs.
+    while let Ok(true) = running.runtime.execute_pending_job() {}
+    if let Some(failure) = running.context.with(|ctx| load_failure(&ctx)) {
+        return Ok(Err(failure));
+    }
+    let load = started.elapsed();
+    let (strip, modules) = running.app.as_ref().map_or((Duration::ZERO, 1), |a| a.stats());
+    let heap = running.runtime.memory_usage().malloc_size;
+    Ok(Ok(LoadStats { load, strip, modules, heap }))
+}
+
+/// A runtime with the app loaded into it, or why it wouldn't load.
+enum Started {
+    Running(Running),
+    Failed(String),
+}
+
+struct Running {
+    runtime: Runtime,
+    context: Context,
+    host: Rc<RefCell<Host>>,
+    queue: mpsc::UnboundedReceiver<Dispatch>,
+    /// The app being run from its sources.
+    app: Option<Rc<App>>,
+}
+
+fn start(
+    bus: Client,
+    program: Program,
+    app: Option<&str>,
+    preamble: Option<&str>,
+) -> Result<Started, String> {
     let js = |e: rquickjs::Error| e.to_string();
     let runtime = Runtime::new().map_err(js)?;
     runtime.set_memory_limit(MEMORY_LIMIT);
@@ -78,8 +180,16 @@ pub async fn run_app(bus: Client, name: &str, source: &str, app: Option<&str>) -
             log::error!("unhandled promise rejection: {}", describe(&ctx, reason));
         }
     })));
+    let (bundle, sources) = match program {
+        Program::Sources(a) => {
+            let a = Rc::new(a);
+            runtime.set_loader(AppLoader(a.clone()), AppLoader(a.clone()));
+            (None, Some(a))
+        }
+        Program::Bundle { name, source } => (Some((name, source)), None),
+    };
     let context = Context::full(&runtime).map_err(js)?;
-    let (events, mut queue) = mpsc::unbounded_channel();
+    let (events, queue) = mpsc::unbounded_channel();
     let host = Rc::new(RefCell::new(Host {
         bus,
         events,
@@ -96,7 +206,27 @@ pub async fn run_app(bus: Client, name: &str, source: &str, app: Option<&str>) -
             let api: rquickjs::Object = ctx.globals().get("__idealos").map_err(js)?;
             api.set("app", app).map_err(js)?;
         }
-        Ok(match Module::evaluate(ctx.clone(), name, source).catch(&ctx) {
+        if let Some(preamble) = preamble {
+            ctx.eval::<(), _>(preamble).catch(&ctx).map_err(|e| format!("preamble: {e}"))?;
+        }
+        let evaluated = match (&bundle, &sources) {
+            (Some((name, source)), _) => Module::evaluate(ctx.clone(), name.as_str(), source.as_str()),
+            (None, Some(a)) => {
+                // What the SDK's `asset(name)` looks up, which a bundle has built in.
+                let assets = Object::new(ctx.clone()).map_err(js)?;
+                for (name, hash) in &a.assets {
+                    assets.set(name.as_str(), hash.as_str()).map_err(js)?;
+                }
+                ctx.globals().set("__IDEALOS_ASSETS__", assets).map_err(js)?;
+                match a.load(&a.entry) {
+                    Ok(source) => Module::declare(ctx.clone(), a.entry.as_str(), source)
+                        .and_then(|m| m.eval().map(|(_, p)| p)),
+                    Err(e) => return Ok(Err(e)),
+                }
+            }
+            (None, None) => unreachable!("a program is a bundle or sources"),
+        };
+        Ok(match evaluated.catch(&ctx) {
             Ok(promise) => {
                 ctx.globals().set("__loaded", promise).map_err(js)?;
                 Ok(())
@@ -105,77 +235,83 @@ pub async fn run_app(bus: Client, name: &str, source: &str, app: Option<&str>) -
         })
     })?;
     if let Err(e) = loaded {
-        return Ok(Exit::Failed(e));
+        return Ok(Started::Failed(e));
     }
+    Ok(Started::Running(Running { runtime, context, host, queue, app: sources }))
+}
 
-    loop {
-        // Promise reactions first, so everything a turn started has happened.
+impl Running {
+    async fn run(self) -> Result<Exit, String> {
+        let Running { runtime, context, host, mut queue, app: _app } = self;
         loop {
-            match runtime.execute_pending_job() {
-                Ok(true) => {}
-                Ok(false) => break,
-                Err(e) => {
-                    let message = e.0.with(|ctx| {
-                        let caught = ctx.catch();
-                        describe(&ctx, caught)
-                    });
-                    log::error!("uncaught exception: {message}");
+            // Promise reactions first, so everything a turn started has happened.
+            loop {
+                match runtime.execute_pending_job() {
+                    Ok(true) => {}
+                    Ok(false) => break,
+                    Err(e) => {
+                        let message = e.0.with(|ctx| {
+                            let caught = ctx.catch();
+                            describe(&ctx, caught)
+                        });
+                        log::error!("uncaught exception: {message}");
+                    }
                 }
             }
-        }
-        // A module whose top level threw (or rejected) failed to load.
-        if let Some(failure) = context.with(|ctx| load_failure(&ctx)) {
-            return Ok(Exit::Failed(failure));
-        }
-        if let Some(code) = host.borrow().exit {
-            return Ok(Exit::Code(code));
-        }
-        let next_timer = {
-            let h = host.borrow();
-            if h.timers.is_empty() && h.tasks.is_empty() && queue.is_empty() {
-                return Ok(Exit::Idle);
+            // A module whose top level threw (or rejected) failed to load.
+            if let Some(failure) = context.with(|ctx| load_failure(&ctx)) {
+                return Ok(Exit::Failed(failure));
             }
-            h.timers.first().map(|(t, _)| *t)
-        };
-        let due = async {
-            match next_timer {
-                Some(t) => tokio::time::sleep_until(t.into()).await,
-                None => std::future::pending().await,
+            if let Some(code) = host.borrow().exit {
+                return Ok(Exit::Code(code));
             }
-        };
-        let mut ready = Vec::new();
-        tokio::select! {
-            event = queue.recv() => ready.extend(event),
-            () = due => {}
-        }
-        // Everything else already waiting, then every timer that's due.
-        while let Ok(event) = queue.try_recv() {
-            ready.push(event);
-        }
-        {
-            let mut h = host.borrow_mut();
-            let now = Instant::now();
-            while let Some(&(t, id)) = h.timers.first()
-                && t <= now
+            let next_timer = {
+                let h = host.borrow();
+                if h.timers.is_empty() && h.tasks.is_empty() && queue.is_empty() {
+                    return Ok(Exit::Idle);
+                }
+                h.timers.first().map(|(t, _)| *t)
+            };
+            let due = async {
+                match next_timer {
+                    Some(t) => tokio::time::sleep_until(t.into()).await,
+                    None => std::future::pending().await,
+                }
+            };
+            let mut ready = Vec::new();
+            tokio::select! {
+                event = queue.recv() => ready.extend(event),
+                () = due => {}
+            }
+            // Everything else already waiting, then every timer that's due.
+            while let Ok(event) = queue.try_recv() {
+                ready.push(event);
+            }
             {
-                h.timers.remove(&(t, id));
-                h.timer_due.remove(&id);
-                ready.push(Dispatch { id, kind: "timer", data: String::new() });
-            }
-            for event in &ready {
-                if matches!(event.kind, "ok" | "err" | "end") {
-                    h.tasks.remove(&event.id);
+                let mut h = host.borrow_mut();
+                let now = Instant::now();
+                while let Some(&(t, id)) = h.timers.first()
+                    && t <= now
+                {
+                    h.timers.remove(&(t, id));
+                    h.timer_due.remove(&id);
+                    ready.push(Dispatch { id, kind: "timer", data: String::new() });
+                }
+                for event in &ready {
+                    if matches!(event.kind, "ok" | "err" | "end") {
+                        h.tasks.remove(&event.id);
+                    }
                 }
             }
+            context.with(|ctx| {
+                let Ok(dispatch) = ctx.globals().get::<_, Function>("__dispatch") else { return };
+                for event in ready {
+                    if let Err(e) = dispatch.call::<_, ()>((event.id, event.kind, event.data)).catch(&ctx) {
+                        log::error!("uncaught exception: {e}");
+                    }
+                }
+            });
         }
-        context.with(|ctx| {
-            let Ok(dispatch) = ctx.globals().get::<_, Function>("__dispatch") else { return };
-            for event in ready {
-                if let Err(e) = dispatch.call::<_, ()>((event.id, event.kind, event.data)).catch(&ctx) {
-                    log::error!("uncaught exception: {e}");
-                }
-            }
-        });
     }
 }
 

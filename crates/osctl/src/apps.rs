@@ -2,7 +2,7 @@
 //!
 //! `install DIR` takes an app's source directory (package.json and src/main.ts),
 //! which it builds with `tools/build-app.ts` from the repo it's in, or a built one
-//! (manifest.json and app.js). It installs the app, then asks session to launch it.
+//! (manifest.json and sources.json, or app.js). It installs the app, then asks session to launch it.
 //! Without session (hosted development on a Mac) it runs `app-host --app ID` itself
 //! and stays in the foreground. `--watch` rebuilds, reinstalls and relaunches
 //! whenever the app's sources or the SDK change. `logs ID` prints what the app
@@ -21,9 +21,9 @@ use serde_json::json;
 /// How often `--watch` looks for changes.
 const POLL: Duration = Duration::from_millis(400);
 
-/// Where an app's bundle and manifest are, building it first if `dir` holds sources.
+/// Where an app's code and manifest are, building it first if `dir` holds sources.
 fn prepare(dir: &Path) -> Result<(Manifest, PathBuf), String> {
-    let built = if dir.join("manifest.json").is_file() && dir.join("app.js").is_file() {
+    let built = if dir.join("manifest.json").is_file() && install::code_file(dir).is_some() {
         dir.to_path_buf()
     } else if dir.join("package.json").is_file() {
         let tool = find_up(dir, "tools/build-app.ts").ok_or_else(|| {
@@ -39,9 +39,11 @@ fn prepare(dir: &Path) -> Result<(Manifest, PathBuf), String> {
         }
         dir.join("dist")
     } else {
-        return Err(format!("{} has neither package.json nor manifest.json and app.js", dir.display()));
+        return Err(format!("{} has neither package.json nor manifest.json and sources.json", dir.display()));
     };
-    Ok((Manifest::read(&built.join("manifest.json"))?, built.join("app.js")))
+    let code = install::code_file(&built)
+        .ok_or_else(|| format!("{} has no sources.json or app.js", built.display()))?;
+    Ok((Manifest::read(&built.join("manifest.json"))?, code))
 }
 
 /// `name` in `dir` or the nearest directory above it.

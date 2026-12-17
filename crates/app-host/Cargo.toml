@@ -1,6 +1,6 @@
 [package]
 name = "app-host"
-description = "Runs one app: its JavaScript bundle in QuickJS, with the bus."
+description = "Runs one app: its TypeScript sources (or a JavaScript bundle) in QuickJS, with the bus."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,7 +15,11 @@ serde_json.workspace = true
 tokio.workspace = true
 log.workspace = true
 env_logger.workspace = true
-rquickjs.workspace = true
+rquickjs = { workspace = true, features = ["loader"] }
+# Stripping TypeScript types as each module loads (src/modules.rs): SWC's
+# strip-only mode, which blanks types out in place so lines and columns hold.
+swc_ts_fast_strip = "61"
+swc_common = "28"
 simplehtml = { path = "../simplehtml" }
 # Intl, on ICU4X (see src/intl). The time zone rules come from jiff's bundled tzdb
 # (src/intl says why not the system's zoneinfo).

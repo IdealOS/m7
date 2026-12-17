@@ -1,29 +1,38 @@
-// Bundle an app for app-host: `node tools/build-app.ts apps/counter [...]`.
+// Build an app for app-host: `node tools/build-app.ts apps/counter [...]`.
 //
-// esbuild (run through npx, pinned, so nothing is installed in the repo) bundles
-// src/main.ts and @idealos/sdk into one ES module, dist/app.js; dist/manifest.json
-// is the `idealos` section of the app's package.json plus its version. That pair is
-// what `osctl app install` and `app-host --install` take.
+// Nothing is bundled or compiled. app-host runs an app straight from its
+// TypeScript, each file a module of its own that it strips the types from as
+// QuickJS imports it (crates/app-host/src/modules.rs). Building only gathers the
+// files: dist/sources.json holds src/main.ts and every file it imports, in turn,
+// as written (the app's own, the SDK's, a shader from the compositor), each named
+// by its path from the folder they all share (the repository: `apps/x/src/main.ts`,
+// `sdk/src/ui.ts`), with an import map saying `@idealos/sdk` is
+// `sdk/src/index.ts`. dist/manifest.json is the `idealos` section of the app's
+// package.json plus its version. That pair is what `osctl app install` and
+// `app-host --install` take.
+//
+// Imports resolve as app-host resolves them: a relative specifier names a file
+// exactly, extension and all (`./view.ts`), and the only bare one is
+// `@idealos/sdk`.
 //
 // Files in the app's assets/ folder (the images it ships with) are copied to
-// dist/assets/, which installing stores as blobs, and each one's SHA-256 is built
-// into the bundle, so the SDK's `asset("back.png")` gives the hash an `image` node
+// dist/assets/, which installing stores as blobs, and each one's SHA-256 goes in
+// sources.json, so the SDK's `asset("back.png")` gives the hash an `image` node
 // shows.
 //
 // Files in its help/ folder (help pages, `index.html` first, and the pictures
 // they show) are assets too, named `help-` and their name: the SDK's
 // `openHelp()` shows them.
 
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { stripTypeScriptTypes } from "node:module";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Settings: the only app that may show `settings:` links. */
 const SETTINGS_ID = "org.idealos.settings";
 
-export const ESBUILD = "esbuild@0.28.2";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export interface Manifest {
@@ -107,29 +116,211 @@ export function helpAssets(dir: string): { name: string; path: string; hash: str
   return assets(dir).map((f) => ({ ...f, name: `help-${f.name}` }));
 }
 
-/** esbuild's arguments for the app in `dir`, whose assets have these hashes. */
-export function esbuildArgs(dir: string, sdk: string, hashes: Record<string, string> = {}): string[] {
-  return [
-    join(dir, "src", "main.ts"),
-    "--bundle",
-    "--format=esm",
-    // QuickJS (in app-host) supports ES2023.
-    "--target=es2022",
-    `--alias:@idealos/sdk=${sdk}`,
-    // `import style from "./style.css"` gives the sheet's text, for openWindow.
-    "--loader:.css=text",
-    // `import code from "./effect.wgsl"` likewise gives a shader's text.
-    "--loader:.wgsl=text",
-    // What `asset(name)` in the SDK looks up.
-    `--define:__IDEALOS_ASSETS__=${JSON.stringify(hashes)}`,
-    `--outfile=${join(dir, "dist", "app.js")}`,
-    // dist/app.js.map, for tools/ui-save.ts to find an inspector edit's source.
-    // External, with no link from app.js and no copy of the sources: only what's
-    // installed (app.js) reaches the device.
-    "--sourcemap=external",
-    "--sources-content=false",
-    "--log-level=warning",
-  ];
+/** The bare specifier apps import the SDK by, and app-host's import map's only one. */
+export const SDK = "@idealos/sdk";
+
+/** What `dist/sources.json` holds (crates/app-host/src/modules.rs reads it). */
+export interface Sources {
+  entry: string;
+  imports: Record<string, string>;
+  assets: Record<string, string>;
+  files: Record<string, string>;
+}
+
+/** The kinds of file an app may import: what app-host can make a module of. */
+const IMPORTABLE = /\.(ts|mts|js|mjs|css|wgsl|json)$/;
+
+/**
+ * Gather the app whose entry module is `entry` (an absolute path): it and every
+ * file it imports, in turn, named by their path from the folder they all share.
+ * `sdk` is the SDK's entry module, which `@idealos/sdk` names.
+ */
+export function gather(entry: string, sdk: string, assetHashes: Record<string, string> = {}): Sources {
+  const found = new Map<string, string>();
+  const todo = [resolve(entry)];
+  while (todo.length > 0) {
+    const file = todo.pop()!;
+    if (found.has(file)) continue;
+    if (!IMPORTABLE.test(file)) throw new Error(`${file}: app-host can't import a file like this`);
+    if (!existsSync(file) || !statSync(file).isFile()) throw new Error(`there's no file ${file}`);
+    const text = readFileSync(file, "utf8");
+    found.set(file, text);
+    if (!/\.(ts|mts|js|mjs)$/.test(file)) continue;
+    const js = /\.m?ts$/.test(file) ? stripTypes(text) : text;
+    for (const specifier of importsOf(js)) {
+      if (specifier.startsWith("./") || specifier.startsWith("../")) todo.push(resolve(dirname(file), specifier));
+      else if (specifier === SDK) todo.push(resolve(sdk));
+      else throw new Error(`${file}: imports ${JSON.stringify(specifier)}: only relative paths and ${SDK} can be imported`);
+    }
+  }
+  const root = sharedFolder([...found.keys()]);
+  const name = (file: string) => relative(root, file).split(sep).join("/");
+  const files: Record<string, string> = {};
+  for (const file of [...found.keys()].sort()) files[name(file)] = found.get(file)!;
+  const imports: Record<string, string> = found.has(resolve(sdk)) ? { [SDK]: name(resolve(sdk)) } : {};
+  return { entry: name(resolve(entry)), imports, assets: assetHashes, files };
+}
+
+/** TypeScript `text` as JavaScript, for finding its imports (so `import type`
+ * ones aren't taken). Node's stripper, without its warning that it's experimental. */
+function stripTypes(text: string): string {
+  const warn = process.emitWarning;
+  process.emitWarning = () => {};
+  try {
+    return stripTypeScriptTypes(text, { mode: "strip" });
+  } finally {
+    process.emitWarning = warn;
+  }
+}
+
+/** The deepest folder all of `files` are in. */
+function sharedFolder(files: string[]): string {
+  let parts = dirname(files[0]).split(sep);
+  for (const f of files) {
+    const p = dirname(f).split(sep);
+    let n = 0;
+    while (n < parts.length && n < p.length && parts[n] === p[n]) n++;
+    parts = parts.slice(0, n);
+  }
+  return parts.join(sep) || sep;
+}
+
+/** Words after which a `/` starts a regular expression rather than dividing. */
+const BEFORE_REGEX = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await"]);
+
+/**
+ * The specifiers JavaScript `js` imports: `import ... from "x"`, `import "x"`,
+ * `import("x")` and `export ... from "x"`. Comments, strings, template literals
+ * and regular expressions are skipped, so an import written in one isn't taken.
+ */
+export function importsOf(js: string): string[] {
+  type Token = { kind: "word" | "string" | "punct"; text: string };
+  const tokens: Token[] = [];
+  // For each template literal we're in an expression of: the brace depth it began at.
+  const templates: number[] = [];
+  let depth = 0;
+  let i = 0;
+  const n = js.length;
+  const last = () => tokens[tokens.length - 1];
+  // Read a template literal's text from i (just after "`" or "}") to its end or
+  // its next "${".
+  const templateText = () => {
+    while (i < n) {
+      const c = js[i];
+      if (c === "\\") i += 2;
+      else if (c === "`") {
+        i++;
+        tokens.push({ kind: "string", text: "`" });
+        return;
+      } else if (c === "$" && js[i + 1] === "{") {
+        i += 2;
+        templates.push(depth);
+        depth++;
+        tokens.push({ kind: "punct", text: "${" });
+        return;
+      } else i++;
+    }
+  };
+  while (i < n) {
+    const c = js[i];
+    if (c === "/" && js[i + 1] === "/") {
+      while (i < n && js[i] !== "\n") i++;
+    } else if (c === "/" && js[i + 1] === "*") {
+      const end = js.indexOf("*/", i + 2);
+      i = end < 0 ? n : end + 2;
+    } else if (c === "'" || c === '"') {
+      let text = "";
+      i++;
+      while (i < n && js[i] !== c && js[i] !== "\n") {
+        if (js[i] === "\\") {
+          text += js[i + 1] ?? "";
+          i += 2;
+        } else text += js[i++];
+      }
+      i++;
+      tokens.push({ kind: "string", text });
+    } else if (c === "`") {
+      i++;
+      templateText();
+    } else if (c === "/") {
+      const t = last();
+      const regex = !t || (t.kind === "punct" && t.text !== ")" && t.text !== "]") || (t.kind === "word" && BEFORE_REGEX.has(t.text));
+      if (regex) {
+        i++;
+        let inClass = false;
+        while (i < n && js[i] !== "\n") {
+          const r = js[i];
+          if (r === "\\") i++;
+          else if (r === "[") inClass = true;
+          else if (r === "]") inClass = false;
+          else if (r === "/" && !inClass) break;
+          i++;
+        }
+        i++;
+        while (i < n && /[a-z]/i.test(js[i])) i++;
+        tokens.push({ kind: "string", text: "/regex/" });
+      } else {
+        i++;
+        tokens.push({ kind: "punct", text: "/" });
+      }
+    } else if (/[A-Za-z_$\u0080-\uffff]/.test(c)) {
+      const start = i;
+      while (i < n && /[A-Za-z0-9_$\u0080-\uffff]/.test(js[i])) i++;
+      tokens.push({ kind: "word", text: js.slice(start, i) });
+    } else if (/[0-9]/.test(c)) {
+      while (i < n && /[0-9A-Za-z_.]/.test(js[i])) i++;
+      tokens.push({ kind: "word", text: "0" });
+    } else if (/\s/.test(c)) {
+      i++;
+    } else {
+      i++;
+      if (c === "{") depth++;
+      else if (c === "}") {
+        depth--;
+        if (templates.length > 0 && templates[templates.length - 1] === depth) {
+          templates.pop();
+          templateText();
+          continue;
+        }
+      }
+      tokens.push({ kind: "punct", text: c });
+    }
+  }
+
+  const out: string[] = [];
+  const is = (t: Token | undefined, kind: Token["kind"], text?: string) => t !== undefined && t.kind === kind && (text === undefined || t.text === text);
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k];
+    if (t.kind !== "word" || (t.text !== "import" && t.text !== "export")) continue;
+    if (is(tokens[k - 1], "punct", ".")) continue; // a property named import
+    const next = tokens[k + 1];
+    if (t.text === "import") {
+      if (is(next, "string")) {
+        out.push(next.text);
+        continue;
+      }
+      if (is(next, "punct", "(")) {
+        if (is(tokens[k + 2], "string") && is(tokens[k + 3], "punct", ")")) out.push(tokens[k + 2].text);
+        continue;
+      }
+      if (is(next, "punct", ".")) continue; // import.meta
+    } else if (!is(next, "punct", "*") && !is(next, "punct", "{")) {
+      continue; // export const, export function, ...
+    }
+    // `... from "x"`, before the statement ends.
+    let braces = 0;
+    for (let j = k + 1; j < tokens.length; j++) {
+      const u = tokens[j];
+      if (is(u, "punct", "{")) braces++;
+      else if (is(u, "punct", "}")) braces--;
+      else if (braces === 0 && is(u, "punct", ";")) break;
+      else if (braces === 0 && is(u, "word", "from") && is(tokens[j + 1], "string")) {
+        out.push(tokens[j + 1].text);
+        break;
+      } else if (braces === 0 && j > k + 1 && u.kind === "word" && (u.text === "import" || u.text === "export")) break;
+    }
+  }
+  return out;
 }
 
 export function build(dir: string): Manifest {
@@ -146,9 +337,10 @@ export function build(dir: string): Manifest {
   if (files.length > 0) mkdirSync(join(dir, "dist", "assets"));
   for (const f of files) copyFileSync(f.path, join(dir, "dist", "assets", f.name));
   const hashes = Object.fromEntries(files.map((f) => [f.name, f.hash]));
-  execFileSync("npx", ["--yes", ESBUILD, ...esbuildArgs(dir, join(REPO, "sdk", "src", "index.ts"), hashes)], {
-    stdio: "inherit",
-  });
+  const sources = gather(join(dir, "src", "main.ts"), join(REPO, "sdk", "src", "index.ts"), hashes);
+  writeFileSync(join(dir, "dist", "sources.json"), JSON.stringify(sources) + "\n");
+  // What esbuild used to write, which would otherwise be installed instead.
+  for (const old of ["app.js", "app.js.map"]) rmSync(join(dir, "dist", old), { force: true });
   writeFileSync(join(dir, "dist", "manifest.json"), JSON.stringify(m, null, 2) + "\n");
   return m;
 }
@@ -161,6 +353,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   for (const dir of dirs) {
     const m = build(resolve(dir));
-    console.log(`built ${m.id} -> ${relative(process.cwd(), join(resolve(dir), "dist"))}/app.js`);
+    console.log(`built ${m.id} -> ${relative(process.cwd(), join(resolve(dir), "dist"))}/sources.json`);
   }
 }

@@ -9,8 +9,9 @@
 // What `osctl inspect set` or the Inspector app changed lives in the compositor
 // and is lost when the app restarts. This reads the window's tree (from osctl, or
 // a saved `inspect tree --json yes`), and for each changed prop finds the call
-// that made the node (the SDK sends it as `debug_src`, a line and column in the
-// bundle, which dist/app.js.map leads back to the source) and writes the new value
+// that made the node (the SDK sends it as `debug_src`: the source file, line and
+// column, as app-host runs apps from their sources; or, for a bundle, a line and
+// column that dist/app.js.map leads back to the source) and writes the new value
 // into that call's props: `label({ text: "Count" })` becomes `label({ text:
 // "Total" })`; a prop it didn't have is added, and one removed is taken out.
 //
@@ -86,6 +87,40 @@ export function lookup(map: { sources: string[]; mappings: string }, line: numbe
     }
   }
   return found;
+}
+
+// --- Where a node was made ------------------------------------------------------------
+
+/** A node's `debug_src` as a place in a source file, or why it can't be. */
+export type Located =
+  | { file: string; line: number; col: number; /** When the app was built (ms), if known. */ built?: number }
+  | { error: string };
+
+/**
+ * Where `src` (a node's `debug_src`) is, for the app in `appDir`. An app run from
+ * its sources gives `FILE:LINE:COL`, FILE its path from the repository, and
+ * that's the place itself (app-host strips types without moving anything). A
+ * bundle gives `LINE:COL` in the bundle, which `dist/app.js.map` leads back to
+ * the source. A source file named outright must be in the repository.
+ */
+export function locate(appDir: string, src: string, repo = REPO): Located {
+  const named = /^(.+\.m?ts):(\d+)(?::(\d+))?$/.exec(src);
+  if (named) {
+    const file = resolve(repo, named[1]);
+    if (relative(repo, file).split("/")[0] === ".." || named[1].startsWith("/")) return { error: `${named[1]} is outside the repository` };
+    if (!existsSync(file)) return { error: `${named[1]} is gone` };
+    const packed = join(appDir, "dist", "sources.json");
+    return { file, line: Number(named[2]), col: Number(named[3] ?? 1), built: existsSync(packed) ? statSync(packed).mtimeMs : undefined };
+  }
+  const [line, col] = src.split(":").map(Number);
+  if (!Number.isFinite(line) || line < 1) return { error: `${JSON.stringify(src)} isn't a place in the app` };
+  const mapPath = join(appDir, "dist", "app.js.map");
+  if (!existsSync(mapPath)) return { error: `${relative(repo, mapPath)} is missing: a place in a bundle needs its source map` };
+  const map = JSON.parse(readFileSync(mapPath, "utf8")) as { sources: string[]; mappings: string };
+  const place = lookup(map, line, col || 1);
+  if (!place) return { error: `the source map has nothing at ${src}; is the app running the build in dist/?` };
+  const file = resolve(appDir, "dist", place.source);
+  return { file, line: place.line, col: place.col, built: statSync(mapPath).mtimeMs };
 }
 
 // --- Reading just enough TypeScript ------------------------------------------------
@@ -495,28 +530,25 @@ export interface Outcome {
 }
 
 /**
- * Apply `edits` to the app in `appDir`, through `dist/app.js.map`. Returns the new
+ * Apply `edits` to the app in `appDir` (see [`locate`]). Returns the new
  * text of each file changed (written unless `dryRun`) and what became of each edit.
  */
 export function save(appDir: string, edits: Edit[], dryRun: boolean): { outcomes: Outcome[]; files: Map<string, string> } {
-  const mapPath = join(appDir, "dist", "app.js.map");
-  if (!existsSync(mapPath)) throw new Error(`${mapPath} is missing: build the app with tools/build-app.ts first`);
-  const map = JSON.parse(readFileSync(mapPath, "utf8")) as { sources: string[]; mappings: string };
-  const built = statSync(mapPath).mtimeMs;
   const outcomes: Outcome[] = [];
   const located: { edit: Edit; file: string; line: number; col: number }[] = [];
   for (const edit of edits) {
-    const [line, col] = edit.src.split(":").map(Number);
-    const place = Number.isFinite(line) ? lookup(map, line, col || 1) : undefined;
-    if (!place) {
-      outcomes.push({ edit, error: `the source map has nothing at ${edit.src}; is the app running the build in dist/?` });
+    const place = locate(appDir, edit.src);
+    if ("error" in place) {
+      outcomes.push({ edit, error: place.error });
       continue;
     }
-    const file = resolve(appDir, "dist", place.source);
+    const file = place.file;
     const where = `${relative(appDir, file)}:${place.line}`;
     if (relative(join(REPO, "sdk"), file).split("/")[0] !== "..") {
       outcomes.push({ edit, where, error: "the SDK made this node itself; change the call to it in the app" });
-    } else if (statSync(file).mtimeMs > built) {
+    } else if (!existsSync(file)) {
+      outcomes.push({ edit, where, error: "the file is gone since the app was built" });
+    } else if (place.built !== undefined && statSync(file).mtimeMs > place.built) {
       outcomes.push({ edit, where, error: "the file changed since the app was built: rebuild it, run it, and edit again" });
     } else {
       located.push({ edit, file, line: place.line, col: place.col });

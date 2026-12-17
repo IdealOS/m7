@@ -3,13 +3,14 @@
 //
 //   node tools/ui-source.ts apps/counter LINE:COL [--chain KIND,...] [--json]
 //
-// LINE:COL is a node's `debug_src`, the call that made it in the app's bundle;
+// LINE:COL is a node's `debug_src`, the call that made it: `FILE:LINE:COL` in
+// the app's sources (FILE from the repository), as app-host runs apps, or
+// `LINE:COL` in a bundle, which dist/app.js.map leads back to the source;
 // --chain is the kinds of the nodes made there, innermost first, ending with the
 // node's own (`label,hstack`): QuickJS gives a stack the place of the last call
 // in its arguments, so the kinds say which call around it is the node's (see
 // findCall in tools/ui-save.ts);
-// dist/app.js.map (as for tools/ui-save.ts) leads it back to the source file,
-// line and column. With --json it prints `{ file, line, col, text, stale }`:
+// see `locate` in tools/ui-save.ts. With --json it prints `{ file, line, col, text, stale }`:
 // the file from the app's folder (`src/main.ts`), the place, the whole file's
 // text, and whether the file changed since the app was built (so the line may
 // have moved). Without, the line and a few around it.
@@ -21,7 +22,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { findCall, lookup } from "./ui-save.ts";
+import { findCall, locate } from "./ui-save.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -38,15 +39,10 @@ export interface Source {
 
 /** The source of the call at bundle place `src` (`LINE:COL`) in the app in `appDir`. */
 export function source(appDir: string, src: string, repo = REPO, chain?: string[]): Source {
-  const [line, col] = src.split(":").map(Number);
-  if (!Number.isFinite(line) || line < 1) throw new Error(`${JSON.stringify(src)} isn't a place in the bundle`);
-  const mapPath = join(appDir, "dist", "app.js.map");
-  if (!existsSync(mapPath)) throw new Error(`${relative(repo, mapPath)} is missing: build the app with tools/build-app.ts first`);
-  const map = JSON.parse(readFileSync(mapPath, "utf8")) as { sources: string[]; mappings: string };
-  const place = lookup(map, line, col || 1);
-  if (!place) throw new Error(`the source map has nothing at ${src}; is the app running the build in dist/?`);
-  const file = resolve(appDir, "dist", place.source);
-  if (relative(repo, file).split("/")[0] === "..") throw new Error(`the source map points outside the repository, at ${place.source}`);
+  const place = locate(appDir, src, repo);
+  if ("error" in place) throw new Error(place.error);
+  const file = place.file;
+  if (relative(repo, file).split("/")[0] === "..") throw new Error(`the source map points outside the repository, at ${relative(appDir, file)}`);
   if (!existsSync(file)) throw new Error(`${relative(appDir, file)} is gone since the app was built`);
   const text = readFileSync(file, "utf8");
   let { line: atLine, col: atCol } = place;
@@ -68,7 +64,7 @@ export function source(appDir: string, src: string, repo = REPO, chain?: string[
     line: atLine,
     col: atCol,
     text,
-    stale: statSync(file).mtimeMs > statSync(mapPath).mtimeMs,
+    stale: place.built !== undefined && statSync(file).mtimeMs > place.built,
   };
 }
 

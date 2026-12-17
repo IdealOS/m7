@@ -27,7 +27,7 @@ const USAGE = `usage: idealos COMMAND [...]
 
   create DIR [--template window|list] [--id ID] [--name NAME]
                      make a new app in DIR from a template (window by default)
-  build [DIR]        bundle the app into DIR/dist (app.js, manifest.json, assets)
+  build [DIR]        gather the app's sources into DIR/dist (sources.json, manifest.json, assets)
   check [DIR]        type-check the app and its tests, and run the tests
   install [DIR] [--socket PATH] [--watch]
                      build, then install and launch it with osctl on this computer
@@ -149,7 +149,7 @@ function copyTemplate(from: string, to: string, values: Record<string, string>) 
 
 function buildApp(dir: string) {
   const m = build(dir);
-  console.log(`built ${m.id} -> ${relative(process.cwd(), join(dir, "dist")) || "dist"}/app.js`);
+  console.log(`built ${m.id} -> ${relative(process.cwd(), join(dir, "dist")) || "dist"}/sources.json`);
   return m;
 }
 
@@ -229,7 +229,7 @@ export function sshArgs(flags: Record<string, string>): string[] {
 
 function installOnDevice(dir: string, flags: Record<string, string>) {
   const m = buildApp(dir);
-  // The bundle and assets go to a scratch folder on the device, which osctl
+  // The sources and assets go to a scratch folder on the device, which osctl
   // stores in the database as it installs; then the folder goes.
   const remote = `/tmp/idealos-install-${m.id}`;
   const tar = execFileSync("tar", ["-C", join(dir, "dist"), "--exclude", "app.js.map", "-cf", "-", "."]);
