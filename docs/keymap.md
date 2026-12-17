@@ -6,10 +6,9 @@ action and never sees the keys, so a menu, the launcher, a macro pad, an
 accessibility device or a test script can ask for the same thing in the same way.
 
 > **Status** (epic [#935](https://github.com/IdealOS/m7/issues/935)). The
-> compositor does the editing, window, navigation and system actions. Still to come:
-> apps declaring the actions they have (until then an app's `onKey` hears those
-> chords as keys), and `close-window`, `quit-app`, `show-shortcuts` and
-> `next-keymap`, which do nothing yet.
+> compositor does the editing, window, navigation and system actions, and apps do
+> the ones they declare. Still to come: `close-window`, `quit-app`, `show-shortcuts`
+> and `next-keymap`, which do nothing yet.
 
 The vocabulary and chords are in `crates/protocol/src/keymap.rs`, the default keymap in
 `crates/protocol/src/keymap.json`, and what each action does in
@@ -72,6 +71,33 @@ Command-Q). The system's chords have a second one with `Sys+Alt` (Ctrl-Option).
 ## Actions
 
 An app's own actions are written with its namespace: `mail.archive`.
+
+An app says which actions it does in its window's `actions` (see the
+[SDK guide](sdk/ui.md#actions)), each with a label and whether it can be done now. An
+editing action goes to the focused widget first, and to the app if the widget has no
+use for it. While a dialog is open, only the dialog's own actions count. A chord whose
+action nothing does goes on to the app's `onKey` as a key.
+
+## An app's own keys
+
+A `keymap.json` beside an app's `package.json` gives its actions their first keys:
+
+```json
+{ "Mod+R": "mail.reply", "Mod+Shift+A": "mail.archive" }
+```
+
+Installing the app puts them in its `App` document, where the compositor reads them;
+the app's code never does. They hold while the app's window is on top (`app:<id>`),
+after the focus's own context and before `global`. Each chord needs `Mod`, `Sys` or
+`Alt`. An app can't bind a chord the system uses for windows, navigation or itself,
+nor give a key to one of those actions, and can't unbind a chord.
+
+## Menus
+
+An item of an app menu or a context menu can be an action (`{"action": "print"}`).
+It has the action's label, is dimmed when it can't be done, and shows the keys that ask
+for it where the focus is: `⇧⌘Z` where Mod is Command, and `Ctrl+Shift+Z` otherwise.
+With several, it's the simplest one. The Edit menu's items are the editing actions.
 
 ### App
 

@@ -398,6 +398,8 @@ const VISUAL: &[&str] = &[
     "_header_pressed",
     "_thumb_x",
     "context_menu",
+    "app_menu",
+    "actions",
     crate::style::FORCE_STATE,
 ];
 

@@ -135,6 +135,8 @@ impl Letter {
 }
 
 struct Win {
+    /// Its app's id.
+    app: String,
     bundle: PathBuf,
     x: f32,
     y: f32,
@@ -273,9 +275,19 @@ impl SceneFile {
             v => v.and_then(Value::as_bool).unwrap_or(false).then(Vec::new),
         };
         let mut windows = Vec::new();
+        let mut installed = Vec::new();
         for w in file.get("windows").and_then(Value::as_array).ok_or_else(|| at(&"no windows"))? {
             let app = w.get("app").and_then(Value::as_str).ok_or_else(|| at(&"a window has no app"))?;
             let bundle = apps.join(app).join("dist").join(app_host::install::SOURCES_FILE);
+            // As installing it would, what the compositor reads of an app: its keys.
+            let manifest = app_host::install::Manifest::read(&bundle.with_file_name("manifest.json"))?;
+            if let Some(keymap) = &manifest.keymap {
+                let data = serde_json::json!({"id": manifest.id, "name": manifest.name, "keymap": keymap});
+                let doc = serde_json::json!({"type": "App", "data": data});
+                if !installed.iter().any(|(d, _)| *d == doc) {
+                    installed.push((doc, apps.to_path_buf()));
+                }
+            }
             let mut steps = Vec::new();
             let setup = apps.join(app).join("screenshot.json");
             let use_setup = w.get("setup").and_then(Value::as_bool).unwrap_or(true);
@@ -296,6 +308,7 @@ impl SceneFile {
             steps.extend(steps_of(w.get("steps")).map_err(|e| at(&e))?);
             let num = |k: &str, d: f64| w.get(k).and_then(Value::as_f64).unwrap_or(d);
             windows.push(Win {
+                app: manifest.id,
                 bundle,
                 x: num("x", 40.0) as f32,
                 y: num("y", 60.0) as f32,
@@ -304,6 +317,7 @@ impl SceneFile {
                 steps,
             });
         }
+        docs.extend(installed);
         let steps = steps_of(file.get("film")).map_err(|e| at(&e))?;
         let places = file.get("film").and_then(Value::as_array).into_iter().flatten();
         let places = places.map(|v| v.get("window").and_then(Value::as_u64).map(|n| n as usize));
@@ -430,12 +444,13 @@ fn capture(
                constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}{random}\n"
         );
         let app_socket = socket.clone();
+        let app = win.app.clone();
         std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
             let local = tokio::task::LocalSet::new();
             let ended = local.block_on(&rt, async move {
                 let client = Client::connect(&app_socket).await.map_err(|e| e.to_string())?;
-                app_host::runtime::run_program_with(client, program, None, Some(&preamble)).await
+                app_host::runtime::run_program_with(client, program, Some(&app), Some(&preamble)).await
             });
             log::info!("the app ended: {ended:?}");
         });

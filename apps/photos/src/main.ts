@@ -15,7 +15,7 @@ import { viewer } from "./viewer.ts";
 
 const [size, setSize] = signal({ width: 1180, height: 760 });
 
-const win = await openWindow({ title: "Photos", width: 1180, height: 760, style }, () => {
+const win = await openWindow({ title: "Photos", width: 1180, height: 760, style, menu: [{ action: "print" }] }, () => {
   const lib = createLibrary();
   const grid = listControl();
   const cols = memo(() => columns(size().width));

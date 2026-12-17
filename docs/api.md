@@ -1445,20 +1445,28 @@ rounds its top corners only.
 
 The app menu lists About, which shows the app's name, id and version (its
 package.json's `version`, as installed), then Edit, then the app's own items.
-Edit is a submenu of the standard `edit.*` commands (#117): Undo, Redo, Cut,
-Copy, Paste and Select All. Each does what its shortcut does where the focus is
+Edit is a submenu of the editing [actions](keymap.md): Undo, Redo, Cut,
+Copy, Paste and Select All, each with its keys beside it. Each does what its keys do where the focus is
 (the compositor's editing in a text widget, a terminal's copy and paste, a
 read-only selection's copy, or else the app's `cut`, `copy` and `paste` events
-and `onKey` for the rest), and is dimmed when it couldn't act: nothing
+or the action it declares, and `onKey` for the rest), and is dimmed when it couldn't act: nothing
 selected, a secret field, nothing on the clipboard, or no app listening. A
 secondary click on a text field or area, a terminal, or selected read-only text
 opens the same commands (Undo and Redo left out) before any context menu items
-of its own. The app's own items are the labels in
-the content area's `app_menu` prop, the one prop an app may `set` on node 1
-(`{"op": "set", "id": 1, "props": {"app_menu": ["New Note", "Export"]}}`, at
-most 64). Choosing one sends a `menu` event on node 1 with its label. In the
+of its own. The app's own items are in
+the content area's `app_menu` prop
+(`{"op": "set", "id": 1, "props": {"app_menu": [{"action": "new-document"}, "Export"]}}`, at
+most 64): labels, and actions the app declares. Choosing a label sends a `menu` event on
+node 1 with it. A `context_menu` takes the same items. In the
 SDK, give `openWindow` `menu` (a list, or a function returning one) and
 `onMenu(item)`.
+
+An app says what [actions](keymap.md) it does in `actions`, a prop of node 1 or of a
+`dialog` (whose own replace the window's while it's open): a list of at most 128
+`{"id", "label"?, "enabled"?}`, of the standard editing and app actions and its own
+(`notes.archive`). When a key, a menu or anything else asks for one that's enabled, the
+node gets an `action` event with `{"id"}`. `app_menu` and `actions` are the only props
+an app may `set` on node 1. In the SDK, `openWindow`'s and `dialog`'s `actions`.
 
 ## The app SDK
 
@@ -1508,7 +1516,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   Ops are sent as one commit per microtask.
 - **Windows and widgets**: `openWindow(options, build)` with `title`, `width`,
   `height`, `style` (a function of signals restyles the window as it changes;
-  the window also has `setStyle(css)`), `onClose`, and `menu` and `onMenu` (the app menu's items);
+  the window also has `setStyle(css)`), `onClose`, `actions` (what the app does, by name), and `menu` and `onMenu` (the app menu's items);
   builders `vstack`, `hstack`, `toolbar`,
   `grid`, `scroll`, `split`, `dialog`, `label`, `button`, `checkbox`, `toggle`,
   `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `path` (with

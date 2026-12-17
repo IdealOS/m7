@@ -23,6 +23,7 @@ import {
   untrack,
   virtualList,
   vstack,
+  type AppAction,
   type AppWindow,
   type UiNode,
 } from "@idealos/sdk";
@@ -65,8 +66,11 @@ export async function openReader(doc: string, places: Places): Promise<AppWindow
   let timer: number | undefined;
   let last: { page: number; zoom: Zoom } = { page: start, zoom: left?.zoom ?? { fit: "width" } };
   const [view, setView] = signal<Size>({ width: WIDTH, height: HEIGHT });
-  const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style }, () =>
-    pagesView({ doc, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place) }),
+  // What can be asked of it, by name: set once its pages are built.
+  let actions: AppAction[] = [];
+  const menu = ["print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
+  const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style, menu, actions: () => actions }, () =>
+    pagesView({ doc, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
   );
   root(() => effect(() => setView(win.size())));
 
@@ -101,6 +105,8 @@ interface PagesProps {
   /** Pages that couldn't be drawn, and why. */
   failed: () => ReadonlyMap<number, string>;
   onPlace: (place: { page: number; zoom: Zoom }) => void;
+  /** Told once what can be done here. */
+  onActions: (actions: AppAction[]) => void;
 }
 
 function pagesView(p: PagesProps): UiNode {
@@ -150,6 +156,13 @@ function pagesView(p: PagesProps): UiNode {
     });
   };
 
+  p.onActions([
+    { id: "print", run: print },
+    { id: "zoom-in", run: () => keepPage(zoomIn(shape().scale)) },
+    { id: "zoom-out", run: () => keepPage(zoomOut(shape().scale)) },
+    { id: "zoom-reset", label: "Fit Width", run: () => keepPage({ fit: "width" }) },
+  ]);
+
   const list = virtualList(
     {
       count: d.pages,
@@ -187,7 +200,7 @@ function pagesView(p: PagesProps): UiNode {
   }
 
   return vstack(
-    { grow: 1, onKey: (e) => printing.isPrintKey(e) && print() },
+    { grow: 1 },
     toolbar(
       {},
       button({

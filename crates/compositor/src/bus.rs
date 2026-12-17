@@ -14,7 +14,7 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use bus_client::{Client, Incoming};
-use protocol::keymap::{ModKey, ModKeys};
+use protocol::keymap::{Bindings, ModKey, ModKeys};
 use protocol::scene::SERVICE;
 
 use crate::desktop::{Call, Out};
@@ -78,6 +78,7 @@ pub fn connect_with(
                 tokio::spawn(follow_grants(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_theme(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_style_sheets(bus.clone(), calls_tx.clone(), wake.clone()));
+                tokio::spawn(follow_app_keymaps(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_audio(bus.clone(), calls_tx.clone(), wake.clone()));
                 tokio::spawn(follow_backups(bus.clone(), calls_tx.clone(), wake.clone()));
                 let sender = bus.clone();
@@ -612,6 +613,64 @@ async fn follow_style_sheets(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<d
             }
         }
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+}
+
+/// Follow the keys installed apps' packages give their actions (an `App`
+/// document's `keymap`), passing them all to the frame loop whenever they change.
+async fn follow_app_keymaps(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
+    use protocol::db::{Doc, WatchEvent};
+    let query = serde_json::json!({"type": "App", "fields": ["id", "keymap"], "limit": 1000});
+    loop {
+        let Ok(mut stream) = bus.request_stream("db", "watch", query.clone()).await else {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            continue;
+        };
+        let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
+        let mut last: Option<Vec<(String, Bindings)>> = None;
+        while let Some(Ok(part)) = stream.next().await {
+            match serde_json::from_value::<WatchEvent>(part) {
+                Ok(WatchEvent::Initial { docs: all, .. }) => {
+                    docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
+                }
+                Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
+                    for id in removed {
+                        docs.remove(&id);
+                    }
+                    for d in added.into_iter().chain(changed) {
+                        docs.insert(d.id.clone(), d);
+                    }
+                }
+                Err(_) => continue,
+            }
+            let mut keymaps: Vec<(String, Bindings)> = docs.values().filter_map(app_keymap).collect();
+            keymaps.sort_by(|a, b| a.0.cmp(&b.0));
+            if last.as_ref() != Some(&keymaps) {
+                last = Some(keymaps.clone());
+                if calls.send(Call::AppKeymaps { keymaps }).is_err() {
+                    return;
+                }
+                wake();
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
+}
+
+/// The keys an `App` document has, by its app's id. Ones an app may not have
+/// are refused when it's installed, and again here.
+fn app_keymap(doc: &protocol::db::Doc) -> Option<(String, Bindings)> {
+    let id = doc.data.get("id")?.as_str()?;
+    let keymap = doc.data.get("keymap").filter(|v| !v.is_null())?;
+    let checked = serde_json::from_value::<Bindings>(keymap.clone())
+        .map_err(|e| e.to_string())
+        .and_then(|b| b.check_app().map(|()| b));
+    match checked {
+        Ok(b) => Some((id.to_owned(), b)),
+        Err(e) => {
+            log::warn!("bus: {id}'s keymap is left out: {e}");
+            None
+        }
     }
 }
 

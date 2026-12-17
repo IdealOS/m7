@@ -44,15 +44,11 @@ export function nearest(layout: Layout, board: Board, from: number | null, dir: 
 
 const ARROWS: Record<string, Direction> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
 
-/** What key `e` does in a game, if anything. */
+/** What key `e` does in a game, if anything. (Undo and the rest with keys of
+ * the user's choosing are the window's `actions`.) */
 export function keyAction(e: KeyEvent): Action | null {
-  const command = e.mods.logo || e.mods.ctrl;
+  if (e.mods.logo || e.mods.ctrl || e.mods.alt) return null;
   const key = e.key.toLowerCase();
-  if (command) {
-    if (key === "z") return { type: e.mods.shift ? "redo" : "undo" };
-    return null;
-  }
-  if (e.mods.alt) return null;
   const dir = ARROWS[e.key];
   if (dir) return { type: "cursor", dir };
   if (key === " " || key === "enter") return { type: "press" };

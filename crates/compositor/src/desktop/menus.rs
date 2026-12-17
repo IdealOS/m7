@@ -1,12 +1,34 @@
-//! Selects, context menus and the actions menu.
+//! Selects, context menus and the actions menu. An item that's an action (see
+//! `actions`) has its keys beside it.
+
+use protocol::keymap::Action;
 
 use super::*;
+use crate::apps::{MenuItem, menu_prop};
+
+/// The start of the value of an item that can't act now (drawn dimmed, and
+/// choosing it does nothing); the action it is follows, if it's one. Other items'
+/// values are app items' labels, so it starts with a character none of those can.
+pub(super) const DISABLED_ITEM: &str = "\u{0}off:";
+/// The start of the value of an item that's an action; its id follows.
+const ACTION_ITEM: &str = "\u{0}do:";
+
+/// The value of the item for `action`.
+pub(super) fn action_item(action: &Action, enabled: bool) -> String {
+    format!("{}{action}", if enabled { ACTION_ITEM } else { DISABLED_ITEM })
+}
+
+/// The action that the item with `value` is, whether or not it can act now.
+fn item_action(value: &str) -> Option<Action> {
+    value.strip_prefix(ACTION_ITEM).or_else(|| value.strip_prefix(DISABLED_ITEM))?.parse().ok()
+}
 
 impl Desktop {
     pub(super) fn options(&self, node: NodeId) -> Vec<String> {
         self.prop(node, "options")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .map(|a| a.iter().filter_map(Value::as_str))
+            .map(|a| a.filter(|o| !o.starts_with('\0')).map(str::to_owned).collect())
             .unwrap_or_default()
     }
 
@@ -43,7 +65,7 @@ impl Desktop {
         self.scene.raise(window);
         self.restack();
         let root = self.dialog_in(window).unwrap_or(window);
-        let context = self.scene.hit(root, x, y, |id| !self.context_items(id).is_empty());
+        let context = self.scene.hit(root, x, y, |id| !menu_prop(self.prop(id, "context_menu")).is_empty());
         // On text (a text field or area, a terminal, a web page, or read-only
         // text with something selected): its Edit commands first, acting where
         // the click was, so it takes the focus.
@@ -62,10 +84,9 @@ impl Desktop {
             if self.focus != Some(text) {
                 self.set_focus(Some(text));
             }
-            let (mut labels, mut values) = self.edit_items(cmds);
-            let items = context.map(|n| self.context_items(n)).unwrap_or_default();
-            labels.extend(items.iter().cloned());
-            values.extend(items);
+            let mut items = self.edit_items(cmds);
+            items.extend(context.map(|n| self.context_items(n)).unwrap_or_default());
+            let (labels, values) = items.into_iter().unzip();
             let at = Rect { x, y, w: 0.0, h: 0.0 };
             self.open_menu(labels, values, 0, at, MenuFor::Edit { context });
             self.drag = Some(Drag::Menu { from: (x, y) });
@@ -82,18 +103,50 @@ impl Desktop {
             self.set_focus(Some(list));
             self.set_selection(list, s.click(Some(row), count, mode, selection::Click::default()), false);
         }
-        let items = self.context_items(node);
-        self.open_menu(items.clone(), items, 0, Rect { x, y, w: 0.0, h: 0.0 }, MenuFor::Context(node));
+        let (labels, values) = self.context_items(node).into_iter().unzip();
+        self.open_menu(labels, values, 0, Rect { x, y, w: 0.0, h: 0.0 }, MenuFor::Context(node));
         self.drag = Some(Drag::Menu { from: (x, y) });
         Effect::default()
     }
 
     /// Node `id`'s context menu items.
-    pub(super) fn context_items(&self, id: NodeId) -> Vec<String> {
-        self.prop(id, "context_menu")
-            .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-            .unwrap_or_default()
+    pub(super) fn context_items(&self, id: NodeId) -> Items {
+        self.app_items(menu_prop(self.prop(id, "context_menu")))
+    }
+
+    /// An app's menu items as (label, value): a label is its own value, and an
+    /// action is dimmed where it can't be done now.
+    fn app_items(&self, items: Vec<MenuItem>) -> Items {
+        items
+            .into_iter()
+            .map(|item| match item {
+                MenuItem::Label(label) => (label.clone(), label),
+                MenuItem::Action { action } => self.app_item(&action),
+            })
+            .collect()
+    }
+
+    fn app_item(&self, action: &Action) -> (String, String) {
+        let here = self.declared(action).map(|(_, a)| a);
+        let edit = match action {
+            Action::Standard(a) => EditCmd::of(*a),
+            Action::App(_) => None,
+        };
+        let enabled = match edit {
+            Some(cmd) => self.edit_enabled(cmd),
+            None => here.as_ref().is_some_and(|a| a.enabled),
+        };
+        // Behind an open dialog it can't act, but it's still called what it is.
+        let behind = || {
+            let window = self.apps.window_of(self.top_window()?)?;
+            self.declared_on(self.apps.content_of(window)?, action)
+        };
+        let label = match (here.or_else(behind), action) {
+            (Some(a), _) => a.label().to_owned(),
+            (None, Action::Standard(a)) => a.label().to_owned(),
+            (None, Action::App(id)) => id.clone(),
+        };
+        (label, action_item(action, enabled))
     }
 
     /// Whether `id` is `ancestor` or inside it.
@@ -127,12 +180,12 @@ impl Desktop {
         };
         let mut labels = vec!["About".to_owned(), "Edit".to_owned()];
         let mut values = vec![ABOUT_ITEM.to_owned(), DISABLED_ITEM.to_owned()];
-        let (edit_labels, edit_values) = self.edit_items(&EditCmd::ALL);
-        let mut subs = vec![Vec::new(), edit_labels.into_iter().zip(edit_values).collect()];
-        let items = self.apps.menu_items(&self.scene, window);
-        subs.extend(items.iter().map(|_| Vec::new()));
-        labels.extend(items.iter().cloned());
-        values.extend(items);
+        let mut subs = vec![Vec::new(), self.edit_items(&EditCmd::ALL)];
+        for (label, value) in self.app_items(self.apps.menu_items(&self.scene, window)) {
+            subs.push(Vec::new());
+            labels.push(label);
+            values.push(value);
+        }
         // Its right edge under the button's, as the button is at the window's.
         let at = Rect { x: rect.x + rect.w - 180.0, y: rect.y + rect.h + 2.0, w: 180.0, h: 0.0 };
         self.open_menu_with(labels, values, subs, 0, at, MenuFor::App(window));
@@ -186,23 +239,33 @@ impl Desktop {
         if labels.is_empty() {
             return;
         }
-        let w = self.menu_width(&labels, at.w, subs.iter().any(|s| !s.is_empty()));
-        let rect = self.fit_menu(at.x, at.y, w, labels.len());
+        let keys = self.item_keys(&values);
+        let w = self.menu_width(&labels, &keys, at.w, subs.iter().any(|s| !s.is_empty()));
+        // An app menu's right edge stays under its button's, however wide it is.
+        let x = if matches!(purpose, MenuFor::App(_)) { at.x + at.w - w } else { at.x };
+        let rect = self.fit_menu(x.max(0.0), at.y, w, labels.len());
         self.menu = Some(Menu { labels, values, subs, highlight, rect, purpose, sub: None });
         self.draw_menu();
         self.fade_in(MENU);
     }
 
+    /// The keys shown beside each item: those of the action it is, if it has any.
+    fn item_keys(&self, values: &[String]) -> Vec<Option<String>> {
+        values.iter().map(|v| self.keys_of(&item_action(v)?)).collect()
+    }
+
     /// How wide a menu of `labels` is: as wide as its longest, at least `min`,
-    /// with room for a chevron if some items have submenus.
-    fn menu_width(&mut self, labels: &[String], min: f32, chevrons: bool) -> f32 {
+    /// with room for `keys` and for a chevron if some items have submenus.
+    fn menu_width(&mut self, labels: &[String], keys: &[Option<String>], min: f32, chevrons: bool) -> f32 {
         let font = crate::draw::text_font(
             &self.scene.style(ROOT),
             &Props::from_iter([("size".to_owned(), json!(MENU_TEXT))]),
         );
         let longest = labels.iter().map(|l| self.layout.text_width(l, &font)).fold(0.0, f32::max);
+        let shown = keys.iter().flatten();
+        let key = shown.map(|k| self.layout.text_width(k, &font) + KEY_GAP).fold(0.0, f32::max);
         let chevron = if chevrons { CHEVRON } else { 0.0 };
-        min.max(longest + chevron + 2.0 * MENU_PAD)
+        min.max((longest + key.max(chevron) + 2.0 * MENU_PAD).ceil())
     }
 
     /// Where a menu `w` wide of `rows` items opens at (`x`, `y`): moved left or up
@@ -225,7 +288,8 @@ impl Desktop {
         }
         let parent = m.rect;
         let (labels, values): (Vec<String>, Vec<String>) = items.into_iter().unzip();
-        let w = self.menu_width(&labels, 160.0, false);
+        let keys = self.item_keys(&values);
+        let w = self.menu_width(&labels, &keys, 160.0, false);
         let (screen_w, _) = self.seat.bounds();
         let right = parent.x + parent.w - 4.0;
         let x = if right + w <= screen_w { right } else { (parent.x - w + 4.0).max(0.0) };
@@ -257,15 +321,45 @@ impl Desktop {
         let chevrons: Vec<bool> = m.subs.iter().map(|s| !s.is_empty()).collect();
         // An item with a submenu is never dimmed: it opens the submenu.
         let dims: Vec<bool> =
-            m.values.iter().zip(&chevrons).map(|(v, &sub)| v == DISABLED_ITEM && !sub).collect();
-        let mut ops = menu_ops(MENU, m.rect, &m.labels, &chevrons, &dims, m.highlight);
+            m.values.iter().zip(&chevrons).map(|(v, &sub)| v.starts_with(DISABLED_ITEM) && !sub).collect();
+        let keys = self.item_keys(&m.values);
+        let mut ops = menu_ops(MENU, m.rect, &m.labels, &keys, &chevrons, &dims, m.highlight);
         if let Some(s) = &m.sub {
-            let dims: Vec<bool> = s.values.iter().map(|v| v == DISABLED_ITEM).collect();
-            ops.extend(menu_ops(SUBMENU, s.rect, &s.labels, &[], &dims, s.highlight));
+            let dims: Vec<bool> = s.values.iter().map(|v| v.starts_with(DISABLED_ITEM)).collect();
+            let keys = self.item_keys(&s.values);
+            ops.extend(menu_ops(SUBMENU, s.rect, &s.labels, &keys, &[], &dims, s.highlight));
         }
         self.scene.apply(SceneOp::Destroy { id: MENU });
         self.scene.apply(SceneOp::Destroy { id: SUBMENU });
         self.scene.apply_all(ops);
+    }
+
+    /// Draw the open menu's actions again if what their app says of them has
+    /// changed. (A secondary click on a list's row selects it first, and what can be
+    /// done to that row comes after the menu has opened.)
+    pub(super) fn refresh_menu(&mut self) {
+        let Some(m) = &self.menu else { return };
+        let fresh = |values: &[String]| -> Vec<Option<(String, String)>> {
+            values.iter().map(|v| Some(self.app_item(&item_action(v)?))).collect()
+        };
+        let (menu, sub) = (fresh(&m.values), m.sub.as_ref().map(|s| fresh(&s.values)).unwrap_or_default());
+        let update = |fresh: Vec<Option<(String, String)>>, labels: &mut [String], values: &mut [String]| {
+            let mut changed = false;
+            for (i, (label, value)) in fresh.into_iter().enumerate().filter_map(|(i, f)| Some((i, f?))) {
+                changed |= labels[i] != label || values[i] != value;
+                labels[i] = label;
+                values[i] = value;
+            }
+            changed
+        };
+        let m = self.menu.as_mut().expect("open");
+        let mut changed = update(menu, &mut m.labels, &mut m.values);
+        if let Some(s) = &mut m.sub {
+            changed |= update(sub, &mut s.labels, &mut s.values);
+        }
+        if changed {
+            self.draw_menu();
+        }
     }
 
     pub(super) fn close_menu(&mut self) {
@@ -379,11 +473,17 @@ impl Desktop {
             _ => m.values.get(m.highlight).cloned(),
         };
         let Some(value) = value else { return };
-        if value == DISABLED_ITEM {
+        if value.starts_with(DISABLED_ITEM) {
             return;
         }
-        if let Some(cmd) = EditCmd::of_value(&value) {
-            return self.edit_command(cmd);
+        if let Some(action) = item_action(&value) {
+            match action {
+                Action::Standard(a) if let Some(cmd) = EditCmd::of(a) => self.edit_command(cmd),
+                _ => {
+                    self.act(&action);
+                }
+            }
+            return;
         }
         match m.purpose {
             MenuFor::Select(node) => self.choose_option(node, value),
@@ -406,14 +506,17 @@ impl Desktop {
 
 /// Room at a menu item's end for the chevron that marks a submenu.
 const CHEVRON: f32 = 20.0;
+/// Between an item's label and its keys, at least.
+const KEY_GAP: f32 = 28.0;
 
 /// The scene ops that draw a menu at `root`: its background, the highlight on
-/// item `highlight`, and each of `labels`, with a chevron where `chevrons` says
-/// the item has a submenu, dimmed where `dims` says it can't act now.
+/// item `highlight`, and each of `labels`, with its `keys` at the right if it has
+/// any, a chevron where `chevrons` says the item has a submenu, dimmed where `dims` says it can't act now.
 fn menu_ops(
     root: NodeId,
     rect: Rect,
     labels: &[String],
+    keys: &[Option<String>],
     chevrons: &[bool],
     dims: &[bool],
     highlight: usize,
@@ -448,8 +551,15 @@ fn menu_ops(
         ops.push(create(id, NodeKind::Text, json!({"x": MENU_PAD, "y": y, "w": rect.w - 2.0 * MENU_PAD, "h": 18, "text": label, "size": MENU_TEXT,
             "color": if dims.get(i).copied().unwrap_or(false) { "$muted" } else { "$text" }})));
         ops.push(insert(root, id));
+        if let Some(keys) = keys.get(i).and_then(Option::as_ref) {
+            // Between the labels' ids and the chevrons'.
+            let id = root + 1_010 + i as NodeId;
+            ops.push(create(id, NodeKind::Text, json!({"x": MENU_PAD, "y": y, "w": rect.w - 2.0 * MENU_PAD, "h": 18, "text": keys, "size": MENU_TEXT,
+                "align": "right", "color": "$muted"})));
+            ops.push(insert(root, id));
+        }
         if chevrons.get(i).copied().unwrap_or(false) {
-            // After the labels' ids (a menu has fewer than 2,000 items).
+            // After the labels' ids (a menu has fewer than 1,000 items).
             let chevron = root + 2_010 + i as NodeId;
             ops.push(create(chevron, NodeKind::Icon, json!({"x": rect.w - MENU_PAD - 14.0, "y": y, "w": 14, "h": 18, "name": "chevron-right", "size": MENU_TEXT, "color": "$muted"})));
             ops.push(insert(root, chevron));

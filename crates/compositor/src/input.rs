@@ -149,6 +149,16 @@ impl Mods {
         }
     }
 
+    /// The keys held to type `chord`.
+    pub fn of(chord: &Chord, keys: ModKeys) -> Mods {
+        Mods {
+            ctrl: chord.holds(ModKey::Ctrl, keys),
+            alt: chord.holds(ModKey::Alt, keys),
+            shift: chord.shift,
+            logo: chord.holds(ModKey::Command, keys),
+        }
+    }
+
     /// Whether `key` with these is a control character, as a terminal takes it:
     /// Ctrl alone with a letter or a bracket (Ctrl-C).
     pub fn control_character(&self, key: ChordKey) -> bool {

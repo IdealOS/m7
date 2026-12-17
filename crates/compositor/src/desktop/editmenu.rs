@@ -10,9 +10,10 @@
 use protocol::keymap::Standard;
 
 use super::actions::By;
+use super::menus::action_item;
 use super::*;
 
-/// A command of the Edit menu, named as #117's standard vocabulary names it.
+/// A command of the Edit menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum EditCmd {
     Undo,
@@ -23,59 +24,25 @@ pub(super) enum EditCmd {
     SelectAll,
 }
 
-/// A menu item that can't act now: drawn dimmed, and choosing it does nothing.
-/// Other items' values are app items' labels, so it starts with a character
-/// none of those can.
-pub(super) const DISABLED_ITEM: &str = "\u{0}off";
-
 impl EditCmd {
     pub(super) const ALL: [EditCmd; 6] =
         [EditCmd::Undo, EditCmd::Redo, EditCmd::Cut, EditCmd::Copy, EditCmd::Paste, EditCmd::SelectAll];
 
-    /// Its standard command name.
-    pub(super) fn name(self) -> &'static str {
+    /// The action it is.
+    pub(super) fn action(self) -> Standard {
         match self {
-            EditCmd::Undo => "edit.undo",
-            EditCmd::Redo => "edit.redo",
-            EditCmd::Cut => "edit.cut",
-            EditCmd::Copy => "edit.copy",
-            EditCmd::Paste => "edit.paste",
-            EditCmd::SelectAll => "edit.select_all",
+            EditCmd::Undo => Standard::Undo,
+            EditCmd::Redo => Standard::Redo,
+            EditCmd::Cut => Standard::Cut,
+            EditCmd::Copy => Standard::Copy,
+            EditCmd::Paste => Standard::Paste,
+            EditCmd::SelectAll => Standard::SelectAll,
         }
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            EditCmd::Undo => "Undo",
-            EditCmd::Redo => "Redo",
-            EditCmd::Cut => "Cut",
-            EditCmd::Copy => "Copy",
-            EditCmd::Paste => "Paste",
-            EditCmd::SelectAll => "Select All",
-        }
-    }
-
-    /// Its value in a menu: its name, after a character no app item's label
-    /// starts with.
-    pub(super) fn value(self) -> String {
-        format!("\u{0}{}", self.name())
-    }
-
-    pub(super) fn of_value(value: &str) -> Option<EditCmd> {
-        Self::ALL.into_iter().find(|c| value.strip_prefix('\u{0}') == Some(c.name()))
     }
 
     /// The command that `action` is, if it's one.
     pub(super) fn of(action: Standard) -> Option<EditCmd> {
-        Some(match action {
-            Standard::Undo => EditCmd::Undo,
-            Standard::Redo => EditCmd::Redo,
-            Standard::Cut => EditCmd::Cut,
-            Standard::Copy => EditCmd::Copy,
-            Standard::Paste => EditCmd::Paste,
-            Standard::SelectAll => EditCmd::SelectAll,
-            _ => return None,
-        })
+        Self::ALL.into_iter().find(|c| c.action() == action)
     }
 
     /// The key an app's `onKey` hears for it, if nothing else does it.
@@ -137,7 +104,10 @@ impl Desktop {
                 _ => {}
             }
         }
-        self.clip_event(focus, cmd).then_some(By::App)
+        if self.clip_event(focus, cmd) {
+            return Some(By::App);
+        }
+        self.app_action(&cmd.action().into())
     }
 
     /// Whether `cmd` would do something where the focus is now.
@@ -198,8 +168,12 @@ impl Desktop {
 
     /// Whether the app hears `cmd` from `focus` (see `clip_event` and
     /// `key_to_listener`): Cut, Copy and Paste if it listens for them (and for
-    /// a paste, something's on the clipboard), the rest if it listens for keys.
+    /// a paste, something's on the clipboard), the rest if it listens for keys;
+    /// and any that it declares.
     fn app_edit_enabled(&self, focus: Option<NodeId>, cmd: EditCmd, pasting: bool) -> bool {
+        if let Some((_, a)) = self.declared(&cmd.action().into()) {
+            return a.enabled;
+        }
         let event = match cmd {
             EditCmd::Cut => "cut",
             EditCmd::Copy => "copy",
@@ -214,13 +188,10 @@ impl Desktop {
 
     /// Menu items (labels and values) for `cmds`, those that can't act now
     /// dimmed.
-    pub(super) fn edit_items(&self, cmds: &[EditCmd]) -> (Vec<String>, Vec<String>) {
+    pub(super) fn edit_items(&self, cmds: &[EditCmd]) -> Items {
         cmds.iter()
-            .map(|&c| {
-                let value = if self.edit_enabled(c) { c.value() } else { DISABLED_ITEM.to_owned() };
-                (c.label().to_owned(), value)
-            })
-            .unzip()
+            .map(|&c| (c.action().label().to_owned(), action_item(&c.action().into(), self.edit_enabled(c))))
+            .collect()
     }
 
     /// The Edit commands a secondary click on `node` offers, if it's text: all

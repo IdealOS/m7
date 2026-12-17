@@ -2,9 +2,11 @@
 //! for, and doing it. Whatever asks (a key, a menu, a script), it comes through
 //! [`Desktop::act`].
 
-use protocol::keymap::{Action, ActionKind, Chord, Context, Standard};
+use protocol::keymap::{Action, ActionKind, Bindings, Chord, Context, KeyStyle, ModKey, Standard};
+use serde::Deserialize;
 
 use super::*;
+use crate::apps::{ACTIONS, AppAction};
 use crate::input::chord;
 
 /// The app that shows windows' insides.
@@ -82,7 +84,12 @@ impl Desktop {
         if focus == Some(Context::Terminal) && mods.control_character(chord.key) {
             return None;
         }
-        let contexts: Vec<Context> = focus.clone().into_iter().chain([Context::Global]).collect();
+        // The top window's app has keys of its own, but never the system's.
+        let app = self
+            .top_app()
+            .filter(|_| self.global_action(chord).is_none_or(|a| a.kind().is_apps()))
+            .map(Context::App);
+        let contexts: Vec<Context> = focus.clone().into_iter().chain(app).chain([Context::Global]).collect();
         if let Some(found) = self.bound(&contexts, chord) {
             return found;
         }
@@ -107,7 +114,9 @@ impl Desktop {
     /// Do `action`. What nothing here does says so (`by` is None), and a key that
     /// asked for it goes on as typing.
     pub(super) fn act(&mut self, action: &Action) -> Acted {
-        let Action::Standard(action) = action else { return Acted::default() };
+        let Action::Standard(action) = action else {
+            return Acted { by: self.app_action(action), effect: Effect::default() };
+        };
         match action.kind() {
             ActionKind::System => Acted::if_by(self.system_action(*action), By::System),
             ActionKind::Window => self.window_action(*action),
@@ -116,8 +125,64 @@ impl Desktop {
                 Some(cmd) => Acted { by: self.edit_action(cmd), effect: Effect::default() },
                 None => Acted::default(),
             },
-            ActionKind::App => Acted::default(),
+            ActionKind::App => Acted { by: self.app_action(&(*action).into()), effect: Effect::default() },
         }
+    }
+
+    /// The id of the app whose window is on top.
+    fn top_app(&self) -> Option<String> {
+        self.apps.app_of_window(self.apps.window_of(self.top_window()?)?)
+    }
+
+    /// `action` as the top window's app declares it, and the node that does: the
+    /// window's open dialog if it has one, which keeps actions from what's behind
+    /// it, or else its content area.
+    pub(super) fn declared(&self, action: &Action) -> Option<(NodeId, AppAction)> {
+        let frame = self.top_window()?;
+        let node = match self.dialog_in(frame) {
+            Some(dialog) => dialog,
+            None => self.apps.content_of(self.apps.window_of(frame)?)?,
+        };
+        Some((node, self.declared_on(node, action)?))
+    }
+
+    /// `action` as node `node` declares it.
+    pub(super) fn declared_on(&self, node: NodeId, action: &Action) -> Option<AppAction> {
+        let all = self.prop(node, ACTIONS)?.as_array()?;
+        all.iter().filter_map(|v| AppAction::deserialize(v).ok()).find(|a| a.id == *action)
+    }
+
+    /// Have the top window's app do `action`, if it says it can now.
+    pub(super) fn app_action(&mut self, action: &Action) -> Option<By> {
+        let (node, _) = self.declared(action).filter(|(_, a)| a.enabled)?;
+        let reply = self.apps.action_event(node, action)?;
+        self.send(Some(reply));
+        Some(By::App)
+    }
+
+    /// The keys that ask for `action` where the focus is now, the simplest of
+    /// them if there are several.
+    pub(super) fn chord_of(&self, action: &Action) -> Option<Chord> {
+        let contexts = self.focus_context().into_iter().chain(self.top_app().map(Context::App));
+        contexts
+            .chain([Context::Global])
+            .filter_map(|c| self.keymap.0.get(&c))
+            .flat_map(|b| b.0.iter().filter(|(_, a)| a.as_ref() == Some(action)).map(|(k, _)| *k))
+            .filter(|k| self.action_for(k, Mods::of(k, self.mod_keys)).as_ref() == Some(action))
+            .min_by_key(|k| (!k.mod_key, k.sys, k.alt, k.shift, *k))
+    }
+
+    /// How [`Desktop::chord_of`] `action` is shown: as a Mac writes keys where
+    /// Mod is Command, and otherwise as a PC does.
+    pub(super) fn keys_of(&self, action: &Action) -> Option<String> {
+        let style = if self.mod_keys.mod_key() == ModKey::Command { KeyStyle::Mac } else { KeyStyle::Pc };
+        Some(self.chord_of(action)?.label(self.mod_keys, style))
+    }
+
+    /// Take the keys apps' packages give their actions, in place of those before.
+    pub(super) fn take_app_keymaps(&mut self, keymaps: Vec<(String, Bindings)>) {
+        self.keymap.0.retain(|c, _| !matches!(c, Context::App(_)));
+        self.keymap.0.extend(keymaps.into_iter().map(|(app, b)| (Context::App(app), b)));
     }
 
     fn system_action(&mut self, action: Standard) -> bool {

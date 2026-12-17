@@ -46,7 +46,9 @@ export async function print(what: string | PrintPage): Promise<number | undefine
   return (await request<AskToPrintResult>(PRINT_SERVICE, "ask", params, { timeoutMs: DIALOG_TIMEOUT_MS })).job ?? undefined;
 }
 
-/** Whether a key an `onKey` node heard is the one that prints: Command-P, or Ctrl-P. */
+/** Whether a key an `onKey` node heard is Command-P, or Ctrl-P.
+ *
+ * @deprecated Declare the `print` action (`openWindow`'s `actions`) instead. */
 export function isPrintKey(e: KeyEvent): boolean {
   return isCommand(e, "p");
 }

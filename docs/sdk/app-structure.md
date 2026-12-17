@@ -73,6 +73,18 @@ app's `App` document.
 | `opens` | no | Document types it shows. When something opens a document of one of these types (Files, search, `osctl app open`), it's shown in this app, which is granted read access to that document. See below. |
 | `schemes` | no | `"https"` and `"http"`: web addresses opened anywhere are shown in this app. For web browsers. |
 
+### Keys
+
+An app's actions (see [ui.md](ui.md#actions)) that aren't standard ones have no keys
+until something gives them some. A `keymap.json` beside `package.json` does:
+
+```json
+{ "Mod+Shift+A": "readinglist.archive" }
+```
+
+`Mod` is whichever key the user chose for commands, Command or Ctrl. The app's code never
+sees the keys. [The keymap](../keymap.md#an-apps-own-keys) says which chords an app may use.
+
 ### Opening documents
 
 An app that lists a type in `opens` hears of each document opened in it with
@@ -112,7 +124,11 @@ ship as assets too. `openHelp()` shows them in a window of their own, with
 links from page to page and Back:
 
 ```ts
-openWindow({ title: "Reading List", menu: ["Help"], onMenu: (item) => item === "Help" && void openHelp() }, build);
+openWindow({
+  title: "Reading List",
+  actions: [{ id: "readinglist.help", label: "Help", run: () => void openHelp() }],
+  menu: [{ action: "readinglist.help" }],
+}, build);
 ```
 
 Help pages are simple HTML: headings, paragraphs, lists, tables, links,
@@ -132,5 +148,5 @@ and other content from outside don't.
 ## The app menu and About
 
 Every window's title bar has a menu with an About item, which shows the app's
-name and version. `openWindow`'s `menu` adds the app's own items after it, and
-`onMenu` hears which was chosen.
+name and version. `openWindow`'s `menu` adds the app's own items after it: actions
+by name, or labels, of which `onMenu` hears the one chosen.

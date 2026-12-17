@@ -16,6 +16,7 @@ import {
   buttonGroup,
   colorPicker,
   details,
+  dialog,
   checkbox,
   clipboard,
   db,
@@ -274,6 +275,44 @@ test("a window's app menu items follow a signal, and choosing one calls onMenu",
   assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { app_menu: ["New", "Export"] } }]);
   host.streams[0].part({ kind: "event", node: 1, event: "menu", value: "Export" });
   assert.deepEqual(chosen, ["Export"]);
+});
+
+test("a window's actions follow signals, and run when asked for while enabled", async () => {
+  const host = fresh();
+  const [on, setOn] = signal(false);
+  const ran: string[] = [];
+  const opened = openWindow(
+    {
+      title: "Actions",
+      actions: () => [
+        { id: "new-document", label: "New Note", run: () => ran.push("new") },
+        { id: "print", enabled: on(), run: () => ran.push("print") },
+      ],
+      menu: [{ action: "new-document" }, "Help"],
+    },
+    () => dialog({ actions: [{ id: "print", run: () => ran.push("dialog") }] }),
+  );
+  const s = host.streams[0];
+  s.part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  await tick();
+  const sets = host.commits()[0].flatMap((op) => (op.op === "set" ? [op] : []));
+  const declared = (enabled: boolean) => [{ id: "new-document", label: "New Note" }, { id: "print", enabled }];
+  assert.deepEqual(sets.find((op) => op.id === 1 && "actions" in op.props)?.props, { actions: declared(false) });
+  assert.deepEqual(sets.find((op) => op.id === 1 && "app_menu" in op.props)?.props, { app_menu: [{ action: "new-document" }, "Help"] });
+  const shown = sets.find((op) => op.id !== 1 && "actions" in op.props);
+  assert.deepEqual(shown?.props, { actions: [{ id: "print" }] });
+  const ask = (node: number, id: string) => s.part({ kind: "event", node, event: "action", value: { id } });
+  ask(1, "new-document");
+  ask(1, "print");
+  ask(1, "save");
+  ask(shown!.id, "print");
+  assert.deepEqual(ran, ["new", "dialog"], "print is off, and nothing saves");
+  setOn(true);
+  await tick();
+  assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { actions: declared(true) } }]);
+  ask(1, "print");
+  assert.deepEqual(ran, ["new", "dialog", "print"]);
 });
 
 test("a window opens despite mistakes in its style, and each is logged as a warning", async () => {

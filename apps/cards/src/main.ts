@@ -5,10 +5,11 @@
 // it goes, or drag it there; click a picked-up card again to send it where it
 // best goes. The keys
 // do the same: the arrows move a cursor, Space or Enter is a click where it is,
-// D deals, Escape puts cards back, Command-Z undoes (cursor.ts). The game
+// D deals, Escape puts cards back (cursor.ts); undo and the rest are actions. The game
 // in progress and each game's statistics are kept in the database (store.ts).
 
 import {
+  type AppAction,
   type KeyEvent,
   asset,
   button,
@@ -103,7 +104,11 @@ const [playing, setPlaying] = signal(false);
   });
 }
 
-const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () => {
+/** What the game does, by name: set once the window is built. */
+let actions: () => AppAction[] = () => [];
+const MENU = ["new-document", "cards.restart", "cards.help"].map((action) => ({ action }));
+
+const win = await openWindow({ title: "Cards", width: 1080, height: 620, menu: MENU, actions: () => actions() }, () => {
   const table = () => {
     const s = session();
     const f = shown();
@@ -117,6 +122,13 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () =>
   };
   const chooser = newGameDialog(({ rules, variant }) => dispatch({ type: "new", seed: newSeed(), rules, variant }));
   const openNewGame = () => chooser.open(session().rules, session().variant);
+  actions = () => [
+    { id: "new-document", label: "New Game", run: openNewGame },
+    { id: "undo", enabled: session().past.length > 0, run: () => dispatch({ type: "undo" }) },
+    { id: "redo", enabled: session().future.length > 0, run: () => dispatch({ type: "redo" }) },
+    { id: "cards.restart", label: "Restart", run: () => dispatch({ type: "restart" }) },
+    { id: "cards.help", label: "How to Play", run: () => setShowHelp(true) },
+  ];
   const won = () => {
     const s = session();
     return s.state.moves > 0 && s.rules.won(s.state);

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { assets, gather, helpAssets, importsOf, manifest } from "./build-app.ts";
+import { assets, gather, helpAssets, importsOf, keymap, manifest } from "./build-app.ts";
 
 test("the manifest comes from package.json's idealos section", () => {
   const m = manifest(JSON.stringify({ version: "1.2.0", idealos: { id: "org.idealos.notes", name: "Notes", autostart: true } }));
@@ -149,6 +149,14 @@ test("an app's help pages are assets named help- and their name", () => {
     assert.deepEqual(helpAssets(join(dir, "none")), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an app's keymap is chords with a modifier, and actions", () => {
+  const keys = { "Mod+Shift+A": "mail.archive", "Alt+Left": "back" };
+  assert.deepEqual(keymap(JSON.stringify(keys)), keys);
+  for (const bad of [[], { A: "mail.archive" }, { "Shift+A": "mail.archive" }, { "Cmd+A": "mail.archive" }, { "Mod+A": "Archive" }, { "Mod+A": null }]) {
+    assert.throws(() => keymap(JSON.stringify(bad)), /keymap\.json/, JSON.stringify(bad));
   }
 });
 

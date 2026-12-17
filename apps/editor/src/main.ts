@@ -14,7 +14,7 @@
 // (a Markdown note from the demo library, say) is chosen here.
 
 import style from "./style.css";
-import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, opens, printing, scroll, select, signal, split, textField, vstack } from "@idealos/sdk";
+import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, opens, printing, scroll, select, signal, split, textField, vstack, type AppAction } from "@idealos/sdk";
 import { allTags, formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
 import { countText } from "../../../sdk/src/count.ts";
@@ -22,7 +22,11 @@ import { countText } from "../../../sdk/src/count.ts";
 const ANY_FORMAT = "Any format";
 const ANY_TAG = "Any tag";
 
-await openWindow({ title: "Editor", width: 1100, height: 700, style }, () => {
+/** What the Editor does, by name: set once the window is built. */
+let actions: () => AppAction[] = () => [];
+const MENU = ["new-document", "find", "print"].map((action) => ({ action }));
+
+await openWindow({ title: "Editor", width: 1100, height: 700, style, menu: MENU, actions: () => actions() }, () => {
   const docs = db.live({ type: TYPE, orderBy: [["$updated", "desc"]], limit: 1000 });
   const [selected, setSelected] = signal<string | null>(null);
   const [words, setWords] = signal("");
@@ -107,6 +111,9 @@ await openWindow({ title: "Editor", width: 1100, height: 700, style }, () => {
     setSelected(d.id);
   };
 
+  const [paneActions, setPaneActions] = signal<{ get: () => AppAction[] }>({ get: () => [] });
+  actions = () => [{ id: "new-document", label: "New Document", run: () => void create().catch(fail) }, ...paneActions().get()];
+
   const sidebar = vstack(
     { gap: 8, padding: 10, hidden: focusMode },
     hstack(
@@ -190,6 +197,7 @@ await openWindow({ title: "Editor", width: 1100, height: 700, style }, () => {
           remove: (doc) => void remove(doc).catch(fail),
           open: setSelected,
           fail,
+          onActions: (get) => setPaneActions({ get }),
         }),
       { grow: 1 },
     ),
