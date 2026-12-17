@@ -31,7 +31,7 @@ import {
 } from "@idealos/sdk";
 import { clock, totals } from "./clock.ts";
 import type { Collection } from "./collection.ts";
-import { coverColor, initials, queueFrom, sortBy, type Album, type Shelf, type Track } from "./library.ts";
+import { coverColor, initials, queueFrom, queuePlaces, sortBy, type Album, type Shelf, type Track } from "./library.ts";
 import type { Player } from "./player.ts";
 import { RATING_OPTIONS, ratingFrom, stars, storedMove, type Playlist } from "./playlists.ts";
 import { withSort } from "./remembered.ts";
@@ -51,6 +51,7 @@ type RowAction = [string, () => void];
 const MOVE_UP = "Move up";
 const MOVE_DOWN = "Move down";
 const REMOVE = "Remove from playlist";
+const DELETE = "Delete from library";
 const addTo = (name: string) => `Add to “${name}”`;
 
 /** The playlists tracks can be added to: the listener's, not smart ones. */
@@ -62,6 +63,17 @@ function addToChosen(c: Collection, option: string, ids: string[]): boolean {
   if (pl) c.add(pl, ids);
   return pl !== undefined;
 }
+
+/** Delete `tracks` from the library, taking them off Up Next first: audiod
+ * couldn't play them. */
+function deleteTracks(p: Player, c: Collection, name: string, tracks: readonly Track[]): void {
+  const ids = tracks.map((t) => t.id);
+  for (const at of queuePlaces(p.status()?.queue.map((q) => q.id) ?? [], ids)) p.remove(at);
+  c.deleteTracks(name, ids);
+}
+
+/** Delete an album's songs from the library. */
+const deleteAlbum = (p: Player, c: Collection, a: Album) => deleteTracks(p, c, `“${a.title}”`, a.tracks);
 
 /** A track's rating, as stars that open a menu to change it. */
 export function ratingMenu(c: Collection, t: () => Track | undefined): UiNode {
@@ -121,9 +133,10 @@ function cover(album: () => Album | undefined, size: number, open?: () => void):
  * stays when the number of columns changes, as the window is resized: only its
  * rows' tiles are made again, in the same commit, so no frame goes without
  * them. (A new list has no rows until the compositor says which are in view.)
- * It scrolls to keep the album that was first in view on top.
+ * It scrolls to keep the album that was first in view on top. A right-click on
+ * an album plays, queues or deletes it.
  */
-export function albumGrid(albums: () => Album[], cols: () => number, open: (a: Album) => void): UiNode {
+export function albumGrid(p: Player, c: Collection, albums: () => Album[], cols: () => number, open: (a: Album) => void): UiNode {
   const control = listControl();
   /** The first album in view, as the compositor last said. */
   let first = 0;
@@ -156,7 +169,20 @@ export function albumGrid(albums: () => Album[], cols: () => number, open: (a: A
                 if (a) open(a);
               };
               return vstack(
-                { w: TILE, gap: 2, hidden: () => album() === undefined },
+                {
+                  w: TILE,
+                  gap: 2,
+                  hidden: () => album() === undefined,
+                  contextMenu: [PLAY, PLAY_NEXT, ADD, DELETE],
+                  onContextMenu: (o) => {
+                    const a = album();
+                    if (!a) return;
+                    const ids = a.tracks.map((t) => t.id);
+                    if (o === PLAY) p.play(ids, 0);
+                    else if (o === DELETE) deleteAlbum(p, c, a);
+                    else p.enqueue(ids, o === PLAY_NEXT);
+                  },
+                },
                 cover(album, TILE, go),
                 button({ label: () => album()?.title ?? "", class: "flat", max_w: TILE, size: 13, onClick: go }),
                 label({ text: () => album()?.artist ?? "", color: "$muted", size: 12, w: TILE, align: "center" }),
@@ -274,12 +300,17 @@ function trackTable(p: Player, c: Collection, tracks: () => Track[], opts: Table
   const chosen = (i?: number) => (i === undefined || selected().includes(i) ? selected() : [i]).filter((j) => shown()[j] !== undefined);
   // The context menu's items are read when it opens, before the app hears of
   // the row the click selected, so they don't depend on the selection.
-  const items = () => [PLAY, PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name)), ...(opts.remove ? [REMOVE] : [])];
+  const items = () => [PLAY, PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name)), ...(opts.remove ? [REMOVE] : []), DELETE];
   const choose = (rows: number[], o: string) => {
     const ids = rows.map((j) => shown()[j].t.id);
     if (ids.length === 0 || addToChosen(c, o, ids)) return;
     if (o === PLAY) return rows.length === 1 ? play(rows[0]) : p.play(ids, 0);
     if (o === REMOVE) return opts.remove?.(rows.map((j) => shown()[j].at));
+    if (o === DELETE) {
+      const gone = [...new Map(rows.map((j) => [shown()[j].t.id, shown()[j].t])).values()];
+      setSelected([]);
+      return deleteTracks(p, c, gone.length === 1 ? `“${gone[0].title}”` : countText(gone.length, "song", "songs"), gone);
+    }
     if (o === PLAY_NEXT || o === ADD) p.enqueue(ids, o === PLAY_NEXT);
   };
   const node = table(
@@ -401,6 +432,14 @@ export function albumPage(p: Player, c: Collection, album: () => Album | undefin
             hidden: () => addable(c).length === 0,
             options: () => addable(c).map((pl) => addTo(pl.name)),
             onChoose: (o) => void addToChosen(c, o, ids()),
+          }),
+          button({
+            icon: "trash-2",
+            label: "Delete",
+            onClick: () => {
+              const a = album();
+              if (a) deleteAlbum(p, c, a);
+            },
           }),
         ),
       ),

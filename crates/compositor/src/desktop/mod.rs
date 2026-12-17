@@ -783,6 +783,8 @@ pub struct Desktop {
     hovered_title: Option<u64>,
     /// The table with a row under the pointer (`_hover_row`).
     hovered_table: Option<NodeId>,
+    /// The node under the pointer whose app listens for `hover`.
+    hover_heard: Option<NodeId>,
     pressed_title: Option<u64>,
     /// The app window that's active (frontmost), whose title bar shows it.
     active_window: Option<u64>,
@@ -1005,6 +1007,7 @@ impl Desktop {
             hovered: None,
             hovered_title: None,
             hovered_table: None,
+            hover_heard: None,
             pressed_title: None,
             active_window: None,
             thumb: None,
@@ -1428,8 +1431,15 @@ impl Desktop {
                 }
                 NodeKind::Split => {
                     let vertical = self.prop(id, "vertical").and_then(Value::as_bool) == Some(true);
-                    let first = self.scene.node(id).and_then(|n| n.children.first().copied());
-                    if let Some(r) = first.and_then(|c| self.scene.layout_rect(c)) {
+                    let panes = self.scene.node(id).map(|n| n.children.clone()).unwrap_or_default();
+                    let hidden = |c: &NodeId| self.prop(*c, "hidden").and_then(Value::as_bool) == Some(true);
+                    let first = panes.first().and_then(|&c| self.scene.layout_rect(c));
+                    if panes.iter().any(hidden) {
+                        // The other pane has all the room, and nothing to divide.
+                        if self.prop(id, "_divider").is_some_and(|v| !v.is_null()) {
+                            self.set(id, json!({"_divider": null}));
+                        }
+                    } else if let Some(r) = first {
                         let at = if vertical { r.y + r.h } else { r.x + r.w };
                         if self.prop(id, "_divider").and_then(Value::as_f64) != Some(at as f64) {
                             self.set(id, json!({"_divider": at}));

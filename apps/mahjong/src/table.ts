@@ -45,6 +45,8 @@ export interface Table {
   readonly selected: Box | null;
   readonly hint: readonly Box[];
   readonly cursor: Box | null;
+  /** The tile under the pointer, if it's free to take. */
+  readonly hovered: Box | null;
 }
 
 /** The layout's extent: its spots' least x and y, and how many tiles across and down, and layers. */
@@ -78,6 +80,7 @@ export function layOut(
   selected: number | null = null,
   hint: Pair | null = null,
   cursor: number | null = null,
+  hovered: number | null = null,
 ): Table {
   const e = extent(layout);
   const w = tileWidth(layout, size.width, size.height);
@@ -111,6 +114,7 @@ export function layOut(
     selected: box(selected, 0),
     hint: (hint ?? []).flatMap((spot) => box(spot, 0) ?? []),
     cursor: box(cursor, 4),
+    hovered: box(hovered !== null && board.tiles[hovered] != null && isFree(layout, board, hovered) ? hovered : null, 0),
   };
 }
 

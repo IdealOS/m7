@@ -30,6 +30,9 @@ export interface Thread {
   attachments: boolean;
 }
 
+/** Whether thread `t` has label `id`; it's "UNREAD" while any of its mail is. */
+export const inLabels = (t: Thread, id: string): boolean => (id === "UNREAD" ? t.unread > 0 : t.labels.includes(id));
+
 export interface Attachment {
   name: string;
   type: string;
@@ -310,6 +313,20 @@ export interface Draft {
   /** That email's thread. */
   threadId?: string;
 }
+
+/** How big messages' text can be, as shares of the size they ask for. */
+export const TEXT_SCALES = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
+
+/** A text size as it was stored, or 1 if that's none of them. */
+export const textScaleFrom = (v: unknown): number => (typeof v === "number" && TEXT_SCALES.includes(v) ? v : 1);
+
+/** The size `by` steps from `scale`, staying at the last one. */
+export const nextTextScale = (scale: number, by: number): number =>
+  TEXT_SCALES[Math.max(0, Math.min(TEXT_SCALES.length - 1, TEXT_SCALES.indexOf(scale) + by))];
+
+/** Whether the user wrote anything in draft `d`, which started as `start`. */
+export const edited = (d: Draft, start: Draft): boolean =>
+  d.to !== start.to || d.cc !== start.cc || d.subject !== start.subject || d.text !== start.text;
 
 export const newDraft = (): Draft => ({ title: "New message", to: "", cc: "", subject: "", text: "" });
 

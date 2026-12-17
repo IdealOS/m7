@@ -205,6 +205,8 @@ new come; `children.forget()` drops them, to load when next opened.
   `focusable: true` so Tab can reach it. Text fields, lists and buttons keep the
   keys they use, but Command with a letter (other than the Edit menu's A, C, V,
   X and Z) comes here from them too, so a window's Command-P works anywhere.
+  `isCommand(e, "n")` is whether it's Command (or Ctrl) and that letter; give
+  the same action an item in the app's menu (`openWindow`'s `menu`).
 
 ## Dragging
 

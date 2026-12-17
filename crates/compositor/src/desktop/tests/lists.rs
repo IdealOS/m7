@@ -262,6 +262,20 @@ fn an_apps_late_echo_of_a_selection_leaves_it_but_a_new_one_replaces_it() {
 }
 
 #[test]
+fn an_app_can_choose_a_row_the_user_had_selected_before() {
+    // As when sorting moves what's selected to a row clicked a while ago.
+    let mut d = desk();
+    let (w, list) = song_table(&mut d);
+    let r = list_rect(&mut d, list);
+    click(&mut d, row_at(r, 1));
+    click(&mut d, row_at(r, 3));
+    d.apps.age_reports(std::time::Duration::from_secs(2));
+    let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"selected": [[1, 1]]}}]});
+    d.call(request(9, "commit", ops, false));
+    assert_eq!(prop(&d, list, "_selected"), json!([[1, 1]]));
+}
+
+#[test]
 fn a_selection_the_app_chooses_is_scrolled_into_view() {
     let mut d = desk();
     let (w, list) = song_table(&mut d);

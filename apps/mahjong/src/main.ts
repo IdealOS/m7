@@ -20,9 +20,10 @@ import {
   layers,
   openWindow,
   path,
-  rect,
   scroll,
   signal,
+  sound,
+  stored,
   toolbar,
   vstack,
 } from "@idealos/sdk";
@@ -32,7 +33,9 @@ import { keyAction } from "./cursor.ts";
 import { CONTROLS, RULES } from "./howto.ts";
 import { LAYOUTS } from "./layouts.ts";
 import { newGameDialog } from "./newgame.ts";
+import { SOUNDS, soundOf } from "./sounds.ts";
 import { type Stats, winRate } from "./stats.ts";
+import type { Action } from "./session.ts";
 import { newSeed, openStore } from "./store.ts";
 import style from "./style.css";
 import { type Box, layOut, roundedBox, type TileSpot } from "./table.ts";
@@ -41,9 +44,22 @@ import { tileFile } from "./tiles.ts";
 /** The toolbar's height, taken from the window to leave the table. */
 const BAR = 44;
 
-const { session, dispatch, stats, problem } = await openStore();
+const store = await openStore();
+const { session, stats, problem } = store;
+/** Whether matches make sounds, and changing it: from the window's setting. */
+let soundsOn: () => boolean = () => false;
+let setSoundsOn: (on: boolean) => void = () => {};
+const dispatch = (a: Action) => {
+  const before = session();
+  store.dispatch(a);
+  const name = soundOf(before, session(), a);
+  // A machine with no sound plays on in silence.
+  if (name && soundsOn()) sound.play(SOUNDS[name]).catch(() => {});
+};
 const [area, setArea] = signal({ width: 1100, height: 700 - BAR });
 const [showStats, setShowStats] = signal(false);
+/** The tile under the pointer. */
+const [hovered, setHovered] = signal<number | null>(null);
 const [showHelp, setShowHelp] = signal(false);
 
 /** This layout's statistics. */
@@ -58,10 +74,21 @@ const ordered = (): Stats[] => {
   return [...stats()].sort((a, b) => rank(a) - rank(b));
 };
 
-const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style }, () => {
+const MUTE = "Turn Off Sounds";
+const UNMUTE = "Turn On Sounds";
+const menu = () => [soundsOn() ? MUTE : UNMUTE];
+
+const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style, menu, onMenu: (item) => setSoundsOn(item === UNMUTE) }, () => {
+  const setting = stored("mahjong.sounds", (v) => v !== false);
+  const [chosen, setChosen] = signal<boolean | null>(null);
+  soundsOn = () => chosen() ?? setting.value();
+  setSoundsOn = (on) => {
+    setChosen(on);
+    setting.save(on);
+  };
   const table = () => {
     const s = session();
-    return layOut(s.layout, s.board, area(), s.selected, s.hint, s.cursor);
+    return layOut(s.layout, s.board, area(), s.selected, s.hint, s.cursor, hovered());
   };
   const onKey = (e: KeyEvent) => {
     const a = keyAction(e);
@@ -74,7 +101,7 @@ const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style
   const stuck = () => !isWon() && pairsFree() === 0;
 
   const bar = toolbar(
-    { gap: 8, padding: [6, 10], align: "center" },
+    { h: BAR, gap: 8, padding: [6, 10], align: "center" },
     button({ icon: "plus", label: "New Game", onClick: openNewGame }),
     button({ label: "Restart", onClick: () => dispatch({ type: "restart" }) }),
     button({ icon: "undo-2", label: "Undo", onClick: () => dispatch({ type: "undo" }) }),
@@ -109,6 +136,7 @@ const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style
       drag: () => (t().free ? { group: `tile${t().spot}`, rank: 0 } : null),
       dropTarget: () => String(t().spot),
       onClick: () => dispatch({ type: "tile", spot: t().spot }),
+      onHover: (over) => setHovered((h) => (over ? t().spot : h === t().spot ? null : h)),
       onDragDrop: (to) => dispatch({ type: "drag", spot: t().spot, to: to === null ? null : Number(to) }),
     });
 
@@ -137,13 +165,12 @@ const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style
     });
   const highlights = group(
     {},
+    outline(() => table().hovered, "#ffd54a1c", "#f5b82e", 3),
     outline(() => table().hint[0], "#4fc3f733", "#29b6f6", 3),
     outline(() => table().hint[1], "#4fc3f733", "#29b6f6", 3),
     outline(() => table().selected, "#ffd54a40", "#ffb300", 3),
     outline(() => table().cursor, "none", "#ffffff", 3),
   );
-
-  const felt = rect({ w: () => area().width, h: () => area().height, color: "$table", gradient: "$table-end", gradient_angle: 160 });
 
   const done = dialog(
     { hidden: () => !isWon(), gap: 14, padding: 22, w: 340 },
@@ -233,7 +260,9 @@ const win = await openWindow({ title: "Mahjong", width: 1100, height: 700, style
     { grow: 1, onKey },
     bar,
     // A Tab stop, so the keyboard can get back to the table from the toolbar.
-    group({ grow: 1, clip: true, onKey, focusable: true }, felt, tiles, highlights),
+    // The felt is the stack's background, so it fills the window by layout and
+    // not from `area`, which hears of a resize a moment after it.
+    vstack({ grow: 1, class: "felt" }, group({ grow: 1, clip: true, onKey, focusable: true }, tiles, highlights)),
     done,
     noMoves,
     statsDialog,

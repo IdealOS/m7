@@ -40,6 +40,13 @@ export interface KeyEvent {
   readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly logo: boolean };
 }
 
+/** Whether `e` is Command (or Ctrl) with `letter` and nothing else: a window's
+ * shortcut, heard by `onKey` on what holds the window's content, such as
+ * `isCommand(e, "n")` for Command-N. */
+export function isCommand(e: KeyEvent, letter: string): boolean {
+  return e.key.toLowerCase() === letter && (e.mods.logo || e.mods.ctrl) && !e.mods.alt && !e.mods.shift;
+}
+
 /** A copy or cut heard by `onCopy` or `onCut`: in a selectable list, its
  * selected rows as `[first, last]` ranges. */
 export interface CopyEvent {
@@ -83,6 +90,7 @@ const HANDLERS: Record<string, string> = {
   onReorder: "reorder",
   onScrub: "scrub",
   onTrack: "track",
+  onHover: "hover",
   onSelectionChange: "selection",
   onActivate: "activate",
   onExpand: "expand",
@@ -113,7 +121,7 @@ const RENAMED: Record<string, string> = {
 };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
-const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "paste", "track"]);
+const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "paste", "track", "hover"]);
 
 type Handler = (value: unknown) => void;
 
@@ -318,6 +326,12 @@ export interface Common {
    * node focuses it), or offer a field for the same value.
    */
   onTrack?: (e: TrackEvent) => void;
+  /**
+   * The pointer came onto the node (true) or left it (false). Of nodes over each
+   * other that listen, only the topmost hears. For a widget's own look, a
+   * style sheet's `:hover` does, without asking the app.
+   */
+  onHover?: (over: boolean) => void;
   /** With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. */
   focusable?: Prop<boolean>;
   /**
@@ -1058,6 +1072,10 @@ export interface HtmlProps extends Common {
    * page is taken as untrusted, whatever made it says. Never set it for mail,
    * feed items or anything else from outside the app. */
   firstParty?: boolean;
+  /** How big the page's text is, as a share of the size it asks for (default
+   * 1, from 0.5 to 3). Its boxes and pictures keep their sizes, so the text
+   * wraps again in them. */
+  textScale?: Prop<number>;
   /** Find in page: every match of `text` (ignoring case; a space matches
    * any space or line break) is highlighted, match `at` (from 0) more
    * strongly and scrolled into view. `null` or an empty `text` stops. */

@@ -18,7 +18,7 @@ registerHooks({
 const { openWindow, signal } = await import("@idealos/sdk");
 // Loaded by URL so the tests' type check (with Node's types) leaves out the
 // views, which are typed for the app's runtime (its timers, say).
-const views: { albumGrid: (albums: () => Album[], cols: () => number, open: (a: Album) => void) => UiNode } = await import(
+const views: { albumGrid: (p: unknown, c: unknown, albums: () => Album[], cols: () => number, open: (a: Album) => void) => UiNode } = await import(
   new URL("../src/views.ts", import.meta.url).href
 );
 const { albumGrid } = views;
@@ -47,7 +47,7 @@ test("the album grid keeps its list and its rows when the columns change", async
   (globalThis as { __idealos?: unknown }).__idealos = host;
   const albums = Array.from({ length: 10 }, (_, i) => ({ key: `k${i}`, title: `Album ${i}`, artist: "Someone", tracks: [] }));
   const [cols, setCols] = signal(4);
-  const opened = openWindow({ title: "Music" }, () => albumGrid(() => albums, cols, () => {}));
+  const opened = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, cols, () => {}));
   host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
   await opened;
   await tick();
@@ -92,7 +92,7 @@ test("the album grid keeps the album first in view on top when the columns chang
   (globalThis as { __idealos?: unknown }).__idealos = host;
   const albums = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, title: `Album ${i}`, artist: "Someone", tracks: [] }));
   const [cols, setCols] = signal(4);
-  const opened = openWindow({ title: "Music" }, () => albumGrid(() => albums, cols, () => {}));
+  const opened = openWindow({ title: "Music" }, () => albumGrid({}, {}, () => albums, cols, () => {}));
   host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
   await opened;
   await tick();

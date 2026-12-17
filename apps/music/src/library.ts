@@ -348,3 +348,10 @@ export function queueFrom(ids: string[], index: number, max: number): { tracks: 
   const tracks = Array.from({ length: max }, (_, i) => ids[(index + i) % ids.length]);
   return { tracks, start: 0 };
 }
+
+/** Where in `queue` any of `ids` are, last first, so each can be taken out
+ * without moving the ones still to go. */
+export function queuePlaces(queue: readonly string[], ids: readonly string[]): number[] {
+  const gone = new Set(ids);
+  return queue.flatMap((id, i) => (gone.has(id) ? [i] : [])).reverse();
+}

@@ -80,6 +80,12 @@ export function detailPane(s: Store, title: TextControl): UiNode {
 
 function editor(s: Store, id: string, t: () => Todo | undefined, title: TextControl): UiNode {
   const done = () => t()?.completed != null;
+  // One just made (New Task) is ready to have its title typed.
+  if (s.fresh() === id)
+    setTimeout(() => {
+      title.focus();
+      s.focused();
+    }, 0);
   return scroll(
     { grow: 1, gap: 12, padding: [14, 18, 18, 18] },
     hstack(

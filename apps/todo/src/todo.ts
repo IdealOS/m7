@@ -451,8 +451,12 @@ export function pastedTodos(text: string): string[] {
 /** The data of a new to-do typed into view `v`'s quick entry: it goes where it was typed. */
 export function newTodo(text: string, v: View, today: Day, order: number): Patch | null {
   const { title, tags } = quickEntry(text);
-  if (title === "") return null;
-  const data: Patch = { title, notes: "", checklist: [], tags, start: "anytime", order };
+  return title === "" ? null : { ...blankTodo(v, today, order), title, tags };
+}
+
+/** The data of a to-do made in view `v` before it has a title (New Task). */
+export function blankTodo(v: View, today: Day, order: number): Patch {
+  const data: Patch = { title: "", notes: "", checklist: [], tags: [], start: "anytime", order };
   switch (v.kind) {
     case "inbox":
     case "logbook":

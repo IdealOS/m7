@@ -776,3 +776,53 @@ fn a_help_pages_command_button_sends_its_command_and_its_targets_text() {
     d.relayout();
     assert!(d.scene.html_laid(page).unwrap().links.is_empty());
 }
+
+#[test]
+fn a_page_from_outside_the_app_is_on_white_in_a_dark_theme() {
+    let mut d = desk();
+    d.scene.set_reduce_motion(true);
+    let (w, _, page) = page(&mut d);
+    let white = |d: &mut Desktop| {
+        let at = d.scene.screen_rects()[&page].0;
+        let layers = d.draw_list().layers;
+        layers.iter().flat_map(|l| &l.quads).any(|q| q.rect == at && q.color.0 == [255; 4])
+    };
+    assert!(!white(&mut d), "a light theme's window shows through");
+    d.scene.set_dark(true);
+    d.relayout();
+    assert!(white(&mut d), "its text is dark, so it needs the white page it was written for");
+    // An app's own page (its help) turns dark instead.
+    let help = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": help, "firstParty": true}}]));
+    d.relayout();
+    assert!(!white(&mut d));
+}
+
+#[test]
+fn a_pages_text_scales_and_its_boxes_dont() {
+    let mut d = desk();
+    let (w, _, page) = page(&mut d);
+    let news = |d: &mut Desktop| {
+        d.relayout();
+        let laid = d.scene.html_laid(page).unwrap().clone();
+        let size = laid
+            .items
+            .iter()
+            .find_map(|i| match i {
+                crate::html::Item::Text { text, font, .. } if text == "the news" => Some(font.size),
+                _ => None,
+            })
+            .unwrap();
+        (size, laid.height)
+    };
+    let (size, height) = news(&mut d);
+    let set = |d: &mut Desktop, v: Value| {
+        commit(d, 9, w, json!([{"op": "set", "id": 3, "props": {"textScale": v}}]));
+        news(d)
+    };
+    let (bigger, taller) = set(&mut d, json!(1.5));
+    assert_eq!(bigger, size * 1.5);
+    assert!(taller > height && taller < height + 200.0, "the 2000px box stays: {height} to {taller}");
+    assert_eq!(set(&mut d, json!(100)).0, size * 3.0, "within limits");
+    assert_eq!(set(&mut d, Value::Null), (size, height), "and back");
+}
