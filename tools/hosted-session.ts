@@ -1,13 +1,14 @@
 // Sets up the private desktop tools/run-hosted runs under session, as the device
 // does, so the top bar's app menu can list and launch apps:
 //
-//   node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [APP...]
+//   node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [--web BROWSER_HOST] [APP...]
 //
 // It builds every app in apps/ whose bundle is older than its sources or the SDK,
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, speechd, synthd, schedd, remoted, modeld, secretsd, passwordsd, sociald, importd and the
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, speechd, synthd, schedd, remoted, modeld, secretsd, passwordsd, sociald, importd,
+// browser-host (the web service, with --web: the binary run-hosted built) and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
 // too, allowed to import from LIBRARY (the demo library demo-content writes).
@@ -28,9 +29,9 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  * devd runs ui-save with `node`, this Node unless told otherwise, since session's
  * PATH may not find one.
  */
-export function sessionConf(repo: string, dir: string, node: string = process.execPath, demo?: string): string {
+export function sessionConf(repo: string, dir: string, node: string = process.execPath, demo?: string, web?: string): string {
   const bin = join(repo, "target", "debug");
-  for (const path of [bin, dir, node, ...(demo ? [demo] : [])]) {
+  for (const path of [bin, dir, node, ...(demo ? [demo] : []), ...(web ? [web] : [])]) {
     if (/\s/.test(path)) throw new Error(`session.conf can't hold a path with spaces: ${path}`);
   }
   return [
@@ -73,6 +74,9 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `passwords   always  bus=system  ${bin}/passwordsd --dir ${join(dir, "passwords")}`,
     // Social accounts on the real Bluesky, signed in with secretsd as on the device.
     `social      always  bus=system  ${bin}/sociald`,
+    // The web service (Servo), for the Web app: browser-host built for this Mac,
+    // outside the workspace. Without it the Web app can't open a page.
+    ...(web ? [`web         always  bus=system  ${web}`] : []),
     // Imports, and the computers and shares Files shows, mounted with this
     // Mac's own SMB client. Shares and scratch files (thumbnails on their way
     // to the database) go in DIR: the default, /run/idealos/import, can't be
@@ -128,22 +132,29 @@ export interface Args {
   autostart: boolean;
   /** The demo library's folder, for importd (--demo). */
   demo?: string;
+  /** browser-host, the web service (--web). */
+  web?: string;
 }
 
-/** `DIR [--no-autostart] [--demo LIBRARY] [APP...]`, or undefined for a bad command line. */
+/** `DIR [--no-autostart] [--demo LIBRARY] [--web BROWSER_HOST] [APP...]`, or undefined for a bad command line. */
 export function parseArgs(argv: string[]): Args | undefined {
   const rest = [...argv];
-  let demo: string | undefined;
-  const at = rest.indexOf("--demo");
-  if (at >= 0) {
-    demo = rest[at + 1];
-    if (!demo || demo.startsWith("-")) return undefined;
+  /** The value of `flag` taken out of `rest`: undefined if absent, null if it has none. */
+  const option = (flag: string): string | undefined | null => {
+    const at = rest.indexOf(flag);
+    if (at < 0) return undefined;
+    const value = rest[at + 1];
+    if (!value || value.startsWith("-")) return null;
     rest.splice(at, 2);
-  }
+    return value;
+  };
+  const demo = option("--demo");
+  const web = option("--web");
+  if (demo === null || web === null) return undefined;
   const autostart = !rest.includes("--no-autostart");
   const [dir, ...named] = rest.filter((a) => a !== "--no-autostart");
   if (!dir || dir.startsWith("-") || named.some((a) => a.startsWith("-"))) return undefined;
-  return demo === undefined ? { dir, named, autostart } : { dir, named, autostart, demo };
+  return { dir, named, autostart, ...(demo === undefined ? {} : { demo }), ...(web === undefined ? {} : { web }) };
 }
 
 /** Builds what's stale and stages every app under `dir/apps`, autostarting those `named` if `autostart`. */
@@ -173,13 +184,13 @@ function stageApps(dir: string, named: string[], autostart: boolean): void {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = parseArgs(process.argv.slice(2));
   if (!args) {
-    console.error("usage: node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [APP...]");
+    console.error("usage: node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [--web BROWSER_HOST] [APP...]");
     process.exit(2);
   }
   try {
     const out = resolve(args.dir);
     mkdirSync(out, { recursive: true });
-    writeFileSync(join(out, "session.conf"), sessionConf(REPO, out, process.execPath, args.demo && resolve(args.demo)));
+    writeFileSync(join(out, "session.conf"), sessionConf(REPO, out, process.execPath, args.demo && resolve(args.demo), args.web && resolve(args.web)));
     stageApps(out, args.named, args.autostart);
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);

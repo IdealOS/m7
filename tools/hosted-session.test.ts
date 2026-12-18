@@ -47,6 +47,15 @@ test("session.conf runs the broker, permd before dbd, pdfd, printd, feedd, weath
   assert.deepEqual(at("dev"), ["/r/target/debug/devd", "--repo", "/r", "--node", "/n/node"]);
 });
 
+test("with browser-host, session.conf runs the web service, which the Web app needs", () => {
+  assert.equal(sessionConf("/r", "/r/target/hosted", "/n/node").includes("browser-host"), false, "only when built");
+  const conf = sessionConf("/r", "/r/target/hosted", "/n/node", undefined, "/r/crates/browser-host/target/release/browser-host");
+  const services = conf.split("\n").filter((l) => l && !l.startsWith("#") && !l.startsWith("log ")).map((l) => l.split(/\s+/));
+  assert.deepEqual(services.find((s) => s[0] === "web"), ["web", "always", "bus=system", "/r/crates/browser-host/target/release/browser-host"]);
+  assert.equal(services.at(-1)![0], "compositor", "still last");
+  assert.throws(() => sessionConf("/r", "/tmp/h", "/n/node", undefined, "/my repo/browser-host"), /spaces/);
+});
+
 test("in demo mode, session.conf runs importd too, allowed the demo library's folder, no covers looked up", () => {
   const conf = sessionConf("/r", "/r/target/hosted-demo", "/n/node", "/r/target/demo-content");
   const services = conf.split("\n").filter((l) => l && !l.startsWith("#") && !l.startsWith("log ")).map((l) => l.split(/\s+/));
@@ -81,6 +90,9 @@ test("the command line: the APPs named autostart unless --no-autostart, which ma
   assert.deepEqual(parseArgs(["d", "--demo", "lib", "mail"]), { dir: "d", named: ["mail"], autostart: true, demo: "lib" });
   assert.deepEqual(parseArgs(["--demo", "lib", "d", "--no-autostart"]), { dir: "d", named: [], autostart: false, demo: "lib" });
   assert.equal(parseArgs(["d", "--demo"]), undefined, "--demo needs its folder");
+  assert.deepEqual(parseArgs(["d", "--web", "/b/browser-host", "web"]), { dir: "d", named: ["web"], autostart: true, web: "/b/browser-host" });
+  assert.deepEqual(parseArgs(["d", "--demo", "lib", "--web", "bh"]), { dir: "d", named: [], autostart: true, demo: "lib", web: "bh" });
+  assert.equal(parseArgs(["d", "--web"]), undefined, "--web needs its binary");
 });
 
 function fakeRepo(): { root: string; app: string; sdk: string; touch: (path: string, secondsAgo: number) => void } {
