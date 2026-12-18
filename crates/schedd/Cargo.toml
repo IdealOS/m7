@@ -1,0 +1,19 @@
+[package]
+name = "schedd"
+description = "Wakeups: apps ask to be woken at a time, and schedd tells them then, launching them through session if they aren't running."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+protocol.workspace = true
+bus-client.workspace = true
+
+[dev-dependencies]
+busd = { path = "../busd" }

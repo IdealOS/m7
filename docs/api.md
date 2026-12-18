@@ -400,6 +400,35 @@ and envelope, a melody, and Randomize for sfxr-style blips. It saves them as
 `Sound` documents, keeping its own design under `lab` to open them again, and
 copies the JSON an app ships for `sound.define`.
 
+## sched: waking apps at a time
+
+`schedd` wakes apps at times they set, starting them through session if they
+aren't running: the Clock app's alarms and timers (epic #951). Apps need
+`service:sched`, and see and change only their own wakeups.
+
+| method | params | result |
+|--------|--------|--------|
+| `set` | `{key, at, note?}` | null: sets the app's wakeup `key` for `at` (milliseconds since the Unix epoch), replacing one with that key. A time already past comes due at once |
+| `cancel` | `{key}` | null, whether or not it was set (or due and not yet heard) |
+| `list` | none | `{wakeups: [{key, at, note?}]}`: those not yet due, soonest first |
+| `wakeups` | none, streamed | a `{key, at, note?}` part as each comes due, those already due first |
+
+A key is 1 to 128 bytes and a note at most 2 KB of JSON; an app may have 100
+wakeups set (`too_many` past that). When one comes due, schedd sends it on the
+app's `wakeups` stream. If the app isn't listening, schedd asks session to
+`launch` it (again each minute until it listens) and holds the wakeup, so an
+app listens as it starts. A wakeup is sent once: a repeating alarm sets its
+next one when it goes off. Wakeups are kept in `/data/sched/wakeups.json`, so
+they survive restarts; one that came due while the device was off arrives
+when schedd starts, with its own `at`, for the app to tell that it's late.
+One no app collects is dropped after a day. schedd never sleeps more than 10
+seconds, so the clock being set (by ntpd at boot) is noticed.
+
+Tools and system services act for an app by naming it in `as`, and may `list`
+with `{all: true}` for every app's wakeups, each with its `app`. In the SDK:
+`wakeups.set(key, at, note?)`, `wakeups.cancel(key)`, `wakeups.list()` and
+`wakeups.onWake(fn)`.
+
 ## speech: text to speech and speech to text
 
 `speechd` turns text into speech on the device and has audiod play it, as its

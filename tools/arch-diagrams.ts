@@ -326,7 +326,8 @@ export function detailSvg(asOf: string): string {
     [["speechd", "Text to speech, sherpa-onnx on the CPU"], ["sociald", "Posts to Bluesky; secrets in secretsd"]],
     [["synthd", "Synthesized sound effects, mixed by audiod"], ["modeld", "On-device models: OCR for scanned PDFs"]],
     [["passwordsd", "Website logins, locked by a passphrase"], ["printd", "AirPrint printers and the print queue"]],
-    [["jellyfind", "A Jellyfin server's library → documents"], ["browser-host", "Servo, drawing pages offscreen"]],
+    [["schedd", "Wakes apps at times they set (alarms)"], ["jellyfind", "A Jellyfin server's library → documents"]],
+    [["browser-host", "Servo, drawing pages offscreen"]],
   ];
   const gapY = 8;
   const ch = (innerH - gapY * (small.length - 1)) / small.length;

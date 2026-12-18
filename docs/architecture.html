@@ -420,6 +420,12 @@ const N = [
     facts: [["Bus name", "synth"], ["Engine", "web-audio-api-rs 1.8, without cpal"]],
     gaps: ["Only Synth Lab uses it yet: no app plays notification or alarm sounds"],
     rel: ["busd", "audiod"] },
+  { id: "schedd", name: "schedd", sub: "crates/schedd", layer: "services", status: "partial", ms: [],
+    summary: "Wakes apps at times they set, starting them through session if they aren't running: the Clock app's alarms and timers (epic #951).",
+    points: ["An app sets, moves, cancels and lists only its own wakeups, each a key, a time and a small note", "A due wakeup goes on the app's wakeups stream; with nobody listening, schedd asks session to launch the app and holds it until the app listens", "Kept in /data/sched/wakeups.json, so they survive restarts; one due while the device was off arrives late, with its own time", "Never sleeps more than 10 s, so the clock being set at boot is noticed"],
+    facts: [["Bus name", "sched"], ["Grant", "service:sched"], ["Limits", "100 wakeups per app; unclaimed ones dropped after a day"]],
+    gaps: ["Wakes the app, not the screen or a sleeping device"],
+    rel: ["busd", "session", "app-host"] },
   { id: "modeld", name: "modeld", sub: "crates/modeld", layer: "services", status: "partial", ms: [],
     summary: "Runs on-device models over documents in the background, one at a time, at idle priority (docs/pdf-indexer-plan.md). First job: OCR for scanned PDFs, so search finds their words.",
     points: ["Follows a live query of every Document; one with no DocumentOcr linked to it is still to do, so a restart resumes", "A PDF whose pages average under 50 characters of their own text is a scan: its textless pages (up to 100) are read", "Each page read becomes a DocumentText marked ocr; a DocumentOcr records done, not-needed or failed", "Pages are read by ocr-worker, sandboxed like pdf-worker: ocrs on hayro's drawing at 150 dpi, 2 threads", "The models aren't in the image: tools/install-ocr-models puts them in /data/models"],
@@ -498,7 +504,7 @@ const N = [
     summary: "Starts every service from session.conf, restarts what exits, makes each service's bus connection, launches apps in sandboxes, and keeps the system log.",
     points: ["Hands each service a connection the broker already trusts (identity by construction)", "Launches each app as app-host --app ID inside a network namespace, Landlock and seccomp", "Keeps everything printed in /data/log/session.log, stamped like dmesg"],
     facts: [["Config", "/etc/idealos/session.conf (dev images: /data/session.conf if present)"], ["Bus name", "session (launch, stop, apps, info)"]],
-    rel: ["busd", "app-host", "compositor", "dbd", "permd", "secretsd", "ptyd", "netd", "sysmond", "backupd", "importd", "pdfd", "printd", "videod", "maild", "audiod", "btd", "browser-host", "image"] },
+    rel: ["busd", "app-host", "compositor", "dbd", "permd", "secretsd", "ptyd", "netd", "sysmond", "backupd", "importd", "pdfd", "printd", "schedd", "videod", "maild", "audiod", "btd", "browser-host", "image"] },
 
   // ----- Platform -----
   { id: "image", name: "Buildroot image", sub: "image/", layer: "platform", status: "built", ms: ["M0", "M7"],

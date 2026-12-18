@@ -4460,6 +4460,17 @@
       ],
       "type": "object"
     },
+    "ListWakeupsParams": {
+      "description": "`list`'s params.",
+      "properties": {
+        "all": {
+          "default": false,
+          "description": "Every app's wakeups, each with its `app` (tools and system services only).",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "ListenParams": {
       "description": "`listen`'s params.",
       "properties": {
@@ -8553,6 +8564,25 @@
       ],
       "type": "object"
     },
+    "SetWakeupParams": {
+      "description": "`set`'s params.",
+      "properties": {
+        "at": {
+          "description": "When, in milliseconds since the Unix epoch. A time already past comes\ndue at once.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "key": {
+          "type": "string"
+        },
+        "note": true
+      },
+      "required": [
+        "key",
+        "at"
+      ],
+      "type": "object"
+    },
     "SettledSnow": {
       "description": "Snow settled on windows' tops, in `InspectBackgroundResult`.",
       "properties": {
@@ -10906,6 +10936,62 @@
       ],
       "type": "object"
     },
+    "Wakeup": {
+      "description": "A time an app asked to be woken.",
+      "properties": {
+        "app": {
+          "description": "Whose it is (`list` with `all` only).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "description": "When, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "key": {
+          "description": "The app's name for it: `alarm:3`, say. At most `MAX_KEY` bytes.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Whatever the app wants back with it, at most `MAX_NOTE` bytes of JSON."
+        }
+      },
+      "required": [
+        "key",
+        "at"
+      ],
+      "type": "object"
+    },
+    "WakeupKeyParams": {
+      "description": "`cancel`'s params.",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "WakeupsResult": {
+      "description": "`list`'s result: the wakeups not yet due, soonest first.",
+      "properties": {
+        "wakeups": {
+          "items": {
+            "$ref": "#/$defs/Wakeup"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "wakeups"
+      ],
+      "type": "object"
+    },
     "WatchDevicesParams": {
       "description": "Params of `watch_devices` (a streamed request): which keyboards and macro pads\nare plugged in, then each change, as `DeviceEvent`s. While window `window` is on\ntop, a pad's button pressed is told too, and does nothing else. Only Settings may\nask, for a window of its own.",
       "properties": {
@@ -11571,6 +11657,10 @@
         "hidden"
       ]
     },
+    "KEEP_DUE_MS": {
+      "description": "How long a due wakeup waits for its app to listen before it's dropped.",
+      "value": 86400000
+    },
     "LOCATION_KEY": {
       "description": "The Setting that says where the device is, for the weather: a Place.",
       "value": "location.place"
@@ -11699,6 +11789,18 @@
       "description": "Most videos videod plays at once.",
       "value": 2
     },
+    "MAX_WAKEUPS": {
+      "description": "Most wakeups one app may have set at once.",
+      "value": 100
+    },
+    "MAX_WAKEUP_KEY": {
+      "description": "The longest wakeup key, in bytes.",
+      "value": 128
+    },
+    "MAX_WAKEUP_NOTE": {
+      "description": "The largest wakeup note, in bytes of JSON.",
+      "value": 2048
+    },
     "MAX_WATCHES": {
       "description": "Most live queries (`watch`) the database service keeps open at once, across every caller.",
       "value": 4096
@@ -11738,6 +11840,10 @@
     "PTY_SERVICE": {
       "description": "The name ptyd claims.",
       "value": "pty"
+    },
+    "SCHED_SERVICE": {
+      "description": "The name schedd claims.",
+      "value": "sched"
     },
     "SECRETS_SERVICE": {
       "description": "The name secretsd claims.",

@@ -30,6 +30,7 @@ pub mod print;
 pub mod progress;
 pub mod pty;
 pub mod scene;
+pub mod sched;
 pub mod secrets;
 pub mod session;
 pub mod sha256;

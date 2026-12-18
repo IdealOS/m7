@@ -157,6 +157,11 @@ fn document() -> Value {
     g.subschema_for::<protocol::print::CancelPrintParams>();
     g.subschema_for::<protocol::print::PrintJobs>();
     g.subschema_for::<protocol::print::DefaultPrinter>();
+    g.subschema_for::<protocol::sched::Wakeup>();
+    g.subschema_for::<protocol::sched::SetWakeupParams>();
+    g.subschema_for::<protocol::sched::WakeupKeyParams>();
+    g.subschema_for::<protocol::sched::ListWakeupsParams>();
+    g.subschema_for::<protocol::sched::WakeupsResult>();
     g.subschema_for::<protocol::weather::PlaceSearchParams>();
     g.subschema_for::<protocol::weather::PlaceSearchResult>();
     g.subschema_for::<protocol::weather::WeatherParams>();
@@ -350,6 +355,11 @@ fn document() -> Value {
         "MAX_GRAPH_VALUES": constant(protocol::scene::MAX_GRAPH_VALUES.into(), "Most values a graph node draws; past it, the newest."),
         "WEB_SERVICE": constant(protocol::web::SERVICE.into(), "The name browser-host claims."),
         "MAX_PAGES": constant(protocol::web::MAX_PAGES.into(), "Most pages browser-host keeps open at once."),
+        "SCHED_SERVICE": constant(protocol::sched::SERVICE.into(), "The name schedd claims."),
+        "MAX_WAKEUPS": constant(protocol::sched::MAX_WAKEUPS.into(), "Most wakeups one app may have set at once."),
+        "MAX_WAKEUP_KEY": constant(protocol::sched::MAX_KEY.into(), "The longest wakeup key, in bytes."),
+        "MAX_WAKEUP_NOTE": constant(protocol::sched::MAX_NOTE.into(), "The largest wakeup note, in bytes of JSON."),
+        "KEEP_DUE_MS": constant(protocol::sched::KEEP_DUE_MS.into(), "How long a due wakeup waits for its app to listen before it's dropped."),
         "PRINT_SERVICE": constant(protocol::print::SERVICE.into(), "The name printd claims."),
         "PRINT_DEFAULT_KEY": constant(protocol::print::DEFAULT_KEY.into(), "The Setting that says which printer is the default: a DefaultPrinter."),
         "MAX_COPIES": constant(protocol::print::MAX_COPIES.into(), "Most copies of one print job."),
