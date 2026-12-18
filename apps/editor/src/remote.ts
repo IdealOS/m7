@@ -1,10 +1,11 @@
 // Files on other machines (#959): a dialog to open one from a server added in
-// Settings > Servers, and, over a document that holds one, where it is, how its
-// writing back stands, and a bar to settle a conflict. remoted does the work:
-// it opens a file as a TextDocument and writes the body back as it changes.
+// Settings > Servers, its folders a tree table that lists each as it's opened;
+// and, over a document that holds one, where it is, how its writing back
+// stands, and a bar to settle a conflict. remoted does the work: it opens a file
+// as a TextDocument and writes the body back as it changes.
 
-import { button, dialog, each, effect, hstack, label, onCleanup, remote, scroll, select, signal, textArea, untrack, vstack, type Doc, type RemoteEntry, type RemoteServer, type RemoteStatus, type Syntax, type UiNode } from "@idealos/sdk";
-import { codeOf, joinPath, openProblem, parentOf, placeOf, sizeText, sourceOf, stateText } from "./remote-text.ts";
+import { button, dialog, effect, hstack, icon, label, loadChildren, onCleanup, remote, select, signal, textArea, treeModel, treeTable, untrack, vstack, type Doc, type RemoteServer, type RemoteStatus, type Syntax, type UiNode } from "@idealos/sdk";
+import { codeOf, itemsIn, modifiedText, openProblem, parentOf, placeOf, sizeText, sourceOf, stateText, type RemoteItem } from "./remote-text.ts";
 
 export interface OpenerProps {
   shown: () => boolean;
@@ -16,35 +17,61 @@ export interface OpenerProps {
   onOpened: (doc: string) => void;
 }
 
-/** Open a file from a server: choose the server, walk its folders (from the
- * user's home), and click a file. */
+/** Open a file from a server: choose the server, open its folders in a tree
+ * (from the user's home), and double-click a file. */
 export function remoteOpener(p: OpenerProps): UiNode {
   const [server, setServer] = signal<string | null>(null);
   const [folder, setFolder] = signal<string | null>(null);
-  const [entries, setEntries] = signal<RemoteEntry[]>([]);
+  const [top, setTop] = signal<RemoteItem[]>([]);
   const [busy, setBusy] = signal(false);
   const [problem, setProblem] = signal("");
-  const chosen = () => p.servers().find((s) => s.id === server()) ?? p.servers()[0];
+  // The row chosen: its key, and its item unless it's a note ("Loading…").
+  const [chosen, setChosen] = signal<{ key?: string; item?: RemoteItem }>({});
+  const current = () => p.servers().find((s) => s.id === server()) ?? p.servers()[0];
+
+  // A folder's rows, from remoted, with its errors said as they are elsewhere.
+  const list = async (path?: string) => {
+    const s = untrack(current);
+    if (!s) return { path: path ?? "", items: [] };
+    try {
+      const r = await remote.list(s.id, path);
+      return { path: r.path, items: itemsIn(r.path, r.entries) };
+    } catch (e) {
+      const { code, message } = codeOf(e);
+      throw new Error(openProblem(code, message));
+    }
+  };
+  // A folder's rows are fetched the first time it opens, and kept.
+  const children = loadChildren<RemoteItem>(
+    (i) => i.path,
+    async (i) => (await list(i.path)).items,
+  );
+  const tree = treeModel<RemoteItem>({
+    roots: top,
+    key: (i) => i.path,
+    hasChildren: (i) => i.entry.dir === true,
+    children,
+  });
 
   let asked = 0;
   const show = (path?: string) => {
-    const s = untrack(chosen);
-    if (!s) return;
     const mine = ++asked;
+    tree.collapseAll();
+    children.forget();
+    setChosen({});
     setBusy(true);
     setProblem("");
-    remote.list(s.id, path).then(
+    list(path).then(
       (r) => {
         if (mine !== asked) return;
         setFolder(r.path);
-        setEntries(r.entries);
+        setTop(r.items);
         setBusy(false);
       },
-      (e: unknown) => {
+      (e: Error) => {
         if (mine !== asked) return;
-        const { code, message } = codeOf(e);
-        setProblem(openProblem(code, message));
-        setEntries([]);
+        setProblem(e.message);
+        setTop([]);
         setBusy(false);
       },
     );
@@ -52,12 +79,12 @@ export function remoteOpener(p: OpenerProps): UiNode {
   // Each time it opens, or the server changes, start at the home folder.
   effect(() => {
     if (!p.shown()) return;
-    chosen();
+    current();
     untrack(() => show());
   });
 
   const openFile = (path: string) => {
-    const s = untrack(chosen);
+    const s = untrack(current);
     if (!s) return;
     setBusy(true);
     setProblem("");
@@ -73,52 +100,75 @@ export function remoteOpener(p: OpenerProps): UiNode {
       },
     );
   };
-  const pick = (e: RemoteEntry) => {
-    const at = joinPath(untrack(folder) ?? "", e.name);
-    if (e.dir) show(at);
-    else openFile(at);
+  // The Open button: a file opens, a folder opens or closes in the tree.
+  const openChosen = () => {
+    const i = untrack(chosen).item;
+    if (!i) return;
+    if (i.entry.dir) tree.toggle(i.path);
+    else openFile(i.path);
   };
 
+  const now = Date.now();
+  const noServers = () => p.servers().length === 0;
   return dialog(
-    { hidden: () => !p.shown(), onCancel: p.onClose, gap: 10, padding: 16, w: 520 },
+    { hidden: () => !p.shown(), onCancel: p.onClose, gap: 10, padding: 16, w: 600 },
     label({ text: "Open a file from a server", size: 16, weight: "bold" }),
-    label({
-      text: "No servers yet. Add one in Manage Servers….",
-      color: "$muted",
-      hidden: () => p.servers().length > 0,
-    }),
+    label({ text: "No servers yet. Add one in Manage Servers….", color: "$muted", hidden: () => !noServers() }),
     hstack(
-      { gap: 8, align: "center", hidden: () => p.servers().length === 0 },
+      { gap: 8, align: "center", hidden: noServers },
       select({
         options: () => p.servers().map((s) => s.name),
-        value: () => chosen()?.name ?? "",
+        value: () => current()?.name ?? "",
         onChange: (name) => setServer(p.servers().find((s) => s.name === name)?.id ?? null),
       }),
       label({ text: () => folder() ?? "", color: "$muted", grow: 1, truncate: true }),
       button({ label: "Up", hidden: () => !folder() || folder() === "/", onClick: () => show(parentOf(folder() ?? "/")) }),
     ),
-    scroll(
-      { h: 300, gap: 2, hidden: () => p.servers().length === 0 },
-      each(
-        entries,
-        (e) => e.name,
-        (e) =>
-          button({
-            label: () => (e().dir ? `${e().name}/` : `${e().name}    ${sizeText(e().size)}`),
-            icon: () => (e().dir ? "folder" : "file-text"),
-            w: "fill",
-            onClick: () => pick(e()),
-          }),
-        { gap: 2 },
+    vstack(
+      { h: 320, hidden: noServers },
+      treeTable(
+        {
+          tree,
+          rowHeight: 26,
+          grow: 1,
+          columns: [
+            { key: "name", title: "Name", width: 260, grow: 1 },
+            { key: "size", title: "Size", width: 80, align: "right" },
+            { key: "modified", title: "Modified", width: 140 },
+          ],
+          selected: () => chosen().key,
+          onSelect: (key, item) => setChosen({ key, item }),
+          onActivate: (i) => openFile(i.path),
+          hidden: () => top().length === 0,
+        },
+        (i) => [
+          hstack(
+            { gap: 6, align: "center", grow: 1 },
+            icon({ name: () => (i()?.entry.dir ? "folder" : "file-text"), color: () => (i()?.entry.dir ? "$accent" : "$muted") }),
+            label({ text: () => i()?.entry.name ?? "", color: "$text", truncate: true, grow: 1 }),
+          ),
+          label({ text: () => (i() && !i()!.entry.dir ? sizeText(i()!.entry.size) : ""), color: "$muted", size: 13, align: "right" }),
+          label({ text: () => modifiedText(i()?.entry.mtime, now), color: "$muted", size: 13, truncate: true }),
+        ],
       ),
-      label({ text: () => (busy() ? "Loading…" : "This folder is empty."), color: "$muted", hidden: () => entries().length > 0 || problem() !== "" }),
+      label({
+        text: () => (busy() ? "Loading…" : "This folder is empty."),
+        color: "$muted",
+        hidden: () => top().length > 0 || problem() !== "",
+      }),
     ),
     label({ text: problem, class: "err", hidden: () => problem() === "" }),
     hstack(
       { gap: 8, align: "center" },
       button({ icon: "settings", label: "Manage Servers…", onClick: p.onManage }),
-      label({ text: "", grow: 1 }),
+      label({ text: () => (busy() && top().length > 0 ? "Loading…" : ""), color: "$muted", grow: 1 }),
       button({ label: "Cancel", onClick: p.onClose }),
+      button({
+        label: () => (chosen().item?.entry.dir ? (tree.isOpen(chosen().item!.path) ? "Close Folder" : "Open Folder") : "Open"),
+        class: "primary",
+        hidden: () => chosen().item === undefined,
+        onClick: openChosen,
+      }),
     ),
   );
 }

@@ -13,6 +13,11 @@
     }
   ],
   "steps": [
-    "Server…"
+    "Server…",
+    "site",
+    {
+      "key": "right"
+    },
+    "index.html"
   ]
 }

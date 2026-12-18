@@ -2,7 +2,8 @@
 // on a server, how a remote document's place and writing state read, and what
 // remoted's errors mean to the user.
 
-import type { RemoteServer, RemoteSource, RemoteState, RemoteStatus } from "@idealos/sdk";
+import type { RemoteEntry, RemoteServer, RemoteSource, RemoteState, RemoteStatus } from "@idealos/sdk";
+import { relativeDayText, timeText, whenText } from "../../../sdk/src/date.ts";
 
 /** The folder above `path` (a full path on the server); `/` stays `/`. */
 export function parentOf(path: string): string {
@@ -14,6 +15,27 @@ export function parentOf(path: string): string {
 /** `name` inside folder `dir`. */
 export function joinPath(dir: string, name: string): string {
   return dir.endsWith("/") ? `${dir}${name}` : `${dir}/${name}`;
+}
+
+/** A row of a server's folder tree: an entry and its full path, which names
+ * the row (what stays open and chosen). */
+export interface RemoteItem {
+  path: string;
+  entry: RemoteEntry;
+}
+
+/** A folder's entries as rows, each with its full path. */
+export function itemsIn(dir: string, entries: readonly RemoteEntry[]): RemoteItem[] {
+  return entries.map((entry) => ({ path: joinPath(dir, entry.name), entry }));
+}
+
+/** When an entry last changed (`mtime` in seconds), as a listing shows it:
+ * the time for today, the date otherwise. */
+export function modifiedText(mtime: number | undefined, now: number, locale?: string): string {
+  if (!mtime || mtime <= 0) return "";
+  const ms = mtime * 1000;
+  if (new Date(ms).toDateString() === new Date(now).toDateString()) return `${relativeDayText(0, locale)} ${timeText(ms, locale)}`;
+  return whenText(ms, now, locale);
 }
 
 /** A document's `remote` field, if it's a file from a server. */

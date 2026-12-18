@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { codeOf, joinPath, openProblem, parentOf, placeOf, SERVERS_SETTINGS, sizeText, sourceOf, stateText } from "../src/remote-text.ts";
+import { codeOf, itemsIn, joinPath, modifiedText, openProblem, parentOf, placeOf, SERVERS_SETTINGS, sizeText, sourceOf, stateText } from "../src/remote-text.ts";
 import type { RemoteServer } from "@idealos/sdk";
 
 test("paths go up and in", () => {
@@ -52,4 +52,28 @@ test("sizes and errors", () => {
 test("Manage Servers opens Settings at its Servers section", () => {
   // Settings' sectionFor maps settings:servers to its Servers section.
   assert.equal(SERVERS_SETTINGS, "settings:servers");
+});
+
+test("a folder's rows carry their full paths, which name them in the tree", () => {
+  const rows = itemsIn("/home/josh", [
+    { name: "site", dir: true },
+    { name: "README.md", size: 2210 },
+  ]);
+  assert.deepEqual(
+    rows.map((r) => r.path),
+    ["/home/josh/site", "/home/josh/README.md"],
+  );
+  assert.equal(rows[0]!.entry.dir, true);
+  assert.deepEqual(itemsIn("/", [{ name: "etc", dir: true }]).map((r) => r.path), ["/etc"]);
+});
+
+test("when a file changed reads as a time today and a date before", () => {
+  const now = Date.UTC(2026, 11, 18, 20, 0);
+  assert.equal(modifiedText(undefined, now), "");
+  assert.equal(modifiedText(0, now), "");
+  const today = modifiedText(now / 1000 - 60, now, "en-US");
+  const earlier = modifiedText(now / 1000 - 40 * 86_400, now, "en-US");
+  assert.match(today, /\d:\d\d/, "today shows the time");
+  assert.notEqual(earlier, today);
+  assert.match(earlier, /Nov|11/, "an older one shows its date");
 });
