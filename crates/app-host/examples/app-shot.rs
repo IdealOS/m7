@@ -79,7 +79,9 @@ struct Args {
 /// `steps` are done once the window is drawn, in order, waiting for the app to
 /// settle after each: a string clicks the text that says it (a document's title,
 /// to open it), `{"type": "..."}` types into what has the focus, and
-/// `{"hover": "..."}` leaves the pointer over the text that says it, last of all;
+/// `{"key": "right"}` presses a key (`up`, `down`, `left`, `right`, `enter`,
+/// `escape`, `tab`), `{"hover": "..."}` leaves the pointer over the text that
+/// says it, last of all;
 /// `{"open": "..."}`, last of all too, clicks it and leaves what that opens (a
 /// select's menu) open.
 ///
@@ -136,6 +138,8 @@ impl Default for Setup {
 enum Step {
     Click(String),
     Type(String),
+    /// Press a key that types nothing (an arrow key, Enter).
+    Press(Key),
     /// Leave the pointer over the text that says it, to show a hover look.
     Hover(String),
     /// Click the text that says it once the window has its final size, leaving
@@ -158,13 +162,27 @@ impl Setup {
             .map(|v| match (&v, v.get("type").and_then(Value::as_str)) {
                 (Value::String(s), _) => Ok(Step::Click(s.clone())),
                 (_, Some(t)) => Ok(Step::Type(t.to_owned())),
+                _ if v.get("key").and_then(Value::as_str).is_some() => {
+                    let name = v["key"].as_str().unwrap_or_default();
+                    let key = match name {
+                        "up" => Key::Up,
+                        "down" => Key::Down,
+                        "left" => Key::Left,
+                        "right" => Key::Right,
+                        "enter" => Key::Enter,
+                        "escape" => Key::Escape,
+                        "tab" => Key::Tab,
+                        _ => return Err(at(&format!("no key {name:?}: up, down, left, right, enter, escape or tab"))),
+                    };
+                    Ok(Step::Press(key))
+                }
                 _ if v.get("hover").and_then(Value::as_str).is_some() => {
                     Ok(Step::Hover(v["hover"].as_str().unwrap_or_default().to_owned()))
                 }
                 _ if v.get("open").and_then(Value::as_str).is_some() => {
                     Ok(Step::Open(v["open"].as_str().unwrap_or_default().to_owned()))
                 }
-                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
+                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
             })
             .collect::<Result<_, _>>()?;
         let mail = match file.get("mail") {
@@ -351,6 +369,9 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             // Last of all, once the window has its final size.
             Step::Hover(label) => hover = Some(label),
             Step::Open(label) => open = Some(label),
+            Step::Press(key) => {
+                bridge.send(desktop.input(Input::Key { key: *key, mods: Mods::default() }).1);
+            }
             Step::Type(text) => {
                 for c in text.chars() {
                     let key = Input::Key { key: Key::Char(c), mods: Mods::default() };
@@ -943,24 +964,30 @@ async fn serve_remote(bus: Client) {
                 signed_in = true;
                 Ok(serde_json::json!({"key_added": true}))
             }
-            // The same folder wherever it's asked for.
-            method::LIST => Ok(serde_json::json!({
-                "path": params.get("path").and_then(serde_json::Value::as_str).unwrap_or(
-                    if params.get("server").and_then(serde_json::Value::as_str) == Some("b2") {
-                        "/home/deploy"
-                    } else {
-                        "/home/josh"
-                    }
-                ),
-                "entries": [
-                    {"name": "site", "dir": true, "mtime": SEEDED / 1000},
-                    {"name": "scripts", "dir": true, "mtime": SEEDED / 1000},
-                    {"name": ".profile", "size": 807, "mtime": SEEDED / 1000},
-                    {"name": "deploy.sh", "size": 1460, "mtime": SEEDED / 1000},
-                    {"name": "nginx.conf", "size": 3172, "mtime": SEEDED / 1000},
-                    {"name": "README.md", "size": 2210, "mtime": SEEDED / 1000},
-                ],
-            })),
+            // The home folder, and the same few files in any folder inside it.
+            method::LIST => {
+                let path = params.get("path").and_then(serde_json::Value::as_str);
+                let home = if params.get("server").and_then(serde_json::Value::as_str) == Some("b2") {
+                    "/home/deploy"
+                } else {
+                    "/home/josh"
+                };
+                let entries = match path {
+                    Some(p) if p != home => serde_json::json!([
+                        {"name": "index.html", "size": 5120, "mtime": SEEDED / 1000},
+                        {"name": "site.css", "size": 2048, "mtime": SEEDED / 1000},
+                    ]),
+                    _ => serde_json::json!([
+                        {"name": "site", "dir": true, "mtime": SEEDED / 1000},
+                        {"name": "scripts", "dir": true, "mtime": SEEDED / 1000},
+                        {"name": ".profile", "size": 807, "mtime": SEEDED / 1000},
+                        {"name": "deploy.sh", "size": 1460, "mtime": SEEDED / 1000},
+                        {"name": "nginx.conf", "size": 3172, "mtime": SEEDED / 1000},
+                        {"name": "README.md", "size": 2210, "mtime": SEEDED / 1000},
+                    ]),
+                };
+                Ok(serde_json::json!({"path": path.unwrap_or(home), "entries": entries}))
+            }
             method::THEIRS => Ok(serde_json::json!({"text": "body { margin: 0; }\n"})),
             method::RESOLVE => Ok(serde_json::json!({})),
             method::SERVERS => Ok(serde_json::to_value(&servers).expect("serializes")),
