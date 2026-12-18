@@ -297,17 +297,8 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
-            let started = start_services(
-                &services_socket,
-                &services_dir,
-                &docs,
-                &docs_dir,
-                &assets,
-                &wakeups,
-                mail,
-                vault,
-            )
-            .await;
+            let seeds = Seeds { docs: &docs, docs_dir: &docs_dir, wakeups: &wakeups };
+            let started = start_services(&services_socket, &services_dir, seeds, &assets, mail, vault).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -425,20 +416,28 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// What the services start holding, from the setup file (see [`Setup`]).
+struct Seeds<'a> {
+    /// The database's documents.
+    docs: &'a [Value],
+    /// Where their `{"file": ...}` blobs are.
+    docs_dir: &'a Path,
+    /// schedd's wakeups.
+    wakeups: &'a [Value],
+}
+
 /// Start the broker on `socket` and the services, with their files in `dir`
-/// and the database holding `docs` (see [`Setup`]; `{"file": ...}` blobs are
-/// in `docs_dir`, and schedd holding `wakeups`), and with `mail` maild. They run as tasks on the calling
-/// runtime's local set.
+/// and holding `seeds`, and with `mail` maild. They run as tasks on the
+/// calling runtime's local set.
 async fn start_services(
     socket: &Path,
     dir: &Path,
-    docs: &[Value],
-    docs_dir: &Path,
+    seeds: Seeds<'_>,
     assets: &Path,
-    wakeups: &[Value],
     mail: bool,
     vault: Vault,
 ) -> Result<(), String> {
+    let Seeds { docs, docs_dir, wakeups } = seeds;
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
     let claim = async |name: &str| -> Result<Client, String> {
