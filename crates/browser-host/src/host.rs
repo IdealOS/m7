@@ -9,14 +9,18 @@ use dpi::PhysicalSize;
 use euclid::Scale;
 use protocol::BusError;
 use protocol::bus::code;
+use protocol::passwords::{self as pw, SavedLogin, SavedLoginsResult};
 use protocol::surface::{
     self as wire, AttachParams, EditAction, InputParams, ReleaseParams, SurfaceInput, VisibleParams,
 };
-use protocol::web::{self, Load, NavigateParams, OpenParams, PageEvent, PageParams};
+use protocol::web::{
+    self, FillParams, Filled, Load, LoginChoice, LoginsParams, NavigateParams, OpenParams, PageEvent,
+    PageLogins, PageParams,
+};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use servo::{
-    ClipboardAction, ClipboardDelegate, Code, DeviceIntRect, DevicePoint, InputEvent, Key, KeyState,
+    ClipboardAction, ClipboardDelegate, Code, DeviceIntRect, DevicePoint, InputEvent, JSValue, Key, KeyState,
     KeyboardEvent, LoadStatus, Location, Modifiers, MouseButton, MouseButtonAction, MouseButtonEvent,
     MouseMoveEvent, NamedKey, RenderingContext, Servo, ServoBuilder, StringRequest, WebView, WebViewBuilder,
     WebViewDelegate, WebViewPoint, WheelDelta, WheelEvent, WheelMode,
@@ -151,10 +155,37 @@ impl FrameStats {
     }
 }
 
+/// A call of ours to another service, waiting for its answer, and what the
+/// answer is for: request `req` from `caller`, about page `page` at `origin`.
+struct Pending {
+    req: u64,
+    caller: String,
+    page: String,
+    origin: String,
+    step: Step,
+}
+
+enum Step {
+    /// The compositor is asking for the vault's passphrase; then `matches`.
+    Unlock,
+    /// The vault is saying which logins are for the origin.
+    Matches,
+    /// The vault is giving the login to fill.
+    Fill,
+}
+
+/// How long the person has to type the vault's passphrase.
+const PASSPHRASE_WAIT: Duration = Duration::from_secs(5 * 60);
+/// How long the vault has to answer anything else.
+const VAULT_WAIT: Duration = Duration::from_secs(10);
+
 pub struct Host {
     servo: Servo,
     pages: HashMap<String, Page>,
     next: u64,
+    /// Our calls to other services, by tag.
+    calls: HashMap<u64, Pending>,
+    next_call: u64,
     out: tokio::sync::mpsc::UnboundedSender<Out>,
     /// When to give the memory of closed pages back (Servo takes a page down on
     /// its own threads, shortly after it's closed).
@@ -180,6 +211,8 @@ impl Host {
             servo,
             pages: HashMap::new(),
             next: 1,
+            calls: HashMap::new(),
+            next_call: 1,
             out,
             trim_at: None,
             budget,
@@ -267,9 +300,144 @@ impl Host {
                     }
                     Ok(Value::Null)
                 }),
+            web::method::LOGINS => match self.logins(id, caller, params) {
+                // Answered once the vault has.
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
+            web::method::FILL => match self.fill(id, caller, params) {
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
             other => Err(error(code::BAD_REQUEST, format!("web has no method {other:?}"))),
         };
         self.respond(id, result);
+    }
+
+    /// Send a request of our own, answered in [`Host::answer`].
+    fn call(&mut self, to: &'static str, method: &'static str, params: Value, timeout: Duration, p: Pending) {
+        let tag = self.next_call;
+        self.next_call += 1;
+        self.calls.insert(tag, p);
+        let _ = self.out.send(Out::Call { tag, to, method, params, timeout });
+    }
+
+    /// `logins`: what the vault has for the page's origin, which is ours to say.
+    fn logins(&mut self, req: u64, caller: &str, params: Value) -> Result<(), BusError> {
+        let p: LoginsParams = parse(params)?;
+        let page = self.page(caller, &p.id)?;
+        let Some(origin) = page.view.url().as_ref().and_then(crate::fill::origin_of) else {
+            self.respond(req, Ok(json!(PageLogins::default())));
+            return Ok(());
+        };
+        let pending = Pending { req, caller: caller.to_owned(), page: p.id, origin, step: Step::Unlock };
+        if p.unlock {
+            let ask = json!({ "setup": false });
+            self.call(
+                protocol::scene::SERVICE,
+                protocol::scene::method::ASK_PASSPHRASE,
+                ask,
+                PASSPHRASE_WAIT,
+                pending,
+            );
+        } else {
+            self.matches(pending);
+        }
+        Ok(())
+    }
+
+    fn matches(&mut self, mut p: Pending) {
+        let params = json!({ "origin": p.origin });
+        p.step = Step::Matches;
+        self.call(pw::SERVICE, pw::method::MATCHES, params, VAULT_WAIT, p);
+    }
+
+    /// `fill`: the login from the vault, for the page's origin, into its form.
+    fn fill(&mut self, req: u64, caller: &str, params: Value) -> Result<(), BusError> {
+        let p: FillParams = parse(params)?;
+        let page = self.page(caller, &p.id)?;
+        let origin = page
+            .view
+            .url()
+            .as_ref()
+            .and_then(crate::fill::origin_of)
+            .ok_or_else(|| error(code::BAD_REQUEST, "this page can't be signed in to"))?;
+        let params = json!({ "id": p.login, "origin": origin });
+        let pending = Pending { req, caller: caller.to_owned(), page: p.id, origin, step: Step::Fill };
+        self.call(pw::SERVICE, pw::method::GET, params, VAULT_WAIT, pending);
+        Ok(())
+    }
+
+    /// The answer to call `tag`.
+    pub fn answer(&mut self, tag: u64, result: Result<Value, BusError>) {
+        let Some(p) = self.calls.remove(&tag) else { return };
+        if let Step::Unlock = p.step {
+            // Unlocked or not (the prompt may have been cancelled), ask the vault.
+            if let Err(e) = &result {
+                log::info!("browser-host: no passphrase for page {}: {}", p.page, e.message);
+            }
+            return self.matches(p);
+        }
+        // The page went somewhere else meanwhile: what the vault said isn't for it.
+        let here = self
+            .page(&p.caller, &p.page)
+            .map(|page| page.view.url().as_ref().and_then(crate::fill::origin_of));
+        match here {
+            Err(e) => return self.respond(p.req, Err(e)),
+            Ok(o) if o.as_deref() != Some(p.origin.as_str()) => {
+                return self.respond(p.req, Err(error(code::BAD_REQUEST, "the page moved to another site")));
+            }
+            Ok(_) => {}
+        }
+        let out = self.out.clone();
+        let view = self.pages[&p.page].view.clone();
+        let req = p.req;
+        let respond = move |result: Result<Value, BusError>| drop(out.send(Out::Respond { id: req, result }));
+        match p.step {
+            Step::Unlock => unreachable!("handled above"),
+            Step::Matches => {
+                let mut found = PageLogins { origin: Some(p.origin), ..Default::default() };
+                match result {
+                    Ok(v) => match serde_json::from_value::<SavedLoginsResult>(v) {
+                        Ok(r) => {
+                            found.logins = r
+                                .entries
+                                .into_iter()
+                                .map(|e| LoginChoice { id: e.id, title: e.title, username: e.username })
+                                .collect()
+                        }
+                        Err(e) => return respond(Err(error("unavailable", format!("the vault said: {e}")))),
+                    },
+                    Err(e) if e.code == pw::code::LOCKED => found.locked = true,
+                    // No vault yet: nothing saved.
+                    Err(e) if e.code == pw::code::NOT_SET_UP => {}
+                    Err(e) => return respond(Err(e)),
+                }
+                view.evaluate_javascript(crate::fill::detect_script(), move |r| {
+                    found.form = matches!(r, Ok(JSValue::Boolean(true)));
+                    respond(Ok(json!(found)));
+                });
+            }
+            Step::Fill => {
+                let login = match result.and_then(|v| {
+                    serde_json::from_value::<SavedLogin>(v)
+                        .map_err(|e| error("unavailable", format!("the vault said: {e}")))
+                }) {
+                    Ok(l) => l,
+                    Err(e) => return respond(Err(e)),
+                };
+                view.evaluate_javascript(
+                    crate::fill::fill_script(&login.username, &login.password),
+                    move |r| {
+                        respond(match r {
+                            Ok(JSValue::Number(n)) => Ok(json!(Filled { fields: n.clamp(0.0, 2.0) as u32 })),
+                            Ok(_) => Ok(json!(Filled { fields: 0 })),
+                            Err(e) => Err(error("unavailable", format!("the page wouldn't take it: {e:?}"))),
+                        })
+                    },
+                );
+            }
+        }
     }
 
     /// The page `id`, if it's `caller`'s.

@@ -200,6 +200,11 @@ fn document() -> Value {
     g.subschema_for::<protocol::web::NavigateParams>();
     g.subschema_for::<protocol::web::PageParams>();
     g.subschema_for::<protocol::web::PageEvent>();
+    g.subschema_for::<protocol::web::LoginsParams>();
+    g.subschema_for::<protocol::web::PageLogins>();
+    g.subschema_for::<protocol::web::LoginChoice>();
+    g.subschema_for::<protocol::web::FillParams>();
+    g.subschema_for::<protocol::web::Filled>();
     g.subschema_for::<protocol::pdf::OpenDocParams>();
     g.subschema_for::<protocol::pdf::PageSizes>();
     g.subschema_for::<protocol::pdf::DocEvent>();

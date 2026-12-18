@@ -2557,6 +2557,37 @@
       ],
       "type": "object"
     },
+    "FillParams": {
+      "description": "Params of `fill`: put saved login `login` (a `LoginChoice`'s id) into the\npage's sign-in form.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "login"
+      ],
+      "type": "object"
+    },
+    "Filled": {
+      "description": "Result of `fill`.",
+      "properties": {
+        "fields": {
+          "description": "How many fields were filled: 2 for a username and password, 1 for either\nalone, 0 if the page had no field to fill.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "type": "object"
+    },
     "FindCoversParams": {
       "description": "Params of `find_covers`.",
       "properties": {
@@ -4683,6 +4714,26 @@
       ],
       "type": "object"
     },
+    "LoginChoice": {
+      "description": "A saved login as `logins` offers it: no password.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "username"
+      ],
+      "type": "object"
+    },
     "LoginIdParams": {
       "description": "Params of `delete`.",
       "properties": {
@@ -4753,6 +4804,22 @@
         "origins",
         "username",
         "modified"
+      ],
+      "type": "object"
+    },
+    "LoginsParams": {
+      "description": "Params of `logins`. With `unlock`, a locked vault asks for its passphrase\nfirst (in the compositor's prompt), and the answer comes once it's typed or\nthe prompt is cancelled.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "unlock": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },
@@ -6274,6 +6341,39 @@
       "required": [
         "label",
         "text"
+      ],
+      "type": "object"
+    },
+    "PageLogins": {
+      "description": "Result of `logins`: what the vault has for the page shown.",
+      "properties": {
+        "form": {
+          "description": "The page has a field to fill: a password, or a username on its own (the\nfirst step of a two-step sign-in).",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "The vault is locked, so its logins aren't known: `unlock` to ask.",
+          "type": "boolean"
+        },
+        "logins": {
+          "description": "The saved logins for the origin, by title. Empty while locked.",
+          "items": {
+            "$ref": "#/$defs/LoginChoice"
+          },
+          "type": "array"
+        },
+        "origin": {
+          "description": "The page's origin (`https://bsky.app`); none for a page that isn't http or https.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "form",
+        "locked",
+        "logins"
       ],
       "type": "object"
     },

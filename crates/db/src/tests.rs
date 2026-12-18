@@ -1515,7 +1515,7 @@ fn an_apps_schemes_are_web_and_settings_addresses() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 25);
+    assert_eq!(all.len(), 26);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {
@@ -1552,6 +1552,8 @@ fn system_schemas_load_and_check_writes() {
     assert!(err(s.create("Contact", &obj(json!({"name": ""})), "t")).contains("too short"));
     assert!(err(s.create("Bookmark", &obj(json!({"title": "Servo"})), "t")).contains("url is required"));
     s.create("Bookmark", &obj(json!({"url": "https://servo.org/", "title": "Servo"})), "t").unwrap();
+    assert!(err(s.create("PageVisit", &obj(json!({"title": "Servo"})), "t")).contains("url is required"));
+    s.create("PageVisit", &obj(json!({"url": "https://servo.org/", "title": "Servo"})), "t").unwrap();
     let feed = s.create("Feed", &obj(json!({"url": "https://blog.example.com/feed.xml"})), "t").unwrap();
     assert!(
         err(s.create("FeedItem", &obj(json!({"feed": link(&feed.id)})), "t")).contains("key is required")
