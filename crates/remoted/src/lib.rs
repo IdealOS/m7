@@ -25,8 +25,8 @@ use protocol::db::{self, Doc, WatchEvent};
 use protocol::remote::{
     AddRemoteServerParams, RETRY_MS, RemoteDocParams, RemoteKeep, RemoteKeyResult, RemoteListParams,
     RemoteListResult, RemoteOpenParams, RemoteOpenResult, RemoteProbeParams, RemoteProbeResult,
-    RemoteResolveParams, RemoteServerParams, RemoteServersResult, RemoteSource, RemoteState, RemoteStatus,
-    RemoteTheirsResult, WRITE_AFTER_MS, code, method,
+    RemoteResolveParams, RemoteServerParams, RemoteServersResult, RemoteSignInParams, RemoteSignInResult,
+    RemoteSource, RemoteState, RemoteStatus, RemoteTheirsResult, WRITE_AFTER_MS, code, method,
 };
 use russh::keys::PrivateKey;
 use russh::keys::ssh_key::LineEnding;
@@ -549,6 +549,29 @@ impl Remote {
                 self.servers.borrow_mut().remove(&p.server);
                 self.conns.borrow_mut().remove(&p.server);
                 Ok(Value::Null)
+            }
+            method::SIGN_IN => {
+                let p: RemoteSignInParams = parse(params)?;
+                let server =
+                    self.servers.borrow().get(&p.server).cloned().ok_or_else(|| {
+                        error(code::NO_SUCH_SERVER, format!("there's no server {}", p.server))
+                    })?;
+                let add_key = match p.add_key {
+                    true => Some(self.key().await?.public_key().to_openssh().unwrap_or_default()),
+                    false => None,
+                };
+                let (conn, key_added) = Conn::sign_in(&self.config.helper, &server, p.password, add_key)
+                    .await
+                    .map_err(failure)?;
+                log::info!(
+                    "remoted: signed in to {}@{}:{} with a password{}",
+                    server.user,
+                    server.host,
+                    server.port,
+                    if key_added { ", and added this device's key" } else { "" }
+                );
+                self.conns.borrow_mut().insert(server.id.clone(), Rc::new(conn));
+                Ok(to_value(RemoteSignInResult { key_added }))
             }
             method::LIST => {
                 let p: RemoteListParams = parse(params)?;

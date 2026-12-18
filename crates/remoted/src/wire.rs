@@ -14,6 +14,11 @@
 //! the device's key ([`check_to_sign`]), signs it once, and sends back the
 //! signature ([`Request::Signed`]).
 //!
+//! A server that doesn't take the device's key yet can be signed in to with
+//! the user's password ([`Request::SignIn`]): that one login is the only time
+//! the helper sees it, and it can add the device's public key to
+//! `~/.ssh/authorized_keys` there, so the next login needs no password.
+//!
 //! remoted trusts nothing the helper says: [`Answer::checked`] bounds every
 //! field, as for anything a stranger's server could have made up.
 
@@ -53,6 +58,16 @@ pub enum Request {
         host_key: String,
         public_key: String,
     },
+    /// Log in as `user` with `password` (password, else keyboard-interactive
+    /// login), refusing any host key but `host_key`, and start SFTP; then, with
+    /// `add_key`, add that line to `~/.ssh/authorized_keys` if it isn't there.
+    SignIn {
+        name: String,
+        user: String,
+        host_key: String,
+        password: Secret,
+        add_key: Option<String>,
+    },
     /// The signature asked for, as the body; or `ok: false` when remoted
     /// won't sign.
     Signed {
@@ -88,6 +103,10 @@ pub enum Answer {
     },
     /// Logged in, with SFTP.
     Connected,
+    /// Logged in with the password, with SFTP; whether the key was added.
+    SignedIn {
+        key_added: bool,
+    },
     Path {
         path: String,
     },
@@ -109,6 +128,18 @@ pub enum Answer {
         code: String,
         message: String,
     },
+}
+
+/// A password: sent as is, but never shown by `Debug`, so it can't end up
+/// in a log.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(…)")
+    }
 }
 
 /// The codes the helper may fail with.
@@ -329,6 +360,19 @@ mod tests {
         assert!(many.checked().is_err());
         assert!(Answer::Path { path: "relative".into() }.checked().is_err());
         assert!(Answer::Path { path: "/home/josh".into() }.checked().is_ok());
+    }
+
+    #[test]
+    fn passwords_never_show() {
+        let r = Request::SignIn {
+            name: "box:22".into(),
+            user: "josh".into(),
+            host_key: "k".into(),
+            password: Secret("hunter2".into()),
+            add_key: None,
+        };
+        assert!(!format!("{r:?}").contains("hunter2"));
+        assert!(serde_json::to_string(&r).unwrap().contains("\"password\":\"hunter2\""));
     }
 
     #[tokio::test]

@@ -4,7 +4,10 @@
 //! remoted claims `remote`, and apps reach it with the `service:remote` grant.
 //! The device has one SSH key, an ed25519 key remoted makes the first time it's
 //! asked for it and keeps in secretsd; `key` gives its public half, to paste
-//! into a server's `~/.ssh/authorized_keys`. There are no passwords.
+//! into a server's `~/.ssh/authorized_keys`. A server that doesn't take it
+//! yet can be signed in to once with its password (`sign_in`), which can add
+//! the key to `authorized_keys` for the user, as `ssh-copy-id` does; the
+//! password is used for that one login and never kept.
 //!
 //! Adding a server takes two steps, so the user checks who they're talking
 //! to: `probe` connects and answers the server's host key and its fingerprint,
@@ -58,6 +61,7 @@ pub const DEFAULT_PORT: u16 = 22;
 /// | `probe`   | [`RemoteProbeParams`]       | [`RemoteProbeResult`]: the server's host key, to show before `add` |
 /// | `add`     | [`AddRemoteServerParams`]   | the [`RemoteServer`] kept |
 /// | `remove`  | [`RemoteServerParams`]      | null |
+/// | `sign_in` | [`RemoteSignInParams`]      | [`RemoteSignInResult`]: logged in with a password, the key added if asked |
 /// | `list`    | [`RemoteListParams`]        | [`RemoteListResult`]: a folder's entries, folders first |
 /// | `open`    | [`RemoteOpenParams`]        | [`RemoteOpenResult`]: the document holding the file |
 /// | `theirs`  | [`RemoteDocParams`]         | [`RemoteTheirsResult`]: the file as it is on the server now |
@@ -69,6 +73,7 @@ pub mod method {
     pub const PROBE: &str = "probe";
     pub const ADD: &str = "add";
     pub const REMOVE: &str = "remove";
+    pub const SIGN_IN: &str = "sign_in";
     pub const LIST: &str = "list";
     pub const OPEN: &str = "open";
     pub const THEIRS: &str = "theirs";
@@ -84,7 +89,8 @@ pub mod code {
     pub const UNREACHABLE: &str = "unreachable";
     /// The server's host key isn't the one agreed to when it was added.
     pub const HOST_KEY_CHANGED: &str = "host_key_changed";
-    /// The server refused the device's key: it isn't in `authorized_keys`.
+    /// The server refused the device's key (it isn't in `authorized_keys`),
+    /// or, for `sign_in`, the password.
     pub const AUTH_FAILED: &str = "auth_failed";
     /// No such file or folder on the server, or it may not be read.
     pub const NO_SUCH_FILE: &str = "no_such_file";
@@ -171,6 +177,40 @@ pub struct AddRemoteServerParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RemoteServerParams {
     pub server: String,
+}
+
+/// Params of `sign_in`.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RemoteSignInParams {
+    pub server: String,
+    /// The user's password on the server: used for one login (password or
+    /// keyboard-interactive), never logged or kept.
+    pub password: String,
+    /// Add the device's key to `~/.ssh/authorized_keys` on the server, so
+    /// later logins need no password.
+    #[serde(default)]
+    pub add_key: bool,
+}
+
+/// Never shows the password.
+impl std::fmt::Debug for RemoteSignInParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemoteSignInParams")
+            .field("server", &self.server)
+            .field("password", &"…")
+            .field("add_key", &self.add_key)
+            .finish()
+    }
+}
+
+/// Result of `sign_in`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RemoteSignInResult {
+    /// The key was added to `authorized_keys` now (false when it wasn't
+    /// asked for, or the file had it already).
+    pub key_added: bool,
 }
 
 /// Params of `list`.

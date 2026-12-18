@@ -5,6 +5,7 @@
 //   const { public_key } = await remote.key();          // for authorized_keys
 //   const probe = await remote.probe("box.local");      // show probe.fingerprint
 //   const server = await remote.add({ host: "box.local", user: "josh", host_key: probe.host_key });
+//   await remote.signIn(server.id, password, true);  // once, if the key isn't taken yet
 //   const doc = await remote.open(server.id, "src/main.rs");   // a TextDocument id
 //   remote.onStatus(doc, (s) => show(s.state));        // saved, saving, conflict…
 //
@@ -24,6 +25,7 @@ import type {
   RemoteProbeResult,
   RemoteServer,
   RemoteServersResult,
+  RemoteSignInResult,
   RemoteSource,
   RemoteState,
   RemoteStatus,
@@ -55,6 +57,14 @@ export async function add(server: AddRemoteServerParams): Promise<RemoteServer> 
 /** Forget a server. */
 export async function remove(server: string): Promise<void> {
   await request("remote", "remove", { server });
+}
+
+/** Sign in to a server once with the user's password (when it doesn't take
+ * the device's key yet). With `addKey`, the device's key is added to
+ * `~/.ssh/authorized_keys` there, so later logins need no password. The
+ * password is used for that one login and never kept. */
+export async function signIn(server: string, password: string, addKey: boolean): Promise<RemoteSignInResult> {
+  return request<RemoteSignInResult>("remote", "sign_in", { server, password, add_key: addKey }, { timeoutMs: 60_000 });
 }
 
 /** A folder on a server (its user's home folder when `path` is left out),

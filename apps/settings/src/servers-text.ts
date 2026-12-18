@@ -48,13 +48,36 @@ export function problemText(code: string, message: string): string {
     case "unreachable":
       return `Couldn't reach the server: ${message}`;
     case "auth_failed":
-      return "The server didn't accept this device's key. Add the key above to ~/.ssh/authorized_keys for that user on the server.";
+      return "The server is the one you agreed to, but it doesn't accept this device's key yet. Sign in once with your password to add the key, or add the key above to ~/.ssh/authorized_keys on the server yourself.";
     case "host_key_changed":
-      return "The server's host key has changed since you added it. If you didn't expect that, someone may be pretending to be the server. Remove it and add it again only once you've checked.";
+      return "The server's host key (how it proves who it is) has changed since you added it. If you didn't expect that, someone may be pretending to be the server. Remove it and add it again only once you've checked.";
     default:
       return message;
   }
 }
+
+/** Whether a problem is one a password sign-in fixes: the server was the
+ * right one, but didn't take the device's key. */
+export function needsSignIn(code: string): boolean {
+  return code === "auth_failed";
+}
+
+/** What a failed password sign-in means. */
+export function signInProblem(code: string, message: string): string {
+  if (code === "auth_failed") return "That password didn't work (or the server doesn't let this user sign in with one).";
+  return problemText(code, message);
+}
+
+/** What signing in did. */
+export function signedInText(keyAdded: boolean, addKey: boolean): string {
+  if (keyAdded) return "Signed in, and this device's key was added: no password is needed from now on.";
+  if (addKey) return "Signed in. The server already had this device's key.";
+  return "Signed in for now. You'll need the password again next time.";
+}
+
+/** Under the password field: what happens with the password and the key. */
+export const SIGN_IN_HELP =
+  "The password is used for this one sign-in and isn't kept. Using this device's key adds it to ~/.ssh/authorized_keys on the server, as ssh-copy-id does.";
 
 /** A request error's code and message, from whatever was thrown. */
 export function codeOf(e: unknown): { code: string; message: string } {

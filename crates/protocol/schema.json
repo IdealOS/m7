@@ -7971,6 +7971,41 @@
       ],
       "type": "object"
     },
+    "RemoteSignInParams": {
+      "description": "Params of `sign_in`.",
+      "properties": {
+        "add_key": {
+          "default": false,
+          "description": "Add the device's key to `~/.ssh/authorized_keys` on the server, so\nlater logins need no password.",
+          "type": "boolean"
+        },
+        "password": {
+          "description": "The user's password on the server: used for one login (password or\nkeyboard-interactive), never logged or kept.",
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "password"
+      ],
+      "type": "object"
+    },
+    "RemoteSignInResult": {
+      "description": "Result of `sign_in`.",
+      "properties": {
+        "key_added": {
+          "description": "The key was added to `authorized_keys` now (false when it wasn't\nasked for, or the file had it already).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "key_added"
+      ],
+      "type": "object"
+    },
     "RemoteSource": {
       "description": "A `TextDocument`'s `remote` field: the file it holds.",
       "properties": {

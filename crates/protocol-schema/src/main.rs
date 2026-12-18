@@ -166,6 +166,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::remote::RemoteProbeResult>();
     g.subschema_for::<protocol::remote::AddRemoteServerParams>();
     g.subschema_for::<protocol::remote::RemoteServerParams>();
+    g.subschema_for::<protocol::remote::RemoteSignInParams>();
+    g.subschema_for::<protocol::remote::RemoteSignInResult>();
     g.subschema_for::<protocol::remote::RemoteListParams>();
     g.subschema_for::<protocol::remote::RemoteEntry>();
     g.subschema_for::<protocol::remote::RemoteListResult>();

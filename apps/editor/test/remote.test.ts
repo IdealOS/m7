@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { codeOf, joinPath, openProblem, parentOf, placeOf, sizeText, sourceOf, stateText } from "../src/remote-text.ts";
+import { codeOf, joinPath, openProblem, parentOf, placeOf, SERVERS_SETTINGS, sizeText, sourceOf, stateText } from "../src/remote-text.ts";
 import type { RemoteServer } from "@idealos/sdk";
 
 test("paths go up and in", () => {
@@ -41,9 +41,15 @@ test("sizes and errors", () => {
   assert.equal(sizeText(900), "900 B");
   assert.equal(sizeText(4096), "4 KB");
   assert.equal(sizeText(3 * 1024 * 1024), "3.0 MB");
-  assert.match(openProblem("auth_failed", "x"), /Settings > Servers/);
+  assert.match(openProblem("auth_failed", "x"), /Manage Servers/);
+  assert.match(openProblem("auth_failed", "x"), /password/);
   assert.match(openProblem("not_text", "x"), /isn't text/);
   assert.equal(openProblem("", "something odd"), "something odd");
   assert.deepEqual(codeOf({ code: "too_big", message: "big" }), { code: "too_big", message: "big" });
   assert.deepEqual(codeOf("plain"), { code: "", message: "plain" });
+});
+
+test("Manage Servers opens Settings at its Servers section", () => {
+  // Settings' sectionFor maps settings:servers to its Servers section.
+  assert.equal(SERVERS_SETTINGS, "settings:servers");
 });

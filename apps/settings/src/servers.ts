@@ -1,6 +1,8 @@
 // The Servers section: SSH servers the Editor opens files on (#959). It
 // shows this device's key to put in a server's authorized_keys, the servers
-// added, and a form that checks a new server's host key before adding it.
+// added, and a form that checks a new server's host key before adding it. A
+// server that doesn't take the key yet can be signed in to once with its
+// password, which adds the key there (#971).
 
 import {
   button,
@@ -13,6 +15,7 @@ import {
   setClipboard,
   signal,
   textField,
+  toggle,
   untrack,
   vstack,
   type RemoteServer,
@@ -25,9 +28,22 @@ import {
   FINGERPRINT_HELP,
   formProblem,
   portOf,
+  needsSignIn,
   problemText,
+  SIGN_IN_HELP,
+  signedInText,
+  signInProblem,
   type ServerForm,
 } from "./servers-text.ts";
+
+/** What testing a server found. */
+interface Tested {
+  ok: boolean;
+  text: string;
+  /** The server didn't take the device's key: signing in with the password
+   * would add it. */
+  signIn: boolean;
+}
 
 /** A server checked and waiting for the user to agree to its host key. */
 interface Checked {
@@ -45,8 +61,15 @@ export function serversSection(shown: () => boolean): UiNode {
   const [formMessage, setFormMessage] = signal("");
   const [checking, setChecking] = signal(false);
   const [checked, setChecked] = signal<Checked | null>(null);
-  // What testing each server found, by id.
-  const [tested, setTested] = signal<ReadonlyMap<string, { ok: boolean; text: string }>>(new Map());
+  // What testing each server found, by id: whether a password sign-in
+  // would fix it, too.
+  const [tested, setTested] = signal<ReadonlyMap<string, Tested>>(new Map());
+  // The server being signed in to with a password, and the dialog's fields.
+  const [signingIn, setSigningIn] = signal<RemoteServer | null>(null);
+  const [password, setPassword] = signal("");
+  const [addKey, setAddKey] = signal(true);
+  const [signInMessage, setSignInMessage] = signal("");
+  const [signInBusy, setSignInBusy] = signal(false);
 
   const problem = (e: unknown) => {
     const { code, message } = codeOf(e);
@@ -83,15 +106,46 @@ export function serversSection(shown: () => boolean): UiNode {
     }
     setChecking(false);
   };
-  const test = async (s: RemoteServer) => {
-    let result: { ok: boolean; text: string };
+  const setResult = (id: string, result: Tested) => setTested(new Map([...untrack(tested), [id, result]]));
+  const test = async (s: RemoteServer): Promise<Tested> => {
+    let result: Tested;
     try {
       const home = await remote.list(s.id);
-      result = { ok: true, text: `Connected: home is ${home.path}` };
+      result = { ok: true, text: `Connected: home is ${home.path}`, signIn: false };
     } catch (e) {
-      result = { ok: false, text: problem(e) };
+      result = { ok: false, text: problem(e), signIn: needsSignIn(codeOf(e).code) };
     }
-    setTested(new Map([...untrack(tested), [s.id, result]]));
+    setResult(s.id, result);
+    return result;
+  };
+  const askPassword = (s: RemoteServer) => {
+    setPassword("");
+    setAddKey(true);
+    setSignInMessage("");
+    setSigningIn(s);
+  };
+  const closeSignIn = () => {
+    setSigningIn(null);
+    setPassword("");
+  };
+  const signIn = async () => {
+    const s = untrack(signingIn);
+    const pw = untrack(password);
+    if (!s || signInBusy()) return;
+    if (pw === "") return setSignInMessage("Type the password.");
+    const wantKey = untrack(addKey);
+    setSignInBusy(true);
+    setSignInMessage("");
+    try {
+      const r = await remote.signIn(s.id, pw, wantKey);
+      closeSignIn();
+      setResult(s.id, { ok: true, text: signedInText(r.key_added, wantKey), signIn: false });
+    } catch (e) {
+      const { code, message } = codeOf(e);
+      setPassword("");
+      setSignInMessage(signInProblem(code, message));
+    }
+    setSignInBusy(false);
   };
   const add = async () => {
     const c = untrack(checked);
@@ -109,7 +163,8 @@ export function serversSection(shown: () => boolean): UiNode {
       setAdding(false);
       setForm(EMPTY_FORM);
       setServers(await remote.servers());
-      void test(s);
+      // A server that doesn't take the key yet asks for the password at once.
+      if ((await test(s)).signIn) askPassword(s);
     } catch (e) {
       setFormMessage(problem(e));
     }
@@ -140,6 +195,7 @@ export function serversSection(shown: () => boolean): UiNode {
           hidden: () => !result(),
         }),
       ),
+      button({ label: "Sign In…", hidden: () => !result()?.signIn, onClick: () => askPassword(s()) }),
       button({ label: "Test", onClick: () => void test(s()) }),
       button({ label: "Remove", onClick: () => void removeServer(s()) }),
     );
@@ -151,7 +207,7 @@ export function serversSection(shown: () => boolean): UiNode {
     { gap: 12, hidden: () => !shown() },
     label({ text: "Servers", size: 18, weight: "bold" }),
     label({
-      text: "The Editor can open files on other computers over SSH. Each server lets this device in with its key: add the key below to ~/.ssh/authorized_keys on the server.",
+      text: "The Editor can open files on other computers over SSH. Each server lets this device in with its key: sign in once with the server's password to add it there, or add the key below to ~/.ssh/authorized_keys yourself.",
       color: "$muted",
       size: 13,
     }),
@@ -195,6 +251,37 @@ export function serversSection(shown: () => boolean): UiNode {
         { gap: 8 },
         button({ label: "Cancel", onClick: () => setChecked(null) }),
         button({ label: "Add server", onClick: () => void add() }),
+      ),
+    ),
+    dialog(
+      { hidden: () => signingIn() === null, onCancel: closeSignIn, gap: 10, padding: 16, w: 460 },
+      label({ text: () => `Sign in to ${signingIn()?.name ?? ""}`, size: 16, weight: "bold" }),
+      label({
+        text: () => {
+          const s = signingIn();
+          return s ? `${address(s)} doesn't accept this device's key yet. Type the password for ${s.user} on the server.` : "";
+        },
+        size: 13,
+      }),
+      textField({
+        placeholder: "Password",
+        secret: true,
+        value: password,
+        onChange: (v) => {
+          setPassword(v);
+          setSignInMessage("");
+        },
+        onSubmit: () => void signIn(),
+        w: 300,
+      }),
+      toggle({ label: "Use this device's key from now on", checked: addKey, onChange: setAddKey }),
+      label({ text: SIGN_IN_HELP, color: "$muted", size: 13 }),
+      label({ text: signInMessage, color: "$danger", size: 13, hidden: () => signInMessage() === "" }),
+      hstack(
+        { gap: 8, align: "center" },
+        button({ label: "Cancel", onClick: closeSignIn }),
+        button({ label: "Sign In", hidden: signInBusy, onClick: () => void signIn() }),
+        label({ text: "Signing in…", color: "$muted", size: 13, hidden: () => !signInBusy() }),
       ),
     ),
   );

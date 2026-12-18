@@ -10,6 +10,8 @@ export interface OpenerProps {
   shown: () => boolean;
   servers: () => RemoteServer[];
   onClose: () => void;
+  /** Open Settings at its Servers section. */
+  onManage: () => void;
   /** A file was opened: its document's id. */
   onOpened: (doc: string) => void;
 }
@@ -81,7 +83,7 @@ export function remoteOpener(p: OpenerProps): UiNode {
     { hidden: () => !p.shown(), onCancel: p.onClose, gap: 10, padding: 16, w: 520 },
     label({ text: "Open a file from a server", size: 16, weight: "bold" }),
     label({
-      text: "No servers yet. Add one in Settings > Servers.",
+      text: "No servers yet. Add one in Manage Servers….",
       color: "$muted",
       hidden: () => p.servers().length > 0,
     }),
@@ -112,7 +114,12 @@ export function remoteOpener(p: OpenerProps): UiNode {
       label({ text: () => (busy() ? "Loading…" : "This folder is empty."), color: "$muted", hidden: () => entries().length > 0 || problem() !== "" }),
     ),
     label({ text: problem, class: "err", hidden: () => problem() === "" }),
-    hstack({ justify: "end" }, button({ label: "Cancel", onClick: p.onClose })),
+    hstack(
+      { gap: 8, align: "center" },
+      button({ icon: "settings", label: "Manage Servers…", onClick: p.onManage }),
+      label({ text: "", grow: 1 }),
+      button({ label: "Cancel", onClick: p.onClose }),
+    ),
   );
 }
 
