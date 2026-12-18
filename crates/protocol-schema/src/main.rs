@@ -306,6 +306,8 @@ fn document() -> Value {
         "WINDOW_CONTENT": constant(protocol::scene::CONTENT.into(), "The node id of a window's content area in that window's commits."),
         "MAX_WINDOW_NODES": constant(protocol::scene::MAX_WINDOW_NODES.into(), "Most nodes one window may hold."),
         "MAX_NODE_STYLES": constant(protocol::scene::MAX_NODE_STYLES.into(), "Most nodes of one window that may have a style sheet of their own."),
+        "CLIP_TYPE": constant(protocol::scene::CLIP_TYPE.into(), "The type of clipboard history's documents, which the compositor makes as items are copied."),
+        "CLIP_HISTORY": constant(protocol::scene::CLIP_HISTORY.into(), "How many items clipboard history keeps; the oldest go as new ones come."),
         "MAX_INSPECT_NODES": constant(protocol::scene::MAX_INSPECT_NODES.into(), "Most nodes inspect_tree describes; past it, it says how many it left out."),
         "INSPECT_EDITABLE": constant(json!(protocol::scene::INSPECT_EDITABLE), "Props inspect_set may change on an app's node."),
         "SESSION_SERVICE": constant(protocol::session::SERVICE.into(), "The name session claims."),

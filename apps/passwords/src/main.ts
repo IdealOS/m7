@@ -192,7 +192,8 @@ await openWindow({ title: "Passwords", width: 940, height: 640, style }, () => {
   onCleanup(stopTimer);
   const copy = async (text: string, what: string, secret: boolean) => {
     try {
-      await setClipboard(text);
+      // A secret is marked so: clipboard history never keeps it (nor anything Passwords copies).
+      await setClipboard(secret ? { text, sensitive: true } : text);
       setNotice(secret ? `${what} copied; it's cleared from the clipboard in a minute.` : `${what} copied.`);
       stopTimer();
       if (secret) {

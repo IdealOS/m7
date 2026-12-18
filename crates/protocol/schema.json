@@ -1568,6 +1568,10 @@
           ],
           "description": "A picture, as a blob db holds: by reference, so its bytes never pass\nthrough the compositor."
         },
+        "sensitive": {
+          "description": "A secret, such as a password: it's pasted like any other item, but\nclipboard history (`CLIP_TYPE`) never keeps it. Whatever the Passwords\napp copies is taken as one, whether it says so or not.",
+          "type": "boolean"
+        },
         "text": {
           "type": "string"
         }
@@ -11507,6 +11511,14 @@
     "BROKER": {
       "description": "The broker's own name: `hello`, `claim`, `release` and `list` go to it, and `adopt`, with which session hands it connections for services and apps.",
       "value": "bus"
+    },
+    "CLIP_HISTORY": {
+      "description": "How many items clipboard history keeps; the oldest go as new ones come.",
+      "value": 200
+    },
+    "CLIP_TYPE": {
+      "description": "The type of clipboard history's documents, which the compositor makes as items are copied.",
+      "value": "Clip"
     },
     "COMPOSITOR_SERVICE": {
       "description": "The name the compositor claims.",

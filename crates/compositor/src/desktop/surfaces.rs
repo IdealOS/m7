@@ -134,7 +134,10 @@ impl Desktop {
                     self.set(node, json!({"_frame": key, "_iw": w, "_ih": h}));
                 }
             }
-            Ok(surface::Got::Clipboard(text)) => self.clipboard = Clipboard::text(text),
+            Ok(surface::Got::Clipboard(text)) => {
+                let app = self.apps.app_of(node).map(str::to_owned);
+                self.copy(Clipboard::text(text), app.as_deref());
+            }
             Err(e) => log::warn!("surface: {} sent {e}", view.service),
         }
     }
@@ -351,7 +354,8 @@ impl Desktop {
             EditCmd::Copy => {
                 let text = view.selected_text();
                 if !text.is_empty() {
-                    self.clipboard = protocol::Clipboard::text(text);
+                    let app = self.apps.app_of(node).map(str::to_owned);
+                    self.copy(protocol::Clipboard::text(text), app.as_deref());
                 }
             }
             EditCmd::Paste => {

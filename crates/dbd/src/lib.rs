@@ -466,6 +466,14 @@ pub const COMPACT_FIRST: Duration = Duration::from_secs(10 * 60);
 /// How long deleted mail can be brought back. Then dbd erases it, just before the
 /// daily compaction: Gmail has it, and maild deletes a lot by itself.
 pub const KEEP_DELETED_MAIL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// The types dbd erases for good a week after they're deleted ([`KEEP_DELETED_MAIL`]):
+/// mail, and clipboard history, whose deleted items mustn't stay readable in
+/// their history.
+pub const ERASED_WHEN_DELETED: [&str; protocol::mail::TYPES.len() + 1] = {
+    let m = protocol::mail::TYPES;
+    [m[0], m[1], m[2], m[3], protocol::scene::CLIP_TYPE]
+};
 /// How many deleted documents are erased at a time, and the pause between batches,
 /// so requests get the store's thread in between. Erasing an email reads all its
 /// pages, about 40 KB on average, and a Pi reads its SD card at about 12 MB/s.
@@ -927,7 +935,7 @@ impl Worker {
     /// `after`.
     fn purge(&mut self, after: i64) -> db::Result<db::Purged> {
         let before = now_ms() - KEEP_DELETED_MAIL.as_millis() as i64;
-        self.store.purge_deleted(&protocol::mail::TYPES, before, after, PURGE_BATCH)
+        self.store.purge_deleted(&ERASED_WHEN_DELETED, before, after, PURGE_BATCH)
     }
 
     /// Thin history out and delete the blobs nothing needs, logging what went.
@@ -1193,7 +1201,7 @@ async fn purge(jobs: &mpsc::WeakSender<Job>) {
             }
             // What's left goes another day.
             Ok(Err(e)) => {
-                log::error!("dbd: erasing deleted mail: {e}");
+                log::error!("dbd: erasing deleted mail and clips: {e}");
                 break;
             }
             Err(_) => return,
@@ -1202,7 +1210,7 @@ async fn purge(jobs: &mpsc::WeakSender<Job>) {
     }
     if total.docs > 0 {
         log::info!(
-            "dbd: erased {} deleted mail documents ({} MB) in {:.1} s",
+            "dbd: erased {} deleted mail and clip documents ({} MB) in {:.1} s",
             total.docs,
             total.bytes >> 20,
             started.elapsed().as_secs_f64()

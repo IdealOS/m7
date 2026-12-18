@@ -20,6 +20,12 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
+  apps/clipboard:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
   apps/contacts:
     devDependencies:
       typescript:
