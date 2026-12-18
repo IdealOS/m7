@@ -249,3 +249,43 @@ export const activityProgress = (a: Activity): Progress => a.progress ?? { done:
 
 /** The tab's label: "Activity", with how many are running. */
 export const activityTab = (n: number): string => (n > 0 ? `Activity (${n})` : "Activity");
+
+/** Who set a wakeup, in a word: the last part of an app's id ("org.idealos.clock"
+ * is "Clock"); a tool's or service's own (`conn:4`, `service:printd`) as it is. */
+export function wakeupOwner(app: string | null | undefined): string {
+  if (!app) return "";
+  if (app.includes(":")) return app;
+  const last = app.slice(app.lastIndexOf(".") + 1);
+  return last ? last[0]!.toUpperCase() + last.slice(1) : app;
+}
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** When a wakeup is due, by the device's clock: "7:30 AM" today, "Tue 7:30 AM"
+ * within the week, else "Jan 9, 7:30 AM". */
+export function wakeupTime(at: number, now: number): string {
+  const d = new Date(at);
+  const n = new Date(now);
+  const h = d.getHours();
+  const clock = `${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  const startOfDay = (t: Date) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+  const days = Math.round((startOfDay(d) - startOfDay(n)) / 86_400_000);
+  if (days === 0) return clock;
+  if (days > 0 && days < 7) return `${DAYS[d.getDay()]} ${clock}`;
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${clock}`;
+}
+
+/** How long until a wakeup: "in 45 s", "in 12 min", "in 3 h 5 min", "in 2 days". */
+export function wakeupIn(at: number, now: number): string {
+  const secs = Math.max(0, Math.round((at - now) / 1000));
+  if (secs < 60) return `in ${secs} s`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `in ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return mins % 60 ? `in ${hours} h ${mins % 60} min` : `in ${hours} h`;
+  return `in ${Math.floor(hours / 24)} days`;
+}
+
+/** The tab's label: "Scheduled", with how many wakeups are set. */
+export const scheduledTab = (n: number): string => (n > 0 ? `Scheduled (${n})` : "Scheduled");

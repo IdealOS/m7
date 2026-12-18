@@ -87,6 +87,9 @@ pub mod capability {
     pub const SHARE: &str = "share";
     /// Seeing and cancelling every app's print jobs: Settings.
     pub const PRINTERS: &str = "printers";
+    /// Seeing every app's wakeups (schedd's `list` with `all`): the Activity
+    /// Monitor. It sees each one's key, app and time, not its note.
+    pub const WAKEUPS: &str = "wakeups";
     /// `service:NAME`: sending requests to the system service `NAME`. Apps may
     /// always use `db`, `compositor`, `perm` and `secrets`, which check requests
     /// themselves.
@@ -172,6 +175,7 @@ impl Rule {
                     capability::INSPECT_BUS,
                     capability::SHARE,
                     capability::PRINTERS,
+                    capability::WAKEUPS,
                 ];
                 let service = c
                     .capability
@@ -198,6 +202,7 @@ impl Rule {
                 capability::INSPECT_BUS => "see the messages every app sends and gets".into(),
                 capability::SHARE => "share your screen with other computers".into(),
                 capability::PRINTERS => "see and cancel what every app prints".into(),
+                capability::WAKEUPS => "see when every app has asked to be woken".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.
                     Some("pty") => "run commands with full access to this device".into(),

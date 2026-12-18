@@ -28,6 +28,10 @@ import {
   processCpu,
   processName,
   pushed,
+  scheduledTab,
+  wakeupIn,
+  wakeupOwner,
+  wakeupTime,
   rate,
   record,
   recordFrames,
@@ -182,4 +186,26 @@ test("background work reads by service, with something to show even without prog
   assert.equal(activityProgress({ ...a, progress: p }), p);
   assert.equal(activityTab(0), "Activity");
   assert.equal(activityTab(2), "Activity (2)");
+});
+
+test("wakeups read as who set them, when, and how soon", () => {
+  assert.equal(wakeupOwner("org.idealos.clock"), "Clock");
+  assert.equal(wakeupOwner("conn:4"), "conn:4");
+  assert.equal(wakeupOwner(undefined), "");
+
+  const now = new Date(2026, 11, 18, 9, 0).getTime();
+  assert.equal(wakeupTime(new Date(2026, 11, 18, 7, 30).getTime() + 86_400_000, now), "Sat 7:30 AM");
+  assert.equal(wakeupTime(new Date(2026, 11, 18, 21, 5).getTime(), now), "9:05 PM");
+  assert.equal(wakeupTime(new Date(2026, 11, 18, 12, 0).getTime(), now), "12:00 PM");
+  assert.equal(wakeupTime(new Date(2027, 0, 9, 0, 15).getTime(), now), "Jan 9, 12:15 AM");
+
+  assert.equal(wakeupIn(now + 45_000, now), "in 45 s");
+  assert.equal(wakeupIn(now + 12 * 60_000, now), "in 12 min");
+  assert.equal(wakeupIn(now + 185 * 60_000, now), "in 3 h 5 min");
+  assert.equal(wakeupIn(now + 120 * 60_000, now), "in 2 h");
+  assert.equal(wakeupIn(now + 3 * 86_400_000, now), "in 3 days");
+  assert.equal(wakeupIn(now - 5000, now), "in 0 s");
+
+  assert.equal(scheduledTab(0), "Scheduled");
+  assert.equal(scheduledTab(2), "Scheduled (2)");
 });

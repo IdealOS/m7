@@ -12,7 +12,9 @@
 //! An app sees and changes only its own wakeups. Tools and system services may
 //! act for an app by naming it in `as`, and may `list` every app's wakeups;
 //! without `as`, their wakeups are their connection's own, and nothing is
-//! launched for them.
+//! launched for them. An app holding the `wakeups` capability (the Activity
+//! Monitor) may `list` every app's too, without their notes, which are the
+//! business of the app that set them.
 //!
 //! Wakeups are kept on disk, so they survive schedd, session and the device
 //! restarting. One that came due while the device was off is sent when schedd
@@ -48,7 +50,7 @@ pub const KEEP_DUE_MS: i64 = 24 * 60 * 60 * 1000;
 /// |-----------|------------------|--------|
 /// | `set`     | [`SetWakeupParams`] | null: replaces the app's wakeup with that key |
 /// | `cancel`  | [`WakeupKeyParams`] | null, whether or not it was set |
-/// | `list`    | none (`all: true` for every app's, tools only) | [`WakeupsResult`] |
+/// | `list`    | none (`all: true` for every app's: tools, and apps holding `wakeups`) | [`WakeupsResult`] |
 /// | `wakeups` | none, streamed (apps) | a [`Wakeup`] part as each comes due, those already due first |
 pub mod method {
     pub const SET: &str = "set";
@@ -96,7 +98,8 @@ pub struct WakeupKeyParams {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ListWakeupsParams {
-    /// Every app's wakeups, each with its `app` (tools and system services only).
+    /// Every app's wakeups, each with its `app`: tools and system services, and
+    /// apps holding the `wakeups` capability (who get no notes).
     #[serde(default)]
     pub all: bool,
 }

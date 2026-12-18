@@ -37,6 +37,7 @@ A **capability** covers something else:
 | `inspect`, `inspect_logs`, `inspect_data`, `inspect_bus` | seeing inside other apps (the Inspector) |
 | `share` | turning screen sharing on and off |
 | `printers` | seeing and cancelling every app's print jobs (Settings) |
+| `wakeups` | seeing every app's wakeups, without their notes (the Activity Monitor) |
 
 ## Services
 

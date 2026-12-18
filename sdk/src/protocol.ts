@@ -1942,7 +1942,10 @@ export type ListResult2 = { names: string[] };
 
 /** `list`'s params. */
 export type ListWakeupsParams = {
-  /** Every app's wakeups, each with its `app` (tools and system services only). */
+  /**
+   * Every app's wakeups, each with its `app`: tools and system services, and
+   * apps holding the `wakeups` capability (who get no notes).
+   */
   all?: boolean;
 };
 

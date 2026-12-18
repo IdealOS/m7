@@ -1,0 +1,8 @@
+{
+  "wakeups": [
+    {"app": "org.idealos.clock", "key": "timer:01960000-0000-7000-8000-000000000003", "in": 252000},
+    {"app": "org.idealos.clock", "key": "alarm:01960000-0000-7000-8000-000000000001", "in": 68400000},
+    {"app": "org.idealos.clock", "key": "alarm:01960000-0000-7000-8000-000000000002", "in": 162000000}
+  ],
+  "steps": ["Scheduled (3)"]
+}
