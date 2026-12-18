@@ -3423,6 +3423,7 @@ version = "0.1.0"
 dependencies = [
  "bus-client",
  "busd",
+ "core-foundation-sys",
  "db",
  "dbd",
  "drives",

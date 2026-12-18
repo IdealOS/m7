@@ -32,6 +32,10 @@ jpeg-decoder.workspace = true
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 png.workspace = true
 
+# Mounting shares on a Mac (hosted sessions) with NetFS.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation-sys = "0.8"
+
 [dev-dependencies]
 busd = { path = "../busd" }
 dbd = { path = "../dbd" }
