@@ -5,10 +5,15 @@
 # image would ship. Built outside Buildroot's output (in ~/pdf-indexer in the VM),
 # so no image build picks it up. Needs a built rpi4 image (tools/build-image rpi4)
 # for its toolchain.
-# Usage: tools/build-llama-bench
+# LLAMA=TAG picks another llama.cpp release (newer model families need newer ones), and
+# --task-tools also builds llama-completion, for running real prompts
+# (tools/pi-llm-tasks).
+# Usage: [LLAMA=TAG] tools/build-llama-bench [--task-tools]
 set -eu
 . "$(dirname "$0")/_vm.sh"
-LLAMA=b8117
+LLAMA="${LLAMA:-b8117}"
+TARGETS=llama-bench
+[ "${1:-}" = --task-tools ] && TARGETS="llama-bench llama-completion"
 
 vm_require
 vm_run "set -e
@@ -17,7 +22,9 @@ vm_run "set -e
 	cd \$HOME/pdf-indexer
 	if [ ! -d llama.cpp-$LLAMA ]; then
 		curl -fsSL -o $LLAMA.tar.gz https://github.com/ggml-org/llama.cpp/archive/refs/tags/$LLAMA.tar.gz
-		tar xzf $LLAMA.tar.gz
+		# Tags like v1.2.0 unpack as llama.cpp-1.2.0: name the directory after the tag.
+		mkdir llama.cpp-$LLAMA
+		tar xzf $LLAMA.tar.gz -C llama.cpp-$LLAMA --strip-components=1
 		rm $LLAMA.tar.gz
 	fi
 	cd llama.cpp-$LLAMA
@@ -26,9 +33,11 @@ vm_run "set -e
 	# nothing beyond the image's glibc and libstdc++.
 	cmake -S . -B build-pi -DCMAKE_TOOLCHAIN_FILE=\$HOME/out/rpi4/host/share/buildroot/toolchainfile.cmake \
 		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF \
-		-DGGML_OPENMP=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF \
+		-DGGML_OPENMP=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TOOLS=ON \
 		-DCMAKE_EXE_LINKER_FLAGS=-latomic >/dev/null
-	cmake --build build-pi -j6 --target llama-bench"
+	cmake --build build-pi -j6 --target $TARGETS"
 mkdir -p "$REPO/target/device"
-rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:pdf-indexer/llama.cpp-$LLAMA/build-pi/bin/llama-bench" "$REPO/target/device/llama-bench"
-echo "llama-bench ($LLAMA) in target/device"
+for t in $TARGETS; do
+	rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:pdf-indexer/llama.cpp-$LLAMA/build-pi/bin/$t" "$REPO/target/device/$t"
+done
+echo "$TARGETS ($LLAMA) in target/device"
