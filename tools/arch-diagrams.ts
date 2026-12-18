@@ -327,7 +327,7 @@ export function detailSvg(asOf: string): string {
     [["synthd", "Synthesized sound effects, mixed by audiod"], ["modeld", "On-device models: OCR for scanned PDFs"]],
     [["passwordsd", "Website logins, locked by a passphrase"], ["printd", "AirPrint printers and the print queue"]],
     [["schedd", "Wakes apps at times they set (alarms)"], ["jellyfind", "A Jellyfin server's library → documents"]],
-    [["browser-host", "Servo, drawing pages offscreen"]],
+    [["browser-host", "Servo, drawing pages offscreen"], ["remoted", "Files on other machines, over SSH"]],
   ];
   const gapY = 8;
   const ch = (innerH - gapY * (small.length - 1)) / small.length;

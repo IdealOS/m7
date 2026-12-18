@@ -430,6 +430,43 @@ a tool's wakeups are its connection's own, and nothing is launched for them. In 
 `wakeups.set(key, at, note?)`, `wakeups.cancel(key)`, `wakeups.list()` and
 `wakeups.onWake(fn)`.
 
+## remote: files on other machines
+
+`remoted` opens files on other machines over SSH (SFTP) as `TextDocument`s and
+writes edits back (#959, epic #960). Apps need `service:remote`.
+
+| method | params | result |
+|--------|--------|--------|
+| `key` | none | `{public_key}`: the device's SSH key (ed25519), made on first use and kept in secretsd; one `authorized_keys` line |
+| `servers` | none | `{servers: [{id, name, host, port, user, host_key, fingerprint}]}` |
+| `probe` | `{host, port?}` | `{host_key, fingerprint}`: the server's host key, to show before adding it |
+| `add` | `{name?, host, port?, user, host_key}` | the server kept, with the host key the user agreed to; adding the same user, host and port again replaces it |
+| `remove` | `{server}` | null |
+| `list` | `{server, path?}` | `{path, entries: [{name, dir?, size, mtime}]}`: a folder (the home folder by default), folders first |
+| `open` | `{server, path}` | `{doc}`: the `TextDocument` holding the file, made for the caller, or the one made before |
+| `theirs` | `{doc}` | `{text}`: the file as it is on the server now |
+| `resolve` | `{doc, keep: "mine" \| "theirs"}` | null: ends a conflict, writing the document over the file or taking the file |
+| `status` | `{doc}`, streamed | a `{state, error?}` part now and at each change: `saved`, `unsaved`, `saving`, `offline` or `conflict` |
+
+There are no passwords: a server lets the device in with the key from `key`.
+Adding a server is two steps, so the user checks the fingerprint `probe` shows;
+remoted then connects only while the server's host key is still that one
+(`host_key_changed` otherwise). Other errors: `no_such_server`, `unreachable`,
+`auth_failed` (the key isn't in `authorized_keys`), `no_such_file`, `not_text`
+(not UTF-8), `too_big` (over 10 MB) and `not_remote`.
+
+A remote document's `remote` field is `{server, path, hash, mtime, conflict?}`:
+`hash` is the SHA-256 of the file as remoted last read or wrote it. remoted
+watches every such document and writes its body back a second after it last
+changed, one write at a time. It reads the file first: if its hash isn't
+`hash`, someone changed it on the server, so remoted leaves it alone, sets
+`conflict` to the server's hash and waits for `resolve`. A write that can't
+reach the server is tried again every 5 seconds (`offline`), so edits made
+offline go out when it's back, with the same check. Opening a file again
+brings its document up to date if only the server's side changed, and marks a
+conflict if both did. Servers and their host keys are kept in
+`/data/remote/servers.json`.
+
 ## speech: text to speech and speech to text
 
 `speechd` turns text into speech on the device and has audiod play it, as its

@@ -63,6 +63,9 @@ export const DEFAULT_FRAME_RATE = 30;
 /** The `limit` a query gets when it names none. */
 export const DEFAULT_QUERY_LIMIT = 100;
 
+/** The SSH port when a server names none. */
+export const DEFAULT_SSH_PORT = 22;
+
 /**
  * How long the broker waits for a response before answering `timeout` itself, unless the request
  * sets `timeout_ms`.
@@ -147,6 +150,12 @@ export const MAX_QUERY_LIMIT = 10000;
 /** Most tracks audiod's queue holds. */
 export const MAX_QUEUE = 10000;
 
+/** The largest file remoted opens, in bytes. */
+export const MAX_REMOTE_FILE_BYTES = 10485760;
+
+/** Most servers remoted keeps. */
+export const MAX_REMOTE_SERVERS = 50;
+
 /** Most runs of page sizes an opened part lists. */
 export const MAX_SIZE_RUNS = 4096;
 
@@ -224,6 +233,12 @@ export const PRINT_SERVICE = "print";
 
 /** The name ptyd claims. */
 export const PTY_SERVICE = "pty";
+
+/** The name remoted claims. */
+export const REMOTE_SERVICE = "remote";
+
+/** How long after a remote document last changed remoted writes it back. */
+export const REMOTE_WRITE_AFTER_MS = 1000;
 
 /** The name schedd claims. */
 export const SCHED_SERVICE = "sched";
@@ -364,6 +379,16 @@ export type Activity = {
 export type ActivityList = {
   /** Oldest first. */
   activities: Activity[];
+};
+
+/** Params of `add`. */
+export type AddRemoteServerParams = {
+  host: string;
+  user: string;
+  /** The host key `probe` answered, which the user agreed to. */
+  host_key: string;
+  name?: string | null;
+  port?: number | null;
 };
 
 /** Params of the methods that act on one device. */
@@ -3109,6 +3134,102 @@ export type RecognizersResult = { recognizers: Recognizer[]; clips: Clip[] };
  */
 export type ReleaseParams = { id: string; buffer: number; seq: number };
 
+/** Params of `theirs` and `status`. */
+export type RemoteDocParams = { doc: string };
+
+/** An entry of a folder. */
+export type RemoteEntry = {
+  name: string;
+  /** A folder (or a link to one). */
+  dir?: boolean;
+  /** When it last changed, in seconds since the Unix epoch. */
+  mtime?: number;
+  size?: number;
+};
+
+/** Which side a conflict keeps. */
+export type RemoteKeep =
+  /** The document: it's written over the server's file. */
+  | "mine"
+  /** The server's file: it replaces the document's body. */
+  | "theirs";
+
+/** Result of `key`. */
+export type RemoteKeyResult = {
+  /** One `authorized_keys` line: `ssh-ed25519 AAAA… idealos`. */
+  public_key: string;
+};
+
+/** Params of `list`. */
+export type RemoteListParams = {
+  server: string;
+  /**
+   * The folder; the user's home folder when left out. Relative paths are
+   * from there.
+   */
+  path?: string | null;
+};
+
+/** Result of `list`. */
+export type RemoteListResult = {
+  /** The folder's full path on the server. */
+  path: string;
+  /** Folders first, then files, each by name; hidden ones (`.name`) included. */
+  entries: RemoteEntry[];
+};
+
+/** Params of `open`. */
+export type RemoteOpenParams = {
+  server: string;
+  /** The file; relative paths are from the user's home folder. */
+  path: string;
+};
+
+/** Result of `open`. */
+export type RemoteOpenResult = {
+  /** The `TextDocument`'s id. */
+  doc: string;
+};
+
+/** Params of `probe`. */
+export type RemoteProbeParams = {
+  host: string;
+  /** `DEFAULT_PORT` when left out. */
+  port?: number | null;
+};
+
+/** Result of `probe`. */
+export type RemoteProbeResult = {
+  /** The host key the server showed, in OpenSSH form, to pass to `add`. */
+  host_key: string;
+  /** Its SHA-256 fingerprint, for the user to check. */
+  fingerprint: string;
+};
+
+/** Params of `resolve`. */
+export type RemoteResolveParams = { doc: string; keep: RemoteKeep };
+
+/** A server remoted may connect to. */
+export type RemoteServer = {
+  /** remoted's name for it. */
+  id: string;
+  /** What the user calls it; the host when they gave no name. */
+  name: string;
+  host: string;
+  port: number;
+  user: string;
+  /** The host key agreed to, in OpenSSH form (`ssh-ed25519 AAAA…`). */
+  host_key: string;
+  /** The host key's SHA-256 fingerprint, as `ssh-keygen -l` shows it. */
+  fingerprint: string;
+};
+
+/** Params of `remove`. */
+export type RemoteServerParams = { server: string };
+
+/** Result of `servers`. */
+export type RemoteServersResult = { servers: RemoteServer[] };
+
 /** A folder a computer shares. */
 export type RemoteShare = {
   /** What a share's address ends with: `Music`. */
@@ -3116,6 +3237,46 @@ export type RemoteShare = {
   /** What the computer says about it, if anything. */
   comment?: string | null;
 };
+
+/** A `TextDocument`'s `remote` field: the file it holds. */
+export type RemoteSource = {
+  /** The `RemoteServer`'s id. */
+  server: string;
+  /** The file's full path on the server. */
+  path: string;
+  /** The SHA-256 (hex) of the file as remoted last read or wrote it. */
+  hash: string;
+  /**
+   * Set when the file changed on the server as well as here: the hash of
+   * the server's version.
+   */
+  conflict?: string | null;
+  /** The file's modification time then, in seconds since the Unix epoch. */
+  mtime?: number;
+};
+
+/** Where a document's writing stands. */
+export type RemoteState =
+  /** The server has what the document says. */
+  | "saved"
+  /** Changed since the last write, which comes soon. */
+  | "unsaved"
+  /** Being written. */
+  | "saving"
+  /** Changed, but the server can't be reached: it's tried again. */
+  | "offline"
+  /** The file changed on the server too: waiting for `resolve`. */
+  | "conflict";
+
+/** A part of `status`. */
+export type RemoteStatus = {
+  state: RemoteState;
+  /** What went wrong, when the last write failed. */
+  error?: string | null;
+};
+
+/** Result of `theirs`. */
+export type RemoteTheirsResult = { text: string };
 
 /** What happens at the end of the queue, or of a track. */
 export type Repeat =
