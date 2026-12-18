@@ -440,13 +440,13 @@ async fn pinning_and_compacting_over_the_bus() {
 }
 
 #[tokio::test]
-async fn compacting_erases_mail_deleted_over_a_week_ago() {
+async fn compacting_erases_mail_and_clips_deleted_over_a_week_ago() {
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
     // More than one batch of old deleted mail, one label deleted a day ago, and a
     // note as old as the mail.
     let mut labels = Vec::new();
-    let (mut fresh, mut note) = (String::new(), String::new());
+    let (mut fresh, mut note, mut clip) = (String::new(), String::new(), String::new());
     let open = |db: &std::path::Path| {
         let mut store = db::Store::open(db).unwrap();
         let mut make = |doc_type: &str, data: Value, deleted: i64| {
@@ -461,13 +461,15 @@ async fn compacting_erases_mail_deleted_over_a_week_ago() {
             labels.push(make("Label", data, now - 8 * DAY_MS));
         }
         fresh = make("Label", json!({"gmailId": "F", "name": "Fresh", "kind": "user"}), now - DAY_MS);
+        // Not last: the newest row always stays.
+        clip = make("Clip", json!({"text": "copied"}), now - 8 * DAY_MS);
         note = make("Note", json!({"text": "mine"}), now - 8 * DAY_MS);
         store
     };
     let s = Setup::start_with("purge", open).await;
     let c = s.client().await;
     call(&c, "compact", Value::Null).await.unwrap();
-    for id in &labels {
+    for id in labels.iter().chain([&clip]) {
         let err = call(&c, "history", json!({"id": id})).await.unwrap_err();
         assert_eq!(err.code(), code::NOT_FOUND);
     }

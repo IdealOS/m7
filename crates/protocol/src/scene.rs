@@ -1236,7 +1236,26 @@ pub struct Clipboard {
     /// through the compositor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ClipImage>,
+    /// A secret, such as a password: it's pasted like any other item, but
+    /// clipboard history ([`CLIP_TYPE`]) never keeps it. Whatever the Passwords
+    /// app copies is taken as one, whether it says so or not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sensitive: bool,
 }
+
+/// The type of the documents clipboard history keeps in db: one for each item
+/// copied, but sensitive ones, made by the compositor as it's copied. Each holds
+/// `text`, and may hold `html`, `image` (`{"$blob": hash}` with `mime`, `width`
+/// and `height`), `doc`, `app` (the id of the app it was copied in), and
+/// `truncated` (true when text or HTML was cut to [`CLIP_HISTORY_TEXT`]). The
+/// Clipboard app shows them; dbd erases deleted ones for good after a week.
+pub const CLIP_TYPE: &str = "Clip";
+
+/// How many items clipboard history keeps: the oldest go as new ones come.
+pub const CLIP_HISTORY: u32 = 200;
+
+/// Most bytes of an item's text, or of its HTML, that clipboard history keeps.
+pub const CLIP_HISTORY_TEXT: usize = 128 << 10;
 
 /// A picture on the clipboard.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

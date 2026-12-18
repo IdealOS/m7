@@ -45,6 +45,12 @@ export const BLUETOOTH_SERVICE = "bluetooth";
  */
 export const BROKER = "bus";
 
+/** How many items clipboard history keeps; the oldest go as new ones come. */
+export const CLIP_HISTORY = 200;
+
+/** The type of clipboard history's documents, which the compositor makes as items are copied. */
+export const CLIP_TYPE = "Clip";
+
 /** The name the compositor claims. */
 export const COMPOSITOR_SERVICE = "compositor";
 
@@ -855,6 +861,12 @@ export type Clipboard = {
    * through the compositor.
    */
   image?: ClipImage | null;
+  /**
+   * A secret, such as a password: it's pasted like any other item, but
+   * clipboard history (`CLIP_TYPE`) never keeps it. Whatever the Passwords
+   * app copies is taken as one, whether it says so or not.
+   */
+  sensitive?: boolean;
 };
 
 /** What an app does about a `Close`, other than closing the window. */

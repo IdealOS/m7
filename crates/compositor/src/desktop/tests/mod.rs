@@ -10,6 +10,7 @@ mod animation;
 mod app_actions;
 mod bound;
 mod canvas;
+mod clip_history;
 mod closing;
 mod devices;
 mod drawing;

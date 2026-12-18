@@ -364,7 +364,7 @@ impl Desktop {
         let (a, b) = sel.ends();
         let text = self.read_text(node, a, b);
         if !text.is_empty() {
-            self.clipboard = Clipboard::text(text);
+            self.copy(Clipboard::text(text), self.apps.app_of(node).map(str::to_owned).as_deref());
         }
     }
 

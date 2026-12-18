@@ -1,0 +1,8 @@
+/* Clipboard's look: a soft tile for each row's kind, a pill for what's on the clipboard now, and a red Clear. */
+.thumb { background: var(--surface-alt); border-radius: 6px; }
+.chip { background: var(--surface-alt); border-color: var(--control-border); border-width: 1px; border-radius: 999px; }
+.content { font-family: "DejaVu Sans Mono", monospace; font-size: 13px; }
+.err { color: var(--danger); }
+.danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+.danger:hover { background: #c92a2a; border-color: #c92a2a; }
+.danger:pressed { background: #a51d1d; border-color: #a51d1d; }

@@ -60,6 +60,7 @@ use readtext::{ReadClick, ReadSel, Spot, Unit};
 
 mod actions;
 mod bound;
+mod cliphistory;
 mod closing;
 mod devices;
 mod editmenu;
@@ -487,6 +488,8 @@ enum Pending {
     Printers { id: u64 },
     /// What printer `printer` can do, for that dialog.
     Printer { id: u64, printer: String },
+    /// Clipboard history's clips past the most it keeps, to delete.
+    OldClips,
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -1893,6 +1896,7 @@ impl Desktop {
                 let name = field("name").or_else(|| self.window_title(window)).unwrap_or_else(|| app.clone());
                 self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
+            (Pending::OldClips, Ok(found)) => self.old_clips(&found),
             (Pending::Vault { id }, result) => self.vault_status(id, result),
             (Pending::Passphrase { id }, result) => self.passphrase_answered(id, result),
             (Pending::Printers { id }, result) => {

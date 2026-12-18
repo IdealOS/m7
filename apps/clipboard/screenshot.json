@@ -1,0 +1,10 @@
+{
+  "docs": [
+    {"type": "Clip", "data": {"text": "Meet at the north entrance of the library, 10:30.", "app": "org.idealos.mail"}},
+    {"type": "Clip", "data": {"text": "cargo test -p compositor --lib clip_history", "app": "org.idealos.terminal"}},
+    {"type": "Clip", "data": {"text": "https://servo.org/blog/", "app": "org.idealos.web"}},
+    {"type": "Clip", "data": {"text": "Pick paint colours\nThree swatches on the north wall. Look at them in daylight and again in the evening.", "app": "org.idealos.todo"}},
+    {"type": "Clip", "data": {"text": "Rosa Mendes\n221 Alder Street\nPortland, OR 97205", "app": "org.idealos.contacts"}},
+    {"type": "Clip", "data": {"text": "The Tagus runs 1,007 km from the Sierra de Albarracín to Lisbon, where it meets the Atlantic.", "html": "<p>The <b>Tagus</b> runs 1,007 km from the Sierra de Albarracín to Lisbon, where it meets the Atlantic.</p>", "app": "org.idealos.reader"}}
+  ]
+}

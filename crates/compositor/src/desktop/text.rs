@@ -284,7 +284,7 @@ impl Desktop {
             EditCmd::Copy => {
                 let text = self.edits.get(&node).map(Edit::selected_text).unwrap_or_default();
                 if !text.is_empty() {
-                    self.clipboard = Clipboard::text(text);
+                    self.copy(Clipboard::text(text), self.apps.app_of(node).map(str::to_owned).as_deref());
                 }
             }
             EditCmd::Cut => {
@@ -295,7 +295,7 @@ impl Desktop {
                     Some(splice)
                 });
                 if let Some(text) = cut {
-                    self.clipboard = Clipboard::text(text);
+                    self.copy(Clipboard::text(text), self.apps.app_of(node).map(str::to_owned).as_deref());
                 }
             }
             // A picture goes to the app, if it takes pastes here (the Editor puts
