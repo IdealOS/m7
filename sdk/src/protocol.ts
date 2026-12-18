@@ -3252,6 +3252,30 @@ export type RemoteShare = {
   comment?: string | null;
 };
 
+/** Params of `sign_in`. */
+export type RemoteSignInParams = {
+  server: string;
+  /**
+   * The user's password on the server: used for one login (password or
+   * keyboard-interactive), never logged or kept.
+   */
+  password: string;
+  /**
+   * Add the device's key to `~/.ssh/authorized_keys` on the server, so
+   * later logins need no password.
+   */
+  add_key?: boolean;
+};
+
+/** Result of `sign_in`. */
+export type RemoteSignInResult = {
+  /**
+   * The key was added to `authorized_keys` now (false when it wasn't
+   * asked for, or the file had it already).
+   */
+  key_added: boolean;
+};
+
 /** A `TextDocument`'s `remote` field: the file it holds. */
 export type RemoteSource = {
   /** The `RemoteServer`'s id. */

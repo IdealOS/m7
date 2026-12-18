@@ -30,6 +30,7 @@ import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, o
 import { allTags, formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
 import { remoteOpener } from "./remote.ts";
+import { SERVERS_SETTINGS } from "./remote-text.ts";
 import { parseSaved, routeOpen, SAVED_WINDOWS, type SavedWindow } from "./windows.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
@@ -41,6 +42,7 @@ const MENU = [
   "new-document",
   "new-window",
   "editor.open-remote",
+  "editor.manage-servers",
   "find",
   "editor.go-to-line",
   "editor.symbols",
@@ -162,6 +164,9 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     const visible = memo(() => shown(docs(), { found: found(), format: format(), tag: tag() }));
     const current = () => docs().find((d) => d.id === selected());
     const fail = (e: Error) => setProblem(e.message);
+    // Settings, open at its Servers section, where servers are added and
+    // signed in to.
+    const manageServers = () => void opens.openUrl(SERVERS_SETTINGS).catch(fail);
 
     // Left to choose for itself, open the most recent document once the list
     // first arrives, unless one was shown here before then.
@@ -237,6 +242,7 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     { id: "new-document", label: "New Document", run: () => void create().catch(fail) },
     { id: "new-window", label: "New Window", run: () => void openEditorWindow(null).catch(fail) },
     { id: "editor.open-remote", label: "Open from Server…", run: openRemote },
+    { id: "editor.manage-servers", label: "Manage Servers…", run: manageServers },
     { id: "editor.toggle-list", label: listShown() ? "Hide Document List" : "Show Document List", run: () => setListShown(!listShown()) },
     ...paneActions().get(),
   ];
@@ -344,6 +350,10 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     shown: openingRemote,
     servers,
     onClose: () => setOpeningRemote(false),
+    onManage: () => {
+      setOpeningRemote(false);
+      manageServers();
+    },
     onOpened: (doc) => {
       setOpeningRemote(false);
       pick(doc);

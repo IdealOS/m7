@@ -1,5 +1,6 @@
 //! A small SSH server for the tests, in this process: it lets in one user with
-//! one key, and serves SFTP from a folder on disk (its home). It can be
+//! one key (or any key in its home's `.ssh/authorized_keys`, or a password),
+//! and serves SFTP from a folder on disk (its home). It can be
 //! stopped and started again on the same port, to stand for a server going
 //! away.
 
@@ -23,13 +24,34 @@ pub struct Sshd {
     pub host_key: PrivateKey,
     home: PathBuf,
     user: String,
-    authorized: PublicKey,
+    authorized: Option<PublicKey>,
+    password: Option<Password>,
     tasks: Arc<Mutex<Vec<JoinHandle<()>>>>,
+}
+
+/// A password the server takes, and how.
+#[derive(Clone)]
+pub struct Password {
+    pub password: String,
+    /// Only by keyboard-interactive login, as servers with
+    /// `PasswordAuthentication no` but `KbdInteractiveAuthentication yes` do.
+    pub keyboard_only: bool,
 }
 
 impl Sshd {
     /// Serve `home` to `user` logging in with `authorized`.
     pub async fn start(home: &Path, user: &str, authorized: PublicKey) -> Sshd {
+        Sshd::start_with(home, user, Some(authorized), None).await
+    }
+
+    /// Serve `home` to `user` logging in with `authorized` (if any), a key in
+    /// `home/.ssh/authorized_keys`, or `password` (if any).
+    pub async fn start_with(
+        home: &Path,
+        user: &str,
+        authorized: Option<PublicKey>,
+        password: Option<Password>,
+    ) -> Sshd {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut sshd = Sshd {
             port: listener.local_addr().unwrap().port(),
@@ -37,6 +59,7 @@ impl Sshd {
             home: std::fs::canonicalize(home).unwrap(),
             user: user.into(),
             authorized,
+            password,
             tasks: Arc::new(Mutex::new(Vec::new())),
         };
         sshd.serve(listener);
@@ -63,8 +86,13 @@ impl Sshd {
             auth_rejection_time_initial: Some(std::time::Duration::ZERO),
             ..Default::default()
         });
-        let (home, user, authorized, tasks) =
-            (self.home.clone(), self.user.clone(), self.authorized.clone(), self.tasks.clone());
+        let (home, user, authorized, password, tasks) = (
+            self.home.clone(),
+            self.user.clone(),
+            self.authorized.clone(),
+            self.password.clone(),
+            self.tasks.clone(),
+        );
         let accept = tokio::spawn(async move {
             loop {
                 let Ok((socket, _)) = listener.accept().await else { return };
@@ -72,6 +100,7 @@ impl Sshd {
                     home: home.clone(),
                     user: user.clone(),
                     authorized: authorized.clone(),
+                    password: password.clone(),
                     channels: HashMap::new(),
                 };
                 let config = config.clone();
@@ -98,7 +127,8 @@ impl Drop for Sshd {
 struct SshSession {
     home: PathBuf,
     user: String,
-    authorized: PublicKey,
+    authorized: Option<PublicKey>,
+    password: Option<Password>,
     channels: HashMap<ChannelId, Channel<Msg>>,
 }
 
@@ -106,11 +136,39 @@ impl russh::server::Handler for SshSession {
     type Error = russh::Error;
 
     async fn auth_publickey(&mut self, user: &str, key: VerifiedPublicKey<'_>) -> Result<Auth, Self::Error> {
-        if user == self.user && key.public_key.key_data() == self.authorized.key_data() {
-            Ok(Auth::Accept)
-        } else {
-            Ok(Auth::reject())
-        }
+        let data = key.public_key.key_data();
+        let listed = std::fs::read_to_string(self.home.join(".ssh/authorized_keys"))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| PublicKey::from_openssh(l.trim()).ok())
+            .any(|k| k.key_data() == data);
+        let named = self.authorized.as_ref().is_some_and(|a| a.key_data() == data);
+        Ok(if user == self.user && (named || listed) { Auth::Accept } else { Auth::reject() })
+    }
+
+    async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
+        let ok = self.password.as_ref().is_some_and(|p| !p.keyboard_only && p.password == password);
+        Ok(if user == self.user && ok { Auth::Accept } else { Auth::reject() })
+    }
+
+    async fn auth_keyboard_interactive<'a>(
+        &'a mut self,
+        user: &str,
+        _submethods: &str,
+        response: Option<russh::server::Response<'a>>,
+    ) -> Result<Auth, Self::Error> {
+        let Some(p) = self.password.clone().filter(|_| user == self.user) else { return Ok(Auth::reject()) };
+        Ok(match response {
+            None => Auth::Partial {
+                name: "".into(),
+                instructions: "".into(),
+                prompts: vec![("Password: ".into(), false)].into(),
+            },
+            Some(mut answers) => match answers.next() {
+                Some(a) if a.as_ref() == p.password.as_bytes() => Auth::Accept,
+                _ => Auth::reject(),
+            },
+        })
     }
 
     async fn channel_open_session(
@@ -213,13 +271,16 @@ impl russh_sftp::server::Handler for Fs {
         id: u32,
         filename: SftpString,
         pflags: OpenFlags,
-        _attrs: FileAttributes,
+        attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
+        use std::os::unix::fs::OpenOptionsExt;
         let file = std::fs::OpenOptions::new()
             .read(pflags.contains(OpenFlags::READ))
             .write(pflags.contains(OpenFlags::WRITE))
+            .append(pflags.contains(OpenFlags::APPEND))
             .create(pflags.contains(OpenFlags::CREATE))
             .truncate(pflags.contains(OpenFlags::TRUNCATE))
+            .mode(attrs.permissions.unwrap_or(0o644) & 0o777)
             .open(self.path(&filename))
             .map_err(io)?;
         Ok(Handle { id, handle: self.handle(Open::File(file)) })
@@ -269,6 +330,30 @@ impl russh_sftp::server::Handler for Fs {
 
     async fn close(&mut self, id: u32, handle: SftpHandle) -> Result<Status, Self::Error> {
         self.open.remove(handle.as_bytes());
+        Ok(ok(id))
+    }
+
+    async fn mkdir(
+        &mut self,
+        id: u32,
+        path: SftpString,
+        _attrs: FileAttributes,
+    ) -> Result<Status, Self::Error> {
+        std::fs::create_dir(self.path(&path)).map_err(io)?;
+        Ok(ok(id))
+    }
+
+    async fn setstat(
+        &mut self,
+        id: u32,
+        path: SftpString,
+        attrs: FileAttributes,
+    ) -> Result<Status, Self::Error> {
+        use std::os::unix::fs::PermissionsExt;
+        if let Some(mode) = attrs.permissions {
+            std::fs::set_permissions(self.path(&path), std::fs::Permissions::from_mode(mode & 0o7777))
+                .map_err(io)?;
+        }
         Ok(ok(id))
     }
 

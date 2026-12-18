@@ -442,13 +442,21 @@ writes edits back (#959, epic #960). Apps need `service:remote`.
 | `probe` | `{host, port?}` | `{host_key, fingerprint}`: the server's host key, to show before adding it |
 | `add` | `{name?, host, port?, user, host_key}` | the server kept, with the host key the user agreed to; adding the same user, host and port again replaces it |
 | `remove` | `{server}` | null |
+| `sign_in` | `{server, password, add_key?}` | `{key_added}`: logs in once with the user's password (password or keyboard-interactive login); with `add_key`, adds the device's key to `~/.ssh/authorized_keys` there, as `ssh-copy-id` does |
 | `list` | `{server, path?}` | `{path, entries: [{name, dir?, size, mtime}]}`: a folder (the home folder by default), folders first |
 | `open` | `{server, path}` | `{doc}`: the `TextDocument` holding the file, made for the caller, or the one made before |
 | `theirs` | `{doc}` | `{text}`: the file as it is on the server now |
 | `resolve` | `{doc, keep: "mine" \| "theirs"}` | null: ends a conflict, writing the document over the file or taking the file |
 | `status` | `{doc}`, streamed | a `{state, error?}` part now and at each change: `saved`, `unsaved`, `saving`, `offline` or `conflict` |
 
-There are no passwords: a server lets the device in with the key from `key`.
+A server lets the device in with the key from `key`. Until it does
+(`auth_failed`), `sign_in` logs in once with the user's password, which goes to
+the sandboxed helper for that one login and is never kept or logged; with
+`add_key` it then appends the device's key to `~/.ssh/authorized_keys` (making
+`~/.ssh` with mode 700 and the file with 600 if they're missing, never
+rewriting what's there, never adding the key twice), so later logins need no
+password. Settings › Servers asks for the password when a server refuses the
+key, and the Editor's Manage Servers… opens it (`settings:servers`).
 Adding a server is two steps, so the user checks the fingerprint `probe` shows;
 remoted then connects only while the server's host key is still that one
 (`host_key_changed` otherwise). Other errors: `no_such_server`, `unreachable`,

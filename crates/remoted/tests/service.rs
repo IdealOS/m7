@@ -276,3 +276,135 @@ fn remote_files_open_write_back_and_conflict() {
         let _ = std::fs::remove_dir_all(&dir);
     });
 }
+
+/// Add the test server at `port` as josh, checking its host key.
+async fn add_server(editor: &Client, port: u16) -> RemoteServer {
+    let probe: RemoteProbeResult =
+        serde_json::from_value(call(editor, "probe", json!({"host": "127.0.0.1", "port": port})).await)
+            .unwrap();
+    serde_json::from_value(
+        call(
+            editor,
+            "add",
+            json!({"host": "127.0.0.1", "port": port, "user": "josh", "host_key": probe.host_key}),
+        )
+        .await,
+    )
+    .unwrap()
+}
+
+async fn refused_with(c: &Client, method: &str, params: Value) -> (String, String) {
+    match c.request(SERVICE, method, params).await {
+        Ok(v) => panic!("{method} worked: {v}"),
+        Err(CallError::Bus(e)) => (e.code, e.message),
+        Err(e) => panic!("{method}: {e}"),
+    }
+}
+
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn a_password_signs_in_once_and_adds_the_device_key() {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    tokio::task::LocalSet::new().block_on(&runtime, async {
+        let dir = std::env::temp_dir().join(format!("remoted-password-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+        let secrets = bus.system().await;
+        secrets.claim(protocol::secrets::SERVICE).await.unwrap();
+        tokio::spawn(secretsd::serve(secrets, secretsd::Store::open_in_memory(&[9; 32]).unwrap()));
+        let remote = bus.system().await;
+        remote.claim(SERVICE).await.unwrap();
+        let config = remoted::Config {
+            write_after: Duration::from_millis(100),
+            retry: Duration::from_millis(300),
+            helper: remoted::Helper::new(env!("CARGO_BIN_EXE_remote-helper"), cfg!(target_os = "linux")),
+        };
+        tokio::task::spawn_local(remoted::serve(remote, remoted::Servers::in_memory(), config));
+        let editor = bus.app(APP).await;
+        let key = call(&editor, "key", json!({})).await["public_key"].as_str().unwrap().to_owned();
+        let key_part = key.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
+
+        // A server that takes a password, and has no ~/.ssh yet.
+        let home = dir.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let password = sshd::Password { password: "hunter2".into(), keyboard_only: false };
+        let mut sshd = sshd::Sshd::start_with(&home, "josh", None, Some(password)).await;
+        let server = add_server(&editor, sshd.port).await;
+
+        // The device's key isn't taken yet, and the error says so.
+        let (code, message) = refused_with(&editor, "list", json!({"server": server.id})).await;
+        assert_eq!(code, "auth_failed");
+        assert!(message.contains("doesn't accept this device's key"), "{message}");
+
+        // A wrong password is refused, and says it was the password.
+        let wrong = json!({"server": server.id, "password": "nope", "add_key": true});
+        let (code, message) = refused_with(&editor, "sign_in", wrong).await;
+        assert_eq!(code, "auth_failed");
+        assert!(message.contains("didn't accept that password"), "{message}");
+        assert!(!home.join(".ssh").exists());
+
+        // The right one signs in and adds the key, as ssh-copy-id would.
+        let right = json!({"server": server.id, "password": "hunter2", "add_key": true});
+        assert_eq!(call(&editor, "sign_in", right.clone()).await["key_added"], true);
+        let authorized = home.join(".ssh/authorized_keys");
+        assert_eq!(mode(&home.join(".ssh")), 0o700);
+        assert_eq!(mode(&authorized), 0o600);
+        assert_eq!(read(&authorized).matches(&key_part).count(), 1, "{}", read(&authorized));
+        // The signed-in connection is used.
+        call(&editor, "list", json!({"server": server.id})).await;
+
+        // A new connection logs in with the key alone.
+        sshd.stop();
+        // Let the stopped listener go before taking its port again.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        sshd.restart().await;
+        let listed: RemoteListResult =
+            serde_json::from_value(call(&editor, "list", json!({"server": server.id})).await).unwrap();
+        assert_eq!(listed.path, std::fs::canonicalize(&home).unwrap().to_string_lossy());
+
+        // Signing in again doesn't add the key twice.
+        assert_eq!(call(&editor, "sign_in", right).await["key_added"], false);
+        assert_eq!(read(&authorized).matches(&key_part).count(), 1);
+
+        // A server that takes passwords only by keyboard-interactive login, with
+        // an authorized_keys of its own (no newline at its end): the key goes
+        // on a line of its own after it, and the file keeps its mode.
+        let home2 = dir.join("home2");
+        std::fs::create_dir_all(home2.join(".ssh")).unwrap();
+        let other = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ9zPVy4ANZAHn11tK1QCuxvqgKHwqPROaLeCJ1nNCxq laptop";
+        let authorized2 = home2.join(".ssh/authorized_keys");
+        std::fs::write(&authorized2, other).unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&authorized2, std::fs::Permissions::from_mode(0o640)).unwrap();
+        }
+        let password = sshd::Password { password: "s3cret".into(), keyboard_only: true };
+        let sshd2 = sshd::Sshd::start_with(&home2, "josh", None, Some(password)).await;
+        let server2 = add_server(&editor, sshd2.port).await;
+        let sign_in = json!({"server": server2.id, "password": "s3cret", "add_key": true});
+        assert_eq!(call(&editor, "sign_in", sign_in).await["key_added"], true);
+        let text = read(&authorized2);
+        assert!(text.starts_with(&format!("{other}\n{key_part}")), "{text}");
+        assert!(text.ends_with('\n'));
+        assert_eq!(mode(&authorized2), 0o640);
+
+        // Without add_key it only signs in.
+        let home3 = dir.join("home3");
+        std::fs::create_dir_all(&home3).unwrap();
+        let password = sshd::Password { password: "pw".into(), keyboard_only: false };
+        let sshd3 = sshd::Sshd::start_with(&home3, "josh", None, Some(password)).await;
+        let server3 = add_server(&editor, sshd3.port).await;
+        let sign_in = json!({"server": server3.id, "password": "pw", "add_key": false});
+        assert_eq!(call(&editor, "sign_in", sign_in).await["key_added"], false);
+        assert!(!home3.join(".ssh").exists());
+        call(&editor, "list", json!({"server": server3.id})).await;
+
+        drop((sshd2, sshd3));
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}

@@ -6,9 +6,11 @@
 //! own user, no new sockets, nowhere to write, capped memory), which speaks
 //! SSH and SFTP over it ([`crate::helper`]) and answers over a Unix socket
 //! ([`crate::wire`]). The device's private key stays here: remoted signs the
-//! helper's one login, after checking it's a login as the server's user. And
-//! everything the helper answers is checked as a stranger's words would be:
-//! files within [`MAX_FILE_BYTES`] and text, listings bounded, codes known.
+//! helper's one login, after checking it's a login as the server's user. A
+//! password for [`Conn::sign_in`] goes to the helper for its one login and
+//! is kept nowhere. And everything the helper answers is checked as a
+//! stranger's words would be: files within [`MAX_FILE_BYTES`] and text,
+//! listings bounded, codes known.
 
 use std::cell::Cell;
 use std::os::fd::OwnedFd;
@@ -275,6 +277,33 @@ impl Conn {
                 }
                 (other, _) => return Err(unexpected(&other)),
             };
+        }
+    }
+
+    /// Connect to `server` as its user with their `password`, once, refusing
+    /// any host key but the one agreed to; with `add_key` (the device's public
+    /// key, one `authorized_keys` line), add it on the server. The connection,
+    /// and whether the key was added.
+    pub async fn sign_in(
+        helper: &Helper,
+        server: &RemoteServer,
+        password: String,
+        add_key: Option<String>,
+    ) -> Result<(Conn, bool), Failure> {
+        parse_key(&server.host_key)?;
+        let running = Rc::new(helper.start(tcp(&server.host, server.port).await?)?);
+        let request = Request::SignIn {
+            name: format!("{}:{}", server.host, server.port),
+            user: server.user.clone(),
+            host_key: server.host_key.clone(),
+            password: wire::Secret(password),
+            add_key,
+        };
+        let answer = running.ask(&request, &[], CONNECT_WAIT).await;
+        drop(request);
+        match answer? {
+            (Answer::SignedIn { key_added }, _) => Ok((Conn { helper: running }, key_added)),
+            (other, _) => Err(unexpected(&other)),
         }
     }
 

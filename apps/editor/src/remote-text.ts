@@ -55,14 +55,17 @@ export function sizeText(bytes: number | undefined): string {
 }
 
 /** What one of remoted's errors means, for someone opening a file. */
+/** The address that opens Settings at its Servers section. */
+export const SERVERS_SETTINGS = "settings:servers";
+
 export function openProblem(code: string, message: string): string {
   switch (code) {
     case "unreachable":
       return `Couldn't reach the server: ${message}`;
     case "auth_failed":
-      return "The server didn't accept this device's key. Its key is in Settings > Servers; add it to ~/.ssh/authorized_keys on the server.";
+      return "The server doesn't accept this device's key yet. In Manage Servers…, test the server and sign in once with its password to add the key.";
     case "host_key_changed":
-      return "The server's host key has changed since it was added, so it wasn't trusted. Check with whoever runs it, then remove and add it again in Settings > Servers.";
+      return "The server's host key has changed since it was added, so it wasn't trusted. Check with whoever runs it, then remove and add it again in Manage Servers….";
     case "not_text":
       return "That file isn't text, so the Editor can't open it.";
     case "too_big":
@@ -70,7 +73,7 @@ export function openProblem(code: string, message: string): string {
     case "no_such_file":
       return "There's no such file or folder on the server.";
     case "no_such_server":
-      return "That server has been removed. Add it again in Settings > Servers.";
+      return "That server has been removed. Add it again in Manage Servers….";
     default:
       return message;
   }

@@ -3,7 +3,9 @@
 //!
 //! Everything a server sends is parsed here, in the helper's sandbox, never in
 //! remoted. The helper holds no private key: it asks remoted to sign the one
-//! login it makes ([`Remoted`]).
+//! login it makes ([`Remoted`]). Or, signing in with a password, it's given
+//! the password for that one login, and may then add the device's public key
+//! to the server's `authorized_keys` ([`has_key`]).
 
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -11,11 +13,12 @@ use std::time::Duration;
 
 use protocol::remote::{MAX_ENTRIES, MAX_FILE_BYTES, RemoteEntry, code};
 use russh::client;
+use russh::client::KeyboardInteractiveAuthResponse;
 use russh::keys::agent::AgentIdentity;
 use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
 use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
-use russh_sftp::protocol::{OpenFlags, StatusCode};
+use russh_sftp::protocol::{FileAttributes, OpenFlags, StatusCode};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
@@ -148,11 +151,33 @@ pub async fn run(tcp: TcpStream, control: tokio::net::UnixStream) -> io::Result<
             Err(f) => remoted.failed(f).await,
         },
         Request::Connect { name, user, host_key, public_key } => {
-            let conn = match connect(tcp, &mut remoted, &name, &user, &host_key, &public_key).await {
+            let public = match parse_key(&public_key) {
+                Ok(k) => k,
+                Err(f) => return remoted.failed(f).await,
+            };
+            let login = Login::Key { public, remoted: &mut remoted };
+            let conn = match connect(tcp, &name, &user, &host_key, login).await {
                 Ok(c) => c,
                 Err(f) => return remoted.failed(f).await,
             };
             remoted.answer(&Answer::Connected, &[]).await?;
+            serve(conn, remoted).await
+        }
+        Request::SignIn { name, user, host_key, password, add_key } => {
+            let conn = connect(tcp, &name, &user, &host_key, Login::Password(&password.0)).await;
+            drop(password);
+            let conn = match conn {
+                Ok(c) => c,
+                Err(f) => return remoted.failed(f).await,
+            };
+            let key_added = match add_key {
+                Some(line) => match conn.add_key(&line).await {
+                    Ok(added) => added,
+                    Err(f) => return remoted.failed(f).await,
+                },
+                None => false,
+            };
+            remoted.answer(&Answer::SignedIn { key_added }, &[]).await?;
             serve(conn, remoted).await
         }
         _ => remoted.failed(Failure::new(code::FAILED, "the helper wasn't told what to connect to")).await,
@@ -183,16 +208,22 @@ struct Conn {
     sftp: SftpSession,
 }
 
+/// How the helper logs in.
+enum Login<'a> {
+    /// With the device's key (`public`), remoted signing.
+    Key { public: PublicKey, remoted: &'a mut Remoted },
+    /// With the user's password, once.
+    Password(&'a str),
+}
+
 async fn connect(
     tcp: TcpStream,
-    remoted: &mut Remoted,
     name: &str,
     user: &str,
     host_key: &str,
-    public_key: &str,
+    login: Login<'_>,
 ) -> Result<Conn, Failure> {
     let expected = parse_key(host_key)?;
-    let public = parse_key(public_key)?;
     let seen = Arc::new(Mutex::new(None));
     let checker = Checker { expected: Some(expected.clone()), seen: seen.clone() };
     let connected = tokio::time::timeout(CONNECT_TIMEOUT, async {
@@ -213,15 +244,30 @@ async fn connect(
                 });
             }
         };
-        let auth = handle
-            .authenticate_publickey_with(user, public, None, remoted)
-            .await
-            .map_err(|e| Failure::new(code::UNREACHABLE, format!("couldn't log in to {name}: {e}")))?;
-        if !auth.success() {
-            return Err(Failure::new(
-                code::AUTH_FAILED,
-                format!("{name} refused this device's key for {user}: add it to ~/.ssh/authorized_keys"),
-            ));
+        let failed = |e: &dyn std::fmt::Display| {
+            Failure::new(code::UNREACHABLE, format!("couldn't log in to {name}: {e}"))
+        };
+        match login {
+            Login::Key { public, remoted } => {
+                let auth = handle
+                    .authenticate_publickey_with(user, public, None, remoted)
+                    .await
+                    .map_err(|e| failed(&e))?;
+                if !auth.success() {
+                    return Err(Failure::new(
+                        code::AUTH_FAILED,
+                        format!("{name} doesn't accept this device's key for {user} yet"),
+                    ));
+                }
+            }
+            Login::Password(password) => {
+                if !password_login(&mut handle, user, password).await.map_err(|e| failed(&e))? {
+                    return Err(Failure::new(
+                        code::AUTH_FAILED,
+                        format!("{name} didn't accept that password for {user}"),
+                    ));
+                }
+            }
         }
         let channel = handle
             .channel_open_session()
@@ -239,6 +285,39 @@ async fn connect(
     })
     .await;
     connected.unwrap_or_else(|_| Err(Failure::new(code::UNREACHABLE, format!("{name} didn't answer"))))
+}
+
+/// The most rounds of keyboard-interactive questions answered.
+const MAX_ROUNDS: usize = 3;
+
+/// Log in with `password`: by the `password` method, else by
+/// keyboard-interactive (as servers with only `KbdInteractiveAuthentication`
+/// ask), answering each hidden prompt with it. Whether it worked.
+async fn password_login(
+    handle: &mut client::Handle<Checker>,
+    user: &str,
+    password: &str,
+) -> Result<bool, russh::Error> {
+    if handle.authenticate_password(user, password).await?.success() {
+        return Ok(true);
+    }
+    let mut reply = handle.authenticate_keyboard_interactive_start(user, None).await?;
+    for _ in 0..MAX_ROUNDS {
+        match reply {
+            KeyboardInteractiveAuthResponse::Success => return Ok(true),
+            KeyboardInteractiveAuthResponse::Failure { .. } => return Ok(false),
+            KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => {
+                // Only hidden prompts get the password; anything else (a
+                // one-time code, say) gets nothing, and fails.
+                let answers = prompts
+                    .iter()
+                    .map(|p| if p.echo { String::new() } else { password.to_owned() })
+                    .collect();
+                reply = handle.authenticate_keyboard_interactive_respond(answers).await?;
+            }
+        }
+    }
+    Ok(matches!(reply, KeyboardInteractiveAuthResponse::Success))
 }
 
 /// Answer file requests until remoted closes the control connection.
@@ -329,6 +408,65 @@ impl Conn {
         Ok((bytes, meta.mtime.map_or(0, i64::from)))
     }
 
+    /// Add `line` (a public key) to `~/.ssh/authorized_keys`, as `ssh-copy-id`
+    /// does: `~/.ssh` made with mode 700 and the file with 600 if missing, the
+    /// line appended (never rewriting what's there) unless the file has that
+    /// key already. Whether it was added.
+    async fn add_key(&self, line: &str) -> Result<bool, Failure> {
+        const DIR: &str = ".ssh";
+        const FILE: &str = ".ssh/authorized_keys";
+        let mode = |m: u32| {
+            let mut attrs = FileAttributes::empty();
+            attrs.permissions = Some(m);
+            attrs
+        };
+        match self.sftp.metadata(DIR).await {
+            Ok(m) if m.is_dir() => {}
+            Ok(_) => return Err(Failure::new(code::FAILED, "~/.ssh on the server isn't a folder")),
+            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => {
+                self.sftp.create_dir(DIR).await.map_err(|e| sftp_failure(DIR, e))?;
+                self.sftp.set_metadata(DIR, mode(0o700)).await.map_err(|e| sftp_failure(DIR, e))?;
+            }
+            Err(e) => return Err(sftp_failure(DIR, e)),
+        }
+        let (existing, made) = match self.sftp.metadata(FILE).await {
+            Ok(m) if m.size.unwrap_or(0) > MAX_AUTHORIZED_KEYS => {
+                return Err(Failure::new(
+                    code::TOO_BIG,
+                    "~/.ssh/authorized_keys on the server is too big to check",
+                ));
+            }
+            Ok(_) => (self.read(FILE).await?.0, false),
+            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => (Vec::new(), true),
+            Err(e) => return Err(sftp_failure(FILE, e)),
+        };
+        if has_key(&String::from_utf8_lossy(&existing), line) {
+            return Ok(false);
+        }
+        let mut add = String::new();
+        if !existing.is_empty() && !existing.ends_with(b"\n") {
+            add.push('\n');
+        }
+        add.push_str(line.trim());
+        add.push('\n');
+        let flags = OpenFlags::CREATE | OpenFlags::APPEND | OpenFlags::WRITE;
+        let mut file = self
+            .sftp
+            .open_with_flags_and_attributes(FILE, flags, mode(0o600))
+            .await
+            .map_err(|e| sftp_failure(FILE, e))?;
+        let wrote = async {
+            file.write_all(add.as_bytes()).await?;
+            file.flush().await?;
+            file.shutdown().await
+        };
+        wrote.await.map_err(|e| Failure::new(code::UNREACHABLE, format!("couldn't write {FILE}: {e}")))?;
+        if made {
+            self.sftp.set_metadata(FILE, mode(0o600)).await.map_err(|e| sftp_failure(FILE, e))?;
+        }
+        Ok(true)
+    }
+
     /// Whether `path` exists.
     async fn exists(&self, path: &str) -> Result<bool, Failure> {
         self.sftp.try_exists(path).await.map_err(|e| sftp_failure(path, e))
@@ -348,6 +486,20 @@ impl Conn {
         let meta = self.sftp.metadata(path).await.map_err(|e| sftp_failure(path, e))?;
         Ok(meta.mtime.map_or(0, i64::from))
     }
+}
+
+/// The largest `authorized_keys` read to check for the key.
+const MAX_AUTHORIZED_KEYS: u64 = 1024 * 1024;
+
+/// Whether `authorized_keys` text has `line`'s key (its type and key, with any
+/// options before them or comment after).
+pub fn has_key(authorized: &str, line: &str) -> bool {
+    let mut want = line.split_whitespace();
+    let (Some(kind), Some(key)) = (want.next(), want.next()) else { return false };
+    authorized.lines().any(|l| {
+        let words: Vec<&str> = l.split_whitespace().collect();
+        words.windows(2).any(|w| w[0] == kind && w[1] == key)
+    })
 }
 
 fn sftp_failure(path: &str, e: SftpError) -> Failure {

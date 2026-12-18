@@ -848,26 +848,39 @@ async fn serve_remote(bus: Client) {
         host_key: String::new(),
         fingerprint: fingerprint.into(),
     };
-    let servers = RemoteServersResult {
-        servers: vec![
-            server(
-                "a1",
-                "Home server",
-                "nas.local",
-                22,
-                "josh",
-                "SHA256:q3m0kF2xY9oV7tLr8bN1cZ5wHs4dE6gJ0aPiUe7fK2c",
-            ),
-            server(
-                "b2",
-                "Web box",
-                "web.example.com",
-                2222,
-                "deploy",
-                "SHA256:Zt8nW1pQ4sX7vB2mR6yH9cL3kF5jD0gA8eUoI1wN4qE",
-            ),
-        ],
-    };
+    // A server added here (josh.earth) doesn't take the device's key until
+    // it's signed in to with a password.
+    let added = server(
+        "c3",
+        "josh.earth",
+        "josh.earth",
+        22,
+        "josh",
+        "SHA256:4hiJ4uqKG8Taqhhx73WqRnKAP/7nZK80BQ32XiisL/E",
+    );
+    let (mut signed_in, mut servers) = (
+        false,
+        RemoteServersResult {
+            servers: vec![
+                server(
+                    "a1",
+                    "Home server",
+                    "nas.local",
+                    22,
+                    "josh",
+                    "SHA256:q3m0kF2xY9oV7tLr8bN1cZ5wHs4dE6gJ0aPiUe7fK2c",
+                ),
+                server(
+                    "b2",
+                    "Web box",
+                    "web.example.com",
+                    2222,
+                    "deploy",
+                    "SHA256:Zt8nW1pQ4sX7vB2mR6yH9cL3kF5jD0gA8eUoI1wN4qE",
+                ),
+            ],
+        },
+    );
     let key = RemoteKeyResult {
         public_key:
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKl9mS2pX7wQ4tR8vY1zB5nC3hJ6fG0dE2aU9oL7kM4s idealos".into(),
@@ -884,6 +897,24 @@ async fn serve_remote(bus: Client) {
         }
         let answer = match method.as_str() {
             method::KEY => Ok(serde_json::to_value(&key).expect("serializes")),
+            method::ADD => {
+                if !servers.servers.contains(&added) {
+                    servers.servers.push(added.clone());
+                }
+                Ok(serde_json::to_value(&added).expect("serializes"))
+            }
+            method::LIST
+                if params.get("server").and_then(serde_json::Value::as_str) == Some("c3") && !signed_in =>
+            {
+                Err(protocol::bus::BusError {
+                    code: protocol::remote::code::AUTH_FAILED.into(),
+                    message: "josh.earth:22 doesn't accept this device's key for josh yet".into(),
+                })
+            }
+            method::SIGN_IN => {
+                signed_in = true;
+                Ok(serde_json::json!({"key_added": true}))
+            }
             // The same folder wherever it's asked for.
             method::LIST => Ok(serde_json::json!({
                 "path": params.get("path").and_then(serde_json::Value::as_str).unwrap_or(
