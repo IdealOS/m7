@@ -1,0 +1,26 @@
+{
+  "name": "@idealos/app-clock",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.clock",
+    "name": "Clock",
+    "category": "Utilities",
+    "autostart": false,
+    "permissions": [
+      { "type": "ClockAlarm", "access": ["read", "write", "create"] },
+      { "type": "ClockTimer", "access": ["read", "write", "create"] },
+      { "type": "ClockStopwatch", "access": ["read", "write", "create"] },
+      { "capability": "service:sched" },
+      { "capability": "service:synth" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

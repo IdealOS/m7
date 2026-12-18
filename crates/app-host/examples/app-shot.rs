@@ -7,7 +7,7 @@
 //!
 //! BUNDLE is a built app (apps/NAME/dist/sources.json, or a bundle). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
-//! monitor, network and Bluetooth devices, a terminal whose shell shows a made-up home folder, an
+//! monitor, network and Bluetooth devices, wakeups (schedd, by the app's clock), a terminal whose shell shows a made-up home folder, an
 //! import service with one USB drive, speech from a pretend runtime, the pdf service (when pdf-worker is built
 //! beside this example's folder) and (if asked) mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
@@ -435,6 +435,13 @@ async fn start_services(
     tokio::spawn(serve_backup(claim(protocol::backup::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
+    // Wakeups, kept nowhere, by the app's clock (one set for then or before comes due at once).
+    let sched = schedd::Config { now: std::rc::Rc::new(|| NOW), ..Default::default() };
+    tokio::task::spawn_local(schedd::serve(
+        claim(protocol::sched::SERVICE).await?,
+        schedd::Store::in_memory(),
+        sched,
+    ));
     // Speech: both voices and the recognizers "installed" (empty files where
     // speechd looks), each utterance a moment's silence that says it took as
     // long as Piper on a Pi 4, and each listen hearing the sample clip's words
