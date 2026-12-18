@@ -172,6 +172,16 @@ struct Window {
     /// A floating window (`OpenWindowParams::floating`): no title bar, shown and
     /// hidden by the desktop rather than minimized.
     floating: bool,
+    /// A desktop widget (`OpenWindowParams::widget`): no title bar or edges,
+    /// under every other window, on every workspace, dragged by its body.
+    widget: bool,
+}
+
+impl Window {
+    /// Whether it's drawn without a title bar: floating windows and widgets.
+    fn chromeless(&self) -> bool {
+        self.floating || self.widget
+    }
 }
 
 /// The scene nodes a window's frame is drawn with.
@@ -378,6 +388,21 @@ impl Apps {
             .filter(|(_, w)| w.floating && matches!(&w.owner, Sender::App { app: a, .. } if a == app))
             .max_by_key(|(id, _)| **id)
             .map(|(_, w)| w.frame)
+    }
+
+    /// Whether `frame` is a desktop widget's.
+    pub fn is_widget(&self, frame: NodeId) -> bool {
+        self.windows.values().any(|w| w.widget && w.frame == frame)
+    }
+
+    /// Desktop widget `frame` was dragged: tell its app where it is now.
+    pub fn widget_moved(&self, scene: &Scene, frame: NodeId) -> Option<Reply> {
+        let w = self.windows.values().find(|w| w.widget && w.frame == frame)?;
+        let r = scene.local_rect(frame)?;
+        Some(Reply {
+            request: w.request,
+            event: WindowEvent::Moved { x: r.x.round() as i32, y: r.y.round() as i32 },
+        })
     }
 
     /// Every floating window's frame.
@@ -592,6 +617,10 @@ impl Apps {
         let ids: Vec<u64> = self.windows.keys().copied().collect();
         for id in ids {
             let win = self.windows.get_mut(&id).expect("listed");
+            // A window without a title bar keeps having none.
+            if win.chromeless() {
+                continue;
+            }
             win.bar = height;
             win.line = line;
             if win.restore.is_some() {
@@ -755,10 +784,23 @@ impl Apps {
         self.next_window += 1;
         let w = params.width.unwrap_or(DEFAULT_SIZE.0).clamp(80, 4096);
         let h = params.height.unwrap_or(DEFAULT_SIZE.1).clamp(40, 4096);
-        let floating = params.floating;
+        let widget = params.widget && !params.floating;
+        // Neither has a title bar; the parts are made, hidden, all the same.
+        let floating = params.floating || widget;
         let (bar, title_line) =
             if floating { (0.0, self.title_line) } else { (self.title_bar, self.title_line) };
-        let (x, y) = if floating {
+        let (x, y) = if widget {
+            let size = (w as f32, h as f32);
+            match (params.x, params.y) {
+                (None, None) => {
+                    // New ones step down and left from the last, so none hides another.
+                    let n = 24 * (self.windows.values().filter(|w| w.widget).count() % 8) as i32;
+                    let (x, y) = widget_spot(None, None, size, screen, self.work.1);
+                    widget_spot(Some(x as i32 - n), Some(y as i32 + n), size, screen, self.work.1)
+                }
+                (x, y) => widget_spot(x, y, size, screen, self.work.1),
+            }
+        } else if floating {
             floating_spot(w as f32, screen)
         } else {
             self.place(w as f32, h as f32 + bar, screen)
@@ -773,7 +815,7 @@ impl Apps {
                 frame,
                 NodeKind::Group,
                 json!({"window": true, "x": x, "y": y, "clip": true, "title": params.title, "workspace": self.workspace,
-                       "floating": floating.then_some(true)}),
+                       "floating": (floating && !widget).then_some(true), "desktop_widget": widget.then_some(true)}),
             ),
             // The frame's border, corners and shadows come from the system sheet
             // (`.window`, and `.window:focus` while it's the active window).
@@ -861,7 +903,8 @@ impl Apps {
             restore: None,
             untiled: None,
             ids: HashMap::new(),
-            floating,
+            floating: floating && !widget,
+            widget,
         };
         scene.apply_all(frame_ops(&win));
         self.windows.insert(window, win);
@@ -1491,7 +1534,7 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
     let (fw, h) = (win.size.0 as f32, win.size.1 as f32);
     let bar = win.bar;
     let fh = h + bar;
-    if win.floating {
+    if win.chromeless() {
         // No title bar: the frame is its border around the content.
         return vec![
             set(win.frame, json!({"w": fw, "h": fh, "title_height": 0})),
@@ -1564,6 +1607,15 @@ fn check_actions(p: &Props) -> Result<(), String> {
     }
 }
 
+/// Where a desktop widget `size` big goes: at (`x`, `y`) if given, kept on a
+/// `screen`-sized desktop below `top` (the top bar), so one placed on a larger
+/// display comes back where it can be seen; or else near the top right.
+fn widget_spot(x: Option<i32>, y: Option<i32>, size: (f32, f32), screen: (f32, f32), top: f32) -> (f32, f32) {
+    let x = x.map_or(screen.0 - size.0 - MARGIN, |x| x as f32);
+    let y = y.map_or(top + MARGIN / 2.0, |y| y as f32);
+    (x.min(screen.0 - size.0).max(0.0).round(), y.min(screen.1 - size.1).max(top).round())
+}
+
 /// A floating window `w` wide: centred across the screen, a fifth of the way down.
 fn floating_spot(w: f32, screen: (f32, f32)) -> (f32, f32) {
     (((screen.0 - w) / 2.0).max(0.0).round(), (screen.1 / 5.0).round())
@@ -1610,6 +1662,9 @@ mod tests {
             style: None,
             app: None,
             floating: false,
+            widget: false,
+            x: None,
+            y: None,
         };
         match apps.open(scene, owner, request, &params, (1280.0, 800.0)).event {
             WindowEvent::Opened { window, width, height, .. } => {
@@ -1794,6 +1849,9 @@ mod tests {
                 style: None,
                 app: None,
                 floating: false,
+                widget: false,
+                x: None,
+                y: None,
             };
             apps.open(scene, app(n), n, &p, (1000.0, 700.0));
             let w = apps.windows.values().max_by_key(|w| w.frame).unwrap();

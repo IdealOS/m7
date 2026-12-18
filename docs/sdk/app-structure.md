@@ -71,6 +71,7 @@ app's `App` document.
 | `autostart` | no | `true` starts the app with the desktop. Off by default; keep it off unless the app is something people expect always running. |
 | `permissions` | no | What it may reach, granted when it's installed: data rules and capabilities. See [permissions.md](permissions.md). |
 | `opens` | no | Document types it shows. When something opens a document of one of these types (Files, search, `osctl app open`), it's shown in this app, which is granted read access to that document. See below. |
+| `widgets` | no | The desktop widgets it offers: `[{"id": "clock", "name": "Clock"}]`, each listed in the Apps menu's Widgets submenu. An `id` is lower case letters, digits and `-`. See [desktop widgets](desktop-widgets.md). |
 | `schemes` | no | `"https"` and `"http"`: web addresses opened anywhere are shown in this app. For web browsers. |
 
 ### Keys

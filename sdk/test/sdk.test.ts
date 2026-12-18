@@ -57,6 +57,8 @@ import {
   vstack,
   remote,
   wakeups,
+  widgetHost,
+  nextBoundary,
 } from "../src/index.ts";
 
 type Stream = { to: string; method: string; params: unknown; part: (p: unknown) => void; end: (e?: Error) => void; cancelled: boolean };
@@ -1483,4 +1485,49 @@ test("remote opens files through the remote service and follows a document's sta
   assert.deepEqual(states, ["saving", "saved"]);
   stop();
   assert.equal(s.cancelled, true);
+});
+
+test("widgetHost opens a widget window per placed widget, keeps where it's moved, and removes it", async () => {
+  const host = fresh();
+  (host as unknown as { app: string }).app = "org.example.clocks";
+  host.answer = (_to, method) => (method === "delete" ? { change_set: 7 } : null);
+  const built: string[] = [];
+  widgetHost({
+    kinds: {
+      clock: { name: "Clock", width: 200, height: 80, build: (w) => (built.push(w.id), label({ text: "9:41" })) },
+    },
+  });
+  const watch = host.streams[0];
+  assert.deepEqual([watch.to, watch.method, watch.params], ["db", "watch", { type: "Widget", where: { app: "org.example.clocks" }, limit: 500 }]);
+  const placed = (id: string, data: Record<string, unknown>): Doc => ({ id, type: "Widget", created: 1, updated: 1, data });
+  watch.part({ kind: "initial", docs: [placed("w1", { app: "org.example.clocks", kind: "clock", x: 40, y: 60 }), placed("w2", { kind: "gone" })] });
+  const opens = () => host.streams.filter((s) => s.method === "open_window");
+  assert.equal(opens().length, 1, "a kind the app doesn't have is left out");
+  const s = opens()[0];
+  assert.deepEqual(s.params, { title: "Clock", width: 200, height: 80, app: "org.example.clocks", widget: true, x: 40, y: 60 });
+  s.part({ kind: "opened", window: 5, width: 200, height: 80 });
+  await tick();
+  assert.deepEqual(built, ["w1"]);
+  const updates = () => host.requests.filter((r) => r.method === "update").map((r) => r.params);
+  s.part({ kind: "moved", x: 40, y: 60 });
+  assert.deepEqual(updates(), [], "where it is already");
+  s.part({ kind: "moved", x: 300, y: 120 });
+  assert.deepEqual(updates(), [{ id: "w1", patch: { x: 300, y: 120 } }]);
+  // Its right-click menu removes it; it closes when its document goes.
+  const menuNode = host
+    .commits()[0]
+    .find((op) => op.op === "set" && JSON.stringify(op.props.context_menu) === '["Remove Widget"]') as { id: number };
+  s.part({ kind: "event", node: menuNode.id, event: "context", value: "Remove Widget" });
+  assert.deepEqual(host.requests.filter((r) => r.method === "delete").map((r) => r.params), [{ id: "w1" }]);
+  assert.ok(!s.cancelled);
+  watch.part({ kind: "diff", added: [], changed: [], removed: ["w1"] });
+  await tick();
+  assert.ok(s.cancelled, "closed");
+});
+
+test("a widget's tick lands on the boundary, in local time for minutes", () => {
+  const at = new Date(2026, 11, 18, 9, 41, 30, 250).getTime();
+  assert.equal(nextBoundary(at, 60_000), new Date(2026, 11, 18, 9, 42).getTime());
+  assert.equal(nextBoundary(at, 1000), new Date(2026, 11, 18, 9, 41, 31).getTime());
+  assert.equal(nextBoundary(at, 3600_000), new Date(2026, 11, 18, 10, 0).getTime());
 });

@@ -52,6 +52,8 @@ export interface Manifest {
   category?: string;
   /** The keys its actions have to begin with, from the app's keymap.json: chords such as "Mod+Shift+A", and actions' ids. */
   keymap?: Record<string, string>;
+  /** The desktop widgets the app offers, in the Apps menu's Widgets submenu: each `id` is a `Widget` document's `kind`. */
+  widgets?: { id: string; name: string }[];
 }
 
 /** The manifest from a package.json's text, checked. */
@@ -91,6 +93,16 @@ export function manifest(packageJson: string): Manifest {
       throw new Error('"category" is the name of an Apps submenu, such as "Games"');
     }
     m.category = app.category;
+  }
+  if (app.widgets !== undefined) {
+    const ok = (w: unknown) => {
+      const { id, name } = (w ?? {}) as { id?: unknown; name?: unknown };
+      return typeof id === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) && typeof name === "string" && name.trim() !== "" && name.length <= 48;
+    };
+    if (!Array.isArray(app.widgets) || !app.widgets.every(ok) || new Set(app.widgets.map((w) => w.id)).size !== app.widgets.length) {
+      throw new Error('"widgets" is a list of desktop widgets such as {"id": "clock", "name": "Clock"}, each id different');
+    }
+    m.widgets = app.widgets.map(({ id, name }) => ({ id, name }));
   }
   return m;
 }

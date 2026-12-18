@@ -88,6 +88,17 @@ impl Desktop {
 
     /// Keep the top bar and overlays above every window.
     pub(super) fn restack(&mut self) {
+        // Desktop widgets go under every window, in the order they were in.
+        let widgets: Vec<NodeId> = self
+            .scene
+            .top_level()
+            .iter()
+            .copied()
+            .filter(|&id| wm::is_desktop_widget(&self.scene, id))
+            .collect();
+        for &id in widgets.iter().rev() {
+            self.scene.sink(id);
+        }
         for id in [
             TOP_BAR,
             MENU,
@@ -221,9 +232,15 @@ impl Desktop {
             && self.prop(id, "scroll_keys") == Some(&Value::Bool(true))
     }
 
-    /// The topmost visible window.
+    /// The topmost visible window: an app's, not a desktop widget, which never
+    /// has the keyboard (nor the keys that close, move or minimize the top window).
     pub(super) fn top_window(&self) -> Option<NodeId> {
-        self.scene.top_level().iter().rev().copied().find(|&id| wm::is_window(&self.scene, id))
+        self.scene
+            .top_level()
+            .iter()
+            .rev()
+            .copied()
+            .find(|&id| wm::is_window(&self.scene, id) && !wm::is_desktop_widget(&self.scene, id))
     }
 
     pub(super) fn move_focus(&mut self, back: bool) {

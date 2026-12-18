@@ -61,6 +61,7 @@ mod actions;
 mod bound;
 mod cliphistory;
 mod closing;
+mod desktop_widgets;
 mod devices;
 mod editmenu;
 mod effects;
@@ -718,7 +719,11 @@ enum MenuFor {
     Edit {
         context: Option<NodeId>,
     },
-    Launcher,
+    /// The Apps menu, opened at a point on the desktop (a secondary click there)
+    /// or under the Apps button (none): a widget chosen from it goes there.
+    Launcher {
+        at: Option<(f32, f32)>,
+    },
     /// An app window's app menu, from the button at its title bar's right end.
     App(u64),
 }
@@ -730,6 +735,11 @@ const SLEEP_ITEM: &str = ":sleep";
 const SHUT_DOWN_ITEM: &str = ":shutdown";
 /// The start of an Apps menu submenu item's value; its category follows.
 const CATEGORY_ITEM: &str = ":category:";
+/// The start of the value of a widget in the Apps menu's Widgets submenu: the
+/// app's id follows, then `/` and the widget's (see [`widget_item`]).
+const WIDGET_ITEM: &str = ":widget:";
+/// The Apps menu's submenu of the widgets apps offer.
+const WIDGETS_MENU: &str = "Widgets";
 /// An app menu's "About" item's value; the app's own items' values are their
 /// labels, so it starts with a character none of those can be told apart by.
 const ABOUT_ITEM: &str = "\u{0}about";
@@ -1900,7 +1910,7 @@ impl Desktop {
                     }
                 };
                 let (labels, values, subs) = launcher_items(&docs);
-                self.open_menu_with(labels, values, subs, 0, rect, MenuFor::Launcher);
+                self.open_menu_with(labels, values, subs, 0, rect, MenuFor::Launcher { at });
             }
             (Pending::About { window, app }, result) => {
                 let doc = result.ok().and_then(|found| found.get("docs")?.as_array()?.first().cloned());
@@ -1934,9 +1944,10 @@ fn read_print<T: serde::de::DeserializeOwned>(result: Result<Value, BusError>) -
 
 /// The Apps menu's items from the installed apps' documents (but the
 /// assistant's): a submenu for each category apps name (`category`, such as
-/// Games), in name order, then the apps with none, by name, then Sleep and Shut
-/// Down. Each submenu lists its apps by
-/// name.
+/// Games), and a Widgets submenu of the desktop widgets apps offer (their
+/// manifests' `widgets`), in name order, then the apps with none, by name, then
+/// Sleep and Shut Down. Each submenu lists its apps (or widgets) by name. The
+/// built-in widgets' app has no window to show, so it's there only by its widgets.
 fn launcher_items(docs: &[Value]) -> (Vec<String>, Vec<String>, Vec<Items>) {
     let mut top: Items = Vec::new();
     let mut groups: std::collections::BTreeMap<String, Items> = Default::default();
@@ -1947,8 +1958,18 @@ fn launcher_items(docs: &[Value]) -> (Vec<String>, Vec<String>, Vec<Items>) {
         else {
             continue;
         };
+        for w in data.get("widgets").and_then(Value::as_array).into_iter().flatten() {
+            if let (Some(kind), Some(label)) =
+                (w.get("id").and_then(Value::as_str), w.get("name").and_then(Value::as_str))
+            {
+                groups
+                    .entry(WIDGETS_MENU.to_owned())
+                    .or_default()
+                    .push((label.to_owned(), widget_item(id, kind)));
+            }
+        }
         // The assistant has the launch key, not a place in the menu.
-        if id == protocol::scene::ASSISTANT_APP {
+        if id == protocol::scene::ASSISTANT_APP || id == protocol::scene::WIDGETS_APP {
             continue;
         }
         let app = (name.to_owned(), id.to_owned());
@@ -1975,6 +1996,16 @@ fn launcher_items(docs: &[Value]) -> (Vec<String>, Vec<String>, Vec<Items>) {
     values.extend([SLEEP_ITEM.into(), SHUT_DOWN_ITEM.into()]);
     subs.extend([Vec::new(), Vec::new()]);
     (labels, values, subs)
+}
+
+/// The value of the Apps menu item that places widget `kind` of app `app`.
+fn widget_item(app: &str, kind: &str) -> String {
+    format!("{WIDGET_ITEM}{app}/{kind}")
+}
+
+/// The app and widget a [`widget_item`] value names.
+fn widget_of_item(value: &str) -> Option<(&str, &str)> {
+    value.strip_prefix(WIDGET_ITEM)?.split_once('/')
 }
 
 fn part(reply: Reply) -> Out {

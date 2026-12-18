@@ -1902,6 +1902,16 @@ export interface WindowOptions {
   onShown?: () => void;
   /** The window was hidden: a floating one put away, or one minimized. */
   onHidden?: () => void;
+  /**
+   * A desktop widget: no title bar or edges, on the desktop under every other
+   * window and on every workspace, dragged by any part that isn't a control.
+   * It opens at `x`, `y` if given (kept on the screen), else where the system
+   * puts new widgets; `onMoved` hears where it is then, and after each drag.
+   * Most apps don't open these themselves: `widgetHost` does it for them.
+   */
+  widget?: { x?: number; y?: number };
+  /** A widget's top left corner, as it opened and whenever it's dragged. */
+  onMoved?: (x: number, y: number) => void;
 }
 
 export interface AppWindow {
@@ -1979,6 +1989,15 @@ function appMenu(w: Win, options: WindowOptions) {
   });
 }
 
+/** `open_window`'s params for a widget opened at `at`. */
+function widgetParams(at: WindowOptions["widget"]): { widget?: true; x?: number; y?: number } {
+  if (!at) return {};
+  const whole = (n: number | undefined) => (n === undefined || !Number.isFinite(n) ? undefined : Math.round(n));
+  const x = whole(at.x);
+  const y = whole(at.y);
+  return { widget: true, ...(x === undefined ? {} : { x }), ...(y === undefined ? {} : { y }) };
+}
+
 /** Open a window and build its content with `build`, once. */
 export function openWindow(options: WindowOptions, build: () => UiNode): Promise<AppWindow> {
   return new Promise((resolve, reject) => {
@@ -1997,7 +2016,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
     const cancel = stream<WindowEvent>(
       "compositor",
       "open_window",
-      { title: options.title, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }), ...(options.floating ? { floating: true } : {}) },
+      { title: options.title, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }), ...(options.floating ? { floating: true } : {}), ...widgetParams(options.widget) },
       (event) => {
         if (event.kind === "opened") {
           logStyleErrors(event.style_errors ?? []);
@@ -2039,6 +2058,8 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
           options.onShown?.();
         } else if (event.kind === "hidden") {
           options.onHidden?.();
+        } else if (event.kind === "moved") {
+          options.onMoved?.(event.x, event.y);
         } else if (event.kind === "close") {
           const answer = options.onClose?.();
           if (answer !== false && answer !== "refuse") return close();

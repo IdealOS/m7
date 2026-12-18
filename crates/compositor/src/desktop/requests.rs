@@ -318,10 +318,22 @@ impl Desktop {
                         }
                         _ => None,
                     };
+                    let widget = match &reply.event {
+                        protocol::WindowEvent::Opened { window, .. } if p.widget => {
+                            self.apps.frame_of(*window)
+                        }
+                        _ => None,
+                    };
                     self.restack();
                     self.send(Some(reply));
                     if let Some(frame) = floating {
                         self.floating_opened(frame);
+                    }
+                    // A widget's app hears where it went, which may not be where it
+                    // asked (kept on a smaller screen) or anywhere (a new one).
+                    if let Some(frame) = widget {
+                        let moved = self.apps.widget_moved(&self.scene, frame);
+                        self.send(moved);
                     }
                 }
                 Err(e) => self.outbox.push(fail(e)),

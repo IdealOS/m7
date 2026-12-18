@@ -5,6 +5,11 @@
 //! switcher still visits it ([`WindowManager::raise_next`]), and the desktop shows
 //! an entry for it in the top bar to restore it from.
 //!
+//! A desktop widget (`"desktop_widget": true`) is a window too, but one that
+//! lives on the desktop: it stays under the other windows (the desktop puts it
+//! back there, see [`is_desktop_widget`]), the switcher never visits it, and it's
+//! dragged by any part of it, as it has no title bar.
+//!
 //! A window is any root child with `"window": true`. Input is handled entirely
 //! inside the compositor, with no round trip to the app that owns the window;
 //! that is the "thick compositor" rule from the feature list.
@@ -49,9 +54,12 @@ impl WindowManager {
 
     pub fn pointer_down(&mut self, scene: &mut Scene, x: f32, y: f32) {
         let Some(id) = self.window_at(scene, x, y) else { return };
-        scene.raise(id);
+        // A desktop widget stays under the windows.
+        if !is_desktop_widget(scene, id) {
+            scene.raise(id);
+        }
         let r = scene.local_rect(id).expect("window exists");
-        if y - r.y < title_height(scene, id) {
+        if y - r.y < title_height(scene, id) || is_desktop_widget(scene, id) {
             self.drag = Some(Drag { window: id, grab_dx: x - r.x, grab_dy: y - r.y });
         }
     }
@@ -79,11 +87,9 @@ impl WindowManager {
         if self.drag.is_some() {
             return None;
         }
-        let bottom = scene
-            .top_level()
-            .iter()
-            .copied()
-            .find(|&id| is_window(scene, id) || self.restorable(scene, id))?;
+        let bottom = scene.top_level().iter().copied().find(|&id| {
+            (is_window(scene, id) || self.restorable(scene, id)) && !is_desktop_widget(scene, id)
+        })?;
         scene.raise(bottom);
         Some(bottom)
     }
@@ -99,7 +105,9 @@ impl WindowManager {
             .top_level()
             .iter()
             .copied()
-            .filter(|&id| is_window(scene, id) || self.restorable(scene, id))
+            .filter(|&id| {
+                (is_window(scene, id) || self.restorable(scene, id)) && !is_desktop_widget(scene, id)
+            })
             .collect();
         let (&bottom, &top) = (order.first()?, order.last()?);
         if order.len() == 1 || self.is_minimized(top) {
@@ -122,7 +130,7 @@ impl WindowManager {
     /// Minimize window `id`: hide it, ending any drag of it. Returns whether it was
     /// a window shown.
     pub fn minimize(&mut self, scene: &mut Scene, id: NodeId) -> bool {
-        if !is_window(scene, id) || self.minimized.contains(&id) {
+        if !is_window(scene, id) || self.minimized.contains(&id) || is_desktop_widget(scene, id) {
             return false;
         }
         if self.drag.as_ref().is_some_and(|d| d.window == id) {
@@ -176,6 +184,11 @@ impl WindowManager {
 /// How tall window `id`'s title bar is.
 pub fn title_height(scene: &Scene, id: NodeId) -> f32 {
     scene.node(id).map_or(TITLE_BAR_HEIGHT, |n| num(&n.props, "title_height", TITLE_BAR_HEIGHT))
+}
+
+/// Whether root child `id` is a desktop widget's frame.
+pub fn is_desktop_widget(scene: &Scene, id: NodeId) -> bool {
+    scene.node(id).is_some_and(|n| n.props.get("desktop_widget").and_then(Value::as_bool) == Some(true))
 }
 
 /// Whether root child `id` is a window on the current workspace (others are hidden).
@@ -242,6 +255,27 @@ mod tests {
         assert!(!wm.restorable(&scene, 2), "on workspace 1");
         wm.restore(&mut scene, 2);
         assert!(!is_window(&scene, 2));
+    }
+
+    #[test]
+    fn a_desktop_widget_drags_by_its_body_and_the_switcher_passes_it_by() {
+        let mut scene = Scene::new();
+        scene.apply_all(window(1, 0.0, 0.0));
+        scene.apply_all(window(2, 300.0, 0.0));
+        let props = json!({"desktop_widget": true});
+        scene.apply(SceneOp::Set { id: 1, props: props.as_object().unwrap().clone() });
+        let mut wm = WindowManager::default();
+        wm.pointer_down(&mut scene, 10.0, 80.0);
+        assert!(wm.is_dragging(), "no title bar: anywhere on it");
+        assert_eq!(scene.top_level(), &[1, 2], "and not raised over window 2");
+        wm.pointer_move(&mut scene, 30.0, 100.0);
+        assert_eq!(wm.pointer_up(), Some(1));
+        let r = scene.local_rect(1).unwrap();
+        assert_eq!((r.x, r.y), (20.0, 20.0));
+        // The switcher has only window 2 to visit, and minimizing leaves it be.
+        assert_eq!(wm.raise_next(&mut scene), Some(2));
+        assert_eq!(wm.raise_next(&mut scene), Some(2));
+        assert!(!wm.minimize(&mut scene, 1));
     }
 
     #[test]
