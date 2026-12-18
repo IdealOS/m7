@@ -204,6 +204,7 @@ impl Rule {
                     Some("net") => "change your network connections".into(),
                     Some("bluetooth") => "pair and connect Bluetooth devices".into(),
                     Some("print") => "see your printers, and ask to print on them".into(),
+                    Some("sched") => "wake itself up at times it sets, even when it isn't open".into(),
                     Some(s) => format!("use the {s} service"),
                     None => format!("have {other:?}"),
                 },

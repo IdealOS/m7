@@ -55,6 +55,7 @@ import {
   fromRanges,
   nextSort,
   vstack,
+  wakeups,
 } from "../src/index.ts";
 
 type Stream = { to: string; method: string; params: unknown; part: (p: unknown) => void; end: (e?: Error) => void; cancelled: boolean };
@@ -1424,4 +1425,27 @@ test("a style that follows a signal restyles the window as it changes", async ()
   assert.equal(sets().length, 1, "the same sheet isn't sent again");
   assert.deepEqual(await win.setStyle(null), [{ line: 1, col: 1, message: "a mistake" }], "its mistakes");
   assert.deepEqual(sets().at(-1), { window: 3, style: null });
+});
+
+test("wakeups set, cancel and list through sched, and onWake hears each as it comes due", async () => {
+  const host = fresh();
+  host.answer = (_to, method) => (method === "list" ? { wakeups: [{ key: "alarm:1", at: 5 }] } : null);
+  await wakeups.set("alarm:1", 5, { label: "Up" });
+  await wakeups.set("timer:1", 9);
+  await wakeups.cancel("timer:1");
+  assert.deepEqual(await wakeups.list(), [{ key: "alarm:1", at: 5 }]);
+  assert.deepEqual(host.requests, [
+    { to: "sched", method: "set", params: { key: "alarm:1", at: 5, note: { label: "Up" } } },
+    { to: "sched", method: "set", params: { key: "timer:1", at: 9 } },
+    { to: "sched", method: "cancel", params: { key: "timer:1" } },
+    { to: "sched", method: "list", params: {} },
+  ]);
+  const heard: string[] = [];
+  const stop = wakeups.onWake((w) => heard.push(w.key));
+  const s = host.streams[0]!;
+  assert.deepEqual([s.to, s.method], ["sched", "wakeups"]);
+  s.part({ key: "alarm:1", at: 5 });
+  assert.deepEqual(heard, ["alarm:1"]);
+  stop();
+  assert.equal(s.cancelled, true);
 });

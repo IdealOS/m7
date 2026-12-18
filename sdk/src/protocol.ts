@@ -75,6 +75,9 @@ export const IMPORT_SERVICE = "import";
 /** Props inspect_set may change on an app's node. */
 export const INSPECT_EDITABLE = ["text","label","icon","name","class","color","text_color","border_color","border_width","radius","size","weight","align","justify","wrap","truncate","padding","gap","w","h","grow","min_w","min_h","max_w","max_h","hidden"];
 
+/** How long a due wakeup waits for its app to listen before it's dropped. */
+export const KEEP_DUE_MS = 86400000;
+
 /** The Setting that says where the device is, for the weather: a Place. */
 export const LOCATION_KEY = "location.place";
 
@@ -177,6 +180,15 @@ export const MAX_TIMEOUT_MS = 3600000;
 /** Most videos videod plays at once. */
 export const MAX_VIDEO_SESSIONS = 2;
 
+/** Most wakeups one app may have set at once. */
+export const MAX_WAKEUPS = 100;
+
+/** The longest wakeup key, in bytes. */
+export const MAX_WAKEUP_KEY = 128;
+
+/** The largest wakeup note, in bytes of JSON. */
+export const MAX_WAKEUP_NOTE = 2048;
+
 /** Most live queries (`watch`) the database service keeps open at once, across every caller. */
 export const MAX_WATCHES = 4096;
 
@@ -206,6 +218,9 @@ export const PRINT_SERVICE = "print";
 
 /** The name ptyd claims. */
 export const PTY_SERVICE = "pty";
+
+/** The name schedd claims. */
+export const SCHED_SERVICE = "sched";
 
 /** The name secretsd claims. */
 export const SECRETS_SERVICE = "secrets";
@@ -1888,6 +1903,12 @@ export type ListResult = {
 /** Result of `list`: the names of the caller's secrets. */
 export type ListResult2 = { names: string[] };
 
+/** `list`'s params. */
+export type ListWakeupsParams = {
+  /** Every app's wakeups, each with its `app` (tools and system services only). */
+  all?: boolean;
+};
+
 /** `listen`'s params. */
 export type ListenParams = {
   /** A `Recognizer`'s id. */
@@ -3350,6 +3371,17 @@ export type SetResetKeyParams = { key: string };
  */
 export type SetStyleParams = { window: number; style?: string | null };
 
+/** `set`'s params. */
+export type SetWakeupParams = {
+  key: string;
+  /**
+   * When, in milliseconds since the Unix epoch. A time already past comes
+   * due at once.
+   */
+  at: number;
+  note?: unknown;
+};
+
 /** Snow settled on windows' tops, in `InspectBackgroundResult`. */
 export type SettledSnow = {
   /** Windows with some on. */
@@ -4148,6 +4180,24 @@ export type VolumeParams = {
   /** 0 (silent) to 1; values outside are clamped. */
   volume: number;
 };
+
+/** A time an app asked to be woken. */
+export type Wakeup = {
+  /** The app's name for it: `alarm:3`, say. At most `MAX_KEY` bytes. */
+  key: string;
+  /** When, in milliseconds since the Unix epoch. */
+  at: number;
+  /** Whose it is (`list` with `all` only). */
+  app?: string | null;
+  /** Whatever the app wants back with it, at most `MAX_NOTE` bytes of JSON. */
+  note?: unknown;
+};
+
+/** `cancel`'s params. */
+export type WakeupKeyParams = { key: string };
+
+/** `list`'s result: the wakeups not yet due, soonest first. */
+export type WakeupsResult = { wakeups: Wakeup[] };
 
 /**
  * Params of `watch_devices` (a streamed request): which keyboards and macro pads
