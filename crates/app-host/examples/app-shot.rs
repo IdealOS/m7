@@ -832,8 +832,10 @@ async fn serve_session(bus: Client) {
 
 /// A stand-in backupd: no drive, offsite backup set up with a backup done this
 /// morning, and to-dos syncing. It answers `status` and `watch`, and nothing else.
-/// A stand-in remoted: the same key and two servers every time, so a
-/// picture of Settings' Servers doesn't change from run to run.
+/// A stand-in remoted: the same key, two servers and one folder every time,
+/// with the second seeded document's file in conflict and the rest saved, so
+/// pictures of Settings' Servers and the Editor's remote files don't change
+/// from run to run.
 async fn serve_remote(bus: Client) {
     use protocol::remote::{RemoteKeyResult, RemoteServer, RemoteServersResult, method};
     let Some(mut requests) = bus.take_requests() else { return };
@@ -871,9 +873,37 @@ async fn serve_remote(bus: Client) {
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKl9mS2pX7wQ4tR8vY1zB5nC3hJ6fG0dE2aU9oL7kM4s idealos".into(),
     };
     while let Some(incoming) = requests.next().await {
-        let bus_client::Incoming::Request { id, method, .. } = incoming else { continue };
+        let bus_client::Incoming::Request { id, method, params, stream, .. } = incoming else { continue };
+        // A document's writing state: the second seeded document's file changed
+        // on the server too, and every other one is saved.
+        if method == method::STATUS && stream {
+            let doc = params.get("doc").and_then(serde_json::Value::as_str).unwrap_or_default();
+            let state = if doc.ends_with("000000000002") { "conflict" } else { "saved" };
+            let _ = bus.stream(id, serde_json::json!({"state": state})).await;
+            continue;
+        }
         let answer = match method.as_str() {
             method::KEY => Ok(serde_json::to_value(&key).expect("serializes")),
+            // The same folder wherever it's asked for.
+            method::LIST => Ok(serde_json::json!({
+                "path": params.get("path").and_then(serde_json::Value::as_str).unwrap_or(
+                    if params.get("server").and_then(serde_json::Value::as_str) == Some("b2") {
+                        "/home/deploy"
+                    } else {
+                        "/home/josh"
+                    }
+                ),
+                "entries": [
+                    {"name": "site", "dir": true, "mtime": SEEDED / 1000},
+                    {"name": "scripts", "dir": true, "mtime": SEEDED / 1000},
+                    {"name": ".profile", "size": 807, "mtime": SEEDED / 1000},
+                    {"name": "deploy.sh", "size": 1460, "mtime": SEEDED / 1000},
+                    {"name": "nginx.conf", "size": 3172, "mtime": SEEDED / 1000},
+                    {"name": "README.md", "size": 2210, "mtime": SEEDED / 1000},
+                ],
+            })),
+            method::THEIRS => Ok(serde_json::json!({"text": "body { margin: 0; }\n"})),
+            method::RESOLVE => Ok(serde_json::json!({})),
             method::SERVERS => Ok(serde_json::to_value(&servers).expect("serializes")),
             method::PROBE => Ok(serde_json::json!({
                 "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq0nV3tR7wY2zB5mC8hJ1fK4dE6aU9oL3sX7pQ2kN5r",

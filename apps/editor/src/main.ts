@@ -19,11 +19,17 @@
 // New Window an empty one, and Mod-click in the list opens a document in
 // another. The open windows and their documents are kept (windows.ts), so they
 // come back after a restart.
+//
+// Files on other machines: Open from Server takes a file from a server added in
+// Settings > Servers (remote.ts). remoted keeps it as a TextDocument like any
+// other and writes it back as it changes; the pane says where it is and how the
+// writing stands.
 
 import style from "./style.css";
-import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, opens, printing, scroll, select, signal, split, textField, untrack, vstack, type AppAction, type AppWindow } from "@idealos/sdk";
+import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, opens, printing, remote, scroll, select, signal, split, textField, untrack, vstack, type AppAction, type AppWindow, type RemoteServer } from "@idealos/sdk";
 import { allTags, formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
+import { remoteOpener } from "./remote.ts";
 import { parseSaved, routeOpen, SAVED_WINDOWS, type SavedWindow } from "./windows.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
@@ -34,6 +40,7 @@ const ANY_TAG = "Any tag";
 const MENU = [
   "new-document",
   "new-window",
+  "editor.open-remote",
   "find",
   "editor.go-to-line",
   "editor.symbols",
@@ -137,6 +144,16 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     const [tag, setTag] = signal<string | null>(null);
     const [deleted, setDeleted] = signal<{ title: string; id: string; changeSet: number } | null>(null);
     const [problem, setProblem] = signal("");
+    // The servers files can be opened from (none where remoted isn't running).
+    const [servers, setServers] = signal<RemoteServer[]>([]);
+    const [openingRemote, setOpeningRemote] = signal(false);
+    const loadServers = () =>
+      remote.servers().then(setServers, () => setServers([]));
+    void loadServers();
+    const openRemote = () => {
+      void loadServers();
+      setOpeningRemote(true);
+    };
     // How the editor looks, kept as documents change.
     const [mode, setMode] = signal<Mode>("sans");
     const [panel, setPanel] = signal<Panel>("none");
@@ -219,6 +236,7 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
   actions = () => [
     { id: "new-document", label: "New Document", run: () => void create().catch(fail) },
     { id: "new-window", label: "New Window", run: () => void openEditorWindow(null).catch(fail) },
+    { id: "editor.open-remote", label: "Open from Server…", run: openRemote },
     { id: "editor.toggle-list", label: listShown() ? "Hide Document List" : "Show Document List", run: () => setListShown(!listShown()) },
     ...paneActions().get(),
   ];
@@ -245,6 +263,7 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
         value: () => tag() ?? ANY_TAG,
         onChange: (v) => setTag(v === ANY_TAG ? null : v),
       }),
+      button({ icon: "server", label: "Server…", hidden: () => servers().length === 0, onClick: openRemote }),
     ),
     scroll(
       { grow: 1 },
@@ -306,6 +325,7 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
           setFocusMode,
           remove: (doc) => void remove(doc).catch(fail),
           open: pick,
+          servers,
           listShown,
           toggleList: () => setListShown(!listShown()),
           fail,
@@ -320,8 +340,18 @@ function openEditorWindow(doc?: string | null): Promise<AppWindow> {
     }),
   );
 
+  const opener = remoteOpener({
+    shown: openingRemote,
+    servers,
+    onClose: () => setOpeningRemote(false),
+    onOpened: (doc) => {
+      setOpeningRemote(false);
+      pick(doc);
+    },
+  });
+
   // Print jobs are here, so one still shows when another document is chosen.
-  return vstack({ grow: 1 }, printing.status(), split({ ratio: 0.3, grow: 1 }, sidebar, main));
+  return vstack({ grow: 1 }, printing.status(), split({ ratio: 0.3, grow: 1 }, sidebar, main), opener);
   });
   return opened.then((win) => {
     if (parts) {
