@@ -29,3 +29,4 @@ export * from "./date.ts";
 export * from "./datepicker.ts";
 export * from "./time.ts";
 export * from "./timepicker.ts";
+export * from "./desktop-widgets.ts";

@@ -495,10 +495,14 @@ impl Desktop {
             MenuFor::Context(node) => self.event(node, "context", json!(value)),
             MenuFor::Edit { context: Some(node) } => self.event(node, "context", json!(value)),
             MenuFor::Edit { context: None } => {}
-            MenuFor::Launcher if value == SLEEP_ITEM => self.sleep(),
-            MenuFor::Launcher if value == SHUT_DOWN_ITEM => self.ask(Ask::ShutDown),
-            MenuFor::Launcher if value.starts_with(CATEGORY_ITEM) => {}
-            MenuFor::Launcher => self.request(None, "session", "launch", json!({"app": value})),
+            MenuFor::Launcher { .. } if value == SLEEP_ITEM => self.sleep(),
+            MenuFor::Launcher { .. } if value == SHUT_DOWN_ITEM => self.ask(Ask::ShutDown),
+            MenuFor::Launcher { .. } if value.starts_with(CATEGORY_ITEM) => {}
+            MenuFor::Launcher { at } if let Some((app, kind)) = widget_of_item(&value) => {
+                let (app, kind) = (app.to_owned(), kind.to_owned());
+                self.place_widget(&app, &kind, at);
+            }
+            MenuFor::Launcher { .. } => self.request(None, "session", "launch", json!({"app": value})),
             MenuFor::App(window) if value == ABOUT_ITEM => self.about(window),
             MenuFor::App(window) => {
                 let reply = self.apps.menu_chosen(window, &value);

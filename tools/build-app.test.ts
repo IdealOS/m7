@@ -39,6 +39,15 @@ test("category passes through, and must be a short name", () => {
   }
 });
 
+test("widgets pass through, each with an id and a name, ids different", () => {
+  const widgets = [{ id: "digital-clock", name: "Digital Clock", extra: 1 }];
+  const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", widgets } }));
+  assert.deepEqual(m.widgets, [{ id: "digital-clock", name: "Digital Clock" }]);
+  for (const bad of ["clock", [{ id: "Clock", name: "C" }], [{ id: "c" }], [{ id: "c", name: "C" }, { id: "c", name: "D" }]]) {
+    assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", widgets: bad } })), /desktop widgets/);
+  }
+});
+
 test("bad manifests are refused", () => {
   assert.throws(() => manifest("{}"), /idealos/);
   assert.throws(() => manifest(JSON.stringify({ idealos: { id: "notes", name: "N" } })), /reverse-DNS/);

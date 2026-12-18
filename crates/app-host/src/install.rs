@@ -54,6 +54,17 @@ pub struct Manifest {
     /// The compositor reads them; the app never sees a key.
     #[serde(default)]
     pub keymap: Option<Bindings>,
+    /// The desktop widgets it offers, listed in the Apps menu's Widgets submenu.
+    #[serde(default)]
+    pub widgets: Vec<WidgetKind>,
+}
+
+/// A desktop widget an app offers (`widgets` in its manifest): `id` is the
+/// `kind` of the `Widget` documents placed, `name` what the menu calls it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WidgetKind {
+    pub id: String,
+    pub name: String,
 }
 
 /// Settings: the one app that may show `settings:` addresses.
@@ -216,6 +227,10 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
     // Only apps with a category have the field, so others' documents don't change.
     if let Some(c) = &manifest.category {
         data["category"] = json!(c);
+    }
+    // Likewise the widgets of apps that offer some.
+    if !manifest.widgets.is_empty() {
+        data["widgets"] = json!(manifest.widgets);
     }
     // Likewise the keys of apps that have some.
     if let Some(keys) = &manifest.keymap {

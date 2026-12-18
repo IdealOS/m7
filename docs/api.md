@@ -993,7 +993,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 
 | method | params | result |
 | --- | --- | --- |
-| `open_window` | `{title, width?, height?, style?, floating?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
+| `open_window` | `{title, width?, height?, style?, floating?, widget?, x?, y?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
 | `commit` | `{window, ops}` | null, or `{style_errors: [{node, errors}]}` if a node's `style` has mistakes |
 | `answer_close` | `{window, answer}`: `holding` or `refuse` | null: what the app does about a `close` event, other than closing the window |
 | `get_clipboard` | none | `{text, doc?, html?, image?}` (needs `clipboard`) |
@@ -1039,6 +1039,20 @@ top of the screen and opens hidden, sending `hidden`. The launch key
 (Command-Space, or Ctrl-Alt-Space) shows it above everything with its first text
 field focused, sending `shown`; Escape, the launch key again or a press outside
 it hides it again. It's never in the top bar's minimized windows or the switcher.
+
+A `widget` window is a desktop widget: no title bar or edges, on the desktop
+under every app's window (a click doesn't raise it over them, and it never has
+the keyboard), on every workspace, never minimized, maximized or in the
+switcher. It opens at `x`, `y` (its top left corner, kept on the screen and
+below the top bar), or near the top right without them, and is dragged by any
+part that isn't a control. Its app hears `{kind: "moved", x, y}` once it has
+opened, saying where it is, and after each drag. Each widget the user places is
+a `Widget` document, `{app, kind, x, y, settings?}`: the Apps menu's Widgets
+submenu lists the `widgets` of every app's manifest, and choosing one makes the
+document (at the pointer, if the menu was opened on the desktop) and starts the
+app if it has no window. The app opens a widget window for each of its own and
+keeps `x` and `y` as it's moved; the SDK's `widgetHost` does all of that (see
+[desktop widgets](sdk/desktop-widgets.md)).
 
 **Ops** in a commit: `{op: "create", id, type, props}`, `{op: "set", id,
 props}`, `{op: "insert", parent, child, index}`, `{op: "remove", parent,

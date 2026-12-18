@@ -42,6 +42,8 @@ installed into your app's folder: there's no `node_modules`.
 5. **[Windows and widgets](ui.md)**: layout, the widgets, lists and tables,
    menus, dialogs, keys, drag and drop. **[Widget reference](widgets.md)**:
    every widget with a picture, example code and its props.
+   **[Desktop widgets](desktop-widgets.md)**: small windows that live on the
+   desktop, such as a clock.
 6. **[Data](data.md)**: documents, queries and live queries, writing, undo,
    links, blobs and settings.
 7. **[Styling](styling.md)**: style sheets, the system's colour variables, and

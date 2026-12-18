@@ -26,8 +26,10 @@ impl Desktop {
             .collect();
         for id in frames {
             let ws = self.prop(id, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
-            // Minimized windows stay hidden on every workspace.
-            let hidden = ws != self.workspace || self.wm.is_minimized(id);
+            // Minimized windows stay hidden on every workspace; desktop widgets
+            // show on all of them.
+            let widget = wm::is_desktop_widget(&self.scene, id);
+            let hidden = (ws != self.workspace && !widget) || self.wm.is_minimized(id);
             if self.prop(id, "hidden").and_then(Value::as_bool).unwrap_or(false) != hidden {
                 self.set(id, json!({"hidden": hidden}));
                 // The windows that appear slide in from the side being moved to.
@@ -188,12 +190,11 @@ impl Desktop {
     pub(super) fn raise_next_of_app(&mut self) {
         let app_of = |d: &Desktop, f: NodeId| d.apps.window_of(f).and_then(|w| d.apps.app_of_window(w));
         let Some(app) = self.top_window().and_then(|f| app_of(self, f)) else { return };
-        let next = self
-            .scene
-            .top_level()
-            .iter()
-            .copied()
-            .find(|&f| wm::is_window(&self.scene, f) && app_of(self, f).as_ref() == Some(&app));
+        let next = self.scene.top_level().iter().copied().find(|&f| {
+            wm::is_window(&self.scene, f)
+                && !wm::is_desktop_widget(&self.scene, f)
+                && app_of(self, f).as_ref() == Some(&app)
+        });
         if let Some(frame) = next {
             self.scene.raise(frame);
             self.restack();
@@ -260,6 +261,7 @@ impl Desktop {
             .rev()
             .copied()
             .filter(|&id| wm::is_window(&self.scene, id) || self.wm.restorable(&self.scene, id))
+            .filter(|&id| !wm::is_desktop_widget(&self.scene, id))
             .map(|id| {
                 let title = self.prop(id, "title").and_then(Value::as_str).unwrap_or("Window");
                 let title =

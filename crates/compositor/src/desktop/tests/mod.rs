@@ -12,6 +12,7 @@ mod bound;
 mod canvas;
 mod clip_history;
 mod closing;
+mod desktop_widgets;
 mod devices;
 mod drawing;
 mod edit_menu;

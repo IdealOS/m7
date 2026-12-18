@@ -6068,10 +6068,29 @@
         "title": {
           "type": "string"
         },
+        "widget": {
+          "description": "A desktop widget: no title bar or edges, on the desktop under every other\nwindow and on every workspace, never minimized or maximized, and dragged by\nany part that isn't a control. Its app hears `moved` when a drag ends.\nIt opens at `x`, `y` (kept on the screen), or where the system puts it.",
+          "type": "boolean"
+        },
         "width": {
           "description": "Size of the content area in logical pixels (default 360 by 240).",
           "format": "uint32",
           "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "x": {
+          "description": "Where a widget opens: its top left corner, in logical pixels.",
+          "format": "int32",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "y": {
+          "format": "int32",
           "type": [
             "integer",
             "null"
@@ -12086,6 +12105,29 @@
           },
           "required": [
             "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A desktop widget was dragged to here: its top left corner, in logical\npixels, as `open_window`'s `x` and `y` take it.",
+          "properties": {
+            "kind": {
+              "const": "moved",
+              "type": "string"
+            },
+            "x": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "y": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
           ],
           "type": "object"
         }

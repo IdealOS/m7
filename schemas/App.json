@@ -33,6 +33,15 @@
       "items": { "enum": ["https", "http", "settings"] }
     },
     "category": { "type": "string", "minLength": 1, "maxLength": 32, "description": "The Apps menu's submenu it's listed in, such as Games; at the top level without one." },
+    "widgets": {
+      "type": "array",
+      "description": "The desktop widgets it offers, listed in the Apps menu's Widgets submenu: each id is the kind of the Widget documents placed.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": { "id": { "type": "string", "minLength": 1 }, "name": { "type": "string", "minLength": 1 } }
+      }
+    },
     "keymap": {
       "type": "object",
       "description": "The keys its actions have to begin with (its package's keymap.json): chords such as Mod+Shift+A, and an action's id. Only the compositor uses them.",

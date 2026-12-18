@@ -362,6 +362,17 @@ pub struct RaiseWindowResult {
 /// shows, and only it may `activate` other apps.
 pub const ASSISTANT_APP: &str = "org.idealos.assistant";
 
+/// The built-in desktop widgets' app. It has no window of its own, so the Apps
+/// menu lists only its widgets (in the Widgets submenu), not the app.
+pub const WIDGETS_APP: &str = "org.idealos.widgets";
+
+/// The type of the document each desktop widget placed is: `{app, kind, x, y,
+/// settings?}`. Choosing a widget from the Apps menu's Widgets submenu makes
+/// one; app `app` opens a widget window for each of its own (`kind` being one of
+/// the `widgets` its manifest lists), keeps `x` and `y` up to date as it's
+/// dragged, and deletes it when it's removed.
+pub const WIDGET_TYPE: &str = "Widget";
+
 /// Params of `activate`: bring app `app` forward, its topmost window raised and
 /// focused (restored if minimized), or launch it if it has none open. Then the
 /// caller's floating window hides. Only the assistant may ask.
@@ -1364,6 +1375,17 @@ pub struct OpenWindowParams {
     /// `shown` and `hidden`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub floating: bool,
+    /// A desktop widget: no title bar or edges, on the desktop under every other
+    /// window and on every workspace, never minimized or maximized, and dragged by
+    /// any part that isn't a control. Its app hears `moved` when a drag ends.
+    /// It opens at `x`, `y` (kept on the screen), or where the system puts it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub widget: bool,
+    /// Where a widget opens: its top left corner, in logical pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<i32>,
 }
 
 /// A part of `open_window`'s streamed answer.
@@ -1416,6 +1438,9 @@ pub enum WindowEvent {
     Hidden,
     /// The window was restored after being hidden.
     Shown,
+    /// A desktop widget was dragged to here: its top left corner, in logical
+    /// pixels, as `open_window`'s `x` and `y` take it.
+    Moved { x: i32, y: i32 },
 }
 
 /// What an app does about a [`WindowEvent::Close`], other than closing the window.

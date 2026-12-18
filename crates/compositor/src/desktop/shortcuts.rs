@@ -219,7 +219,9 @@ impl Desktop {
     /// The window on top but for the assistant's.
     fn window_behind(&self) -> Option<NodeId> {
         let windows = self.scene.top_level().iter().rev().copied();
-        windows.filter(|&f| wm::is_window(&self.scene, f)).find(|&f| !self.apps.is_floating(f))
+        windows
+            .filter(|&f| wm::is_window(&self.scene, f))
+            .find(|&f| !self.apps.is_floating(f) && !self.apps.is_widget(f))
     }
 
     /// `window_actions`, from the assistant: what the window it's shown over does.

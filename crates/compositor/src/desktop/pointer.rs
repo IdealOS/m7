@@ -584,7 +584,16 @@ impl Desktop {
                 Effect::default()
             }
             Some(_) => Effect::default(),
-            None => self.seat.handle(Input::Button { pressed: false }, &mut self.scene, &mut self.wm),
+            None => {
+                let effect =
+                    self.seat.handle(Input::Button { pressed: false }, &mut self.scene, &mut self.wm);
+                // A desktop widget's app keeps where it was put.
+                if let Some(frame) = effect.dropped.filter(|&f| self.apps.is_widget(f)) {
+                    let reply = self.apps.widget_moved(&self.scene, frame);
+                    self.send(reply);
+                }
+                effect
+            }
         }
     }
 
@@ -861,7 +870,7 @@ impl Desktop {
                 continue;
             }
             let win = self.apps.window_of(frame)?;
-            if self.apps.is_maximized(win) || self.apps.is_floating(frame) {
+            if self.apps.is_maximized(win) || self.apps.is_floating(frame) || self.apps.is_widget(frame) {
                 return None;
             }
             // Distances inside the frame from each edge (negative: outside it).

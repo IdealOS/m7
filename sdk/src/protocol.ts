@@ -2575,8 +2575,18 @@ export type OpenWindowParams = {
    * 64 KiB; a sheet with a mistake fails `open_window`, saying where.
    */
   style?: string | null;
+  /**
+   * A desktop widget: no title bar or edges, on the desktop under every other
+   * window and on every workspace, never minimized or maximized, and dragged by
+   * any part that isn't a control. Its app hears `moved` when a drag ends.
+   * It opens at `x`, `y` (kept on the screen), or where the system puts it.
+   */
+  widget?: boolean;
   /** Size of the content area in logical pixels (default 360 by 240). */
   width?: number | null;
+  /** Where a widget opens: its top left corner, in logical pixels. */
+  x?: number | null;
+  y?: number | null;
 };
 
 /**
@@ -4611,7 +4621,12 @@ export type WindowEvent =
    */
   | { kind: "hidden" }
   /** The window was restored after being hidden. */
-  | { kind: "shown" };
+  | { kind: "shown" }
+  /**
+   * A desktop widget was dragged to here: its top left corner, in logical
+   * pixels, as `open_window`'s `x` and `y` take it.
+   */
+  | { kind: "moved"; x: number; y: number };
 
 /**
  * Params of `write`: bytes for the shell, as text (keys are text, or escape
