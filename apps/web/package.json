@@ -12,6 +12,7 @@
       { "capability": "service:web" },
       { "capability": "service:session" },
       { "type": "Bookmark", "access": ["read", "write", "create"] },
+      { "type": "PageVisit", "access": ["read", "write", "create"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["web.seeded"] } } }
     ]
   },

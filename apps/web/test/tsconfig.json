@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": [".", "../src/bookmarks.ts", "../src/ready.ts"]
+  "include": [".", "../src/bookmarks.ts", "../src/history.ts", "../src/passwords.ts", "../src/ready.ts"]
 }

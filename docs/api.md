@@ -711,6 +711,13 @@ fetches pages itself, so they need no network grant.
 | `open` | `{url?}`, streamed | `{event: "opened", id}`, then `url`, `title`, `load` (`started`, `parsed`, `complete`), `history` (`{back, forward}`) and `crashed` events |
 | `navigate` | `{id, url}` | null (an address without a scheme gets `https://`) |
 | `back`, `forward`, `reload` | `{id}` | null |
+| `logins` | `{id, unlock?}` | `{origin?, form, locked, logins: [{id, title, username}]}`: the vault's logins for the page's origin, and whether it has a field to fill; `unlock` asks for the passphrase first |
+| `fill` | `{id, login}` | `{fields}`: how many fields of the page's sign-in form it filled |
+
+Saved passwords go from the vault (passwordsd) into the page through
+browser-host, never through the app: the origin is browser-host's own for the
+page, and the app sees titles and usernames only. A fill runs only when asked,
+in the top-level page, and only for a login saved for that origin.
 
 An app shows a page with a `surface` node (`service: "web"`, `id`); cancelling
 `open` closes the page. A page belongs to whoever opened it. At most 8 are open.
@@ -1589,7 +1596,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   in a `terminal` node.
 - **Web pages** (`web.`): `open(url?, {onUrl, onTitle, onLoad, onHistory})`
   gives a page to show in a `surface` node, with `navigate(url)`, `back()`,
-  `forward()`, `reload()` and `close()`.
+  `forward()`, `reload()`, `logins({unlock?})`, `fill(login)` and `close()`.
 - **PDFs** (`pdf.`): `open(doc, {onFailed})` gives a document's `id`, `pages`
   and every page's size; show page `n` in a `surface` node with `service:
   "pdf"`, `id: pageId(doc.id, n)` and `input: false`.

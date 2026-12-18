@@ -1195,6 +1195,21 @@ export type FieldChangeInfo = {
   before?: unknown;
 };
 
+/**
+ * Params of `fill`: put saved login `login` (a `LoginChoice`'s id) into the
+ * page's sign-in form.
+ */
+export type FillParams = { id: string; login: string };
+
+/** Result of `fill`. */
+export type Filled = {
+  /**
+   * How many fields were filled: 2 for a username and password, 1 for either
+   * alone, 0 if the page had no field to fill.
+   */
+  fields: number;
+};
+
 /** Params of `find_covers`. */
 export type FindCoversParams = {
   /** What to search for: an album's title, its artist, or both. */
@@ -1957,6 +1972,9 @@ export type Login = {
   user: string;
 };
 
+/** A saved login as `logins` offers it: no password. */
+export type LoginChoice = { id: string; title: string; username: string };
+
 /** Params of `delete`. */
 export type LoginIdParams = { id: string };
 
@@ -1974,6 +1992,13 @@ export type LoginSummary = {
   modified: number;
   last_used?: number | null;
 };
+
+/**
+ * Params of `logins`. With `unlock`, a locked vault asks for its passphrase
+ * first (in the compositor's prompt), and the answer comes once it's typed or
+ * the prompt is cancelled.
+ */
+export type LoginsParams = { id: string; unlock?: boolean };
 
 /** Result of `logins`, by computer and then user. */
 export type LoginsResult = { logins: Login[] };
@@ -2589,6 +2614,21 @@ export type PageLine = {
   /** Printed bold: `From:`. */
   label: string;
   text: string;
+};
+
+/** Result of `logins`: what the vault has for the page shown. */
+export type PageLogins = {
+  /**
+   * The page has a field to fill: a password, or a username on its own (the
+   * first step of a two-step sign-in).
+   */
+  form: boolean;
+  /** The vault is locked, so its logins aren't known: `unlock` to ask. */
+  locked: boolean;
+  /** The saved logins for the origin, by title. Empty while locked. */
+  logins: LoginChoice[];
+  /** The page's origin (`https://bsky.app`); none for a page that isn't http or https. */
+  origin?: string | null;
 };
 
 /** Params of `back`, `forward` and `reload`. */

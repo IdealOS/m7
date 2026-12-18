@@ -12,6 +12,7 @@ mod bench;
 mod budget;
 // The GPU context pages draw into: surfman on the Mac, plain EGL and GLES on
 // Linux (see egl.rs for why).
+mod fill;
 #[cfg(not(target_os = "linux"))]
 mod gl;
 #[cfg(target_os = "linux")]
@@ -43,6 +44,8 @@ pub enum Cmd {
     Request { id: u64, caller: String, method: String, params: Value },
     /// Request `id` was given up on (or its requester went away).
     Cancel { id: u64 },
+    /// The answer to call `tag` ([`Out::Call`]).
+    Answer { tag: u64, result: Result<Value, BusError> },
     /// The bus connection closed.
     Closed,
 }
@@ -64,6 +67,15 @@ pub enum Out {
     Respond {
         id: u64,
         result: Result<Value, BusError>,
+    },
+    /// A request of our own to another service (the password vault), answered
+    /// with [`Cmd::Answer`] under `tag`. Waits at most `timeout`.
+    Call {
+        tag: u64,
+        to: &'static str,
+        method: &'static str,
+        params: Value,
+        timeout: Duration,
     },
 }
 
@@ -183,6 +195,7 @@ fn main() {
             match cmd {
                 Cmd::Request { id, caller, method, params } => host.request(id, &caller, &method, params),
                 Cmd::Cancel { id } => host.cancel(id),
+                Cmd::Answer { tag, result } => host.answer(tag, result),
                 Cmd::Closed => {
                     log::error!("browser-host: the bus closed the connection");
                     std::process::exit(1);
@@ -237,9 +250,25 @@ fn run_bus(
         let Some(mut requests) = bus.take_requests() else { return };
         let _ = ready.send(Ok(()));
         let sender = bus.clone();
+        let answers = cmds.clone();
+        let answer_waker = waker.clone();
         tokio::spawn(async move {
             while let Some(o) = out.recv().await {
                 let sent = match o {
+                    Out::Call { tag, to, method, params, timeout } => {
+                        let (bus, answers, waker) = (sender.clone(), answers.clone(), answer_waker.clone());
+                        tokio::spawn(async move {
+                            let result =
+                                bus.request_timeout(to, method, params, timeout).await.map_err(|e| match e {
+                                    bus_client::CallError::Bus(e) => e,
+                                    e => error("unavailable", e.to_string()),
+                                });
+                            if answers.send(Cmd::Answer { tag, result }).is_ok() {
+                                waker.wake();
+                            }
+                        });
+                        Ok(())
+                    }
                     Out::Part { id, data, fds } => sender.stream_with(id, data, fds).await,
                     Out::Frame { id, data, fence } => {
                         if let Some(fence) = fence {
