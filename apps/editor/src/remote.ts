@@ -1,0 +1,186 @@
+// Files on other machines (#959): a dialog to open one from a server added in
+// Settings > Servers, and, over a document that holds one, where it is, how its
+// writing back stands, and a bar to settle a conflict. remoted does the work:
+// it opens a file as a TextDocument and writes the body back as it changes.
+
+import { button, dialog, each, effect, hstack, label, onCleanup, remote, scroll, select, signal, textArea, untrack, vstack, type Doc, type RemoteEntry, type RemoteServer, type RemoteStatus, type Syntax, type UiNode } from "@idealos/sdk";
+import { codeOf, joinPath, openProblem, parentOf, placeOf, sizeText, sourceOf, stateText } from "./remote-text.ts";
+
+export interface OpenerProps {
+  shown: () => boolean;
+  servers: () => RemoteServer[];
+  onClose: () => void;
+  /** A file was opened: its document's id. */
+  onOpened: (doc: string) => void;
+}
+
+/** Open a file from a server: choose the server, walk its folders (from the
+ * user's home), and click a file. */
+export function remoteOpener(p: OpenerProps): UiNode {
+  const [server, setServer] = signal<string | null>(null);
+  const [folder, setFolder] = signal<string | null>(null);
+  const [entries, setEntries] = signal<RemoteEntry[]>([]);
+  const [busy, setBusy] = signal(false);
+  const [problem, setProblem] = signal("");
+  const chosen = () => p.servers().find((s) => s.id === server()) ?? p.servers()[0];
+
+  let asked = 0;
+  const show = (path?: string) => {
+    const s = untrack(chosen);
+    if (!s) return;
+    const mine = ++asked;
+    setBusy(true);
+    setProblem("");
+    remote.list(s.id, path).then(
+      (r) => {
+        if (mine !== asked) return;
+        setFolder(r.path);
+        setEntries(r.entries);
+        setBusy(false);
+      },
+      (e: unknown) => {
+        if (mine !== asked) return;
+        const { code, message } = codeOf(e);
+        setProblem(openProblem(code, message));
+        setEntries([]);
+        setBusy(false);
+      },
+    );
+  };
+  // Each time it opens, or the server changes, start at the home folder.
+  effect(() => {
+    if (!p.shown()) return;
+    chosen();
+    untrack(() => show());
+  });
+
+  const openFile = (path: string) => {
+    const s = untrack(chosen);
+    if (!s) return;
+    setBusy(true);
+    setProblem("");
+    remote.open(s.id, path).then(
+      (doc) => {
+        setBusy(false);
+        p.onOpened(doc);
+      },
+      (e: unknown) => {
+        const { code, message } = codeOf(e);
+        setProblem(openProblem(code, message));
+        setBusy(false);
+      },
+    );
+  };
+  const pick = (e: RemoteEntry) => {
+    const at = joinPath(untrack(folder) ?? "", e.name);
+    if (e.dir) show(at);
+    else openFile(at);
+  };
+
+  return dialog(
+    { hidden: () => !p.shown(), onCancel: p.onClose, gap: 10, padding: 16, w: 520 },
+    label({ text: "Open a file from a server", size: 16, weight: "bold" }),
+    label({
+      text: "No servers yet. Add one in Settings > Servers.",
+      color: "$muted",
+      hidden: () => p.servers().length > 0,
+    }),
+    hstack(
+      { gap: 8, align: "center", hidden: () => p.servers().length === 0 },
+      select({
+        options: () => p.servers().map((s) => s.name),
+        value: () => chosen()?.name ?? "",
+        onChange: (name) => setServer(p.servers().find((s) => s.name === name)?.id ?? null),
+      }),
+      label({ text: () => folder() ?? "", color: "$muted", grow: 1, truncate: true }),
+      button({ label: "Up", hidden: () => !folder() || folder() === "/", onClick: () => show(parentOf(folder() ?? "/")) }),
+    ),
+    scroll(
+      { h: 300, gap: 2, hidden: () => p.servers().length === 0 },
+      each(
+        entries,
+        (e) => e.name,
+        (e) =>
+          button({
+            label: () => (e().dir ? `${e().name}/` : `${e().name}    ${sizeText(e().size)}`),
+            icon: () => (e().dir ? "folder" : "file-text"),
+            w: "fill",
+            onClick: () => pick(e()),
+          }),
+        { gap: 2 },
+      ),
+      label({ text: () => (busy() ? "Loading…" : "This folder is empty."), color: "$muted", hidden: () => entries().length > 0 || problem() !== "" }),
+    ),
+    label({ text: problem, class: "err", hidden: () => problem() === "" }),
+    hstack({ justify: "end" }, button({ label: "Cancel", onClick: p.onClose })),
+  );
+}
+
+export interface StatusProps {
+  doc: () => Doc | undefined;
+  servers: () => RemoteServer[];
+  /** The document's syntax, to show the server's text in. */
+  syntax: () => Syntax | null;
+  fail: (e: Error) => void;
+}
+
+/** Over a document that holds a file from a server: where it is and how its
+ * writing back stands, and when it changed on the server too, a bar to keep
+ * this version or the server's, or to look at the server's first. */
+export function remoteStatus(p: StatusProps): UiNode {
+  const source = () => sourceOf(p.doc()?.data);
+  const [status, setStatus] = signal<RemoteStatus | null>(null);
+  const [theirs, setTheirs] = signal<string | null>(null);
+
+  // Follow the writing state of the document shown, while it's a remote one.
+  effect(() => {
+    const id = p.doc()?.id;
+    const remoteDoc = source() !== undefined;
+    setStatus(null);
+    if (!id || !remoteDoc) return;
+    const stop = remote.onStatus(id, setStatus, (e) => e && setStatus({ state: "offline", error: e.message }));
+    onCleanup(stop);
+  });
+
+  const conflict = () => status()?.state === "conflict";
+  const keep = (side: "mine" | "theirs") => {
+    const id = untrack(p.doc)?.id;
+    if (!id) return;
+    setTheirs(null);
+    remote.resolve(id, side).catch((e: unknown) => p.fail(new Error(openProblem(codeOf(e).code, codeOf(e).message))));
+  };
+  const compare = () => {
+    const id = untrack(p.doc)?.id;
+    if (!id) return;
+    remote.theirs(id).then(setTheirs, (e: unknown) => p.fail(new Error(openProblem(codeOf(e).code, codeOf(e).message))));
+  };
+
+  return vstack(
+    { gap: 6, hidden: () => source() === undefined },
+    hstack(
+      { gap: 8, align: "center" },
+      hstack({ class: "remote-badge", padding: [2, 8] }, label({ text: "Remote", class: "remote-badge-text", size: 12 })),
+      label({ text: () => (source() ? placeOf(source()!, p.servers()) : ""), grow: 1, truncate: true }),
+      label({ text: () => stateText(status()), color: () => (conflict() || status()?.state === "offline" ? "$danger" : "$muted") }),
+    ),
+    hstack(
+      { gap: 8, align: "center", padding: 8, class: "conflict", hidden: () => !conflict() },
+      label({ text: "The file changed on the server while you were editing it here. Nothing is written until you choose.", grow: 1 }),
+      button({ label: "Compare", onClick: compare }),
+      button({ label: "Keep the server's", onClick: () => keep("theirs") }),
+      button({ label: "Keep mine", class: "primary", onClick: () => keep("mine") }),
+    ),
+    dialog(
+      { hidden: () => theirs() === null, onCancel: () => setTheirs(null), gap: 10, padding: 16, w: 760 },
+      label({ text: "On the server now", size: 16, weight: "bold" }),
+      label({ text: "Changes made here aren't kept: this is to look at.", color: "$muted" }),
+      textArea({ value: () => theirs() ?? "", syntax: p.syntax, lineNumbers: true, h: 420, class: "write-mono" }),
+      hstack(
+        { gap: 8, justify: "end" },
+        button({ label: "Close", onClick: () => setTheirs(null) }),
+        button({ label: "Keep the server's", onClick: () => keep("theirs") }),
+        button({ label: "Keep mine", class: "primary", onClick: () => keep("mine") }),
+      ),
+    ),
+  );
+}

@@ -1,0 +1,86 @@
+// Remote files in the Editor, apart from the widgets so it can be tested: paths
+// on a server, how a remote document's place and writing state read, and what
+// remoted's errors mean to the user.
+
+import type { RemoteServer, RemoteSource, RemoteState, RemoteStatus } from "@idealos/sdk";
+
+/** The folder above `path` (a full path on the server); `/` stays `/`. */
+export function parentOf(path: string): string {
+  const trimmed = path.replace(/\/+$/, "");
+  const cut = trimmed.lastIndexOf("/");
+  return cut <= 0 ? "/" : trimmed.slice(0, cut);
+}
+
+/** `name` inside folder `dir`. */
+export function joinPath(dir: string, name: string): string {
+  return dir.endsWith("/") ? `${dir}${name}` : `${dir}/${name}`;
+}
+
+/** A document's `remote` field, if it's a file from a server. */
+export function sourceOf(data: Record<string, unknown> | undefined): RemoteSource | undefined {
+  const r = data?.remote;
+  if (!r || typeof r !== "object") return undefined;
+  const s = r as Partial<RemoteSource>;
+  return typeof s.server === "string" && typeof s.path === "string" ? (s as RemoteSource) : undefined;
+}
+
+/** Where a remote document's file is: `name: path`, or the server's id when
+ * it's been removed. */
+export function placeOf(source: RemoteSource, servers: readonly RemoteServer[]): string {
+  const server = servers.find((s) => s.id === source.server);
+  return `${server ? server.name : "A removed server"}: ${source.path}`;
+}
+
+const STATES: Record<RemoteState, string> = {
+  saved: "Saved",
+  unsaved: "Not saved yet",
+  saving: "Saving…",
+  offline: "Can't reach the server; trying again",
+  conflict: "Changed on the server too",
+};
+
+/** How a remote document's writing state reads in its status line. */
+export function stateText(s: RemoteStatus | null): string {
+  if (!s) return "Connecting…";
+  const said = STATES[s.state] ?? s.state;
+  return s.error && s.state !== "saved" ? `${said} (${s.error})` : said;
+}
+
+/** A file's size, as a folder listing shows it. */
+export function sizeText(bytes: number | undefined): string {
+  if (bytes === undefined) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** What one of remoted's errors means, for someone opening a file. */
+export function openProblem(code: string, message: string): string {
+  switch (code) {
+    case "unreachable":
+      return `Couldn't reach the server: ${message}`;
+    case "auth_failed":
+      return "The server didn't accept this device's key. Its key is in Settings > Servers; add it to ~/.ssh/authorized_keys on the server.";
+    case "host_key_changed":
+      return "The server's host key has changed since it was added, so it wasn't trusted. Check with whoever runs it, then remove and add it again in Settings > Servers.";
+    case "not_text":
+      return "That file isn't text, so the Editor can't open it.";
+    case "too_big":
+      return "That file is too big to open here (over 10 MB).";
+    case "no_such_file":
+      return "There's no such file or folder on the server.";
+    case "no_such_server":
+      return "That server has been removed. Add it again in Settings > Servers.";
+    default:
+      return message;
+  }
+}
+
+/** A request error's code and message, from whatever was thrown. */
+export function codeOf(e: unknown): { code: string; message: string } {
+  if (e && typeof e === "object") {
+    const o = e as { code?: unknown; message?: unknown };
+    return { code: typeof o.code === "string" ? o.code : "", message: typeof o.message === "string" ? o.message : String(e) };
+  }
+  return { code: "", message: String(e) };
+}

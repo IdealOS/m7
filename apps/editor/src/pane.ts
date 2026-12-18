@@ -9,12 +9,13 @@
 // (Symbols, which lists Markdown's headings too). Comments, moving lines and
 // brackets are the text area's own (the compositor's code actions).
 
-import { button, db, effect, hstack, label, menu, onCleanup, printing, select, signal, textArea, textControl, textField, untrack, vstack, type AppAction, type Doc, type UiNode } from "@idealos/sdk";
+import { button, db, effect, hstack, label, menu, onCleanup, printing, select, signal, textArea, textControl, textField, untrack, vstack, type AppAction, type Doc, type RemoteServer, type UiNode } from "@idealos/sdk";
 import { findBar } from "./find.ts";
 import { historyPanel } from "./history.ts";
 import { formatName, formatNamed, formatOf, FORMATS, isCode, parseTags, syntaxOf, tagsOf, titleOf } from "./library.ts";
 import { blobImages, blobRefs, docLinks, imageLine, saysTitle } from "./markdown.ts";
 import { picker, type Choice } from "./picker.ts";
+import { remoteStatus } from "./remote.ts";
 import { page, preview } from "./preview.ts";
 import { changeBetween, counts, lineCol, onOwnLine, spliced, type Range } from "./text.ts";
 import { chosenIndent, guessIndent, indentName, indentNamed, indentUnit, indexAt, INDENTS, parseLineCol, symbolsOf, type Indent } from "./code.ts";
@@ -43,6 +44,8 @@ export interface PaneProps {
   setFocusMode: (on: boolean) => void;
   remove: (id: string) => void;
   open: (id: string) => void;
+  /** The servers a remote document's file may be on, to say which. */
+  servers: () => RemoteServer[];
   /** Whether the window's document list shows, and showing or hiding it. */
   listShown: () => boolean;
   toggleList: () => void;
@@ -356,6 +359,7 @@ export function documentPane(p: PaneProps): UiNode {
     { gap: 8, padding: 12, grow: 1 },
     toolbar,
     heading,
+    remoteStatus({ doc: p.doc, servers: p.servers, syntax: () => syntaxOf(format()), fail }),
     tags,
     find,
     hstack(
