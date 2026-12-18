@@ -132,8 +132,13 @@ impl Desktop {
             Action::Standard(a) => EditCmd::of(*a),
             _ => None,
         };
+        let code = match action {
+            Action::Standard(a) if a.kind() == protocol::keymap::ActionKind::Edit => edit.is_none(),
+            _ => false,
+        };
         let enabled = match edit {
             Some(cmd) => self.edit_enabled(cmd),
+            None if code => self.code_focus().is_some(),
             None => here.as_ref().is_some_and(|a| a.enabled),
         };
         // Behind an open dialog it can't act, but it's still called what it is.

@@ -102,6 +102,11 @@
     "Mod+9": "show-view-9"
   },
   "text": {
+    "Mod+;": "toggle-comment",
+    "Alt+Up": "move-line-up",
+    "Alt+Down": "move-line-down",
+    "Mod+Shift+D": "duplicate-line",
+    "Mod+Shift+\\": "go-to-bracket",
     "Mod+Up": null,
     "Mod+Backspace": null,
     "Sys+A": null,

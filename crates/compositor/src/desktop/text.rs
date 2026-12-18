@@ -1,6 +1,13 @@
 //! Text fields and areas: editing, undo, the caret, and their keys.
 
+use super::actions::By;
 use super::*;
+use crate::syntax::Syntax;
+use protocol::keymap::Standard;
+
+/// The longest code (in bytes) looked through for a bracket's pair: past it,
+/// none is outlined, so a big file stays quick to move about in.
+const MAX_BRACKET_SCAN: usize = 512 * 1024;
 
 /// A text area's props that mark stretches of its text, and those that say where
 /// on screen they are.
@@ -188,6 +195,7 @@ impl Desktop {
         self.set(node, changes);
         if multiline {
             self.show_gutter(node);
+            self.show_brackets(node);
         }
     }
 
@@ -372,6 +380,79 @@ impl Desktop {
             Value::String(s) if !s.is_empty() && s.chars().all(|c| c == ' ' || c == '\t') => Some(s.clone()),
             _ => None,
         }
+    }
+
+    /// The focused text area, if it's code (it types indents, with `tabs`).
+    pub(super) fn code_focus(&self) -> Option<NodeId> {
+        self.focus.filter(|&n| self.scene.node(n).is_some() && self.tabs(n).is_some())
+    }
+
+    /// Do one of code's editing actions (comments, moving and copying lines,
+    /// brackets) in the focused text area, if it's code. None elsewhere, so the
+    /// keys go on as typing: Alt-Up is still by paragraphs in other text.
+    pub(super) fn code_action(&mut self, action: Standard) -> Option<By> {
+        let node = self.code_focus()?;
+        let syntax = self.scene.node(node).and_then(|n| Syntax::of(&n.props));
+        match action {
+            Standard::ToggleComment => {
+                let (open, close) = syntax.and_then(Syntax::comment)?;
+                self.edit(node, |e| e.toggle_comment(open, close));
+            }
+            Standard::MoveLineUp => self.edit(node, |e| e.move_lines(true)),
+            Standard::MoveLineDown => self.edit(node, |e| e.move_lines(false)),
+            Standard::DuplicateLine => self.edit(node, |e| Some(e.duplicate_lines())),
+            Standard::GoToBracket => {
+                let (_, to) = self.bracket_pair(node)?;
+                self.edit(node, |e| {
+                    e.select_range(to, to);
+                    None
+                });
+            }
+            _ => return None,
+        }
+        Some(By::Widget)
+    }
+
+    /// The bracket by the caret of code area `node` and the one that pairs with
+    /// it, past strings and comments. None in a text too long to look through.
+    fn bracket_pair(&self, node: NodeId) -> Option<(usize, usize)> {
+        let e = self.edits.get(&node)?;
+        if e.selection().is_some() || e.text().len() > MAX_BRACKET_SCAN {
+            return None;
+        }
+        let chars: Vec<char> = e.text().chars().collect();
+        let syntax = self.scene.node(node).and_then(|n| Syntax::of(&n.props));
+        let quoted = syntax.and_then(|s| s.quoted(e.text())).unwrap_or_default();
+        let skip = |i: usize| quoted.get(i).copied().unwrap_or(false);
+        crate::textedit::bracket_pair(&chars, e.caret(), &skip)
+    }
+
+    /// Outline the bracket by code area `node`'s caret and the one it pairs
+    /// with (`_brackets`, rectangles drawn round them), or nothing.
+    fn show_brackets(&mut self, node: NodeId) {
+        let rects = match self.tabs(node).and(self.bracket_pair(node)) {
+            Some((a, b)) => self.bracket_rects(node, [a, b]),
+            None => Value::Null,
+        };
+        if self.prop(node, "_brackets").cloned().unwrap_or(Value::Null) != rects {
+            self.set(node, json!({"_brackets": rects}));
+        }
+    }
+
+    fn bracket_rects(&mut self, node: NodeId, at: [usize; 2]) -> Value {
+        let Some(rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else {
+            return Value::Null;
+        };
+        let font = self.font_of(node);
+        let (pad_l, pad_r) = self.text_pad(node);
+        let width = Some((rect.w - pad_l - pad_r).max(1.0));
+        let text = self.text_value(node);
+        let rects: Vec<Value> = at
+            .into_iter()
+            .flat_map(|i| self.layout.selection_rects(node, &text, &font, width, i, i + 1))
+            .map(|r| json!([r.x, r.y, r.w, r.h]))
+            .collect();
+        Value::Array(rects)
     }
 
     pub(super) fn text_key(&mut self, node: NodeId, key: Key, typing: Typing) {

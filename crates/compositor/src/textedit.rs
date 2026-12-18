@@ -443,6 +443,143 @@ impl Edit {
     }
 }
 
+/// More code editing: comments, moving and copying lines, and brackets.
+impl Edit {
+    /// Comment out the selected lines (or the caret's), or, where every line
+    /// that isn't blank already is, uncomment them. `open` starts a comment
+    /// (`//`, `#`); `close`, if not empty, ends one at the line's end (CSS's
+    /// `*/`). Comments go at the lines' shallowest indent, so they line up.
+    pub fn toggle_comment(&mut self, open: &str, close: &str) -> Option<Splice> {
+        let chars: Vec<char> = self.text.chars().collect();
+        let (start, end) = self.selected_lines(&chars);
+        let block: String = chars[start..end].iter().collect();
+        let is_space = |c: &char| *c == ' ' || *c == '\t';
+        let filled: Vec<&str> = block.split('\n').filter(|l| !l.trim().is_empty()).collect();
+        if filled.is_empty() {
+            return None;
+        }
+        let commented = filled.iter().all(|l| l.trim_start().starts_with(open));
+        let (open_n, close_n) = (open.chars().count() as isize, close.chars().count());
+        if commented {
+            return self.change_lines(|line| {
+                let lead: String = line.chars().take_while(is_space).collect();
+                let rest = &line[lead.len()..];
+                let Some(mut r) = rest.strip_prefix(open) else { return (line.to_owned(), 0) };
+                let space = r.starts_with(' ');
+                if space {
+                    r = &r[1..];
+                }
+                let mut r = r.to_owned();
+                if close_n > 0
+                    && let Some(cut) = r.trim_end().strip_suffix(close)
+                {
+                    r = cut.strip_suffix(' ').unwrap_or(cut).to_owned();
+                }
+                (format!("{lead}{r}"), -(open_n + space as isize))
+            });
+        }
+        let indent = filled.iter().map(|l| l.chars().take_while(is_space).count()).min().unwrap_or(0);
+        self.change_lines(|line| {
+            if line.trim().is_empty() {
+                return (line.to_owned(), 0);
+            }
+            let head: String = line.chars().take(indent).collect();
+            let tail: String = line.chars().skip(indent).collect();
+            let tail = if close.is_empty() { tail } else { format!("{tail} {close}") };
+            (format!("{head}{open} {tail}"), open_n + 1)
+        })
+    }
+
+    /// Swap the selected lines (or the caret's) with the line above, or below
+    /// (`up` false), keeping the selection on them. None at the top (or the
+    /// bottom).
+    pub fn move_lines(&mut self, up: bool) -> Option<Splice> {
+        let chars: Vec<char> = self.text.chars().collect();
+        let (start, end) = self.selected_lines(&chars);
+        let block: String = chars[start..end].iter().collect();
+        let (at, until, new, by) = if up {
+            if start == 0 {
+                return None;
+            }
+            let above = Edit::line_start(&chars, start - 1);
+            let line: String = chars[above..start - 1].iter().collect();
+            (above, end, format!("{block}\n{line}"), -((start - above) as isize))
+        } else {
+            if end >= chars.len() {
+                return None;
+            }
+            let mut below = end + 1;
+            while below < chars.len() && chars[below] != '\n' {
+                below += 1;
+            }
+            let line: String = chars[end + 1..below].iter().collect();
+            (start, below, format!("{line}\n{block}"), (below - end) as isize)
+        };
+        let (b0, b1) = (self.byte(at), self.byte(until));
+        self.text.replace_range(b0..b1, &new);
+        self.caret = self.caret.saturating_add_signed(by);
+        self.anchor = self.anchor.map(|a| a.saturating_add_signed(by));
+        Some(Splice { at, delete: until - at, insert: new })
+    }
+
+    /// Copy the selected lines (or the caret's) below themselves, and select
+    /// the copy as they were selected.
+    pub fn duplicate_lines(&mut self) -> Splice {
+        let chars: Vec<char> = self.text.chars().collect();
+        let (start, end) = self.selected_lines(&chars);
+        let block: String = chars[start..end].iter().collect();
+        let insert = format!("\n{block}");
+        let b = self.byte(end);
+        self.text.insert_str(b, &insert);
+        let by = end - start + 1;
+        self.caret += by;
+        self.anchor = self.anchor.map(|a| a + by);
+        Splice { at: end, delete: 0, insert }
+    }
+}
+
+/// The brackets that pair: what opens, what closes.
+const PAIRS: [(char, char); 3] = [('(', ')'), ('[', ']'), ('{', '}')];
+
+/// The bracket by the caret at `caret` and the one that pairs with it: the
+/// bracket just after the caret, or else the one just before. Brackets where
+/// `skip` is true (in strings and comments) don't count. None where there's
+/// no bracket by the caret, or nothing pairs with it.
+pub fn bracket_pair(chars: &[char], caret: usize, skip: &dyn Fn(usize) -> bool) -> Option<(usize, usize)> {
+    let is_bracket =
+        |i: usize| chars.get(i).is_some_and(|c| PAIRS.iter().any(|(o, cl)| c == o || c == cl)) && !skip(i);
+    let at = [Some(caret), caret.checked_sub(1)].into_iter().flatten().find(|&i| is_bracket(i))?;
+    let c = chars[at];
+    let (open, close, forward) = match PAIRS.iter().find(|(o, cl)| c == *o || c == *cl) {
+        Some(&(o, cl)) => (o, cl, c == o),
+        None => return None,
+    };
+    let mut depth = 0usize;
+    let mut i = at;
+    loop {
+        if forward {
+            i += 1;
+            if i >= chars.len() {
+                return None;
+            }
+        } else {
+            i = i.checked_sub(1)?;
+        }
+        if skip(i) {
+            continue;
+        }
+        let (deeper, back) = if forward { (open, close) } else { (close, open) };
+        if chars[i] == deeper {
+            depth += 1;
+        } else if chars[i] == back {
+            if depth == 0 {
+                return Some((at, i));
+            }
+            depth -= 1;
+        }
+    }
+}
+
 /// Where position `i` goes when the text between `prefix` and `old_end` is
 /// replaced by text ending at `new_end` (see [`Edit::follow`]).
 fn moved_through(i: usize, prefix: usize, old_end: usize, new_end: usize) -> usize {
@@ -457,6 +594,83 @@ fn moved_through(i: usize, prefix: usize, old_end: usize, new_end: usize) -> usi
 
 #[cfg(test)]
 mod tests {
+    fn code(text: &str, anchor: usize, caret: usize) -> Edit {
+        let mut e = Edit::new(text);
+        e.select_range(anchor, caret);
+        e
+    }
+
+    #[test]
+    fn comments_toggle_at_the_shallowest_indent() {
+        let mut e = code("fn a() {\n    x();\n\n  y();\n}", 9, 24);
+        e.toggle_comment("//", "").unwrap();
+        assert_eq!(e.text(), "fn a() {\n  //   x();\n\n  // y();\n}");
+        // Again: uncommented, as it was.
+        e.toggle_comment("//", "").unwrap();
+        assert_eq!(e.text(), "fn a() {\n    x();\n\n  y();\n}");
+        // A line already commented among others that aren't: all get one.
+        let mut e = code("# a\nb", 0, 5);
+        e.toggle_comment("#", "").unwrap();
+        assert_eq!(e.text(), "# # a\n# b");
+        // CSS comments close at the line's end.
+        let mut e = code("a { color: red; }", 3, 3);
+        e.toggle_comment("/*", "*/").unwrap();
+        assert_eq!(e.text(), "/* a { color: red; } */");
+        e.toggle_comment("/*", "*/").unwrap();
+        assert_eq!(e.text(), "a { color: red; }");
+        // The caret stays on its text.
+        let mut e = code("let x;", 4, 4);
+        e.toggle_comment("//", "").unwrap();
+        assert_eq!((e.text(), e.caret()), ("// let x;", 7));
+        assert_eq!(code("\n\n", 0, 0).toggle_comment("//", ""), None);
+    }
+
+    #[test]
+    fn lines_move_up_and_down_with_their_selection() {
+        let mut e = code("a\nb\nc", 2, 2);
+        let s = e.move_lines(true).unwrap();
+        assert_eq!((e.text(), e.caret()), ("b\na\nc", 0));
+        assert_eq!(s, Splice { at: 0, delete: 3, insert: "b\na".into() });
+        assert_eq!(e.move_lines(true), None);
+        e.move_lines(false).unwrap();
+        e.move_lines(false).unwrap();
+        assert_eq!((e.text(), e.caret()), ("a\nc\nb", 4));
+        assert_eq!(e.move_lines(false), None);
+        // Two lines together, still selected.
+        let mut e = code("1\n2\n3\n4", 2, 5);
+        e.move_lines(false).unwrap();
+        assert_eq!(e.text(), "1\n4\n2\n3");
+        assert_eq!(e.selected_text(), "2\n3");
+    }
+
+    #[test]
+    fn duplicating_copies_the_lines_below_and_selects_the_copy() {
+        let mut e = code("a\nbc\nd", 4, 4);
+        let s = e.duplicate_lines();
+        assert_eq!((e.text(), e.caret()), ("a\nbc\nbc\nd", 7));
+        assert_eq!(s, Splice { at: 4, delete: 0, insert: "\nbc".into() });
+        let mut e = code("x\ny", 0, 3);
+        e.duplicate_lines();
+        assert_eq!(e.text(), "x\ny\nx\ny");
+        assert_eq!(e.selected_text(), "x\ny");
+    }
+
+    #[test]
+    fn brackets_pair_past_strings_and_comments() {
+        let chars: Vec<char> = "f(a[1], \")\", {b}) // )".chars().collect();
+        let quoted = |i: usize| (8..11).contains(&i) || i >= 18;
+        let none = |_: usize| false;
+        // After the caret, or before it.
+        assert_eq!(super::bracket_pair(&chars, 1, &quoted), Some((1, 16)));
+        assert_eq!(super::bracket_pair(&chars, 17, &quoted), Some((16, 1)));
+        assert_eq!(super::bracket_pair(&chars, 3, &quoted), Some((3, 5)));
+        assert_eq!(super::bracket_pair(&chars, 14, &quoted), Some((13, 15)));
+        // Counting the quoted one, it pairs too early.
+        assert_eq!(super::bracket_pair(&chars, 1, &none), Some((1, 9)));
+        assert_eq!(super::bracket_pair(&chars, 0, &quoted), None);
+        assert_eq!(super::bracket_pair(&"((".chars().collect::<Vec<_>>(), 0, &none), None);
+    }
+
     #[test]
     fn apps_select_ranges_and_option_arrows_go_by_paragraph() {
         let mut e = Edit::new("one\ntwo three\nfour");

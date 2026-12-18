@@ -147,7 +147,7 @@ impl Desktop {
             ActionKind::Navigation => Acted::if_by(self.navigate(*action), By::System),
             ActionKind::Edit => match EditCmd::of(*action) {
                 Some(cmd) => Acted { by: self.edit_action(cmd), ..Acted::default() },
-                None => Acted::default(),
+                None => Acted { by: self.code_action(*action), ..Acted::default() },
             },
             ActionKind::App => Acted { by: self.app_action(&(*action).into()), ..Acted::default() },
         }

@@ -218,6 +218,18 @@ The focused widget's, if it can, or else the app's.
 | `paste` | Paste | `Mod+V`, `Mod+Shift+V` (terminal), `Sys+Shift+V` (terminal) |
 | `select-all` | Select All | `Mod+A` |
 
+In code (a text area with `tabs`), and nowhere else: in other text the keys go on as
+typing, so `Alt+Up` and `Alt+Down` still go by paragraphs there. `Mod+/` would be
+the usual key for comments, but it shows the shortcuts everywhere.
+
+| Action | Does | Keys |
+|---|---|---|
+| `toggle-comment` | Comment out the selected lines, or uncomment them | `Mod+;` (text) |
+| `move-line-up` | Move the selected lines up one | `Alt+Up` (text) |
+| `move-line-down` | Move the selected lines down one | `Alt+Down` (text) |
+| `duplicate-line` | Copy the selected lines below themselves | `Mod+Shift+D` (text) |
+| `go-to-bracket` | Move the caret to the bracket that pairs with the one by it | `Mod+Shift+\` (text) |
+
 ### Windows and workspaces
 
 The compositor's. `close-window` and `quit-app` ask the app first, as the close button
