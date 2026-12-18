@@ -72,7 +72,7 @@ export const weather: WidgetKind = {
       untrack(fetchNow);
     });
     return vstack(
-      { padding: [12, 16], gap: 4, grow: 1, justify: "center" },
+      { padding: [12, 16], gap: 4, grow: 1, align: "stretch", justify: "center" },
       hstack(
         { gap: 10, align: "center", hidden: () => !now() },
         icon({ name: () => weatherIcon(now()?.code ?? 0, now()?.isDay ?? true) as IconName, size: 40, color: "$accent" }),
@@ -113,7 +113,7 @@ export const tasks: WidgetKind = {
     const list = memo(() => todayTasks(follow()(), today()));
     const done = (id: string) => db.update(id, { completed: Date.now() }).catch(() => {});
     return vstack(
-      { padding: [10, 12], gap: 6, grow: 1 },
+      { padding: [10, 12], gap: 6, grow: 1, align: "stretch" },
       hstack(
         { gap: 6, align: "center" },
         icon({ name: "sun", size: 14, color: "$accent" }),
@@ -121,14 +121,14 @@ export const tasks: WidgetKind = {
         label({ text: () => (list().length ? String(list().length) : ""), color: "$muted", size: 13 }),
       ),
       vstack(
-        { gap: 4, grow: 1 },
+        { gap: 4, grow: 1, align: "stretch" },
         each(
           () => list().slice(0, 6),
           (t) => t.id,
           (t) =>
             hstack(
               { gap: 6, align: "center" },
-              button({ icon: "circle", class: () => (t().due ? "task-check due" : "task-check"), onClick: () => void done(t().id) }),
+              button({ icon: "circle", class: () => (t().due ? "task-due" : "task-check"), onClick: () => void done(t().id) }),
               label({ text: () => t().title, truncate: true, grow: 1, size: 13 }),
             ),
         ),
@@ -158,7 +158,7 @@ export const news: WidgetKind = {
       void db.update(id, { read: true }).catch(() => {});
     };
     return vstack(
-      { padding: [10, 12], gap: 6, grow: 1 },
+      { padding: [10, 12], gap: 6, grow: 1, align: "stretch" },
       hstack({ gap: 6, align: "center" }, icon({ name: "rss", size: 14, color: "$accent" }), label({ text: "Unread", weight: "bold" })),
       each(
         items,
@@ -182,7 +182,7 @@ const STATS_EVERY = 5_000;
 
 const meterRow = (m: () => Meter | undefined) =>
   vstack(
-    { gap: 3 },
+    { gap: 3, align: "stretch" },
     hstack(
       { gap: 6 },
       label({ text: () => m()?.label ?? "", size: 12, grow: 1 }),
@@ -212,12 +212,12 @@ export const stats: WidgetKind = {
     });
     const rows = memo(() => (sample() ? meters(sample()!) : []));
     return vstack(
-      { padding: [10, 12], gap: 8, grow: 1 },
+      { padding: [10, 12], gap: 8, grow: 1, align: "stretch" },
       each(
         () => rows().map((r) => r.label),
         (l) => l,
         (l) => meterRow(() => rows().find((r) => r.label === l())),
-        { gap: 8 },
+        { gap: 8, align: "stretch" },
       ),
       note(() => (problem() ? `No numbers: ${problem()}` : sample() ? "" : "Reading…")),
     );

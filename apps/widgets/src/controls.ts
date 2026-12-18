@@ -118,10 +118,10 @@ export const caffeine: WidgetKind = {
       sleep.save(0);
     };
     return vstack(
-      { padding: [10, 14], gap: 8, grow: 1 },
+      { padding: [10, 14], gap: 8, grow: 1, align: "stretch" },
       hstack(
         { gap: 10, align: "center" },
-        button({ icon: "coffee", class: () => (awake() ? "caffeine on" : "caffeine"), onClick: flip }),
+        button({ icon: "coffee", class: () => (awake() ? "caffeine-on" : ""), onClick: flip }),
         vstack(
           { gap: 0, grow: 1 },
           label({ text: () => (awake() ? "Staying awake" : "Display sleeps"), weight: "bold" }),
@@ -153,8 +153,8 @@ export const theme: WidgetKind = {
     const dark = () => t.value() === "dark";
     return hstack(
       { padding: [8, 12], gap: 8, align: "center", grow: 1 },
-      button({ icon: "sun", label: "Light", class: () => (dark() ? "theme" : "theme chosen"), grow: 1, onClick: () => t.save("light") }),
-      button({ icon: "moon", label: "Dark", class: () => (dark() ? "theme chosen" : "theme"), grow: 1, onClick: () => t.save("dark") }),
+      button({ icon: "sun", label: "Light", class: () => (dark() ? "" : "theme-chosen"), grow: 1, onClick: () => t.save("light") }),
+      button({ icon: "moon", label: "Dark", class: () => (dark() ? "theme-chosen" : ""), grow: 1, onClick: () => t.save("dark") }),
     );
   },
 };

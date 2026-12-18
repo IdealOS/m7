@@ -99,6 +99,10 @@ impl Desktop {
         for &id in widgets.iter().rev() {
             self.scene.sink(id);
         }
+        // But over the desktop itself and its photo.
+        for id in [DESKTOP_PHOTO, DESKTOP] {
+            self.scene.sink(id);
+        }
         for id in [
             TOP_BAR,
             MENU,

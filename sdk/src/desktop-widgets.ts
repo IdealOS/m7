@@ -185,8 +185,8 @@ export function widgetHost(options: WidgetHostOptions): void {
         const items = memo(() => kind.menu?.(ctx) ?? []);
         return vstack(
           {
-            w: "fill",
-            h: "fill",
+            grow: 1,
+            align: "stretch",
             contextMenu: () => [...items().map((i) => i.label), REMOVE_WIDGET],
             onContextMenu: (label) => {
               if (label === REMOVE_WIDGET) return remove();

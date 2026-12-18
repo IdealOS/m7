@@ -21,7 +21,7 @@ const clockTick = (w: WidgetContext) => {
 
 export const digitalClock: WidgetKind = {
   name: "Digital Clock",
-  width: 220,
+  width: 240,
   height: 104,
   build(w) {
     const now = clockTick(w);
@@ -31,7 +31,7 @@ export const digitalClock: WidgetKind = {
       { padding: [12, 16], gap: 2, align: "center", justify: "center", grow: 1 },
       label({
         text: () => `${digitalTime(now(), h24(), seconds())}${meridiem(now(), h24()) ? ` ${meridiem(now(), h24())}` : ""}`,
-        size: () => (seconds() ? 32 : 40),
+        size: () => (seconds() ? 30 : 36),
         weight: "bold",
         class: "clock-digits",
       }),

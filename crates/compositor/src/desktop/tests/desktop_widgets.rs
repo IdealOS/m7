@@ -63,6 +63,9 @@ fn widgets_stay_under_app_windows_which_keep_the_keyboard() {
         order.iter().position(|&f| f == widget) < order.iter().position(|&f| f == app_frame)
     };
     assert!(below(&d), "opened under the window that was there");
+    let order = d.scene.top_level();
+    let at = |id| order.iter().position(|&f| f == id);
+    assert!(at(DESKTOP).is_some() && at(DESKTOP) < at(widget), "but over the desktop: {order:?}");
     click(&mut d, (950.0, 550.0));
     assert!(below(&d), "a click on it doesn't bring it up");
     assert_eq!(d.top_window(), Some(app_frame), "the keyboard stays with the app");

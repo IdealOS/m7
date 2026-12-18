@@ -1,9 +1,5 @@
 /* The widgets' own look, over the system's. */
 
-.clock-digits {
-  letter-spacing: 1px;
-}
-
 .clock-face {
   background: var(--surface-alt);
   border: 1px solid var(--border);
@@ -24,11 +20,13 @@ button.task-check {
   border-color: transparent;
   color: var(--muted);
   padding: 0;
-  min-height: 18px;
 }
 
-button.task-check.due {
+button.task-due {
+  background: transparent;
+  border-color: transparent;
   color: var(--danger);
+  padding: 0;
 }
 
 .news-row:hover {
@@ -43,8 +41,8 @@ button.task-check.due {
   background: var(--track);
 }
 
-button.caffeine.on,
-button.theme.chosen {
+button.caffeine-on,
+button.theme-chosen {
   background: var(--accent);
   color: var(--accent-text);
 }

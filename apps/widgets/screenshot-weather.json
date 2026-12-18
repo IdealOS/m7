@@ -1,0 +1,24 @@
+{
+  "docs": [
+    {
+      "type": "Widget",
+      "data": {
+        "app": "org.idealos.widgets",
+        "kind": "weather",
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "type": "Setting",
+      "data": {
+        "key": "location.place",
+        "value": {
+          "name": "Eugene",
+          "latitude": 44.05,
+          "longitude": -123.09
+        }
+      }
+    }
+  ]
+}
