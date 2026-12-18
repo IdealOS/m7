@@ -1,13 +1,16 @@
 //! The `remote` service: files on other machines, over SSH, as `TextDocument`s
 //! (see [`protocol::remote`] for the methods and how writing back works).
 //!
-//! [`ssh`] connects and reads and writes files; [`servers`] keeps the servers
+//! [`ssh`] connects and reads and writes files, through `remote-helper` in a
+//! sandbox ([`helper`], [`wire`]); [`servers`] keeps the servers
 //! and their host keys; [`serve`] answers the bus, follows every remote
 //! document through a live query, and writes changed ones back, one at a
 //! time.
 
+pub mod helper;
 pub mod servers;
 pub mod ssh;
+pub mod wire;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -32,6 +35,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 pub use servers::Servers;
+pub use ssh::Helper;
 use ssh::{Conn, Failure};
 
 /// The document type remote files become.
@@ -47,11 +51,17 @@ pub struct Config {
     pub write_after: Duration,
     /// How long after a write couldn't reach its server it's tried again.
     pub retry: Duration,
+    /// The program that speaks SSH, and whether to sandbox it.
+    pub helper: Helper,
 }
 
 impl Default for Config {
     fn default() -> Config {
-        Config { write_after: Duration::from_millis(WRITE_AFTER_MS), retry: Duration::from_millis(RETRY_MS) }
+        Config {
+            write_after: Duration::from_millis(WRITE_AFTER_MS),
+            retry: Duration::from_millis(RETRY_MS),
+            helper: Helper::beside_me(),
+        }
     }
 }
 
@@ -181,7 +191,7 @@ impl Remote {
             .cloned()
             .ok_or_else(|| Failure::new(code::NO_SUCH_SERVER, format!("there's no server {id}")))?;
         let key = self.key().await.map_err(|e| Failure::new(code::UNREACHABLE, e.message))?;
-        let conn = Rc::new(Conn::open(&server, key).await?);
+        let conn = Rc::new(Conn::open(&self.config.helper, &server, &key).await?);
         log::info!("remoted: connected to {}@{}:{}", server.user, server.host, server.port);
         self.conns.borrow_mut().insert(id.to_owned(), conn.clone());
         Ok(conn)
@@ -514,9 +524,13 @@ impl Remote {
             }
             method::PROBE => {
                 let p: RemoteProbeParams = parse(params)?;
-                let key = ssh::probe(p.host.trim(), p.port.unwrap_or(protocol::remote::DEFAULT_PORT))
-                    .await
-                    .map_err(failure)?;
+                let key = ssh::probe(
+                    &self.config.helper,
+                    p.host.trim(),
+                    p.port.unwrap_or(protocol::remote::DEFAULT_PORT),
+                )
+                .await
+                .map_err(failure)?;
                 Ok(to_value(RemoteProbeResult {
                     host_key: ssh::openssh(&key),
                     fingerprint: ssh::fingerprint(&key),
