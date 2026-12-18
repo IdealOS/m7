@@ -153,9 +153,12 @@ export const news: WidgetKind = {
     const items = memo(() => docs().map(newsItem));
     // For "5m ago": once a minute is enough.
     const now = w.tick(60_000);
+    // In Feeds, which marks it read; if Feeds can't be had, the article on the web.
     const open = (id: string, link: string | null) => {
-      if (link) void request("session", "open_url", { url: link }).catch(() => {});
-      void db.update(id, { read: true }).catch(() => {});
+      request("session", "open", { doc: id }).catch(() => {
+        if (link) void request("session", "open_url", { url: link }).catch(() => {});
+        void db.update(id, { read: true }).catch(() => {});
+      });
     };
     return vstack(
       { padding: [10, 12], gap: 6, grow: 1, align: "stretch" },

@@ -7,6 +7,7 @@
     "id": "org.idealos.feeds",
     "name": "Feeds",
     "autostart": false,
+    "opens": ["FeedItem"],
     "permissions": [
       { "capability": "service:feed" },
       { "capability": "service:session" },

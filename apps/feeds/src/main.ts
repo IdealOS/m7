@@ -8,7 +8,8 @@
 // Web pages (an item's own page, a link in it) open in the Web app, through
 // session's `open_url`.
 // Opening an item marks it read; starring one keeps it (feedd drops old
-// items, but never starred ones).
+// items, but never starred ones). An item opened from elsewhere (the news
+// desktop widget, through session's `open`) is shown under All items.
 
 import style from "./style.css";
 import {
@@ -37,6 +38,7 @@ import {
   untrack,
   virtualList,
   vstack,
+  type AppWindow,
   type UiNode,
 } from "@idealos/sdk";
 import {
@@ -66,7 +68,8 @@ const FEED_ROW = 30;
 /** An item's row: three lines (feed and when, the title, the summary). */
 const ITEM_ROW = 78;
 
-await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
+let win: AppWindow | null = null;
+win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
   const feedDocs = db.live({ type: "Feed", limit: 1000 });
   const itemDocs = db.live({ type: "FeedItem", orderBy: [["date", "desc"]], limit: 5000, fields: ITEM_FIELDS });
   onCleanup(() => {
@@ -121,6 +124,25 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
     setShownLink(null);
     if (i && !i.read) markRead([i.id], true);
   };
+  /** Show item `id`, opened from elsewhere, and bring the window forward. */
+  const showItem = (id: string) => {
+    setChoice({ kind: "all" });
+    setSearch("");
+    setConfirming(null);
+    setOpenId(id);
+    setShownLink(null);
+    markRead([id], true);
+    void win?.raise();
+  };
+  const stopOpens = opens.onOpen(
+    (doc, type) => {
+      if (type === "FeedItem") showItem(doc);
+    },
+    (e) => {
+      if (e) console.error("Feeds stopped hearing of items to open:", e.message);
+    },
+  );
+  onCleanup(stopOpens);
   const subscribe = async () => {
     setProblem("");
     const r = feedUrl(typed());
