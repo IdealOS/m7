@@ -1,0 +1,50 @@
+/* The widgets' own look, over the system's. */
+
+.clock-digits {
+  letter-spacing: 1px;
+}
+
+.clock-face {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.artwork {
+  background: var(--surface-alt);
+  border-radius: 6px;
+}
+
+button.flat {
+  background: transparent;
+  border-color: transparent;
+}
+
+button.task-check {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding: 0;
+  min-height: 18px;
+}
+
+button.task-check.due {
+  color: var(--danger);
+}
+
+.news-row:hover {
+  background: var(--control-hover);
+}
+
+.meter {
+  border-radius: 3px;
+}
+
+.meter-track {
+  background: var(--track);
+}
+
+button.caffeine.on,
+button.theme.chosen {
+  background: var(--accent);
+  color: var(--accent-text);
+}
