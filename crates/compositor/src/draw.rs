@@ -1181,6 +1181,17 @@ pub fn draw(
                     o.quad_clipped(under, line, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
                 }
             }
+            // Code's bracket by the caret and its pair (`_brackets`): outlined,
+            // while the area has the focus.
+            if focused && let Some(Value::Array(brackets)) = p.get("_brackets") {
+                let Rgba([r, g, b, _]) = style.var("accent");
+                for m in brackets {
+                    let n = |i: usize| m.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let at = Rect { x: origin.0 + n(0), y: origin.1 + n(1), w: n(2).max(4.0), h: n(3) };
+                    let (fill, edge) = (Rgba([r, g, b, 30]), Rgba([r, g, b, 200]));
+                    o.quad_clipped(at, fill, edge, 1.0, 2.0, inner_clip);
+                }
+            }
             let width = if multiline { inner.w } else { 0.0 };
             let text_rect =
                 Rect { x: origin.0, y: origin.1, w: width, h: if multiline { inner.h + sy } else { line } };

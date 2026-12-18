@@ -126,6 +126,11 @@ actions! {
         Copy "copy" "Copy",
         Paste "paste" "Paste",
         SelectAll "select-all" "Select All",
+        ToggleComment "toggle-comment" "Comment Lines",
+        MoveLineUp "move-line-up" "Move Line Up",
+        MoveLineDown "move-line-down" "Move Line Down",
+        DuplicateLine "duplicate-line" "Duplicate Line",
+        GoToBracket "go-to-bracket" "Go to Matching Bracket",
     }
     App {
         NewDocument "new-document" "New",

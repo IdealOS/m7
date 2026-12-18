@@ -5,7 +5,9 @@
 //
 // Code (a format in a language) is edited as code: numbered lines, Tab and
 // Enter keeping indents in the document's indent (chosen in the status line,
-// or guessed from its text), and Go to Line.
+// or guessed from its text), Go to Line, and a list of what the code defines
+// (Symbols, which lists Markdown's headings too). Comments, moving lines and
+// brackets are the text area's own (the compositor's code actions).
 
 import { button, db, effect, hstack, label, menu, onCleanup, printing, select, signal, textArea, textControl, textField, untrack, vstack, type AppAction, type Doc, type UiNode } from "@idealos/sdk";
 import { findBar } from "./find.ts";
@@ -15,7 +17,7 @@ import { blobImages, blobRefs, docLinks, imageLine, saysTitle } from "./markdown
 import { picker, type Choice } from "./picker.ts";
 import { page, preview } from "./preview.ts";
 import { changeBetween, counts, lineCol, onOwnLine, spliced, type Range } from "./text.ts";
-import { chosenIndent, guessIndent, indentName, indentNamed, indentUnit, indexAt, INDENTS, parseLineCol, type Indent } from "./code.ts";
+import { chosenIndent, guessIndent, indentName, indentNamed, indentUnit, indexAt, INDENTS, parseLineCol, symbolsOf, type Indent } from "./code.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
 export type Mode = "sans" | "serif" | "mono";
@@ -57,7 +59,7 @@ export function documentPane(p: PaneProps): UiNode {
   const [text, setText] = signal(str(untrack(p.doc)?.data.body));
   const [selection, setSelection] = signal<Range>([0, 0]);
   const [finding, setFinding] = signal(false);
-  const [picking, setPicking] = signal<"link" | "image" | null>(null);
+  const [picking, setPicking] = signal<"link" | "image" | "symbols" | null>(null);
   const [images, setImages] = signal<Choice[]>([]);
   const body = textControl();
   const findField = textControl();
@@ -243,10 +245,23 @@ export function documentPane(p: PaneProps): UiNode {
     closeGoTo();
     body.select(at, at);
   };
+  // Symbols: what the code defines (or Markdown's headings), to go to one.
+  const hasSymbols = () => code() || markdown();
+  const symbolChoices = (): Choice[] =>
+    symbolsOf(untrack(text), format()).map((s) => ({
+      key: `${s.line}`,
+      label: `${" ".repeat(Math.min(s.depth, 12))}${s.name}  ·  ${s.kind}, line ${s.line}`,
+    }));
+  const goToLine = (line: number) => {
+    const at = indexAt(untrack(text), line, 1);
+    body.select(at, at);
+    body.focus();
+  };
   p.onActions(() => [
     { id: "print", run: askToPrint },
     { id: "find", enabled: !plain(), run: openFind },
     { id: "editor.go-to-line", label: "Go to Line…", run: openGoTo },
+    { id: "editor.symbols", label: "Symbols…", enabled: hasSymbols(), run: () => setPicking("symbols") },
   ]);
   onCleanup(() => p.onActions(() => []));
 
@@ -254,6 +269,7 @@ export function documentPane(p: PaneProps): UiNode {
     { gap: 8, align: "center", hidden: plain },
     button({ icon: () => (p.listShown() ? "panel-left-close" : "panel-left-open"), label: "", onClick: p.toggleList }),
     button({ label: "Find", onClick: openFind }),
+    button({ label: "Symbols", hidden: () => !hasSymbols(), onClick: () => setPicking("symbols") }),
     button({ label: "Preview", hidden: () => !markdown(), class: () => (p.panel() === "preview" ? "primary" : ""), onClick: () => togglePanel("preview") }),
     button({ label: "History", class: () => (p.panel() === "history" ? "primary" : ""), onClick: () => togglePanel("history") }),
     menu({ label: "Insert", options: [LINK, IMAGE], hidden: () => !markdown(), onChoose: (o) => openPicker(o === LINK ? "link" : "image") }),
@@ -362,15 +378,18 @@ export function documentPane(p: PaneProps): UiNode {
       button({ label: "Leave focus mode", hidden: () => !p.focusMode(), onClick: () => p.setFocusMode(false) }),
     ),
     picker({
-      title: () => (picking() === "image" ? "Show an image" : "Link to a document"),
+      title: () => ({ image: "Show an image", symbols: "Go to a symbol", link: "Link to a document" })[picking() ?? "link"],
       shown: () => picking() !== null,
-      choices: () => (picking() === "image" ? images() : docChoices()),
-      empty: () => (picking() === "image" ? "No images stored yet." : "No other documents yet."),
+      choices: () => ({ image: images, symbols: symbolChoices, link: docChoices })[picking() ?? "link"](),
+      empty: () =>
+        ({ image: "No images stored yet.", symbols: "Nothing defined here yet.", link: "No other documents yet." })[picking() ?? "link"],
       onCancel: () => setPicking(null),
       onPick: (key) => {
         const which = picking();
         setPicking(null);
-        if (which === "link") {
+        if (which === "symbols") {
+          goToLine(Number(key));
+        } else if (which === "link") {
           const d = p.docs().find((x) => x.id === key);
           void insert(`[${d ? titleOf(d) : "a document"}](doc:${key})`).catch(fail);
         } else {

@@ -30,7 +30,20 @@ import { countText } from "../../../sdk/src/count.ts";
 const ANY_FORMAT = "Any format";
 const ANY_TAG = "Any tag";
 
-const MENU = ["new-document", "new-window", "find", "editor.go-to-line", "print"].map((action) => ({ action }));
+// Code's editing actions are the text area's own: dimmed where the body isn't code.
+const MENU = [
+  "new-document",
+  "new-window",
+  "find",
+  "editor.go-to-line",
+  "editor.symbols",
+  "toggle-comment",
+  "move-line-up",
+  "move-line-down",
+  "duplicate-line",
+  "go-to-bracket",
+  "print",
+].map((action) => ({ action }));
 
 /** How long a window that chose its own document on opening may still take
  * one opened in the app instead (the one the app was started for). */

@@ -1,3 +1,4 @@
 {
-  "Mod+L": "editor.go-to-line"
+  "Mod+L": "editor.go-to-line",
+  "Mod+Shift+O": "editor.symbols"
 }

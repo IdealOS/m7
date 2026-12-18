@@ -742,3 +742,65 @@ fn code_text_areas_number_lines_and_type_indents() {
     d.relayout();
     assert_eq!(prop(&d, area, "_gutter"), Value::Null);
 }
+
+/// Code's own editing keys, in a text area with `tabs`: Mod-; comments lines
+/// out and back, Alt-Up and Alt-Down move them, Mod-Shift-D copies them, and
+/// the bracket by the caret is outlined with its pair, which Mod-Shift-\ goes
+/// to. In other text the keys are typing: Alt-Up goes by paragraphs.
+#[test]
+fn code_text_areas_comment_move_and_pair_brackets() {
+    let mut d = desk();
+    let text = "fn a() {\n    b(\")\");\n}\nlast";
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"x": 10, "y": 10, "w": 300, "h": 200, "value": text, "tabs": "    ", "syntax": "rust"}},
+            {"op": "create", "id": 3, "type": "text_area", "props": {"x": 10, "y": 220, "w": 300, "h": 100, "value": "one\n\ntwo"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    d.relayout();
+    let with = |key: Key, mods: Mods| Input::Key { key, mods };
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let cmd_shift = Mods { logo: true, shift: true, ..Mods::default() };
+    let alt = Mods { alt: true, ..Mods::default() };
+    // The caret before the first `{` (a click puts it somewhere; Home goes to
+    // the text's start, then right seven).
+    let at = center(&mut d, area);
+    click(&mut d, at);
+    d.input(with(Key::Home, cmd));
+    for _ in 0..7 {
+        key(&mut d, Key::Right);
+    }
+    assert_eq!(d.edits[&area].caret(), 7);
+    let brackets = prop(&d, area, "_brackets");
+    assert_eq!(brackets.as_array().map(Vec::len), Some(2), "both brackets outlined: {brackets}");
+    // To its pair, past the `)` in the string.
+    d.input(with(Key::Char('\\'), cmd_shift));
+    assert_eq!(d.edits[&area].caret(), 21, "before the closing brace");
+    // Comment the line out and back.
+    d.input(with(Key::Up, Mods::default()));
+    d.input(with(Key::Char(';'), cmd));
+    assert_eq!(d.edits[&area].text(), "fn a() {\n    // b(\")\");\n}\nlast");
+    d.input(with(Key::Char(';'), cmd));
+    assert_eq!(d.edits[&area].text(), text);
+    // Move it down, past the `}`, and back up; copy it.
+    d.input(with(Key::Down, alt));
+    assert_eq!(d.edits[&area].text(), "fn a() {\n}\n    b(\")\");\nlast");
+    d.input(with(Key::Up, alt));
+    assert_eq!(d.edits[&area].text(), text);
+    d.input(with(Key::Char('d'), cmd_shift));
+    assert_eq!(d.edits[&area].text(), "fn a() {\n    b(\")\");\n    b(\")\");\n}\nlast");
+    // Plain text: Alt-Up is a paragraph move, and nothing is commented.
+    let plain = global(&d, w, 3);
+    let at = center(&mut d, plain);
+    click(&mut d, at);
+    d.input(with(Key::End, cmd));
+    d.input(with(Key::Up, alt));
+    d.input(with(Key::Char(';'), cmd));
+    assert_eq!(d.edits[&plain].text(), "one\n\ntwo", "unchanged");
+    assert_eq!(prop(&d, plain, "_brackets"), Value::Null);
+}

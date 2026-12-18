@@ -127,6 +127,47 @@ impl Syntax {
     }
 }
 
+impl Syntax {
+    /// How a line is commented out: what starts the comment, and what ends it
+    /// (empty where the line's end does). None where nothing comments (JSON).
+    pub fn comment(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Syntax::Markdown => Some(("<!--", "-->")),
+            Syntax::Code(lang) => {
+                let def = lang.def();
+                match def.line_comments.first() {
+                    Some(open) => Some((open, "")),
+                    None => def.block_comment,
+                }
+            }
+        }
+    }
+
+    /// Which characters of `text` are in strings or comments, where brackets
+    /// don't count. None for Markdown, whose brackets are prose.
+    pub fn quoted(self, text: &str) -> Option<Vec<bool>> {
+        let Syntax::Code(_) = self else { return None };
+        let mut out = Vec::with_capacity(text.len());
+        let mut state = State::Normal;
+        for (i, row) in text.split('\n').enumerate() {
+            if i > 0 {
+                out.push(false);
+            }
+            let (spans, next) = line(self, row, state);
+            state = next;
+            let mut spans =
+                spans.iter().filter(|s| matches!(s.role, Role::String | Role::Comment)).peekable();
+            for (at, _) in row.char_indices() {
+                while spans.peek().is_some_and(|s| s.range.end <= at) {
+                    spans.next();
+                }
+                out.push(spans.peek().is_some_and(|s| s.range.contains(&at)));
+            }
+        }
+        Some(out)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lang {
     Rust,
@@ -1111,5 +1152,18 @@ mod tests {
         assert_eq!(Syntax::named("RS"), Some(Syntax::Code(Lang::Rust)));
         assert_eq!(Syntax::named("tsx"), Some(Syntax::Code(Lang::TypeScript)));
         assert_eq!(Syntax::named("cobol"), None);
+    }
+    #[test]
+    fn comments_and_quoted_text_by_language() {
+        let code = |l| Syntax::Code(l);
+        assert_eq!(code(Lang::Rust).comment(), Some(("//", "")));
+        assert_eq!(code(Lang::Python).comment(), Some(("#", "")));
+        assert_eq!(code(Lang::Css).comment(), Some(("/*", "*/")));
+        assert_eq!(code(Lang::Json).comment(), None);
+        assert_eq!(Syntax::Markdown.comment(), Some(("<!--", "-->")));
+        let q = code(Lang::Rust).quoted("f(\")\") // (\nx").unwrap();
+        let shown: String = q.iter().map(|&b| if b { 'q' } else { '.' }).collect();
+        assert_eq!(shown, "..qqq..qqqq..");
+        assert_eq!(Syntax::Markdown.quoted("(x)"), None);
     }
 }
