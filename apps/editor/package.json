@@ -12,7 +12,8 @@
       { "capability": "service:session" },
       { "capability": "service:print" },
       { "type": "TextDocument", "access": ["read", "write", "create"] },
-      { "type": "Image", "access": ["read"] }
+      { "type": "Image", "access": ["read"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.editor.windows"] } } }
     ]
   },
   "scripts": {

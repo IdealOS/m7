@@ -29,6 +29,12 @@ await win.closed;
 - `win.close()` closes it from code. `win.closed` resolves when it's gone,
   either way.
 - An app may open several windows. It keeps running while any is open.
+- `win.raise()` brings a window forward with the keyboard (the one already
+  showing a document opened again, say). It works while one of the app's
+  windows is on top, or just after the user pressed a key or clicked, so an app
+  behind can't take the keyboard; it resolves to whether it did.
+- A button's `onClick` hears `{mod}`: whether Mod was held, to do more with the
+  click (open a document in a new window).
 
 ## Actions
 

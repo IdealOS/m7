@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { ActionDone, AnswerCloseParams, CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
+import type { ActionDone, AnswerCloseParams, CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 
 /** Where this module starts, so debug names pass over its frames. */
@@ -144,6 +144,16 @@ const LISTENED = new Set(["click", "select", "key", "state", "copy", "cut", "pas
 
 type Handler = (value: unknown) => void;
 
+/** A click heard by `onClick`. */
+export interface ClickEvent {
+  /** Mod (Command, or Ctrl on a PC) was held: do more, such as open in a new window. */
+  readonly mod: boolean;
+}
+
+function clickEvent(value: unknown): ClickEvent {
+  return { mod: (value as { mod?: unknown } | null)?.mod === true };
+}
+
 class Win {
   nextId = CONTENT + 1;
   ops: SceneOp[] = [];
@@ -211,7 +221,8 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
     if (k in HANDLERS) {
       if (typeof v === "function") {
         const h = v as Handler;
-        handlers.push([HANDLERS[k], k === "onDragDrop" ? (value) => droppedOn(value, h) : h]);
+        const wrapped: Handler = k === "onDragDrop" ? (value) => droppedOn(value, h) : k === "onClick" ? (value) => h(clickEvent(value)) : h;
+        handlers.push([HANDLERS[k], wrapped]);
       }
       continue;
     }
@@ -589,8 +600,9 @@ export interface ButtonProps extends Common {
   label?: Prop<string>;
   /** An icon drawn before the label. */
   icon?: Prop<IconName>;
-  /** It was clicked, or pressed with Space or Return while it had the focus. */
-  onClick?: () => void;
+  /** It was clicked, or pressed with Space or Return while it had the focus;
+   * `mod` says a click had Mod held. */
+  onClick?: (e: ClickEvent) => void;
   /** The font size of its label, in pixels. */
   size?: Prop<number>;
   /** Its background, as CSS writes a colour or a theme token: better a class in the style sheet. */
@@ -1902,6 +1914,13 @@ export interface AppWindow {
   /** Resolves when the window has closed, by either side. */
   readonly closed: Promise<void>;
   /**
+   * Bring the window forward, with the keyboard (a document opened again that it
+   * already shows, say). Only while one of the app's windows is on top, or just
+   * after the user pressed a key or clicked, so an app behind can't take the
+   * keyboard: resolves to whether it was raised.
+   */
+  raise(): Promise<boolean>;
+  /**
    * Restyle the window with `css` in place of its sheet (null for the system's
    * alone). Resolves to the sheet's mistakes, each also logged as a warning.
    * A function `style` option does this for you as it changes.
@@ -2005,7 +2024,9 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
               building = previous;
             }
           });
-          resolve({ id: event.window, size, close, closed, setStyle });
+          const raise = () =>
+            request<RaiseWindowResult>("compositor", "raise_window", { window: event.window }).then((r) => r.raised);
+          resolve({ id: event.window, size, close, closed, setStyle, raise });
         } else if (event.kind === "event") {
           try {
             w?.handlers.get(event.node)?.get(event.event)?.(event.value);

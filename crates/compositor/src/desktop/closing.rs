@@ -4,7 +4,13 @@
 
 use super::actions::{Acted, By};
 use super::*;
-use protocol::scene::{ActionDone, AnswerCloseParams, CloseAnswer, CloseOutcome, InspectInputResult};
+use protocol::scene::{
+    ActionDone, AnswerCloseParams, CloseAnswer, CloseOutcome, InspectInputResult, RaiseWindowParams,
+};
+
+/// How soon after the user's last key or press an app may raise a window of
+/// its own that isn't on top.
+const RAISE_GRACE: Duration = Duration::from_secs(3);
 
 /// A window whose app was asked to close it and hasn't answered.
 pub(super) struct Closing {
@@ -109,6 +115,24 @@ impl Desktop {
             self.bring_forward(frame);
         }
         Ok(())
+    }
+
+    /// `raise_window`: bring one of the asking app's own windows forward (one
+    /// showing a document opened again, say). So an app behind can't take the
+    /// keyboard, only while one of its windows is on top, or just after the user
+    /// pressed a key or clicked (opening a document in Files). Whether it was.
+    pub(super) fn raise_window(&mut self, from: &Sender, p: RaiseWindowParams) -> Result<bool, String> {
+        if !self.apps.owned_by(p.window, from) {
+            return Err(format!("no window {} of yours", p.window));
+        }
+        let Some(frame) = self.apps.frame_of(p.window) else { return Ok(false) };
+        let ours = self.top_app().is_some_and(|top| matches!(from, Sender::App { app, .. } if *app == top));
+        let just_asked = self.last_asked.is_some_and(|at| at.elapsed() < RAISE_GRACE);
+        if !(ours || just_asked) {
+            return Ok(false);
+        }
+        self.bring_forward(frame);
+        Ok(true)
     }
 
     /// Close the windows whose apps ran out of time at `now`.

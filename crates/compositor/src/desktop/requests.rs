@@ -375,6 +375,13 @@ impl Desktop {
                     Err(e) => self.outbox.push(fail(e)),
                 }
             }
+            method::RAISE_WINDOW => {
+                let raised = parse(params).and_then(|p| self.raise_window(&from, p));
+                self.outbox.push(match raised {
+                    Ok(raised) => Out::Respond { id, result: Ok(json!({"raised": raised})) },
+                    Err(e) => fail(e),
+                });
+            }
             method::ANSWER_CLOSE => {
                 let answered = parse(params).and_then(|p| self.close_answered(&from, p));
                 self.outbox.push(match answered {

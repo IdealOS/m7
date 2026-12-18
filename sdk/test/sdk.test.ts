@@ -228,7 +228,7 @@ test("a window is built once, committed per microtask, and clicks reach handlers
     return vstack(
       { padding: 16, gap: 12 },
       label({ text: () => `Count: ${count()}`, size: 20 }),
-      button({ label: "Add one", onClick: () => setCount((n) => n + 1) }),
+      button({ label: "Add one", onClick: (e) => setCount((n) => n + (e.mod ? 10 : 1)) }),
     );
   });
   const s = host.streams[0];
@@ -256,6 +256,11 @@ test("a window is built once, committed per microtask, and clicks reach handlers
   await tick();
   const second = host.commits()[1];
   assert.deepEqual(second.at(-1), { op: "set", id: labelId, props: { text: "Count: 2" } });
+
+  // A click with Mod held says so.
+  s.part({ kind: "event", node: buttonId, event: "click", value: { mod: true } });
+  await tick();
+  assert.deepEqual(host.commits()[2].at(-1), { op: "set", id: labelId, props: { text: "Count: 12" } });
 
   // The close button closes the window: the request is cancelled.
   s.part({ kind: "close" });

@@ -41,6 +41,9 @@ export interface PaneProps {
   setFocusMode: (on: boolean) => void;
   remove: (id: string) => void;
   open: (id: string) => void;
+  /** Whether the window's document list shows, and showing or hiding it. */
+  listShown: () => boolean;
+  toggleList: () => void;
   fail: (e: Error) => void;
   /** Told what can be done to the document shown, and none when it's gone. */
   onActions: (actions: () => AppAction[]) => void;
@@ -249,6 +252,7 @@ export function documentPane(p: PaneProps): UiNode {
 
   const toolbar = hstack(
     { gap: 8, align: "center", hidden: plain },
+    button({ icon: () => (p.listShown() ? "panel-left-close" : "panel-left-open"), label: "", onClick: p.toggleList }),
     button({ label: "Find", onClick: openFind }),
     button({ label: "Preview", hidden: () => !markdown(), class: () => (p.panel() === "preview" ? "primary" : ""), onClick: () => togglePanel("preview") }),
     button({ label: "History", class: () => (p.panel() === "history" ? "primary" : ""), onClick: () => togglePanel("history") }),

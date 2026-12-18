@@ -1427,8 +1427,10 @@ impl Apps {
     }
 
     /// The pointer came up at (`x`, `y`). If it's still over the node it went down
-    /// on, that's a click: returns the event for the app.
-    pub fn release(&mut self, scene: &mut Scene, x: f32, y: f32) -> Option<Reply> {
+    /// on, that's a click: returns the event for the app. `modded` says Mod (or
+    /// Sys) was held, which the event's value says (`{mod: true}`), so a click
+    /// can do more (open a document in a new window).
+    pub fn release(&mut self, scene: &mut Scene, x: f32, y: f32, modded: bool) -> Option<Reply> {
         let node = self.pressed.take()?;
         scene.apply(SceneOp::Set { id: node, props: props(json!({"pressed": false})) });
         let target = *self.targets.get(&node)?;
@@ -1440,7 +1442,8 @@ impl Apps {
         scene.hit(w.frame, x, y, |id| id == node)?;
         let event = match target {
             Target::Node(_, app_id) => {
-                WindowEvent::Event { node: app_id, event: "click".into(), value: None }
+                let value = modded.then(|| serde_json::json!({"mod": true}));
+                WindowEvent::Event { node: app_id, event: "click".into(), value }
             }
             Target::Close(window) => {
                 self.close = Some(window);
@@ -1667,7 +1670,7 @@ mod tests {
         assert!(apps.press(&mut scene, frame, bx, by));
         let pressed = apps.windows[&w].ids[&4];
         assert_eq!(scene.node(pressed).unwrap().props["pressed"], true);
-        let reply = apps.release(&mut scene, bx, by).unwrap();
+        let reply = apps.release(&mut scene, bx, by, false).unwrap();
         assert_eq!(
             reply,
             Reply { request: 77, event: WindowEvent::Event { node: 4, event: "click".into(), value: None } }
@@ -1681,7 +1684,7 @@ mod tests {
 
         // A press dragged off the button before release is no click.
         assert!(apps.press(&mut scene, frame, bx, by));
-        assert_eq!(apps.release(&mut scene, 1.0, 1.0), None);
+        assert_eq!(apps.release(&mut scene, 1.0, 1.0, false), None);
         // Pressing the label (which doesn't listen) is no press at all.
         let label = apps.windows[&w].ids[&3];
         let list = scene.draw_list();
@@ -1701,7 +1704,7 @@ mod tests {
         // The close button is at the title bar's left end.
         let (cx, cy) = (r.x + 22.0, r.y + 18.0);
         assert!(apps.press(&mut scene, frame, cx, cy));
-        assert_eq!(apps.release(&mut scene, cx, cy), None);
+        assert_eq!(apps.release(&mut scene, cx, cy, false), None);
         assert!(apps.take_close().is_some());
         assert!(scene.node(frame).is_some(), "the app decides");
 

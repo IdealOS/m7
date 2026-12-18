@@ -212,3 +212,53 @@ fn a_script_hears_how_a_close_ended() {
     assert_eq!(how(&answer(&mut d, one, "refuse"), 64), None);
     assert_eq!(how(&d.call(Call::Cancel { id: 10 }), 64), Some(json!("refuse")));
 }
+
+/// `raise_window` brings one of the asking app's windows forward while one of
+/// its windows is on top, or just after the user pressed a key or clicked;
+/// otherwise it says it didn't. Another app's window isn't the asker's to raise.
+#[test]
+fn an_app_raises_its_own_window_only_when_the_user_is_with_it() {
+    let mut d = desk();
+    let first = open(&mut d, 7, json!([]));
+    let second = open(&mut d, 8, json!([]));
+    let raise = |d: &mut Desktop, window: u64, from: Option<Sender>| {
+        let call = Call::Request {
+            id: 95,
+            from,
+            method: "raise_window".into(),
+            params: json!({"window": window}),
+            stream: false,
+        };
+        match &d.call(call)[..] {
+            [Out::Respond { result: Ok(v), .. }] => Ok(v["raised"].as_bool().unwrap()),
+            [Out::Respond { result: Err(e), .. }] => Err(e.message.clone()),
+            out => panic!("{out:?}"),
+        }
+    };
+    let top = |d: &Desktop| d.top_window();
+    // Its own window on top: it may raise another of its own.
+    assert_eq!(raise(&mut d, first, app()), Ok(true));
+    assert_eq!(top(&d), d.apps.frame_of(first));
+    // Another app's window on top, and nothing pressed lately: no.
+    let other = Some(Sender::App { app: "org.example.other".into(), conn: 99 });
+    let out = d.call(Call::Request {
+        id: 96,
+        from: other.clone(),
+        method: "open_window".into(),
+        params: json!({"title": "Other", "width": 200, "height": 100}),
+        stream: true,
+    });
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let WindowEvent::Opened { window: theirs, .. } = serde_json::from_value(data.clone()).unwrap() else {
+        panic!()
+    };
+    assert_eq!(raise(&mut d, second, app()), Ok(false));
+    assert_eq!(top(&d), d.apps.frame_of(theirs));
+    // Just after a key (opening a document, say): yes.
+    d.input(Input::Key { key: Key::Char('x'), mods: Mods::default() });
+    assert_eq!(raise(&mut d, second, app()), Ok(true));
+    assert_eq!(top(&d), d.apps.frame_of(second));
+    // Never another app's.
+    assert!(raise(&mut d, theirs, app()).is_err());
+    assert_eq!(raise(&mut d, theirs, other), Ok(true), "its own, while the key is recent");
+}

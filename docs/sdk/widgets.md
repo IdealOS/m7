@@ -76,7 +76,7 @@ export default () =>
 | --- | --- | --- |
 | `label` | `Prop<string>` | The text. A button with an `icon` may leave it out to be just the icon. |
 | `icon` | `Prop<IconName>` | An icon drawn before the label. |
-| `onClick` | `() => void` | It was clicked, or pressed with Space or Return while it had the focus. |
+| `onClick` | `(e: ClickEvent) => void` | It was clicked, or pressed with Space or Return while it had the focus; `mod` says a click had Mod held. |
 | `size` | `Prop<number>` | The font size of its label, in pixels. |
 | `color` | `Prop<string>` | Its background, as CSS writes a colour or a theme token: better a class in the style sheet. |
 | `text_color` | `Prop<string>` | Its label's colour, as `color`. |
