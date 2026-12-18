@@ -410,7 +410,7 @@ aren't running: the Clock app's alarms and timers (epic #951). Apps need
 |--------|--------|--------|
 | `set` | `{key, at, note?}` | null: sets the app's wakeup `key` for `at` (milliseconds since the Unix epoch), replacing one with that key. A time already past comes due at once |
 | `cancel` | `{key}` | null, whether or not it was set (or due and not yet heard) |
-| `list` | none | `{wakeups: [{key, at, note?}]}`: those not yet due, soonest first |
+| `list` | none, or `{all: true}` | `{wakeups: [{key, at, note?}]}`: those not yet due, soonest first. With `all`, every app's, each with its `app`: for tools, and apps holding the `wakeups` capability (the Activity Monitor), which get no notes |
 | `wakeups` | none, streamed | a `{key, at, note?}` part as each comes due, those already due first |
 
 A key is 1 to 128 bytes and a note at most 2 KB of JSON; an app may have 100

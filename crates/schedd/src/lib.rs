@@ -11,13 +11,14 @@
 pub mod store;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bus_client::service::{bad_request, error, parse, to_value};
 use bus_client::{Client, Incoming};
 use protocol::bus::{BusError, Sender, code as bus_code, valid_app_id};
+use protocol::perm::{self, capability};
 use protocol::sched::{ListWakeupsParams, SetWakeupParams, WakeupKeyParams, WakeupsResult, code, method};
 use serde_json::{Value, json};
 
@@ -56,6 +57,9 @@ struct Sched {
     listeners: HashMap<String, u64>,
     /// When schedd last asked session to launch each app it's waiting on.
     launched: HashMap<String, Instant>,
+    /// The apps holding the `wakeups` capability, which may list every app's
+    /// wakeups (without notes). None until permd's grants are known.
+    watchers: HashSet<String>,
 }
 
 /// Who asked, and whose wakeups they get: an app's are under its id; a tool's
@@ -65,12 +69,15 @@ struct Who {
     owner: String,
     /// A tool or system service, which may `list` every app's wakeups.
     trusted: bool,
+    /// An app, rather than a tool or service.
+    app: bool,
 }
 
 /// Who `from` is, or the app a tool or service names in `as` (which is taken out of `params`).
 fn who(from: Option<&Sender>, params: &mut Value) -> Result<Who, BusError> {
     let on_behalf = params.as_object_mut().and_then(|p| p.remove("as"));
     let trusted = matches!(from, Some(Sender::Service(_) | Sender::Conn(_)));
+    let app = matches!(from, Some(Sender::App { .. }));
     let owner = match (from, on_behalf) {
         (Some(Sender::App { app, .. }), None) => app.clone(),
         (Some(Sender::App { .. }), Some(_)) => {
@@ -82,14 +89,20 @@ fn who(from: Option<&Sender>, params: &mut Value) -> Result<Who, BusError> {
         (Some(Sender::Conn(n)), None) => format!("conn:{n}"),
         (None, None) => return Err(bad_request("requests need a sender")),
     };
-    Ok(Who { owner, trusted })
+    Ok(Who { owner, trusted, app })
 }
 
 /// Serve `sched` on `bus` (which has claimed it) with the wakeups in `store`,
 /// until the bus closes.
 pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    let sched = Rc::new(RefCell::new(Sched { store, listeners: HashMap::new(), launched: HashMap::new() }));
+    let sched = Rc::new(RefCell::new(Sched {
+        store,
+        listeners: HashMap::new(),
+        launched: HashMap::new(),
+        watchers: HashSet::new(),
+    }));
+    tokio::task::spawn_local(follow_grants(bus.clone(), sched.clone()));
     loop {
         let now = (config.now)();
         let waiting = sched.borrow_mut().store.come_due(now);
@@ -153,10 +166,20 @@ fn handle(
         method::LIST => (|| {
             let p: ListWakeupsParams =
                 if params.is_null() { ListWakeupsParams::default() } else { parse(params)? };
-            if p.all && !who.trusted {
-                return Err(error(bus_code::PERMISSION_DENIED, "only tools may list every app's wakeups"));
+            let watcher = who.app && s.watchers.contains(&app);
+            if p.all && !who.trusted && !watcher {
+                return Err(error(
+                    bus_code::PERMISSION_DENIED,
+                    "only tools and apps holding `wakeups` may list every app's wakeups",
+                ));
             }
-            let wakeups = s.store.list(if p.all { None } else { Some(&app) });
+            let mut wakeups = s.store.list(if p.all { None } else { Some(&app) });
+            if p.all && !who.trusted {
+                // Notes are the business of the app that set them.
+                for w in &mut wakeups {
+                    w.note = Value::Null;
+                }
+            }
             Ok(to_value(WakeupsResult { wakeups }))
         })(),
         method::WAKEUPS => {
@@ -169,6 +192,34 @@ fn handle(
         other => Err(bad_request(format!("sched has no method {other}"))),
     };
     Some(result)
+}
+
+/// Keep up with which apps hold `wakeups`. Until the grants are known, none do.
+async fn follow_grants(bus: Client, sched: Rc<RefCell<Sched>>) {
+    let mut sub = match bus.subscribe(perm::GRANTS_TOPIC).await {
+        Ok(sub) => sub,
+        Err(e) => return log::error!("schedd: can't follow grants: {e}"),
+    };
+    let mut newest = -1;
+    let mut take = |table: Value| match serde_json::from_value::<perm::GrantsResult>(table) {
+        Ok(table) if table.version < newest => {}
+        Ok(table) => {
+            newest = table.version;
+            let all = perm::Rule::capability(capability::WAKEUPS);
+            let watchers = table.grants.into_iter().filter(|g| g.rule == all).map(|g| g.app);
+            sched.borrow_mut().watchers = watchers.collect();
+        }
+        Err(e) => log::warn!("schedd: ignored grants that make no sense: {e}"),
+    };
+    match bus.request(perm::SERVICE, perm::method::GRANTS, json!({})).await {
+        Ok(table) => take(table),
+        Err(e) => log::warn!("schedd: can't read the grants yet: {e}"),
+    }
+    while let Some(p) = sub.next().await {
+        if p.from == Some(Sender::Service(perm::SERVICE.into())) {
+            take(p.data);
+        }
+    }
 }
 
 /// Send `app` its due wakeups if it's listening, or else ask session to start

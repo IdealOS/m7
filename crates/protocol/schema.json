@@ -4536,7 +4536,7 @@
       "properties": {
         "all": {
           "default": false,
-          "description": "Every app's wakeups, each with its `app` (tools and system services only).",
+          "description": "Every app's wakeups, each with its `app`: tools and system services, and\napps holding the `wakeups` capability (who get no notes).",
           "type": "boolean"
         }
       },

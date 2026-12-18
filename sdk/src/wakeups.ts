@@ -33,6 +33,12 @@ export async function list(): Promise<Wakeup[]> {
   return (await request<WakeupsResult>("sched", "list", {})).wakeups;
 }
 
+/** Every app's wakeups not yet due, soonest first, each with its `app` and
+ * without its note. Needs the `wakeups` capability (the Activity Monitor). */
+export async function listAll(): Promise<Wakeup[]> {
+  return (await request<WakeupsResult>("sched", "list", { all: true })).wakeups;
+}
+
 /** Call `onWake` with each of the app's wakeups as it comes due, those
  * already due (the one that started the app) first. Returns a function that
  * stops listening. `onEnd` hears if schedd ends the stream (it restarted,

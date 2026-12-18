@@ -86,10 +86,15 @@ struct Args {
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
 /// database (other apps would see it, so only an app that asks gets it).
 ///
+/// `wakeups` are set with schedd before the app starts, as other apps would
+/// have: `{"app": "org.idealos.clock", "key": "alarm:1", "in": 3600000}`, due
+/// `in` ms after [`NOW`] (the Activity Monitor's Scheduled tab).
+///
 /// The password vault always holds a few made-up logins, unlocked;
 /// `"vault": "locked"` locks it and `"vault": "empty"` leaves it not set up.
 struct Setup {
     docs: Vec<Value>,
+    wakeups: Vec<Value>,
     steps: Vec<Step>,
     mail: bool,
     vault: Vault,
@@ -116,6 +121,7 @@ impl Default for Setup {
     fn default() -> Setup {
         Setup {
             docs: Vec::new(),
+            wakeups: Vec::new(),
             steps: Vec::new(),
             mail: false,
             vault: Vault::Unlocked,
@@ -182,8 +188,18 @@ impl Setup {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(at(&"\"fit\" is true or false")),
         };
+        let wakeups = list("wakeups")?;
+        for w in &wakeups {
+            let ok = w.get("app").is_some_and(Value::is_string)
+                && w.get("key").is_some_and(Value::is_string)
+                && w.get("in").is_some_and(Value::is_i64);
+            if !ok {
+                return Err(at(&"a wakeup is {\"app\": \"...\", \"key\": \"...\", \"in\": ms}"));
+            }
+        }
         Ok(Setup {
             docs: list("docs")?,
+            wakeups,
             steps,
             mail,
             vault,
@@ -274,14 +290,15 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let (ready_tx, ready) = std::sync::mpsc::channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
     let (docs, docs_dir, mail, vault) = (setup.docs, setup.dir, setup.mail, setup.vault);
+    let wakeups = setup.wakeups;
     // The images the app ships with, beside its bundle, as installing stores them.
     let assets = args.bundle.parent().map(|d| d.join("assets")).unwrap_or_default();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
-            let started =
-                start_services(&services_socket, &services_dir, &docs, &docs_dir, &assets, mail, vault).await;
+            let seeds = Seeds { docs: &docs, docs_dir: &docs_dir, wakeups: &wakeups };
+            let started = start_services(&services_socket, &services_dir, seeds, &assets, mail, vault).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -399,19 +416,28 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// What the services start holding, from the setup file (see [`Setup`]).
+struct Seeds<'a> {
+    /// The database's documents.
+    docs: &'a [Value],
+    /// Where their `{"file": ...}` blobs are.
+    docs_dir: &'a Path,
+    /// schedd's wakeups.
+    wakeups: &'a [Value],
+}
+
 /// Start the broker on `socket` and the services, with their files in `dir`
-/// and the database holding `docs` (see [`Setup`]; `{"file": ...}` blobs are
-/// in `docs_dir`), and with `mail` maild. They run as tasks on the calling
-/// runtime's local set.
+/// and holding `seeds`, and with `mail` maild. They run as tasks on the
+/// calling runtime's local set.
 async fn start_services(
     socket: &Path,
     dir: &Path,
-    docs: &[Value],
-    docs_dir: &Path,
+    seeds: Seeds<'_>,
     assets: &Path,
     mail: bool,
     vault: Vault,
 ) -> Result<(), String> {
+    let Seeds { docs, docs_dir, wakeups } = seeds;
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
     let claim = async |name: &str| -> Result<Client, String> {
@@ -438,11 +464,13 @@ async fn start_services(
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
     // Wakeups, kept nowhere, by the app's clock (one set for then or before comes due at once).
     let sched = schedd::Config { now: std::rc::Rc::new(|| NOW), ..Default::default() };
-    tokio::task::spawn_local(schedd::serve(
-        claim(protocol::sched::SERVICE).await?,
-        schedd::Store::in_memory(),
-        sched,
-    ));
+    let mut sched_store = schedd::Store::in_memory();
+    for w in wakeups {
+        let (app, key) = (w["app"].as_str().unwrap_or_default(), w["key"].as_str().unwrap_or_default());
+        let at = NOW + w["in"].as_i64().unwrap_or_default();
+        sched_store.set(app, key, at, w.get("note").cloned().unwrap_or_default()).map_err(|r| r.message())?;
+    }
+    tokio::task::spawn_local(schedd::serve(claim(protocol::sched::SERVICE).await?, sched_store, sched));
     // Speech: both voices and the recognizers "installed" (empty files where
     // speechd looks), each utterance a moment's silence that says it took as
     // long as Piper on a Pi 4, and each listen hearing the sample clip's words

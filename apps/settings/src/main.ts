@@ -268,6 +268,7 @@ function describe(g: Grant): string {
     if (c === "service:pty") return "run commands with full access to this device";
     if (c === "service:net") return "change your network connections";
     if (c === "printers") return "see and cancel what every app prints";
+    if (c === "wakeups") return "see when every app has asked to be woken";
     if (c === "service:print") return "print, when you press Print";
     if (c === "service:bluetooth") return "pair and connect Bluetooth devices";
     return c.startsWith("service:") ? `use the ${c.slice(8)} service` : c;

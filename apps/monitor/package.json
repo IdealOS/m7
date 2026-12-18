@@ -8,7 +8,11 @@
     "name": "Activity Monitor",
     "category": "System",
     "autostart": false,
-    "permissions": [{ "capability": "service:sysmon" }]
+    "permissions": [
+      { "capability": "service:sysmon" },
+      { "capability": "service:sched" },
+      { "capability": "wakeups" }
+    ]
   },
   "scripts": {
     "build": "node ../../tools/build-app.ts .",

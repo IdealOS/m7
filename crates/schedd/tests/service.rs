@@ -116,3 +116,96 @@ fn wakes_and_launches_apps() {
         let _ = std::fs::remove_dir_all(&dir);
     });
 }
+
+/// An app holding `wakeups` (the Activity Monitor) lists every app's wakeups,
+/// without their notes; other apps may not, and the grant can be taken back.
+#[test]
+fn wakeups_holders_list_everyones() {
+    let (rt, local) = runtime();
+    local.block_on(&rt, async {
+        let dir = std::env::temp_dir().join(format!("schedd-watch-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = busd::testing::TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+
+        // A stand-in permd that has granted nothing yet.
+        let perm = bus.system().await;
+        perm.claim(protocol::perm::SERVICE).await.unwrap();
+        let (mut requests, answers) = (perm.take_requests().unwrap(), perm.clone());
+        tokio::task::spawn_local(async move {
+            while let Some(Incoming::Request { id, .. }) = requests.next().await {
+                let table = serde_json::to_value(protocol::perm::GrantsResult::default()).unwrap();
+                answers.respond(id, Ok(table)).await.unwrap();
+            }
+        });
+
+        let sched = bus.system().await;
+        sched.claim(SERVICE).await.unwrap();
+        let store = schedd::Store::load(&dir.join("wakeups.json"));
+        tokio::task::spawn_local(schedd::serve(sched, store, schedd::Config::default()));
+
+        let clock = bus.app(APP).await;
+        let monitor = bus.app(MONITOR).await;
+        let at = schedd::now_ms() + 3_600_000;
+        clock
+            .request(SERVICE, "set", json!({"key": "alarm:1", "at": at, "note": {"label": "Up"}}))
+            .await
+            .unwrap();
+
+        let list_all = |who: &Client| {
+            let who = who.clone();
+            async move { who.request(SERVICE, "list", json!({"all": true})).await }
+        };
+        let denied = |r: Result<Value, CallError>| match r {
+            Err(CallError::Bus(e)) => e.code == "permission_denied",
+            _ => false,
+        };
+        assert!(denied(list_all(&monitor).await), "not before it's granted");
+
+        let grants = |version: i64, granted: bool| {
+            let grants = if granted {
+                json!([{"id": 1, "app": MONITOR, "capability": "wakeups", "granted": 0, "by": "t"}])
+            } else {
+                json!([])
+            };
+            json!({"version": version, "grants": grants})
+        };
+        perm.publish(protocol::perm::GRANTS_TOPIC, grants(1, true)).await.unwrap();
+        let mut listed = None;
+        for _ in 0..50 {
+            match list_all(&monitor).await {
+                Ok(v) => {
+                    listed = Some(serde_json::from_value::<WakeupsResult>(v).unwrap());
+                    break;
+                }
+                Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+            }
+        }
+        let listed = listed.expect("the grant is heard");
+        assert_eq!(listed.wakeups.len(), 1);
+        let w = &listed.wakeups[0];
+        assert_eq!((w.key.as_str(), w.at, w.app.as_deref()), ("alarm:1", at, Some(APP)));
+        assert_eq!(w.note, Value::Null, "notes stay the app's own");
+
+        // Other apps still can't, and the clock's own list keeps its note.
+        assert!(denied(list_all(&clock).await));
+        let own: WakeupsResult =
+            serde_json::from_value(clock.request(SERVICE, "list", json!({})).await.unwrap()).unwrap();
+        assert_eq!(own.wakeups[0].note, json!({"label": "Up"}));
+
+        // Taken back, the monitor is refused again.
+        perm.publish(protocol::perm::GRANTS_TOPIC, grants(2, false)).await.unwrap();
+        let mut refused = false;
+        for _ in 0..50 {
+            if denied(list_all(&monitor).await) {
+                refused = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(refused, "the revocation is heard");
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+}
+
+const MONITOR: &str = "org.idealos.monitor";
