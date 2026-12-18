@@ -232,6 +232,7 @@ dependencies = [
  "ptyd",
  "rquickjs",
  "rusqlite",
+ "schedd",
  "serde",
  "serde_json",
  "simplehtml",
