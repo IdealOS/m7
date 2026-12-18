@@ -47,6 +47,11 @@ impl Desktop {
         if !self.prompts.is_empty() {
             return (self.prompt_input(input), self.drain());
         }
+        // A key or a press is the user asking for something: an app may bring
+        // its window forward just after (see `raise_window`).
+        if matches!(input, Input::Key { .. } | Input::Button { pressed: true }) {
+            self.last_asked = Some(Instant::now());
+        }
         let effect = match input {
             Input::Key { key, mods } => self.key(key, mods),
             Input::Scroll { dx, dy } => {
@@ -478,7 +483,8 @@ impl Desktop {
             }
         }
         if self.apps.pressing() {
-            let reply = self.apps.release(&mut self.scene, x, y);
+            let modded = self.command_held(self.seat.mods());
+            let reply = self.apps.release(&mut self.scene, x, y, modded);
             self.send(reply);
             if let Some(window) = self.apps.take_close() {
                 self.ask_to_close(window, false);

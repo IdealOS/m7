@@ -22,6 +22,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::CheckStyleParams>();
     g.subschema_for::<protocol::scene::SetStyleParams>();
     g.subschema_for::<protocol::scene::AnswerCloseParams>();
+    g.subschema_for::<protocol::scene::RaiseWindowParams>();
+    g.subschema_for::<protocol::scene::RaiseWindowResult>();
     g.subschema_for::<protocol::scene::CheckStyleResult>();
     g.subschema_for::<protocol::scene::CommitResult>();
     g.subschema_for::<protocol::scene::SystemStyleResult>();

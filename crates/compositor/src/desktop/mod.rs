@@ -842,6 +842,9 @@ pub struct Desktop {
     cursor: Shape,
     /// What Ctrl-K last cut, for Ctrl-Y to put back (Emacs's kill ring, one deep).
     kill_ring: String,
+    /// When the user last pressed a key or the pointer: an app may raise its
+    /// window soon after (`raise_window`).
+    last_asked: Option<Instant>,
     /// The pointer is a finger on a touchscreen, so dragging content scrolls it.
     /// No backend reports touch input yet.
     pub touch: bool,
@@ -1074,6 +1077,7 @@ impl Desktop {
             cursor: Shape::Arrow,
             touch: false,
             kill_ring: String::new(),
+            last_asked: None,
             window_styles: HashMap::new(),
             style_edits: HashMap::new(),
             coasting: Vec::new(),

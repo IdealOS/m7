@@ -216,6 +216,7 @@ pub const SERVICE: &str = "compositor";
 /// | `check_style` | [`CheckStyleParams`] | [`CheckStyleResult`] |
 /// | `set_style`   | [`SetStyleParams`]   | [`CheckStyleResult`] |
 /// | `answer_close` | [`AnswerCloseParams`] | null                 |
+/// | `raise_window` | [`RaiseWindowParams`] | [`RaiseWindowResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
 /// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
 /// | `inspect_windows` | none             | [`InspectWindowsResult`] |
@@ -313,6 +314,7 @@ pub mod method {
     pub const CHECK_STYLE: &str = "check_style";
     pub const SET_STYLE: &str = "set_style";
     pub const ANSWER_CLOSE: &str = "answer_close";
+    pub const RAISE_WINDOW: &str = "raise_window";
     pub const SYSTEM_STYLE: &str = "system_style";
     pub const SCREENSHOT: &str = "screenshot";
     pub const INSPECT_WINDOWS: &str = "inspect_windows";
@@ -336,6 +338,24 @@ pub mod method {
     pub const DESCRIBE_KEYMAP: &str = "describe_keymap";
     pub const CAPTURE_CHORD: &str = "capture_chord";
     pub const WATCH_DEVICES: &str = "watch_devices";
+}
+
+/// Params of `raise_window`: bring the asking app's window `window` forward
+/// (restored if minimized, on its workspace). Only while one of the app's
+/// windows is on top, or within a few seconds of the user's last key or press,
+/// so an app behind can't take the keyboard: the answer says whether it was.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RaiseWindowParams {
+    pub window: u64,
+}
+
+/// Result of `raise_window`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RaiseWindowResult {
+    /// False if it wasn't the time for it (see [`RaiseWindowParams`]).
+    pub raised: bool,
 }
 
 /// The assistant: its floating window is the one the launch key (Command-Space)

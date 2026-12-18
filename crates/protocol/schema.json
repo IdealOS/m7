@@ -7513,6 +7513,33 @@
       ],
       "type": "object"
     },
+    "RaiseWindowParams": {
+      "description": "Params of `raise_window`: bring the asking app's window `window` forward\n(restored if minimized, on its workspace). Only while one of the app's\nwindows is on top, or within a few seconds of the user's last key or press,\nso an app behind can't take the keyboard: the answer says whether it was.",
+      "properties": {
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "type": "object"
+    },
+    "RaiseWindowResult": {
+      "description": "Result of `raise_window`.",
+      "properties": {
+        "raised": {
+          "description": "False if it wasn't the time for it (see `RaiseWindowParams`).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "raised"
+      ],
+      "type": "object"
+    },
     "RecognitionTiming": {
       "description": "How long recognizing took, in seconds.",
       "properties": {

@@ -3070,6 +3070,20 @@ export type Quote = {
   author?: Author | null;
 };
 
+/**
+ * Params of `raise_window`: bring the asking app's window `window` forward
+ * (restored if minimized, on its workspace). Only while one of the app's
+ * windows is on top, or within a few seconds of the user's last key or press,
+ * so an app behind can't take the keyboard: the answer says whether it was.
+ */
+export type RaiseWindowParams = { window: number };
+
+/** Result of `raise_window`. */
+export type RaiseWindowResult = {
+  /** False if it wasn't the time for it (see `RaiseWindowParams`). */
+  raised: boolean;
+};
+
 /** How long recognizing took, in seconds. */
 export type RecognitionTiming = {
   /** From starting the runtime to having the text, loading the model included. */

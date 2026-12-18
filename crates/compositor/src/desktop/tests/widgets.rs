@@ -663,6 +663,31 @@ fn a_tracked_node_follows_the_pointer_until_its_let_go() {
     assert_eq!(d.holding(), None);
 }
 
+/// A click says whether Mod was held, so an app can do more with it (open in a
+/// new window); a plain click's value is empty, as before.
+#[test]
+fn a_click_says_when_mod_was_held() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "button", "props": {"x": 10, "y": 10, "w": 100, "h": 30, "label": "Open"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "listen", "id": 2, "events": ["click"]}
+        ]),
+    );
+    let button = global(&d, w, 2);
+    let at = center(&mut d, button);
+    let clicks = |out: &[Out]| {
+        events(out).into_iter().filter(|(_, e, _)| e == "click").map(|(_, _, v)| v).collect::<Vec<_>>()
+    };
+    assert_eq!(clicks(&click(&mut d, at)), [Value::Null]);
+    d.input(Input::Modifiers(Mods { logo: true, ..Mods::default() }));
+    assert_eq!(clicks(&click(&mut d, at)), [json!({"mod": true})]);
+    d.input(Input::Modifiers(Mods::default()));
+}
+
 /// A code editor's text area: with `lineNumbers`, a gutter numbers the
 /// paragraphs that show and the text moves right of it; with `tabs`, Tab and
 /// Shift-Tab indent and outdent instead of moving the focus (Sys-Tab still

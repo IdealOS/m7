@@ -1,0 +1,8 @@
+{
+  "size": [1400, 860],
+  "theme": "light",
+  "focus": -1,
+  "windows": [
+    {"app": "editor", "x": 40, "y": 40, "w": 1000, "h": 640, "steps": [{"action": "new-window"}, {"wait": 600}, "counter.rs", {"action": "editor.toggle-list"}, {"wait": 300}]}
+  ]
+}
