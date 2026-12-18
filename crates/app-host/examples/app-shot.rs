@@ -7,7 +7,7 @@
 //!
 //! BUNDLE is a built app (apps/NAME/dist/sources.json, or a bundle). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
-//! monitor, network and Bluetooth devices, wakeups (schedd, by the app's clock), a terminal whose shell shows a made-up home folder, an
+//! monitor, network and Bluetooth devices, wakeups (schedd, by the app's clock), remote servers (a fixed stand-in), a terminal whose shell shows a made-up home folder, an
 //! import service with one USB drive, speech from a pretend runtime, the pdf service (when pdf-worker is built
 //! beside this example's folder) and (if asked) mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
@@ -433,6 +433,7 @@ async fn start_services(
     tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?));
     tokio::spawn(serve_session(claim(protocol::session::SERVICE).await?));
     tokio::spawn(serve_backup(claim(protocol::backup::SERVICE).await?));
+    tokio::spawn(serve_remote(claim(protocol::remote::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
     // Wakeups, kept nowhere, by the app's clock (one set for then or before comes due at once).
@@ -831,6 +832,62 @@ async fn serve_session(bus: Client) {
 
 /// A stand-in backupd: no drive, offsite backup set up with a backup done this
 /// morning, and to-dos syncing. It answers `status` and `watch`, and nothing else.
+/// A stand-in remoted: the same key and two servers every time, so a
+/// picture of Settings' Servers doesn't change from run to run.
+async fn serve_remote(bus: Client) {
+    use protocol::remote::{RemoteKeyResult, RemoteServer, RemoteServersResult, method};
+    let Some(mut requests) = bus.take_requests() else { return };
+    let server = |id: &str, name: &str, host: &str, port: u16, user: &str, fingerprint: &str| RemoteServer {
+        id: id.into(),
+        name: name.into(),
+        host: host.into(),
+        port,
+        user: user.into(),
+        host_key: String::new(),
+        fingerprint: fingerprint.into(),
+    };
+    let servers = RemoteServersResult {
+        servers: vec![
+            server(
+                "a1",
+                "Home server",
+                "nas.local",
+                22,
+                "josh",
+                "SHA256:q3m0kF2xY9oV7tLr8bN1cZ5wHs4dE6gJ0aPiUe7fK2c",
+            ),
+            server(
+                "b2",
+                "Web box",
+                "web.example.com",
+                2222,
+                "deploy",
+                "SHA256:Zt8nW1pQ4sX7vB2mR6yH9cL3kF5jD0gA8eUoI1wN4qE",
+            ),
+        ],
+    };
+    let key = RemoteKeyResult {
+        public_key:
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKl9mS2pX7wQ4tR8vY1zB5nC3hJ6fG0dE2aU9oL7kM4s idealos".into(),
+    };
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, .. } = incoming else { continue };
+        let answer = match method.as_str() {
+            method::KEY => Ok(serde_json::to_value(&key).expect("serializes")),
+            method::SERVERS => Ok(serde_json::to_value(&servers).expect("serializes")),
+            method::PROBE => Ok(serde_json::json!({
+                "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq0nV3tR7wY2zB5mC8hJ1fK4dE6aU9oL3sX7pQ2kN5r",
+                "fingerprint": "SHA256:Hn4wE8tY2pL6vR0sK9mZ3cB7xJ1fD5gA2qUoI8eW6kT",
+            })),
+            other => Err(protocol::bus::BusError {
+                code: protocol::bus::code::BAD_REQUEST.into(),
+                message: format!("the stand-in remote has no method {other:?}"),
+            }),
+        };
+        let _ = bus.respond(id, answer).await;
+    }
+}
+
 async fn serve_backup(bus: Client) {
     use protocol::backup::{
         BackupPlace, BackupStatus, OffsiteBackedUp, OffsiteStatus, Place, SyncRun, SyncStatus, method,

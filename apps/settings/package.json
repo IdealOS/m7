@@ -19,6 +19,7 @@
       { "capability": "service:audio" },
       { "capability": "service:weather" },
       { "capability": "service:mail" },
+      { "capability": "service:remote" },
       { "capability": "permissions" },
       { "capability": "storage" },
       { "capability": "share" },

@@ -127,6 +127,7 @@ import {
 } from "./input.ts";
 import { latestOnly } from "./latest.ts";
 import { printersSection } from "./printers.ts";
+import { serversSection } from "./servers.ts";
 import {
   choiceParams,
   dayFromIso,
@@ -182,6 +183,7 @@ const SECTION_ICONS: Record<Section, string> = {
   Mail: "mail",
   Storage: "hard-drive",
   Backup: "archive",
+  Servers: "server",
   About: "info",
 };
 /** A sidebar row's height, in logical pixels. */
@@ -2049,6 +2051,7 @@ const opened = await openWindow({ title: "Settings", width: 760, height: 520 }, 
     mailSection(pane("Mail")),
     storageSection(pane("Storage")),
     backupSection(pane("Backup")),
+    serversSection(pane("Servers")),
     aboutSection(pane("About")),
   );
   return split({ ratio: 0.22, grow: 1 }, nav, content);

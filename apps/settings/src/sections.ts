@@ -18,6 +18,7 @@ export const SECTIONS = [
   "Mail",
   "Storage",
   "Backup",
+  "Servers",
   "About",
 ] as const;
 export type Section = (typeof SECTIONS)[number];
