@@ -13,7 +13,7 @@ test("session.conf runs the broker, permd before dbd, pdfd, printd, feedd, weath
   const services = lines.slice(1).map((l) => l.split(/\s+/));
   assert.deepEqual(
     services.map((s) => s[0]),
-    ["bus", "perm", "db", "audio", "mail", "bluetooth", "pdf", "print", "feed", "weather", "speech", "synth", "sched", "remote", "model", "secrets", "passwords", "social", "dev", "compositor"],
+    ["bus", "perm", "db", "audio", "mail", "bluetooth", "pdf", "print", "feed", "weather", "speech", "synth", "sched", "remote", "model", "secrets", "passwords", "social", "import", "dev", "compositor"],
   );
   assert.deepEqual(services[0], ["bus", "always", "bus=broker", "/r/target/debug/busd"]);
   for (const s of services.slice(1)) assert.equal(s[2], "bus=system", `${s[0]} gets a system connection`);
@@ -43,6 +43,7 @@ test("session.conf runs the broker, permd before dbd, pdfd, printd, feedd, weath
   assert.deepEqual(at("sched"), ["/r/target/debug/schedd", "--state", "/r/target/hosted/sched"]);
   assert.deepEqual(at("remote"), ["/r/target/debug/remoted", "--state", "/r/target/hosted/remote"]);
   assert.deepEqual(at("model"), ["/r/target/debug/modeld"]);
+  assert.deepEqual(at("import"), ["/r/target/debug/importd", "--mounts", "/r/target/hosted/import"], "network shares, no folders");
   assert.deepEqual(at("dev"), ["/r/target/debug/devd", "--repo", "/r", "--node", "/n/node"]);
 });
 
@@ -52,7 +53,8 @@ test("in demo mode, session.conf runs importd too, allowed the demo library's fo
   const importd = services.find((s) => s[0] === "import");
   assert.deepEqual(importd, ["import", "always", "bus=system", "/r/target/debug/importd", "--dir", "/r/target/demo-content", "--mounts", "/r/target/hosted-demo/import", "--covers", "off"]);
   assert.ok(services.indexOf(importd) < services.findIndex((s) => s[0] === "compositor"), "before the compositor");
-  assert.equal(sessionConf("/r", "/r/target/hosted").includes("importd"), false, "only in demo mode");
+  const plain = sessionConf("/r", "/r/target/hosted").split("\n").find((l) => l.startsWith("import "))!;
+  assert.equal(plain.includes("--dir"), false, "folders only in demo mode");
   assert.throws(() => sessionConf("/r", "/tmp/h", "/n/node", "/my demo"), /spaces/);
 });
 

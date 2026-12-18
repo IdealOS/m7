@@ -7,7 +7,7 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, speechd, synthd, schedd, remoted, modeld, secretsd, passwordsd, sociald and the
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, speechd, synthd, schedd, remoted, modeld, secretsd, passwordsd, sociald, importd and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
 // too, allowed to import from LIBRARY (the demo library demo-content writes).
@@ -73,11 +73,14 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `passwords   always  bus=system  ${bin}/passwordsd --dir ${join(dir, "passwords")}`,
     // Social accounts on the real Bluesky, signed in with secretsd as on the device.
     `social      always  bus=system  ${bin}/sociald`,
-    // Demo mode: imports from the demo library's folder only. Its scratch
-    // files (thumbnails on their way to the database) go in DIR: the default,
-    // /run/idealos/import, can't be made on a Mac. Its music is made up, so
-    // no covers are looked up online.
-    ...(demo ? [`import      always  bus=system  ${bin}/importd --dir ${demo} --mounts ${join(dir, "import")} --covers off`] : []),
+    // Imports, and the computers and shares Files shows, mounted with this
+    // Mac's own SMB client. Shares and scratch files (thumbnails on their way
+    // to the database) go in DIR: the default, /run/idealos/import, can't be
+    // made on a Mac. Demo mode also imports from the demo library's folder;
+    // its music is made up, so no covers are looked up online.
+    demo
+      ? `import      always  bus=system  ${bin}/importd --dir ${demo} --mounts ${join(dir, "import")} --covers off`
+      : `import      always  bus=system  ${bin}/importd --mounts ${join(dir, "import")}`,
     // Only here, never on the device: it writes into the repository's apps.
     `dev         always  bus=system  ${bin}/devd --repo ${repo} --node ${node}`,
     `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor --inject`,
