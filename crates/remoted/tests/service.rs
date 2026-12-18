@@ -107,7 +107,13 @@ fn remote_files_open_write_back_and_conflict() {
         tokio::spawn(secretsd::serve(secrets, secretsd::Store::open_in_memory(&[9; 32]).unwrap()));
         let remote = bus.system().await;
         remote.claim(SERVICE).await.unwrap();
-        let config = remoted::Config { write_after: Duration::from_millis(100), retry: Duration::from_millis(300) };
+        let config = remoted::Config {
+            write_after: Duration::from_millis(100),
+            retry: Duration::from_millis(300),
+            // Sandboxed where the sandbox is real (Linux), so this shows SSH
+            // works inside it; elsewhere sandboxes are only resource limits.
+            helper: remoted::Helper::new(env!("CARGO_BIN_EXE_remote-helper"), cfg!(target_os = "linux")),
+        };
         tokio::task::spawn_local(remoted::serve(remote, remoted::Servers::in_memory(), config));
 
         let tool = bus.system().await;
@@ -239,6 +245,10 @@ fn remote_files_open_write_back_and_conflict() {
         // What can't be opened.
         assert_eq!(refused(&editor, "open", json!({"server": server.id, "path": "blob.bin"})).await, "not_text");
         assert_eq!(refused(&editor, "open", json!({"server": server.id, "path": "nope.txt"})).await, "no_such_file");
+        // Over the 10 MB cap: the helper reads no more than one byte past it.
+        let big = protocol::remote::MAX_FILE_BYTES as usize + 1;
+        std::fs::write(home.join("big.txt"), vec![b'a'; big]).unwrap();
+        assert_eq!(refused(&editor, "open", json!({"server": server.id, "path": "big.txt"})).await, "too_big");
         assert_eq!(refused(&editor, "open", json!({"server": "nope", "path": "a"})).await, "no_such_server");
         let other = bus.app("org.example.other").await;
         assert_eq!(refused(&other, "theirs", json!({"doc": id})).await, "permission_denied");

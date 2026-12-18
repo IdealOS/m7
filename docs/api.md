@@ -467,6 +467,17 @@ brings its document up to date if only the server's side changed, and marks a
 conflict if both did. Servers and their host keys are kept in
 `/data/remote/servers.json`.
 
+remoted parses nothing a server sends. For each connection it opens the TCP
+connection itself and starts `remote-helper` on it, in the tightest sandbox
+(its own user, no new sockets, nowhere to write, 256 MB of memory), which
+speaks SSH and SFTP and answers remoted over a Unix socket. The helper never
+has the device's key: remoted signs its one login, after checking that what it
+signs is a login as the server's user with that key, and nothing else. Every
+answer is checked again in remoted: files within 10 MB and UTF-8, listings
+bounded, error codes ones it knows. (A helper taken over by a hostile server
+could still use that one signature on a login it relays elsewhere; it gets one
+per connection.)
+
 ## speech: text to speech and speech to text
 
 `speechd` turns text into speech on the device and has audiod play it, as its

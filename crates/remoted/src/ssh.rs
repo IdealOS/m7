@@ -1,22 +1,44 @@
-//! SSH and SFTP: connecting to a server whose host key is known, and the few
-//! file operations remoted needs.
+//! SSH and SFTP, through `remote-helper`: connecting to a server whose host key
+//! is known, and the few file operations remoted needs.
+//!
+//! remoted never parses what a server sends. It opens the TCP connection and
+//! hands it to a [`Helper`], a separate program in the tightest sandbox (its
+//! own user, no new sockets, nowhere to write, capped memory), which speaks
+//! SSH and SFTP over it ([`crate::helper`]) and answers over a Unix socket
+//! ([`crate::wire`]). The device's private key stays here: remoted signs the
+//! helper's one login, after checking it's a login as the server's user. And
+//! everything the helper answers is checked as a stranger's words would be:
+//! files within [`MAX_FILE_BYTES`] and text, listings bounded, codes known.
 
-use std::sync::{Arc, Mutex};
+use std::cell::Cell;
+use std::os::fd::OwnedFd;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::rc::Rc;
 use std::time::Duration;
 
-use protocol::remote::{MAX_ENTRIES, MAX_FILE_BYTES, RemoteEntry, RemoteServer, code};
-use russh::client;
-use russh::keys::{HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate};
-use russh_sftp::client::SftpSession;
-use russh_sftp::client::error::Error as SftpError;
-use russh_sftp::protocol::{OpenFlags, StatusCode};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use protocol::remote::{MAX_FILE_BYTES, RemoteEntry, RemoteServer, code};
+use russh::keys::ssh_encoding::Encode;
+use russh::keys::{HashAlg, PrivateKey, PublicKey};
+use tokio::net::UnixStream;
 
-/// How long connecting (and logging in) may take.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+use crate::helper::CONNECT_TIMEOUT;
+use crate::wire::{self, Answer, Request};
 
-/// How long one SFTP request may take.
-const REQUEST_TIMEOUT_SECS: u64 = 30;
+/// How long the helper gets to connect and log in, beyond its own limit.
+const CONNECT_WAIT: Duration = Duration::from_secs(CONNECT_TIMEOUT.as_secs() + 5);
+
+/// How long the helper gets to answer one request (a read or write of a file
+/// of [`MAX_FILE_BYTES`] over a slow link among them).
+const REQUEST_WAIT: Duration = Duration::from_secs(120);
+
+/// The Unix user the helper runs as (when remoted is root): one nothing else
+/// uses, which owns no files and can't log in.
+pub const HELPER_USER: u32 = 61_014;
+
+/// How much memory the helper may map: a file of [`MAX_FILE_BYTES`] a few
+/// times over, and SSH's buffers.
+pub const HELPER_MEMORY: u64 = 256 * 1024 * 1024;
 
 /// What went wrong, as a bus error code and a message for people.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,35 +83,136 @@ pub fn parse_key(text: &str) -> Result<PublicKey, Failure> {
         .map_err(|e| Failure::new(protocol::bus::code::BAD_REQUEST, format!("not an SSH public key: {e}")))
 }
 
-/// Checks the server's host key: against the one agreed to, or (probing)
-/// just keeps it.
-struct Checker {
-    expected: Option<PublicKey>,
-    seen: Arc<Mutex<Option<PublicKey>>>,
+pub(crate) fn too_big(path: &str) -> Failure {
+    Failure::new(code::TOO_BIG, format!("{path} is larger than {} MB", MAX_FILE_BYTES / (1024 * 1024)))
 }
 
-impl client::Handler for Checker {
-    type Error = russh::Error;
+/// How remoted starts `remote-helper`.
+#[derive(Debug, Clone)]
+pub struct Helper {
+    pub program: PathBuf,
+    /// Whether to sandbox it (not when `IDEALOS_NO_SANDBOX` is set, as in
+    /// tests on a Mac).
+    pub sandboxed: bool,
+}
 
-    async fn check_server_key(&mut self, key: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
-        let key = match key {
-            PublicKeyOrCertificate::PublicKey { key, .. } => key.clone(),
-            PublicKeyOrCertificate::Certificate(c) => PublicKey::from(c.public_key().clone()),
+impl Helper {
+    pub fn new(program: impl Into<PathBuf>, sandboxed: bool) -> Helper {
+        Helper { program: program.into(), sandboxed }
+    }
+
+    /// `remote-helper` beside remoted's own program, sandboxed unless
+    /// `IDEALOS_NO_SANDBOX` is set.
+    pub fn beside_me() -> Helper {
+        let program = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("remote-helper")))
+            .unwrap_or_else(|| PathBuf::from("remote-helper"));
+        Helper::new(program, std::env::var_os("IDEALOS_NO_SANDBOX").is_none())
+    }
+
+    /// Start a helper on `tcp`, answering on a socket of its own.
+    fn start(&self, tcp: tokio::net::TcpStream) -> Result<Running, Failure> {
+        let failed = |e: std::io::Error| {
+            Failure::new(code::FAILED, format!("couldn't start {}: {e}", self.program.display()))
         };
-        let ok = self.expected.as_ref().is_some_and(|e| e.key_data() == key.key_data());
-        *self.seen.lock().unwrap() = Some(key);
-        Ok(ok)
+        let tcp: OwnedFd = tcp.into_std().map_err(failed)?.into();
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().map_err(failed)?;
+        let mut cmd = tokio::process::Command::new(&self.program);
+        cmd.stdin(Stdio::from(tcp))
+            .stdout(Stdio::from(OwnedFd::from(theirs)))
+            .stderr(Stdio::inherit())
+            .current_dir("/")
+            .env_clear()
+            .kill_on_drop(true);
+        if self.sandboxed {
+            sandbox_it(&mut cmd, &self.program).map_err(failed)?;
+        }
+        let child = cmd.spawn().map_err(failed)?;
+        ours.set_nonblocking(true).map_err(failed)?;
+        let io = UnixStream::from_std(ours).map_err(failed)?;
+        Ok(Running { _child: child, io: tokio::sync::Mutex::new(io), broken: Cell::new(false) })
     }
 }
 
-fn config() -> Arc<client::Config> {
-    Arc::new(client::Config {
-        inactivity_timeout: Some(Duration::from_secs(600)),
-        keepalive_interval: Some(Duration::from_secs(30)),
-        keepalive_max: 3,
-        nodelay: true,
-        ..Default::default()
-    })
+fn sandbox_it(cmd: &mut tokio::process::Command, program: &Path) -> std::io::Result<()> {
+    use sandbox::{Limit, Sandbox, Spec};
+    let limits = vec![
+        (Limit::Memory, HELPER_MEMORY),
+        (Limit::FileSize, 0),
+        (Limit::OpenFiles, 32),
+        (Limit::CoreSize, 0),
+    ];
+    let sb = Sandbox::prepare(&Spec::for_helper(program, HELPER_USER, limits))?;
+    if !sb.limits_files() {
+        log::warn!("remoted: this kernel has no Landlock, so the SSH helper may read any file its user can");
+    }
+    // SAFETY: enter only makes system calls, between fork and exec.
+    unsafe { cmd.pre_exec(move || sb.enter()) };
+    Ok(())
+}
+
+/// A helper at work, and the socket it answers on.
+struct Running {
+    /// Killed when dropped.
+    _child: tokio::process::Child,
+    io: tokio::sync::Mutex<UnixStream>,
+    /// Whether it stopped making sense (or answering), so it's done with.
+    broken: Cell<bool>,
+}
+
+impl Running {
+    /// Send `request` (and `body`), and take its answer, checked, within
+    /// `wait`. A helper that doesn't answer, or answers nonsense, is broken.
+    async fn ask(
+        &self,
+        request: &Request,
+        body: &[u8],
+        wait: Duration,
+    ) -> Result<(Answer, Vec<u8>), Failure> {
+        if self.broken.get() {
+            return Err(Failure::new(code::UNREACHABLE, "the connection has closed"));
+        }
+        let mut io = self.io.lock().await;
+        let exchange = async {
+            wire::send(&mut *io, request, body).await?;
+            wire::recv::<_, Answer>(&mut *io).await
+        };
+        let answer = match tokio::time::timeout(wait, exchange).await {
+            Ok(Ok(Some(a))) => a,
+            Ok(Ok(None)) => return Err(self.broke("the connection has closed")),
+            Ok(Err(e)) => return Err(self.broke(&format!("the SSH helper: {e}"))),
+            Err(_) => return Err(self.broke("the server didn't answer in time")),
+        };
+        drop(io);
+        self.checked(answer)
+    }
+
+    /// Take one more answer (after [`Answer::Sign`]).
+    async fn reply(&self, request: &Request, body: &[u8]) -> Result<(Answer, Vec<u8>), Failure> {
+        self.ask(request, body, CONNECT_WAIT).await
+    }
+
+    fn checked(&self, (answer, body): (Answer, Vec<u8>)) -> Result<(Answer, Vec<u8>), Failure> {
+        match answer.checked() {
+            Ok(Answer::Failed { code, message }) => Err(Failure::new(wire::known_code(&code), message)),
+            Ok(a) => Ok((a, body)),
+            Err(f) => {
+                self.broken.set(true);
+                Err(f)
+            }
+        }
+    }
+
+    fn broke(&self, why: &str) -> Failure {
+        self.broken.set(true);
+        Failure::new(code::UNREACHABLE, why)
+    }
+}
+
+/// An answer the helper shouldn't have given.
+fn unexpected(answer: &Answer) -> Failure {
+    Failure::new(code::FAILED, format!("the SSH helper answered out of turn ({answer:?})"))
 }
 
 async fn tcp(host: &str, port: u16) -> Result<tokio::net::TcpStream, Failure> {
@@ -102,194 +225,128 @@ async fn tcp(host: &str, port: u16) -> Result<tokio::net::TcpStream, Failure> {
 }
 
 /// Connect to `host` only to learn its host key.
-pub async fn probe(host: &str, port: u16) -> Result<PublicKey, Failure> {
-    let stream = tcp(host, port).await?;
-    let seen = Arc::new(Mutex::new(None));
-    let checker = Checker { expected: None, seen: seen.clone() };
-    // The checker refuses every key, so this always ends in an error; the key
-    // it saw is the answer.
-    let result =
-        tokio::time::timeout(CONNECT_TIMEOUT, client::connect_stream(config(), stream, checker)).await;
-    let key = seen.lock().unwrap().take();
-    match (key, result) {
-        (Some(key), _) => Ok(key),
-        (None, Err(_)) => Err(Failure::new(code::UNREACHABLE, format!("{host}:{port} didn't answer"))),
-        (None, Ok(Err(e))) => {
-            Err(Failure::new(code::UNREACHABLE, format!("{host}:{port} doesn't speak SSH as expected: {e}")))
-        }
-        (None, Ok(Ok(_))) => Err(Failure::new(code::UNREACHABLE, "the server showed no host key")),
+pub async fn probe(helper: &Helper, host: &str, port: u16) -> Result<PublicKey, Failure> {
+    let running = helper.start(tcp(host, port).await?)?;
+    let name = format!("{host}:{port}");
+    match running.ask(&Request::Probe { name }, &[], CONNECT_WAIT).await? {
+        (Answer::Probed { host_key }, _) => parse_key(&host_key)
+            .map_err(|_| Failure::new(code::UNREACHABLE, "the server showed a host key that isn't one")),
+        (other, _) => Err(unexpected(&other)),
     }
 }
 
-/// A logged-in connection with an SFTP session on it.
+/// A logged-in connection with an SFTP session on it, in a helper.
 pub struct Conn {
-    handle: client::Handle<Checker>,
-    sftp: SftpSession,
+    helper: Rc<Running>,
 }
 
 impl Conn {
     /// Connect to `server` as its user with `key`, refusing any host key but
     /// the one agreed to.
-    pub async fn open(server: &RemoteServer, key: Arc<PrivateKey>) -> Result<Conn, Failure> {
-        let expected = parse_key(&server.host_key)?;
-        let stream = tcp(&server.host, server.port).await?;
-        let seen = Arc::new(Mutex::new(None));
-        let checker = Checker { expected: Some(expected.clone()), seen: seen.clone() };
-        let name = format!("{}:{}", server.host, server.port);
-        let connected = tokio::time::timeout(CONNECT_TIMEOUT, async {
-            let mut handle = match client::connect_stream(config(), stream, checker).await {
-                Ok(h) => h,
-                Err(e) => {
-                    let shown = seen.lock().unwrap().take();
-                    return Err(match shown {
-                        Some(k) if k.key_data() != expected.key_data() => Failure::new(
-                            code::HOST_KEY_CHANGED,
-                            format!(
-                                "{name}'s host key is now {}, not the {} you agreed to",
-                                fingerprint(&k),
-                                fingerprint(&expected)
-                            ),
-                        ),
-                        _ => Failure::new(code::UNREACHABLE, format!("couldn't connect to {name}: {e}")),
-                    });
+    pub async fn open(helper: &Helper, server: &RemoteServer, key: &PrivateKey) -> Result<Conn, Failure> {
+        parse_key(&server.host_key)?;
+        let public = key.public_key();
+        let blob = public.key_data().encode_vec().map_err(|e| Failure::new(code::FAILED, e.to_string()))?;
+        let running = Rc::new(helper.start(tcp(&server.host, server.port).await?)?);
+        let request = Request::Connect {
+            name: format!("{}:{}", server.host, server.port),
+            user: server.user.clone(),
+            host_key: server.host_key.clone(),
+            public_key: public.to_openssh().unwrap_or_default(),
+        };
+        let mut answer = running.ask(&request, &[], CONNECT_WAIT).await?;
+        let mut signed = false;
+        loop {
+            answer = match answer {
+                (Answer::Connected, _) => return Ok(Conn { helper: running }),
+                // Sign one login, as this server's user with this key, and nothing else.
+                (Answer::Sign, data) if !signed && wire::check_to_sign(&data, &server.user, &blob) => {
+                    signed = true;
+                    let signature = sign(key, &data)?;
+                    running.reply(&Request::Signed { ok: true }, &signature).await?
                 }
+                (Answer::Sign, _) => {
+                    log::warn!("remoted: the SSH helper for {} asked to sign something else", server.host);
+                    running.broken.set(true);
+                    return Err(Failure::new(
+                        code::FAILED,
+                        "the SSH helper asked to sign something it shouldn't",
+                    ));
+                }
+                (other, _) => return Err(unexpected(&other)),
             };
-            let auth = handle
-                .authenticate_publickey(&server.user, PrivateKeyWithHashAlg::new(key, None))
-                .await
-                .map_err(|e| Failure::new(code::UNREACHABLE, format!("couldn't log in to {name}: {e}")))?;
-            if !auth.success() {
-                return Err(Failure::new(
-                    code::AUTH_FAILED,
-                    format!(
-                        "{name} refused this device's key for {}: add it to ~/.ssh/authorized_keys",
-                        server.user
-                    ),
-                ));
-            }
-            let channel = handle
-                .channel_open_session()
-                .await
-                .map_err(|e| Failure::new(code::UNREACHABLE, format!("{name}: {e}")))?;
-            channel
-                .request_subsystem(true, "sftp")
-                .await
-                .map_err(|e| Failure::new(code::UNREACHABLE, format!("{name} has no SFTP: {e}")))?;
-            let sftp = SftpSession::new(channel.into_stream())
-                .await
-                .map_err(|e| Failure::new(code::UNREACHABLE, format!("{name} has no SFTP: {e}")))?;
-            sftp.set_timeout(REQUEST_TIMEOUT_SECS);
-            Ok(Conn { handle, sftp })
-        })
-        .await;
-        connected.unwrap_or_else(|_| Err(Failure::new(code::UNREACHABLE, format!("{name} didn't answer"))))
+        }
     }
 
-    /// Whether the connection has closed (the server went away).
+    /// Whether the connection has closed (the server or the helper went away).
     pub fn is_closed(&self) -> bool {
-        self.handle.is_closed()
+        self.helper.broken.get()
+    }
+
+    async fn ask(&self, request: Request, body: &[u8]) -> Result<(Answer, Vec<u8>), Failure> {
+        self.helper.ask(&request, body, REQUEST_WAIT).await
     }
 
     /// `path`'s full form: relative paths are from the user's home folder.
     pub async fn full_path(&self, path: &str) -> Result<String, Failure> {
-        let path = if path.is_empty() { "." } else { path };
-        self.sftp.canonicalize(path).await.map_err(|e| sftp_failure(path, e))
+        match self.ask(Request::FullPath { path: path.into() }, &[]).await? {
+            (Answer::Path { path }, _) => Ok(path),
+            (other, _) => Err(unexpected(&other)),
+        }
     }
 
     /// A folder's entries, folders first, then by name.
     pub async fn list(&self, path: &str) -> Result<Vec<RemoteEntry>, Failure> {
-        let dir = self.sftp.read_dir(path).await.map_err(|e| sftp_failure(path, e))?;
-        let mut entries = Vec::new();
-        for e in dir {
-            let name = e.file_name();
-            if name == "." || name == ".." {
-                continue;
+        match self.ask(Request::List { path: path.into() }, &[]).await? {
+            (Answer::Entries { mut entries }, _) => {
+                entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.cmp(&b.name)));
+                Ok(entries)
             }
-            let meta = e.metadata();
-            let mut dir = meta.is_dir();
-            if meta.is_symlink() {
-                let target = format!("{}/{name}", path.trim_end_matches('/'));
-                dir = self.sftp.metadata(target).await.is_ok_and(|m| m.is_dir());
-            }
-            entries.push(RemoteEntry {
-                name,
-                dir,
-                size: meta.size.unwrap_or(0),
-                mtime: meta.mtime.map_or(0, i64::from),
-            });
-            if entries.len() >= MAX_ENTRIES {
-                break;
-            }
+            (other, _) => Err(unexpected(&other)),
         }
-        entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.cmp(&b.name)));
-        Ok(entries)
     }
 
     /// A text file's contents and modification time.
     pub async fn read(&self, path: &str) -> Result<(String, i64), Failure> {
-        let meta = self.sftp.metadata(path).await.map_err(|e| sftp_failure(path, e))?;
-        if meta.is_dir() {
-            return Err(Failure::new(code::NO_SUCH_FILE, format!("{path} is a folder")));
+        match self.ask(Request::Read { path: path.into() }, &[]).await? {
+            (Answer::File { mtime }, bytes) => {
+                if bytes.len() as u64 > MAX_FILE_BYTES {
+                    return Err(too_big(path));
+                }
+                let text = String::from_utf8(bytes)
+                    .map_err(|_| Failure::new(code::NOT_TEXT, format!("{path} isn't text")))?;
+                Ok((text, mtime))
+            }
+            (other, _) => Err(unexpected(&other)),
         }
-        if meta.size.unwrap_or(0) > MAX_FILE_BYTES {
-            return Err(too_big(path));
-        }
-        let mut file = self.sftp.open(path).await.map_err(|e| sftp_failure(path, e))?;
-        let mut bytes = Vec::new();
-        // Read one byte past the cap, so a file that grew since `metadata` is
-        // still caught.
-        (&mut file)
-            .take(MAX_FILE_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .await
-            .map_err(|e| Failure::new(code::UNREACHABLE, format!("couldn't read {path}: {e}")))?;
-        let _ = file.shutdown().await;
-        if bytes.len() as u64 > MAX_FILE_BYTES {
-            return Err(too_big(path));
-        }
-        let text = String::from_utf8(bytes)
-            .map_err(|_| Failure::new(code::NOT_TEXT, format!("{path} isn't text")))?;
-        Ok((text, meta.mtime.map_or(0, i64::from)))
     }
 
     /// Whether `path` exists.
     pub async fn exists(&self, path: &str) -> Result<bool, Failure> {
-        self.sftp.try_exists(path).await.map_err(|e| sftp_failure(path, e))
+        match self.ask(Request::Exists { path: path.into() }, &[]).await? {
+            (Answer::Exists { exists }, _) => Ok(exists),
+            (other, _) => Err(unexpected(&other)),
+        }
     }
 
     /// Write `text` over `path` (making it if it's gone), and answer its new
     /// modification time.
     pub async fn write(&self, path: &str, text: &str) -> Result<i64, Failure> {
-        let flags = OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE;
-        let mut file = self.sftp.open_with_flags(path, flags).await.map_err(|e| sftp_failure(path, e))?;
-        let wrote = async {
-            file.write_all(text.as_bytes()).await?;
-            file.flush().await?;
-            file.shutdown().await
-        };
-        wrote.await.map_err(|e| Failure::new(code::UNREACHABLE, format!("couldn't write {path}: {e}")))?;
-        let meta = self.sftp.metadata(path).await.map_err(|e| sftp_failure(path, e))?;
-        Ok(meta.mtime.map_or(0, i64::from))
-    }
-}
-
-fn too_big(path: &str) -> Failure {
-    Failure::new(code::TOO_BIG, format!("{path} is larger than {} MB", MAX_FILE_BYTES / (1024 * 1024)))
-}
-
-fn sftp_failure(path: &str, e: SftpError) -> Failure {
-    match e {
-        SftpError::Status(s)
-            if matches!(s.status_code, StatusCode::NoSuchFile | StatusCode::PermissionDenied) =>
-        {
-            let why = if s.status_code == StatusCode::NoSuchFile {
-                "no such file or folder"
-            } else {
-                "not allowed"
-            };
-            Failure::new(code::NO_SUCH_FILE, format!("{path}: {why}"))
+        if text.len() as u64 > MAX_FILE_BYTES {
+            return Err(too_big(path));
         }
-        SftpError::Status(s) => Failure::new(code::NO_SUCH_FILE, format!("{path}: {}", s.error_message)),
-        other => Failure::new(code::UNREACHABLE, format!("{path}: {other}")),
+        match self.ask(Request::Write { path: path.into() }, text.as_bytes()).await? {
+            (Answer::Wrote { mtime }, _) => Ok(mtime),
+            (other, _) => Err(unexpected(&other)),
+        }
     }
+}
+
+/// Sign `data` with `key`, as SSH encodes a signature (its algorithm, then
+/// the signature).
+fn sign(key: &PrivateKey, data: &[u8]) -> Result<Vec<u8>, Failure> {
+    use russh::keys::signature::Signer;
+    let signature: russh::keys::ssh_key::Signature =
+        key.try_sign(data).map_err(|e| Failure::new(code::FAILED, format!("couldn't sign: {e}")))?;
+    signature.encode_vec().map_err(|e| Failure::new(code::FAILED, format!("couldn't sign: {e}")))
 }
