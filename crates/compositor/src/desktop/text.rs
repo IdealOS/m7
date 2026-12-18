@@ -147,7 +147,7 @@ impl Desktop {
         let Some(rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else { return };
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
         let font = self.font_of(node);
-        let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+        let (pad_l, pad_r) = self.text_pad(node);
         let inner_w = (rect.w - pad_l - pad_r).max(1.0);
         let width = multiline.then_some(inner_w);
         let shown = self.shown_text(node, e.text());
@@ -186,6 +186,9 @@ impl Desktop {
             changes["_scroll_x"] = json!(to.min(end_x - inner_w).max(0.0));
         }
         self.set(node, changes);
+        if multiline {
+            self.show_gutter(node);
+        }
     }
 
     /// Put text area `node`'s marks on screen: each of its `marks` (character
@@ -220,7 +223,7 @@ impl Desktop {
         }
         let rect = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node))?;
         let font = self.font_of(node);
-        let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+        let (pad_l, pad_r) = self.text_pad(node);
         let width = Some((rect.w - pad_l - pad_r).max(1.0));
         let shown = self.shown_text(node, &self.text_value(node));
         let end = shown.chars().count();
@@ -232,6 +235,50 @@ impl Desktop {
             .map(|r| json!([r.x, r.y, r.w, r.h]))
             .collect();
         Some(rects)
+    }
+
+    /// The room left and right of text widget `node`'s text (see `draw::text_pad`).
+    pub(super) fn text_pad(&self, node: NodeId) -> (f32, f32) {
+        let props = self.scene.node(node).map(|n| &n.props);
+        crate::draw::text_pad(&self.scene.style(node), props.unwrap_or(&Props::new()))
+    }
+
+    /// Put text area `node`'s line numbers on screen, with `lineNumbers`: how
+    /// wide they are, and the top and number of each paragraph that shows
+    /// (`_gutter`, which the text moves right for). A wrapped paragraph shows
+    /// one number, on its first row. The caret's is drawn brighter.
+    pub(super) fn show_gutter(&mut self, node: NodeId) {
+        let on = self.kind(node) == Some(NodeKind::TextArea)
+            && self.prop(node, "lineNumbers").and_then(Value::as_bool) == Some(true);
+        let gutter = if on { self.gutter(node) } else { None };
+        let gutter = gutter.unwrap_or(Value::Null);
+        if self.prop(node, "_gutter").cloned().unwrap_or(Value::Null) != gutter {
+            self.set(node, json!({"_gutter": gutter}));
+        }
+    }
+
+    /// What [`Desktop::show_gutter`] shows, or None before `node` is laid out.
+    fn gutter(&mut self, node: NodeId) -> Option<Value> {
+        let rect = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node))?;
+        let text = self.text_value(node);
+        let font = self.font_of(node);
+        let lines = text.matches('\n').count() + 1;
+        // Room for the longest number, two digits at least, and a gap before the text.
+        let digits = lines.to_string().len().max(2) as f32;
+        let w = (digits * self.layout.cell(&font).0 + 16.0).ceil();
+        let (pad_l, pad_r) = crate::draw::field_pad(&self.scene.style(node));
+        let width = Some((rect.w - pad_l - w - pad_r).max(1.0));
+        let scrolled = num(&self.scene.node(node).expect("exists").props, "_scroll", 0.0);
+        let view = (rect.h - 8.0).max(1.0);
+        let rows: Vec<Value> = self
+            .layout
+            .paragraph_tops(node, &text, &font, width, scrolled - 2.0, scrolled + view)
+            .into_iter()
+            .map(|(i, top)| json!([top, i + 1]))
+            .collect();
+        let caret = self.edits.get(&node).map_or(0, Edit::caret);
+        let at = text.chars().take(caret).filter(|&c| c == '\n').count() + 1;
+        Some(json!({"w": w, "rows": rows, "at": at}))
     }
 
     /// The font node `node`'s text is drawn in, from its style and props.
@@ -256,7 +303,7 @@ impl Desktop {
         let font = self.font_of(node);
         let p = &self.scene.node(node).expect("exists").props;
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
-        let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+        let (pad_l, pad_r) = self.text_pad(node);
         let inner_x = rect.x + pad_l;
         if multiline {
             let top = rect.y + 4.0 + 2.0 - num(p, "_scroll", 0.0);
@@ -313,6 +360,20 @@ impl Desktop {
         }
     }
 
+    /// What Tab types in text area `node`, a level of indent, if it types
+    /// indents (its `tabs`: a string, or `true` for a tab); None where Tab
+    /// moves the focus.
+    pub(super) fn tabs(&self, node: NodeId) -> Option<String> {
+        if self.kind(node) != Some(NodeKind::TextArea) {
+            return None;
+        }
+        match self.prop(node, "tabs")? {
+            Value::Bool(true) => Some("\t".to_owned()),
+            Value::String(s) if !s.is_empty() && s.chars().all(|c| c == ' ' || c == '\t') => Some(s.clone()),
+            _ => None,
+        }
+    }
+
     pub(super) fn text_key(&mut self, node: NodeId, key: Key, typing: Typing) {
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
         let Typing { extend, word, line, .. } = typing;
@@ -363,7 +424,20 @@ impl Desktop {
             // Another letter with a command key types nothing (Option-letter types accents).
             Key::Char(_) if typing.command => {}
             Key::Char(c) => self.edit(node, |e| Some(e.insert(&c.to_string()))),
-            Key::Enter if multiline => self.edit(node, |e| Some(e.insert("\n"))),
+            // In code (`tabs`), Enter keeps the line's indent, and Tab and
+            // Shift-Tab indent and outdent.
+            Key::Enter if multiline => match self.tabs(node) {
+                Some(unit) => {
+                    let colon = self.prop(node, "syntax").and_then(Value::as_str) == Some("python");
+                    self.edit(node, |e| Some(e.newline(&unit, colon)))
+                }
+                None => self.edit(node, |e| Some(e.insert("\n"))),
+            },
+            Key::Tab => {
+                if let Some(unit) = self.tabs(node) {
+                    self.edit(node, |e| if extend { e.outdent(&unit) } else { e.indent(&unit) });
+                }
+            }
             Key::Enter => {
                 let text = self.text_value(node);
                 self.event(node, "submit", json!(text));
@@ -371,7 +445,10 @@ impl Desktop {
             // Command-Backspace deletes to the line's start; Option (or Ctrl) a word.
             Key::Backspace if line => self.edit(node, |e| e.delete_to(Move::LineStart)),
             Key::Backspace if word => self.edit(node, |e| e.delete_to(Move::WordLeft)),
-            Key::Backspace => self.edit(node, Edit::backspace),
+            Key::Backspace => match self.tabs(node) {
+                Some(unit) => self.edit(node, |e| e.outdent_back(&unit).or_else(|| e.backspace())),
+                None => self.edit(node, Edit::backspace),
+            },
             Key::Delete if line => self.edit(node, |e| e.delete_to(Move::LineEnd)),
             Key::Delete if word => self.edit(node, |e| e.delete_to(Move::WordRight)),
             Key::Delete => self.edit(node, Edit::delete),
@@ -442,7 +519,7 @@ impl Desktop {
                     return;
                 };
                 let font = self.font_of(node);
-                let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+                let (pad_l, pad_r) = self.text_pad(node);
                 let width = Some((rect.w - pad_l - pad_r).max(1.0));
                 let (cx, cy, ch) = self.layout.caret_at(node, e.text(), &font, width, e.caret());
                 // Page Up and Down go a view's height, less a row to keep in sight.

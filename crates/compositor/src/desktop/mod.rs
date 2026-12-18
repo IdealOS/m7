@@ -32,7 +32,6 @@ use crate::apps::{Apps, Asked, Reply};
 use crate::background::{self, Background};
 use crate::cursor::Shape;
 use crate::demo::{DESKTOP, DESKTOP_PHOTO, TOP_BAR};
-use crate::draw::field_pad;
 use crate::input::{Effect, Input, Key, Mods, Seat, Typing};
 use crate::layout::{DIVIDER, Layout};
 use crate::media;
@@ -1448,6 +1447,8 @@ impl Desktop {
         self.layout.run(&mut self.scene);
         // Text areas whose text, marks or size may have changed place their
         // marks again (`marks`, character ranges, become `_marks`, rects).
+        let touched_areas: Vec<NodeId> =
+            touched.iter().copied().filter(|&id| self.kind(id) == Some(NodeKind::TextArea)).collect();
         let areas: HashSet<NodeId> = (touched.into_iter().chain(self.scene.last_laid().iter().copied()))
             .filter(|&id| {
                 self.kind(id) == Some(NodeKind::TextArea)
@@ -1458,6 +1459,14 @@ impl Desktop {
             .collect();
         for area in areas {
             self.show_marks(area);
+        }
+        // Text areas with line numbers number what shows now (and those that
+        // stopped having them put them away).
+        let numbered: Vec<NodeId> = (touched_areas.into_iter().chain(self.scene.last_laid().iter().copied()))
+            .filter(|&id| self.prop(id, "lineNumbers").is_some() || self.prop(id, "_gutter").is_some())
+            .collect();
+        for area in numbered {
+            self.show_gutter(area);
         }
         self.size_terminals();
         self.size_surfaces();

@@ -2,7 +2,7 @@
 //! for, and doing it. Whatever asks (a key, a menu, a script), it comes through
 //! [`Desktop::act`].
 
-use protocol::keymap::{Action, ActionKind, Chord, Context, Standard};
+use protocol::keymap::{Action, ActionKind, Chord, ChordKey, Context, Standard};
 use protocol::scene::{ActionBy, ActionDone};
 use serde::Deserialize;
 
@@ -95,6 +95,14 @@ impl Desktop {
         let focus = self.focus_context();
         // Ctrl and a letter is the shell's, even where Ctrl is Mod.
         if focus == Some(Context::Terminal) && mods.control_character(chord.key) {
+            return None;
+        }
+        // A text area that types indents (`tabs`) takes Tab and Shift-Tab as
+        // typing; the keymap's other keys for `next-control` move the focus.
+        if chord.key == ChordKey::Tab
+            && !(chord.mod_key || chord.sys || chord.alt)
+            && self.focus.and_then(|f| self.tabs(f)).is_some()
+        {
             return None;
         }
         // The top window's app has keys of its own, but never the system's.

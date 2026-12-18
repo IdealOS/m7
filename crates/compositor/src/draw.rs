@@ -207,6 +207,19 @@ pub fn field_pad(style: &Style) -> (f32, f32) {
     (style.pad(3, FIELD_PAD), style.pad(1, FIELD_PAD))
 }
 
+/// The room left and right of a text widget's text, with its props: a text
+/// area's line numbers (`_gutter`, which the desktop sets) go left of its text,
+/// inside its padding.
+pub fn text_pad(style: &Style, p: &Props) -> (f32, f32) {
+    let (l, r) = field_pad(style);
+    (l + gutter_width(p), r)
+}
+
+/// How wide a text area's line numbers are, from its `_gutter`: 0 without.
+fn gutter_width(p: &Props) -> f32 {
+    p.get("_gutter").and_then(|g| g.get("w")).and_then(Value::as_f64).unwrap_or(0.0) as f32
+}
+
 struct Out<'a> {
     id: NodeId,
     clip: Rect,
@@ -1086,7 +1099,7 @@ pub fn draw(
                 width(style, if focused { 2.0 } else { 1.0 }),
                 radius(p, style, theme::radius::M),
             );
-            let (pad_l, pad_r) = field_pad(style);
+            let (pad_l, pad_r) = text_pad(style, p);
             let inner = Rect {
                 x: rect.x + pad_l,
                 y: rect.y + 4.0,
@@ -1107,6 +1120,37 @@ pub fn draw(
             } else {
                 (inner.x - sx, rect.y + ((rect.h - line) / 2.0).max(0.0))
             };
+            // Code's line numbers (`_gutter`: each shown paragraph's top and
+            // number, and the caret's), and a faint band on the caret's row.
+            if multiline && let Some(g) = p.get("_gutter") {
+                let gutter = Rect { x: rect.x + field_pad(style).0, w: gutter_width(p) - 8.0, ..inner };
+                let at = g.get("at").and_then(Value::as_u64);
+                let rows = g.get("rows").and_then(Value::as_array).into_iter().flatten();
+                for (i, row) in rows.enumerate() {
+                    let n = |i: usize| row.get(i).and_then(Value::as_f64).unwrap_or(0.0);
+                    let number = n(1) as u64;
+                    let ink = if Some(number) == at { style.color } else { style.var("muted") };
+                    let r = Rect { y: origin.1 + n(0) as f32, h: line, ..gutter };
+                    let clip = clip.intersect(&gutter);
+                    o.label(
+                        16 + i as u32,
+                        None,
+                        number.to_string(),
+                        &font,
+                        ink,
+                        Align::Right,
+                        false,
+                        r,
+                        clip,
+                    );
+                }
+                if focused && let Some(Value::Array(c)) = p.get("_caret") {
+                    let n = |i: usize| c.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let Rgba([r, g, b, _]) = style.color;
+                    let band = Rect { y: origin.1 + n(1), h: n(2).max(line), ..inner };
+                    o.quad_clipped(band, Rgba([r, g, b, 12]), Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
+                }
+            }
             if let Some(Value::Array(sel)) = p.get("_sel") {
                 let selection = style.selection.unwrap_or(style.var("selection"));
                 for r in sel {

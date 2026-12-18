@@ -40,7 +40,7 @@ impl Desktop {
                 let text =
                     p.get("_value").or(p.get("value")).and_then(Value::as_str).unwrap_or_default().to_owned();
                 let font = self.font_of(id);
-                let (pad_l, pad_r) = field_pad(&self.scene.style(id));
+                let (pad_l, pad_r) = self.text_pad(id);
                 // Exact through a view past what shows, which covers a scroll step;
                 // estimated below that, so a long text isn't all laid out to scroll.
                 let through = num(p, "_scroll", 0.0) + 2.0 * view.h;
@@ -59,8 +59,10 @@ impl Desktop {
         if to != now {
             self.set(id, json!({"_scroll": to}));
         }
-        if self.kind(id) == Some(NodeKind::Vlist) {
-            self.vlist_range(id);
+        match self.kind(id) {
+            Some(NodeKind::Vlist) => self.vlist_range(id),
+            Some(NodeKind::TextArea) => self.show_gutter(id),
+            _ => {}
         }
     }
 

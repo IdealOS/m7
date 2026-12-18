@@ -57,6 +57,8 @@
     "Sys+Alt+Shift+4": "move-to-workspace-4",
     "Tab": "next-control",
     "Shift+Tab": "previous-control",
+    "Sys+Tab": "next-control",
+    "Sys+Shift+Tab": "previous-control",
     "Mod+Alt+Tab": "next-group",
     "Mod+Alt+Shift+Tab": "previous-group",
     "Escape": "cancel",

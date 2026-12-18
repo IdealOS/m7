@@ -317,6 +317,24 @@ impl Paragraphs {
         (0, 0.0)
     }
 
+    /// The paragraphs that show between `from` and `to` (from the text's top),
+    /// each as its index and top. Everything above `to` is laid out.
+    pub fn tops_between(&mut self, fonts: &mut FontSystem, from: f32, to: f32) -> Vec<(usize, f32)> {
+        let mut top = 0.0;
+        let mut shown = Vec::new();
+        for i in 0..self.len() {
+            if top >= to {
+                break;
+            }
+            let h = self.height_of(fonts, i);
+            if top + h > from {
+                shown.push((i, top));
+            }
+            top += h;
+        }
+        shown
+    }
+
     /// The whole text's height: exact as far down as `through` (laying out the
     /// paragraphs to there) and for paragraphs already laid out, estimated for the
     /// rest from their length and the average character width so far. Scrolling

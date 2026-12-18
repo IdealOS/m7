@@ -662,3 +662,58 @@ fn a_tracked_node_follows_the_pointer_until_its_let_go() {
     commit(&mut d, 21, w, json!([{"op": "destroy", "id": 2}]));
     assert_eq!(d.holding(), None);
 }
+
+/// A code editor's text area: with `lineNumbers`, a gutter numbers the
+/// paragraphs that show and the text moves right of it; with `tabs`, Tab and
+/// Shift-Tab indent and outdent instead of moving the focus (Sys-Tab still
+/// does), and Enter keeps the indent.
+#[test]
+fn code_text_areas_number_lines_and_type_indents() {
+    let mut d = desk();
+    let text = (1..=40).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"x": 10, "y": 10, "w": 300, "h": 200, "value": text, "lineNumbers": true, "tabs": "  "}},
+            {"op": "create", "id": 3, "type": "text_field", "props": {"x": 10, "y": 220, "w": 100}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    d.relayout();
+    let gutter = prop(&d, area, "_gutter");
+    let rows = gutter["rows"].as_array().unwrap().clone();
+    assert_eq!(rows[0], json!([0.0, 1]), "numbered from 1, at the top");
+    assert!(rows.len() > 5 && rows.len() < 40, "only the lines that show: {}", rows.len());
+    assert!(gutter["w"].as_f64().unwrap() > 16.0);
+    // A click left of the text, in the gutter, is at a line's start.
+    let at = center(&mut d, area);
+    click(&mut d, (at.0 - 150.0 + 12.0, at.1));
+    let caret = d.edits[&area].caret();
+    assert!(caret == 0 || d.edits[&area].text().chars().nth(caret - 1) == Some('\n'), "at a line's start");
+    // Scrolled to the end, the last lines are numbered, the caret's among them.
+    d.input(Input::Key { key: Key::End, mods: Mods { ctrl: true, ..Mods::default() } });
+    d.relayout();
+    let gutter = prop(&d, area, "_gutter");
+    assert_eq!(gutter["at"], 40);
+    assert_eq!(gutter["rows"].as_array().unwrap().last().unwrap()[1], 40);
+    // Tab types an indent, and Enter keeps it; after a bracket, a level more.
+    key(&mut d, Key::Tab);
+    typed(&mut d, "f {");
+    key(&mut d, Key::Enter);
+    typed(&mut d, "x");
+    assert!(d.edits[&area].text().ends_with("line 40  f {\n  x"), "{:?}", d.edits[&area].text());
+    // Shift-Tab takes a level off the line.
+    d.input(Input::Key { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } });
+    assert!(d.edits[&area].text().ends_with("{\nx"));
+    assert_eq!(d.focus, Some(area), "Tab didn't move the focus");
+    // Sys-Tab (Ctrl where Command is Mod) moves it on.
+    d.input(Input::Key { key: Key::Tab, mods: Mods { ctrl: true, ..Mods::default() } });
+    assert_eq!(d.focus, Some(global(&d, w, 3)));
+    // Without line numbers the gutter goes.
+    commit(&mut d, 8, w, json!([{"op": "set", "id": 2, "props": {"lineNumbers": false}}]));
+    d.relayout();
+    assert_eq!(prop(&d, area, "_gutter"), Value::Null);
+}

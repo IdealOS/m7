@@ -935,6 +935,21 @@ export interface TextAreaProps extends TextProps {
    * (A selection shows only while the area has the focus.) `[]` clears.
    */
   highlight?: Prop<readonly (readonly [number, number])[]>;
+  /**
+   * Number the lines, in a gutter left of the text: each line once, however
+   * many rows it wraps onto, the caret's brighter, and a faint band across the
+   * caret's row while it has the focus. For code.
+   */
+  lineNumbers?: Prop<boolean>;
+  /**
+   * Type indents, for code: what Tab types, a level of indent (`"\t"`, or
+   * spaces such as `"    "`; `true` is a tab). Tab and Shift-Tab indent and
+   * outdent the selected lines, Enter keeps the line's indent (a level more
+   * after `{`, `(`, `[`, or a colon in Python), and Backspace in an indent of
+   * spaces goes back a level. The focus then moves on with the keymap's other
+   * keys for `next-control` (Sys-Tab). Unset, Tab moves the focus.
+   */
+  tabs?: Prop<string | boolean>;
 }
 
 /** Several lines of editable text. */

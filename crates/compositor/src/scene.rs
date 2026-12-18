@@ -380,6 +380,7 @@ const VISUAL: &[&str] = &[
     "_sel",
     "_marks",
     "_highlight",
+    "_gutter",
     "_found",
     "_scroll_x",
     "_hover",
