@@ -72,7 +72,11 @@ export function createStore() {
   // every wakeup).
   let syncing: Promise<void> = Promise.resolve();
   const sync = () => {
-    const want = wanted(untrack(alarms), untrack(timers), Date.now());
+    // One whose time has come is schedd's to send (or sent): setting it again
+    // would only send it twice. A timer that's run out says so until the wake
+    // resets it.
+    const now = Date.now();
+    const want = wanted(untrack(alarms), untrack(timers), now).filter((w) => w.at > now);
     syncing = syncing
       .then(async () => {
         const { set, cancel } = reconcile(want, await wakeups.list());
