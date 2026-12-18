@@ -425,7 +425,8 @@ One no app collects is dropped after a day. schedd never sleeps more than 10
 seconds, so the clock being set (by ntpd at boot) is noticed.
 
 Tools and system services act for an app by naming it in `as`, and may `list`
-with `{all: true}` for every app's wakeups, each with its `app`. In the SDK:
+with `{all: true}` for every app's wakeups, each with its `app`. Without `as`,
+a tool's wakeups are its connection's own, and nothing is launched for them. In the SDK:
 `wakeups.set(key, at, note?)`, `wakeups.cancel(key)`, `wakeups.list()` and
 `wakeups.onWake(fn)`.
 

@@ -58,25 +58,31 @@ struct Sched {
     launched: HashMap<String, Instant>,
 }
 
-/// Who asked: the app it's for, or a tool or service acting for none.
-enum Who {
-    App(String),
-    Tool,
+/// Who asked, and whose wakeups they get: an app's are under its id; a tool's
+/// or service's own under `conn:N` or `service:NAME` (as pdfd and printd tell
+/// callers apart), which are never launched.
+struct Who {
+    owner: String,
+    /// A tool or system service, which may `list` every app's wakeups.
+    trusted: bool,
 }
 
 /// Who `from` is, or the app a tool or service names in `as` (which is taken out of `params`).
 fn who(from: Option<&Sender>, params: &mut Value) -> Result<Who, BusError> {
     let on_behalf = params.as_object_mut().and_then(|p| p.remove("as"));
-    match (from, on_behalf) {
-        (Some(Sender::App { app, .. }), None) => Ok(Who::App(app.clone())),
+    let trusted = matches!(from, Some(Sender::Service(_) | Sender::Conn(_)));
+    let owner = match (from, on_behalf) {
+        (Some(Sender::App { app, .. }), None) => app.clone(),
         (Some(Sender::App { .. }), Some(_)) => {
-            Err(error(bus_code::PERMISSION_DENIED, "apps can't act for other apps"))
+            return Err(error(bus_code::PERMISSION_DENIED, "apps can't act for other apps"));
         }
-        (_, Some(Value::String(app))) if valid_app_id(&app) => Ok(Who::App(app)),
-        (_, Some(_)) => Err(bad_request("`as` takes an app id")),
-        (Some(_), None) => Ok(Who::Tool),
-        (None, None) => Err(bad_request("requests need a sender")),
-    }
+        (_, Some(Value::String(app))) if valid_app_id(&app) => app,
+        (_, Some(_)) => return Err(bad_request("`as` takes an app id")),
+        (Some(Sender::Service(name)), None) => format!("service:{name}"),
+        (Some(Sender::Conn(n)), None) => format!("conn:{n}"),
+        (None, None) => return Err(bad_request("requests need a sender")),
+    };
+    Ok(Who { owner, trusted })
 }
 
 /// Serve `sched` on `bus` (which has claimed it) with the wakeups in `store`,
@@ -128,13 +134,9 @@ fn handle(
     params: Value,
 ) -> Option<Result<Value, BusError>> {
     let mut s = sched.borrow_mut();
-    let need_app = || match who {
-        Who::App(app) => Ok(app.clone()),
-        Who::Tool => Err(bad_request("say which app's wakeups with `as`")),
-    };
+    let app = who.owner.clone();
     let result = match method {
         method::SET => (|| {
-            let app = need_app()?;
             let p: SetWakeupParams = parse(params)?;
             s.store.set(&app, &p.key, p.at, p.note).map_err(|r| {
                 let c = if r == store::Refused::TooMany { code::TOO_MANY } else { bus_code::BAD_REQUEST };
@@ -144,7 +146,6 @@ fn handle(
             Ok(Value::Null)
         })(),
         method::CANCEL => (|| {
-            let app = need_app()?;
             let p: WakeupKeyParams = parse(params)?;
             s.store.cancel(&app, &p.key);
             Ok(Value::Null)
@@ -152,31 +153,19 @@ fn handle(
         method::LIST => (|| {
             let p: ListWakeupsParams =
                 if params.is_null() { ListWakeupsParams::default() } else { parse(params)? };
-            let wakeups = match (who, p.all) {
-                (Who::Tool, true) => s.store.list(None),
-                (Who::App(_), true) => {
-                    return Err(error(
-                        bus_code::PERMISSION_DENIED,
-                        "only tools may list every app's wakeups",
-                    ));
-                }
-                (Who::App(app), false) => s.store.list(Some(app)),
-                (Who::Tool, false) => {
-                    return Err(bad_request("say which app's wakeups with `as`, or ask for `all`"));
-                }
-            };
+            if p.all && !who.trusted {
+                return Err(error(bus_code::PERMISSION_DENIED, "only tools may list every app's wakeups"));
+            }
+            let wakeups = s.store.list(if p.all { None } else { Some(&app) });
             Ok(to_value(WakeupsResult { wakeups }))
         })(),
-        method::WAKEUPS => match need_app() {
-            Err(e) => Err(e),
-            Ok(app) => {
-                // A second listener (the app started again before the old
-                // connection's cancel arrived) takes over.
-                s.listeners.insert(app.clone(), id);
-                s.launched.remove(&app);
-                return None;
-            }
-        },
+        method::WAKEUPS => {
+            // A second listener (the app started again before the old
+            // connection's cancel arrived) takes over.
+            s.listeners.insert(app.clone(), id);
+            s.launched.remove(&app);
+            return None;
+        }
         other => Err(bad_request(format!("sched has no method {other}"))),
     };
     Some(result)
@@ -187,6 +176,10 @@ fn handle(
 async fn deliver(bus: &Client, sched: &Rc<RefCell<Sched>>, config: &Config, app: &str) {
     let listener = sched.borrow().listeners.get(app).copied();
     let Some(id) = listener else {
+        // A tool's own wakeups wait for it to listen: there's nothing to launch.
+        if !valid_app_id(app) {
+            return;
+        }
         let mut s = sched.borrow_mut();
         let recently = s.launched.get(app).is_some_and(|t| t.elapsed() < config.relaunch_after);
         if !recently {

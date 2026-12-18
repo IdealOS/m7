@@ -10,8 +10,9 @@
 //! sets its next one when it goes off.
 //!
 //! An app sees and changes only its own wakeups. Tools and system services may
-//! act for an app by naming it in `as` (as `osctl` does), and may `list` every
-//! app's wakeups.
+//! act for an app by naming it in `as`, and may `list` every app's wakeups;
+//! without `as`, their wakeups are their connection's own, and nothing is
+//! launched for them.
 //!
 //! Wakeups are kept on disk, so they survive schedd, session and the device
 //! restarting. One that came due while the device was off is sent when schedd

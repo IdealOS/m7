@@ -92,12 +92,20 @@ fn wakes_and_launches_apps() {
         c.request(SERVICE, "set", json!({"as": APP, "key": "late", "at": 1000})).await.unwrap();
         assert_eq!(next_wakeup(&mut wakeups).await.key, "late");
 
-        // Tools list everyone's; without `as` or `all`, they're told to say.
+        // A tool's own wakeups are its connection's; tools list everyone's.
+        c.request(SERVICE, "set", json!({"key": "mine", "at": schedd::now_ms() + 3_600_000})).await.unwrap();
+        let mine: WakeupsResult =
+            serde_json::from_value(c.request(SERVICE, "list", json!({})).await.unwrap()).unwrap();
+        assert_eq!(mine.wakeups.iter().map(|w| w.key.as_str()).collect::<Vec<_>>(), ["mine"]);
         let all: WakeupsResult =
             serde_json::from_value(c.request(SERVICE, "list", json!({"all": true})).await.unwrap()).unwrap();
-        assert_eq!(all.wakeups.len(), 1);
-        assert_eq!(all.wakeups[0].app.as_deref(), Some(APP));
-        match c.request(SERVICE, "set", json!({"key": "x", "at": 1})).await {
+        let owners: Vec<_> = all.wakeups.iter().map(|w| w.app.clone().unwrap()).collect();
+        assert_eq!(owners.len(), 2);
+        assert!(
+            owners.contains(&APP.to_owned()) && owners.iter().any(|o| o.starts_with("conn:")),
+            "{owners:?}"
+        );
+        match c.request(SERVICE, "set", json!({"as": "not an app", "key": "x", "at": 1})).await {
             Err(CallError::Bus(e)) => assert_eq!(e.code, "bad_request"),
             other => panic!("expected bad_request, got {other:?}"),
         }
