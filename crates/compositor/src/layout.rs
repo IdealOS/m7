@@ -1423,6 +1423,21 @@ impl Layout {
         rects_between(&mut self.fonts, &mut p, &drawn.text, a, b)
     }
 
+    /// The paragraphs of `text` in text widget `node`, wrapped at `width`, that
+    /// show between `from` and `to` from its top: each one's index and top.
+    pub fn paragraph_tops(
+        &mut self,
+        node: NodeId,
+        text: &str,
+        font: &Font,
+        width: Option<f32>,
+        from: f32,
+        to: f32,
+    ) -> Vec<(usize, f32)> {
+        let (fonts, p) = self.paragraphs(node, text, font, width);
+        p.tops_between(fonts, from, to)
+    }
+
     /// The height of `text` in text widget `node`, wrapped at `width`: exact
     /// through `through` from its top, estimated below (see
     /// [`Paragraphs::height_through`]).

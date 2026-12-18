@@ -281,6 +281,8 @@ export default () =>
 | `syntax` | `Prop<Syntax \| null>` | Style the text as it's typed: Markdown (headings, emphasis, code, links, quotes, lists, and fenced code in its language), or code in a language. The compositor does it, so it keeps up with typing. `null`: plain text. |
 | `marks` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to mark as mistakes, each `[from, to]` in characters (code points, as `onSelect` counts them): tinted and underlined in the theme's `--danger`. A checker sets them as the text changes; `[]` clears. |
 | `highlight` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to point out, as `marks` gives them, tinted in the theme's `--accent`: what something outside the text just changed, say. (A selection shows only while the area has the focus.) `[]` clears. |
+| `lineNumbers` | `Prop<boolean>` | Number the lines, in a gutter left of the text: each line once, however many rows it wraps onto, the caret's brighter, and a faint band across the caret's row while it has the focus. For code. |
+| `tabs` | `Prop<string \| boolean>` | Type indents, for code: what Tab types, a level of indent (`"\t"`, or spaces such as `"    "`; `true` is a tab). Tab and Shift-Tab indent and outdent the selected lines, Enter keeps the line's indent (a level more after `{`, `(`, `[`, or a colon in Python), and Backspace in an indent of spaces goes back a level. The focus then moves on with the keymap's other keys for `next-control` (Sys-Tab). Unset, Tab moves the focus. |
 | `value` | `Prop<string>` | The text. Setting it replaces what the user typed. |
 | `placeholder` | `Prop<string>` | Shown, faded, while it's empty. |
 | `bind` | `{ doc: string; path: string }` | Edit a text field of a document directly: typing goes straight to the database (it's collaborative text there), with no round trip to the app. The field follows the document, so changes made elsewhere show too. |
@@ -750,6 +752,7 @@ export default () => {
 | prop | type | what it does |
 | --- | --- | --- |
 | `onCancel` | `() => void` | Escape was pressed. |
+| `actions` | `Prop<readonly AppAction[]>` | What can be asked for while it's open, as `openWindow`'s `actions`: the window's own wait until it closes. |
 | `gap` | `Prop<number>` | Pixels between children. |
 | `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
@@ -1073,8 +1076,8 @@ Every node takes these, as well as its own.
 | `force_state` | `Prop<WidgetState \| null>` | Draw it as if it were in this state, to show what a style sheet gives it there. Only its style changes: it isn't hovered, pressed or focused, has no focus ring, and works as ever. A check mark is `checked`'s to draw. |
 | `style` | `Prop<string \| null>` | A style sheet for this node and everything in it, over the window's: its rules win where both match, and colours and fonts start again from its `:root`, as at the top of a window. Null takes it away. Mistakes are left out and logged, as for `openWindow`'s `style`. At most 64 nodes of a window may have one; for the look of one node, a class in the window's sheet does. |
 | `transition` | `Prop<Partial<Record<"x" \| "y" \| "color" \| "text_color" \| "border_color" \| "gradient" \| "border_gradient" \| TransformProp, Transition>>>` | Props the compositor moves to their new value instead of jumping, with how long in milliseconds and, optionally, an easing: `{ x: 200, color: [150, "ease-in-out"] }`. `x` and `y` (for nodes placed by them, not by a stack), the colour props, and a group's transform props (`rotate`, `scale`, ...). |
-| `contextMenu` | `Prop<readonly string[]>` | What a secondary click on the node offers (the right button, a two-finger click, Control-click on a Mac): a menu of these at the pointer. On a selectable list the click first selects the row under it, unless it's selected already, so act on the selection in `onContextMenu`. |
-| `onContextMenu` | `(item: string) => void` | An item of `contextMenu` was chosen. |
+| `contextMenu` | `Prop<readonly MenuItem[]>` | What a secondary click on the node offers (the right button, a two-finger click, Control-click on a Mac): a menu of these at the pointer. On a selectable list the click first selects the row under it, unless it's selected already, so act on the selection in `onContextMenu`. An item that's an action (`{ action: "delete" }`) runs the window's action of that name. |
+| `onContextMenu` | `(item: string) => void` | A label in `contextMenu` was chosen. |
 | `onKey` | `(e: KeyEvent) => void` | A key the focused widget didn't use: heard by the nearest node with `onKey` that is the focused node or holds it, or with nothing focused, the window's first. Text fields, lists and pressed buttons keep the keys they use, Tab moves the focus, and an open dialog keeps keys from what's behind it. |
 | `onCopy` | `(e: CopyEvent) => void` | Command-C (Ctrl+C off a Mac) where the focus isn't text: heard by the nearest node with `onCopy` that is the focused node or holds it, or with nothing focused, the window's first, as for `onKey`. Put the selection on the clipboard with `setClipboard`. Text fields, text areas and terminals copy their own text. |
 | `onCut` | `(e: CopyEvent) => void` | Command-X (Ctrl+X), heard as `onCopy` is: copy the selection, then remove it. |

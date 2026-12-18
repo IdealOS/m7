@@ -53,6 +53,9 @@ typing, even if `global` has it. So `Mod+Up` maximizes a window, but in text it 
 the caret, and a terminal gets `Tab` and `Escape`. Apart from that a chord means one
 thing: a test fails if two contexts that can hold at once give it two actions.
 
+A text area that types indents (code, with its `tabs` prop) takes `Tab` and `Shift+Tab`
+as typing, to indent and outdent; `Sys+Tab` and `Sys+Shift+Tab` still move the focus.
+
 The Emacs keys of text fields are `Sys` and a letter, unbound in `text`
 (`Sys+A`, `Sys+B`, `Sys+D`, `Sys+E`, `Sys+F`, `Sys+H`, `Sys+K`, `Sys+N`, `Sys+P`, `Sys+T`, `Sys+Y`,
 and with `Shift`).
@@ -267,8 +270,8 @@ focused widget takes, so those actions have no chords of their own.
 
 | Action | Does | Keys |
 |---|---|---|
-| `next-control` | Next Control | `Tab` |
-| `previous-control` | Previous Control | `Shift+Tab` |
+| `next-control` | Next Control | `Tab`, `Sys+Tab` |
+| `previous-control` | Previous Control | `Shift+Tab`, `Sys+Shift+Tab` |
 | `activate-control` | Press the Focused Control | – |
 | `next-group` | Next Part of the Window | `Mod+Alt+Tab` |
 | `previous-group` | Previous Part of the Window | `Mod+Alt+Shift+Tab` |

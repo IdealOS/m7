@@ -2,6 +2,10 @@
 // body (bound to the document), a preview or history beside it, and a status line
 // with counts and the caret's line and column. Focus mode hides all but the body
 // and the status line.
+//
+// Code (a format in a language) is edited as code: numbered lines, Tab and
+// Enter keeping indents in the document's indent (chosen in the status line,
+// or guessed from its text), and Go to Line.
 
 import { button, db, effect, hstack, label, menu, onCleanup, printing, select, signal, textArea, textControl, textField, untrack, vstack, type AppAction, type Doc, type UiNode } from "@idealos/sdk";
 import { findBar } from "./find.ts";
@@ -11,6 +15,7 @@ import { blobImages, blobRefs, docLinks, imageLine, saysTitle } from "./markdown
 import { picker, type Choice } from "./picker.ts";
 import { page, preview } from "./preview.ts";
 import { changeBetween, counts, lineCol, onOwnLine, spliced, type Range } from "./text.ts";
+import { chosenIndent, guessIndent, indentName, indentNamed, indentUnit, indexAt, INDENTS, parseLineCol, type Indent } from "./code.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
 export type Mode = "sans" | "serif" | "mono";
@@ -58,6 +63,22 @@ export function documentPane(p: PaneProps): UiNode {
     return d ? formatOf(d) : "plain";
   };
   const markdown = () => format() === "markdown";
+  const code = () => isCode(format());
+  // The indent: the one chosen for the document, or else guessed from its text,
+  // once for each format (guessing as it's typed would change it underfoot).
+  const guessed = new Map<string, Indent>();
+  const indent = (): Indent => {
+    const d = p.doc();
+    const f = format();
+    const mine = d ? chosenIndent(d) : undefined;
+    if (mine) return mine;
+    if (!guessed.has(f)) guessed.set(f, guessIndent(untrack(text), f));
+    return guessed.get(f)!;
+  };
+  const chooseIndent = (name: string) => {
+    const i = indentNamed(name);
+    if (i !== undefined) void db.update(id, { indent: i }).catch(fail);
+  };
   const plain = () => p.focusMode();
 
   // The body as shown: its text area reports each change, its own and others'.
@@ -193,12 +214,36 @@ export function documentPane(p: PaneProps): UiNode {
     });
 
   const openFind = () => {
+    setGoing(false);
     setFinding(true);
     findField.focus();
+  };
+
+  // Go to Line: a line, or line:column, typed into a small field.
+  const [going, setGoing] = signal(false);
+  const [goProblem, setGoProblem] = signal("");
+  const goField = textControl();
+  const openGoTo = () => {
+    setFinding(false);
+    setGoProblem("");
+    setGoing(true);
+    goField.focus();
+  };
+  const closeGoTo = () => {
+    setGoing(false);
+    body.focus();
+  };
+  const goTo = (typed: string) => {
+    const where = parseLineCol(typed);
+    if (!where) return setGoProblem("Type a line number, or line:column.");
+    const at = indexAt(untrack(text), where.line, where.col);
+    closeGoTo();
+    body.select(at, at);
   };
   p.onActions(() => [
     { id: "print", run: askToPrint },
     { id: "find", enabled: !plain(), run: openFind },
+    { id: "editor.go-to-line", label: "Go to Line…", run: openGoTo },
   ]);
   onCleanup(() => p.onActions(() => []));
 
@@ -267,6 +312,8 @@ export function documentPane(p: PaneProps): UiNode {
       class: () => `write-${isCode(format()) ? "mono" : p.mode()}${p.focusMode() ? "-big" : ""}`,
       // Markdown and code are styled as they're typed.
       syntax: () => syntaxOf(format()),
+      lineNumbers: code,
+      tabs: () => (code() ? indentUnit(indent()) : false),
       h: "fill",
       grow: 1,
       max_w: () => (p.focusMode() ? 760 : 100000),
@@ -292,6 +339,13 @@ export function documentPane(p: PaneProps): UiNode {
     tags,
     find,
     hstack(
+      { gap: 8, align: "center", hidden: () => !going() },
+      label({ text: "Go to line" }),
+      textField({ placeholder: "Line, or line:column", control: goField, w: 200, onChange: () => setGoProblem(""), onSubmit: goTo }),
+      label({ text: goProblem, class: "err", grow: 1 }),
+      button({ label: "Cancel", onClick: closeGoTo }),
+    ),
+    hstack(
       { grow: 1, gap: 12, align: "stretch" },
       editor,
       preview({ id, hidden: () => plain() || !markdown() || p.panel() !== "preview", text, doc: p.doc, docs: p.docs, open: p.open, fail }),
@@ -300,6 +354,7 @@ export function documentPane(p: PaneProps): UiNode {
     hstack(
       { gap: 8, align: "center" },
       label({ text: status, size: 12, color: "$muted", grow: 1 }),
+      menu({ label: () => indentName(indent()), options: INDENTS.map(([, n]) => n), hidden: () => !code(), onChoose: chooseIndent }),
       button({ label: "Leave focus mode", hidden: () => !p.focusMode(), onClick: () => p.setFocusMode(false) }),
     ),
     picker({

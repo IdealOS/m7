@@ -5535,7 +5535,7 @@
         },
         {
           "const": "text_area",
-          "description": "Several lines of editable text. With `syntax` (`markdown`, or a language:\n`rust`, `javascript`, `typescript`, `python`, `json`, `shell`, `css`,\n`c`, `go`) the compositor styles it as it's typed: Markdown's headings,\nemphasis, code, links, quotes and lists (its markup kept, muted), fenced\ncode blocks in their language, and code's keywords, types, strings,\ncomments, numbers and calls, in the theme's `--syntax-*` colours.",
+          "description": "Several lines of editable text. With `syntax` (`markdown`, or a language:\n`rust`, `javascript`, `typescript`, `python`, `json`, `shell`, `css`,\n`c`, `go`) the compositor styles it as it's typed: Markdown's headings,\nemphasis, code, links, quotes and lists (its markup kept, muted), fenced\ncode blocks in their language, and code's keywords, types, strings,\ncomments, numbers and calls, in the theme's `--syntax-*` colours. For\ncode, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a\nlevel of indent, or `true` for a tab) has Tab and Shift-Tab indent and\nEnter keep the indent.",
           "type": "string"
         },
         {

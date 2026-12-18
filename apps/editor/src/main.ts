@@ -24,7 +24,7 @@ const ANY_TAG = "Any tag";
 
 /** What the Editor does, by name: set once the window is built. */
 let actions: () => AppAction[] = () => [];
-const MENU = ["new-document", "find", "print"].map((action) => ({ action }));
+const MENU = ["new-document", "find", "editor.go-to-line", "print"].map((action) => ({ action }));
 
 await openWindow({ title: "Editor", width: 1100, height: 700, style, menu: MENU, actions: () => actions() }, () => {
   const docs = db.live({ type: TYPE, orderBy: [["$updated", "desc"]], limit: 1000 });

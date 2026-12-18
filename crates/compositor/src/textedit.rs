@@ -302,6 +302,147 @@ impl Edit {
     }
 }
 
+/// The brackets that open a level of indent, and what closes each.
+const OPENERS: [(char, char); 3] = [('{', '}'), ('(', ')'), ('[', ']')];
+
+/// Code editing: what Enter, Tab, Shift-Tab and Backspace do in a text area
+/// that types indents (its `tabs` prop). `unit` is one level of indent, a tab
+/// or some spaces.
+impl Edit {
+    /// The start of the line character `i` is on.
+    fn line_start(chars: &[char], mut i: usize) -> usize {
+        while i > 0 && chars[i - 1] != '\n' {
+            i -= 1;
+        }
+        i
+    }
+
+    /// Enter, keeping the line's indent: a line break and the leading spaces
+    /// and tabs of the caret's line (as far as the caret), and a level more
+    /// after an opening bracket, or after a colon in Python (`colon`). Between
+    /// a bracket and the one that closes it, the closing one goes on a line of
+    /// its own, back at the line's indent.
+    pub fn newline(&mut self, unit: &str, colon: bool) -> Splice {
+        let chars: Vec<char> = self.text.chars().collect();
+        let (at, end) = self.selection().unwrap_or((self.caret, self.caret));
+        let start = Edit::line_start(&chars, at);
+        let indent: String = chars[start..at].iter().take_while(|c| **c == ' ' || **c == '\t').collect();
+        let before = chars[start..at].iter().rev().find(|c| !c.is_whitespace()).copied();
+        let opens = before.is_some_and(|c| OPENERS.iter().any(|(o, _)| *o == c) || (colon && c == ':'));
+        let deeper = if opens { format!("{indent}{unit}") } else { indent.clone() };
+        let closes = OPENERS.iter().any(|&(o, c)| before == Some(o) && chars.get(end) == Some(&c));
+        let first = format!("\n{deeper}");
+        let s = if closes { format!("{first}\n{indent}") } else { first.clone() };
+        let splice = self.insert(&s);
+        self.caret = at + first.chars().count();
+        splice
+    }
+
+    /// The lines the selection covers, or the caret's line: from the start of
+    /// the first to the end of the last. A selection ending at the start of a
+    /// line leaves that line out.
+    fn selected_lines(&self, chars: &[char]) -> (usize, usize) {
+        let (a, mut b) = self.selection().unwrap_or((self.caret, self.caret));
+        if b > a && chars[b - 1] == '\n' {
+            b -= 1;
+        }
+        let start = Edit::line_start(chars, a);
+        let mut end = b;
+        while end < chars.len() && chars[end] != '\n' {
+            end += 1;
+        }
+        (start, end)
+    }
+
+    /// Change each of the selected lines with `f`, which is given a line and
+    /// returns it changed and how many characters were added (or, negative,
+    /// taken) at its start. The selection moves with its text. One splice, so
+    /// one undo.
+    fn change_lines(&mut self, f: impl Fn(&str) -> (String, isize)) -> Option<Splice> {
+        let chars: Vec<char> = self.text.chars().collect();
+        let (start, end) = self.selected_lines(&chars);
+        let block: String = chars[start..end].iter().collect();
+        let (mut out, mut shifts) = (Vec::new(), Vec::new());
+        let mut line_at = start;
+        for line in block.split('\n') {
+            let (changed, shift) = f(line);
+            shifts.push((line_at, shift));
+            line_at += line.chars().count() + 1;
+            out.push(changed);
+        }
+        let new = out.join("\n");
+        if new == block {
+            return None;
+        }
+        // A position moves by its own line's shift, but never back past the
+        // line's start, and a selection starting at a line's start stays there.
+        let moved = |i: usize, keep_start: bool| {
+            let &(line, shift) = shifts.iter().rev().find(|(s, _)| *s <= i).unwrap_or(&(start, 0));
+            let before: isize = shifts.iter().take_while(|(s, _)| *s < line).map(|(_, d)| d).sum();
+            let col = (i - line) as isize;
+            let col = if keep_start && col == 0 { 0 } else { (col + shift).max(0) };
+            (line as isize + before + col) as usize
+        };
+        let (anchor, caret) = (self.anchor(), self.caret);
+        let first = anchor.min(caret);
+        let (b0, b1) = (self.byte(start), self.byte(end));
+        self.text.replace_range(b0..b1, &new);
+        let (a2, c2) = (moved(anchor, anchor == first), moved(caret, caret == first && anchor != caret));
+        self.caret = c2;
+        self.anchor = Some(a2).filter(|&a| a != c2);
+        Some(Splice { at: start, delete: end - start, insert: new })
+    }
+
+    /// Tab: one level of indent at the caret, or with a selection, at the start
+    /// of each line it covers.
+    pub fn indent(&mut self, unit: &str) -> Option<Splice> {
+        if self.selection().is_none() {
+            return Some(self.insert(unit));
+        }
+        let n = unit.chars().count() as isize;
+        self.change_lines(
+            |line| if line.is_empty() { (String::new(), 0) } else { (format!("{unit}{line}"), n) },
+        )
+    }
+
+    /// Shift-Tab: a level of indent off the start of the caret's line, or of
+    /// each line the selection covers: a tab, or up to a level's spaces (four
+    /// where a level is a tab).
+    pub fn outdent(&mut self, unit: &str) -> Option<Splice> {
+        let width = if unit == "\t" { 4 } else { unit.chars().count().max(1) };
+        self.change_lines(|line| {
+            let cut = if line.starts_with('\t') {
+                1
+            } else {
+                line.chars().take(width).take_while(|c| *c == ' ').count()
+            };
+            (line.chars().skip(cut).collect(), -(cut as isize))
+        })
+    }
+
+    /// Backspace where the caret has only spaces before it on its line and a
+    /// level is spaces: back to the level before, as if indents were tabs.
+    /// None where it's an ordinary Backspace.
+    pub fn outdent_back(&mut self, unit: &str) -> Option<Splice> {
+        let width = unit.chars().count();
+        if self.selection().is_some() || unit.contains('\t') || width < 2 {
+            return None;
+        }
+        let chars: Vec<char> = self.text.chars().collect();
+        let start = Edit::line_start(&chars, self.caret);
+        let col = self.caret - start;
+        if col == 0 || chars[start..self.caret].iter().any(|c| *c != ' ') {
+            return None;
+        }
+        let back = match col % width {
+            0 => width,
+            k => k,
+        };
+        self.anchor = Some(self.caret - back);
+        Some(self.insert(""))
+    }
+}
+
 /// Where position `i` goes when the text between `prefix` and `old_end` is
 /// replaced by text ending at `new_end` (see [`Edit::follow`]).
 fn moved_through(i: usize, prefix: usize, old_end: usize, new_end: usize) -> usize {
@@ -446,5 +587,77 @@ mod tests {
         e.move_caret(Move::To(1), false);
         e.follow("aaaa");
         assert_eq!(e.caret(), 1);
+    }
+
+    #[test]
+    fn enter_keeps_the_indent_and_adds_a_level_after_an_opener() {
+        let mut e = Edit::new("    let x = 1;");
+        e.newline("    ", false);
+        assert_eq!((e.text(), e.caret()), ("    let x = 1;\n    ", 19));
+        let mut e = Edit::new("fn main() {");
+        e.newline("    ", false);
+        assert_eq!(e.text(), "fn main() {\n    ");
+        // Between brackets: the closing one goes on its own line.
+        let mut e = Edit::new("\tif (x) {}");
+        e.move_caret(Move::To(9), false);
+        e.newline("\t", false);
+        assert_eq!((e.text(), e.caret()), ("\tif (x) {\n\t\t\n\t}", 12));
+        // Python's colon, only in Python.
+        let mut e = Edit::new("def f():");
+        e.newline("  ", true);
+        assert_eq!(e.text(), "def f():\n  ");
+        let mut e = Edit::new("note:");
+        e.newline("  ", false);
+        assert_eq!(e.text(), "note:\n");
+        // A caret inside the indent keeps only what's before it.
+        let mut e = Edit::new("        x");
+        e.move_caret(Move::To(2), false);
+        e.newline("  ", false);
+        assert_eq!(e.text(), "  \n        x");
+    }
+
+    #[test]
+    fn tab_and_shift_tab_indent_and_outdent_the_selected_lines() {
+        // No selection: Tab types a level at the caret.
+        let mut e = Edit::new("ab");
+        e.move_caret(Move::To(1), false);
+        assert_eq!(e.indent("  "), Some(Splice { at: 1, delete: 0, insert: "  ".into() }));
+        assert_eq!(e.text(), "a  b");
+        // A selection over two lines (ending at the start of a third, which is
+        // left alone): each gets a level, as one splice; empty lines stay empty.
+        let mut e = Edit::new("one\n\ntwo\nthree");
+        e.select_range(1, 9);
+        let s = e.indent("\t").unwrap();
+        assert_eq!((s.at, s.delete, s.insert.as_str()), (0, 8, "\tone\n\n\ttwo"));
+        assert_eq!(e.text(), "\tone\n\n\ttwo\nthree");
+        assert_eq!(e.selected_text(), "ne\n\n\ttwo\n", "the selection moves with its text");
+        // Shift-Tab takes them off again.
+        e.outdent("\t").unwrap();
+        assert_eq!(e.text(), "one\n\ntwo\nthree");
+        assert_eq!(e.selected_text(), "ne\n\ntwo\n");
+        // Spaces: up to a level, and only spaces; nothing to take is no change.
+        let mut e = Edit::new("      x\n y\nz");
+        e.select_all();
+        e.outdent("    ").unwrap();
+        assert_eq!(e.text(), "  x\ny\nz");
+        let mut e = Edit::new("z");
+        assert_eq!(e.outdent("  "), None);
+        // A whole-line selection stays whole.
+        let mut e = Edit::new("a\nb\n");
+        e.select_range(0, 4);
+        e.indent("  ");
+        assert_eq!(e.selection(), Some((0, 8)));
+    }
+
+    #[test]
+    fn backspace_in_an_indent_of_spaces_goes_back_a_level() {
+        let mut e = Edit::new("      x");
+        e.move_caret(Move::To(6), false);
+        assert_eq!(e.outdent_back("    "), Some(Splice { at: 4, delete: 2, insert: "".into() }));
+        assert_eq!(e.outdent_back("    "), Some(Splice { at: 0, delete: 4, insert: "".into() }));
+        assert_eq!(e.outdent_back("    "), None, "at the line's start");
+        let mut e = Edit::new("  a ");
+        assert_eq!(e.outdent_back("  "), None, "not only spaces before the caret");
+        assert_eq!(e.outdent_back("\t"), None, "tabs are deleted one at a time anyway");
     }
 }

@@ -2260,7 +2260,10 @@ export type NodeKind =
    * `c`, `go`) the compositor styles it as it's typed: Markdown's headings,
    * emphasis, code, links, quotes and lists (its markup kept, muted), fenced
    * code blocks in their language, and code's keywords, types, strings,
-   * comments, numbers and calls, in the theme's `--syntax-*` colours.
+   * comments, numbers and calls, in the theme's `--syntax-*` colours. For
+   * code, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a
+   * level of indent, or `true` for a tab) has Tab and Shift-Tab indent and
+   * Enter keep the indent.
    */
   | "text_area"
   /**
