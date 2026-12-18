@@ -559,6 +559,7 @@ crates/pdf          reading PDFs with hayro: metadata, outline, each page's text
 crates/mdns         Bonjour: looking up .local names, and finding file servers and printers
 crates/print        talking to AirPrint printers: finding them, IPP, page placement and PWG raster
 crates/printd       the print service: printers, the default one, and a queue of jobs for each
+crates/remoted      the remote service: files on other machines over SSH, as documents written back as they change
 crates/schedd       the sched service: wakes apps at times they set, launching them if they aren't running
 crates/pdfd         the pdf service: a Document's pages drawn into surfaces, each document read by a sandboxed worker
 crates/drives       finding FAT and exFAT volumes on USB drives and mounting them, for backupd and importd

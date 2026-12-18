@@ -29,6 +29,7 @@ pub mod perm;
 pub mod print;
 pub mod progress;
 pub mod pty;
+pub mod remote;
 pub mod scene;
 pub mod sched;
 pub mod secrets;

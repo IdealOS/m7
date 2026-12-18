@@ -230,6 +230,42 @@
       ],
       "type": "object"
     },
+    "AddRemoteServerParams": {
+      "description": "Params of `add`.",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "host_key": {
+          "description": "The host key `probe` answered, which the user agreed to.",
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "user",
+        "host_key"
+      ],
+      "type": "object"
+    },
     "AddressParams": {
       "description": "Params of the methods that act on one device.",
       "properties": {
@@ -7624,6 +7660,270 @@
       ],
       "type": "object"
     },
+    "RemoteDocParams": {
+      "description": "Params of `theirs` and `status`.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
+    "RemoteEntry": {
+      "description": "An entry of a folder.",
+      "properties": {
+        "dir": {
+          "description": "A folder (or a link to one).",
+          "type": "boolean"
+        },
+        "mtime": {
+          "default": 0,
+          "description": "When it last changed, in seconds since the Unix epoch.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "default": 0,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "RemoteKeep": {
+      "description": "Which side a conflict keeps.",
+      "oneOf": [
+        {
+          "const": "mine",
+          "description": "The document: it's written over the server's file.",
+          "type": "string"
+        },
+        {
+          "const": "theirs",
+          "description": "The server's file: it replaces the document's body.",
+          "type": "string"
+        }
+      ]
+    },
+    "RemoteKeyResult": {
+      "description": "Result of `key`.",
+      "properties": {
+        "public_key": {
+          "description": "One `authorized_keys` line: `ssh-ed25519 AAAA… idealos`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "public_key"
+      ],
+      "type": "object"
+    },
+    "RemoteListParams": {
+      "description": "Params of `list`.",
+      "properties": {
+        "path": {
+          "description": "The folder; the user's home folder when left out. Relative paths are\nfrom there.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "server"
+      ],
+      "type": "object"
+    },
+    "RemoteListResult": {
+      "description": "Result of `list`.",
+      "properties": {
+        "entries": {
+          "description": "Folders first, then files, each by name; hidden ones (`.name`) included.",
+          "items": {
+            "$ref": "#/$defs/RemoteEntry"
+          },
+          "type": "array"
+        },
+        "path": {
+          "description": "The folder's full path on the server.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "entries"
+      ],
+      "type": "object"
+    },
+    "RemoteOpenParams": {
+      "description": "Params of `open`.",
+      "properties": {
+        "path": {
+          "description": "The file; relative paths are from the user's home folder.",
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "path"
+      ],
+      "type": "object"
+    },
+    "RemoteOpenResult": {
+      "description": "Result of `open`.",
+      "properties": {
+        "doc": {
+          "description": "The `TextDocument`'s id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
+    "RemoteProbeParams": {
+      "description": "Params of `probe`.",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "description": "`DEFAULT_PORT` when left out.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "RemoteProbeResult": {
+      "description": "Result of `probe`.",
+      "properties": {
+        "fingerprint": {
+          "description": "Its SHA-256 fingerprint, for the user to check.",
+          "type": "string"
+        },
+        "host_key": {
+          "description": "The host key the server showed, in OpenSSH form, to pass to `add`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host_key",
+        "fingerprint"
+      ],
+      "type": "object"
+    },
+    "RemoteResolveParams": {
+      "description": "Params of `resolve`.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "keep": {
+          "$ref": "#/$defs/RemoteKeep"
+        }
+      },
+      "required": [
+        "doc",
+        "keep"
+      ],
+      "type": "object"
+    },
+    "RemoteServer": {
+      "description": "A server remoted may connect to.",
+      "properties": {
+        "fingerprint": {
+          "description": "The host key's SHA-256 fingerprint, as `ssh-keygen -l` shows it.",
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "host_key": {
+          "description": "The host key agreed to, in OpenSSH form (`ssh-ed25519 AAAA…`).",
+          "type": "string"
+        },
+        "id": {
+          "description": "remoted's name for it.",
+          "type": "string"
+        },
+        "name": {
+          "description": "What the user calls it; the host when they gave no name.",
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "host",
+        "port",
+        "user",
+        "host_key",
+        "fingerprint"
+      ],
+      "type": "object"
+    },
+    "RemoteServerParams": {
+      "description": "Params of `remove`.",
+      "properties": {
+        "server": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "server"
+      ],
+      "type": "object"
+    },
+    "RemoteServersResult": {
+      "description": "Result of `servers`.",
+      "properties": {
+        "servers": {
+          "items": {
+            "$ref": "#/$defs/RemoteServer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "servers"
+      ],
+      "type": "object"
+    },
     "RemoteShare": {
       "description": "A folder a computer shares.",
       "properties": {
@@ -7641,6 +7941,103 @@
       },
       "required": [
         "name"
+      ],
+      "type": "object"
+    },
+    "RemoteSource": {
+      "description": "A `TextDocument`'s `remote` field: the file it holds.",
+      "properties": {
+        "conflict": {
+          "description": "Set when the file changed on the server as well as here: the hash of\nthe server's version.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hash": {
+          "description": "The SHA-256 (hex) of the file as remoted last read or wrote it.",
+          "type": "string"
+        },
+        "mtime": {
+          "default": 0,
+          "description": "The file's modification time then, in seconds since the Unix epoch.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "path": {
+          "description": "The file's full path on the server.",
+          "type": "string"
+        },
+        "server": {
+          "description": "The `RemoteServer`'s id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "path",
+        "hash"
+      ],
+      "type": "object"
+    },
+    "RemoteState": {
+      "description": "Where a document's writing stands.",
+      "oneOf": [
+        {
+          "const": "saved",
+          "description": "The server has what the document says.",
+          "type": "string"
+        },
+        {
+          "const": "unsaved",
+          "description": "Changed since the last write, which comes soon.",
+          "type": "string"
+        },
+        {
+          "const": "saving",
+          "description": "Being written.",
+          "type": "string"
+        },
+        {
+          "const": "offline",
+          "description": "Changed, but the server can't be reached: it's tried again.",
+          "type": "string"
+        },
+        {
+          "const": "conflict",
+          "description": "The file changed on the server too: waiting for `resolve`.",
+          "type": "string"
+        }
+      ]
+    },
+    "RemoteStatus": {
+      "description": "A part of `status`.",
+      "properties": {
+        "error": {
+          "description": "What went wrong, when the last write failed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/RemoteState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "RemoteTheirsResult": {
+      "description": "Result of `theirs`.",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
       ],
       "type": "object"
     },
@@ -11722,6 +12119,10 @@
       "description": "The `limit` a query gets when it names none.",
       "value": 100
     },
+    "DEFAULT_SSH_PORT": {
+      "description": "The SSH port when a server names none.",
+      "value": 22
+    },
     "DEFAULT_TIMEOUT_MS": {
       "description": "How long the broker waits for a response before answering `timeout` itself, unless the request sets `timeout_ms`.",
       "value": 30000
@@ -11853,6 +12254,14 @@
       "description": "Most tracks audiod's queue holds.",
       "value": 10000
     },
+    "MAX_REMOTE_FILE_BYTES": {
+      "description": "The largest file remoted opens, in bytes.",
+      "value": 10485760
+    },
+    "MAX_REMOTE_SERVERS": {
+      "description": "Most servers remoted keeps.",
+      "value": 50
+    },
     "MAX_SIZE_RUNS": {
       "description": "Most runs of page sizes an opened part lists.",
       "value": 4096
@@ -11952,6 +12361,14 @@
     "PTY_SERVICE": {
       "description": "The name ptyd claims.",
       "value": "pty"
+    },
+    "REMOTE_SERVICE": {
+      "description": "The name remoted claims.",
+      "value": "remote"
+    },
+    "REMOTE_WRITE_AFTER_MS": {
+      "description": "How long after a remote document last changed remoted writes it back.",
+      "value": 1000
     },
     "SCHED_SERVICE": {
       "description": "The name schedd claims.",

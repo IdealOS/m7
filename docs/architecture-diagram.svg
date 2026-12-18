@@ -205,10 +205,14 @@
 <rect x="1292" y="953.6666666666666" width="4" height="19.666666666666664" rx="2" fill="#1C6A85"/>
 <text x="1306" y="965.6666666666666" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">jellyfind</text>
 <text x="1306" y="982.6666666666666" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">A Jellyfin server's library → documents</text>
-<rect x="1012" y="988.3333333333333" width="548" height="33.666666666666664" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="988.3333333333333" width="268" height="33.666666666666664" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <rect x="1012" y="995.3333333333333" width="4" height="19.666666666666664" rx="2" fill="#1C6A85"/>
 <text x="1026" y="1007.3333333333333" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">browser-host</text>
 <text x="1026" y="1024.3333333333333" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Servo, drawing pages offscreen</text>
+<rect x="1292" y="988.3333333333333" width="268" height="33.666666666666664" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="995.3333333333333" width="4" height="19.666666666666664" rx="2" fill="#1C6A85"/>
+<text x="1306" y="1007.3333333333333" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">remoted</text>
+<text x="1306" y="1024.3333333333333" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Files on other machines, over SSH</text>
 <path d="M 1146 1022 L 1146 1046" fill="none" stroke="#1C6A85" stroke-width="1.6" stroke-dasharray="6 4"/>
 <path d="M 1426 1022 L 1426 1046 L 590 1046 L 590 1024" fill="none" stroke="#1C6A85" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#head-1C6A85)"/>
 <text x="868" y="1062" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#1C6A85" text-anchor="middle">PDF pages and web pages: memfd or dma-buf descriptors handed over the bus; the pixels never pass through it</text>

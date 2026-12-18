@@ -55,6 +55,7 @@ import {
   fromRanges,
   nextSort,
   vstack,
+  remote,
   wakeups,
 } from "../src/index.ts";
 
@@ -1446,6 +1447,35 @@ test("wakeups set, cancel and list through sched, and onWake hears each as it co
   assert.deepEqual([s.to, s.method], ["sched", "wakeups"]);
   s.part({ key: "alarm:1", at: 5 });
   assert.deepEqual(heard, ["alarm:1"]);
+  stop();
+  assert.equal(s.cancelled, true);
+});
+
+test("remote opens files through the remote service and follows a document's status", async () => {
+  const host = fresh();
+  host.answer = (_to, method) =>
+    method === "open" ? { doc: "d1" } : method === "theirs" ? { text: "theirs" } : method === "servers" ? { servers: [] } : null;
+  assert.equal(await remote.open("s1", "src/main.rs"), "d1");
+  assert.equal(await remote.theirs("d1"), "theirs");
+  await remote.resolve("d1", "mine");
+  await remote.list("s1");
+  await remote.probe("box.local", 2222);
+  assert.deepEqual(await remote.servers(), []);
+  assert.deepEqual(host.requests, [
+    { to: "remote", method: "open", params: { server: "s1", path: "src/main.rs" } },
+    { to: "remote", method: "theirs", params: { doc: "d1" } },
+    { to: "remote", method: "resolve", params: { doc: "d1", keep: "mine" } },
+    { to: "remote", method: "list", params: { server: "s1" } },
+    { to: "remote", method: "probe", params: { host: "box.local", port: 2222 } },
+    { to: "remote", method: "servers", params: {} },
+  ]);
+  const states: string[] = [];
+  const stop = remote.onStatus("d1", (s) => states.push(s.state));
+  const s = host.streams[0]!;
+  assert.deepEqual([s.to, s.method, s.params], ["remote", "status", { doc: "d1" }]);
+  s.part({ state: "saving" });
+  s.part({ state: "saved" });
+  assert.deepEqual(states, ["saving", "saved"]);
   stop();
   assert.equal(s.cancelled, true);
 });

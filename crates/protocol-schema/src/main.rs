@@ -6,7 +6,7 @@
 //! under `x-constants`, which JSON Schema has no keyword for.
 
 // The constants are one `json!` object, which expands a level per entry.
-#![recursion_limit = "256"]
+#![recursion_limit = "512"]
 
 use protocol::bus::{self, code};
 use protocol::{backup, broker, db, net, passwords, perm, pty, secrets};
@@ -157,6 +157,25 @@ fn document() -> Value {
     g.subschema_for::<protocol::print::CancelPrintParams>();
     g.subschema_for::<protocol::print::PrintJobs>();
     g.subschema_for::<protocol::print::DefaultPrinter>();
+    g.subschema_for::<protocol::remote::RemoteKeyResult>();
+    g.subschema_for::<protocol::remote::RemoteServer>();
+    g.subschema_for::<protocol::remote::RemoteServersResult>();
+    g.subschema_for::<protocol::remote::RemoteProbeParams>();
+    g.subschema_for::<protocol::remote::RemoteProbeResult>();
+    g.subschema_for::<protocol::remote::AddRemoteServerParams>();
+    g.subschema_for::<protocol::remote::RemoteServerParams>();
+    g.subschema_for::<protocol::remote::RemoteListParams>();
+    g.subschema_for::<protocol::remote::RemoteEntry>();
+    g.subschema_for::<protocol::remote::RemoteListResult>();
+    g.subschema_for::<protocol::remote::RemoteOpenParams>();
+    g.subschema_for::<protocol::remote::RemoteOpenResult>();
+    g.subschema_for::<protocol::remote::RemoteDocParams>();
+    g.subschema_for::<protocol::remote::RemoteTheirsResult>();
+    g.subschema_for::<protocol::remote::RemoteKeep>();
+    g.subschema_for::<protocol::remote::RemoteResolveParams>();
+    g.subschema_for::<protocol::remote::RemoteState>();
+    g.subschema_for::<protocol::remote::RemoteStatus>();
+    g.subschema_for::<protocol::remote::RemoteSource>();
     g.subschema_for::<protocol::sched::Wakeup>();
     g.subschema_for::<protocol::sched::SetWakeupParams>();
     g.subschema_for::<protocol::sched::WakeupKeyParams>();
@@ -362,6 +381,11 @@ fn document() -> Value {
         "MAX_GRAPH_VALUES": constant(protocol::scene::MAX_GRAPH_VALUES.into(), "Most values a graph node draws; past it, the newest."),
         "WEB_SERVICE": constant(protocol::web::SERVICE.into(), "The name browser-host claims."),
         "MAX_PAGES": constant(protocol::web::MAX_PAGES.into(), "Most pages browser-host keeps open at once."),
+        "REMOTE_SERVICE": constant(protocol::remote::SERVICE.into(), "The name remoted claims."),
+        "MAX_REMOTE_FILE_BYTES": constant(protocol::remote::MAX_FILE_BYTES.into(), "The largest file remoted opens, in bytes."),
+        "MAX_REMOTE_SERVERS": constant(protocol::remote::MAX_SERVERS.into(), "Most servers remoted keeps."),
+        "REMOTE_WRITE_AFTER_MS": constant(protocol::remote::WRITE_AFTER_MS.into(), "How long after a remote document last changed remoted writes it back."),
+        "DEFAULT_SSH_PORT": constant(protocol::remote::DEFAULT_PORT.into(), "The SSH port when a server names none."),
         "SCHED_SERVICE": constant(protocol::sched::SERVICE.into(), "The name schedd claims."),
         "MAX_WAKEUPS": constant(protocol::sched::MAX_WAKEUPS.into(), "Most wakeups one app may have set at once."),
         "MAX_WAKEUP_KEY": constant(protocol::sched::MAX_KEY.into(), "The longest wakeup key, in bytes."),

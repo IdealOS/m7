@@ -7,7 +7,7 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, speechd, synthd, schedd, modeld, secretsd, passwordsd, sociald and the
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, speechd, synthd, schedd, remoted, modeld, secretsd, passwordsd, sociald and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
 // too, allowed to import from LIBRARY (the demo library demo-content writes).
@@ -60,6 +60,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `synth       always  bus=system  ${bin}/synthd`,
     // Wakeups for apps, kept in DIR/sched.
     `sched       always  bus=system  ${bin}/schedd --state ${join(dir, "sched")}`,
+    // Files on other machines over SSH; servers kept in DIR/remote.
+    `remote      always  bus=system  ${bin}/remoted --state ${join(dir, "remote")}`,
     // On-device models: OCR for scanned PDFs by its ocr-worker, beside it, with the
     // models tools/install-ocr-models --local put in ~/.local/share/idealos/models
     // (without them, scans wait).
