@@ -297,7 +297,7 @@ pub struct Image {
 }
 
 /// Where a picture comes from.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum ImageSrc {
     /// An attachment of the message, by Content-ID.
