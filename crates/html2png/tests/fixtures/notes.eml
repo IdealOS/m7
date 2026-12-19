@@ -1,0 +1,24 @@
+From: Notes <notes@example.com>
+To: you@example.com
+Subject: Your weekly notes
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="BOUNDARY"
+
+--BOUNDARY
+Content-Type: text/html; charset=utf-8
+
+<html><body style="margin:0;background:#ffffff;font-family:Arial">
+<img src="cid:banner@example" width="120" height="60" style="display:block">
+<h1 style="margin:16px;color:#222">Your weekly notes</h1>
+<p style="margin:16px;color:#444">Three things happened this week. <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAEklEQVR4nGOQs7mDBzGMSmNDAAzNeRm+sVDkAAAAAElFTkSuQmCC" width="10" height="10"> The blue square is a data: picture.</p>
+<p style="margin:16px"><a href="https://example.com/more" style="color:#1a5fd0">Read more</a></p>
+<img src="https://example.com/track.gif" width="1" height="1">
+</body></html>
+--BOUNDARY
+Content-Type: image/png
+Content-ID: <banner@example>
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nGO4Iyc3IIhh1OJRi0ct
+HrV41OJRi0ctHrV45FgMAAu5ay6grAKsAAAAAElFTkSuQmCC
+--BOUNDARY--
