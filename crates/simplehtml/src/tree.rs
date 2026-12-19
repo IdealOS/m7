@@ -403,6 +403,26 @@ pub enum Role {
 }
 
 impl Doc {
+    /// The address of link `link` (a [`crate::layout::LinkArea`]'s), or
+    /// `None` for a summary's or a command button's, which have none.
+    pub fn href(&self, link: u32) -> Option<&str> {
+        self.links.get(link as usize).map(String::as_str)
+    }
+
+    /// This document with its text `scale` times its size, and its boxes
+    /// and pictures as they are: unlike a zoom, it suits an email of a fixed
+    /// width, which is already shown as big as fits.
+    pub fn with_text_scale(&self, scale: f32) -> Doc {
+        let mut doc = self.clone();
+        for s in &mut doc.styles {
+            s.font_size *= scale;
+            if let crate::style::LineHeight::Px(h) = &mut s.line_height {
+                *h *= scale;
+            }
+        }
+        doc
+    }
+
     /// The style `node` has at `band`.
     pub fn style(&self, node: NodeId, band: usize) -> &Style {
         let set = &self.sets[self.nodes[node as usize].style as usize];
