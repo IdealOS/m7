@@ -1,11 +1,11 @@
 // A Markdown document's preview, beside its text: the Markdown as an HTML page
 // in an `html` node, with inline marks and links in place, and the documents
 // that link to it ("Linked from") at the end. Following a `doc:` link opens that
-// document; pictures stored as blobs (`blob:<sha-256>`) are drawn from the blob.
+// document (a note here; a PDF in the Reader, at the page and text it names); pictures stored as blobs (`blob:<sha-256>`) are drawn from the blob.
 
-import { button, db, each, effect, html, label, onCleanup, scroll, signal, vstack, type Doc, type UiNode } from "@idealos/sdk";
-import { docTarget } from "./links.ts";
-import { blobImages, toHtml } from "./markdown.ts";
+import { button, db, each, effect, html, label, onCleanup, opens, scroll, signal, vstack, type Doc, type UiNode } from "@idealos/sdk";
+import { docTarget, followIn } from "./links.ts";
+import { blobImages, placedHref, toHtml } from "./markdown.ts";
 import { titleOf, TYPE } from "./library.ts";
 
 export interface PreviewProps {
@@ -21,10 +21,10 @@ export interface PreviewProps {
 /** Markdown's HTML as a page for an `html` node: normalized by app-host, as
  * first-party content (the Editor wrote all of its HTML; the note's own text is
  * escaped into it). */
-export function page(md: string): Promise<unknown> {
+export function page(md: string, places: string[] = []): Promise<unknown> {
   const h = (globalThis as { __idealos?: { htmlString?(html: string): Promise<unknown> } }).__idealos;
   if (!h?.htmlString) return Promise.reject(new Error("the preview needs app-host"));
-  return h.htmlString(toHtml(md));
+  return h.htmlString(toHtml(md, places));
 }
 
 export function preview(p: PreviewProps): UiNode {
@@ -33,6 +33,8 @@ export function preview(p: PreviewProps): UiNode {
   const [tree, setTree] = signal<unknown>(null);
   const [empty, setEmpty] = signal(true);
   const [images, setImages] = signal<Record<string, string>>({});
+  // The places the page's links name (see placedHref).
+  let places: string[] = [];
   let timer = -1;
   let asked = 0;
   effect(() => {
@@ -42,8 +44,10 @@ export function preview(p: PreviewProps): UiNode {
     timer = setTimeout(
       () => {
         const n = ++asked;
-        page(text).then((t) => {
+        const named: string[] = [];
+        page(text, named).then((t) => {
           if (n !== asked) return;
+          places = named;
           setTree(t);
           setEmpty(text.trim() === "");
           setImages(blobImages(text));
@@ -76,9 +80,14 @@ export function preview(p: PreviewProps): UiNode {
       images,
       source: () => `editor ${p.id}`,
       hidden: () => tree() === null || empty(),
+      // A note opens here; anything else (a PDF, at the page and text a link
+      // from the Reader names) in its own app.
       onLink: (l) => {
-        const id = docTarget(l.href);
-        if (id) p.open(id);
+        const link = docTarget(placedHref(l.href, places));
+        if (!link) return;
+        const notes = new Set(p.docs().map((d) => d.id));
+        if (followIn(link, notes) === "editor") p.open(link.id);
+        else opens.open(link.id, link.at).catch(p.fail);
       },
     }),
     vstack({ padding: 16, hidden: () => !empty() }, label({ text: "Nothing to preview yet.", color: "$muted" })),

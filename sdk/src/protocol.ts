@@ -186,6 +186,9 @@ export const MAX_SYNTH_NOTES = 256;
 /** Most synth sounds playing at once. */
 export const MAX_SYNTH_PLAYING = 32;
 
+/** Most characters of one page's text pdf's text gives. */
+export const MAX_TEXT_CHARS = 60000;
+
 /** The most posts one social timeline page has. */
 export const MAX_TIMELINE_LIMIT = 100;
 
@@ -2599,6 +2602,12 @@ export type OpenDocParams = { doc: string };
 export type OpenInAppParams = {
   /** The document's id. */
   doc: string;
+  /**
+   * Where in it to go, in a form its app understands (a link's fragment,
+   * such as `page=3&text=Sow%20in%20March` for a PDF), at most `MAX_AT`
+   * bytes. Handed to the app as it is, in `at`.
+   */
+  at?: string | null;
 };
 
 /** Params of `open`: the screen's starting size. */
@@ -2660,6 +2669,8 @@ export type OpenedDoc = {
   doc: string;
   /** The document's type, such as `Document`. */
   type: string;
+  /** Where in the document to go, as `open` was asked. */
+  at?: string | null;
   /** The web address opened, for `open_url`. */
   url?: string | null;
 };
@@ -4189,6 +4200,33 @@ export type TapEvent = {
    */
   bus_id?: number | null;
 };
+
+/** A line of a page's text and where it is. */
+export type TextLine = {
+  text: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /**
+   * Where each character of `text` starts across the page (one for each
+   * Unicode scalar value, in order); each ends where the next starts, the last at `x1`.
+   */
+  xs: number[];
+};
+
+/**
+ * Params of `text`: page `page` (from 1) of the document open as `id` (the
+ * session's id from `Opened`). Only the app that opened it may ask.
+ */
+export type TextParams = { id: string; page: number };
+
+/**
+ * Result of `text`: the page's lines in reading order, each with its box in
+ * points (1/72 inch) from the page's top left as it's shown. A turned page
+ * (`/Rotate`) gives none yet, and says so.
+ */
+export type TextResult = { lines: TextLine[]; turned?: boolean };
 
 /**
  * Params of `time_zone`, which only system services and tools may send (the

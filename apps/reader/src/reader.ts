@@ -6,7 +6,9 @@ import {
   button,
   db,
   effect,
+  group,
   hstack,
+  links,
   label,
   listControl,
   memo,
@@ -30,6 +32,7 @@ import {
 import { layout, pageTyped, percent, zoomIn, zoomOut, type Size, type Zoom } from "./layout.ts";
 import { entriesFrom } from "./contents.ts";
 import { details, DETAILS_WIDTH } from "./details.ts";
+import { textSelection } from "./select.ts";
 import { outline, SIDEBAR_WIDTH } from "./outline.ts";
 import type { Places } from "./store.ts";
 import style from "./style.css";
@@ -41,9 +44,16 @@ const REMEMBER_AFTER_MS = 1000;
 const WIDTH = 900;
 const HEIGHT = 1000;
 
-/** Show Document `doc` in a window of its own, at the page and zoom it was
- * left at. Resolves with the window once it's open. */
-export async function openReader(doc: string, places: Places): Promise<AppWindow> {
+/** A document's window, and a way to show a place in it (a link's). */
+export interface ReaderWindow {
+  win: AppWindow;
+  go(place: links.PdfPlace): void;
+}
+
+/** Show Document `doc` in a window of its own, at `place` (a link's page and
+ * text) if given, else at the page and zoom it was left at. Resolves with the
+ * window once it's open. */
+export async function openReader(doc: string, places: Places, place?: links.PdfPlace | null): Promise<ReaderWindow> {
   // Pages pdfd couldn't draw, and why: heard from the moment it opens.
   const [failed, setFailed] = signal<ReadonlyMap<number, string>>(new Map());
   const onFailed = (n: number, why: string) => setFailed(new Map([...untrack(failed), [n, why]]));
@@ -56,10 +66,10 @@ export async function openReader(doc: string, places: Places): Promise<AppWindow
     places.loaded,
   ]);
   const title = typeof info?.data.title === "string" && info.data.title.trim() ? info.data.title.trim() : "Document";
-  if (!opened.ok) return problemWindow(title, opened.why);
+  if (!opened.ok) return { win: await problemWindow(title, opened.why), go: () => {} };
   const d = opened.d;
   const left = places.get(doc);
-  const start = left && left.page <= d.pages ? left.page : 1;
+  const start = place && place.page <= d.pages ? place.page : left && left.page <= d.pages ? left.page : 1;
   const entries = entriesFrom(info?.data.outline, d.pages);
 
   // Remembered once the page has stayed put a moment, and when the window
@@ -69,9 +79,11 @@ export async function openReader(doc: string, places: Places): Promise<AppWindow
   const [view, setView] = signal<Size>({ width: WIDTH, height: HEIGHT });
   // What can be asked of it, by name: set once its pages are built.
   let actions: AppAction[] = [];
-  const menu = ["app.details", "print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
+  // Shows a link's place: set once the pages are built.
+  let go = (_: links.PdfPlace) => {};
+  const menu = ["app.copy-link", "app.details", "print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
   const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style, menu, actions: () => actions }, () =>
-    pagesView({ doc, data: info?.data, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
+    pagesView({ doc, title, place, onGo: (g) => (go = g), data: info?.data, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
   );
   root(() => effect(() => setView(win.size())));
 
@@ -90,12 +102,18 @@ export async function openReader(doc: string, places: Places): Promise<AppWindow
     }
     d.close();
   });
-  return win;
+  return { win, go: (where) => go(where) };
 }
 
 interface PagesProps {
   /** The Document's id. */
   doc: string;
+  /** What it's called, for links to it. */
+  title: string;
+  /** A link's place to show to begin with, if it was opened by one. */
+  place?: links.PdfPlace | null;
+  /** Told once how to show a link's place later. */
+  onGo: (go: (place: links.PdfPlace) => void) => void;
   /** Its data when the window opened, if it could be read. */
   data: Record<string, unknown> | undefined;
   d: pdf.PdfDocument;
@@ -120,6 +138,8 @@ function pagesView(p: PagesProps): UiNode {
   // The title, author, summary and tags, beside the pages.
   const [showDetails, setShowDetails] = signal(false);
   const [detailsError, setDetailsError] = signal("");
+  // Text selected on the pages, and links to it.
+  const [selectError, setSelectError] = signal("");
   // Why pdfd gave up on the document (its worker kept failing), if it did.
   const [closedWhy, setClosedWhy] = signal<string | undefined>(undefined);
   const failed = p.failed;
@@ -137,6 +157,7 @@ function pagesView(p: PagesProps): UiNode {
     return { width: v.width - (showOutline() ? SIDEBAR_WIDTH : 0) - (showDetails() ? DETAILS_WIDTH : 0), height: v.height - TOOLBAR - printRows() * printing.STATUS_ROW };
   }, (a, b) => a.width === b.width && a.height === b.height);
   const shape = memo(() => layout(zoom(), pagesView(), d.sizes));
+  const selecting = textSelection({ doc: p.doc, title: p.title, d, scale: () => shape().scale, onError: setSelectError });
 
   // A new row height (a zoom, or a resize when fitting) would leave the list
   // scrolled by the same pixels, so somewhere else: go back to the page.
@@ -150,6 +171,13 @@ function pagesView(p: PagesProps): UiNode {
     setPage(n);
     pages.scrollTo(n - 1);
   };
+  const goToPlace = (place: links.PdfPlace) => {
+    setSelectError("");
+    go(Math.min(Math.max(1, place.page), d.pages));
+    selecting.show(place);
+  };
+  p.onGo(goToPlace);
+  if (p.place) selecting.show(p.place);
   // The page stays: the effect above scrolls back to it at the new size.
   const keepPage = (z: Zoom) => setZoom(z);
 
@@ -163,6 +191,7 @@ function pagesView(p: PagesProps): UiNode {
   };
 
   p.onActions([
+    { id: "app.copy-link", label: "Copy Link", get enabled() { return selecting.any(); }, run: selecting.copyLink },
     { id: "app.details", label: "Show Details", run: () => setShowDetails(!showDetails()) },
     { id: "print", run: print },
     { id: "zoom-in", run: () => keepPage(zoomIn(shape().scale)) },
@@ -189,15 +218,21 @@ function pagesView(p: PagesProps): UiNode {
     const size = () => shape().pages[n - 1];
     return hstack(
       { w: "fill", h: () => shape().rowHeight, justify: "center", align: "center" },
-      surface({
-        service: "pdf",
-        id: pdf.pageId(d.id, n),
-        w: () => size().width,
-        h: () => size().height,
-        input: false,
-        class: "page",
-        hidden: () => failed().has(n),
-      }),
+      group(
+        { w: () => size().width, h: () => size().height, hidden: () => failed().has(n) },
+        surface({
+          service: "pdf",
+          id: pdf.pageId(d.id, n),
+          x: 0,
+          y: 0,
+          w: () => size().width,
+          h: () => size().height,
+          input: false,
+          class: "page",
+        }),
+        // The selection over the page, and what takes presses to select.
+        ...selecting.overlay(n, size),
+      ),
       vstack(
         { w: () => size().width, h: () => size().height, class: "page broken", justify: "center", align: "center", hidden: () => !failed().has(n) },
         label({ text: `Page ${n} couldn't be drawn`, color: "$muted" }),
@@ -207,7 +242,7 @@ function pagesView(p: PagesProps): UiNode {
   }
 
   return vstack(
-    { grow: 1 },
+    { grow: 1, onCopy: selecting.copy },
     toolbar(
       {},
       button({
@@ -230,6 +265,7 @@ function pagesView(p: PagesProps): UiNode {
         onClick: () => keepPage({ fit: "page" }),
       }),
       rect({ grow: 1, h: 1 }),
+      button({ icon: "link", label: "Copy Link", hidden: () => !selecting.any(), onClick: selecting.copyLink }),
       button({ icon: "printer", label: "Print", onClick: print }),
       button({ icon: "info", label: "Details", class: () => (showDetails() ? "on" : ""), onClick: () => setShowDetails(!showDetails()) }),
       textField({
@@ -255,6 +291,7 @@ function pagesView(p: PagesProps): UiNode {
         ),
         vstack({ padding: 8, hidden: () => printError() === "" }, label({ text: printError, class: "err" })),
         vstack({ padding: 8, hidden: () => detailsError() === "" }, label({ text: detailsError, class: "err" })),
+        vstack({ padding: 8, hidden: () => selectError() === "" }, label({ text: selectError, class: "err" })),
         list,
       ),
       details({ doc: p.doc, data: p.data, shown: showDetails, onError: setDetailsError }),

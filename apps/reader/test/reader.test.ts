@@ -8,6 +8,7 @@ import { entriesFrom, entryAt } from "../src/contents.ts";
 import { MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
 import { shelfFrom } from "../src/shelf.ts";
 import { fileFacts, tagsOf, tagsTyped } from "../src/facts.ts";
+import { boxes, find, hit, isEmpty, ordered, selectedText, type Line } from "../src/selection.ts";
 
 const LETTER = { width: 612, height: 792 };
 const LANDSCAPE = { width: 792, height: 612 };
@@ -120,4 +121,41 @@ test("the Details list what the file says that isn't edited there", () => {
   assert.deepEqual(fileFacts({ pages: 3, subject: " Trails ", keywords: "" }), ["3 pages", "Subject: Trails"]);
   assert.deepEqual(fileFacts({ pages: 1, keywords: "hike, map" }), ["1 page", "Keywords: hike, map"]);
   assert.deepEqual(fileFacts(undefined), []);
+});
+
+/** A line of `text` at `y`, each character 10 points wide from x = 100. */
+function line(text: string, y: number): Line {
+  const n = Array.from(text).length;
+  return { text, x0: 100, y0: y, x1: 100 + 10 * n, y1: y + 12, xs: Array.from({ length: n }, (_, i) => 100 + 10 * i) };
+}
+const page = [line("Beans and peas", 100), line("Sow in March", 120)];
+
+test("a press lands between the characters nearest it, on the line it's in or nearest", () => {
+  assert.deepEqual(hit(page, 100, 105), { line: 0, char: 0 });
+  assert.deepEqual(hit(page, 116, 105), { line: 0, char: 2 }, "past the middle of the second character");
+  assert.deepEqual(hit(page, 500, 105), { line: 0, char: 14 }, "right of the line: its end");
+  assert.deepEqual(hit(page, 0, 125), { line: 1, char: 0 }, "left of the line: its start");
+  assert.deepEqual(hit(page, 130, 400), { line: 1, char: 3 }, "below everything: the last line");
+  assert.equal(hit([], 1, 1), null);
+});
+
+test("what's selected is its lines' parts, either way round, with a box for each", () => {
+  const s = { anchor: { line: 1, char: 3 }, focus: { line: 0, char: 6 } };
+  assert.deepEqual(ordered(s), [s.focus, s.anchor]);
+  assert.equal(selectedText(page, s), "and peas\nSow");
+  assert.deepEqual(boxes(page, s), [
+    { x0: 160, y0: 100, x1: 240, y1: 112 },
+    { x0: 100, y0: 120, x1: 130, y1: 132 },
+  ]);
+  assert.ok(isEmpty({ anchor: { line: 0, char: 2 }, focus: { line: 0, char: 2 } }));
+  assert.ok(isEmpty(null));
+  assert.equal(selectedText(page, null), "");
+});
+
+test("a link's text is found across lines, case, spaces and quotes aside", () => {
+  const found = find(page, "PEAS  sow-in");
+  assert.deepEqual(found, { anchor: { line: 0, char: 10 }, focus: { line: 1, char: 6 } });
+  assert.equal(selectedText(page, found), "peas\nSow in");
+  assert.equal(find(page, "tomatoes"), null);
+  assert.equal(find(page, " … "), null, "nothing to look for");
 });

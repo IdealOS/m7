@@ -243,6 +243,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::pdf::OpenDocParams>();
     g.subschema_for::<protocol::pdf::PageSizes>();
     g.subschema_for::<protocol::pdf::DocEvent>();
+    g.subschema_for::<protocol::pdf::TextParams>();
+    g.subschema_for::<protocol::pdf::TextResult>();
     g.subschema_for::<protocol::video::OpenVideoParams>();
     g.subschema_for::<protocol::video::SessionParams>();
     g.subschema_for::<protocol::video::SeekParams>();
@@ -411,6 +413,7 @@ fn document() -> Value {
         "MAX_DOCUMENTS": constant(protocol::pdf::MAX_DOCUMENTS.into(), "Most documents pdfd keeps open at once."),
         "MAX_PDF_SURFACES": constant(protocol::pdf::MAX_SURFACES.into(), "Most pages of one document attached at once."),
         "MAX_SIZE_RUNS": constant(protocol::pdf::MAX_SIZE_RUNS.into(), "Most runs of page sizes an opened part lists."),
+        "MAX_TEXT_CHARS": constant(protocol::pdf::MAX_TEXT_CHARS.into(), "Most characters of one page's text pdf's text gives."),
         "VIDEO_SERVICE": constant(protocol::video::SERVICE.into(), "The name videod claims."),
         "MAX_VIDEO_SESSIONS": constant(protocol::video::MAX_SESSIONS.into(), "Most videos videod plays at once."),
         "DEFAULT_FRAME_RATE": constant(protocol::video::DEFAULT_FRAME_RATE.into(), "The frame rate a Video that doesn't say is played at."),

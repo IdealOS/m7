@@ -6,6 +6,7 @@ export * from "./assets.ts";
 export * from "./help.ts";
 export * as db from "./db.ts";
 export * as opens from "./opens.ts";
+export * as links from "./links.ts";
 export * as pdf from "./pdf.ts";
 export * as permissions from "./permissions.ts";
 export * as printing from "./printing.ts";

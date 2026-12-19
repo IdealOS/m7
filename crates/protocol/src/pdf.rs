@@ -42,8 +42,47 @@ pub const MAX_SIZE_RUNS: usize = 4096;
 /// | method | params         | result |
 /// |--------|----------------|--------|
 /// | `open` | [`OpenDocParams`] | streamed [`DocEvent`]s |
+/// | `text` | [`TextParams`] | [`TextResult`]: a page's text and where it is, to select |
 pub mod method {
     pub const OPEN: &str = "open";
+    pub const TEXT: &str = "text";
+}
+
+/// Most characters of one page's text `text` gives; lines past them are left out.
+pub const MAX_TEXT_CHARS: usize = 60_000;
+
+/// Params of `text`: page `page` (from 1) of the document open as `id` (the
+/// session's id from [`DocEvent::Opened`]). Only the app that opened it may ask.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TextParams {
+    pub id: String,
+    pub page: u32,
+}
+
+/// Result of `text`: the page's lines in reading order, each with its box in
+/// points (1/72 inch) from the page's top left as it's shown. A turned page
+/// (`/Rotate`) gives none yet, and says so.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TextResult {
+    pub lines: Vec<TextLine>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turned: bool,
+}
+
+/// A line of a page's text and where it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TextLine {
+    pub text: String,
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+    /// Where each character of `text` starts across the page (one for each
+    /// Unicode scalar value, in order); each ends where the next starts, the last at `x1`.
+    pub xs: Vec<f32>,
 }
 
 /// Error codes of `open`, beside the bus's own.

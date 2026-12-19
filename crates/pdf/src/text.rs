@@ -26,6 +26,9 @@ pub struct Line {
     pub y0: f64,
     pub x1: f64,
     pub y1: f64,
+    /// Where each character of `text` starts across the page, in order (one
+    /// for each `char`): with `x1`, where each ends, for selecting part of a line.
+    pub xs: Vec<f64>,
 }
 
 struct Char {
@@ -117,7 +120,8 @@ pub fn page_lines(pdf: &Pdf, index: usize) -> Option<Vec<Line>> {
 }
 
 fn join(chars: Vec<Char>) -> Vec<Line> {
-    let mut lines: Vec<Line> = Vec::new();
+    // Each line's characters with where each starts, before spaces are tidied.
+    let mut lines: Vec<(Line, Vec<(char, f64)>)> = Vec::new();
     let mut last: Option<&Char> = None;
     for c in &chars {
         let new_line = match last {
@@ -129,25 +133,53 @@ fn join(chars: Vec<Char>) -> Vec<Line> {
         };
         let (top, bottom) = (c.origin.y - 0.8 * c.size, c.origin.y + 0.2 * c.size);
         if new_line {
-            lines.push(Line { text: String::new(), x0: c.origin.x, y0: top, x1: c.end.x, y1: bottom });
+            let line = Line {
+                text: String::new(),
+                x0: c.origin.x,
+                y0: top,
+                x1: c.end.x,
+                y1: bottom,
+                xs: Vec::new(),
+            };
+            lines.push((line, Vec::new()));
         } else if let Some(p) = last {
             let gap = c.origin.x - p.end.x;
-            let line = lines.last_mut().expect("a line");
-            if gap > 0.15 * c.size && !line.text.ends_with(' ') && c.text != " " {
-                line.text.push(' ');
+            let (_, raw) = lines.last_mut().expect("a line");
+            if gap > 0.15 * c.size && raw.last().is_some_and(|&(ch, _)| ch != ' ') && c.text != " " {
+                raw.push((' ', p.end.x));
             }
         }
-        let line = lines.last_mut().expect("a line");
-        line.text.push_str(&c.text);
+        let (line, raw) = lines.last_mut().expect("a line");
+        // A glyph for several letters (a ligature) shares its width among them.
+        let n = c.text.chars().count().max(1) as f64;
+        let step = (c.end.x - c.origin.x) / n;
+        raw.extend(c.text.chars().enumerate().map(|(i, ch)| (ch, c.origin.x + step * i as f64)));
         line.x0 = line.x0.min(c.origin.x);
         line.x1 = line.x1.max(c.end.x);
         line.y0 = line.y0.min(top);
         line.y1 = line.y1.max(bottom);
         last = Some(c);
     }
-    for l in &mut lines {
-        l.text = l.text.split_whitespace().collect::<Vec<_>>().join(" ");
-    }
-    lines.retain(|l| !l.text.is_empty());
     lines
+        .into_iter()
+        .filter_map(|(mut line, raw)| {
+            // Runs of white space as one space, none at either end.
+            for (ch, x) in raw {
+                if ch.is_whitespace() {
+                    if !line.text.is_empty() && !line.text.ends_with(' ') {
+                        line.text.push(' ');
+                        line.xs.push(x);
+                    }
+                } else {
+                    line.text.push(ch);
+                    line.xs.push(x);
+                }
+            }
+            if line.text.ends_with(' ') {
+                line.text.pop();
+                line.xs.pop();
+            }
+            (!line.text.is_empty()).then_some(line)
+        })
+        .collect()
 }

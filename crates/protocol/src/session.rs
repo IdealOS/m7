@@ -271,7 +271,15 @@ pub struct LanguageParams {
 pub struct OpenInAppParams {
     /// The document's id.
     pub doc: String,
+    /// Where in it to go, in a form its app understands (a link's fragment,
+    /// such as `page=3&text=Sow%20in%20March` for a PDF), at most [`MAX_AT`]
+    /// bytes. Handed to the app as it is, in [`OpenedDoc::at`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
 }
+
+/// The longest place in a document (`at`) that `open` takes.
+pub const MAX_AT: usize = 2048;
 
 /// Params of `open_url`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -305,6 +313,9 @@ pub struct OpenedDoc {
     /// The web address opened, for `open_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// Where in the document to go, as `open` was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
 }
 
 /// Result of `apps`: the apps session is running.

@@ -4,8 +4,8 @@
 // open, it lists the PDFs in the library (it may read every Document), and one
 // click opens one.
 
-import { button, db, each, hstack, label, memo, onCleanup, openWindow, opens, scroll, vstack, type AppWindow } from "@idealos/sdk";
-import { openReader } from "./reader.ts";
+import { button, db, each, hstack, label, links, memo, onCleanup, openWindow, opens, scroll, vstack, type AppWindow } from "@idealos/sdk";
+import { openReader, type ReaderWindow } from "./reader.ts";
 import { SHELF_FIELDS, shelfFrom } from "./shelf.ts";
 import { places as remembered } from "./store.ts";
 import style from "./style.css";
@@ -16,31 +16,41 @@ const NOTHING_AFTER_MS = 800;
 
 const places = remembered();
 /** The documents shown, by id: opening one again doesn't make a second window. */
-const shown = new Map<string, Promise<AppWindow | undefined>>();
+const shown = new Map<string, Promise<ReaderWindow | undefined>>();
 let hint: AppWindow | undefined;
 let heard = false;
 
-/** Show Document `doc` in a window of its own, or bring back the one it's in. */
-function show(doc: string): void {
-  if (shown.has(doc)) return;
-  const win = openReader(doc, places).catch((e: unknown) => {
+/** Show Document `doc` in a window of its own, or bring back the one it's in;
+ * at `at`, a link's place (`page=3&text=...`), if given. */
+function show(doc: string, at?: string): void {
+  const place = links.parsePdfPlace(at);
+  const had = shown.get(doc);
+  if (had) {
+    void had.then((r) => {
+      if (!r) return;
+      void r.win.raise();
+      if (place) r.go(place);
+    });
+    return;
+  }
+  const win = openReader(doc, places, place).catch((e: unknown) => {
     console.error("Reader couldn't show a document:", e instanceof Error ? e.message : e);
     return undefined;
   });
   shown.set(doc, win);
   void win.then(async (w) => {
-    if (w) await w.closed;
+    if (w) await w.win.closed;
     shown.delete(doc);
     quitIfDone();
   });
 }
 
 const stop = opens.onOpen(
-  (doc, type) => {
+  (doc, type, at) => {
     heard = true;
-    if (type !== "Document" || shown.has(doc)) return;
+    if (type !== "Document") return;
     hint?.close();
-    show(doc);
+    show(doc, at);
   },
   (error) => {
     if (error) console.error("Reader stopped hearing of documents:", error.message);
