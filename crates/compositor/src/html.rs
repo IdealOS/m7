@@ -1268,7 +1268,7 @@ mod tests {
         // Words from the corpus, and some awkward ones: other scripts,
         // emoji, combining marks, tabs, spaces of other kinds, nothing.
         let mut words: Vec<String> = Vec::new();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../simplehtml/tests/corpus/mail");
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/html/corpus/mail");
         let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
         files.sort();
         for f in files.iter().filter(|f| f.extension().is_some_and(|e| e == "html")).take(12) {
@@ -1540,7 +1540,7 @@ mod tests {
     fn corpus_pictures() {
         let out = std::path::PathBuf::from(std::env::var("HTML_SHOTS").expect("HTML_SHOTS"));
         std::fs::create_dir_all(&out).unwrap();
-        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../simplehtml/tests/corpus");
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/html/corpus");
         for name in ["mail/newsletter", "mail/reply", "help/sample"] {
             let html = std::fs::read_to_string(corpus.join(format!("{name}.html"))).unwrap();
             for width in [360u32, 640] {

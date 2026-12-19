@@ -4,14 +4,14 @@
 //!
 //!     html-compare [--width 600] [--out DIR] [--only PREFIX] [DIR...]
 //!
-//! Every `.html` under each DIR (by default `crates/simplehtml/tests/corpus`,
+//! Every `.html` under each DIR (by default `fixtures/html/corpus`,
 //! subdirectories included) is drawn `--width` pixels wide by both, and
 //! `DIR/index.html` (by default `target/html-compare/index.html`) shows the two
 //! pictures and where they differ. Cases are ordered by how different they
 //! look: the mean difference in brightness of 4 by 4 pixel blocks, so a font's
 //! shapes count for less than a box in the wrong place. Chrome is told it can't
 //! reach any host, so neither side shows remote pictures. Where a directory has
-//! an `expectations.txt` (as `crates/simplehtml/tests/ahem` does), the cases it
+//! an `expectations.txt` (as simplehtml's `simplehtml/tests/ahem` does), the cases it
 //! marks `fail: REASON` come first, with their reason.
 //!
 //! CHROME names the browser if it isn't in the usual place.
@@ -219,7 +219,7 @@ fn main() {
         }
     }
     if dirs.is_empty() {
-        dirs.push(repo.join("crates/simplehtml/tests/corpus"));
+        dirs.push(repo.join("fixtures/html/corpus"));
     }
     let mut all = Vec::new();
     for dir in &dirs {

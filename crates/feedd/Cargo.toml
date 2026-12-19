@@ -16,7 +16,7 @@ tokio.workspace = true
 protocol.workspace = true
 bus-client.workspace = true
 fetch = { path = "../fetch" }
-simplehtml = { path = "../simplehtml" }
+simplehtml.workspace = true
 webimage = { path = "../webimage" }
 sandbox = { path = "../sandbox" }
 

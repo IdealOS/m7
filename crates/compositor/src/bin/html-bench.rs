@@ -9,8 +9,8 @@
 //! of it.
 //! Run with `make html-bench`, or on the Pi with `tools/pi-html-bench`.
 //!
-//! The pages are simplehtml's corpus (small real-world shapes of email and a
-//! help page) and the HTML email perf corpus (crates/simplehtml/tests/perf,
+//! The pages are simplehtml's corpus (fixtures/html/corpus: small real-world shapes of email and a
+//! help page) and the HTML email perf corpus (fixtures/html/perf,
 //! from a builder's nested marketing tables to stories-400, about 180 KB);
 //! `--email NAME` (repeatable) times only those. `--dir DIR` (repeatable)
 //! times every .html in DIR instead (with `--email`, as well): emails of one's
@@ -42,13 +42,13 @@ use protocol::{NodeKind, SceneOp};
 use serde_json::{Value, json};
 
 const CORPUS: &[(&str, &str)] = &[
-    ("newsletter", include_str!("../../../simplehtml/tests/corpus/mail/newsletter.html")),
-    ("receipt", include_str!("../../../simplehtml/tests/corpus/mail/receipt.html")),
-    ("hybrid", include_str!("../../../simplehtml/tests/corpus/mail/hybrid.html")),
-    ("thread", include_str!("../../../simplehtml/tests/corpus/mail/thread.html")),
-    ("reply", include_str!("../../../simplehtml/tests/corpus/mail/reply.html")),
-    ("rtl", include_str!("../../../simplehtml/tests/corpus/mail/rtl.html")),
-    ("help", include_str!("../../../simplehtml/tests/corpus/help/sample.html")),
+    ("newsletter", include_str!("../../../../fixtures/html/corpus/mail/newsletter.html")),
+    ("receipt", include_str!("../../../../fixtures/html/corpus/mail/receipt.html")),
+    ("hybrid", include_str!("../../../../fixtures/html/corpus/mail/hybrid.html")),
+    ("thread", include_str!("../../../../fixtures/html/corpus/mail/thread.html")),
+    ("reply", include_str!("../../../../fixtures/html/corpus/mail/reply.html")),
+    ("rtl", include_str!("../../../../fixtures/html/corpus/mail/rtl.html")),
+    ("help", include_str!("../../../../fixtures/html/corpus/help/sample.html")),
 ];
 
 /// The view a page is laid out and drawn in: Mail's reading pane.

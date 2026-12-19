@@ -12,7 +12,7 @@
 //!
 //! It prints file names and numbers only, never a message's text, so its
 //! report can be shared. A message it lists goes into the corpus only through
-//! `tools/anonymize-email`.
+//! simplehtml's `tools/anonymize-email`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

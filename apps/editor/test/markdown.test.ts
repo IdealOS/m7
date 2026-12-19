@@ -82,7 +82,7 @@ test("document links and images are found once each", () => {
 test("the corpus page is the sample note's preview", () => {
   // simplehtml's corpus keeps it, with its dumps and a pixel snapshot; this
   // keeps it in step with toHtml. Run with UPDATE_CORPUS=1 to rewrite it.
-  const dir = new URL("../../../crates/simplehtml/tests/corpus/editor/", import.meta.url);
+  const dir = new URL("../../../fixtures/html/corpus/editor/", import.meta.url);
   const page = toHtml(readFileSync(new URL("sample.md", import.meta.url), "utf8"));
   if (process.env.UPDATE_CORPUS) writeFileSync(new URL("sample.html", dir), page);
   assert.equal(readFileSync(new URL("sample.html", dir), "utf8"), page);

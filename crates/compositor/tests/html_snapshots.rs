@@ -103,7 +103,7 @@ fn html_pages_draw_as_their_snapshots() {
     if !adapter.name.contains("llvmpipe") && !required {
         return eprintln!("skipped: the snapshots are lavapipe's, this is {}", adapter.name);
     }
-    let corpus = here().join("../simplehtml/tests/corpus");
+    let corpus = here().join("../../fixtures/html/corpus");
     let snapshots = here().join("tests/html-snapshots");
     let out = here().join("../../target/html-snapshots");
     let mut wrong = Vec::new();

@@ -19,7 +19,7 @@ protocol.workspace = true
 rustc-hash.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-simplehtml = { path = "../simplehtml" }
+simplehtml.workspace = true
 
 [dev-dependencies]
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
