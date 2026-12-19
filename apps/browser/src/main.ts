@@ -4,7 +4,9 @@
 // (followable both ways) and its version history (any version can be shown as
 // it was).
 //
-// It reads every type and changes nothing but its own smart lists.
+// It reads every type and changes nothing but its own smart lists. Open with
+// shows a document in an app that opens its type (Mail for an email, Reader
+// for a PDF).
 
 import {
   dateTimeText,
@@ -18,7 +20,9 @@ import {
   image,
   label,
   memo,
+  menu,
   onCleanup,
+  opens,
   openWindow,
   request,
   scroll,
@@ -158,6 +162,8 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
   const [version, setVersion] = signal<number | null>(null);
   const [links, setLinks] = signal<LinksResult | null>(null);
   const [history, setHistory] = signal<HistoryResult["versions"]>([]);
+  // The installed apps, for Open with: which open each type.
+  const [apps, setApps] = signal<{ data: Record<string, unknown> }[]>([]);
   // The smart lists kept in the sidebar.
   const saved = stored<SavedQuery[]>(QUERIES_KEY, queriesFrom);
   // The tags used by the picked type's documents, with how many have each.
@@ -271,6 +277,13 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
   });
   void loadTypes();
   void loadSchemas();
+  db.query({ type: "App", fields: ["id", "name", "opens"], limit: 1000 }).then(setApps, () => {});
+
+  /** The apps that open the shown document's type. */
+  const openers = memo((): opens.AppChoice[] => (doc() ? opens.appsOpening(apps(), doc()!.type) : []));
+  /** Show document `id` in app `app` (by id), or in the app for its type. */
+  const openIn = (id: string, app?: string) =>
+    opens.open(id, undefined, app).catch((e: unknown) => setMessage(errorText(e)));
 
   // The picked type's tags, for picking documents by tag.
   let tagsAsked = 0;
@@ -616,6 +629,11 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
           const d = results()[picked[0] ?? -1];
           if (d && d.id !== doc()?.id) void open(d.id);
         },
+        // A double-click or Return shows it in the app for its type, if there is one.
+        onActivate: (i) => {
+          const d = results()[i];
+          if (d && opens.appsOpening(apps(), d.type).length > 0) void openIn(d.id);
+        },
       },
       (i) => {
         const d = () => results()[i];
@@ -678,7 +696,22 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
   );
   const header = vstack(
     { padding: 10, gap: 6 },
-    label({ text: () => (doc() ? `${doc()!.type} ${doc()!.id}` : "Pick a document"), weight: "bold" }),
+    hstack(
+      { gap: 8, align: "center" },
+      label({ text: () => (doc() ? `${doc()!.type} ${doc()!.id}` : "Pick a document"), weight: "bold", truncate: true, grow: 1 }),
+      // The apps that open its type, by name.
+      menu({
+        label: "Open with",
+        icon: "external-link",
+        hidden: () => openers().length === 0,
+        options: () => openers().map((a) => a.name),
+        onChoose: (name) => {
+          const d = doc();
+          const app = openers().find((a) => a.name === name);
+          if (d && app) void openIn(d.id, app.id);
+        },
+      }),
+    ),
     small(() => (doc() ? `Created ${when(doc()!.created)}, changed ${when(doc()!.updated)}` : "")),
     label({ text: () => `As it was after change ${version()}`, size: 12, color: "$muted", hidden: () => version() === null }),
     button({
