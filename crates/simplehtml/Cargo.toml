@@ -1,22 +1,38 @@
 [package]
 name = "simplehtml"
-description = "A small HTML renderer for email and help pages: untrusted HTML normalized into a bounded tree with computed styles, then laid out."
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-rust-version.workspace = true
-publish = false
+description = "A small, bounded HTML renderer for untrusted content such as email: HTML normalized into a tree with computed styles, then laid out into paint commands."
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.90"
+repository = "https://github.com/IdealOS/simplehtml"
+readme = "README.md"
+keywords = ["html", "css", "layout", "email", "renderer"]
+categories = ["parser-implementations", "rendering", "email"]
+# Only what the library needs: the corpus and its dumps stay in the repo.
+include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/PAINT.md"]
+# Publishing waits for its own repo and #991.
+
+[features]
+default = ["serde"]
+# The tree (`Doc`), styles, paints and accessibility tree as serde types, for
+# handing a tree from a sandboxed normalizer to whoever lays it out.
+serde = ["dep:serde"]
 
 [dependencies]
 # UAX 9 levels for right-to-left text (#805): MIT/Apache-2.0, already in
 # the image through the text shaper.
 unicode-bidi = "0.3.18"
 html5ever = "0.40"
-serde.workspace = true
-rustc-hash.workspace = true
-tracing.workspace = true
+serde = { version = "1", features = ["derive"], optional = true }
+rustc-hash = "2"
+tracing = "0.1"
 # UAX 14 line break opportunities (Apache-2.0; the text shaper already uses it).
 unicode-linebreak = "0.1.5"
 
 [dev-dependencies]
-serde_json.workspace = true
+serde_json = "1"
+
+[[bin]]
+name = "html-census"
+required-features = ["serde"]

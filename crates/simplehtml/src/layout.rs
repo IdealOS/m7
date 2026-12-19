@@ -7,8 +7,8 @@
 //! the compositor measures with the fonts it draws with and tests measure
 //! with a fixed-width stand-in.
 //!
-//! Flexbox in first-party pages ([`flex`]). Not supported, by design: floats,
-//! positioning, grid (laid out as blocks), and bidirectional text.
+//! Floats, right-to-left text, and flexbox in first-party pages. Not
+//! supported, by design: positioning and grid (laid out as blocks).
 
 mod flex;
 
@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 
+#[cfg(feature = "serde")]
 use serde::Serialize;
 
 use crate::color::Rgba;
@@ -28,15 +29,21 @@ use crate::style::{
 use crate::tree::{Doc, Image, Kind, NodeId, Role};
 
 /// A rectangle in CSS pixels, from the document's top-left.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Rect {
+    /// The left edge.
     pub x: f32,
+    /// The top edge.
     pub y: f32,
+    /// The width.
     pub w: f32,
+    /// The height.
     pub h: f32,
 }
 
 impl Rect {
+    /// Whether the point (`x`, `y`) is inside: the left and top edges are, the right and bottom ones aren't.
     pub fn contains(&self, x: f32, y: f32) -> bool {
         x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
     }
@@ -48,11 +55,16 @@ impl Rect {
 }
 
 /// A font as layout asks for it.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Font {
+    /// The typeface.
     pub family: Family,
+    /// The size, in CSS pixels.
     pub size: f32,
+    /// The weight: 400 normal, 700 bold.
     pub weight: u16,
+    /// Italic or not.
     pub italic: bool,
 }
 
@@ -107,60 +119,92 @@ impl Measure for AhemMeasure {
 }
 
 /// What to draw, in order.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub enum Paint {
+    /// A rectangle filled with one colour: a box's background, or a solid line.
     Fill {
+        /// Where.
         rect: Rect,
+        /// The colour, the box's opacity applied.
         color: Rgba,
+        /// The corners' radius, in CSS pixels.
         radius: f32,
     },
     /// A dotted or dashed text decoration: `rect` filled in dashes `dash`
     /// long, with gaps as long, from its left edge.
     Line {
+        /// The whole line, dashes and gaps.
         rect: Rect,
+        /// The colour, the box's opacity applied.
         color: Rgba,
+        /// How long each dash, and each gap, is, in CSS pixels.
         dash: f32,
     },
+    /// A box's border, drawn inside `rect`.
     Border {
+        /// The border box.
         rect: Rect,
+        /// Each side's width, in CSS pixels: top, right, bottom, left.
         widths: [f32; 4],
+        /// Each side's colour, the box's opacity applied, in the same order.
         colors: [Rgba; 4],
+        /// Each side's style, in the same order.
         styles: [BorderStyle; 4],
+        /// The corners' radius, in CSS pixels.
         radius: f32,
     },
     /// One run of text in one font, on a baseline at `y`, `w` wide as layout
     /// measured it (its words and the spaces between them), so whoever draws
     /// it needn't measure the run again.
     Text {
+        /// The run's left edge.
         x: f32,
+        /// The baseline.
         y: f32,
+        /// The run's width.
         w: f32,
+        /// The text, transformed as `text-transform` says.
         text: String,
+        /// The font to draw it in.
         font: Font,
+        /// The colour, the opacity applied.
         color: Rgba,
+        /// `letter-spacing`, in CSS pixels, added between its letters.
         letter_spacing: f32,
+        /// The node it's from: a text node, a placeholder, or a list item for its marker.
         node: NodeId,
     },
     /// An image node's picture (or its alt text when it has none) in `rect`.
     Image {
+        /// Where the picture goes.
         rect: Rect,
+        /// The image node.
         node: NodeId,
+        /// How opaque to draw it, from 0 to 1.
         opacity: f32,
     },
     /// A box's background picture (`node`, a picture node): its first copy
     /// in `rect`, repeated from there across and down as `repeat` says,
     /// and all of it cut to `clip`.
     Background {
+        /// The box the picture is cut to.
         clip: Rect,
+        /// Where its first copy goes.
         rect: Rect,
+        /// Whether it repeats across, and down.
         repeat: [bool; 2],
+        /// The picture node.
         node: NodeId,
+        /// How opaque to draw it, from 0 to 1.
         opacity: f32,
     },
     /// What follows, up to the matching `EndClip`, is cut to `rect`.
     Clip {
+        /// The area to cut to.
         rect: Rect,
     },
+    /// Ends the latest `Clip`.
     EndClip,
 }
 
@@ -175,19 +219,28 @@ pub const COMMAND: u32 = u32::MAX - 1;
 
 /// A link's boxes, for clicks, focus and the accessibility tree. Also a
 /// `<details>`'s summary's, with `link` [`TOGGLE`].
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct LinkArea {
+    /// The link's element (or the summary, or the button).
     pub node: NodeId,
+    /// An index into [`Doc::links`], or [`TOGGLE`] or [`COMMAND`].
     pub link: u32,
+    /// Its boxes: one for each piece of it laid out, a line's part, say.
     pub rects: Vec<Rect>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+/// A laid-out page: what to draw, and where its links, anchors and boxes are.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Layout {
+    /// The width it was laid out at, in CSS pixels.
     pub width: f32,
+    /// The page's height, in CSS pixels.
     pub height: f32,
     /// The page's background, to fill the whole view with.
     pub background: Rgba,
+    /// What to draw, in order, back to front.
     pub paints: Vec<Paint>,
     /// Links in document order, which is also their Tab order.
     pub links: Vec<LinkArea>,
@@ -215,7 +268,8 @@ pub struct Layout {
 /// What a layout did, counted: the same for the same page, width and
 /// measure on any machine, so tests and CI can compare them where timings
 /// would be noise. `html-bench` prints them for each page.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct LayoutStats {
     /// Block boxes, table cells and inline boxes (images, inline-blocks) laid out.
     pub boxes: u64,
@@ -225,9 +279,11 @@ pub struct LayoutStats {
     pub words: u64,
     /// Nodes' intrinsic widths found already worked out ([`Intrinsics`]), or not.
     pub intrinsic_hits: u64,
+    /// Intrinsic widths that had to be worked out.
     pub intrinsic_misses: u64,
     /// Inline-blocks found already laid out at their width, or not.
     pub aside_hits: u64,
+    /// Inline-blocks that had to be laid out again.
     pub aside_misses: u64,
     /// Table cells found laid out at their width last time, and copied.
     pub cells_reused: u64,
@@ -397,6 +453,7 @@ impl Layout {
         self.links.iter().find(|l| l.rects.iter().any(|r| r.contains(x, y)))
     }
 
+    /// Where the `#fragment` target `name` starts, from the top, in CSS pixels.
     pub fn anchor(&self, name: &str) -> Option<f32> {
         self.anchors.iter().find(|(n, _)| n == name).map(|(_, y)| *y)
     }
@@ -506,7 +563,7 @@ pub fn layout(
 /// change.
 ///
 /// It keeps text's widths too, which hold in every band: each text node's
-/// words measured once ([`Run`], in a list by node, so a layout finds them
+/// words measured once (in a list by node, so a layout finds them
 /// with no hashing or string work), and anything else measured (spaces,
 /// list markers, alt text) by font and text. A resize then asks the
 /// [`Measure`] for nothing it measured before. Keep one per page and

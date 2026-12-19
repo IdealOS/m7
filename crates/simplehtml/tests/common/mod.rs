@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use simplehtml::{Doc, Profile, normalize_profile};
+use simplehtml::{Doc, Limits, Profile, normalize_profile_with};
 
 pub struct Page {
     /// Its path from `tests/`, without the extension: `corpus/help`.
@@ -24,6 +24,18 @@ pub fn profile_of(path: &Path) -> Profile {
     let first_party =
         path.components().any(|c| matches!(c.as_os_str().to_str(), Some("help" | "store" | "editor")));
     if first_party { Profile::FirstParty } else { Profile::Untrusted }
+}
+
+/// The schemes the corpus's first-party pages' own links and pictures use,
+/// as IdealOS gives them: an app, a Settings section, a document, a blob.
+pub const LINK_SCHEMES: [&str; 3] = ["app:", "settings:", "doc:"];
+pub const IMAGE_SCHEMES: [&str; 1] = ["blob:"];
+
+/// A corpus page normalized as its embedder does: in `profile`, and a
+/// first-party page with [`LINK_SCHEMES`] and [`IMAGE_SCHEMES`].
+pub fn normalize_page(html: &str, profile: Profile) -> Doc {
+    let limits = Limits { link_schemes: &LINK_SCHEMES, image_schemes: &IMAGE_SCHEMES, ..Limits::of(profile) };
+    normalize_profile_with(html, profile, &limits)
 }
 
 fn files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -60,7 +72,7 @@ pub fn pages() -> Vec<Page> {
                 let doc = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
                 Page { name, html: None, doc }
             } else {
-                let doc = normalize_profile(&text, profile_of(&path));
+                let doc = normalize_page(&text, profile_of(&path));
                 Page { name, html: Some(text), doc }
             }
         })

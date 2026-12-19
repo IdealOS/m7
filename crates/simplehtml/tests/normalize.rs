@@ -503,12 +503,23 @@ fn validation_refuses_flexbox_in_untrusted_content() {
     assert!(err.contains("first-party style"), "{err}");
 }
 
+/// A first-party page whose embedder gives its links and pictures its own
+/// schemes, as IdealOS does.
+fn with_schemes(page: &str) -> Doc {
+    let limits = Limits {
+        link_schemes: &["app:", "settings:", "doc:"],
+        image_schemes: &["blob:"],
+        ..Limits::of(Profile::FirstParty)
+    };
+    simplehtml::normalize_profile_with(page, Profile::FirstParty, &limits)
+}
+
 #[test]
 fn a_first_party_pages_own_content_links_to_documents_and_shows_blobs() {
     let page = "<p><a href='doc:1234'>a note</a> <a href='javascript:x()'>no</a> \
                 <a href='https://example.com/'>web</a> <img src='blob:abcd' alt='pic'></p>\
                 <div data-untrusted><a href='doc:5678'>theirs</a></div>";
-    let doc = simplehtml::normalize_first_party(page);
+    let doc = with_schemes(page);
     assert_eq!(doc.links, vec!["doc:1234".to_string(), "https://example.com/".to_string()]);
     let pic = doc.nodes.iter().find_map(|n| match &n.kind {
         simplehtml::Kind::Image(i) => Some(i.src.clone()),
@@ -565,9 +576,10 @@ fn first_party_pages_link_to_apps_and_settings_and_untrusted_ones_dont() {
     let page = "<p><a href='app:terminal'>Terminal</a> <a href='settings:date-time'>clock</a> \
                 <a href='SETTINGS:bluetooth'>BT</a> <a href='app:../x'>no</a> <a href='app:'>no</a> \
                 <a href='javascript:x()'>no</a></p><div data-untrusted><a href='app:files'>theirs</a></div>";
-    let doc = simplehtml::normalize_first_party(page);
+    let doc = with_schemes(page);
     assert_eq!(doc.links, ["app:terminal", "settings:date-time", "settings:bluetooth"]);
     assert!(normalize(page).links.is_empty(), "untrusted pages get none of them");
+    assert!(simplehtml::normalize_first_party(page).links.is_empty(), "nor first-party ones not given them");
 }
 
 #[test]

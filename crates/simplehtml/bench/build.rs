@@ -50,7 +50,13 @@ fn main() {
                         "help" | "store" | "editor" => simplehtml::Profile::FirstParty,
                         _ => simplehtml::Profile::Untrusted,
                     };
-                    let tree = serde_json::to_string(&simplehtml::normalize_profile(&page, profile))
+                    // With the schemes IdealOS gives first-party pages.
+                    let limits = simplehtml::Limits {
+                        link_schemes: &["app:", "settings:", "doc:"],
+                        image_schemes: &["blob:"],
+                        ..simplehtml::Limits::of(profile)
+                    };
+                    let tree = serde_json::to_string(&simplehtml::normalize_profile_with(&page, profile, &limits))
                         .expect("a tree as JSON");
                     let out = trees.join(dir);
                     std::fs::create_dir_all(&out).expect("makes OUT_DIR/trees");

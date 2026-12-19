@@ -9,6 +9,7 @@
 //! what they hold. Its shape follows AccessKit's: a role, a name, a
 //! description, and bounds, so the compositor can hand it on as is.
 
+#[cfg(feature = "serde")]
 use serde::Serialize;
 
 use crate::layout::{Layout, Rect};
@@ -18,26 +19,29 @@ use crate::tree::{Doc, Kind, NodeId, Role};
 /// The longest name worked out from a node's content.
 const MAX_NAME: usize = 1000;
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+/// One node of the accessibility tree.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct A11yNode {
     /// The document node it stands for.
     pub node: NodeId,
+    /// What it is.
     pub role: Role,
     /// What it's called: its label, an image's alt text, or for links,
     /// buttons, headings and cells, the text inside.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub name: Option<String>,
     /// More about it: its `title`.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub description: Option<String>,
     /// Where a link goes.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub href: Option<String>,
     /// Whether a `<details>` is open.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub expanded: Option<bool>,
     /// Its border box, in the layout's coordinates, when it has one.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub bounds: Option<Rect>,
     /// Indexes of its children in the tree.
     pub children: Vec<usize>,
