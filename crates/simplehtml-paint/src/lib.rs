@@ -29,7 +29,8 @@
 //! Everything `PAINT.md` in simplehtml describes: fills with rounded corners,
 //! solid, dashed and dotted borders, dashed text decorations, text (with its
 //! letter spacing), pictures stretched or repeated, and nested clips. Colours
-//! are blended in sRGB, as browsers do. Pictures come from your [`Images`];
+//! are blended in sRGB, as browsers do. Pictures come from your [`Images`]
+//! ([`Pictures`] holds those a `simplehtml::pictures::PictureLoader` loaded);
 //! an image with none draws as a faint grey box, as in IdealOS. The note a
 //! truncated layout needs ([`Layout::truncated`]) is the caller's to draw.
 
@@ -40,6 +41,7 @@ mod text;
 
 use cosmic_text::FontSystem;
 use simplehtml::layout::{Font, Intrinsics, Layout, Measure, Paint, fitting_width, layout, layout_in_view};
+use simplehtml::pictures::Picture;
 use simplehtml::{Doc, NodeId, Rgba};
 use tiny_skia::{Pixmap, PixmapMut, PixmapRef};
 
@@ -65,6 +67,61 @@ impl Images for NoImages {
     fn picture(&self, _: NodeId) -> Option<PixmapRef<'_>> {
         None
     }
+}
+
+/// Decoded pictures by node, ready to draw: what
+/// `simplehtml::pictures::load_all` loaded, as pixmaps.
+#[derive(Default)]
+pub struct Pictures {
+    by_node: std::collections::HashMap<NodeId, std::sync::Arc<Pixmap>>,
+}
+
+impl Pictures {
+    /// `pictures` made into pixmaps, each picture once however many nodes
+    /// show it.
+    pub fn new(pictures: &std::collections::HashMap<NodeId, std::sync::Arc<Picture>>) -> Pictures {
+        let mut made: Vec<(*const Picture, std::sync::Arc<Pixmap>)> = Vec::new();
+        let mut by_node = std::collections::HashMap::new();
+        for (&node, picture) in pictures {
+            let key = std::sync::Arc::as_ptr(picture);
+            let pixmap = match made.iter().find(|(k, _)| *k == key) {
+                Some((_, p)) => p.clone(),
+                None => {
+                    let Some(p) = pixmap(picture) else { continue };
+                    let p = std::sync::Arc::new(p);
+                    made.push((key, p.clone()));
+                    p
+                }
+            };
+            by_node.insert(node, pixmap);
+        }
+        Pictures { by_node }
+    }
+}
+
+impl Images for Pictures {
+    fn picture(&self, node: NodeId) -> Option<PixmapRef<'_>> {
+        self.by_node.get(&node).map(|p| p.as_ref().as_ref())
+    }
+}
+
+/// A decoded picture as a pixmap (premultiplied), if it's the size it says.
+pub fn pixmap(picture: &Picture) -> Option<Pixmap> {
+    let size = tiny_skia::IntSize::from_wh(picture.width, picture.height)?;
+    if picture.rgba.len() != size.width() as usize * size.height() as usize * 4 {
+        return None;
+    }
+    let premultiplied = picture
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|c| {
+            let p = tiny_skia::ColorU8::from_rgba(c[0], c[1], c[2], c[3]).premultiply();
+            [p.red(), p.green(), p.blue(), p.alpha()]
+        })
+        .collect();
+    Pixmap::from_vec(premultiplied, size)
 }
 
 /// Where and how a layout is drawn into a pixmap.
@@ -245,4 +302,27 @@ pub fn encode_png(pixmap: PixmapRef) -> Vec<u8> {
     writer.write_image_data(&rgba).expect("PNG data");
     writer.finish().expect("a PNG's end");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loaded_pictures_draw_at_their_nodes() {
+        let doc = simplehtml::normalize("<img src='cid:a'><img src='cid:a'><img src='cid:b'>");
+        let red =
+            std::sync::Arc::new(Picture { width: 2, height: 1, rgba: vec![255, 0, 0, 128, 255, 0, 0, 128] });
+        let nodes: Vec<NodeId> = simplehtml::pictures::sources(&doc).map(|(n, _)| n).collect();
+        let loaded = [(nodes[0], red.clone()), (nodes[1], red)].into_iter().collect();
+        let pictures = Pictures::new(&loaded);
+        let px = pictures.picture(nodes[0]).unwrap();
+        assert_eq!((px.width(), px.height()), (2, 1));
+        assert_eq!(px.pixel(0, 0).unwrap().demultiply().red(), 255, "premultiplied, and back");
+        assert_eq!(px.pixel(0, 0).unwrap().alpha(), 128);
+        assert!(pictures.picture(nodes[2]).is_none());
+        assert_eq!(pictures.size(nodes[1]), Some((2.0, 1.0)));
+        // Not the size it says: not drawn.
+        assert!(pixmap(&Picture { width: 3, height: 3, rgba: vec![0; 4] }).is_none());
+    }
 }

@@ -1,0 +1,27 @@
+[package]
+name = "simplehtml-pictures"
+description = "Loading simplehtml pages' pictures: data: URLs, email attachments, local files and (optionally) the web, decoded with limits, and never fetched for email unless you say so."
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.90"
+repository = "https://github.com/IdealOS/simplehtml"
+readme = "README.md"
+keywords = ["html", "email", "images", "simplehtml"]
+categories = ["multimedia::images"]
+include = ["/src/**/*.rs", "/Cargo.toml", "/README.md"]
+# Publishing waits for its own repo and #991.
+
+[features]
+default = []
+# Fetching http: and https: pictures, with ureq (rustls).
+http = ["dep:ureq"]
+
+[dependencies]
+simplehtml = { version = "0.1", path = "../simplehtml", default-features = false }
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+ureq = { workspace = true, optional = true }
+
+[dev-dependencies]
+png.workspace = true
