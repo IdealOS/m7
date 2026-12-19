@@ -38,6 +38,7 @@ make spike-kms     # Spike A: wgpu -> KMS on virtio-gpu in a QEMU VM (needs lima
 make screenshot    # render the demo offscreen to docs/screenshots/phase0.png
 make gallery-shot  # the widget gallery's whole window to docs/screenshots/gallery.png (see below)
 make app-shots     # every app's window but the web browser's, to target/app-shots/ (see below)
+make web           # apps in a web browser with stand-in services: http://localhost:8710/ (see below)
 make desktop-shots # whole desktops of several apps (tools/desktop-shots/), to target/desktop-shots/
 make demo-videos   # demo videos of the apps (tools/demos/), to target/demos/ (see below)
 make test          # all Rust tests (includes a real GPU render-and-readback test)
@@ -165,6 +166,22 @@ make app-shots APPS="music editor"      # just these
 make app-shots THEME=dark               # to target/app-shots/dark/
 cargo run -p app-host --example app-shot -- apps/editor/dist/sources.json editor.png --scale 2 --setup apps/editor/screenshot.json
 ```
+
+### Apps in a web browser
+
+`make web` serves the apps to a web browser, with stand-in services and test
+data, for working on an app's UI without the compositor or a device:
+`http://localhost:8710/?app=clock`. Each app runs from its TypeScript as it
+does in app-host (the server strips the types as the browser asks for each
+file). The page draws the app's scene ops as HTML elements named after their
+kinds, styled by the system's sheet and the app's own, and answers the bus:
+the database in memory, seeded from the app's `screenshot.json` (pick another
+`screenshot-NAME.json` from the bar), and silent or empty stand-ins for the
+rest. `&theme=dark` shows the dark theme; `webHost.db` in the console is the
+database. It's an approximation: GPU effects, terminals, web pages and other
+processes' surfaces are placeholders, an `html` node shows only its text, and
+a service with no stand-in (it says so in the console) answers `unavailable`.
+The code is in [`tools/web-host/`](tools/web-host/).
 
 ### Whole desktops as pictures
 

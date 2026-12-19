@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-census html-compare fuzz bench-html slug-bench drag-bench bus bus-bench db audio load-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: web hosted mac demo demo-content mac-default-bus bench text-bench html-bench html-replay html-census html-compare fuzz bench-html slug-bench drag-bench bus bus-bench db audio load-bench db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots demo-videos test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack widget-docs apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -83,6 +83,9 @@ screenshot:        ## Render the demo offscreen to docs/screenshots/phase0.png
 gallery-shot:      ## The widget gallery's whole window to docs/screenshots/gallery.png, no desktop (THEME=dark, SCALE=1, OUT=file)
 	node tools/build-app.ts apps/gallery/
 	cargo run -q -p app-host --example app-shot -- apps/gallery/dist/sources.json $(or $(OUT),docs/screenshots/gallery$(if $(filter dark,$(THEME)),-dark).png) --scale $(or $(SCALE),2) --theme $(or $(THEME),light)
+
+web:               ## Apps in a web browser with stand-in services and test data: http://localhost:8710/?app=clock (PORT=8710)
+	node tools/web-host/serve.ts --port $(or $(PORT),8710)
 
 app-shots:         ## Every app but the web browser, each window alone, to target/app-shots/ (THEME=dark, SCALE=1, APPS="music editor", OUT_DIR=dir)
 	node tools/app-shots.ts --theme $(or $(THEME),light) --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/app-shots$(if $(filter dark,$(THEME)),/dark)) $(APPS)
