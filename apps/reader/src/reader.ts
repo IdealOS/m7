@@ -29,6 +29,7 @@ import {
 } from "@idealos/sdk";
 import { layout, pageTyped, percent, zoomIn, zoomOut, type Size, type Zoom } from "./layout.ts";
 import { entriesFrom } from "./contents.ts";
+import { details, DETAILS_WIDTH } from "./details.ts";
 import { outline, SIDEBAR_WIDTH } from "./outline.ts";
 import type { Places } from "./store.ts";
 import style from "./style.css";
@@ -68,9 +69,9 @@ export async function openReader(doc: string, places: Places): Promise<AppWindow
   const [view, setView] = signal<Size>({ width: WIDTH, height: HEIGHT });
   // What can be asked of it, by name: set once its pages are built.
   let actions: AppAction[] = [];
-  const menu = ["print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
+  const menu = ["details", "print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
   const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style, menu, actions: () => actions }, () =>
-    pagesView({ doc, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
+    pagesView({ doc, data: info?.data, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
   );
   root(() => effect(() => setView(win.size())));
 
@@ -95,6 +96,8 @@ export async function openReader(doc: string, places: Places): Promise<AppWindow
 interface PagesProps {
   /** The Document's id. */
   doc: string;
+  /** Its data when the window opened, if it could be read. */
+  data: Record<string, unknown> | undefined;
   d: pdf.PdfDocument;
   /** The page to start at, from 1. */
   start: number;
@@ -114,6 +117,9 @@ function pagesView(p: PagesProps): UiNode {
   const [zoom, setZoom] = signal<Zoom>(p.startZoom);
   const [page, setPage] = signal(p.start);
   const [showOutline, setShowOutline] = signal(p.entries.length > 0);
+  // The title, author, summary and tags, beside the pages.
+  const [showDetails, setShowDetails] = signal(false);
+  const [detailsError, setDetailsError] = signal("");
   // Why pdfd gave up on the document (its worker kept failing), if it did.
   const [closedWhy, setClosedWhy] = signal<string | undefined>(undefined);
   const failed = p.failed;
@@ -128,7 +134,7 @@ function pagesView(p: PagesProps): UiNode {
   const [printRows, setPrintRows] = signal(0);
   const pagesView = memo(() => {
     const v = p.view();
-    return { width: v.width - (showOutline() ? SIDEBAR_WIDTH : 0), height: v.height - TOOLBAR - printRows() * printing.STATUS_ROW };
+    return { width: v.width - (showOutline() ? SIDEBAR_WIDTH : 0) - (showDetails() ? DETAILS_WIDTH : 0), height: v.height - TOOLBAR - printRows() * printing.STATUS_ROW };
   }, (a, b) => a.width === b.width && a.height === b.height);
   const shape = memo(() => layout(zoom(), pagesView(), d.sizes));
 
@@ -157,6 +163,7 @@ function pagesView(p: PagesProps): UiNode {
   };
 
   p.onActions([
+    { id: "details", label: "Show Details", run: () => setShowDetails(!showDetails()) },
     { id: "print", run: print },
     { id: "zoom-in", run: () => keepPage(zoomIn(shape().scale)) },
     { id: "zoom-out", run: () => keepPage(zoomOut(shape().scale)) },
@@ -224,6 +231,7 @@ function pagesView(p: PagesProps): UiNode {
       }),
       rect({ grow: 1, h: 1 }),
       button({ icon: "printer", label: "Print", onClick: print }),
+      button({ icon: "info", label: "Details", class: () => (showDetails() ? "on" : ""), onClick: () => setShowDetails(!showDetails()) }),
       textField({
         value: () => String(page()),
         w: 56,
@@ -246,8 +254,10 @@ function pagesView(p: PagesProps): UiNode {
           label({ text: () => `This document was closed: ${closedWhy() ?? ""}`, class: "err" }),
         ),
         vstack({ padding: 8, hidden: () => printError() === "" }, label({ text: printError, class: "err" })),
+        vstack({ padding: 8, hidden: () => detailsError() === "" }, label({ text: detailsError, class: "err" })),
         list,
       ),
+      details({ doc: p.doc, data: p.data, shown: showDetails, onError: setDetailsError }),
     ),
   );
 }

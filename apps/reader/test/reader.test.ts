@@ -7,6 +7,7 @@ import { GAP, layout, MAX_SIDE, pageTyped, percent, PX_PER_POINT, zoomIn, zoomOu
 import { entriesFrom, entryAt } from "../src/contents.ts";
 import { MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
 import { shelfFrom } from "../src/shelf.ts";
+import { fileFacts, tagsOf, tagsTyped } from "../src/facts.ts";
 
 const LETTER = { width: 612, height: 792 };
 const LANDSCAPE = { width: 792, height: 612 };
@@ -105,4 +106,18 @@ test("the library's PDFs are listed by title, each with its page count", () => {
     { id: "b", title: "ridge Loop Trail Guide", detail: "2 pages" },
     { id: "d", title: "Untitled document", detail: "" },
   ]);
+});
+
+test("tags are typed as a list separated by commas: trimmed, without # or repeats", () => {
+  assert.deepEqual(tagsTyped(" travel, #Lisbon ,, travel, lisbon,  #2026 "), ["travel", "Lisbon", "2026"]);
+  assert.deepEqual(tagsTyped(""), []);
+  assert.deepEqual(tagsOf({ tags: ["a", "", 3, " ", "b"] }), ["a", "b"]);
+  assert.deepEqual(tagsOf({ tags: "a" }), []);
+  assert.deepEqual(tagsOf(undefined), []);
+});
+
+test("the Details list what the file says that isn't edited there", () => {
+  assert.deepEqual(fileFacts({ pages: 3, subject: " Trails ", keywords: "" }), ["3 pages", "Subject: Trails"]);
+  assert.deepEqual(fileFacts({ pages: 1, keywords: "hike, map" }), ["1 page", "Keywords: hike, map"]);
+  assert.deepEqual(fileFacts(undefined), []);
 });

@@ -12,6 +12,8 @@
     "author": { "type": "string" },
     "subject": { "type": "string" },
     "keywords": { "type": "string" },
+    "summary": { "type": "string", "description": "What it's about, in the user's words (the Reader's Details)." },
+    "tags": { "type": "array", "items": { "type": "string" }, "description": "The user's tags, to find it by (the Database app picks documents by them)." },
     "created": { "type": "integer", "description": "When the file says it was made, in milliseconds since the Unix epoch." },
     "modified": { "type": "integer", "description": "When the file says it was last changed, in milliseconds since the Unix epoch." },
     "pages": { "type": "integer", "minimum": 1 },
