@@ -1715,6 +1715,7 @@ version = "0.1.0"
 dependencies = [
  "cosmic-text",
  "simplehtml",
+ "simplehtml-fonts",
  "unicode-script",
 ]
 
@@ -2327,6 +2328,13 @@ dependencies = [
  "gungraun",
  "protocol",
  "serde_json",
+ "simplehtml",
+]
+
+[[package]]
+name = "simplehtml-fonts"
+version = "0.1.0"
+dependencies = [
  "simplehtml",
 ]
 

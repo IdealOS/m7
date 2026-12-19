@@ -42,44 +42,15 @@ const EXTRA: [&[u8]; 5] = [
     include_bytes!("../fonts/SpaceMono-BoldItalic.ttf"),
 ];
 /// Fonts for HTML (#802) whose glyphs are as wide as the faces email names
-/// most, so lines break and columns fit as the sender saw them: Liberation
-/// Sans, Serif and Mono for Arial, Times and Courier, Carlito for Calibri,
-/// Caladea for Cambria and Gelasio for Georgia, as their makers ship them
-/// (each under the SIL Open Font License 1.1; see fonts/html/). About 7.5 MB,
-/// mapped in place like the others: a face costs memory only once drawn.
-const HTML: [&[u8]; 22] = [
-    include_bytes!("../fonts/html/LiberationSans-Regular.ttf"),
-    include_bytes!("../fonts/html/LiberationSans-Bold.ttf"),
-    include_bytes!("../fonts/html/LiberationSans-Italic.ttf"),
-    include_bytes!("../fonts/html/LiberationSans-BoldItalic.ttf"),
-    include_bytes!("../fonts/html/LiberationSerif-Regular.ttf"),
-    include_bytes!("../fonts/html/LiberationSerif-Bold.ttf"),
-    include_bytes!("../fonts/html/LiberationSerif-Italic.ttf"),
-    include_bytes!("../fonts/html/LiberationSerif-BoldItalic.ttf"),
-    include_bytes!("../fonts/html/LiberationMono-Regular.ttf"),
-    include_bytes!("../fonts/html/LiberationMono-Bold.ttf"),
-    include_bytes!("../fonts/html/LiberationMono-Italic.ttf"),
-    include_bytes!("../fonts/html/LiberationMono-BoldItalic.ttf"),
-    include_bytes!("../fonts/html/Carlito-Regular.ttf"),
-    include_bytes!("../fonts/html/Carlito-Bold.ttf"),
-    include_bytes!("../fonts/html/Carlito-Italic.ttf"),
-    include_bytes!("../fonts/html/Carlito-BoldItalic.ttf"),
-    include_bytes!("../fonts/html/Caladea-Regular.ttf"),
-    include_bytes!("../fonts/html/Caladea-Bold.ttf"),
-    include_bytes!("../fonts/html/Caladea-Italic.ttf"),
-    include_bytes!("../fonts/html/Caladea-BoldItalic.ttf"),
-    include_bytes!("../fonts/html/Gelasio-Variable.ttf"),
-    include_bytes!("../fonts/html/Gelasio-Italic-Variable.ttf"),
-];
+/// most, so lines break and columns fit as the sender saw them: see
+/// `simplehtml_fonts`. About 7.5 MB, mapped in place like the others: a face
+/// costs memory only once drawn.
+const HTML: [&[u8]; 22] = simplehtml_fonts::FACES;
 /// The family names inside the HTML fonts' files.
-pub const ARIAL_FAMILY: &str = "Liberation Sans";
-pub const TIMES_FAMILY: &str = "Liberation Serif";
-pub const COURIER_FAMILY: &str = "Liberation Mono";
-pub const CALIBRI_FAMILY: &str = "Carlito";
-pub const CAMBRIA_FAMILY: &str = "Caladea";
-pub const GEORGIA_FAMILY: &str = "Gelasio";
-const HTML_FAMILIES: [&str; 6] =
-    [ARIAL_FAMILY, TIMES_FAMILY, COURIER_FAMILY, CALIBRI_FAMILY, CAMBRIA_FAMILY, GEORGIA_FAMILY];
+pub use simplehtml_fonts::{
+    ARIAL_FAMILY, CALIBRI_FAMILY, CAMBRIA_FAMILY, COURIER_FAMILY, GEORGIA_FAMILY, TIMES_FAMILY,
+};
+const HTML_FAMILIES: [&str; 6] = simplehtml_fonts::FAMILIES;
 /// Space Grotesk's family name inside its file.
 pub const GROTESK_FAMILY: &str = "Space Grotesk";
 /// The built-in monospace family, what `monospace` means.
@@ -153,17 +124,7 @@ pub fn family<'a, S: AsRef<str>>(db: &Database, families: &'a [S]) -> Family<'a>
 /// The families that text of an HTML page in `family` is set in, the first that's
 /// there ([`family`]).
 pub fn html_families(family: HtmlFamily) -> &'static [&'static str] {
-    match family {
-        HtmlFamily::Sans => &["sans-serif"],
-        HtmlFamily::Serif => &["serif", "sans-serif"],
-        HtmlFamily::Mono => &["monospace"],
-        HtmlFamily::Arial => &[ARIAL_FAMILY, "sans-serif"],
-        HtmlFamily::Times => &[TIMES_FAMILY, "serif"],
-        HtmlFamily::Courier => &[COURIER_FAMILY, "monospace"],
-        HtmlFamily::Georgia => &[GEORGIA_FAMILY, "serif"],
-        HtmlFamily::Calibri => &[CALIBRI_FAMILY, "sans-serif"],
-        HtmlFamily::Cambria => &[CAMBRIA_FAMILY, "serif"],
-    }
+    simplehtml_fonts::families(family)
 }
 
 /// A font system with only the bundled UI font: what tests use, since loading every

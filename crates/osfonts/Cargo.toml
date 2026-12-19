@@ -10,5 +10,6 @@ publish = false
 [dependencies]
 cosmic-text.workspace = true
 simplehtml = { path = "../simplehtml" }
+simplehtml-fonts = { path = "../simplehtml-fonts" }
 # The Script type cosmic-text's font fallback takes (the version it already uses).
 unicode-script = "0.5"
