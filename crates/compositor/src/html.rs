@@ -122,18 +122,14 @@ pub struct Laid {
 }
 
 impl Laid {
-    /// What to draw for a page in a theme whose text is `style`'s: a
-    /// first-party page (an app's help) follows the theme, so in a dark one
-    /// its colours are turned dark ([`Laid::dark`]), as it was written for a
-    /// light one. Pictures and anything from outside the app (mail, feed
-    /// items) stay as they are. Chosen before [`draw`], which is the same for
-    /// either.
-    pub fn for_theme(&self, style: &Style) -> &Laid {
-        if self.doc.profile == simplehtml::Profile::FirstParty && is_light(style.color) {
-            self.dark()
-        } else {
-            self
-        }
+    /// What to draw for a page in a theme whose text is `style`'s, in a node
+    /// with props `p`: a page that follows the theme ([`follows_theme`]) has
+    /// its colours turned dark in a dark one ([`Laid::dark`]), as it was
+    /// written for a light one. Pictures, and other pages from outside the
+    /// app (mail), stay as they are. Chosen before [`draw`], which is the same
+    /// for either.
+    pub fn for_theme(&self, p: &Props, style: &Style) -> &Laid {
+        if follows_theme(&self.doc, p) && is_light(style.color) { self.dark() } else { self }
     }
 
     /// [`Laid::dark`]: the page with its colours turned dark, keeping their
@@ -700,6 +696,16 @@ fn dark_text(c: Rgba) -> Rgba {
     Rgba(simplehtml::theme::dark_text(simplehtml::Rgba(c.0)).0)
 }
 
+/// Whether a page follows the theme, its colours turned dark in a dark one:
+/// a first-party page (an app's help) always does; one from outside the app
+/// does if its node says `followTheme`, as Feeds' articles do, which are
+/// mostly plain text written for any page. Mail, often styled for a white
+/// page, doesn't. This changes only colours, never what the page may do.
+pub fn follows_theme(doc: &Doc, p: &Props) -> bool {
+    doc.profile == simplehtml::Profile::FirstParty
+        || p.get("followTheme").and_then(Value::as_bool).unwrap_or(false)
+}
+
 fn is_light(c: Rgba) -> bool {
     simplehtml::theme::is_light(simplehtml::Rgba(c.0))
 }
@@ -857,11 +863,9 @@ pub fn draw(
     let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
     let shown = clip.intersect(&rect);
     // Pages from outside the app are written for a white page, so in a dark
-    // theme they're given one, as a browser does.
-    if laid.doc.profile != simplehtml::Profile::FirstParty
-        && is_light(style.color)
-        && laid.background.0[3] < 255
-    {
+    // theme they're given one, as a browser does, unless the node asks for
+    // the page to follow the theme.
+    if !follows_theme(&laid.doc, p) && is_light(style.color) && laid.background.0[3] < 255 {
         layer.quads.push(plain(rect, Rgba([255, 255, 255, 255]), shown));
     }
     if laid.background.0[3] > 0 {

@@ -796,6 +796,27 @@ fn a_page_from_outside_the_app_is_on_white_in_a_dark_theme() {
     commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": help, "firstParty": true}}]));
     d.relayout();
     assert!(!white(&mut d));
+    // So does an outside page whose node asks it to follow the theme (a
+    // feed's article), its dark text turned light, and it stays untrusted.
+    commit(
+        &mut d,
+        9,
+        w,
+        json!([{"op": "set", "id": 3, "props": {"doc": doc(PAGE), "firstParty": false, "followTheme": true}}]),
+    );
+    d.relayout();
+    assert!(!white(&mut d), "it follows the theme, so it needs no white page");
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    assert_ne!(laid.doc.profile, simplehtml::Profile::FirstParty);
+    let layers = d.draw_list().layers;
+    let words: Vec<_> = layers.iter().flat_map(|l| &l.texts).filter(|t| t.node == page).collect();
+    assert!(!words.is_empty());
+    let light = |c: [u8; 4]| c[0] as u32 + c[1] as u32 + c[2] as u32 > 3 * 128;
+    assert!(words.iter().all(|t| light(t.color.0)), "its text is turned light");
+    // And back: without it, white again.
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"followTheme": false}}]));
+    d.relayout();
+    assert!(white(&mut d), "set back, it's on white again");
 }
 
 #[test]
