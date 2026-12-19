@@ -89,7 +89,7 @@ const VALUE_SAMPLE = 500;
 /** The most smart lists shown before their list scrolls. */
 const MAX_SAVED_ROWS = 10;
 /** The width of a clause's first column: "where", or how it joins. */
-const JOIN_W = 64;
+const JOIN_W = 52;
 /** The "Look in" choice for every type. */
 const EVERY_TYPE = "Every type";
 /** The fields asked for when looking in every type: enough for a title. */
@@ -494,7 +494,7 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
         textField({
           control: boxes.field,
           placeholder: "field",
-          w: 110,
+          w: 100,
           min_w: 70,
           value: () => f().field,
           onChange: (v) => {
@@ -503,11 +503,11 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
           },
           onSubmit: () => typeIn({ clause: i, box: "value" }),
         }),
-        select({ options: OPS, w: 76, min_w: 60, value: () => f().op, onChange: (v) => setClause(i, { op: v as Op }) }),
+        select({ options: OPS, w: 70, min_w: 60, value: () => f().op, onChange: (v) => setClause(i, { op: v as Op }) }),
         textField({
           control: boxes.value,
           placeholder: "value",
-          w: 80,
+          w: 72,
           min_w: 60,
           grow: 1,
           hidden: () => f().op === "exists",
