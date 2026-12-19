@@ -17,6 +17,8 @@ mod dom;
 pub mod layout;
 mod normalize;
 pub mod style;
+pub mod text;
+pub mod theme;
 mod tree;
 pub mod url;
 

@@ -50,20 +50,6 @@ pub fn text_scale(p: &Props) -> f32 {
     p.get("textScale").and_then(Value::as_f64).map_or(1.0, |s| s.clamp(0.5, 3.0) as f32)
 }
 
-/// `doc` with its text `scale` times its size, boxes and pictures as they
-/// are: unlike a zoom, it works in an email of a fixed width, which is
-/// already shown as big as fits.
-pub fn with_text_scale(doc: &Doc, scale: f32) -> Doc {
-    let mut doc = doc.clone();
-    for s in &mut doc.styles {
-        s.font_size *= scale;
-        if let simplehtml::style::LineHeight::Px(h) = &mut s.line_height {
-            *h *= scale;
-        }
-    }
-    doc
-}
-
 /// One thing a laid-out document draws, in the node's coordinates.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
@@ -95,17 +81,12 @@ pub enum Item {
     EndClip,
 }
 
-/// A link's boxes, in the node's coordinates.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LinkBox {
-    /// Its index in the document's `links`, or `simplehtml::layout::TOGGLE`
-    /// for a `<details>`'s summary, or `simplehtml::layout::COMMAND` for a
-    /// button with a command.
-    pub link: u32,
-    /// The node that's the link (or the summary).
-    pub node: simplehtml::NodeId,
-    pub rects: Vec<Rect>,
-}
+/// A link's boxes, in the node's coordinates: `link` is its index in the
+/// document's `links`, or `simplehtml::layout::TOGGLE` for a `<details>`'s
+/// summary, or `simplehtml::layout::COMMAND` for a button with a command.
+pub use simplehtml::layout::LinkArea as LinkBox;
+/// A page's text without its layout, for copying, finding and a plain page.
+pub use simplehtml::text::{Join, TextFlow, plain_text, text_of};
 
 /// A document laid out at one width.
 #[derive(Debug, Clone)]
@@ -200,26 +181,22 @@ impl Laid {
     /// coordinates: the innermost, which comes last, as a link inside a
     /// `<summary>` lies over the summary's row.
     pub fn link_at(&self, x: f32, y: f32) -> Option<usize> {
-        self.links.iter().rposition(|l| l.rects.iter().any(|r| r.contains(x, y)))
+        hl::link_index_at(&self.links, x, y)
     }
 
     /// Link `i`'s address.
     pub fn href(&self, i: usize) -> Option<&str> {
-        let l = self.links.get(i)?;
-        self.doc.links.get(l.link as usize).map(String::as_str)
+        self.doc.href(self.links.get(i)?.link)
     }
 
     /// Where `#name` starts.
     pub fn anchor(&self, name: &str) -> Option<f32> {
-        self.anchors.iter().find(|(n, _)| n == name).map(|(_, y)| *y)
+        hl::anchor_in(&self.anchors, name)
     }
 
     /// The box round all of link `i`'s rectangles.
     pub fn link_bounds(&self, i: usize) -> Option<Rect> {
-        let l = self.links.get(i)?;
-        let mut rects = l.rects.iter();
-        let first = *rects.next()?;
-        Some(rects.fold(first, |a, r| a.union(r)))
+        self.links.get(i)?.bounds().map(rect)
     }
 }
 
@@ -611,7 +588,7 @@ pub fn lay_out_until(
         links: laid
             .links
             .into_iter()
-            .map(|l| LinkBox { link: l.link, node: l.node, rects: l.rects.into_iter().map(rect).collect() })
+            .map(|l| LinkBox { link: l.link, node: l.node, rects: l.rects })
             .collect(),
         anchors: laid.anchors,
         boxes,
@@ -714,6 +691,19 @@ pub fn panic_message(panic: &Box<dyn std::any::Any + Send>) -> String {
         .unwrap_or_else(|| "(no message)".into())
 }
 
+/// `c` for a dark theme, as `simplehtml::theme` turns fills and text.
+fn dark_fill(c: Rgba) -> Rgba {
+    Rgba(simplehtml::theme::dark_fill(simplehtml::Rgba(c.0)).0)
+}
+
+fn dark_text(c: Rgba) -> Rgba {
+    Rgba(simplehtml::theme::dark_text(simplehtml::Rgba(c.0)).0)
+}
+
+fn is_light(c: Rgba) -> bool {
+    simplehtml::theme::is_light(simplehtml::Rgba(c.0))
+}
+
 /// What a page that couldn't be laid out says above its text.
 pub const AS_TEXT: &str = "This page couldn't be shown as it was made, so here is its text.";
 
@@ -729,173 +719,6 @@ pub fn plain_page(doc: &Doc) -> Doc {
         esc(AS_TEXT),
         esc(&text)
     ))
-}
-
-/// `doc`'s text, its blocks on lines of their own.
-pub fn plain_text(doc: &Doc) -> String {
-    // Lines trimmed, and no more than one blank line in a row.
-    tidy(&text_under(doc, 0), str::trim)
-}
-
-/// The text of element `id` (one with that `id`) in `doc`, as a button's
-/// command for it is given it (#710): its blocks on lines of their own, and
-/// its lines as they are but for spaces at their ends, so code copied keeps
-/// its indents. Buttons with commands in it are left out (a code sample's
-/// Copy button isn't part of it). `None` if there's no such element.
-pub fn text_of(doc: &Doc, id: &str) -> Option<String> {
-    let node = doc.nodes.iter().position(|n| n.anchor.as_deref() == Some(id))?;
-    Some(tidy(&text_under(doc, node as simplehtml::NodeId), str::trim_end))
-}
-
-/// The text under node `root`, untidied (see [`plain_text`]).
-fn text_under(doc: &Doc, root: simplehtml::NodeId) -> String {
-    use simplehtml::Kind;
-    use simplehtml::style::Display;
-    let mut out = String::new();
-    let mut seen = vec![false; doc.nodes.len()];
-    // (node, leaving): each block opens and closes a line.
-    let mut stack = vec![(root, false)];
-    while let Some((id, leaving)) = stack.pop() {
-        let Some(n) = doc.nodes.get(id as usize) else { continue };
-        let block = || {
-            doc.sets
-                .get(n.style as usize)
-                .and_then(|set| set.first())
-                .and_then(|&s| doc.styles.get(s as usize))
-                .map(|s| {
-                    matches!(n.kind, Kind::Element | Kind::Details { .. })
-                        && !matches!(
-                            s.display,
-                            Display::Inline | Display::InlineBlock | Display::None | Display::TableCell
-                        )
-                })
-        };
-        if leaving {
-            out.push('\n');
-            continue;
-        }
-        if std::mem::replace(&mut seen[id as usize], true) {
-            continue;
-        }
-        let hidden = doc
-            .sets
-            .get(n.style as usize)
-            .and_then(|set| set.first())
-            .and_then(|&s| doc.styles.get(s as usize))
-            .is_some_and(|s| s.display == Display::None);
-        if hidden || doc.command(id).is_some() {
-            continue;
-        }
-        match &n.kind {
-            Kind::Text(t) | Kind::Placeholder(t) => out.push_str(t),
-            Kind::Break => out.push('\n'),
-            Kind::Cell { .. } => out.push(' '),
-            _ => {}
-        }
-        if block() == Some(true) {
-            out.push('\n');
-            stack.push((id, true));
-        }
-        stack.extend(n.children.iter().rev().map(|&c| (c, false)));
-    }
-    out
-}
-
-/// `text`'s lines, each `trim`med, with no more than one blank line in a row
-/// and none at the ends.
-fn tidy(text: &str, trim: fn(&str) -> &str) -> String {
-    let mut tidy = String::with_capacity(text.len());
-    let mut blank = 0;
-    for line in text.lines().map(trim) {
-        if line.is_empty() {
-            blank += 1;
-            if blank > 1 || tidy.is_empty() {
-                continue;
-            }
-        } else {
-            blank = 0;
-        }
-        tidy.push_str(line);
-        tidy.push('\n');
-    }
-    tidy.trim_end().to_string()
-}
-
-/// Where a page's text nodes sit, for joining runs of copied text: the block
-/// each is in, its place in the document, and where the line breaks are.
-pub struct TextFlow {
-    /// By node: the nearest block (an element not shown inline, as in
-    /// [`plain_text`]) it's in, or itself.
-    block: Vec<simplehtml::NodeId>,
-    /// By node: its place in the document, in order.
-    order: Vec<u32>,
-    /// The places of the page's `<br>`s, ascending.
-    breaks: Vec<u32>,
-}
-
-/// What goes between two runs of copied text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Join {
-    /// Nothing: the next run carries on the same line.
-    Nothing,
-    /// A space: a line wrapped, or a gap on the same line.
-    Space,
-    /// A new line: another block, or a `<br>`.
-    Line,
-}
-
-impl TextFlow {
-    /// The flow of `doc`'s text with the styles of width band `band`.
-    pub fn of(doc: &Doc, band: usize) -> TextFlow {
-        use simplehtml::Kind;
-        use simplehtml::style::Display;
-        let n = doc.nodes.len();
-        let mut flow = TextFlow { block: (0..n as u32).collect(), order: vec![0; n], breaks: Vec::new() };
-        let mut seen = vec![false; n];
-        let mut next = 0;
-        // (node, the block it's in), each node once, as the tree may not be one.
-        let mut stack = vec![(0 as simplehtml::NodeId, 0 as simplehtml::NodeId)];
-        while let Some((id, within)) = stack.pop() {
-            let Some(node) = doc.nodes.get(id as usize) else { continue };
-            if std::mem::replace(&mut seen[id as usize], true) {
-                continue;
-            }
-            flow.order[id as usize] = next;
-            next += 1;
-            let is_block = matches!(node.kind, Kind::Element | Kind::Details { .. })
-                && doc.sets.get(node.style as usize).is_some_and(|set| !set.is_empty())
-                && !matches!(
-                    doc.style(id, band).display,
-                    Display::Inline | Display::InlineBlock | Display::None | Display::TableCell
-                );
-            let block = if is_block { id } else { within };
-            flow.block[id as usize] = block;
-            if node.kind == Kind::Break {
-                flow.breaks.push(flow.order[id as usize]);
-            }
-            stack.extend(node.children.iter().rev().map(|&c| (c, block)));
-        }
-        flow.breaks.sort_unstable();
-        flow
-    }
-
-    /// What goes between text node `a`'s run and the next run, text node
-    /// `b`'s: `same_line` when that's on the same line, to its right.
-    pub fn join(&self, a: simplehtml::NodeId, b: simplehtml::NodeId, same_line: bool) -> Join {
-        let (Some(&ba), Some(&bb)) = (self.block.get(a as usize), self.block.get(b as usize)) else {
-            return if same_line { Join::Nothing } else { Join::Line };
-        };
-        if ba != bb {
-            return Join::Line;
-        }
-        let (oa, ob) = (self.order[a as usize], self.order[b as usize]);
-        let (lo, hi) = (oa.min(ob), oa.max(ob));
-        let first_after = self.breaks.partition_point(|&o| o <= lo);
-        if self.breaks.get(first_after).is_some_and(|&o| o < hi) {
-            return Join::Line;
-        }
-        if same_line { Join::Nothing } else { Join::Space }
-    }
 }
 
 /// What a page cut short says under what it shows.
@@ -993,7 +816,9 @@ impl Laid {
             }
         }
         for l in &mut self.links {
-            l.rects.iter_mut().for_each(r);
+            for b in &mut l.rects {
+                *b = hl::Rect { x: b.x * s, y: b.y * s, w: b.w * s, h: b.h * s };
+            }
         }
         for (_, y) in &mut self.anchors {
             *y *= s;
@@ -1180,7 +1005,7 @@ pub fn draw(
         && let Some(l) = laid.links.get(i as usize)
     {
         for r in &l.rects {
-            let ring = at(r).expand(2.0);
+            let ring = at(&self::rect(*r)).expand(2.0);
             layer.quads.push(QuadItem {
                 border_color: style.accent,
                 border_width: 2.0,
@@ -1290,65 +1115,6 @@ fn plain(rect: Rect, color: Rgba, clip: Rect) -> QuadItem {
     }
 }
 
-/// Whether `c` is a light colour (its relative luminance over a half): the
-/// theme's text colour is, in a dark theme.
-fn is_light(c: Rgba) -> bool {
-    let [r, g, b, _] = c.0.map(|v| f32::from(v) / 255.0);
-    0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5
-}
-
-/// A fill or border for a dark theme: a light one (a page's background, a
-/// callout's, a rule) turned dark, keeping its hue; darker ones, such as a
-/// code block's or a button's, stay.
-fn dark_fill(c: Rgba) -> Rgba {
-    let (h, s, l) = hsl(c);
-    if l > 0.6 { from_hsl(h, s, 0.1 + 0.8 * (1.0 - l), c.0[3]) } else { c }
-}
-
-/// Text for a dark theme: dark text (the page's, a link's) turned light
-/// enough to read on the dark fills, keeping its hue; light text (on a
-/// button, in a code block) stays.
-fn dark_text(c: Rgba) -> Rgba {
-    let (h, s, l) = hsl(c);
-    if l < 0.5 { from_hsl(h, s, (0.1 + 0.8 * (1.0 - l)).max(0.75), c.0[3]) } else { c }
-}
-
-/// `c`'s hue (degrees), saturation and lightness.
-fn hsl(c: Rgba) -> (f32, f32, f32) {
-    let [r, g, b] = [c.0[0], c.0[1], c.0[2]].map(|v| f32::from(v) / 255.0);
-    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
-    let l = (max + min) / 2.0;
-    let d = max - min;
-    if d == 0.0 {
-        return (0.0, 0.0, l);
-    }
-    let s = d / (1.0 - (2.0 * l - 1.0).abs());
-    let h = if max == r {
-        ((g - b) / d).rem_euclid(6.0)
-    } else if max == g {
-        (b - r) / d + 2.0
-    } else {
-        (r - g) / d + 4.0
-    };
-    (h * 60.0, s, l)
-}
-
-fn from_hsl(h: f32, s: f32, l: f32, a: u8) -> Rgba {
-    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
-    let x = c * (1.0 - ((h / 60.0).rem_euclid(2.0) - 1.0).abs());
-    let (r, g, b) = match (h / 60.0) as u32 {
-        0 => (c, x, 0.0),
-        1 => (x, c, 0.0),
-        2 => (0.0, c, x),
-        3 => (0.0, x, c),
-        4 => (x, 0.0, c),
-        _ => (c, 0.0, x),
-    };
-    let m = l - c / 2.0;
-    let v = |f: f32| ((f + m).clamp(0.0, 1.0) * 255.0).round() as u8;
-    Rgba([v(r), v(g), v(b), a])
-}
-
 #[cfg(test)]
 mod tests {
     use protocol::{NodeKind, SceneOp};
@@ -1412,25 +1178,6 @@ mod tests {
         assert_eq!(drawn(10.0, 3.0), [(10.0, 3.0), (16.0, 3.0)]);
         assert_eq!(drawn(14.0, 3.0), [(10.0, 3.0), (16.0, 3.0), (22.0, 2.0)], "the last cut to fit");
         assert_eq!(drawn(100_000.0, 1.0), [(10.0, 100_000.0)], "too many: solid");
-    }
-
-    /// Help pages (#741): written for a light theme, turned dark in a dark one.
-    #[test]
-    fn dark_colours_for_a_dark_theme_keep_their_hue() {
-        use super::{Rgba, dark_fill, dark_text, is_light};
-        let white = Rgba([255, 255, 255, 255]);
-        assert_eq!(dark_fill(white), Rgba([26, 26, 26, 255]), "a white background is near black");
-        assert_eq!(dark_text(Rgba([34, 34, 34, 128])), Rgba([202, 202, 202, 128]), "dark text is light");
-        // A link stays blue, and light enough to read.
-        let link = dark_text(Rgba([0, 0, 238, 255]));
-        assert!(link.0[2] > link.0[0] && is_light(link), "{link:?}");
-        // A button's: its blue and its white text stay as they are.
-        let button = Rgba([59, 111, 216, 255]);
-        assert_eq!((dark_fill(button), dark_text(white)), (button, white));
-        // A light callout turns dark, still blue.
-        let callout = dark_fill(Rgba([238, 244, 255, 255]));
-        assert!(!is_light(callout) && callout.0[2] > callout.0[0], "{callout:?}");
-        assert!(is_light(white) && !is_light(Rgba([34, 34, 34, 255])));
     }
 
     fn scene_with_html(props: serde_json::Value) -> Scene {
@@ -1715,19 +1462,6 @@ mod tests {
         doc.nodes.push(simplehtml::Node { children: vec![42], ..p_node });
         doc.nodes.push(text);
         std::sync::Arc::new(doc)
-    }
-
-    #[test]
-    fn a_pages_text_has_its_blocks_on_lines_of_their_own() {
-        let doc = simplehtml::normalize(
-            "<h1>Sale</h1><p>Everything <b>must</b> go.<br>Today only.</p>\
-             <table><tr><td>Shoes</td><td>$5</td></tr></table><p style='display: none'>hidden</p>",
-        );
-        assert_eq!(super::plain_text(&doc), "Sale\n\nEverything must go.\nToday only.\n\nShoes $5");
-        // A tree that isn't sound gives what it can, without panicking.
-        let mut bad = doc.clone();
-        bad.nodes[0].children.extend([0, 9999]);
-        assert!(super::plain_text(&bad).starts_with("Sale"));
     }
 
     #[test]

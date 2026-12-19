@@ -217,6 +217,19 @@ pub const TOGGLE: u32 = u32::MAX;
 /// `command`), chosen like a link: choosing it sends the command to the app.
 pub const COMMAND: u32 = u32::MAX - 1;
 
+/// Which of `links` is under (`x`, `y`), by its index: the innermost, which
+/// comes last, as a link inside a `<summary>` lies over the summary's row.
+/// For an embedder that keeps a layout's links apart from the rest of it.
+pub fn link_index_at(links: &[LinkArea], x: f32, y: f32) -> Option<usize> {
+    links.iter().rposition(|l| l.rects.iter().any(|r| r.contains(x, y)))
+}
+
+/// Where the `#fragment` target `name` starts in `anchors` (a layout's
+/// [`Layout::anchors`]), from the top, in CSS pixels.
+pub fn anchor_in(anchors: &[(String, f32)], name: &str) -> Option<f32> {
+    anchors.iter().find(|(n, _)| n == name).map(|(_, y)| *y)
+}
+
 /// A link's boxes, for clicks, focus and the accessibility tree. Also a
 /// `<details>`'s summary's, with `link` [`TOGGLE`].
 #[derive(Clone, Debug, PartialEq)]
@@ -228,6 +241,20 @@ pub struct LinkArea {
     pub link: u32,
     /// Its boxes: one for each piece of it laid out, a line's part, say.
     pub rects: Vec<Rect>,
+}
+
+impl LinkArea {
+    /// The box round all of its rectangles (a link wrapped over lines has
+    /// one a line), for scrolling it into view; `None` if it has none.
+    pub fn bounds(&self) -> Option<Rect> {
+        let mut rects = self.rects.iter();
+        let first = *rects.next()?;
+        Some(rects.fold(first, |a, r| {
+            let (x, y) = (a.x.min(r.x), a.y.min(r.y));
+            let (right, bottom) = ((a.x + a.w).max(r.x + r.w), (a.y + a.h).max(r.y + r.h));
+            Rect { x, y, w: right - x, h: bottom - y }
+        }))
+    }
 }
 
 /// A laid-out page: what to draw, and where its links, anchors and boxes are.
@@ -448,14 +475,14 @@ impl Layout {
         Ok(())
     }
 
-    /// The link under a point, if any.
+    /// The link under a point, if any: the innermost (see [`link_index_at`]).
     pub fn link_at(&self, x: f32, y: f32) -> Option<&LinkArea> {
-        self.links.iter().find(|l| l.rects.iter().any(|r| r.contains(x, y)))
+        link_index_at(&self.links, x, y).map(|i| &self.links[i])
     }
 
     /// Where the `#fragment` target `name` starts, from the top, in CSS pixels.
     pub fn anchor(&self, name: &str) -> Option<f32> {
-        self.anchors.iter().find(|(n, _)| n == name).map(|(_, y)| *y)
+        anchor_in(&self.anchors, name)
     }
 
     /// The paints as text, rounded to whole pixels, for tests.

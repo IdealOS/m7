@@ -209,7 +209,7 @@ fn html_laid(
     let doc = if scale == 1.0 {
         doc
     } else {
-        &*entry.scaled.get_or_insert_with(|| Arc::new(crate::html::with_text_scale(doc, scale)))
+        &*entry.scaled.get_or_insert_with(|| Arc::new(doc.with_text_scale(scale)))
     };
     let size = |cid: &str| {
         crate::html::image_size(props, cid)
