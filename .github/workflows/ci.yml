@@ -30,7 +30,7 @@ jobs:
       # Only the index is fetched; nothing is built.
       - name: Secondary lockfiles are current
         run: |
-          for dir in crates/browser-host spikes/servo-offscreen crates/simplehtml/fuzz crates/simplehtml/bench; do
+          for dir in crates/browser-host spikes/servo-offscreen crates/compositor/bench; do
             (cd "$dir" && cargo update --workspace --locked) || { echo "::error::$dir/Cargo.lock is stale: run cargo update --workspace in $dir"; exit 1; }
           done
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -161,63 +161,26 @@ jobs:
           name: html-snapshots
           path: target/html-snapshots/
 
-  # Each of simplehtml's fuzz targets for a minute, from the test corpus and
-  # the regressions (crates/simplehtml/fuzz). Unlike the jobs above it isn't
-  # the same every run, but a crash it finds is real: its input is in the
-  # fuzz-crashes artifact, for fuzz/regress.sh. The hour-long runs with a
-  # growing corpus are in nightly.yml.
-  fuzz:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@nightly
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates/simplehtml/fuzz
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-fuzz
-      - run: ./fuzz.sh build
-        working-directory: crates/simplehtml/fuzz
-      - name: Fuzz each target for 60 seconds
-        run: |
-          status=0
-          for target in normalize css layout_doc email resize; do
-            echo "::group::$target"
-            crates/simplehtml/fuzz/run.sh "$target" 60 || { echo "::error::fuzz target $target crashed"; status=1; }
-            echo "::endgroup::"
-          done
-          exit $status
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: fuzz-crashes
-          path: crates/simplehtml/fuzz/artifacts/
-
-  # Instruction counts (Valgrind's Callgrind, through gungraun) of the HTML
-  # renderer: each corpus page normalized, laid out and resized, a feed batch,
-  # and scrolling (crates/simplehtml/bench). They repeat between runs where
+  # Instruction counts (Valgrind's Callgrind, through gungraun) of the
+  # compositor scrolling HTML pages (crates/compositor/bench); simplehtml's own
+  # counts are gated in its repository. They repeat between runs where
   # wall-clock times vary by 10 to 20%, so unlike the nightly benchmarks they
   # can gate: a pull request fails when any count is more than 3% above
-  # main's, and the job summary shows the counts that changed. main's counts
-  # are kept in the Actions cache by main's own runs, by commit and rustc
-  # version: a new compiler changes every count, so it starts a new baseline
-  # rather than failing.
+  # main's, and the job summary shows the counts that changed.
   bench:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
       run:
-        working-directory: crates/simplehtml/bench
+        working-directory: crates/compositor/bench
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends valgrind
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: crates/simplehtml/bench
+          workspaces: crates/compositor/bench
       - uses: taiki-e/install-action@v2
         with:
           tool: gungraun-runner@0.20.1
@@ -234,11 +197,15 @@ jobs:
       - name: Count main's instructions
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          CARGO_TARGET_DIR: ${{ github.workspace }}/crates/simplehtml/bench/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/crates/compositor/bench/target
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
           git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
-          cd "$RUNNER_TEMP/base/crates/simplehtml/bench"
+          # A base from before the bench was here gets this branch's copy of it,
+          # so it counts main's compositor all the same.
+          [ -d "$RUNNER_TEMP/base/crates/compositor/bench" ] || { mkdir "$RUNNER_TEMP/base/crates/compositor/bench"; cp -R Cargo.toml Cargo.lock build.rs benches "$RUNNER_TEMP/base/crates/compositor/bench/"; }
+          [ -d "$RUNNER_TEMP/base/fixtures/html" ] || { mkdir -p "$RUNNER_TEMP/base/fixtures"; cp -R ../../../fixtures/html "$RUNNER_TEMP/base/fixtures/html"; }
+          cd "$RUNNER_TEMP/base/crates/compositor/bench"
           cargo bench -- --parallel --save-baseline=main > /dev/null
       - name: Count instructions, against main's
         run: cargo bench -- --parallel --baseline=main --callgrind-limits='ir=3%' --output-format=json > target/bench.jsonl
@@ -252,7 +219,7 @@ jobs:
         with:
           name: gungraun
           path: |
-            crates/simplehtml/bench/target/gungraun/**/*.out
-            crates/simplehtml/bench/target/gungraun/**/*.out.base@main
-            crates/simplehtml/bench/target/bench.jsonl
+            crates/compositor/bench/target/gungraun/**/*.out
+            crates/compositor/bench/target/gungraun/**/*.out.base@main
+            crates/compositor/bench/target/bench.jsonl
           retention-days: 7

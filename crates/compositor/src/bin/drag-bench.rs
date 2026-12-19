@@ -55,7 +55,7 @@
 //! `--desktop mail` is a Mail window (1180x760, `--window WxH` for another size)
 //! with an HTML email open: mailboxes, a list of threads and the message in the
 //! splits Mail uses, so a resize lays the email out again at each width. The
-//! email is one from the HTML email perf corpus (crates/simplehtml/tests/perf):
+//! email is one from the HTML email perf corpus (fixtures/html/perf):
 //! `--email NAME`, stories-40 (40 stories in a 600px table, shown smaller to
 //! fit a narrower pane, as Mail does) unless given; or `--html FILE`.
 //!

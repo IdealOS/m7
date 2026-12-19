@@ -1,4 +1,4 @@
-# The simplehtml corpus pages (crates/simplehtml/tests/corpus/) whose drawing
+# The HTML corpus pages (fixtures/html/corpus/) whose drawing
 # tests/html_snapshots.rs compares with a checked-in PNG: at least one of each
 # kind of page, not all of them, to keep the PNGs small. Add a line, then
 # write its PNG on the lavapipe runner (see the test's doc).

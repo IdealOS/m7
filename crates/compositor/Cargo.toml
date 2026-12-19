@@ -16,7 +16,7 @@ hosted = ["dep:winit"]
 kms = ["dep:drm", "dep:input", "dep:xkbcommon", "dep:v4l2"]
 
 [dependencies]
-simplehtml = { path = "../simplehtml" }
+simplehtml.workspace = true
 protocol.workspace = true
 serde_json.workspace = true
 serde.workspace = true
@@ -49,5 +49,8 @@ v4l2 = { workspace = true, optional = true }
 
 
 [dev-dependencies]
+# The CPU painter, to check it draws pages as the compositor does
+# (tests/paint_compare.rs).
+simplehtml-paint.workspace = true
 # The same naga wgpu uses, to check the built-in effects (see src/shader.rs).
 naga = { version = "30", features = ["wgsl-in"] }

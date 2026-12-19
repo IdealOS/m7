@@ -9,6 +9,6 @@ publish = false
 
 [dependencies]
 fetch = { path = "../fetch" }
-simplehtml = { path = "../simplehtml" }
+simplehtml.workspace = true
 png.workspace = true
 jpeg-decoder.workspace = true
