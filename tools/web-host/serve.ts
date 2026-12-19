@@ -140,6 +140,16 @@ function json(res: ServerResponse, value: unknown) {
   send(res, 200, TYPES[".json"]!, JSON.stringify(value));
 }
 
+/** The types' JSON schemas (schemas/*.json), by type: db's `schemas`. */
+function schemas(): Record<string, unknown> {
+  const dir = join(REPO, "schemas");
+  const out: Record<string, unknown> = {};
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+    out[f.slice(0, -".json".length)] = JSON.parse(readFileSync(join(dir, f), "utf8"));
+  }
+  return out;
+}
+
 export function serve(port: number) {
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -162,6 +172,7 @@ export function serve(port: number) {
         if (!b) return send(res, 404, "text/plain", "no such blob");
         return send(res, 200, TYPES[extname(b.name ?? "").toLowerCase()] ?? "application/octet-stream", b.bytes);
       }
+      if (path === "/__schemas.json") return json(res, schemas());
       if (path === "/__keymap.json") {
         return send(res, 200, TYPES[".json"]!, readFileSync(join(REPO, "crates/protocol/src/keymap.json")));
       }
