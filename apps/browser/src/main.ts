@@ -21,6 +21,7 @@ import {
   setClipboard,
   signal,
   split,
+  stored,
   table,
   textField,
   treeModel,
@@ -34,8 +35,29 @@ import {
   type TypesResult,
   type UiNode,
 } from "@idealos/sdk";
+import {
+  condition,
+  filterText,
+  hasTag,
+  OPS,
+  queriesFrom,
+  QUERIES_KEY,
+  queryText,
+  suggestedName,
+  tagCounts,
+  TAGS,
+  toggleTag,
+  withoutQuery,
+  withQuery,
+  type Filter,
+  type Op,
+  type SavedQuery,
+} from "./filters.ts";
 import { MAX_PICTURES, pictures } from "./pictures.ts";
 import { cellText, documentTree, initiallyOpen, typeText, type Field } from "./tree.ts";
+
+/** The most tags offered to pick documents by. */
+const MAX_TAGS = 30;
 
 /** A row of the fields' tree table. */
 const ROW = 24;
@@ -50,44 +72,7 @@ function valueColor(r: Field): string {
   return "$text";
 }
 
-type Op = "=" | "≠" | ">" | "<" | "contains" | "exists";
-const OPS: Op[] = ["=", "≠", ">", "<", "contains", "exists"];
-interface Filter {
-  field: string;
-  op: Op;
-  value: string;
-}
-
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** Typed text as a JSON value: a number, true, false or null if it reads as one. */
-function parseValue(text: string): unknown {
-  const t = text.trim();
-  if (t === "true") return true;
-  if (t === "false") return false;
-  if (t === "null") return null;
-  if (t !== "" && !Number.isNaN(Number(t))) return Number(t);
-  return text;
-}
-
-/** The query language's form of a filter row. */
-function condition(f: Filter): Record<string, unknown> {
-  const v = parseValue(f.value);
-  switch (f.op) {
-    case "=":
-      return { [f.field]: v };
-    case "≠":
-      return { [f.field]: { $ne: v } };
-    case ">":
-      return { [f.field]: { $gt: v } };
-    case "<":
-      return { [f.field]: { $lt: v } };
-    case "contains":
-      return { [f.field]: { $contains: v } };
-    case "exists":
-      return { [f.field]: { $exists: v !== false } };
-  }
-}
 
 /** A short title for a document: its first short string field, or its id. */
 function title(d: Doc): string {
@@ -119,6 +104,11 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
   const [version, setVersion] = signal<number | null>(null);
   const [links, setLinks] = signal<LinksResult | null>(null);
   const [history, setHistory] = signal<HistoryResult["versions"]>([]);
+  // The queries kept in the sidebar, and the name being typed for a new one.
+  const saved = stored<SavedQuery[]>(QUERIES_KEY, queriesFrom);
+  const [naming, setNaming] = signal<string | null>(null);
+  // The tags used by the picked type's documents, with how many have each.
+  const [tags, setTags] = signal<[string, number][]>([]);
 
   // The shown fields, as a tree table. What's open stays open by path as
   // another version is shown; another document starts with each field's own
@@ -144,7 +134,11 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
     }
   };
 
+  // Each run's number: an answer to an older run (the type, the words or the
+  // filters changed meanwhile) is dropped.
+  let runs = 0;
   const run = async () => {
+    const n = ++runs;
     const t = type();
     const words = search().trim();
     try {
@@ -163,6 +157,7 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
       } else {
         docs = [];
       }
+      if (n !== runs) return;
       setResults(docs);
       setMessage(docs.length === 100 ? "Showing the first 100." : `${docs.length} found.`);
     } catch (e) {
@@ -204,10 +199,59 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
   });
   void loadTypes();
 
+  // The picked type's tags, for picking documents by tag.
+  let tagsAsked = 0;
+  effect(() => {
+    const t = type();
+    const n = ++tagsAsked;
+    setTags([]);
+    if (!t) return;
+    db.query({ type: t, where: { [TAGS]: { $exists: true } }, fields: [TAGS], limit: 10000 }).then(
+      (docs) => n === tagsAsked && setTags(tagCounts(docs)),
+      () => {},
+    );
+  });
+
+  /** Show what saved query `q` finds. */
+  const load = (q: SavedQuery) => {
+    setType(q.type);
+    setFilters(q.filters);
+    setSearch(q.search);
+    void run();
+  };
+  const save = () => {
+    const name = (naming() ?? "").trim();
+    if (!name) return;
+    saved.save(withQuery(saved.value(), { name, type: type(), search: search().trim(), filters: filters() }));
+    setNaming(null);
+    setMessage(`Saved as "${name}".`);
+  };
+
+  // Saved queries: the top of the sidebar. A right-click offers to delete one.
+  const savedList = vstack(
+    { gap: 2, padding: [10, 10, 0, 10], hidden: () => saved.value().length === 0 },
+    label({ text: "Saved", weight: "bold", size: 13, color: "$muted" }),
+    each(
+      saved.value,
+      (q) => q.name,
+      (q) =>
+        button({
+          label: () => q().name,
+          icon: "search",
+          class: "flat",
+          w: "fill",
+          contextMenu: ["Delete"],
+          onContextMenu: () => saved.save(withoutQuery(saved.value(), q().name)),
+          onClick: () => load(q()),
+        }),
+      { gap: 2 },
+    ),
+  );
+
   // Types, with counts: the sidebar.
   const typeRow = (i: number) => types()[i];
   const typeList = vstack(
-    { gap: 6, padding: 10 },
+    { gap: 6, padding: 10, grow: 1 },
     hstack(
       { gap: 6, align: "center" },
       label({ text: "Types", weight: "bold", size: 13, color: "$muted", grow: 1 }),
@@ -247,6 +291,42 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
       { gap: 8 },
       textField({ placeholder: "Search every document", value: search, onChange: setSearch, onSubmit: () => void run(), grow: 1 }),
       button({ label: "Search", onClick: () => void run() }),
+      button({ label: "Save…", hidden: () => naming() !== null, onClick: () => setNaming(suggestedName(type(), search(), filters())) }),
+    ),
+    // Naming the query to keep in the sidebar.
+    hstack(
+      { gap: 6, align: "center", hidden: () => naming() === null },
+      label({ text: "Save as", color: "$muted" }),
+      textField({ value: () => naming() ?? "", onChange: setNaming, onSubmit: save, grow: 1 }),
+      button({ label: "Save", class: "primary", onClick: save }),
+      button({ label: "Cancel", onClick: () => setNaming(null) }),
+    ),
+    label({
+      size: 12,
+      color: "$muted",
+      hidden: () => naming() === null,
+      text: () => {
+        const name = (naming() ?? "").trim();
+        const there = saved.value().find((q) => q.name === name);
+        return naming() !== null
+          ? `Keeps ${queryText({ name, type: type(), search: search(), filters: filters() })}${there ? `, in place of the "${name}" saved before` : ""}.`
+          : "";
+      },
+    }),
+    // Tags of the picked type's documents: each picks the documents tagged so.
+    hstack(
+      { gap: 4, align: "center", wrap: true, hidden: () => tags().length === 0 },
+      label({ text: "Tags", size: 12, color: "$muted" }),
+      // A button for each of the most used tags, in a row that wraps.
+      ...Array.from({ length: MAX_TAGS }, (_, i) => {
+        const t = () => tags()[i];
+        return button({
+          label: () => (t() ? `#${t()![0]}  ${t()![1]}` : ""),
+          hidden: () => t() === undefined,
+          class: () => (t() && hasTag(filters(), t()![0]) ? "primary" : ""),
+          onClick: () => t() && setFilters(toggleTag(filters(), t()![0])),
+        });
+      }),
     ),
     hstack(
       { gap: 6, align: "center", hidden: () => type() === null },
@@ -269,7 +349,7 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
       (item) =>
         hstack(
           { gap: 6, align: "center" },
-          small(() => `${item().f.field} ${item().f.op} ${item().f.op === "exists" ? "" : item().f.value}`),
+          small(() => filterText(item().f)),
           button({ label: "Remove", onClick: () => setFilters(filters().filter((_, j) => j !== item().i)) }),
         ),
       { gap: 4 },
@@ -421,5 +501,5 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
 
   const inspector = vstack({ grow: 1 }, header, split({ vertical: true, ratio: 0.6, grow: 1 }, fields, below));
 
-  return split({ ratio: 0.2, grow: 1 }, typeList, split({ ratio: 0.5 }, middle, inspector));
+  return split({ ratio: 0.2, grow: 1 }, vstack({ grow: 1 }, savedList, typeList), split({ ratio: 0.5 }, middle, inspector));
 });
