@@ -7,7 +7,7 @@
 // where the press and drag are, in points, once the text is there, so a press
 // before it arrives isn't lost.
 
-import { layers, links, memo, pdf, rect, setClipboard, signal, untrack, type UiNode } from "@idealos/sdk";
+import { links, memo, path, pdf, rect, setClipboard, signal, untrack, type UiNode } from "@idealos/sdk";
 import { boxes, find, hit, isEmpty, selectedText, type Line, type Selection } from "./selection.ts";
 
 /** The selection's colour, over the white of a page in either theme. */
@@ -115,29 +115,19 @@ export function textSelection(p: TextSelectionProps): TextSelection {
   };
 
   const overlay = (n: number, size: () => { width: number; height: number }): UiNode[] => {
-    const shown = () => {
+    // The selection's boxes as one shape, in px: a path, as paths draw over
+    // a page (a surface), where rects draw under it.
+    const shape = () => {
       const sel = selection();
-      if (!sel || sel.page !== n) return [];
-      return boxes(texts().get(n) ?? [], sel.s).map((b, i) => ({ b, key: String(i) }));
+      if (!sel || sel.page !== n) return "";
+      const k = p.scale();
+      return boxes(texts().get(n) ?? [], sel.s)
+        .map((b) => `M${r(b.x0 * k)} ${r(b.y0 * k)}H${r(b.x1 * k)}V${r(b.y1 * k)}H${r(b.x0 * k)}Z`)
+        .join("");
     };
     const toPoints = (px: number) => px / p.scale();
     return [
-      layers(
-        shown,
-        (x) => x.key,
-        (x) => {
-          const s = p.scale;
-          return rect({
-            x: () => x().b.x0 * s(),
-            y: () => x().b.y0 * s(),
-            w: () => Math.max(1, (x().b.x1 - x().b.x0) * s()),
-            h: () => Math.max(1, (x().b.y1 - x().b.y0) * s()),
-            color: SELECTION,
-            radius: 2,
-          });
-        },
-        { w: () => size().width, h: () => size().height },
-      ),
+      path({ x: 0, y: 0, w: () => size().width, h: () => size().height, d: shape, fill: SELECTION, hidden: () => shape() === "" }),
       // Takes the presses: a drag selects, a click clears.
       rect({
         x: 0,
@@ -166,6 +156,9 @@ export function textSelection(p: TextSelectionProps): TextSelection {
 
   return { overlay, any, copy, copyLink, show, clear: () => setPicked(null) };
 }
+
+/** A coordinate for path data: to a tenth of a pixel. */
+const r = (v: number) => Math.round(v * 10) / 10;
 
 /** `text` safe in HTML text and in a quoted attribute. */
 function escape(text: string): string {

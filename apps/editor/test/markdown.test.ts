@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { blobImages, blobRefs, docLinks, imageLine, inlineHtml, parse, saysTitle, toHtml } from "../src/markdown.ts";
+import { blobImages, blobRefs, docLinks, imageLine, inlineHtml, parse, placedHref, saysTitle, toHtml } from "../src/markdown.ts";
 import { docTarget, followIn } from "../src/links.ts";
 
 const ID = "01a21a7a-007e-74b5-9e52-44e947d4b90a";
@@ -111,4 +111,20 @@ test("a document that begins with its own title isn't given it twice", () => {
   assert.ok(!saysTitle("We went.\n\n# My trip", "My trip"));
   assert.ok(!saysTitle("# Day one", "My trip"));
   assert.ok(!saysTitle("", "My trip"));
+});
+
+test("a link to a place in a document goes into the page as a stand-in, and back", () => {
+  const places: string[] = [];
+  const page = toHtml(`[p2](doc:${ID}#page=2&text=Sow%20in) and [plain](doc:${ID}) and [p5](doc:${ID}#page=5)`, places);
+  // The page's HTML keeps only bare-id doc: links, so places get stand-ins.
+  assert.ok(page.includes(`<a href="doc:${ID}-at-0">p2</a>`), page);
+  assert.ok(page.includes(`<a href="doc:${ID}">plain</a>`), page);
+  assert.ok(page.includes(`<a href="doc:${ID}-at-1">p5</a>`), page);
+  assert.deepEqual(places, [`doc:${ID}#page=2&text=Sow%20in`, `doc:${ID}#page=5`]);
+  assert.equal(placedHref(`doc:${ID}-at-1`, places), `doc:${ID}#page=5`);
+  assert.equal(placedHref(`doc:${ID}`, places), `doc:${ID}`);
+  // A stand-in that names no kept place, or another document's, stays as it is.
+  assert.equal(placedHref(`doc:${ID}-at-7`, places), `doc:${ID}-at-7`);
+  const other = ID.replace(/^0/, "f");
+  assert.equal(placedHref(`doc:${other}-at-0`, places), `doc:${other}-at-0`);
 });

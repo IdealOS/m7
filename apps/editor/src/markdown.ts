@@ -83,8 +83,23 @@ export function escape(text: string): string {
 
 const LINK = /(!?)\[([^\]]*)\]\(([^)\s]*)\)/g;
 
-/** A run of inline Markdown as HTML: code, images, links, strong, emphasis. */
-export function inlineHtml(md: string): string {
+// The page's HTML keeps only a `doc:` link that is a bare id, so a link to a
+// place in a document (`doc:<id>#page=2&text=...`) goes into the page as
+// `doc:<id>-at-<n>`: the n-th of `places`, where its whole target is kept.
+const PLACED = /^doc:([0-9a-f-]{36})#./;
+const STAND_IN = /^doc:([0-9a-f-]{36})-at-(\d+)$/;
+
+/** The link that page link `href` stands for: the place it was written with
+ * (from `places`, as `toHtml` filled them), or `href` itself. */
+export function placedHref(href: string, places: readonly string[]): string {
+  const m = STAND_IN.exec(href);
+  const place = m ? places[Number(m[2])] : undefined;
+  return place?.startsWith(`doc:${m![1]}#`) ? place : href;
+}
+
+/** A run of inline Markdown as HTML: code, images, links, strong, emphasis.
+ * Links to places in documents are added to `places` (see `PLACED`). */
+export function inlineHtml(md: string, places: string[] = []): string {
   // Code spans and links are taken out first, so marks inside them stay as
   // written; each comes back in place of a character no note has.
   const held: string[] = [];
@@ -93,7 +108,7 @@ export function inlineHtml(md: string): string {
   out = out.replace(LINK, (_, bang: string, label: string, target: string) =>
     bang
       ? hold(`<img src="${escape(target)}" alt="${escape(label)}">`)
-      : hold(`<a href="${escape(target)}">${marks(escape(label))}</a>`),
+      : hold(`<a href="${escape(PLACED.test(target) ? `${target.slice(0, 40)}-at-${places.push(target) - 1}` : target)}">${marks(escape(label))}</a>`),
   );
   out = marks(escape(out));
   return out.replace(/\u0000(\d+)\u0000/g, (_, i: string) => held[Number(i)]);
@@ -123,8 +138,9 @@ img { max-width: 100%; border-radius: 4px; }
 a { color: #0969da; }
 `;
 
-/** `md` as an HTML page for the preview. */
-export function toHtml(md: string): string {
+/** `md` as an HTML page for the preview; the places its links name go in
+ * `places`, for `placedHref`. */
+export function toHtml(md: string, places: string[] = []): string {
   const out: string[] = [`<style>${STYLE}</style>`];
   // Open lists: each one's tag, the innermost last.
   const lists: string[] = [];
@@ -135,13 +151,13 @@ export function toHtml(md: string): string {
     if (b.kind !== "item") close(0);
     switch (b.kind) {
       case "heading":
-        out.push(`<h${b.level}>${inlineHtml(b.md)}</h${b.level}>`);
+        out.push(`<h${b.level}>${inlineHtml(b.md, places)}</h${b.level}>`);
         break;
       case "paragraph":
-        out.push(`<p>${inlineHtml(b.md)}</p>`);
+        out.push(`<p>${inlineHtml(b.md, places)}</p>`);
         break;
       case "quote":
-        out.push(`<blockquote>${inlineHtml(b.md)}</blockquote>`);
+        out.push(`<blockquote>${inlineHtml(b.md, places)}</blockquote>`);
         break;
       case "code":
         out.push(`<pre><code>${escape(b.text)}</code></pre>`);
@@ -164,7 +180,7 @@ export function toHtml(md: string): string {
         }
         // A task: its box, ticked or not.
         const task = /^\[([ xX])\]\s+(.*)$/.exec(b.md);
-        out.push(task ? `<li>${task[1] === " " ? "☐" : "☑"} ${inlineHtml(task[2])}` : `<li>${inlineHtml(b.md)}`);
+        out.push(task ? `<li>${task[1] === " " ? "☐" : "☑"} ${inlineHtml(task[2], places)}` : `<li>${inlineHtml(b.md, places)}`);
         break;
       }
     }
