@@ -1,0 +1,23 @@
+[package]
+name = "html2png"
+description = "Draw an HTML page, a web page or an email (.eml) to a PNG with simplehtml, on the CPU: for email previews, thumbnails and snapshot tests."
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.90"
+repository = "https://github.com/IdealOS/simplehtml"
+readme = "README.md"
+keywords = ["html", "email", "png", "screenshot", "simplehtml"]
+categories = ["command-line-utilities", "rendering"]
+include = ["/src/**/*.rs", "/Cargo.toml", "/README.md"]
+# Publishing waits for its own repo and #991.
+
+[dependencies]
+simplehtml = { version = "0.1", path = "../simplehtml", default-features = false }
+simplehtml-paint = { version = "0.1", path = "../simplehtml-paint" }
+simplehtml-pictures = { version = "0.1", path = "../simplehtml-pictures", features = ["http"] }
+mail-parser = { version = "0.11", default-features = false, features = ["full_encoding"] }
+ureq.workspace = true
+
+[dev-dependencies]
+png.workspace = true
