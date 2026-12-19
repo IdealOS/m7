@@ -69,7 +69,7 @@ export async function openReader(doc: string, places: Places): Promise<AppWindow
   const [view, setView] = signal<Size>({ width: WIDTH, height: HEIGHT });
   // What can be asked of it, by name: set once its pages are built.
   let actions: AppAction[] = [];
-  const menu = ["details", "print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
+  const menu = ["app.details", "print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
   const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style, menu, actions: () => actions }, () =>
     pagesView({ doc, data: info?.data, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
   );
@@ -163,7 +163,7 @@ function pagesView(p: PagesProps): UiNode {
   };
 
   p.onActions([
-    { id: "details", label: "Show Details", run: () => setShowDetails(!showDetails()) },
+    { id: "app.details", label: "Show Details", run: () => setShowDetails(!showDetails()) },
     { id: "print", run: print },
     { id: "zoom-in", run: () => keepPage(zoomIn(shape().scale)) },
     { id: "zoom-out", run: () => keepPage(zoomOut(shape().scale)) },
