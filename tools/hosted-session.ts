@@ -7,7 +7,7 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, speechd, synthd, schedd, remoted, modeld, secretsd, passwordsd, sociald, importd,
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, printd, feedd, weatherd, zimd, speechd, synthd, schedd, remoted, modeld, secretsd, passwordsd, sociald, importd,
 // browser-host (the web service, with --web: the binary run-hosted built) and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
@@ -54,6 +54,9 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `feed        always  bus=system  ${bin}/feedd`,
     // The weather, fetched by the same net-fetch.
     `weather     always  bus=system  ${bin}/weatherd`,
+    // Offline wikis: the ZIM archives put in ~/.local/share/idealos/zim (with
+    // none there, the Wiki app says how to add one).
+    `zim         always  bus=system  ${bin}/zimd`,
     // Text to speech, with the voices tools/install-voices --local put in
     // ~/.local/share/idealos/voices (it lists none installed without them).
     `speech      always  bus=system  ${bin}/speechd`,

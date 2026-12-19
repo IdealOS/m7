@@ -210,6 +210,9 @@ export const MAX_WATCHES = 4096;
 /** Most nodes one window may hold. */
 export const MAX_WINDOW_NODES = 20000;
 
+/** The most hits zimd's search answers with. */
+export const MAX_ZIM_HITS = 50;
+
 /** The name netd claims. */
 export const NET_SERVICE = "net";
 
@@ -284,6 +287,9 @@ export const WEB_SERVICE = "web";
 
 /** The node id of a window's content area in that window's commits. */
 export const WINDOW_CONTENT = 1;
+
+/** The name zimd claims. */
+export const ZIM_SERVICE = "zim";
 
 /** Result of `about`. */
 export type AboutResult = {
@@ -423,6 +429,59 @@ export type AppParams = {
 
 /** Result of `apps`: the apps session is running. */
 export type AppsResult = { running: string[] };
+
+/** An archive in the folder. */
+export type ArchiveInfo = {
+  /**
+   * Its file's name, such as `wikipedia_en_all_nopic_2026-09.zim`: what
+   * the other methods name it by.
+   */
+  id: string;
+  /** What it calls itself, such as `Wikipedia`; else its file's name. */
+  title: string;
+  /** How many articles it has. */
+  articles: number;
+  /** Its file's size, in bytes. */
+  bytes: number;
+  /** When it was made, such as `2026-09-01`. */
+  date?: string | null;
+  description?: string | null;
+  /** Its language, as ISO 639-3 codes, such as `eng`. */
+  language?: string | null;
+};
+
+/** `random`'s params: which archive. */
+export type ArchiveParams = { archive: string };
+
+/** `archives`' answer: those in the folder, by title. */
+export type ArchivesResult = { archives: ArchiveInfo[] };
+
+/** An article, ready to show. */
+export type Article = {
+  /**
+   * Where it is, redirects followed: what to pass `article` again, and as
+   * `from` with a link on it.
+   */
+  path: string;
+  title: string;
+  /** The article as a simple HTML tree, for an `html` node. */
+  htmlTree: unknown;
+  /** The part of the article the link named, without its `#`, if it named one. */
+  fragment?: string | null;
+};
+
+/** `article`'s params. */
+export type ArticleParams = {
+  archive: string;
+  /** The path of the article the link in `path` was on. */
+  from?: string | null;
+  /**
+   * The article: a path, or a link as an article's HTML wrote it (relative
+   * to `from`, percent-encoded, perhaps with a `#fragment`). Left out, the
+   * archive's main page.
+   */
+  path?: string | null;
+};
 
 /**
  * Params of `ask_passphrase`: `setup` to choose the vault's first passphrase
@@ -4636,3 +4695,22 @@ export type WindowEvent =
  * sequences, which are too).
  */
 export type WriteParams = { id: string; data: string };
+
+/** An article found. */
+export type ZimHit = {
+  title: string;
+  /** What to pass `article` as `path`. */
+  path: string;
+};
+
+/** `search`'s params. */
+export type ZimSearchParams = {
+  archive: string;
+  /** What titles start with, ignoring case; 1 to `MAX_TEXT` bytes. */
+  text: string;
+  /** The most hits, up to `MAX_HITS` (the default). */
+  limit?: number | null;
+};
+
+/** `search`'s answer: the shortest titles first, so an exact match leads. */
+export type ZimSearchResult = { hits: ZimHit[] };

@@ -58,6 +58,7 @@ ptyd = { path = "../ptyd" }
 maild = { path = "../maild" }
 pdfd = { path = "../pdfd" }
 weatherd = { path = "../weatherd" }
+zimd = { path = "../zimd" }
 speechd = { path = "../speechd" }
 sociald = { path = "../sociald" }
 passwordsd = { path = "../passwordsd" }

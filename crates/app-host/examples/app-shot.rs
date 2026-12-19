@@ -483,6 +483,18 @@ async fn start_services(
     tokio::spawn(serve_remote(claim(protocol::remote::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
+    // Offline wikis: the demo archive, its articles made into trees here.
+    let zim_dir =
+        std::env::var_os("APPSHOT_ZIM_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| dir.join("zim"));
+    if std::env::var_os("APPSHOT_ZIM_DIR").is_none() {
+        zimd::fake::write_demo(&zim_dir).map_err(|e| e.to_string())?;
+    }
+    let tree: zimd::Tree =
+        std::sync::Arc::new(|html| serde_json::to_value(zimd::worker::work(html)).map_err(|e| e.to_string()));
+    tokio::task::spawn_local(zimd::serve(
+        claim(protocol::zim::SERVICE).await?,
+        zimd::Zimd::new(zim_dir, tree),
+    ));
     // Wakeups, kept nowhere, by the app's clock (one set for then or before comes due at once).
     let sched = schedd::Config { now: std::rc::Rc::new(|| NOW), ..Default::default() };
     let mut sched_store = schedd::Store::in_memory();

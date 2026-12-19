@@ -1,0 +1,23 @@
+[package]
+name = "zimd"
+description = "Offline wikis: reads ZIM archives (Kiwix's Wikipedia and others) from a folder, finds articles by title and gives each as a simple HTML tree, made by a sandboxed zim-worker."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+protocol.workspace = true
+bus-client.workspace = true
+simplehtml.workspace = true
+sandbox = { path = "../sandbox" }
+# ZIM clusters are zstd (or, in older files, XZ): decoders in Rust, so no C
+# code reads a file someone else made.
+ruzstd = "0.9"
+lzma-rs = "0.3"
+thiserror = "2"
