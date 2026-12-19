@@ -44,6 +44,7 @@ pub mod unix;
 pub mod video;
 pub mod weather;
 pub mod web;
+pub mod zim;
 
 pub use bus::{BROKER, BusError, Message, Sender};
 

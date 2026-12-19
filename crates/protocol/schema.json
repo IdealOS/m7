@@ -375,6 +375,139 @@
       ],
       "type": "object"
     },
+    "ArchiveInfo": {
+      "description": "An archive in the folder.",
+      "properties": {
+        "articles": {
+          "description": "How many articles it has.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes": {
+          "description": "Its file's size, in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "date": {
+          "description": "When it was made, such as `2026-09-01`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Its file's name, such as `wikipedia_en_all_nopic_2026-09.zim`: what\nthe other methods name it by.",
+          "type": "string"
+        },
+        "language": {
+          "description": "Its language, as ISO 639-3 codes, such as `eng`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "What it calls itself, such as `Wikipedia`; else its file's name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "articles",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "ArchiveParams": {
+      "description": "`random`'s params: which archive.",
+      "properties": {
+        "archive": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "archive"
+      ],
+      "type": "object"
+    },
+    "ArchivesResult": {
+      "description": "`archives`' answer: those in the folder, by title.",
+      "properties": {
+        "archives": {
+          "items": {
+            "$ref": "#/$defs/ArchiveInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "archives"
+      ],
+      "type": "object"
+    },
+    "Article": {
+      "description": "An article, ready to show.",
+      "properties": {
+        "fragment": {
+          "description": "The part of the article the link named, without its `#`, if it named one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "htmlTree": {
+          "description": "The article as a simple HTML tree, for an `html` node."
+        },
+        "path": {
+          "description": "Where it is, redirects followed: what to pass `article` again, and as\n`from` with a link on it.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "title",
+        "htmlTree"
+      ],
+      "type": "object"
+    },
+    "ArticleParams": {
+      "description": "`article`'s params.",
+      "properties": {
+        "archive": {
+          "type": "string"
+        },
+        "from": {
+          "description": "The path of the article the link in `path` was on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "The article: a path, or a link as an article's HTML wrote it (relative\nto `from`, percent-encoded, perhaps with a `#fragment`). Left out, the\narchive's main page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "archive"
+      ],
+      "type": "object"
+    },
     "AskPassphraseParams": {
       "description": "Params of `ask_passphrase`: `setup` to choose the vault's first passphrase\n(typed twice) rather than unlock it.",
       "properties": {
@@ -12148,6 +12281,64 @@
         "data"
       ],
       "type": "object"
+    },
+    "ZimHit": {
+      "description": "An article found.",
+      "properties": {
+        "path": {
+          "description": "What to pass `article` as `path`.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "path"
+      ],
+      "type": "object"
+    },
+    "ZimSearchParams": {
+      "description": "`search`'s params.",
+      "properties": {
+        "archive": {
+          "type": "string"
+        },
+        "limit": {
+          "description": "The most hits, up to `MAX_HITS` (the default).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "What titles start with, ignoring case; 1 to `MAX_TEXT` bytes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "archive",
+        "text"
+      ],
+      "type": "object"
+    },
+    "ZimSearchResult": {
+      "description": "`search`'s answer: the shortest titles first, so an exact match leads.",
+      "properties": {
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/ZimHit"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "hits"
+      ],
+      "type": "object"
     }
   },
   "$id": "idealos:protocol",
@@ -12434,6 +12625,10 @@
       "description": "Most nodes one window may hold.",
       "value": 20000
     },
+    "MAX_ZIM_HITS": {
+      "description": "The most hits zimd's search answers with.",
+      "value": 50
+    },
     "NET_SERVICE": {
       "description": "The name netd claims.",
       "value": "net"
@@ -12539,6 +12734,10 @@
     "WINDOW_CONTENT": {
       "description": "The node id of a window's content area in that window's commits.",
       "value": 1
+    },
+    "ZIM_SERVICE": {
+      "description": "The name zimd claims.",
+      "value": "zim"
     }
   }
 }
