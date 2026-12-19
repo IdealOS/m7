@@ -17,7 +17,7 @@ publish = false
 [build-dependencies]
 serde_json = "1"
 # The rev the workspace's Cargo.toml pins.
-simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "95f33932c37b9bae2b4f40b5131d30a9306a52de" }
+simplehtml = { git = "https://github.com/IdealOS/simplehtml", rev = "d16149d6ae29f64de18d079174d825f155553283" }
 
 [dev-dependencies]
 compositor = { path = ".." }
