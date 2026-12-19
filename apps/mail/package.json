@@ -7,6 +7,7 @@
     "id": "org.idealos.mail",
     "name": "Mail",
     "autostart": false,
+    "opens": ["Email"],
     "permissions": [
       { "type": "Thread", "access": ["read"] },
       { "type": "Email", "access": ["read", "write", "create"] },
@@ -14,7 +15,8 @@
       { "type": "MailAccount", "access": ["read"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["mail.sidebar", "mail.textSize"] } } },
       { "capability": "service:mail" },
-      { "capability": "service:print" }
+      { "capability": "service:print" },
+      { "capability": "service:session" }
     ]
   },
   "scripts": {

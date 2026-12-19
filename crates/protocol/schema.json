@@ -6110,6 +6110,13 @@
     "OpenInAppParams": {
       "description": "Params of `open`.",
       "properties": {
+        "app": {
+          "description": "The app to open it in, by id, when more than one opens its type (\"Open\nwith\"): it must list the document's type in its manifest's `opens`.\nWithout it, the first such app by id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "at": {
           "description": "Where in it to go, in a form its app understands (a link's fragment,\nsuch as `page=3&text=Sow%20in%20March` for a PDF), at most `MAX_AT`\nbytes. Handed to the app as it is, in `at`.",
           "type": [

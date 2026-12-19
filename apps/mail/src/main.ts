@@ -28,6 +28,7 @@ import {
   menu,
   onCleanup,
   openHelp,
+  opens,
   openWindow,
   printing,
   progressBar,
@@ -54,6 +55,7 @@ import { openComposer } from "./compose.ts";
 import { labelPicker, type Picking } from "./labels.ts";
 import { changed, dropped, WAIT, waiting, withChanges, type Changes } from "./pending.ts";
 import {
+  boxFor,
   dateText,
   emailOf,
   forwardDraft,
@@ -332,6 +334,34 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
     moveOn(t);
     void change(t, c.add, c.remove).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to ${name}.`, t, c.add, c.remove, emails));
   };
+  // An email opened in Mail from elsewhere (the Database's Open with): its
+  // thread opens, in a mailbox that has it, once the threads are loaded.
+  const [wanted, setWanted] = signal<string | null>(null);
+  onCleanup(
+    opens.onOpen((id) => {
+      db.get(id).then(
+        (d) => {
+          const threadId = emailOf(d).threadId;
+          if (threadId) setWanted(threadId);
+          else setProblem("That email isn't in a thread yet: it may still be waiting to be sent.");
+        },
+        (e: Error) => setProblem(e.message),
+      );
+    }),
+  );
+  effect(() => {
+    const w = wanted();
+    const t = w ? threads().find((x) => x.threadId === w) : undefined;
+    if (!t) return;
+    untrack(() => {
+      batch(() => {
+        setWanted(null);
+        setSearch("");
+        setBoxKey(boxFor(t, box(), boxes()).key);
+      });
+      open(t);
+    });
+  });
   const toggleStar = (t: Thread) => (t.labels.includes("STARRED") ? change(t, [], ["STARRED"]) : change(t, ["STARRED"], []));
   const toggleRead = (t: Thread) => (t.unread > 0 ? change(t, [], ["UNREAD"]) : change(t, ["UNREAD"], []));
 

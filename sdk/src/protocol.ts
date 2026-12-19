@@ -2603,6 +2603,12 @@ export type OpenInAppParams = {
   /** The document's id. */
   doc: string;
   /**
+   * The app to open it in, by id, when more than one opens its type ("Open
+   * with"): it must list the document's type in its manifest's `opens`.
+   * Without it, the first such app by id.
+   */
+  app?: string | null;
+  /**
    * Where in it to go, in a form its app understands (a link's fragment,
    * such as `page=3&text=Sow%20in%20March` for a PDF), at most `MAX_AT`
    * bytes. Handed to the app as it is, in `at`.

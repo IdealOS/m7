@@ -5,7 +5,8 @@
 //! 1. db `get`, as the caller when it's an app, so an app opens only a document
 //!    it can read itself. The answer gives the document's type.
 //! 2. db `query` of the installed apps (`App` documents), to find the one whose
-//!    manifest `opens` that type. If several do, the first by app id wins.
+//!    manifest `opens` that type. If several do, the one `open` names (`app`)
+//!    wins, or else the first by app id.
 //! 3. perm `grant`, giving that app read access to that one document (a data
 //!    rule filtered by `$id`). permd skips a grant the app holds already.
 //!
@@ -49,6 +50,8 @@ enum Stage {
     Reading,
     FindingApp {
         doc_type: String,
+        /// The app asked for, if any.
+        wanted: Option<String>,
     },
     Granting {
         app: String,
@@ -68,6 +71,8 @@ struct Job {
     doc: String,
     /// Where in it to go, if asked.
     at: Option<String>,
+    /// The app to open it in, if asked.
+    app: Option<String>,
     stage: Stage,
 }
 
@@ -94,7 +99,7 @@ fn refuse(id: u64, code: &str, message: impl Into<String>) -> Vec<Do> {
 impl Opens {
     /// `open` request `id` from `from`.
     pub fn open(&mut self, id: u64, from: Option<&Sender>, params: Value) -> Vec<Do> {
-        let Ok(OpenInAppParams { doc, at }) = serde_json::from_value::<OpenInAppParams>(params) else {
+        let Ok(OpenInAppParams { doc, at, app }) = serde_json::from_value::<OpenInAppParams>(params) else {
             return refuse(id, code::BAD_REQUEST, "open takes {\"doc\": \"<document id>\"}");
         };
         if doc.is_empty() || doc.len() > MAX_ID {
@@ -102,6 +107,9 @@ impl Opens {
         }
         if at.as_ref().is_some_and(|a| a.len() > MAX_AT || a.chars().any(char::is_control)) {
             return refuse(id, code::BAD_REQUEST, format!("`at` is at most {MAX_AT} bytes of text"));
+        }
+        if app.as_deref().is_some_and(|a| !protocol::bus::valid_app_id(a)) {
+            return refuse(id, code::BAD_REQUEST, "`app` is an app's id");
         }
         let caller = match from {
             Some(Sender::App { app, .. }) => Some(app.clone()),
@@ -114,7 +122,7 @@ impl Opens {
         }
         let job = self.next_job;
         self.next_job += 1;
-        self.jobs.insert(job, Job { request: id, doc, at, stage: Stage::Reading });
+        self.jobs.insert(job, Job { request: id, doc, at, app, stage: Stage::Reading });
         vec![Do::Call { job, to: db::SERVICE, method: db::method::GET, params }]
     }
 
@@ -137,6 +145,7 @@ impl Opens {
                 request: id,
                 doc: String::new(),
                 at: None,
+                app: None,
                 stage: Stage::FindingUrlApp { url: url.trim().to_string(), scheme },
             },
         );
@@ -187,17 +196,34 @@ impl Opens {
                 let Ok(doc) = serde_json::from_value::<Doc>(value) else {
                     return refuse(job.request, "failed", "db's answer wasn't a document");
                 };
-                job.stage = Stage::FindingApp { doc_type: doc.doc_type };
+                job.stage = Stage::FindingApp { doc_type: doc.doc_type, wanted: job.app.take() };
                 let params = json!({"type": "App", "limit": 1000});
                 self.jobs.insert(job_id, job);
                 vec![Do::Call { job: job_id, to: db::SERVICE, method: db::method::QUERY, params }]
             }
-            Stage::FindingApp { doc_type } => {
+            Stage::FindingApp { doc_type, wanted } => {
                 let Ok(DocsResult { docs }) = serde_json::from_value::<DocsResult>(value) else {
                     return refuse(job.request, "failed", "db's answer wasn't a list of apps");
                 };
-                let Some(app) = app_for(&docs, &doc_type) else {
-                    return refuse(job.request, "not_found", format!("no app opens {doc_type} documents"));
+                let app = match wanted {
+                    Some(w) if apps_listing(&docs, "opens", &doc_type).any(|a| a == w) => w,
+                    Some(w) => {
+                        return refuse(
+                            job.request,
+                            "not_found",
+                            format!("{w} doesn't open {doc_type} documents"),
+                        );
+                    }
+                    None => match app_for(&docs, &doc_type) {
+                        Some(app) => app,
+                        None => {
+                            return refuse(
+                                job.request,
+                                "not_found",
+                                format!("no app opens {doc_type} documents"),
+                            );
+                        }
+                    },
                 };
                 let rule = json!({"type": doc_type, "access": ["read"], "filter": {"$id": job.doc}});
                 let params = json!({"app": app, "rules": [rule]});
@@ -295,8 +321,13 @@ fn openable_scheme(url: &str) -> Option<String> {
 
 /// The first app by id whose manifest's list `key` holds `value`.
 fn app_listing(apps: &[Doc], key: &str, value: &str) -> Option<String> {
+    apps_listing(apps, key, value).min().map(str::to_owned)
+}
+
+/// The ids of the apps whose manifest's list `key` holds `value`.
+fn apps_listing<'a>(apps: &'a [Doc], key: &'a str, value: &'a str) -> impl Iterator<Item = &'a str> {
     apps.iter()
-        .filter(|d| {
+        .filter(move |d| {
             d.data
                 .get(key)
                 .and_then(Value::as_array)
@@ -304,8 +335,6 @@ fn app_listing(apps: &[Doc], key: &str, value: &str) -> Option<String> {
         })
         .filter_map(|d| d.data.get("id").and_then(Value::as_str))
         .filter(|id| protocol::bus::valid_app_id(id))
-        .min()
-        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -427,6 +456,28 @@ mod tests {
         ];
         let (todo, _) = run(&mut o, start, &answers);
         assert_eq!(todo[0], Do::Launch("org.idealos.reader".into()));
+    }
+
+    #[test]
+    fn open_with_names_the_app_among_those_that_open_the_type() {
+        let mut o = Opens::default();
+        let apps = installed(&[("org.idealos.reader", &["Document"]), ("org.x.annotate", &["Document"])]);
+        let start =
+            o.open(1, Some(&app("org.idealos.browser")), json!({"doc": "d1", "app": "org.x.annotate"}));
+        let (todo, sent) = run(&mut o, start, &[Ok(doc("d1", "Document")), Ok(apps.clone()), Ok(json!({}))]);
+        assert_eq!(sent[2]["params"]["app"], json!("org.x.annotate"));
+        assert_eq!(todo[1], Do::Respond { id: 1, result: Ok(json!({"app": "org.x.annotate"})) });
+
+        // An app that doesn't open the type is refused, and nothing granted.
+        let start =
+            o.open(2, Some(&app("org.idealos.browser")), json!({"doc": "d1", "app": "org.idealos.mail"}));
+        let (todo, sent) = run(&mut o, start, &[Ok(doc("d1", "Document")), Ok(apps)]);
+        assert_eq!(sent.len(), 2);
+        let [Do::Respond { id: 2, result: Err(e) }] = todo.as_slice() else { panic!("{todo:?}") };
+        assert_eq!(e.message, "org.idealos.mail doesn't open Document documents");
+
+        let todo = o.open(3, Some(&app("org.idealos.browser")), json!({"doc": "d1", "app": "not an id"}));
+        assert!(matches!(&todo[..], [Do::Respond { result: Err(e), .. }] if e.code == "bad_request"));
     }
 
     #[test]
