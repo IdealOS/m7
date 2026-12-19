@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { type Doc, MemDb, matches, mergePatch } from "./page/db.ts";
 import { chord, color, gradient, padding, size, toCss } from "./page/style.ts";
 import { SEEDED, docId, hash, seed } from "./seed.ts";
-import { appInfo, appNames, asModule, servedFile } from "./serve.ts";
+import { appInfo, appNames, asModule, parseArgs, servedFile } from "./serve.ts";
 
 const doc = (id: string, data: Record<string, unknown>, created = 0): Doc => ({ id, type: "Note", created, updated: created, data });
 
@@ -174,4 +174,21 @@ test("every app has what the page needs to run it", () => {
   }
   assert.ok(appInfo("clock").setups.includes("default"));
   assert.equal(appInfo("clock").setups[0], "default");
+});
+
+test("the command line: an app, test data of your own, and opening the browser", () => {
+  const dir = mkdtempSync(join(tmpdir(), "web-host-"));
+  writeFileSync(join(dir, "testdata.json"), JSON.stringify({ docs: [{ type: "ClockAlarm", data: { time: "07:00" } }] }));
+  assert.deepEqual(parseArgs([]), { port: 8710, open: false });
+  assert.deepEqual(parseArgs(["--app", "clock", "--data", "testdata.json", "--open", "--port", "9000"], dir), {
+    port: 9000,
+    app: "clock",
+    data: join(dir, "testdata.json"),
+    open: true,
+  });
+  assert.throws(() => parseArgs(["--app", "nope"]), /no app named nope/);
+  assert.throws(() => parseArgs(["--data", "missing.json"], dir), /no file/);
+  assert.throws(() => parseArgs(["--open"]), /--open needs --app/);
+  writeFileSync(join(dir, "bad.json"), JSON.stringify({ docs: [{ data: {} }] }));
+  assert.throws(() => parseArgs(["--data", "bad.json"], dir), /has no type/);
 });

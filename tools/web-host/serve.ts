@@ -4,6 +4,13 @@
 //   node tools/web-host/serve.ts [--port 8710]      (make web)
 //   open http://localhost:8710/?app=clock
 //
+//   node tools/web-host/serve.ts --app clock --data testdata.json --open
+//                                   (make browser-test app=clock data=testdata.json)
+//
+// `--data FILE` is test data of your own, in a setup file's form (see seed.ts):
+// every app offers it as "data", first, and it's read again on each page load,
+// so an edit to it shows on reloading. `--open` opens the browser at `--app`.
+//
 // An app runs as it does in app-host, from its TypeScript: this server strips
 // the types from each file as the browser asks for it (as app-host does as QuickJS
 // imports it), and an import map points `@idealos/sdk` at sdk/src/index.ts. The
@@ -15,6 +22,7 @@
 //
 // It listens on localhost only and serves only the folders apps load from.
 
+import { spawn } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -53,6 +61,9 @@ export function appNames(): string[] {
     .sort();
 }
 
+/** Test data given with `--data`: a setup file anywhere, offered to every app. */
+let dataFile: string | null = null;
+
 /** What the page needs to run app `name`: its manifest, entry module, assets
  * and the setups it has (`screenshot.json` is "default", `screenshot-x.json` "x"). */
 export function appInfo(name: string) {
@@ -69,7 +80,7 @@ export function appInfo(name: string) {
     manifest: m,
     main: `/apps/${name}/src/main.ts`,
     assets: Object.fromEntries(assets(join(dir, "assets")).map((a) => [a.name, a.hash])),
-    setups,
+    setups: dataFile ? ["data", ...setups] : setups,
     keymap: existsSync(keymapFile) ? JSON.parse(readFileSync(keymapFile, "utf8")) : {},
   };
 }
@@ -83,6 +94,11 @@ function addAssets(name: string) {
 
 /** App `name`'s setup `setup`, seeded: its documents (blobs kept here). */
 function seeded(name: string, setup: string) {
+  if (setup === "data" && dataFile) {
+    const s = seed(JSON.parse(readFileSync(dataFile, "utf8")), dirname(dataFile));
+    for (const [h, b] of s.blobs) blobs.set(h, b);
+    return { docs: s.docs, now: NOW };
+  }
   const dir = join(REPO, "apps", name);
   const file = join(dir, setup === "default" ? "screenshot.json" : `screenshot-${setup}.json`);
   if (!/^[a-z0-9-]+$/.test(setup) || !existsSync(file)) return { docs: [], now: null };
@@ -169,13 +185,48 @@ export function serve(port: number) {
   return server;
 }
 
+/** The command line's options: `--port N`, `--app NAME`, `--data FILE`, `--open`. */
+export function parseArgs(args: string[], cwd = process.cwd()): { port: number; app?: string; data?: string; open: boolean } {
+  const o: { port: number; app?: string; data?: string; open: boolean } = { port: 8710, open: false };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    const value = () => {
+      const v = args[++i];
+      if (v === undefined || v === "") throw new Error(`${a} needs a value`);
+      return v;
+    };
+    if (a === "--port") o.port = Number(value());
+    else if (a === "--app") o.app = value();
+    else if (a === "--data") o.data = resolve(cwd, value());
+    else if (a === "--open") o.open = true;
+    else throw new Error(`unknown option ${a}`);
+  }
+  if (!Number.isInteger(o.port) || o.port <= 0) throw new Error("--port is a port number");
+  if (o.app !== undefined && !appNames().includes(o.app)) throw new Error(`no app named ${o.app} (apps: ${appNames().join(", ")})`);
+  if (o.data !== undefined) {
+    if (!existsSync(o.data)) throw new Error(`no file ${o.data}`);
+    // Checked now, so a mistake shows here rather than as an empty app.
+    seed(JSON.parse(readFileSync(o.data, "utf8")), dirname(o.data));
+  }
+  if (o.open && o.app === undefined) throw new Error("--open needs --app");
+  return o;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const args = process.argv.slice(2);
-  const at = args.indexOf("--port");
-  const port = at >= 0 ? Number(args[at + 1]) : 8710;
-  if (!Number.isInteger(port) || port <= 0) {
-    console.error("usage: node tools/web-host/serve.ts [--port N]");
+  let o: ReturnType<typeof parseArgs>;
+  try {
+    o = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`web-host: ${(e as Error).message}\nusage: node tools/web-host/serve.ts [--port N] [--app NAME] [--data FILE] [--open]`);
     process.exit(2);
   }
-  serve(port);
+  dataFile = o.data ?? null;
+  const server = serve(o.port);
+  if (o.app) {
+    const url = `http://localhost:${o.port}/?app=${o.app}${o.data ? "&setup=data" : ""}`;
+    server.on("listening", () => {
+      console.log(`web-host: ${url}${o.data ? ` with ${o.data}` : ""}`);
+      if (o.open) spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+    });
+  }
 }

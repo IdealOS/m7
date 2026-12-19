@@ -65,7 +65,7 @@ function header(info: AppInfo | null, setup: string) {
   for (const s of [...info.setups, "none"]) {
     const o = document.createElement("option");
     o.value = s;
-    o.textContent = s === "default" ? "screenshot.json" : s === "none" ? "none" : `screenshot-${s}.json`;
+    o.textContent = s === "default" ? "screenshot.json" : s === "none" ? "none" : s === "data" ? "--data file" : `screenshot-${s}.json`;
     pick.append(o);
   }
   pick.value = setup;

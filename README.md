@@ -39,6 +39,7 @@ make screenshot    # render the demo offscreen to docs/screenshots/phase0.png
 make gallery-shot  # the widget gallery's whole window to docs/screenshots/gallery.png (see below)
 make app-shots     # every app's window but the web browser's, to target/app-shots/ (see below)
 make web           # apps in a web browser with stand-in services: http://localhost:8710/ (see below)
+make browser-test app=clock data=testdata.json   # one app in the browser with your own test data
 make desktop-shots # whole desktops of several apps (tools/desktop-shots/), to target/desktop-shots/
 make demo-videos   # demo videos of the apps (tools/demos/), to target/demos/ (see below)
 make test          # all Rust tests (includes a real GPU render-and-readback test)
@@ -182,6 +183,13 @@ database. It's an approximation: GPU effects, terminals, web pages and other
 processes' surfaces are placeholders, an `html` node shows only its text, and
 a service with no stand-in (it says so in the console) answers `unavailable`.
 The code is in [`tools/web-host/`](tools/web-host/).
+
+`make browser-test app=NAME data=FILE` does the same for one app with test
+data of your own, and opens the browser at it. The file has a setup file's
+form: `{"docs": [{"type": "ClockAlarm", "data": {...}}]}`, with `as`, `$link`
+and `$blob` as in an app's `screenshot.json` (`$blob` files are found next to
+the data file). It's read again on each page load, so edit it and reload.
+Leave out `data=` to use the app's own `screenshot.json`.
 
 ### Whole desktops as pictures
 
