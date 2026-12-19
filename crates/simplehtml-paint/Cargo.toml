@@ -1,0 +1,35 @@
+[package]
+name = "simplehtml-paint"
+description = "A CPU painter for simplehtml: measures text for its layout and draws its paint list into pixels, with tiny-skia and cosmic-text."
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.90"
+repository = "https://github.com/IdealOS/simplehtml"
+readme = "README.md"
+keywords = ["html", "email", "render", "rasterizer", "simplehtml"]
+categories = ["rendering", "graphics"]
+include = ["/src/**/*.rs", "/Cargo.toml", "/README.md"]
+# Publishing waits for its own repo and #991.
+
+[features]
+default = ["fonts", "png"]
+# The metric-compatible email fonts built in (simplehtml-fonts, about 7.5 MB).
+fonts = ["dep:simplehtml-fonts"]
+# Writing a pixmap as a PNG file.
+png = ["dep:png"]
+
+[dependencies]
+simplehtml = { version = "0.1", path = "../simplehtml", default-features = false }
+simplehtml-fonts = { version = "0.1", path = "../simplehtml-fonts", optional = true }
+cosmic-text.workspace = true
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+png = { workspace = true, optional = true }
+rustc-hash = "2"
+
+[dev-dependencies]
+simplehtml = { path = "../simplehtml" }
+# The compositor's fonts and link schemes, to compare with its snapshots.
+osfonts.workspace = true
+protocol.workspace = true
+png.workspace = true
