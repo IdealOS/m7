@@ -1,19 +1,24 @@
-// Database: browse the database. Pick a type, search, narrow with filters, and
-// inspect a document: its fields (pictures shown as pictures), its links
+// Database: browse the database. Pick a type or a smart list (a saved query:
+// clauses joined by and and or, in one type or every type), make smart lists,
+// and inspect a document: its fields (pictures shown as pictures), its links
 // (followable both ways) and its version history (any version can be shown as
 // it was).
 //
-// It reads every type (its one grant) and changes nothing.
+// It reads every type and changes nothing but its own smart lists.
 
 import {
   dateTimeText,
+  batch,
   button,
   db,
   each,
   effect,
   hstack,
+  icon,
   image,
   label,
+  memo,
+  onCleanup,
   openWindow,
   request,
   scroll,
@@ -23,6 +28,7 @@ import {
   split,
   stored,
   table,
+  textControl,
   textField,
   treeModel,
   treeTable,
@@ -32,35 +38,74 @@ import {
   type Doc,
   type HistoryResult,
   type LinksResult,
+  type SchemasResult,
+  type TextControl,
   type TypesResult,
   type UiNode,
 } from "@idealos/sdk";
 import {
-  condition,
-  filterText,
+  complete,
+  groups,
   hasTag,
+  JOINS,
   OPS,
+  plan,
   queriesFrom,
   QUERIES_KEY,
-  queryText,
   suggestedName,
   tagCounts,
   TAGS,
   toggleTag,
+  topField,
+  valueCounts,
+  where,
   withoutQuery,
   withQuery,
   type Filter,
+  type Join,
   type Op,
   type SavedQuery,
 } from "./filters.ts";
 import { MAX_PICTURES, pictures } from "./pictures.ts";
+import { commonFields, commonValues, matching, schemaFields, type TypeFields } from "./suggest.ts";
 import { cellText, documentTree, initiallyOpen, typeText, type Field } from "./tree.ts";
 
 /** The most tags offered to pick documents by. */
 const MAX_TAGS = 30;
 
-/** A row of the fields' tree table. */
+/** A row of the fields' tree table, and of the sidebar's lists. */
 const ROW = 24;
+
+/** The most documents a query shows. */
+const LIMIT = 100;
+/** How long after a change to look again, in milliseconds. */
+const RUN_DELAY = 250;
+/** The most fields or values offered as a clause is typed. */
+const MAX_SUGGESTIONS = 12;
+/** When looking in every type, how many of the types with a field are sampled
+ * for its common values (the biggest), and how many documents of each. */
+const MAX_SAMPLED_TYPES = 6;
+const VALUE_SAMPLE = 500;
+/** The most smart lists shown before their list scrolls. */
+const MAX_SAVED_ROWS = 10;
+/** The width of a clause's first column: "where", or how it joins. */
+const JOIN_W = 64;
+/** The "Look in" choice for every type. */
+const EVERY_TYPE = "Every type";
+/** The fields asked for when looking in every type: enough for a title. */
+const TITLE_FIELDS = ["title", "name", "subject", "caption"];
+/** A clause not yet filled in. */
+const BLANK: Filter = { field: "", op: "=", value: "" };
+
+/** What the middle shows: a type's documents, or a smart list (by its saved
+ * name, or null when it's new). */
+type View = { kind: "type"; type: string } | { kind: "list"; name: string | null };
+
+/** The box of a clause being typed in. */
+interface Active {
+  clause: number;
+  box: "field" | "value";
+}
 
 /** The colour of a row's value: numbers, true and false, and links stand out;
  * null and the sizes of objects and arrays are muted. */
@@ -93,10 +138,19 @@ function small(text: string | (() => string)): UiNode {
 
 await openWindow({ title: "Database", width: 980, height: 620 }, () => {
   const [types, setTypes] = signal<[string, number][]>([]);
-  const [type, setType] = signal<string | null>(null);
-  const [search, setSearch] = signal("");
+  // Each type's fields, from its schema: what clauses offer and what a query
+  // in every type asks each type.
+  const [schemas, setSchemas] = signal<Map<string, TypeFields>>(new Map());
+  // What the middle shows: a type's documents, or a smart list (saved, by its
+  // name, or new and not yet saved).
+  const [view, setView] = signal<View>({ kind: "list", name: null });
+  // The query shown: the type it looks in (null: every type), its clauses, and
+  // the name to save it under.
+  const [lookIn, setLookIn] = signal<string | null>(null);
   const [filters, setFilters] = signal<Filter[]>([]);
-  const [draft, setDraft] = signal<Filter>({ field: "", op: "=", value: "" });
+  const [name, setName] = signal("");
+  // The box of a clause being typed in, which offers what fits.
+  const [active, setActive] = signal<Active | null>(null);
   const [results, setResults] = signal<Doc[]>([]);
   const [message, setMessage] = signal("");
   const [doc, setDoc] = signal<Doc | null>(null);
@@ -104,9 +158,8 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
   const [version, setVersion] = signal<number | null>(null);
   const [links, setLinks] = signal<LinksResult | null>(null);
   const [history, setHistory] = signal<HistoryResult["versions"]>([]);
-  // The queries kept in the sidebar, and the name being typed for a new one.
+  // The smart lists kept in the sidebar.
   const saved = stored<SavedQuery[]>(QUERIES_KEY, queriesFrom);
-  const [naming, setNaming] = signal<string | null>(null);
   // The tags used by the picked type's documents, with how many have each.
   const [tags, setTags] = signal<[string, number][]>([]);
 
@@ -133,35 +186,47 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
       setMessage(errorText(e));
     }
   };
+  const loadSchemas = async () => {
+    try {
+      const s = await request<SchemasResult>("db", "schemas", null);
+      setSchemas(new Map(Object.entries(s.schemas).map(([t, schema]) => [t, schemaFields(schema)])));
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+  };
 
-  // Each run's number: an answer to an older run (the type, the words or the
-  // filters changed meanwhile) is dropped.
+  // Each run's number: an answer to an older run (the type or the clauses
+  // changed meanwhile) is dropped.
   let runs = 0;
   const run = async () => {
     const n = ++runs;
-    const t = type();
-    const words = search().trim();
+    const t = lookIn();
+    const fs = filters();
     try {
       let docs: Doc[];
-      if (words) {
-        docs = await db.search(words, t ? { type: t, limit: 100 } : { limit: 100 });
-        // Filters narrow a search too, by checking each result.
-        const fs = filters();
-        if (fs.length > 0 && t) {
-          const allowed = new Set((await db.query({ type: t, where: { $and: fs.map(condition) }, limit: 10000 })).map((d) => d.id));
-          docs = docs.filter((d) => allowed.has(d.id));
-        }
-      } else if (t) {
-        const where = filters().length > 0 ? { $and: filters().map(condition) } : {};
-        docs = await db.query({ type: t, where, orderBy: [["updated", "desc"]], limit: 100 });
+      if (t) {
+        docs = await db.query({ type: t, where: where(fs), orderBy: [["updated", "desc"]], limit: LIMIT });
       } else {
-        docs = [];
+        if (groups(fs).length === 0) {
+          setResults([]);
+          setMessage("Pick a type to look in, or add a clause.");
+          return;
+        }
+        // Every type: each type that has the fields asked about, newest first.
+        const asks = plan(fs, types().filter(([, count]) => count > 0).map(([type]) => type), (type) => schemas().get(type)?.fields);
+        const found = await Promise.all(
+          asks.map((a) => db.query({ type: a.type, where: a.where, fields: TITLE_FIELDS, orderBy: [["updated", "desc"]], limit: LIMIT })),
+        );
+        docs = found
+          .flat()
+          .sort((a, b) => b.updated - a.updated)
+          .slice(0, LIMIT);
       }
       if (n !== runs) return;
       setResults(docs);
-      setMessage(docs.length === 100 ? "Showing the first 100." : `${docs.length} found.`);
+      setMessage(docs.length === LIMIT ? `Showing the newest ${LIMIT}.` : `${docs.length} found.`);
     } catch (e) {
-      setMessage(errorText(e));
+      if (n === runs) setMessage(errorText(e));
     }
   };
 
@@ -192,17 +257,25 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
     }
   };
 
+  // Look again a moment after the type or a clause changes, so typing a value
+  // doesn't ask the database at each key.
+  let soon: number | undefined;
   effect(() => {
-    type();
-    filters();
-    untrack(() => void run());
+    lookIn();
+    where(filters());
+    if (soon !== undefined) clearTimeout(soon);
+    soon = setTimeout(() => {
+      soon = undefined;
+      void run();
+    }, RUN_DELAY);
   });
   void loadTypes();
+  void loadSchemas();
 
   // The picked type's tags, for picking documents by tag.
   let tagsAsked = 0;
   effect(() => {
-    const t = type();
+    const t = lookIn();
     const n = ++tagsAsked;
     setTags([]);
     if (!t) return;
@@ -212,45 +285,167 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
     );
   });
 
-  /** Show what saved query `q` finds. */
-  const load = (q: SavedQuery) => {
-    setType(q.type);
-    setFilters(q.filters);
-    setSearch(q.search);
-    void run();
+  // What a clause's field box offers: the fields of the type looked in (or of
+  // every type, the most common first). A type without a schema offers the
+  // fields its documents shown have.
+  const fieldOptions = memo(() => {
+    const t = lookIn();
+    if (t && !schemas().has(t)) return [...new Set(results().flatMap((d) => Object.keys(d.data)))].sort();
+    const scope = t ? types().filter(([type]) => type === t) : types();
+    return commonFields(scope.length > 0 ? scope : t ? [[t, 1]] : [], (type) => schemas().get(type));
+  });
+
+  // What a clause's value box offers: the values its field's schemas list,
+  // then those the field most often holds, from a sample of each type that has
+  // it (the biggest few, when looking in every type). Kept per type and field.
+  const valuesKnown = new Map<string, string[]>();
+  const [values, setValues] = signal<{ key: string; options: string[] }>({ key: "", options: [] });
+  let valuesAsked = 0;
+  effect(() => {
+    const a = active();
+    const field = a ? topField(filters()[a.clause]?.field ?? "") : "";
+    const t = lookIn();
+    const key = `${t ?? ""}\u0000${field}`;
+    if (!field || !a || a.box !== "value") return;
+    const known = valuesKnown.get(key);
+    if (known) return setValues({ key, options: known });
+    const n = ++valuesAsked;
+    const sampled = (t ? [t] : types().filter(([type, count]) => count > 0 && schemas().get(type)?.fields.has(field)).map(([type]) => type))
+      .sort((x, y) => (types().find(([z]) => z === y)?.[1] ?? 0) - (types().find(([z]) => z === x)?.[1] ?? 0))
+      .slice(0, MAX_SAMPLED_TYPES);
+    const enums = [...new Set(sampled.flatMap((type) => schemas().get(type)?.enums.get(field) ?? []))];
+    untrack(() =>
+      Promise.all(
+        sampled.map((type) =>
+          db
+            .query({ type, where: { [field]: { $exists: true } }, fields: [field], orderBy: [["updated", "desc"]], limit: VALUE_SAMPLE })
+            .catch(() => [] as Doc[]),
+        ),
+      ).then((found) => {
+        const options = commonValues(enums, valueCounts(found.flat(), field));
+        valuesKnown.set(key, options);
+        if (n === valuesAsked) setValues({ key, options });
+      }),
+    );
+  });
+
+  /** The suggestions for the box being typed in. */
+  const suggestions = memo(() => {
+    const a = active();
+    const f = a ? filters()[a.clause] : undefined;
+    if (!a || !f) return [];
+    if (a.box === "field") return matching(fieldOptions(), f.field, MAX_SUGGESTIONS);
+    const key = `${lookIn() ?? ""}\u0000${topField(f.field)}`;
+    return values().key === key ? matching(values().options, f.value, MAX_SUGGESTIONS) : [];
+  });
+
+  // Each clause's boxes, to put the keyboard in the one to type in next.
+  const controls = new Map<number, { field: TextControl; value: TextControl }>();
+  /** Type in clause `clause`'s `box` next, once its row is there. */
+  const typeIn = (a: Active) => {
+    setActive(a);
+    setTimeout(() => controls.get(a.clause)?.[a.box].focus(), 0);
   };
-  const save = () => {
-    const name = (naming() ?? "").trim();
-    if (!name) return;
-    saved.save(withQuery(saved.value(), { name, type: type(), search: search().trim(), filters: filters() }));
-    setNaming(null);
-    setMessage(`Saved as "${name}".`);
+  const setClause = (i: number, change: Partial<Filter>) => setFilters(filters().map((f, j) => (j === i ? { ...f, ...change } : f)));
+  const addClause = () => {
+    const fs = filters();
+    setFilters([...fs, fs.length === 0 ? { ...BLANK } : { ...BLANK, join: "and" }]);
+    typeIn({ clause: fs.length, box: "field" });
+  };
+  const removeClause = (i: number) => {
+    const out = filters().filter((_, j) => j !== i);
+    if (out[0]?.join) out[0] = { field: out[0].field, op: out[0].op, value: out[0].value };
+    setFilters(out);
+    setActive(null);
+  };
+  /** A suggestion was picked for the active box: a field moves on to its value. */
+  const pick = (text: string) => {
+    const a = active();
+    if (!a) return;
+    if (a.box === "field") {
+      const f = filters()[a.clause];
+      setClause(a.clause, { field: text, op: text === TAGS ? "has" : f?.op === "has" ? "=" : (f?.op ?? "=") });
+      typeIn({ clause: a.clause, box: "value" });
+    } else {
+      setClause(a.clause, { value: text });
+      setActive(null);
+    }
   };
 
-  // Saved queries: the top of the sidebar. A right-click offers to delete one.
-  const savedList = vstack(
-    { gap: 2, padding: [10, 10, 0, 10], hidden: () => saved.value().length === 0 },
+  /** Show `q`: a saved smart list, a type's documents, or a new smart list. */
+  const show = (v: View, q: SavedQuery) => {
+    batch(() => {
+      setView(v);
+      setLookIn(q.type);
+      setFilters(q.filters.map((f) => ({ ...f })));
+      setName(v.kind === "list" && v.name ? v.name : "");
+      setActive(null);
+      setResults([]);
+      setMessage("");
+    });
+    if (v.kind === "list" && v.name === null) typeIn({ clause: 0, box: "field" });
+  };
+  const newList = () => show({ kind: "list", name: null }, { name: "", type: null, filters: [{ ...BLANK }] });
+  const save = () => {
+    const n = name().trim();
+    if (!n) {
+      setName(suggestedName(lookIn(), filters()));
+      setMessage("Name the smart list, then save it.");
+      return;
+    }
+    const v = view();
+    const old = v.kind === "list" && v.name ? v.name : n;
+    saved.save(withQuery(saved.value(), { name: n, type: lookIn(), filters: filters().filter(complete) }, old));
+    setView({ kind: "list", name: n });
+    setMessage(`Saved as "${n}".`);
+  };
+  const remove = (n: string) => {
+    saved.save(withoutQuery(saved.value(), n));
+    const v = view();
+    if (v.kind === "list" && v.name === n) setView({ kind: "list", name: null });
+  };
+
+  // The sidebar: a section of smart lists and a section of types, each a list.
+  const savedRow = (i: number) => saved.value()[i];
+  const savedSection = vstack(
+    { gap: 4, padding: [10, 10, 0, 10] },
     label({ text: "Saved", weight: "bold", size: 13, color: "$muted" }),
-    each(
-      saved.value,
-      (q) => q.name,
-      (q) =>
-        button({
-          label: () => q().name,
-          icon: "search",
-          class: "flat",
-          w: "fill",
-          contextMenu: ["Delete"],
-          onContextMenu: () => saved.save(withoutQuery(saved.value(), q().name)),
-          onClick: () => load(q()),
-        }),
-      { gap: 2 },
+    label({ text: "No smart lists yet.", size: 12, color: "$muted", hidden: () => saved.value().length > 0 }),
+    virtualList(
+      {
+        count: () => saved.value().length,
+        rowHeight: ROW,
+        h: () => Math.min(saved.value().length, MAX_SAVED_ROWS) * ROW,
+        hidden: () => saved.value().length === 0,
+        selectable: "single",
+        selected: () => {
+          const v = view();
+          const i = v.kind === "list" ? saved.value().findIndex((q) => q.name === v.name) : -1;
+          return i < 0 ? [] : [i];
+        },
+        onSelectionChange: (picked) => {
+          const q = savedRow(picked[0] ?? -1);
+          const v = view();
+          if (q && !(v.kind === "list" && v.name === q.name)) show({ kind: "list", name: q.name }, q);
+        },
+        contextMenu: ["Delete"],
+        onContextMenu: () => {
+          const v = view();
+          if (v.kind === "list" && v.name) remove(v.name);
+        },
+      },
+      (i) =>
+        hstack(
+          { gap: 8, align: "center", padding: [0, 8] },
+          icon({ name: "list-filter", size: 14, color: "$muted" }),
+          label({ text: () => savedRow(i)?.name ?? "", truncate: true, grow: 1 }),
+        ),
     ),
+    button({ label: "New smart list", icon: "plus", class: "flat", w: "fill", onClick: newList }),
   );
 
-  // Types, with counts: the sidebar.
   const typeRow = (i: number) => types()[i];
-  const typeList = vstack(
+  const typeSection = vstack(
     { gap: 6, padding: 10, grow: 1 },
     hstack(
       { gap: 6, align: "center" },
@@ -264,15 +459,14 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
         grow: 1,
         selectable: "single",
         selected: () => {
-          const i = types().findIndex(([t]) => t === type());
+          const v = view();
+          const i = v.kind === "type" ? types().findIndex(([t]) => t === v.type) : -1;
           return i < 0 ? [] : [i];
         },
         onSelectionChange: (picked) => {
           const t = typeRow(picked[0] ?? -1)?.[0];
-          if (t !== undefined && t !== type()) {
-            setType(t);
-            setFilters([]);
-          }
+          const v = view();
+          if (t !== undefined && !(v.kind === "type" && v.type === t)) show({ kind: "type", type: t }, { name: "", type: t, filters: [] });
         },
       },
       (i) =>
@@ -284,36 +478,110 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
     ),
   );
 
-  // Search, filters, results.
+  // A clause: how it joins the one before, its field, how it compares, its
+  // value, and under it what fits the box being typed in.
+  const clauseRow = (i: number) => {
+    const f = () => filters()[i] ?? BLANK;
+    const boxes = { field: textControl(), value: textControl() };
+    controls.set(i, boxes);
+    onCleanup(() => controls.get(i) === boxes && controls.delete(i));
+    return vstack(
+      { gap: 4 },
+      hstack(
+        { gap: 6, align: "center" },
+        label({ text: "where", color: "$muted", w: JOIN_W, min_w: JOIN_W, hidden: () => i !== 0 }),
+        select({ options: JOINS, w: JOIN_W, hidden: () => i === 0, value: () => f().join ?? "and", onChange: (v) => setClause(i, { join: v as Join }) }),
+        textField({
+          control: boxes.field,
+          placeholder: "field",
+          w: 110,
+          min_w: 70,
+          value: () => f().field,
+          onChange: (v) => {
+            setClause(i, { field: v });
+            setActive({ clause: i, box: "field" });
+          },
+          onSubmit: () => typeIn({ clause: i, box: "value" }),
+        }),
+        select({ options: OPS, w: 76, min_w: 60, value: () => f().op, onChange: (v) => setClause(i, { op: v as Op }) }),
+        textField({
+          control: boxes.value,
+          placeholder: "value",
+          w: 80,
+          min_w: 60,
+          grow: 1,
+          hidden: () => f().op === "exists",
+          value: () => f().value,
+          onChange: (v) => {
+            setClause(i, { value: v });
+            setActive({ clause: i, box: "value" });
+          },
+          onSubmit: () => setActive(null),
+        }),
+        button({ icon: "x", class: "flat", w: 24, min_w: 24, h: 22, onClick: () => removeClause(i) }),
+      ),
+      // What fits the box being typed in: a click fills it in.
+      hstack(
+        { gap: 4, align: "center", wrap: true, padding: [0, 0, 0, JOIN_W + 6], hidden: () => active()?.clause !== i || suggestions().length === 0 },
+        label({ text: () => (active()?.box === "field" ? "Fields" : "Values"), size: 12, color: "$muted" }),
+        ...Array.from({ length: MAX_SUGGESTIONS }, (_, k) =>
+          button({
+            label: () => suggestions()[k] ?? "",
+            class: "flat",
+            hidden: () => suggestions()[k] === undefined,
+            onClick: () => {
+              const s = suggestions()[k];
+              if (s !== undefined) pick(s);
+            },
+          }),
+        ),
+      ),
+    );
+  };
+
+  // The query: its name, the type it looks in, its clauses; then its results.
   const middle = vstack(
     { padding: 10, gap: 8, grow: 1 },
     hstack(
-      { gap: 8 },
-      textField({ placeholder: "Search every document", value: search, onChange: setSearch, onSubmit: () => void run(), grow: 1 }),
-      button({ label: "Search", onClick: () => void run() }),
-      button({ label: "Save…", hidden: () => naming() !== null, onClick: () => setNaming(suggestedName(type(), search(), filters())) }),
+      { gap: 8, align: "center" },
+      textField({
+        placeholder: () => (view().kind === "type" ? "Name, to keep it as a smart list" : "Smart list name"),
+        value: name,
+        onChange: setName,
+        onSubmit: save,
+        grow: 1,
+      }),
+      button({ label: "Save", icon: "save", class: "primary", onClick: save }),
+      button({
+        icon: "trash-2",
+        class: "flat",
+        w: 28,
+        hidden: () => {
+          const v = view();
+          return !(v.kind === "list" && v.name !== null);
+        },
+        onClick: () => {
+          const v = view();
+          if (v.kind === "list" && v.name) remove(v.name);
+        },
+      }),
     ),
-    // Naming the query to keep in the sidebar.
     hstack(
-      { gap: 6, align: "center", hidden: () => naming() === null },
-      label({ text: "Save as", color: "$muted" }),
-      textField({ value: () => naming() ?? "", onChange: setNaming, onSubmit: save, grow: 1 }),
-      button({ label: "Save", class: "primary", onClick: save }),
-      button({ label: "Cancel", onClick: () => setNaming(null) }),
+      { gap: 6, align: "center" },
+      label({ text: "Look in", color: "$muted", w: JOIN_W }),
+      select({
+        options: () => [EVERY_TYPE, ...types().map(([t]) => t)],
+        value: () => lookIn() ?? EVERY_TYPE,
+        onChange: (v) => {
+          // Looking elsewhere than a type's documents makes a new smart list.
+          if (view().kind === "type") setView({ kind: "list", name: null });
+          setLookIn(v === EVERY_TYPE ? null : v);
+        },
+      }),
     ),
-    label({
-      size: 12,
-      color: "$muted",
-      hidden: () => naming() === null,
-      text: () => {
-        const name = (naming() ?? "").trim();
-        const there = saved.value().find((q) => q.name === name);
-        return naming() !== null
-          ? `Keeps ${queryText({ name, type: type(), search: search(), filters: filters() })}${there ? `, in place of the "${name}" saved before` : ""}.`
-          : "";
-      },
-    }),
-    // Tags of the picked type's documents: each picks the documents tagged so.
+    each(() => filters().map((_, i) => i), String, (i) => clauseRow(i()), { gap: 6 }),
+    hstack({ gap: 6 }, button({ label: "Add clause", icon: "plus", class: "flat", onClick: addClause })),
+    // Tags of the picked type's documents: each adds or takes away a clause.
     hstack(
       { gap: 4, align: "center", wrap: true, hidden: () => tags().length === 0 },
       label({ text: "Tags", size: 12, color: "$muted" }),
@@ -327,32 +595,6 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
           onClick: () => t() && setFilters(toggleTag(filters(), t()![0])),
         });
       }),
-    ),
-    hstack(
-      { gap: 6, align: "center", hidden: () => type() === null },
-      textField({ placeholder: "field", w: 110, value: () => draft().field, onChange: (v) => setDraft({ ...draft(), field: v }) }),
-      select({ options: OPS, value: () => draft().op, onChange: (v) => setDraft({ ...draft(), op: v as Op }) }),
-      textField({ placeholder: "value", w: 110, value: () => draft().value, onChange: (v) => setDraft({ ...draft(), value: v }) }),
-      button({
-        label: "Add filter",
-        onClick: () => {
-          if (draft().field.trim()) {
-            setFilters([...filters(), { ...draft(), field: draft().field.trim() }]);
-            setDraft({ field: "", op: "=", value: "" });
-          }
-        },
-      }),
-    ),
-    each(
-      () => filters().map((f, i) => ({ f, i })),
-      ({ f, i }) => `${i}:${f.field}${f.op}${f.value}`,
-      (item) =>
-        hstack(
-          { gap: 6, align: "center" },
-          small(() => filterText(item().f)),
-          button({ label: "Remove", onClick: () => setFilters(filters().filter((_, j) => j !== item().i)) }),
-        ),
-      { gap: 4 },
     ),
     small(message),
     table(
@@ -501,5 +743,5 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
 
   const inspector = vstack({ grow: 1 }, header, split({ vertical: true, ratio: 0.6, grow: 1 }, fields, below));
 
-  return split({ ratio: 0.2, grow: 1 }, vstack({ grow: 1 }, savedList, typeList), split({ ratio: 0.5 }, middle, inspector));
+  return split({ ratio: 0.2, grow: 1 }, vstack({ grow: 1 }, savedSection, typeSection), split({ ratio: 0.5 }, middle, inspector));
 });

@@ -161,6 +161,7 @@ function services(ctx: Context): { requests: Record<string, Request>; streams: R
       };
     },
     "db.types": () => ({ types: db.types() }),
+    "db.schemas": async () => ({ schemas: await (await fetch("/__schemas.json")).json() }),
 
     // Session and permissions: an app with everything it asked for.
     "session.info": () => ({ user: "web", host: "web-host", started: Date.now(), apps: [] }),
