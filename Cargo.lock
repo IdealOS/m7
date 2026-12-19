@@ -5016,6 +5016,7 @@ version = "0.1.0"
 dependencies = [
  "cosmic-text",
  "simplehtml",
+ "simplehtml-fonts",
  "unicode-script",
 ]
 
@@ -6817,6 +6818,13 @@ dependencies = [
  "tracing",
  "unicode-bidi",
  "unicode-linebreak",
+]
+
+[[package]]
+name = "simplehtml-fonts"
+version = "0.1.0"
+dependencies = [
+ "simplehtml",
 ]
 
 [[package]]
