@@ -35,11 +35,36 @@ export function onOpen(
 
 /** Show document `doc` in the app that opens its type, starting it if need
  * be, and at `at` in it if given: a place its app understands, such as a link's
- * fragment (`page=3&text=...` for a PDF). Resolves to that app's id. The app
- * needs `service:session`, and may open only a document it may read. */
-export async function open(doc: string, at?: string): Promise<string> {
-  const r = await request<OpenedIn>("session", "open", at ? { doc, at } : { doc });
+ * fragment (`page=3&text=...` for a PDF). `app` picks which app, by id, when
+ * more than one opens the type ("Open with"; see `appsOpening`). Resolves to
+ * that app's id. The app needs `service:session`, and may open only a document
+ * it may read. */
+export async function open(doc: string, at?: string, app?: string): Promise<string> {
+  const params: { doc: string; at?: string; app?: string } = { doc };
+  if (at) params.at = at;
+  if (app) params.app = app;
+  const r = await request<OpenedIn>("session", "open", params);
   return r.app;
+}
+
+/** An installed app, as "Open with" lists it. */
+export interface AppChoice {
+  id: string;
+  name: string;
+}
+
+/** The installed apps whose manifest lists `type` in `opens`, from their `App`
+ * documents (the caller must be able to read those), by name: what "Open
+ * with" offers for a document of that type. */
+export function appsOpening(apps: readonly { data: Record<string, unknown> }[], type: string): AppChoice[] {
+  const out: AppChoice[] = [];
+  for (const a of apps) {
+    const { id, name, opens } = a.data;
+    if (typeof id !== "string" || !Array.isArray(opens) || !opens.includes(type)) continue;
+    if (out.some((o) => o.id === id)) continue;
+    out.push({ id, name: typeof name === "string" && name ? name : id });
+  }
+  return out.sort((x, y) => x.name.localeCompare(y.name) || x.id.localeCompare(y.id));
 }
 
 /** Show the web address `url` (`https:` or `http:`) in the app that opens

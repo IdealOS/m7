@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
 import {
+  boxFor,
   printPage,
   dateText,
   emailOf,
@@ -259,4 +260,13 @@ test("a draft is only edited once something in it changed from how it started", 
   assert.equal(edited({ ...start }, start), false);
   assert.equal(edited({ ...start, text: "Hi" }, start), true);
   assert.equal(edited({ ...start, to: "" }, start), true);
+});
+
+test("an email opened from elsewhere shows in a mailbox that has its thread", () => {
+  const thread = (labels: string[]) => threadOf(doc("Thread", { threadId: "t", labels }));
+  const sent = box("SENT");
+  assert.equal(boxFor(thread(["INBOX", "SENT"]), sent, MAILBOXES).key, "SENT", "the mailbox shown, if it's there");
+  assert.equal(boxFor(thread(["INBOX"]), sent, MAILBOXES).key, "INBOX");
+  assert.equal(boxFor(thread(["Label_1"]), box("INBOX"), MAILBOXES).key, "ALL", "archived");
+  assert.equal(boxFor(thread(["TRASH", "INBOX"]), box("INBOX"), MAILBOXES).key, "TRASH");
 });

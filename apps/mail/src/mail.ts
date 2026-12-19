@@ -218,6 +218,13 @@ export function inMailbox(t: Thread, m: Mailbox): boolean {
   return m.label === undefined || t.labels.includes(m.label);
 }
 
+/** The mailbox to show thread `t` in, for an email opened in Mail from
+ * elsewhere: `current` if it's there, or else the first of `boxes` it's in
+ * (the Inbox, Sent, All Mail, Spam, Trash). */
+export function boxFor(t: Thread, current: Mailbox, boxes: readonly Mailbox[]): Mailbox {
+  return inMailbox(t, current) ? current : (boxes.find((b) => inMailbox(t, b)) ?? current);
+}
+
 /** How many threads in `m` have unread mail. */
 export function unreadIn(threads: readonly Thread[], m: Mailbox): number {
   return threads.filter((t) => t.unread > 0 && inMailbox(t, m)).length;

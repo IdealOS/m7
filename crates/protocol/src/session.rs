@@ -276,6 +276,11 @@ pub struct OpenInAppParams {
     /// bytes. Handed to the app as it is, in [`OpenedDoc::at`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
+    /// The app to open it in, by id, when more than one opens its type ("Open
+    /// with"): it must list the document's type in its manifest's `opens`.
+    /// Without it, the first such app by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
 
 /// The longest place in a document (`at`) that `open` takes.

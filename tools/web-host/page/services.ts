@@ -165,7 +165,8 @@ function services(ctx: Context): { requests: Record<string, Request>; streams: R
 
     // Session and permissions: an app with everything it asked for.
     "session.info": () => ({ user: "web", host: "web-host", started: Date.now(), apps: [] }),
-    "session.open": () => null,
+    // Nothing to open a document in here: it answers as if the app asked for (or none) did.
+    "session.open": (params) => ({ app: p<{ app?: string }>(params).app ?? "" }),
     "session.open_url": (params) => {
       const url = p<{ url?: string }>(params).url;
       if (url && /^https?:/.test(url)) window.open(url, "_blank", "noopener");

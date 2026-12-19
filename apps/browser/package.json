@@ -8,6 +8,7 @@
     "name": "Database",
     "autostart": false,
     "permissions": [
+      { "capability": "service:session" },
       { "type": "*", "access": ["read"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["org.idealos.browser.queries"] } } }
     ]
