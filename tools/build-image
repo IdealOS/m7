@@ -44,7 +44,10 @@ vm_sync
 "$REPO/tools/build-browser-host"
 # Source downloads live outside the Buildroot tree so they survive version bumps.
 # idealos-userspace is a local package: Buildroot copies it once and never notices
-# later edits, so clean it each time to build the repo as it is now.
+# later edits, so clean it each time to build the repo as it is now. dropbear and
+# skeleton-init-common bake in the PATH (BR2_SYSTEM_DEFAULT_PATH,
+# board/common/dropbear-localoptions.h) when they build, and a defconfig edit
+# doesn't rebuild them, so clean those too (a few seconds each).
 vm_run "set -e
 	cd ~
 	export BR2_DL_DIR=\$HOME/br-dl
@@ -53,7 +56,7 @@ vm_run "set -e
 		tar xf buildroot-$BUILDROOT_VERSION.tar.gz
 	fi
 	make -C buildroot-$BUILDROOT_VERSION O=\$HOME/out/$BOARD BR2_EXTERNAL=\$HOME/idealos/image $DEFCONFIG
-	make -C \$HOME/out/$BOARD idealos-userspace-dirclean
+	make -C \$HOME/out/$BOARD idealos-userspace-dirclean dropbear-dirclean skeleton-init-common-dirclean
 	make -C \$HOME/out/$BOARD $*"
 # ~/idealos is shared: another checkout's build-image (or a later one from this
 # checkout) may have synced its own source over it mid-build, and the image would
