@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use simplehtml::layout::{FixedMeasure, layout};
-use simplehtml::{Limits, Profile, normalize_profile};
+use simplehtml::{Limits, Profile};
 
 mod common;
 
@@ -83,7 +83,7 @@ fn corpus_dumps_are_current() {
     let mut stale = Vec::new();
     let names = pages();
     for html in &names {
-        let doc = normalize_profile(&fs::read_to_string(html).unwrap(), common::profile_of(html));
+        let doc = common::normalize_page(&fs::read_to_string(html).unwrap(), common::profile_of(html));
         doc.validate(&Limits::of(doc.profile)).unwrap_or_else(|e| panic!("{}: {e}", html.display()));
         let mut dump = format!("title: {:?}\nlang: {:?}\nbands: {:?}\n", doc.title, doc.lang, doc.bands);
         // Only first-party pages say so, so mail and feeds dumps are as before.

@@ -17,7 +17,8 @@ use crate::style::{self, Display, Length, Style, TextAlign, WhiteSpace};
 use crate::tree::{Command, Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Profile, Role, VERSION};
 
 /// Something normalizing a page left out, for the dropped-feature census.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Dropped {
     /// A CSS property the renderer doesn't read (`position`).
     Property(String),
@@ -46,6 +47,7 @@ impl std::fmt::Display for Dropped {
 /// times (declarations are counted for each element they apply to).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Census {
+    /// How many times each thing was dropped.
     pub dropped: std::collections::BTreeMap<Dropped, u32>,
 }
 
@@ -106,6 +108,7 @@ pub fn normalize(html: &str) -> Doc {
     normalize_with(html, &Limits::default())
 }
 
+/// Normalizes a document within `limits`.
 pub fn normalize_with(html: &str, limits: &Limits) -> Doc {
     normalize_at(html, None, limits)
 }
@@ -128,6 +131,12 @@ pub fn normalize_first_party(html: &str) -> Doc {
 /// A document of `profile`, within that profile's limits.
 pub fn normalize_profile(html: &str, profile: Profile) -> Doc {
     normalize_inner(html, None, profile, &Limits::of(profile))
+}
+
+/// A document of `profile`, within `limits`: for a first-party page whose
+/// links may use the embedder's own schemes ([`Limits::link_schemes`]).
+pub fn normalize_profile_with(html: &str, profile: Profile, limits: &Limits) -> Doc {
+    normalize_inner(html, None, profile, limits)
 }
 
 fn normalize_inner(html: &str, base: Option<&str>, profile: Profile, limits: &Limits) -> Doc {
@@ -836,11 +845,12 @@ impl<'a> Builder<'a> {
                         .map(|s| {
                             let s = self.resolve(s);
                             match image_src(&s) {
-                                // The page's own pictures stored as blobs (the
-                                // Editor's `blob:<sha-256>`): found in `images`
-                                // as relative ones are.
+                                // The page's own pictures in the embedder's
+                                // schemes ([`Limits::image_schemes`]): found in
+                                // `images` as relative ones are.
                                 ImageSrc::None if self.profile == Profile::FirstParty && !self.untrusted => {
-                                    own_url(&s, "blob:").map_or(ImageSrc::None, ImageSrc::Relative)
+                                    scheme_link(&s, self.limits.image_schemes)
+                                        .map_or(ImageSrc::None, ImageSrc::Relative)
                                 }
                                 src => src,
                             }
@@ -926,13 +936,12 @@ impl<'a> Builder<'a> {
     /// A link's index, or `None` for a scheme that isn't allowed.
     fn link(&mut self, href: &str) -> Option<u32> {
         let resolved = self.resolve(href);
-        // A first-party page's own content may also link to a document (the
-        // Editor's `doc:<id>`) or open an app or a Settings section
-        // (`app:terminal`, `settings:bluetooth`), which the app showing it
-        // decides what to do with.
+        // A first-party page's own content may also use the embedder's own
+        // schemes ([`Limits::link_schemes`]), which the embedder decides what
+        // to do with.
         let first_party = self.profile == Profile::FirstParty && !self.untrusted;
-        let href =
-            clean_url(&resolved).or_else(|| first_party.then(|| first_party_link(&resolved)).flatten())?;
+        let href = clean_url(&resolved)
+            .or_else(|| first_party.then(|| scheme_link(&resolved, self.limits.link_schemes)).flatten())?;
         if let Some(&i) = self.link_keys.get(&href) {
             return Some(i);
         }
@@ -1160,7 +1169,7 @@ impl<'a> Builder<'a> {
             self.profile == Profile::FirstParty && !self.untrusted && dom.attr(i, "data-untrusted").is_none();
         if tag == "a"
             && let Some(h) = attr("href")
-            && (clean_url(h).is_some() || first_party && first_party_link(h).is_some())
+            && (clean_url(h).is_some() || first_party && scheme_link(h, self.limits.link_schemes).is_some())
         {
             out.push(("color", self.link_color.clone().unwrap_or_else(|| "#0000ee".into())));
             out.push(("text-decoration", "underline".into()));
@@ -1593,37 +1602,19 @@ pub fn clean_url(href: &str) -> Option<String> {
     }
 }
 
-/// `href` if it starts with `scheme` (any case) and goes on with nothing but
-/// what an id or a hash is made of.
-fn own_url(href: &str, scheme: &str) -> Option<String> {
+/// `href` if it's a link in one of `schemes` (each written with its colon, in
+/// lower case, like `app:`): the scheme in any case, then a name of 1 to 128
+/// lower-case letters, digits and hyphens. Returned with the scheme in lower
+/// case.
+pub fn scheme_link(href: &str, schemes: &[&str]) -> Option<String> {
     let href = href.trim();
-    let rest = href.get(scheme.len()..).filter(|_| href[..scheme.len()].eq_ignore_ascii_case(scheme))?;
-    let ok =
-        !rest.is_empty() && rest.len() <= 128 && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-    ok.then(|| format!("{scheme}{rest}"))
-}
-
-/// The schemes of links that open part of the system, in first-party pages
-/// only: an app by its short name, a Settings section by its.
-const SYSTEM_SCHEMES: [&str; 2] = ["app:", "settings:"];
-
-/// `href` if it's a link to part of the system: one of [`SYSTEM_SCHEMES`]
-/// (any case) and a name of lower-case letters, digits and hyphens.
-pub fn system_link(href: &str) -> Option<String> {
-    let href = href.trim();
-    SYSTEM_SCHEMES.iter().find_map(|scheme| {
+    schemes.iter().find_map(|scheme| {
         let name = href.get(scheme.len()..).filter(|_| href[..scheme.len()].eq_ignore_ascii_case(scheme))?;
         let ok = !name.is_empty()
-            && name.len() <= 64
+            && name.len() <= 128
             && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
         ok.then(|| format!("{scheme}{name}"))
     })
-}
-
-/// A link only a first-party page's own content may have: to part of the
-/// system ([`system_link`]) or to a document (`doc:<id>`).
-fn first_party_link(href: &str) -> Option<String> {
-    system_link(href).or_else(|| own_url(href, "doc:"))
 }
 
 /// What a media card stands for.

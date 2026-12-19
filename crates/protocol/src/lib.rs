@@ -46,6 +46,16 @@ pub mod weather;
 pub mod web;
 
 pub use bus::{BROKER, BusError, Message, Sender};
+
+/// The schemes, besides the web's, a first-party HTML page's own links may use
+/// (simplehtml's `Limits::link_schemes`): a document (`doc:<id>`, the Editor's
+/// Markdown preview), an app (`app:terminal`) and a Settings section
+/// (`settings:bluetooth`), which the app showing the page acts on.
+pub const HTML_LINK_SCHEMES: [&str; 3] = ["app:", "settings:", "doc:"];
+
+/// The same for a first-party page's own pictures: blobs by their SHA-256
+/// (`blob:<hash>`, the Editor's), found among its images as relative ones are.
+pub const HTML_IMAGE_SCHEMES: [&str; 1] = ["blob:"];
 pub use scene::{
     ClipImage, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, WindowEvent,
 };

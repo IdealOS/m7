@@ -555,12 +555,24 @@ async fn html_page(bus: &Client, hash: &str) -> Result<String, String> {
         std::fs::File::from(fd).take(MAX_PAGE_BYTES).read_to_end(&mut html).map_err(|e| e.to_string())?;
         // The app's own page (its help): first-party, as the page comes with
         // the code that shows it and gets nothing that code couldn't do.
-        let doc = simplehtml::normalize_first_party(&String::from_utf8_lossy(&html));
+        let doc = first_party(&String::from_utf8_lossy(&html));
         serde_json::to_string(&doc).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| failed(e.to_string()))?
     .map_err(failed)
+}
+
+/// A first-party page as a simple HTML tree, its links and pictures in the
+/// system's own schemes too.
+fn first_party(html: &str) -> simplehtml::Doc {
+    use simplehtml::{Limits, Profile};
+    let limits = Limits {
+        link_schemes: &protocol::HTML_LINK_SCHEMES,
+        image_schemes: &protocol::HTML_IMAGE_SCHEMES,
+        ..Limits::of(Profile::FirstParty)
+    };
+    simplehtml::normalize_profile_with(html, Profile::FirstParty, &limits)
 }
 
 /// HTML the app made as a simple HTML tree's JSON, or an error's: first-party,
@@ -572,7 +584,7 @@ async fn html_string(html: String) -> Result<String, String> {
         return Err(serde_json::json!({"code": "too_large", "message": message}).to_string());
     }
     tokio::task::spawn_blocking(move || {
-        let doc = simplehtml::normalize_first_party(&html);
+        let doc = first_party(&html);
         serde_json::to_string(&doc).map_err(|e| e.to_string())
     })
     .await

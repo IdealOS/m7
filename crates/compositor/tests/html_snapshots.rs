@@ -115,7 +115,12 @@ fn html_pages_draw_as_their_snapshots() {
         let first_party = ["help/", "store/", "editor/"].iter().any(|e| page.starts_with(e));
         let profile =
             if first_party { simplehtml::Profile::FirstParty } else { simplehtml::Profile::Untrusted };
-        let doc = serde_json::to_value(simplehtml::normalize_profile(&html, profile)).unwrap();
+        let limits = simplehtml::Limits {
+            link_schemes: &protocol::HTML_LINK_SCHEMES,
+            image_schemes: &protocol::HTML_IMAGE_SCHEMES,
+            ..simplehtml::Limits::of(profile)
+        };
+        let doc = serde_json::to_value(simplehtml::normalize_profile_with(&html, profile, &limits)).unwrap();
         let actual = headless::html_page(&doc, WIDTH, HEIGHT).unwrap_or_else(|e| panic!("{page}: {e}"));
         let file = page.replace('/', "--");
         let path = snapshots.join(format!("{file}.png"));

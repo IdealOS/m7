@@ -6,6 +6,7 @@
 //! Percentages stay percentages, since they depend on the width laid out at.
 //! Anything the renderer doesn't support is ignored, never guessed at.
 
+#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 use crate::color::{self, Rgba};
@@ -14,28 +15,48 @@ use crate::css::split_number;
 /// Lengths past this many pixels are clamped: nothing in a message needs more,
 /// and it keeps layout arithmetic finite.
 pub const MAX_LENGTH: f32 = 10_000.0;
+/// The smallest font size, in CSS pixels: smaller ones are raised to it.
 pub const MIN_FONT_SIZE: f32 = 6.0;
+/// The largest font size, in CSS pixels: larger ones are lowered to it.
 pub const MAX_FONT_SIZE: f32 = 96.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// A length as a style holds it, before layout knows what it's a share of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Length {
+    /// `auto`, or what a field says it stands for instead.
     Auto,
+    /// CSS pixels.
     Px(f32),
+    /// A percentage, as written (50.0 is 50%), of a length layout knows.
     Percent(f32),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `display`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Display {
+    /// `none`: not laid out, nor anything in it.
     None,
+    /// `block`, `flow-root`, and `grid` (laid out as blocks); `flex` too in untrusted documents.
     Block,
+    /// `inline` (and `contents`).
     Inline,
+    /// `inline-block` (and `inline-flex`, `inline-grid` and `inline-table`).
     InlineBlock,
+    /// `list-item`: a block with a marker.
     ListItem,
+    /// `table`.
     Table,
+    /// `table-row-group`, `table-header-group` or `table-footer-group`.
     TableRowGroup,
+    /// `table-row`.
     TableRow,
+    /// `table-cell`.
     TableCell,
+    /// `table-caption`.
     TableCaption,
+    /// `table-column` or `table-column-group`.
     TableColumn,
     /// A flex container (`display: flex`), in first-party documents only:
     /// in untrusted ones it's a block, as before profiles. See [`Flex`].
@@ -45,18 +66,27 @@ pub enum Display {
 /// Flexbox's properties, on a flex container (`display: flex`) and on its
 /// items. Kept apart from the rest of [`Style`], and only where a first-party
 /// page sets one, so untrusted documents' styles are as they were.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct Flex {
     // The container's.
+    /// `flex-direction`.
     pub direction: FlexDirection,
+    /// `flex-wrap`: whether items wrap onto more lines (`wrap-reverse` too).
     pub wrap: bool,
+    /// `justify-content`.
     pub justify: Justify,
+    /// `align-items`.
     pub align_items: Align,
+    /// `row-gap`, in CSS pixels.
     pub row_gap: f32,
+    /// `column-gap`, in CSS pixels.
     pub column_gap: f32,
     // An item's.
+    /// `flex-grow`: its share of the free space, from 0 to [`MAX_FLEX`].
     pub grow: f32,
+    /// `flex-shrink`: its share of the overflow, from 0 to [`MAX_FLEX`].
     pub shrink: f32,
     /// `Auto` is `flex-basis: auto`: the item's width (or height), or its content's.
     pub basis: Length,
@@ -81,38 +111,61 @@ impl Default for Flex {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `flex-direction`: which way a flex container's items go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum FlexDirection {
+    /// Side by side, in order.
     Row,
+    /// Side by side, in reverse order.
     RowReverse,
+    /// Stacked, in order.
     Column,
+    /// Stacked, in reverse order.
     ColumnReverse,
 }
 
 /// `justify-content`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Justify {
+    /// Packed at the start.
     Start,
+    /// Packed at the end.
     End,
+    /// Packed in the middle.
     Center,
+    /// Spread out, the first and last at the edges.
     SpaceBetween,
+    /// Spread out, half a gap at each edge.
     SpaceAround,
+    /// Spread out, a whole gap at each edge.
     SpaceEvenly,
 }
 
 /// `align-items` and `align-self`. `baseline` is taken as `flex-start`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Align {
+    /// Stretched across the line.
     Stretch,
+    /// At the start.
     Start,
+    /// At the end.
     End,
+    /// In the middle.
     Center,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A typeface, from `font-family`: the first one named that there's a face for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Family {
+    /// A sans-serif face; also what a list of unknown faces gets.
     Sans,
+    /// A serif face.
     Serif,
+    /// A monospace face.
     Mono,
     // The faces email names most, each drawn with a built-in font whose glyphs
     // are as wide as the named one's, so lines break and columns fit as the
@@ -131,39 +184,63 @@ pub enum Family {
     Cambria,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// `line-height`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum LineHeight {
+    /// `normal`: 1.2 times the font size.
     Normal,
+    /// CSS pixels.
     Px(f32),
     /// A multiple of the font size.
     Factor(f32),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `text-align`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum TextAlign {
+    /// `start` (or `end`): left, or right in right-to-left text.
     Start,
+    /// `left`.
     Left,
+    /// `right`.
     Right,
+    /// `center`.
     Center,
+    /// `justify`.
     Justify,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `vertical-align`, of an inline box or a table cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum VerticalAlign {
+    /// `baseline`.
     Baseline,
+    /// `top` (or `text-top`).
     Top,
+    /// `middle`.
     Middle,
+    /// `bottom` (or `text-bottom`).
     Bottom,
+    /// `sub`: lowered, as a subscript.
     Sub,
+    /// `super`: raised, as a superscript.
     Super,
 }
 
 /// How a text decoration's lines are drawn (`text-decoration-style`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum DecorationStyle {
+    /// One line.
     Solid,
+    /// Two lines.
     Double,
+    /// Dots.
     Dotted,
+    /// Dashes.
     Dashed,
     /// Drawn as a solid line: a wave is a curve layout's paints don't have.
     Wavy,
@@ -171,7 +248,8 @@ pub enum DecorationStyle {
 
 /// What a line too wide for a box that clips its overflow shows at its end
 /// (`text-overflow`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum TextOverflow {
     /// Cut off at the box's edge.
     Clip,
@@ -179,26 +257,40 @@ pub enum TextOverflow {
     Ellipsis,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `text-transform`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum TextTransform {
+    /// As written.
     None,
+    /// Upper case.
     Uppercase,
+    /// Lower case.
     Lowercase,
+    /// Each word's first letter in upper case.
     Capitalize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `white-space`: whether spaces collapse and lines wrap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum WhiteSpace {
+    /// Spaces collapse; lines wrap.
     Normal,
+    /// Spaces collapse; lines don't wrap.
     NoWrap,
+    /// Spaces and line breaks kept; lines don't wrap.
     Pre,
+    /// Spaces and line breaks kept; lines wrap (`break-spaces` too).
     PreWrap,
+    /// Spaces collapse, line breaks kept; lines wrap.
     PreLine,
 }
 
 /// Where a word too long for its line may break (`overflow-wrap`, or
 /// `word-wrap`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum OverflowWrap {
     /// Never: it overflows its line.
     Normal,
@@ -211,16 +303,22 @@ pub enum OverflowWrap {
 
 /// Which side a box floats to (`float`), or which floats a box goes below
 /// (`clear`): `Both` is only a clear.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Side {
+    /// Neither.
     None,
+    /// The left.
     Left,
+    /// The right.
     Right,
+    /// Both sides (only for `clear`).
     Both,
 }
 
 /// `background-size`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum BackgroundSize {
     /// The picture's own size.
     Auto,
@@ -233,36 +331,58 @@ pub enum BackgroundSize {
     Size(Length, Length),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `list-style-type`: a list item's marker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum ListStyle {
+    /// No marker.
     None,
+    /// A filled circle.
     Disc,
+    /// A hollow circle.
     Circle,
+    /// A filled square.
     Square,
+    /// 1., 2., 3.
     Decimal,
+    /// a., b., c.
     LowerAlpha,
+    /// A., B., C.
     UpperAlpha,
+    /// i., ii., iii.
     LowerRoman,
+    /// I., II., III.
     UpperRoman,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A border's `border-style`: `double`, `groove`, `ridge`, `inset` and `outset` are drawn `Solid`, `hidden` is `None`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum BorderStyle {
+    /// No border.
     None,
+    /// One line.
     Solid,
+    /// Dashes.
     Dashed,
+    /// Dots.
     Dotted,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// One side's border.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Border {
+    /// `border-width`, in CSS pixels, from 0 to [`MAX_BORDER`].
     pub width: f32,
+    /// `border-style`.
     pub style: BorderStyle,
     /// `None` is `currentcolor` until the style is finished.
     pub color: Option<Rgba>,
 }
 
 impl Border {
+    /// No border: CSS's initial `medium none` (3 pixels, not drawn).
     pub const NONE: Border = Border { width: 3.0, style: BorderStyle::None, color: None };
 
     /// The width that's drawn: none when the style is none.
@@ -276,124 +396,160 @@ pub type Sides<T> = [T; 4];
 
 /// Serialized with only what differs from [`Style::default`]: a document has
 /// thousands of styles, most of them mostly initial values.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct Style {
-    #[serde(skip_serializing_if = "initial::display")]
+    /// `display`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::display"))]
     pub display: Display,
-    #[serde(skip_serializing_if = "initial::color")]
+    /// `color`: the text's colour.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::color"))]
     pub color: Rgba,
-    #[serde(skip_serializing_if = "initial::background")]
+    /// `background-color`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::background"))]
     pub background: Rgba,
     /// A `background-image` in this band. The picture itself is the box's
     /// first child: an image node marked as its background.
-    #[serde(skip_serializing_if = "initial::background_image")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::background_image"))]
     pub background_image: bool,
-    #[serde(skip_serializing_if = "initial::background_size")]
+    /// `background-size`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::background_size"))]
     pub background_size: BackgroundSize,
     /// Across and down, from the padding box's top left: a percentage puts
     /// that point of the picture at that point of the box.
-    #[serde(skip_serializing_if = "initial::background_position")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::background_position"))]
     pub background_position: [Length; 2],
     /// Repeated across, and down.
-    #[serde(skip_serializing_if = "initial::background_repeat")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::background_repeat"))]
     pub background_repeat: [bool; 2],
-    #[serde(skip_serializing_if = "initial::family")]
+    /// `font-family`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::family"))]
     pub family: Family,
-    #[serde(skip_serializing_if = "initial::font_size")]
+    /// `font-size`, in CSS pixels, from [`MIN_FONT_SIZE`] to [`MAX_FONT_SIZE`].
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::font_size"))]
     pub font_size: f32,
-    #[serde(skip_serializing_if = "initial::font_weight")]
+    /// `font-weight`: 1 to 1000, 400 normal and 700 bold.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::font_weight"))]
     pub font_weight: u16,
-    #[serde(skip_serializing_if = "initial::italic")]
+    /// `font-style: italic` (or `oblique`).
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::italic"))]
     pub italic: bool,
-    #[serde(skip_serializing_if = "initial::line_height")]
+    /// `line-height`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::line_height"))]
     pub line_height: LineHeight,
-    #[serde(skip_serializing_if = "initial::letter_spacing")]
+    /// `letter-spacing`, in CSS pixels: added between letters; may be negative.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::letter_spacing"))]
     pub letter_spacing: f32,
-    #[serde(skip_serializing_if = "initial::text_align")]
+    /// `text-align`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::text_align"))]
     pub text_align: TextAlign,
-    #[serde(skip_serializing_if = "initial::vertical_align")]
+    /// `vertical-align`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::vertical_align"))]
     pub vertical_align: VerticalAlign,
-    #[serde(skip_serializing_if = "initial::underline")]
+    /// `text-decoration-line`: `underline`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::underline"))]
     pub underline: bool,
-    #[serde(skip_serializing_if = "initial::line_through")]
+    /// `text-decoration-line`: `line-through`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::line_through"))]
     pub line_through: bool,
-    #[serde(skip_serializing_if = "initial::overline")]
+    /// `text-decoration-line`: `overline`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::overline"))]
     pub overline: bool,
     /// The decoration lines' colour; `None` is the text's own (`currentcolor`).
-    #[serde(skip_serializing_if = "initial::decoration_color")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::decoration_color"))]
     pub decoration_color: Option<Rgba>,
-    #[serde(skip_serializing_if = "initial::decoration_style")]
+    /// `text-decoration-style`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::decoration_style"))]
     pub decoration_style: DecorationStyle,
-    #[serde(skip_serializing_if = "initial::text_transform")]
+    /// `text-transform`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::text_transform"))]
     pub text_transform: TextTransform,
     /// Not inherited: it applies to the lines of the box that sets it, with
     /// `overflow_hidden` (#804).
-    #[serde(skip_serializing_if = "initial::text_overflow")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::text_overflow"))]
     pub text_overflow: TextOverflow,
-    #[serde(skip_serializing_if = "initial::white_space")]
+    /// `white-space`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::white_space"))]
     pub white_space: WhiteSpace,
     /// Break-word to begin with, not CSS's `normal`: mail clients set it on
     /// a message (Apple Mail does), as one long address would otherwise
     /// make a whole email wider than its pane.
-    #[serde(skip_serializing_if = "initial::overflow_wrap")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::overflow_wrap"))]
     pub overflow_wrap: OverflowWrap,
     /// `word-break: break-all`: a line breaks between any two letters, to
     /// fill it.
-    #[serde(skip_serializing_if = "initial::break_all")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::break_all"))]
     pub break_all: bool,
-    #[serde(skip_serializing_if = "initial::text_indent")]
+    /// `text-indent`: how far a block's first line is indented.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::text_indent"))]
     pub text_indent: Length,
-    #[serde(skip_serializing_if = "initial::margin")]
+    /// `margin`: top, right, bottom, left. `Auto` is `auto`; may be negative.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::margin"))]
     pub margin: Sides<Length>,
-    #[serde(skip_serializing_if = "initial::padding")]
+    /// `padding`: top, right, bottom, left; never negative, never `Auto`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::padding"))]
     pub padding: Sides<Length>,
-    #[serde(skip_serializing_if = "initial::border")]
+    /// `border`: top, right, bottom, left.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::border"))]
     pub border: Sides<Border>,
-    #[serde(skip_serializing_if = "initial::border_radius")]
+    /// `border-radius`, in CSS pixels: one radius for every corner.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::border_radius"))]
     pub border_radius: f32,
-    #[serde(skip_serializing_if = "initial::width")]
+    /// `width`: of the content box. `Auto` is `auto`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::width"))]
     pub width: Length,
-    #[serde(skip_serializing_if = "initial::height")]
+    /// `height`: of the content box. `Auto` is `auto`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::height"))]
     pub height: Length,
-    #[serde(skip_serializing_if = "initial::min_width")]
+    /// `min-width`. `Auto` is `0`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::min_width"))]
     pub min_width: Length,
     /// `Auto` is `none`.
-    #[serde(skip_serializing_if = "initial::max_width")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::max_width"))]
     pub max_width: Length,
     /// `Auto` is `0`.
-    #[serde(skip_serializing_if = "initial::min_height")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::min_height"))]
     pub min_height: Length,
     /// `Auto` is `none`. With `overflow: hidden`, `max-height: 0` hides an
     /// email's preheader.
-    #[serde(skip_serializing_if = "initial::max_height")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::max_height"))]
     pub max_height: Length,
-    #[serde(skip_serializing_if = "initial::list_style")]
+    /// `list-style-type`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::list_style"))]
     pub list_style: ListStyle,
-    #[serde(skip_serializing_if = "initial::visible")]
+    /// `visibility`: false for `hidden` (or `collapse`): laid out, but not drawn.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::visible"))]
     pub visible: bool,
-    #[serde(skip_serializing_if = "initial::overflow_hidden")]
+    /// `overflow` (or `overflow-x`, `-y`) other than `visible`: its content is cut to the box.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::overflow_hidden"))]
     pub overflow_hidden: bool,
     /// `float`: `None`, `Left` or `Right`. From HTML's `align` on a picture
     /// or a table too.
-    #[serde(skip_serializing_if = "initial::float")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::float"))]
     pub float: Side,
-    #[serde(skip_serializing_if = "initial::clear")]
+    /// `clear`: which floats it goes below.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::clear"))]
     pub clear: Side,
-    #[serde(skip_serializing_if = "initial::opacity")]
+    /// `opacity`, from 0 (unseen) to 1.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::opacity"))]
     pub opacity: f32,
-    #[serde(skip_serializing_if = "initial::border_collapse")]
+    /// `border-collapse: collapse`: neighbouring cells share their borders.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::border_collapse"))]
     pub border_collapse: bool,
-    #[serde(skip_serializing_if = "initial::border_spacing")]
+    /// `border-spacing`, in CSS pixels: the room between a table's cells.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::border_spacing"))]
     pub border_spacing: f32,
-    #[serde(skip_serializing_if = "initial::rtl")]
+    /// `direction: rtl`: right-to-left.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "initial::rtl"))]
     pub rtl: bool,
     /// Flexbox's properties, only where a first-party page sets one.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub flex: Option<Box<Flex>>,
 }
 
 /// Whether each of a style's fields has its initial value, to leave it out.
+#[cfg(feature = "serde")]
 mod initial {
     use super::*;
 
@@ -716,6 +872,7 @@ impl Style {
         self.flex = None;
     }
 
+    /// Whether its box is block-level: anything but `inline`, `inline-block` and `none`.
     pub fn is_block_level(&self) -> bool {
         !matches!(self.display, Display::Inline | Display::InlineBlock | Display::None)
     }
@@ -1539,6 +1696,10 @@ fn dimension(v: &str, em: f32) -> Option<Length> {
     length(v, em).filter(|l| !matches!(l, Length::Px(p) | Length::Percent(p) if *p < 0.0))
 }
 
+/// A length as CSS writes it: `auto`, a percentage, or a number with a unit
+/// (`px`, `pt`, `em`, `rem` and so on) turned into CSS pixels. The `em`
+/// argument is the font size one `em` stands for, in CSS pixels. `None` if
+/// it doesn't parse.
 pub fn length(v: &str, em: f32) -> Option<Length> {
     let v = v.trim();
     if v == "auto" {
@@ -1677,6 +1838,7 @@ fn display(v: &str) -> Option<Display> {
     })
 }
 
+/// `text-align`'s value `v`, in lower case, or `None` if it isn't one.
 pub fn text_align(v: &str) -> Option<TextAlign> {
     Some(match v {
         "left" | "-webkit-left" | "-moz-left" => TextAlign::Left,
@@ -1688,6 +1850,7 @@ pub fn text_align(v: &str) -> Option<TextAlign> {
     })
 }
 
+/// `vertical-align`'s value `v`, in lower case, or `None` if it isn't one.
 pub fn vertical_align(v: &str) -> Option<VerticalAlign> {
     Some(match v {
         "baseline" => VerticalAlign::Baseline,
@@ -1779,6 +1942,7 @@ fn border(v: &str, size: f32) -> Option<Border> {
     Some(b)
 }
 
+/// HTML's `align` attribute (on a `<p>`, `<div>` or cell, say), as a [`TextAlign`].
 pub fn text_align_attr(v: &str) -> Option<TextAlign> {
     text_align(&v.trim().to_ascii_lowercase())
 }

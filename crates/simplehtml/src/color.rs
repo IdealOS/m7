@@ -7,16 +7,21 @@
 //! The same parser as the compositor's `css_color.rs`; the compositor can use
 //! this one once it depends on this crate.
 
+#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 /// A colour, 8 bits a channel, not premultiplied.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Rgba(pub [u8; 4]);
 
 impl Rgba {
+    /// Fully transparent black.
     pub const TRANSPARENT: Rgba = Rgba([0, 0, 0, 0]);
+    /// Opaque black.
     pub const BLACK: Rgba = Rgba([0, 0, 0, 255]);
 
+    /// Whether it is fully transparent: alpha 0.
     pub fn is_transparent(self) -> bool {
         self.0[3] == 0
     }

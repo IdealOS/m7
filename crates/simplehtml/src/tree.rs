@@ -9,6 +9,7 @@
 //! Whoever receives a tree from another process checks it with
 //! [`Doc::validate`] before laying it out.
 
+#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 use crate::style::Style;
@@ -20,14 +21,31 @@ pub const VERSION: u32 = 1;
 /// refuses a tree that doesn't.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
+    /// The most nodes.
     pub nodes: usize,
+    /// The deepest a node may be, the root at depth 0.
     pub depth: usize,
+    /// The most table cells.
     pub cells: usize,
+    /// The largest `colspan`, `rowspan` or column `span`.
     pub span: u16,
+    /// The most bytes of text, in text nodes and placeholders together.
     pub text_bytes: usize,
+    /// The most distinct links.
     pub links: usize,
+    /// The most distinct styles.
     pub styles: usize,
+    /// The most width bands.
     pub bands: usize,
+    /// The schemes, besides the web's, a first-party page's own links may use
+    /// (see [`crate::scheme_link`]), each with its colon and in lower case:
+    /// an embedder's `app:` to open an app, say. None by default; untrusted
+    /// content never gets them.
+    pub link_schemes: &'static [&'static str],
+    /// The same for a first-party page's own pictures (an embedder's
+    /// `blob:<hash>`, say): such a source is kept as an
+    /// [`ImageSrc::Relative`] one, for the embedder to find.
+    pub image_schemes: &'static [&'static str],
 }
 
 /// Whose content a document is, which decides what normalizing keeps and the
@@ -47,14 +65,18 @@ pub struct Limits {
 /// ([`Node::untrusted`]), and `<style>` elements in it are ignored, so it
 /// can't restyle the page around it. Untrusted content can't mark anything
 /// first-party: in an untrusted document the attribute means nothing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Profile {
+    /// Mail, feed items, and anything else not first-party.
     #[default]
     Untrusted,
+    /// An app's or the system's own page, shown by the code that comes with it.
     FirstParty,
 }
 
 impl Profile {
+    #[cfg(feature = "serde")]
     fn is_untrusted(&self) -> bool {
         *self == Profile::Untrusted
     }
@@ -91,98 +113,117 @@ impl Default for Limits {
             links: 2_000,
             styles: 4_000,
             bands: 4,
+            link_schemes: &[],
+            image_schemes: &[],
         }
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A normalized document: its nodes, the styles they use, and their links.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Doc {
+    /// The format's version: [`VERSION`] when it was made.
     pub version: u32,
     /// Whose content this is: see [`Profile`]. Only a first-party tree says
     /// so, so untrusted trees are as they were before profiles. A receiver
     /// takes a first-party tree as one only from an embedder that asked for
     /// it ([`Doc::demote`]).
-    #[serde(default, skip_serializing_if = "Profile::is_untrusted")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Profile::is_untrusted"))]
     pub profile: Profile,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The page's `<title>`, if it has a non-empty one.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub title: Option<String>,
+    /// The `lang` of the `<html>` element, if it has one.
     pub lang: Option<String>,
     /// Where each width band starts, in CSS pixels, ascending; the first is 0.
     /// Band `i` covers widths from `bands[i]` up to the next band's start.
     pub bands: Vec<u32>,
+    /// The distinct computed styles, which style sets point into.
     pub styles: Vec<Style>,
     /// Style sets: for each band, an index into `styles`.
     pub sets: Vec<Vec<u16>>,
+    /// The nodes, the root first; a node's children come after it.
     pub nodes: Vec<Node>,
+    /// The distinct link targets, which [`Node::link`] points into.
     pub links: Vec<String>,
     /// First-party pages' buttons' custom commands (`command="--copy"`), by
     /// button, in node order: choosing one sends its command to the app.
     /// Ignored outside first-party content. Kept apart from the nodes, so
     /// pages without any (every untrusted one) pay nothing for them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
     pub commands: Vec<(NodeId, Command)>,
     /// Something was left out to stay within the limits.
     pub truncated: bool,
 }
 
+/// A node's index in [`Doc::nodes`].
 pub type NodeId = u32;
 
 impl Kind {
+    #[cfg(feature = "serde")]
     fn is_element(&self) -> bool {
         *self == Kind::Element
     }
 }
 
 impl Role {
+    #[cfg(feature = "serde")]
     fn is_generic(&self) -> bool {
         *self == Role::Generic
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// One node of the tree.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Node {
-    #[serde(default, skip_serializing_if = "Kind::is_element")]
+    /// What sort of node it is.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Kind::is_element"))]
     pub kind: Kind,
-    #[serde(default, skip_serializing_if = "Role::is_generic")]
+    /// What it is to the accessibility tree.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Role::is_generic"))]
     pub role: Role,
     /// Index into [`Doc::sets`].
     pub style: u16,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Its children, in order: each comes after it in [`Doc::nodes`].
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
     pub children: Vec<NodeId>,
     /// Index into [`Doc::links`], on the element that is the link.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub link: Option<u32>,
     /// The `id` (or old `<a name>`) that `#fragment` links go to.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub anchor: Option<String>,
     /// The accessible name, when the markup gives one (`aria-label`,
     /// `aria-labelledby`); otherwise it comes from the content.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub label: Option<String>,
     /// `title`: shown as a tooltip, and the accessible description.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub title: Option<String>,
     /// Kept out of the accessibility tree (`aria-hidden`, decorative images).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "std::ops::Not::not"))]
     pub a11y_hidden: bool,
     /// In a first-party document, part of untrusted content in it
     /// (`data-untrusted`): it gets only what an untrusted document would.
     /// Every node of such a subtree is marked, so whoever handles a node
     /// needn't look at its ancestors. Never set in an untrusted document,
     /// where everything is untrusted.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "std::ops::Not::not"))]
     pub untrusted: bool,
 }
 
 /// A button's invoker command, as `<button command="--name" commandfor="id">`
 /// gives it: only custom ones (starting `--`), which are the app's to carry
 /// out, such as Help's `--copy`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Command {
     /// The command, with its `--`.
     pub name: String,
     /// The `id` of the element it's for (`commandfor`), if any.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub target: Option<String>,
 }
 
@@ -203,41 +244,61 @@ impl Command {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// What sort of node a [`Node`] is.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Kind {
+    /// An element that holds its children.
     #[default]
     Element,
     /// Text with its whitespace already collapsed as its style says.
     Text(String),
+    /// A line break (`<br>`).
     Break,
+    /// A picture (`<img>`, or a parent's background picture).
     Image(Image),
+    /// A table cell (`<td>` or `<th>`).
     Cell {
+        /// How many columns it spans, at least 1.
         colspan: u16,
+        /// How many rows it spans, at least 1.
         rowspan: u16,
     },
+    /// A table column (`<col>` or `<colgroup>`).
     Column {
+        /// How many columns it stands for, at least 1.
         span: u16,
     },
+    /// A `<details>` element.
     Details {
+        /// Whether it is open (the `open` attribute).
         open: bool,
     },
     /// Content that isn't shown (a video, a frame): a box with this label.
     Placeholder(String),
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A picture: where it comes from and its size as the markup gives it.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Image {
+    /// Where the picture comes from.
     pub src: ImageSrc,
+    /// Its `alt` text, or empty.
     pub alt: String,
+    /// Its `width` attribute, in CSS pixels, if it has one.
     pub width: Option<u32>,
+    /// Its `height` attribute, in CSS pixels, if it has one.
     pub height: Option<u32>,
     /// Its parent's `background-image`: not laid out itself, but drawn
     /// behind its parent's content. Fetched as any picture is.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "std::ops::Not::not"))]
     pub background: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// Where a picture comes from.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum ImageSrc {
     /// An attachment of the message, by Content-ID.
     Cid(String),
@@ -245,59 +306,99 @@ pub enum ImageSrc {
     Remote(String),
     /// Decoded bytes' MIME type and the base64 that follows it in the URL.
     Data {
+        /// The MIME type: `image/png`, `image/jpeg`, `image/jpg` or `image/gif`.
         mime: String,
+        /// The picture's bytes, base64-encoded.
         base64: String,
     },
     /// A path relative to the document (help pages).
     Relative(String),
+    /// No source, or one that isn't kept: nothing to fetch.
     None,
 }
 
 /// What a node is, for the accessibility tree.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum Role {
+    /// No role of its own: read as its contents.
     #[default]
     Generic,
+    /// The whole document (the root).
     Document,
+    /// A paragraph (`<p>`).
     Paragraph,
+    /// A heading, with its level, 1 to 6.
     Heading(u8),
+    /// A link.
     Link,
+    /// A list (`<ul>`, `<ol>`, `<dl>`).
     List,
+    /// A list item.
     ListItem,
+    /// A term in a description list (`<dt>`).
     Term,
+    /// A term's description (`<dd>`).
     Definition,
     /// A table of data, with headers.
     Table,
     /// A table used only to place things: read as its contents.
     LayoutTable,
+    /// A table row.
     Row,
+    /// A table cell.
     Cell,
+    /// A column's header cell (`<th>`).
     ColumnHeader,
+    /// A row's header cell (`<th scope=row>`).
     RowHeader,
+    /// A table's caption.
     Caption,
+    /// A picture.
     Image,
+    /// A quotation (`<blockquote>`).
     Blockquote,
+    /// Code (`<pre>`, `<code>`, `<kbd>`, `<samp>`).
     Code,
+    /// A rule between parts (`<hr>`).
     Separator,
+    /// Links for getting around (`<nav>`).
     Navigation,
+    /// The main content (`<main>`).
     Main,
+    /// An article (`<article>`).
     Article,
+    /// A page header (`<header>`).
     Banner,
+    /// A page footer (`<footer>`).
     ContentInfo,
+    /// Content beside the main content (`<aside>`).
     Complementary,
+    /// A labelled section.
     Region,
+    /// A figure (`<figure>`).
     Figure,
+    /// A group of things (`<details>`).
     Group,
+    /// A button (`<summary>`, a first-party `<button>`).
     Button,
+    /// Emphasis (`<em>`).
     Emphasis,
+    /// Strong importance (`<strong>`).
     Strong,
+    /// Deleted text (`<del>`, `<s>`).
     Deletion,
+    /// Inserted text (`<ins>`).
     Insertion,
+    /// A subscript (`<sub>`).
     Subscript,
+    /// A superscript (`<sup>`).
     Superscript,
+    /// Highlighted text (`<mark>`).
     Mark,
     /// Only layout: not in the accessibility tree, its children are.
     Presentation,
+    /// A run of text.
     Text,
 }
 
@@ -313,7 +414,6 @@ impl Doc {
         self.bands.iter().rposition(|&start| width >= start as f32).unwrap_or(0)
     }
 
-    /// Checks everything layout relies on, for a tree from another process.
     /// Takes the tree as untrusted, as a receiver does with a first-party
     /// tree from an embedder that didn't ask for one: what made it can't
     /// choose its own profile.
@@ -340,6 +440,9 @@ impl Doc {
         self.profile == Profile::FirstParty && self.nodes.get(id as usize).is_some_and(|n| !n.untrusted)
     }
 
+    /// Checks everything layout relies on, for a tree from another process:
+    /// that it keeps within `limits`, every index points at something, and
+    /// every child comes after its parent and has only that one.
     pub fn validate(&self, limits: &Limits) -> Result<(), String> {
         if self.version != VERSION {
             return Err(format!("version {} isn't {VERSION}", self.version));

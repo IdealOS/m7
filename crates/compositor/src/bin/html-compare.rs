@@ -244,7 +244,13 @@ fn main() {
         let first_party = ["help/", "store/", "editor/"].iter().any(|e| c.name.starts_with(e));
         let profile =
             if first_party { simplehtml::Profile::FirstParty } else { simplehtml::Profile::Untrusted };
-        let doc = serde_json::to_value(simplehtml::normalize_profile(&html, profile)).expect("a tree");
+        let limits = simplehtml::Limits {
+            link_schemes: &protocol::HTML_LINK_SCHEMES,
+            image_schemes: &protocol::HTML_IMAGE_SCHEMES,
+            ..simplehtml::Limits::of(profile)
+        };
+        let doc = serde_json::to_value(simplehtml::normalize_profile_with(&html, profile, &limits))
+            .expect("a tree");
         let img = headless::html_page(&doc, width, headless::PAGE_MAX_HEIGHT);
         if let Ok(img) = &img {
             img.save_png(&out.join("simplehtml").join(file_of(&c.name))).expect("writes");
