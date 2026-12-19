@@ -9,6 +9,9 @@
 //! a big-endian u32), one at a time. Each answer is a length (big-endian u32), a
 //! JSON [`Reply`], and for a page, its pixels.
 //!
+//! For selecting text it reads a page's lines and where they are (`t`, the page
+//! from 0), answered with a header alone.
+//!
 //! For printing it draws a page on a whole sheet of paper instead (`p`, the page,
 //! then a [`Sheet`] as words), and answers with the sheet's rows, grey or RGB, as
 //! fast as they're read: a Letter sheet at 600 dpi is 135 MB as RGBA, which the
@@ -30,7 +33,7 @@ use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use pdf::Sheet;
-use protocol::pdf::{MAX_SIZE_RUNS, PageSizes, size_runs};
+use protocol::pdf::{MAX_SIZE_RUNS, MAX_TEXT_CHARS, PageSizes, TextLine, TextResult, size_runs};
 use serde::{Deserialize, Serialize};
 
 use crate::surface::Frame;
@@ -45,6 +48,8 @@ pub const WORKER_USER: u32 = 61_001;
 pub const PAGE_TIME: Duration = Duration::from_secs(20);
 /// How long a page may take to draw for printing: many more pixels than a screen's.
 pub const SHEET_TIME: Duration = Duration::from_secs(120);
+/// How long reading a page's text may take.
+pub const TEXT_TIME: Duration = Duration::from_secs(20);
 /// How long opening a document may take.
 pub const OPEN_TIME: Duration = Duration::from_secs(30);
 /// The biggest PDF a worker reads.
@@ -73,6 +78,9 @@ pub struct Reply {
     pub width: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<u32>,
+    /// A page's text, for `t`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<TextResult>,
 }
 
 fn failed(error: impl Into<String>) -> Reply {
@@ -127,6 +135,11 @@ pub fn serve(sock: &UnixStream) -> io::Result<()> {
                 serve_sheet(sock, &doc)?;
                 continue;
             }
+            b't' => {
+                let [page] = read_words(sock)?;
+                write_reply(sock, &Reply { text: Some(page_text(&doc, page)), ..Reply::default() }, &[])?;
+                continue;
+            }
             _ => return Err(io::Error::other("pdfd asked for something unknown")),
         };
         let drawn = match &doc {
@@ -141,6 +154,34 @@ pub fn serve(sock: &UnixStream) -> io::Result<()> {
             None => write_reply(sock, &failed(format!("page {} has nothing to draw", page + 1)), &[])?,
         }
     }
+}
+
+/// Page `page`'s (from 0) lines and where they are, as many as [`MAX_TEXT_CHARS`]
+/// allow. A picture has none; a turned page gives none yet.
+fn page_text(doc: &Source, page: u32) -> TextResult {
+    let Source::Pdf(doc) = doc else { return TextResult::default() };
+    let index = page as usize;
+    if doc.page_turned(index) {
+        return TextResult { lines: Vec::new(), turned: true };
+    }
+    let mut chars = 0;
+    let mut lines = Vec::new();
+    for l in doc.page_lines(index).unwrap_or_default() {
+        chars += l.xs.len();
+        if chars > MAX_TEXT_CHARS {
+            break;
+        }
+        let xs = l.xs.iter().map(|&x| x as f32).collect();
+        lines.push(TextLine {
+            text: l.text,
+            x0: l.x0 as f32,
+            y0: l.y0 as f32,
+            x1: l.x1 as f32,
+            y1: l.y1 as f32,
+            xs,
+        });
+    }
+    TextResult { lines, turned: false }
 }
 
 /// What the worker was sent: a PDF, or a picture, which is one page.
@@ -332,6 +373,26 @@ impl Worker {
         }
     }
 
+    /// Page `page`'s (from 0) text and where it is, starting the worker if it
+    /// isn't running.
+    pub fn text(&mut self, page: u32) -> Result<TextResult, String> {
+        let sock = self.ready()?;
+        let mut ask = vec![b't'];
+        ask.extend(page.to_be_bytes());
+        let answer = sock.set_read_timeout(Some(TEXT_TIME)).and_then(|()| {
+            (&*sock).write_all(&ask)?;
+            read_header(sock)
+        });
+        match answer {
+            Ok(Reply { error: Some(e), .. }) => Err(clean(&e)),
+            Ok(Reply { text: Some(t), .. }) => {
+                checked_text(t).ok_or_else(|| "the worker's text made no sense".into())
+            }
+            Ok(_) => Err("a reply with no text".into()),
+            Err(e) => Err(self.why(e, TEXT_TIME)),
+        }
+    }
+
     /// Draw page `page` (from 0) on `sheet` for a printer, giving `each` its rows
     /// in order. What `each` takes to accept a row (a printer out of paper) isn't
     /// held against the worker; if it fails, the rest of the sheet is dropped.
@@ -489,6 +550,23 @@ fn checked_open(reply: Reply) -> Result<Opened, OpenFailure> {
     Ok(Opened { pages, sizes })
 }
 
+/// A page's text from the worker, if it makes sense: within [`MAX_TEXT_CHARS`],
+/// every number finite and sensible, and a start for each character.
+fn checked_text(t: TextResult) -> Option<TextResult> {
+    let ok = |v: f32| v.is_finite() && v.abs() < 1.0e6;
+    let mut chars = 0;
+    for l in &t.lines {
+        chars += l.xs.len();
+        if chars > MAX_TEXT_CHARS
+            || l.xs.len() != l.text.chars().count()
+            || ![l.x0, l.y0, l.x1, l.y1].into_iter().chain(l.xs.iter().copied()).all(ok)
+        {
+            return None;
+        }
+    }
+    Some(t)
+}
+
 /// A message from the worker, safe to show: no control characters, not too long.
 fn clean(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).take(200).collect()
@@ -518,43 +596,71 @@ pub struct Job {
     pub height: u32,
 }
 
-/// The pages a document's thread is to draw: the newest wanted first, as that's
-/// the one just scrolled to. A page is wanted at one size at a time.
+/// What a document's thread does next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    Draw(Job),
+    /// Read page `n`'s (from 1) text.
+    Text(u32),
+}
+
+/// What a document's thread is to do: read a page's text, asked for by someone
+/// selecting, first; then draw pages, the newest wanted first, as that's the one
+/// just scrolled to. A page is wanted at one size at a time.
 #[derive(Default)]
 pub struct Jobs {
-    state: Mutex<(Vec<Job>, bool)>,
+    state: Mutex<JobState>,
     ready: Condvar,
+}
+
+#[derive(Default)]
+struct JobState {
+    draws: Vec<Job>,
+    texts: Vec<u32>,
+    closed: bool,
 }
 
 impl Jobs {
     /// Draw `job` next, instead of its page at any other size.
     pub fn want(&self, job: Job) {
         let mut state = self.state.lock().expect("jobs");
-        state.0.retain(|j| j.page != job.page);
-        state.0.push(job);
+        state.draws.retain(|j| j.page != job.page);
+        state.draws.push(job);
+        self.ready.notify_one();
+    }
+
+    /// Read page `page`'s (from 1) text, unless that's asked for already.
+    pub fn want_text(&self, page: u32) {
+        let mut state = self.state.lock().expect("jobs");
+        if !state.texts.contains(&page) {
+            state.texts.push(page);
+        }
         self.ready.notify_one();
     }
 
     /// Page `page` isn't wanted any more.
     pub fn drop_page(&self, page: u32) {
-        self.state.lock().expect("jobs").0.retain(|j| j.page != page);
+        self.state.lock().expect("jobs").draws.retain(|j| j.page != page);
     }
 
     /// The document is closed: the thread stops after the page it's drawing.
     pub fn close(&self) {
-        self.state.lock().expect("jobs").1 = true;
+        self.state.lock().expect("jobs").closed = true;
         self.ready.notify_one();
     }
 
-    /// The next page to draw, waiting for one; None once closed.
-    fn next(&self) -> Option<Job> {
+    /// What to do next, waiting for something; None once closed.
+    fn next(&self) -> Option<Work> {
         let mut state = self.state.lock().expect("jobs");
         loop {
-            if state.1 {
+            if state.closed {
                 return None;
             }
-            if let Some(job) = state.0.pop() {
-                return Some(job);
+            if !state.texts.is_empty() {
+                return Some(Work::Text(state.texts.remove(0)));
+            }
+            if let Some(job) = state.draws.pop() {
+                return Some(Work::Draw(job));
             }
             state = self.ready.wait(state).expect("jobs");
         }
@@ -570,6 +676,11 @@ pub enum Done {
         job: Job,
         result: Result<Frame, String>,
     },
+    /// Page `page`'s (from 1) text, or why it couldn't be read.
+    Text {
+        page: u32,
+        result: Result<TextResult, String>,
+    },
     /// [`MAX_FAILURES`] pages in a row failed: the thread has stopped.
     Crashed(String),
 }
@@ -583,7 +694,15 @@ pub fn run(mut worker: Worker, jobs: &Jobs, done: impl Fn(Done)) {
         return;
     }
     let mut failures = 0;
-    while let Some(job) = jobs.next() {
+    while let Some(work) = jobs.next() {
+        let job = match work {
+            Work::Draw(job) => job,
+            Work::Text(page) => {
+                // Reading text that fails is no reason to give up on the pages.
+                done(Done::Text { page, result: worker.text(page - 1) });
+                continue;
+            }
+        };
         let result = worker
             .render(job.page - 1, job.width, job.height)
             .map(|(w, h, rgba)| Frame::centred(job.width, job.height, w, h, &rgba));
@@ -619,6 +738,18 @@ mod tests {
     }
 
     #[test]
+    fn a_page_s_text_is_checked() {
+        let line =
+            |text: &str, xs: Vec<f32>| TextLine { text: text.into(), x0: 1.0, y0: 2.0, x1: 9.0, y1: 4.0, xs };
+        let t = |lines| TextResult { lines, turned: false };
+        assert!(checked_text(t(vec![line("ab", vec![1.0, 5.0])])).is_some());
+        assert!(checked_text(t(vec![line("ab", vec![1.0])])).is_none(), "a start for each character");
+        assert!(checked_text(t(vec![line("ab", vec![1.0, f32::NAN])])).is_none());
+        let long = "x".repeat(MAX_TEXT_CHARS + 1);
+        assert!(checked_text(t(vec![line(&long, vec![1.0; MAX_TEXT_CHARS + 1])])).is_none(), "too much");
+    }
+
+    #[test]
     fn a_sheet_survives_being_asked_for() {
         let sheet = Sheet {
             width: 5100,
@@ -646,8 +777,11 @@ mod tests {
         jobs.want(job(1, 20));
         jobs.want(job(3, 10));
         jobs.drop_page(3);
-        assert_eq!(jobs.next(), Some(job(1, 20)));
-        assert_eq!(jobs.next(), Some(job(2, 10)));
+        jobs.want_text(5);
+        jobs.want_text(5);
+        assert_eq!(jobs.next(), Some(Work::Text(5)), "text first, asked for once");
+        assert_eq!(jobs.next(), Some(Work::Draw(job(1, 20))));
+        assert_eq!(jobs.next(), Some(Work::Draw(job(2, 10))));
         jobs.close();
         assert_eq!(jobs.next(), None);
     }

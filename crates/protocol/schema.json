@@ -6110,6 +6110,13 @@
     "OpenInAppParams": {
       "description": "Params of `open`.",
       "properties": {
+        "at": {
+          "description": "Where in it to go, in a form its app understands (a link's fragment,\nsuch as `page=3&text=Sow%20in%20March` for a PDF), at most `MAX_AT`\nbytes. Handed to the app as it is, in `at`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "doc": {
           "description": "The document's id.",
           "type": "string"
@@ -6238,6 +6245,13 @@
     "OpenedDoc": {
       "description": "A part of an app's `opens` stream: a document to show, or (from\n`open_url`) a web address or a Settings section, with `doc` and `type`\nempty.",
       "properties": {
+        "at": {
+          "description": "Where in the document to go, as `open` was asked.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "doc": {
           "type": "string"
         },
@@ -10934,6 +10948,83 @@
       ],
       "type": "object"
     },
+    "TextLine": {
+      "description": "A line of a page's text and where it is.",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "x0": {
+          "format": "float",
+          "type": "number"
+        },
+        "x1": {
+          "format": "float",
+          "type": "number"
+        },
+        "xs": {
+          "description": "Where each character of `text` starts across the page (one for each\nUnicode scalar value, in order); each ends where the next starts, the last at `x1`.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "y0": {
+          "format": "float",
+          "type": "number"
+        },
+        "y1": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "text",
+        "x0",
+        "y0",
+        "x1",
+        "y1",
+        "xs"
+      ],
+      "type": "object"
+    },
+    "TextParams": {
+      "description": "Params of `text`: page `page` (from 1) of the document open as `id` (the\nsession's id from `Opened`). Only the app that opened it may ask.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "page": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "page"
+      ],
+      "type": "object"
+    },
+    "TextResult": {
+      "description": "Result of `text`: the page's lines in reading order, each with its box in\npoints (1/72 inch) from the page's top left as it's shown. A turned page\n(`/Rotate`) gives none yet, and says so.",
+      "properties": {
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/TextLine"
+          },
+          "type": "array"
+        },
+        "turned": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "lines"
+      ],
+      "type": "object"
+    },
     "TimeZoneParams": {
       "description": "Params of `time_zone`, which only system services and tools may send (the\ncompositor does, following the `time.zone` setting).",
       "properties": {
@@ -12592,6 +12683,10 @@
     "MAX_SYNTH_PLAYING": {
       "description": "Most synth sounds playing at once.",
       "value": 32
+    },
+    "MAX_TEXT_CHARS": {
+      "description": "Most characters of one page's text pdf's text gives.",
+      "value": 60000
     },
     "MAX_TIMELINE_LIMIT": {
       "description": "The most posts one social timeline page has.",

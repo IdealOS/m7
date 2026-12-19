@@ -175,7 +175,8 @@ export function toHtml(md: string): string {
 
 /** The ids of the documents `md` links to, each once, in order. */
 export function docLinks(md: string): string[] {
-  const ids = [...md.matchAll(/\]\(doc:([0-9a-f-]{36})\)/g)].map((m) => m[1]);
+  // A link to a place in one (a PDF's page and text) links to it too.
+  const ids = [...md.matchAll(/\]\(doc:([0-9a-f-]{36})(?:#[^)\s]*)?\)/g)].map((m) => m[1]);
   return [...new Set(ids)];
 }
 

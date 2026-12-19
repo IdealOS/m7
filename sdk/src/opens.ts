@@ -10,13 +10,14 @@ import type { RequestError } from "./bus.ts";
 import type { OpenedDoc, OpenedIn } from "./protocol.ts";
 
 /**
- * Call `onOpen` with each document opened in this app, those opened before it
+ * Call `onOpen` with each document opened in this app (and where in it to go,
+ * if the opener said), those opened before it
  * asked (the one it was started for) first, and `onUrl` with each web address
  * opened in it. Returns a function that stops. `onEnd` hears if session ends
  * the stream (with why, if it failed).
  */
 export function onOpen(
-  onOpen: (doc: string, type: string) => void,
+  onOpen: (doc: string, type: string, at?: string) => void,
   onEnd?: (error?: RequestError) => void,
   onUrl?: (url: string) => void,
 ): () => void {
@@ -26,10 +27,19 @@ export function onOpen(
     null,
     (part) => {
       if (typeof part.url === "string") onUrl?.(part.url);
-      else onOpen(part.doc, part.type);
+      else onOpen(part.doc, part.type, part.at ?? undefined);
     },
     onEnd,
   );
+}
+
+/** Show document `doc` in the app that opens its type, starting it if need
+ * be, and at `at` in it if given: a place its app understands, such as a link's
+ * fragment (`page=3&text=...` for a PDF). Resolves to that app's id. The app
+ * needs `service:session`, and may open only a document it may read. */
+export async function open(doc: string, at?: string): Promise<string> {
+  const r = await request<OpenedIn>("session", "open", at ? { doc, at } : { doc });
+  return r.app;
 }
 
 /** Show the web address `url` (`https:` or `http:`) in the app that opens

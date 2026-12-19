@@ -24,7 +24,9 @@ use std::collections::{HashMap, VecDeque};
 use protocol::bus::{BusError, Sender, code};
 use protocol::db::{self, Doc, DocsResult};
 use protocol::perm;
-use protocol::session::{MAX_URL, MAX_WAITING_OPENS, OpenInAppParams, OpenUrlParams, OpenedDoc, OpenedIn};
+use protocol::session::{
+    MAX_AT, MAX_URL, MAX_WAITING_OPENS, OpenInAppParams, OpenUrlParams, OpenedDoc, OpenedIn,
+};
 use serde_json::{Value, json};
 
 /// Something the main loop should do for [`Opens`].
@@ -64,6 +66,8 @@ struct Job {
     /// The `open` request, to answer.
     request: u64,
     doc: String,
+    /// Where in it to go, if asked.
+    at: Option<String>,
     stage: Stage,
 }
 
@@ -90,11 +94,14 @@ fn refuse(id: u64, code: &str, message: impl Into<String>) -> Vec<Do> {
 impl Opens {
     /// `open` request `id` from `from`.
     pub fn open(&mut self, id: u64, from: Option<&Sender>, params: Value) -> Vec<Do> {
-        let Ok(OpenInAppParams { doc }) = serde_json::from_value::<OpenInAppParams>(params) else {
+        let Ok(OpenInAppParams { doc, at }) = serde_json::from_value::<OpenInAppParams>(params) else {
             return refuse(id, code::BAD_REQUEST, "open takes {\"doc\": \"<document id>\"}");
         };
         if doc.is_empty() || doc.len() > MAX_ID {
             return refuse(id, code::BAD_REQUEST, "not a document id");
+        }
+        if at.as_ref().is_some_and(|a| a.len() > MAX_AT || a.chars().any(char::is_control)) {
+            return refuse(id, code::BAD_REQUEST, format!("`at` is at most {MAX_AT} bytes of text"));
         }
         let caller = match from {
             Some(Sender::App { app, .. }) => Some(app.clone()),
@@ -107,7 +114,7 @@ impl Opens {
         }
         let job = self.next_job;
         self.next_job += 1;
-        self.jobs.insert(job, Job { request: id, doc, stage: Stage::Reading });
+        self.jobs.insert(job, Job { request: id, doc, at, stage: Stage::Reading });
         vec![Do::Call { job, to: db::SERVICE, method: db::method::GET, params }]
     }
 
@@ -129,6 +136,7 @@ impl Opens {
             Job {
                 request: id,
                 doc: String::new(),
+                at: None,
                 stage: Stage::FindingUrlApp { url: url.trim().to_string(), scheme },
             },
         );
@@ -198,7 +206,8 @@ impl Opens {
                 vec![Do::Call { job: job_id, to: perm::SERVICE, method: perm::method::GRANT, params }]
             }
             Stage::Granting { app, doc_type } => {
-                let mut todo = self.deliver(&app, OpenedDoc { doc: job.doc, doc_type, url: None });
+                let mut todo =
+                    self.deliver(&app, OpenedDoc { doc: job.doc, doc_type, url: None, at: job.at });
                 let answer = serde_json::to_value(OpenedIn { app }).expect("serializes");
                 todo.push(Do::Respond { id: job.request, result: Ok(answer) });
                 todo
@@ -210,7 +219,8 @@ impl Opens {
                 let Some(app) = app_listing(&docs, "schemes", &scheme) else {
                     return refuse(job.request, "not_found", format!("no app opens {scheme}: addresses"));
                 };
-                let opened = OpenedDoc { doc: String::new(), doc_type: String::new(), url: Some(url) };
+                let opened =
+                    OpenedDoc { doc: String::new(), doc_type: String::new(), url: Some(url), at: None };
                 let mut todo = self.deliver(&app, opened);
                 let answer = serde_json::to_value(OpenedIn { app }).expect("serializes");
                 todo.push(Do::Respond { id: job.request, result: Ok(answer) });
@@ -397,6 +407,16 @@ mod tests {
             ]
         );
 
+        // A place in it goes to the app as it was asked.
+        let start = o.open(4, Some(&Sender::Conn(4)), json!({"doc": "d1", "at": "page=3&text=Sow"}));
+        let (todo, _) = run(&mut o, start, &answers);
+        assert_eq!(
+            todo[0],
+            Do::Part { id: 7, data: json!({"doc": "d1", "type": "Document", "at": "page=3&text=Sow"}) }
+        );
+        let start = o.open(5, Some(&Sender::Conn(4)), json!({"doc": "d1", "at": "x".repeat(MAX_AT + 1)}));
+        assert!(matches!(&start[..], [Do::Respond { result: Err(_), .. }]), "too long a place");
+
         // Once its stream ends, documents wait again.
         o.cancelled(7);
         let start = o.open(3, Some(&Sender::Service("maild".into())), json!({"doc": "d2"}));
@@ -478,7 +498,10 @@ mod tests {
     fn documents_waiting_for_an_app_are_capped() {
         let mut o = Opens::default();
         for i in 0..MAX_WAITING_OPENS + 3 {
-            o.deliver("org.x.a", OpenedDoc { doc: format!("d{i}"), doc_type: "Document".into(), url: None });
+            o.deliver(
+                "org.x.a",
+                OpenedDoc { doc: format!("d{i}"), doc_type: "Document".into(), url: None, at: None },
+            );
         }
         let heard = o.listen(1, Some(&app("org.x.a")), true);
         assert_eq!(heard.len(), MAX_WAITING_OPENS);

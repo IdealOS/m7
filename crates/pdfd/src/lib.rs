@@ -25,7 +25,7 @@ use bus_client::{CallError, Client, Incoming};
 use protocol::bus::code as bus_code;
 use protocol::bus::valid_app_id;
 use protocol::db::{self, Doc};
-use protocol::pdf::{self, DocEvent, MAX_DOCUMENTS, MAX_SURFACES, OpenDocParams, code};
+use protocol::pdf::{self, DocEvent, MAX_DOCUMENTS, MAX_SURFACES, OpenDocParams, TextParams, code};
 use protocol::surface::{self as wire, AttachParams, InputParams, ReleaseParams};
 use protocol::{BusError, Sender};
 use serde_json::{Value, json};
@@ -110,6 +110,8 @@ struct Document {
     jobs: Arc<Jobs>,
     /// Its pages that are attached, by page (from 1).
     surfaces: HashMap<u32, Surface>,
+    /// `text` requests waiting for a page's (from 1) text.
+    texts: HashMap<u32, Vec<u64>>,
 }
 
 struct Pdfd {
@@ -177,6 +179,11 @@ impl Pdfd {
                 Ok(()) => return,
                 Err(e) => Err(e),
             },
+            pdf::method::TEXT => match self.text(id, who, params) {
+                // Answered once the worker has read the page.
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
             wire::method::RESIZE => self.resize(who, params).await,
             wire::method::RELEASE => self.release(who, params).await,
             // Nothing on a page responds to input yet (links will).
@@ -209,6 +216,18 @@ impl Pdfd {
             let result = fetch(&bus, &who, &p.doc, &["Document"]).await.map(|f| f.blob);
             let _ = events.send(Event::Fetched { req, result });
         });
+        Ok(())
+    }
+
+    /// `text` request `req`: read the page's text, answering when it's read.
+    fn text(&mut self, req: u64, who: &str, params: Value) -> Result<(), BusError> {
+        let p: TextParams = parse(params)?;
+        let (doc, page) = self.page(who, &pdf::surface_id(&p.id, p.page))?;
+        let waiting = doc.texts.entry(page).or_default();
+        waiting.push(req);
+        if waiting.len() == 1 {
+            doc.jobs.want_text(page);
+        }
         Ok(())
     }
 
@@ -247,7 +266,10 @@ impl Pdfd {
             return;
         }
         log::info!("pdfd: document {session} opening for {owner}");
-        self.docs.insert(session, Document { owner, open: req, pages: 0, jobs, surfaces: HashMap::new() });
+        self.docs.insert(
+            session,
+            Document { owner, open: req, pages: 0, jobs, surfaces: HashMap::new(), texts: HashMap::new() },
+        );
     }
 
     async fn done(&mut self, session: &str, done: Done) {
@@ -290,6 +312,15 @@ impl Pdfd {
                 let open = doc.open;
                 let part = DocEvent::Failed { page: job.page, reason };
                 self.part(open, serde_json::to_value(part).expect("serializes"), Vec::new()).await;
+            }
+            Done::Text { page, result } => {
+                let result = match result {
+                    Ok(text) => Ok(serde_json::to_value(text).expect("serializes")),
+                    Err(why) => Err(error(code::UNREADABLE, why)),
+                };
+                for req in doc.texts.remove(&page).unwrap_or_default() {
+                    self.respond(req, result.clone()).await;
+                }
             }
             Done::Crashed(reason) => {
                 log::warn!("pdfd: document {session} closed: {reason}");
@@ -426,6 +457,9 @@ impl Pdfd {
             return;
         }
         for doc in self.docs.values_mut() {
+            for waiting in doc.texts.values_mut() {
+                waiting.retain(|&r| r != id);
+            }
             if let Some(page) = doc.surfaces.iter().find(|(_, s)| s.req == id).map(|(p, _)| *p) {
                 doc.surfaces.remove(&page);
                 doc.jobs.drop_page(page);
@@ -441,7 +475,7 @@ impl Pdfd {
         doc.jobs.close();
         self.cache.forget(session);
         log::info!("pdfd: document {session} closed");
-        doc.surfaces.values().map(|s| s.req).collect()
+        doc.surfaces.values().map(|s| s.req).chain(doc.texts.values().flatten().copied()).collect()
     }
 }
 

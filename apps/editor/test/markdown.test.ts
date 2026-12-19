@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { blobImages, blobRefs, docLinks, imageLine, inlineHtml, parse, saysTitle, toHtml } from "../src/markdown.ts";
-import { docTarget } from "../src/links.ts";
+import { docTarget, followIn } from "../src/links.ts";
 
 const ID = "01a21a7a-007e-74b5-9e52-44e947d4b90a";
 const HASH = "a".repeat(64);
@@ -71,12 +71,17 @@ test("tasks show their boxes", () => {
 });
 
 test("document links and images are found once each", () => {
-  const md = `[a](doc:${ID}) and [b](doc:${ID}) ![x](blob:${HASH}) [c](doc:nope)`;
+  const md = `[a](doc:${ID}) and [b](doc:${ID}#page=2&text=x) ![x](blob:${HASH}) [c](doc:nope)`;
   assert.deepEqual(docLinks(md), [ID]);
   assert.deepEqual(blobRefs(md), [HASH]);
-  assert.equal(docTarget(`doc:${ID}`), ID);
+  assert.deepEqual(docTarget(`doc:${ID}`), { id: ID });
+  assert.deepEqual(docTarget(`doc:${ID}#page=3&text=Sow%20in`), { id: ID, at: "page=3&text=Sow%20in" });
   assert.equal(docTarget("doc:nope"), null);
   assert.equal(docTarget("https://x.org"), null);
+  const notes = new Set([ID]);
+  assert.equal(followIn({ id: ID }, notes), "editor", "a note opens here");
+  assert.equal(followIn({ id: "01960000-0000-7000-8000-000000000009" }, notes), "app", "a PDF opens in the Reader");
+  assert.equal(followIn({ id: ID, at: "page=2" }, notes), "app", "a place is for the document's app");
 });
 
 test("the corpus page is the sample note's preview", () => {
