@@ -820,6 +820,9 @@ pub struct Desktop {
     edits: HashMap<NodeId, Edit>,
     /// Read-only text's selections (see `readtext`), by node.
     read_sels: HashMap<NodeId, ReadSel>,
+    /// What each `html` page's app was last told is selected in it (empty
+    /// for nothing), so it's told only of changes.
+    told_selection: HashMap<NodeId, String>,
     /// What each html page is asked to find (see `find`), by node.
     finds: HashMap<NodeId, find::Finding>,
     /// Where Shift-Up and Shift-Down keep the caret across lines in read-only
@@ -1085,6 +1088,7 @@ impl Desktop {
             focus: None,
             edits: HashMap::new(),
             read_sels: HashMap::new(),
+            told_selection: HashMap::new(),
             finds: HashMap::new(),
             read_goal: None,
             read_click: None,

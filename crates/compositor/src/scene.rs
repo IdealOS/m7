@@ -2440,8 +2440,20 @@ impl Scene {
             .or_else(|| self.nodes.get(&id).and_then(|n| n.props.get("firstParty")))
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        match crate::html::parse_as(doc, first_party) {
+        let api = props.get("api").or_else(|| self.nodes.get(&id).and_then(|n| n.props.get("api")));
+        let newer = crate::html::newer_api(api);
+        match crate::html::parse_as(doc, first_party && newer.is_none()) {
             Ok(doc) => {
+                let doc = match newer {
+                    Some(v) => {
+                        log::warn!(
+                            "node {id}: html api {v} (this compositor has {}): shown as text",
+                            crate::html::API
+                        );
+                        Arc::new(crate::html::plain_page(&doc))
+                    }
+                    None => doc,
+                };
                 self.html_docs.insert(id, doc);
             }
             Err(e) => {
