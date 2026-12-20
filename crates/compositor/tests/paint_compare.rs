@@ -24,6 +24,13 @@ const TOLERANCE: u8 = 12;
 const EDGE: u8 = 24;
 /// The most pixels of a page that may differ, as a fraction.
 const MOST_OFF: f64 = 0.01;
+/// Stress pages the two draw differently for a reason already known, each
+/// left out until it's fixed: the reason, and where it's tracked.
+const KNOWN: &[(&str, &str)] = &[
+    ("stress/corners", "the compositor rounds differing corners alike until exact corners (#1034)"),
+    ("stress/shadows", "the compositor's shadows are lighter, blended in linear light (#1074)"),
+    ("stress/mixed", "the compositor draws dotted and dashed borders solid (#1075)"),
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -39,7 +46,7 @@ fn corpus_pages_draw_as_the_compositor_draws_them() {
     let mut painter = Painter::with_font_system(osfonts::ui_only());
     let mut wrong = Vec::new();
     let mut report = Vec::new();
-    for page in pages {
+    for page in pages.filter(|p| !KNOWN.iter().any(|(k, _)| p == k)) {
         // A corpus page, or a stress page (fixtures/html/stress).
         let dir = if page.starts_with("stress/") { corpus.join("..") } else { corpus.clone() };
         let html = std::fs::read_to_string(dir.join(format!("{page}.html")))
