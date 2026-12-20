@@ -8,7 +8,7 @@
     "name": "Ask",
     "autostart": false,
     "permissions": [
-      { "type": "AskConversation", "access": ["read", "write"] },
+      { "type": "AskConversation", "access": ["read", "write", "create"] },
       { "capability": "service:model" }
     ]
   },
