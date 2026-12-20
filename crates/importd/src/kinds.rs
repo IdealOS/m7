@@ -6,7 +6,7 @@ use protocol::import::Kind;
 /// The kind of file `name` is, by its extension.
 pub fn kind_of(name: &str) -> Kind {
     match extension(name).as_str() {
-        "txt" | "text" | "md" | "markdown" => Kind::Text,
+        "txt" | "text" | "md" | "markdown" | "opml" => Kind::Text,
         "png" | "jpg" | "jpeg" | "gif" | "heic" | "heif" | "webp" => Kind::Image,
         "mp3" | "flac" | "m4a" | "aac" | "ogg" | "oga" | "opus" | "wav" | "aiff" | "aif" | "alac" => {
             Kind::Audio
@@ -23,9 +23,14 @@ pub fn is_pdf(head: &[u8]) -> bool {
     head[..head.len().min(1024)].windows(5).any(|w| w == b"%PDF-")
 }
 
-/// A text file's format: Markdown for `.md`, plain otherwise.
+/// A text file's format: Markdown for `.md`, XML for `.opml` (a subscription
+/// list, which Feeds offers to import), plain otherwise.
 pub fn text_format(name: &str) -> &'static str {
-    if matches!(extension(name).as_str(), "md" | "markdown") { "markdown" } else { "plain" }
+    match extension(name).as_str() {
+        "md" | "markdown" => "markdown",
+        "opml" => "xml",
+        _ => "plain",
+    }
 }
 
 /// An image's MIME type, by its extension.
@@ -116,6 +121,8 @@ mod tests {
     fn files_are_known_by_their_extension() {
         assert_eq!(kind_of("Notes.MD"), Kind::Text);
         assert_eq!(kind_of("a.txt"), Kind::Text);
+        assert_eq!(kind_of("Subscriptions.OPML"), Kind::Text);
+        assert_eq!(text_format("Subscriptions.opml"), "xml");
         assert_eq!(kind_of("IMG_0001.JPG"), Kind::Image);
         assert_eq!(kind_of("song.flac"), Kind::Audio);
         assert_eq!(kind_of("Manual.PDF"), Kind::Pdf);

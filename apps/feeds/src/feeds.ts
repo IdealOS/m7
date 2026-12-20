@@ -253,3 +253,21 @@ export function importedText(r: { found?: unknown; added?: unknown }): string {
   if (added === found) return `Subscribed to ${feedsWord(added)}.`;
   return `Subscribed to ${feedsWord(added)}. You already followed the other ${found - added}.`;
 }
+
+/** A subscription list among the user's files: an imported `.opml` file, a
+ * `TextDocument` in XML. */
+export interface ListFile {
+  id: string;
+  title: string;
+}
+
+/** The subscription lists in `docs` (XML `TextDocument`s), by title. */
+export function listFiles(docs: readonly Doc[]): ListFile[] {
+  return docs
+    .filter((d) => d.data.format === "xml")
+    .map((d) => {
+      const t = typeof d.data.title === "string" ? d.data.title.trim() : "";
+      return { id: d.id, title: t || "Untitled" };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+}
