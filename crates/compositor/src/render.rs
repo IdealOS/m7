@@ -566,6 +566,23 @@ enum Pipe {
     BorderFull,
 }
 
+/// Which pipeline draws gradient instance `quad`: corners of their own with
+/// no gradient, fs_exact; corners with a gradient, a gradient that needs the
+/// full shader ([`full_kind`]), grain, or an inset shadow (a gradient
+/// pipeline's only while plain quads are off), fs_full; the rest, fs_main.
+/// fs_main has no grain or inset shadows' code: with it, the Pi's GPU ran
+/// that shader on half the threads.
+fn gradient_pipe(quad: &GradientInstance) -> Pipe {
+    let exact = quad.effects[1] >= EXACT_CORNERS;
+    if exact && quad.params[3] == KIND_NONE {
+        Pipe::Exact
+    } else if exact || full_kind(quad.params[3]) || quad.effects[0] > 0.0 || quad.params[1] == INSET {
+        Pipe::GradientFull
+    } else {
+        Pipe::Gradient
+    }
+}
+
 /// Whether a gradient of `kind` takes the full shaders (`fs_full` and
 /// `fs_border_full` in quad.wgsl): a conic one, or one of more than eight stops.
 /// The rest take shaders without that code, which on the Pi's GPU costs a big
@@ -2584,15 +2601,7 @@ impl Renderer {
                             }
                             Instance::Gradient(quad) => {
                                 gradients.push(GradientInstance { clip, ..quad });
-                                let exact = quad.effects[1] >= EXACT_CORNERS;
-                                let pipe = if exact && quad.params[3] == KIND_NONE {
-                                    Pipe::Exact
-                                } else if exact || full_kind(quad.params[3]) {
-                                    Pipe::GradientFull
-                                } else {
-                                    Pipe::Gradient
-                                };
-                                (gradients.len() as u32 - 1, pipe)
+                                (gradients.len() as u32 - 1, gradient_pipe(&quad))
                             }
                             Instance::Border(quad) => {
                                 borders.push(BorderInstance { clip, ..quad });
@@ -3757,6 +3766,28 @@ mod background_tests {
     fn grainy(screen: Rect, c: Rgba, grain: f32) -> QuadItem {
         let q = gradient(screen, c, c, 180.0);
         QuadItem { gradient: q.gradient.map(|g| g.with_grain(grain)), ..q }
+    }
+
+    /// A gradient quad takes fs_main, which has no grain or inset shadows'
+    /// code (with it, the Pi's GPU ran that shader on half the threads),
+    /// unless it has grain, is an inset shadow (with plain quads off), needs
+    /// the full shader or has corners of its own.
+    #[test]
+    fn grain_and_inset_shadows_take_the_full_gradient_shader() {
+        let rect = Rect { x: 0.0, y: 0.0, w: 64.0, h: 48.0 };
+        let pipe = |q: QuadItem| gradient_pipe(&GradientInstance::of(&q, 1.0));
+        assert_eq!(pipe(gradient(rect, GREY, NAVY, 90.0)), Pipe::Gradient);
+        assert_eq!(pipe(grainy(rect, GREY, 0.5)), Pipe::GradientFull);
+        assert_eq!(pipe(QuadItem { blur: 8.0, ..quad(rect, GREY) }), Pipe::Gradient, "an outer shadow");
+        let inset = Some(crate::scene::Inset { dx: 2.0, dy: 2.0, spread: 1.0 });
+        assert_eq!(
+            pipe(QuadItem { inset, blur: 4.0, ..quad(rect, GREY) }),
+            Pipe::GradientFull,
+            "an inset one"
+        );
+        assert_eq!(pipe(QuadItem { inset, ..quad(rect, GREY) }), Pipe::GradientFull, "a hard inset one");
+        let corners = Some(crate::scene::Radii::new([[8.0, 4.0]; 4]));
+        assert_eq!(pipe(QuadItem { corners, ..quad(rect, GREY) }), Pipe::Exact);
     }
 
     #[test]

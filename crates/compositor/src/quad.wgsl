@@ -155,6 +155,13 @@ fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<
     if (params.y < 0.0) {
         return inset_shadow(local, size, fill, border_color.xyz, params);
     }
+    return shade_outside(local, size, fill, border_color, params);
+}
+
+// shade() for a quad that's no inset shadow. Its own function for fs_main,
+// whose gradients are never inset shadows: with inset_shadow()'s code, the
+// Pi's GPU ran that shader on half the threads.
+fn shade_outside(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec3<f32>) -> vec4<f32> {
     let blur = params.z;
     if (blur > 0.0) {
         let half = max(size * 0.5 - vec2<f32>(blur), vec2<f32>(0.0));
@@ -355,7 +362,12 @@ fn fill(in: GIn, full: bool) -> vec4<f32> {
     if (c.a <= 0.0) {
         return vec4<f32>(0.0);
     }
-    let noisy = dither + quad_grain(in.pos, in.rect, gradients[in.instance].effects.x);
+    // Grain only in the full shader (render.rs sends a quad with grain there):
+    // its hash, too, would leave fs_main with half its threads on the Pi.
+    var noisy = dither;
+    if (full) {
+        noisy = noisy + quad_grain(in.pos, in.rect, gradients[in.instance].effects.x);
+    }
     return vec4<f32>(to_linear(c.rgb / c.a + vec3<f32>(noisy)), c.a);
 }
 
@@ -372,6 +384,10 @@ fn gradient_quad(in: GIn, full: bool) -> vec4<f32> {
     if (full && gradients[in.instance].effects.y == 1.0) {
         let c = gradients[in.instance].corners;
         return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1]);
+    }
+    // An inset shadow only in the full shader too (see shade_outside()).
+    if (!full) {
+        return shade_outside(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
     }
     return shade(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
 }
