@@ -473,3 +473,31 @@ async fn a_view_as_live_query_follows_the_app_and_ends_without_inspect_data() {
     let mut again = inspector.request_stream(SERVICE, "watch", q).await.unwrap();
     assert!(matches!(again.next().await, Some(Err(e)) if e.code() == PERMISSION_DENIED));
 }
+
+#[tokio::test]
+async fn sql_reads_only_views_of_types_an_app_reads_all_of() {
+    let s = Setup::start("sql").await;
+    let tool = s.bus.system().await;
+    let app = s.bus.app("org.example.asker").await;
+    let mail = json!({"from": {"address": "a@example.com"}, "subject": "Hi", "date": 0, "labels": ["INBOX"]});
+    create(&tool, "Email", mail).await.unwrap();
+    let sql = |q: &str| json!({"sql": q});
+
+    // Without a grant it reads none.
+    assert!(call(&app, "sql", sql("SELECT subject FROM emails")).await.is_err());
+    // A grant with a filter isn't enough: the view isn't filtered.
+    let some = Rule::Data(perm::DataRule {
+        doc_type: "Email".into(),
+        access: vec![Access::Read],
+        filter: serde_json::from_value(json!({"subject": "Hi"})).unwrap(),
+    });
+    s.grant(&[("org.example.asker", some)]).await;
+    assert!(call(&app, "sql", sql("SELECT subject FROM emails")).await.is_err());
+    // All of them is.
+    s.grant(&[("org.example.asker", Rule::data("Email", &[Access::Read]))]).await;
+    let found = call(&app, "sql", sql("SELECT subject FROM emails")).await.unwrap();
+    assert_eq!(found, json!({"columns": ["subject"], "rows": [["Hi"]], "truncated": false}));
+    assert!(call(&app, "sql", sql("SELECT title FROM tracks")).await.is_err(), "only those types");
+    // A service reads them all.
+    assert!(call(&tool, "sql", sql("SELECT count(*) FROM tracks")).await.is_ok());
+}

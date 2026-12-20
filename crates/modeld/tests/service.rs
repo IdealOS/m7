@@ -327,6 +327,9 @@ fn chat_says_when_there_is_no_model() {
         let email = json!({"from": "Shop <deals@shop.example>", "subject": "Sale", "text": "50% off"});
         let classified = s.tool.request(protocol::model::SERVICE, "classify_email", email).await;
         assert!(classified.unwrap_err().to_string().contains("no_model"));
+        let sql =
+            s.tool.request(protocol::model::SERVICE, "write_sql", json!({"question": "jazz songs"})).await;
+        assert!(sql.unwrap_err().to_string().contains("no_model"));
         let wrong = s.tool.request(protocol::model::SERVICE, "classify_email", json!({"subject": "x"})).await;
         assert!(wrong.unwrap_err().to_string().contains("bad_request"));
     });
@@ -398,5 +401,12 @@ fn chat_answers_continues_and_stops_with_a_real_model() {
         });
         let class = s.tool.request(protocol::model::SERVICE, "classify_email", email).await.unwrap();
         assert_eq!(class["category"], "promotions", "{class}");
+
+        // A question turned into SQL for dbd's views.
+        let q = json!({"question": "Show me all songs before 1960 that are jazz"});
+        let written = s.tool.request(protocol::model::SERVICE, "write_sql", q).await.unwrap();
+        let sql = written["sql"].as_str().unwrap().to_lowercase();
+        assert!(sql.starts_with("select") && sql.contains("from tracks"), "{sql}");
+        assert!(sql.contains("jazz") && sql.contains("1960"), "{sql}");
     });
 }

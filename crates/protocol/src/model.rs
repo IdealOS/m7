@@ -38,6 +38,11 @@ pub mod method {
     /// The first one loads the model, which takes a while (~20 s on a Pi 4).
     /// Errors: [`super::code`].
     pub const CLASSIFY_EMAIL: &str = "classify_email";
+    /// Params [`WriteSqlParams`]. [`WrittenSql`]: a SQLite query that answers
+    /// the question over the tables dbd's `sql` reads (`emails`, `contacts`,
+    /// `tracks`). The model is small: check what it wrote. Loads the model the
+    /// first time, as [`CLASSIFY_EMAIL`] does. Errors: [`super::code`].
+    pub const WRITE_SQL: &str = "write_sql";
 }
 
 /// Error codes of [`method::CHAT`].
@@ -73,6 +78,25 @@ pub struct ClassifyEmailParams {
 pub struct EmailClass {
     /// One of [`EMAIL_CATEGORIES`].
     pub category: String,
+    /// How long it took, loading the model included.
+    pub seconds: f64,
+}
+
+/// The most characters of a question for [`method::WRITE_SQL`].
+pub const MAX_QUESTION_CHARS: usize = 2000;
+
+/// [`method::WRITE_SQL`]'s params.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WriteSqlParams {
+    /// A question in plain words: "jazz songs from before 1960".
+    pub question: String,
+}
+
+/// [`method::WRITE_SQL`]'s answer.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct WrittenSql {
+    pub sql: String,
     /// How long it took, loading the model included.
     pub seconds: f64,
 }

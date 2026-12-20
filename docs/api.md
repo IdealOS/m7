@@ -122,6 +122,25 @@ Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
 `search`, `watch`, `history`, `at`, `diff`, `undo`, `links`,
 `restore-points`, `take-restore-point`, `go-back`, `pin`, `unpin`, `compact`, `put-blob`, `get-blob`.
 
+
+### sql: read-only SQL over email, contacts and music
+
+`request("db", "sql", {sql, limit?})` answers `{columns, rows, truncated}`. It
+runs one SQLite statement that only reads, over three views of live documents,
+shaped like the tables the on-device model learned to write SQL for:
+
+- `emails (id, sender_name, sender_address, subject, date, is_read, is_starred, category)`:
+  `date` as `'YYYY-MM-DD HH:MM'` local time; `category` is `sent` for mail with
+  SENT, else the email's `category` (Mail's Classify) or Gmail's category label.
+- `contacts (id, name, email, phone, birthday, city)`: the first email, phone and
+  address city.
+- `tracks (id, title, artist, album, genre, year, duration_seconds, play_count)`.
+
+`id` is the document's id. Names and words compare without case. Anything else
+(other tables, pragmas, writes, attaching) is refused while the query is
+prepared; it's stopped after 5 s, and at most `limit` rows (200, up to 1,000)
+come back. An app may read a view only if it may read every document of its type.
+
 ## backup: backups to a USB drive, and offsite
 
 `backupd` copies the database and its blobs to a USB drive formatted as exFAT,
@@ -529,6 +548,15 @@ email is (Gmail's tabs), as the language model sorts it. `from` is
 same category. The first question loads the model (~20 s on a Pi 4): give the
 request a longer timeout. Errors are `chat`'s codes. Mail's Classify button keeps
 the answer on the email as `category`.
+
+
+### write_sql
+
+`request("model", "write_sql", {question})` answers `{sql, seconds}`: one SQLite
+query that answers a question in plain words ("jazz songs from before 1960")
+over the tables db's `sql` reads, written with the prompt the model was trained
+with and today's date. The model is small and sometimes wrong, so show the
+query. Run it with db's `sql`. Database's Ask panel does both.
 
 ## speech: text to speech and speech to text
 

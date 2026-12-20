@@ -158,6 +158,11 @@ pub mod method {
     pub const CACHE_USAGE: &str = "cache_usage";
     pub const CLEAR_CACHE: &str = "clear_cache";
     pub const MISSING_BLOBS: &str = "missing_blobs";
+    /// Params [`super::SqlParams`]. [`super::SqlResult`]: a read-only SQLite
+    /// query over the views `emails`, `contacts` and `tracks` (the tables the
+    /// on-device model writes SQL for; see `crates/db/src/sql.rs`). An app may
+    /// read a view only if it may read every document of its type.
+    pub const SQL: &str = "sql";
     pub const SYNC_TYPES: &str = "sync_types";
     pub const SET_SYNC_TYPES: &str = "set_sync_types";
     pub const SYNC_OUTGOING: &str = "sync_outgoing";
@@ -203,6 +208,31 @@ pub struct CreateParams {
     /// undone), so they undo together: everything an import brought in, say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change_set: Option<i64>,
+}
+
+/// The most rows [`method::SQL`] answers, and how many unless asked.
+pub const MAX_SQL_ROWS: u32 = 1000;
+pub const DEFAULT_SQL_ROWS: u32 = 200;
+
+/// Params of `sql`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct SqlParams {
+    pub sql: String,
+    /// At most this many rows ([`DEFAULT_SQL_ROWS`], at most [`MAX_SQL_ROWS`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+/// What `sql` found: its columns, and a row of values for each match.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SqlResult {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<Value>>,
+    /// There were more rows than the limit.
+    pub truncated: bool,
 }
 
 /// Params of `get` and `delete`.

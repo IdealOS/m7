@@ -2554,3 +2554,74 @@ fn type_of_gives_a_live_documents_type_only() {
     assert!(matches!(s.type_of(&d.id), Err(Error::NotFound(_))));
     assert!(matches!(s.type_of("nope"), Err(Error::NotFound(_))));
 }
+
+#[test]
+fn sql_reads_the_views_and_nothing_else() {
+    let mut s = Store::open_in_memory().unwrap();
+    let audio = "a".repeat(64);
+    s.add_blob(&audio, 3).unwrap();
+    for (title, genre, year) in [
+        ("So What", "Jazz", 1959),
+        ("Take Five", "Jazz", 1959),
+        ("Giant Steps", "Jazz", 1960),
+        ("Help!", "Rock", 1965),
+    ] {
+        s.create("Track", &obj(json!({"title": title, "artist": "x", "genre": genre, "year": year, "duration": 201.6, "audio": {"$blob": audio}})), "test").unwrap();
+    }
+    s.create("Email", &obj(json!({"from": {"name": "Shop", "address": "s@shop.example"}, "subject": "Sale", "date": 0, "labels": ["INBOX", "CATEGORY_PROMOTIONS"], "read": false})), "test").unwrap();
+    s.create("Email", &obj(json!({"from": {"address": "me@example.com"}, "subject": "Re: hi", "date": 0, "labels": ["SENT", "STARRED"]})), "test").unwrap();
+    s.create("Email", &obj(json!({"from": {"address": "a@example.com"}, "subject": "Hi", "date": 0, "labels": ["INBOX"], "category": "personal"})), "test").unwrap();
+    let all = ["emails", "contacts", "tracks"];
+
+    let r = s
+        .sql(
+            "SELECT title, duration_seconds FROM tracks WHERE genre = 'jazz' AND year < 1960 ORDER BY title",
+            &all,
+            100,
+        )
+        .unwrap();
+    assert_eq!(r.columns, ["title", "duration_seconds"]);
+    assert_eq!(r.rows, [vec![json!("So What"), json!(202)], vec![json!("Take Five"), json!(202)]]);
+    assert!(!r.truncated);
+
+    let r = s
+        .sql("SELECT subject, category, is_read, is_starred FROM emails ORDER BY subject", &all, 100)
+        .unwrap();
+    assert_eq!(
+        r.rows,
+        [
+            vec![json!("Hi"), json!("personal"), json!(1), json!(0)],
+            vec![json!("Re: hi"), json!("sent"), json!(1), json!(1)],
+            vec![json!("Sale"), json!("promotions"), json!(0), json!(0)],
+        ]
+    );
+
+    let id = s.sql("SELECT id FROM tracks WHERE title = 'Help!'", &all, 10).unwrap().rows[0][0].clone();
+    assert_eq!(s.get(id.as_str().unwrap()).unwrap().data["title"], json!("Help!"), "ids are documents'");
+
+    let r = s.sql("SELECT title FROM tracks", &all, 2).unwrap();
+    assert_eq!(r.rows.len(), 2);
+    assert!(r.truncated);
+
+    // Only the views it's allowed, only reading, one statement.
+    let refused =
+        |s: &mut Store, sql: &str, allowed: &[&str]| s.sql(sql, allowed, 10).unwrap_err().to_string();
+    assert!(refused(&mut s, "SELECT json FROM doc_json", &all).contains("no table doc_json"));
+    assert!(refused(&mut s, "SELECT * FROM documents", &all).contains("no table documents"));
+    assert!(refused(&mut s, "SELECT title FROM tracks", &["emails"]).contains("may not read tracks"));
+    assert!(refused(&mut s, "DELETE FROM doc_json", &all).contains("only read"));
+    assert!(refused(&mut s, "PRAGMA table_info(doc_json)", &all).contains("only read"));
+    assert!(refused(&mut s, "SELECT 1; DELETE FROM doc_json", &all).contains("only read"));
+    assert!(refused(&mut s, "SELECT 1; SELECT 2", &all).contains("one statement"));
+    assert!(refused(&mut s, "ATTACH 'x.db' AS x", &all).contains("only read"));
+    assert!(refused(&mut s, "SELECT * FROM pragma_table_info('doc_json')", &all).contains("no table"));
+    assert!(
+        refused(&mut s, "WITH x AS (SELECT json FROM doc_json) SELECT * FROM x", &all)
+            .contains("no table doc_json")
+    );
+    let forever = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
+    let w = s.sql_within(forever, &all, 10, std::time::Duration::from_millis(50)).unwrap_err().to_string();
+    assert!(w.contains("took longer"), "{w}");
+    // Still fine afterwards: the hooks are gone.
+    assert_eq!(s.query(&Query::all("Track")).unwrap().len(), 4);
+}
