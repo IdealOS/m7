@@ -367,7 +367,10 @@ fn gradient_quad(in: VOut, full: bool) -> vec4<f32> {
     let exact = gradients[in.instance].effects.y;
     if (full && exact >= 1.0) {
         let c = gradients[in.instance].corners;
-        return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1], exact - 1.0);
+        if (exact > 1.5) {
+            return shade_dashed(local, in.rect.zw, fill(in, full), border_color, in.params.y, c[0], c[1], exact - 1.0);
+        }
+        return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1]);
     }
     return shade(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
 }
@@ -514,14 +517,9 @@ fn bar(local: vec2<f32>, size: vec2<f32>, style: f32) -> f32 {
 }
 
 // shade()'s fill, border and edge, and its outer shadow, for a quad whose
-// corners each have their own radii (`top`, `bottom`: see exact_radii), or
-// whose border is in dashes or dots (`style`, see dashed(); 0 a line).
+// corners each have their own radii (`top`, `bottom`: see exact_radii).
 // `params` is the border's width and the blur.
-fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>, style: f32) -> vec4<f32> {
-    // A bar: no border, its fill in dashes or dots.
-    if (style > 0.0 && params.x <= 0.0 && params.y <= 0.0) {
-        return vec4<f32>(fill.rgb, fill.a * bar(local, size, style));
-    }
+fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>) -> vec4<f32> {
     let half = size * 0.5;
     let p = local - half;
     let r = exact_radii(p, top, bottom);
@@ -538,24 +536,45 @@ fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color:
     if (all(abs(p) < half - vec2<f32>(inset))) {
         return fill;
     }
-    let edge = sd_exact(p, half, r);
-    let d = edge * globals.aa;
+    let d = sd_exact(p, half, r) * globals.aa;
     let coverage = clamp(0.5 - d, 0.0, 1.0);
     var color = fill;
     let border = params.x;
     if (border > 0.0) {
         let inner = clamp(0.5 - (d + border * globals.aa), 0.0, 1.0);
-        if (style > 0.5) {
-            // Only in its dashes or dots; between them, the fill.
-            var shown = dashed(p, half, top, bottom, border, style, edge);
-            if (style < 1.5) {
-                shown = shown * (1.0 - inner);
-            }
-            color = mix(color, border_color, shown);
-        } else {
-            color = mix(border_color, color, inner);
-        }
+        color = mix(border_color, color, inner);
     }
+    return vec4<f32>(color.rgb, color.a * coverage);
+}
+
+// shade_exact() for a border in dashes or dots (`style`, see dashed(): 1
+// dashes, 2 dots), its width `w`, or a bar: a side's border on its own, no
+// border of its own, its fill in dashes or dots (see bar()). Dashed borders
+// have no shadow, so no blur. Its own function, and fs_dashed its own shader,
+// as its code more than doubled fs_exact's and the Pi's GPU then ran that
+// shader on half as many threads: every quad with corners of its own got
+// slower, not only these.
+fn shade_dashed(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, w: f32, top: vec4<f32>, bottom: vec4<f32>, style: f32) -> vec4<f32> {
+    if (w <= 0.0) {
+        return vec4<f32>(fill.rgb, fill.a * bar(local, size, style));
+    }
+    let half = size * 0.5;
+    let p = local - half;
+    let most = max(max(max(top.x, top.y), max(top.z, top.w)), max(max(bottom.x, bottom.y), max(bottom.z, bottom.w)));
+    let inset = max(most, w) + 1.0 / globals.aa;
+    if (all(abs(p) < half - vec2<f32>(inset))) {
+        return fill;
+    }
+    let edge = sd_exact(p, half, exact_radii(p, top, bottom));
+    let d = edge * globals.aa;
+    let coverage = clamp(0.5 - d, 0.0, 1.0);
+    let inner = clamp(0.5 - (d + w * globals.aa), 0.0, 1.0);
+    // Only in its dashes or dots; between them, the fill.
+    var shown = dashed(p, half, top, bottom, w, style, edge);
+    if (style < 1.5) {
+        shown = shown * (1.0 - inner);
+    }
+    let color = mix(fill, border_color, shown);
     return vec4<f32>(color.rgb, color.a * coverage);
 }
 
@@ -593,7 +612,27 @@ fn fs_exact(in: VOut) -> @location(0) vec4<f32> {
     }
     let corners = gradients[n].corners;
     let local = quad_pos(in.pos) - in.rect.xy;
-    return shade_exact(local, in.rect.zw, fill, border_color, in.params.yz, corners[0], corners[1], gradients[n].effects.y - 1.0);
+    return shade_exact(local, in.rect.zw, fill, border_color, in.params.yz, corners[0], corners[1]);
+}
+
+// A quad with a border in dashes or dots and no gradient, or a bar (a side's
+// border on its own): shade_dashed() and nothing else, its own shader so that
+// fs_exact keeps its threads (see shade_dashed()).
+@fragment
+fn fs_dashed(in: VOut) -> @location(0) vec4<f32> {
+    let n = in.instance;
+    var border_color = vec4<f32>(0.0);
+    if (in.params.y != 0.0) {
+        border_color = gradients[n].border_color;
+    }
+    let c = gradients[n].colors[0];
+    var fill = vec4<f32>(0.0);
+    if (c.a > 0.0) {
+        fill = vec4<f32>(to_linear(c.rgb / c.a), c.a);
+    }
+    let corners = gradients[n].corners;
+    let local = quad_pos(in.pos) - in.rect.xy;
+    return shade_dashed(local, in.rect.zw, fill, border_color, in.params.y, corners[0], corners[1], gradients[n].effects.y - 1.0);
 }
 
 // --- A gradient border --------------------------------------------------------------
