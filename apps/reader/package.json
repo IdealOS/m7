@@ -12,7 +12,9 @@
       { "capability": "service:pdf" },
       { "capability": "service:print" },
       { "capability": "service:session" },
+      { "capability": "service:model" },
       { "type": "Document", "access": ["read", "write"] },
+      { "type": "DocumentText", "access": ["read"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["reader.places"] } } }
     ]
   },

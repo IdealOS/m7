@@ -405,6 +405,8 @@ fn chat_says_when_there_is_no_model() {
         let sql =
             s.tool.request(protocol::model::SERVICE, "write_sql", json!({"question": "jazz songs"})).await;
         assert!(sql.unwrap_err().to_string().contains("no_model"));
+        let sum = s.tool.request(protocol::model::SERVICE, "summarize", json!({"text": "Some text."})).await;
+        assert!(sum.unwrap_err().to_string().contains("no_model"));
         let wrong = s.tool.request(protocol::model::SERVICE, "classify_email", json!({"subject": "x"})).await;
         assert!(wrong.unwrap_err().to_string().contains("bad_request"));
     });
@@ -483,5 +485,12 @@ fn chat_answers_continues_and_stops_with_a_real_model() {
         let sql = written["sql"].as_str().unwrap().to_lowercase();
         assert!(sql.starts_with("select") && sql.contains("from tracks"), "{sql}");
         assert!(sql.contains("jazz") && sql.contains("1960"), "{sql}");
+
+        // A summary of a short notice.
+        let notice = "Maple Court Apartments\n\nDear residents, the water will be shut off on Tuesday, March 4, from 9 am to 1 pm while the boiler is replaced. Please store some water beforehand. Laundry rooms will be closed during the work. Questions go to the office at 555-0100.";
+        let summary =
+            s.tool.request(protocol::model::SERVICE, "summarize", json!({"text": notice})).await.unwrap();
+        let summary = summary["summary"].as_str().unwrap().to_lowercase();
+        assert!(summary.contains("water") && summary.split_whitespace().count() <= 90, "{summary}");
     });
 }

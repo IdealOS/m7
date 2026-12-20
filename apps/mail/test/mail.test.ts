@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
 import {
+  summarizeParams,
+  summaryFailure,
   boxFor,
   classifyFailure,
   classifyParams,
@@ -284,4 +286,13 @@ test("classifying sends who, the subject and the start of the text, and keeps th
   assert.equal(emailOf(doc("Email", { from: { address: "b@example.com" } }, "c3")).category, "");
   assert.match(classifyFailure("no_model", ""), /No language model/);
   assert.match(classifyFailure("failed", "boom"), /boom/);
+});
+
+test("a summary reads the subject, then the text, cut to what's sent", () => {
+  const e = { subject: "Water off Tuesday", text: "x".repeat(8000) } as unknown as Parameters<typeof summarizeParams>[0];
+  const p = summarizeParams(e);
+  assert.ok(p.text.startsWith("Water off Tuesday\n\nxxx"));
+  assert.equal(p.text.length, 6000);
+  assert.match(summaryFailure("no_model", ""), /can't be summarized/);
+  assert.match(summaryFailure("failed", "boom"), /couldn't be summarized: boom/);
 });

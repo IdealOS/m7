@@ -49,6 +49,10 @@ pub mod method {
     /// checking its SHA-256. Cancelling stops it and leaves nothing behind.
     /// Errors: [`super::code`], `busy` while one is under way.
     pub const INSTALL_MODEL: &str = "install_model";
+    /// Params [`SummarizeParams`]. [`Summary`]: two to four sentences on what a
+    /// text says, from its start (about 4,000 characters). Loads the model the
+    /// first time, as [`CLASSIFY_EMAIL`] does. Errors: [`super::code`].
+    pub const SUMMARIZE: &str = "summarize";
 }
 
 /// Error codes of [`method::CHAT`].
@@ -86,6 +90,26 @@ pub struct ClassifyEmailParams {
 pub struct EmailClass {
     /// One of [`EMAIL_CATEGORIES`].
     pub category: String,
+    /// How long it took, loading the model included.
+    pub seconds: f64,
+}
+
+/// The most characters of a text for [`method::SUMMARIZE`]: only its start is
+/// read, but an app may send more.
+pub const MAX_SUMMARIZE_CHARS: usize = 65_536;
+
+/// [`method::SUMMARIZE`]'s params.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SummarizeParams {
+    /// The text: a document's pages, an email's body.
+    pub text: String,
+}
+
+/// [`method::SUMMARIZE`]'s answer.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Summary {
+    pub summary: String,
     /// How long it took, loading the model included.
     pub seconds: f64,
 }

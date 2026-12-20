@@ -496,6 +496,18 @@ export function classifyParams(e: Email): { from: string; subject: string; text:
   return { from, subject: e.subject, text: e.text.slice(0, 6000) };
 }
 
+/** What modeld's summarize reads of an email: its subject as a title, then its text. */
+export function summarizeParams(e: Email): { text: string } {
+  return { text: `${e.subject}\n\n${e.text}`.trim().slice(0, 6000) };
+}
+
+/** What to say when summarizing fails, by its error code. */
+export function summaryFailure(code: string | undefined, message: string): string {
+  return code === "no_model" || code === "low_memory" || code === "not_found" || code === "no_such_service"
+    ? classifyFailure(code, message).replace("so mail can't be classified", "so mail can't be summarized")
+    : `This message couldn't be summarized: ${message}`;
+}
+
 /** What to say when classifying fails, by its error code. */
 export function classifyFailure(code: string | undefined, message: string): string {
   switch (code) {

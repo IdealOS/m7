@@ -60,6 +60,8 @@ import {
   CATEGORY_NAMES,
   classifyFailure,
   classifyParams,
+  summarizeParams,
+  summaryFailure,
   dateText,
   emailOf,
   forwardDraft,
@@ -124,6 +126,8 @@ const NOTICE_WIDTH = 330;
 const SLIDE = 180;
 /** A message's own text, before the text size the user chose. */
 const TEXT = 14;
+/** Mail shorter than this (in characters) is quicker to read than to summarize. */
+const SUMMARIZE_FROM_CHARS = 600;
 
 const NEW_MAIL = "New Mail";
 const BIGGER = "Bigger Text";
@@ -628,6 +632,23 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
         })
         .finally(() => setClassifying(false));
     };
+    // Summarize: the model's few sentences on what it says, shown above it and
+    // not kept: it's quick to ask again.
+    const [summary, setSummary] = signal("");
+    const [summarizing, setSummarizing] = signal(false);
+    const summarize = () => {
+      const x = e();
+      if (!x || summarizing()) return;
+      setSummarizing(true);
+      setSummary("");
+      setClassifyError("");
+      request<{ summary: string }>("model", "summarize", summarizeParams(x), { timeoutMs: 180_000 })
+        .then((r) => e()?.id === x.id && setSummary(r.summary))
+        .catch((err: Error & { code?: string }) => {
+          if (e()?.id === x.id) setClassifyError(summaryFailure(err.code, err.message));
+        })
+        .finally(() => setSummarizing(false));
+    };
     const shownId = untrack(e)?.id;
     if (shownId) {
       printers.set(shownId, print);
@@ -648,9 +669,25 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
           // Not mail I wrote: the model sorts what comes in.
           hidden: () => e()?.outbox === true || e()?.from.address === me(),
         }),
+        button({
+          icon: "text-quote",
+          label: () => (summarizing() ? "Summarizing…" : "Summarize"),
+          onClick: summarize,
+          hidden: () => !e() || e()!.text.length < SUMMARIZE_FROM_CHARS,
+        }),
         button({ icon: "printer", onClick: print }),
       ),
       label({ text: classifyError, size: 12, class: "err", hidden: () => classifyError() === "" }),
+      vstack(
+        { gap: 4, padding: [8, 10], class: "summary", hidden: () => summary() === "" },
+        hstack(
+          { gap: 6, align: "center" },
+          icon({ name: "sparkles", color: "$muted" }),
+          label({ text: "Summary by the language model on this computer", size: 12, color: "$muted", grow: 1 }),
+          button({ icon: "x", class: "flat", onClick: () => setSummary("") }),
+        ),
+        label({ text: summary }),
+      ),
       // Who it's to, and what kind of mail the model said it is.
       hstack(
         { gap: 8, align: "center", hidden: () => to() === "" && !e()?.category },
