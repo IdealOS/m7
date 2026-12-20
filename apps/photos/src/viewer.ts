@@ -13,6 +13,7 @@ import {
   hstack,
   image,
   label,
+  menu,
   printing,
   progressBar,
   setClipboard,
@@ -24,6 +25,7 @@ import {
   vstack,
   type UiNode,
 } from "@idealos/sdk";
+import { addOptions, NEW_ALBUM } from "./albums.ts";
 import { setAsBackground, type Library } from "./library.ts";
 import { clipItem, positionText, sizeText, takenText, type Photo } from "./photos.ts";
 
@@ -138,6 +140,30 @@ export function viewer(lib: Library, size: () => { width: number; height: number
         },
       }),
       toggle({ label: "Info", checked: info, onChange: setInfo }),
+      // Into an album (a new one is named "New album", to rename from the grid),
+      // or out of the one shown.
+      menu({
+        icon: "folder-plus",
+        label: "Add to album",
+        options: () => addOptions(lib.albums().filter((a) => a.id !== lib.album()?.id)),
+        onChoose: (name) => {
+          const p = photo();
+          if (!p) return;
+          const a = lib.albums().find((x) => x.name === name);
+          if (name === NEW_ALBUM) void lib.createAlbum("New album", [p.id]);
+          else if (a) lib.addTo(a, [p.id]);
+        },
+      }),
+      button({
+        icon: "minus",
+        label: "Take out",
+        hidden: () => lib.album() === undefined,
+        onClick: () => {
+          const a = lib.album();
+          const p = photo();
+          if (a && p) lib.removeFrom(a, [p.id]);
+        },
+      }),
       button({ icon: "copy", label: "Copy", hidden: () => !photo() || clipItem(photo()!) === null, onClick: copy }),
       label({ text: printError, size: 12, class: "err", hidden: () => printError() === "" }),
       button({ icon: "printer", label: "Print", onClick: print }),

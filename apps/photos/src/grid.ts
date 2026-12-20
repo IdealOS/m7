@@ -5,7 +5,7 @@
 
 import { each, hstack, image, label, memo, virtualList, type ListControl, type UiNode } from "@idealos/sdk";
 import type { Library } from "./library.ts";
-import { columnsFor, rowOf, rowsByMonth } from "./photos.ts";
+import { columnsFor, rowOf, rowsByMonth, rowsInOrder, type Row } from "./photos.ts";
 
 /** A tile's side, in pixels. */
 export const TILE = 180;
@@ -13,6 +13,9 @@ export const GAP = 6;
 /** The month's name beside its first row. */
 export const GUTTER = 140;
 export const PADDING = 16;
+
+/** What of the library the grid uses. */
+export type GridLibrary = Pick<Library, "photos" | "open" | "album" | "picked" | "picking" | "togglePick">;
 
 /** How many tiles fit across a window `width` wide. */
 export const columns = (width: number) => columnsFor(width, TILE, GAP, GUTTER, PADDING);
@@ -24,8 +27,8 @@ export const columns = (width: number) => columnsFor(width, TILE, GAP, GUTTER, P
  * first photo shown as it scrolls, so the grid can scroll back to it at another
  * width.
  */
-export function photoGrid(lib: Library, cols: () => number, control: ListControl, onFirst: (index: number) => void): UiNode {
-  const rows = memo(() => rowsByMonth(lib.photos(), cols()));
+export function photoGrid(lib: GridLibrary, cols: () => number, control: ListControl, onFirst: (index: number) => void): UiNode {
+  const rows = memo(() => rowsOf(lib, cols()));
   return virtualList(
     {
       count: () => rows().length,
@@ -61,8 +64,12 @@ export function photoGrid(lib: Library, cols: () => number, control: ListControl
                   h: TILE,
                   fit: "cover",
                   radius: 4,
+                  class: () => (photo() && lib.picked().has(photo()!.id) ? "picked" : ""),
                   onClick: () => {
-                    if (at() >= 0) lib.open(at());
+                    const p = photo();
+                    if (!p) return;
+                    if (lib.picking()) lib.togglePick(p.id);
+                    else lib.open(at());
                   },
                 }),
               { w: TILE, h: TILE, hidden: () => at() < 0 },
@@ -74,7 +81,12 @@ export function photoGrid(lib: Library, cols: () => number, control: ListControl
   );
 }
 
+/** The grid's rows: the library by month, or an open album in its order. */
+function rowsOf(lib: GridLibrary, cols: number): Row[] {
+  return lib.album() ? rowsInOrder(lib.photos().length, cols) : rowsByMonth(lib.photos(), cols);
+}
+
 /** The row to scroll to so that photo `index` shows, in a grid `cols` across. */
-export function rowFor(lib: Library, cols: number, index: number): number {
-  return Math.max(0, rowOf(rowsByMonth(lib.photos(), cols), index));
+export function rowFor(lib: GridLibrary, cols: number, index: number): number {
+  return Math.max(0, rowOf(rowsOf(lib, cols), index));
 }

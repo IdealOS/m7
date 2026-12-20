@@ -10,6 +10,7 @@
     "permissions": [
       { "capability": "service:print" },
       { "type": "Image", "access": ["read", "write"] },
+      { "type": "Album", "access": ["read", "write", "create"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["desktop.background"] } } }
     ]
   },

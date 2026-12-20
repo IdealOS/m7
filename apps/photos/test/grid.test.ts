@@ -17,7 +17,23 @@ registerHooks({
 });
 const { listControl, openWindow, signal } = await import("@idealos/sdk");
 /** What of the library the grid uses. */
-type Lib = { photos: () => Photo[]; open: (index: number) => void };
+type Lib = {
+  photos: () => Photo[];
+  open: (index: number) => void;
+  album: () => { id: string } | undefined;
+  picked: () => ReadonlySet<string>;
+  picking: () => boolean;
+  togglePick: (id: string) => void;
+};
+/** A library showing `photos`, with no album open and nothing picked. */
+const libOf = (photos: Photo[]): Lib => ({
+  photos: () => photos,
+  open: () => {},
+  album: () => undefined,
+  picked: () => new Set(),
+  picking: () => false,
+  togglePick: () => {},
+});
 // Loaded by URL so the tests' type check (with Node's types) leaves out the
 // grid and the library, which are typed for the app's runtime.
 const grid: {
@@ -49,7 +65,7 @@ test("the photo grid keeps its list and makes the rows it scrolls back to when t
   (globalThis as { __idealos?: unknown }).__idealos = host;
   // A hundred photos with no date: one section, so a row holds `cols` of them.
   const photos: Photo[] = Array.from({ length: 100 }, (_, i) => ({ id: `p${i}`, blob: `b${i}` }));
-  const lib: Lib = { photos: () => photos, open: () => {} };
+  const lib = libOf(photos);
   const [cols, setCols] = signal(4);
   const control = listControl();
   let first = 0;
@@ -89,4 +105,13 @@ test("the photo grid keeps its list and makes the rows it scrolls back to when t
   assert.ok(ops.some((op) => op.op === "set" && op.id === list.id && op.props?.count === 50), "fifty rows of two");
   // Rows 7 to 16 were made already (10 to 13, and three either side).
   assert.deepEqual(rowsMade(), [17, 18, 19, 20, 21, 22, 23, 24, 25, 26], "the rows from 20, and three either side");
+});
+
+test("an album is a grid in its own order, with no months", () => {
+  // Photos from different months: the library splits them, the album doesn't.
+  const photos: Photo[] = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, blob: `b${i}`, taken: Date.UTC(2024, i, 15) }));
+  const library = libOf(photos);
+  assert.equal(grid.rowFor(library, 3, 6), 6, "each month a row of its own");
+  const album: Lib = { ...library, album: () => ({ id: "a" }) };
+  assert.equal(grid.rowFor(album, 3, 6), 2, "three across: rows 0, 1 and 2");
 });
