@@ -25,7 +25,9 @@
 //!   none of `since`, `keepDays` and `all`, the last [`DEFAULT_KEEP_DAYS`]).
 //! - **Sending**: create an `Email` with `outbox: true`, `from` (the account),
 //!   `to`, `cc`, `bcc`, `subject`, `text`, a `date`, and for a reply `replyTo`
-//!   (a link to the email answered) and its `threadId`. maild sends it and the
+//!   (a link to the email answered) and its `threadId`, and any files to send
+//!   as `attachments`: `{name, type, blob: {"$blob": hash}}` each (at most 20,
+//!   25 MB in all, read from db as it's sent). maild sends it and the
 //!   document becomes Gmail's copy of what was sent. One Gmail refuses gets
 //!   `sendError` (clear it to try again); with no network it waits.
 //!

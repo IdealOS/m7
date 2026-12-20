@@ -1110,10 +1110,28 @@ impl<D: Docs> Engine<D> {
                 json!({"sendError": why, "sendStarted": null}).as_object().cloned().expect("an object");
             self.docs.update(&doc.id, patch).await.map(|_| ()).map_err(Error::Docs)
         };
-        let outgoing = match Outgoing::from_email(&doc.data) {
+        let mut outgoing = match Outgoing::from_email(&doc.data) {
             Ok(o) => o,
             Err(why) => return fail(why).await,
         };
+        // Its files, read from db: all of them, or it isn't sent.
+        let mut left = message::MAX_OUT_BYTES;
+        for a in &mut outgoing.attachments {
+            match self.docs.get_blob(&a.blob, left).await {
+                Ok(bytes) => {
+                    left -= bytes.len();
+                    a.bytes = bytes;
+                }
+                Err(e) if e == crate::docs::TOO_BIG => {
+                    let mb = message::MAX_OUT_BYTES / 1_000_000;
+                    return fail(format!("Its files are over {mb} MB, more than Gmail sends")).await;
+                }
+                Err(e) if e.contains("not_found") => {
+                    return fail(format!("{} isn't there any more", a.name)).await;
+                }
+                Err(e) => return Err(Error::Docs(e)),
+            }
+        }
         let replying = doc.data.get("replyTo").and_then(|r| r.get("$link")).and_then(Value::as_str);
         let original = match replying {
             Some(id) => self.one(EMAIL, json!({"$id": id, "gmailId": {"$exists": true}})).await?,
@@ -1507,6 +1525,53 @@ mod tests {
             (email.data["labels"].clone(), email.data.get("pending")),
             (json!(["INBOX", "IMPORTANT", "STARRED"]), None)
         );
+    }
+
+    #[tokio::test]
+    async fn an_outbox_emails_files_are_sent_with_it() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let picture = e.docs.put_blob(vec![7; 3000]).await.unwrap();
+        let id = app_send(&e, json!({
+            "to": [{"address": "rosa@example.com"}], "subject": "Paris", "text": "Look!", "threadId": "outbox-1",
+            "attachments": [{"name": "Paris.jpg", "type": "image/jpeg", "blob": {"$blob": picture}}]
+        }))
+        .await;
+        e.push().await.unwrap();
+        let sent = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        assert!(sent.data.get("outbox").is_none(), "{:?}", sent.data);
+        assert_eq!(sent.data["text"], "Look!");
+        // Gmail's copy lists it (without the blob, which db may now let go).
+        assert_eq!(sent.data["attachments"][0]["name"], "Paris.jpg");
+        assert_eq!(sent.data["attachments"][0]["size"], 3000);
+        assert!(sent.data["attachments"][0].get("blob").is_none());
+
+        // One whose file is gone isn't sent, and says why.
+        let gone = e.docs.put_blob(vec![9; 10]).await.unwrap();
+        e.docs.1.borrow_mut().remove(&gone);
+        let id = app_send(
+            &e,
+            json!({
+                "to": [{"address": "rosa@example.com"}], "text": "x", "threadId": "outbox-2",
+                "attachments": [{"name": "Gone.pdf", "type": "application/pdf", "blob": {"$blob": gone}}]
+            }),
+        )
+        .await;
+        e.push().await.unwrap();
+        let held = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        assert_eq!(held.data["sendError"], "Gone.pdf isn't there any more");
+
+        // Nor one with more than Gmail takes.
+        let big = e.docs.put_blob(vec![1; message::MAX_OUT_BYTES / 2 + 1]).await.unwrap();
+        let file = json!({"name": "Big.bin", "blob": {"$blob": big}});
+        let id = app_send(&e, json!({
+            "to": [{"address": "rosa@example.com"}], "text": "x", "threadId": "outbox-3", "attachments": [file, file]
+        }))
+        .await;
+        e.push().await.unwrap();
+        let held = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        assert_eq!(held.data["sendError"], "Its files are over 25 MB, more than Gmail sends");
     }
 
     #[tokio::test]

@@ -1069,9 +1069,32 @@ impl Gmail for Fake {
                 l.split_once(": ").filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.to_owned())
             })
         };
-        let body = unbase64(body.trim())
-            .map(|b| String::from_utf8_lossy(&b).replace("\r\n", "\n"))
-            .unwrap_or_default();
+        let decode = |b: &str| unbase64(&b.split_whitespace().collect::<String>()).unwrap_or_default();
+        let as_text = |b: &[u8]| String::from_utf8_lossy(b).replace("\r\n", "\n");
+        // With files, a multipart/mixed message: its text, then each file.
+        let mut attachments = Vec::new();
+        let boundary = field("Content-Type")
+            .and_then(|t| t.split_once("boundary=\"").map(|(_, b)| b.trim_end_matches('"').to_owned()));
+        let body = match boundary {
+            None => as_text(&decode(body)),
+            Some(b) => {
+                let mut text = String::new();
+                for part in body.split(&format!("--{b}")).skip(1) {
+                    let Some((head, bytes)) = part.split_once("\r\n\r\n") else { continue };
+                    let kind = head.lines().find_map(|l| l.strip_prefix("Content-Type: ")).unwrap_or("");
+                    let name = head.split("filename=\"").nth(1).and_then(|n| n.split('"').next());
+                    match name {
+                        Some(n) => attachments.push((
+                            n.to_owned(),
+                            kind.split(';').next().unwrap_or("").to_owned(),
+                            decode(bytes).len() as u64,
+                        )),
+                        None => text = as_text(&decode(bytes)),
+                    }
+                }
+                text
+            }
+        };
         let to = field("To").unwrap_or_default();
         let mut labels = vec!["SENT".to_string()];
         if to.contains(&me) {
@@ -1090,7 +1113,7 @@ impl Gmail for Fake {
             in_reply_to: field("In-Reply-To"),
             text: Some(body),
             html: None,
-            attachments: Vec::new(),
+            attachments,
             inline: Vec::new(),
         });
         Ok(State::brief(&m))

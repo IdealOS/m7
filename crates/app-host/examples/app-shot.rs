@@ -80,7 +80,10 @@ struct Args {
 /// settle after each: a string clicks the text that says it (a document's title,
 /// to open it), `{"type": "..."}` types into what has the focus, and
 /// `{"key": "right"}` presses a key (`up`, `down`, `left`, `right`, `enter`,
-/// `escape`, `tab`), `{"hover": "..."}` leaves the pointer over the text that
+/// `escape`, `tab`), `{"paste": {...}}` puts that on the clipboard and presses
+/// Command-V (a clipboard item, but a picture's `"file": "a.jpg"`, beside the
+/// setup file, stands for `"blob"`, its hash: a document in `docs` must hold
+/// the same file, so db has it), `{"hover": "..."}` leaves the pointer over the text that
 /// says it, last of all;
 /// `{"open": "..."}`, last of all too, clicks it and leaves what that opens (a
 /// select's menu) open.
@@ -146,6 +149,8 @@ enum Step {
     Type(String),
     /// Press a key that types nothing (an arrow key, Enter).
     Press(Key),
+    /// Put this on the clipboard, and paste it.
+    Paste(protocol::Clipboard),
     /// Leave the pointer over the text that says it, to show a hover look.
     Hover(String),
     /// Click the text that says it once the window has its final size, leaving
@@ -163,9 +168,22 @@ impl Setup {
             Some(Value::Array(items)) => Ok(items.clone()),
             Some(_) => Err(at(&format!("{key:?} is an array"))),
         };
+        let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let steps = list("steps")?
             .into_iter()
             .map(|v| match (&v, v.get("type").and_then(Value::as_str)) {
+                _ if v.get("paste").is_some() => {
+                    let mut clip = v["paste"].clone();
+                    if let Some(f) = clip.pointer("/image/file").and_then(Value::as_str) {
+                        let bytes = std::fs::read(dir.join(f)).map_err(|e| at(&format!("{f}: {e}")))?;
+                        clip["image"]["blob"] = db::sha256::hex(&bytes).into();
+                        clip["image"].as_object_mut().map(|i| i.remove("file"));
+                    }
+                    let clip: protocol::Clipboard =
+                        serde_json::from_value(clip).map_err(|e| at(&format!("a paste: {e}")))?;
+                    clip.check().map_err(|e| at(&format!("a paste: {e}")))?;
+                    Ok(Step::Paste(clip))
+                }
                 (Value::String(s), _) => Ok(Step::Click(s.clone())),
                 (_, Some(t)) => Ok(Step::Type(t.to_owned())),
                 _ if v.get("key").and_then(Value::as_str).is_some() => {
@@ -188,7 +206,7 @@ impl Setup {
                 _ if v.get("open").and_then(Value::as_str).is_some() => {
                     Ok(Step::Open(v["open"].as_str().unwrap_or_default().to_owned()))
                 }
-                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
+                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"paste\": {...}}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
             })
             .collect::<Result<_, _>>()?;
         let mail = match file.get("mail") {
@@ -230,17 +248,7 @@ impl Setup {
                 _ => Err(at(&"\"drive\" lists paths of files: \"DCIM/100CANON/IMG_0001.JPG\"")),
             })
             .collect::<Result<_, _>>()?;
-        Ok(Setup {
-            docs: list("docs")?,
-            wakeups,
-            drive,
-            steps,
-            mail,
-            vault,
-            last_window,
-            fit,
-            dir: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
-        })
+        Ok(Setup { docs: list("docs")?, wakeups, drive, steps, mail, vault, last_window, fit, dir })
     }
 }
 
@@ -392,6 +400,11 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             Step::Open(label) => open = Some(label),
             Step::Press(key) => {
                 bridge.send(desktop.input(Input::Key { key: *key, mods: Mods::default() }).1);
+            }
+            Step::Paste(clip) => {
+                desktop.clipboard = clip.clone();
+                let cmd = Mods { logo: true, ..Mods::default() };
+                bridge.send(desktop.input(Input::Key { key: Key::Char('v'), mods: cmd }).1);
             }
             Step::Type(text) => {
                 for c in text.chars() {

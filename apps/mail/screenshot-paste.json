@@ -1,0 +1,20 @@
+{
+  "mail": true,
+  "window": "last",
+  "docs": [
+    {
+      "type": "Image",
+      "data": { "blob": { "$blob": { "file": "../photos/screenshot/photo-01.png" } }, "type": "image/png", "width": 320, "height": 240 }
+    }
+  ],
+  "steps": [
+    "New Mail",
+    { "type": "rosa@example.com" },
+    { "key": "tab" },
+    { "key": "tab" },
+    { "type": "The harbour last night" },
+    { "key": "tab" },
+    { "type": "Here it is, as promised." },
+    { "paste": { "text": "Harbour at dusk", "image": { "file": "../photos/screenshot/photo-01.png", "mime": "image/png", "width": 320, "height": 240 } } }
+  ]
+}
