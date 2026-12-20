@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
+<title>Tram &amp; <i>Notes</i></title><link>https://tram.example/</link><description>Rides &nbsp; routes</description>
+<item><title>Line 7</title><link>/line-7</link><guid isPermaLink="false">g7</guid><dc:creator>Ana</dc:creator><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate>
+<description>Short &lt;b&gt;teaser&lt;/b&gt;</description>
+<content:encoded><![CDATA[<p>Read <a href="more.html">more</a> <img src="/i/7.png" srcset="/i/7@2x.png 2x" alt="tram"></p><table><tr><td colspan=2>x</td></tr></table><iframe src="https://www.youtube.com/embed/abc"></iframe>]]></content:encoded>
+<enclosure url="https://pod.example/1.mp3" type="audio/mpeg" length="9"/></item>
+<item><title>No guid</title><pubDate>bad date</pubDate></item>
+</channel></rss>

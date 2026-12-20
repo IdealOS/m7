@@ -110,6 +110,33 @@ enum Line {
     Error(Error),
 }
 
+/// The sandbox net-fetch at `program` runs in: the network, but TCP to port
+/// 443 only (Landlock ABI 4+), nowhere to write, only the system's programs
+/// and libraries and the DNS files to read, its own user (when started by
+/// root), and capped memory. `tests/sandbox.rs` probes it.
+pub fn sandbox_spec(program: &Path) -> sandbox::Spec {
+    use sandbox::{Limit, SYSTEM_PATHS, Spec};
+    let mut read_exec: Vec<PathBuf> = SYSTEM_PATHS.iter().map(PathBuf::from).collect();
+    read_exec.extend(with_targets(DNS_FILES.iter().map(Path::new)));
+    if let Some(dir) = program.parent().filter(|d| !d.as_os_str().is_empty()) {
+        read_exec.push(dir.to_owned());
+    }
+    Spec {
+        network: true,
+        runtime_dir: None,
+        read_exec,
+        user: Some(FETCH_USER),
+        limits: vec![
+            (Limit::Memory, FETCH_MEMORY),
+            (Limit::FileSize, 0),
+            (Limit::OpenFiles, 32),
+            (Limit::CoreSize, 0),
+        ],
+        // HTTPS only: Landlock lets it connect to port 443 and nothing else.
+        connect_ports: vec![443],
+    }
+}
+
 /// Run net-fetch on `req`: the fetch's outcome, or why net-fetch itself failed.
 fn run(
     program: &Path,
@@ -120,26 +147,8 @@ fn run(
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/");
     if sandboxed {
-        use sandbox::{Limit, SYSTEM_PATHS, Sandbox, Spec};
-        let mut read_exec: Vec<PathBuf> = SYSTEM_PATHS.iter().map(PathBuf::from).collect();
-        read_exec.extend(with_targets(DNS_FILES.iter().map(Path::new)));
-        if let Some(dir) = program.parent().filter(|d| !d.as_os_str().is_empty()) {
-            read_exec.push(dir.to_owned());
-        }
-        let spec = Spec {
-            network: true,
-            runtime_dir: None,
-            read_exec,
-            user: Some(FETCH_USER),
-            limits: vec![
-                (Limit::Memory, FETCH_MEMORY),
-                (Limit::FileSize, 0),
-                (Limit::OpenFiles, 32),
-                (Limit::CoreSize, 0),
-            ],
-            // HTTPS only: Landlock lets it connect to port 443 and nothing else.
-            connect_ports: vec![443],
-        };
+        use sandbox::Sandbox;
+        let spec = sandbox_spec(program);
         let sb = Sandbox::prepare(&spec).map_err(|e| e.to_string())?;
         use std::os::unix::process::CommandExt;
         // SAFETY: enter only makes system calls, between fork and exec.

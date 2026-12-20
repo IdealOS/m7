@@ -57,3 +57,44 @@ jobs:
         with:
           name: bench
           path: target/bench/
+
+  # The feed worker reads strangers' feeds and pages (#340): each target
+  # fuzzed for 20 minutes a night, its corpus kept from night to night in the
+  # Actions cache. A crash fails the job and keeps its input as an artifact.
+  # The short run with every `cargo test` is crates/feedd/tests/robustness.rs.
+  feed-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [feed, article]
+    defaults:
+      run:
+        working-directory: crates/feedd/fuzz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/feedd/fuzz
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - uses: actions/cache/restore@v4
+        with:
+          path: crates/feedd/fuzz/corpus/${{ matrix.target }}
+          key: feed-fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: feed-fuzz-corpus-${{ matrix.target }}-
+      - name: Fuzz for 20 minutes
+        run: ./run.sh ${{ matrix.target }} 1200
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: crates/feedd/fuzz/corpus/${{ matrix.target }}
+          key: feed-fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: feed-fuzz-crash-${{ matrix.target }}
+          path: crates/feedd/fuzz/artifacts/

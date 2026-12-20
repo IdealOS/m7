@@ -262,6 +262,21 @@ fn summary_of(doc: &simplehtml::Doc, max: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
+/// The sandbox the worker at `program` runs in: the tightest, a helper's (no
+/// network, nowhere to write, nothing to read but the system's programs and
+/// libraries, its own user when started by root), with capped memory, open
+/// files and core dumps. `tests/sandbox.rs` probes it.
+pub fn sandbox_spec(program: &Path) -> sandbox::Spec {
+    use sandbox::{Limit, Spec};
+    let limits = vec![
+        (Limit::Memory, WORKER_MEMORY),
+        (Limit::FileSize, 0),
+        (Limit::OpenFiles, 16),
+        (Limit::CoreSize, 0),
+    ];
+    Spec::for_helper(program, WORKER_USER, limits)
+}
+
 /// Run `program`, the worker, on `xml` fetched from `url`, and check what it
 /// says. It's sandboxed unless `IDEALOS_NO_SANDBOX` is set.
 pub fn run(program: &Path, url: &str, xml: &[u8]) -> Result<Parsed, String> {
@@ -273,15 +288,7 @@ pub fn run_with(program: &Path, url: &str, xml: &[u8], sandboxed: bool) -> Resul
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/");
     if sandboxed {
-        use sandbox::{Limit, Sandbox, Spec};
-        let limits = vec![
-            (Limit::Memory, WORKER_MEMORY),
-            (Limit::FileSize, 0),
-            (Limit::OpenFiles, 16),
-            (Limit::CoreSize, 0),
-        ];
-        let sb =
-            Sandbox::prepare(&Spec::for_helper(program, WORKER_USER, limits)).map_err(|e| e.to_string())?;
+        let sb = sandbox::Sandbox::prepare(&sandbox_spec(program)).map_err(|e| e.to_string())?;
         use std::os::unix::process::CommandExt;
         // SAFETY: enter only makes system calls, between fork and exec.
         unsafe { cmd.pre_exec(move || sb.enter()) };
