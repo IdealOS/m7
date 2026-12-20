@@ -10,7 +10,9 @@
     "permissions": [
       { "type": "Todo", "access": ["read", "write", "create"] },
       { "type": "Project", "access": ["read", "write", "create"] },
-      { "type": "Area", "access": ["read", "write", "create"] }
+      { "type": "Area", "access": ["read", "write", "create"] },
+      { "type": "Event", "access": ["read"] },
+      { "type": "Calendar", "access": ["read"] }
     ]
   },
   "scripts": {

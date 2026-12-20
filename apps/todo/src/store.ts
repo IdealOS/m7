@@ -4,6 +4,7 @@
 
 import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
 import {
+  addDays,
   AREA,
   areaOf,
   blankTodo,
@@ -24,6 +25,7 @@ import {
   type Todo,
   type View,
 } from "./todo.ts";
+import { CALENDAR, calendarsOf, EVENT, eventsByDay, eventsOf, type DayEvent } from "./events.ts";
 
 /** Something that can be undone for a while: what it was, and the change sets that undo it. */
 interface Undoable {
@@ -35,6 +37,10 @@ export interface Store {
   todos: () => Todo[];
   projects: () => Project[];
   areas: () => Area[];
+  /** The calendar's events on each day from tomorrow on, for Upcoming. */
+  events: () => Map<Day, DayEvent[]>;
+  /** The device's time zone, that events' times are shown in. */
+  timeZone: string;
   ready: () => boolean;
   /** Whether a query's first result is still on its way (see `Live.loading`). */
   loading: () => boolean;
@@ -78,19 +84,37 @@ export function createStore(): Store {
   const todoDocs = db.live({ type: TODO, limit: 10_000 });
   const projectDocs = db.live({ type: PROJECT, limit: 1_000 });
   const areaDocs = db.live({ type: AREA, limit: 500 });
+  // The calendar's events (synced by maild), read-only: those that haven't
+  // ended by the time the window opened, and just the fields Upcoming shows.
+  const opened = Date.now();
+  const eventDocs = db.live({
+    type: EVENT,
+    where: { endMs: { $gte: opened - 86_400_000 } },
+    fields: ["calendar", "title", "allDay", "start", "end", "startMs", "endMs", "status", "deleted"],
+    limit: 5_000,
+  });
+  const calendarDocs = db.live({ type: CALENDAR, fields: ["calendarId", "color", "hidden"], limit: 500 });
   onCleanup(() => {
     todoDocs.close();
     projectDocs.close();
     areaDocs.close();
+    eventDocs.close();
+    calendarDocs.close();
   });
   const todos = memo(() => todoDocs().map(todoOf));
   const projects = memo(() => projectDocs().map(projectOf));
   const areas = memo(() => areaDocs().map(areaOf));
+  const timeZone = Temporal.Now.timeZoneId();
 
   // The day, kept current past midnight.
   const [today, setToday] = signal(dayOf(Date.now()));
   const clock = setInterval(() => setToday(dayOf(Date.now())), 60_000);
   onCleanup(() => clearInterval(clock));
+
+  const events = memo(() => {
+    const shown = eventsOf(eventDocs(), calendarsOf(calendarDocs()));
+    return eventsByDay(shown, addDays(today(), 1), addDays(today(), 120), timeZone);
+  });
 
   const [view, setView] = signal<View>({ kind: "today" });
   const [search, setSearch] = signal("");
@@ -128,6 +152,8 @@ export function createStore(): Store {
     todos,
     projects,
     areas,
+    events,
+    timeZone,
     ready: () => todoDocs.ready() && projectDocs.ready() && areaDocs.ready(),
     loading: () => todoDocs.loading() || projectDocs.loading() || areaDocs.loading(),
     today,
