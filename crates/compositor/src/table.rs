@@ -16,7 +16,8 @@
 //!
 //! Columns wider in all than the table scroll sideways: the header and the rows
 //! move together by the list's `_scroll_x` (trackpad, Shift-wheel, the Left and
-//! Right keys, or the thumb along the bottom).
+//! Right keys, or the thumb along the bottom). So does any list given a
+//! `content_width` wider than it (a document's pages, zoomed in).
 //!
 //! Everything here is geometry, worked out from props alone, so layout, drawing
 //! and hit-testing agree.
@@ -154,14 +155,16 @@ pub fn body(rect: Rect, p: &Props, m: Metrics) -> Rect {
     }
 }
 
-/// How wide a table's columns are in all, shown `view` wide: the view's width,
-/// or more when the columns don't fit (then it scrolls sideways).
+/// How wide a list's rows are, shown `view` wide: the view's width, or more
+/// when a table's columns don't fit or its `content_width` is wider (then it
+/// scrolls sideways).
 pub fn content_width(p: &Props, view: f32) -> f32 {
     let fixed: f32 = columns(p).iter().map(|c| c.width).sum();
-    view.max(fixed)
+    let wanted = p.get("content_width").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    view.max(fixed).max(wanted)
 }
 
-/// How far a table shown `view` wide can scroll sideways.
+/// How far a list shown `view` wide can scroll sideways.
 pub fn scroll_x_extent(p: &Props, view: f32) -> f32 {
     (content_width(p, view) - view).max(0.0)
 }
@@ -172,11 +175,11 @@ pub fn scroll_x(p: &Props, rect: Rect) -> f32 {
     at.clamp(0.0, scroll_x_extent(p, rect.w))
 }
 
-/// Where a table at `rect` draws the thumb of its sideways scrollbar, along the
-/// bottom, if its columns are wider than it: 4 pixels tall, 8 while dragged.
+/// Where a list at `rect` draws the thumb of its sideways scrollbar, along the
+/// bottom, if its rows are wider than it: 4 pixels tall, 8 while dragged.
 pub fn x_thumb(rect: Rect, p: &Props, m: Metrics) -> Option<Rect> {
     let content = content_width(p, rect.w);
-    if !is_table(p) || content <= rect.w + 0.5 {
+    if content <= rect.w + 0.5 {
         return None;
     }
     let view = body(rect, p, m);

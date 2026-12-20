@@ -420,6 +420,63 @@ test("an html page with onSelect asks for selection events and hears them", asyn
   assert.deepEqual(told, [{ text: "Hello" }, null]);
 });
 
+test("an html page's hosts and forms are the app's widgets, and a form sends its values", async () => {
+  const host = fresh();
+  const sent: unknown[] = [];
+  const commands: unknown[] = [];
+  const doc = {
+    version: 1,
+    nodes: [],
+    forms: [{ node: 1, action: "--review", hidden: [["app", "weather"]] }],
+    controls: [
+      { node: 2, form: 1, kind: "radio", name: "stars", value: "4" },
+      { node: 3, form: 1, kind: "radio", name: "stars", value: "5", checked: true },
+      { node: 4, form: 1, kind: "text", name: "title", placeholder: "Sum it up" },
+      { node: 5, form: 1, kind: "checkbox", name: "recommend" },
+      { node: 6, form: 1, kind: "select", name: "version", options: [{ value: "96", label: "96.2", selected: false }, { value: "97", label: "97.0", selected: true }] },
+      { node: 7, form: 1, kind: "submit" },
+    ],
+  };
+  const opened = openWindow({ title: "Store" }, () =>
+    html({
+      doc,
+      firstParty: true,
+      hosts: { install: button({ label: "Install" }) },
+      onSubmit: (f) => sent.push(f),
+      onCommand: (c) => commands.push(c),
+    }),
+  );
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const ops = host.commits().flat() as { op: string; id?: number; type?: string; props?: Record<string, unknown>; parent?: number; child?: number }[];
+  const created = ops.filter((o) => o.op === "create");
+  const page = created.find((o) => o.type === "html")!;
+  assert.ok(!("hosts" in page.props!) && !("onSubmit" in page.props!), "both stay in the app");
+  const hostsOf = created.filter((o) => o.type === "hstack" && ops.some((i) => i.op === "insert" && i.parent === page.id && i.child === o.id));
+  assert.deepEqual(hostsOf.map((o) => o.props!.host), ["install", "radio", "radio", "text", "checkbox", "select"]);
+  const field = created.find((o) => o.type === "text_field")!;
+  assert.equal(field.props!.placeholder, "Sum it up");
+  const select = created.find((o) => o.type === "select")!;
+  assert.equal(select.props!.value, "97.0", "the option the markup chose");
+
+  // The user types a title, turns the box on, picks the first radio and the other version.
+  const [radio4] = created.filter((o) => o.type === "checkbox" && created.indexOf(o) < created.indexOf(field));
+  const box = created.filter((o) => o.type === "checkbox").at(-1)!;
+  const event = (node: number, event: string, value: unknown) => host.streams[0].part({ kind: "event", node, event, value });
+  event(field.id!, "change", "Sunny");
+  event(box.id!, "change", true);
+  event(radio4.id!, "change", true);
+  event(select.id!, "change", "96.2");
+  event(page.id!, "command", { command: "--review" });
+  assert.deepEqual(sent, [
+    { action: "--review", values: [["app", "weather"], ["stars", "4"], ["title", "Sunny"], ["recommend", "on"], ["version", "96"]] },
+  ]);
+  // Another command is the app's, as before.
+  event(page.id!, "command", { command: "--share" });
+  assert.deepEqual(commands, [{ command: "--share" }]);
+});
+
 test("each keeps rows in step with a list: added, kept, reordered, removed", async () => {
   const host = fresh();
   const [items, setItems] = signal([{ id: "a", t: "A" }, { id: "b", t: "B" }]);

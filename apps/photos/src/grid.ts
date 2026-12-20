@@ -65,6 +65,8 @@ export function photoGrid(lib: GridLibrary, cols: () => number, control: ListCon
                   fit: "cover",
                   radius: 4,
                   class: () => (photo() && lib.picked().has(photo()!.id) ? "picked" : ""),
+                  // Thumbnails are upright; a photo turned in the viewer is turned here too.
+                  turn: () => photo()?.turn ?? 0,
                   onClick: () => {
                     const p = photo();
                     if (!p) return;

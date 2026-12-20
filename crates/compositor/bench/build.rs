@@ -12,6 +12,13 @@ const PAGES: &[&str] = &[
     "perf/digest.html",
     "corpus/mail/newsletter.html",
     "corpus/help/terminal-osctl.html",
+    // The stress pages: each of the newer drawing features in bulk.
+    "stress/corners.html",
+    "stress/pictures.html",
+    "stress/shadows.html",
+    "stress/gradients.html",
+    "stress/borders.html",
+    "stress/mixed.html",
 ];
 
 fn main() {
@@ -21,9 +28,10 @@ fn main() {
         let path = fixtures.join(page);
         println!("cargo::rerun-if-changed={}", path.display());
         let html = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{page}: {e}"));
-        // As their embedders normalize them: help pages are first-party, with
-        // the schemes IdealOS gives first-party pages.
-        let profile = if page.starts_with("corpus/help/") {
+        // As their embedders normalize them: help pages (and the stress
+        // pages, which use what only those get) are first-party, with the
+        // schemes IdealOS gives first-party pages.
+        let profile = if page.starts_with("corpus/help/") || page.starts_with("stress/") {
             simplehtml::Profile::FirstParty
         } else {
             simplehtml::Profile::Untrusted

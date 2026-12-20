@@ -760,3 +760,87 @@ async fn covers_asked_for_come_from_both_places_and_change_nothing() {
         assert!(matches!(s.next().await, Some(Err(_))));
     }
 }
+
+/// A stand-in for session on `c`'s broker: the documents it's asked to open.
+async fn session_stand_in(dir: &Path) -> std::sync::Arc<std::sync::Mutex<Vec<Value>>> {
+    let s = Client::connect(&dir.join("bus.sock")).await.unwrap();
+    s.claim(protocol::session::SERVICE).await.unwrap();
+    let mut requests = s.take_requests().unwrap();
+    let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = opened.clone();
+    tokio::spawn(async move {
+        while let Some(incoming) = requests.next().await {
+            if let bus_client::Incoming::Request { id, method, params, .. } = incoming {
+                assert_eq!(method, "open");
+                heard.lock().unwrap().push(params);
+                s.respond(id, Ok(Value::Null)).await.unwrap();
+            }
+        }
+    });
+    opened
+}
+
+#[tokio::test]
+async fn a_pdf_opened_is_imported_once_and_session_opens_its_document() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-open-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(files.join("Papers")).unwrap();
+    let readme = pdf::sample::pdf(&pdf::sample::Spec::default());
+    std::fs::write(files.join("Papers/readme.pdf"), &readme).unwrap();
+    std::fs::write(files.join("archive.zip"), b"PK\x03\x04").unwrap();
+    let c = start(&dir.0, &files).await;
+    let opened = session_stand_in(&dir.0).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+
+    // Opened from a folder: imported, with its pages' text, and opened.
+    let r = call(&c, "open", json!({"source": source, "path": "Papers/readme.pdf"})).await.unwrap();
+    let doc = r["doc"].as_str().unwrap().to_owned();
+    let pdfs = docs(&c, "Document").await;
+    assert_eq!(pdfs.len(), 1);
+    assert_eq!(pdfs[0].id, doc);
+    assert!(!docs(&c, "DocumentText").await.is_empty(), "its pages' text, for search");
+    assert_eq!(*opened.lock().unwrap(), [json!({"doc": doc})]);
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.total), (1, 1));
+
+    // Again: the same document, not another.
+    let r = call(&c, "open", json!({"source": source, "path": "Papers/readme.pdf"})).await.unwrap();
+    assert_eq!(r["doc"], doc.as_str());
+    assert_eq!(docs(&c, "Document").await.len(), 1);
+    assert_eq!(finished(&c).await.skipped, 1);
+
+    // The same bytes sent by another service (maild, an attachment): the same
+    // document again; new bytes, a new one, called by their name.
+    let send = |bytes: Vec<u8>, name: &str| {
+        let fd = bus_client::service::memory_file(&bytes).unwrap();
+        c.request_with(
+            protocol::import::SERVICE,
+            "open_file",
+            json!({"name": name, "from": "Mail"}),
+            vec![fd],
+            None,
+        )
+    };
+    let r = send(readme.clone(), "readme.pdf").await.unwrap();
+    assert_eq!(r.result["doc"], doc.as_str());
+    let other = pdf::sample::pdf(&pdf::sample::Spec { looped_outline: true, ..pdf::sample::Spec::default() });
+    let r = send(other, "../../trail map.pdf").await.unwrap();
+    let new = r.result["doc"].as_str().unwrap().to_owned();
+    assert_ne!(new, doc);
+    let made = docs(&c, "Document").await.into_iter().find(|d| d.id == new).unwrap();
+    assert_eq!(
+        (made.data["source"]["from"].as_str(), made.data["source"]["path"].as_str()),
+        (Some("Mail"), Some("trail map.pdf"))
+    );
+    assert_eq!(opened.lock().unwrap().len(), 4);
+    let left = std::fs::read_dir(dir.0.join("mounts")).map(|d| d.count()).unwrap_or(0);
+    assert_eq!(left, 0, "nothing left of the copies");
+
+    // Not a file that's opened this way, or not there: refused, nothing opened.
+    for path in ["archive.zip", "Papers", "gone.pdf"] {
+        assert!(call(&c, "open", json!({"source": source, "path": path})).await.is_err(), "{path}");
+    }
+    let e = send(b"not a pdf".to_vec(), "fake.pdf").await.unwrap_err();
+    assert!(e.to_string().contains("not a PDF"), "{e}");
+    assert_eq!(opened.lock().unwrap().len(), 4);
+}

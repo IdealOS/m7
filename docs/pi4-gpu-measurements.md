@@ -384,6 +384,31 @@ Drawn onto the screen, every animation runs at about 21 to 25 fps on the GPU alo
 The first minimize costs about 16 to 19 ms more than later ones: a first-use cost,
 but nowhere near the 200 ms the estimate feared, and smaller than the frame itself.
 
+#### Genie against Scale (#162)
+
+On 2026-12-20, main b3b543bc, `tools/pi-bench drag-bench 192.168.86.51 --runs 2
+--size 3440x1440 --desktop real --animate --cycles 5`, with and without `--genie`
+and `--buffered`. Reports `drag-bench-192.168.86.51-20261220-035729.md` (Scale,
+drawn on), `…-035815.md` (Genie, drawn on), `…-035905.md` (Scale, buffered) and
+`…-035950.md` (Genie, buffered). Whole-frame ms, run 2 (run 1 was within 2% on
+p50s), with the share of the screen redrawn:
+
+| Drawn | Animation | Scale p50 | Scale p95 | Genie p50 | Genie p95 | Redrawn, Scale / Genie |
+|---|---|---|---|---|---|---|
+| on the screen | minimize | 40.26 | 59.39 | 41.14 | 59.63 | 23% / 28% |
+| | restore | 41.62 | 59.78 | 41.86 | 60.97 | 20% / 28% |
+| buffered | minimize | 15.23 | 21.00 | **17.48** | 21.36 | 15% / 22% |
+| | restore | 17.63 | 32.34 | 18.05 | **19.82** | 15% / 23% |
+
+Genie costs about as much as Scale. Drawn onto the screen, both are bound by
+drawing the desktop under the window (34 to 37 ms GPU), and the bent window adds
+under 1 ms. Buffered, Genie's median frame is 2.3 ms more on minimize (GPU p50
+15.8 against 13.6 ms). Its redrawn area is one box around the window and its
+entry, a third bigger than Scale's. Genie runs 400 ms against Scale's 250, so it
+draws more frames, at the same 50 to 60 fps. Narrowing its damage to the funnel
+(bands that follow its sides) would win back most of the 2 ms. It isn't worth
+doing at these numbers.
+
 ### A4. The planes
 
 From `tools/pi-report` (`192.168.86.51-20261207-154105.md`): vc4 offers **16

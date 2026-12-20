@@ -9,9 +9,9 @@
 import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
 import { added, ALBUM, albumsOf, freshName, linksTo, moved, photosIn, without, type Album } from "./albums.ts";
 import { BACKGROUND_KEY, photoBackground } from "./background.ts";
-import { FIELDS, newestFirst, photoOf, stepped, type Photo } from "./photos.ts";
+import { FIELDS, newestFirst, photoOf, stepped, turned, type Photo } from "./photos.ts";
 
-/** How long Undo is offered after a delete, in milliseconds. */
+/** How long Undo is offered after a change, in milliseconds. */
 const UNDO_FOR = 10_000;
 
 export interface Library {
@@ -60,6 +60,8 @@ export interface Library {
   step(by: number): void;
 
   setFavorite(p: Photo, on: boolean): void;
+  /** Turn a photo `by` quarter turns clockwise (-1 is a quarter left), offering Undo. */
+  turn(p: Photo, by: number): void;
   /** Delete a photo, offering Undo for a while. The viewer moves to the next one. */
   remove(p: Photo): void;
   /** What Undo would bring back ("Deleted 0201y"), or null when there's nothing to undo. */
@@ -219,6 +221,14 @@ export function createLibrary(): Library {
     setFavorite: (p, on) => {
       setProblem("");
       db.update(p.id, { favorite: on ? true : null }).catch(fail);
+    },
+    turn: (p, by) => {
+      setProblem("");
+      const turn = turned(p.turn ?? 0, by);
+      db.update(p.id, { turn: turn === 0 ? null : turn })
+        .then(() => latest(p.id))
+        .then((cs) => offer(by < 0 ? "Turned left" : "Turned right", cs))
+        .catch(fail);
     },
     remove: (p) => {
       setProblem("");

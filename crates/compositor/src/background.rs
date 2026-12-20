@@ -1,6 +1,7 @@
 //! The desktop background, as the `desktop.background` setting chooses it: the
 //! theme's gradient (with no setting), a colour, a gradient, a photo, a gradient
-//! that slowly drifts through a palette, or snow falling over a night sky.
+//! that slowly drifts through a palette, snow falling over a night sky, or the
+//! Earth as the sun lights it now.
 //!
 //! The still kinds are props on the desktop's rect (and, for a photo, an image node
 //! over it): once drawn they cost nothing, as damage leaves them alone. The animated
@@ -13,6 +14,12 @@
 //! Snow is drawn by `particles.wgsl`: each flake's place is a formula of the time and
 //! its number, worked out in the vertex shader, so nothing but the time is uploaded
 //! per frame and there is no state to keep.
+//!
+//! The globe is the desktop's built-in `globe` effect (`globe.wgsl`) on a shader
+//! node over the desktop's rect, with a day map as its source and a night-lights
+//! map as its backdrop. Its clock only says when to look at the time again: the
+//! sun's place comes from the wall clock ([`crate::sun`]), so the globe is right
+//! after a pause without catching up.
 
 use std::time::{Duration, Instant};
 
@@ -40,6 +47,9 @@ pub fn grain_from(value: Option<&Value>) -> f32 {
 pub const DRIFT_RATE: Duration = Duration::from_millis(250);
 /// How often snow moves.
 pub const SNOW_RATE: Duration = Duration::from_millis(33);
+/// How often the globe turns: the Earth turns a quarter of a degree a minute,
+/// so every 10 s its middle moves about half a pixel on a 1440-pixel globe.
+pub const GLOBE_RATE: Duration = Duration::from_secs(10);
 /// The slowest a budget (see [`within_budget`]) makes an animated background go:
 /// slower, falling snow stops looking like it falls.
 pub const SLOWEST: Duration = Duration::from_millis(100);
@@ -246,6 +256,14 @@ const DRIFT_FRAME_SECS: f32 = 30.0;
 /// The colours under the snow: a night sky, darkest at the top.
 const NIGHT: [&str; 3] = ["#070b1a", "#16244a", "#3b4f78"];
 
+/// Round the globe: space, nearly black.
+const SPACE: &str = "#02040a";
+/// How much of the screen's shorter side the globe spans.
+const GLOBE_SIZE: f32 = 0.84;
+/// The latitude the globe is seen from without a place set: a little north,
+/// where most land is.
+const GLOBE_LAT: f32 = 20.0;
+
 /// What the desktop shows.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum Background {
@@ -282,6 +300,15 @@ pub enum Background {
         fit: Fit,
         fill: Rgba,
     },
+    /// The Earth lit as it is now, from two whole-world maps (blob SHA-256s):
+    /// the day side and the night side's lights.
+    Globe {
+        day: String,
+        night: String,
+        /// The latitude and longitude it's seen from: without one, from
+        /// [`GLOBE_LAT`] and the longitude the time zone's offset puts it at.
+        view: Option<(f32, f32)>,
+    },
 }
 
 impl Background {
@@ -295,10 +322,16 @@ impl Background {
     /// {"kind": "drift", "palette": "sunset", "speed": "slow"}
     /// {"kind": "snow", "density": "medium", "speed": "medium"}
     /// {"kind": "photo", "blob": "<sha-256>", "fit": "cover", "fill": "#000000"}
+    /// {"kind": "globe", "day": "<sha-256>", "night": "<sha-256>", "lat": 37.8, "lon": -122.4}
     /// ```
     pub fn parse(value: Option<&Value>) -> Background {
         let Some(v) = value.filter(|v| v.is_object()) else { return Background::Theme };
         let color = |key: &str| v.get(key).and_then(Value::as_str).and_then(Rgba::parse);
+        let hash = |key: &str| {
+            let blob = v.get(key).and_then(Value::as_str).unwrap_or("");
+            (blob.len() == 64 && blob.bytes().all(|b| b.is_ascii_hexdigit()))
+                .then(|| blob.to_ascii_lowercase())
+        };
         match v.get("kind").and_then(Value::as_str) {
             Some("color") => color("color").map_or(Background::Theme, Background::Color),
             Some("gradient") => {
@@ -326,17 +359,24 @@ impl Background {
                 settle: v.get("settle").and_then(Value::as_bool).unwrap_or(true),
             },
             Some("photo") => {
-                let blob = v.get("blob").and_then(Value::as_str).unwrap_or("");
-                let is_hash = blob.len() == 64 && blob.bytes().all(|b| b.is_ascii_hexdigit());
-                if !is_hash {
-                    return Background::Theme;
-                }
+                let Some(blob) = hash("blob") else { return Background::Theme };
                 let fit = match v.get("fit").and_then(Value::as_str) {
                     Some("contain") => Fit::Contain,
                     _ => Fit::Cover,
                 };
                 let fill = color("fill").unwrap_or(Rgba::BLACK);
-                Background::Photo { blob: blob.to_ascii_lowercase(), fit, fill }
+                Background::Photo { blob, fit, fill }
+            }
+            Some("globe") => {
+                let (Some(day), Some(night)) = (hash("day"), hash("night")) else { return Background::Theme };
+                let degrees = |key: &str, max: f64| {
+                    v.get(key)
+                        .and_then(Value::as_f64)
+                        .filter(|d| d.is_finite() && d.abs() <= max)
+                        .map(|d| d as f32)
+                };
+                let view = degrees("lat", 90.0).zip(degrees("lon", 180.0));
+                Background::Globe { day, night, view }
             }
             _ => Background::Theme,
         }
@@ -351,6 +391,7 @@ impl Background {
             Background::Drift { .. } => "drift",
             Background::Snow { .. } => "snow",
             Background::Photo { .. } => "photo",
+            Background::Globe { .. } => "globe",
         }
     }
 
@@ -359,6 +400,7 @@ impl Background {
         match self {
             Background::Drift { .. } => Some(DRIFT_RATE),
             Background::Snow { .. } => Some(SNOW_RATE),
+            Background::Globe { .. } => Some(GLOBE_RATE),
             _ => None,
         }
     }
@@ -368,10 +410,12 @@ impl Background {
     /// switching kinds leaves nothing of the last one behind.
     ///
     /// Grain is the backdrop's, which draws only gradients, so with grain a flat
-    /// colour is a gradient from it to itself. A photo has none: it covers the rect.
+    /// colour is a gradient from it to itself. A photo or the globe has none: it
+    /// covers the rect.
     pub fn desktop_props(&self, t: f32, grain: f32) -> Value {
         let mut props = self.plain_props(t);
-        let grain = if matches!(self, Background::Photo { .. }) { 0.0 } else { grain.clamp(0.0, 1.0) };
+        let covered = matches!(self, Background::Photo { .. } | Background::Globe { .. });
+        let grain = if covered { 0.0 } else { grain.clamp(0.0, 1.0) };
         if grain > 0.0 && props["gradient"].is_null() {
             props["gradient"] = json!([props["color"], props["color"]]);
         }
@@ -414,6 +458,7 @@ impl Background {
                 gradient(&colors, None, 180.0)
             }
             Background::Photo { fill, .. } => flat(*fill),
+            Background::Globe { .. } => flat(Rgba::parse(SPACE).expect("a colour")),
         }
     }
 
@@ -440,6 +485,32 @@ impl Background {
             }
             _ => None,
         }
+    }
+
+    /// The globe's maps, day then night, for the shader node over the desktop rect.
+    pub fn globe_maps(&self) -> Option<(&str, &str)> {
+        match self {
+            Background::Globe { day, night, .. } => Some((day, night)),
+            _ => None,
+        }
+    }
+
+    /// The `globe` effect's parameters at `now`, `utc_offset` seconds east of
+    /// Greenwich by the clock (which, without a place set, says where it's seen
+    /// from: 15° an hour).
+    pub fn globe_params(&self, now: std::time::SystemTime, utc_offset: i64) -> Option<Value> {
+        let Background::Globe { view, .. } = self else { return None };
+        let (sun_lat, sun_lon) = crate::sun::subsolar_at(now);
+        let zone_lon = ((utc_offset as f32 / 240.0) + 180.0).rem_euclid(360.0) - 180.0;
+        let (view_lat, view_lon) = view.unwrap_or((GLOBE_LAT, zone_lon));
+        Some(json!({
+            "sun_lat": sun_lat,
+            "sun_lon": sun_lon,
+            "view_lat": view_lat,
+            "view_lon": view_lon,
+            "size": GLOBE_SIZE,
+            "space": SPACE,
+        }))
     }
 
     /// The photo to show over the desktop rect, and how it fits.
@@ -485,6 +556,8 @@ pub struct Flake {
     /// Where it starts down and across its loop, 0 to 1.
     start_y: f32,
     start_x: f32,
+    /// Physical pixels a logical one.
+    scale: f32,
 }
 
 impl Flake {
@@ -501,12 +574,15 @@ impl Flake {
             phase: flake_hash(seed.wrapping_add(2)) * std::f32::consts::TAU,
             start_y: flake_hash(seed.wrapping_add(3)),
             start_x: flake_hash(seed.wrapping_add(4)),
+            scale,
         }
     }
 
-    /// How far past the frame's edges it goes before wrapping round.
+    /// How far past the frame's edges it goes before wrapping round: in
+    /// proportion to the scale, so the flake is in the same place on the screen
+    /// at any scale.
     fn room(&self) -> f32 {
-        2.0 * self.radius + 2.0
+        2.0 * self.radius + 2.0 * self.scale
     }
 
     /// Its centre's distance down a frame `vh` physical pixels tall at `time`
@@ -819,6 +895,55 @@ mod tests {
     }
 
     #[test]
+    fn a_globe_needs_both_maps_and_may_be_seen_from_a_place() {
+        let (day, night) = ("a".repeat(64), "B".repeat(64));
+        assert_eq!(
+            Background::parse(Some(&json!({"kind": "globe", "day": day, "night": night}))),
+            Background::Globe { day: day.clone(), night: "b".repeat(64), view: None }
+        );
+        assert_eq!(Background::parse(Some(&json!({"kind": "globe", "day": day}))), Background::Theme);
+        assert_eq!(
+            Background::parse(Some(&json!({"kind": "globe", "day": day, "night": "../x"}))),
+            Background::Theme
+        );
+        let place = json!({"kind": "globe", "day": day, "night": night, "lat": 37.5, "lon": -122.0});
+        assert!(matches!(
+            Background::parse(Some(&place)),
+            Background::Globe { view: Some((37.5, -122.0)), .. }
+        ));
+        // A place off the Earth, or half of one, is no place.
+        let off = json!({"kind": "globe", "day": day, "night": night, "lat": 95, "lon": 0});
+        assert!(matches!(Background::parse(Some(&off)), Background::Globe { view: None, .. }));
+        let half = json!({"kind": "globe", "day": day, "night": night, "lat": 10});
+        assert!(matches!(Background::parse(Some(&half)), Background::Globe { view: None, .. }));
+        let globe = Background::parse(Some(&place));
+        assert_eq!((globe.kind(), globe.rate()), ("globe", Some(GLOBE_RATE)));
+        assert_eq!(globe.globe_maps(), Some((day.as_str(), "b".repeat(64).as_str())));
+        assert!(globe.desktop_props(0.0, 0.5)["gradient_grain"].is_null(), "the globe covers the grain");
+    }
+
+    #[test]
+    fn the_globe_is_lit_by_the_sun_now_and_seen_from_the_time_zone() {
+        let globe = Background::Globe { day: "0".repeat(64), night: "1".repeat(64), view: None };
+        // 2026-12-21 20:50 UTC: the December solstice, sun over the Pacific.
+        let at = std::time::UNIX_EPOCH + Duration::from_secs(1_797_886_200);
+        let p = globe.globe_params(at, -8 * 3600).expect("a globe");
+        let (sun_lat, sun_lon) = crate::sun::subsolar_at(at);
+        assert!((p["sun_lat"].as_f64().unwrap() - sun_lat).abs() < 1e-9 && (sun_lat + 23.44).abs() < 0.05);
+        assert!((p["sun_lon"].as_f64().unwrap() - sun_lon).abs() < 1e-9);
+        // Pacific time: seen from 120 W, a little north.
+        assert_eq!((p["view_lat"].as_f64(), p["view_lon"].as_f64()), (Some(20.0), Some(-120.0)));
+        // East of the date line's wrap: UTC+13 is 165 W, not 195 E.
+        let tonga = globe.globe_params(at, 13 * 3600).unwrap();
+        assert_eq!(tonga["view_lon"].as_f64(), Some(-165.0));
+        // A place set wins over the time zone.
+        let set = Background::Globe { day: "0".repeat(64), night: "1".repeat(64), view: Some((51.5, 0.0)) };
+        let p = set.globe_params(at, -8 * 3600).unwrap();
+        assert_eq!((p["view_lat"].as_f64(), p["view_lon"].as_f64()), (Some(51.5), Some(0.0)));
+        assert_eq!(Background::Theme.globe_params(at, 0), None);
+    }
+
+    #[test]
     fn a_budget_slows_an_animation_on_a_big_screen_only() {
         const MP: f64 = 1_000_000.0;
         assert_eq!(budget_for("V3D 4.2.14.0"), Some(V3D_BUDGET));
@@ -854,6 +979,7 @@ mod tests {
             Background::Drift { palette: 2, speed: Speed::Medium },
             Background::Snow { density: Density::Medium, speed: Speed::Medium, settle: true },
             Background::Photo { blob: "0".repeat(64), fit: Fit::Cover, fill: Rgba::BLACK },
+            Background::Globe { day: "0".repeat(64), night: "1".repeat(64), view: None },
         ];
         for k in kinds {
             let p = k.desktop_props(3.0, 0.0);
@@ -929,6 +1055,24 @@ mod tests {
         assert!(c.tick(t0 + ms(250), true, ms(250)));
         assert_eq!(c.seconds(), 0.25);
         assert_eq!(c.next_wake(), Some(t0 + ms(500)));
+    }
+
+    #[test]
+    fn a_flake_is_in_the_same_place_at_any_scale() {
+        // The background plane draws snow at half size (#716); landing works it out
+        // at the screen's scale.
+        let (w, h) = (3440.0, 1440.0);
+        for i in [0, 7, 123, 4567] {
+            for t in [0.0, 3.3, 600.0, 2047.0] {
+                let (a, b) = (Flake::new(i, 1.0), Flake::new(i, 0.5));
+                let (x, y) = (a.x(t, w), a.y(t, h));
+                let (hx, hy) = (b.x(t, w / 2.0) * 2.0, b.y(t, h / 2.0) * 2.0);
+                assert!(
+                    (x - hx).abs() < 0.05 && (y - hy).abs() < 0.05,
+                    "flake {i} at {t}: ({x}, {y}) vs ({hx}, {hy})"
+                );
+            }
+        }
     }
 
     #[test]

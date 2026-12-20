@@ -133,6 +133,7 @@ pub const MAX_BODY_BYTES: usize = 256 * 1024;
 /// | `disconnect` | none                | null: the tokens are forgotten (the mail stays) |
 /// | `sync`       | none                | null: a sync has started (or one is running) |
 /// | `backfill`   | [`BackfillParams`]  | null: older mail is fetched (back to `since`), or not; mail before `since` is removed here (not from Gmail) |
+/// | `open_attachment` | [`OpenAttachmentParams`] | [`crate::import::OpenResult`]: the attachment is a document and open in the app for its type |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -150,6 +151,20 @@ pub mod method {
     /// under way has come, in bytes; it ends when they're written to the
     /// email's `webImages`, or at once if it isn't waiting for them.
     pub const PICTURES: &str = "pictures";
+    /// Open an email's attachment in the app for its type: the first time,
+    /// fetched from Gmail and imported by importd's `open_file` (as a
+    /// `Document`, for a PDF), which opens it; after that, the same document
+    /// again, which the email's `attachmentDocs` names.
+    pub const OPEN_ATTACHMENT: &str = "open_attachment";
+}
+
+/// Params of `open_attachment`: attachment `index` (from 0, in the Email's
+/// `attachments`) of Email `email`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OpenAttachmentParams {
+    pub email: String,
+    pub index: usize,
 }
 
 /// Params of `pictures`: the Email's id.
@@ -174,6 +189,8 @@ pub mod code {
     /// `login` ended without an answer: it waited [`super::LOGIN_TIMEOUT_SECS`],
     /// or another `login` started.
     pub const ABANDONED: &str = "abandoned";
+    /// `open_attachment`: there's no such email, or attachment of it.
+    pub const NOT_FOUND: &str = "not_found";
 }
 
 /// What maild is doing.

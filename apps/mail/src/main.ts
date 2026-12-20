@@ -61,6 +61,8 @@ import {
   classifyFailure,
   classifyParams,
   summarizeParams,
+  openFailure,
+  opensInReader,
   summaryFailure,
   dateText,
   emailOf,
@@ -649,6 +651,22 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
         })
         .finally(() => setSummarizing(false));
     };
+    // Open a PDF attachment: maild fetches it and importd imports it as a
+    // Document, once (the email remembers which), and the Reader opens it,
+    // allowed only that one document.
+    const [openingAt, setOpeningAt] = signal(-1);
+    const [openError, setOpenError] = signal("");
+    const openAttachment = (index: number, name: string) => {
+      const x = e();
+      if (!x || openingAt() >= 0) return;
+      setOpeningAt(index);
+      setOpenError("");
+      request("mail", "open_attachment", { email: x.id, index }, { timeoutMs: 300_000 })
+        .catch((err: Error & { code?: string }) => {
+          if (e()?.id === x.id) setOpenError(openFailure(name, err.code, err.message));
+        })
+        .finally(() => setOpeningAt(-1));
+    };
     const shownId = untrack(e)?.id;
     if (shownId) {
       printers.set(shownId, print);
@@ -729,16 +747,24 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
         button({ label: "Discard", hidden: () => !e()?.sendError, onClick: () => e() && void db.remove(e()!.id) }),
       ),
       each(
-        () => e()?.attachments ?? [],
-        (a) => a.name + a.size,
+        () => (e()?.attachments ?? []).map((a, index) => ({ ...a, index })),
+        (a) => `${a.index} ${a.name}`,
         (a) =>
           hstack(
             { gap: 6, align: "center" },
             icon({ name: "paperclip", color: "$muted" }),
             label({ text: () => `${a().name}  ${sizeText(a().size)}`, size: 12, color: "$muted" }),
+            button({
+              icon: "book-open",
+              label: () => (openingAt() === a().index ? "Opening…" : "Open"),
+              class: "flat",
+              hidden: () => !opensInReader(a()) || e()?.outbox === true,
+              onClick: () => openAttachment(a().index, a().name),
+            }),
           ),
         { gap: 4 },
       ),
+      label({ text: openError, size: 12, class: "err", hidden: () => openError() === "" }),
       hstack(
         { gap: 6, hidden: () => !last() || e()?.outbox === true },
         button({ icon: "reply", label: "Reply", onClick: () => e() && write(replyDraft(e()!, me(), false)) }),

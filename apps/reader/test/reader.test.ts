@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GAP, layout, MAX_SIDE, pageTyped, percent, PX_PER_POINT, zoomIn, zoomOut } from "../src/layout.ts";
+import { GAP, layout, MAX_SIDE, pageShown, pageTyped, percent, PX_PER_POINT, zoomIn, zoomOut } from "../src/layout.ts";
 import { entriesFrom, entryAt } from "../src/contents.ts";
 import { MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
 import { shelfFrom } from "../src/shelf.ts";
@@ -35,6 +35,19 @@ test("a percentage is of the printed size, within what a surface can be and what
   assert.equal(huge.pages[0].height, MAX_SIDE, "never past a surface's side");
   const tiny = layout({ scale: 0.25 }, { width: 800, height: 1000 }, [LETTER]);
   assert.ok(1000 / tiny.rowHeight <= 10.01, `at most ten pages on screen, not ${1000 / tiny.rowHeight}`);
+});
+
+test("rows are as wide as the widest page and its gaps, so a page zoomed past the view scrolls sideways", () => {
+  const fit = layout({ fit: "width" }, { width: 636, height: 800 }, [LETTER, LANDSCAPE]);
+  assert.equal(fit.width, 636, "fitting the width fits the view");
+  const zoomed = layout({ scale: 1.5 }, { width: 636, height: 800 }, [LETTER, LANDSCAPE]);
+  assert.equal(zoomed.width, Math.round(792 * 1.5 * PX_PER_POINT) + 2 * GAP + 12);
+});
+
+test("the page shown is the first visible, but the last at the end", () => {
+  assert.equal(pageShown(0, 1, false), 1);
+  assert.equal(pageShown(8, 9, false), 9);
+  assert.equal(pageShown(8, 9, true), 10, "scrolled to the end: the last page");
 });
 
 test("zoom steps go in and out from wherever the zoom is", () => {
@@ -158,6 +171,66 @@ test("a link's text is found across lines, case, spaces and quotes aside", () =>
   assert.equal(selectedText(page, found), "peas\nSow in");
   assert.equal(find(page, "tomatoes"), null);
   assert.equal(find(page, " … "), null, "nothing to look for");
+});
+
+test("a later place the text comes on a page is found by its count", () => {
+  const twice = [line("Sow peas, then", 100), line("more PEAS later", 120)];
+  assert.deepEqual(find(twice, "peas", 1), { anchor: { line: 1, char: 5 }, focus: { line: 1, char: 9 } });
+  assert.equal(find(twice, "peas", 2), null);
+});
+
+import { indexPages, matchesIn, matchesSummary, MAX_MATCHES, snippetText } from "../src/matches.ts";
+
+test("finding words lists each match with its page, in page order, case aside", () => {
+  const pages = indexPages([
+    { page: 3, text: "Nothing to see" },
+    { page: 2, text: "Beans and peas\nSow PEAS in March" },
+    { page: 1, text: "Peas" },
+  ]);
+  const found = matchesIn(pages, "peas");
+  assert.deepEqual(
+    found.map((m) => [m.page, m.nth, m.hit]),
+    [
+      [1, 0, "Peas"],
+      [2, 0, "peas"],
+      [2, 1, "PEAS"],
+    ],
+  );
+  assert.deepEqual(found[2], { page: 2, nth: 1, before: "Beans and peas Sow ", hit: "PEAS", after: " in March" }, "line breaks as spaces");
+  assert.equal(matchesSummary(found), "3 matches on 2 pages");
+});
+
+test("a match is found across a line break and quotes, as a link's text is", () => {
+  const pages = indexPages([{ page: 1, text: "the \u201cQuick\nStart\u201d guide" }]);
+  const [m] = matchesIn(pages, "quick start");
+  assert.equal(m.hit, "Quick Start");
+  assert.equal(m.before, "the \u201c");
+  assert.equal(m.after, "\u201d guide");
+});
+
+test("an empty search, or one with no letters or digits, finds nothing", () => {
+  const pages = indexPages([{ page: 1, text: "a - b" }]);
+  assert.deepEqual(matchesIn(pages, ""), []);
+  assert.deepEqual(matchesIn(pages, "  - "), []);
+  assert.deepEqual(matchesIn(pages, "zebra"), []);
+  assert.equal(matchesSummary([]), "No matches");
+});
+
+test("a match's text is cut to a few words either side, at spaces", () => {
+  const long = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen";
+  const [m] = matchesIn(indexPages([{ page: 4, text: long }]), "nine");
+  assert.equal(m.before, "…six seven eight ");
+  assert.equal(snippetText(m), "…six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen…");
+  assert.equal(m.after, " ten eleven twelve thirteen fourteen fifteen sixteen…");
+});
+
+test("at most so many matches are listed, and the summary says so", () => {
+  const pages = indexPages([{ page: 1, text: "ab ".repeat(30) }, { page: 2, text: "ab" }]);
+  const some = matchesIn(pages, "ab", 5);
+  assert.equal(some.length, 5);
+  assert.equal(matchesSummary(some, 5), "The first 5 matches on 1 page");
+  assert.equal(matchesIn(pages, "AB").length, 31);
+  assert.equal(MAX_MATCHES, 1000);
 });
 
 import { summaryFailure, textOfPages, SUMMARY_SEND_CHARS } from "../src/summary-text.ts";

@@ -197,3 +197,76 @@ What to do next, by the table in [Reading the results](#reading-the-results):
 - **Canvases need a spatial index** for hit testing and culling, so input and
   the draw list cost what's on screen rather than what's in the window.
 
+
+## Canvas split, 2026-12-20 (#97)
+
+Where the ~25 ms of drawing a panning canvas goes. The canvas scene gained
+variants with the same 60-wide grid and 3,000 children: all rects, all labels,
+mixed with labels that draw, and mixed at zoom 1 instead of 0.5. Each row also
+gives the quads, text items and curve glyphs a frame drew (from `FrameStats`,
+which now counts curve instances), and the pixels the quad and backdrop shaders
+ran on over the screen's ("shaded").
+
+**The scene's labels never drew.** A canvas doesn't lay its children out, and
+the labels have a `w` but no `h`, so each is 0 px tall and draws nothing. The
+"3,000 children" rows here, in #353 and above were all rects and window: 7 texts
+(the window's chrome) and 0 curve glyphs. That scene is kept as it was so the
+numbers compare; the "text" rows give the same labels `h: 24`. The same is
+true of any app's canvas: a label in one needs a height or it shows nothing.
+
+Pi 4 (V3D 4.2.14.0, Vulkan), 1920x1080, 60 frames a row, compositor stopped,
+ondemand up to 1500 MHz, v3d 550 MHz, 52 to 55 °C, no under-voltage, kernel
+6.18.65-v8. slug-bench at 90cfa6f6 (this branch before the encode/GPU split
+columns), run with `tools/pi-slug-bench 192.168.86.51`. Run 2 of 2 below; run 1
+agreed within 1%. Times in ms.
+
+| Canvas, 3,000 children | Input | List | Draw | Worst | Items drawn | Quads | Texts | Curve glyphs | Shaded |
+|---|---:|---:|---:|---:|---|---:|---:|---:|---:|
+| as before (labels empty), panning | 15.08 | 2.75 | 23.17 | 46.54 | 647-700 | 564 | 7 | 0 | 1.65x |
+| as before (labels empty), zooming | 3.10 | 3.41 | 23.33 | 33.18 | 291-647 | 389 | 7 | 0 | 3.06x |
+| rects, panning | 15.46 | 2.74 | 24.57 | 45.39 | 647-700 | 625 | 7 | 0 | 1.71x |
+| rects, zooming | 3.18 | 3.35 | 24.57 | 36.21 | 293-647 | 430 | 7 | 0 | 3.25x |
+| labels, panning | 14.54 | 2.89 | 58.22 | 80.71 | 647-700 | 27 | 538 | 4,011 | 1.06x |
+| labels, zooming | 2.85 | 3.85 | 50.36 | 69.97 | 272-647 | 27 | 362 | 2,470 | 1.06x |
+| text (mixed, labels drawn), panning | 15.74 | 2.85 | 28.71 | 50.39 | 647-700 | 564 | 61 | 411 | 1.65x |
+| text, zooming | 3.07 | 3.37 | 27.69 | 41.12 | 291-647 | 389 | 42 | 246 | 3.06x |
+| zoom 1 (labels empty), panning | 5.55 | 1.51 | 22.46 | 30.96 | 190-218 | 184 | 7 | 0 | 2.35x |
+| zoom 1 (labels empty), zooming | 0.99 | 1.23 | 22.31 | 25.98 | 103-190 | 131 | 7 | 0 | 2.92x |
+| text, zoom 1, panning | 5.53 | 1.51 | 24.81 | 33.46 | 190-218 | 184 | 18 | 82 | 2.35x |
+| text, zoom 1, zooming | 1.02 | 1.26 | 24.71 | 29.53 | 104-190 | 131 | 16 | 64 | 2.92x |
+
+The first run (before the labels were fixed, same build otherwise) also had
+the window with the empty labels and no rects: **9.83 ms** to draw, 27 quads,
+1.06x shaded. The full reports are
+`image/output/reports/slug-bench-192.168.86.51-20261219-234302.md` (first) and
+`…-20261220-005555.md` (second) on the machine that ran them.
+
+What it shows:
+
+1. **The 23 ms measured so far is rects and the window, not text.** Rects only
+   draw in 24.6 ms; the window with nothing in its canvas, 9.8 ms. So ~600
+   rounded rects cost ~15 ms, and the window alone already takes ~60% of a
+   60 fps frame.
+2. **Rect cost follows neither count nor covered pixels alone.** At zoom 1
+   there are 3.4 times fewer rects covering more of the screen (2.35x shaded
+   against 1.71x), and drawing takes 22.5 ms against 24.6. Zooming rows shade
+   nearly twice the pixels of panning rows in the same time. A per-frame floor
+   (the window, at ~10 ms) plus a per-rect cost (~15 µs each at zoom 0.5) fits
+   panning; this run can't say how much of either is the renderer's CPU
+   encoding and how much the GPU: the draw column holds both. slug-bench now
+   prints that split (encode and gpu columns) for the next run.
+3. **Labels that draw cost ~12 µs a curve glyph.** Inside a canvas, text goes
+   through its transform and so is drawn from its curves at any size. The
+   real mixed scene's 411 glyphs add 5.5 ms (28.7 against 23.2); all labels,
+   4,011 glyphs, take 58 ms. At this scene's 10% labels, curves are a fifth of
+   the drawing; a canvas of mostly text would be curve-bound.
+4. **Input is 15 ms of a pan frame** in every variant at zoom 0.5 and 5.5 ms at
+   zoom 1 (fewer children on screen): hit testing still costs about what's in
+   view. With list (2.8 ms) and draw, a real pan frame is ~47 ms (21 fps).
+
+What it points to, for #97: drawing ~650 items again each pan frame can't fit
+16.7 ms on this GPU even without text (window floor ~10 ms, rects ~15 ms).
+Keeping the canvas's pixels and moving them while it pans (step 3 of the plan
+in #97) avoids all three costs during the gesture; drawing transformed-but-
+upright canvas text from the atlas would cut the text share, but not the rest.
+Next, the encode/gpu split says whether the per-rect cost is the CPU or the GPU.

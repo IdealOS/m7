@@ -958,8 +958,10 @@ Each document is read by a `pdf-worker` of its own, sandboxed as importd's
 reader is (384 MB, 20 s a page). A page that crashes it or takes too long fails
 alone (`failed`) and the worker starts again; three in a row close the document
 (`crashed`). Pages drawn are kept (64 MB in all), so scrolling back costs
-nothing. `osctl pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]`
-draws one the same way and says how long it took.
+nothing. `osctl pdf render DOC PAGES [--width W[,W2...]] [--height H] [--out FILE.png]`
+draws pages (`3`, `1-14`, `1,5`) the same way, in one document as the Reader does,
+and says how long each took; further widths resize each page as zooming does, and
+`--hold SECS` keeps them all attached that long, to look at pdfd's memory.
 
 ## print: printers and print jobs
 

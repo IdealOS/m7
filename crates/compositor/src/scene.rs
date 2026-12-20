@@ -543,6 +543,43 @@ pub struct QuadItem {
     /// own inset by the spread and moved by the offset, whose edge fades over
     /// `blur` either side. No border. Never opaque: see [`QuadItem::is_shadow`].
     pub inset: Option<Inset>,
+    /// Each corner's radii exactly, across and down (logical px): top left,
+    /// top right, bottom right, bottom left. For corners `radius` and
+    /// `square` can't say, elliptical or differing ones (an HTML page's):
+    /// drawn by the quad shader's full path, as quad.wgsl's `sd_corners`.
+    /// `radius` is then the largest of them, for what only needs to know
+    /// where the quad is surely filled.
+    pub corners: Option<Radii>,
+}
+
+/// Four corners' radii, each across and down, in sixteenths of a pixel (as
+/// simplehtml keeps them), up to [`Radii::MOST`]: plain data, so a
+/// [`QuadItem`] stays one to copy, with nothing to count or free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Radii([u16; 8]);
+
+impl Radii {
+    /// The largest radius kept, in pixels; one larger is kept as this.
+    pub const MOST: f32 = u16::MAX as f32 / 16.0;
+
+    pub fn new(c: [[f32; 2]; 4]) -> Radii {
+        let mut r = [0; 8];
+        for (i, v) in c.iter().flatten().enumerate() {
+            r[i] = (v.clamp(0.0, Radii::MOST) * 16.0).round() as u16;
+        }
+        Radii(r)
+    }
+
+    /// Top left, top right, bottom right, bottom left; each across and down.
+    pub fn get(&self) -> [[f32; 2]; 4] {
+        let v = |i: usize| self.0[i] as f32 / 16.0;
+        [[v(0), v(1)], [v(2), v(3)], [v(4), v(5)], [v(6), v(7)]]
+    }
+
+    /// These `s` times their size.
+    pub fn scaled(&self, s: f32) -> Radii {
+        Radii::new(self.get().map(|r| r.map(|v| v * s)))
+    }
 }
 
 /// Where an inset shadow's clear middle is, from its quad's rect (logical px).
@@ -1287,6 +1324,9 @@ pub struct ImageItem {
     /// The part of the picture drawn over `rect`, in fractions of its width and
     /// height: all of it ([`Rect::UNIT`]) unless `fit: cover` crops it.
     pub uv: Rect,
+    /// Quarter turns clockwise, 0 to 3, the picture is drawn turned by: an
+    /// image node's `turn`. `uv` is a part of the turned picture.
+    pub turn: u8,
     /// Or a shader node's effect, rendered for the node first (see
     /// [`crate::shader`]); `blob` then only names its texture.
     pub shader: Option<std::sync::Arc<crate::shader::ShaderSpec>>,
@@ -2463,6 +2503,52 @@ impl Scene {
         }
     }
 
+    /// Changes html node `id`'s page with `change`, which says whether it
+    /// changed anything: if so, the page is laid out again. The page's tree
+    /// is the app's, so this changes a copy; setting the doc again starts
+    /// from the app's tree.
+    fn change_html(&mut self, id: NodeId, change: impl FnOnce(&mut simplehtml::Doc) -> bool) {
+        let Some(doc) = self.html_docs.get_mut(&id) else { return };
+        let mut copy = (**doc).clone();
+        if change(&mut copy) {
+            *doc = Arc::new(copy);
+            self.html_laid.remove(&id);
+        }
+    }
+
+    /// Tells html node `id`'s page which of its hosts the app draws its own
+    /// widgets in (#1042): one for each of its children that names a host by
+    /// its `host` prop, in the page's order, so three children named
+    /// `rating` take the first three. Their fallback isn't drawn.
+    fn rehost(&mut self, id: NodeId) {
+        let Some(node) = self.nodes.get(&id).filter(|n| n.kind == NodeKind::Html) else { return };
+        let mut wanted: HashMap<&str, usize> = HashMap::default();
+        for c in &node.children {
+            if let Some(name) = self.nodes.get(c).and_then(|n| n.props.get("host")).and_then(Value::as_str) {
+                *wanted.entry(name).or_default() += 1;
+            }
+        }
+        let Some(doc) = self.html_docs.get(&id) else { return };
+        let hosted: Vec<simplehtml::NodeId> = doc
+            .hosts
+            .iter()
+            .filter(|h| {
+                wanted.get_mut(h.name.as_str()).is_some_and(|n| {
+                    let left = *n > 0;
+                    *n = n.saturating_sub(1);
+                    left
+                })
+            })
+            .map(|h| h.node)
+            .collect();
+        if hosted != doc.hosted {
+            self.change_html(id, |doc| {
+                doc.set_hosted(hosted);
+                true
+            });
+        }
+    }
+
     /// Opens or closes `<details>` node `details` of html node `id`'s page,
     /// as choosing its summary does. The page's tree is the app's, so this
     /// changes a copy, which the page is laid out again from; setting the
@@ -2746,6 +2832,22 @@ impl Scene {
                     if let Some(details) = props.remove("_toggle").and_then(|v| v.as_u64()) {
                         self.toggle_details(id, details);
                     }
+                    // A first-party page's dialogs and popovers (#1043): a
+                    // built-in command chosen, Escape, or a click outside.
+                    if let Some(button) = props.remove("_command").and_then(|v| v.as_u64()) {
+                        let viewport = props.remove("_viewport").and_then(|v| serde_json::from_value(v).ok());
+                        self.change_html(id, |doc| {
+                            doc.viewport = viewport.or(doc.viewport);
+                            u32::try_from(button).is_ok_and(|b| doc.run_command(b))
+                        });
+                    }
+                    if props.remove("_dismiss").is_some() {
+                        self.change_html(id, simplehtml::Doc::dismiss);
+                    }
+                    if props.remove("_hide_popovers").is_some() {
+                        self.change_html(id, simplehtml::Doc::hide_popovers);
+                    }
+                    self.rehost(id);
                 }
                 match self.nodes.get_mut(&id) {
                     Some(node) => node.props.extend(props),
@@ -2755,6 +2857,7 @@ impl Scene {
             SceneOp::Insert { parent, child, index } => {
                 self.insert(parent, child, index);
                 self.rescope_in(child);
+                self.rehost(parent);
             }
             SceneOp::Remove { parent, child } => {
                 if let Some(p) = self.nodes.get_mut(&parent) {
@@ -2763,8 +2866,15 @@ impl Scene {
                 if let Some(c) = self.nodes.get_mut(&child) {
                     c.parent = None;
                 }
+                self.rehost(parent);
             }
-            SceneOp::Destroy { id } => self.destroy(id),
+            SceneOp::Destroy { id } => {
+                let parent = self.nodes.get(&id).and_then(|n| n.parent);
+                self.destroy(id);
+                if let Some(parent) = parent {
+                    self.rehost(parent);
+                }
+            }
             SceneOp::Listen { .. } => {
                 // Event routing back over the bus arrives with the bus in M2.
             }
@@ -3366,10 +3476,11 @@ impl Scene {
     /// rectangle on screen, `parent`. `forced` places it (a virtual list's rows).
     fn place(&self, id: NodeId, node: &Node, parent: Rect, forced: Option<Rect>) -> Rect {
         let own = rect_of(&node.props);
-        let in_flow = node
-            .parent
-            .and_then(|p| self.nodes.get(&p))
-            .is_some_and(|p| crate::layout::container_kind(p.kind));
+        let parent_kind = node.parent.and_then(|p| self.nodes.get(&p)).map(|p| p.kind);
+        // An app's widget in a page's host element is placed by layout, in
+        // the host's box (#1042).
+        let hosted = parent_kind == Some(NodeKind::Html) && node.props.contains_key("host");
+        let in_flow = hosted || parent_kind.is_some_and(crate::layout::container_kind);
         let mut local = match (forced, self.layout.get(&id)) {
             (Some(f), _) => f,
             // Laid out by its parent container.
