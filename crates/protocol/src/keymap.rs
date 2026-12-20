@@ -1165,7 +1165,8 @@ mod tests {
 
     #[test]
     fn an_app_binds_only_its_own_and_the_standard_app_actions() {
-        let check = |json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app("org.idealos.mail");
+        let check =
+            |json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app("org.idealos.mail");
         assert_eq!(
             check(r#"{"Mod+Shift+A": "mail.archive", "Mod+R": "mail.reply", "Mod+Y": "redo"}"#),
             Ok(())
