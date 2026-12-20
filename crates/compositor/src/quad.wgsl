@@ -445,6 +445,26 @@ fn fs_full(in: VOut) -> @location(0) vec4<f32> {
     return gradient_quad(in, true);
 }
 
+// A quad with corners of their own and no gradient, nearly every one an HTML
+// page has: shade_exact() and nothing else, so it isn't held to fs_full's
+// threads (that shader's gradient code needs registers the Pi has few of).
+@fragment
+fn fs_exact(in: VOut) -> @location(0) vec4<f32> {
+    let n = in.instance;
+    var border_color = vec4<f32>(0.0);
+    if (in.params.y != 0.0) {
+        border_color = gradients[n].border_color;
+    }
+    let c = gradients[n].colors[0];
+    var fill = vec4<f32>(0.0);
+    if (c.a > 0.0) {
+        fill = vec4<f32>(to_linear(c.rgb / c.a), c.a);
+    }
+    let corners = gradients[n].corners;
+    let local = quad_pos(in.pos) - in.rect.xy;
+    return shade_exact(local, in.rect.zw, fill, border_color, in.params.yz, corners[0], corners[1]);
+}
+
 // --- A gradient border --------------------------------------------------------------
 //
 // The fill and the border's gradient in one pass, so the edge between them is one

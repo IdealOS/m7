@@ -555,6 +555,9 @@ enum Pipe {
     /// The gradient pipeline's other shader, for conic gradients and ones of
     /// more than eight stops ([`full_kind`]); the same instances.
     GradientFull,
+    /// The gradient pipeline's shader for quads with corners of their own
+    /// and no gradient (`fs_exact`): the same instances.
+    Exact,
     Border,
     BorderFull,
 }
@@ -698,6 +701,8 @@ pub struct Renderer {
     /// shader ([`full_kind`]).
     pipeline: wgpu::RenderPipeline,
     full_pipeline: wgpu::RenderPipeline,
+    /// Quads with corners of their own and no gradient ([`Pipe::Exact`]).
+    exact_pipeline: wgpu::RenderPipeline,
     /// Quads with a gradient border, and those that need the full shader.
     border_pipeline: wgpu::RenderPipeline,
     border_full_pipeline: wgpu::RenderPipeline,
@@ -1016,6 +1021,15 @@ impl Renderer {
             std::mem::size_of::<GradientInstance>() as u64,
             &gradient_attributes,
         );
+        let exact_pipeline = quad_pipeline(
+            "quad exact corners",
+            &read_layout,
+            "vs_main",
+            "fs_exact",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
         let border_attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
         let border_pipeline = quad_pipeline(
             "quad border",
@@ -1290,6 +1304,7 @@ impl Renderer {
             format,
             pipeline,
             full_pipeline,
+            exact_pipeline,
             plain_pipeline,
             border_pipeline,
             border_full_pipeline,
@@ -2462,7 +2477,10 @@ impl Renderer {
                             }
                             Instance::Gradient(quad) => {
                                 gradients.push(GradientInstance { clip, ..quad });
-                                let pipe = if full_kind(quad.params[3]) || quad.effects[1] == EXACT_CORNERS {
+                                let exact = quad.effects[1] >= EXACT_CORNERS;
+                                let pipe = if exact && quad.params[3] == KIND_NONE {
+                                    Pipe::Exact
+                                } else if exact || full_kind(quad.params[3]) {
                                     Pipe::GradientFull
                                 } else {
                                     Pipe::Gradient
@@ -2855,6 +2873,7 @@ impl Renderer {
                             Pipe::Plain => (&self.plain_pipeline, &self.instances),
                             Pipe::Gradient => (&self.pipeline, &self.gradient_instances),
                             Pipe::GradientFull => (&self.full_pipeline, &self.gradient_instances),
+                            Pipe::Exact => (&self.exact_pipeline, &self.gradient_instances),
                             Pipe::Border => (&self.border_pipeline, &self.border_instances),
                             Pipe::BorderFull => (&self.border_full_pipeline, &self.border_instances),
                         };
