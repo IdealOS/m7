@@ -75,7 +75,7 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 }
 fn premul(c: vec4f) -> vec4f { return vec4f(c.rgb * c.a, c.a); }
 fn tap(uv: vec2f) -> vec4f { return premul(textureSampleLevel(t, s, uv, 0.0)); }
-// As shader_prelude.wgsl's blurTex: a golden-angle disk worked out per tap.
+// As shader_prelude.wgsl's blurTex was before #370: a golden-angle disk worked out per tap.
 @fragment fn disk(in: V) -> @location(0) vec4f {
   var acc = vec4f(0.0);
   var wsum = 0.0;
@@ -117,18 +117,9 @@ const TAPS = array<vec3f, 64>(__TAPS__);
 ";
 
 /// The golden-angle disk's 64 taps, `(x, y, weight)`, the weights summing to 1:
-/// what the prelude's loop works out at every pixel.
+/// the prelude's fallback table.
 pub(super) fn disk_taps() -> Vec<[f32; 3]> {
-    let taps: Vec<[f32; 3]> = (0..64)
-        .map(|i| {
-            let fi = i as f32 + 0.5;
-            let rr = (fi / 64.0).sqrt();
-            let a = fi * 2.399_963_2;
-            [a.cos() * rr, a.sin() * rr, (-rr * rr * 2.0).exp()]
-        })
-        .collect();
-    let sum: f32 = taps.iter().map(|t| t[2]).sum();
-    taps.into_iter().map(|[x, y, w]| [x, y, w / sum]).collect()
+    compositor::shader::disk_taps()
 }
 
 fn variants_source() -> String {
@@ -329,6 +320,8 @@ impl Bench<'_> {
             a.0, a.1, b.0, b.1, a.0, a.1
         ));
         self.out.push("| --- | --- | --- | --- | --- |".into());
+        // The last of each: the radius a little different every frame, so the blur
+        // made ahead of the effect is made again each time (`"moving": true`).
         let mut runs: Vec<(&'static str, &'static str, Value)> =
             EFFECTS.iter().map(|&(name, code)| (name, code, json!({}))).collect();
         for (name, key) in [("blur", "radius"), ("frosted", "blur")] {
@@ -336,8 +329,11 @@ impl Bench<'_> {
             for r in RADII {
                 runs.push((name, code, json!({ key: r })));
             }
+            runs.push((name, code, json!({ key: 20.0, "moving": true })));
         }
         for (name, code, params) in runs {
+            let moving = params.get("moving").is_some();
+            let radius_key = params.as_object().and_then(|o| o.keys().find(|k| *k != "moving").cloned());
             let mut cells = Vec::new();
             let mut first = 0.0;
             for (i, &(w, h)) in SIZES.iter().enumerate() {
@@ -349,6 +345,9 @@ impl Bench<'_> {
                 for f in 0..self.warmup + self.frames {
                     // A new time each frame, so the runner draws it again.
                     spec.seconds = f as f32 / 60.0;
+                    if moving && let Some(k) = &radius_key {
+                        spec.params[k.as_str()] = json!(20.0 + (f % 2) as f32 * 0.25);
+                    }
                     let t0 = Instant::now();
                     if runner.run(self.device(), self.target.queue(), &spec, (w, h), 1.0).is_none() {
                         return Err(format!("effect {name} didn't run"));
