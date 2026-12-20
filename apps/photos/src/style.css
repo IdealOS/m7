@@ -17,3 +17,6 @@
 .flat:pressed { background: var(--control-pressed); border-color: transparent; }
 
 .err { color: var(--danger); }
+
+/* A photo picked in the grid, to add to an album or move within one. */
+.picked { border-color: var(--accent); border-width: 4px; }

@@ -5,13 +5,23 @@
 // anywhere show at once. Clicking one, or View, opens it full-window
 // (viewer.ts): the arrow keys step through, Escape goes back, and there it can
 // be made a favourite, captioned or deleted, with Undo for ten seconds.
+//
+// Albums (albums.ts) gather photos by hand. The toolbar's first menu shows
+// every photo or one album, in its own order. Select picks photos with clicks,
+// to add to an album, or in an album to move earlier or later, take out, or
+// make its cover. Every change to an album has Undo, as a delete does.
 
 import style from "./style.css";
-import { button, effect, hstack, label, listControl, memo, openWindow, signal, toolbar, untrack, vstack } from "@idealos/sdk";
+import { button, effect, hstack, label, listControl, memo, menu, openWindow, select, signal, toggle, toolbar, untrack, vstack } from "@idealos/sdk";
+import { albumDialog, type AlbumDraft } from "./albumdialog.ts";
+import { addOptions, NEW_ALBUM } from "./albums.ts";
 import { columns, photoGrid, rowFor } from "./grid.ts";
-import { createLibrary } from "./library.ts";
+import { createLibrary, type Library } from "./library.ts";
 import { photoCount } from "./photos.ts";
 import { viewer } from "./viewer.ts";
+
+/** What all photos is called in the album menu. */
+const ALL = "All photos";
 
 const [size, setSize] = signal({ width: 1180, height: 760 });
 
@@ -38,16 +48,32 @@ const win = await openWindow({ title: "Photos", width: 1180, height: 760, style,
     const c = cols();
     untrack(() => grid.scrollTo(rowFor(lib, c, first)));
   });
+  const [draft, setDraft] = signal<AlbumDraft | null>(null);
+  const saveDraft = (d: AlbumDraft) => {
+    setDraft(null);
+    if (d.kind === "new") void lib.createAlbum(d.name, d.photos);
+    else {
+      const a = lib.albums().find((x) => x.id === d.id);
+      if (a) lib.renameAlbum(a, d.name);
+    }
+  };
+  const picked = () => [...lib.picked()];
+  const empty = () => lib.ready() && lib.photos().length === 0;
   return vstack(
     { grow: 1, gap: 0 },
     toolbar(
       { align: "center" },
+      ...albumTools(lib, setDraft, picked),
       label({ text: () => (lib.ready() ? photoCount(lib.photos().length) : "Loading…"), color: "$muted", grow: 1 }),
       button({ icon: "maximize-2", label: "View", onClick: open, hidden: () => lib.photos().length === 0 }),
     ),
     vstack(
-      { padding: 40, hidden: () => !lib.ready() || lib.photos().length > 0 },
+      { padding: 40, hidden: () => !empty() || lib.album() !== undefined },
       label({ text: "No photos yet. Import some with Files: they'll show here by the date they were taken.", color: "$muted", align: "center" }),
+    ),
+    vstack(
+      { padding: 40, hidden: () => !empty() || lib.album() === undefined },
+      label({ text: "No photos in this album yet. Pick some in All photos with Select, then Add to album.", color: "$muted", align: "center" }),
     ),
     vstack({ grow: 1, hidden: () => lib.photos().length === 0 }, photos),
     hstack(
@@ -56,7 +82,73 @@ const win = await openWindow({ title: "Photos", width: 1180, height: 760, style,
       button({ label: "Undo", onClick: () => lib.undo(), hidden: () => lib.undoable() === null }),
     ),
     viewer(lib, size),
+    albumDialog({ draft, setDraft, save: saveDraft }),
   );
 });
+
+/**
+ * The toolbar's album controls: which album is shown, New album, Select, and
+ * what can be done with the photos picked (add them to an album; in an album,
+ * move them, take them out or make one the cover), and renaming or deleting
+ * the album shown.
+ */
+function albumTools(lib: Library, setDraft: (d: AlbumDraft) => void, picked: () => string[]) {
+  const inAlbum = () => lib.album() !== undefined;
+  const none = () => lib.picked().size === 0;
+  const withAlbum = (f: (a: NonNullable<ReturnType<Library["album"]>>) => void) => () => {
+    const a = lib.album();
+    if (a) f(a);
+  };
+  return [
+    select({
+      icon: "images",
+      options: () => [ALL, ...lib.albums().map((a) => a.name)],
+      value: () => lib.album()?.name ?? ALL,
+      onChange: (name) => lib.openAlbum(lib.albums().find((a) => a.name === name)?.id ?? null),
+      w: 200,
+    }),
+    button({
+      icon: "folder-plus",
+      label: "New album",
+      hidden: inAlbum,
+      onClick: () => setDraft({ kind: "new", name: "New album", photos: picked() }),
+    }),
+    toggle({ label: "Select", checked: lib.picking, onChange: (on) => lib.setPicking(on), hidden: () => lib.photos().length === 0 }),
+    menu({
+      icon: "plus",
+      label: "Add to album",
+      hidden: () => none() || inAlbum(),
+      options: () => addOptions(lib.albums()),
+      onChoose: (name) => {
+        if (name === NEW_ALBUM) setDraft({ kind: "new", name: "New album", photos: picked() });
+        else {
+          const a = lib.albums().find((x) => x.name === name);
+          if (a) lib.addTo(a, picked());
+          lib.setPicking(false);
+        }
+      },
+    }),
+    button({ icon: "arrow-left", label: "Earlier", hidden: () => none() || !inAlbum(), onClick: withAlbum((a) => lib.move(a, picked(), -1)) }),
+    button({ icon: "arrow-right", label: "Later", hidden: () => none() || !inAlbum(), onClick: withAlbum((a) => lib.move(a, picked(), 1)) }),
+    button({
+      icon: "image",
+      label: "Make cover",
+      hidden: () => lib.picked().size !== 1 || !inAlbum(),
+      onClick: withAlbum((a) => lib.setCover(a, picked()[0]!)),
+    }),
+    button({ icon: "minus", label: "Take out", hidden: () => none() || !inAlbum(), onClick: withAlbum((a) => lib.removeFrom(a, picked())) }),
+    menu({
+      icon: "ellipsis",
+      options: ["Rename album…", "Delete album"],
+      hidden: () => !inAlbum(),
+      onChoose: (what) => {
+        const a = lib.album();
+        if (!a) return;
+        if (what === "Delete album") lib.deleteAlbum(a);
+        else setDraft({ kind: "rename", id: a.id, name: a.name });
+      },
+    }),
+  ];
+}
 
 effect(() => setSize(win.size()));
