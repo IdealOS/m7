@@ -372,6 +372,16 @@ pub fn inline_images(msg: &Value) -> Vec<Inline> {
     body.inline
 }
 
+/// A Gmail message's attachments, as an `Email` keeps them (`{name, type,
+/// size, part}`), in the same order: index `i` here is index `i` there.
+pub fn attachments(msg: &Value) -> Vec<Value> {
+    let mut body = Body::default();
+    if let Some(p) = msg.get("payload") {
+        walk(p, &mut body, 0);
+    }
+    body.attachments
+}
+
 /// An `Email` document's data for a Gmail message (`format=full`), or None if
 /// it isn't one.
 pub fn email_from(msg: &Value) -> Option<Map<String, Value>> {

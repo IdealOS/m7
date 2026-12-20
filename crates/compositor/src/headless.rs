@@ -550,6 +550,53 @@ impl Offscreen {
         Ok(stats)
     }
 
+    /// [`Offscreen::render_aside`] without waiting for the GPU: the flag returned
+    /// turns true once it has drawn it, as seen the next time the device is polled
+    /// ([`Offscreen::poll`], or any wait). Something drawn at its own rate (the
+    /// background on its plane) so doesn't hold up input or the frame meanwhile.
+    pub fn submit_aside(
+        &mut self,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+    ) -> (FrameStats, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let stats = self.renderer.draw(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            view,
+            size,
+            scale,
+            list,
+            clear,
+            None,
+            false,
+        );
+        self.queue.submit(Some(encoder.finish()));
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = done.clone();
+        self.queue.on_submitted_work_done(move || flag.store(true, std::sync::atomic::Ordering::Release));
+        // Flushed to the GPU now, not at the next poll.
+        let _ = self.device.poll(wgpu::PollType::Poll);
+        (stats, done)
+    }
+
+    /// Let wgpu see what the GPU has finished, without waiting.
+    pub fn poll(&self) {
+        let _ = self.device.poll(wgpu::PollType::Poll);
+    }
+
+    /// Wait until the GPU has finished everything submitted.
+    pub fn wait_all(&self) -> Result<(), String> {
+        self.device
+            .poll(wgpu::PollType::Wait { submission_index: None, timeout: None })
+            .map(|_| ())
+            .map_err(|e| format!("poll: {e}"))
+    }
+
     /// The first half of [`Offscreen::render_to`]: record the frame and submit it,
     /// without waiting for the GPU. Pass the index to [`Offscreen::wait`] before the
     /// buffer is shown. Sets no [`Offscreen::timing`].

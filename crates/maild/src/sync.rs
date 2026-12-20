@@ -36,6 +36,9 @@ pub const EMAIL: &str = "Email";
 pub const THREAD: &str = "Thread";
 pub const LABEL: &str = "Label";
 pub const ACCOUNT: &str = "MailAccount";
+/// An email's field naming the document each attachment was opened as, by
+/// its index: `{"0": "<Document id>"}`. maild's own, kept across syncs.
+pub const ATTACHMENT_DOCS: &str = "attachmentDocs";
 
 /// An email's fields for knowing what's stored and merging labels: what bulk
 /// queries ask for, since whole emails (up to 512 KB of text and HTML each) would
@@ -750,9 +753,10 @@ impl<D: Docs> Engine<D> {
         }
         match existing {
             Some(d) => {
-                // The user's choice to see its pictures from the web, and
-                // those fetched, are the app's and maild's own, not Gmail's.
-                for k in ["showWebImages", "webImages"] {
+                // The user's choice to see its pictures from the web, those
+                // fetched, and the documents its attachments were opened as,
+                // are the app's and maild's own, not Gmail's.
+                for k in ["showWebImages", "webImages", ATTACHMENT_DOCS] {
                     if let Some(v) = d.data.get(k) {
                         data.entry(k).or_insert_with(|| v.clone());
                     }
@@ -1168,6 +1172,56 @@ impl<D: Docs> Engine<D> {
         self.refresh_threads(old_thread.into_iter().chain(new_thread)).await
     }
 
+    /// The document attachment `index` of email `id` was opened as before, if
+    /// it was (see [`Engine::note_opened`]).
+    pub async fn opened_as(&self, id: &str, index: usize) -> Result<Option<String>> {
+        let email = self.email(id).await?;
+        Ok(email
+            .data
+            .get(ATTACHMENT_DOCS)
+            .and_then(|d| d.get(index.to_string()))
+            .and_then(Value::as_str)
+            .map(str::to_owned))
+    }
+
+    /// Attachment `index` of email `id`: its name, type and bytes, fetched from
+    /// Gmail (the message again, since an attachment's id there may change).
+    pub async fn attachment(&self, id: &str, index: usize) -> Result<(String, String, Vec<u8>)> {
+        let email = self.email(id).await?;
+        let gid = text(&email, "gmailId").ok_or_else(|| Error::NotFound(id.to_owned()))?.to_owned();
+        let msg = {
+            let gid = gid.clone();
+            self.call(move |g| g.message(&gid, true)).await?
+        };
+        let found = message::attachments(&msg)
+            .into_iter()
+            .nth(index)
+            .ok_or_else(|| Error::NotFound(format!("{id}'s attachment {index}")))?;
+        let field = |k: &str| found.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let (name, mime, part) = (field("name"), field("type"), field("part"));
+        if part.is_empty() {
+            return Err(Error::NotFound(format!("{id}'s attachment {index}")));
+        }
+        let bytes = self.call(move |g| g.attachment(&gid, &part)).await?;
+        Ok((name, mime, bytes))
+    }
+
+    /// Attachment `index` of email `id` is document `doc` now: opening it again
+    /// opens that, and fetches nothing.
+    pub async fn note_opened(&self, id: &str, index: usize, doc: &str) -> Result<()> {
+        let mut docs = Map::new();
+        docs.insert(index.to_string(), doc.into());
+        let mut patch = Map::new();
+        patch.insert(ATTACHMENT_DOCS.into(), Value::Object(docs));
+        self.docs.update(id, patch).await?;
+        Ok(())
+    }
+
+    /// Email `id`.
+    async fn email(&self, id: &str) -> Result<Doc> {
+        self.one(EMAIL, json!({"$id": id})).await?.ok_or_else(|| Error::NotFound(id.to_owned()))
+    }
+
     /// Threads newest first (for tests and tools).
     pub async fn threads(&self, filter: Value) -> Result<Vec<Doc>> {
         let q = Query {
@@ -1239,6 +1293,29 @@ mod tests {
         let before = versions(&e).await;
         e.sync(&quiet).await.unwrap();
         assert_eq!(versions(&e).await, before);
+    }
+
+    #[tokio::test]
+    async fn an_attachment_is_fetched_to_open_and_the_document_it_became_is_kept() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let hike = e.one(EMAIL, json!({"subject": "Photos from the hike"})).await.unwrap().unwrap();
+        assert_eq!(hike.data["attachments"][1]["name"], "trail-map.pdf");
+        assert_eq!(e.opened_as(&hike.id, 1).await.unwrap(), None, "not opened yet");
+
+        let (name, mime, bytes) = e.attachment(&hike.id, 1).await.unwrap();
+        assert_eq!((name.as_str(), mime.as_str()), ("trail-map.pdf", "application/pdf"));
+        assert!(bytes.starts_with(b"%PDF-"), "the fake's PDFs are PDFs");
+        assert!(matches!(e.attachment(&hike.id, 5).await, Err(Error::NotFound(_))));
+        assert!(matches!(e.attachment("nobody", 0).await, Err(Error::NotFound(_))));
+
+        // Opened as a document: the email remembers it, through a full sync too.
+        e.note_opened(&hike.id, 1, "doc-1").await.unwrap();
+        assert_eq!(e.opened_as(&hike.id, 1).await.unwrap().as_deref(), Some("doc-1"));
+        assert_eq!(e.opened_as(&hike.id, 0).await.unwrap(), None);
+        e.full_sync(&quiet).await.unwrap();
+        assert_eq!(e.opened_as(&hike.id, 1).await.unwrap().as_deref(), Some("doc-1"));
     }
 
     #[tokio::test]

@@ -187,6 +187,12 @@ export function importable(e: Entry): boolean {
   return e.kind !== "other";
 }
 
+/** Whether an entry can be opened from here: a PDF, which importd imports (once:
+ * it goes by the contents) and session opens in the Reader. */
+export function openable(e: Entry): boolean {
+  return e.kind === "pdf";
+}
+
 /** An entry's size for the Size column: "" for a folder. */
 export function sizeText(e: Entry): string {
   return e.kind === "folder" ? "" : size(e.size);

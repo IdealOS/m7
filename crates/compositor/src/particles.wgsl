@@ -58,7 +58,10 @@ fn vs_main(@builtin(vertex_index) vi: u32, @location(0) flake: u32) -> VOut {
     let freq = mix(0.25, 0.8, hash(seed + 1u));       // radians a second
     let phase = hash(seed + 2u) * 6.2831853;
     let size = globals.viewport;
-    let room = 2.0 * radius + 2.0;
+    // In proportion to the scale, as everything here is: a flake is in the same
+    // place on the screen at any scale (the background plane draws snow at half
+    // size, #716, and background::Flake lands it where it's seen).
+    let room = 2.0 * radius + 2.0 * snow.scale;
     let span = size + 2.0 * room;
     let y = fract(hash(seed + 3u) + snow.time * fall / span.y) * span.y - room;
     let drift = sin(snow.time * freq + phase) * sway;

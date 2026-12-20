@@ -976,3 +976,138 @@ fn a_page_for_a_newer_api_is_shown_as_its_text() {
     );
     assert!(!shown(&d).contains(crate::html::AS_TEXT), "its own version: laid out as made");
 }
+
+/// A first-party page's built-in commands open its dialogs and popovers,
+/// with nothing sent to the app; Escape closes them, and a press outside a
+/// popover hides it (#1043).
+#[test]
+fn a_help_pages_dialogs_and_popovers_open_and_close_without_the_app() {
+    const PAGE: &str = "<style>body { margin: 0 } p { margin: 0; height: 20px }</style>\
+        <p><button id=open command=show-modal commandfor=d>Install</button> \
+        <button id=more command=toggle-popover commandfor=menu>More</button></p>\
+        <dialog id=d><p>Install it?</p><button command=close commandfor=d>Cancel</button></dialog>\
+        <div id=menu popover><p>Share</p></div><div style=\"height: 200px\">After</div>";
+    let first_party = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": first_party, "firstParty": true}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    let page = global(&d, w, 3);
+    let top = |d: &mut Desktop| {
+        d.relayout();
+        d.scene.html_laid(page).unwrap().top_layer.iter().map(|t| t.modal).collect::<Vec<_>>()
+    };
+    let buttons = |d: &Desktop| {
+        let laid = d.scene.html_laid(page).unwrap();
+        (0..laid.links.len())
+            .filter(|&i| laid.links[i].link == simplehtml::layout::COMMAND)
+            .collect::<Vec<_>>()
+    };
+    assert!(top(&mut d).is_empty());
+    let first = buttons(&d);
+    assert_eq!(first.len(), 2, "the closed dialog's button isn't there");
+
+    // Install: a modal, the app told nothing; only its own button is left.
+    let at = link_point(&mut d, page, first[0]);
+    let out = click(&mut d, at);
+    assert!(events(&out).is_empty(), "{out:?}");
+    assert_eq!(top(&mut d), [true]);
+    assert_eq!(buttons(&d).len(), 1, "under a modal, only its Cancel");
+    // Escape closes it.
+    let out = key(&mut d, Key::Escape);
+    assert!(events(&out).is_empty());
+    assert!(top(&mut d).is_empty());
+
+    // More: a popover, which a press elsewhere hides.
+    let at = link_point(&mut d, page, first[1]);
+    click(&mut d, at);
+    assert_eq!(top(&mut d), [false]);
+    let (r, _) = d.scene.screen_rects()[&page];
+    assert!(r.h > 200.0, "{r:?}");
+    click(&mut d, (r.x + 4.0, r.y + r.h - 4.0));
+    assert!(top(&mut d).is_empty(), "hidden by a press outside it");
+
+    // Setting the doc again starts from the app's tree.
+    let at = link_point(&mut d, page, first[0]);
+    click(&mut d, at);
+    assert_eq!(top(&mut d), [true]);
+    let again = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"doc": again}}]));
+    assert!(top(&mut d).is_empty());
+}
+
+/// An app's widgets in a first-party page's host elements: each child
+/// naming a host goes in that host's box, the nth child of a name in the
+/// nth host of it, and the page doesn't draw those hosts' fallback (#1042).
+#[test]
+fn an_apps_widgets_go_in_its_pages_host_elements() {
+    const PAGE: &str = "<style>body { margin: 0 } div { height: 30px; width: 120px }</style>\
+        <p>Weather</p><div data-host=install>Get it</div>\
+        <div data-host=rating>Stars one</div><div data-host=rating>Stars two</div>";
+    let first_party = serde_json::to_value(simplehtml::normalize_first_party(PAGE)).unwrap();
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": first_party, "firstParty": true}},
+            {"op": "create", "id": 4, "type": "hstack", "props": {"host": "install"}},
+            {"op": "create", "id": 5, "type": "button", "props": {"label": "Install"}},
+            {"op": "create", "id": 6, "type": "hstack", "props": {"host": "rating"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 4, "index": 0},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0},
+            {"op": "insert", "parent": 3, "child": 6, "index": 1},
+            {"op": "listen", "id": 5, "events": ["click"]},
+        ]),
+    );
+    let page = global(&d, w, 3);
+    let texts = drawn_texts(&mut d, page);
+    assert!(texts.iter().any(|t| t.contains("Weather")), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("Get")), "the install host's fallback isn't drawn: {texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("one")), "nor the first rating's: {texts:?}");
+    assert!(texts.iter().any(|t| t.contains("two")), "the second rating has no widget: {texts:?}");
+
+    // Each widget fills its host's box.
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    let boxes: Vec<_> =
+        laid.hosts.iter().map(|b| (laid.doc.host(b.node).unwrap().to_owned(), b.rect)).collect();
+    assert_eq!(boxes.len(), 3);
+    for (id, nth) in [(4, 0), (6, 1)] {
+        let r = d.scene.layout_rect(global(&d, w, id)).unwrap();
+        let b = boxes[nth].1;
+        assert_eq!((r.x, r.y, r.w, r.h), (b.x, b.y, b.w, b.h), "widget {id}");
+    }
+    assert_eq!(boxes[0].1.h, 30.0);
+    assert!(boxes[0].1.y > 10.0, "below the paragraph: {boxes:?}");
+    assert_eq!(boxes[2].1.y - boxes[1].1.y, 30.0, "{boxes:?}");
+    // On screen, where the page has the box.
+    let rects = d.scene.screen_rects();
+    let (on_page, _) = rects[&page];
+    for (id, nth) in [(4, 0), (6, 1)] {
+        let (r, _) = rects[&global(&d, w, id)];
+        let b = boxes[nth].1;
+        let off = (r.x - on_page.x - b.x).abs() + (r.y - on_page.y - b.y).abs();
+        assert!(off < 0.01, "widget {id} at {r:?}, the page at {on_page:?}, its box {b:?}");
+    }
+    // The button in it is what a click finds.
+    let install = global(&d, w, 5);
+    let at = center(&mut d, install);
+    let out = click(&mut d, at);
+    assert_eq!(events(&out), vec![(5, "click".into(), Value::Null)]);
+
+    // Taking the widget away draws the fallback again.
+    commit(&mut d, 9, w, json!([{"op": "remove", "parent": 3, "child": 4}]));
+    let texts = drawn_texts(&mut d, page);
+    assert!(texts.iter().any(|t| t.contains("Get")), "{texts:?}");
+}

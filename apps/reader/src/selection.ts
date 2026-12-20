@@ -116,15 +116,31 @@ export function boxes(lines: readonly Line[], s: Selection | null): Box[] {
 }
 
 /** Text that isn't letters or digits, and case, aside: what's compared when
- * finding text a link names, so a line break or a curly quote doesn't hide it. */
-function fold(c: string): string {
+ * finding text a link names or a search asks for, so a line break or a curly
+ * quote doesn't hide it. */
+export function fold(c: string): string {
   return /[\p{L}\p{N}]/u.test(c) ? c.toLowerCase() : "";
 }
 
+/** `text` folded: what's looked for. */
+export function folded(text: string): string {
+  return Array.from(text).map(fold).join("");
+}
+
+/** Where `wanted` comes in `text`, each after the last ends: the same count on a
+ * page's lines and in its stored text, so the nth of one is the nth of the other. */
+export function occurrences(text: string, wanted: string): number[] {
+  const out: number[] = [];
+  if (!wanted) return out;
+  for (let i = text.indexOf(wanted); i >= 0; i = text.indexOf(wanted, i + wanted.length)) out.push(i);
+  return out;
+}
+
 /** Where `text` is on the page, as a selection, if it's there: the first place
- * its letters and digits come in order, across lines too. */
-export function find(lines: readonly Line[], text: string): Selection | null {
-  const wanted = Array.from(text).map(fold).join("");
+ * its letters and digits come in order, across lines too, or the `nth` (from
+ * 0) such place. */
+export function find(lines: readonly Line[], text: string, nth = 0): Selection | null {
+  const wanted = folded(text);
   if (!wanted) return null;
   // The page's letters and digits, each with where it is.
   let page = "";
@@ -137,8 +153,8 @@ export function find(lines: readonly Line[], text: string): Selection | null {
       for (let k = 0; k < f.length; k++) at.push({ line, char });
     });
   });
-  const i = page.indexOf(wanted);
-  if (i < 0) return null;
+  const i = occurrences(page, wanted)[nth];
+  if (i === undefined) return null;
   const first = at[i];
   const last = at[i + wanted.length - 1];
   return { anchor: first, focus: { line: last.line, char: last.char + 1 } };

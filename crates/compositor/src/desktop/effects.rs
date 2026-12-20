@@ -61,7 +61,8 @@ impl Desktop {
 
     /// Whether an animated background moves now. It pauses while the screen
     /// sleeps, while windows hide the whole desktop, while a window is moved or
-    /// resized (so the drag has the GPU), and with reduce motion on.
+    /// resized (so the drag has the GPU), and with reduce motion on. On a plane of
+    /// its own (#716) a window moved costs the GPU nothing, so it moves on then.
     pub(super) fn background_running(&self) -> bool {
         self.background_paused().is_none()
     }
@@ -75,7 +76,8 @@ impl Desktop {
         } else if self.desktop_covered {
             Some("windows cover the desktop")
         } else if self.background_drag_pause
-            && (self.wm.is_dragging() || matches!(self.drag, Some(Drag::Resize { .. })))
+            && ((self.wm.is_dragging() && self.background_on_plane.is_none())
+                || matches!(self.drag, Some(Drag::Resize { .. })))
         {
             Some("a window is being moved or resized")
         } else {
@@ -133,7 +135,34 @@ impl Desktop {
     /// would redraw more than the budget allows. `None` for one that doesn't.
     pub fn background_rate(&self) -> Option<Duration> {
         let rate = self.background.rate()?;
-        Some(background::within_budget(rate, self.background_pixels, self.animation_budget))
+        let scale = f64::from(self.background_on_plane.unwrap_or(1.0));
+        Some(background::within_budget(rate, self.background_pixels * scale * scale, self.animation_budget))
+    }
+
+    /// The KMS backend draws the background on a plane of its own (#716), at
+    /// `scale` of the screen's size, or (`None`) with the frame. A change says so
+    /// once.
+    pub fn set_background_on_plane(&mut self, scale: Option<f32>) {
+        if scale != self.background_on_plane {
+            match scale {
+                Some(s) => log::info!("desktop: the background is on its own plane, at {s}x"),
+                None => log::info!("desktop: the background is drawn with the frame"),
+            }
+            self.background_on_plane = scale;
+        }
+    }
+
+    /// The snow to draw on the background plane now, while it's there (see
+    /// [`Desktop::set_background_on_plane`]): its steps don't dirty the scene.
+    pub fn plane_particles(&self) -> Option<background::Particles> {
+        self.background_on_plane?;
+        self.background.particles(self.background_clock.seconds())
+    }
+
+    /// The photo node over the desktop, while the background is a photo: the
+    /// background plane shows it with the desktop's own rect (#716).
+    pub fn background_photo(&self) -> Option<NodeId> {
+        self.background.photo().is_some().then_some(DESKTOP_PHOTO)
     }
 
     /// Move an animated background on, when it's due; and keep a photo the
@@ -160,9 +189,15 @@ impl Desktop {
         if moved {
             self.background_stepped = true;
             if self.background.particles(0.0).is_some() {
-                // The time is in the draw list (see Desktop::draw_list).
-                self.scene.mark_dirty();
-                self.settle_snow();
+                // Not on windows while one is moved (snow falls on, on its plane):
+                // caps that grow would redraw the window being moved.
+                let landed = !self.wm.is_dragging() && self.settle_snow();
+                // The time is in the draw list (see Desktop::draw_list). On its
+                // plane the backend takes it from Desktop::plane_particles instead,
+                // and the frame is drawn only for snow that landed.
+                if self.background_on_plane.is_none() || landed {
+                    self.scene.mark_dirty();
+                }
             } else {
                 let props =
                     self.background.desktop_props(self.background_clock.seconds(), self.background_grain);
@@ -206,12 +241,13 @@ impl Desktop {
     /// Land the snow that fell since the last step on windows' tops: fit each
     /// window's cap to it (made, moved with it, resized, or dropped with the
     /// window), then add the flakes that crossed its edge.
-    pub(super) fn settle_snow(&mut self) {
+    /// Returns whether any landed, which changes the caps.
+    pub(super) fn settle_snow(&mut self) -> bool {
         if !self.background.settles() {
-            return;
+            return false;
         }
-        let Some(snow) = self.background.particles(self.background_clock.seconds()) else { return };
-        let Some(screen) = self.scene.local_rect(DESKTOP) else { return };
+        let Some(snow) = self.background.particles(self.background_clock.seconds()) else { return false };
+        let Some(screen) = self.scene.local_rect(DESKTOP) else { return false };
         let scale = self.pixel_scale;
         let size = ((screen.w * scale).round() as u32, (screen.h * scale).round() as u32);
         let edges = self.snow_edges();
@@ -221,11 +257,13 @@ impl Desktop {
         // What rolls off a full cap just goes: as particles, a full cap in heavy
         // snow would ask for frames all the time.
         let mut shed = Vec::new();
+        let any = !landed.is_empty();
         for Landing { edge, x, area } in landed {
             if let Some((cap, _)) = self.snow_caps.get_mut(&edges[edge].key) {
                 cap.land(x, area, &mut shed);
             }
         }
+        any
     }
 
     /// Fit the caps to the windows: a bare one for a new window, the snow kept

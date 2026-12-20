@@ -3,7 +3,8 @@
 use super::*;
 
 impl Desktop {
-    /// How far table `id` can scroll sideways (its columns past its width).
+    /// How far list `id` can scroll sideways (its columns, or its
+    /// `content_width`, past its width).
     pub(super) fn scroll_x_extent(&self, id: NodeId) -> f32 {
         if self.kind(id) != Some(NodeKind::Vlist) {
             return 0.0;
@@ -12,7 +13,7 @@ impl Desktop {
         table::scroll_x_extent(&self.scene.node(id).expect("has a rect").props, view.w)
     }
 
-    /// Scroll table `id` `dx` pixels sideways, within what it can (0 just
+    /// Scroll list `id` `dx` pixels sideways, within what it can (0 just
     /// brings it back within that, after it got wider).
     pub(super) fn scroll_x_by(&mut self, id: NodeId, dx: f32) {
         let extent = self.scroll_x_extent(id);
@@ -66,7 +67,8 @@ impl Desktop {
         }
     }
 
-    /// Tell a virtual list's app which rows are visible, when that changes.
+    /// Tell a virtual list's app which rows are visible, and whether it's
+    /// scrolled to its end, when that changes.
     pub(super) fn vlist_range(&mut self, id: NodeId) {
         let Some(view) = self.scene.layout_rect(id).or_else(|| self.scene.local_rect(id)) else { return };
         let p = &self.scene.node(id).expect("exists").props;
@@ -78,7 +80,11 @@ impl Desktop {
         }
         let first = ((scrolled / row).floor() as i64).clamp(0, count - 1);
         let last = (((scrolled + view.h) / row).ceil() as i64 - 1).clamp(first, count - 1);
-        let range = json!([first, last]);
+        // Whether it's scrolled to its end (one that scrolls at all): then the
+        // last row is the one being read, though the row before it starts
+        // higher up.
+        let end = count as f32 * row - view.h;
+        let range = json!([first, last, end > 0.0 && scrolled >= end - 0.5]);
         if p.get("_range") != Some(&range) {
             self.set(id, json!({"_range": range.clone()}));
             self.event(id, "range", range);
@@ -376,8 +382,9 @@ impl Desktop {
     }
 
     /// A key for focused list `list`, which has no selection: arrows scroll a
-    /// little, Page Up and Down (and Space, Shift-Space) a view's height, Home
-    /// and End to either end.
+    /// little (Left and Right sideways, if its rows are wider than it), Page Up
+    /// and Down (and Space, Shift-Space) a view's height, Home and End to either
+    /// end.
     pub(super) fn scroll_key(&mut self, list: NodeId, key: Key) {
         let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
         let page = table::body(
@@ -389,6 +396,9 @@ impl Desktop {
         .max(1.0);
         let extent = self.scroll_extent(list);
         let dy = match key {
+            Key::Left | Key::Right => {
+                return self.scroll_x_by(list, if key == Key::Right { SCROLL_STEP } else { -SCROLL_STEP });
+            }
             Key::Up => -SCROLL_STEP,
             Key::Down => SCROLL_STEP,
             Key::PageUp => -page,

@@ -2,7 +2,8 @@
 // folders open in place, each fetched from importd when it's first opened.
 // Tick files or folders to import them, or import the row chosen, or the whole
 // thing. Progress shows as it goes, and a finished import can be taken back in
-// one step: it's one change set.
+// one step: it's one change set. A PDF opens in the Reader (Open, or a
+// double-click): importd imports it first, unless it's in already.
 
 import {
   button,
@@ -29,7 +30,7 @@ import {
   type Source,
   type UiNode,
 } from "@idealos/sdk";
-import { fileType, iconOf, importable, inside, modifiedText, progress, sizeText, sortEntries, up } from "./places.ts";
+import { fileType, iconOf, importable, inside, modifiedText, openable, progress, sizeText, sortEntries, up } from "./places.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
 const IMPORT = "import";
@@ -212,6 +213,21 @@ export function listing(props: ListingProps): UiNode {
       setMessage((e as Error).message);
     }
   };
+  // Open a PDF: importd imports it (unless it's in already) and has session
+  // open it in the Reader, which may read only that document.
+  const [opening, setOpening] = signal(false);
+  const open = async (item: Item) => {
+    const src = props.source();
+    if (!src || !openable(item.entry) || opening() || status()?.running) return;
+    setOpening(true);
+    try {
+      await request(IMPORT, "open", { source: src, path: item.path }, SLOW);
+    } catch (e) {
+      setMessage(`${item.entry.name} couldn't be opened: ${(e as Error).message}`);
+    } finally {
+      setOpening(false);
+    }
+  };
   const undo = async () => {
     const set = status()?.change_set;
     if (set === undefined) return;
@@ -251,6 +267,7 @@ export function listing(props: ListingProps): UiNode {
         onContextMenu: menu,
         selected: () => chosen().key,
         onSelect: (key, item) => setChosen({ key, item }),
+        onActivate: (item) => void open(item),
       },
       (i) => [
         hstack(
@@ -277,6 +294,12 @@ export function listing(props: ListingProps): UiNode {
     hstack(
       { gap: 8, align: "center", padding: [8, 12] },
       button({ label: importLabel, class: "primary", onClick: () => void start() }),
+      button({
+        icon: "book-open",
+        label: () => (opening() ? "Opening…" : "Open"),
+        hidden: () => !selected() || !openable(selected()!.entry),
+        onClick: () => selected() && void open(selected()!),
+      }),
       label({
         text: () => (undone() ? "Import undone." : status() ? progress(status()!) : ""),
         grow: 1,

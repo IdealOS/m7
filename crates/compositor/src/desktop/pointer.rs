@@ -340,6 +340,7 @@ impl Desktop {
                 }
                 NodeKind::Terminal => self.press_terminal(node, rect, x, y),
                 NodeKind::Html => {
+                    self.html_press_outside(node, rect, x, y);
                     // Text selects, from a press anywhere; a link pressed and let
                     // go without moving is followed.
                     let link = self.html_link_at(node, rect, x, y);

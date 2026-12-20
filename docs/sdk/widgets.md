@@ -1035,6 +1035,8 @@ No picture: It shows a page app-host parsed, such as a help page (`helpPage`) or
 | `onFound` | `(found: HtmlFound) => void` | How many matches `find` found, and which is current (past the last is the last); told again when the page changes or is laid out anew. |
 | `onCommand` | `(command: HtmlCommand) => void` | A button with a custom command (`command="--name"`) was chosen, in a `firstParty` page only: the app carries it out. |
 | `onSelect` | `(selection: HtmlSelection \| null) => void` | What's selected in the page, once the selection settles (the pointer let go, Command-A, Shift and an arrow key), or `null` when it's dropped. Told only when it changes. |
+| `hosts` | `Record<string, UiNode \| UiNode[]>` | The app's own widgets for the page's host elements (`data-host="name"`, in a `firstParty` page only), by name: each is placed in its host's box, which the page lays out, and the page's own content there isn't drawn. Several widgets for a name go in its hosts in the page's order. |
+| `onSubmit` | `(form: HtmlSubmit) => void` | A form in the page was sent: its submit button was chosen, in a `firstParty` page only. Given this, the page's forms' fields, boxes and selects are drawn as the app's own widgets, starting as the page's markup does, and what the user changes in them is sent here, not to `onCommand`. The page's `doc` should be fixed, not a signal. |
 
 ### terminal
 
