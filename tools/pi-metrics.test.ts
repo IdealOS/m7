@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dragBench, htmlBench, memory, processName, servoBench } from "./pi-metrics.ts";
+import { dragBench, htmlBench, memory, processName, quadShaders, servoBench } from "./pi-metrics.ts";
 
 // Trimmed from real reports on the Pi 4.
 const DRAG = `# Run 1 of 2
@@ -141,4 +141,25 @@ test("servo-bench without the article, or with a NaN, adds what it can", () => {
   assert.deepEqual(servoBench("BENCH {broken"), {});
   const noScroll = SERVO.replace('"scroll_paint_p50_ms":16.23', '"scroll_paint_p50_ms":null');
   assert.equal(servoBench(noScroll)["pi.servo.article.scroll_paint_p50_ms"], undefined);
+});
+
+test("quadShaders: each quad shader's threads and instructions from html-bench's table", () => {
+  const report = `| stress page | items | frame | encode | gpu | p90 |
+|---|---:|---:|---:|---:|---:|
+| gradients | 166 | 20.5 | 0.4 | 16.8 | 22.1 |
+
+## Quad shaders on the GPU
+
+| quad shader | instructions | threads | registers |
+|---|---:|---:|---:|
+| fs_main | 756 | 4 | 37 |
+| fs_full | 3151 | 2 | 69 |
+`;
+  assert.deepEqual(quadShaders(report), {
+    "pi.shader.fs_main.threads": 4,
+    "pi.shader.fs_main.instructions": 756,
+    "pi.shader.fs_full.threads": 2,
+    "pi.shader.fs_full.instructions": 3151,
+  });
+  assert.deepEqual(quadShaders("| stress page | items |\n"), {});
 });

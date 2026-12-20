@@ -8,8 +8,9 @@
 //                  and 99th percentile, for moving and resizing a window. With several
 //                  runs, each number is the median over the runs.
 //   html-bench.md  tools/pi-html-bench's report: the largest page's normalize, parse,
-//                  cold layout and draw times, peak memory, and each stress page's
-//                  scrolling frame, GPU and 90th percentile frame times.
+//                  cold layout and draw times, peak memory, each stress page's
+//                  scrolling frame, GPU and 90th percentile frame times, and each
+//                  quad shader's threads and instructions (tools/shader-stats.ts).
 //   servo-bench.md tools/pi-servo-bench's report: the local article's first frame,
 //                  load, scrolling and memory (the live sites change daily, so not them).
 //   memory.txt     /proc/meminfo, a line "---", then "NAME RSS_KIB CMDLINE" for each
@@ -20,6 +21,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { fromReport } from "./shader-stats.ts";
 
 export type Metrics = Record<string, number>;
 
@@ -199,11 +202,23 @@ export function servoBench(text: string): Metrics {
   return m;
 }
 
+/** Each quad shader's threads and instructions on the GPU, from html-bench's
+ * report (tools/shader-stats.ts). */
+export function quadShaders(text: string): Metrics {
+  const m: Metrics = {};
+  for (const s of fromReport(text)) {
+    m[`pi.shader.${s.name}.threads`] = s.threads;
+    m[`pi.shader.${s.name}.instructions`] = s.instructions;
+  }
+  return m;
+}
+
 export function collect(dir: string): Metrics {
   const read = (f: string) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "");
   return {
     ...dragBench(read("drag-bench.md")),
     ...htmlBench(read("html-bench.md")),
+    ...quadShaders(read("html-bench.md")),
     ...servoBench(read("servo-bench.md")),
     ...memory(read("memory.txt")),
   };
