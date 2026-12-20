@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GAP, layout, MAX_SIDE, pageTyped, percent, PX_PER_POINT, zoomIn, zoomOut } from "../src/layout.ts";
+import { GAP, layout, MAX_SIDE, pageShown, pageTyped, percent, PX_PER_POINT, zoomIn, zoomOut } from "../src/layout.ts";
 import { entriesFrom, entryAt } from "../src/contents.ts";
 import { MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
 import { shelfFrom } from "../src/shelf.ts";
@@ -35,6 +35,19 @@ test("a percentage is of the printed size, within what a surface can be and what
   assert.equal(huge.pages[0].height, MAX_SIDE, "never past a surface's side");
   const tiny = layout({ scale: 0.25 }, { width: 800, height: 1000 }, [LETTER]);
   assert.ok(1000 / tiny.rowHeight <= 10.01, `at most ten pages on screen, not ${1000 / tiny.rowHeight}`);
+});
+
+test("rows are as wide as the widest page and its gaps, so a page zoomed past the view scrolls sideways", () => {
+  const fit = layout({ fit: "width" }, { width: 636, height: 800 }, [LETTER, LANDSCAPE]);
+  assert.equal(fit.width, 636, "fitting the width fits the view");
+  const zoomed = layout({ scale: 1.5 }, { width: 636, height: 800 }, [LETTER, LANDSCAPE]);
+  assert.equal(zoomed.width, Math.round(792 * 1.5 * PX_PER_POINT) + 2 * GAP + 12);
+});
+
+test("the page shown is the first visible, but the last at the end", () => {
+  assert.equal(pageShown(0, 1, false), 1);
+  assert.equal(pageShown(8, 9, false), 9);
+  assert.equal(pageShown(8, 9, true), 10, "scrolled to the end: the last page");
 });
 
 test("zoom steps go in and out from wherever the zoom is", () => {

@@ -2358,7 +2358,10 @@ export type NodeKind =
   | "text_area"
   /**
    * A virtual list: `count` rows of `row_height`, of which the app creates only
-   * the visible ones (it hears which, as `range` events), each with an `index`.
+   * the visible ones (it hears which, as `range` events: `[first, last, end]`,
+   * `end` true when it's scrolled to its end, if it scrolls at all), each with an `index`. Its rows
+   * are as wide as it, or as `content_width` if that's wider: then it scrolls
+   * sideways too (the wheel, Left and Right, a thumb along the bottom).
    * With `reorder: true` its rows can be dragged to new places: the compositor
    * runs the drag and sends one `reorder` event when a row is dropped. With
    * `drag_out: true` its selection can be dragged onto a row of another list

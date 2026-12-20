@@ -29,7 +29,7 @@ import {
   type AppWindow,
   type UiNode,
 } from "@idealos/sdk";
-import { layout, pageTyped, percent, zoomIn, zoomOut, type Size, type Zoom } from "./layout.ts";
+import { layout, pageShown, pageTyped, percent, zoomIn, zoomOut, type Size, type Zoom } from "./layout.ts";
 import { entriesFrom } from "./contents.ts";
 import { details, DETAILS_WIDTH } from "./details.ts";
 import { finder, FIND_WIDTH } from "./find.ts";
@@ -43,7 +43,8 @@ const TOOLBAR = 44;
 /** How long the page stays put before it's remembered. */
 const REMEMBER_AFTER_MS = 1000;
 const WIDTH = 900;
-const HEIGHT = 1000;
+/** Short enough for an 800 px screen, with the menu bar and title bar. */
+const HEIGHT = 700;
 
 /** A document's window, and a way to show a place in it (a link's). */
 export interface ReaderWindow {
@@ -223,12 +224,14 @@ function pagesView(p: PagesProps): UiNode {
     {
       count: d.pages,
       rowHeight: () => shape().rowHeight,
+      // A page zoomed wider than the view scrolls sideways.
+      contentWidth: () => shape().width,
       overscan: 1,
       scrollKeys: true,
       control: pages,
       grow: 1,
       class: "pages",
-      onVisibleRows: (first) => setPage(first + 1),
+      onVisibleRows: (first, last, atEnd) => setPage(pageShown(first, last, atEnd)),
     },
     (i) => pageRow(i + 1),
   );
