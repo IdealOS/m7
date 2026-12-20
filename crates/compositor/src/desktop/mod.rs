@@ -969,6 +969,10 @@ pub struct Desktop {
     arrived: Vec<(String, Option<String>, Vec<u8>)>,
     /// Most bytes and images of new pixels shown (so uploaded) a frame.
     upload_budget: (usize, usize),
+    /// Pictures bigger than this many bytes are uploaded a strip at a time before
+    /// they're shown ([`Desktop::set_strip_uploads`]); they wait in `held`.
+    strip_uploads: Option<usize>,
+    held: Vec<crate::decode::Ready>,
     uses: u64,
     /// Every app's grants, as permd last published them.
     pub grants: HashMap<String, AppGrants>,
@@ -1164,6 +1168,8 @@ impl Desktop {
             decodes: Default::default(),
             arrived: Vec::new(),
             upload_budget: (crate::decode::UPLOAD_BYTES, crate::decode::MAX_UPLOADS),
+            strip_uploads: None,
+            held: Vec::new(),
             uses: 0,
             grants: HashMap::new(),
             grants_version: -1,

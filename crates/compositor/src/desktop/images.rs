@@ -145,7 +145,11 @@ impl Desktop {
             .iter()
             .filter(|(_, c)| c.can_grow && c.image.is_some())
             .map(|(hash, _)| hash.as_str())
-            .filter(|hash| !self.decodes.has(hash) && !self.arrived.iter().any(|a| a.0 == *hash))
+            .filter(|hash| {
+                !self.decodes.has(hash)
+                    && !self.arrived.iter().any(|a| a.0 == *hash)
+                    && !self.held.iter().any(|r| r.hash == *hash)
+            })
             .collect();
         if growable.is_empty() {
             return;
@@ -209,9 +213,56 @@ impl Desktop {
         self.decodes.poll();
         let shown = self.image_blobs();
         self.decodes.retain(|hash| shown.contains(hash));
+        self.held.retain(|r| shown.contains(&r.hash));
         let ready = self.decodes.take(self.upload_budget.0, self.upload_budget.1);
+        let ready = self.hold_big(ready);
         self.show_images(ready);
         self.tell_failed();
+    }
+
+    /// Keep back the pictures too big to upload in one frame, when the backend
+    /// uploads those a strip at a time ([`Desktop::set_strip_uploads`]); the rest
+    /// are shown now.
+    fn hold_big(&mut self, ready: Vec<crate::decode::Ready>) -> Vec<crate::decode::Ready> {
+        let Some(most) = self.strip_uploads else { return ready };
+        let (big, small): (Vec<_>, Vec<_>) = ready.into_iter().partition(|r| r.image.rgba.len() > most);
+        for r in big {
+            // Decoded again (bigger): the new pixels replace the ones on their way.
+            self.held.retain(|h| h.hash != r.hash);
+            self.held.push(r);
+        }
+        small
+    }
+
+    /// Upload pictures bigger than `bytes` a strip at a time over several frames
+    /// before showing them, or (`None`) show each as soon as it's decoded, uploaded
+    /// whole as it's first drawn. The KMS backend turns this on (#373): a 12 MP
+    /// photo uploaded whole holds up the GPU, so every frame, for ~240 ms on a Pi 4.
+    pub fn set_strip_uploads(&mut self, bytes: Option<usize>) {
+        self.strip_uploads = bytes;
+        if bytes.is_none() {
+            let held = std::mem::take(&mut self.held);
+            self.show_images(held);
+        }
+    }
+
+    /// The pictures decoded but held back until uploaded
+    /// ([`Desktop::set_strip_uploads`]), oldest first: hand them to
+    /// [`crate::headless::Offscreen::upload_ahead`], then what it finished to
+    /// [`Desktop::uploaded`].
+    pub fn held_uploads(&self) -> Vec<(String, std::sync::Arc<crate::image::Image>)> {
+        self.held.iter().map(|r| (r.hash.clone(), r.image.clone())).collect()
+    }
+
+    /// Show the held pictures `hashes` names, now uploaded.
+    pub fn uploaded(&mut self, hashes: &[String]) {
+        if hashes.is_empty() {
+            return;
+        }
+        let (done, held): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.held).into_iter().partition(|r| hashes.contains(&r.hash));
+        self.held = held;
+        self.show_images(done);
     }
 
     /// Tell image nodes whose blobs couldn't be decoded.
@@ -244,7 +295,7 @@ impl Desktop {
 
     /// Whether images are still being decoded or waiting to be shown.
     pub fn decoding_images(&self) -> bool {
-        self.decodes.busy() || !self.arrived.is_empty()
+        self.decodes.busy() || !self.arrived.is_empty() || !self.held.is_empty()
     }
 
     /// Wait up to `timeout` for every image being decoded, and show them all at
@@ -256,7 +307,8 @@ impl Desktop {
         let done = self.decodes.wait(timeout);
         let shown = self.image_blobs();
         self.decodes.retain(|hash| shown.contains(hash));
-        let ready = self.decodes.take_all();
+        let mut ready = std::mem::take(&mut self.held);
+        ready.extend(self.decodes.take_all());
         self.show_images(ready);
         self.tell_failed();
         done
