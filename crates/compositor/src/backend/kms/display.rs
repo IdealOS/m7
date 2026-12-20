@@ -811,7 +811,7 @@ impl Display {
                 w.committed(window);
             }
             if let Some(f) = &mut atomic.frame {
-                f.committed(frame_on);
+                f.committed(frame_on, self.flips_queued + 1);
                 check_alpha = frame_on && !std::mem::replace(&mut f.alpha_checked, true);
             }
             self.pending = true;
@@ -934,13 +934,13 @@ impl Display {
         // A still background is drawn now, into the buffer the latest commit took
         // off screen once that flips; snow, which comes again, is drawn next time.
         if bg.particles.is_none()
-            && f.needs_flip_for(bg, at)
+            && f.needs_flip_for(bg, at, self.flips_done)
             && let Err(e) = self.wait_for_flip()
         {
             log::warn!("kms: {e}");
             return false;
         }
-        let flipped = !self.pending;
+        let flips_done = self.flips_done;
         let Some(atomic) = self.atomic.as_mut() else { return false };
         let primary = atomic.primary_plane();
         let Some(f) = atomic.frame.as_mut() else { return false };
@@ -948,7 +948,7 @@ impl Display {
         // Drawn, and the driver takes this background and this buffer's frame over
         // it (a test commit, once for each pair): decided before the frame is drawn
         // without its background, so a refusal shows nothing black.
-        let ready = f.prepare(&self.card, target, bg, at, size, flipped).and_then(|drawn| {
+        let ready = f.prepare(&self.card, target, bg, at, size, flips_done).and_then(|drawn| {
             if !drawn {
                 return Ok(false);
             }
@@ -1001,7 +1001,7 @@ impl Display {
             f.refuse(&format!("{e}"));
             return Ok(false);
         }
-        f.background_committed();
+        f.background_committed(self.flips_queued + 1);
         self.pending = true;
         self.flips_queued += 1;
         Ok(true)
@@ -1102,7 +1102,7 @@ impl Display {
             return Ok(false);
         }
         if background && let Some(f) = &mut atomic.frame {
-            f.background_committed();
+            f.background_committed(self.flips_queued + 1);
         }
         if let Some(v) = &mut atomic.video {
             v.committed(&self.card, video, scale);

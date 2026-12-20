@@ -78,6 +78,9 @@ pub struct FramePlane {
     next: Option<usize>,
     showing: Option<usize>,
     previous: Option<usize>,
+    /// The commit (by number, as the display counts flips) that took `previous`
+    /// off screen: once that many have flipped, it's free to draw into.
+    previous_until: u64,
     /// The buffer most recently drawn, once the GPU is done with it.
     latest: Option<usize>,
     /// A buffer the GPU is drawing into: which, what, whether it's done, and when
@@ -172,6 +175,7 @@ impl FramePlane {
                 next: None,
                 showing: None,
                 previous: None,
+                previous_until: 0,
                 latest: None,
                 drawing: None,
                 report: (Instant::now(), Vec::new()),
@@ -291,27 +295,36 @@ impl FramePlane {
     }
 
     /// The buffer a new background is drawn into: the one not on screen. Also
-    /// whether a commit not yet flipped took it off screen, so it's still showing
-    /// until then.
-    fn draw_target(&self) -> (usize, bool) {
+    /// whether a commit not yet flipped (with `flips_done` flipped so far) took it
+    /// off screen, so it's still showing until then.
+    fn draw_target(&self, flips_done: u64) -> (usize, bool) {
         let i = match (self.showing, self.previous) {
             (Some(s), _) => 1 - s,
             (None, Some(p)) => 1 - p,
             (None, None) => 0,
         };
-        (i, self.previous == Some(i))
+        (i, self.previous == Some(i) && flips_done < self.previous_until)
     }
 
-    /// Whether drawing `bg` at `scale` needs a buffer the latest commit took off
-    /// screen: if so, the caller waits for that commit's flip first.
-    pub fn needs_flip_for(&self, bg: &PlaneBackground, scale: f32) -> bool {
-        self.drawing.is_none() && self.holding(bg, scale).is_none() && self.draw_target().1
+    /// Whether drawing `bg` at `scale` needs a buffer a commit not yet flipped
+    /// took off screen: if so, the caller waits for that flip first.
+    pub fn needs_flip_for(&self, bg: &PlaneBackground, scale: f32, flips_done: u64) -> bool {
+        self.drawing.is_none() && self.holding(bg, scale).is_none() && self.draw_target(flips_done).1
+    }
+
+    /// The buffer on screen changes with commit number `flip`.
+    fn show_next(&mut self, next: Option<usize>, flip: u64) {
+        if next != self.showing {
+            self.previous = self.showing;
+            self.previous_until = flip;
+            self.showing = next;
+        }
     }
 
     /// Get the background `bg` (at `scale`, in buffers of `size`) ready for the
     /// next commit: the newest drawn, and `bg` itself submitted to the GPU to draw
     /// into the buffer not on screen, unless a buffer holds it or another draw is
-    /// under way. `flipped`: the latest commit has flipped. Returns whether a
+    /// under way. `flips_done`: commits flipped so far. Returns whether a
     /// buffer is ready (a background, if not yet `bg`, to show).
     pub fn prepare(
         &mut self,
@@ -320,15 +333,15 @@ impl FramePlane {
         bg: &PlaneBackground,
         scale: f32,
         size: (u32, u32),
-        flipped: bool,
+        flips_done: u64,
     ) -> Result<bool, String> {
         self.collect(target);
         if let Some(i) = self.holding(bg, scale) {
             self.next = Some(i);
             return Ok(true);
         }
-        let (i, taken_off) = self.draw_target();
-        if self.drawing.is_none() && (flipped || !taken_off) {
+        let (i, still_showing) = self.draw_target(flips_done);
+        if self.drawing.is_none() && !still_showing {
             if self.latest == Some(i) {
                 self.latest = self.showing;
             }
@@ -386,18 +399,16 @@ impl FramePlane {
         None
     }
 
-    /// A commit of the primary plane alone showed the next background.
-    pub fn background_committed(&mut self) {
-        self.previous = self.showing;
-        self.showing = self.next;
+    /// Commit number `flip`, of the primary plane alone, showed the next background.
+    pub fn background_committed(&mut self, flip: u64) {
+        self.show_next(self.next, flip);
     }
 
-    /// A commit showing the frame over the background (`on`) succeeded, or one
-    /// without it.
-    pub fn committed(&mut self, on: bool) {
+    /// Commit number `flip`, showing the frame over the background (`on`) or
+    /// without it, succeeded.
+    pub fn committed(&mut self, on: bool, flip: u64) {
         self.committed = on;
-        self.previous = self.showing;
-        self.showing = if on { self.next } else { None };
+        self.show_next(if on { self.next } else { None }, flip);
     }
 
     /// Scanout buffer `index`'s ARGB8888 framebuffer, made from `buffer` (its frame
