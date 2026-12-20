@@ -229,7 +229,7 @@ Build the safety net before adding features or caches, because both make layout 
 
 M1 is small (a few PRs) and removes the crash and hang risk right away. M2 builds the baseline: the real-world corpus, Chromium references, fuzzing and CI perf gates. M3 spends that baseline on performance, with the cache oracle guarding every new cache. No new features land in M1 to M3 apart from bug fixes; the census only ranks the backlog. Feature phases start in M4, with Phase 1 (email fidelity) and Phase 2 (text quality) first, and the help-driven Phase 3 after.
 
-Between M3 and the feature phases sits a research step on better use of async and threads ([#480](https://github.com/IdealOS/m7/issues/480)): prototype laying out off the main thread, measuring words in parallel on first load, normalizing feed items in parallel batches, and overlapping HTML and CSS parsing, measure each on the Pi 4 against the faster M3 code, and build only what pays off.
+Between M3 and the feature phases sits a research step on better use of async and threads ([#480](https://github.com/IdealOS/m7/issues/480)): prototype laying out off the main thread, measuring words in parallel on first load, normalizing feed items in parallel batches, and overlapping HTML and CSS parsing, measure each on the Pi 4 against the faster M3 code, and build only what pays off. Done: [html-threads.md](html-threads.md) has the numbers. Measuring a new page's words on threads pays and is being built; the other three were dropped.
 
 **Checklist for a feature PR:**
 
