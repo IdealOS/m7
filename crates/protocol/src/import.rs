@@ -342,7 +342,7 @@ pub struct BrowseParams {
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Folder,
-    /// `.txt` and `.md`: a `TextDocument`.
+    /// `.txt`, `.md` and `.opml`: a `TextDocument`.
     Text,
     /// An `Image`.
     Image,

@@ -6,8 +6,9 @@ import type { Doc, Syntax } from "@idealos/sdk";
 
 export const TYPE = "TextDocument";
 
-/** Plain text, Markdown, or code in a language the text area highlights. */
-export type Format = "plain" | Syntax;
+/** Plain text, Markdown, code in a language the text area highlights, or XML
+ * (an imported `.opml` subscription list), shown monospaced but not highlighted. */
+export type Format = "plain" | "xml" | Syntax;
 
 /** Each format and what it's called on screen. */
 export const FORMATS: readonly (readonly [Format, string])[] = [
@@ -22,6 +23,7 @@ export const FORMATS: readonly (readonly [Format, string])[] = [
   ["css", "CSS"],
   ["c", "C"],
   ["go", "Go"],
+  ["xml", "XML"],
 ];
 
 /** Whether `f` is code in a language (shown monospaced). */
@@ -31,7 +33,7 @@ export function isCode(f: Format): boolean {
 
 /** How the body's text area styles `f` as it's typed: `null` for plain text. */
 export function syntaxOf(f: Format): Syntax | null {
-  return f === "plain" ? null : f;
+  return f === "plain" || f === "xml" ? null : f;
 }
 
 export function formatName(f: Format): string {
