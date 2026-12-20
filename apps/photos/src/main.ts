@@ -4,7 +4,8 @@
 // live query of every `Image` (library.ts), so photos imported or changed
 // anywhere show at once. Clicking one, or View, opens it full-window
 // (viewer.ts): the arrow keys step through, Escape goes back, and there it can
-// be made a favourite, captioned or deleted, with Undo for ten seconds.
+// be made a favourite, captioned or deleted, with Undo for ten seconds. A
+// camera's card plugged in is offered over the grid (cardbar.ts).
 //
 // Albums (albums.ts) gather photos by hand. The toolbar's first menu shows
 // every photo or one album, in its own order. Select picks photos with clicks,
@@ -15,6 +16,7 @@ import style from "./style.css";
 import { button, effect, hstack, label, listControl, memo, menu, openWindow, select, signal, toggle, toolbar, untrack, vstack } from "@idealos/sdk";
 import { albumDialog, type AlbumDraft } from "./albumdialog.ts";
 import { addOptions, NEW_ALBUM } from "./albums.ts";
+import { cardBar } from "./cardbar.ts";
 import { columns, photoGrid, rowFor } from "./grid.ts";
 import { createLibrary, type Library } from "./library.ts";
 import { photoCount } from "./photos.ts";
@@ -67,9 +69,10 @@ const win = await openWindow({ title: "Photos", width: 1180, height: 760, style,
       label({ text: () => (lib.ready() ? photoCount(lib.photos().length) : "Loading…"), color: "$muted", grow: 1 }),
       button({ icon: "maximize-2", label: "View", onClick: open, hidden: () => lib.photos().length === 0 }),
     ),
+    cardBar(),
     vstack(
       { padding: 40, hidden: () => !empty() || lib.album() !== undefined },
-      label({ text: "No photos yet. Import some with Files: they'll show here by the date they were taken.", color: "$muted", align: "center" }),
+      label({ text: "No photos yet. Plug in a camera's card, or import some with Files: they'll show here by the date they were taken.", color: "$muted", align: "center" }),
     ),
     vstack(
       { padding: 40, hidden: () => !empty() || lib.album() === undefined },
