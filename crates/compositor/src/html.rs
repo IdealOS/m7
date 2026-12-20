@@ -641,6 +641,7 @@ pub fn lay_out_until(
             }
             // `box-shadow` (first-party pages only): not drawn here yet.
             Paint::Shadow { .. } => {}
+            Paint::Gradient { .. } => {}
             Paint::Clip { rect: r } => items.push(Item::Clip(rect(r))),
             Paint::EndClip => items.push(Item::EndClip),
         }

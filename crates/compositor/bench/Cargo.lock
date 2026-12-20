@@ -375,7 +375,7 @@ dependencies = [
  "rustc-hash 2.1.4",
  "serde",
  "serde_json",
- "simplehtml",
+ "simplehtml 0.1.0 (git+https://github.com/IdealOS/simplehtml?rev=f76fc2b4729c5892ffe3cae15eb4ac6f04923b63)",
  "swash",
  "taffy",
  "tokio",
@@ -393,7 +393,7 @@ dependencies = [
  "gungraun",
  "protocol",
  "serde_json",
- "simplehtml",
+ "simplehtml 0.1.0 (git+https://github.com/IdealOS/simplehtml?rev=c0f8a1a790bd6598a7994bfbdc6f22a106d12c1a)",
 ]
 
 [[package]]
@@ -1725,7 +1725,7 @@ name = "osfonts"
 version = "0.1.0"
 dependencies = [
  "cosmic-text",
- "simplehtml",
+ "simplehtml 0.1.0 (git+https://github.com/IdealOS/simplehtml?rev=f76fc2b4729c5892ffe3cae15eb4ac6f04923b63)",
  "simplehtml-fonts",
  "unicode-script",
 ]
@@ -2333,11 +2333,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "simplehtml"
+version = "0.1.0"
+source = "git+https://github.com/IdealOS/simplehtml?rev=f76fc2b4729c5892ffe3cae15eb4ac6f04923b63#f76fc2b4729c5892ffe3cae15eb4ac6f04923b63"
+dependencies = [
+ "html5ever",
+ "rustc-hash 2.1.4",
+ "serde",
+ "tracing",
+ "unicode-bidi",
+ "unicode-linebreak",
+]
+
+[[package]]
 name = "simplehtml-fonts"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=c0f8a1a790bd6598a7994bfbdc6f22a106d12c1a#c0f8a1a790bd6598a7994bfbdc6f22a106d12c1a"
+source = "git+https://github.com/IdealOS/simplehtml?rev=f76fc2b4729c5892ffe3cae15eb4ac6f04923b63#f76fc2b4729c5892ffe3cae15eb4ac6f04923b63"
 dependencies = [
- "simplehtml",
+ "simplehtml 0.1.0 (git+https://github.com/IdealOS/simplehtml?rev=f76fc2b4729c5892ffe3cae15eb4ac6f04923b63)",
 ]
 
 [[package]]
