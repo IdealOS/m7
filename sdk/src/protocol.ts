@@ -2353,7 +2353,9 @@ export type NodeKind =
    * comments, numbers and calls, in the theme's `--syntax-*` colours. For
    * code, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a
    * level of indent, or `true` for a tab) has Tab and Shift-Tab indent and
-   * Enter keep the indent.
+   * Enter keep the indent. With `pasteHtml: true` a paste that has styled
+   * text (`html`) goes to the app's `paste` listener instead, to put in
+   * as it likes (the Editor, as Markdown).
    */
   | "text_area"
   /**

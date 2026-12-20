@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { blobImages, blobRefs, docLinks, imageLine, inlineHtml, parse, placedHref, saysTitle, toHtml } from "../src/markdown.ts";
+import { blobImages, blobRefs, docLinks, htmlToMarkdown, imageLine, inlineHtml, parse, placedHref, saysTitle, toHtml } from "../src/markdown.ts";
 import { docTarget, followIn } from "../src/links.ts";
 
 const ID = "01a21a7a-007e-74b5-9e52-44e947d4b90a";
@@ -127,4 +127,24 @@ test("a link to a place in a document goes into the page as a stand-in, and back
   assert.equal(placedHref(`doc:${ID}-at-7`, places), `doc:${ID}-at-7`);
   const other = ID.replace(/^0/, "f");
   assert.equal(placedHref(`doc:${other}-at-0`, places), `doc:${other}-at-0`);
+});
+
+test("styled text pasted in becomes Markdown, cleaned", () => {
+  assert.equal(
+    htmlToMarkdown(
+      '<h2>News</h2><p>One <b>bold</b>, <i>slanted</i> and <code>x &lt; y</code> word<br>and a <a href="https://example.com/?a=1&amp;b=2">link</a></p><ul><li>First</li><li>Second</li></ul><p>Plain</p>',
+    ),
+    "## News\n\nOne **bold**, *slanted* and `x \\< y` word\\\nand a [link](https://example.com/?a=1&b=2)\n\n- First\n- Second\n\nPlain",
+  );
+  assert.equal(htmlToMarkdown("<ol><li>a</li><li>b</li></ol>"), "1. a\n2. b");
+  assert.equal(htmlToMarkdown("<blockquote><p>So it goes.</p></blockquote>"), "> So it goes.");
+  assert.equal(htmlToMarkdown("<pre><code>let x = 1;\n  y()</code></pre>"), "```\nlet x = 1;\n  y()\n```");
+});
+
+test("pasted HTML can't bring scripts, styles or odd links along", () => {
+  assert.equal(htmlToMarkdown('<p onclick="evil()">Hi <a href="javascript:evil()">there</a></p><script>alert(1)</script><style>p{}</style>'), "Hi there");
+  assert.equal(htmlToMarkdown("<p>a * b _c_ [d]</p>"), "a \\* b \\_c\\_ \\[d\\]", "text that looks like markup stays text");
+  assert.equal(htmlToMarkdown("<p>&#60;tag&#x3e; &amp;amp; &bogus; &#0;</p>"), "\\<tag\\> &amp; &bogus;");
+  assert.equal(htmlToMarkdown("<p><b> </b>x</p>"), "x", "no empty bold");
+  assert.equal(htmlToMarkdown(""), "");
 });

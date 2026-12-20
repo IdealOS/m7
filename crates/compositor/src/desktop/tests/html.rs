@@ -1111,3 +1111,50 @@ fn an_apps_widgets_go_in_its_pages_host_elements() {
     let texts = drawn_texts(&mut d, page);
     assert!(texts.iter().any(|t| t.contains("Get")), "{texts:?}");
 }
+
+#[test]
+fn a_pages_copy_carries_its_styles_as_clean_html() {
+    let mut d = desk();
+    let page = page_of(
+        &mut d,
+        "<h2>News</h2><p>One <b>bold</b>, <i>slanted</i> and <code>x &lt; y</code> word<br>and a \
+         <a href=\"https://example.com/?a=1&amp;b=2\">link</a></p><ul><li>First</li><li>Second</li></ul>\
+         <p onclick=\"evil()\" style=\"color:red\">Plain <a href=\"javascript:evil()\">trick</a></p>",
+    );
+    let title = run_rect(&mut d, page, "News");
+    click(&mut d, (title.x + 2.0, title.y + 2.0));
+    command(&mut d, 'a');
+    command(&mut d, 'c');
+    assert_eq!(
+        d.clipboard.text,
+        "News\nOne bold, slanted and x < y word\nand a link\nFirst\nSecond\nPlain trick"
+    );
+    assert_eq!(
+        d.clipboard.html.as_deref(),
+        Some(
+            "<h2>News</h2><p>One <b>bold</b>, <i>slanted</i> and <code>x &lt; y</code> word<br>and a \
+             <a href=\"https://example.com/?a=1&amp;b=2\">link</a></p><ul><li>First</li><li>Second</li></ul>\
+             <p>Plain trick</p>"
+        ),
+        "only what a target shows; a script link is plain text"
+    );
+}
+
+#[test]
+fn part_of_a_paragraph_copies_as_html_of_just_that_part() {
+    let mut d = desk();
+    let page = page_of(&mut d, "<p>Hello <b>big</b> world</p>");
+    let hello = run_rect(&mut d, page, "Hello");
+    let world = run_rect(&mut d, page, "world");
+    let out = drag(
+        &mut d,
+        (hello.x + 1.0, hello.y + hello.h / 2.0),
+        (world.x + world.w * 0.4, world.y + world.h / 2.0),
+    );
+    assert!(events(&out).is_empty());
+    command(&mut d, 'c');
+    let text = d.clipboard.text.clone();
+    assert!(text.starts_with("Hello big w") && !text.ends_with("world"), "{text:?}");
+    let html = d.clipboard.html.clone().unwrap();
+    assert!(html.starts_with("<p>Hello <b>big</b> w") && !html.contains("world"), "{html}");
+}

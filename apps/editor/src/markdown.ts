@@ -219,3 +219,159 @@ export function imageLine(alt: string, hash: string): string {
   const clean = alt.replace(/[\r\n]+/g, " ").replace(/[[\]]/g, "").trim();
   return `![${clean}](blob:${hash})`;
 }
+
+/** Tags whose contents are never text. */
+const SKIPPED = new Set(["script", "style", "head", "title", "template", "noscript", "svg", "iframe", "object"]);
+/** Tags that start and end a block. */
+const BLOCKS = new Set(["p", "div", "section", "article", "header", "footer", "table", "tr", "dl", "dt", "dd", "figure", "figcaption", "main", "nav", "aside"]);
+
+/** Entity references a fragment is likely to hold, and numbered ones. */
+function decode(text: string): string {
+  const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (all, e: string) => {
+    if (e[0] === "#") {
+      const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
+    }
+    return named[e.toLowerCase()] ?? all;
+  });
+}
+
+/** `text` with what Markdown would read as markup escaped. */
+const escapeMd = (text: string) => text.replace(/([\\`*_[\]<>])/g, "\\$1");
+
+/**
+ * Styled text pasted from elsewhere (the clipboard's `html`) as Markdown, for a
+ * Markdown document: paragraphs, headings, lists, quotes, line breaks, bold,
+ * italic, code and web links. It's read as text, never run or shown: tags it
+ * doesn't know are dropped with their attributes, scripts and styles with their
+ * contents, and links only kept to the web or an address.
+ */
+export function htmlToMarkdown(html: string): string {
+  /** The blocks so far, each with whether it's a list item (those go on lines of their own, not apart). */
+  const blocks: { text: string; item: boolean }[] = [];
+  let line = "";
+  /** What the line starts with: a list item's bullet. */
+  let lead = "";
+  /** Open lists: whether each is numbered, and its count so far. */
+  const lists: { ordered: boolean; n: number }[] = [];
+  let quote = 0;
+  let pre = 0;
+  let skip = 0;
+  let heading = 0;
+  /** Open links' targets (or null for one not kept), and where their text starts. */
+  const links: { href: string | null; at: number }[] = [];
+  const end = () => {
+    const t = line
+      .replace(/[ \t]+/g, " ")
+      .replace(/ ?\n ?/g, "\n")
+      .trim()
+      .replace(/\\$/, "")
+      .trimEnd();
+    if (t !== "") {
+      const prefix = "> ".repeat(quote) + (heading > 0 ? "#".repeat(heading) + " " : "") + lead;
+      blocks.push({ text: prefix + t.replace(/\n/g, "\n" + "> ".repeat(quote) + " ".repeat(lead.length)), item: lead !== "" });
+    }
+    line = "";
+    lead = "";
+  };
+  const tagRe = /<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+  let at = 0;
+  const text = (t: string) => {
+    if (skip > 0 || t === "") return;
+    const d = decode(t);
+    line += pre > 0 ? d : escapeMd(d.replace(/\s+/g, " "));
+  };
+  for (let m = tagRe.exec(html); m; m = tagRe.exec(html)) {
+    text(html.slice(at, m.index));
+    at = tagRe.lastIndex;
+    const name = m[1]?.toLowerCase();
+    if (!name) continue; // a comment
+    const closing = m[0][1] === "/";
+    if (SKIPPED.has(name)) {
+      if (!m[0].endsWith("/>")) skip += closing ? (skip > 0 ? -1 : 0) : 1;
+      continue;
+    }
+    if (skip > 0) continue;
+    // A closing mark right after its opening one drops both: no empty bold.
+    const mark = (s: string) => {
+      const open = new RegExp(`(^|[^*\`])${s.replace(/\*/g, "\\*")}(\\s*)$`);
+      if (closing && open.test(line)) line = line.replace(open, "$1$2");
+      else line += s;
+    };
+    switch (name) {
+      case "b":
+      case "strong":
+        mark("**");
+        break;
+      case "i":
+      case "em":
+        mark("*");
+        break;
+      case "code":
+        if (pre === 0) mark("`");
+        break;
+      case "br":
+        line += pre > 0 ? "\n" : "\\\n";
+        break;
+      case "a":
+        if (!closing) {
+          const href = /\bhref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(m[2] ?? "");
+          const target = href ? decode(href[2] ?? href[3] ?? href[4] ?? "").trim() : "";
+          links.push({ href: /^(https?:|mailto:)/i.test(target) ? target : null, at: line.length });
+          if (/^(https?:|mailto:)/i.test(target)) line += "[";
+        } else {
+          const l = links.pop();
+          if (l?.href) line += `](${l.href.replace(/[()\s]/g, encodeURIComponent)})`;
+        }
+        break;
+      case "h1":
+      case "h2":
+      case "h3":
+      case "h4":
+      case "h5":
+      case "h6":
+        end();
+        heading = closing ? 0 : Number(name[1]);
+        break;
+      case "ul":
+      case "ol":
+        end();
+        if (closing) lists.pop();
+        else lists.push({ ordered: name === "ol", n: 0 });
+        break;
+      case "li":
+        end();
+        if (!closing) {
+          const l = lists[lists.length - 1] ?? { ordered: false, n: 0 };
+          l.n += 1;
+          lead = "  ".repeat(Math.max(0, lists.length - 1)) + (l.ordered ? `${l.n}. ` : "- ");
+        }
+        break;
+      case "blockquote":
+        end();
+        quote = Math.max(0, quote + (closing ? -1 : 1));
+        break;
+      case "pre":
+        if (!closing) {
+          end();
+          pre = 1;
+        } else if (pre > 0) {
+          blocks.push({ text: "```\n" + line.replace(/^\n|\n$/g, "") + "\n```", item: false });
+          line = "";
+          pre = 0;
+        }
+        break;
+      default:
+        if (BLOCKS.has(name) || name === "hr" || name === "td" || name === "th") {
+          if (name === "td" || name === "th") line += " ";
+          else end();
+        }
+    }
+  }
+  text(html.slice(at));
+  end();
+  return blocks
+    .map((b, i) => (i === 0 ? "" : b.item && blocks[i - 1].item ? "\n" : "\n\n") + b.text)
+    .join("");
+}

@@ -963,6 +963,13 @@ export interface TextAreaProps extends TextProps {
    * keys for `next-control` (Sys-Tab). Unset, Tab moves the focus.
    */
   tabs?: Prop<string | boolean>;
+  /**
+   * A paste with styled text (its `html`, copied from a page, say) goes to
+   * `onPaste` here, rather than its plain text into the area: for an app that
+   * keeps styles in its text, as the Editor does in Markdown. Text alone still
+   * pastes as usual.
+   */
+  pasteHtml?: Prop<boolean>;
 }
 
 /** Several lines of editable text. */

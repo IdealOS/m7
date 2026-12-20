@@ -511,3 +511,29 @@ fn mod_alt_tab_goes_from_pane_to_pane() {
     let (a, c) = (global(&d, w, 5), global(&d, w, 7));
     assert_eq!(stops, [a, c, a, c]);
 }
+
+/// Styled text pasted in a field goes to the app only where the field asks for
+/// it (`pasteHtml`); elsewhere its plain text is typed in.
+#[test]
+fn styled_text_goes_to_the_app_only_where_the_field_asks() {
+    let mut d = desk();
+    let w = clip_window(&mut d, json!(["paste"]));
+    let field = global(&d, w, 4);
+    d.set_focus(Some(field));
+    let cmd = Mods { logo: true, ..Mods::default() };
+    d.clipboard = protocol::Clipboard {
+        html: Some("<p><b>Hi</b></p>".into()),
+        ..protocol::Clipboard::text("Hi".into())
+    };
+    assert!(!shortcut(&mut d, 'v', cmd).iter().any(|(_, e, _)| e == "paste"));
+    assert_eq!(d.text_value(field), "Hi", "no pasteHtml: its text");
+    commit(&mut d, 90, w, json!([{"op": "set", "id": 4, "props": {"pasteHtml": true}}]));
+    let heard = shortcut(&mut d, 'v', cmd);
+    assert_eq!(heard.len(), 1);
+    assert_eq!((heard[0].1.as_str(), &heard[0].2["html"]), ("paste", &json!("<p><b>Hi</b></p>")));
+    assert_eq!(d.text_value(field), "Hi", "not typed in as well");
+    // Plain text is still the field's.
+    d.clipboard = protocol::Clipboard::text("!".into());
+    assert!(!shortcut(&mut d, 'v', cmd).iter().any(|(_, e, _)| e == "paste"));
+    assert_eq!(d.text_value(field), "Hi!");
+}
