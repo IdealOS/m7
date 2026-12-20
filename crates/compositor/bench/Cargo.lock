@@ -2322,7 +2322,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simplehtml"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=4527eeedbec4e14e8cb578586b2fbe2e1183aebf#4527eeedbec4e14e8cb578586b2fbe2e1183aebf"
+source = "git+https://github.com/IdealOS/simplehtml?rev=4aeb269f26973ece7241aa0580fd4a08fd6e0400#4aeb269f26973ece7241aa0580fd4a08fd6e0400"
 dependencies = [
  "html5ever",
  "rustc-hash 2.1.4",
@@ -2335,7 +2335,7 @@ dependencies = [
 [[package]]
 name = "simplehtml-fonts"
 version = "0.1.0"
-source = "git+https://github.com/IdealOS/simplehtml?rev=4527eeedbec4e14e8cb578586b2fbe2e1183aebf#4527eeedbec4e14e8cb578586b2fbe2e1183aebf"
+source = "git+https://github.com/IdealOS/simplehtml?rev=4aeb269f26973ece7241aa0580fd4a08fd6e0400#4aeb269f26973ece7241aa0580fd4a08fd6e0400"
 dependencies = [
  "simplehtml",
 ]
