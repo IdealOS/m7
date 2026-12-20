@@ -1,19 +1,50 @@
 // The library the window's parts share: every `Image` from one live query,
-// newest first, which photo is open, and the changes the user makes (a
-// favourite, deleting with Undo), each one a database write. The grid and the
-// viewer follow the live query, so a photo imported or changed elsewhere shows
-// at once.
+// newest first, and every `Album` from another; which album is open (its
+// photos, in its order, are then what the grid and viewer show), which photo
+// is open, which are picked, and the changes the user makes (a favourite,
+// deleting, every change to an album), each one a database write with Undo.
+// The grid and the viewer follow the live queries, so a photo imported or
+// changed elsewhere shows at once.
 
 import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
+import { added, ALBUM, albumsOf, freshName, linksTo, moved, photosIn, without, type Album } from "./albums.ts";
 import { BACKGROUND_KEY, photoBackground } from "./background.ts";
-import { FIELDS, newestFirst, photoOf, stepped, type Photo } from "./photos.ts";
+import { FIELDS, newestFirst, photoOf, stepped, turned, type Photo } from "./photos.ts";
 
-/** How long Undo is offered after a delete, in milliseconds. */
+/** How long Undo is offered after a change, in milliseconds. */
 const UNDO_FOR = 10_000;
 
 export interface Library {
-  /** Every photo, newest first. */
+  /** The photos shown: an open album's in its order, else every photo, newest first. */
   photos: () => Photo[];
+  /** Every photo in the library, newest first. */
+  all: () => Photo[];
+  /** The albums, by name. */
+  albums: () => Album[];
+  /** The open album, if one is. */
+  album: () => Album | undefined;
+  /** Show album `id`'s photos, or the whole library (null). */
+  openAlbum(id: string | null): void;
+  /** Make an album of `photos` (ids) and open it; resolves to its id. */
+  createAlbum(name: string, photos: readonly string[]): Promise<string | null>;
+  renameAlbum(a: Album, name: string): void;
+  deleteAlbum(a: Album): void;
+  /** Add photos (ids) to an album, after the ones it has; each is in it once. */
+  addTo(a: Album, photos: readonly string[]): void;
+  /** Take photos (ids) out of an album; they stay in the library. */
+  removeFrom(a: Album, photos: readonly string[]): void;
+  /** Move photos (ids) `by` places (earlier is -1) in an album, together. */
+  move(a: Album, photos: readonly string[], by: number): void;
+  setCover(a: Album, photo: string): void;
+
+  /** Which photos are picked (ids), for adding to an album and the like. */
+  picked: () => ReadonlySet<string>;
+  /** Whether a click picks a photo rather than opening it. */
+  picking: () => boolean;
+  setPicking(on: boolean): void;
+  togglePick(id: string): void;
+  clearPicks(): void;
+
   /** Whether the first result has arrived. */
   ready: () => boolean;
   /** Why the last change failed, or "". */
@@ -29,6 +60,8 @@ export interface Library {
   step(by: number): void;
 
   setFavorite(p: Photo, on: boolean): void;
+  /** Turn a photo `by` quarter turns clockwise (-1 is a quarter left), offering Undo. */
+  turn(p: Photo, by: number): void;
   /** Delete a photo, offering Undo for a while. The viewer moves to the next one. */
   remove(p: Photo): void;
   /** What Undo would bring back ("Deleted 0201y"), or null when there's nothing to undo. */
@@ -39,7 +72,22 @@ export interface Library {
 export function createLibrary(): Library {
   const docs = db.live({ type: "Image", fields: FIELDS, orderBy: [["taken", "desc"]], limit: 10_000 });
   onCleanup(() => docs.close());
-  const photos = memo(() => newestFirst(docs().flatMap((d) => photoOf(d) ?? [])));
+  const all = memo(() => newestFirst(docs().flatMap((d) => photoOf(d) ?? [])));
+  const byId = memo(() => new Map(all().map((p) => [p.id, p] as const)));
+  const albumDocs = db.live({ type: ALBUM, limit: 1000 });
+  onCleanup(() => albumDocs.close());
+  const albums = memo(() => albumsOf(albumDocs()));
+  const [albumId, setAlbumId] = signal<string | null>(null);
+  const album = memo(() => {
+    const id = albumId();
+    return id === null ? undefined : albums().find((a) => a.id === id);
+  });
+  const photos = memo(() => {
+    const a = album();
+    return a ? photosIn(a, byId()) : all();
+  });
+  const [picked, setPicked] = signal<ReadonlySet<string>>(new Set());
+  const [picking, setPicking] = signal(false);
 
   // The open photo by id, so that it stays open as photos come and go around it.
   const [openId, setOpenId] = signal<string | null>(null);
@@ -53,9 +101,112 @@ export function createLibrary(): Library {
   let undoTimer = -1;
   onCleanup(() => clearTimeout(undoTimer));
   const fail = (e: Error) => setProblem(`Couldn't save that: ${e.message}`);
+  /** Offer Undo of change set `changeSet`, saying `text`, for a while. */
+  const offer = (text: string, changeSet: number) => {
+    clearTimeout(undoTimer);
+    setUndoable({ text, changeSet });
+    undoTimer = setTimeout(() => setUndoable(null), UNDO_FOR);
+  };
+  /** The change set of a document's latest change, which its Undo reverts. */
+  const latest = async (id: string) => {
+    const versions = await db.history(id);
+    const last = versions[versions.length - 1];
+    if (!last) throw new Error("it has no history");
+    return last.change_set;
+  };
+  /** Change album `a` by `patch`, offering Undo as `text`. */
+  const change = (a: Album, patch: Record<string, unknown>, text: string) => {
+    setProblem("");
+    db.update(a.id, patch)
+      .then(() => latest(a.id))
+      .then((cs) => offer(text, cs))
+      .catch(fail);
+  };
+  const count = (n: number) => (n === 1 ? "a photo" : `${n} photos`);
 
   return {
     photos,
+    all,
+    albums,
+    album,
+    openAlbum: (id) =>
+      batch(() => {
+        setAlbumId(id);
+        setOpenId(null);
+        setPicked(new Set());
+      }),
+    createAlbum: async (name, ids) => {
+      setProblem("");
+      try {
+        const named = freshName(name.trim() || "New album", albums().map((a) => a.name));
+        const doc = await db.put(ALBUM, { name: named, photos: linksTo(ids) });
+        offer(`Made “${named}”`, await latest(doc.id));
+        batch(() => {
+          setAlbumId(doc.id);
+          setPicked(new Set());
+          setPicking(false);
+        });
+        return doc.id;
+      } catch (e) {
+        fail(e as Error);
+        return null;
+      }
+    },
+    renameAlbum: (a, name) => {
+      const named = name.trim();
+      if (named === "" || named === a.name) return;
+      const taken = albums().filter((x) => x.id !== a.id).map((x) => x.name);
+      change(a, { name: freshName(named, taken) }, `Renamed “${a.name}”`);
+    },
+    deleteAlbum: (a) => {
+      setProblem("");
+      if (albumId() === a.id) setAlbumId(null);
+      db.remove(a.id)
+        .then((cs) => offer(`Deleted “${a.name}”`, cs))
+        .catch(fail);
+    },
+    addTo: (a, ids) => {
+      const next = added(a.photos, ids);
+      if (next.length === a.photos.length) return;
+      change(a, { photos: linksTo(next) }, `Added ${count(next.length - a.photos.length)} to “${a.name}”`);
+    },
+    removeFrom: (a, ids) => {
+      const next = without(a.photos, ids);
+      if (next.length === a.photos.length) return;
+      const patch: Record<string, unknown> = { photos: linksTo(next) };
+      if (a.cover && ids.includes(a.cover)) patch.cover = null;
+      setPicked(new Set());
+      // Taken out of the album shown, the open photo gives way to the next one.
+      const open = openId();
+      if (open !== null && album()?.id === a.id && ids.includes(open)) {
+        const left = photos().filter((p) => p.id === open || !ids.includes(p.id));
+        const at = left.findIndex((p) => p.id === open);
+        setOpenId((left[at + 1] ?? left[at - 1])?.id ?? null);
+      }
+      change(a, patch, `Took ${count(a.photos.length - next.length)} out of “${a.name}”`);
+    },
+    move: (a, ids, by) => {
+      const shown = album()?.id === a.id ? photos().map((p) => p.id) : a.photos;
+      const next = moved(a.photos, shown, ids, by);
+      if (next) change(a, { photos: linksTo(next) }, `Moved ${count(ids.length)} in “${a.name}”`);
+    },
+    setCover: (a, id) => {
+      if (a.cover !== id) change(a, { cover: { $link: id } }, `Changed the cover of “${a.name}”`);
+    },
+    picked,
+    picking,
+    setPicking: (on) =>
+      batch(() => {
+        setPicking(on);
+        if (!on) setPicked(new Set());
+      }),
+    togglePick: (id) => {
+      const next = new Set(picked());
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      setPicked(next);
+    },
+    clearPicks: () => setPicked(new Set()),
     ready: () => docs.ready(),
     problem: () => problem() || (docs.error() ? `Couldn't read the photos: ${docs.error()!.message}` : ""),
     viewing,
@@ -71,6 +222,14 @@ export function createLibrary(): Library {
       setProblem("");
       db.update(p.id, { favorite: on ? true : null }).catch(fail);
     },
+    turn: (p, by) => {
+      setProblem("");
+      const turn = turned(p.turn ?? 0, by);
+      db.update(p.id, { turn: turn === 0 ? null : turn })
+        .then(() => latest(p.id))
+        .then((cs) => offer(by < 0 ? "Turned left" : "Turned right", cs))
+        .catch(fail);
+    },
     remove: (p) => {
       setProblem("");
       // The viewer goes on to the next photo, or the one before at the end.
@@ -78,11 +237,7 @@ export function createLibrary(): Library {
       const at = list.findIndex((x) => x.id === p.id);
       if (openId() === p.id) setOpenId((list[at + 1] ?? list[at - 1])?.id ?? null);
       db.remove(p.id)
-        .then((changeSet) => {
-          clearTimeout(undoTimer);
-          setUndoable({ text: `Deleted ${p.caption || "a photo"}`, changeSet });
-          undoTimer = setTimeout(() => setUndoable(null), UNDO_FOR);
-        })
+        .then((changeSet) => offer(`Deleted ${p.caption || "a photo"}`, changeSet))
         .catch(fail);
     },
     undoable: () => undoable()?.text ?? null,

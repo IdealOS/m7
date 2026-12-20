@@ -32,6 +32,7 @@
 pub mod audio;
 pub mod convert;
 pub mod covers;
+pub mod heif;
 pub mod kinds;
 pub mod photo;
 pub mod reader;
@@ -55,11 +56,13 @@ use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
     BrowseParams, BrowseResult, Computer, ComputersResult, DrivesResult, Entry, FindCoversParams,
     FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams, LoginsResult,
-    LogoutParams, MAX_COVER_SEARCH, MAX_ERRORS, MAX_TEXT_BYTES, Origin, RemoteShare, SOURCE_FIELD,
-    SharesParams, SharesResult, Source, UsbDrive, code, method,
+    LogoutParams, MAX_COVER_SEARCH, MAX_ERRORS, MAX_OPEN_FILE_BYTES, MAX_TEXT_BYTES, OpenFileParams,
+    OpenPathParams, OpenResult, Origin, RemoteShare, SOURCE_FIELD, SharesParams, SharesResult, Source,
+    UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
+use protocol::session;
 use protocol::video::{self, ProbeResult};
 use serde::de::DeserializeOwned;
 use serde_json::Map;
@@ -224,6 +227,16 @@ impl Service {
                 Ok(to_value(BrowseResult { entries }))
             }
             method::IMPORT => self.start(parse(params)?).await.map(to_value),
+            method::OPEN => {
+                let p: OpenPathParams = parse(params)?;
+                let from = p.source.name();
+                self.claim(Some(from.clone()))?;
+                let doc = match self.open(&p.source).await {
+                    Ok(opened) => self.import_to_open(opened, &from, &p.path).await,
+                    Err(e) => Err(e),
+                };
+                self.open_doc(doc).await.map(to_value)
+            }
             method::UNDO => {
                 // Apps may only undo their own change sets; an import's are importd's.
                 let p: UndoParams = parse(params)?;
@@ -411,6 +424,110 @@ impl Service {
         Ok(status)
     }
 
+    /// `open_file`: import file `fd`, sent by another service, as `p.name`
+    /// from `p.from`, and open it. It's copied into a folder of importd's own
+    /// first, so it's read as a file from a source is.
+    async fn open_file(self: &Arc<Self>, p: OpenFileParams, fd: OwnedFd) -> Result<OpenResult, BusError> {
+        let name = file_name(&p.name);
+        if p.from.trim().is_empty() || p.from.len() > 255 {
+            return Err(error(bus_code::BAD_REQUEST, "`from` names where the file came from"));
+        }
+        self.claim(Some(p.from.clone()))?;
+        let n = self.mounts.fetch_add(1, Ordering::Relaxed);
+        let dir = self.config.mounts.join(format!("open-{}-{n}", std::process::id()));
+        let copied = tokio::task::spawn_blocking({
+            let (dir, name) = (dir.clone(), name.clone());
+            move || copy_in(fd, &dir, &name)
+        })
+        .await
+        .map_err(|e| error(code::UNREACHABLE, e.to_string()))
+        .and_then(|r| r.map_err(|e| error(bus_code::BAD_REQUEST, e)));
+        let doc = match copied {
+            Ok(()) => self.import_to_open(Opened::scratch(dir), &p.from, &name).await,
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&dir);
+                Err(e)
+            }
+        };
+        self.open_doc(doc).await
+    }
+
+    /// Import file `path` of `opened` (from `from`) as an import of one file
+    /// would, unless a document of its contents is there already: that
+    /// document's id. Ends the import [`Service::claim`] began.
+    async fn import_to_open(&self, opened: Opened, from: &str, path: &str) -> Result<String, BusError> {
+        let found = async {
+            let one = vec![path.to_owned()];
+            let root = opened.root.clone();
+            let files = tokio::task::spawn_blocking(move || source::walk_in(&root, &one))
+                .await
+                .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
+                .map_err(|e| error(code::NOT_FOUND, e))?;
+            // A file, not a folder holding one.
+            let [file] =
+                &files[..].iter().filter(|f| f.path == path.trim_matches('/')).collect::<Vec<_>>()[..]
+            else {
+                return Err(error(bus_code::BAD_REQUEST, format!("{path} isn't a file")));
+            };
+            let Some(doc_type) = doc_type(file.kind) else {
+                return Err(error(
+                    bus_code::BAD_REQUEST,
+                    format!("{path} isn't a kind of file that's imported"),
+                ));
+            };
+            self.update(|s| {
+                s.total = 1;
+                s.progress = Some(Progress::items(0, Some(1)));
+            });
+            self.begin(&file.path);
+            let reading = self.read_whole(&opened, file);
+            reading.shown.store(true, Ordering::Relaxed);
+            let read = reading.task.await.unwrap_or_else(|e| Err(e.to_string()));
+            let hash = read.as_ref().map(|r| r.hash.clone()).unwrap_or_default();
+            let mut set = None;
+            let outcome = match read {
+                Ok(read) => self.import_one(&opened, from, file, read, &mut set).await,
+                Err(e) => Err(e),
+            };
+            self.update(|s| s.change_set = set);
+            let failed = outcome.as_ref().err().cloned();
+            self.count(&file.path, outcome);
+            if let Some(e) = failed {
+                return Err(error(code::UNREACHABLE, format!("{path}: {e}")));
+            }
+            let existing: DocsResult = self
+                .db(
+                    db::method::QUERY,
+                    json!({"type": doc_type, "where": {format!("{SOURCE_FIELD}.hash"): hash}, "limit": 1}),
+                )
+                .await
+                .map_err(|e| error(code::UNREACHABLE, e))?;
+            existing
+                .docs
+                .into_iter()
+                .next()
+                .map(|d| d.id)
+                .ok_or_else(|| error(code::NOT_FOUND, "its document went"))
+        }
+        .await;
+        drop(opened);
+        let reader = self.reader.clone();
+        let _ = tokio::task::spawn_blocking(move || reader.lock().expect("reader").stop()).await;
+        self.update(|s| {
+            s.running = false;
+            s.current = None;
+        });
+        found
+    }
+
+    /// Ask session to open document `doc` (if there is one) in the app for its
+    /// type, which is granted only it.
+    async fn open_doc(&self, doc: Result<String, BusError>) -> Result<OpenResult, BusError> {
+        let doc = doc?;
+        self.ask(session::SERVICE, session::method::OPEN, json!({"doc": doc})).await?;
+        Ok(OpenResult { doc })
+    }
+
     fn update(&self, f: impl FnOnce(&mut ImportStatus)) {
         self.status.send_modify(f);
     }
@@ -482,7 +599,7 @@ impl Service {
             log::info!("importd: refreshing {} pictures", images.len());
             let mut set = None;
             for image in images {
-                let what = image.data[SOURCE_FIELD]["path"].as_str().unwrap_or(&image.id).to_owned();
+                let what = source_path(&image.data).unwrap_or(&image.id).to_owned();
                 this.begin(&what);
                 let outcome = this.refresh_one(&image, &mut set).await;
                 if set.is_some() {
@@ -732,13 +849,13 @@ impl Service {
     /// lacks (and its size), in the refresh's change set `set`.
     async fn refresh_one(&self, image: &Doc, set: &mut Option<i64>) -> Result<Outcome, String> {
         let d = &image.data;
-        let hash = d["blob"]["$blob"].as_str().ok_or("it has no blob")?;
+        let hash = d.get("blob").and_then(blob_hash).ok_or("it has no blob")?;
         // Its file's name, for a date in it (and the extension, for HEIC).
-        let name = match d[SOURCE_FIELD]["path"].as_str() {
+        let name = match source_path(d) {
             Some(path) => path.rsplit('/').next().unwrap_or(path).to_owned(),
-            None => d["caption"].as_str().unwrap_or_default().to_owned(),
+            None => d.get("caption").and_then(Value::as_str).unwrap_or_default().to_owned(),
         };
-        let ext = match d["type"].as_str() {
+        let ext = match d.get("type").and_then(Value::as_str) {
             Some("image/heic") => "heic".to_owned(),
             _ => name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default(),
         };
@@ -1147,6 +1264,37 @@ impl Service {
     }
 }
 
+/// A name for a file another service sent, safe to make in a folder: no
+/// folders, no leading dots (hidden files are passed over), no control
+/// characters, at most 200 bytes.
+fn file_name(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let clean: String = base.chars().map(|c| if c.is_control() { '_' } else { c }).collect();
+    let clean = clean.trim().trim_start_matches('.');
+    let mut out = String::new();
+    for c in clean.chars() {
+        if out.len() + c.len_utf8() > 200 {
+            break;
+        }
+        out.push(c);
+    }
+    if out.is_empty() { "file".into() } else { out }
+}
+
+/// Copy file `fd` into new folder `dir` as `name`, at most
+/// [`MAX_OPEN_FILE_BYTES`].
+fn copy_in(fd: OwnedFd, dir: &std::path::Path, name: &str) -> Result<(), String> {
+    let mut from = std::fs::File::from(fd);
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut to = std::fs::File::create(dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
+    let copied = std::io::copy(&mut (&mut from).take(MAX_OPEN_FILE_BYTES + 1), &mut to)
+        .map_err(|e| format!("reading it: {e}"))?;
+    if copied > MAX_OPEN_FILE_BYTES {
+        return Err(format!("it's larger than {} MB", MAX_OPEN_FILE_BYTES / (1024 * 1024)));
+    }
+    Ok(())
+}
+
 fn message(e: CallError) -> String {
     match e {
         CallError::Bus(e) => e.message,
@@ -1257,13 +1405,19 @@ fn own_thumb_display(photo: Option<&PhotoFound>, size: Option<(u32, u32)>) -> bo
     }) && size.is_some_and(|(w, h)| thumb::small_enough(w, h))
 }
 
+/// The path of the file a document was imported from, if it was imported (an
+/// `Image` saved from the clipboard or the Editor wasn't, and has no source).
+fn source_path(d: &Map<String, Value>) -> Option<&str> {
+    d.get(SOURCE_FIELD)?.get("path")?.as_str()
+}
+
 /// The hash in a `{"$blob": hash}`.
 fn blob_hash(v: &Value) -> Option<&str> {
     v.get("$blob").and_then(Value::as_str)
 }
 
 /// The types of picture `import-reader` converts for showing.
-const CONVERTED_TYPES: [&str; 2] = ["image/webp", "image/gif"];
+const CONVERTED_TYPES: [&str; 3] = ["image/webp", "image/gif", "image/heic"];
 
 /// The fields of an `Image` a photo's EXIF and thumbnail fill in.
 const PHOTO_FIELDS: [&str; 5] = ["taken", "thumb", "camera", "location", "orientation"];
@@ -1449,6 +1603,19 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                 });
                 watchers.insert(id, task.abort_handle());
             }
+            Incoming::Request { id, method, params, fds, .. } if method == method::OPEN_FILE => {
+                let (bus, service) = (bus.clone(), service.clone());
+                tokio::spawn(async move {
+                    let answer = match (parse(params), fds.into_iter().next()) {
+                        (Ok(p), Some(fd)) => service.open_file(p, fd).await.map(to_value),
+                        (Err(e), _) => Err(e),
+                        (_, None) => {
+                            Err(error(bus_code::BAD_REQUEST, "open_file takes the file as a descriptor"))
+                        }
+                    };
+                    let _ = bus.respond(id, answer).await;
+                });
+            }
             Incoming::Request { id, method, params, .. } => {
                 let (bus, service) = (bus.clone(), service.clone());
                 tokio::spawn(async move {
@@ -1465,6 +1632,24 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     }
     activity.abort();
     Ok(())
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_with_no_source_has_no_source_path() {
+        // A refresh once panicked on an Image saved from the clipboard, which
+        // has no source, and its status said "running" for ever after.
+        let map = |v: Value| v.as_object().cloned().unwrap();
+        assert_eq!(source_path(&map(json!({"blob": {"$blob": "ab"}, "type": "image/heic"}))), None);
+        assert_eq!(source_path(&map(json!({SOURCE_FIELD: {"kind": "folder"}}))), None);
+        assert_eq!(
+            source_path(&map(json!({SOURCE_FIELD: {"path": "DCIM/IMG_1.HEIC"}}))),
+            Some("DCIM/IMG_1.HEIC")
+        );
+    }
 }
 
 #[cfg(test)]

@@ -13,6 +13,7 @@ import {
   hstack,
   image,
   label,
+  menu,
   printing,
   progressBar,
   setClipboard,
@@ -24,6 +25,7 @@ import {
   vstack,
   type UiNode,
 } from "@idealos/sdk";
+import { addOptions, NEW_ALBUM } from "./albums.ts";
 import { setAsBackground, type Library } from "./library.ts";
 import { clipItem, positionText, shownBlob, sizeText, takenText, type Photo } from "./photos.ts";
 
@@ -50,11 +52,11 @@ type Shown = "loading" | "shown" | "failed";
  * until the photo itself is drawn; `onState` hears when it is (the toolbar
  * says it's loading meanwhile).
  */
-function stage(p: Photo, w: () => number, h: () => number, onState: (s: Shown) => void): UiNode {
+function stage(p: Photo, w: () => number, h: () => number, turn: () => number, onState: (s: Shown) => void): UiNode {
   const [state, setState] = signal<Shown>("loading");
   onState("loading");
   const thumb = p.thumb !== undefined && p.thumb !== shownBlob(p) ? p.thumb : null;
-  const box = { x: 0, y: 0, w, h, fit: "contain" as const };
+  const box = { x: 0, y: 0, w, h, fit: "contain" as const, turn };
   const told = (s: Shown) => {
     setState(s);
     onState(s);
@@ -82,6 +84,10 @@ export function viewer(lib: Library, size: () => { width: number; height: number
     const p = photo();
     const item = p && clipItem(p);
     if (item) setClipboard(item).catch((e: unknown) => console.error(`copy: ${e instanceof Error ? e.message : String(e)}`));
+  };
+  const turn = (by: number) => {
+    const p = photo();
+    if (p) lib.turn(p, by);
   };
   const [printError, setPrintError] = signal("");
   const print = () => {
@@ -127,7 +133,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
         progressBar({ value: () => (shown() === "loading" ? { done: 0 } : null), text: false, thickness: 4 }),
         label({ text: () => (shown() === "failed" ? "Couldn’t show it" : "Loading full size…"), size: 11, color: "$muted" }),
       ),
-      // A delete here is undone here: the library's own Undo is behind the viewer.
+      // A change here is undone here: the library's own Undo is behind the viewer.
       button({ icon: "undo-2", label: "Undo", hidden: () => lib.undoable() === null, onClick: () => lib.undo() }),
       toggle({
         label: "Favourite",
@@ -137,7 +143,34 @@ export function viewer(lib: Library, size: () => { width: number; height: number
           if (p) lib.setFavorite(p, on);
         },
       }),
+      // Turned as it's drawn; its file stays as it is.
+      button({ icon: "rotate-ccw", class: "flat", onClick: () => turn(-1) }),
+      button({ icon: "rotate-cw", class: "flat", onClick: () => turn(1) }),
       toggle({ label: "Info", checked: info, onChange: setInfo }),
+      // Into an album (a new one is named "New album", to rename from the grid),
+      // or out of the one shown.
+      menu({
+        icon: "folder-plus",
+        label: "Add to album",
+        options: () => addOptions(lib.albums().filter((a) => a.id !== lib.album()?.id)),
+        onChoose: (name) => {
+          const p = photo();
+          if (!p) return;
+          const a = lib.albums().find((x) => x.name === name);
+          if (name === NEW_ALBUM) void lib.createAlbum("New album", [p.id]);
+          else if (a) lib.addTo(a, [p.id]);
+        },
+      }),
+      button({
+        icon: "minus",
+        label: "Take out",
+        hidden: () => lib.album() === undefined,
+        onClick: () => {
+          const a = lib.album();
+          const p = photo();
+          if (a && p) lib.removeFrom(a, [p.id]);
+        },
+      }),
       button({ icon: "copy", label: "Copy", hidden: () => !photo() || clipItem(photo()!) === null, onClick: copy }),
       label({ text: printError, size: 12, class: "err", hidden: () => printError() === "" }),
       button({ icon: "printer", label: "Print", onClick: print }),
@@ -173,7 +206,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
           return p ? [p] : [];
         },
         (p) => p.blob,
-        (p) => stage(p(), shownW, shownH, setShown),
+        (p) => stage(p(), shownW, shownH, () => photo()?.turn ?? 0, setShown),
         { w: shownW, h: shownH, class: "stage" },
       ),
       vstack(

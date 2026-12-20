@@ -18,7 +18,7 @@ struct Globals {
 
 struct Instance {
     @location(0) rect: vec4<f32>,   // x, y, w, h (physical px)
-    @location(1) params: vec4<f32>, // radius, flip (1: rows bottom up), unused...
+    @location(1) params: vec4<f32>, // radius, flip (1: rows bottom up), quarter turns clockwise, unused
     @location(2) clip: vec4<f32>,   // x, y, w, h (physical px)
     @location(3) uv: vec4<f32>,     // the part of the texture drawn: x, y, w, h in 0..1
 };
@@ -75,6 +75,16 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let coverage = clamp(0.5 - d * globals.aa, 0.0, 1.0);
     // A part of the texture when `fit: cover` crops it, else all of it.
     var uv = in.uv.xy + in.local / in.size * in.uv.zw;
+    // Turned a quarter at a time clockwise: where in the picture this point of
+    // the turned one comes from.
+    let turn = u32(in.params.z + 0.5);
+    if (turn == 1u) {
+        uv = vec2<f32>(uv.y, 1.0 - uv.x);
+    } else if (turn == 2u) {
+        uv = vec2<f32>(1.0 - uv.x, 1.0 - uv.y);
+    } else if (turn == 3u) {
+        uv = vec2<f32>(1.0 - uv.y, uv.x);
+    }
     if (in.params.y > 0.5) {
         // A frame OpenGL drew: its first row is the bottom one.
         uv.y = 1.0 - uv.y;

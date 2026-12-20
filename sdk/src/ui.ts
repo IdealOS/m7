@@ -21,6 +21,7 @@ import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
 import type { ActionDone, AnswerCloseParams, CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
+import type { Signal } from "./signals.ts";
 
 /** Where this module starts, so debug names pass over its frames. */
 const FROM = here();
@@ -1149,6 +1150,27 @@ export interface HtmlProps extends Common {
    * let go, Command-A, Shift and an arrow key), or `null` when it's dropped.
    * Told only when it changes. */
   onSelect?: (selection: HtmlSelection | null) => void;
+  /** The app's own widgets for the page's host elements (`data-host="name"`,
+   * in a `firstParty` page only), by name: each is placed in its host's box,
+   * which the page lays out, and the page's own content there isn't drawn.
+   * Several widgets for a name go in its hosts in the page's order. */
+  hosts?: Record<string, UiNode | UiNode[]>;
+  /** A form in the page was sent: its submit button was chosen, in a
+   * `firstParty` page only. Given this, the page's forms' fields, boxes and
+   * selects are drawn as the app's own widgets, starting as the page's markup
+   * does, and what the user changes in them is sent here, not to `onCommand`.
+   * The page's `doc` should be fixed, not a signal. */
+  onSubmit?: (form: HtmlSubmit) => void;
+}
+
+/** What an `html` node's `onSubmit` is told when a form is sent. */
+export interface HtmlSubmit {
+  /** The form's `action`, the command its submit button sends (`--review`). */
+  readonly action: string;
+  /** Each value sent, as a browser sends them: by name, in the page's order,
+   * hidden inputs first, none for a box that's off, and a select's chosen
+   * option's value. */
+  readonly values: readonly (readonly [name: string, value: string])[];
 }
 
 /** What an `html` node's `onSelect` is told is selected. */
@@ -1181,7 +1203,125 @@ export interface HtmlFound {
  * top of the page, and copied with Command-C (or the menu a secondary click
  * opens). */
 export function html(props: HtmlProps): UiNode {
-  return node("html", { ...props, api: HTML_API, ...(props.onSelect ? { selectEvents: true } : {}) });
+  const { hosts, onSubmit, ...rest } = props;
+  const children: UiNode[] = [];
+  for (const [name, widgets] of Object.entries(hosts ?? {})) {
+    for (const widget of Array.isArray(widgets) ? widgets : [widgets]) children.push(node("hstack", { host: name }, [widget]));
+  }
+  let onCommand = rest.onCommand;
+  if (onSubmit && rest.firstParty && typeof rest.doc !== "function") {
+    const forms = pageForms(rest.doc);
+    children.push(...forms.widgets);
+    onCommand = (c) => {
+      const values = forms.send(c.command);
+      if (values) onSubmit({ action: c.command, values });
+      else rest.onCommand?.(c);
+    };
+  }
+  return node("html", { ...rest, ...(onCommand ? { onCommand } : {}), api: HTML_API, ...(props.onSelect ? { selectEvents: true } : {}) }, children);
+}
+
+/** A page's form as its `doc` gives it (simplehtml's `Form`). */
+interface PageForm {
+  node: number;
+  action: string;
+  hidden?: [string, string][];
+}
+
+/** A form's control as its `doc` gives it (simplehtml's `Control`). */
+interface PageControl {
+  node: number;
+  form: number;
+  kind: "text" | "search" | "email" | "number" | "checkbox" | "radio" | "text_area" | "select" | "submit";
+  name?: string;
+  value?: string;
+  checked?: boolean;
+  placeholder?: string;
+  options?: { value: string; label: string; selected: boolean }[];
+}
+
+/** The host each kind of control is drawn in (simplehtml's `ControlKind::host_name`). */
+const CONTROL_HOSTS: Record<PageControl["kind"], string | null> = {
+  text: "text",
+  search: "search",
+  email: "email",
+  number: "number",
+  checkbox: "checkbox",
+  radio: "radio",
+  text_area: "textarea",
+  select: "select",
+  submit: null,
+};
+
+/** Widgets for `doc`'s forms' controls, each in its host, and what each form
+ * sends: `send(action)` gives the values of the form with that action, or
+ * null if there's none. */
+function pageForms(doc: unknown): { widgets: UiNode[]; send: (action: string) => [string, string][] | null } {
+  const page = (doc ?? {}) as { forms?: PageForm[]; controls?: PageControl[] };
+  const forms = page.forms ?? [];
+  const controls = (page.controls ?? []).filter((c) => CONTROL_HOSTS[c.kind] !== null);
+  // What each control sends now, by its index in `controls`: changed as the user changes it.
+  const now = controls.map((c) => {
+    if (c.kind === "select") return c.options?.find((o) => o.selected)?.value ?? c.options?.[0]?.value ?? "";
+    return c.value ?? "";
+  });
+  const on = controls.map((c) => c.checked === true);
+  // A form's radios of a name: one is on, so each group's choice is a signal.
+  const radios = new Map<string, Signal<number>>();
+  controls.forEach((c, i) => {
+    const key = `${c.form} ${c.name ?? ""}`;
+    if (c.kind !== "radio" || radios.has(key)) return;
+    const first = controls.findIndex((o, j) => j >= i && o.kind === "radio" && `${o.form} ${o.name ?? ""}` === key && o.checked);
+    radios.set(key, signal(first));
+  });
+  const widgets = controls.map((c, i) => {
+    let widget: UiNode;
+    switch (c.kind) {
+      case "checkbox":
+        widget = checkbox({ checked: on[i], onChange: (v) => (on[i] = v) });
+        break;
+      case "radio": {
+        const [chosen, choose] = radios.get(`${c.form} ${c.name ?? ""}`) as Signal<number>;
+        widget = checkbox({ checked: () => chosen() === i, onChange: () => choose(i) });
+        break;
+      }
+      case "select": {
+        const options = c.options ?? [];
+        const label = options.find((o) => o.value === now[i])?.label ?? "";
+        widget = select({
+          options: options.map((o) => o.label),
+          value: label,
+          grow: 1,
+          onChange: (l) => (now[i] = options.find((o) => o.label === l)?.value ?? ""),
+        });
+        break;
+      }
+      case "text_area":
+        widget = textArea({ value: now[i], placeholder: c.placeholder, grow: 1, onChange: (v) => (now[i] = v) });
+        break;
+      default:
+        widget = textField({ value: now[i], placeholder: c.placeholder, grow: 1, onChange: (v) => (now[i] = v) });
+    }
+    return node("hstack", { host: CONTROL_HOSTS[c.kind] }, [widget]);
+  });
+  const send = (action: string): [string, string][] | null => {
+    const form = forms.find((f) => f.action === action);
+    if (!form) return null;
+    const values: [string, string][] = [...(form.hidden ?? [])];
+    controls.forEach((c, i) => {
+      if (c.form !== form.node || !c.name) return;
+      if (c.kind === "radio") {
+        const [chosen] = radios.get(`${c.form} ${c.name}`) as Signal<number>;
+        if (untrack(chosen) === i) values.push([c.name, c.value || "on"]);
+      } else if (c.kind === "checkbox") {
+        if (on[i]) values.push([c.name, c.value || "on"]);
+      } else {
+        values.push([c.name, now[i]]);
+      }
+    });
+    return values;
+  };
+  return { widgets, send };
 }
 
 export interface GraphProps extends Common {
@@ -1211,6 +1351,9 @@ export interface ImageProps extends Common {
    * `cover` fills the box and crops what overflows, `contain` fits all of it
    * inside, centred. Left out, it's stretched to the box. */
   fit?: Prop<"cover" | "contain">;
+  /** Quarter turns clockwise to draw it turned by (`1` is a quarter turn right,
+   * `-1` or `3` left); its own size turns with it. The blob is unchanged. */
+  turn?: Prop<number>;
   /** The pointer clicked it. An image takes no keyboard focus, so offer the
    * same action another way too (a button, or a list's Enter). */
   onClick?: () => void;
@@ -1357,8 +1500,14 @@ export interface VirtualListProps extends Common {
   /** Every row's height. Changing it keeps the list scrolled by the same
    * pixels; scroll to a row with `control` to stay on it. */
   rowHeight: Prop<number>;
-  /** The rows on screen changed: the first and last, partly shown or not. */
-  onVisibleRows?: (first: number, last: number) => void;
+  /** The rows on screen changed: the first and last, partly shown or not, and
+   * whether the list is scrolled to its end (so the last row is the one read,
+   * though the one before it starts higher up). */
+  onVisibleRows?: (first: number, last: number, atEnd: boolean) => void;
+  /** How wide the rows are, when wider than the list: it scrolls sideways
+   * then too (the wheel, Left and Right, a thumb along the bottom), as a
+   * table does when its columns don't fit. */
+  contentWidth?: Prop<number>;
   /**
    * For a list without a selection, such as a document's pages: clicking it
    * gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End
@@ -1580,7 +1729,7 @@ export function listControl(): ListControl {
 
 export function virtualList(props: VirtualListProps, render: (index: number) => UiNode): UiNode {
   const w = win();
-  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onExpand, onDrop, dropRows, onVisibleRows, control, ...rest } = props;
+  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onExpand, onDrop, dropRows, onVisibleRows, control, contentWidth, ...rest } = props;
   const { columns, onColumnsChange, onSort, ...others } = rest as Partial<TableProps>;
   type Row = { node: UiNode; dispose: () => void };
   const rows = new Map<number, Row>();
@@ -1589,6 +1738,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
   const list = node("vlist", {
     ...others,
     row_height: rowHeight,
+    ...(contentWidth !== undefined ? { content_width: contentWidth } : {}),
     ...(onReorder ? { reorder: reorderable, onReorder: (value: unknown) => reordered(value, onReorder) } : {}),
     ...(onDrop ? { drop_rows: dropRows ?? true, onDrop: (value: unknown) => dropped(value, onDrop) } : {}),
     // Selection events always come, so what the compositor shows is known.
@@ -1620,9 +1770,9 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
         }
       : {}),
     onRange: (value: unknown) => {
-      const [first, last] = value as [number, number];
+      const [first, last, atEnd] = value as [number, number, boolean?];
       shows = last - first;
-      onVisibleRows?.(first, last);
+      onVisibleRows?.(first, last, atEnd === true);
       make(first - overscan, last + overscan, true);
     },
   });

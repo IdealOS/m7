@@ -245,10 +245,19 @@ struct GradientInstance {
     colors: [[f32; 4]; MAX_STOPS],
     /// Where along it each colour is: 0 at its start, 1 at its end, maybe past.
     stops: [f32; MAX_STOPS],
-    /// How much grain goes over its fill, 0 to 1 ([`Gradient::grain`]); then
-    /// nothing.
+    /// How much grain goes over its fill, 0 to 1 ([`Gradient::grain`]); 1
+    /// when its corners are `corners` ([`EXACT_CORNERS`]); then nothing.
     effects: [f32; 4],
+    /// Each corner's radii across and down (physical px), top left, top
+    /// right, bottom right, bottom left: for corners its radius and square
+    /// ones can't say ([`QuadItem::corners`]). Only `fs_full` reads them.
+    corners: [[f32; 4]; 2],
 }
+
+/// In [`GradientInstance::effects`]' second slot: the quad's corners are its
+/// `corners`, which only the full shader draws (see `shade_exact` in
+/// quad.wgsl), so fs_plain and fs_main stay as they were.
+const EXACT_CORNERS: f32 = 1.0;
 
 impl GradientInstance {
     fn of(q: &QuadItem, scale: f32) -> GradientInstance {
@@ -262,8 +271,15 @@ impl GradientInstance {
             colors: [premultiplied(q.color); MAX_STOPS],
             stops: [0.0; MAX_STOPS],
             effects: [0.0; 4],
+            corners: [[0.0; 4]; 2],
         };
         quad.params[3] = KIND_NONE;
+        // An inset shadow keeps its one radius: shade_exact draws no inset.
+        if let Some(c) = q.corners.filter(|_| q.inset.is_none()).map(|c| c.get()) {
+            let c = c.map(|r| r.map(|v| v * scale));
+            quad.corners = [[c[0][0], c[0][1], c[1][0], c[1][1]], [c[2][0], c[2][1], c[3][0], c[3][1]]];
+            quad.effects[1] = EXACT_CORNERS;
+        }
         if let Some(g) = &q.gradient {
             let (kind, line, colors, stops) = ramp(g, q.rect, scale);
             (quad.params[3], quad.line, quad.stops) = (kind, line, stops);
@@ -539,6 +555,9 @@ enum Pipe {
     /// The gradient pipeline's other shader, for conic gradients and ones of
     /// more than eight stops ([`full_kind`]); the same instances.
     GradientFull,
+    /// The gradient pipeline's shader for quads with corners of their own
+    /// and no gradient (`fs_exact`): the same instances.
+    Exact,
     Border,
     BorderFull,
 }
@@ -682,6 +701,8 @@ pub struct Renderer {
     /// shader ([`full_kind`]).
     pipeline: wgpu::RenderPipeline,
     full_pipeline: wgpu::RenderPipeline,
+    /// Quads with corners of their own and no gradient ([`Pipe::Exact`]).
+    exact_pipeline: wgpu::RenderPipeline,
     /// Quads with a gradient border, and those that need the full shader.
     border_pipeline: wgpu::RenderPipeline,
     border_full_pipeline: wgpu::RenderPipeline,
@@ -860,14 +881,19 @@ pub struct FrameStats {
     /// The CPU preparing text's glyphs: rasterizing those not in the atlas yet (a
     /// size not drawn before has none there) and growing the atlas when it fills.
     pub glyphs: std::time::Duration,
+    /// Curve instances drawn: glyphs of large or transformed text drawn from
+    /// their curves (see [`crate::curves`]), and vector paths.
+    pub curves: usize,
 }
 
 impl FrameStats {
-    /// Add `other`'s quad draws by pipeline, and its text times, to these.
+    /// Add `other`'s quad draws by pipeline, its curve instances and its text
+    /// times, to these.
     pub(crate) fn add_pipes(&mut self, other: &FrameStats) {
         for (n, d) in self.pipes.iter_mut().zip(other.pipes) {
             *n += d;
         }
+        self.curves += other.curves;
         self.shape += other.shape;
         self.glyphs += other.glyphs;
     }
@@ -991,6 +1017,15 @@ impl Renderer {
             &read_layout,
             "vs_main",
             "fs_full",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
+        let exact_pipeline = quad_pipeline(
+            "quad exact corners",
+            &read_layout,
+            "vs_main",
+            "fs_exact",
             Some(wgpu::BlendState::ALPHA_BLENDING),
             std::mem::size_of::<GradientInstance>() as u64,
             &gradient_attributes,
@@ -1269,6 +1304,7 @@ impl Renderer {
             format,
             pipeline,
             full_pipeline,
+            exact_pipeline,
             plain_pipeline,
             border_pipeline,
             border_full_pipeline,
@@ -2412,7 +2448,10 @@ impl Renderer {
                     Instance::Border(BorderInstance::of(q, border, scale))
                 } else if let Some(g) = under {
                     Instance::Border(BorderInstance::tiled(q, g, scale))
-                } else if q.gradient.is_some() || !self.plain_quads {
+                } else if q.gradient.is_some()
+                    || (q.corners.is_some() && q.inset.is_none())
+                    || !self.plain_quads
+                {
                     Instance::Gradient(GradientInstance::of(q, scale))
                 } else {
                     Instance::Plain(QuadInstance::of(q, scale))
@@ -2438,7 +2477,10 @@ impl Renderer {
                             }
                             Instance::Gradient(quad) => {
                                 gradients.push(GradientInstance { clip, ..quad });
-                                let pipe = if full_kind(quad.params[3]) {
+                                let exact = quad.effects[1] >= EXACT_CORNERS;
+                                let pipe = if exact && quad.params[3] == KIND_NONE {
+                                    Pipe::Exact
+                                } else if exact || full_kind(quad.params[3]) {
                                     Pipe::GradientFull
                                 } else {
                                     Pipe::Gradient
@@ -2485,7 +2527,7 @@ impl Renderer {
                     drawn.push((image_instances.len() as u32, item.blob.clone()));
                     image_instances.push(ImageInstance {
                         rect: phys(item.rect, scale),
-                        params: [item.radius * scale, flip, 0.0, 0.0],
+                        params: [item.radius * scale, flip, f32::from(item.turn), 0.0],
                         clip: phys(item.clip, scale),
                         uv: [item.uv.x, item.uv.y, item.uv.w, item.uv.h],
                     });
@@ -2831,6 +2873,7 @@ impl Renderer {
                             Pipe::Plain => (&self.plain_pipeline, &self.instances),
                             Pipe::Gradient => (&self.pipeline, &self.gradient_instances),
                             Pipe::GradientFull => (&self.full_pipeline, &self.gradient_instances),
+                            Pipe::Exact => (&self.exact_pipeline, &self.gradient_instances),
                             Pipe::Border => (&self.border_pipeline, &self.border_instances),
                             Pipe::BorderFull => (&self.border_full_pipeline, &self.border_instances),
                         };
@@ -2871,6 +2914,7 @@ impl Renderer {
             scratched: 0,
             shape: shape_time,
             glyphs: glyph_time,
+            curves: curve_instances.len(),
         }
     }
 
@@ -3355,6 +3399,7 @@ mod background_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
     fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
@@ -3440,7 +3485,7 @@ mod background_tests {
         assert_eq!((plain.params[3], plain.colors[0]), (KIND_NONE, g));
         // The two layouts are what the pipelines say they are.
         assert_eq!(std::mem::size_of::<QuadInstance>(), 80);
-        assert_eq!(std::mem::size_of::<GradientInstance>(), 26 * 16);
+        assert_eq!(std::mem::size_of::<GradientInstance>(), 28 * 16);
         // Its grain goes in its effects.
         let grained = QuadItem { gradient: q.gradient.map(|g| g.with_grain(0.25)), ..q };
         assert_eq!(GradientInstance::of(&grained, 1.0).effects, [0.25, 0.0, 0.0, 0.0]);
@@ -3865,6 +3910,86 @@ mod background_tests {
             // plane's windows have blended so since #167.
             assert!(worst <= 70, "blended over the plane, a value is {worst} off");
         }
+    }
+
+    /// Snow drawn on its plane at half size (#716), scaled up as the display does
+    /// and the frame without it blended over, looks like snow drawn with the frame:
+    /// the same flakes in the same places, only softer.
+    #[test]
+    fn snow_at_half_size_on_its_plane_looks_like_snow_in_the_frame() {
+        use crate::bg_plane::{PlaneBackground, leave_out};
+        let (w, h) = (480u32, 300u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let night = stops(screen, &[Rgba([10, 16, 40, 255]), Rgba([40, 52, 92, 255])], None, 180.0);
+        let window = Rect { x: 120.0, y: 70.0, w: 220.0, h: 140.0 };
+        let shadow = QuadItem {
+            blur: 24.0,
+            radius: 8.0,
+            ..quad(Rect { y: window.y + 8.0, ..window }, Rgba([0, 0, 0, 128]))
+        };
+        let body = QuadItem { radius: 8.0, ..quad(window, Rgba([236, 236, 240, 255])) };
+        let mut l = list(vec![night, shadow, body]);
+        l.particles = Some(crate::background::Particles { time: 7.5, per_megapixel: 3000.0 });
+        let render = |l: &DrawList, (w, h): (u32, u32), scale: f32, transparent: bool| {
+            let mut t = crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_transparent_backdrop(transparent);
+            let mut pixels = Vec::new();
+            t.render(l, scale, Rgba::BLACK, None, |r| pixels.extend_from_slice(r)).ok()?;
+            Some(pixels)
+        };
+        let Some(want) = render(&l, (w, h), 1.0, false) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let bg = PlaneBackground::of(&l, (w, h), 1.0, None).expect("the plane holds it");
+        let size = bg.buffer_size((w, h), 1.0);
+        assert_eq!(size, (w / 2, h / 2));
+        let plane = render(&bg.list(), size, bg.scale(1.0), false).unwrap();
+        let mut frame_list = l.clone();
+        leave_out(&mut frame_list, None);
+        let frame = render(&frame_list, (w, h), 1.0, true).unwrap();
+        // Scaled up bilinearly, as the HVS filters, then the frame blended over.
+        let at = |x: usize, y: usize, c: usize| f32::from(plane[(y * size.0 as usize + x) * 4 + c]);
+        let mut composite = Vec::with_capacity(want.len());
+        let (mut total, mut window_off) = (0.0f64, 0u8);
+        for y in 0..h as usize {
+            for x in 0..w as usize {
+                let fx = ((x as f32 + 0.5) / 2.0 - 0.5).clamp(0.0, size.0 as f32 - 1.0);
+                let fy = ((y as f32 + 0.5) / 2.0 - 0.5).clamp(0.0, size.1 as f32 - 1.0);
+                let (x0, y0) = (fx as usize, fy as usize);
+                let (x1, y1) = ((x0 + 1).min(size.0 as usize - 1), (y0 + 1).min(size.1 as usize - 1));
+                let (ax, ay) = (fx - x0 as f32, fy - y0 as f32);
+                let i = (y * w as usize + x) * 4;
+                let a = f32::from(frame[i + 3]) / 255.0;
+                for c in 0..3 {
+                    let top = at(x0, y0, c) * (1.0 - ax) + at(x1, y0, c) * ax;
+                    let bottom = at(x0, y1, c) * (1.0 - ax) + at(x1, y1, c) * ax;
+                    let under = top * (1.0 - ay) + bottom * ay;
+                    let v = (f32::from(frame[i + c]) + under * (1.0 - a)).round().min(255.0) as u8;
+                    total += f64::from(v.abs_diff(want[i + c]));
+                    if window.contains(x as f32 + 0.5, y as f32 + 0.5) && a == 1.0 {
+                        window_off = window_off.max(v.abs_diff(want[i + c]));
+                    }
+                    composite.push(v);
+                }
+                composite.push(255);
+            }
+        }
+        if let Ok(dir) = std::env::var("BG_PLANE_SHOTS") {
+            for (what, pixels) in [("snow-gpu", want.clone()), ("snow-plane", composite)] {
+                let img = crate::headless::Image { width: w, height: h, pixels };
+                img.save_png(std::path::Path::new(&format!("{dir}/{what}.png"))).unwrap();
+            }
+        }
+        let mean = total / f64::from(w * h * 3);
+        eprintln!(
+            "snow on its plane: values off by {mean:.2} on average, the window by at most {window_off}"
+        );
+        assert_eq!(window_off, 0, "the window is the frame's own");
+        // Measured 2.5: the flakes are softer drawn at half size and scaled up.
+        assert!(mean < 4.0, "off by {mean:.2} on average");
+        // There is snow on the plane: flakes are brighter than the night sky.
+        let bright = plane.chunks(4).filter(|p| p[0] > 120).count();
+        assert!(bright > 50, "{bright} snowy pixels");
     }
 
     /// The middle of a wide gradient's middle row, drawn as a quad (not the
@@ -5163,6 +5288,7 @@ mod text_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         };
         let text = TextItem {
             text: "HOH".into(),
@@ -5405,6 +5531,7 @@ mod culling_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
 

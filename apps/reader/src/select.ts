@@ -29,8 +29,10 @@ export interface TextSelection {
   copy(): void;
   /** Put a link to the selected text on the clipboard: Markdown, and HTML. */
   copyLink(): void;
-  /** Show the text a link names, on its page, as the selection. */
-  show(place: links.PdfPlace): void;
+  /** Show the text a link names, on its page, as the selection: its `nth`
+   * place there (from 0), if given. `missing` is what to say if it isn't
+   * there. */
+  show(place: links.PdfPlace, options?: { nth?: number; missing?: string }): void;
   /** Forget the selection. */
   clear(): void;
 }
@@ -104,13 +106,21 @@ export function textSelection(p: TextSelectionProps): TextSelection {
     void setClipboard({ text: links.pdfMarkdownLink(p.doc, p.title, place), html, doc: p.doc }).catch(report);
   };
 
-  const show = (place: links.PdfPlace) => {
+  // The latest asked to be shown: one asked before it, whose page's text comes
+  // later, doesn't take its place.
+  let showing = 0;
+  const show = (place: links.PdfPlace, options: { nth?: number; missing?: string } = {}) => {
+    const mine = ++showing;
     if (!place.text) return setPicked(null);
     const want = place.text;
     void linesOf(place.page).then((lines) => {
-      const s = find(lines, want);
+      if (mine !== showing) return;
+      const s = find(lines, want, options.nth);
       if (s) setPicked({ kind: "found", page: place.page, s });
-      else p.onError(`The linked text isn't on page ${place.page} any more.`);
+      else {
+        setPicked(null);
+        p.onError(options.missing ?? `The linked text isn't on page ${place.page} any more.`);
+      }
     });
   };
 

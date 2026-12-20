@@ -18,9 +18,32 @@ export function grainOf(doc: { data: { value?: unknown } } | undefined): number 
   return typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
 }
 
-/** Whether the compositor puts grain over `b`: everything but a photo, which covers it. */
+/** Whether the compositor puts grain over `b`: everything but a photo or the globe, which cover it. */
 export function takesGrain(b: Background): boolean {
-  return b.kind !== "photo";
+  return b.kind !== "photo" && b.kind !== "globe";
+}
+
+/**
+ * The setting that says which blobs hold the globe's two whole-world maps, the
+ * day side and the night lights: `{"day": hash, "night": hash}`.
+ * tools/install-globe-imagery stores them and sets it; without it there's no globe.
+ */
+export const GLOBE_MAPS_KEY = "desktop.globe_maps";
+
+/** The globe's maps. */
+export interface GlobeMaps {
+  day: string;
+  night: string;
+}
+
+/** The maps a `desktop.globe_maps` setting document holds, or undefined if it holds none. */
+export function globeMapsOf(doc: { data: { value?: unknown } } | undefined): GlobeMaps | undefined {
+  const v = doc?.data.value;
+  if (typeof v !== "object" || v === null) return undefined;
+  const { day, night } = v as Record<string, unknown>;
+  return typeof day === "string" && isBlob(day) && typeof night === "string" && isBlob(night)
+    ? { day: day.toLowerCase(), night: night.toLowerCase() }
+    : undefined;
 }
 
 /** The most colours a gradient has (the compositor's MAX_STOPS). */
@@ -48,7 +71,8 @@ export type Background =
   | GradientValue
   | { kind: "drift"; palette: string; speed: Speed }
   | { kind: "snow"; density: Density; speed: Speed; settle: boolean }
-  | { kind: "photo"; blob: string; fit: Fit; fill: string };
+  | { kind: "photo"; blob: string; fit: Fit; fill: string }
+  | ({ kind: "globe"; lat?: number; lon?: number } & GlobeMaps);
 
 export type Kind = Background["kind"];
 
@@ -60,6 +84,7 @@ export const KINDS: readonly { kind: Kind; label: string }[] = [
   { kind: "drift", label: "Animated gradient" },
   { kind: "snow", label: "Snow" },
   { kind: "photo", label: "Photo" },
+  { kind: "globe", label: "Globe" },
 ];
 
 /**
@@ -95,6 +120,9 @@ export const FITS: readonly { value: Fit; label: string }[] = [
   { value: "cover", label: "Fill the screen" },
   { value: "contain", label: "Show the whole photo" },
 ];
+
+/** Round the globe, as the compositor draws it. */
+const SPACE = "#02040a";
 
 /** The sky under the snow, as the compositor draws it. */
 export const NIGHT = ["#070b1a", "#16244a", "#3b4f78"];
@@ -164,6 +192,15 @@ export function backgroundOf(doc: { data: { value?: unknown } } | undefined): Ba
       const fill = isColor(str("fill")) ? str("fill") : "#000000";
       return { kind: "photo", blob: str("blob").toLowerCase(), fit: oneOf(o.fit, FITS, "cover"), fill };
     }
+    case "globe": {
+      const maps = globeMapsOf({ data: { value: o } });
+      if (!maps) return THEME;
+      // A place it's seen from (without one, the time zone says) is kept.
+      const { lat, lon } = o;
+      return typeof lat === "number" && typeof lon === "number"
+        ? { kind: "globe", ...maps, lat, lon }
+        : { kind: "globe", ...maps };
+    }
     default:
       return THEME;
   }
@@ -172,9 +209,9 @@ export function backgroundOf(doc: { data: { value?: unknown } } | undefined): Ba
 /**
  * A background of kind `kind`, starting from `from` where they share something
  * (a colour becomes a gradient's first colour), else from defaults. A photo needs
- * a blob: `null` until one is picked.
+ * a blob: `null` until one is picked; the globe its maps: `null` without them.
  */
-export function switchKind(from: Background, kind: Kind, blob?: string): Background | null {
+export function switchKind(from: Background, kind: Kind, blob?: string, maps?: GlobeMaps): Background | null {
   const first = from.kind === "color" ? from.color : from.kind === "gradient" ? from.colors[0]! : "#1e3a8a";
   switch (kind) {
     case "theme":
@@ -191,6 +228,8 @@ export function switchKind(from: Background, kind: Kind, blob?: string): Backgro
       return { kind: "snow", density: "medium", speed: "medium", settle: true };
     case "photo":
       return blob && isBlob(blob) ? { kind: "photo", blob, fit: "cover", fill: "#000000" } : null;
+    case "globe":
+      return maps ? { kind: "globe", ...maps } : null;
   }
 }
 
@@ -304,6 +343,8 @@ export function previewOf(b: Background): Preview {
       return through(NIGHT, 180);
     case "photo":
       return through([b.fill, b.fill], 180);
+    case "globe":
+      return through([SPACE, SPACE], 180);
   }
 }
 

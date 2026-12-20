@@ -16,6 +16,8 @@ pub struct Opened {
     mounted: bool,
     /// A drive's mount, which unmounts it when dropped.
     _drive: Option<drives::Mounted>,
+    /// A folder of importd's own, removed when dropped.
+    scratch: bool,
 }
 
 impl Drop for Opened {
@@ -23,6 +25,9 @@ impl Drop for Opened {
         if self.mounted {
             sys::unmount(&self.root);
             let _ = std::fs::remove_dir(&self.root);
+        }
+        if self.scratch {
+            let _ = std::fs::remove_dir_all(&self.root);
         }
     }
 }
@@ -38,12 +43,18 @@ impl Opened {
         if !real.starts_with(&root) {
             return Err(format!("{path} isn't inside {}", root.display()));
         }
-        Ok(Opened { root: real, mounted: false, _drive: None })
+        Ok(Opened { root: real, mounted: false, _drive: None, scratch: false })
+    }
+
+    /// A folder of importd's own, holding a file another service sent: it's
+    /// removed, with what's in it, when dropped.
+    pub fn scratch(dir: PathBuf) -> Opened {
+        Opened { root: dir, mounted: false, _drive: None, scratch: true }
     }
 
     /// A drive, mounted (read-only) at `mount.path`.
     pub fn drive(mount: drives::Mounted) -> Opened {
-        Opened { root: mount.path.clone(), mounted: false, _drive: Some(mount) }
+        Opened { root: mount.path.clone(), mounted: false, _drive: Some(mount), scratch: false }
     }
 
     /// Share `share` on `host` (at `port`, if not 445), mounted read-only at `at`
@@ -54,7 +65,7 @@ impl Opened {
             let _ = std::fs::remove_dir(&at);
             return Err(e);
         }
-        Ok(Opened { root: at, mounted: true, _drive: None })
+        Ok(Opened { root: at, mounted: true, _drive: None, scratch: false })
     }
 
     /// The real path of `path` inside the source.
@@ -146,11 +157,16 @@ pub struct File {
 /// Every file in `paths` of the source, folders gone through to the bottom, in
 /// order and each once.
 pub fn walk(opened: &Opened, paths: &[String]) -> Result<Vec<File>, String> {
+    walk_in(&opened.root, paths)
+}
+
+/// [`walk`] for a source open at `root`.
+pub fn walk_in(root: &Path, paths: &[String]) -> Result<Vec<File>, String> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for p in paths {
         let rel = relative(p)?;
-        let real = opened.root.join(&rel);
+        let real = root.join(&rel);
         let meta = std::fs::symlink_metadata(&real).map_err(|e| format!("{p}: {e}"))?;
         add(&rel, &real, &meta, &mut out, &mut seen);
     }

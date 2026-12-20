@@ -1024,6 +1024,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 border_gradient,
                 square,
                 inset,
+                corners,
             } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
@@ -1036,6 +1037,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *border_gradient == b.border_gradient
                 && *square == b.square
                 && *inset == b.inset
+                && *corners == b.corners
         })
         && texts.iter().zip(&screen.texts).all(|(a, b)| {
             let TextItem {
@@ -1076,13 +1078,14 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {
-            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, shader } = a;
+            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, turn, shader } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && *node == b.node
                 && *blob == b.blob
                 && *radius == b.radius
                 && *uv == b.uv
+                && *turn == b.turn
                 && crate::damage::pixel_size(a) == crate::damage::pixel_size(b)
                 && *shared == b.shared
                 && *shader == b.shader
@@ -1167,6 +1170,7 @@ mod tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
     fn window(x: f32, y: f32) -> Layer {

@@ -120,8 +120,14 @@ impl Desktop {
             return Some(((r.w * s).ceil() as u32, (r.h * s).ceil() as u32));
         }
         let p = &self.scene.node(id)?.props;
-        let natural = (crate::scene::num(p, "_iw", 0.0), crate::scene::num(p, "_ih", 0.0));
-        Some(crate::draw::shown_size(r.w * s, r.h * s, natural, crate::draw::Fit::of(p)))
+        // Sized turned, decoded upright.
+        let (w, h) = crate::draw::shown_size(
+            r.w * s,
+            r.h * s,
+            crate::draw::turned_size(p, 0.0),
+            crate::draw::Fit::of(p),
+        );
+        Some(if crate::draw::turn(p) % 2 == 1 { (h, w) } else { (w, h) })
     }
 
     /// Image nodes laid out bigger than their pixels look sharp at, where the

@@ -62,9 +62,14 @@ pub const EFFECTS: &[(&str, &str)] = &[
     ("zoom", include_str!("effects/zoom.wgsl")),
 ];
 
+/// The desktop's own effects, written the same way but not Shader Lab's: the
+/// globe background (`globe.wgsl`, see [`crate::background`]), which reads two
+/// pictures.
+pub const DESKTOP_EFFECTS: &[(&str, &str)] = &[("globe", include_str!("globe.wgsl"))];
+
 /// Built-in effect `name`'s code.
 pub fn effect(name: &str) -> Option<&'static str> {
-    EFFECTS.iter().find(|(n, _)| *n == name).map(|(_, code)| *code)
+    EFFECTS.iter().chain(DESKTOP_EFFECTS).find(|(n, _)| *n == name).map(|(_, code)| *code)
 }
 
 /// The most `@param`s an effect may declare; more are left out.
@@ -209,9 +214,210 @@ pub fn pack(defs: &[ParamDef], values: Option<&Value>) -> Vec<f32> {
 /// The whole module for effect `code`, and the line in it where `code` starts
 /// (0-based), to give errors at the effect's own lines.
 pub fn module(code: &str) -> (String, usize) {
-    let head = format!("{}\n{}\n// ---- effect ----\n", params_struct(&params_of(code)), PRELUDE);
+    let uses = BlurUses::of(code);
+    let head = format!(
+        "{}const FAST_BLUR_SRC: bool = {};\nconst FAST_BLUR_BG: bool = {};\n{}\n// ---- effect ----\n",
+        params_struct(&params_of(code)),
+        uses.src.is_some(),
+        uses.bg.is_some(),
+        PRELUDE
+    );
     let offset = head.lines().count();
     (head + code, offset)
+}
+
+/// Which `@param` each of `blurSrc` and `blurBg` takes as its radius, where every
+/// call of it in `code` passes the same number param (`P.key`): those the runner
+/// blurs ahead of the effect ([`Blurred`]). `None` for one not called, or called
+/// with any other radius, which then takes the prelude's 64-tap disk.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BlurUses {
+    pub src: Option<String>,
+    pub bg: Option<String>,
+}
+
+impl BlurUses {
+    pub fn of(code: &str) -> BlurUses {
+        // The params are declared in comments; the calls are looked for outside them.
+        let defs = params_of(code);
+        let bare: String =
+            code.lines().map(|l| l.split("//").next().unwrap_or("")).collect::<Vec<_>>().join("\n");
+        BlurUses { src: radius_param(&bare, "blurSrc", &defs), bg: radius_param(&bare, "blurBg", &defs) }
+    }
+}
+
+/// The number param every call of `func` in `code` passes as its second argument,
+/// if they all pass the same `P.key`.
+fn radius_param(code: &str, func: &str, defs: &[ParamDef]) -> Option<String> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found: Option<String> = None;
+    let mut rest = code;
+    let mut at = 0;
+    while let Some(i) = rest.find(func) {
+        let start = at + i;
+        at = start + func.len();
+        rest = &code[at..];
+        if code[..start].chars().next_back().is_some_and(ident) || rest.starts_with(ident) {
+            continue;
+        }
+        // The arguments, up to the matching parenthesis.
+        let args = rest.trim_start().strip_prefix('(')?;
+        let (mut depth, mut comma, mut end) = (0i32, None, None);
+        for (j, c) in args.char_indices() {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' if depth == 0 => {
+                    end = Some(j);
+                    break;
+                }
+                ')' | ']' => depth -= 1,
+                ',' if depth == 0 && comma.is_none() => comma = Some(j),
+                _ => {}
+            }
+        }
+        let radius = args[comma? + 1..end?].trim();
+        let key = radius.strip_prefix("P.").filter(|k| is_ident(k))?;
+        if !defs.iter().any(|d| d.key == key && d.kind == ParamKind::Number) {
+            return None;
+        }
+        if found.as_deref().is_some_and(|f| f != key) {
+            return None;
+        }
+        found = Some(key.to_owned());
+    }
+    found
+}
+
+/// The golden-angle disk the prelude's fallback blur takes, `(x, y, weight)` in
+/// units of the radius, the weights summing to 1 (its `DISK` table).
+pub fn disk_taps() -> Vec<[f32; 3]> {
+    let taps: Vec<[f32; 3]> = (0..64)
+        .map(|i| {
+            let fi = i as f32 + 0.5;
+            let rr = (fi / 64.0).sqrt();
+            let a = fi * 2.399_963_2;
+            [a.cos() * rr, a.sin() * rr, (-rr * rr * 2.0).exp()]
+        })
+        .collect();
+    let sum: f32 = taps.iter().map(|t| t[2]).sum();
+    taps.into_iter().map(|[x, y, w]| [x, y, w / sum]).collect()
+}
+
+/// The disk's standard deviation along an axis, in units of its radius: the
+/// Gaussian that blurs ahead of time takes the same, so it looks the same.
+fn disk_sigma() -> f32 {
+    let taps = disk_taps();
+    let var: f32 = taps.iter().map(|[x, y, w]| w * (x * x + y * y) / 2.0).sum();
+    var.sqrt()
+}
+
+/// The most a texture's side may be on the Pi 4.
+const MAX_BLUR_SIDE: u32 = 4096;
+/// The most tap pairs a blur pass takes (blur.wgsl's `taps`).
+const MAX_PAIRS: usize = 8;
+
+/// How a picture is blurred ahead of an effect, for a target `size` and a blur
+/// `radius` (physical px): boxed down by `d` into `size` (`margin` clear texels
+/// round it), then a Gaussian of sigma `sigma` texels across and down.
+#[derive(Debug, Clone, PartialEq)]
+struct BlurPlan {
+    d: u32,
+    size: (u32, u32),
+    margin: u32,
+    sigma: f32,
+    /// Reads a side per output texel, boxing down.
+    n: u32,
+    /// The centre tap's weight, and the pairs either side: offset (texels), weight.
+    center: f32,
+    pairs: Vec<[f32; 2]>,
+}
+
+impl BlurPlan {
+    fn new((w, h): (u32, u32), radius: f32) -> BlurPlan {
+        let sigma_t = radius.max(0.0) * disk_sigma();
+        // Box down as far as leaves a sigma of at least 1.2 texels to blur with.
+        let mut d = 1u32;
+        while d < 64 && (d * 2) as f32 * 1.2 <= sigma_t {
+            d *= 2;
+        }
+        loop {
+            // The box and the bilinear read back up blur by about d^2/12 and d^2/6;
+            // at full size, read at the texels' centres, neither does.
+            let df = d as f32;
+            let sigma = (sigma_t * sigma_t - Self::spread(d)).max(0.0).sqrt() / df;
+            let reach = ((sigma * 3.0).ceil() as usize).min(MAX_PAIRS * 2);
+            let margin = reach as u32 + 2;
+            let size = (w.div_ceil(d) + 2 * margin, h.div_ceil(d) + 2 * margin);
+            if (size.0 > MAX_BLUR_SIDE || size.1 > MAX_BLUR_SIDE) && d < 1 << 12 {
+                d *= 2;
+                continue;
+            }
+            let g =
+                |k: usize| if sigma > 0.0 { (-((k * k) as f32) / (2.0 * sigma * sigma)).exp() } else { 0.0 };
+            let total = 1.0 + 2.0 * (1..=reach).map(g).sum::<f32>();
+            let mut pairs = Vec::new();
+            let mut k = 1;
+            while k <= reach {
+                let (a, b) = (g(k), if k < reach { g(k + 1) } else { 0.0 });
+                pairs.push([(k as f32 * a + (k + 1) as f32 * b) / (a + b), (a + b) / total]);
+                k += 2;
+            }
+            return BlurPlan { d, size, margin, sigma, n: d.min(4), center: 1.0 / total, pairs };
+        }
+    }
+
+    /// How much boxing down by `d` and reading back up blur, a variance in px^2.
+    fn spread(d: u32) -> f32 {
+        if d == 1 { 0.0 } else { (d * d) as f32 / 4.0 }
+    }
+
+    /// The blurred picture's uv for target uv t: (t - xy) * zw, as `blurMap` holds it.
+    fn map(&self, (w, h): (u32, u32)) -> [f32; 4] {
+        let m = (self.margin * self.d) as f32;
+        let d = self.d as f32;
+        [
+            -m / w as f32,
+            -m / h as f32,
+            w as f32 / (self.size.0 as f32 * d),
+            h as f32 / (self.size.1 as f32 * d),
+        ]
+    }
+
+    /// The three passes' uniforms (blur.wgsl's `Pass`): boxing down, across, down.
+    fn passes(&self, (w, h): (u32, u32), src_uv: [f32; 4]) -> [PassUniform; 3] {
+        let m = (self.margin * self.d) as f32;
+        let d = self.d as f32;
+        let mut taps = [[0.0f32; 4]; MAX_PAIRS];
+        for (t, p) in taps.iter_mut().zip(&self.pairs) {
+            *t = [p[0], p[1], 0.0, 0.0];
+        }
+        let prep = PassUniform {
+            map: [-m, -m, self.size.0 as f32 * d, self.size.1 as f32 * d],
+            box_: [1.0 / w as f32, 1.0 / h as f32, d, self.n as f32],
+            src_uv,
+            dir: [0.0; 4],
+            taps: [[0.0; 4]; MAX_PAIRS],
+        };
+        let dir =
+            |x: f32, y: f32| PassUniform { dir: [x, y, self.center, self.pairs.len() as f32], taps, ..prep };
+        [prep, dir(1.0 / self.size.0 as f32, 0.0), dir(0.0, 1.0 / self.size.1 as f32)]
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct PassUniform {
+    map: [f32; 4],
+    box_: [f32; 4],
+    src_uv: [f32; 4],
+    dir: [f32; 4],
+    taps: [[f32; 4]; MAX_PAIRS],
+}
+
+/// The value of number param `key` in `values` (an object, by key), or its default.
+fn number_param(code: &str, values: &Value, key: &str) -> f32 {
+    let Some(d) = params_of(code).into_iter().find(|d| d.key == key) else { return 0.0 };
+    values.get(key).and_then(|v| value_of(d.kind, v)).unwrap_or(d.default)[0]
 }
 
 /// What a shader node draws this frame (see [`crate::draw`]), with its pictures
@@ -316,9 +522,33 @@ fn uniforms(spec: &ShaderSpec, (w, h): (u32, u32), scale: f32) -> (LayerUniform,
 
 /// A picture uploaded for effects to sample.
 struct Picture {
+    view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
     size: (u32, u32),
     used: bool,
+}
+
+/// What a [`Blurred`] was made from: when any of it changes, it's made again.
+#[derive(Debug, Clone, PartialEq)]
+struct BlurKey {
+    blob: String,
+    size: (u32, u32),
+    scale: f32,
+    padding: f32,
+    radius: f32,
+}
+
+/// A picture blurred ahead of a node's effect (blur.wgsl), for blurSrc or blurBg:
+/// boxed down into `a`, blurred across into `b` and down into `a` again.
+struct Blurred {
+    key: BlurKey,
+    plan: BlurPlan,
+    a: wgpu::TextureView,
+    b: wgpu::TextureView,
+    uniforms: [wgpu::Buffer; 3],
+    /// The passes across and down; the box's group is made with its picture.
+    across: wgpu::BindGroup,
+    down: wgpu::BindGroup,
 }
 
 /// One node's texture and uniforms.
@@ -331,6 +561,14 @@ struct Target {
     lab: wgpu::Buffer,
     globals_group: wgpu::BindGroup,
     uniform_group: wgpu::BindGroup,
+    /// The pictures blurred ahead of the effect, for blurSrc and blurBg.
+    blur_src: Option<Blurred>,
+    blur_bg: Option<Blurred>,
+    /// Where they are in the effect's uv (the prelude's `blurMap`).
+    blur_map: wgpu::Buffer,
+    /// What's beneath and the blurs (group 3), and the backdrop it was made with;
+    /// `None` when a blur has new textures.
+    under_group: Option<(String, wgpu::BindGroup)>,
     /// What it was last rendered with, so an unchanged node isn't rendered again.
     last: Option<(ShaderSpec, f32)>,
     used: bool,
@@ -342,10 +580,19 @@ pub struct ShaderRunner {
     globals_layout: wgpu::BindGroupLayout,
     picture_layout: wgpu::BindGroupLayout,
     uniform_layout: wgpu::BindGroupLayout,
+    under_layout: wgpu::BindGroupLayout,
     pipeline_layout: wgpu::PipelineLayout,
     sampler: wgpu::Sampler,
-    /// By the hash of their code; `None` for code wgpu wouldn't take.
-    pipelines: HashMap<u64, Option<wgpu::RenderPipeline>>,
+    /// The blur passes (blur.wgsl) and what they bind.
+    blur_layout: wgpu::BindGroupLayout,
+    prep_src: wgpu::RenderPipeline,
+    prep_bg: wgpu::RenderPipeline,
+    blur: wgpu::RenderPipeline,
+    /// Bound for a blur an effect doesn't take.
+    no_blur: wgpu::TextureView,
+    /// By the hash of their code; `None` for code wgpu wouldn't take. With which
+    /// blurs the effect takes ahead of time.
+    pipelines: HashMap<u64, (Option<wgpu::RenderPipeline>, BlurUses)>,
     pictures: HashMap<String, Picture>,
     targets: HashMap<NodeId, Target>,
 }
@@ -369,6 +616,31 @@ fn uniform_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn sampler_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        count: None,
+    }
+}
+
+/// What the blurs are kept in: premultiplied, in linear light as the pictures are.
+const BLUR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
 impl ShaderRunner {
     pub fn new(device: &wgpu::Device) -> ShaderRunner {
         let globals_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -377,28 +649,22 @@ impl ShaderRunner {
         });
         let picture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("shader picture"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
+            entries: &[texture_entry(0), sampler_entry(1)],
         });
         let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("shader uniforms"),
             entries: &[uniform_entry(0), uniform_entry(1), uniform_entry(2)],
+        });
+        // What's beneath, then the blurs made ahead of the effect and where they are.
+        let under_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("shader under"),
+            entries: &[
+                texture_entry(0),
+                sampler_entry(1),
+                texture_entry(2),
+                texture_entry(3),
+                uniform_entry(4),
+            ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("shader"),
@@ -406,7 +672,7 @@ impl ShaderRunner {
                 Some(&globals_layout),
                 Some(&picture_layout),
                 Some(&uniform_layout),
-                Some(&picture_layout),
+                Some(&under_layout),
             ],
             immediate_size: 0,
         });
@@ -416,12 +682,73 @@ impl ShaderRunner {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
+        let blur_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("shader blur"),
+            entries: &[texture_entry(0), sampler_entry(1), uniform_entry(2)],
+        });
+        let blur_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("shader blur"),
+            bind_group_layouts: &[Some(&blur_layout)],
+            immediate_size: 0,
+        });
+        let blur_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("shader blur"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("blur.wgsl").into()),
+        });
+        let blur_pipeline = |entry: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(entry),
+                layout: Some(&blur_pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &blur_module,
+                    entry_point: Some("vs"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &blur_module,
+                    entry_point: Some(entry),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: BLUR_FORMAT,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                    compilation_options: Default::default(),
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let (prep_src, prep_bg, blur) =
+            (blur_pipeline("prep_src"), blur_pipeline("prep_bg"), blur_pipeline("blur"));
+        // Textures start cleared, so this one is clear without an upload.
+        let no_blur = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("shader no blur"),
+                size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: BLUR_FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
         ShaderRunner {
             globals_layout,
             picture_layout,
             uniform_layout,
+            under_layout,
             pipeline_layout,
             sampler,
+            blur_layout,
+            prep_src,
+            prep_bg,
+            blur,
+            no_blur,
             pipelines: HashMap::new(),
             pictures: HashMap::new(),
             targets: HashMap::new(),
@@ -460,6 +787,7 @@ impl ShaderRunner {
     ) -> Option<&wgpu::RenderPipeline> {
         let key = code_hash(code);
         if !self.pipelines.contains_key(&key) {
+            let uses = BlurUses::of(code);
             let made = {
                 {
                     let (source, _) = module(code);
@@ -500,9 +828,9 @@ impl ShaderRunner {
                     }
                 }
             };
-            self.pipelines.insert(key, made);
+            self.pipelines.insert(key, (made, uses));
         }
-        self.pipelines.get(&key).and_then(Option::as_ref)
+        self.pipelines.get(&key).and_then(|(p, _)| p.as_ref())
     }
 
     fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, blob: &str, img: &Image) {
@@ -548,7 +876,7 @@ impl ShaderRunner {
             ],
         });
         self.pictures
-            .insert(blob.to_owned(), Picture { bind_group, size: (img.width, img.height), used: true });
+            .insert(blob.to_owned(), Picture { view, bind_group, size: (img.width, img.height), used: true });
     }
 
     fn target_entry(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
@@ -581,6 +909,7 @@ impl ShaderRunner {
         let layer = buffer("shader layer", std::mem::size_of::<LayerUniform>());
         let params = buffer("shader params", MAX_PARAMS * 16);
         let lab = buffer("shader lab", std::mem::size_of::<LabUniform>());
+        let blur_map = buffer("shader blur map", 32);
         let globals_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("shader globals"),
             layout: &self.globals_layout,
@@ -605,6 +934,10 @@ impl ShaderRunner {
             lab,
             globals_group,
             uniform_group,
+            blur_src: None,
+            blur_bg: None,
+            blur_map,
+            under_group: None,
             last: None,
             used: true,
         };
@@ -645,9 +978,97 @@ impl ShaderRunner {
         queue.write_buffer(&target.layer, 0, bytemuck::bytes_of(&layer));
         queue.write_buffer(&target.params, 0, bytemuck::cast_slice(&params));
         queue.write_buffer(&target.lab, 0, bytemuck::bytes_of(&lab));
-        let pipeline = self.pipelines.get(&code_hash(spec.code))?.as_ref()?;
+        let (pipeline, uses) = self.pipelines.get(&code_hash(spec.code))?;
+        let pipeline = pipeline.as_ref()?;
         let mut encoder =
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("shader node") });
+
+        // The blurs the effect takes ahead of time, made again when what they blur
+        // or how much changes: the source (in the node's uv, padding and all) and
+        // what's beneath.
+        let target = self.targets.get_mut(&spec.node)?;
+        let mut fresh = false;
+        for (which, param, blob) in [(0, &uses.src, &spec.source), (1, &uses.bg, &under_key)] {
+            let slot = if which == 0 { &mut target.blur_src } else { &mut target.blur_bg };
+            let radius = param.as_deref().map_or(0.0, |k| number_param(spec.code, &spec.params, k));
+            if radius <= 0.0 {
+                // The prelude reads the picture itself.
+                fresh |= slot.take().is_some();
+                continue;
+            }
+            let key = BlurKey { blob: blob.clone(), size, scale, padding: spec.padding, radius };
+            if slot.as_ref().is_some_and(|b| b.key == key) {
+                continue;
+            }
+            let plan = BlurPlan::new(size, radius * scale);
+            match slot {
+                Some(b) if b.plan.size == plan.size => {
+                    b.key = key;
+                    b.plan = plan;
+                }
+                _ => {
+                    *slot = Some(Blurred::new(device, &self.blur_layout, &self.sampler, key, plan));
+                    fresh = true;
+                }
+            }
+            let b = slot.as_ref()?;
+            let from = if which == 0 { layer.uv } else { [0.0, 0.0, 1.0, 1.0] };
+            let passes = b.plan.passes(size, from);
+            for (buffer, p) in b.uniforms.iter().zip(&passes) {
+                queue.write_buffer(buffer, 0, bytemuck::bytes_of(p));
+            }
+            let boxing = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("shader blur box"),
+                layout: &self.blur_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&self.pictures[&b.key.blob].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    Self::target_entry(2, &b.uniforms[0]),
+                ],
+            });
+            let prep = if which == 0 { &self.prep_src } else { &self.prep_bg };
+            blur_pass(&mut encoder, &b.a, prep, &boxing);
+            blur_pass(&mut encoder, &b.b, &self.blur, &b.across);
+            blur_pass(&mut encoder, &b.a, &self.blur, &b.down);
+        }
+        let map = |b: &Option<Blurred>| b.as_ref().map_or([0.0; 4], |b| b.plan.map(size));
+        let blur_map = [map(&target.blur_src), map(&target.blur_bg)];
+        queue.write_buffer(&target.blur_map, 0, bytemuck::cast_slice(&blur_map));
+        if fresh || target.under_group.as_ref().is_none_or(|(k, _)| *k != under_key) {
+            let view = |b: &Option<Blurred>| b.as_ref().map_or(self.no_blur.clone(), |b| b.a.clone());
+            let (src_view, bg_view) = (view(&target.blur_src), view(&target.blur_bg));
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("shader under"),
+                layout: &self.under_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&self.pictures[&under_key].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&src_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&bg_view),
+                    },
+                    Self::target_entry(4, &target.blur_map),
+                ],
+            });
+            target.under_group = Some((under_key.clone(), group));
+        }
+        let under_group = &target.under_group.as_ref()?.1;
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("shader node"),
@@ -669,7 +1090,7 @@ impl ShaderRunner {
             pass.set_bind_group(0, &target.globals_group, &[]);
             pass.set_bind_group(1, &self.pictures[&spec.source].bind_group, &[]);
             pass.set_bind_group(2, &target.uniform_group, &[]);
-            pass.set_bind_group(3, &self.pictures[&under_key].bind_group, &[]);
+            pass.set_bind_group(3, under_group, &[]);
             pass.draw(0..3, 0..1);
         }
         queue.submit([encoder.finish()]);
@@ -678,6 +1099,85 @@ impl ShaderRunner {
         target.used = true;
         Some(target.view.clone())
     }
+}
+
+impl Blurred {
+    fn new(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        sampler: &wgpu::Sampler,
+        key: BlurKey,
+        plan: BlurPlan,
+    ) -> Blurred {
+        let texture = || {
+            device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("shader blur"),
+                    size: wgpu::Extent3d {
+                        width: plan.size.0,
+                        height: plan.size.1,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: BLUR_FORMAT,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&wgpu::TextureViewDescriptor::default())
+        };
+        let (a, b) = (texture(), texture());
+        let uniforms = [0, 1, 2].map(|_| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("shader blur pass"),
+                size: std::mem::size_of::<PassUniform>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
+        let group = |input: &wgpu::TextureView, uniform: &wgpu::Buffer| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("shader blur"),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(input) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
+                    wgpu::BindGroupEntry { binding: 2, resource: uniform.as_entire_binding() },
+                ],
+            })
+        };
+        let (across, down) = (group(&a, &uniforms[1]), group(&b, &uniforms[2]));
+        Blurred { key, plan, a, b, uniforms, across, down }
+    }
+}
+
+/// One full-target pass of a blur pipeline into `view`.
+fn blur_pass(
+    encoder: &mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    pipeline: &wgpu::RenderPipeline,
+    group: &wgpu::BindGroup,
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("shader blur"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, group, &[]);
+    pass.draw(0..3, 0..1);
 }
 
 #[cfg(test)]
@@ -795,7 +1295,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
     #[test]
     fn every_shader_lab_effect_compiles() {
         assert_eq!(EFFECTS.len(), 26);
-        for (name, code) in EFFECTS {
+        for (name, code) in EFFECTS.iter().chain(DESKTOP_EFFECTS) {
             assert_eq!(check(code), Ok(()), "{name}");
         }
     }
@@ -816,6 +1316,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             clip: rect,
             radius: 0.0,
             uv: crate::scene::Rect::UNIT,
+            turn: 0,
             shader: Some(Arc::new(spec(code, padding, Some(pixels)))),
         });
         let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
@@ -855,6 +1356,314 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             let Some(img) = draw(code, 8.0) else { return };
             assert!(img.pixels.chunks(4).any(|p| p != [0, 0, 0, 255]), "{name} drew something");
         }
+    }
+
+    /// The globe effect at 80x80 over a day map whose western half is red and
+    /// eastern half green, and night lights all blue, lit by a sun overhead at
+    /// (0, `sun_lon`) and seen from (0, 0).
+    fn globe(sun_lon: f32) -> Option<crate::headless::Image> {
+        let (red, green) = ([255, 0, 0, 255], [0, 255, 0, 255]);
+        let row = [[red; 4], [green; 4]].concat();
+        let day = Arc::new(Image { width: 8, height: 2, rgba: [row.clone(), row].concat().concat() });
+        let night = Arc::new(Image { width: 1, height: 1, rgba: vec![0, 0, 160, 255] });
+        let rect = crate::scene::Rect { x: 0.0, y: 0.0, w: 80.0, h: 80.0 };
+        let mut spec = spec(effect("globe").expect("the globe"), 0.0, Some(day));
+        spec.backdrop = Some("cd".repeat(32));
+        spec.backdrop_px = Some(night);
+        spec.params = serde_json::json!({
+            "sun_lat": 0.0, "sun_lon": sun_lon, "view_lat": 0.0, "view_lon": 0.0,
+            "size": 0.9, "space": "#000000",
+        });
+        let mut layer = crate::scene::Layer::default();
+        layer.images.push(crate::scene::ImageItem {
+            node: 1,
+            blob: "shader:1".into(),
+            pixels: None,
+            shared: None,
+            rect,
+            clip: rect,
+            radius: 0.0,
+            uv: crate::scene::Rect::UNIT,
+            turn: 0,
+            shader: Some(Arc::new(spec)),
+        });
+        let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
+        match crate::headless::render(&list, 80, 80, 1.0) {
+            Ok(img) => Some(img),
+            Err(e) if e.starts_with("no GPU adapter") => {
+                eprintln!("skipping: {e}");
+                None
+            }
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn the_globe_is_lit_on_the_suns_side_and_shows_lights_on_the_other() {
+        // The sun over 90 E: the eastern half (on the right) is day, green, and
+        // the western half night, blue lights.
+        let Some(img) = globe(90.0) else { return };
+        let [r, g, b, _] = img.pixel(60, 40);
+        assert!(g > 150 && r < 30 && b < 30, "the day side, east: {:?}", img.pixel(60, 40));
+        let [r, g, b, _] = img.pixel(20, 40);
+        assert!(b > 150 && r < 30 && g < 30, "the night side, west: {:?}", img.pixel(20, 40));
+        assert_eq!(img.pixel(1, 1), [0, 0, 0, 255], "space round it");
+        // The sun over 90 W: day in the west, red, and night in the east.
+        let Some(img) = globe(-90.0) else { return };
+        let [r, g, b, _] = img.pixel(20, 40);
+        assert!(r > 150 && g < 30 && b < 30, "the day side, west: {:?}", img.pixel(20, 40));
+        let [r, g, b, _] = img.pixel(60, 40);
+        assert!(b > 150 && r < 30 && g < 30, "the night side, east: {:?}", img.pixel(60, 40));
+    }
+
+    /// GLOBE_MAPS=dir (with day.jpg and night.jpg, as tools/install-globe-imagery
+    /// keeps them in target/globe) and GLOBE_SHOT=file.png: the globe at 1720x720
+    /// on 2026-12-20 at 17:00 UTC, seen from Pacific time, to look at. Optionally
+    /// GLOBE_AT, seconds after 1970.
+    #[test]
+    #[ignore = "needs the globe's maps; writes a picture"]
+    fn globe_shot() {
+        let (Ok(dir), Ok(out)) = (std::env::var("GLOBE_MAPS"), std::env::var("GLOBE_SHOT")) else { return };
+        let load = |f: &str| crate::image::decode(&std::fs::read(format!("{dir}/{f}")).unwrap()).unwrap();
+        let at = std::env::var("GLOBE_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(1_797_786_000);
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(at);
+        let bg =
+            crate::background::Background::Globe { day: "0".repeat(64), night: "1".repeat(64), view: None };
+        let (w, h) = (1720, 720);
+        let rect = crate::scene::Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let mut spec = spec(effect("globe").unwrap(), 0.0, Some(load("day.jpg")));
+        spec.backdrop = Some("cd".repeat(32));
+        spec.backdrop_px = Some(load("night.jpg"));
+        spec.params = bg.globe_params(at, -8 * 3600).unwrap();
+        let mut layer = crate::scene::Layer::default();
+        layer.images.push(crate::scene::ImageItem {
+            node: 1,
+            blob: "shader:1".into(),
+            pixels: None,
+            shared: None,
+            rect,
+            clip: rect,
+            radius: 0.0,
+            uv: crate::scene::Rect::UNIT,
+            turn: 0,
+            shader: Some(Arc::new(spec)),
+        });
+        let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
+        let img = crate::headless::render(&list, w, h, 1.0).unwrap();
+        img.save_png(std::path::Path::new(&out)).unwrap();
+    }
+
+    #[test]
+    fn the_preludes_disk_table_is_the_formula() {
+        let start = PRELUDE.find("const DISK").expect("the table");
+        let body = &PRELUDE[start..PRELUDE[start..].find(");").unwrap() + start];
+        let nums: Vec<f32> = body
+            .replace("vec3f", "")
+            .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+            .filter_map(|t| t.parse().ok())
+            .collect();
+        // "array<vec3f, 64>" gives the first number, 64; then x, y, weight each.
+        let taps = disk_taps();
+        assert_eq!(nums.len(), 1 + 64 * 3);
+        for (i, t) in taps.iter().enumerate() {
+            for k in 0..3 {
+                assert!(
+                    (nums[1 + i * 3 + k] - t[k]).abs() < 1e-5,
+                    "tap {i}: {:?} against {t:?}",
+                    &nums[1 + i * 3..][..3]
+                );
+            }
+        }
+        // The disk is a Gaussian of sigma half the radius, cut at the radius: an
+        // axis' deviation comes out a little under half.
+        assert!((disk_sigma() - 0.4145).abs() < 0.002, "{}", disk_sigma());
+    }
+
+    #[test]
+    fn blurs_with_one_param_as_radius_are_made_ahead() {
+        let uses = |code: &str| BlurUses::of(code);
+        for name in ["blur", "bloom"] {
+            assert_eq!(uses(effect(name).unwrap()).src.as_deref(), Some("radius"), "{name}");
+        }
+        for name in ["frosted", "liquid_glass"] {
+            assert_eq!(
+                uses(effect(name).unwrap()),
+                BlurUses { src: None, bg: Some("blur".into()) },
+                "{name}"
+            );
+        }
+        let head =
+            "// @param r f32 0 40 1 6 \"R\"\n// @param s f32 0 40 1 6 \"S\"\n// @param on bool 1 \"On\"\n";
+        let fx = |body: &str| uses(&format!("{head}fn effect(uv: vec2f) -> vec4f {{ {body} }}"));
+        assert_eq!(fx("return blurSrc(uv, P.r);").src.as_deref(), Some("r"));
+        assert_eq!(
+            fx("return blurSrc(vec2f(uv.x, min(uv.y, 1.0)), P.r) + blurSrc(uv, P.r);").src.as_deref(),
+            Some("r")
+        );
+        assert_eq!(fx("return blurSrc(uv, P.r) + blurSrc(uv, P.s);").src, None, "two radii");
+        assert_eq!(fx("return blurSrc(uv, P.r * 2.0);").src, None, "worked out");
+        assert_eq!(fx("return blurSrc(uv, P.on);").src, None, "not a number");
+        assert_eq!(fx("return blurSrc(uv, P.missing);").src, None);
+        assert_eq!(
+            fx("return myblurSrc(uv, 3.0); // blurSrc(uv, P.r)").src,
+            None,
+            "other names and comments"
+        );
+        assert_eq!(fx("return src(uv);"), BlurUses::default());
+        // The module says which the prelude reads ahead.
+        assert!(module(effect("blur").unwrap()).0.contains("const FAST_BLUR_SRC: bool = true;"));
+        assert!(module(effect("blur").unwrap()).0.contains("const FAST_BLUR_BG: bool = false;"));
+        for (name, code) in EFFECTS {
+            assert_eq!(check(code), Ok(()), "{name}");
+        }
+        assert_eq!(
+            check(&format!(
+                "{head}fn effect(uv: vec2f) -> vec4f {{ return blurSrc(uv, P.r * 2.0) + blurBg(uv, 3.0); }}"
+            )),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn blur_plans_box_down_further_for_bigger_radii() {
+        let plan = |r: f32| BlurPlan::new((1000, 700), r);
+        let ds: Vec<u32> = [0.0, 1.5, 6.0, 20.0, 40.0, 80.0].map(|r| plan(r).d).to_vec();
+        assert_eq!(ds, [1, 1, 2, 4, 8, 16]);
+        for r in [1.5f32, 6.0, 20.0, 40.0, 80.0, 400.0] {
+            let p = plan(r);
+            // What the passes add up to is the disk's deviation.
+            let d = p.d as f32;
+            let total = (p.sigma * d).powi(2) + BlurPlan::spread(p.d);
+            assert!((total.sqrt() - r * disk_sigma()).abs() < 0.05 * r, "r {r}: {p:?}");
+            assert!(p.pairs.len() <= MAX_PAIRS, "{p:?}");
+            let sum = p.center + 2.0 * p.pairs.iter().map(|q| q[1]).sum::<f32>();
+            assert!((sum - 1.0).abs() < 1e-5, "weights sum to 1: {sum}");
+            assert!(p.size.0 <= MAX_BLUR_SIDE && p.size.1 <= MAX_BLUR_SIDE);
+            // The margin holds the whole kernel, so the padding blurs in clear.
+            assert!(p.pairs.last().map_or(0.0, |q| q[0]) + 1.0 <= p.margin as f32, "{p:?}");
+        }
+        // The blurred picture's uv puts the node's corners inside the margin.
+        let p = plan(20.0);
+        let m = p.map((1000, 700));
+        let at = |t: f32, i: usize| (t - m[i]) * m[i + 2];
+        let texel = 1.0 / p.size.0 as f32;
+        assert!((at(0.0, 0) - p.margin as f32 * texel).abs() < 1e-5);
+        assert!(at(1.0, 0) <= 1.0 - p.margin as f32 * texel + 1e-5);
+        // A big node at a big radius boxes down further to fit a texture.
+        assert!(BlurPlan::new((4096, 4096), 6.0).size.0 <= MAX_BLUR_SIDE);
+    }
+
+    /// A shader node with `params` over a picture with detail in it (a checker of
+    /// 6 px squares over a gradient, a clear corner), and `backdrop` behind, at
+    /// `w`x`h` with 8 px of padding, on black.
+    fn draw_detail(code: &str, params: Value, (w, h): (u32, u32)) -> Option<crate::headless::Image> {
+        let code: &'static str = Box::leak(code.to_owned().into_boxed_str());
+        let (pw, ph) = (90u32, 70u32);
+        let mut rgba = Vec::new();
+        for y in 0..ph {
+            for x in 0..pw {
+                let on = ((x / 6) + (y / 6)) % 2 == 0;
+                let a = if x < 12 && y < 12 { 0 } else { 255 };
+                rgba.extend([if on { 250 } else { 20 }, (x * 255 / pw) as u8, (y * 255 / ph) as u8, a]);
+            }
+        }
+        let pixels = Arc::new(Image { width: pw, height: ph, rgba });
+        let mut back = Vec::new();
+        for y in 0..50u32 {
+            for x in 0..50u32 {
+                back.extend([if (x / 5 + y / 3) % 2 == 0 { 255 } else { 0 }, 128, 40, 255]);
+            }
+        }
+        let mut spec = spec(code, 8.0, Some(pixels));
+        spec.params = params;
+        spec.backdrop = Some("ef".repeat(32));
+        spec.backdrop_px = Some(Arc::new(Image { width: 50, height: 50, rgba: back }));
+        let rect = crate::scene::Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let mut layer = crate::scene::Layer::default();
+        layer.images.push(crate::scene::ImageItem {
+            node: 1,
+            blob: "shader:1".into(),
+            pixels: None,
+            shared: None,
+            rect,
+            clip: rect,
+            radius: 0.0,
+            uv: crate::scene::Rect::UNIT,
+            turn: 0,
+            shader: Some(Arc::new(spec)),
+        });
+        let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
+        match crate::headless::render(&list, w, h, 1.0) {
+            Ok(img) => Some(img),
+            Err(e) if e.starts_with("no GPU adapter") => {
+                eprintln!("skipping: {e}");
+                None
+            }
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    /// The mean and the 99th percentile of how far apart two drawings' channels are.
+    fn difference(a: &crate::headless::Image, b: &crate::headless::Image) -> (f32, u8) {
+        let mut d: Vec<u8> = a.pixels.iter().zip(&b.pixels).map(|(x, y)| x.abs_diff(*y)).collect();
+        let mean = d.iter().map(|&x| f32::from(x)).sum::<f32>() / d.len() as f32;
+        d.sort_unstable();
+        (mean, d[d.len() * 99 / 100])
+    }
+
+    /// Every built-in blurring effect looks as it did with the prelude's 64-tap
+    /// disk, which the same code takes when its radius isn't one param.
+    #[test]
+    fn blurs_made_ahead_look_like_the_disk() {
+        for (name, key) in
+            [("blur", "radius"), ("bloom", "radius"), ("frosted", "blur"), ("liquid_glass", "blur")]
+        {
+            let fast = effect(name).unwrap();
+            // `P.key + 0.0` is the same radius, but not one param: the disk.
+            let slow = fast.replace(&format!("P.{key})"), &format!("P.{key} + 0.0)"));
+            assert_ne!(BlurUses::of(fast), BlurUses::of(&slow), "{name}");
+            for r in [1.5, 6.0, 14.0, 30.0] {
+                let params = json!({ key: r });
+                let (Some(a), Some(b)) =
+                    (draw_detail(fast, params.clone(), (240, 180)), draw_detail(&slow, params, (240, 180)))
+                else {
+                    return;
+                };
+                let (mean, p99) = difference(&a, &b);
+                eprintln!("{name} at {r}: mean {mean:.2}, p99 {p99}");
+                assert!(mean < 2.0 && p99 < 16, "{name} at radius {r}: mean {mean:.2}, p99 {p99}");
+            }
+        }
+    }
+
+    /// BLUR_SHOT=file.png: each blurring effect at radius 14, made ahead (left)
+    /// and by the disk (right), a row each, to look at.
+    #[test]
+    #[ignore = "writes a picture"]
+    fn blur_shot() {
+        let Ok(out) = std::env::var("BLUR_SHOT") else { return };
+        let (w, h) = (240u32, 180u32);
+        let effects =
+            [("blur", "radius"), ("bloom", "radius"), ("frosted", "blur"), ("liquid_glass", "blur")];
+        let mut shot = crate::headless::Image {
+            width: w * 2 + 8,
+            height: (h + 8) * effects.len() as u32,
+            pixels: vec![255; ((w * 2 + 8) * (h + 8) * effects.len() as u32 * 4) as usize],
+        };
+        for (row, (name, key)) in effects.iter().enumerate() {
+            let fast = effect(name).unwrap();
+            let slow = fast.replace(&format!("P.{key})"), &format!("P.{key} + 0.0)"));
+            for (col, code) in [fast, slow.as_str()].iter().enumerate() {
+                let img = draw_detail(code, json!({ *key: 14.0 }), (w, h)).unwrap();
+                for y in 0..h {
+                    let to = (((row as u32 * (h + 8) + y) * shot.width + col as u32 * (w + 8)) * 4) as usize;
+                    let from = (y * w * 4) as usize;
+                    shot.pixels[to..to + (w * 4) as usize]
+                        .copy_from_slice(&img.pixels[from..from + (w * 4) as usize]);
+                }
+            }
+        }
+        shot.save_png(std::path::Path::new(&out)).unwrap();
     }
 
     #[test]

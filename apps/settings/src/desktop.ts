@@ -31,6 +31,7 @@ import {
   DENSITIES,
   GRAIN_KEY,
   FITS,
+  GLOBE_MAPS_KEY,
   GRADIENT_PRESETS,
   KINDS,
   SHAPES,
@@ -41,6 +42,7 @@ import {
   addStop,
   applyPreset,
   backgroundOf,
+  globeMapsOf,
   grainOf,
   isColor,
   moveStop,
@@ -214,6 +216,12 @@ export function desktopSection(shown: () => boolean): UiNode {
     if (g) change(f(g), later);
   };
 
+  // The globe's maps, once tools/install-globe-imagery has stored them.
+  const globeSettings = db.live({ type: "Setting", where: { key: GLOBE_MAPS_KEY } });
+  const globeMaps = () => globeMapsOf(globeSettings()[0]);
+  // Globe chosen without them: what it needs shows, until another kind is chosen.
+  const [noGlobe, setNoGlobe] = signal(false);
+
   // The photo picker: the newest photos' thumbnails, from the library.
   const photos = db.live({ type: "Image", fields: ["blob", "display", "thumb", "taken"], orderBy: [["taken", "desc"]], limit: PHOTOS });
   const [picking, setPicking] = signal(false);
@@ -262,10 +270,12 @@ export function desktopSection(shown: () => boolean): UiNode {
         onChange: (l) => {
           const k = KINDS.find((x) => x.label === l)?.kind;
           if (!k || k === kind()) return;
-          const next = switchKind(bg(), k);
-          // A photo waits until one is picked.
+          setNoGlobe(false);
+          const next = switchKind(bg(), k, undefined, globeMaps());
+          // A photo waits until one is picked; the globe needs its maps.
           if (next) change(next);
-          else setPicking(true);
+          else if (k === "photo") setPicking(true);
+          else setNoGlobe(true);
         },
       }),
     ),
@@ -430,7 +440,18 @@ export function desktopSection(shown: () => boolean): UiNode {
       muted("Settled snow melts when this is off. Shake a window to knock its snow off."),
     ),
 
-    // Grain, over any kind but a photo.
+    // Globe
+    vstack(
+      { gap: 6, hidden: () => kind() !== "globe" && !noGlobe() },
+      muted("The Earth as the sun lights it now, with the night side's city lights. It's seen from your time zone and turns once every 10 seconds."),
+      muted(() =>
+        globeMaps()
+          ? "Pictures: NASA Earth Observatory (Blue Marble: Next Generation, and Black Marble)."
+          : "The globe's pictures aren't on this computer yet. tools/install-globe-imagery fetches and stores them.",
+      ),
+    ),
+
+    // Grain, over any kind but a photo or the globe.
     vstack(
       { gap: 6, hidden: () => !takesGrain(bg()) },
       row(

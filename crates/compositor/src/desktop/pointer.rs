@@ -58,9 +58,15 @@ impl Desktop {
                 let (dx, dy) = (dx * self.scroll_speed, dy * self.scroll_speed);
                 let (dx, dy) = if self.reverse_scroll { (-dx, -dy) } else { (dx, dy) };
                 if !self.surface_wheel(dx, dy) {
-                    self.wheel(dx, dy);
-                    // The rows moved under a pointer that didn't.
-                    if self.menu.is_none() && self.drag.is_none() {
+                    let canvas = self.wheel(dx, dy);
+                    // The rows moved under a pointer that didn't. Not looked for
+                    // when a canvas without a table moved: finding what's under
+                    // the pointer walks all its children several times, most of
+                    // a pan's input time with thousands of them.
+                    if self.menu.is_none()
+                        && self.drag.is_none()
+                        && canvas.is_none_or(|c| self.holds_table(c))
+                    {
                         let (x, y) = self.seat.cursor();
                         let over = self.over(x, y);
                         self.hover_row(over);
@@ -340,6 +346,7 @@ impl Desktop {
                 }
                 NodeKind::Terminal => self.press_terminal(node, rect, x, y),
                 NodeKind::Html => {
+                    self.html_press_outside(node, rect, x, y);
                     // Text selects, from a press anywhere; a link pressed and let
                     // go without moving is followed.
                     let link = self.html_link_at(node, rect, x, y);
@@ -1331,12 +1338,26 @@ impl Desktop {
         }
     }
 
+    /// Whether a table is among `id`'s descendants.
+    pub(super) fn holds_table(&self, id: NodeId) -> bool {
+        let mut todo = self.scene.node(id).map(|n| n.children.clone()).unwrap_or_default();
+        while let Some(n) = todo.pop() {
+            let Some(node) = self.scene.node(n) else { continue };
+            if table::is_table(&node.props) {
+                return true;
+            }
+            todo.extend_from_slice(&node.children);
+        }
+        false
+    }
+
     /// Scroll whatever scrolls under the pointer, in the topmost window there.
-    pub(super) fn wheel(&mut self, dx: f32, dy: f32) {
+    /// Returns the canvas it panned or zoomed, if that's what it did.
+    pub(super) fn wheel(&mut self, dx: f32, dy: f32) -> Option<NodeId> {
         // Shift turns a mouse wheel sideways; a trackpad scrolls sideways itself.
         let (dx, dy) = if self.seat.mods().shift && dx == 0.0 { (dy, 0.0) } else { (dx, dy) };
         let (x, y) = self.seat.cursor();
-        let Some(window) = self.wm.window_at(&self.scene, x, y) else { return };
+        let window = self.wm.window_at(&self.scene, x, y)?;
         let root = self.dialog_in(window).unwrap_or(window);
         let (sx, sy) = (x, y);
         for (id, rect, clip, xf) in self.scene.paint_order_through(root).into_iter().rev() {
@@ -1352,20 +1373,21 @@ impl Desktop {
                 } else {
                     self.move_canvas(id, rect, |v| v.panned(dx, dy));
                 }
-                return;
+                return Some(id);
             }
             if dx.abs() > dy.abs() && self.scroll_x_extent(id) > 0.0 {
                 self.scroll_x_by(id, dx);
-                return;
+                return None;
             }
             if dy != 0.0
                 && matches!(self.kind(id), Some(NodeKind::Scroll | NodeKind::Vlist | NodeKind::TextArea))
                 && self.scroll_extent(id) > 0.0
             {
                 self.scroll_by(id, dy);
-                return;
+                return None;
             }
         }
+        None
     }
 
     /// Zoom the canvas under the pointer by `scale`, about the pointer.

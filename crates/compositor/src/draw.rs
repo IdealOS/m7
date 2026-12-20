@@ -317,6 +317,7 @@ impl Out<'_> {
                     border_gradient: None,
                     square,
                     inset: Some(Inset { dx: sh.dx, dy: sh.dy, spread: sh.spread }),
+                    corners: None,
                 });
             }
         }
@@ -355,6 +356,7 @@ impl Out<'_> {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         });
     }
 
@@ -1333,6 +1335,7 @@ pub fn draw(
                     clip,
                     radius: 0.0,
                     uv: Rect::UNIT,
+                    turn: 0,
                     shader: None,
                 }),
                 _ => o.quad(rect, fill, Rgba::TRANSPARENT, 0.0, 0.0),
@@ -1343,8 +1346,7 @@ pub fn draw(
             // may be known before that, from the blob's header.
             match p.get("blob").and_then(Value::as_str) {
                 Some(blob) if p.get("_px").and_then(Value::as_bool) == Some(true) => {
-                    let natural = (num(p, "_iw", 0.0), num(p, "_ih", 0.0));
-                    let (rect, uv) = fitted(rect, natural, Fit::of(p));
+                    let (rect, uv) = fitted(rect, turned_size(p, 0.0), Fit::of(p));
                     o.layer.images.push(ImageItem {
                         node: id,
                         blob: blob.to_owned(),
@@ -1354,6 +1356,7 @@ pub fn draw(
                         clip,
                         radius: radius(p, style, 0.0),
                         uv,
+                        turn: turn(p),
                         shader: None,
                     });
                 }
@@ -1392,6 +1395,7 @@ pub fn draw(
                     clip,
                     radius: radius(p, style, 0.0),
                     uv: Rect::UNIT,
+                    turn: 0,
                     shader: Some(std::sync::Arc::new(spec)),
                 });
             }
@@ -1613,6 +1617,7 @@ pub(crate) fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) 
                 border_gradient: None,
                 square,
                 inset: None,
+                corners: None,
             });
         }
     }
@@ -1638,6 +1643,19 @@ impl Fit {
             _ => Fit::Fill,
         }
     }
+}
+
+/// An image node's `turn`: how many quarter turns clockwise it's drawn turned
+/// by, 0 to 3 (a negative turn is that many anticlockwise).
+pub(crate) fn turn(p: &Props) -> u8 {
+    (num(p, "turn", 0.0).round() as i64).rem_euclid(4) as u8
+}
+
+/// An image node's own size as drawn, turned: `_iw` by `_ih` (`or` when not
+/// known), the other way round when it's turned a quarter.
+pub(crate) fn turned_size(p: &Props, or: f32) -> (f32, f32) {
+    let (w, h) = (num(p, "_iw", or), num(p, "_ih", or));
+    if turn(p) % 2 == 1 { (h, w) } else { (w, h) }
 }
 
 /// Where a picture of size `natural` draws in box `rect` with `fit`, and the

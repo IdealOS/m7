@@ -506,6 +506,27 @@ async fn going_back_to_a_restore_point_over_the_bus() {
 }
 
 #[tokio::test]
+async fn without_restore_points_none_are_taken() {
+    let s = Setup::start_with("nopoints", |db| db::Store::open(db).unwrap()).await;
+    // A second dbd on its own bus, configured like `--no-restore-points`.
+    let socket = s.dir.join("bus2.sock");
+    let own = s.dir.join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    let db = own.join("other.db");
+    tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
+    let service = Client::connect(&socket).await.unwrap();
+    service.claim(SERVICE).await.unwrap();
+    let config = dbd::Config { points: None, ..dbd::Config::beside(&db) };
+    tokio::spawn(dbd::serve(service, db::Store::open(&db).unwrap(), config));
+    let c = Client::connect(&socket).await.unwrap();
+
+    call(&c, "create", json!({"type": "Note", "data": {"n": 1}})).await.unwrap();
+    assert!(call(&c, "take_restore_point", Value::Null).await.is_err());
+    assert!(call(&c, "restore_points", Value::Null).await.is_err());
+    assert!(!own.join("points").exists(), "no points folder is made");
+}
+
+#[tokio::test]
 async fn trimming_and_vacuuming_over_the_bus() {
     let s = Setup::start("trim").await;
     let c = s.client().await;

@@ -1,4 +1,4 @@
-//! Pixel snapshots of HTML pages: each corpus page listed in
+//! Pixel snapshots of HTML pages: each corpus or stress page listed in
 //! `tests/html-snapshots/pages.txt` drawn 600 px wide as Mail's pane draws it
 //! (`headless::html_page`, its top 800 px), and compared with
 //! `tests/html-snapshots/EMBEDDER--NAME.png`. This catches drawing bugs that
@@ -103,16 +103,18 @@ fn html_pages_draw_as_their_snapshots() {
     if !adapter.name.contains("llvmpipe") && !required {
         return eprintln!("skipped: the snapshots are lavapipe's, this is {}", adapter.name);
     }
-    let corpus = here().join("../../fixtures/html/corpus");
+    let fixtures = here().join("../../fixtures/html");
     let snapshots = here().join("tests/html-snapshots");
     let out = here().join("../../target/html-snapshots");
     let mut wrong = Vec::new();
     for page in pages() {
-        let html = std::fs::read_to_string(corpus.join(format!("{page}.html")))
+        // A corpus page, or a stress page (fixtures/html/stress).
+        let dir = if page.starts_with("stress/") { fixtures.clone() } else { fixtures.join("corpus") };
+        let html = std::fs::read_to_string(dir.join(format!("{page}.html")))
             .unwrap_or_else(|e| panic!("pages.txt names {page}: {e}"));
         // Help pages, store listings and Markdown previews as their
         // embedders normalize them.
-        let first_party = ["help/", "store/", "editor/"].iter().any(|e| page.starts_with(e));
+        let first_party = ["help/", "store/", "editor/", "stress/"].iter().any(|e| page.starts_with(e));
         let profile =
             if first_party { simplehtml::Profile::FirstParty } else { simplehtml::Profile::Untrusted };
         let limits = simplehtml::Limits {

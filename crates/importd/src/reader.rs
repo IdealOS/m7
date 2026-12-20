@@ -27,7 +27,8 @@
 //! with a JPEG thumbnail of a JPEG or PNG ([`crate::thumb`]) as the artwork. A
 //! WebP or GIF, which the compositor can't show, is converted too
 //! ([`crate::convert`]): a JPEG or PNG display copy follows, and the thumbnail
-//! is made from it.
+//! is made from it. So is a HEIC, where the system has libheif
+//! ([`crate::heif`]); where it hasn't, a HEIC gets neither, as before.
 
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
@@ -40,6 +41,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::{self, Artwork, Tags};
 use crate::convert;
+use crate::heif::Heif;
 use crate::kinds::{HEAD_BYTES, image_size};
 use crate::photo::{self, LocalTime};
 use crate::smb::{self, ShareInfo};
@@ -286,7 +288,7 @@ pub struct PhotoFound {
     /// The reader says the picture (or its display copy) can be its own
     /// thumbnail (importd checks its size again before it believes it).
     pub own_thumb: bool,
-    /// A JPEG or PNG to show in place of a WebP or GIF, upright.
+    /// A JPEG or PNG to show in place of a WebP, GIF or HEIC, upright.
     pub display: Option<Vec<u8>>,
     pub no_display: Option<String>,
 }
@@ -566,7 +568,7 @@ pub fn answer(message: &[u8], file: &mut std::fs::File) -> (Reply, Vec<u8>) {
             }
             Err(e) => failed(e),
         },
-        Some(b'i') => answer_image(file, ext),
+        Some(b'i') => answer_image(file, ext, Heif::system),
         Some(b'p') => answer_pdf(file),
         _ => failed("nothing to read".into()),
     }
@@ -575,8 +577,13 @@ pub fn answer(message: &[u8], file: &mut std::fs::File) -> (Reply, Vec<u8>) {
 /// Read a picture: its size, its EXIF and, for a JPEG or PNG, a thumbnail. A
 /// thumbnail that can't be made (a picture too big for one, or broken past its
 /// header) leaves the rest; HEIC's orientation is left out, since libheif turns
-/// it upright as it decodes and its EXIF says the same again.
-fn answer_image(file: &mut std::fs::File, ext: &str) -> (Reply, Vec<u8>) {
+/// it upright as it decodes and its EXIF says the same again. A WebP, GIF or
+/// (with libheif, which `heif` finds) HEIC is converted for showing.
+fn answer_image(
+    file: &mut std::fs::File,
+    ext: &str,
+    heif: fn() -> Option<&'static Heif>,
+) -> (Reply, Vec<u8>) {
     let len = file.metadata().map(|m| m.len()).unwrap_or(0);
     let whole = len <= MAX_PHOTO_BYTES;
     let mut bytes = Vec::new();
@@ -584,18 +591,19 @@ fn answer_image(file: &mut std::fs::File, ext: &str) -> (Reply, Vec<u8>) {
     if let Err(e) = file.take(limit).read_to_end(&mut bytes) {
         return (Reply { error: Some(e.to_string()), ..Reply::default() }, Vec::new());
     }
-    let size = image_size(&bytes[..bytes.len().min(HEAD_BYTES)]).map(|(w, h)| [w, h]);
+    let mut size = image_size(&bytes[..bytes.len().min(HEAD_BYTES)]).map(|(w, h)| [w, h]);
     let exif = photo::read_exif(&bytes).unwrap_or_default();
-    let heic = matches!(ext, "heic" | "heif");
+    let heic = matches!(ext, "heic" | "heif") || convert::Source::of(&bytes) == Some(convert::Source::Heic);
+    let heif = if heic { heif() } else { None };
     let orientation = exif.orientation.filter(|o| !heic && (1..=8).contains(o));
     // A small JPEG or PNG is its own thumbnail: one made from it would be much
     // the same pixels again, re-encoded. The compositor turns it upright.
     let mut own_thumb = thumb::Format::of(&bytes).is_some()
         && len <= MAX_OWN_THUMB_BYTES
         && size.is_some_and(|[w, h]| thumb::small_enough(w, h));
-    // A WebP or GIF is converted for showing, and its thumbnail made from that.
+    // A WebP, GIF or HEIC is converted for showing, and its thumbnail made from that.
     let (mut display, mut no_display) = (Vec::new(), None);
-    let thumb = match (thumb::Format::of(&bytes), convert::Source::of(&bytes)) {
+    let thumb = match (thumb::Format::of(&bytes), convert::Source::convertible(&bytes, heif)) {
         (Some(_), _) if !whole => Err(format!("too big to read ({} MB)", len / (1024 * 1024))),
         (Some(_), _) if own_thumb => Err(String::new()),
         (Some(_), _) => thumb::make(&bytes, orientation.unwrap_or(1)).map(|t| t.jpeg),
@@ -603,21 +611,26 @@ fn answer_image(file: &mut std::fs::File, ext: &str) -> (Reply, Vec<u8>) {
             no_display = Some(format!("too big to read ({} MB)", len / (1024 * 1024)));
             Err(String::new())
         }
-        (None, Some(_)) => match convert::convert(&bytes, orientation.unwrap_or(1), MAX_OWN_THUMB_BYTES) {
-            Ok(c) if c.display.len() <= MAX_DISPLAY as usize => {
-                own_thumb = c.thumb.as_ref().is_err_and(String::is_empty);
-                display = c.display;
-                c.thumb
+        (None, Some(_)) => {
+            match convert::convert(&bytes, orientation.unwrap_or(1), MAX_OWN_THUMB_BYTES, heif) {
+                Ok(c) if c.display.len() <= MAX_DISPLAY as usize => {
+                    own_thumb = c.thumb.as_ref().is_err_and(String::is_empty);
+                    // A HEIC's header isn't read for its size: its copy's is it, upright.
+                    size = size.or(Some([c.width, c.height]));
+                    display = c.display;
+                    c.thumb
+                }
+                Ok(c) => {
+                    no_display =
+                        Some(format!("its copy is too big ({} MB)", c.display.len() / (1024 * 1024)));
+                    Err(String::new())
+                }
+                Err(e) => {
+                    no_display = Some(e);
+                    Err(String::new())
+                }
             }
-            Ok(c) => {
-                no_display = Some(format!("its copy is too big ({} MB)", c.display.len() / (1024 * 1024)));
-                Err(String::new())
-            }
-            Err(e) => {
-                no_display = Some(e);
-                Err(String::new())
-            }
-        },
+        }
         (None, None) => Err(String::new()),
     };
     drop(bytes);
@@ -1123,6 +1136,40 @@ mod tests {
         for p in [path, heic_path, junk_path] {
             std::fs::remove_file(p).unwrap();
         }
+    }
+
+    #[test]
+    fn a_heic_is_shown_with_libheif_and_left_as_before_without() {
+        use crate::heif::sample;
+        let reply_for = |bytes: &[u8], heif: fn() -> Option<&'static Heif>| {
+            let (path, mut file) = temp_file("heic-copy", bytes);
+            let (reply, tail) = answer_image(&mut file, "heic", heif);
+            std::fs::remove_file(path).unwrap();
+            let mut wire = Vec::new();
+            write_reply(&mut wire, &reply, &tail).unwrap();
+            let (back, art, text, display) = read_reply(wire.as_slice()).unwrap();
+            check(back, art, text, display)
+        };
+        // Without libheif: no size, no thumbnail, no copy, and no complaint.
+        let found = reply_for(sample::TURNED, || None);
+        let p = found.photo.unwrap();
+        assert_eq!(
+            (found.size, p.thumbnail, p.display, p.no_display, p.no_thumb),
+            (None, None, None, None, None)
+        );
+        assert!(!p.own_thumb);
+
+        if sample::heif().is_none() {
+            return;
+        }
+        let found = reply_for(sample::TURNED, sample::heif);
+        let p = found.photo.unwrap();
+        // Upright, by libheif alone: its size is the turned one, and no orientation.
+        assert_eq!((found.size, p.orientation, p.no_display), (Some((64, 96)), None, None));
+        let copy = p.display.expect("a display copy");
+        let rgb = thumb::decode_jpeg(&copy, 1).unwrap();
+        assert_eq!((rgb.width, rgb.height), (64, 96));
+        assert!(p.own_thumb, "the copy is small enough to be its own thumbnail");
     }
 
     #[test]

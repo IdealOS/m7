@@ -550,6 +550,53 @@ impl Offscreen {
         Ok(stats)
     }
 
+    /// [`Offscreen::render_aside`] without waiting for the GPU: the flag returned
+    /// turns true once it has drawn it, as seen the next time the device is polled
+    /// ([`Offscreen::poll`], or any wait). Something drawn at its own rate (the
+    /// background on its plane) so doesn't hold up input or the frame meanwhile.
+    pub fn submit_aside(
+        &mut self,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+    ) -> (FrameStats, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let stats = self.renderer.draw(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            view,
+            size,
+            scale,
+            list,
+            clear,
+            None,
+            false,
+        );
+        self.queue.submit(Some(encoder.finish()));
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = done.clone();
+        self.queue.on_submitted_work_done(move || flag.store(true, std::sync::atomic::Ordering::Release));
+        // Flushed to the GPU now, not at the next poll.
+        let _ = self.device.poll(wgpu::PollType::Poll);
+        (stats, done)
+    }
+
+    /// Let wgpu see what the GPU has finished, without waiting.
+    pub fn poll(&self) {
+        let _ = self.device.poll(wgpu::PollType::Poll);
+    }
+
+    /// Wait until the GPU has finished everything submitted.
+    pub fn wait_all(&self) -> Result<(), String> {
+        self.device
+            .poll(wgpu::PollType::Wait { submission_index: None, timeout: None })
+            .map(|_| ())
+            .map_err(|e| format!("poll: {e}"))
+    }
+
     /// The first half of [`Offscreen::render_to`]: record the frame and submit it,
     /// without waiting for the GPU. Pass the index to [`Offscreen::wait`] before the
     /// buffer is shown. Sets no [`Offscreen::timing`].
@@ -836,11 +883,49 @@ mod tests {
             clip: crate::scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 60.0 },
             radius: 0.0,
             uv: crate::scene::Rect::UNIT,
+            turn: 0,
             shader: None,
         });
         let list = DrawList { layers: vec![layer], ..DrawList::default() };
         let Some(img) = render_or_skip(&list) else { return };
         assert_eq!(img.pixel(40, 30), [0, 255, 0, 255], "the image");
         assert_eq!(img.pixel(80, 30), [0, 0, 0, 255], "beside it, the clear color");
+    }
+
+    #[test]
+    fn renders_an_image_turned() {
+        // Red on the left, green on the right, drawn into a tall box: turned a
+        // quarter right its left side is on top; a quarter left, at the bottom;
+        // half way round, on the right.
+        let pixels = std::sync::Arc::new(crate::image::Image {
+            width: 2,
+            height: 1,
+            rgba: vec![255, 0, 0, 255, 0, 255, 0, 255],
+        });
+        let drawn = |turn: u8, w: f32, h: f32| {
+            let mut layer = crate::scene::Layer::default();
+            layer.images.push(crate::scene::ImageItem {
+                shared: None,
+                node: 1,
+                blob: "ab".repeat(32),
+                pixels: Some(pixels.clone()),
+                rect: crate::scene::Rect { x: 10.0, y: 5.0, w, h },
+                clip: crate::scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 60.0 },
+                radius: 0.0,
+                uv: crate::scene::Rect::UNIT,
+                turn,
+                shader: None,
+            });
+            render_or_skip(&DrawList { layers: vec![layer], ..DrawList::default() })
+        };
+        let (red, green) = ([255, 0, 0, 255], [0, 255, 0, 255]);
+        let Some(right) = drawn(1, 20.0, 40.0) else { return };
+        assert_eq!((right.pixel(20, 8), right.pixel(20, 42)), (red, green), "a quarter right");
+        let Some(left) = drawn(3, 20.0, 40.0) else { return };
+        assert_eq!((left.pixel(20, 8), left.pixel(20, 42)), (green, red), "a quarter left");
+        let Some(round) = drawn(2, 40.0, 20.0) else { return };
+        assert_eq!((round.pixel(13, 15), round.pixel(47, 15)), (green, red), "half way round");
+        let Some(upright) = drawn(0, 40.0, 20.0) else { return };
+        assert_eq!((upright.pixel(13, 15), upright.pixel(47, 15)), (red, green), "upright");
     }
 }
