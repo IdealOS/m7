@@ -107,6 +107,11 @@ pub enum Item {
         square: u8,
         blur: f32,
         inset: Option<Inset>,
+        /// For an outer shadow, where it never shows: under its box (its
+        /// border box, in from each side by its largest corner radius), as
+        /// CSS clips it. Left undrawn, so the shader doesn't shade pixels
+        /// the box hides, and a translucent box doesn't show it.
+        hole: Option<Rect>,
     },
     /// A box's gradient background (first-party pages), filling `rect`.
     Gradient {
@@ -454,10 +459,13 @@ fn shadow(
             square,
             blur,
             inset,
+            hole: None,
         });
     }
     let shape = Rect { x: rect.x + offset[0], y: rect.y + offset[1], ..rect }.expand(spread);
     let blur = blur.max(0.5);
+    let most = radius.get().iter().flatten().fold(0.0f32, |m, &r| m.max(r));
+    let hole = Some(rect.expand(-most)).filter(|h| h.w > 0.0 && h.h > 0.0);
     let (radius, square) = round(&radius.grown(spread));
     (shape.w > 0.0 && shape.h > 0.0).then_some(Item::Shadow {
         rect: shape.expand(blur),
@@ -466,6 +474,7 @@ fn shadow(
         square,
         blur,
         inset: None,
+        hole,
     })
 }
 
@@ -1088,8 +1097,11 @@ impl Laid {
                     r(rect);
                     *radius *= s;
                 }
-                Item::Shadow { rect, radius, blur, inset, .. } => {
+                Item::Shadow { rect, radius, blur, inset, hole, .. } => {
                     r(rect);
+                    if let Some(h) = hole {
+                        r(h);
+                    }
                     *radius *= s;
                     *blur *= s;
                     if let Some(i) = inset {
@@ -1167,18 +1179,38 @@ pub fn draw(
                     ..plain(r, *color, clip)
                 });
             }
-            Item::Shadow { rect: r, color, radius, square, blur, inset } => {
+            Item::Shadow { rect: r, color, radius, square, blur, inset, hole } => {
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
                 }
-                layer.quads.push(QuadItem {
+                let quad = |clip: Rect| QuadItem {
                     radius: *radius,
                     square: *square,
                     blur: *blur,
                     inset: *inset,
                     ..plain(r, *color, clip)
-                });
+                };
+                // Around its hole, as up to four strips of the one shadow,
+                // each clipped to its part.
+                let hole = hole.map(|h| at(&h).intersect(&r)).filter(|h| !h.is_empty());
+                let Some(h) = hole else {
+                    layer.quads.push(quad(clip));
+                    continue;
+                };
+                let (right, bottom) = (r.x + r.w, r.y + r.h);
+                let (h_right, h_bottom) = (h.x + h.w, h.y + h.h);
+                for strip in [
+                    Rect { x: r.x, y: r.y, w: r.w, h: h.y - r.y },
+                    Rect { x: r.x, y: h_bottom, w: r.w, h: bottom - h_bottom },
+                    Rect { x: r.x, y: h.y, w: h.x - r.x, h: h.h },
+                    Rect { x: h_right, y: h.y, w: right - h_right, h: h.h },
+                ] {
+                    let part = strip.intersect(&clip);
+                    if !part.is_empty() {
+                        layer.quads.push(quad(part));
+                    }
+                }
             }
             Item::Gradient { rect: r, radius, square, gradient } => {
                 let r = at(r);
@@ -1505,6 +1537,40 @@ mod tests {
         assert_eq!((rect, blur), (b, 4.0));
         assert_eq!(inset, Some(super::Inset { dx: 1.0, dy: 2.0, spread: 3.0 }));
         assert!(shadow(b, &r, [0.0; 2], 4.0, 0.0, Rgba::TRANSPARENT, false).is_none());
+    }
+
+    /// An outer shadow is drawn around its box, as strips, never under it:
+    /// CSS clips it there, and the box hides it anyway. An inset one is
+    /// drawn whole.
+    #[test]
+    fn outer_shadows_leave_their_box_undrawn() {
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let html = "<body style='margin:0'><div style='margin:20px;width:100px;height:40px;\
+                    border-radius:8px;box-shadow:0 4px 12px #0008'></div>\
+                    <div style='margin:20px;width:100px;height:40px;box-shadow:inset 0 0 6px #000'></div>";
+        let tree = serde_json::to_value(simplehtml::normalize_first_party(html)).unwrap();
+        let doc = super::parse_as(tree, true).unwrap();
+        let laid = super::lay_out(&doc, 300.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        let style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
+        let mut layer = crate::scene::Layer::default();
+        let view = crate::scene::Rect { x: 0.0, y: 0.0, w: 300.0, h: laid.height };
+        super::draw(1, &protocol::Props::default(), Some(&laid), view, view, &style, &mut layer);
+        let (outer, inset): (Vec<_>, Vec<_>) =
+            layer.quads.iter().filter(|q| q.is_shadow()).partition(|q| q.inset.is_none());
+        assert_eq!(outer.len(), 4, "four strips");
+        assert_eq!(inset.len(), 1, "an inset shadow whole");
+        // The box, in from its sides by its radius, is in none of them.
+        let hole = super::Rect { x: 28.0, y: 28.0, w: 84.0, h: 24.0 };
+        let shadow = outer[0].rect;
+        let mut area = 0.0;
+        for q in &outer {
+            assert_eq!(q.rect, shadow, "each the whole shadow, clipped");
+            assert!(q.clip.intersect(&hole).is_empty(), "{:?} is over the box", q.clip);
+            area += q.clip.area();
+        }
+        assert_eq!(area, shadow.area() - hole.area(), "all of the shadow but the hole");
     }
 
     /// A gradient keeps CSS's line for its angle: stops put on it where they
