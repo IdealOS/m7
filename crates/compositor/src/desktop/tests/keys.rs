@@ -159,6 +159,51 @@ fn a_focusable_key_listener_is_a_tab_stop() {
     assert_eq!(stops, [global(&d, w, 4), global(&d, w, 5), global(&d, w, 4)]);
 }
 
+/// A stack that hears clicks and is `focusable` (the SDK's `pressable`) is a
+/// Tab stop with a focus ring, Enter and Space press it, and keys it doesn't
+/// use go on to the key listener above it. Without `focusable` it's no stop.
+#[test]
+fn a_focusable_clickable_stack_is_one_control() {
+    let ops = |focusable: bool| {
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"gap": 8, "w": 300, "h": 200}},
+            {"op": "create", "id": 3, "type": "button", "props": {"label": "Go"}},
+            {"op": "create", "id": 4, "type": "vstack", "props": {"w": 80, "h": 60, "focusable": focusable}},
+            {"op": "create", "id": 5, "type": "label", "props": {"text": "12"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0},
+            {"op": "listen", "id": 2, "events": ["key"]},
+            {"op": "listen", "id": 3, "events": ["click"]},
+            {"op": "listen", "id": 4, "events": ["click"]}
+        ])
+    };
+    let mut d = desk();
+    let w = open(&mut d, 7, ops(true));
+    let (button, cell) = (global(&d, w, 3), global(&d, w, 4));
+    key(&mut d, Key::Tab);
+    assert_eq!(d.focus, Some(button));
+    key(&mut d, Key::Tab);
+    assert_eq!(d.focus, Some(cell), "a Tab stop");
+    assert_eq!(d.prop(cell, "_focus"), Some(&json!(true)), "so it shows the focus ring");
+    for k in [Key::Enter, Key::Char(' ')] {
+        let out = key(&mut d, k);
+        assert!(events(&out).iter().any(|(n, e, _)| *n == 4 && e == "click"), "{k:?}: {out:?}");
+        assert!(keys_heard(&out).is_empty());
+    }
+    assert_eq!(keys_heard(&key(&mut d, Key::Right))[0].0, 2, "arrows go on up");
+    // Shift+Enter isn't a press.
+    let out = d.input(Input::Key { key: Key::Enter, mods: Mods { shift: true, ..Mods::default() } }).1;
+    assert!(!events(&out).iter().any(|(_, e, _)| e == "click"));
+
+    let mut d = desk();
+    let w = open(&mut d, 7, ops(false));
+    key(&mut d, Key::Tab);
+    key(&mut d, Key::Tab);
+    assert_eq!(d.focus, Some(global(&d, w, 3)), "only the button");
+}
+
 /// Apps that listen hear where the caret and selection are, and can select
 /// text and focus a field; Command-Up stays in a text area.
 #[test]

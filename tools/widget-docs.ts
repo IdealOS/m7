@@ -36,7 +36,7 @@ const PAGE = join(REPO, "docs", "sdk", "widgets.md");
 export const SECTIONS: [string, string[]][] = [
   ["Text and controls", ["label", "button", "buttonGroup", "checkbox", "toggle", "slider", "select", "menu", "textField", "textArea"]],
   ["Shapes and pictures", ["icon", "rect", "path", "image", "graph", "progressBar", "progress", "shader"]],
-  ["Layout", ["vstack", "hstack", "grid", "toolbar", "split", "scroll", "details", "group", "canvas", "dialog"]],
+  ["Layout", ["vstack", "hstack", "pressable", "grid", "toolbar", "split", "scroll", "details", "group", "canvas", "dialog"]],
   ["Lists", ["each", "virtualList", "table", "treeTable", "listStatus"]],
   ["Ready-made dialogs", ["datePicker", "timePicker", "colorPicker"]],
   ["Content from services", ["html", "terminal", "surface"]],

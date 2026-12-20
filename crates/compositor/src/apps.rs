@@ -1272,6 +1272,11 @@ impl Apps {
         self.keys.contains(&node)
     }
 
+    /// Whether `node`'s app listens for its clicks.
+    pub fn listens_for_click(&self, node: NodeId) -> bool {
+        matches!(self.targets.get(&node), Some(Target::Node(..)))
+    }
+
     /// Whether `node`'s app listens for its `select` events.
     pub fn listens_for_select(&self, node: NodeId) -> bool {
         self.selects.contains(&node)

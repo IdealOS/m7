@@ -14,7 +14,7 @@ and dragging.
 
 - **Text and controls**: [label](#label), [button](#button), [buttonGroup](#buttongroup), [checkbox](#checkbox), [toggle](#toggle), [slider](#slider), [select](#select), [menu](#menu), [textField](#textfield), [textArea](#textarea)
 - **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [progress](#progress), [shader](#shader)
-- **Layout**: [vstack](#vstack), [hstack](#hstack), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [details](#details), [group](#group), [canvas](#canvas), [dialog](#dialog)
+- **Layout**: [vstack](#vstack), [hstack](#hstack), [pressable](#pressable), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [details](#details), [group](#group), [canvas](#canvas), [dialog](#dialog)
 - **Lists**: [each](#each), [virtualList](#virtuallist), [table](#table), [treeTable](#treetable), [listStatus](#liststatus)
 - **Ready-made dialogs**: [datePicker](#datepicker), [timePicker](#timepicker), [colorPicker](#colorpicker)
 - **Content from services**: [html](#html), [terminal](#terminal), [surface](#surface)
@@ -106,7 +106,7 @@ export default () => {
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
-| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ### checkbox
 
@@ -454,7 +454,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
-| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ### progress
 
@@ -519,7 +519,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
-| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ### hstack
 
@@ -544,7 +544,42 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
-| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
+
+### pressable
+
+A card that's one control: click it, or Tab to it and press Enter or Space.
+
+![pressable](widgets/pressable.png)
+
+```ts
+import { label, pressable, signal, vstack } from "@idealos/sdk";
+
+export default () => {
+  const [opened, setOpened] = signal("Nothing opened yet");
+  const card = (title: string, detail: string) =>
+    pressable(
+      { label: `${title}, ${detail}`, onClick: () => setOpened(`Opened ${title}`), padding: 12, gap: 4, w: 200 },
+      label({ text: title, weight: "bold" }),
+      label({ text: detail, size: 12, color: "$muted" }),
+    );
+  return vstack({ padding: 16, gap: 12 },
+    card("Lisbon trip", "Dec 4 – 6"),
+    card("Design review", "Tue 3:00 PM"),
+    label({ text: opened, color: "$muted" }));
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `onClick` (required) | `() => void` | It was clicked, or pressed with Enter or Space while it had the focus. |
+| `label` (required) | `Prop<string>` | Its name, said for it as a button's label is (`"Wednesday, December 2, 3 events"`): what its children show may not say what pressing it does. |
+| `row` | `boolean` | Its children in a row, not a column. |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
 
 ### grid
 
@@ -569,7 +604,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
-| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 | `columns` (required) | `Prop<number>` | How many columns. |
 
 ### toolbar
@@ -597,7 +632,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
-| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ### split
 
@@ -642,7 +677,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
-| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ### details
 
@@ -759,7 +794,7 @@ export default () => {
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
-| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ## Lists
 
@@ -795,7 +830,8 @@ export default () => {
 | --- | --- | --- |
 | `count` (required) | `Prop<number>` | How many rows there are. |
 | `rowHeight` (required) | `Prop<number>` | Every row's height. Changing it keeps the list scrolled by the same pixels; scroll to a row with `control` to stay on it. |
-| `onVisibleRows` | `(first: number, last: number) => void` | The rows on screen changed: the first and last, partly shown or not. |
+| `onVisibleRows` | `(first: number, last: number, atEnd: boolean) => void` | The rows on screen changed: the first and last, partly shown or not, and whether the list is scrolled to its end (so the last row is the one read, though the one before it starts higher up). |
+| `contentWidth` | `Prop<number>` | How wide the rows are, when wider than the list: it scrolls sideways then too (the wheel, Left and Right, a thumb along the bottom), as a table does when its columns don't fit. |
 | `scrollKeys` | `boolean` | For a list without a selection, such as a document's pages: clicking it gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End scroll it. |
 | `control` | `ListControl` | Scrolls the list and focuses it from code (see `listControl`). |
 | `selectable` | `"single" \| "multiple"` | Lets the user select rows: one, or several (Shift-click for a range, Command-click to add or take away one, Shift-arrows, Command-A). The compositor draws the selection and moves it with clicks and the keyboard; the app hears each change in `onSelectionChange`. |
@@ -861,7 +897,8 @@ export default () => {
 | `onColumnsChange` | `(widths: Record<string, number>) => void` | The user finished dragging a column's edge: every column's width, by key. |
 | `count` (required) | `Prop<number>` | How many rows there are. |
 | `rowHeight` (required) | `Prop<number>` | Every row's height. Changing it keeps the list scrolled by the same pixels; scroll to a row with `control` to stay on it. |
-| `onVisibleRows` | `(first: number, last: number) => void` | The rows on screen changed: the first and last, partly shown or not. |
+| `onVisibleRows` | `(first: number, last: number, atEnd: boolean) => void` | The rows on screen changed: the first and last, partly shown or not, and whether the list is scrolled to its end (so the last row is the one read, though the one before it starts higher up). |
+| `contentWidth` | `Prop<number>` | How wide the rows are, when wider than the list: it scrolls sideways then too (the wheel, Left and Right, a thumb along the bottom), as a table does when its columns don't fit. |
 | `scrollKeys` | `boolean` | For a list without a selection, such as a document's pages: clicking it gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End scroll it. |
 | `control` | `ListControl` | Scrolls the list and focuses it from code (see `listControl`). |
 | `selectable` | `"single" \| "multiple"` | Lets the user select rows: one, or several (Shift-click for a range, Command-click to add or take away one, Shift-arrows, Command-A). The compositor draws the selection and moves it with clicks and the keyboard; the app hears each change in `onSelectionChange`. |
@@ -895,7 +932,8 @@ No picture: It needs a tree model (`treeModel`, `loadChildren`); Files and the I
 | `onSort` | `(key: string) => void` | A sortable column's title was clicked: the app sorts its rows (`nextSort` helps). |
 | `onColumnsChange` | `(widths: Record<string, number>) => void` | The user finished dragging a column's edge: every column's width, by key. |
 | `rowHeight` (required) | `Prop<number>` | Every row's height. Changing it keeps the list scrolled by the same pixels; scroll to a row with `control` to stay on it. |
-| `onVisibleRows` | `(first: number, last: number) => void` | The rows on screen changed: the first and last, partly shown or not. |
+| `onVisibleRows` | `(first: number, last: number, atEnd: boolean) => void` | The rows on screen changed: the first and last, partly shown or not, and whether the list is scrolled to its end (so the last row is the one read, though the one before it starts higher up). |
+| `contentWidth` | `Prop<number>` | How wide the rows are, when wider than the list: it scrolls sideways then too (the wheel, Left and Right, a thumb along the bottom), as a table does when its columns don't fit. |
 | `scrollKeys` | `boolean` | For a list without a selection, such as a document's pages: clicking it gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End scroll it. |
 | `control` | `ListControl` | Scrolls the list and focuses it from code (see `listControl`). |
 | `striped` | `Prop<boolean>` | Every other row shaded, as a table's are. |
@@ -930,7 +968,7 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
-| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). A stack takes no keyboard focus, so offer the same action another way too. |
+| `onClick` | `() => void` | The pointer clicked it (a row of text that opens something). With `focusable: true` too it's one control, as a button is: a Tab stop with a focus ring that Enter and Space press (see `pressable`). Without, it takes no keyboard focus, so offer the same action another way. |
 
 ## Ready-made dialogs
 

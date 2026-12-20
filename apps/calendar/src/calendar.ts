@@ -201,6 +201,12 @@ export function dayTitle(day: Temporal.PlainDate, today: Temporal.PlainDate, loc
   return day.year === today.year ? long : day.toLocaleString(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 }
 
+/** A month day as its control is named: "Wednesday, December 2, 3 events". */
+export function dayName(day: Temporal.PlainDate, events: number, locale?: string): string {
+  const name = day.toLocaleString(locale, { weekday: "long", month: "long", day: "numeric" });
+  return events === 0 ? name : `${name}, ${countText(events, "event", "events")}`;
+}
+
 /** A time of day in `tz`: "9:30 AM", or "09:30" where that's the custom. */
 function clock(ms: number, tz: string, locale?: string): string {
   return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: tz }).format(ms);

@@ -204,6 +204,7 @@ impl Desktop {
                         || self.scroll_keys(id)
                         || (self.apps.listens_for_key(id)
                             && self.prop(id, "focusable") == Some(&Value::Bool(true)))
+                        || self.pressable(id)
                         || (self.kind(id) == Some(NodeKind::Surface) && !self.inert(id))
                         || (self.kind(id) == Some(NodeKind::Html) && self.html_links(id) > 0)
                         || matches!(
@@ -222,6 +223,17 @@ impl Desktop {
                         ))
             })
             .collect()
+    }
+
+    /// Whether `id` is a container made one control (`onClick` and
+    /// `focusable: true` on a stack, the SDK's `pressable`): a Tab stop that
+    /// Enter and Space press, as a button.
+    pub(super) fn pressable(&self, id: NodeId) -> bool {
+        matches!(
+            self.kind(id),
+            Some(NodeKind::Vstack | NodeKind::Hstack | NodeKind::Grid | NodeKind::Group)
+        ) && self.prop(id, "focusable") == Some(&Value::Bool(true))
+            && self.apps.listens_for_click(id)
     }
 
     /// Whether `id` is a surface that takes no input (`input: false`).

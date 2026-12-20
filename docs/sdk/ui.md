@@ -80,6 +80,7 @@ Layout is props, not CSS. A window's content is a tree of containers:
 | `group(props, ...children)` | at their own `x` and `y`, later ones on top; can rotate and scale |
 | `canvas({ view, page }, ...children)` | at document coordinates, in an area that pans and zooms |
 | `dialog(props, ...children)` | as a `vstack`, in a panel over the window that takes its input while shown |
+| `pressable({ label, onClick, row }, ...children)` | as one control: a stack that takes focus, a click, Space or Return |
 
 Stacks take `gap`, `padding` (one number, `[vertical, horizontal]`, or `[top,
 right, bottom, left]`), `align` (across: `start`, `center`, `end`, `stretch`),
