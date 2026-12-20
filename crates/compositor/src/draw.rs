@@ -318,6 +318,7 @@ impl Out<'_> {
                     square,
                     inset: Some(Inset { dx: sh.dx, dy: sh.dy, spread: sh.spread }),
                     corners: None,
+                    dash: crate::scene::Dash::Solid,
                 });
             }
         }
@@ -357,6 +358,7 @@ impl Out<'_> {
             square: 0,
             inset: None,
             corners: None,
+            dash: crate::scene::Dash::Solid,
         });
     }
 
@@ -1616,6 +1618,7 @@ pub(crate) fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) 
                 square,
                 inset: None,
                 corners: None,
+                dash: crate::scene::Dash::Solid,
             });
         }
     }

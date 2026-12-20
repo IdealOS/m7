@@ -22,8 +22,8 @@ use crate::transform::Affine;
 use wgpu::util::DeviceExt;
 
 use crate::scene::{
-    BorderGradient, BorderMode, DrawList, Geometry, Gradient, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba,
-    TextFill, TextItem, premultiplied,
+    BorderGradient, BorderMode, Dash, DrawList, Geometry, Gradient, ImageItem, MAX_STOPS, QuadItem, Rect,
+    Rgba, TextFill, TextItem, premultiplied,
 };
 
 /// The glyph atlas's side in pixels from the start (see [`Renderer::grow_atlas`]):
@@ -256,8 +256,17 @@ struct GradientInstance {
 
 /// In [`GradientInstance::effects`]' second slot: the quad's corners are its
 /// `corners`, which only the full shader draws (see `shade_exact` in
-/// quad.wgsl), so fs_plain and fs_main stay as they were.
+/// quad.wgsl), so fs_plain and fs_main stay as they were. One more for a
+/// border in dashes, two more for one in dots ([`QuadItem::dash`]), which
+/// `shade_exact` draws too.
 const EXACT_CORNERS: f32 = 1.0;
+
+/// Whether quad `q` is drawn by `shade_exact`: corners of their own, or a
+/// border in dashes or dots (not a shadow's: shadows have no border).
+fn exact(q: &QuadItem) -> bool {
+    q.inset.is_none()
+        && (q.corners.is_some() || (q.dash != Dash::Solid && q.border_width > 0.0 && !q.is_shadow()))
+}
 
 impl GradientInstance {
     fn of(q: &QuadItem, scale: f32) -> GradientInstance {
@@ -275,10 +284,19 @@ impl GradientInstance {
         };
         quad.params[3] = KIND_NONE;
         // An inset shadow keeps its one radius: shade_exact draws no inset.
-        if let Some(c) = q.corners.filter(|_| q.inset.is_none()).map(|c| c.get()) {
+        if exact(q) {
+            // Corners its radius and square ones say, if it has none of its own.
+            let c = q.corners.map(|c| c.get()).unwrap_or_else(|| {
+                std::array::from_fn(|i| if q.square & (1 << i) != 0 { [0.0; 2] } else { [q.radius; 2] })
+            });
             let c = c.map(|r| r.map(|v| v * scale));
             quad.corners = [[c[0][0], c[0][1], c[1][0], c[1][1]], [c[2][0], c[2][1], c[3][0], c[3][1]]];
-            quad.effects[1] = EXACT_CORNERS;
+            quad.effects[1] = EXACT_CORNERS
+                + match q.dash {
+                    Dash::Solid => 0.0,
+                    Dash::Dashed => 1.0,
+                    Dash::Dotted => 2.0,
+                };
         }
         if let Some(g) = &q.gradient {
             let (kind, line, colors, stops) = ramp(g, q.rect, scale);
@@ -2448,10 +2466,7 @@ impl Renderer {
                     Instance::Border(BorderInstance::of(q, border, scale))
                 } else if let Some(g) = under {
                     Instance::Border(BorderInstance::tiled(q, g, scale))
-                } else if q.gradient.is_some()
-                    || (q.corners.is_some() && q.inset.is_none())
-                    || !self.plain_quads
-                {
+                } else if q.gradient.is_some() || exact(q) || !self.plain_quads {
                     Instance::Gradient(GradientInstance::of(q, scale))
                 } else {
                     Instance::Plain(QuadInstance::of(q, scale))
@@ -3400,6 +3415,7 @@ mod background_tests {
             square: 0,
             inset: None,
             corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
     fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
@@ -4259,6 +4275,50 @@ mod background_tests {
         // Packed with the radius, so a square corner never changes the radius.
         let q = QuadItem { radius: 30.0, square: 0b1010, ..quad(BOXED, GREY) };
         assert_eq!(packed_radius(&q, 2.0), 60.0 + 10.0 * CORNER_UNIT);
+    }
+
+    /// A border in dashes or dots is drawn along its middle from the end of
+    /// its top-left corner, as simplehtml's CPU painter strokes it: dashes
+    /// three widths long with gaps as long, dots a width across, two apart,
+    /// the fill (here none) between them.
+    #[test]
+    fn dashed_and_dotted_borders_follow_the_cpu_painters_pattern() {
+        // 4 wide: its middle runs along y 22 from x 22 (the box is at 20, 20).
+        let border = |dash| QuadItem {
+            color: Rgba::TRANSPARENT,
+            border_color: Rgba([255, 255, 255, 255]),
+            border_width: 4.0,
+            dash,
+            ..quad(BOXED, Rgba::TRANSPARENT)
+        };
+        let Some(img) = on_black(border(Dash::Dashed)) else { return };
+        // Dashes over 22..34 and 46..58, a gap between.
+        for x in [24, 32, 48] {
+            assert!(
+                near(img.pixel(x, 22), Rgba([255, 255, 255, 255]), 8),
+                "a dash at {x}: {:?}",
+                img.pixel(x, 22)
+            );
+        }
+        for x in [36, 42] {
+            assert!(near(img.pixel(x, 22), Rgba::BLACK, 8), "a gap at {x}: {:?}", img.pixel(x, 22));
+        }
+        assert!(near(img.pixel(100, 80), Rgba::BLACK, 0), "nothing inside");
+        let Some(img) = on_black(border(Dash::Dotted)) else { return };
+        // Dots round x 22, 30, 38; between them, nothing.
+        for x in [30, 38] {
+            assert!(
+                near(img.pixel(x, 22), Rgba([255, 255, 255, 255]), 40),
+                "a dot at {x}: {:?}",
+                img.pixel(x, 22)
+            );
+        }
+        for x in [34, 42] {
+            assert!(near(img.pixel(x, 22), Rgba::BLACK, 8), "between dots at {x}: {:?}", img.pixel(x, 22));
+        }
+        // A solid one still goes to the quads' own pipeline.
+        assert!(!super::exact(&border(Dash::Solid)));
+        assert!(super::exact(&border(Dash::Dotted)));
     }
 
     #[test]
@@ -5289,6 +5349,7 @@ mod text_tests {
             square: 0,
             inset: None,
             corners: None,
+            dash: crate::scene::Dash::Solid,
         };
         let text = TextItem {
             text: "HOH".into(),
@@ -5532,6 +5593,7 @@ mod culling_tests {
             square: 0,
             inset: None,
             corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
 

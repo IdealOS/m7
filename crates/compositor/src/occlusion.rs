@@ -219,6 +219,7 @@ mod tests {
             square: 0,
             inset: None,
             corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
 

@@ -21,8 +21,8 @@ use simplehtml::style::{BorderStyle, Family};
 use simplehtml::{Doc, Limits};
 
 use crate::scene::{
-    Align, ColorStop, Extent, Gradient, GradientShape, ImageItem, Inset, Layer, Length, QuadItem, Rect, Rgba,
-    StopAt, TextItem,
+    Align, ColorStop, Dash, Extent, Gradient, GradientShape, ImageItem, Inset, Layer, Length, QuadItem, Rect,
+    Rgba, StopAt, TextItem,
 };
 use crate::style::{Font, Style};
 
@@ -80,6 +80,8 @@ pub enum Item {
         /// Each corner's radii, where `radius` and `square` can't say them
         /// ([`QuadItem::corners`]).
         exact: Exact,
+        /// Its border in dashes or dots ([`QuadItem::dash`]).
+        dash: Dash,
     },
     /// A run of text on one line: `rect` is its line box, top left where the
     /// renderer starts the line.
@@ -196,7 +198,7 @@ impl Laid {
                 .items
                 .iter()
                 .map(|i| match i {
-                    Item::Quad { rect, color, border_color, border_width, radius, square, exact } => {
+                    Item::Quad { rect, color, border_color, border_width, radius, square, exact, dash } => {
                         Item::Quad {
                             rect: *rect,
                             color: dark_fill(*color),
@@ -205,6 +207,7 @@ impl Laid {
                             radius: *radius,
                             square: *square,
                             exact: *exact,
+                            dash: *dash,
                         }
                     }
                     Item::Text { rect, text, font, color } => Item::Text {
@@ -548,6 +551,70 @@ fn picture(rect: Rect, clip: Rect, radius: &Corners, cid: String) -> Item {
     Item::Image { rect: shown, cid, radius: if shown == clip { radius } else { 0.0 }, uv }
 }
 
+/// `r` but for `hole` (inside it), as up to four strips: across the top and
+/// the bottom, and down each side between them.
+fn around(r: Rect, hole: Rect) -> [Rect; 4] {
+    let (right, bottom) = (r.x + r.w, r.y + r.h);
+    let (h_right, h_bottom) = (hole.x + hole.w, hole.y + hole.h);
+    [
+        Rect { x: r.x, y: r.y, w: r.w, h: hole.y - r.y },
+        Rect { x: r.x, y: h_bottom, w: r.w, h: bottom - h_bottom },
+        Rect { x: r.x, y: hole.y, w: hole.x - r.x, h: hole.h },
+        Rect { x: h_right, y: hole.y, w: right - h_right, h: hole.h },
+    ]
+}
+
+/// `rect` filled with `color`, square, with no border.
+fn solid(rect: Rect, color: Rgba) -> Item {
+    Item::Quad {
+        rect,
+        color,
+        border_color: Rgba::TRANSPARENT,
+        border_width: 0.0,
+        radius: 0.0,
+        square: 0,
+        exact: None,
+        dash: Dash::Solid,
+    }
+}
+
+/// A side's border bar, `rect` (its width the shorter way), in `style`:
+/// one quad, or a quad for each dash, or a round one for each dot, along
+/// its middle the long way from its start, as simplehtml's CPU painter
+/// draws a bar: dashes three widths long with gaps as long, dots a width
+/// across two widths apart, the first and last half a dot in.
+fn styled_bar(items: &mut Vec<Item>, rect: Rect, color: Rgba, style: BorderStyle) {
+    let across = rect.w >= rect.h;
+    let (w, long) = if across { (rect.h, rect.w) } else { (rect.w, rect.h) };
+    let (on, step, from, to, round) = match style {
+        BorderStyle::Dashed => (3.0 * w, 6.0 * w, 0.0, long, false),
+        BorderStyle::Dotted => (w, 2.0 * w, 0.0, long - w, true),
+        _ => (long, long, 0.0, 0.0, false),
+    };
+    if w <= 0.0 || matches!(style, BorderStyle::Solid | BorderStyle::None) || long / step > MOST_DASHES as f32
+    {
+        items.push(solid(rect, color));
+        return;
+    }
+    let mut at = from;
+    while at <= to {
+        let len = if round { w } else { on.min(long - at) };
+        let piece = if across {
+            Rect { x: rect.x + at, w: len, ..rect }
+        } else {
+            Rect { y: rect.y + at, h: len, ..rect }
+        };
+        let mut item = solid(piece, color);
+        if let Item::Quad { radius, .. } = &mut item
+            && round
+        {
+            *radius = w / 2.0;
+        }
+        items.push(item);
+        at += step;
+    }
+}
+
 /// A `box-shadow` as quads draw one (see [`Item::Shadow`]): an outer one
 /// the box moved and grown by its spread, an inset one inside the padding
 /// box `rect`. A quad's shadow edge fades by a smoothstep over `blur` either
@@ -843,15 +910,6 @@ pub fn lay_out_until(
     let boxes = laid.boxes;
     let mut items = Vec::with_capacity(laid.paints.len());
     let mut sources = Vec::new();
-    let quad = |rect: Rect, color: Rgba| Item::Quad {
-        rect,
-        color,
-        border_color: Rgba::TRANSPARENT,
-        border_width: 0.0,
-        radius: 0.0,
-        square: 0,
-        exact: None,
-    };
     for p in laid.paints {
         match p {
             Paint::Fill { rect: r, color, radius } => {
@@ -864,6 +922,7 @@ pub fn lay_out_until(
                     radius,
                     square,
                     exact,
+                    dash: Dash::Solid,
                 })
             }
             Paint::Line { rect: r, color, dash } => dashes(&mut items, rect(r), rgba(color), dash),
@@ -877,6 +936,12 @@ pub fn lay_out_until(
                     && colors.iter().all(|&c| c == colors[0]);
                 if even {
                     let (radius, square, exact) = round(&radius);
+                    // In dashes or dots when every side is: else in one line.
+                    let dash = match styles {
+                        s if s.iter().all(|&s| s == BorderStyle::Dashed) => Dash::Dashed,
+                        s if s.iter().all(|&s| s == BorderStyle::Dotted) => Dash::Dotted,
+                        _ => Dash::Solid,
+                    };
                     items.push(Item::Quad {
                         rect: r,
                         color: Rgba::TRANSPARENT,
@@ -885,10 +950,11 @@ pub fn lay_out_until(
                         radius,
                         square,
                         exact,
+                        dash,
                     });
                     continue;
                 }
-                // Uneven sides: a bar for each.
+                // Uneven sides: a bar for each, in dashes or dots as its side is.
                 let [t, rt, b, l] = widths;
                 let sides = [
                     Rect { h: t, ..r },
@@ -898,7 +964,7 @@ pub fn lay_out_until(
                 ];
                 for i in 0..4 {
                     if shown[i] {
-                        items.push(quad(sides[i], rgba(colors[i])));
+                        styled_bar(&mut items, sides[i], rgba(colors[i]), styles[i]);
                     }
                 }
             }
@@ -927,6 +993,7 @@ pub fn lay_out_until(
                     radius: 0.0,
                     square: 0,
                     exact: None,
+                    dash: Dash::Solid,
                 },
             }),
             Paint::Background { clip, rect: r, radius, repeat, node, .. } => {
@@ -1058,15 +1125,7 @@ const MOST_DASHES: usize = 1024;
 /// A dotted or dashed line: `rect` in dashes `dash` long with gaps as long,
 /// from its left edge, the last cut to fit.
 fn dashes(items: &mut Vec<Item>, r: Rect, color: Rgba, dash: f32) {
-    let quad = |rect| Item::Quad {
-        rect,
-        color,
-        border_color: Rgba::TRANSPARENT,
-        border_width: 0.0,
-        radius: 0.0,
-        square: 0,
-        exact: None,
-    };
+    let quad = |rect| solid(rect, color);
     if dash.is_nan() || dash <= 0.0 || r.w / (dash * 2.0) > MOST_DASHES as f32 {
         items.push(quad(r));
         return;
@@ -1151,6 +1210,7 @@ fn cut_short_note(
         radius: 4.0,
         square: 0,
         exact: None,
+        dash: Dash::Solid,
     });
     let w = cache.width(fonts, CUT_SHORT, &font);
     let f = cache.font(&font);
@@ -1299,19 +1359,33 @@ pub fn draw(
     for (slot, item) in laid.items.iter().enumerate() {
         let clip = *clips.last().expect("never empty");
         match item {
-            Item::Quad { rect: r, color, border_color, border_width, radius, square, exact } => {
+            Item::Quad { rect: r, color, border_color, border_width, radius, square, exact, dash } => {
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
                 }
-                layer.quads.push(QuadItem {
+                let quad = |clip: Rect| QuadItem {
                     border_color: *border_color,
                     border_width: *border_width,
                     radius: *radius,
                     square: *square,
                     corners: *exact,
+                    dash: *dash,
                     ..plain(r, *color, clip)
-                });
+                };
+                // A border in dashes or dots with no fill: only its band, so the
+                // full shader, which draws it, shades nothing inside.
+                let inside = r.expand(-border_width.max(*radius));
+                if *dash == Dash::Solid || color.0[3] != 0 || inside.w <= 0.0 || inside.h <= 0.0 {
+                    layer.quads.push(quad(clip));
+                    continue;
+                }
+                for part in around(r, inside) {
+                    let part = part.intersect(&clip);
+                    if !part.is_empty() {
+                        layer.quads.push(quad(part));
+                    }
+                }
             }
             Item::Shadow { rect: r, color, radius, square, exact, blur, inset, hole } => {
                 let r = at(r);
@@ -1333,14 +1407,7 @@ pub fn draw(
                     layer.quads.push(quad(clip));
                     continue;
                 };
-                let (right, bottom) = (r.x + r.w, r.y + r.h);
-                let (h_right, h_bottom) = (h.x + h.w, h.y + h.h);
-                for strip in [
-                    Rect { x: r.x, y: r.y, w: r.w, h: h.y - r.y },
-                    Rect { x: r.x, y: h_bottom, w: r.w, h: bottom - h_bottom },
-                    Rect { x: r.x, y: h.y, w: h.x - r.x, h: h.h },
-                    Rect { x: h_right, y: h.y, w: right - h_right, h: h.h },
-                ] {
+                for strip in around(r, h) {
                     let part = strip.intersect(&clip);
                     if !part.is_empty() {
                         layer.quads.push(quad(part));
@@ -1594,6 +1661,7 @@ fn plain(rect: Rect, color: Rgba, clip: Rect) -> QuadItem {
         square: 0,
         inset: None,
         corners: None,
+        dash: crate::scene::Dash::Solid,
     }
 }
 
@@ -1677,6 +1745,57 @@ mod tests {
         assert_eq!((rect, blur), (b, 4.0));
         assert_eq!(inset, Some(super::Inset { dx: 1.0, dy: 2.0, spread: 3.0 }));
         assert!(shadow(b, &r, [0.0; 2], 4.0, 0.0, Rgba::TRANSPARENT, false).is_none());
+    }
+
+    /// A border in dashes or dots all round is one quad the shader dashes;
+    /// one on some sides only, a quad for each dash, or a round one for
+    /// each dot, as simplehtml's CPU painter draws a side's bar.
+    #[test]
+    fn dashed_and_dotted_borders_become_quads() {
+        use super::{Dash, Item};
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let mut laid = |css: &str| {
+            let html = format!("<body style='margin:0'><div style='width:100px;height:40px;{css}'></div>");
+            let tree = serde_json::to_value(simplehtml::normalize(&html)).unwrap();
+            let doc = super::parse(tree).unwrap();
+            super::lay_out(&doc, 300.0, &|_| None, &mut fonts, &mut cache, &mut Default::default())
+        };
+        let borders = |l: &super::Laid| -> Vec<(super::Rect, f32, Dash)> {
+            l.items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Quad { rect, radius, dash, .. } => Some((*rect, *radius, *dash)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let all = borders(&laid("border:2px dashed #000;border-radius:6px"));
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].2, Dash::Dashed);
+        // 2 wide, dotted along the top: dots 2 across, 4 apart, from x 0.
+        let dots = borders(&laid("border-top:2px dotted #000"));
+        assert!(
+            dots.iter()
+                .all(|&(r, radius, dash)| r.w == 2.0 && r.h == 2.0 && radius == 1.0 && dash == Dash::Solid)
+        );
+        assert_eq!(dots.iter().map(|d| d.0.x).take(3).collect::<Vec<_>>(), [0.0, 4.0, 8.0]);
+        assert_eq!(dots.len(), 25, "the last dot ends at the side's end");
+        // Dashed along the bottom: 6 long, 6 apart, the last cut to fit.
+        let dashes = borders(&laid("border-bottom:2px dashed #000"));
+        assert_eq!(dashes.iter().map(|d| d.0.w).collect::<Vec<_>>()[..2], [6.0, 6.0]);
+        assert_eq!(dashes.last().unwrap().0.x + dashes.last().unwrap().0.w, 100.0);
+        // Drawn, a dashed border with nothing inside is only its band.
+        let style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
+        let mut layer = crate::scene::Layer::default();
+        let l = laid("border:2px dashed #000");
+        let view = super::Rect { x: 0.0, y: 0.0, w: 300.0, h: l.height };
+        super::draw(1, &protocol::Props::default(), Some(&l), view, view, &style, &mut layer);
+        let band: Vec<_> = layer.quads.iter().filter(|q| q.dash == Dash::Dashed).collect();
+        assert_eq!(band.len(), 4, "four strips");
+        let inside = super::Rect { x: 2.0, y: 2.0, w: 100.0, h: 40.0 };
+        assert!(band.iter().all(|q| q.clip.intersect(&inside).is_empty() && q.rect.w == 104.0));
     }
 
     /// An outer shadow is drawn around its box, as strips, never under it:

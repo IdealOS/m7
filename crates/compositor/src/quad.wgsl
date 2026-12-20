@@ -363,9 +363,11 @@ fn gradient_quad(in: VOut, full: bool) -> vec4<f32> {
     let local = quad_pos(in.pos) - in.rect.xy;
     // Corners of their own (elliptical, or not all alike): only the full
     // shader has this code, as `full` is a constant in each.
-    if (full && gradients[in.instance].effects.y == 1.0) {
+    // Or a border in dashes or dots: one more, or two.
+    let exact = gradients[in.instance].effects.y;
+    if (full && exact >= 1.0) {
         let c = gradients[in.instance].corners;
-        return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1]);
+        return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1], exact - 1.0);
     }
     return shade(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
 }
@@ -397,10 +399,100 @@ fn sd_exact(p: vec2<f32>, half: vec2<f32>, r: vec2<f32>) -> f32 {
     return max(d.x, d.y);
 }
 
+// A quarter of the ellipse with radii `r`'s length (Ramanujan's estimate,
+// exact for a circle).
+fn quarter(r: vec2<f32>) -> f32 {
+    return 0.25 * 3.14159265 * (3.0 * (r.x + r.y) - sqrt((3.0 * r.x + r.y) * (r.x + 3.0 * r.y)));
+}
+
+// How far along a border's middle `p` (from the centre) is: the middle is a box
+// `hm` from the centre either way, its corners' radii `tl`, `tr`, `br`, `bl`, and
+// it's measured clockwise from the end of the top-left corner, where
+// simplehtml's CPU painter starts the line it dashes. A pixel past a corner is
+// where its angle falls along the arc (exact on a circle).
+fn along_border(p: vec2<f32>, hm: vec2<f32>, tl: vec2<f32>, tr: vec2<f32>, br: vec2<f32>, bl: vec2<f32>) -> f32 {
+    let quarter_turn = 1.5707963;
+    let top = 2.0 * hm.x - tl.x - tr.x;
+    let to_right = top + quarter(tr);
+    let right = to_right + 2.0 * hm.y - tr.y - br.y;
+    let to_bottom = right + quarter(br);
+    let bottom = to_bottom + 2.0 * hm.x - br.x - bl.x;
+    let to_left = bottom + quarter(bl);
+    let left = to_left + 2.0 * hm.y - bl.y - tl.y;
+    let c_tr = vec2<f32>(hm.x - tr.x, tr.y - hm.y);
+    if (p.x > c_tr.x && p.y < c_tr.y && tr.x > 0.0 && tr.y > 0.0) {
+        let v = (p - c_tr) / tr;
+        return top + atan2(v.x, -v.y) / quarter_turn * quarter(tr);
+    }
+    let c_br = hm - br;
+    if (p.x > c_br.x && p.y > c_br.y && br.x > 0.0 && br.y > 0.0) {
+        let v = (p - c_br) / br;
+        return right + atan2(v.y, v.x) / quarter_turn * quarter(br);
+    }
+    let c_bl = vec2<f32>(bl.x - hm.x, hm.y - bl.y);
+    if (p.x < c_bl.x && p.y > c_bl.y && bl.x > 0.0 && bl.y > 0.0) {
+        let v = (p - c_bl) / bl;
+        return bottom + atan2(-v.x, v.y) / quarter_turn * quarter(bl);
+    }
+    let c_tl = tl - hm;
+    if (p.x < c_tl.x && p.y < c_tl.y && tl.x > 0.0 && tl.y > 0.0) {
+        let v = (p - c_tl) / tl;
+        return left + atan2(-v.y, -v.x) / quarter_turn * quarter(tl);
+    }
+    // On a side: the nearer one.
+    let d = abs(p) - hm;
+    if (d.y > d.x) {
+        if (p.y < 0.0) {
+            return p.x - (tl.x - hm.x);
+        }
+        return to_bottom + (hm.x - br.x) - p.x;
+    }
+    if (p.x > 0.0) {
+        return to_right + p.y - (tr.y - hm.y);
+    }
+    return to_left + (hm.y - bl.y) - p.y;
+}
+
+// A corner's radii along a border's middle, `w` in from its edge: each in by
+// half the width, a corner square if either comes to nothing, at most `hm`.
+fn middle_radii(r: vec2<f32>, w: f32, hm: vec2<f32>) -> vec2<f32> {
+    let m = r - vec2<f32>(w * 0.5);
+    if (m.x <= 0.0 || m.y <= 0.0) {
+        return vec2<f32>(0.0);
+    }
+    return min(m, hm);
+}
+
+// How much of a border's colour shows at `p` for a border `w` wide in dashes
+// (`style` 1: three widths long, gaps as long, square ends) or dots (2: a width
+// across, two widths apart), `d` from its outer edge (negative inside). As
+// simplehtml's CPU painter strokes them, along the border's middle.
+fn dashed(p: vec2<f32>, half: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>, w: f32, style: f32, d: f32) -> f32 {
+    let hm = max(half - vec2<f32>(w * 0.5), vec2<f32>(0.0));
+    let t = along_border(
+        p,
+        hm,
+        middle_radii(top.xy, w, hm),
+        middle_radii(top.zw, w, hm),
+        middle_radii(bottom.xy, w, hm),
+        middle_radii(bottom.zw, w, hm),
+    );
+    if (style < 1.5) {
+        let period = 6.0 * w;
+        let m = t - floor(t / period) * period;
+        return clamp(0.5 + min(m, 3.0 * w - m) * globals.aa, 0.0, 1.0);
+    }
+    let period = 2.0 * w;
+    let along = t - round(t / period) * period;
+    let across = d + w * 0.5;
+    return clamp(0.5 - (length(vec2<f32>(along, across)) - w * 0.5) * globals.aa, 0.0, 1.0);
+}
+
 // shade()'s fill, border and edge, and its outer shadow, for a quad whose
-// corners each have their own radii (`top`, `bottom`: see exact_radii).
+// corners each have their own radii (`top`, `bottom`: see exact_radii), or
+// whose border is in dashes or dots (`style`, see dashed(); 0 a line).
 // `params` is the border's width and the blur.
-fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>) -> vec4<f32> {
+fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>, style: f32) -> vec4<f32> {
     let half = size * 0.5;
     let p = local - half;
     let r = exact_radii(p, top, bottom);
@@ -417,13 +509,23 @@ fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color:
     if (all(abs(p) < half - vec2<f32>(inset))) {
         return fill;
     }
-    let d = sd_exact(p, half, r) * globals.aa;
+    let edge = sd_exact(p, half, r);
+    let d = edge * globals.aa;
     let coverage = clamp(0.5 - d, 0.0, 1.0);
     var color = fill;
     let border = params.x;
     if (border > 0.0) {
         let inner = clamp(0.5 - (d + border * globals.aa), 0.0, 1.0);
-        color = mix(border_color, color, inner);
+        if (style > 0.5) {
+            // Only in its dashes or dots; between them, the fill.
+            var shown = dashed(p, half, top, bottom, border, style, edge);
+            if (style < 1.5) {
+                shown = shown * (1.0 - inner);
+            }
+            color = mix(color, border_color, shown);
+        } else {
+            color = mix(border_color, color, inner);
+        }
     }
     return vec4<f32>(color.rgb, color.a * coverage);
 }
@@ -462,7 +564,7 @@ fn fs_exact(in: VOut) -> @location(0) vec4<f32> {
     }
     let corners = gradients[n].corners;
     let local = quad_pos(in.pos) - in.rect.xy;
-    return shade_exact(local, in.rect.zw, fill, border_color, in.params.yz, corners[0], corners[1]);
+    return shade_exact(local, in.rect.zw, fill, border_color, in.params.yz, corners[0], corners[1], gradients[n].effects.y - 1.0);
 }
 
 // --- A gradient border --------------------------------------------------------------

@@ -1025,6 +1025,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 square,
                 inset,
                 corners,
+                dash,
             } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
@@ -1038,6 +1039,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *square == b.square
                 && *inset == b.inset
                 && *corners == b.corners
+                && *dash == b.dash
         })
         && texts.iter().zip(&screen.texts).all(|(a, b)| {
             let TextItem {
@@ -1170,6 +1172,7 @@ mod tests {
             square: 0,
             inset: None,
             corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
     fn window(x: f32, y: f32) -> Layer {
