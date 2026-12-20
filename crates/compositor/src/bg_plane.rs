@@ -163,6 +163,7 @@ mod tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
 

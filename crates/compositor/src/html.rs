@@ -77,6 +77,9 @@ pub enum Item {
         radius: f32,
         /// Which corners are square whatever the radius ([`QuadItem::square`]).
         square: u8,
+        /// Each corner's radii, where `radius` and `square` can't say them
+        /// ([`QuadItem::corners`]).
+        exact: Exact,
     },
     /// A run of text on one line: `rect` is its line box, top left where the
     /// renderer starts the line.
@@ -105,6 +108,7 @@ pub enum Item {
         color: Rgba,
         radius: f32,
         square: u8,
+        exact: Exact,
         blur: f32,
         inset: Option<Inset>,
         /// For an outer shadow, where it never shows: under its box (its
@@ -118,6 +122,7 @@ pub enum Item {
         rect: Rect,
         radius: f32,
         square: u8,
+        exact: Exact,
         gradient: Gradient,
     },
     /// What follows, to the matching `EndClip`, is cut to `rect`.
@@ -185,14 +190,17 @@ impl Laid {
                 .items
                 .iter()
                 .map(|i| match i {
-                    Item::Quad { rect, color, border_color, border_width, radius, square } => Item::Quad {
-                        rect: *rect,
-                        color: dark_fill(*color),
-                        border_color: dark_fill(*border_color),
-                        border_width: *border_width,
-                        radius: *radius,
-                        square: *square,
-                    },
+                    Item::Quad { rect, color, border_color, border_width, radius, square, exact } => {
+                        Item::Quad {
+                            rect: *rect,
+                            color: dark_fill(*color),
+                            border_color: dark_fill(*border_color),
+                            border_width: *border_width,
+                            radius: *radius,
+                            square: *square,
+                            exact: exact.clone(),
+                        }
+                    }
                     Item::Text { rect, text, font, color } => Item::Text {
                         rect: *rect,
                         text: text.clone(),
@@ -394,11 +402,22 @@ impl Measure for Measurer<'_> {
     }
 }
 
+/// Exact corners `s` times their size.
+fn scale_exact(exact: &mut Exact, s: f32) {
+    if let Some(c) = exact {
+        *c = std::sync::Arc::new(c.map(|r| r.map(|v| v * s)));
+    }
+}
+
+/// A quad's corners, each one's radii across and down ([`QuadItem::corners`]).
+pub type Exact = Option<std::sync::Arc<[[f32; 2]; 4]>>;
+
 /// Corners as the GPU's quads round them: one radius, the largest of
 /// them (as the app UI's `Style::round`), with the corners that have none
-/// square. Exact when every rounded corner is the same circle; an
-/// elliptical corner is as round as its smaller radius (issue 1034).
-fn round(c: &Corners) -> (f32, u8) {
+/// square; and, unless that says them exactly (every rounded corner the
+/// same circle), each corner's radii, which the quad shader's full path
+/// draws exactly (issue 1034).
+fn round(c: &Corners) -> (f32, u8, Exact) {
     let mut square = 0;
     let mut radius: f32 = 0.0;
     for (i, [x, y]) in c.get().into_iter().enumerate() {
@@ -408,7 +427,18 @@ fn round(c: &Corners) -> (f32, u8) {
             square |= 1 << i;
         }
     }
-    if radius > 0.0 { (radius, square) } else { (0.0, 0) }
+    if radius <= 0.0 {
+        return (0.0, 0, None);
+    }
+    let all = c.get();
+    let circle = all.iter().all(|&[x, y]| (x <= 0.0 || y <= 0.0) || (x == radius && y == radius));
+    if circle {
+        return (radius, square, None);
+    }
+    // The largest radius either way: what's surely clear of every corner,
+    // for occlusion.
+    let largest = all.iter().flatten().fold(0.0_f32, |m, &r| m.max(r));
+    (largest, square, Some(std::sync::Arc::new(all)))
 }
 
 /// A picture placed at `rect` and cut to its box `clip`, as what of it falls
@@ -417,8 +447,8 @@ fn round(c: &Corners) -> (f32, u8) {
 /// `object-fit: cover` crops it). Corners round only when they're all the
 /// same circle, as the shader has one radius and no square ones.
 fn picture(rect: Rect, clip: Rect, radius: &Corners, cid: String) -> Item {
-    let (r, square) = round(radius);
-    let radius = if square == 0 { r } else { 0.0 };
+    let (r, square, exact) = round(radius);
+    let radius = if square == 0 && exact.is_none() { r } else { 0.0 };
     let shown = rect.intersect(&clip);
     if shown.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 || shown == rect {
         return Item::Image { rect, cid, radius: if shown == clip { radius } else { 0.0 }, uv: Rect::UNIT };
@@ -450,13 +480,14 @@ fn shadow(
         return None;
     }
     if inset {
-        let (radius, square) = round(radius);
+        let (radius, square, exact) = round(radius);
         let inset = Some(Inset { dx: offset[0], dy: offset[1], spread });
         return (rect.w > 0.0 && rect.h > 0.0).then_some(Item::Shadow {
             rect,
             color,
             radius,
             square,
+            exact,
             blur,
             inset,
             hole: None,
@@ -466,12 +497,13 @@ fn shadow(
     let blur = blur.max(0.5);
     let most = radius.get().iter().flatten().fold(0.0f32, |m, &r| m.max(r));
     let hole = Some(rect.expand(-most)).filter(|h| h.w > 0.0 && h.h > 0.0);
-    let (radius, square) = round(&radius.grown(spread));
+    let (radius, square, exact) = round(&radius.grown(spread));
     (shape.w > 0.0 && shape.h > 0.0).then_some(Item::Shadow {
         rect: shape.expand(blur),
         color,
         radius,
         square,
+        exact,
         blur,
         inset: None,
         hole,
@@ -527,8 +559,8 @@ fn gradient(
     let stops: Vec<ColorStop> =
         stops.iter().map(|&(t, c)| ColorStop::new(rgba(c), Some(StopAt::Fraction(at(t))))).collect();
     let gradient = Gradient::from_stops(&stops, shape)?.with_repeating(repeating);
-    let (radius, square) = round(radius);
-    Some(Item::Gradient { rect, radius, square, gradient })
+    let (radius, square, exact) = round(radius);
+    Some(Item::Gradient { rect, radius, square, exact, gradient })
 }
 
 fn rgba(c: simplehtml::Rgba) -> Rgba {
@@ -732,11 +764,12 @@ pub fn lay_out_until(
         border_width: 0.0,
         radius: 0.0,
         square: 0,
+        exact: None,
     };
     for p in laid.paints {
         match p {
             Paint::Fill { rect: r, color, radius } => {
-                let (radius, square) = round(&radius);
+                let (radius, square, exact) = round(&radius);
                 items.push(Item::Quad {
                     rect: rect(r),
                     color: rgba(color),
@@ -744,6 +777,7 @@ pub fn lay_out_until(
                     border_width: 0.0,
                     radius,
                     square,
+                    exact,
                 })
             }
             Paint::Line { rect: r, color, dash } => dashes(&mut items, rect(r), rgba(color), dash),
@@ -756,7 +790,7 @@ pub fn lay_out_until(
                     && widths.iter().all(|&w| w == widths[0])
                     && colors.iter().all(|&c| c == colors[0]);
                 if even {
-                    let (radius, square) = round(&radius);
+                    let (radius, square, exact) = round(&radius);
                     items.push(Item::Quad {
                         rect: r,
                         color: Rgba::TRANSPARENT,
@@ -764,6 +798,7 @@ pub fn lay_out_until(
                         border_width: widths[0],
                         radius,
                         square,
+                        exact,
                     });
                     continue;
                 }
@@ -805,6 +840,7 @@ pub fn lay_out_until(
                     border_width: 1.0,
                     radius: 0.0,
                     square: 0,
+                    exact: None,
                 },
             }),
             Paint::Background { clip, rect: r, radius, repeat, node, .. } => {
@@ -941,6 +977,7 @@ fn dashes(items: &mut Vec<Item>, r: Rect, color: Rgba, dash: f32) {
         border_width: 0.0,
         radius: 0.0,
         square: 0,
+        exact: None,
     };
     if dash.is_nan() || dash <= 0.0 || r.w / (dash * 2.0) > MOST_DASHES as f32 {
         items.push(quad(r));
@@ -1025,6 +1062,7 @@ fn cut_short_note(
         border_width: 1.0,
         radius: 4.0,
         square: 0,
+        exact: None,
     });
     let w = cache.width(fonts, CUT_SHORT, &font);
     let f = cache.font(&font);
@@ -1084,25 +1122,32 @@ impl Laid {
         let r = |r: &mut Rect| *r = Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s };
         for item in &mut self.items {
             match item {
-                Item::Quad { rect, border_width, radius, .. } => {
+                Item::Quad { rect, border_width, radius, exact, .. } => {
                     r(rect);
                     *border_width *= s;
                     *radius *= s;
+                    scale_exact(exact, s);
                 }
                 Item::Text { rect, font, .. } => {
                     r(rect);
                     font.size *= s;
                 }
-                Item::Image { rect, radius, .. } | Item::Gradient { rect, radius, .. } => {
+                Item::Image { rect, radius, .. } => {
                     r(rect);
                     *radius *= s;
                 }
-                Item::Shadow { rect, radius, blur, inset, hole, .. } => {
+                Item::Gradient { rect, radius, exact, .. } => {
+                    r(rect);
+                    *radius *= s;
+                    scale_exact(exact, s);
+                }
+                Item::Shadow { rect, radius, exact, blur, inset, hole, .. } => {
                     r(rect);
                     if let Some(h) = hole {
                         r(h);
                     }
                     *radius *= s;
+                    scale_exact(exact, s);
                     *blur *= s;
                     if let Some(i) = inset {
                         *i = Inset { dx: i.dx * s, dy: i.dy * s, spread: i.spread * s };
@@ -1166,7 +1211,7 @@ pub fn draw(
     for (slot, item) in laid.items.iter().enumerate() {
         let clip = *clips.last().expect("never empty");
         match item {
-            Item::Quad { rect: r, color, border_color, border_width, radius, square } => {
+            Item::Quad { rect: r, color, border_color, border_width, radius, square, exact } => {
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
@@ -1176,10 +1221,11 @@ pub fn draw(
                     border_width: *border_width,
                     radius: *radius,
                     square: *square,
+                    corners: exact.clone(),
                     ..plain(r, *color, clip)
                 });
             }
-            Item::Shadow { rect: r, color, radius, square, blur, inset, hole } => {
+            Item::Shadow { rect: r, color, radius, square, exact, blur, inset, hole } => {
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
@@ -1187,6 +1233,7 @@ pub fn draw(
                 let quad = |clip: Rect| QuadItem {
                     radius: *radius,
                     square: *square,
+                    corners: exact.clone(),
                     blur: *blur,
                     inset: *inset,
                     ..plain(r, *color, clip)
@@ -1212,7 +1259,7 @@ pub fn draw(
                     }
                 }
             }
-            Item::Gradient { rect: r, radius, square, gradient } => {
+            Item::Gradient { rect: r, radius, square, exact, gradient } => {
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
@@ -1220,6 +1267,7 @@ pub fn draw(
                 layer.quads.push(QuadItem {
                     radius: *radius,
                     square: *square,
+                    corners: exact.clone(),
                     gradient: Some(gradient.clone()),
                     ..plain(r, Rgba::TRANSPARENT, clip)
                 });
@@ -1457,6 +1505,7 @@ fn plain(rect: Rect, color: Rgba, clip: Rect) -> QuadItem {
         border_gradient: None,
         square: 0,
         inset: None,
+        corners: None,
     }
 }
 
@@ -1469,19 +1518,22 @@ mod tests {
 
     const LISTING: &str = "<h1>Notes</h1><div data-untrusted><p>From the developer</p></div>";
 
-    /// The GPU's quads round by one radius and mask square corners: exact
-    /// for one circle, or some corners square and the rest one circle.
+    /// The GPU's quads round by one radius and mask square corners, which
+    /// says one circle exactly, or some corners square and the rest one
+    /// circle; any other corners go as they are, with the largest radius.
     #[test]
     fn corners_become_a_radius_and_square_corners() {
         use simplehtml::layout::Corners;
-        assert_eq!(super::round(&Corners::SQUARE), (0.0, 0));
-        assert_eq!(super::round(&Corners::each([6.0; 2])), (6.0, 0));
+        assert_eq!(super::round(&Corners::SQUARE), (0.0, 0, None));
+        assert_eq!(super::round(&Corners::each([6.0; 2])), (6.0, 0, None));
         // `0 0 8px 8px`: the top two square.
         let bottom = Corners::new([[0.0; 2], [0.0; 2], [8.0; 2], [8.0; 2]]);
-        assert_eq!(super::round(&bottom), (8.0, 0b0011));
-        // An ellipse, as round as its smaller radius; differing corners, the largest.
-        assert_eq!(super::round(&Corners::each([50.0, 20.0])), (20.0, 0));
-        assert_eq!(super::round(&Corners::new([[4.0; 2], [9.0; 2], [4.0; 2], [9.0; 2]])), (9.0, 0));
+        assert_eq!(super::round(&bottom), (8.0, 0b0011, None));
+        // An ellipse, and differing corners: exact, and the largest radius.
+        let ellipse = Corners::each([50.0, 20.0]);
+        assert_eq!(super::round(&ellipse), (50.0, 0, Some(std::sync::Arc::new(ellipse.get()))));
+        let differing = Corners::new([[4.0; 2], [9.0; 2], [0.0; 2], [9.0; 2]]);
+        assert_eq!(super::round(&differing), (9.0, 0b0100, Some(std::sync::Arc::new(differing.get()))));
     }
 
     /// A picture cut to its box is drawn as the part of it in the box, so

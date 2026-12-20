@@ -97,11 +97,22 @@ pub fn opaque(q: &QuadItem, scale: f32, screen: &Px) -> [Option<Px>; 2] {
     };
     let border = if q.border_width > 0.0 && translucent_border { q.border_width * scale } else { 0.0 };
     let (side, corner) = (border, radius.max(border));
+    // How far in from each side (top, right, bottom, left) its corners reach:
+    // the one radius all round, or, for corners of their own, each side's
+    // deepest, which the shader also keeps within half the rect.
+    let reach = match &q.corners {
+        Some(c) if q.inset.is_none() => {
+            let c = c.map(|[x, y]| [(x * scale).clamp(0.0, w * 0.5), (y * scale).clamp(0.0, h * 0.5)]);
+            [c[0][1].max(c[1][1]), c[1][0].max(c[2][0]), c[2][1].max(c[3][1]), c[0][0].max(c[3][0])]
+                .map(|r| r.max(border))
+        }
+        _ => [corner; 4],
+    };
     let within = clip.intersect(screen);
-    let across = Px { l: rect.l + side, t: rect.t + corner, r: rect.r - side, b: rect.b - corner };
-    let down = Px { l: rect.l + corner, t: rect.t + side, r: rect.r - corner, b: rect.b - side };
+    let across = Px { l: rect.l + side, t: rect.t + reach[0], r: rect.r - side, b: rect.b - reach[2] };
+    let down = Px { l: rect.l + reach[3], t: rect.t + side, r: rect.r - reach[1], b: rect.b - side };
     let keep = |p: Px| Some(p.intersect(&within).inner_pixels()).filter(|p| !p.is_empty());
-    if corner == side {
+    if reach.iter().all(|&r| r == side) {
         // Square corners: the two are the same.
         [keep(across), None]
     } else {
@@ -207,7 +218,35 @@ mod tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
+    }
+
+    /// An ellipse (CSS's `border-radius: 50%`) covers less than the one
+    /// radius would say, clamped to half its height: a stadium, whose flat
+    /// bottom would hide what shows below the ellipse's curve.
+    #[test]
+    fn exact_corners_cover_only_what_they_fill() {
+        let screen = Px { l: 0.0, t: 0.0, r: 1000.0, b: 1000.0 };
+        let ellipse = QuadItem {
+            radius: 83.0,
+            corners: Some(std::sync::Arc::new([[83.0, 53.0]; 4])),
+            ..quad(16.0, 264.0, 166.0, 106.0)
+        };
+        let parts: Vec<Px> = opaque(&ellipse, 1.0, &screen).into_iter().flatten().collect();
+        // Beside its bottom, under the curve: not covered.
+        let at =
+            |parts: &[Px], x: f32, y: f32| parts.iter().any(|p| p.l <= x && x < p.r && p.t <= y && y < p.b);
+        assert!(!at(&parts, 70.0, 368.0));
+        // Corners of their own: in from each side as far as its deepest.
+        let differing = QuadItem {
+            radius: 30.0,
+            corners: Some(std::sync::Arc::new([[30.0, 10.0], [0.0, 0.0], [5.0, 20.0], [0.0, 0.0]])),
+            ..quad(0.0, 0.0, 100.0, 100.0)
+        };
+        let [a, b] = opaque(&differing, 1.0, &screen);
+        assert_eq!(a, Some(Px { l: 0.0, t: 10.0, r: 100.0, b: 80.0 }));
+        assert_eq!(b, Some(Px { l: 30.0, t: 0.0, r: 95.0, b: 100.0 }));
     }
 
     fn area(pieces: &[Px]) -> f64 {

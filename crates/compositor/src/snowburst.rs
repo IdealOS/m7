@@ -167,6 +167,7 @@ impl Burst {
                 border_gradient: None,
                 square: 0,
                 inset: None,
+                corners: None,
             });
         }
     }

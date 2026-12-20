@@ -543,6 +543,13 @@ pub struct QuadItem {
     /// own inset by the spread and moved by the offset, whose edge fades over
     /// `blur` either side. No border. Never opaque: see [`QuadItem::is_shadow`].
     pub inset: Option<Inset>,
+    /// Each corner's radii exactly, across and down (logical px): top left,
+    /// top right, bottom right, bottom left. For corners `radius` and
+    /// `square` can't say, elliptical or differing ones (an HTML page's):
+    /// drawn by the quad shader's full path, as quad.wgsl's `sd_corners`.
+    /// `radius` is then the largest of them, for what only needs to know
+    /// where the quad is surely filled.
+    pub corners: Option<std::sync::Arc<[[f32; 2]; 4]>>,
 }
 
 /// Where an inset shadow's clear middle is, from its quad's rect (logical px).

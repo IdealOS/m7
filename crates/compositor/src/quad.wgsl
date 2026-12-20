@@ -89,6 +89,9 @@ struct Gradient {
     colors: array<vec4<f32>, 16>,
     stops: array<vec4<f32>, 4>,
     effects: vec4<f32>,
+    // Each corner's radii (across, down; physical px): top left and top right,
+    // then bottom right and bottom left. Read only where effects.y is 1.
+    corners: array<vec4<f32>, 2>,
 };
 
 @group(1) @binding(0) var<storage, read> gradients: array<Gradient>;
@@ -357,7 +360,65 @@ fn gradient_quad(in: VOut, full: bool) -> vec4<f32> {
     if (in.params.y != 0.0) {
         border_color = gradients[in.instance].border_color;
     }
-    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in, full), border_color, in.params.xyz);
+    let local = quad_pos(in.pos) - in.rect.xy;
+    // Corners of their own (elliptical, or not all alike): only the full
+    // shader has this code, as `full` is a constant in each.
+    if (full && gradients[in.instance].effects.y == 1.0) {
+        let c = gradients[in.instance].corners;
+        return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1]);
+    }
+    return shade(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
+}
+
+// The radii (across, down) of the corner nearest `p` (from the rect's centre):
+// `top` holds the top left's and top right's, `bottom` the bottom right's and
+// bottom left's.
+fn exact_radii(p: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>) -> vec2<f32> {
+    if (p.y < 0.0) {
+        return select(top.zw, top.xy, p.x < 0.0);
+    }
+    return select(bottom.xy, bottom.zw, p.x < 0.0);
+}
+
+// The distance from `p` (from the centre) to the edge of a box `half` its size
+// either way, its corner there elliptical, radii `r`: negative inside. In the
+// corner's quarter, the distance to its ellipse, estimated as its value over
+// its gradient (exact on a circle, close on a gentle ellipse); elsewhere, to
+// the box's sides. A radius of 0 either way is a square corner.
+fn sd_exact(p: vec2<f32>, half: vec2<f32>, r: vec2<f32>) -> f32 {
+    let r2 = min(max(r, vec2<f32>(0.0)), half);
+    let q = abs(p) - half + r2;
+    if (q.x > 0.0 && q.y > 0.0 && r2.x > 0.0 && r2.y > 0.0) {
+        let k0 = length(q / r2);
+        let k1 = length(q / (r2 * r2));
+        return k0 * (k0 - 1.0) / k1;
+    }
+    let d = abs(p) - half;
+    return max(d.x, d.y);
+}
+
+// shade()'s fill, border and edge, and its outer shadow, for a quad whose
+// corners each have their own radii (`top`, `bottom`: see exact_radii).
+// `params` is the border's width and the blur.
+fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>) -> vec4<f32> {
+    let half = size * 0.5;
+    let p = local - half;
+    let r = exact_radii(p, top, bottom);
+    let blur = params.y;
+    if (blur > 0.0) {
+        let inner = max(half - vec2<f32>(blur), vec2<f32>(0.0));
+        let d = sd_exact(p, inner, r);
+        return vec4<f32>(fill.rgb, fill.a * (1.0 - smoothstep(-blur, blur, d)));
+    }
+    let d = sd_exact(p, half, r) * globals.aa;
+    let coverage = clamp(0.5 - d, 0.0, 1.0);
+    var color = fill;
+    let border = params.x;
+    if (border > 0.0) {
+        let inner = clamp(0.5 - (d + border * globals.aa), 0.0, 1.0);
+        color = mix(border_color, color, inner);
+    }
+    return vec4<f32>(color.rgb, color.a * coverage);
 }
 
 // Two shaders from the one source: fs_main for gradients of eight stops or

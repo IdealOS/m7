@@ -269,6 +269,7 @@ pub fn quads(cap: &Cap, frame: Rect, out: &mut Vec<QuadItem>) {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         });
     }
 }

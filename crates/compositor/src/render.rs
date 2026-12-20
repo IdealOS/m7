@@ -245,10 +245,19 @@ struct GradientInstance {
     colors: [[f32; 4]; MAX_STOPS],
     /// Where along it each colour is: 0 at its start, 1 at its end, maybe past.
     stops: [f32; MAX_STOPS],
-    /// How much grain goes over its fill, 0 to 1 ([`Gradient::grain`]); then
-    /// nothing.
+    /// How much grain goes over its fill, 0 to 1 ([`Gradient::grain`]); 1
+    /// when its corners are `corners` ([`EXACT_CORNERS`]); then nothing.
     effects: [f32; 4],
+    /// Each corner's radii across and down (physical px), top left, top
+    /// right, bottom right, bottom left: for corners its radius and square
+    /// ones can't say ([`QuadItem::corners`]). Only `fs_full` reads them.
+    corners: [[f32; 4]; 2],
 }
+
+/// In [`GradientInstance::effects`]' second slot: the quad's corners are its
+/// `corners`, which only the full shader draws (see `shade_exact` in
+/// quad.wgsl), so fs_plain and fs_main stay as they were.
+const EXACT_CORNERS: f32 = 1.0;
 
 impl GradientInstance {
     fn of(q: &QuadItem, scale: f32) -> GradientInstance {
@@ -262,8 +271,15 @@ impl GradientInstance {
             colors: [premultiplied(q.color); MAX_STOPS],
             stops: [0.0; MAX_STOPS],
             effects: [0.0; 4],
+            corners: [[0.0; 4]; 2],
         };
         quad.params[3] = KIND_NONE;
+        // An inset shadow keeps its one radius: shade_exact draws no inset.
+        if let Some(c) = q.corners.as_ref().filter(|_| q.inset.is_none()) {
+            let c = c.map(|r| r.map(|v| v * scale));
+            quad.corners = [[c[0][0], c[0][1], c[1][0], c[1][1]], [c[2][0], c[2][1], c[3][0], c[3][1]]];
+            quad.effects[1] = EXACT_CORNERS;
+        }
         if let Some(g) = &q.gradient {
             let (kind, line, colors, stops) = ramp(g, q.rect, scale);
             (quad.params[3], quad.line, quad.stops) = (kind, line, stops);
@@ -2417,7 +2433,10 @@ impl Renderer {
                     Instance::Border(BorderInstance::of(q, border, scale))
                 } else if let Some(g) = under {
                     Instance::Border(BorderInstance::tiled(q, g, scale))
-                } else if q.gradient.is_some() || !self.plain_quads {
+                } else if q.gradient.is_some()
+                    || (q.corners.is_some() && q.inset.is_none())
+                    || !self.plain_quads
+                {
                     Instance::Gradient(GradientInstance::of(q, scale))
                 } else {
                     Instance::Plain(QuadInstance::of(q, scale))
@@ -2443,7 +2462,7 @@ impl Renderer {
                             }
                             Instance::Gradient(quad) => {
                                 gradients.push(GradientInstance { clip, ..quad });
-                                let pipe = if full_kind(quad.params[3]) {
+                                let pipe = if full_kind(quad.params[3]) || quad.effects[1] == EXACT_CORNERS {
                                     Pipe::GradientFull
                                 } else {
                                     Pipe::Gradient
@@ -3361,6 +3380,7 @@ mod background_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
     fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
@@ -3446,7 +3466,7 @@ mod background_tests {
         assert_eq!((plain.params[3], plain.colors[0]), (KIND_NONE, g));
         // The two layouts are what the pipelines say they are.
         assert_eq!(std::mem::size_of::<QuadInstance>(), 80);
-        assert_eq!(std::mem::size_of::<GradientInstance>(), 26 * 16);
+        assert_eq!(std::mem::size_of::<GradientInstance>(), 28 * 16);
         // Its grain goes in its effects.
         let grained = QuadItem { gradient: q.gradient.map(|g| g.with_grain(0.25)), ..q };
         assert_eq!(GradientInstance::of(&grained, 1.0).effects, [0.25, 0.0, 0.0, 0.0]);
@@ -5249,6 +5269,7 @@ mod text_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         };
         let text = TextItem {
             text: "HOH".into(),
@@ -5491,6 +5512,7 @@ mod culling_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
 
