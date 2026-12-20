@@ -1,12 +1,13 @@
 // The player: a panel over the library while a video is open, which takes the
 // window's input. Its first control is the seek slider, so it has the keyboard
 // as the player opens: the arrows go back and on five seconds, Home and End to
-// the ends. Space or K plays and pauses, J and L skip ten seconds, and Escape
-// goes back to the library, closing the video.
+// the ends. Space or K plays and pauses, J and L skip ten seconds (the dialog's
+// actions, which keymap.json gives those keys), and Escape goes back to the
+// library, closing the video.
 
 import { button, dialog, each, hstack, label, slider, surface, toolbar, vstack, type UiNode } from "@idealos/sdk";
 import type { Player } from "./player.ts";
-import { clock, fitted, keyAction } from "./videos.ts";
+import { clock, fitted, PLAYER_ACTIONS, type Action } from "./videos.ts";
 
 /** The toolbar's height, which the picture leaves room for. */
 const BAR = 48;
@@ -14,6 +15,11 @@ const BAR = 48;
 const STEP = 5;
 
 export function playerView(player: Player, title: () => string, size: () => { width: number; height: number }): UiNode {
+  const act = (a: Action) => {
+    if (a.kind === "toggle") player.toggle();
+    else if (a.kind === "skip") player.skip(a.by);
+    else player.seekTo(0);
+  };
   const box = () => ({ w: Math.max(1, size().width), h: Math.max(1, size().height - BAR) });
   const shown = () => {
     const s = player.session();
@@ -29,13 +35,8 @@ export function playerView(player: Player, title: () => string, size: () => { wi
       gap: 0,
       class: "player",
       onCancel: () => player.close(),
-      onKey: (e) => {
-        const a = keyAction(e.key, e.mods);
-        if (!a) return;
-        if (a.kind === "toggle") player.toggle();
-        else if (a.kind === "skip") player.skip(a.by);
-        else player.seekTo(0);
-      },
+      actions: () =>
+        PLAYER_ACTIONS.map(({ id, label, does }) => ({ id, label, enabled: player.doc() !== null, run: () => act(does) })),
     },
     toolbar(
       { h: BAR, align: "center" },

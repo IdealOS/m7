@@ -744,7 +744,7 @@ fn app_keymap(doc: &protocol::db::Doc) -> Option<(String, Bindings)> {
     let keymap = doc.data.get("keymap").filter(|v| !v.is_null())?;
     let checked = serde_json::from_value::<Bindings>(keymap.clone())
         .map_err(|e| e.to_string())
-        .and_then(|b| b.check_app().map(|()| b));
+        .and_then(|b| b.check_app(id).map(|()| b));
     match checked {
         Ok(b) => Some((id.to_owned(), b)),
         Err(e) => {

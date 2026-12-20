@@ -67,7 +67,7 @@ impl Desktop {
         }
         let focus = self.focus.filter(|&n| self.scene.node(n).is_some());
         let Some(node) = focus else {
-            self.key_to_listener(None, key, mods);
+            self.unused_key(None, key, mods);
             return;
         };
         let activate = matches!(key, Key::Enter | Key::Char(' '));
@@ -174,8 +174,21 @@ impl Desktop {
             _ => false,
         };
         if !used {
-            self.key_to_listener(Some(node), key, mods);
+            self.unused_key(Some(node), key, mods);
         }
+    }
+
+    /// A key the focused widget (`from`) had no use for: the app's own action for
+    /// it, a key alone in its `keymap.json` (`Space` for `videos.play-pause`), if it
+    /// does that now, or else the app listening for keys.
+    fn unused_key(&mut self, from: Option<NodeId>, key: Key, mods: Mods) {
+        let chord = self.chord(key, mods);
+        if let Some(action) = self.bare_app_action(&chord)
+            && self.act(&action).by.is_some()
+        {
+            return;
+        }
+        self.key_to_listener(from, key, mods);
     }
 
     /// Send a key nothing else used to the app listening for keys (`onKey`): the

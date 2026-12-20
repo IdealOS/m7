@@ -161,10 +161,10 @@ test("an app's help pages are assets named help- and their name", () => {
   }
 });
 
-test("an app's keymap is chords with a modifier, and actions", () => {
-  const keys = { "Mod+Shift+A": "mail.archive", "Alt+Left": "back" };
+test("an app's keymap is chords and actions, a key alone only for the app's own", () => {
+  const keys = { "Mod+Shift+A": "mail.archive", "Alt+Left": "back", A: "mail.archive", "Shift+A": "mail.archive", Space: "mail.next" };
   assert.deepEqual(keymap(JSON.stringify(keys)), keys);
-  for (const bad of [[], { A: "mail.archive" }, { "Shift+A": "mail.archive" }, { "Cmd+A": "mail.archive" }, { "Mod+A": "Archive" }, { "Mod+A": null }]) {
+  for (const bad of [[], { A: "undo" }, { "Shift+A": "back" }, { "Cmd+A": "mail.archive" }, { "Mod+A": "Archive" }, { "Mod+A": null }, { "Mod+": "mail.archive" }]) {
     assert.throws(() => keymap(JSON.stringify(bad)), /keymap\.json/, JSON.stringify(bad));
   }
 });

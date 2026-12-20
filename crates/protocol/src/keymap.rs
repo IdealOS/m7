@@ -213,6 +213,14 @@ impl Action {
         }
     }
 
+    /// The app namespace of one of an app's own actions: `mail` for `mail.archive`.
+    pub fn namespace(&self) -> Option<&str> {
+        match self {
+            Action::App(id) => id.split_once('.').map(|(space, _)| space),
+            _ => None,
+        }
+    }
+
     /// The profile a `switch-keymap` asks for.
     pub fn profile(&self) -> Option<&str> {
         match self {
@@ -401,6 +409,12 @@ impl Chord {
             shift: held.shift,
             key,
         }
+    }
+
+    /// Whether it's a key alone, or with Shift: what's typed, where the focus
+    /// takes typing.
+    pub fn is_bare(&self) -> bool {
+        !(self.mod_key || self.sys || self.alt)
     }
 
     /// Whether typing it holds `key` down.
@@ -723,15 +737,16 @@ impl<'de> Deserialize<'de> for Bindings {
 }
 
 impl Bindings {
-    /// Whether an app may ship these (its package's `keymap.json`): keys for
-    /// its own actions and for the standard editing and app ones. Each chord has
-    /// Mod, Sys or Alt, since a key alone is typing, and none is the system's own.
-    pub fn check_app(&self) -> Result<(), String> {
+    /// Whether app `app` (its reverse-DNS id) may ship these (its package's
+    /// `keymap.json`): keys for its own actions and for the standard editing and
+    /// app ones, none of them the system's own. A chord with Mod, Sys or Alt may
+    /// ask for any of those; a key alone (or with Shift) only for one of the app's
+    /// own actions, named after the last part of its id (`videos.play-pause` for
+    /// `org.idealos.videos`), and it acts only where the focus isn't typing.
+    pub fn check_app(&self, app: &str) -> Result<(), String> {
         let system = Keymap::system();
+        let space = app.rsplit('.').next().unwrap_or(app);
         for (chord, action) in &self.0 {
-            if !(chord.mod_key || chord.sys || chord.alt) {
-                return Err(format!("{chord}: an app's key needs Mod, Sys or Alt"));
-            }
             // (`null` would be lost in db, where it removes a field.)
             let Some(a) = action else { return Err(format!("{chord}: an app can't unbind a key")) };
             if !a.kind().is_apps() {
@@ -741,6 +756,11 @@ impl Bindings {
                 && !taken.kind().is_apps()
             {
                 return Err(format!("{chord} is the system's, for {taken}"));
+            }
+            if chord.is_bare() && a.namespace() != Some(space) {
+                return Err(format!(
+                    "{chord}: a key without Mod, Sys or Alt can only ask for one of the app's own actions ({space}.*)"
+                ));
             }
         }
         Ok(())
@@ -1145,13 +1165,12 @@ mod tests {
 
     #[test]
     fn an_app_binds_only_its_own_and_the_standard_app_actions() {
-        let check = |json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app();
+        let check = |json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app("org.idealos.mail");
         assert_eq!(
             check(r#"{"Mod+Shift+A": "mail.archive", "Mod+R": "mail.reply", "Mod+Y": "redo"}"#),
             Ok(())
         );
         for (bad, why) in [
-            (r#"{"A": "mail.archive"}"#, "needs Mod"),
             (r#"{"Mod+Shift+A": "quit-app"}"#, "not an app's to bind"),
             (r#"{"Mod+Q": "mail.archive"}"#, "for quit-app"),
             (r#"{"Mod+Tab": "mail.archive"}"#, "for next-window"),
@@ -1159,5 +1178,39 @@ mod tests {
         ] {
             assert!(check(bad).unwrap_err().contains(why), "{bad}");
         }
+    }
+
+    #[test]
+    fn an_app_binds_a_key_alone_only_to_its_own_action() {
+        let check = |app: &str, json: &str| serde_json::from_str::<Bindings>(json).unwrap().check_app(app);
+        assert_eq!(
+            check(
+                "org.idealos.videos",
+                r#"{"Space": "videos.play-pause", "K": "videos.play-pause", "Shift+J": "videos.skip-back", "0": "videos.to-start", "Home": "videos.to-start"}"#
+            ),
+            Ok(())
+        );
+        assert_eq!(check("org.idealos.shader-lab", r#"{"Space": "shader-lab.flip"}"#), Ok(()));
+        for (bad, why) in [
+            (r#"{"A": "mail.archive"}"#, "the app's own actions (videos.*)"),
+            (r#"{"A": "redo"}"#, "the app's own actions"),
+            (r#"{"Delete": "delete"}"#, "the app's own actions"),
+            (r#"{"Tab": "videos.next"}"#, "for next-control"),
+            (r#"{"Escape": "videos.stop"}"#, "for cancel"),
+        ] {
+            assert!(check("org.idealos.videos", bad).unwrap_err().contains(why), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_bare_key_is_one_without_mod_sys_or_alt() {
+        assert!(chord("K").is_bare());
+        assert!(chord("Shift+K").is_bare());
+        assert!(chord("Space").is_bare());
+        for c in ["Mod+K", "Sys+K", "Alt+K", "Mod+Shift+K"] {
+            assert!(!chord(c).is_bare(), "{c}");
+        }
+        assert_eq!("videos.play-pause".parse::<Action>().unwrap().namespace(), Some("videos"));
+        assert_eq!(Action::from(Standard::Undo).namespace(), None);
     }
 }

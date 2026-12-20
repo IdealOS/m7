@@ -5,7 +5,7 @@
 // it goes, or drag it there; click a picked-up card again to send it where it
 // best goes. The keys
 // do the same: the arrows move a cursor, Space or Enter is a click where it is,
-// D deals, Escape puts cards back (cursor.ts); undo and the rest are actions. The game
+// Escape puts cards back (cursor.ts); D deals, and it, undo and the rest are actions. The game
 // in progress and each game's statistics are kept in the database (store.ts).
 
 import {
@@ -126,6 +126,7 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620, menu: M
     { id: "new-document", label: "New Game", run: openNewGame },
     { id: "undo", enabled: session().past.length > 0, run: () => dispatch({ type: "undo" }) },
     { id: "redo", enabled: session().future.length > 0, run: () => dispatch({ type: "redo" }) },
+    { id: "cards.deal", label: "Deal", run: () => dispatch({ type: "deal" }) },
     { id: "cards.restart", label: "Restart", run: () => dispatch({ type: "restart" }) },
     { id: "cards.help", label: "How to Play", run: () => setShowHelp(true) },
   ];
