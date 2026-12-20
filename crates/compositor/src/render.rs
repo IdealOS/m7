@@ -559,6 +559,10 @@ enum Pipe {
     /// and no gradient (`fs_exact`): the same instances.
     Exact,
     Border,
+    /// The border pipeline's shader for image borders (`border-image`), which
+    /// `fs_border` leaves out to keep to four threads on the Pi; the same
+    /// instances.
+    BorderImage,
     BorderFull,
 }
 
@@ -714,6 +718,7 @@ pub struct Renderer {
     exact_pipeline: wgpu::RenderPipeline,
     /// Quads with a gradient border, and those that need the full shader.
     border_pipeline: wgpu::RenderPipeline,
+    border_image_pipeline: wgpu::RenderPipeline,
     border_full_pipeline: wgpu::RenderPipeline,
     /// Quads of a single colour: nearly all of them, with far less to pass from
     /// vertex to fragment.
@@ -1051,6 +1056,15 @@ impl Renderer {
             std::mem::size_of::<BorderInstance>() as u64,
             &border_attributes,
         );
+        let border_image_pipeline = quad_pipeline(
+            "quad border image",
+            &read_layout,
+            "vs_border",
+            "fs_border_image",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<BorderInstance>() as u64,
+            &border_attributes,
+        );
         let border_full_pipeline = quad_pipeline(
             "quad border full",
             &read_layout,
@@ -1318,6 +1332,7 @@ impl Renderer {
             exact_pipeline,
             plain_pipeline,
             border_pipeline,
+            border_image_pipeline,
             border_full_pipeline,
             occlude: true,
             plain_quads: true,
@@ -2582,7 +2597,14 @@ impl Renderer {
                             Instance::Border(quad) => {
                                 borders.push(BorderInstance { clip, ..quad });
                                 let full = full_kind(quad.params[2]) || full_kind(quad.params[3]);
-                                (borders.len() as u32 - 1, if full { Pipe::BorderFull } else { Pipe::Border })
+                                let pipe = if full {
+                                    Pipe::BorderFull
+                                } else if quad.mode[0] == MODE_IMAGE {
+                                    Pipe::BorderImage
+                                } else {
+                                    Pipe::Border
+                                };
+                                (borders.len() as u32 - 1, pipe)
                             }
                         };
                         match runs.last_mut() {
@@ -2967,6 +2989,7 @@ impl Renderer {
                             Pipe::GradientFull => (&self.full_pipeline, &self.gradient_instances),
                             Pipe::Exact => (&self.exact_pipeline, &self.gradient_instances),
                             Pipe::Border => (&self.border_pipeline, &self.border_instances),
+                            Pipe::BorderImage => (&self.border_image_pipeline, &self.border_instances),
                             Pipe::BorderFull => (&self.border_full_pipeline, &self.border_instances),
                         };
                         pass.set_pipeline(pipeline);
