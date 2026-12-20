@@ -941,3 +941,27 @@ With `FAST_BLUR_BG` the prelude's `blurBg` had kept the disk for a radius of 0,
 which left its loop and table in frosted (766 instructions, 450 uniforms) and
 liquid glass (1885, 1282 uniforms, first frame 5.3 s): a radius of 0 now reads
 the backdrop once instead.
+
+### R7 in the compositor: big pictures uploaded a strip a frame (#373)
+
+A picture over 2 MB (`decode::STRIP_BYTES`) is held back once decoded. The KMS
+loop uploads 2 MB of its rows a frame (`Offscreen::upload_ahead`), submitting each
+strip on its own, and shows the picture once every row is on the GPU. kms-probe's
+`upload` section times the same thing: the 4032x3024 photo going up 2 MB at a time,
+a strip before each frame of the 20-window demo desktop.
+
+`draw-bench-192.168.86.51-20261220-100112.md`, 3440x1440, two runs:
+
+| Photo, 49 MB | Run 1 | Run 2 |
+|---|---|---|
+| Frames alone, p50 | 33.80 ms | 34.12 ms |
+| `write_texture` whole, best | 103.6 ms | 104.4 ms |
+| Whole, from a thread: frame meanwhile | 129.7 ms | 126.2 ms |
+| In strips: frame p50 (worst) | 35.71 ms (37.46) | 35.54 ms (37.24) |
+| In strips: all of it | 24 frames, 856 ms | 24 frames, 856 ms |
+
+A whole photo upload is faster than it was in B5 (236 ms then), but it still holds
+up the frame drawn meanwhile for about 130 ms. In strips, frames take 1.5 to 2 ms
+longer while the photo goes up (3.5 ms at worst), and the photo shows about 0.9 s
+after it's decoded. This is the bench's version of the real path, not a photo opened
+in Photos while something animates. That check is still to do by hand.
