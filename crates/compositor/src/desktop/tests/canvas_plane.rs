@@ -111,7 +111,14 @@ impl Plane {
                 let at = if *fresh { fresh_pic } else { self.picture.clone().unwrap() };
                 let region: Vec<Rect> = rects.iter().filter_map(|r| at.px(*r)).collect();
                 let mut pixels = Vec::new();
-                let list = at.list(&lift.layers);
+                // As the backend draws it: only the items in the rects. With none
+                // (nothing to draw, only reading the buffer back), the whole list,
+                // as an empty one is drawn as a new frame.
+                let list = if region.is_empty() {
+                    at.list(&lift.layers)
+                } else {
+                    at.list_within(&lift.layers, rects)
+                };
                 // Nothing to draw still reads the buffer back.
                 let damage =
                     if region.is_empty() { vec![Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }] } else { region };
@@ -269,4 +276,37 @@ fn a_canvas_with_something_over_it_stays_in_the_frame() {
     assert_ne!(alone.layers, before.layers);
     lift.restore(&mut alone);
     assert_eq!(alone.layers, before.layers);
+}
+
+#[test]
+fn a_canvas_whose_children_are_in_a_list_qualifies_and_matches() {
+    // `each` puts a canvas's children in a column: one child, many under it.
+    let mut d = desk();
+    let mut ops = vec![
+        json!({"op": "create", "id": 2, "type": "canvas", "props": {
+            "x": 0, "y": 0, "w": 600, "h": 400, "color": "#f8fafc",
+            "view": {"x": 0, "y": 0, "zoom": 0.5}}}),
+        json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+        json!({"op": "create", "id": 3, "type": "vstack", "props": {}}),
+        json!({"op": "insert", "parent": 2, "child": 3, "index": 0}),
+    ];
+    for i in 0..200 {
+        let id = 10 + i as u64;
+        ops.push(json!({"op": "create", "id": id, "type": "rect", "props": {
+            "x": (i % 20) as f32 * 60.0, "y": 0, "w": 44, "h": 20, "radius": 6, "color": "#1d4ed8"}}));
+        ops.push(json!({"op": "insert", "parent": 3, "child": id, "index": i}));
+    }
+    let w = open(&mut d, 7, Value::Array(ops));
+    d.relayout();
+    settle(&mut d);
+    let c = global(&d, w, 2);
+    let at = d.scene.screen_rects()[&c].0;
+    d.input(Input::MotionTo { x: at.x + 300.0, y: at.y + 200.0 });
+    assert!(canvas_plane::take(&mut d.draw_list(), 1.0).is_some(), "on its plane");
+    let Some(mut p) = Plane::new() else { return };
+    assert_eq!(p.frame(&mut d).differ, 0, "first frame");
+    d.input(Input::Scroll { dx: 30.0, dy: 20.0 });
+    let f = p.frame(&mut d);
+    assert_eq!(f.differ, 0, "panned");
+    assert!(!drawn_area(&f).0);
 }

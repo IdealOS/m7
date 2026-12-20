@@ -1161,9 +1161,8 @@ impl Display {
 
     /// Bring a buffer of the canvas plane's up to date for `lift` (a canvas taken
     /// out of the frame), and say how the plane shows it and whether it drew; or
-    /// `None` if the GPU should draw it this frame (zooming out). Drawing waits
-    /// for a pending flip first: the buffer drawn into may be the one it takes
-    /// off screen.
+    /// `None` if the GPU should draw it this frame (zooming out). It never draws
+    /// into a buffer on screen, or one a pending flip has yet to take off.
     pub fn prepare_canvas(
         &mut self,
         target: &mut crate::headless::Offscreen,
@@ -1172,17 +1171,14 @@ impl Display {
     ) -> Result<Option<(CanvasShow, bool)>, String> {
         let mode = self.video_scale();
         let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
-        let (i, drew) = match c.choose(lift, scale, mode) {
+        let (i, drew) = match c.choose(lift, scale, mode, self.pending) {
             Choice::Fallback => return Ok(None),
             Choice::Show(i) => (i, false),
             Choice::Draw(i, plan) => {
-                self.wait_for_flip()?;
-                let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
                 c.draw(&self.card, target, i, &plan, lift, scale)?;
                 (i, true)
             }
         };
-        let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
         let Some(show) = c.show(i, lift, scale, mode) else { return Ok(None) };
         Ok(c.fits(&self.card, &show).then_some((show, drew)))
     }

@@ -298,6 +298,19 @@ pub(crate) fn within(l: &Layer, area: Rect) -> Layer {
     }
 }
 
+/// `l`'s items that reach into any of `areas`, in their order. (`l`'s own
+/// coordinates; for a layer without a transform.)
+pub(crate) fn within_any(l: &Layer, areas: &[Rect]) -> Layer {
+    let reaches = |r: Rect| areas.iter().any(|a| !r.intersect(a).is_empty());
+    Layer {
+        quads: l.quads.iter().filter(|q| reaches(quad_bounds(q))).cloned().collect(),
+        texts: l.texts.iter().filter(|t| reaches(text_bounds(t))).cloned().collect(),
+        images: l.images.iter().filter(|i| reaches(image_bounds(i))).cloned().collect(),
+        paths: l.paths.iter().filter(|p| reaches(path_bounds(p))).cloned().collect(),
+        ..Layer { key: l.key, transform: l.transform, canvas: l.canvas, effect: l.effect, ..Layer::default() }
+    }
+}
+
 /// Images compare by what they show, without comparing their pixels: the blob names
 /// them, and the pixels arrive once (loading counts as a change), or again bigger
 /// (a different size).

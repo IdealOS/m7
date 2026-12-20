@@ -88,32 +88,42 @@ const EMPTY: Rect = Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
 /// what's drawn round where the plane shows it. `None` (and `list` untouched) if
 /// none qualifies.
 pub fn take(list: &mut DrawList, scale: f32) -> Option<Lift> {
+    take_or_why(list, scale).ok()
+}
+
+/// [`take`], or why no canvas qualifies (`None` when there's no big canvas at
+/// all), for the log.
+pub fn take_or_why(list: &mut DrawList, scale: f32) -> Result<Lift, Option<&'static str>> {
     // Snow falls over windows.
     if list.particles.is_some() {
-        return None;
+        return Err(Some("snow falls over windows"));
     }
     let items = |r: &std::ops::Range<usize>| list.layers[r.clone()].iter().map(Layer::items).sum::<usize>();
-    let (node, range) = runs(list).into_iter().max_by_key(|(_, r)| items(r))?;
+    let Some((node, range)) = runs(list).into_iter().max_by_key(|(_, r)| items(r)) else {
+        let marked = list.layers.iter().any(|l| l.canvas.is_some());
+        return Err(marked.then_some("its view isn't upright, or it has effects, images or split parts"));
+    };
     let group = &list.layers[range.clone()];
-    let (view, part) = (group[0].transform?, group[0].canvas?);
+    let (Some(view), Some(part)) = (group[0].transform, group[0].canvas) else { return Err(None) };
     // Its window isn't fading, scaling or moving on its own.
     let window = group[0].key.0;
     if list.layers.iter().any(|l| l.key.0 == window && l.effect.is_some()) {
-        return None;
+        return Err(Some("its window is animating"));
     }
-    let (fill, inner) = under(&list.layers[..range.start], part.shown, scale)?;
+    let (fill, inner) =
+        under(&list.layers[..range.start], part.shown, scale).ok_or(Some("no plain opaque fill under it"))?;
     if inner.w * scale < MIN_SIDE || inner.h * scale < MIN_SIDE {
-        return None;
+        return Err(Some("too small"));
     }
     if list.layers[range.end..].iter().any(|l| crate::overlay::drawn_over(l, inner)) {
-        return None;
+        return Err(Some("something is drawn over it"));
     }
     let ring: Vec<Layer> =
         subtract(part.shown, inner).into_iter().flat_map(|s| clipped(group, s, &view)).collect();
     let rings = ring.len();
     let taken: Vec<Layer> = list.layers.splice(range.clone(), ring).collect();
     let layers = taken.iter().map(|l| normalized(l, part.clip)).collect();
-    Some(Lift { node, layers, view, zooming: part.zooming, inner, fill, at: range.start, taken, ring: rings })
+    Ok(Lift { node, layers, view, zooming: part.zooming, inner, fill, at: range.start, taken, ring: rings })
 }
 
 /// A canvas's items drawn into a buffer: item point `p` at buffer px
@@ -152,6 +162,16 @@ impl Picture {
         let x1 = ((r.x + r.w - self.origin.0) * self.zoom).ceil().min(w);
         let y1 = ((r.y + r.h - self.origin.1) * self.zoom).ceil().min(h);
         (x1 > x0 && y1 > y0).then_some(Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+    }
+
+    /// The list that draws what of `layers` reaches `rects` (the items'
+    /// coordinates) into it, at scale 1: a strip draws only the items in it.
+    pub fn list_within(&self, layers: &[Layer], rects: &[Rect]) -> DrawList {
+        // A pixel more, as the rects are drawn rounded out to whole pixels.
+        let rects: Vec<Rect> = rects.iter().map(|r| r.expand(1.0 / self.zoom)).collect();
+        let culled: Vec<Layer> =
+            layers.iter().map(|l| crate::damage::within_any(l, &rects)).filter(|l| l.items() > 0).collect();
+        self.list(&culled)
     }
 
     /// The list that draws `layers` into it, at scale 1.
@@ -358,11 +378,22 @@ fn filled(q: &crate::scene::QuadItem, scale: f32) -> Option<Rect> {
     if !plain {
         return None;
     }
+    let corners = q.corners.map_or(0.0, |c| c.get().iter().flatten().fold(0.0f32, |m, v| m.max(*v)));
+    let r = q.rect.intersect(&q.clip);
+    // Square, borderless and on whole pixels, its edges are crisp: all of it.
+    // So a canvas filling such a quad (a stage) leaves no ring in the frame, and
+    // a pan changes nothing there.
+    let whole = |v: f32| ((v * scale) - (v * scale).round()).abs() < 1e-3;
+    if q.radius <= 0.0
+        && corners <= 0.0
+        && q.border_width <= 0.0
+        && [r.x, r.y, r.x + r.w, r.y + r.h].into_iter().all(whole)
+    {
+        return (r.w > 0.0 && r.h > 0.0).then_some(r);
+    }
     // A pixel more on each side for anti-aliasing, then whole pixels.
     let px = 1.0 / scale;
-    let corners = q.corners.map_or(0.0, |c| c.get().iter().flatten().fold(0.0f32, |m, v| m.max(*v)));
     let edge = q.radius.max(corners).max(q.border_width).max(0.0) + px;
-    let r = q.rect.intersect(&q.clip);
     let (x0, y0) = (((r.x + edge) * scale).ceil() / scale, ((r.y + edge) * scale).ceil() / scale);
     let (x1, y1) =
         (((r.x + r.w - edge) * scale).floor() / scale, ((r.y + r.h - edge) * scale).floor() / scale);

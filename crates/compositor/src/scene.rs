@@ -3355,7 +3355,7 @@ impl Scene {
         xf: &Affine,
     ) -> Option<(CanvasPart, Affine)> {
         let p = &node.props;
-        if node.children.len() < crate::canvas::PLANE_MIN || crate::canvas::page(p).is_some() {
+        if !self.has_descendants(node, crate::canvas::PLANE_MIN) || crate::canvas::page(p).is_some() {
             return None;
         }
         let view = crate::canvas::transform(crate::canvas::view(p, rect.w, rect.h), rect).then(xf);
@@ -3366,6 +3366,24 @@ impl Scene {
             zooming: p.get("_zooming").and_then(Value::as_bool) == Some(true),
         };
         Some((part, view))
+    }
+
+    /// Whether `node` has at least `n` nodes under it, children's children too (a
+    /// canvas's children are often in a list: `each` makes a column of them).
+    /// Stops counting at `n`.
+    fn has_descendants(&self, node: &Node, n: usize) -> bool {
+        let mut count = 0;
+        let mut stack: Vec<NodeId> = node.children.clone();
+        while let Some(id) = stack.pop() {
+            count += 1;
+            if count >= n {
+                return true;
+            }
+            if let Some(child) = self.nodes.get(&id) {
+                stack.extend_from_slice(&child.children);
+            }
+        }
+        false
     }
 
     /// The topmost node in `root` (a root child, such as a window) under (`x`, `y`)

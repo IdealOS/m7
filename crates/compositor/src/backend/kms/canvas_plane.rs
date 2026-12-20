@@ -6,9 +6,10 @@
 //! [`crate::canvas_plane`]'s; this keeps the buffers, draws into them, and adds
 //! the plane to the frame's commit (as [`super::window_plane`] does a window's).
 //!
-//! Two buffers, each holding its own picture: one is on screen, the other is
-//! brought up to date and shown next, so nothing is drawn into what's scanned
-//! out. Strips are drawn through aliases of the buffer ([`crate::alias`]), so a
+//! Three buffers, each holding its own picture: one is on screen, one may
+//! still be until a pending flip happens, and the newest of the others is
+//! brought up to date and shown next. So nothing is drawn into what's scanned
+//! out, and nothing waits for a flip to draw. Strips are drawn through aliases of the buffer ([`crate::alias`]), so a
 //! 10 px strip of a 5,000 px buffer costs the GPU a 10 px strip.
 //!
 //! The buffers are XRGB8888 (the picture is opaque: drawn over its window's
@@ -34,12 +35,15 @@ use crate::canvas_plane::{Lift, Picture, Plan, drawn, plan, show};
 use crate::headless::Offscreen;
 use crate::render::{Alias, FrameStats, scissor};
 
+/// How many buffers it draws into, in turn.
+const BUFFERS: usize = 3;
+
 /// The zpos the plane takes: over the frame (on the primary at 0, or its own
 /// plane at 1), under the window plane.
 const CANVAS_ZPOS: u64 = 2;
 /// A picture is this much bigger than the canvas's view each way, so a pan
 /// draws strips for a while before the picture is drawn again round the view.
-const AHEAD: f32 = 1.5;
+const AHEAD: f32 = 2.0;
 /// Buffer sides are multiples of this (so rows stay aligned for aliases), and
 /// no wider than [`MAX_W`]: vc4 refuses framebuffers much wider (#97: 6,624
 /// taken, 8,280 refused).
@@ -101,17 +105,21 @@ pub struct CanvasPlane {
     /// Opaque framebuffers if the plane takes XRGB8888, else premultiplied ARGB
     /// ones (the picture is opaque either way).
     format: (u32, u32),
-    buffers: [Option<Buffer>; 2],
+    buffers: [Option<Buffer>; BUFFERS],
     size: (u32, u32),
     aliases: Option<Aliases>,
     /// The canvas the pictures are of.
     node: Option<NodeId>,
     showing: Option<usize>,
+    /// The buffer on screen before `showing`: still on screen while the commit
+    /// that replaced it hasn't flipped.
+    previous: Option<usize>,
     committed: Option<CanvasShow>,
     tested: HashMap<Shape, bool>,
     /// What drawing into it has cost since the last [`CanvasPlane::report`]:
-    /// draws, fresh pictures, pixels drawn, encode and GPU ms.
-    drawn: (u32, u32, u64, f64, f64),
+    /// draws, pixels drawn, encode and GPU ms, of strips and changes, then of
+    /// whole pictures.
+    drawn: [(u32, u64, f64, f64); 2],
 }
 
 impl CanvasPlane {
@@ -167,14 +175,15 @@ impl CanvasPlane {
                 crtc,
                 props,
                 format: if opaque { (24, 32) } else { (32, 32) },
-                buffers: [None, None],
+                buffers: [None, None, None],
                 size: (0, 0),
                 aliases: None,
                 node: None,
                 showing: None,
+                previous: None,
                 committed: None,
                 tested: HashMap::new(),
-                drawn: (0, 0, 0, 0.0, 0.0),
+                drawn: [(0, 0, 0.0, 0.0); 2],
             }
         }))
     }
@@ -194,10 +203,9 @@ impl CanvasPlane {
 
     /// What to do for `lift` (drawn at `scale`, frames `mode` times smaller than
     /// the display's mode): show the buffer on screen as it is, bring the other up
-    /// to date and show that, or draw it on the GPU. Drawing into a buffer replaced
-    /// by a commit whose flip hasn't happened yet would show on screen: the caller
-    /// waits for pending flips before [`CanvasPlane::draw`].
-    pub fn choose(&mut self, lift: &Lift, scale: f32, mode: (f64, f64)) -> Choice {
+    /// to date and show that, or draw it on the GPU. `pending`: a commit hasn't
+    /// flipped yet, so the buffer it replaced is still on screen.
+    pub fn choose(&mut self, lift: &Lift, scale: f32, mode: (f64, f64), pending: bool) -> Choice {
         // A mode smaller than the frames would scale the picture down.
         if mode.0 < 1.0 || mode.1 < 1.0 {
             return Choice::Fallback;
@@ -219,7 +227,13 @@ impl CanvasPlane {
                 _ => {}
             }
         }
-        let i = self.showing.map_or(0, |s| 1 - s);
+        // The newest picture not on screen: the previous one's, once its flip
+        // is done, else the oldest.
+        let busy = |i: usize| Some(i) == self.showing || (pending && Some(i) == self.previous);
+        let i = match self.previous.filter(|&p| !busy(p)) {
+            Some(p) => p,
+            None => (0..BUFFERS).find(|&i| !busy(i) && Some(i) != self.previous).unwrap_or(0),
+        };
         match plan(picture(i), lift, scale, size) {
             Plan::Fallback => Choice::Fallback,
             p => Choice::Draw(i, p),
@@ -256,16 +270,16 @@ impl CanvasPlane {
         };
         let region: Vec<crate::scene::Rect> = rects.iter().filter_map(|r| at.px(*r)).collect();
         if !region.is_empty() {
-            let list = at.list(&lift.layers);
+            let list = at.list_within(&lift.layers, rects);
             let view = &self.buffers[i].as_ref().expect("made").memory.view;
             draw_picture(target, view, &mut self.aliases, i, size, &list, lift.fill, &region)?;
             let t = target.aside_timing;
             let px: f64 = region.iter().map(|r| f64::from(r.w * r.h)).sum();
-            self.drawn.0 += 1;
-            self.drawn.1 += u32::from(*fresh);
-            self.drawn.2 += px as u64;
-            self.drawn.3 += t.encode.as_secs_f64() * 1000.0;
-            self.drawn.4 += t.gpu.as_secs_f64() * 1000.0;
+            let d = &mut self.drawn[usize::from(*fresh)];
+            d.0 += 1;
+            d.1 += px as u64;
+            d.2 += t.encode.as_secs_f64() * 1000.0;
+            d.3 += t.gpu.as_secs_f64() * 1000.0;
         }
         let b = self.buffers[i].as_mut().expect("made");
         b.picture = drawn(b.picture.take(), plan, lift, size);
@@ -316,7 +330,7 @@ impl CanvasPlane {
             *slot = Some(Buffer { memory, fb, picture: None });
         }
         self.size = size;
-        self.aliases = if fds.len() == 2 {
+        self.aliases = if fds.len() == BUFFERS {
             Aliases::new(fds, pitch)
                 .map_err(|e| log::info!("kms: canvas pictures drawn with scissors ({e})"))
                 .ok()
@@ -385,21 +399,28 @@ impl CanvasPlane {
     /// A commit with `show` (or nothing) on the plane succeeded.
     pub fn committed(&mut self, show: Option<&CanvasShow>) {
         self.committed = show.copied();
-        self.showing =
+        let now =
             show.and_then(|s| self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == s.fb)));
+        if now != self.showing {
+            self.previous = self.showing;
+            self.showing = now;
+        }
     }
 
     /// A line on what drawing into it cost since the last report, if it drew.
     pub fn report(&mut self) -> Option<String> {
-        let (n, fresh, px, encode, gpu) = std::mem::replace(&mut self.drawn, (0, 0, 0, 0.0, 0.0));
-        (n > 0).then(|| {
-            let n_f = f64::from(n);
+        let drawn = std::mem::replace(&mut self.drawn, [(0, 0, 0.0, 0.0); 2]);
+        let part = |(n, px, encode, gpu): (u32, u64, f64, f64), what: &str| {
+            let n_f = f64::from(n.max(1));
             format!(
-                "canvas plane: {n} draws ({fresh} whole pictures), mean {:.0} kpx, encode {:.2} ms, gpu {:.2} ms",
+                "{n} {what} (mean {:.0} kpx, encode {:.2} ms, gpu {:.2} ms)",
                 px as f64 / n_f / 1000.0,
                 encode / n_f,
                 gpu / n_f
             )
+        };
+        (drawn[0].0 + drawn[1].0 > 0).then(|| {
+            format!("canvas plane: {}, {}", part(drawn[0], "strip draws"), part(drawn[1], "whole pictures"))
         })
     }
 
@@ -412,6 +433,7 @@ impl CanvasPlane {
         }
         self.size = (0, 0);
         self.showing = None;
+        self.previous = None;
     }
 }
 
