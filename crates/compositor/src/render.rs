@@ -576,20 +576,31 @@ enum Pipe {
     /// and no gradient (`fs_exact`): the same instances.
     Exact,
     /// Its shader for borders in dashes or dots, and bars, with no gradient
-    /// (`fs_dashed`): the same instances. Apart from fs_exact, which their code
-    /// would leave with half its threads on the Pi's GPU.
+    /// and square corners (`fs_dashed`): the same instances. Apart from
+    /// fs_exact, which their code would leave with half its threads on the
+    /// Pi's GPU.
     Dashed,
+    /// The same with a round corner (`fs_dashed_round`), whose code would do
+    /// the same to fs_dashed.
+    DashedRound,
     Border,
     BorderFull,
 }
 
 /// Which pipeline draws gradient instance `quad`: corners of its own or a
 /// dashed border, with a gradient, take the full shader; with no gradient,
-/// fs_exact or fs_dashed, which are apart so that fs_exact keeps its threads.
+/// fs_exact, fs_dashed or (a round corner) fs_dashed_round, which are apart so
+/// that each keeps its threads on the Pi's GPU.
 fn gradient_pipe(quad: &GradientInstance) -> Pipe {
     let exact = quad.effects[1] >= EXACT_CORNERS;
     if exact && quad.params[3] == KIND_NONE {
-        if quad.effects[1] > EXACT_CORNERS + 0.5 { Pipe::Dashed } else { Pipe::Exact }
+        if quad.effects[1] < EXACT_CORNERS + 0.5 {
+            Pipe::Exact
+        } else if quad.corners.iter().flatten().any(|&r| r > 0.0) {
+            Pipe::DashedRound
+        } else {
+            Pipe::Dashed
+        }
     } else if exact || full_kind(quad.params[3]) {
         Pipe::GradientFull
     } else {
@@ -739,8 +750,9 @@ pub struct Renderer {
     /// Quads with corners of their own and no gradient ([`Pipe::Exact`]).
     exact_pipeline: wgpu::RenderPipeline,
     /// Quads with a border in dashes or dots, or bars, and no gradient
-    /// ([`Pipe::Dashed`]).
+    /// ([`Pipe::Dashed`], [`Pipe::DashedRound`]).
     dashed_pipeline: wgpu::RenderPipeline,
+    dashed_round_pipeline: wgpu::RenderPipeline,
     /// Quads with a gradient border, and those that need the full shader.
     border_pipeline: wgpu::RenderPipeline,
     border_full_pipeline: wgpu::RenderPipeline,
@@ -1077,6 +1089,15 @@ impl Renderer {
             std::mem::size_of::<GradientInstance>() as u64,
             &gradient_attributes,
         );
+        let dashed_round_pipeline = quad_pipeline(
+            "quad dashed round",
+            &read_layout,
+            "vs_main",
+            "fs_dashed_round",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
         let border_attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
         let border_pipeline = quad_pipeline(
             "quad border",
@@ -1353,6 +1374,7 @@ impl Renderer {
             full_pipeline,
             exact_pipeline,
             dashed_pipeline,
+            dashed_round_pipeline,
             plain_pipeline,
             border_pipeline,
             border_full_pipeline,
@@ -2912,6 +2934,7 @@ impl Renderer {
                             Pipe::GradientFull => (&self.full_pipeline, &self.gradient_instances),
                             Pipe::Exact => (&self.exact_pipeline, &self.gradient_instances),
                             Pipe::Dashed => (&self.dashed_pipeline, &self.gradient_instances),
+                            Pipe::DashedRound => (&self.dashed_round_pipeline, &self.gradient_instances),
                             Pipe::Border => (&self.border_pipeline, &self.border_instances),
                             Pipe::BorderFull => (&self.border_full_pipeline, &self.border_instances),
                         };
@@ -4302,8 +4325,10 @@ mod background_tests {
 
     /// Dashed and dotted borders, and bars, have a shader of their own
     /// (fs_dashed): in fs_exact their code more than doubled it, and the Pi's
-    /// GPU ran every quad with corners of its own on half the threads. One
-    /// with a gradient takes the full shader, as corners do.
+    /// GPU ran every quad with corners of its own on half the threads. Those
+    /// with a round corner have another (fs_dashed_round), so that square
+    /// ones, nearly all, keep fs_dashed small. One with a gradient takes the
+    /// full shader, as corners do.
     #[test]
     fn dashes_take_their_own_shader_and_corners_keep_fs_exact() {
         let pipe = |q: QuadItem| gradient_pipe(&GradientInstance::of(&q, 1.0));
@@ -4312,7 +4337,8 @@ mod background_tests {
         assert_eq!(pipe(QuadItem { corners, ..quad(BOXED, GREY) }), Pipe::Exact);
         assert_eq!(pipe(dashed(Dash::Dashed)), Pipe::Dashed);
         assert_eq!(pipe(dashed(Dash::Dotted)), Pipe::Dashed);
-        assert_eq!(pipe(QuadItem { corners, ..dashed(Dash::Dashed) }), Pipe::Dashed);
+        assert_eq!(pipe(QuadItem { corners, ..dashed(Dash::Dashed) }), Pipe::DashedRound);
+        assert_eq!(pipe(QuadItem { radius: 6.0, ..dashed(Dash::Dotted) }), Pipe::DashedRound);
         // A bar: a side's border on its own, no border of its own.
         assert_eq!(pipe(QuadItem { dash: Dash::Dotted, ..quad(BOXED, GREY) }), Pipe::Dashed);
         let gradient = Gradient::new(&[RED, NAVY], None, 90.0);

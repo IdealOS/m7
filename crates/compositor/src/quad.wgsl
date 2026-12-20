@@ -368,7 +368,7 @@ fn gradient_quad(in: VOut, full: bool) -> vec4<f32> {
     if (full && exact >= 1.0) {
         let c = gradients[in.instance].corners;
         if (exact > 1.5) {
-            return shade_dashed(local, in.rect.zw, fill(in, full), border_color, in.params.y, c[0], c[1], exact - 1.0);
+            return shade_dashed(local, in.rect.zw, fill(in, full), border_color, in.params.y, c[0], c[1], exact - 1.0, true);
         }
         return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1]);
     }
@@ -554,7 +554,14 @@ fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color:
 // as its code more than doubled fs_exact's and the Pi's GPU then ran that
 // shader on half as many threads: every quad with corners of its own got
 // slower, not only these.
-fn shade_dashed(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, w: f32, top: vec4<f32>, bottom: vec4<f32>, style: f32) -> vec4<f32> {
+//
+// `round`, a constant in each shader, is whether its corners may be round:
+// without, the radii are 0 and the corners' code folds away, which leaves
+// fs_dashed, for nearly every dashed border, small enough for the Pi's GPU to
+// run on four threads; fs_dashed_round has the rest.
+fn shade_dashed(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, w: f32, corners_top: vec4<f32>, corners_bottom: vec4<f32>, style: f32, round: bool) -> vec4<f32> {
+    let top = select(vec4<f32>(0.0), corners_top, round);
+    let bottom = select(vec4<f32>(0.0), corners_bottom, round);
     if (w <= 0.0) {
         return vec4<f32>(fill.rgb, fill.a * bar(local, size, style));
     }
@@ -617,9 +624,19 @@ fn fs_exact(in: VOut) -> @location(0) vec4<f32> {
 
 // A quad with a border in dashes or dots and no gradient, or a bar (a side's
 // border on its own): shade_dashed() and nothing else, its own shader so that
-// fs_exact keeps its threads (see shade_dashed()).
+// fs_exact keeps its threads (see shade_dashed()); fs_dashed for square
+// corners, fs_dashed_round for any round one.
 @fragment
 fn fs_dashed(in: VOut) -> @location(0) vec4<f32> {
+    return dashed_quad(in, false);
+}
+
+@fragment
+fn fs_dashed_round(in: VOut) -> @location(0) vec4<f32> {
+    return dashed_quad(in, true);
+}
+
+fn dashed_quad(in: VOut, round: bool) -> vec4<f32> {
     let n = in.instance;
     var border_color = vec4<f32>(0.0);
     if (in.params.y != 0.0) {
@@ -632,7 +649,7 @@ fn fs_dashed(in: VOut) -> @location(0) vec4<f32> {
     }
     let corners = gradients[n].corners;
     let local = quad_pos(in.pos) - in.rect.xy;
-    return shade_dashed(local, in.rect.zw, fill, border_color, in.params.y, corners[0], corners[1], gradients[n].effects.y - 1.0);
+    return shade_dashed(local, in.rect.zw, fill, border_color, in.params.y, corners[0], corners[1], gradients[n].effects.y - 1.0, round);
 }
 
 // --- A gradient border --------------------------------------------------------------
