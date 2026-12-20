@@ -550,7 +550,7 @@ mod tests {
     fn an_animating_window_damages_where_it_is_drawn_and_its_ghost_where_it_was() {
         use crate::scene::Effect;
         let frame = rect(100.0, 100.0, 200.0, 100.0);
-        let fx = |opacity: f32, to: Rect| Some(Effect { opacity, from: frame, to });
+        let fx = |opacity: f32, to: Rect| Some(Effect { opacity, from: frame, to, warp: None });
         let with = |effect| Layer { effect, ..window(5, 100.0, 100.0) };
         let small = rect(150.0, 125.0, 100.0, 50.0);
         let a = list(vec![desktop(), with(fx(0.5, small))]);

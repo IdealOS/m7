@@ -150,17 +150,31 @@ impl Default for DrawCache {
 
 /// What a whole window's layers are drawn with while it animates: `opacity`, and
 /// its frame's rectangle `from` (where its nodes are) drawn into `to`, everything in
-/// it (its shadow too) scaled and moved alike.
+/// it (its shadow too) scaled and moved alike; or, with a `warp`, bent instead
+/// (see [`crate::winanim::genie`]), `to` then being `from`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Effect {
     pub opacity: f32,
     pub from: Rect,
     pub to: Rect,
+    pub warp: Option<Genie>,
+}
+
+/// A window pouring into its entry in the top bar (the genie effect, see
+/// [`crate::winanim::genie`]): `into` the entry, `t` how far along, 0 to 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Genie {
+    pub into: Rect,
+    pub t: f32,
 }
 
 impl Effect {
-    /// Where `r` (logical pixels, as the layer has it) is drawn.
+    /// Where `r` (logical pixels, as the layer has it) is drawn: for a warp, the
+    /// box around it bent.
     pub fn map(&self, r: Rect) -> Rect {
+        if let Some(g) = self.warp {
+            return crate::winanim::genie_bounds(self.from, g, r);
+        }
         let sx = self.to.w / self.from.w.max(1e-3);
         let sy = self.to.h / self.from.h.max(1e-3);
         Rect {
@@ -173,7 +187,13 @@ impl Effect {
 
     /// Drawn as without it.
     pub fn is_identity(&self) -> bool {
-        self.opacity >= 1.0 && self.from == self.to
+        self.opacity >= 1.0 && self.from == self.to && self.warp.is_none_or(|g| g.t <= 0.0)
+    }
+
+    /// Whether it's drawn other than pixel for pixel (scaled, moved or bent), so
+    /// its buffer is sampled smoothly.
+    pub fn resamples(&self) -> bool {
+        self.from != self.to || self.warp.is_some()
     }
 }
 
@@ -184,6 +204,9 @@ pub enum Toward {
     Scale(f32),
     /// This rectangle (a minimized window's entry in the top bar).
     Rect(Rect),
+    /// This rectangle (a minimized window's entry), pouring into it as the genie
+    /// effect does rather than shrinking (see [`crate::winanim::genie`]).
+    Genie(Rect),
 }
 
 impl Toward {
@@ -195,7 +218,7 @@ impl Toward {
                 w: frame.w * s,
                 h: frame.h * s,
             },
-            Toward::Rect(r) => r,
+            Toward::Rect(r) | Toward::Genie(r) => r,
         }
     }
 }
@@ -1573,11 +1596,16 @@ impl Scene {
             return None;
         }
         let morph = morph.unwrap_or(0.0);
-        let to = match self.toward.get(&id) {
-            Some(t) if morph != 0.0 => lerp_rect(frame, t.rect(frame), morph),
-            _ => frame,
+        let mut opacity = opacity.unwrap_or(1.0);
+        let (to, warp) = match self.toward.get(&id) {
+            Some(Toward::Genie(into)) if morph != 0.0 => {
+                opacity *= crate::winanim::genie_opacity(morph);
+                (frame, Some(Genie { into: *into, t: morph }))
+            }
+            Some(t) if morph != 0.0 => (lerp_rect(frame, t.rect(frame), morph), None),
+            _ => (frame, None),
         };
-        let effect = Effect { opacity: opacity.unwrap_or(1.0).clamp(0.0, 1.0), from: frame, to };
+        let effect = Effect { opacity: opacity.clamp(0.0, 1.0), from: frame, to, warp };
         (!effect.is_identity()).then_some(effect)
     }
 
@@ -4194,7 +4222,10 @@ mod tests {
         scene.tick(t0);
         assert!(scene.ghost(10));
         scene.apply(SceneOp::Set { id: 10, props: props(json!({"hidden": true})) });
-        scene.animate_window(10, crate::winanim::minimize(false, Some(entry)));
+        scene.animate_window(
+            10,
+            crate::winanim::minimize(false, crate::winanim::MinimizeEffect::Scale, Some(entry)),
+        );
         scene.tick(t0 + std::time::Duration::from_millis(1));
         let before = scene.draw_list();
         scene.tick(t0 + std::time::Duration::from_millis(126));
@@ -4210,7 +4241,10 @@ mod tests {
         // Restored: the ghost goes, the window grows back out of the entry.
         scene.drop_ghost(10);
         scene.apply(SceneOp::Set { id: 10, props: props(json!({"hidden": false})) });
-        scene.animate_window(10, crate::winanim::restore(false, Some(entry)));
+        scene.animate_window(
+            10,
+            crate::winanim::restore(false, crate::winanim::MinimizeEffect::Scale, Some(entry)),
+        );
         let e = effect(&scene, 10).expect("the window");
         assert!(e.to.x > 100.0 && e.to.x < 600.0, "from where the ghost was, not from the entry: {e:?}");
         assert_eq!(scene.draw_list().layers.iter().filter(|l| l.key == (10, 0)).count(), 1);
@@ -4264,8 +4298,8 @@ mod tests {
         for a in [
             crate::winanim::open(true),
             crate::winanim::close(true),
-            crate::winanim::minimize(true, entry),
-            crate::winanim::restore(true, entry),
+            crate::winanim::minimize(true, crate::winanim::MinimizeEffect::Genie, entry),
+            crate::winanim::restore(true, crate::winanim::MinimizeEffect::Genie, entry),
         ] {
             scene.end_window_animation(10);
             scene.tick(t0);
@@ -4304,11 +4338,18 @@ mod tests {
 
     #[test]
     fn an_effect_maps_the_frame_onto_its_rectangle() {
-        let e = Effect { opacity: 0.5, from: FRAME, to: Rect { x: 120.0, y: 110.0, w: 160.0, h: 80.0 } };
+        let e = Effect {
+            opacity: 0.5,
+            from: FRAME,
+            to: Rect { x: 120.0, y: 110.0, w: 160.0, h: 80.0 },
+            warp: None,
+        };
         assert_eq!(e.map(FRAME), e.to);
         // A shadow outside the frame scales with it.
         let shadow = e.map(FRAME.expand(10.0));
         assert_eq!(shadow, Rect { x: 112.0, y: 102.0, w: 176.0, h: 96.0 });
-        assert!(!e.is_identity() && Effect { opacity: 1.0, from: FRAME, to: FRAME }.is_identity());
+        assert!(
+            !e.is_identity() && Effect { opacity: 1.0, from: FRAME, to: FRAME, warp: None }.is_identity()
+        );
     }
 }

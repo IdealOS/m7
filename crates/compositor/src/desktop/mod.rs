@@ -172,6 +172,10 @@ pub enum Call {
     ReverseScroll {
         on: bool,
     },
+    /// The `appearance.minimize_effect` setting changed.
+    MinimizeEffect {
+        how: crate::winanim::MinimizeEffect,
+    },
     /// The `input.scroll_speed` setting changed: how many times its usual step
     /// the scroll wheel scrolls.
     ScrollSpeed {
@@ -965,6 +969,8 @@ pub struct Desktop {
     sleep: Sleep,
     /// The scroll wheel turned around (`input.reverse_scroll`).
     reverse_scroll: bool,
+    /// How windows minimize (`appearance.minimize_effect`).
+    pub minimize_effect: crate::winanim::MinimizeEffect,
     /// Which keys Mod and Sys are, as the keymap profile in use says.
     mod_keys: ModKeys,
     /// The chords that ask for actions.
@@ -1147,6 +1153,7 @@ impl Desktop {
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
             sleep: Sleep::default(),
             reverse_scroll: false,
+            minimize_effect: crate::winanim::MinimizeEffect::default(),
             scroll_speed: 1.0,
             mod_keys: ModKeys::MAC,
             keymap: Keymap::system(),

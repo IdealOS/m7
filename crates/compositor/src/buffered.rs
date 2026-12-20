@@ -27,7 +27,8 @@
 //!
 //! A layer with an [`Effect`] (a window animating) is put onto the frame faded and
 //! moved as its effect says: the whole window at once, so its overlapping parts
-//! never show through each other. Without buffers ([`Renderer`] drawing straight
+//! never show through each other. A warped one (the genie effect) is drawn as a
+//! grid of quads, bent in the vertex shader (see [`crate::winanim::genie`]). Without buffers ([`Renderer`] drawing straight
 //! onto the frame), the frame is put together here as well while any layer has an
 //! effect, with only those layers buffered (temporary textures, freed when the
 //! effects end) and every other layer drawn straight on.
@@ -58,8 +59,12 @@ struct Instance {
     rect: [f32; 4],
     /// Which part of the buffer, 0 to 1.
     uv: [f32; 4],
-    /// Opacity; the rest unused.
+    /// Opacity; for a warp, how far along it is; the rest unused.
     params: [f32; 4],
+    /// For a warp, the window's frame and the entry it pours into, physical
+    /// pixels; unused otherwise.
+    frame: [f32; 4],
+    into: [f32; 4],
 }
 
 /// A layer from frame to frame: its key, and how many layers before it had the same
@@ -99,6 +104,8 @@ pub(crate) struct LayerBuffers {
     opaque: wgpu::RenderPipeline,
     /// Copies a buffer drawn scaled, blending.
     scaled: wgpu::RenderPipeline,
+    /// Draws a buffer bent by the genie effect, as a grid, blending.
+    genie: wgpu::RenderPipeline,
     /// Nearest, for buffers shown pixel for pixel: the cheapest sampling, which the
     /// Pi's GPU feels in every frame.
     sampler: wgpu::Sampler,
@@ -159,8 +166,10 @@ impl LayerBuffers {
             bind_group_layouts: &[Some(r.globals_layout()), Some(r.sampler_layout())],
             immediate_size: 0,
         });
-        let attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
-        let pipeline = |label, blend, (vs, fs): (&str, &str)| {
+        let attributes = wgpu::vertex_attr_array![
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
+        ];
+        let pipeline = |label, blend, (vs, fs): (&str, &str), topology| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&layout),
@@ -174,10 +183,7 @@ impl LayerBuffers {
                         attributes: &attributes,
                     })],
                 },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
+                primitive: wgpu::PrimitiveState { topology, ..Default::default() },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
@@ -196,11 +202,14 @@ impl LayerBuffers {
         };
         let plain = ("vs_main", "fs_main");
         let blend = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
-        let blended = pipeline("composite", blend, plain);
-        let scaled = pipeline("composite scaled", blend, ("vs_scaled", "fs_scaled"));
+        let strip = wgpu::PrimitiveTopology::TriangleStrip;
+        let blended = pipeline("composite", blend, plain, strip);
+        let scaled = pipeline("composite scaled", blend, ("vs_scaled", "fs_scaled"), strip);
+        let list = wgpu::PrimitiveTopology::TriangleList;
+        let genie = pipeline("composite genie", blend, ("vs_genie", "fs_scaled"), list);
         // Where the buffer is opaque, blending gives the buffer's pixel exactly
         // (alpha 1 keeps none of what's beneath), so replacing gives the same.
-        let opaque = pipeline("composite opaque", None, plain);
+        let opaque = pipeline("composite opaque", None, plain, strip);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("composite"),
             mag_filter: wgpu::FilterMode::Nearest,
@@ -218,6 +227,7 @@ impl LayerBuffers {
             blended,
             opaque,
             scaled,
+            genie,
             sampler,
             smooth,
             instances: instance_buffer(device, capacity),
@@ -589,12 +599,18 @@ impl LayerBuffers {
                 split(b.size, middle)
                     .into_iter()
                     .map(|(part, opaque)| {
-                        instances.push(instance(b, part, effect.as_ref(), scale));
-                        Piece {
-                            at: instances.len() as u32 - 1,
-                            opaque,
-                            rect: instances.last().expect("pushed").rect,
-                        }
+                        let i = instance(b, part, effect.as_ref(), scale);
+                        // A warp is drawn bent away from its instance's rectangle.
+                        let rect = match effect {
+                            Some(e) if e.warp.is_some() => {
+                                let [x, y, w, h] = i.rect.map(|v| v / scale);
+                                let r = e.map(Rect { x, y, w, h });
+                                [r.x * scale, r.y * scale, r.w * scale, r.h * scale]
+                            }
+                            _ => i.rect,
+                        };
+                        instances.push(i);
+                        Piece { at: instances.len() as u32 - 1, opaque, rect }
                     })
                     .collect()
             })
@@ -729,11 +745,12 @@ impl LayerBuffers {
                 r.draw_backdrop_at(&mut pass, count, origin, size);
                 r.draw_particles_at(&mut pass, origin, size, [sx, sy, sw, sh]);
             }
-            let mut bound: Option<(bool, bool)> = None;
+            let mut bound: Option<Pipe> = None;
             for (s, pieces) in shown.iter().zip(pieces) {
                 let Shown::Buffer(id, effect) = s else { continue };
                 let b = &self.buffers[id];
-                let scaled = effect.is_some_and(|e| e.to != e.from);
+                let scaled = effect.is_some_and(|e| e.resamples());
+                let warped = effect.is_some_and(|e| e.warp.is_some());
                 let group = if scaled { &b.smooth_group } else { &b.bind_group };
                 let mut grouped = false;
                 for p in pieces {
@@ -747,12 +764,18 @@ impl LayerBuffers {
                         continue;
                     }
                     // A buffer drawn scaled has no opaque part (see `pieces`).
-                    let kind = (scaled, p.opaque && !scaled);
+                    let kind = match (warped, scaled, p.opaque) {
+                        (true, _, _) => Pipe::Genie,
+                        (false, true, _) => Pipe::Scaled,
+                        (false, false, true) => Pipe::Opaque,
+                        (false, false, false) => Pipe::Blended,
+                    };
                     if bound != Some(kind) {
                         pass.set_pipeline(match kind {
-                            (true, _) => &self.scaled,
-                            (false, true) => &self.opaque,
-                            (false, false) => &self.blended,
+                            Pipe::Genie => &self.genie,
+                            Pipe::Scaled => &self.scaled,
+                            Pipe::Opaque => &self.opaque,
+                            Pipe::Blended => &self.blended,
                         });
                         pass.set_bind_group(0, globals, &[]);
                         pass.set_vertex_buffer(0, self.instances.slice(..));
@@ -763,15 +786,28 @@ impl LayerBuffers {
                         pass.set_bind_group(1, group, &[]);
                         grouped = true;
                     }
-                    pass.draw(0..4, p.at..p.at + 1);
+                    let vertices = if kind == Pipe::Genie { GENIE_VERTICES } else { 4 };
+                    pass.draw(0..vertices, p.at..p.at + 1);
                 }
             }
         }
     }
 }
 
+/// Which of the composite's pipelines draws a piece.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pipe {
+    Opaque,
+    Blended,
+    Scaled,
+    Genie,
+}
+
+/// The vertices of the genie's grid: two triangles a quad (see `vs_genie`).
+const GENIE_VERTICES: u32 = crate::winanim::GENIE_GRID * crate::winanim::GENIE_GRID * 6;
+
 /// Part of a buffer to copy: its instance, whether it's opaque, and where on the
-/// frame (physical pixels).
+/// frame (physical pixels): for a warp, the box it's bent within.
 struct Piece {
     at: u32,
     opaque: bool,
@@ -785,13 +821,22 @@ fn instance(b: &Buffer, [x0, y0, x1, y1]: [u32; 4], effect: Option<&Effect>, sca
     let (cw, ch) = (b.capacity.0 as f32, b.capacity.1 as f32);
     let (w, h) = ((x1 - x0) as f32, (y1 - y0) as f32);
     let mut rect = [(b.origin.0 + x0) as f32, (b.origin.1 + y0) as f32, w, h];
-    let mut opacity = 1.0;
-    if let Some(e) = effect {
-        let r = e.map(Rect { x: rect[0] / scale, y: rect[1] / scale, w: w / scale, h: h / scale });
-        rect = [r.x * scale, r.y * scale, r.w * scale, r.h * scale];
-        opacity = e.opacity;
+    let mut params = [1.0, 0.0, 0.0, 0.0];
+    let (mut frame, mut into) = ([0.0; 4], [0.0; 4]);
+    let px = |r: Rect| [r.x * scale, r.y * scale, r.w * scale, r.h * scale];
+    match effect {
+        // The vertex shader bends the grid over the part where it is.
+        Some(e @ Effect { warp: Some(g), .. }) => {
+            (params, frame, into) = ([e.opacity, g.t, 0.0, 0.0], px(e.from), px(g.into));
+        }
+        Some(e) => {
+            rect = px(e.map(Rect { x: rect[0] / scale, y: rect[1] / scale, w: w / scale, h: h / scale }));
+            params[0] = e.opacity;
+        }
+        None => {}
     }
-    Instance { rect, uv: [x0 as f32 / cw, y0 as f32 / ch, w / cw, h / ch], params: [opacity, 0.0, 0.0, 0.0] }
+    let uv = [x0 as f32 / cw, y0 as f32 / ch, w / cw, h / ch];
+    Instance { rect, uv, params, frame, into }
 }
 
 /// A buffer showing `size` as the parts to copy (x0, y0, x1, y1, and whether it's
@@ -1542,6 +1587,7 @@ mod tests {
         opacity: 0.5,
         from: Rect { x: 100.0, y: 100.0, w: 200.0, h: 100.0 },
         to: Rect { x: 120.0, y: 110.0, w: 160.0, h: 80.0 },
+        warp: None,
     };
 
     fn px(pixels: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
@@ -1594,6 +1640,71 @@ mod tests {
         assert_eq!(direct.effect_bytes(), 0, "freed when the effect ends");
         assert_eq!(px(&plain, 400, 200, 150), [255, 0, 0, 255]);
         assert_eq!(buffered.effect_bytes(), 0, "buffered, the window's own buffer serves");
+    }
+
+    /// [`faded`]'s window halfway into an entry in a top bar, by the genie.
+    fn genie_at(t: f32) -> Effect {
+        let into = Rect { x: 300.0, y: 5.0, w: 60.0, h: 12.0 };
+        Effect { opacity: 1.0, to: HALF.from, warp: Some(crate::scene::Genie { into, t }), ..HALF }
+    }
+
+    #[test]
+    fn a_window_bent_by_the_genie_is_drawn_where_its_sums_say_in_both_modes() {
+        let Some(mut buffered) = target(400, 300) else { return };
+        let mut direct = target(400, 300).unwrap();
+        direct.set_buffered(false);
+        let e = genie_at(0.5);
+        let list = faded(Some(e));
+        let b = shot(&mut buffered, &list, None);
+        let d = shot(&mut direct, &list, None);
+        assert_close(&b, &d, "buffered and direct");
+        let g = e.warp.unwrap();
+        // Points on the grid's corners land exactly where `genie` puts them.
+        for (what, p, want) in [
+            ("the red box's middle", (200.0, 150.0), [255, 0, 0]),
+            ("the body, low on the left", (112.5, 187.5), [0, 0, 255]),
+            ("the body, high on the right", (287.5, 106.25), [0, 0, 255]),
+        ] {
+            let (x, y) = crate::winanim::genie(e.from, g, p);
+            for (pixels, mode) in [(&b, "buffered"), (&d, "direct")] {
+                about(px(pixels, 400, x as u32, y as u32), want, &format!("{mode}: {what} at {x},{y}"));
+            }
+        }
+        // Outside its bounds, only the desktop: the top's corners have pulled in.
+        let corner = crate::winanim::genie(e.from, g, (100.0, 100.0));
+        assert!(corner.0 > 150.0 && corner.1 < 100.0, "narrowed, and on its way up: {corner:?}");
+        for (pixels, mode) in [(&b, "buffered"), (&d, "direct")] {
+            about(px(pixels, 400, 102, 102), [255, 255, 255], &format!("{mode}: the old top left corner"));
+            about(px(pixels, 400, 395, 295), [255, 255, 255], &format!("{mode}: far away"));
+        }
+    }
+
+    #[test]
+    fn frames_of_a_genie_drawn_by_damage_match_whole_ones() {
+        for buffered in [true, false] {
+            let Some(mut t) = target(400, 300) else { return };
+            t.set_buffered(buffered);
+            let mut tracker = DamageTracker::new(1);
+            let lists = [0.1, 0.35, 0.6, 0.85, 1.0]
+                .into_iter()
+                .map(|k| faded(Some(genie_at(k))))
+                .chain([DrawList { layers: faded(None).layers[..1].to_vec(), ..DrawList::default() }]);
+            for (n, list) in lists.enumerate() {
+                tracker.next_frame(&list, (400.0, 300.0));
+                let region = tracker.region_for(0, (400.0, 300.0));
+                let pixels = shot(&mut t, &list, region.as_deref());
+                tracker.drew(0);
+                let whole = render_as(&list, 400, 300, 1.0, false).unwrap();
+                assert_close(&pixels, &whole.pixels, &format!("genie, buffered {buffered}, frame {n}"));
+            }
+        }
+    }
+
+    #[test]
+    fn the_shaders_genie_grid_is_the_one_its_bounds_count() {
+        let wgsl = include_str!("composite.wgsl");
+        let line = format!("const GRID: u32 = {}u;", crate::winanim::GENIE_GRID);
+        assert!(wgsl.contains(&line), "composite.wgsl has {line}");
     }
 
     #[test]
