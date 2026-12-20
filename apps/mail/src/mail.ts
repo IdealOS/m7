@@ -5,7 +5,7 @@
 // whether it's open or not, and tells Gmail what the app changes (see
 // crates/protocol/src/mail.rs).
 
-import type { Doc, Progress, printing } from "@idealos/sdk";
+import type { Doc, PasteEvent, Progress, printing } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateTimeText, dayText, whenText } from "../../../sdk/src/date.ts";
@@ -322,6 +322,44 @@ export interface Draft {
   replyTo?: string;
   /** That email's thread. */
   threadId?: string;
+  /** Files sent with it: pictures and files pasted in. */
+  attachments?: DraftFile[];
+}
+
+/** A file sent with a draft, by the blob db holds it in. */
+export interface DraftFile {
+  name: string;
+  type: string;
+  /** The blob's hash. */
+  blob: string;
+  /** Its bytes, if known (maild finds out when it sends). */
+  size?: number;
+}
+
+/** Most files sent with one message (as maild takes). */
+export const MAX_DRAFT_FILES = 20;
+
+/** File name endings for the picture types the clipboard holds. */
+const PICTURE_ENDINGS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+
+/** `name`, or with " 2", " 3", … before its ending if `taken` has it already. */
+export function freeName(name: string, taken: readonly string[]): string {
+  if (!taken.includes(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let n = 2; ; n++) if (!taken.includes(`${stem} ${n}${end}`)) return `${stem} ${n}${end}`;
+}
+
+/** The files a paste adds to draft files `have`: its picture, if it has one,
+ * named for its type ("Picture.jpg"). None if there's no room for more. */
+export function pastedFiles(e: PasteEvent, have: readonly DraftFile[]): DraftFile[] {
+  const added: DraftFile[] = [];
+  const names = () => [...have, ...added].map((f) => f.name);
+  if (e.image) {
+    const end = PICTURE_ENDINGS[e.image.mime] ?? "img";
+    added.push({ name: freeName(`Picture.${end}`, names()), type: e.image.mime, blob: e.image.blob });
+  }
+  return added.slice(0, Math.max(0, MAX_DRAFT_FILES - have.length));
 }
 
 /** How big messages' text can be, as shares of the size they ask for. */
@@ -336,7 +374,11 @@ export const nextTextScale = (scale: number, by: number): number =>
 
 /** Whether the user wrote anything in draft `d`, which started as `start`. */
 export const edited = (d: Draft, start: Draft): boolean =>
-  d.to !== start.to || d.cc !== start.cc || d.subject !== start.subject || d.text !== start.text;
+  d.to !== start.to ||
+  d.cc !== start.cc ||
+  d.subject !== start.subject ||
+  d.text !== start.text ||
+  (d.attachments?.length ?? 0) !== (start.attachments?.length ?? 0);
 
 export const newDraft = (): Draft => ({ title: "New message", to: "", cc: "", subject: "", text: "" });
 
@@ -449,6 +491,14 @@ export function outboxEmail(d: Draft, me: string, now: number, thread: string): 
     read: true,
   };
   if (d.replyTo) data.replyTo = { $link: d.replyTo };
+  if (d.attachments?.length) {
+    data.attachments = d.attachments.map((f) => ({
+      name: f.name,
+      type: f.type,
+      ...(f.size === undefined ? {} : { size: f.size }),
+      blob: { $blob: f.blob },
+    }));
+  }
   return { data };
 }
 

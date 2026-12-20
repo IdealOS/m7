@@ -753,7 +753,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
           hstack(
             { gap: 6, align: "center" },
             icon({ name: "paperclip", color: "$muted" }),
-            label({ text: () => `${a().name}  ${sizeText(a().size)}`, size: 12, color: "$muted" }),
+            // One being sent may not know its size yet.
+            label({ text: () => (a().size > 0 ? `${a().name}  ${sizeText(a().size)}` : a().name), size: 12, color: "$muted" }),
             button({
               icon: "book-open",
               label: () => (openingAt() === a().index ? "Opening…" : "Open"),
