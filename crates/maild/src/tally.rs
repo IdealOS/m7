@@ -437,6 +437,8 @@ const KEYWORDS: &[&str] = &[
     "relative",
     "static",
     "sticky",
+    // An offset far enough out to hide a box (simplehtml::style::unread_value_class).
+    "<off-screen>",
     "left",
     "right",
     "center",
@@ -611,6 +613,18 @@ pub fn feature(d: &Dropped) -> String {
                 None => format!("value `{p}: (other)`{approximated}"),
             }
         }
+        Dropped::UnreadValue(p, v) => {
+            // Values of a few properties the renderer doesn't read
+            // (positioning), counted to see how mail uses them.
+            let p = p.trim().to_ascii_lowercase();
+            if !simplehtml::style::UNREAD_COUNTED.contains(&p.as_str()) {
+                return "value (other), not read".into();
+            }
+            match value(v) {
+                Some(v) => format!("value `{p}: {v}`, not read"),
+                None => format!("value `{p}: (other)`, not read"),
+            }
+        }
         Dropped::Element(e) => {
             let e = e.trim().to_ascii_lowercase();
             if listed(ELEMENTS, &e) { format!("element `{e}`") } else { "element (other)".into() }
@@ -673,6 +687,10 @@ mod tests {
             "value `display: flex`, approximated"
         );
         assert_eq!(feature(&Dropped::Element("svg".into())), "element `svg`");
+        let u = |p: &str, v: &str| feature(&Dropped::UnreadValue(p.into(), v.into()));
+        assert_eq!(u("position", "absolute"), "value `position: absolute`, not read");
+        assert_eq!(u("left", "<off-screen>"), "value `left: <off-screen>`, not read");
+        assert_eq!(u("top", "<number>px"), "value `top: <number>px`, not read");
     }
 
     #[test]
@@ -688,6 +706,8 @@ mod tests {
             Dropped::Value("width".into(), format!("<number>{secret}")),
             Dropped::Value(secret.into(), "calc()".into()),
             Dropped::Approximated("display".into(), secret.into()),
+            Dropped::UnreadValue("position".into(), secret.into()),
+            Dropped::UnreadValue(secret.into(), "absolute".into()),
             Dropped::Element(secret.into()),
         ] {
             let f = feature(&d);
