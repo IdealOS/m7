@@ -26,6 +26,13 @@ layout work at 600 px, measured as fixed-width text (the same on any machine)
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | newsletter | 99999 | 40 | 300 | 10/20 | 0/0 | 6 | 50 | 120 | 1.0% |
 
+stress pages, first-party, scrolled two screens in 40 frames 600 x 800: medians in ms, and the 90th percentile frame
+
+| stress page | items | frame | encode | gpu | p90 |
+|---|---:|---:|---:|---:|---:|
+| corners | 900 | 6.10 | 1.20 | 3.40 | 9.80 |
+| mixed | 700 | 8.25 | 1.50 | 5.00 | 12.00 |
+
 peak memory: 50 MB
 `;
 
@@ -55,7 +62,7 @@ test("dragBench: frame and GPU times, the median over runs", () => {
   assert.deepEqual(dragBench("no table here"), {});
 });
 
-test("htmlBench: the biggest page, the median cold layout and peak memory", () => {
+test("htmlBench: the biggest page, the median cold layout, the stress pages and peak memory", () => {
   assert.deepEqual(htmlBench(HTML), {
     "pi.html.big_page.normalize_ms": 337.09,
     "pi.html.big_page.parse_ms": 35.53,
@@ -63,6 +70,12 @@ test("htmlBench: the biggest page, the median cold layout and peak memory", () =
     "pi.html.big_page.layout_warm_ms": 55.85,
     "pi.html.big_page.draw_ms": 16.6,
     "pi.html.layout_cold_median_ms": 5.67,
+    "pi.html.stress.corners.frame_ms": 6.1,
+    "pi.html.stress.corners.gpu_ms": 3.4,
+    "pi.html.stress.corners.frame_p90_ms": 9.8,
+    "pi.html.stress.mixed.frame_ms": 8.25,
+    "pi.html.stress.mixed.gpu_ms": 5,
+    "pi.html.stress.mixed.frame_p90_ms": 12,
     "pi.html.peak_memory_mb": 50,
   });
 });
