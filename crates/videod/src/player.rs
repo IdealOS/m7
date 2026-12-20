@@ -54,6 +54,10 @@ pub enum Out {
     /// Frame `frame` is showing, playing or not: after each play, pause and
     /// seek, at the end, and every [`POSITION_EVERY`] while playing.
     Position { frame: u32, playing: bool },
+    /// Playing is held up waiting on the sound (or goes on again): it hasn't
+    /// said where it is a while after a play or seek, or it's stopped moving.
+    /// Said on a change only.
+    Buffering(bool),
     /// Decoding failed; the player has stopped.
     Failed(String),
 }
@@ -147,6 +151,8 @@ struct Player {
     drained: bool,
     /// Every frame has been shown and the end said.
     ended: bool,
+    /// Held up waiting on the sound, as last said.
+    buffering: bool,
 }
 
 impl Player {
@@ -168,6 +174,7 @@ impl Player {
             show_next: true,
             drained: false,
             ended: false,
+            buffering: false,
         }
     }
 
@@ -206,6 +213,21 @@ impl Player {
                 Polled::Idle => {}
             }
             self.show(source, out)?;
+            self.tell_buffering(out);
+        }
+    }
+
+    /// Say whether playing is held up waiting on the sound, if that's changed:
+    /// it's said nothing for a while since the last play or seek (a server's
+    /// sound starting), or it's stopped moving (a server's sound ran dry).
+    fn tell_buffering(&mut self, out: &mut impl FnMut(Out)) {
+        let held = self.playing
+            && !self.own
+            && (self.waiting.is_some_and(|t| t.elapsed() >= httpfile::WAIT_TOLD)
+                || self.sound.stalled(monotonic_ns()));
+        if held != self.buffering {
+            self.buffering = held;
+            out(Out::Buffering(held));
         }
     }
 
@@ -425,6 +447,7 @@ pub(crate) mod tests {
         rx: mpsc::Receiver<Out>,
         said: mpsc::Receiver<SoundSet>,
         positions: mpsc::Receiver<(u32, bool)>,
+        buffering: mpsc::Receiver<bool>,
     }
 
     /// Run a player following `sound`.
@@ -433,16 +456,18 @@ pub(crate) mod tests {
         let (outs, rx) = mpsc::channel();
         let (sets, said) = mpsc::channel();
         let (at, positions) = mpsc::channel();
+        let (held, buffering) = mpsc::channel();
         let make = fake::make(4);
         let s = stream(n, 10, frame_rate);
         std::thread::spawn(move || {
             run(&make, s, sound, &commands, |o| match o {
                 Out::Sound { frame, playing, seq } => _ = sets.send((frame, playing, seq)),
                 Out::Position { frame, playing } => _ = at.send((frame, playing)),
+                Out::Buffering(b) => _ = held.send(b),
                 o => outs.send(o).unwrap(),
             })
         });
-        Run { tx, rx, said, positions }
+        Run { tx, rx, said, positions, buffering }
     }
 
     fn next(rx: &mpsc::Receiver<Out>) -> Out {
@@ -626,6 +651,44 @@ pub(crate) mod tests {
         }
         assert!(frame >= 150, "caught up with the sound: frame {frame} after {:?}", t.elapsed());
         assert!(t.elapsed() < Duration::from_millis(1500), "at once: {:?}", t.elapsed());
+    }
+
+    #[test]
+    fn waiting_on_the_sound_is_buffering_and_hearing_it_again_ends_that() {
+        let clock = Arc::new(SoundClock::default());
+        clock.opened();
+        clock.set_patience(Duration::from_secs(20));
+        let Run { tx, rx, said, buffering, .. } = start_with(300, 30.0, clock.clone());
+        let Out::Ready { .. } = next(&rx) else { panic!() };
+        let first = shown(&rx);
+        tx.send(Command::Release(first)).unwrap();
+        let held = || buffering.recv_timeout(Duration::from_secs(2)).expect("buffering said");
+        // Played, and the sound says nothing: buffering, once it's been a while.
+        let t = Instant::now();
+        tx.send(Command::Play).unwrap();
+        let (_, _, seq) = said.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert!(held());
+        assert!(t.elapsed() >= httpfile::WAIT_TOLD, "not at once: {:?}", t.elapsed());
+        // The sound starts: not any more.
+        clock.heard(0.0, monotonic_ns(), true, seq);
+        assert!(!held());
+        // It runs dry, saying the same place as time goes on: buffering again.
+        std::thread::sleep(Duration::from_millis(200));
+        clock.heard(0.2, monotonic_ns(), true, seq);
+        for _ in 0..4 {
+            std::thread::sleep(Duration::from_millis(100));
+            clock.heard(0.2, monotonic_ns(), true, seq);
+        }
+        assert!(held(), "a sound that stopped moving");
+        // Pausing isn't buffering, whatever the sound.
+        tx.send(Command::Pause).unwrap();
+        assert!(!held());
+        while let Ok(o) = rx.recv_timeout(Duration::from_millis(50)) {
+            if let Out::Show(i) = o {
+                tx.send(Command::Release(i)).unwrap();
+            }
+        }
+        assert!(buffering.recv_timeout(Duration::from_millis(400)).is_err(), "nothing more said");
     }
 
     #[test]

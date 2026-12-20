@@ -6,9 +6,9 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use httpfile::{Config, HttpFile};
+use httpfile::{Config, HttpFile, WAIT_TOLD, Waiting};
 
 /// What the server does.
 #[derive(Clone, Copy)]
@@ -16,6 +16,8 @@ struct Behaviour {
     ranges: bool,
     /// Close the first this many connections after sending this many bytes of body.
     drop_after: Option<(usize, usize)>,
+    /// On the first connection, go quiet this long after this many bytes of body.
+    pause: Option<(usize, Duration)>,
 }
 
 /// Serve `data` on a loopback port: its URL, and how many requests it's had.
@@ -67,10 +69,19 @@ fn serve(data: Arc<Vec<u8>>, how: Behaviour) -> (String, Arc<AtomicUsize>) {
                     Some((conns, bytes)) if n < conns => &body[..bytes.min(body.len())],
                     _ => body,
                 };
+                let mut sent = 0;
                 for part in body.chunks(8192) {
+                    if let Some((after, quiet)) = how.pause
+                        && n == 0
+                        && sent < after
+                        && sent + part.len() >= after
+                    {
+                        std::thread::sleep(quiet);
+                    }
                     if stream.write_all(part).is_err() {
                         return;
                     }
+                    sent += part.len();
                 }
             });
         }
@@ -87,7 +98,7 @@ const FAST: Config = Config { connect: Duration::from_secs(5), stall: Duration::
 #[test]
 fn it_reads_straight_through() {
     let d = data(3_000_000);
-    let (url, _) = serve(d.clone(), Behaviour { ranges: true, drop_after: None });
+    let (url, _) = serve(d.clone(), Behaviour { ranges: true, drop_after: None, pause: None });
     let mut f = HttpFile::open_with(&url, FAST).unwrap();
     assert_eq!(f.len(), 3_000_000);
     let mut all = Vec::new();
@@ -98,7 +109,7 @@ fn it_reads_straight_through() {
 #[test]
 fn it_seeks_about() {
     let d = data(40_000_000);
-    let (url, count) = serve(d.clone(), Behaviour { ranges: true, drop_after: None });
+    let (url, count) = serve(d.clone(), Behaviour { ranges: true, drop_after: None, pause: None });
     let mut f = HttpFile::open_with(&url, FAST).unwrap();
     let mut buf = vec![0u8; 5000];
     // The end (a demuxer looking for an index), the top, far in, a little skip, a step back.
@@ -118,7 +129,8 @@ fn it_seeks_about() {
 #[test]
 fn a_dropped_connection_is_opened_again() {
     let d = data(2_000_000);
-    let (url, count) = serve(d.clone(), Behaviour { ranges: true, drop_after: Some((2, 300_000)) });
+    let (url, count) =
+        serve(d.clone(), Behaviour { ranges: true, drop_after: Some((2, 300_000)), pause: None });
     let mut f = HttpFile::open_with(&url, FAST).unwrap();
     let mut all = Vec::new();
     f.read_to_end(&mut all).unwrap();
@@ -127,9 +139,49 @@ fn a_dropped_connection_is_opened_again() {
 }
 
 #[test]
+fn a_read_kept_waiting_is_told_and_so_is_its_end() {
+    let d = data(2_000_000);
+    let quiet = Duration::from_millis(1200);
+    let (url, _) =
+        serve(d.clone(), Behaviour { ranges: true, drop_after: None, pause: Some((1_000_000, quiet)) });
+    let waiting = Waiting::default();
+    let (tx, told) = std::sync::mpsc::channel();
+    waiting.on_change(move |w| _ = tx.send((w, Instant::now())));
+    let mut f = HttpFile::open_with(&url, FAST).unwrap().watched_by(waiting.clone());
+    let t = Instant::now();
+    let mut all = Vec::new();
+    f.read_to_end(&mut all).unwrap();
+    assert!(all == *d, "the same bytes, after the pause");
+    let told: Vec<_> = told.try_iter().collect();
+    assert_eq!(told.iter().map(|&(w, _)| w).collect::<Vec<_>>(), [true, false], "waiting, then not");
+    let (began, ended) = (told[0].1 - t, told[1].1 - t);
+    assert!(began >= WAIT_TOLD && began < quiet, "told once it had waited a while: {began:?}");
+    assert!(ended >= quiet - Duration::from_millis(100), "and not until bytes came: {ended:?}");
+    assert!(!waiting.is_waiting());
+}
+
+#[test]
+fn a_quick_server_is_never_said_to_keep_reads_waiting() {
+    let d = data(3_000_000);
+    let (url, _) = serve(d.clone(), Behaviour { ranges: true, drop_after: None, pause: None });
+    let waiting = Waiting::default();
+    let (tx, told) = std::sync::mpsc::channel();
+    waiting.on_change(move |w| _ = tx.send(w));
+    let mut f = HttpFile::open_with(&url, FAST).unwrap().watched_by(waiting);
+    let mut buf = vec![0u8; 5000];
+    for at in [2_990_000u64, 0, 1_500_000] {
+        f.seek(SeekFrom::Start(at)).unwrap();
+        f.read_exact(&mut buf).unwrap();
+    }
+    assert_eq!(told.try_recv().ok(), None);
+}
+
+#[test]
 fn a_server_without_ranges_reads_only_from_the_top() {
     let d = data(4_000_000);
-    let (url, _) = serve(d.clone(), Behaviour { ranges: false, drop_after: None });
+    // The server holds back part way, so the seek is past what's been read.
+    let pause = Some((1_000_000, Duration::from_secs(2)));
+    let (url, _) = serve(d.clone(), Behaviour { ranges: false, drop_after: None, pause });
     let mut f = HttpFile::open_with(&url, FAST).unwrap();
     let mut head = vec![0u8; 1000];
     f.read_exact(&mut head).unwrap();

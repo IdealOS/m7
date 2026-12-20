@@ -94,6 +94,8 @@ enum Event {
     Fetched { req: u64, result: Result<Read, BusError> },
     /// A video's thread said something.
     Player { session: String, out: Out },
+    /// A video's reads from its server are waiting on the network, or not any more.
+    Network { session: String, waiting: bool },
     /// A `probe` request `req` is answered, with a poster (if `decoded`, it had
     /// the decoder).
     Probed { req: u64, result: Result<(ProbeResult, Option<Vec<u8>>), BusError>, decoded: bool },
@@ -118,9 +120,23 @@ struct Session {
     current: Option<u32>,
     /// Buffers the compositor holds, by the frame it was sent (`seq`).
     held: HashMap<u32, u64>,
+    /// Asked to play (and not paused or ended since), and a seek not yet shown:
+    /// when a wait on the network holds it up.
+    playing: bool,
+    seeking: bool,
+    /// Reads from the server are waiting, and the player waits on the sound.
+    network: bool,
+    sound_waits: bool,
+    /// What the app was last told.
+    buffering: bool,
 }
 
 impl Session {
+    /// Whether playing is held up: on the sound, or, playing or seeking, on the network.
+    fn held_up(&self) -> bool {
+        self.sound_waits || (self.network && (self.playing || self.seeking))
+    }
+
     /// Give buffer `index` back to the decoder, unless it's showing or held.
     fn free(&self, index: u32) {
         if self.current != Some(index) && !self.held.contains_key(&index) {
@@ -234,10 +250,10 @@ impl Videod {
                 Ok(()) => return,
                 Err(e) => Err(e),
             },
-            video::method::PLAY => self.steer(who, params, Command::Play),
-            video::method::PAUSE => self.steer(who, params, Command::Pause),
+            video::method::PLAY => self.steer(who, params, Command::Play).await,
+            video::method::PAUSE => self.steer(who, params, Command::Pause).await,
             video::method::SEEK => match parse::<SeekParams>(params) {
-                Ok(p) => self.steer(who, json!({"id": p.id}), Command::Seek(p.frame)),
+                Ok(p) => self.steer(who, json!({"id": p.id}), Command::Seek(p.frame)).await,
                 Err(e) => Err(e),
             },
             wire::method::ATTACH => match self.attach(id, who, params).await {
@@ -258,11 +274,32 @@ impl Videod {
         self.respond(id, result).await;
     }
 
-    fn steer(&mut self, who: &str, params: Value, c: Command) -> Result<Value, BusError> {
+    async fn steer(&mut self, who: &str, params: Value, c: Command) -> Result<Value, BusError> {
         let p: SessionParams = parse(params)?;
         let s = self.session(who, &p.id)?;
+        // Said here, not when the player hears it: it may be stuck on the network.
+        match c {
+            Command::Play => s.playing = true,
+            Command::Pause => s.playing = false,
+            Command::Seek(_) => s.seeking = true,
+            Command::Release(_) => {}
+        }
         let _ = s.commands.send(c);
+        self.tell_buffering(&p.id).await;
         Ok(Value::Null)
+    }
+
+    /// Tell `session`'s app if whether it's held up has changed.
+    async fn tell_buffering(&mut self, session: &str) {
+        let Some(s) = self.sessions.get_mut(session) else { return };
+        let held = s.held_up();
+        if held == s.buffering {
+            return;
+        }
+        s.buffering = held;
+        let open = s.open;
+        log::info!("videod: video {session} {}", if held { "buffering" } else { "going on" });
+        self.event_part(open, VideoEvent::Buffering { buffering: held }).await;
     }
 
     /// Session `id`, if it's `who`'s.
@@ -356,15 +393,27 @@ impl Videod {
                 }
             }
             Event::Player { session, out } => self.heard(&session, out).await,
+            Event::Network { session, waiting } => {
+                if let Some(s) = self.sessions.get_mut(&session) {
+                    s.network = waiting;
+                    self.tell_buffering(&session).await;
+                }
+            }
         }
     }
 
     /// Start the thread playing `read`'s stream (and audiod its sound), for
     /// `open` request `req`.
     async fn start(&mut self, req: u64, owner: String, read: Read) {
-        let Read { demux: stream, sound: sound_file } = read;
+        let Read { demux: stream, sound: sound_file, waiting } = read;
         let session = self.next.to_string();
         self.next += 1;
+        if let Some(waiting) = waiting {
+            let (events, id) = (self.events.clone(), session.clone());
+            waiting.on_change(move |waiting| {
+                let _ = events.send(Event::Network { session: id.clone(), waiting });
+            });
+        }
         let (commands, received) = std_mpsc::channel();
         let frame_rate = stream.frame_rate();
         let clock = Arc::new(sound::SoundClock::default());
@@ -397,6 +446,11 @@ impl Videod {
             seq: 0,
             current: None,
             held: HashMap::new(),
+            playing: false,
+            seeking: false,
+            network: false,
+            sound_waits: false,
+            buffering: false,
         };
         self.sessions.insert(session, s);
     }
@@ -436,12 +490,21 @@ impl Videod {
                 }
             }
             Out::Ended => {
+                s.playing = false;
                 let open = s.open;
                 self.event_part(open, VideoEvent::Ended).await;
+                self.tell_buffering(session).await;
             }
             Out::Position { frame, playing } => {
+                s.playing = playing;
+                s.seeking = false;
                 let open = s.open;
                 self.event_part(open, VideoEvent::Position { frame, playing }).await;
+                self.tell_buffering(session).await;
+            }
+            Out::Buffering(waits) => {
+                s.sound_waits = waits;
+                self.tell_buffering(session).await;
             }
             Out::Sound { frame, playing, seq } => {
                 if let Some(sets) = &s.sound {
@@ -595,10 +658,12 @@ enum Fetched {
     Http { url: String, sound: Option<protocol::audio::SoundParams> },
 }
 
-/// A stream read, and where its sound is if it may have some.
+/// A stream read, where its sound is if it may have some, and (one from a
+/// server) who hears when reading it waits on the network.
 struct Read {
     demux: Box<dyn Demux>,
     sound: Option<sound::From>,
+    waiting: Option<httpfile::Waiting>,
 }
 
 /// Read a stream's headers, by its type.
@@ -606,25 +671,31 @@ fn demux(f: Fetched) -> Result<Read, String> {
     let (fd, mime, frame_rate) = match f {
         Fetched::Blob { fd, mime, frame_rate } => (fd, mime, frame_rate),
         Fetched::Http { url, sound } => {
-            let c = container::Container::open_from(container::Origin::Http(url.clone()))?;
+            let waiting = httpfile::Waiting::default();
+            let origin = container::Origin::Http { url: url.clone(), waiting: waiting.clone() };
+            let c = container::Container::open_from(origin)?;
             let sound = match sound {
                 // A live stream doesn't say where its sound starts: the file does.
                 Some(live) => protocol::audio::SoundParams { first: live.first.or(c.sound_start()), ..live },
                 None => protocol::audio::SoundParams { url, start: None, first: None },
             };
-            return Ok(Read { demux: Box::new(c), sound: Some(sound::From::Url(sound)) });
+            return Ok(Read {
+                demux: Box::new(c),
+                sound: Some(sound::From::Url(sound)),
+                waiting: Some(waiting),
+            });
         }
     };
     match mime.as_str() {
         "video/h264" => {
             let demux = Box::new(Stream::new(Box::new(Blob::map(&fd)?), frame_rate)?);
-            Ok(Read { demux, sound: None })
+            Ok(Read { demux, sound: None, waiting: None })
         }
         "video/mp4" | "video/x-matroska" => {
             // audiod gets a copy; it's only told what to play, never the doc.
             let sound = fd.try_clone().map_err(|e| e.to_string())?;
             let demux = Box::new(container::Container::open(std::fs::File::from(fd))?);
-            Ok(Read { demux, sound: Some(sound::From::File(sound)) })
+            Ok(Read { demux, sound: Some(sound::From::File(sound)), waiting: None })
         }
         other => Err(format!("videos of type {other:?} can't be played")),
     }

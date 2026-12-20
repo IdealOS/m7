@@ -3,6 +3,8 @@
 //! the compositor would, play it, and check which frames come in which buffers;
 //! then what's refused.
 
+mod common;
+
 use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
@@ -225,6 +227,37 @@ async fn an_mp4_says_its_own_rate_and_length_and_seeks_to_keyframes() {
     let doc = s.video_of(&raw, json!({"type": "video/mp4"})).await;
     let e = refused(tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await;
     assert!(format!("{e:?}").contains("not a container"), "{e:?}");
+}
+
+#[tokio::test]
+async fn a_server_held_up_on_the_network_is_told_as_buffering_while_seeking() {
+    let s = Setup::start("buffering", faked()).await;
+    let clip = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip.mkv");
+    // A stand-in jellyfind, whose ticket is a server that's quiet a while on
+    // every connection but the first: the seek below opens one.
+    let url = common::serve_with(std::fs::read(&clip).unwrap(), Some(Duration::from_millis(1200)));
+    let jf = s.bus.system().await;
+    jf.claim(protocol::jellyfin::SERVICE).await.unwrap();
+    let mut requests = jf.take_requests().unwrap();
+    tokio::spawn(async move {
+        while let Some(Incoming::Request { id, .. }) = requests.next().await {
+            let r = protocol::jellyfin::RedeemResult { url: url.clone(), sound: None };
+            let _ = jf.respond(id, Ok(serde_json::to_value(r).unwrap())).await;
+        }
+    });
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"ticket": "t1"})).await.unwrap();
+    let VideoEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+    let mut surface = Surface::attach(&tool, &id).await;
+    let first = surface.frame().await;
+    release(&tool, &id, first).await;
+    assert_eq!(event(&mut open).await, VideoEvent::Position { frame: 0, playing: false });
+
+    tool.request(SERVICE, "seek", json!({"id": id, "frame": 25})).await.unwrap();
+    assert_eq!(event(&mut open).await, VideoEvent::Buffering { buffering: true }, "waiting on the server");
+    assert_eq!(event(&mut open).await, VideoEvent::Buffering { buffering: false }, "then not");
+    assert_eq!(event(&mut open).await, VideoEvent::Position { frame: 20, playing: false }, "where it landed");
+    assert_eq!(surface.frame().await.2, 20);
 }
 
 #[tokio::test]

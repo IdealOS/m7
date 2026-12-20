@@ -7,8 +7,9 @@
 //! the stream's headers. Cancelling it closes the video. A session starts paused on
 //! its first frame; [`method::PLAY`], [`method::PAUSE`] and [`method::SEEK`] steer
 //! it, [`VideoEvent::Position`] parts say which frame shows (after each change,
-//! and four times a second while playing), and a [`VideoEvent::Ended`] part says
-//! it played to the end.
+//! and four times a second while playing), a [`VideoEvent::Ended`] part says
+//! it played to the end, and [`VideoEvent::Buffering`] parts say when playing is
+//! held up waiting on the network, and when it goes on.
 //!
 //! The app shows the video in a `surface` node with `service: "video"` and the
 //! session's id as its `id` ([`crate::surface`]). Frames go to the compositor as the
@@ -139,6 +140,11 @@ pub enum VideoEvent {
     /// play, pause and seek (the frame a seek landed on), at the end, and every
     /// quarter of a second while playing.
     Position { frame: u32, playing: bool },
+    /// Playing is held up (`buffering`), or goes on again: a stream from a
+    /// server is waiting on the network, or the picture on its sound. The frame
+    /// showing stays until it goes on. Said only on a change, and only while
+    /// playing or seeking: a paused video that's still reading ahead isn't held up.
+    Buffering { buffering: bool },
     /// Decoding failed partway; the stream ends after this.
     Failed { reason: String },
 }
@@ -160,6 +166,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(VideoEvent::Position { frame: 30, playing: true }).unwrap(),
             json!({"event": "position", "frame": 30, "playing": true})
+        );
+        assert_eq!(
+            serde_json::to_value(VideoEvent::Buffering { buffering: true }).unwrap(),
+            json!({"event": "buffering", "buffering": true})
         );
         let seek: SeekParams = serde_json::from_value(json!({"id": "1", "frame": 90})).unwrap();
         assert_eq!(seek, SeekParams { id: "1".into(), frame: 90 });

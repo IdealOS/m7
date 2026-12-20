@@ -4,7 +4,7 @@
 // the ends. Space or K plays and pauses, J and L skip ten seconds, and Escape
 // goes back to the library, closing the video.
 
-import { button, dialog, each, hstack, label, slider, surface, toolbar, vstack, type UiNode } from "@idealos/sdk";
+import { button, dialog, each, group, hstack, label, progress, slider, surface, toolbar, vstack, type UiNode } from "@idealos/sdk";
 import type { Player } from "./player.ts";
 import { clock, fitted, keyAction } from "./videos.ts";
 
@@ -68,14 +68,28 @@ export function playerView(player: Player, title: () => string, size: () => { wi
     ),
     vstack(
       { grow: 1, align: "center", justify: "center", class: "stage" },
-      // A new surface node for each session, shaped like its picture.
+      // A new surface node for each session, shaped like its picture, with
+      // word over it while playing waits on the network. (Covered, the video
+      // leaves its display plane and is drawn with the rest; it's still then.)
       each(
         () => {
           const s = player.session();
           return s ? [s.id] : [];
         },
         (id) => id,
-        (id) => surface({ service: "video", id: id(), w: () => shown().w, h: () => shown().h, input: false }),
+        (id) =>
+          group(
+            { w: () => shown().w, h: () => shown().h },
+            surface({ service: "video", id: id(), x: 0, y: 0, w: () => shown().w, h: () => shown().h, input: false }),
+            hstack(
+              { x: 0, y: 0, w: () => shown().w, h: () => shown().h, align: "center", justify: "center", hidden: () => !player.buffering() },
+              vstack(
+                { class: "buffering", padding: 12, gap: 8, align: "center" },
+                label({ text: "Buffering…", color: "#ffffff", weight: "bold" }),
+                progress({ value: null, w: 120 }),
+              ),
+            ),
+          ),
       ),
       label({
         text: () => player.problem() || (player.session() ? "" : "Opening…"),

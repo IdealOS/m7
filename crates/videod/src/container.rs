@@ -278,8 +278,9 @@ impl Demux for Container {
 pub enum Origin {
     /// A file here (a blob dbd sent).
     File(File),
-    /// A file on a web server that takes Range requests (a Jellyfin stream).
-    Http(String),
+    /// A file on a web server that takes Range requests (a Jellyfin stream),
+    /// and who hears when reading it waits on the network.
+    Http { url: String, waiting: httpfile::Waiting },
 }
 
 impl Origin {
@@ -291,7 +292,9 @@ impl Origin {
                 let len = file.metadata().map_err(|e| e.to_string())?.len();
                 Ok(Box::new(Positioned { file, pos: 0, len }))
             }
-            Origin::Http(url) => Ok(Box::new(httpfile::HttpFile::open(url)?)),
+            Origin::Http { url, waiting } => {
+                Ok(Box::new(httpfile::HttpFile::open(url)?.watched_by(waiting.clone())))
+            }
         }
     }
 }

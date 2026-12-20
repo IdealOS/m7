@@ -4466,6 +4466,13 @@ export type VideoEvent =
    * quarter of a second while playing.
    */
   | { event: "position"; frame: number; playing: boolean }
+  /**
+   * Playing is held up (`buffering`), or goes on again: a stream from a
+   * server is waiting on the network, or the picture on its sound. The frame
+   * showing stays until it goes on. Said only on a change, and only while
+   * playing or seeking: a paused video that's still reading ahead isn't held up.
+   */
+  | { event: "buffering"; buffering: boolean }
   /** Decoding failed partway; the stream ends after this. */
   | { event: "failed"; reason: string };
 

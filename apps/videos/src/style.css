@@ -3,6 +3,8 @@
 /* A video plays on black. */
 .player { background: #000000; }
 .stage { background: #000000; }
+/* Said over the picture while playing waits on the network. */
+.buffering { background: rgba(0, 0, 0, 0.6); border-radius: 8px; }
 
 /* A Jellyfin item without a poster: a plain tile with its name. */
 .noposter { background: var(--control); border-radius: 6px; font-size: 13px; }

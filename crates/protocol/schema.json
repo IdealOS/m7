@@ -11614,6 +11614,23 @@
           "type": "object"
         },
         {
+          "description": "Playing is held up (`buffering`), or goes on again: a stream from a\nserver is waiting on the network, or the picture on its sound. The frame\nshowing stays until it goes on. Said only on a change, and only while\nplaying or seeking: a paused video that's still reading ahead isn't held up.",
+          "properties": {
+            "buffering": {
+              "type": "boolean"
+            },
+            "event": {
+              "const": "buffering",
+              "type": "string"
+            }
+          },
+          "required": [
+            "event",
+            "buffering"
+          ],
+          "type": "object"
+        },
+        {
           "description": "Decoding failed partway; the stream ends after this.",
           "properties": {
             "event": {

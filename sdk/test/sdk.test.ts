@@ -1029,7 +1029,12 @@ test("video.open plays a video: its size, steering, the end, and closing", async
   const host = fresh();
   let ended = 0;
   const positions: [number, boolean][] = [];
-  const opening = video.open("v1", { onEnded: () => ended++, onPosition: (f, p) => positions.push([f, p]) });
+  const buffering: boolean[] = [];
+  const opening = video.open("v1", {
+    onEnded: () => ended++,
+    onPosition: (f, p) => positions.push([f, p]),
+    onBuffering: (b) => buffering.push(b),
+  });
   const s = host.streams[0];
   assert.deepEqual([s.to, s.method, s.params], ["video", "open", { doc: "v1" }]);
   s.part({ event: "opened", id: "2", width: 1920, height: 1080, frame_rate: 30, frames: 600 });
@@ -1043,9 +1048,12 @@ test("video.open plays a video: its size, steering, the end, and closing", async
     [["play", { id: "2" }], ["seek", { id: "2", frame: 90 }], ["pause", { id: "2" }]],
   );
   s.part({ event: "position", frame: 90, playing: true });
+  s.part({ event: "buffering", buffering: true });
+  s.part({ event: "buffering", buffering: false });
   s.part({ event: "ended" });
   assert.equal(ended, 1);
   assert.deepEqual(positions, [[90, true]]);
+  assert.deepEqual(buffering, [true, false]);
   s.part({ event: "failed", reason: "the stream changed size partway" });
   assert.equal(await v.closed, "the stream changed size partway");
   v.close();
