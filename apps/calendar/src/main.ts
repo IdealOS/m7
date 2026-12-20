@@ -315,9 +315,6 @@ const win = await openWindow({ title: "Calendar", width: 1120, height: 740, styl
         gap: 2,
         padding: 4,
         align: "stretch",
-        grow: 1,
-        w: 0,
-        min_w: 0,
         min_h: 0,
       },
       hstack(
@@ -335,9 +332,11 @@ const win = await openWindow({ title: "Calendar", width: 1120, height: 740, styl
         hidden: () => eventsOn(cells()[i]!).length <= chipsFit(),
       }),
     );
+  // A week is a grid, so its days share the width equally however long
+  // their events' titles are.
   const week = (w: number) =>
-    hstack(
-      { gap: 0, grow: 1, h: 0, min_h: 0, align: "stretch", hidden: () => w >= weeksIn(month()) },
+    grid(
+      { columns: 7, gap: 0, grow: 1, h: 0, min_h: 0, hidden: () => w >= weeksIn(month()) },
       ...Array.from({ length: 7 }, (_, d) => cell(w * 7 + d)),
     );
   const monthView = vstack(
