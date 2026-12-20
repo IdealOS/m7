@@ -105,7 +105,9 @@ fn the_globe_is_a_shader_node_over_the_desktop_lit_by_the_sun_now() {
         (node.props.get("blob"), node.props.get("backdrop")),
         (Some(&json!(day)), Some(&json!(night)))
     );
-    assert_eq!((num(&node.props, "w", 0.0), num(&node.props, "h", 0.0)), (1280.0, 800.0));
+    // A square in the middle of the 1280x800 screen, 0.84 of its height.
+    let at = ["x", "y", "w", "h"].map(|k| num(&node.props, k, 0.0));
+    assert_eq!(at, [304.0, 64.0, 672.0, 672.0]);
     let params = node.props.get("params").expect("its parameters").clone();
     assert!((params["sun_lat"].as_f64().unwrap() + 23.44).abs() < 0.05, "{params}");
     assert_eq!((params["view_lat"].as_f64(), params["view_lon"].as_f64()), (Some(10.0), Some(-120.0)));

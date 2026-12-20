@@ -58,9 +58,10 @@ impl Desktop {
             self.scene.apply(SceneOp::Insert { parent: ROOT, child: DESKTOP_PHOTO, index });
             self.load_bound(&[DESKTOP_PHOTO]);
         } else if let Some((day, night)) = self.background.globe_maps() {
-            let mut props = json!({
-                "x": 0, "y": 0, "w": w, "h": h, "effect": "globe", "blob": day, "backdrop": night,
-            });
+            let mut props = background::globe_square(w, h);
+            props["effect"] = json!("globe");
+            props["blob"] = json!(day);
+            props["backdrop"] = json!(night);
             props["params"] = self.globe_params().unwrap_or(Value::Null);
             let props = props.as_object().cloned().unwrap_or_default();
             self.scene.apply(SceneOp::Create { id: DESKTOP_PHOTO, kind: NodeKind::Shader, props });
@@ -182,8 +183,8 @@ impl Desktop {
         self.background.photo().is_some().then_some(DESKTOP_PHOTO)
     }
 
-    /// Move an animated background on, when it's due; and keep a photo (or the
-    /// globe) the desktop's size.
+    /// Move an animated background on, when it's due; and keep a photo the
+    /// desktop's size, and the globe in its middle.
     pub(super) fn tick_background(&mut self, now: Instant) {
         if self.background_pending {
             self.apply_background();
@@ -191,10 +192,15 @@ impl Desktop {
         if (self.background.photo().is_some() || self.background.globe_maps().is_some())
             && let (Some(d), Some(p)) = (self.scene.node(DESKTOP), self.scene.node(DESKTOP_PHOTO))
         {
-            let size = |props: &Props| (num(props, "w", 0.0), num(props, "h", 0.0));
-            let (w, h) = size(&d.props);
-            if size(&p.props) != (w, h) {
-                self.set(DESKTOP_PHOTO, json!({"w": w, "h": h}));
+            let (w, h) = (num(&d.props, "w", 0.0), num(&d.props, "h", 0.0));
+            let want = if self.background.photo().is_some() {
+                json!({"x": 0.0, "y": 0.0, "w": w, "h": h})
+            } else {
+                background::globe_square(w, h)
+            };
+            let has = ["x", "y", "w", "h"].map(|k| num(&p.props, k, 0.0));
+            if ["x", "y", "w", "h"].map(|k| want[k].as_f64().unwrap_or(0.0) as f32) != has {
+                self.set(DESKTOP_PHOTO, want);
             }
         }
         let Some(rate) = self.background_rate() else { return };

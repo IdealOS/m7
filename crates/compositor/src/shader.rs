@@ -1435,6 +1435,8 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
         spec.backdrop = Some("cd".repeat(32));
         spec.backdrop_px = Some(load("night.jpg"));
         spec.params = bg.globe_params(at, -8 * 3600).unwrap();
+        // The whole picture, not just the globe's square, as the desktop shows it.
+        spec.params["size"] = serde_json::json!(0.84);
         let mut layer = crate::scene::Layer::default();
         layer.images.push(crate::scene::ImageItem {
             node: 1,
