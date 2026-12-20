@@ -16,40 +16,76 @@ use serde_json::json;
 /// What to do.
 #[derive(Debug, PartialEq)]
 pub enum Pdf {
-    /// Draw page `page` (from 1) of `doc` `width` pixels wide and, without a
-    /// `height`, as tall as the page's shape makes it; write it to `out`.
-    Render { doc: String, page: u32, width: u32, height: Option<u32>, out: Option<PathBuf> },
+    /// Draw `pages` (from 1) of `doc` in turn, each `widths[0]` pixels wide and,
+    /// without a `height`, as tall as its page's shape makes it, then resized to each
+    /// further width (as zooming does); write each to `out` (one page) or page-N.png.
+    /// With `hold`, keep every page attached and wait that many seconds before
+    /// letting go, so pdfd's memory with them shown can be looked at.
+    Render {
+        doc: String,
+        pages: Vec<u32>,
+        widths: Vec<u32>,
+        height: Option<u32>,
+        out: Option<PathBuf>,
+        hold: Option<u64>,
+    },
 }
 
 /// The width a page is drawn at unless asked.
 const WIDTH: u32 = 1200;
-/// How long pdfd gets to open the document and draw the page.
+/// How long pdfd gets to open the document and draw a page.
 const WAIT: Duration = Duration::from_secs(60);
+/// The most pages one run draws.
+const MAX_PAGES: usize = 1000;
+
+/// Pages as `3`, `1-14` or `1,5,9-12`.
+fn pages(list: &str) -> Result<Vec<u32>, String> {
+    let page =
+        |p: &str| p.parse::<u32>().ok().filter(|&p| p >= 1).ok_or(format!("pages count from 1, not {p}"));
+    let mut out = Vec::new();
+    for part in list.split(',') {
+        let (first, last) = match part.split_once('-') {
+            Some((a, b)) => (page(a)?, page(b)?),
+            None => (page(part)?, page(part)?),
+        };
+        if last < first || out.len() + (last - first) as usize >= MAX_PAGES {
+            return Err(format!("{part} isn't a run of at most {MAX_PAGES} pages"));
+        }
+        out.extend(first..=last);
+    }
+    Ok(out)
+}
 
 /// `osctl pdf SUB ARGS...`.
 pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Result<Pdf, String> {
     if sub != "render" {
         return Err(format!("unknown pdf subcommand {sub}"));
     }
-    let [doc, page] = positional else { return Err("pdf render takes a document and a page".into()) };
-    let page: u32 = page.parse().ok().filter(|&p| p >= 1).ok_or(format!("pages count from 1, not {page}"))?;
-    let (mut width, mut height, mut out) = (WIDTH, None, None);
+    let [doc, list] = positional else { return Err("pdf render takes a document and pages".into()) };
+    let pages = pages(list)?;
+    let (mut widths, mut height, mut out, mut hold) = (vec![WIDTH], None, None, None);
     for (flag, value) in flags {
-        let pixels = || {
-            value
-                .parse::<u32>()
+        let pixels = |v: &str| {
+            v.parse::<u32>()
                 .ok()
                 .filter(|&v| (1..=wire::MAX_SIDE).contains(&v))
-                .ok_or(format!("--{flag} is 1 to {} pixels, not {value}", wire::MAX_SIDE))
+                .ok_or(format!("--{flag} is 1 to {} pixels, not {v}", wire::MAX_SIDE))
         };
         match flag.as_str() {
-            "width" => width = pixels()?,
-            "height" => height = Some(pixels()?),
+            "width" => widths = value.split(',').map(pixels).collect::<Result<_, _>>()?,
+            "height" => height = Some(pixels(value)?),
             "out" => out = Some(PathBuf::from(value)),
+            "hold" => hold = Some(value.parse().map_err(|_| format!("--hold is seconds, not {value}"))?),
             other => return Err(format!("pdf render has no --{other}")),
         }
     }
-    Ok(Pdf::Render { doc: doc.clone(), page, width, height, out })
+    if out.is_some() && pages.len() > 1 {
+        return Err("--out is for one page; more are written as page-N.png".into());
+    }
+    if height.is_some() && widths.len() > 1 {
+        return Err("--height is for one width".into());
+    }
+    Ok(Pdf::Render { doc: doc.clone(), pages, widths, height, out, hold })
 }
 
 /// The size of page `page` (from 1) from its document's runs of sizes.
@@ -65,7 +101,7 @@ fn page_size(sizes: &[PageSizes], page: u32) -> Option<(f32, f32)> {
 }
 
 pub async fn run(bus: &Client, what: Pdf, out: &mut impl Write) -> Result<(), String> {
-    let Pdf::Render { doc, page, width, height, out: path } = what;
+    let Pdf::Render { doc, pages: list, widths, height, out: path, hold } = what;
     let started = Instant::now();
     let mut open =
         bus.request_stream(SERVICE, method::OPEN, json!({"doc": doc})).await.map_err(|e| e.to_string())?;
@@ -73,15 +109,71 @@ pub async fn run(bus: &Client, what: Pdf, out: &mut impl Write) -> Result<(), St
         DocEvent::Opened { id, pages, sizes } => (id, pages, sizes),
         other => return Err(format!("pdfd said {other:?} before opening it")),
     };
-    let opened = started.elapsed();
-    let (pw, ph) = page_size(&sizes, page).ok_or(format!("it has {pages} pages"))?;
-    let height = height.unwrap_or_else(|| ((width as f32 * ph / pw).round() as u32).clamp(1, wire::MAX_SIDE));
-    let asked = Instant::now();
-    let params = json!({"id": surface_id(&id, page), "width": width, "height": height});
-    let mut attach =
-        bus.request_stream(SERVICE, wire::method::ATTACH, params).await.map_err(|e| e.to_string())?;
-    let mut buffer: Option<(File, u32)> = None;
-    let rgba = loop {
+    writeln!(out, "{doc}: {pages} pages, opened in {} ms", started.elapsed().as_millis())
+        .map_err(|e| e.to_string())?;
+    // Pages kept attached for `hold`.
+    let mut held = Vec::new();
+    for page in list {
+        let (pw, ph) = page_size(&sizes, page).ok_or(format!("it has {pages} pages"))?;
+        let mut attach: Option<Stream> = None;
+        let mut buffer: Option<(File, u32)> = None;
+        for &width in &widths {
+            let height =
+                height.unwrap_or_else(|| ((width as f32 * ph / pw).round() as u32).clamp(1, wire::MAX_SIDE));
+            let params = json!({"id": surface_id(&id, page), "width": width, "height": height});
+            let asked = Instant::now();
+            let stream = match attach.as_mut() {
+                Some(s) => {
+                    bus.request(SERVICE, wire::method::RESIZE, params).await.map_err(|e| e.to_string())?;
+                    s
+                }
+                None => attach.insert(
+                    bus.request_stream(SERVICE, wire::method::ATTACH, params)
+                        .await
+                        .map_err(|e| e.to_string())?,
+                ),
+            };
+            let rgba = frame(stream, &mut open, &mut buffer, page, width, height).await?;
+            let drawn = asked.elapsed();
+            let file = match &path {
+                Some(p) => p.clone(),
+                None if widths.len() > 1 => PathBuf::from(format!("page-{page}-{width}.png")),
+                None => PathBuf::from(format!("page-{page}.png")),
+            };
+            write_png(&file, width, height, &rgba).map_err(|e| format!("{}: {e}", file.display()))?;
+            writeln!(
+                out,
+                "{} ({width}x{height}): page {page}, drawn in {} ms",
+                file.display(),
+                drawn.as_millis()
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if hold.is_some() {
+            held.extend(attach);
+        }
+    }
+    if let Some(secs) = hold {
+        writeln!(out, "holding {} pages for {secs} s", held.len()).map_err(|e| e.to_string())?;
+        out.flush().map_err(|e| e.to_string())?;
+        tokio::time::sleep(Duration::from_secs(secs)).await;
+    }
+    Ok(())
+}
+
+/// The next frame of `page`, `width` × `height`, on its surface's stream: a new
+/// buffer comes first when the size changed.
+async fn frame(
+    attach: &mut Stream,
+    open: &mut Stream,
+    buffer: &mut Option<(File, u32)>,
+    page: u32,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let deadline = tokio::time::Instant::now() + WAIT;
+    let mut sized = false;
+    loop {
         tokio::select! {
             part = attach.next_with_fds() => {
                 let (part, mut fds) = match part {
@@ -95,36 +187,26 @@ pub async fn run(bus: &Client, what: Pdf, out: &mut impl Write) -> Result<(), St
                             return Err(format!("pdfd sent a {w}x{h} buffer for a {width}x{height} page"));
                         }
                         let fd = fds.pop().ok_or("pdfd sent no buffer")?;
-                        buffer = Some((File::from(fd), stride));
+                        *buffer = Some((File::from(fd), stride));
+                        sized = true;
                     }
-                    SurfacePart::Frame { .. } => {
+                    SurfacePart::Frame { .. } if sized => {
                         let (file, stride) = buffer.as_ref().ok_or("a frame before any buffer")?;
-                        break read_rows(file, *stride, width, height).map_err(|e| e.to_string())?;
+                        return read_rows(file, *stride, width, height).map_err(|e| e.to_string());
                     }
-                    SurfacePart::Clipboard { .. } => {}
+                    SurfacePart::Frame { .. } | SurfacePart::Clipboard { .. } => {}
                 }
             }
-            event = next(&mut open) => match event? {
+            event = next(open) => match event? {
                 DocEvent::Failed { page: p, reason } if p == page => return Err(format!("page {page}: {reason}")),
                 DocEvent::Crashed { reason } => return Err(reason),
                 _ => {}
             },
-            () = tokio::time::sleep(WAIT.saturating_sub(started.elapsed())) => {
+            () = tokio::time::sleep_until(deadline) => {
                 return Err(format!("no page after {} s", WAIT.as_secs()));
             }
         }
-    };
-    let drawn = asked.elapsed();
-    let path = path.unwrap_or_else(|| PathBuf::from(format!("page-{page}.png")));
-    write_png(&path, width, height, &rgba).map_err(|e| format!("{}: {e}", path.display()))?;
-    writeln!(
-        out,
-        "{} ({width}x{height}): page {page} of {pages}, opened in {} ms, drawn in {} ms",
-        path.display(),
-        opened.as_millis(),
-        drawn.as_millis()
-    )
-    .map_err(|e| e.to_string())
+    }
 }
 
 /// The next part of `open`'s stream.
@@ -169,10 +251,11 @@ mod tests {
             parse("render", &args(&["d1", "3"]), &flags),
             Ok(Pdf::Render {
                 doc: "d1".into(),
-                page: 3,
-                width: 800,
+                pages: vec![3],
+                widths: vec![800],
                 height: None,
-                out: Some("p.png".into())
+                out: Some("p.png".into()),
+                hold: None
             })
         );
         assert!(parse("render", &args(&["d1", "0"]), &[]).is_err(), "pages count from 1");
@@ -180,6 +263,26 @@ mod tests {
         assert!(parse("render", &args(&["d1", "1"]), &[("width".into(), "99999".into())]).is_err());
         assert!(parse("render", &args(&["d1", "1"]), &[("dpi".into(), "2".into())]).is_err());
         assert!(parse("draw", &args(&["d1", "1"]), &[]).is_err());
+    }
+
+    #[test]
+    fn render_takes_runs_of_pages_widths_to_zoom_through_and_a_hold() {
+        let flags = vec![("width".into(), "600,1200".into()), ("hold".into(), "30".into())];
+        assert_eq!(
+            parse("render", &args(&["d1", "1-3,7"]), &flags),
+            Ok(Pdf::Render {
+                doc: "d1".into(),
+                pages: vec![1, 2, 3, 7],
+                widths: vec![600, 1200],
+                height: None,
+                out: None,
+                hold: Some(30)
+            })
+        );
+        assert!(parse("render", &args(&["d1", "3-1"]), &[]).is_err(), "a run goes up");
+        assert!(parse("render", &args(&["d1", "1-5000"]), &[]).is_err(), "too many pages");
+        assert!(parse("render", &args(&["d1", "1-2"]), &[("out".into(), "p.png".into())]).is_err());
+        assert!(parse("render", &args(&["d1", "1"]), &[("hold".into(), "soon".into())]).is_err());
     }
 
     #[test]
