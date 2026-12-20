@@ -158,6 +158,23 @@ struct Library {
 impl Library {
     fn load(path: &Path) -> Result<Library, String> {
         let name = CString::new(path.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
+        // llama.cpp's own libraries beside it (a copy pushed to a device by hand,
+        // outside the system's library path) are loaded first, so it finds them.
+        if let Some(dir) = path.parent() {
+            for lib in ["libggml-base", "libggml-cpu", "libggml", "libllama"] {
+                let beside = dir.join(if cfg!(target_os = "macos") {
+                    format!("{lib}.dylib")
+                } else {
+                    format!("{lib}.so.1")
+                });
+                if let Ok(c) = CString::new(beside.as_os_str().as_encoded_bytes())
+                    && beside.exists()
+                {
+                    // SAFETY: dlopen takes a C string.
+                    unsafe { libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL) };
+                }
+            }
+        }
         // SAFETY: dlopen and dlsym take C strings; the symbols are the C functions
         // of llm.c, whose types these are.
         unsafe {
