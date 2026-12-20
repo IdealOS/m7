@@ -291,9 +291,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // layout, which can change what's drawn.
         desktop.tick(display.next_vblank());
         // Big pictures go up a strip a frame, then show (#373).
-        let held = desktop.held_uploads();
-        if !held.is_empty() {
-            let done = target.upload_ahead(&held, crate::decode::STRIP_BYTES);
+        let waiting = desktop.held_uploads();
+        if !waiting.is_empty() {
+            let done = target.upload_ahead(&waiting, crate::decode::STRIP_BYTES);
             desktop.uploaded(&done);
         }
         if let Some(b) = &bridge {
