@@ -83,7 +83,7 @@ await openWindow({ title: "Ask", width: 860, height: 640, style }, () => {
   const checkModel = () =>
     void request<{ model: string | null }>("model", "chat_status")
       .then((s) => setModel(s.model))
-      .catch(() => setModel(null));
+      .catch(() => setModel(undefined));
   checkModel();
 
   // Keep the newest words in view as they come.
