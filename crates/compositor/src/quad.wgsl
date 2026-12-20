@@ -155,6 +155,13 @@ fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<
     if (params.y < 0.0) {
         return inset_shadow(local, size, fill, border_color.xyz, params);
     }
+    return shade_outside(local, size, fill, border_color, params);
+}
+
+// shade() for a quad that's no inset shadow. Its own function for fs_main,
+// whose gradients are never inset shadows: with inset_shadow()'s code, the
+// Pi's GPU ran that shader on half the threads.
+fn shade_outside(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec3<f32>) -> vec4<f32> {
     let blur = params.z;
     if (blur > 0.0) {
         let half = max(size * 0.5 - vec2<f32>(blur), vec2<f32>(0.0));
@@ -380,6 +387,10 @@ fn gradient_quad(in: GIn, full: bool) -> vec4<f32> {
             return shade_dashed(local, in.rect.zw, fill(in, full), border_color, in.params.y, c[0], c[1], exact - 1.0, true);
         }
         return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1]);
+    }
+    // An inset shadow only in the full shader (see shade_outside()).
+    if (!full) {
+        return shade_outside(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
     }
     return shade(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
 }
