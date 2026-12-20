@@ -37,9 +37,14 @@ export function minimizeEffect(value: unknown): "scale" | "genie" {
 export const GPU_OVERLAP_KEY = "display.gpu_overlap";
 
 /** Whether the compositor shows the desktop background on a display layer of its
- * own, under the windows, so frames needn't draw it. Off with no document; on only
- * for the value `true`. */
+ * own, under the windows, so frames needn't draw it. On with no document; with one,
+ * on only for the value `true`, as the compositor reads it. */
 export const BACKGROUND_PLANE_KEY = "display.background_plane";
+
+/** Whether the background plane is on, by its setting's document. */
+export function backgroundPlaneOn(doc: { data: { value?: unknown } } | undefined): boolean {
+  return doc === undefined || doc.data.value === true;
+}
 
 /** How long without input before the display sleeps by itself, in whole minutes;
  * `0` is never. The compositor sleeps after `DEFAULT_SLEEP_MINUTES` without it. */

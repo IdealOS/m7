@@ -101,6 +101,7 @@ import {
   CANDY_CANE_KEY,
   GPU_OVERLAP_KEY,
   BACKGROUND_PLANE_KEY,
+  backgroundPlaneOn,
   MINIMIZE_CHOICES,
   MINIMIZE_EFFECT_KEY,
   minimizeEffect,
@@ -731,12 +732,12 @@ function displaySection(shown: () => boolean): UiNode {
     errorFor(GPU_OVERLAP_KEY),
     muted("Starts the next frame while the graphics chip is still drawing this one, so windows resize more smoothly. Watch for flicker or half-drawn frames."),
     toggle({
-      label: "Show the background on a display layer of its own (experimental)",
-      checked: on(BACKGROUND_PLANE_KEY),
+      label: "Show the background on a display layer of its own",
+      checked: () => backgroundPlaneOn(setting(BACKGROUND_PLANE_KEY)),
       onChange: (v) => void save(BACKGROUND_PLANE_KEY, v),
     }),
     errorFor(BACKGROUND_PLANE_KEY),
-    muted("The display shows the background under the windows, so the graphics chip doesn't draw it every frame. Window edges and shadows may look a little darker. Snowy backgrounds and screen sharing still draw it the usual way."),
+    muted("The display shows the background under the windows, so the graphics chip doesn't draw it every frame. Window edges and shadows may look a little darker. Screen sharing still draws it the usual way."),
   );
 }
 

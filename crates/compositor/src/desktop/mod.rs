@@ -1055,7 +1055,8 @@ pub struct Desktop {
     /// `--gpu-overlap on` until it's read.
     gpu_overlap: bool,
     /// The KMS backend shows the frame on an overlay plane over the background (the
-    /// `display.background_plane` setting, or `--background-plane on` until it's read).
+    /// `display.background_plane` setting, or `--background-plane` until it's read;
+    /// on by default).
     background_plane: bool,
     /// Tint text by how it's drawn (the `display.curve_text_overlay` setting).
     /// The backends' renderers follow it.
@@ -1209,7 +1210,7 @@ impl Desktop {
             buffered_opaque: false,
             buffered_direct_resize: false,
             gpu_overlap: false,
-            background_plane: false,
+            background_plane: true,
             curve_overlay: false,
             curve_threshold: crate::curves::THRESHOLD,
             frame_stats: protocol::scene::FrameStats::default(),
