@@ -219,7 +219,9 @@ fn blurSrc(uv: vec2f, radiusCss: f32) -> vec4f {
   return blurSrcDisk(uv, cssToUV(vec2f(radiusCss)));
 }
 fn blurBg(suv: vec2f, radiusCss: f32) -> vec4f {
-  if (FAST_BLUR_BG && radiusCss > 0.0) {
+  // (Each path returns without the disk, so an effect made ahead has no loop.)
+  if (FAST_BLUR_BG) {
+    if (radiusCss <= 0.0) { return bgScreen(suv); }
     return textureSampleLevel(blur_bg, backdrop_samp, (suv - blurMap.bg.xy) * blurMap.bg.zw, 0.0);
   }
   return blurTex(backdrop, suv, vec2f(radiusCss) * displayScale() / screenRes());
