@@ -14,6 +14,7 @@ pub mod discover;
 pub mod docs;
 pub mod engine;
 pub mod jsonfeed;
+pub mod opml;
 pub mod rss;
 pub mod state;
 pub mod worker;
@@ -27,7 +28,10 @@ use protocol::BusError;
 use protocol::activity::Activity;
 use protocol::bus::code as bus_code;
 use protocol::db;
-use protocol::feed::{LoadArticleParams, LoadPictureParams, RefreshParams, SERVICE, StatusResult, method};
+use protocol::feed::{
+    ImportOpmlParams, LoadArticleParams, LoadPictureParams, MAX_OPML_BYTES, RefreshParams, SERVICE,
+    StatusResult, method,
+};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 
@@ -141,6 +145,19 @@ impl Shared {
                         // Its pictures, for the new tree, at the next look.
                         self.wake.notify_one();
                         Ok(json!({}))
+                    }
+                    Err(why) => Err(error(bus_code::BAD_REQUEST, why)),
+                }
+            }
+            method::IMPORT_OPML => {
+                let p: ImportOpmlParams = parse(params)?;
+                if p.opml.len() > MAX_OPML_BYTES {
+                    return Err(error(bus_code::BAD_REQUEST, "That subscription list is too big."));
+                }
+                match self.engine.import_opml(p.opml).await {
+                    Ok(r) => {
+                        self.wake.notify_one();
+                        Ok(to_value(r))
                     }
                     Err(why) => Err(error(bus_code::BAD_REQUEST, why)),
                 }

@@ -95,6 +95,20 @@ pub fn is_http(url: &str) -> bool {
     url.trim().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"))
 }
 
+/// Whether `url` is a web address (`https:` or `http:`).
+pub fn is_web(url: &str) -> bool {
+    let url = url.trim();
+    is_http(url) || url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"))
+}
+
+/// A feed's address as feeds are compared: scheme, case and a final slash
+/// ignored, as the Feeds app does.
+fn same_feed(url: &str) -> String {
+    let u = url.trim().to_ascii_lowercase();
+    let u = u.strip_prefix("https://").or_else(|| u.strip_prefix("http://")).unwrap_or(&u);
+    u.trim_end_matches('/').to_string()
+}
+
 /// A feed's address as fetched: an `http:` one is tried once as `https:`.
 pub fn fetch_url(url: &str) -> String {
     let url = url.trim();
@@ -266,6 +280,21 @@ impl<D: Docs> Engine<D> {
                     .unwrap_or_else(|e| Err(e.to_string()));
                 match parsed {
                     Ok(p) if !p.discovered.is_empty() => self.discovered(feed, &r.url, &p.discovered).await,
+                    Ok(p) if !p.subscriptions.is_empty() => {
+                        // A subscription list rather than a feed: subscribe
+                        // to what it names, in place of this Feed.
+                        log::info!("feedd: {} is a subscription list", r.url);
+                        match self.subscribe_all(&p.subscriptions).await {
+                            Ok(_) => {
+                                if let Err(e) = self.docs.delete(&feed.id).await {
+                                    log::warn!("feedd: couldn't delete a subscription list's Feed: {e}");
+                                }
+                            }
+                            Err(e) => {
+                                self.failed(feed, format!("Couldn't subscribe to its feeds: {e}"), None).await
+                            }
+                        }
+                    }
                     Ok(p) => {
                         if let Err(e) = self.apply(feed, &p).await {
                             log::warn!("feedd: couldn't keep {}'s items: {e}", r.url);
@@ -305,6 +334,44 @@ impl<D: Docs> Engine<D> {
             }
             Err(e) => self.failed(feed, words(&e), None).await,
         }
+    }
+
+    /// Subscribe to each of `subs` not already subscribed to: a Feed each,
+    /// with its title. Returns how many were new.
+    pub async fn subscribe_all(&self, subs: &[crate::opml::Subscription]) -> Result<usize, String> {
+        let feeds = self
+            .docs
+            .query(Query { limit: Some(10_000), fields: vec!["url".into()], ..Query::all(FEED) })
+            .await?;
+        let mut have: BTreeSet<String> =
+            feeds.iter().filter_map(|f| f.data.get("url").and_then(Value::as_str)).map(same_feed).collect();
+        let mut added = 0;
+        for sub in subs {
+            if !is_web(&sub.url) || !have.insert(same_feed(&sub.url)) {
+                continue;
+            }
+            let mut data = Map::new();
+            put(&mut data, "url", sub.url.trim());
+            put(&mut data, "title", &sub.title);
+            self.docs.create(FEED, data).await?;
+            added += 1;
+        }
+        Ok(added)
+    }
+
+    /// `import_opml`: read `opml`, a subscription list, in the worker, and
+    /// subscribe to the feeds it names that aren't subscribed to yet.
+    pub async fn import_opml(&self, opml: String) -> Result<protocol::feed::ImportOpmlResult, String> {
+        let read = self.read.clone();
+        let parsed = tokio::task::spawn_blocking(move || read("", opml.as_bytes()))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+        let subs = match parsed {
+            Ok(p) if !p.subscriptions.is_empty() => p.subscriptions,
+            Ok(_) | Err(_) => return Err("This isn't a subscription list (OPML) Feeds can read.".into()),
+        };
+        let added = self.subscribe_all(&subs).await.map_err(|e| format!("Couldn't subscribe: {e}"))?;
+        Ok(protocol::feed::ImportOpmlResult { found: subs.len(), added })
     }
 
     /// A web page was fetched rather than a feed, naming `found`: the Feed
@@ -1102,6 +1169,62 @@ mod tests {
         let before = pages();
         e.refresh(None, true).await.unwrap();
         assert_eq!(pages(), before);
+    }
+
+    const OPML: &str = r#"<opml version="2.0"><body><outline text="Folder">
+<outline text="Tram" xmlUrl="https://tram.example/feed.xml"/>
+<outline text="Go" title="The Go Blog" xmlUrl="https://go.dev/blog/feed.atom"/></outline>
+<outline text="Old" xmlUrl="http://old.example/rss/"/></body></opml>"#;
+
+    async fn feed_urls(e: &Engine<StoreDocs>) -> Vec<(String, String)> {
+        let mut v: Vec<(String, String)> = e
+            .docs
+            .query(Query::all(FEED))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|d| {
+                let s = |k: &str| d.data.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                (s("url"), s("title"))
+            })
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[tokio::test]
+    async fn an_opml_list_subscribes_to_new_feeds_only() {
+        let web = Arc::new(Web::default());
+        let e = engine(web, Arc::new(Mutex::new(CLOCK)));
+        e.docs.create(FEED, data(json!({"url": "https://old.example/rss"}))).await.unwrap();
+        let r = e.import_opml(OPML.into()).await.unwrap();
+        assert_eq!((r.found, r.added), (3, 2));
+        assert_eq!(
+            feed_urls(&e).await,
+            [
+                ("https://go.dev/blog/feed.atom".into(), "The Go Blog".into()),
+                ("https://old.example/rss".into(), String::new()),
+                ("https://tram.example/feed.xml".into(), "Tram".into()),
+            ]
+        );
+        // Again: nothing new.
+        assert_eq!(e.import_opml(OPML.into()).await.unwrap().added, 0);
+        assert!(e.import_opml("<rss><channel/></rss>".into()).await.is_err());
+        assert!(e.import_opml("nonsense".into()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_feed_whose_address_is_a_list_becomes_its_feeds() {
+        let web = Arc::new(Web::default());
+        web.rss("https://me.example/subscriptions.opml", OPML);
+        let e = engine(web, Arc::new(Mutex::new(CLOCK)));
+        e.docs.create(FEED, data(json!({"url": "https://me.example/subscriptions.opml"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        let urls: Vec<String> = feed_urls(&e).await.into_iter().map(|(u, _)| u).collect();
+        assert_eq!(
+            urls,
+            ["http://old.example/rss/", "https://go.dev/blog/feed.atom", "https://tram.example/feed.xml"]
+        );
     }
 
     #[tokio::test]

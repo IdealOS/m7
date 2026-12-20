@@ -268,3 +268,96 @@ impl std::fmt::Debug for ConnectParams {
         f.debug_struct("ConnectParams").field("client_id", &self.client_id).finish_non_exhaustive()
     }
 }
+
+/// Properties that change nothing in a mail reader's static picture of an
+/// email, by their standard names: text sizing on phones, font smoothing,
+/// focus outlines, the pointer, selection, transitions, printing. `osctl
+/// mail css` lists the CSS tally's rows for these (and Outlook's own
+/// `mso-…` and premailer's `-premailer-…`) apart from the rest, so the
+/// ranked list starts with what changes how mail looks.
+const CSS_NO_EFFECT: &[&str] = &[
+    "text-size-adjust",
+    "interpolation-mode",
+    "font-smoothing",
+    "osx-font-smoothing",
+    "text-rendering",
+    "tap-highlight-color",
+    "cursor",
+    "outline",
+    "outline-offset",
+    "outline-style",
+    "outline-width",
+    "outline-color",
+    "user-select",
+    "pointer-events",
+    "caret-color",
+    "resize",
+    "touch-action",
+    "scroll-behavior",
+    "will-change",
+    "transition",
+    "transition-property",
+    "transition-duration",
+    "transition-timing-function",
+    "transition-delay",
+    "appearance",
+    "speak",
+    "page-break-before",
+    "page-break-after",
+    "page-break-inside",
+    "break-before",
+    "break-after",
+    "break-inside",
+    "orphans",
+    "widows",
+];
+
+/// Whether a CSS tally row (a feature name as maild counts it, such as
+/// "property `-webkit-text-size-adjust`") is a property that changes
+/// nothing in a mail reader (see [`CSS_NO_EFFECT`]).
+pub fn css_no_effect(feature: &str) -> bool {
+    let Some(name) = feature.strip_prefix("property `").and_then(|f| f.strip_suffix('`')) else {
+        return false;
+    };
+    if name.starts_with("mso-") || name.starts_with("-premailer-") {
+        return true;
+    }
+    let bare = ["-webkit-", "-moz-", "-ms-", "-o-"].iter().find_map(|p| name.strip_prefix(p)).unwrap_or(name);
+    CSS_NO_EFFECT.contains(&bare)
+}
+
+#[cfg(test)]
+mod css_tests {
+    use super::css_no_effect;
+
+    #[test]
+    fn no_effect_rows_are_properties_a_reader_never_draws() {
+        for f in [
+            "property `-webkit-text-size-adjust`",
+            "property `-ms-text-size-adjust`",
+            "property `mso-hide`",
+            "property `mso-table-lspace`",
+            "property `-premailer-width`",
+            "property `-ms-interpolation-mode`",
+            "property `cursor`",
+            "property `outline`",
+            "property `-webkit-font-smoothing`",
+            "property `-moz-osx-font-smoothing`",
+            "property `transition`",
+        ] {
+            assert!(css_no_effect(f), "{f}");
+        }
+        for f in [
+            "property `position`",
+            "property `box-shadow`",
+            "property `-webkit-border-radius`",
+            "property (other)",
+            "value `outline: none`",
+            "value `display: flex`, approximated",
+            "element `svg`",
+            "property `animation`",
+        ] {
+            assert!(!css_no_effect(f), "{f}");
+        }
+    }
+}

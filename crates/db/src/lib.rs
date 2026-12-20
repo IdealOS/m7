@@ -197,6 +197,72 @@ const MIGRATIONS: &[&str] = &[
     // prefix indexes so a one- or two-letter prefix is quick. Documents there
     // already are given theirs after opening, a batch at a time.
     find::SCHEMA,
+    // 11: a row of the few fields questions ask about for each live email (see
+    // `sql`'s `emails` view), kept in step with doc_json by triggers. Counting
+    // unread mail read every email's JSON before, many seconds on the Pi; this
+    // reads a few MB.
+    "CREATE TABLE email_rows (
+        doc            INTEGER PRIMARY KEY REFERENCES documents (doc),
+        sender_name    TEXT,
+        sender_address TEXT,
+        subject        TEXT,
+        date           INTEGER,    -- ms since the epoch
+        is_read        INTEGER NOT NULL,
+        is_starred     INTEGER NOT NULL,
+        category       TEXT
+    ) STRICT;
+    CREATE INDEX email_rows_date ON email_rows (date);
+    CREATE INDEX email_rows_read ON email_rows (is_read, date);
+    CREATE INDEX email_rows_category ON email_rows (category COLLATE NOCASE, date);
+    CREATE INDEX email_rows_sender ON email_rows (sender_address COLLATE NOCASE);
+    CREATE TRIGGER email_rows_insert AFTER INSERT ON doc_json WHEN NEW.type = 'Email' BEGIN
+        DELETE FROM email_rows WHERE doc = NEW.doc;
+        INSERT INTO email_rows VALUES (NEW.doc, NEW.json ->> '$.from.name',
+        NEW.json ->> '$.from.address',
+        NEW.json ->> '$.subject',
+        NEW.json ->> '$.date',
+        CASE WHEN NEW.json ->> '$.read' = 0 THEN 0 ELSE 1 END,
+        EXISTS (SELECT 1 FROM json_each(NEW.json, '$.labels') WHERE value = 'STARRED'),
+        CASE
+            WHEN EXISTS (SELECT 1 FROM json_each(NEW.json, '$.labels') WHERE value = 'SENT') THEN 'sent'
+            ELSE coalesce(NEW.json ->> '$.category', (
+                SELECT lower(substr(value, 10)) FROM json_each(NEW.json, '$.labels')
+                WHERE value IN ('CATEGORY_PERSONAL', 'CATEGORY_SOCIAL', 'CATEGORY_PROMOTIONS',
+                                'CATEGORY_UPDATES', 'CATEGORY_FORUMS')))
+        END);
+    END;
+    CREATE TRIGGER email_rows_update AFTER UPDATE OF json ON doc_json WHEN NEW.type = 'Email' BEGIN
+        DELETE FROM email_rows WHERE doc = NEW.doc;
+        INSERT INTO email_rows VALUES (NEW.doc, NEW.json ->> '$.from.name',
+        NEW.json ->> '$.from.address',
+        NEW.json ->> '$.subject',
+        NEW.json ->> '$.date',
+        CASE WHEN NEW.json ->> '$.read' = 0 THEN 0 ELSE 1 END,
+        EXISTS (SELECT 1 FROM json_each(NEW.json, '$.labels') WHERE value = 'STARRED'),
+        CASE
+            WHEN EXISTS (SELECT 1 FROM json_each(NEW.json, '$.labels') WHERE value = 'SENT') THEN 'sent'
+            ELSE coalesce(NEW.json ->> '$.category', (
+                SELECT lower(substr(value, 10)) FROM json_each(NEW.json, '$.labels')
+                WHERE value IN ('CATEGORY_PERSONAL', 'CATEGORY_SOCIAL', 'CATEGORY_PROMOTIONS',
+                                'CATEGORY_UPDATES', 'CATEGORY_FORUMS')))
+        END);
+    END;
+    CREATE TRIGGER email_rows_delete AFTER DELETE ON doc_json WHEN OLD.type = 'Email' BEGIN
+        DELETE FROM email_rows WHERE doc = OLD.doc;
+    END;
+    INSERT INTO email_rows SELECT doc, json ->> '$.from.name',
+        json ->> '$.from.address',
+        json ->> '$.subject',
+        json ->> '$.date',
+        CASE WHEN json ->> '$.read' = 0 THEN 0 ELSE 1 END,
+        EXISTS (SELECT 1 FROM json_each(json, '$.labels') WHERE value = 'STARRED'),
+        CASE
+            WHEN EXISTS (SELECT 1 FROM json_each(json, '$.labels') WHERE value = 'SENT') THEN 'sent'
+            ELSE coalesce(json ->> '$.category', (
+                SELECT lower(substr(value, 10)) FROM json_each(json, '$.labels')
+                WHERE value IN ('CATEGORY_PERSONAL', 'CATEGORY_SOCIAL', 'CATEGORY_PROMOTIONS',
+                                'CATEGORY_UPDATES', 'CATEGORY_FORUMS')))
+        END FROM doc_json WHERE type = 'Email';",
 ];
 
 const SCHEMA_VERSION: i64 = 1 + MIGRATIONS.len() as i64;

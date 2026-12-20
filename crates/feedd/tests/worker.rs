@@ -47,3 +47,14 @@ fn the_worker_finds_an_items_article() {
     let none = feedd::worker::run_with(worker, &url, b"<html><body><p>Hi.</p></body></html>", false);
     assert!(none.is_err());
 }
+
+#[test]
+fn the_worker_reads_a_subscription_list() {
+    let p = run(br#"<opml version="2.0"><body><outline text="Go" xmlUrl="https://go.dev/blog/feed.atom"/>
+<outline text="Nope" xmlUrl="file:///etc/passwd"/></body></opml>"#)
+    .unwrap();
+    assert!(p.items.is_empty());
+    let subs: Vec<_> = p.subscriptions.iter().map(|s| (s.url.as_str(), s.title.as_str())).collect();
+    assert_eq!(subs, [("https://go.dev/blog/feed.atom", "Go")]);
+    assert!(run(b"<opml><body/></opml>").is_err());
+}

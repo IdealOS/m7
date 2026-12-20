@@ -30,21 +30,16 @@ pub const VIEWS: [(&str, &str, &str); 3] = [
     (
         "emails",
         "Email",
-        "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
-            json ->> '$.from.name' COLLATE NOCASE AS sender_name,
-            json ->> '$.from.address' COLLATE NOCASE AS sender_address,
-            json ->> '$.subject' COLLATE NOCASE AS subject,
-            strftime('%Y-%m-%d %H:%M', (json ->> '$.date') / 1000, 'unixepoch', 'localtime') AS date,
-            CASE WHEN json ->> '$.read' = 0 THEN 0 ELSE 1 END AS is_read,
-            EXISTS (SELECT 1 FROM json_each(d.json, '$.labels') WHERE value = 'STARRED') AS is_starred,
-            CASE
-                WHEN EXISTS (SELECT 1 FROM json_each(d.json, '$.labels') WHERE value = 'SENT') THEN 'sent'
-                ELSE coalesce(json ->> '$.category', (
-                    SELECT lower(substr(value, 10)) FROM json_each(d.json, '$.labels')
-                    WHERE value IN ('CATEGORY_PERSONAL', 'CATEGORY_SOCIAL', 'CATEGORY_PROMOTIONS',
-                                    'CATEGORY_UPDATES', 'CATEGORY_FORUMS')))
-            END COLLATE NOCASE AS category
-        FROM doc_json AS d WHERE type = 'Email'",
+        // email_rows (migration 11) keeps these fields of each live email.
+        "SELECT (SELECT id FROM documents WHERE documents.doc = e.doc) AS id,
+            sender_name COLLATE NOCASE AS sender_name,
+            sender_address COLLATE NOCASE AS sender_address,
+            subject COLLATE NOCASE AS subject,
+            strftime('%Y-%m-%d %H:%M', date / 1000, 'unixepoch', 'localtime') AS date,
+            is_read,
+            is_starred,
+            category COLLATE NOCASE AS category
+        FROM email_rows AS e",
     ),
     (
         "contacts",

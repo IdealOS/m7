@@ -10,9 +10,11 @@ import {
   feedUrl,
   fullDate,
   htmlImages,
+  importedText,
   itemOf,
   loadButton,
   loadProblem,
+  opmlOf,
   shownItems,
   sortedFeeds,
   subscribed,
@@ -116,4 +118,32 @@ test("pictures too big to fetch unasked offer a button that says how big", () =>
   assert.deepEqual(loadButton(10, { done: 5 }), { label: "Loading… 50%", progress: 0.5 });
   assert.equal(loadButton(0, { done: 3.2 * 1024 * 1024 }), "Loading… 3.2 MB");
   assert.equal(loadButton(0, { done: 0 }), "Loading…");
+});
+
+test("subscriptions export as OPML, escaped and in the sidebar's order", () => {
+  const f = (id: string, url: string, title: string, link = "") => ({ id, url, title, link, description: "", error: "", fullArticles: false });
+  const xml = opmlOf([f("b", "https://b.example/rss?x=1&y=2", "Zebra <News>", "https://b.example/"), f("a", "https://a.example/feed", "")]);
+  assert.equal(
+    xml,
+    [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<opml version="2.0">`,
+      `  <head><title>Feeds subscriptions</title></head>`,
+      `  <body>`,
+      `    <outline type="rss" text="a.example/feed" title="a.example/feed" xmlUrl="https://a.example/feed"/>`,
+      `    <outline type="rss" text="Zebra &lt;News&gt;" title="Zebra &lt;News&gt;" xmlUrl="https://b.example/rss?x=1&amp;y=2" htmlUrl="https://b.example/"/>`,
+      `  </body>`,
+      `</opml>`,
+      ``,
+    ].join("\n"),
+  );
+  assert.ok(!opmlOf([f("q", "https://q.example/", 'Say "hi"\nnow')]).includes("\nnow"));
+});
+
+test("an import says what it did", () => {
+  assert.equal(importedText({ found: 3, added: 3 }), "Subscribed to 3 feeds.");
+  assert.equal(importedText({ found: 1, added: 1 }), "Subscribed to 1 feed.");
+  assert.equal(importedText({ found: 5, added: 2 }), "Subscribed to 2 feeds. You already followed the other 3.");
+  assert.equal(importedText({ found: 4, added: 0 }), "You already follow all 4 of its feeds.");
+  assert.equal(importedText({ found: 1, added: 0 }), "You already follow its feed.");
 });

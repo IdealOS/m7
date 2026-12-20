@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{atom, date, discover, jsonfeed, rss};
+use crate::{atom, date, discover, jsonfeed, opml, rss};
 
 /// The most feed the worker reads.
 pub const MAX_FEED_BYTES: usize = 8 * 1024 * 1024;
@@ -49,6 +49,10 @@ pub struct Parsed {
     /// article, as a simple HTML tree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub article: Option<Value>,
+    /// When what was fetched is an OPML subscription list: the feeds it names
+    /// (and no items).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subscriptions: Vec<opml::Subscription>,
 }
 
 /// One item, as a FeedItem keeps it (less `feed` and `read`).
@@ -120,6 +124,9 @@ pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
         return article(page, xml);
     }
     let base = simplehtml::url::Base::parse(url);
+    if opml::is_opml(xml) {
+        return Ok(Parsed { subscriptions: opml::parse(xml)?, ..Parsed::default() });
+    }
     let channel = match read(xml) {
         Ok(c) => c,
         Err(why) if discover::looks_like_html(xml) => {
@@ -346,6 +353,15 @@ pub fn checked(out: &[u8]) -> Result<Parsed, String> {
     p.items.retain(|i| !i.key.trim().is_empty());
     if let Some(tree) = p.article.take() {
         p.article = kept(tree);
+    }
+    p.subscriptions.truncate(opml::MAX_SUBSCRIPTIONS);
+    p.subscriptions.retain(|s| {
+        s.url.len() <= rss::MAX_URL
+            && crate::engine::is_web(&s.url)
+            && simplehtml::url::Base::parse(&s.url).is_some()
+    });
+    for s in &mut p.subscriptions {
+        s.title = cut(&s.title, rss::MAX_SHORT);
     }
     for it in &mut p.items {
         it.key = cut(&it.key, rss::MAX_URL);

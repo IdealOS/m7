@@ -33,6 +33,7 @@ import {
   requestWithProgress,
   scroll,
   setClipboard,
+  textArea,
   signal,
   split,
   textField,
@@ -52,6 +53,8 @@ import {
   loadButton,
   loadProblem,
   shownItems,
+  importedText,
+  opmlOf,
   sortedFeeds,
   subscribed,
   unreadCounts,
@@ -98,6 +101,10 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
   const [adding, setAdding] = signal(false);
   const [typed, setTyped] = signal("");
   const [problem, setProblem] = signal("");
+  /** The subscription list (OPML) being pasted in to import, or null. */
+  const [importing, setImporting] = signal<string | null>(null);
+  /** What an import or export did, in words. */
+  const [notice, setNotice] = signal("");
   const [confirming, setConfirming] = signal<string | null>(null);
   /** A web link that couldn't be opened in the Web app, shown to copy. */
   const [shownLink, setShownLink] = signal<string | null>(null);
@@ -176,6 +183,30 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
     setTyped("");
     setAdding(false);
   };
+  /** Subscribe to the feeds a pasted subscription list (OPML) names; feedd
+   * reads it, in its sandboxed worker. */
+  const importList = async () => {
+    const text = importing() ?? "";
+    setProblem("");
+    setNotice("");
+    if (text.trim() === "") return setProblem("Paste a subscription list first.");
+    try {
+      const r = await request<{ found?: number; added?: number }>("feed", "import_opml", { opml: text });
+      setNotice(importedText(r));
+      setImporting(null);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+  /** Copy every subscription as an OPML list, for another reader. */
+  const exportList = () => {
+    setProblem("");
+    const list = feeds();
+    setClipboard(opmlOf(list)).then(
+      () => setNotice(`Copied ${list.length === 1 ? "1 subscription" : `${list.length} subscriptions`} as OPML, to paste into another reader.`),
+      (e: Error) => setProblem(`Couldn’t copy them: ${e.message}`),
+    );
+  };
   const unsubscribe = (f: Feed) => {
     setConfirming(null);
     setChoice({ kind: "all" });
@@ -239,6 +270,17 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
         button({ label: "Cancel", onClick: () => (setAdding(false), setTyped(""), setProblem("")) }),
       ),
     ),
+    vstack(
+      { gap: 6, hidden: () => importing() === null },
+      label({ text: "Paste a subscription list (OPML) from another reader:", size: 12, color: "$muted" }),
+      textArea({ placeholder: "<opml> …", value: () => importing() ?? "", onChange: (t: string) => setImporting(t), h: 120 }),
+      hstack(
+        { gap: 6 },
+        button({ label: "Subscribe to all", class: "primary", onClick: () => void importList() }),
+        button({ label: "Cancel", onClick: () => (setImporting(null), setProblem("")) }),
+      ),
+    ),
+    label({ text: notice, size: 12, hidden: () => notice() === "" }),
     virtualList(
       {
         count: () => rows().length,
@@ -259,6 +301,11 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
         },
       },
       feedRow,
+    ),
+    hstack(
+      { gap: 6 },
+      button({ icon: "file-down", label: "Import", onClick: () => (setNotice(""), setImporting(importing() === null ? "" : null)) }),
+      button({ icon: "file-up", label: "Export", hidden: () => feeds().length === 0, onClick: exportList }),
     ),
     button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Feeds Help" }) }),
   );
