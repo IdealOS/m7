@@ -23,6 +23,7 @@ webimage = { path = "../webimage" }
 sandbox = { path = "../sandbox" }
 
 [dev-dependencies]
+libc = "0.2"
 busd = { path = "../busd" }
 db = { path = "../db" }
 dbd = { path = "../dbd" }
