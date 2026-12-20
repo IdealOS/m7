@@ -1434,7 +1434,13 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
         let mut spec = spec(effect("globe").unwrap(), 0.0, Some(load("day.jpg")));
         spec.backdrop = Some("cd".repeat(32));
         spec.backdrop_px = Some(load("night.jpg"));
-        spec.params = bg.globe_params(at, -8 * 3600).unwrap();
+        // Seen from GLOBE_HOME ("lat,lon"), or else from Pacific time's offset.
+        let home = std::env::var("GLOBE_HOME").ok().and_then(|s| {
+            let (a, b) = s.split_once(',')?;
+            Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+        });
+        let home = crate::background::Home { place: home, zone_city: None, utc_offset: -8 * 3600 };
+        spec.params = bg.globe_params(at, home).unwrap();
         // The whole picture, not just the globe's square, as the desktop shows it.
         spec.params["size"] = serde_json::json!(0.84);
         let mut layer = crate::scene::Layer::default();

@@ -81,3 +81,4 @@ pub mod transform;
 pub mod winanim;
 pub mod wm;
 pub mod yuv;
+pub mod zones;

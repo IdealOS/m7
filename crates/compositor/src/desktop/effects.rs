@@ -74,7 +74,21 @@ impl Desktop {
     /// The globe's effect parameters now, while the background is the globe.
     fn globe_params(&self) -> Option<Value> {
         let now = self.wall_clock();
-        self.background.globe_params(now, crate::shell::utc_offset(now, self.time_zone.as_ref()))
+        let home = background::Home {
+            place: self.home_place,
+            zone_city: self.zone_city,
+            utc_offset: crate::shell::utc_offset(now, self.time_zone.as_ref()),
+        };
+        self.background.globe_params(now, home)
+    }
+
+    /// Where the user is changed: the globe, if it shows, turns to face them now.
+    pub(super) fn globe_moved(&mut self) {
+        if self.scene.node(DESKTOP_PHOTO).is_some()
+            && let Some(params) = self.globe_params()
+        {
+            self.set(DESKTOP_PHOTO, json!({"params": params}));
+        }
     }
 
     /// Whether an animated background moves now. It pauses while the screen
