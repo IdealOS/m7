@@ -32,6 +32,7 @@ import {
 import { layout, pageTyped, percent, zoomIn, zoomOut, type Size, type Zoom } from "./layout.ts";
 import { entriesFrom } from "./contents.ts";
 import { details, DETAILS_WIDTH } from "./details.ts";
+import { finder, FIND_WIDTH } from "./find.ts";
 import { textSelection } from "./select.ts";
 import { outline, SIDEBAR_WIDTH } from "./outline.ts";
 import type { Places } from "./store.ts";
@@ -81,7 +82,7 @@ export async function openReader(doc: string, places: Places, place?: links.PdfP
   let actions: AppAction[] = [];
   // Shows a link's place: set once the pages are built.
   let go = (_: links.PdfPlace) => {};
-  const menu = ["app.copy-link", "app.details", "print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
+  const menu = ["find", "find-next", "find-previous", "app.copy-link", "app.details", "print", "zoom-in", "zoom-out", "zoom-reset"].map((action) => ({ action }));
   const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style, menu, actions: () => actions }, () =>
     pagesView({ doc, title, place, onGo: (g) => (go = g), data: info?.data, d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place), onActions: (a) => (actions = a) }),
   );
@@ -138,6 +139,8 @@ function pagesView(p: PagesProps): UiNode {
   // The title, author, summary and tags, beside the pages.
   const [showDetails, setShowDetails] = signal(false);
   const [detailsError, setDetailsError] = signal("");
+  // Finding words, beside the pages.
+  const [showFind, setShowFind] = signal(false);
   // Text selected on the pages, and links to it.
   const [selectError, setSelectError] = signal("");
   // Why pdfd gave up on the document (its worker kept failing), if it did.
@@ -154,7 +157,7 @@ function pagesView(p: PagesProps): UiNode {
   const [printRows, setPrintRows] = signal(0);
   const pagesView = memo(() => {
     const v = p.view();
-    return { width: v.width - (showOutline() ? SIDEBAR_WIDTH : 0) - (showDetails() ? DETAILS_WIDTH : 0), height: v.height - TOOLBAR - printRows() * printing.STATUS_ROW };
+    return { width: v.width - (showOutline() ? SIDEBAR_WIDTH : 0) - (showDetails() ? DETAILS_WIDTH : 0) - (showFind() ? FIND_WIDTH : 0), height: v.height - TOOLBAR - printRows() * printing.STATUS_ROW };
   }, (a, b) => a.width === b.width && a.height === b.height);
   const shape = memo(() => layout(zoom(), pagesView(), d.sizes));
   const selecting = textSelection({ doc: p.doc, title: p.title, d, scale: () => shape().scale, onError: setSelectError });
@@ -177,6 +180,20 @@ function pagesView(p: PagesProps): UiNode {
     selecting.show(place);
   };
   p.onGo(goToPlace);
+  const finding = finder({
+    doc: p.doc,
+    pages: d.pages,
+    shown: showFind,
+    onGo: (m) => {
+      setSelectError("");
+      go(m.page);
+      selecting.show({ page: m.page, text: m.hit }, { nth: m.nth, missing: `The match can't be marked on page ${m.page}: its text isn't where the page draws it.` });
+    },
+  });
+  const openFind = () => {
+    setShowFind(true);
+    finding.open();
+  };
   if (p.place) selecting.show(p.place);
   // The page stays: the effect above scrolls back to it at the new size.
   const keepPage = (z: Zoom) => setZoom(z);
@@ -191,6 +208,9 @@ function pagesView(p: PagesProps): UiNode {
   };
 
   p.onActions([
+    { id: "find", run: openFind },
+    { id: "find-next", run: () => finding.step(1) },
+    { id: "find-previous", run: () => finding.step(-1) },
     { id: "app.copy-link", label: "Copy Link", get enabled() { return selecting.any(); }, run: selecting.copyLink },
     { id: "app.details", label: "Show Details", run: () => setShowDetails(!showDetails()) },
     { id: "print", run: print },
@@ -267,6 +287,7 @@ function pagesView(p: PagesProps): UiNode {
       rect({ grow: 1, h: 1 }),
       button({ icon: "link", label: "Copy Link", hidden: () => !selecting.any(), onClick: selecting.copyLink }),
       button({ icon: "printer", label: "Print", onClick: print }),
+      button({ icon: "search", label: "Find", class: () => (showFind() ? "on" : ""), onClick: () => (showFind() ? setShowFind(false) : openFind()) }),
       button({ icon: "info", label: "Details", class: () => (showDetails() ? "on" : ""), onClick: () => setShowDetails(!showDetails()) }),
       textField({
         value: () => String(page()),
@@ -294,6 +315,7 @@ function pagesView(p: PagesProps): UiNode {
         vstack({ padding: 8, hidden: () => selectError() === "" }, label({ text: selectError, class: "err" })),
         list,
       ),
+      finding.node,
       details({ doc: p.doc, data: p.data, shown: showDetails, onError: setDetailsError }),
     ),
   );
