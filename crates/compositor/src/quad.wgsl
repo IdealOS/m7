@@ -369,9 +369,12 @@ fn gradient_quad(in: GIn, full: bool) -> vec4<f32> {
     let local = quad_pos(in.pos) - in.rect.xy;
     // Corners of their own (elliptical, or not all alike): only the full
     // shader has this code, as `full` is a constant in each.
-    // Or a border in dashes or dots: one more, or two.
-    let exact = gradients[in.instance].effects.y;
-    if (full && exact >= 1.0) {
+    // Or a border in dashes or dots: one more, or two. `full` comes first, and
+    // effects is read again inside: read once before the test, fs_main (full
+    // a constant false) kept that read and its register, and the Pi's GPU ran
+    // it on two threads, not four.
+    if (full && gradients[in.instance].effects.y >= 1.0) {
+        let exact = gradients[in.instance].effects.y;
         let c = gradients[in.instance].corners;
         if (exact > 1.5) {
             return shade_dashed(local, in.rect.zw, fill(in, full), border_color, in.params.y, c[0], c[1], exact - 1.0, true);
