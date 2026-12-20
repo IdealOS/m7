@@ -422,25 +422,25 @@ fn along_border(p: vec2<f32>, hm: vec2<f32>, tl: vec2<f32>, tr: vec2<f32>, br: v
     let bottom = to_bottom + 2.0 * hm.x - br.x - bl.x;
     let to_left = bottom + quarter(bl);
     let left = to_left + 2.0 * hm.y - bl.y - tl.y;
-    let c_tr = vec2<f32>(hm.x - tr.x, tr.y - hm.y);
-    if (p.x > c_tr.x && p.y < c_tr.y && tr.x > 0.0 && tr.y > 0.0) {
-        let v = (p - c_tr) / tr;
-        return top + atan2(v.x, -v.y) / quarter_turn * quarter(tr);
-    }
-    let c_br = hm - br;
-    if (p.x > c_br.x && p.y > c_br.y && br.x > 0.0 && br.y > 0.0) {
-        let v = (p - c_br) / br;
-        return right + atan2(v.y, v.x) / quarter_turn * quarter(br);
-    }
-    let c_bl = vec2<f32>(bl.x - hm.x, hm.y - bl.y);
-    if (p.x < c_bl.x && p.y > c_bl.y && bl.x > 0.0 && bl.y > 0.0) {
-        let v = (p - c_bl) / bl;
-        return bottom + atan2(-v.x, v.y) / quarter_turn * quarter(bl);
-    }
-    let c_tl = tl - hm;
-    if (p.x < c_tl.x && p.y < c_tl.y && tl.x > 0.0 && tl.y > 0.0) {
-        let v = (p - c_tl) / tl;
-        return left + atan2(-v.y, -v.x) / quarter_turn * quarter(tl);
+    // The corner of the quarter `p` is in, by its signs `s`: its radii, where
+    // its arc starts along the middle, its centre. Each corner's arc lies
+    // within its own quarter (its radii are at most `hm`), so only this one
+    // can hold `p`, and one atan2 does: the same to the bit as trying each
+    // corner in turn, as its arguments are the same up to their signs.
+    let s = select(vec2<f32>(-1.0), vec2<f32>(1.0), p > vec2<f32>(0.0));
+    let right_side = s.x > 0.0;
+    let r = select(select(tl, bl, s.y > 0.0), select(tr, br, s.y > 0.0), right_side);
+    let start = select(select(left, bottom, s.y > 0.0), select(top, right, s.y > 0.0), right_side);
+    let c = s * (hm - r);
+    if (s.x * (p.x - c.x) > 0.0 && s.y * (p.y - c.y) > 0.0 && r.x > 0.0 && r.y > 0.0) {
+        // Clockwise from where its arc starts: the quarter turned to the top
+        // right's, as the top right's and bottom left's are mirror images of
+        // the others across a diagonal.
+        let w = s * (p - c) / r;
+        let swap = s.x * s.y > 0.0;
+        let a = select(w.x, w.y, swap);
+        let b = select(w.y, w.x, swap);
+        return start + atan2(a, b) / quarter_turn * quarter(r);
     }
     // On a side: the nearer one.
     let d = abs(p) - hm;
