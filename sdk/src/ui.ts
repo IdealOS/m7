@@ -1125,6 +1125,12 @@ export interface HtmlProps extends Common {
    * page is taken as untrusted, whatever made it says. Never set it for mail,
    * feed items or anything else from outside the app. */
   firstParty?: boolean;
+  /** The page from outside the app follows the theme anyway: in a dark one
+   * its colours are turned dark, as a help page's are, instead of it being
+   * shown on white as a browser would. For pages that are mostly plain text
+   * (Feeds' articles), not for ones styled for a white page (mail). It
+   * changes only colours, never what the page may do. */
+  followTheme?: boolean;
   /** How big the page's text is, as a share of the size it asks for (default
    * 1, from 0.5 to 3). Its boxes and pictures keep their sizes, so the text
    * wraps again in them. */

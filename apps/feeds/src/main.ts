@@ -412,7 +412,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
         label({ text: () => it().title || "(no title)", size: 20, weight: "bold" }),
         label({ text: () => byline(it(), feedById(it().feed)), size: 12, color: "$muted" }),
         label({ text: () => it().summary || "(no text)", hidden: () => tree() !== null }),
-        html({ doc: tree, images, largeImages, onLoadImage: loadImage, source: () => `feeds ${it().id}`, hidden: () => tree() === null, onLink: (l) => openInWeb(webLink(l.href)) }),
+        html({ doc: tree, followTheme: true, images, largeImages, onLoadImage: loadImage, source: () => `feeds ${it().id}`, hidden: () => tree() === null, onLink: (l) => openInWeb(webLink(l.href)) }),
       ),
     );
   };
