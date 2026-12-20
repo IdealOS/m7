@@ -13,4 +13,5 @@
 .notice { background: var(--surface-alt); border-color: var(--border); border-width: 1px; border-radius: 8px; }
 .err { color: var(--danger); }
 .message { background: var(--surface-alt); border-color: var(--border); border-width: 1px; border-radius: 8px; }
+.summary { background: var(--surface-alt); border-radius: 8px; }
 .category { background: var(--surface); border-color: var(--border); border-width: 1px; border-radius: 999px; }

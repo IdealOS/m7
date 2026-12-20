@@ -159,3 +159,12 @@ test("a link's text is found across lines, case, spaces and quotes aside", () =>
   assert.equal(find(page, "tomatoes"), null);
   assert.equal(find(page, " … "), null, "nothing to look for");
 });
+
+import { summaryFailure, textOfPages, SUMMARY_SEND_CHARS } from "../src/summary-text.ts";
+
+test("a summary reads the first pages in order, cut to what's sent", () => {
+  assert.equal(textOfPages([{ page: 2, text: " two " }, { page: 1, text: "one" }, { page: 3, text: "" }]), "one\n\ntwo");
+  assert.equal(textOfPages([{ page: 1, text: "x".repeat(9000) }]).length, SUMMARY_SEND_CHARS);
+  assert.match(summaryFailure("no_model", ""), /Ask app/);
+  assert.match(summaryFailure("failed", "boom"), /boom/);
+});

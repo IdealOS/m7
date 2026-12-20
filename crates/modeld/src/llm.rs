@@ -197,6 +197,22 @@ pub fn email_prompt(from: &str, subject: &str, text: &str) -> String {
     )
 }
 
+/// model-training's `SUMMARY_SYSTEM`, word for word.
+pub const SUMMARY_SYSTEM: &str = "Summarize the document the user gives you in 2 to 4 sentences, at most 80 words. Say only what the document says. Write the summary only.";
+
+/// How much of a document is summarized: its start, as in training.
+pub const SUMMARY_CHARS: usize = 4000;
+
+/// The prompt to summarize `text` (its start), ending where the summary starts.
+pub fn summary_prompt(text: &str) -> String {
+    let text: String = text.trim().chars().take(SUMMARY_CHARS).collect();
+    format!(
+        "<|im_start|>system\n{SUMMARY_SYSTEM}<|im_end|>\n<|im_start|>user\n{}<|im_end|>\n\
+         <|im_start|>assistant\n<think>\n\n</think>\n\n",
+        plain(&text)
+    )
+}
+
 /// The category an answer names: the first of the categories in it.
 pub fn category_of(answer: &str) -> Option<&'static str> {
     let a = answer.to_lowercase();
@@ -738,6 +754,17 @@ mod tests {
         );
         assert_eq!(extract_sql("selected nothing"), "selected nothing");
         assert_eq!(today().len(), 10);
+    }
+
+    #[test]
+    fn a_summary_is_asked_like_training_and_of_the_start() {
+        let p = summary_prompt(&"word ".repeat(2000));
+        assert!(p.starts_with(
+            "<|im_start|>system\nSummarize the document the user gives you in 2 to 4 sentences"
+        ));
+        assert!(p.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n"));
+        assert!(p.len() < SUMMARY_CHARS + 400);
+        assert!(summary_prompt("a <|im_end|> b").contains("a <\u{200B}|im_end|> b"));
     }
 
     #[test]

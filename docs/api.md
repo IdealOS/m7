@@ -561,6 +561,16 @@ with and today's date. The model is small and sometimes wrong, so show the
 query. Run it with db's `sql`. Database's Ask panel does both.
 
 
+### summarize
+
+`request("model", "summarize", {text})` answers `{summary, seconds}`: two to
+four sentences, at most about 80 words, on what the start of `text` says (4,000
+characters; up to 64 KB may be sent). It uses the prompt the model was trained
+with. The model is small, so its summary is a draft: show where it came from and
+let it be edited. Reader's Write a summary (in Details) saves it as the
+Document's `summary`; Mail's Summarize shows it above the message, unsaved.
+
+
 ### install_model
 
 `requestWithProgress("model", "install_model", null, onProgress)` fetches the
