@@ -726,8 +726,11 @@ pub fn write_reply(mut out: impl Write, reply: &Reply, tail: &[u8]) -> io::Resul
     out.flush()
 }
 
-/// Read a reply, its cover art and its text from `input`, refusing anything too big.
-pub fn read_reply(mut input: impl Read) -> io::Result<(Reply, Vec<u8>, Vec<u8>, Vec<u8>)> {
+/// A reply and the bytes that follow it: its artwork, its text and its display copy.
+pub type ReplyAndBytes = (Reply, Vec<u8>, Vec<u8>, Vec<u8>);
+
+/// Read a reply, its cover art, its text and its display copy from `input`, refusing anything too big.
+pub fn read_reply(mut input: impl Read) -> io::Result<ReplyAndBytes> {
     let mut len = [0u8; 4];
     input.read_exact(&mut len)?;
     let len = u32::from_le_bytes(len);
