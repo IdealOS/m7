@@ -349,10 +349,19 @@ pub fn tally_lines(tally: Option<&Value>) -> Vec<String> {
         .map(|m| m.iter().filter_map(|(k, v)| Some((v.as_u64()?, k.as_str()))).collect())
         .unwrap_or_default();
     rows.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
-    out.push(format!("{:>7}  {:>5}  feature left out", "emails", "share"));
-    for (n, f) in rows {
+    // Properties that change nothing in a mail reader go last, apart.
+    let (none, drawn): (Vec<_>, Vec<_>) =
+        rows.into_iter().partition(|(_, f)| protocol::mail::css_no_effect(f));
+    let row = |(n, f): (u64, &str)| {
         let share = if emails > 0 { n as f64 * 100.0 / emails as f64 } else { 0.0 };
-        out.push(format!("{n:>7}  {share:>4.0}%  {f}"));
+        format!("{n:>7}  {share:>4.0}%  {f}")
+    };
+    out.push(format!("{:>7}  {:>5}  feature left out", "emails", "share"));
+    out.extend(drawn.into_iter().map(row));
+    if !none.is_empty() {
+        out.push(String::new());
+        out.push(format!("{:>7}  {:>5}  no effect in a mail reader", "emails", "share"));
+        out.extend(none.into_iter().map(row));
     }
     out
 }
@@ -386,7 +395,8 @@ mod tests {
         let t = serde_json::json!({
             "since": 1_765_497_600_000_i64,
             "emails": 40,
-            "features": {"property `text-shadow`": 4, "property `box-shadow`": 10, "value `width: calc()`": 4}
+            "features": {"property `text-shadow`": 4, "property `box-shadow`": 10, "value `width: calc()`": 4,
+                "property `-webkit-text-size-adjust`": 30, "property `mso-hide`": 12}
         });
         let lines = tally_lines(Some(&t));
         assert_eq!(lines[0], "40 emails with HTML since 2025-12-12");
@@ -396,6 +406,10 @@ mod tests {
                 "     10    25%  property `box-shadow`",
                 "      4    10%  property `text-shadow`",
                 "      4    10%  value `width: calc()`",
+                "",
+                " emails  share  no effect in a mail reader",
+                "     30    75%  property `-webkit-text-size-adjust`",
+                "     12    30%  property `mso-hide`",
             ]
         );
     }
