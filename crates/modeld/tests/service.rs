@@ -327,7 +327,8 @@ fn chat_says_when_there_is_no_model() {
         let email = json!({"from": "Shop <deals@shop.example>", "subject": "Sale", "text": "50% off"});
         let classified = s.tool.request(protocol::model::SERVICE, "classify_email", email).await;
         assert!(classified.unwrap_err().to_string().contains("no_model"));
-        let sql = s.tool.request(protocol::model::SERVICE, "write_sql", json!({"question": "jazz songs"})).await;
+        let sql =
+            s.tool.request(protocol::model::SERVICE, "write_sql", json!({"question": "jazz songs"})).await;
         assert!(sql.unwrap_err().to_string().contains("no_model"));
         let wrong = s.tool.request(protocol::model::SERVICE, "classify_email", json!({"subject": "x"})).await;
         assert!(wrong.unwrap_err().to_string().contains("bad_request"));
