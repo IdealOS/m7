@@ -513,8 +513,8 @@ pub const VACUUM_MARGIN: u64 = 64 << 20;
 /// Where dbd keeps the files beside its database.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Restore points (see [`restore_points`]).
-    pub points: PathBuf,
+    /// Restore points (see [`restore_points`]); none takes none.
+    pub points: Option<PathBuf>,
     pub blobs: PathBuf,
 }
 
@@ -522,7 +522,7 @@ impl Config {
     /// `points/` and `blobs/` next to the database at `db`.
     pub fn beside(db: &std::path::Path) -> Config {
         let dir = db.parent().unwrap_or(std::path::Path::new("."));
-        Config { points: dir.join("points"), blobs: dir.join("blobs") }
+        Config { points: Some(dir.join("points")), blobs: dir.join("blobs") }
     }
 }
 
@@ -573,8 +573,9 @@ enum Part {
 /// the connection closes. Fails only if the blob directory can't be made.
 pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), String> {
     // Damaged restore points mustn't keep the database from being served.
-    let points = store.connection().path().filter(|p| !p.is_empty()).map(PathBuf::from).and_then(|db| {
-        RestorePoints::open(&config.points, db)
+    let db_file = store.connection().path().filter(|p| !p.is_empty()).map(PathBuf::from);
+    let points = db_file.zip(config.points.as_ref()).and_then(|(db, dir)| {
+        RestorePoints::open(dir, db)
             .map(Arc::new)
             .inspect_err(|e| log::error!("dbd: no restore points: {e}"))
             .ok()
