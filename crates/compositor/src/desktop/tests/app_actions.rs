@@ -190,3 +190,58 @@ fn an_app_cant_declare_the_systems_actions() {
         assert!(out.iter().any(|o| matches!(o, Out::Respond { result: Err(_), .. })), "{out:?}");
     }
 }
+
+#[test]
+fn an_apps_key_alone_acts_only_where_the_focus_isnt_typing() {
+    let mut d = desk();
+    let w = window(
+        &mut d,
+        json!([{"id": "notes.flip", "label": "Flip"}, {"id": "notes.skip", "enabled": false}]),
+    );
+    let more = json!([
+        {"op": "create", "id": 4, "type": "button", "props": {"label": "Go", "y": 180}},
+        {"op": "create", "id": 5, "type": "slider", "props": {"w": 100, "y": 220, "min": 0, "max": 10, "value": 5}},
+        {"op": "insert", "parent": 1, "child": 4, "index": 2},
+        {"op": "insert", "parent": 1, "child": 5, "index": 3},
+        {"op": "listen", "id": 3, "events": ["key"]},
+    ]);
+    commit(&mut d, 7, w, more);
+    d.relayout();
+    let app = d.apps.app_of_window(w).unwrap_or_default();
+    let keymap = serde_json::from_value(
+        json!({"K": "notes.flip", "Space": "notes.flip", "Home": "notes.flip", "J": "notes.skip"}),
+    );
+    d.call(Call::AppKeymaps { keymaps: vec![(app, keymap.unwrap())] });
+    let plain = Mods::default();
+    assert_eq!(press(&mut d, 'k', plain), did(1, "notes.flip"), "with nothing focused");
+    let no_action = |heard: Vec<(NodeId, String, Value)>| heard.iter().all(|(_, e, _)| e != "action");
+    assert!(no_action(press(&mut d, 'K', Mods { shift: true, ..plain })), "Shift+K is a key of its own");
+    let (field, group, button, slider) =
+        (global(&d, w, 2), global(&d, w, 3), global(&d, w, 4), global(&d, w, 5));
+    d.set_focus(Some(group));
+    assert_eq!(press(&mut d, 'k', plain), did(1, "notes.flip"), "over the group's onKey");
+    let heard = press(&mut d, 'j', plain);
+    assert_eq!(heard.len(), 1, "one it can't do now is the onKey's: {heard:?}");
+    assert_eq!(heard[0].1, "key");
+    d.set_focus(Some(field));
+    assert!(no_action(press(&mut d, 'k', plain)), "typing");
+    assert_eq!(d.text_value(field), "k");
+    d.set_focus(Some(button));
+    assert!(no_action(press(&mut d, ' ', plain)), "the button's Space");
+    assert_eq!(press(&mut d, 'k', plain), did(1, "notes.flip"), "but not K");
+    d.set_focus(Some(slider));
+    assert!(events(&key(&mut d, Key::Home)).iter().all(|(_, e, _)| e != "action"), "the slider's Home");
+    assert_eq!(press(&mut d, ' ', plain), did(1, "notes.flip"), "the slider passes Space on");
+}
+
+#[test]
+fn a_menu_shows_an_apps_key_alone() {
+    let mut d = desk();
+    let w = window(&mut d, json!([{"id": "notes.flip", "label": "Flip"}]));
+    let app = d.apps.app_of_window(w).unwrap_or_default();
+    let keymap = serde_json::from_value(json!({"Space": "notes.flip"})).unwrap();
+    d.call(Call::AppKeymaps { keymaps: vec![(app, keymap)] });
+    assert_eq!(d.keys_of(&"notes.flip".parse().unwrap()).as_deref(), Some("Space"));
+    d.set_focus(Some(global(&d, w, 2)));
+    assert_eq!(d.keys_of(&"notes.flip".parse().unwrap()), None, "not while a field takes typing");
+}

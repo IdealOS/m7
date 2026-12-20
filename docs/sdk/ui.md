@@ -54,7 +54,9 @@ await openWindow({
 
 - Which keys ask for an action is [the keymap](../keymap.md)'s business, and the user's.
   The standard actions there have keys already; give your own (`app.name-of-action`)
-  their first keys in [`keymap.json`](app-structure.md#keys).
+  their first keys in [`keymap.json`](app-structure.md#keys). Your own may have keys
+  alone there, such as a player's `Space` or `K`: they act only where the focus isn't
+  in a text field, terminal or surface and the focused widget doesn't use the key.
 - `undo`, `copy` and the other editing actions go to the focused text field, list or
   page first, and come to the app if it has no use for them.
 - `enabled: false` dims it in menus, and nothing runs it. Give `actions` as a function
@@ -241,7 +243,8 @@ new come; `children.forget()` drops them, to load when next opened.
   `focusable: true` so Tab can reach it. Text fields, lists and buttons keep the
   keys they use, but Command with a letter (other than the Edit menu's A, C, V,
   X and Z) comes here from them too. It's for keys that are the app's input, such
-  as a game's arrows. For a command, declare an [action](#actions) instead
+  as a game's arrows. For a command, declare an [action](#actions) instead, even one
+  with a key alone (a game's `H` for Hint), which then never comes here
   (`isCommand` and `printing.isPrintKey` are deprecated).
 
 ## Dragging

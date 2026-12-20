@@ -97,7 +97,7 @@ impl Manifest {
             ));
         }
         if let Some(keys) = &m.keymap {
-            keys.check_app().map_err(|e| format!("{}: keymap: {e}", path.display()))?;
+            keys.check_app(&m.id).map_err(|e| format!("{}: keymap: {e}", path.display()))?;
         }
         Ok(m)
     }

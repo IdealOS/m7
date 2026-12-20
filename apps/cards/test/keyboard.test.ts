@@ -125,11 +125,11 @@ test("keys map to actions; others, and Alt, do nothing", () => {
   assert.deepEqual(keyAction(key(" ")), { type: "press" });
   assert.deepEqual(keyAction(key("Enter")), { type: "press" });
   assert.deepEqual(keyAction(key("Escape")), { type: "deselect" });
-  assert.deepEqual(keyAction(key("d")), { type: "deal" });
+  assert.equal(keyAction(key("d")), null, "Deal is an action (keymap.json)");
   for (const mods of [{ logo: true }, { ctrl: true }]) {
-    assert.equal(keyAction(key("d", mods)), null, "a chord is the keymap's");
+    assert.equal(keyAction(key("Enter", mods)), null, "a chord is the keymap's");
   }
-  assert.equal(keyAction(key("d", { alt: true })), null);
+  assert.equal(keyAction(key("Enter", { alt: true })), null);
   assert.equal(keyAction(key("q")), null);
 });
 
