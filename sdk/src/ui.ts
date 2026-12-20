@@ -449,7 +449,11 @@ export function toolbar(props: StackProps, ...children: UiNode[]): UiNode {
   return node("toolbar", { ...props }, children);
 }
 
-/** Children in `columns` equal columns, filling row by row. */
+/**
+ * Children in `columns` equal columns, filling row by row. The columns share
+ * the grid's width whatever is in them: a child wider than its column is cut
+ * to fit (a button's label, or a label with `truncate`, ends in "…").
+ */
 export function grid(
   props: StackProps & {
     /** How many columns. */

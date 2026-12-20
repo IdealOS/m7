@@ -926,7 +926,10 @@ fn style_for(kind: NodeKind, p: &Props) -> Style {
         NodeKind::Grid => {
             s.display = Display::Grid;
             let columns = num(p, "columns", 2.0).clamp(1.0, 64.0) as u16;
-            s.grid_template_columns = vec![repeat(columns, vec![fr(1.0)])];
+            // Equal shares of the grid's width, whatever is in them: CSS's
+            // `repeat(n, minmax(0, 1fr))`. A bare `1fr` has a floor of its
+            // content's width, so one long title widened its column.
+            s.grid_template_columns = vec![repeat(columns, vec![minmax(length(0.0), fr(1.0))])];
         }
         _ => {}
     }
@@ -2470,6 +2473,33 @@ mod tests {
         assert_eq!(rect(&s, 11).w, 102.0);
         assert_eq!(rect(&s, 12).x, 102.0 + DIVIDER);
         assert_eq!(rect(&s, 21).w, 50.0);
+    }
+
+    #[test]
+    fn a_grids_columns_are_equal_whatever_is_in_them() {
+        // A day of a month view with a long event title: its column keeps
+        // its share, and the button inside is cut to fit (its label ends in "…").
+        let s = laid_out(json!([
+            {"op": "create", "id": 2, "type": "grid", "props": {"w": 300, "columns": 3, "gap": 0}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 4, "type": "button", "props": {"label": "A very long event title that is far wider than a third"}},
+            {"op": "create", "id": 5, "type": "vstack", "props": {}},
+            {"op": "create", "id": 6, "type": "hstack", "props": {}},
+            {"op": "create", "id": 7, "type": "label", "props": {"text": "Another long line of text in the middle", "truncate": true}},
+            {"op": "create", "id": 8, "type": "rect", "props": {"h": 20}},
+            {"op": "insert", "parent": 0, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 4, "index": 0},
+            {"op": "insert", "parent": 2, "child": 5, "index": 1},
+            {"op": "insert", "parent": 5, "child": 6, "index": 0},
+            {"op": "insert", "parent": 6, "child": 7, "index": 0},
+            {"op": "insert", "parent": 2, "child": 8, "index": 2}
+        ]));
+        for (id, x) in [(3, 0.0), (5, 100.0), (8, 200.0)] {
+            assert_eq!((rect(&s, id).x, rect(&s, id).w), (x, 100.0), "cell {id}");
+        }
+        assert!(rect(&s, 4).w <= 100.0, "the button fits its day: {:?}", rect(&s, 4));
+        assert!(rect(&s, 7).w <= 100.0, "the label fits its day: {:?}", rect(&s, 7));
     }
 
     #[test]
