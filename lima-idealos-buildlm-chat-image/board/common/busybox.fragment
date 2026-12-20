@@ -1,0 +1,14 @@
+# Added to Buildroot's default BusyBox config.
+# S05data finds the data partition by label.
+CONFIG_FINDFS=y
+# tools/pi-report's on-device script (hw-report) bounds the compositor run with
+# timeout and polls in half seconds.
+CONFIG_TIMEOUT=y
+CONFIG_FLOAT_DURATION=y
+# kbd_mode: read or reset a virtual terminal's keyboard mode. The compositor turns the
+# console's keyboard off while it runs; the smoke test reads that, and
+# `kbd_mode -u -C /dev/tty1` restores it by hand if the compositor was SIGKILLed.
+CONFIG_KBD_MODE=y
+# ntpd: sets the clock from time servers once the network is up (session.conf runs
+# it). Only a client: no server, config file or keys.
+CONFIG_NTPD=y

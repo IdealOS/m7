@@ -11,14 +11,19 @@
 //! `DocumentOcr` saying what it did, which is what keeps it from looking at the
 //! document again (after a restart too: the queue is the documents themselves).
 //!
-//! The engine runs on a blocking thread, and the whole process runs at idle
-//! priority, so OCR only takes CPU the desktop isn't using.
+//! The engine runs on a blocking thread, in a worker process at idle priority, so
+//! OCR only takes CPU the desktop isn't using.
+//!
+//! It also answers people's questions with the on-device language model
+//! ([`llm`], `chat`), at normal priority, since someone is waiting.
 
 use std::collections::{BTreeMap, HashSet};
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::time::Instant;
 
+pub mod chat;
+pub mod llm;
 pub mod ocr;
 
 use bus_client::{CallError, Client};
@@ -87,26 +92,17 @@ pub fn plan(pages: u32, chars: &BTreeMap<u32, usize>) -> Plan {
 /// What modeld needs.
 pub struct Config {
     pub ocr: Arc<dyn Ocr>,
+    /// How to run the language model; `None` where there's none (tests).
+    pub llm: Option<llm::WorkerSpec>,
 }
 
 /// Serve until the bus goes away: follow every Document and OCR the ones that
 /// need it, one at a time, oldest first.
 pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
-    // Answer anything asked of `model` (nothing is offered yet) with not-found, so
-    // a caller isn't left waiting.
     let mut tasks = Tasks(Vec::new());
-    if let Some(mut requests) = bus.take_requests() {
-        let answer = bus.clone();
-        tasks.0.push(tokio::task::spawn_local(async move {
-            while let Some(bus_client::Incoming::Request { id, method, .. }) = requests.next().await {
-                let e = protocol::BusError {
-                    code: protocol::bus::code::BAD_REQUEST.into(),
-                    message: format!("model has no method {method}"),
-                };
-                let _ = answer.respond(id, Err(e)).await;
-            }
-            String::new()
-        }));
+    if let Some(requests) = bus.take_requests() {
+        let chat = std::rc::Rc::new(chat::Chat::new(config.llm.clone()));
+        tasks.0.push(tokio::task::spawn_local(chat::serve(bus.clone(), requests, chat)));
     }
     // Started with everything else, it may be up before dbd.
     bus_client::service::wait_for_service(&bus, "modeld", db::SERVICE).await?;
@@ -319,16 +315,6 @@ async fn db_call<T: serde::de::DeserializeOwned>(
         CallError::Disconnected => "modeld lost the bus".into(),
     })?;
     serde_json::from_value(v).map_err(|e| format!("db's {method} answer: {e}"))
-}
-
-/// Run this process at the lowest CPU priority, so OCR (and later the models)
-/// only use CPU nothing else wants.
-pub fn idle_priority() {
-    // SAFETY: setpriority(2) takes plain integers; 0 means this process.
-    let r = unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 19) };
-    if r != 0 {
-        log::warn!("modeld: can't lower its priority: {}", std::io::Error::last_os_error());
-    }
 }
 
 #[cfg(test)]

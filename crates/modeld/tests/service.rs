@@ -81,11 +81,19 @@ impl Setup {
 
     /// Start modeld with `ocr`; abort the handle to stop it.
     async fn modeld(&self, ocr: Arc<dyn Ocr>) -> tokio::task::JoinHandle<Result<(), String>> {
+        self.modeld_with(ocr, None).await
+    }
+
+    async fn modeld_with(
+        &self,
+        ocr: Arc<dyn Ocr>,
+        llm: Option<modeld::llm::WorkerSpec>,
+    ) -> tokio::task::JoinHandle<Result<(), String>> {
         let bus = self.bus.system().await;
         // A modeld just stopped gives the name back once the broker sees it gone.
         for _ in 0..100 {
             if bus.claim(protocol::model::SERVICE).await.is_ok() {
-                return tokio::task::spawn_local(modeld::serve(bus, Config { ocr }));
+                return tokio::task::spawn_local(modeld::serve(bus, Config { ocr, llm }));
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -258,7 +266,7 @@ fn modeld_started_before_db_waits_for_it() {
         let model = bus.system().await;
         model.claim(protocol::model::SERVICE).await.unwrap();
         let fake = Fake::new(&[]);
-        let modeld = tokio::task::spawn_local(modeld::serve(model, Config { ocr: fake.clone() }));
+        let modeld = tokio::task::spawn_local(modeld::serve(model, Config { ocr: fake.clone(), llm: None }));
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert!(!modeld.is_finished(), "modeld waits for dbd, not exits");
 
@@ -272,5 +280,110 @@ fn modeld_started_before_db_waits_for_it() {
         let scan = s.document(1, &[], json!({})).await;
         assert_eq!(s.ocr_record(&scan).await["status"], "done");
         assert!(!modeld.is_finished());
+    });
+}
+
+/// A chat's streamed parts and its end.
+async fn chat(tool: &Client, params: Value) -> (Vec<Value>, Result<Value, String>) {
+    let mut stream = match tool.request_stream(protocol::model::SERVICE, "chat", params).await {
+        Ok(s) => s,
+        Err(e) => return (vec![], Err(e.to_string())),
+    };
+    let mut parts = vec![];
+    while let Some(part) = stream.next().await {
+        match part {
+            Ok(p) => parts.push(p),
+            Err(e) => return (parts, Err(e.to_string())),
+        }
+    }
+    (parts, Ok(stream.result().cloned().unwrap_or(Value::Null)))
+}
+
+fn said(parts: &[Value]) -> String {
+    parts.iter().filter_map(|p| p["text"].as_str()).collect()
+}
+
+#[test]
+fn chat_says_when_there_is_no_model() {
+    run(async {
+        let s = Setup::start("chat-none").await;
+        s.modeld(Fake::new(&[])).await;
+        let status = s.tool.request(protocol::model::SERVICE, "chat_status", Value::Null).await.unwrap();
+        assert_eq!(status, json!({"model": null, "loaded": false}));
+        let (_, end) = chat(&s.tool, json!({"messages": [{"role": "user", "content": "Hi"}]})).await;
+        assert!(end.unwrap_err().contains("no_model"));
+        // The conversation has to end with the person, and the request be streamed.
+        let ends_with_answer = json!({"messages": [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]});
+        assert!(chat(&s.tool, ends_with_answer).await.1.unwrap_err().contains("bad_request"));
+        let not_streamed = s
+            .tool
+            .request(
+                protocol::model::SERVICE,
+                "chat",
+                json!({"messages": [{"role": "user", "content": "Hi"}]}),
+            )
+            .await;
+        assert!(not_streamed.is_err());
+    });
+}
+
+/// With a real model: `IDEALOS_LLM_LIBRARY=…/libidealos-llm.dylib
+/// IDEALOS_LLM_MODELS=DIR` (a DIR/llm/*.gguf), else skipped.
+#[test]
+fn chat_answers_continues_and_stops_with_a_real_model() {
+    let (Some(library), Some(models)) =
+        (std::env::var_os("IDEALOS_LLM_LIBRARY"), std::env::var_os("IDEALOS_LLM_MODELS"))
+    else {
+        eprintln!("skipped: set IDEALOS_LLM_LIBRARY and IDEALOS_LLM_MODELS to chat with a real model");
+        return;
+    };
+    run(async move {
+        let s = Setup::start("chat-real").await;
+        let spec = modeld::llm::WorkerSpec {
+            program: PathBuf::from(env!("CARGO_BIN_EXE_llm-worker")),
+            library: library.into(),
+            models: models.into(),
+        };
+        s.modeld_with(Fake::new(&[]), Some(spec)).await;
+        let status = s.tool.request(protocol::model::SERVICE, "chat_status", Value::Null).await.unwrap();
+        assert!(status["model"].is_string());
+        assert_eq!(status["loaded"], false);
+
+        let first = json!([{"role": "user", "content": "What is the capital of France? One word."}]);
+        let (parts, end) = chat(&s.tool, json!({"messages": first, "max_tokens": 32})).await;
+        let end = end.unwrap();
+        assert_eq!(parts[0], json!("loading"), "loaded on first use");
+        assert!(parts.contains(&json!("writing")));
+        let answer = said(&parts);
+        assert!(answer.contains("Paris"), "{answer}");
+        assert!(end["tokens"].as_u64().unwrap() > 0);
+        let read_first = end["read"].as_u64().unwrap();
+
+        // The next turn reads only what's new: not the conversation again.
+        let next = json!([
+            {"role": "user", "content": "What is the capital of France? One word."},
+            {"role": "assistant", "content": answer},
+            {"role": "user", "content": "And of Italy?"}
+        ]);
+        let (parts, end) = chat(&s.tool, json!({"messages": next})).await;
+        let end = end.unwrap();
+        assert_ne!(parts[0], json!("loading"), "still loaded");
+        assert!(end["read"].as_u64().unwrap() < read_first, "{end}");
+
+        // Stopping an answer (dropping its request) leaves the model ready for the next.
+        let long = json!([{"role": "user", "content": "Write a long story about a lighthouse."}]);
+        let mut stream =
+            s.tool.request_stream(protocol::model::SERVICE, "chat", json!({"messages": long})).await.unwrap();
+        while let Some(Ok(p)) = stream.next().await {
+            if p.get("text").is_some() {
+                break;
+            }
+        }
+        drop(stream);
+        let (parts, end) = chat(&s.tool, json!({"messages": first, "max_tokens": 32})).await;
+        end.unwrap();
+        assert!(said(&parts).contains("Paris"));
+        let status = s.tool.request(protocol::model::SERVICE, "chat_status", Value::Null).await.unwrap();
+        assert_eq!(status["loaded"], true);
     });
 }

@@ -307,6 +307,17 @@ impl Ocrs {
             .stdin(Stdio::from(OwnedFd::from(theirs)))
             .stdout(Stdio::null())
             .current_dir("/");
+        // At the lowest CPU priority, so OCR only uses CPU nothing else wants.
+        {
+            use std::os::unix::process::CommandExt;
+            // SAFETY: setpriority(2) only makes a system call, between fork and exec.
+            unsafe {
+                cmd.pre_exec(|| {
+                    libc::setpriority(libc::PRIO_PROCESS, 0, 19);
+                    Ok(())
+                })
+            };
+        }
         if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
             use sandbox::{Limit, Sandbox, Spec};
             let limits = vec![

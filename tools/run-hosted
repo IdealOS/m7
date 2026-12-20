@@ -70,6 +70,17 @@ fi
 cargo build --manifest-path "$REPO/Cargo.toml" -q \
 	-p session -p busd -p permd -p dbd -p audiod -p maild -p feedd -p weatherd -p zimd -p speechd -p synthd -p schedd -p remoted -p modeld -p secretsd -p sociald -p fetch -p btd -p pdfd -p printd -p devd -p compositor -p app-host -p osctl -p importd \
 	${demo:+-p demo-content}
+# modeld's language model (chat) opens libidealos-llm, built here over Homebrew's
+# llama.cpp (brew install llama.cpp) when it's there; without it chat says there's
+# no engine.
+LLM_SRC="$REPO/crates/modeld/llm/llm.c"
+LLM_LIB="$REPO/target/debug/libidealos-llm.dylib"
+if command -v brew >/dev/null && LLAMA=$(brew --prefix llama.cpp 2>/dev/null) && [ -f "$LLAMA/include/llama.h" ] &&
+	{ [ ! -f "$LLM_LIB" ] || [ "$LLM_SRC" -nt "$LLM_LIB" ]; }; then
+	cc -std=c11 -O2 -shared -fPIC "$LLM_SRC" -I"$LLAMA/include" -I"$(brew --prefix ggml)/include" \
+		-L"$LLAMA/lib" -lllama -Wl,-rpath,"$LLAMA/lib" -o "$LLM_LIB" ||
+		echo "run-hosted: couldn't build libidealos-llm; chat won't have a model" >&2
+fi
 HOST=
 if [ -n "$web" ] && [ -z "$shared" ]; then
 	HOST="$REPO/crates/browser-host/target/release/browser-host"

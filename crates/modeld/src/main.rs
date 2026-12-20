@@ -1,9 +1,13 @@
 //! `modeld [--socket PATH] [--models DIR] [--threads N]`: run the `model` service.
 //!
-//! It runs at idle priority. Scanned PDFs are read by ocrs, in `ocr-worker` (beside
-//! modeld), with the models `tools/install-ocr-models` puts in DIR: `/data/models`
+//! Scanned PDFs are read by ocrs, in `ocr-worker` (beside modeld) at idle
+//! priority, with the models `tools/install-ocr-models` puts in DIR: `/data/models`
 //! on the device, else `~/.local/share/idealos/models`. Until they're there,
 //! scanned PDFs wait, unrecorded, and are read once they are (after a restart).
+//!
+//! `chat` runs the language model in DIR/llm (the first `.gguf` there) in
+//! `llm-worker`, which opens libidealos-llm: beside modeld if it's there (a Mac
+//! build), else the system's.
 //!
 //! Started by session as a `bus=system` service, it uses the bus connection session
 //! made for it; otherwise it connects to the default socket (or `--socket`).
@@ -62,18 +66,20 @@ fn main() {
             other => service::usage_error("modeld", &format!("unknown argument {other}"), USAGE),
         }
     }
-    modeld::idle_priority();
-    let worker = std::env::current_exe()
-        .ok()
-        .and_then(|me| Some(me.parent()?.join("ocr-worker")))
-        .unwrap_or_else(|| PathBuf::from("ocr-worker"));
+    let here = std::env::current_exe().ok().and_then(|me| Some(me.parent()?.to_path_buf()));
+    let beside = |name: &str| here.as_ref().map(|d| d.join(name)).unwrap_or_else(|| PathBuf::from(name));
+    let models = models.unwrap_or_else(default_models);
     let ocr = modeld::ocr::Ocrs {
-        worker,
-        models: models.unwrap_or_else(default_models),
+        worker: beside("ocr-worker"),
+        models: models.clone(),
         threads,
         memory: modeld::ocr::WORKER_MEMORY,
     };
-    let config = modeld::Config { ocr: Arc::new(ocr) };
+    let library = Some(beside(modeld::llm::LIBRARY))
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| PathBuf::from(modeld::llm::SYSTEM_LIBRARY));
+    let llm = modeld::llm::WorkerSpec { program: beside("llm-worker"), library, models };
+    let config = modeld::Config { ocr: Arc::new(ocr), llm: Some(llm) };
     service::run("modeld", async move {
         let bus = service::connect_and_claim(socket, protocol::model::SERVICE).await?;
         log::info!("modeld: serving model");

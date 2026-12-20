@@ -486,6 +486,37 @@ bounded, error codes ones it knows. (A helper taken over by a hostile server
 could still use that one signature on a login it relays elsewhere; it gets one
 per connection.)
 
+## model: the on-device language model
+
+`modeld` runs on-device models: in the background it reads scanned PDFs (OCR),
+and it answers people's questions with a small language model (Qwen3.5-0.8B,
+fine-tuned for IdealOS's tasks; epic #1020). Apps need `service:model`.
+
+| method | params | result |
+| --- | --- | --- |
+| `chat` | `{messages, max_tokens?}` | `{finish, tokens, read, first_token_seconds, seconds}`; streamed, `"loading"` (only if the model wasn't in memory), `"writing"` once it has read the conversation, then `{text}` for each piece of the answer as it's written |
+| `chat_status` | none | `{model, loaded}`: the model's file name (null if none is installed), and whether it's in memory |
+
+`messages` is the conversation so far, oldest first, each `{role, content}` with
+`role` `user` or `assistant`, ending with the person's: at most 200 messages of
+16,000 characters. `max_tokens` is 512 unless given, at most 1,024. `finish` is
+`stop` (the model finished) or `length` (it reached `max_tokens` or filled the
+4,096-token context). `read` is how many tokens of the conversation the model had
+to read: it keeps what it read and wrote last time, so the next turn of the same
+conversation reads only the new message. Cancel the request to stop an answer.
+Errors: `no_model`, `low_memory` (less than 750 MB free to load it), `too_long`,
+`failed`.
+
+One conversation at a time; another waits. The model runs in `llm-worker`,
+sandboxed (its own Unix user, no network, read-only access to the models, a
+1.5 GB cap on its memory), through llama.cpp (v1.2.0, in the image as
+`libllama`, opened through `libidealos-llm`, `crates/modeld/llm/llm.c`). It's
+loaded when first asked (about 0.7 GB) and let go after 5 minutes unused. It's
+the first `.gguf` file in `/data/models/llm` on a device, or
+`~/.local/share/idealos/models/llm` for `make mac` (which builds
+`libidealos-llm` over Homebrew's `llama.cpp` if it's installed). On a Pi 4 it
+reads about 20 tokens a second and writes about 3.5.
+
 ## speech: text to speech and speech to text
 
 `speechd` turns text into speech on the device and has audiod play it, as its
