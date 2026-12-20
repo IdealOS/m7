@@ -40,8 +40,11 @@ fn corpus_pages_draw_as_the_compositor_draws_them() {
     let mut wrong = Vec::new();
     let mut report = Vec::new();
     for page in pages {
-        let html = std::fs::read_to_string(corpus.join(format!("{page}.html"))).unwrap();
-        let first_party = ["help/", "store/", "editor/"].iter().any(|e| page.starts_with(e));
+        // A corpus page, or a stress page (fixtures/html/stress).
+        let dir = if page.starts_with("stress/") { corpus.join("..") } else { corpus.clone() };
+        let html = std::fs::read_to_string(dir.join(format!("{page}.html")))
+            .unwrap_or_else(|e| panic!("pages.txt names {page}: {e}"));
+        let first_party = ["help/", "store/", "editor/", "stress/"].iter().any(|e| page.starts_with(e));
         let profile =
             if first_party { simplehtml::Profile::FirstParty } else { simplehtml::Profile::Untrusted };
         let limits = simplehtml::Limits {
