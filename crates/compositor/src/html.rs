@@ -294,6 +294,26 @@ impl Cache {
         w
     }
 
+    /// Measures each of `words` (text and font, as layout asks for them)
+    /// and keeps its width: for measuring a page's words before laying it
+    /// out, as `html-bench --threads` does (research for #480).
+    pub fn measure_all(&mut self, fonts: &mut FontSystem, words: &[(String, hl::Font)]) {
+        for (text, f) in words {
+            self.width(fonts, text, f);
+        }
+    }
+
+    /// Takes in the widths and baselines `other` measured.
+    pub fn merge(&mut self, other: Cache) {
+        for (font, widths) in other.widths {
+            let mine = self.widths.entry(font).or_default();
+            let before = mine.len();
+            mine.extend(widths);
+            self.words += mine.len() - before;
+        }
+        self.baselines.extend(other.baselines);
+    }
+
     /// How far below a line's top the renderer puts its baseline.
     fn baseline(&mut self, fonts: &mut FontSystem, f: &hl::Font) -> f32 {
         if let Some(&b) = self.baselines.get(&key(f)) {

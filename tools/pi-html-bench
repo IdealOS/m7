@@ -3,9 +3,10 @@
 # and help page costs to normalize, keep, parse, lay out and draw) on a dev
 # image, and save the report under image/output/reports.
 #
-# Usage: tools/pi-html-bench HOST [PORT] [--runs N] [--no-build]
+# Usage: tools/pi-html-bench HOST [PORT] [--runs N] [--threads N] [--trace] [--no-build]
 #   tools/pi-html-bench 192.168.86.51
 #   tools/pi-html-bench localhost 2222          (QEMU: checks it runs; not Pi numbers)
+#   tools/pi-html-bench 192.168.86.51 --threads 3   (adds the threading prototypes, #480)
 #
 # It builds this checkout's html-bench in the build VM (as tools/deploy-one does)
 # and pushes it to /data/<branch>/bin, not /opt/idealos/bin, so it replaces
@@ -18,14 +19,18 @@
 # lease first (tools/pi-claim). A run takes under a minute.
 set -eu
 . "$(dirname "$0")/_vm.sh"
-HOST="${1:?usage: tools/pi-html-bench HOST [PORT] [--runs N] [--no-build]}"
+HOST="${1:?usage: tools/pi-html-bench HOST [PORT] [--runs N] [--threads N] [--trace] [--no-build]}"
 shift
 PORT=22
 RUNS=
+THREADS=
+TRACE=
 BUILD=1
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--runs) RUNS="${2:?--runs needs a number}"; shift ;;
+	--threads) THREADS="${2:?--threads needs a number}"; shift ;;
+	--trace) TRACE=1 ;;
 	--no-build) BUILD= ;;
 	*[!0-9]* | "") echo "unknown argument $1"; exit 2 ;;
 	*) PORT="$1" ;;
@@ -33,6 +38,7 @@ while [ $# -gt 0 ]; do
 	shift
 done
 case "$RUNS" in *[!0-9]* | 0) echo "--runs must be a positive number"; exit 2 ;; esac
+case "$THREADS" in *[!0-9]* | 0) echo "--threads must be a positive number"; exit 2 ;; esac
 . "$REPO/tools/_device.sh"
 require_lease exclusive
 
@@ -62,6 +68,8 @@ echo "Pushed html-bench ($sum) to $HOST:$DIR/bin."
 STAMP="$(date +%Y%m%d-%H%M%S)"
 ARGS=""
 [ -n "$RUNS" ] && ARGS="--runs $RUNS"
+[ -n "$THREADS" ] && ARGS="$ARGS --threads $THREADS"
+[ -n "$TRACE" ] && ARGS="$ARGS --trace"
 mkdir -p "$REPO/image/output/reports"
 OUT="$REPO/image/output/reports/html-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"
 {
