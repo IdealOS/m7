@@ -28,7 +28,7 @@ const MOST_OFF: f64 = 0.01;
 /// left out until it's fixed: the reason, and where it's tracked.
 const KNOWN: &[(&str, &str)] = &[
     ("stress/shadows", "the compositor's shadows are lighter, blended in linear light (#1074)"),
-    ("stress/mixed", "the compositor draws dotted and dashed borders solid (#1075)"),
+    ("stress/mixed", "its cards' and banners' shadows, as stress/shadows's (#1074)"),
 ];
 
 fn root() -> PathBuf {
