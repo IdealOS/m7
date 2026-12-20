@@ -21,6 +21,8 @@ test("documents without a title, format or tags get sensible ones", () => {
   assert.equal(syntaxOf("plain"), null);
   assert.equal(syntaxOf("markdown"), "markdown");
   assert.equal(syntaxOf("python"), "python");
+  assert.equal(syntaxOf("xml"), null);
+  assert.equal(isCode("xml"), true);
   assert.deepEqual([isCode("plain"), isCode("markdown"), isCode("go")], [false, false, true]);
   assert.deepEqual(tagsOf(doc("a", { tags: ["x", 3, "", "y"] })), ["x", "y"]);
   assert.deepEqual(tagsOf(doc("a", { tags: "x" })), []);

@@ -1934,7 +1934,7 @@ export type KeysFrom = "default" | "app" | "profile";
 /** What a file is, by its name, and so what importing it makes. */
 export type Kind =
   | "folder"
-  /** `.txt` and `.md`: a `TextDocument`. */
+  /** `.txt`, `.md` and `.opml`: a `TextDocument`. */
   | "text"
   /** An `Image`. */
   | "image"

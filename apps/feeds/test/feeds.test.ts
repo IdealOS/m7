@@ -11,6 +11,7 @@ import {
   fullDate,
   htmlImages,
   importedText,
+  listFiles,
   itemOf,
   loadButton,
   loadProblem,
@@ -146,4 +147,18 @@ test("an import says what it did", () => {
   assert.equal(importedText({ found: 5, added: 2 }), "Subscribed to 2 feeds. You already followed the other 3.");
   assert.equal(importedText({ found: 4, added: 0 }), "You already follow all 4 of its feeds.");
   assert.equal(importedText({ found: 1, added: 0 }), "You already follow its feed.");
+});
+
+test("the subscription lists among the user's files are their XML text documents, by title", () => {
+  const files = listFiles([
+    doc("TextDocument", { title: "work", format: "xml" }, "w"),
+    doc("TextDocument", { title: "Notes", format: "plain" }, "n"),
+    doc("TextDocument", { title: "  ", format: "xml" }, "u"),
+    doc("TextDocument", { title: "Blogs", format: "xml" }, "b"),
+  ]);
+  assert.deepEqual(files, [
+    { id: "b", title: "Blogs" },
+    { id: "u", title: "Untitled" },
+    { id: "w", title: "work" },
+  ]);
 });

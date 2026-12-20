@@ -86,7 +86,7 @@ impl Desktop {
         self.show_minimized();
         if ghost {
             let entry = shell::minimized_rect(&self.scene, frame);
-            let a = crate::winanim::minimize(self.scene.reduce_motion(), entry);
+            let a = crate::winanim::minimize(self.scene.reduce_motion(), self.minimize_effect, entry);
             self.scene.animate_window(frame, a);
         }
         if self.focus.is_some_and(|f| self.scene.is_within(f, frame)) {
@@ -125,7 +125,7 @@ impl Desktop {
         self.scene.drop_ghost(frame);
         self.restack();
         self.show_minimized();
-        let a = crate::winanim::restore(self.scene.reduce_motion(), entry);
+        let a = crate::winanim::restore(self.scene.reduce_motion(), self.minimize_effect, entry);
         self.scene.animate_window(frame, a);
         self.mark_active();
         if let Some(w) = self.apps.window_of(frame) {

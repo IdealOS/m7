@@ -4496,7 +4496,7 @@
         },
         {
           "const": "text",
-          "description": "`.txt` and `.md`: a `TextDocument`.",
+          "description": "`.txt`, `.md` and `.opml`: a `TextDocument`.",
           "type": "string"
         },
         {

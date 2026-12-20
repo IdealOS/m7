@@ -299,6 +299,44 @@ fn maximizing_and_putting_back_zoom_crossfading_from_how_the_window_looked() {
 }
 
 #[test]
+fn with_the_genie_setting_a_window_pours_into_its_entry_and_back_out() {
+    let mut d = desk();
+    d.call(Call::MinimizeEffect { how: crate::winanim::MinimizeEffect::Genie });
+    let a = open(&mut d, 7, json!([]));
+    let fa = d.apps.frame_of(a).unwrap();
+    let t0 = Instant::now();
+    d.tick(t0);
+    d.tick(t0 + Duration::from_millis(300)); // opened
+    d.minimize(fa);
+    let entry = shell::minimized_rect(&d.scene, fa).expect("its entry");
+    d.tick(t0 + Duration::from_millis(316));
+    d.tick(t0 + Duration::from_millis(516));
+    let e = layer_effect(&mut d, fa).expect("its ghost").expect("pouring");
+    let g = e.warp.expect("bent, not scaled");
+    assert_eq!((e.to, g.into), (e.from, entry));
+    assert!(g.t > 0.0 && g.t < 1.0 && e.opacity == 1.0, "halfway, still whole: {e:?}");
+    d.tick(t0 + Duration::from_millis(760));
+    assert_eq!(layer_effect(&mut d, fa), None, "in after 400 ms");
+    // Restoring plays it backwards, from the entry.
+    d.restore(fa);
+    d.tick(t0 + Duration::from_millis(776));
+    d.tick(t0 + Duration::from_millis(800));
+    let early = layer_effect(&mut d, fa).unwrap().expect("pouring out").warp.expect("bent");
+    d.tick(t0 + Duration::from_millis(1000));
+    let later = layer_effect(&mut d, fa).unwrap().expect("pouring out").warp.expect("bent");
+    assert!(later.t < early.t, "back toward the window: {early:?} then {later:?}");
+    d.tick(t0 + Duration::from_millis(1200));
+    assert_eq!(layer_effect(&mut d, fa), Some(None), "drawn as it is");
+    // With reduce motion, still a fade in place.
+    d.call(Call::ReduceMotion { on: true });
+    d.minimize(fa);
+    d.tick(t0 + Duration::from_millis(1216));
+    d.tick(t0 + Duration::from_millis(1280));
+    let e = layer_effect(&mut d, fa).expect("its ghost").expect("fading");
+    assert!(e.warp.is_none() && e.to == e.from && e.opacity < 1.0, "{e:?}");
+}
+
+#[test]
 fn with_reduce_motion_windows_open_close_and_minimize_by_fading_in_place() {
     let mut d = desk();
     d.call(Call::ReduceMotion { on: true });

@@ -99,6 +99,9 @@ import {
   CANDY_CANE_KEY,
   GPU_OVERLAP_KEY,
   BACKGROUND_PLANE_KEY,
+  MINIMIZE_CHOICES,
+  MINIMIZE_EFFECT_KEY,
+  minimizeEffect,
   shadowsOn,
   SLEEP_AFTER_KEY,
   SLEEP_CHOICES,
@@ -616,6 +619,7 @@ function displaySection(shown: () => boolean): UiNode {
         $in: [
           THEME_KEY,
           MOTION_KEY,
+          MINIMIZE_EFFECT_KEY,
           WINDOW_SHADOWS_KEY,
           CANDY_CANE_KEY,
           SLEEP_AFTER_KEY,
@@ -645,6 +649,23 @@ function displaySection(shown: () => boolean): UiNode {
     toggle({ label: "Reduce motion", checked: still, onChange: (on) => void save(MOTION_KEY, on) }),
     errorFor(MOTION_KEY),
     muted("Things change at once instead of sliding and fading."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Minimize with", w: 90 }),
+      select({
+        options: MINIMIZE_CHOICES.map(([, l]) => l),
+        value: () => {
+          const how = minimizeEffect(setting(MINIMIZE_EFFECT_KEY)?.data.value);
+          return MINIMIZE_CHOICES.find(([v]) => v === how)![1];
+        },
+        onChange: (l) => {
+          const choice = MINIMIZE_CHOICES.find(([, label]) => label === l);
+          if (choice) void save(MINIMIZE_EFFECT_KEY, choice[0]);
+        },
+      }),
+    ),
+    errorFor(MINIMIZE_EFFECT_KEY),
+    muted("How a window goes into its entry in the top bar: shrinking, or pouring in. With reduce motion on, it fades either way."),
     toggle({
       label: "Window shadows",
       checked: () => shadowsOn(setting(WINDOW_SHADOWS_KEY)),

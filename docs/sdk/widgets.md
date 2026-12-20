@@ -1033,6 +1033,7 @@ No picture: It shows a page app-host parsed, such as a help page (`helpPage`) or
 | `find` | `Prop<HtmlFind \| null>` | Find in page: every match of `text` (ignoring case; a space matches any space or line break) is highlighted, match `at` (from 0) more strongly and scrolled into view. `null` or an empty `text` stops. |
 | `onFound` | `(found: HtmlFound) => void` | How many matches `find` found, and which is current (past the last is the last); told again when the page changes or is laid out anew. |
 | `onCommand` | `(command: HtmlCommand) => void` | A button with a custom command (`command="--name"`) was chosen, in a `firstParty` page only: the app carries it out. |
+| `onSelect` | `(selection: HtmlSelection \| null) => void` | What's selected in the page, once the selection settles (the pointer let go, Command-A, Shift and an arrow key), or `null` when it's dropped. Told only when it changes. |
 
 ### terminal
 
