@@ -35,7 +35,9 @@
       "maximum": 3,
       "description": "Quarter turns clockwise it's shown turned by, on top of its orientation: set in Photos. Its pixels, thumbnail and size are as they were."
     },
-    "thumb": { "x-kind": "blob", "description": "A JPEG about 256 pixels on its short side, upright. A picture a thumbnail would barely shrink is its own: then this is the same blob as blob, drawn upright by its orientation." }
+    "thumb": { "x-kind": "blob", "description": "A JPEG about 256 pixels on its short side, upright. A picture a thumbnail would barely shrink is its own: then this is the same blob as blob (or as display), drawn upright by its orientation." },
+    "display": { "x-kind": "blob", "description": "What to show in place of blob when the compositor can't decode it (WebP, GIF): a JPEG, or a PNG where it has see-through pixels, already upright. blob stays the original." },
+    "displayType": { "enum": ["image/jpeg", "image/png"], "description": "display's MIME type." }
   },
   "x-indexes": ["taken"]
 }

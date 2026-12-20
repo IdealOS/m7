@@ -13,6 +13,12 @@ export interface Photo {
   blob: string;
   /** Its thumbnail's blob: about 256 px, upright (sometimes the picture itself). */
   thumb?: string;
+  /**
+   * A JPEG or PNG copy to show in place of a picture nothing here decodes
+   * (WebP, GIF), already upright, and its type.
+   */
+  display?: string;
+  displayMime?: string;
   /** When it was taken, in milliseconds since the Unix epoch. */
   taken?: number;
   /** As its pixels are stored, before turning it upright. */
@@ -34,7 +40,7 @@ export interface Photo {
 }
 
 /** The fields a library query needs (not the source's hash and the rest). */
-export const FIELDS = ["blob", "thumb", "taken", "width", "height", "orientation", "turn", "camera", "location", "caption", "favorite", "source", "type"];
+export const FIELDS = ["blob", "thumb", "display", "displayType", "taken", "width", "height", "orientation", "turn", "camera", "location", "caption", "favorite", "source", "type"];
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -51,6 +57,11 @@ export function photoOf(d: Doc): Photo | null {
   const p: Photo = { id: d.id, blob };
   const thumb = blobOf(data.thumb);
   if (thumb) p.thumb = thumb;
+  const display = blobOf(data.display);
+  if (display) {
+    p.display = display;
+    if (isStr(data.displayType)) p.displayMime = data.displayType;
+  }
   if (isNum(data.taken)) p.taken = data.taken;
   if (isNum(data.width) && isNum(data.height)) {
     p.width = data.width;
@@ -73,6 +84,11 @@ export function photoOf(d: Doc): Photo | null {
 /** Quarter turns `turn` turned `by` more (-1 is a quarter left), as 0 to 3. */
 export function turned(turn: number, by: number): number {
   return (((Math.round(turn) + Math.round(by)) % 4) + 4) % 4;
+}
+
+/** The blob to draw for photo `p`: its display copy, where it has one. */
+export function shownBlob(p: Photo): string {
+  return p.display ?? p.blob;
 }
 
 /** Newest first; undated ones last, in the order they came. */
@@ -184,6 +200,13 @@ const CLIP_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
  * size isn't known).
  */
 export function clipItem(p: Photo): { text: string; image: { blob: string; mime: string; width: number; height: number } } | null {
-  if (!p.mime || !CLIP_TYPES.includes(p.mime) || !p.width || !p.height) return null;
+  if (!p.width || !p.height) return null;
+  // A display copy is upright, so a photo turned a quarter is copied on its side.
+  if (p.display && p.displayMime) {
+    const sideways = (p.orientation ?? 1) >= 5;
+    const [width, height] = sideways ? [p.height, p.width] : [p.width, p.height];
+    return { text: p.caption ?? "", image: { blob: p.display, mime: p.displayMime, width, height } };
+  }
+  if (!p.mime || !CLIP_TYPES.includes(p.mime)) return null;
   return { text: p.caption ?? "", image: { blob: p.blob, mime: p.mime, width: p.width, height: p.height } };
 }

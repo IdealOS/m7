@@ -523,6 +523,70 @@ async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_one
     }
 }
 
+/// A WebP or GIF comes in with a JPEG or PNG copy to show (the compositor
+/// decodes neither) and a thumbnail; the original stays its blob. A broken one is
+/// still imported, without a copy, and doesn't stop the rest. Ones imported
+/// before get their copy from `refresh`.
+#[tokio::test]
+async fn webps_and_gifs_get_a_copy_to_show_and_a_refresh_makes_old_ones_one() {
+    use importd::convert::sample;
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-webp-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("beach.webp"), sample::webp(900, 600, |_, _| [20, 120, 220, 255])).unwrap();
+    std::fs::write(files.join("sticker.gif"), sample::gif(40, 40, &[(0, 0, 20, 40, [200, 0, 0])])).unwrap();
+    let mut broken = sample::webp(64, 64, |_, _| [1, 1, 1, 255]);
+    broken.truncate(40);
+    std::fs::write(files.join("broken.webp"), broken).unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.failed), (3, 0), "{:?}", s.errors);
+
+    let images = docs(&c, "Image").await;
+    let image = |name: &str| images.iter().find(|d| d.data["source"]["path"] == name).unwrap().data.clone();
+    let beach = image("beach.webp");
+    assert_eq!(
+        (beach["type"].clone(), beach["displayType"].clone()),
+        (json!("image/webp"), json!("image/jpeg"))
+    );
+    assert_eq!((beach["width"].clone(), beach["height"].clone()), (json!(900), json!(600)));
+    assert!(
+        blob(&c, beach["blob"]["$blob"].as_str().unwrap()).await.starts_with(b"RIFF"),
+        "the original kept"
+    );
+    let shown = blob(&c, beach["display"]["$blob"].as_str().expect("a copy")).await;
+    let shown = importd::thumb::decode_jpeg(&shown, 1).unwrap();
+    assert_eq!((shown.width, shown.height), (900, 600));
+    let t =
+        importd::thumb::decode_jpeg(&blob(&c, beach["thumb"]["$blob"].as_str().unwrap()).await, 1).unwrap();
+    assert_eq!((t.width, t.height), (384, 256));
+    let sticker = image("sticker.gif");
+    assert_eq!(sticker["displayType"], "image/png", "see-through pixels stay see-through");
+    assert_eq!(sticker["thumb"], sticker["display"], "a small copy is its own thumbnail");
+    let broken = image("broken.webp");
+    assert!(broken.get("display").is_none() && broken.get("thumb").is_none());
+
+    // As if they'd been imported before importd made copies.
+    let strip = json!({"display": null, "displayType": null, "thumb": null});
+    for d in &images {
+        c.request(protocol::db::SERVICE, "update", json!({"id": d.id, "patch": strip})).await.unwrap();
+    }
+    call(&c, "refresh", Value::Null).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.total, s.imported), (3, 2), "{s:?}");
+    let refreshed = docs(&c, "Image").await;
+    let image =
+        |name: &str| refreshed.iter().find(|d| d.data["source"]["path"] == name).unwrap().data.clone();
+    for (name, before) in [("beach.webp", &beach), ("sticker.gif", &sticker)] {
+        let again = image(name);
+        for key in ["display", "displayType", "thumb"] {
+            assert_eq!(again[key], before[key], "{name}: {key} is filled in again");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_video_comes_in_with_its_size_length_and_a_poster_and_junk_fails() {
     let dir = TempDir(std::env::temp_dir().join(format!("importd-videos-{}", std::process::id())));

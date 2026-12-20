@@ -16,6 +16,7 @@ import {
   rowOf,
   rowsByMonth,
   clipItem,
+  shownBlob,
   sizeText,
   stepped,
   takenText,
@@ -154,4 +155,23 @@ test("a photo goes on the clipboard as its picture, with its caption as text", (
   assert.equal(clipItem({ ...p, mime: "image/heic" }), null, "nothing here shows HEIC");
   assert.equal(clipItem({ ...p, mime: undefined }), null);
   assert.equal(clipItem({ ...p, width: undefined }), null, "its size is needed");
+});
+
+test("a WebP or GIF shows, and is copied as, its display copy", () => {
+  const p = photoOf(
+    doc("w", {
+      blob: { $blob: "orig" },
+      type: "image/webp",
+      display: { $blob: "copy" },
+      displayType: "image/png",
+      width: 300,
+      height: 200,
+      orientation: 6,
+    }),
+  )!;
+  assert.equal(p.display, "copy");
+  assert.equal(shownBlob(p), "copy");
+  assert.equal(shownBlob({ ...p, display: undefined }), "orig", "a JPEG shows itself");
+  assert.deepEqual(clipItem(p)?.image, { blob: "copy", mime: "image/png", width: 200, height: 300 }, "upright");
+  assert.equal(clipItem({ ...p, display: undefined, displayMime: undefined, mime: "image/heic" }), null);
 });

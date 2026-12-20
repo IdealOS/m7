@@ -329,6 +329,7 @@ function blobOf(v: unknown): string | undefined {
 
 /** An `Image` document as the picker offers it; `null` without a blob. */
 export function photoOf(d: { id: string; data: Record<string, unknown> }): Photo | null {
-  const blob = blobOf(d.data.blob);
+  // A WebP or GIF shows as its display copy (a JPEG or PNG) as Photos does.
+  const blob = blobOf(d.data.display) ?? blobOf(d.data.blob);
   return blob ? { id: d.id, blob, thumb: blobOf(d.data.thumb) ?? blob } : null;
 }
