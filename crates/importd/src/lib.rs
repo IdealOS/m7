@@ -54,11 +54,11 @@ use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
-    BrowseParams, BrowseResult, Computer, ComputersResult, DrivesResult, Entry, FindCoversParams,
+    BrowseParams, BrowseResult, Computer, ComputersResult, CopiedFile, DrivesResult, Entry, FindCoversParams,
     FindCoversResult, FoundCover, ImportParams, ImportStatus, Kind, Login, LoginParams, LoginsResult,
-    LogoutParams, MAX_COVER_SEARCH, MAX_ERRORS, MAX_OPEN_FILE_BYTES, MAX_TEXT_BYTES, OpenFileParams,
-    OpenPathParams, OpenResult, Origin, RemoteShare, SOURCE_FIELD, SharesParams, SharesResult, Source,
-    UsbDrive, code, method,
+    LogoutParams, MAX_COPY_FILE_BYTES, MAX_COVER_SEARCH, MAX_ERRORS, MAX_OPEN_FILE_BYTES, MAX_TEXT_BYTES,
+    OpenFileParams, OpenPathParams, OpenResult, Origin, RemoteShare, SOURCE_FIELD, SharesParams,
+    SharesResult, Source, UsbDrive, code, method,
 };
 use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
@@ -236,6 +236,28 @@ impl Service {
                     Err(e) => Err(e),
                 };
                 self.open_doc(doc).await.map(to_value)
+            }
+            method::COPY_FILE => {
+                let p: OpenPathParams = parse(params)?;
+                let opened = self.open(&p.source).await?;
+                let path = p.path.clone();
+                // The source stays open (a share mounted) till the blob is read.
+                let (file, _opened) = tokio::task::spawn_blocking(move || {
+                    let file = opened.open(&path);
+                    file.map(|f| (f, opened))
+                })
+                .await
+                .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
+                .map_err(|e| error(code::NOT_FOUND, format!("{}: {e}", p.path)))?;
+                let size = file.metadata().map_err(|e| error(code::UNREACHABLE, e.to_string()))?.len();
+                if size > MAX_COPY_FILE_BYTES {
+                    let mb = MAX_COPY_FILE_BYTES / 1_000_000;
+                    return Err(error(bus_code::BAD_REQUEST, format!("{} is over {mb} MB", p.path)));
+                }
+                let blob = self.put_any_blob(file.into()).await.map_err(|e| error(code::UNREACHABLE, e))?;
+                let name = p.path.rsplit('/').next().unwrap_or(&p.path).to_owned();
+                let mime = protocol::import::mime_of(&name).to_owned();
+                Ok(to_value(CopiedFile { name, mime, size, blob }))
             }
             method::UNDO => {
                 // Apps may only undo their own change sets; an import's are importd's.

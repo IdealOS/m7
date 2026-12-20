@@ -1679,6 +1679,35 @@
       ],
       "type": "object"
     },
+    "ClipFile": {
+      "description": "A file on the clipboard.",
+      "properties": {
+        "blob": {
+          "description": "The blob's SHA-256, as in `{\"$blob\": hash}`.",
+          "type": "string"
+        },
+        "mime": {
+          "description": "Its type, as `type/subtype`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, without folders.",
+          "type": "string"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "mime",
+        "size",
+        "blob"
+      ],
+      "type": "object"
+    },
     "ClipImage": {
       "description": "A picture on the clipboard.",
       "properties": {
@@ -1718,6 +1747,13 @@
             "string",
             "null"
           ]
+        },
+        "files": {
+          "description": "Files, each by the blob db holds it in: copied in Files, pasted into\nMail as attachments. `text` holds their names.",
+          "items": {
+            "$ref": "#/$defs/ClipFile"
+          },
+          "type": "array"
         },
         "html": {
           "description": "The same as styled text: an HTML fragment (no scripts run from it; a\ntarget cleans it as it would any HTML it shows).",
@@ -2015,6 +2051,35 @@
         "name",
         "kind",
         "device"
+      ],
+      "type": "object"
+    },
+    "CopiedFile": {
+      "description": "Result of `copy_file`.",
+      "properties": {
+        "blob": {
+          "description": "The blob's SHA-256.",
+          "type": "string"
+        },
+        "mime": {
+          "description": "Its type, by its name's ending (`application/octet-stream` if unknown).",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, without the folders.",
+          "type": "string"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "mime",
+        "size",
+        "blob"
       ],
       "type": "object"
     },

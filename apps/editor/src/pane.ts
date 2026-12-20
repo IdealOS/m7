@@ -346,12 +346,15 @@ export function documentPane(p: PaneProps): UiNode {
       onSelect: setSelection,
       // Styled text comes here in Markdown, to keep its styles as Markdown.
       pasteHtml: markdown,
-      // Only a picture or styled text comes here (plain text the field pastes
-      // itself): in Markdown a picture is shown, on its own line, and styled
-      // text becomes Markdown; elsewhere their text goes in instead.
+      // Only pictures, files or styled text come here (plain text the field
+      // pastes itself): in Markdown pictures are shown, on their own lines, and
+      // styled text becomes Markdown; elsewhere their text goes in instead.
       onPaste: (e) => {
         const md = e.html && markdown() ? htmlToMarkdown(e.html) : "";
+        // Pictures among files copied in Files are shown too.
+        const pictures = (e.files ?? []).filter((f) => ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.mime));
         if (e.image && markdown()) void insert(imageLine(e.text, e.image.blob), true).catch(fail);
+        else if (pictures.length > 0 && markdown()) void insert(pictures.map((f) => imageLine(f.name, f.blob)).join("\n"), true).catch(fail);
         else if (md !== "") void insert(md).catch(fail);
         else if (e.text !== "") void insert(e.text).catch(fail);
       },

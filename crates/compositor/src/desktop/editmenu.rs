@@ -115,7 +115,7 @@ impl Desktop {
         use EditCmd::*;
         let focus = self.focus.filter(|&n| self.scene.node(n).is_some());
         let pasting = !self.clipboard.text.is_empty();
-        let picture = self.clipboard.image.is_some();
+        let picture = self.clipboard.has_items();
         match focus.and_then(|n| self.kind(n)) {
             Some(NodeKind::TextField | NodeKind::TextArea) => {
                 let node = focus.expect("a kind");
@@ -177,7 +177,7 @@ impl Desktop {
         let event = match cmd {
             EditCmd::Cut => "cut",
             EditCmd::Copy => "copy",
-            EditCmd::Paste if !pasting && self.clipboard.image.is_none() => return false,
+            EditCmd::Paste if !pasting && !self.clipboard.has_items() => return false,
             EditCmd::Paste => "paste",
             EditCmd::Undo | EditCmd::Redo | EditCmd::SelectAll => {
                 return self.listener(focus, |d, n| d.apps.listens_for_key(n)).is_some();

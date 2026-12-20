@@ -282,6 +282,15 @@ test("a pasted picture becomes a file to send, named for its type, and only so m
   const full = Array.from({ length: MAX_DRAFT_FILES }, (_, i) => ({ name: `${i}`, type: "x/y", blob: "ab".repeat(32) }));
   assert.deepEqual(pastedFiles({ text: "", image }, full), [], "no room");
   assert.equal(freeName("notes", ["notes", "notes 2"]), "notes 3");
+  const files = [
+    { name: "plan.pdf", mime: "application/pdf", size: 13, blob: "ef".repeat(32) },
+    { name: "plan.pdf", mime: "application/pdf", size: 20, blob: "01".repeat(32) },
+  ];
+  assert.deepEqual(pastedFiles({ text: "plan.pdf\nplan.pdf", files }, []), [
+    { name: "plan.pdf", type: "application/pdf", blob: "ef".repeat(32), size: 13 },
+    { name: "plan 2.pdf", type: "application/pdf", blob: "01".repeat(32), size: 20 },
+  ], "files copied in Files, each with a name of its own");
+  assert.equal(pastedFiles({ text: "", files }, full.slice(1)).length, 1, "as many as there's room for");
   assert.equal(freeName(".bashrc", [".bashrc"]), ".bashrc 2", "a leading dot isn't an ending");
 });
 

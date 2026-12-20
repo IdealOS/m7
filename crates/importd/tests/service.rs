@@ -844,3 +844,23 @@ async fn a_pdf_opened_is_imported_once_and_session_opens_its_document() {
     assert!(e.to_string().contains("not a PDF"), "{e}");
     assert_eq!(opened.lock().unwrap().len(), 4);
 }
+
+/// `copy_file` reads one file into a blob for the clipboard and imports
+/// nothing; a folder, a path out of the source and a missing file are refused.
+#[tokio::test]
+async fn a_file_is_copied_in_as_a_blob_without_importing_it() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-copy-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(files.join("Trips")).unwrap();
+    std::fs::write(files.join("Trips/plan.pdf"), b"%PDF-1.4 plan").unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let got = call(&c, "copy_file", json!({"source": source, "path": "Trips/plan.pdf"})).await.unwrap();
+    let got: protocol::import::CopiedFile = serde_json::from_value(got).unwrap();
+    assert_eq!((got.name.as_str(), got.mime.as_str(), got.size), ("plan.pdf", "application/pdf", 13));
+    assert_eq!(blob(&c, &got.blob).await, b"%PDF-1.4 plan");
+    assert!(docs(&c, "PdfDocument").await.is_empty(), "nothing imported");
+    for bad in ["Trips", "../files/Trips/plan.pdf", "Trips/gone.pdf"] {
+        assert!(call(&c, "copy_file", json!({"source": source, "path": bad})).await.is_err(), "{bad}");
+    }
+}

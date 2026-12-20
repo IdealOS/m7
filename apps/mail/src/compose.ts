@@ -1,8 +1,8 @@
 // The composer: a window for a new message, a reply or a forward. It edits a
 // draft; Send puts it in the outbox (an `Email` document maild sends), and the
 // window closes. The thread shows it as sending until Gmail has it. Closing a
-// window with something written in it asks first. A picture pasted anywhere in
-// it (Command-V or Edit ▸ Paste) is sent with it, as an attachment.
+// window with something written in it asks first. A picture or files pasted
+// anywhere in it (Command-V or Edit ▸ Paste) are sent with it, as attachments.
 
 import style from "./style.css";
 import {
@@ -88,7 +88,7 @@ export async function openComposer(props: ComposeProps): Promise<void> {
       } else to.focus();
     }, 0);
 
-    // Text a field pastes itself; a picture comes here, wherever the focus is.
+    // Text a field pastes itself; a picture or files come here, wherever the focus is.
     const paste = (e: PasteEvent) => {
       const added = pastedFiles(e, draft().attachments ?? []);
       if (added.length > 0) edit({ attachments: [...(draft().attachments ?? []), ...added] });

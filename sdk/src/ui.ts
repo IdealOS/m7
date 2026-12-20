@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { ActionDone, AnswerCloseParams, CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
+import type { ActionDone, AnswerCloseParams, CheckStyleResult, ClipFile, ClipImage, Clipboard, CommitResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 import type { Signal } from "./signals.ts";
 
@@ -82,9 +82,11 @@ export interface PasteEvent {
   readonly html?: string;
   /** A picture, by the blob db holds it in (`{"$blob": image.blob}`). */
   readonly image?: ClipImage;
+  /** Files (copied in Files), each by its blob; `text` holds their names. */
+  readonly files?: readonly ClipFile[];
 }
 
-export type { ClipImage, Clipboard };
+export type { ClipFile, ClipImage, Clipboard };
 
 /** A node's place among the nodes that can be dragged (see `Common.drag`). */
 export interface DragKey {

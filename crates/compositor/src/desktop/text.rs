@@ -353,11 +353,12 @@ impl Desktop {
                     self.copy(Clipboard::text(text), self.apps.app_of(node).map(str::to_owned).as_deref());
                 }
             }
-            // A picture goes to the app, if it takes pastes here (the Editor puts
-            // it in the document): a text widget can't. So does styled text, to
-            // a field that asks for it (`pasteHtml`: the Editor, in Markdown).
+            // A picture or files go to the app, if it takes pastes here (the
+            // Editor puts a picture in the document): a text widget can't. So
+            // does styled text, to a field that asks for it (`pasteHtml`: the
+            // Editor, in Markdown).
             EditCmd::Paste
-                if (self.clipboard.image.is_some()
+                if (self.clipboard.has_items()
                     || (self.clipboard.html.is_some()
                         && self.prop(node, "pasteHtml").and_then(Value::as_bool) == Some(true)))
                     && self.clip_event(Some(node), cmd) => {}

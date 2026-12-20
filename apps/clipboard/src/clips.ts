@@ -3,7 +3,7 @@
 // copied in Passwords), read into items, grouped so the same thing copied twice
 // shows once, and searched.
 
-import type { Clipboard, Doc } from "@idealos/sdk";
+import type { ClipFile, Clipboard, Doc } from "@idealos/sdk";
 
 /** One item of history, as the app shows it. */
 export interface Clip {
@@ -14,6 +14,8 @@ export interface Clip {
   text: string;
   html?: string;
   image?: { blob: string; mime: string; width: number; height: number };
+  /** Files (copied in Files), each by its blob. */
+  files?: ClipFile[];
   /** The id of the app it was copied in, if known. */
   app?: string;
   /** The document it came from, if any. */
@@ -32,13 +34,22 @@ export function clipOf(d: Doc): Clip | null {
   const html = str(data.html);
   const hash = str((data.image as { $blob?: unknown } | null | undefined)?.$blob);
   const image = hash ? { blob: hash, mime: str(data.mime) ?? "image/png", width: num(data.width), height: num(data.height) } : undefined;
-  if (text === "" && !html && !image) return null;
+  const files = Array.isArray(data.files)
+    ? data.files.flatMap((f: unknown) => {
+        const r = (typeof f === "object" && f !== null ? f : {}) as Record<string, unknown>;
+        const blob = str((r.blob as { $blob?: unknown } | null | undefined)?.$blob);
+        const name = str(r.name);
+        return blob && name ? [{ name, mime: str(r.type) ?? "application/octet-stream", size: num(r.size), blob }] : [];
+      })
+    : [];
+  if (text === "" && !html && !image && files.length === 0) return null;
   return {
     ids: [d.id],
     copied: d.created,
     text,
     ...(html ? { html } : {}),
     ...(image ? { image } : {}),
+    ...(files.length > 0 ? { files } : {}),
     ...(str(data.app) ? { app: str(data.app) } : {}),
     ...(str(data.doc) ? { doc: str(data.doc) } : {}),
     truncated: data.truncated === true,
@@ -46,7 +57,7 @@ export function clipOf(d: Doc): Clip | null {
 }
 
 /** What makes two items the same item. */
-const sameness = (c: Clip) => JSON.stringify([c.text, c.html ?? null, c.image?.blob ?? null]);
+const sameness = (c: Clip) => JSON.stringify([c.text, c.html ?? null, c.image?.blob ?? null, (c.files ?? []).map((f) => f.blob)]);
 
 /** The items of `docs`, newest first, each copied thing once (as last copied). */
 export function history(docs: readonly Doc[]): Clip[] {
@@ -97,7 +108,8 @@ export function pictureText(c: Clip): string {
 /** What the row says under the title: where it was copied and when, from `names` of apps by id. */
 export function subtitle(c: Clip, names: ReadonlyMap<string, string>, ago: string): string {
   const where = c.app ? appName(c.app, names) : "";
-  const kind = c.image && c.text.trim() !== "" ? "Picture" : c.html ? "Styled text" : "";
+  const n = c.files?.length ?? 0;
+  const kind = n > 0 ? (n === 1 ? "File" : `${n} files`) : c.image && c.text.trim() !== "" ? "Picture" : c.html ? "Styled text" : "";
   return [where, kind, ago].filter(Boolean).join(" · ");
 }
 
@@ -116,6 +128,7 @@ export function clipboardOf(c: Clip): Clipboard {
     text: c.text,
     ...(c.html ? { html: c.html } : {}),
     ...(c.image ? { image: c.image } : {}),
+    ...(c.files ? { files: c.files } : {}),
     ...(c.doc ? { doc: c.doc } : {}),
   };
 }

@@ -117,3 +117,26 @@ fn clips_past_the_most_kept_are_deleted() {
         [("delete".to_owned(), json!({"id": "c1"})), ("delete".to_owned(), json!({"id": "c2"}))]
     );
 }
+
+#[test]
+fn a_clip_keeps_files_by_their_blobs_and_bad_files_are_refused() {
+    let mut d = desk();
+    let blob = "cd".repeat(32);
+    let file = json!({"name": "plan.pdf", "mime": "application/pdf", "size": 13, "blob": blob});
+    let out = set(&mut d, "org.idealos.files", json!({"text": "plan.pdf", "files": [file]}));
+    assert_eq!(
+        clips(&out),
+        [json!({"text": "plan.pdf", "files": [{"name": "plan.pdf", "type": "application/pdf", "size": 13,
+                "blob": {"$blob": blob}}], "app": "org.idealos.files"})]
+    );
+    assert_eq!(d.clipboard.files.len(), 1);
+    for bad in [
+        json!({"name": "../x", "mime": "text/plain", "size": 1, "blob": blob}),
+        json!({"name": "x", "mime": "text/plain\r\nX: y", "size": 1, "blob": blob}),
+        json!({"name": "x", "mime": "text/plain", "size": 1, "blob": "nothex"}),
+    ] {
+        let item =
+            protocol::Clipboard { files: vec![serde_json::from_value(bad).unwrap()], ..Default::default() };
+        assert!(item.check().is_err(), "{item:?}");
+    }
+}

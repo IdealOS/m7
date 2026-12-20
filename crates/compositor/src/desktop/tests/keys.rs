@@ -582,3 +582,25 @@ fn styled_text_goes_to_the_app_only_where_the_field_asks() {
     assert!(!shortcut(&mut d, 'v', cmd).iter().any(|(_, e, _)| e == "paste"));
     assert_eq!(d.text_value(field), "Hi!");
 }
+
+/// Files pasted in a text field go to the app listening for pastes there, as a
+/// picture does; with no listener their names are typed in.
+#[test]
+fn files_pasted_in_a_text_field_go_to_the_app() {
+    let mut d = desk();
+    let w = clip_window(&mut d, json!(["paste"]));
+    let field = global(&d, w, 4);
+    d.set_focus(Some(field));
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let file = protocol::ClipFile {
+        name: "plan.pdf".into(),
+        mime: "application/pdf".into(),
+        size: 13,
+        blob: "0f".repeat(32),
+    };
+    d.clipboard = protocol::Clipboard { text: "plan.pdf".into(), files: vec![file], ..Default::default() };
+    let heard = shortcut(&mut d, 'v', cmd);
+    assert_eq!(heard.len(), 1);
+    assert_eq!((heard[0].1.as_str(), &heard[0].2["files"][0]["name"]), ("paste", &json!("plan.pdf")));
+    assert_eq!(d.text_value(field), "", "not typed in as well");
+}
