@@ -122,11 +122,6 @@ impl Atomic {
         Ok(Atomic { primary, primary_fb, primary_size, video, window, frame })
     }
 
-    /// Show `fb` on the primary plane, in `req`.
-    pub fn primary(&self, req: &mut AtomicModeReq, fb: framebuffer::Handle) {
-        self.primary_plane().show(req, fb);
-    }
-
     /// The primary plane, to show a buffer on while another field is borrowed.
     pub fn primary_plane(&self) -> PrimaryPlane {
         PrimaryPlane(self.primary, self.primary_fb, self.primary_size)
