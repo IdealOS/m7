@@ -31,7 +31,7 @@
 
 use std::time::{Duration, Instant};
 
-use compositor::desktop::{Call, Desktop, Out};
+use compositor::desktop::{Call, Desktop, Out, ZOOM_SETTLES};
 use compositor::headless::Offscreen;
 use compositor::input::{Input, Mods};
 use compositor::scene::{Align, DrawList, Layer, Paint, PathItem, Rect, Rgba, TextItem};
@@ -281,11 +281,27 @@ struct CanvasTimes {
     /// Mean pixels the quad and backdrop shaders ran on a frame, over the
     /// screen's: how many times each pixel was shaded.
     shaded: f64,
+    /// Mean items drawn into the canvas's picture a frame (see
+    /// `compositor::canvas_cache`): 0 when only the view moved.
+    redrawn: usize,
+    /// Zooming with the picture kept: the frame after the pinch stops, which
+    /// draws the picture sharp at the new zoom, and the items it drew.
+    settle: Option<(Duration, usize)>,
 }
 
 /// Time the canvas scene: each frame a scroll (panning) or a pinch (zooming)
-/// at the canvas's middle, then the draw list, then drawing it.
-fn canvas_frames(gpu: &mut Offscreen, a: &Args, mix: CanvasMix, zoom: f32, zooming: bool) -> CanvasTimes {
+/// at the canvas's middle, then the draw list, then drawing it. `kept`: with
+/// the canvas's pixels kept between frames, as the desktop draws it; else drawn
+/// whole every frame, as before they were.
+fn canvas_frames(
+    gpu: &mut Offscreen,
+    a: &Args,
+    mix: CanvasMix,
+    zoom: f32,
+    zooming: bool,
+    kept: bool,
+) -> CanvasTimes {
+    gpu.set_keep_canvases(kept);
     let (mut d, (cx, cy)) = canvas_desktop(a, mix, zoom);
     d.input(Input::MotionTo { x: cx, y: cy });
     d.input(Input::Modifiers(Mods::default()));
@@ -305,7 +321,7 @@ fn canvas_frames(gpu: &mut Offscreen, a: &Args, mix: CanvasMix, zoom: f32, zoomi
         img.save_png(&dir.join(name)).expect("saves the shot");
     }
     let (mut sums, mut worst, mut items) = ([Duration::ZERO; 3], Duration::ZERO, (0, usize::MAX));
-    let (mut quads, mut texts, mut curves, mut shaded) = (0, 0, 0, 0u64);
+    let (mut quads, mut texts, mut curves, mut shaded, mut redrawn) = (0, 0, 0, 0u64, 0);
     let (mut encode, mut gpu_wait) = (Duration::ZERO, Duration::ZERO);
     for n in 0..a.frames {
         let t0 = Instant::now();
@@ -323,6 +339,7 @@ fn canvas_frames(gpu: &mut Offscreen, a: &Args, mix: CanvasMix, zoom: f32, zoomi
         (quads, texts) = (quads + stats.quads, texts + stats.texts);
         (encode, gpu_wait) = (encode + gpu.timing.encode, gpu_wait + gpu.timing.gpu);
         (curves, shaded) = (curves + stats.curves, shaded + stats.shaded);
+        redrawn += stats.pictures;
         for (sum, d) in sums.iter_mut().zip([t1 - t0, t2 - t1, t3 - t2]) {
             *sum += d;
         }
@@ -330,6 +347,39 @@ fn canvas_frames(gpu: &mut Offscreen, a: &Args, mix: CanvasMix, zoom: f32, zoomi
         let drawn: usize = list.layers.iter().map(|l| l.items()).sum();
         items = (items.0.max(drawn), items.1.min(drawn));
     }
+    // Shots of a zoom: mid-pinch from the picture scaled, as drawn whole, and
+    // once it settles (the picture drawn sharp again).
+    let shot = |gpu: &mut Offscreen, d: &mut Desktop, what: &str| {
+        let Some(dir) = &a.shots else { return };
+        let mut pixels = Vec::new();
+        gpu.render(&d.draw_list(), 1.0, WHITE, None, |row| pixels.extend_from_slice(row)).expect("draws");
+        let img = compositor::headless::Image { width: a.w, height: a.h, pixels };
+        img.save_png(&dir.join(format!("canvas-zoom{zoom}-{what}.png"))).expect("saves the shot");
+    };
+    if zooming && kept && mix == CanvasMix::MixedText {
+        // From a settled picture, further in than the bench's small pinches, so
+        // the scaling shows.
+        d.tick(Instant::now() + ZOOM_SETTLES + Duration::from_millis(10));
+        gpu.draw(&d.draw_list(), 1.0, WHITE, None).expect("draws");
+        d.input(Input::Pinch { scale: 1.6 });
+        shot(gpu, &mut d, "kept-mid-zoom");
+        if a.shots.is_some() {
+            let mut whole = Offscreen::new(a.w, a.h, wgpu::TextureFormat::Rgba8UnormSrgb).expect("a GPU");
+            whole.set_keep_canvases(false);
+            shot(&mut whole, &mut d, "whole");
+        }
+    }
+    let settle = (zooming && kept).then(|| {
+        d.tick(Instant::now() + ZOOM_SETTLES + Duration::from_millis(10));
+        let t0 = Instant::now();
+        let list = d.draw_list();
+        let stats = gpu.draw(&list, 1.0, WHITE, None).expect("draws");
+        let took = (t0.elapsed(), stats.pictures);
+        if mix == CanvasMix::MixedText {
+            shot(gpu, &mut d, "kept-settled");
+        }
+        took
+    });
     CanvasTimes {
         means: sums.map(|s| s / a.frames as u32),
         worst,
@@ -340,6 +390,8 @@ fn canvas_frames(gpu: &mut Offscreen, a: &Args, mix: CanvasMix, zoom: f32, zoomi
         texts: texts / a.frames,
         curves: curves / a.frames,
         shaded: shaded as f64 / a.frames as f64 / (a.w as f64 * a.h as f64),
+        redrawn: redrawn / a.frames,
+        settle,
     }
 }
 
@@ -485,9 +537,12 @@ fn main() {
     // A canvas of thousands of children, panned and zoomed through the desktop.
     // The first two rows are the scene as first measured (its labels draw
     // nothing: see `CanvasMix::Mixed`); the rest split it: the same grid all
-    // rects, all labels, mixed with labels that draw, and at full size.
+    // rects, all labels, mixed with labels that draw, and at full size. These
+    // draw the canvas whole every frame, as before its pixels were kept; rows
+    // marked "kept" keep them (see `compositor::canvas_cache`), and "redrawn"
+    // counts the items drawn into its picture a frame.
     println!(
-        "\n{:<36} {:>9} {:>9} {:>9} {:>9}  {:<11} {:>6} {:>6} {:>6} {:>7} {:>9} {:>9}",
+        "\n{:<36} {:>9} {:>9} {:>9} {:>9}  {:<11} {:>6} {:>6} {:>6} {:>7} {:>9} {:>9} {:>8}",
         "canvas",
         "input",
         "list",
@@ -499,25 +554,30 @@ fn main() {
         "curves",
         "shaded",
         "encode",
-        "gpu"
+        "gpu",
+        "redrawn"
     );
     let variants = [
-        (CanvasMix::Mixed, 0.5, ""),
-        (CanvasMix::Rects, 0.5, ", rects"),
-        (CanvasMix::Labels, 0.5, ", labels"),
-        (CanvasMix::MixedText, 0.5, ", text"),
-        (CanvasMix::Mixed, 1.0, ", zoom 1"),
-        (CanvasMix::MixedText, 1.0, ", text, zoom 1"),
+        (CanvasMix::Mixed, 0.5, "", false),
+        (CanvasMix::Rects, 0.5, ", rects", false),
+        (CanvasMix::Labels, 0.5, ", labels", false),
+        (CanvasMix::MixedText, 0.5, ", text", false),
+        (CanvasMix::Mixed, 1.0, ", zoom 1", false),
+        (CanvasMix::MixedText, 1.0, ", text, zoom 1", false),
+        (CanvasMix::Rects, 0.5, ", rects, kept", true),
+        (CanvasMix::Labels, 0.5, ", labels, kept", true),
+        (CanvasMix::MixedText, 0.5, ", text, kept", true),
+        (CanvasMix::MixedText, 1.0, ", text, zoom 1, kept", true),
     ];
-    for (mix, zoom, what) in variants {
+    for (mix, zoom, what, kept) in variants {
         for zooming in [false, true] {
-            let t = canvas_frames(&mut gpu, &a, mix, zoom, zooming);
+            let t = canvas_frames(&mut gpu, &a, mix, zoom, zooming, kept);
             let [input, list, draw] = t.means;
             let name =
                 format!("{CANVAS_CHILDREN} children{what}, {}", if zooming { "zooming" } else { "panning" });
             let items = format!("{}-{}", t.items.0, t.items.1);
             println!(
-                "{name:<36} {:>9} {:>9} {:>9} {:>9}  {items:<11} {:>6} {:>6} {:>6} {:>6.2}x {:>9} {:>9}",
+                "{name:<36} {:>9} {:>9} {:>9} {:>9}  {items:<11} {:>6} {:>6} {:>6} {:>6.2}x {:>9} {:>9} {:>8}",
                 ms(input),
                 ms(list),
                 ms(draw),
@@ -527,10 +587,25 @@ fn main() {
                 t.curves,
                 t.shaded,
                 ms(t.encode),
-                ms(t.gpu)
+                ms(t.gpu),
+                if kept { t.redrawn.to_string() } else { "-".into() }
             );
+            if let Some((took, drawn)) = t.settle {
+                let name = format!("{CANVAS_CHILDREN} children{what}, settle");
+                // One frame: its whole time (input, list and drawing) under draw.
+                println!(
+                    "{name:<36} {:>9} {:>9} {:>9} {:>9}  {:<11} {:>62} {drawn:>8}",
+                    "-",
+                    "-",
+                    ms(took),
+                    "-",
+                    "",
+                    ""
+                );
+            }
         }
     }
+    gpu.set_keep_canvases(true);
     println!("\n60 fps is 16.67 ms a frame.");
 }
 

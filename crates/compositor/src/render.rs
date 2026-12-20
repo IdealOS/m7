@@ -642,6 +642,9 @@ struct GpuImage {
     /// The pixels' size: a blob decoded again bigger (shown larger than before)
     /// is uploaded again.
     size: (u32, u32),
+    /// Its colours are premultiplied by alpha (a picture the renderer drew, see
+    /// [`crate::canvas_cache`]), so the shader divides them out.
+    premultiplied: bool,
 }
 
 /// A surface's dma-buf, imported once and sampled in place for as long as the
@@ -808,6 +811,11 @@ pub struct Renderer {
     plain_quads: bool,
     /// Draw plain quads' insides with the shader's fill-only path (see [`solid_part`]).
     solid: bool,
+    /// Keep big canvases' pixels from frame to frame (see [`crate::canvas_cache`]).
+    /// On unless comparing.
+    keep_canvases: bool,
+    /// Their pictures, while any is shown.
+    canvases: Option<crate::canvas_cache::CanvasCaches>,
 }
 
 /// Choices in how the buffered compositor works (see [`crate::buffered`]), to compare
@@ -863,9 +871,23 @@ pub struct FrameStats {
     /// Curve instances drawn: glyphs of large or transformed text drawn from
     /// their curves (see [`crate::curves`]), and vector paths.
     pub curves: usize,
+    /// Of the quads, texts and curves, those drawn into canvases' pictures
+    /// (see [`crate::canvas_cache`]): 0 on a frame that only moved them.
+    pub pictures: usize,
 }
 
 impl FrameStats {
+    /// These, with what drawing into canvases' pictures cost (`kept`) added in,
+    /// counted in `pictures` as well.
+    fn with_pictures(mut self, kept: &FrameStats) -> FrameStats {
+        self.quads += kept.quads;
+        self.texts += kept.texts;
+        self.shaded += kept.shaded;
+        self.add_pipes(kept);
+        self.pictures = kept.quads + kept.texts + kept.curves;
+        self
+    }
+
     /// Add `other`'s quad draws by pipeline, its curve instances and its text
     /// times, to these.
     pub(crate) fn add_pipes(&mut self, other: &FrameStats) {
@@ -1280,6 +1302,8 @@ impl Renderer {
             occlude: true,
             plain_quads: true,
             solid: true,
+            keep_canvases: true,
+            canvases: None,
             backdrop_pipeline,
             backdrop_grain_pipeline,
             backdrop_vertices,
@@ -1576,7 +1600,10 @@ impl Renderer {
             );
             let Some(view) = self.shaders.run(device, queue, spec, size, scale) else { return false };
             let bind_group = self.image_bind_group("shader node", &view, device);
-            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size });
+            self.images.insert(
+                item.blob.clone(),
+                GpuImage { bind_group, used: true, flip: false, size, premultiplied: false },
+            );
             return true;
         }
         let size = item.pixels.as_ref().map(|p| (p.width, p.height));
@@ -1615,7 +1642,10 @@ impl Renderer {
                 }
             };
             let bind_group = self.image_bind_group("shared image", &view, device);
-            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip, size });
+            self.images.insert(
+                item.blob.clone(),
+                GpuImage { bind_group, used: true, flip, size, premultiplied: false },
+            );
             return true;
         }
         let Some(img) = &item.pixels else { return false };
@@ -1648,12 +1678,22 @@ impl Renderer {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = self.image_bind_group("image", &view, device);
         let size = (img.width, img.height);
-        self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size });
+        self.images.insert(
+            item.blob.clone(),
+            GpuImage { bind_group, used: true, flip: false, size, premultiplied: false },
+        );
         true
     }
 
+    /// Show `bind_group`'s texture, `size` pixels of premultiplied colour, for
+    /// image items naming `blob`, this frame: a canvas's picture.
+    pub(crate) fn put_picture(&mut self, blob: &str, bind_group: wgpu::BindGroup, size: (u32, u32)) {
+        let gpu = GpuImage { bind_group, used: true, flip: false, size, premultiplied: true };
+        self.images.insert(blob.to_owned(), gpu);
+    }
+
     /// A bind group sampling `view` with the image pipeline's sampler.
-    fn image_bind_group(
+    pub(crate) fn image_bind_group(
         &self,
         label: &str,
         view: &wgpu::TextureView,
@@ -1732,6 +1772,9 @@ impl Renderer {
         damage: Option<&[Rect]>,
     ) -> FrameStats {
         self.begin_frame();
+        let mut kept = FrameStats::default();
+        let substituted = self.keep_canvases(device, queue, list, scale, &mut kept);
+        let list = substituted.as_ref().unwrap_or(list);
         let stats = if self.buffered {
             let mut layers =
                 self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
@@ -1765,7 +1808,7 @@ impl Renderer {
             self.draw(device, queue, encoder, target, size, scale, list, clear, damage, false)
         };
         self.end_frame();
-        stats
+        stats.with_pictures(&kept)
     }
 
     /// Record a partial frame drawn through `aliases`: each a rectangle of the
@@ -1788,6 +1831,9 @@ impl Renderer {
         clear: Rgba,
     ) -> FrameStats {
         self.begin_frame();
+        let mut kept = FrameStats::default();
+        let substituted = self.keep_canvases(device, queue, list, scale, &mut kept);
+        let list = substituted.as_ref().unwrap_or(list);
         let target = Target::Aliases(aliases);
         let stats = if self.buffered {
             let mut layers =
@@ -1804,7 +1850,42 @@ impl Renderer {
             self.draw_to(device, queue, encoder, target, size, scale, list, clear, None, false)
         };
         self.end_frame();
-        stats
+        stats.with_pictures(&kept)
+    }
+
+    /// `list` with big canvases shown from pictures of them, brought up to date
+    /// (see [`crate::canvas_cache`]), or `None` to draw it as it is. What drawing
+    /// into the pictures cost goes in `kept`.
+    fn keep_canvases(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        list: &DrawList,
+        scale: f32,
+        kept: &mut FrameStats,
+    ) -> Option<DrawList> {
+        if !self.keep_canvases || !list.layers.iter().any(|l| l.canvas.is_some()) {
+            self.canvases = None;
+            return None;
+        }
+        let mut caches = self.canvases.take().unwrap_or_else(crate::canvas_cache::CanvasCaches::new);
+        let out = caches.substitute(self, device, queue, list, scale, kept);
+        self.canvases = Some(caches);
+        out
+    }
+
+    /// Keep big canvases' pixels from frame to frame, or draw them whole every
+    /// frame (to compare): see [`crate::canvas_cache`]. On by default.
+    pub fn set_keep_canvases(&mut self, on: bool) {
+        self.keep_canvases = on;
+        if !on {
+            self.canvases = None;
+        }
+    }
+
+    /// The memory canvases' pictures take, in bytes.
+    pub fn canvas_bytes(&self) -> u64 {
+        self.canvases.as_ref().map_or(0, crate::canvas_cache::CanvasCaches::bytes)
     }
 
     /// Start a frame: images and shaped text not drawn (or kept) before
@@ -2486,11 +2567,13 @@ impl Renderer {
                     continue;
                 }
                 if self.upload(device, queue, item, scale) {
-                    let flip = if self.images[&item.blob].flip { 1.0 } else { 0.0 };
+                    let gpu = &self.images[&item.blob];
+                    let flip = if gpu.flip { 1.0 } else { 0.0 };
+                    let premultiplied = if gpu.premultiplied { 1.0 } else { 0.0 };
                     drawn.push((image_instances.len() as u32, item.blob.clone()));
                     image_instances.push(ImageInstance {
                         rect: phys(item.rect, scale),
-                        params: [item.radius * scale, flip, 0.0, 0.0],
+                        params: [item.radius * scale, flip, premultiplied, 0.0],
                         clip: phys(item.clip, scale),
                         uv: [item.uv.x, item.uv.y, item.uv.w, item.uv.h],
                     });
@@ -2877,6 +2960,7 @@ impl Renderer {
             shape: shape_time,
             glyphs: glyph_time,
             curves: curve_instances.len(),
+            pictures: 0,
         }
     }
 

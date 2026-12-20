@@ -308,6 +308,7 @@ mod tests {
             paths: Vec::new(),
             effect: None,
             transform: None,
+            canvas: None,
         };
         DrawList { layers: vec![back, window], ..Default::default() }
     }

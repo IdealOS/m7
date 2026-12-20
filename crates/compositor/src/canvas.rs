@@ -117,6 +117,12 @@ pub fn child_clip(p: &Props, rect: Rect, clip: Rect, xf: &Affine) -> Rect {
     }
 }
 
+/// Canvases with at least this many children have the renderer keep their
+/// children's pixels from frame to frame, moving them as the view pans and
+/// zooms (see [`crate::canvas_cache`]); with fewer, drawing them again is as
+/// quick.
+pub const CACHE_MIN: usize = INDEX_MIN;
+
 /// Canvases with at least this many children find those in view through an
 /// [`Index`]; with fewer, visiting them all is as quick.
 pub const INDEX_MIN: usize = 64;

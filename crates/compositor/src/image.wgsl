@@ -18,7 +18,7 @@ struct Globals {
 
 struct Instance {
     @location(0) rect: vec4<f32>,   // x, y, w, h (physical px)
-    @location(1) params: vec4<f32>, // radius, flip (1: rows bottom up), unused...
+    @location(1) params: vec4<f32>, // radius, flip (1: rows bottom up), premultiplied (1), unused
     @location(2) clip: vec4<f32>,   // x, y, w, h (physical px)
     @location(3) uv: vec4<f32>,     // the part of the texture drawn: x, y, w, h in 0..1
 };
@@ -79,6 +79,10 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         // A frame OpenGL drew: its first row is the bottom one.
         uv.y = 1.0 - uv.y;
     }
-    let color = textureSample(tex, samp, uv);
+    var color = textureSample(tex, samp, uv);
+    if (in.params.z > 0.5 && color.a > 0.0) {
+        // A picture the renderer drew over transparent: premultiplied.
+        color = vec4<f32>(color.rgb / color.a, color.a);
+    }
     return vec4<f32>(color.rgb, color.a * coverage);
 }

@@ -303,6 +303,11 @@ impl Offscreen {
     }
 
     /// See [`Renderer::set_occlusion`].
+    /// Keep big canvases' pixels between frames: see [`Renderer::set_keep_canvases`].
+    pub fn set_keep_canvases(&mut self, on: bool) {
+        self.renderer.set_keep_canvases(on);
+    }
+
     pub fn set_occlusion(&mut self, on: bool) {
         self.renderer.set_occlusion(on);
     }

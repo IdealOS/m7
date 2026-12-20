@@ -1314,6 +1314,26 @@ pub struct Layer {
     /// [`crate::transform`]). A group with a transform starts a layer part of
     /// its own, and what follows it in the window another.
     pub transform: Option<crate::transform::Affine>,
+    /// What a canvas with many children draws through its view: set on each part
+    /// of the window holding the canvas's children, so the renderer can keep
+    /// their pixels between frames and move them as the view pans and zooms
+    /// (see [`crate::canvas_cache`]). It changes nothing drawn.
+    pub canvas: Option<CanvasPart>,
+}
+
+/// The canvas a layer part draws the children of (see [`Layer::canvas`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CanvasPart {
+    /// The canvas node.
+    pub node: NodeId,
+    /// Where the canvas shows (its rectangle within what clips it), as the
+    /// layer's own transform places it: logical px, moved as the layer is.
+    pub shown: Rect,
+    /// The same in its children's coordinates: what they may draw in, as the
+    /// walk clips them (see [`crate::canvas::child_clip`]).
+    pub clip: Rect,
+    /// A pinch or zoom is under way: the view may change again soon.
+    pub zooming: bool,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -3160,6 +3180,9 @@ impl Scene {
         let mut layer = Layer { key: (child, 0), ..Layer::default() };
         // A window's or menu's surface, whose outer shadows the frame casts.
         let surface = self.nodes.get(&child).and_then(|n| self.shadow_surface(n));
+        // Canvases whose children the renderer may keep the pixels of, with the
+        // transform their children draw through (see [`CanvasPart`]).
+        let mut canvases: HashMap<NodeId, (CanvasPart, Affine)> = HashMap::default();
         self.walk(
             child,
             screen,
@@ -3181,8 +3204,18 @@ impl Scene {
                 // Likewise what a transformed group holds, which draws through its
                 // transform, and what comes after it, which doesn't.
                 let transform = (!xf.is_identity()).then_some(*xf);
-                if node.kind == NodeKind::Dialog || transform != layer.transform {
-                    let next = Layer { key: (child, layer.key.1 + 1), transform, ..Layer::default() };
+                // A canvas's children start a part of their own, marked with it, so
+                // long as they draw through its view alone (not a turned group).
+                let canvas = self
+                    .canvas_of(id)
+                    .and_then(|c| canvases.get(&c))
+                    .filter(|(_, through)| *through == *xf)
+                    .map(|(part, _)| *part);
+                if node.kind == NodeKind::Dialog
+                    || transform != layer.transform
+                    || canvas.map(|c| c.node) != layer.canvas.map(|c| c.node)
+                {
+                    let next = Layer { key: (child, layer.key.1 + 1), transform, canvas, ..Layer::default() };
                     let done = std::mem::replace(&mut layer, next);
                     if done.items() > 0 || done.key.1 == 0 {
                         out.push(done);
@@ -3217,6 +3250,7 @@ impl Scene {
                     let next = Layer {
                         key: (child, layer.key.1 + 1),
                         transform: layer.transform,
+                        canvas: layer.canvas,
                         quads: layer.quads.split_off(q),
                         texts: layer.texts.split_off(t),
                         images: layer.images.split_off(i),
@@ -3225,10 +3259,58 @@ impl Scene {
                     };
                     out.push(std::mem::replace(&mut layer, next));
                 }
+                if node.kind == NodeKind::Canvas
+                    && let Some(part) = self.canvas_part(id, node, rect, clip, xf)
+                {
+                    canvases.insert(id, part);
+                }
             },
         );
         out.push(layer);
         frame
+    }
+
+    /// The canvas whose children `id` is among, or under: the nearest canvas
+    /// above it, unless a window or other root child comes first.
+    fn canvas_of(&self, id: NodeId) -> Option<NodeId> {
+        let mut at = self.nodes.get(&id)?.parent;
+        while let Some(p) = at {
+            let n = self.nodes.get(&p)?;
+            if n.kind == NodeKind::Canvas {
+                return Some(p);
+            }
+            if p == ROOT {
+                return None;
+            }
+            at = n.parent;
+        }
+        None
+    }
+
+    /// For canvas `id`, drawn at `rect` within `clip` through `xf`: what marks its
+    /// children's layer part, and the transform they draw through. `None` for a
+    /// canvas whose pixels aren't worth keeping: one with few children, or one
+    /// showing a page, which doesn't pan or zoom.
+    fn canvas_part(
+        &self,
+        id: NodeId,
+        node: &Node,
+        rect: Rect,
+        clip: Rect,
+        xf: &Affine,
+    ) -> Option<(CanvasPart, Affine)> {
+        let p = &node.props;
+        if node.children.len() < crate::canvas::CACHE_MIN || crate::canvas::page(p).is_some() {
+            return None;
+        }
+        let view = crate::canvas::transform(crate::canvas::view(p, rect.w, rect.h), rect).then(xf);
+        let part = CanvasPart {
+            node: id,
+            shown: xf.bounds(rect.intersect(&clip)),
+            clip: crate::canvas::child_clip(p, rect, clip, &view),
+            zooming: p.get("_zooming").and_then(Value::as_bool) == Some(true),
+        };
+        Some((part, view))
     }
 
     /// The topmost node in `root` (a root child, such as a window) under (`x`, `y`)
@@ -3470,6 +3552,10 @@ impl Layer {
         let mut out = self.clone();
         if dx == 0.0 && dy == 0.0 {
             return out;
+        }
+        if let Some(c) = &mut out.canvas {
+            c.shown.x += dx;
+            c.shown.y += dy;
         }
         // Its items stay put inside its transform, which moves.
         if let Some(t) = &mut out.transform {
