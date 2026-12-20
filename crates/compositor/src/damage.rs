@@ -330,6 +330,7 @@ mod tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
     /// A window: a layer with a body and a title bar at (x, y).

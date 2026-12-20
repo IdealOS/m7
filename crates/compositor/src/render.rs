@@ -245,10 +245,19 @@ struct GradientInstance {
     colors: [[f32; 4]; MAX_STOPS],
     /// Where along it each colour is: 0 at its start, 1 at its end, maybe past.
     stops: [f32; MAX_STOPS],
-    /// How much grain goes over its fill, 0 to 1 ([`Gradient::grain`]); then
-    /// nothing.
+    /// How much grain goes over its fill, 0 to 1 ([`Gradient::grain`]); 1
+    /// when its corners are `corners` ([`EXACT_CORNERS`]); then nothing.
     effects: [f32; 4],
+    /// Each corner's radii across and down (physical px), top left, top
+    /// right, bottom right, bottom left: for corners its radius and square
+    /// ones can't say ([`QuadItem::corners`]). Only `fs_full` reads them.
+    corners: [[f32; 4]; 2],
 }
+
+/// In [`GradientInstance::effects`]' second slot: the quad's corners are its
+/// `corners`, which only the full shader draws (see `shade_exact` in
+/// quad.wgsl), so fs_plain and fs_main stay as they were.
+const EXACT_CORNERS: f32 = 1.0;
 
 impl GradientInstance {
     fn of(q: &QuadItem, scale: f32) -> GradientInstance {
@@ -262,8 +271,15 @@ impl GradientInstance {
             colors: [premultiplied(q.color); MAX_STOPS],
             stops: [0.0; MAX_STOPS],
             effects: [0.0; 4],
+            corners: [[0.0; 4]; 2],
         };
         quad.params[3] = KIND_NONE;
+        // An inset shadow keeps its one radius: shade_exact draws no inset.
+        if let Some(c) = q.corners.filter(|_| q.inset.is_none()).map(|c| c.get()) {
+            let c = c.map(|r| r.map(|v| v * scale));
+            quad.corners = [[c[0][0], c[0][1], c[1][0], c[1][1]], [c[2][0], c[2][1], c[3][0], c[3][1]]];
+            quad.effects[1] = EXACT_CORNERS;
+        }
         if let Some(g) = &q.gradient {
             let (kind, line, colors, stops) = ramp(g, q.rect, scale);
             (quad.params[3], quad.line, quad.stops) = (kind, line, stops);
@@ -539,6 +555,9 @@ enum Pipe {
     /// The gradient pipeline's other shader, for conic gradients and ones of
     /// more than eight stops ([`full_kind`]); the same instances.
     GradientFull,
+    /// The gradient pipeline's shader for quads with corners of their own
+    /// and no gradient (`fs_exact`): the same instances.
+    Exact,
     Border,
     BorderFull,
 }
@@ -682,6 +701,8 @@ pub struct Renderer {
     /// shader ([`full_kind`]).
     pipeline: wgpu::RenderPipeline,
     full_pipeline: wgpu::RenderPipeline,
+    /// Quads with corners of their own and no gradient ([`Pipe::Exact`]).
+    exact_pipeline: wgpu::RenderPipeline,
     /// Quads with a gradient border, and those that need the full shader.
     border_pipeline: wgpu::RenderPipeline,
     border_full_pipeline: wgpu::RenderPipeline,
@@ -1000,6 +1021,15 @@ impl Renderer {
             std::mem::size_of::<GradientInstance>() as u64,
             &gradient_attributes,
         );
+        let exact_pipeline = quad_pipeline(
+            "quad exact corners",
+            &read_layout,
+            "vs_main",
+            "fs_exact",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
         let border_attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
         let border_pipeline = quad_pipeline(
             "quad border",
@@ -1274,6 +1304,7 @@ impl Renderer {
             format,
             pipeline,
             full_pipeline,
+            exact_pipeline,
             plain_pipeline,
             border_pipeline,
             border_full_pipeline,
@@ -2417,7 +2448,10 @@ impl Renderer {
                     Instance::Border(BorderInstance::of(q, border, scale))
                 } else if let Some(g) = under {
                     Instance::Border(BorderInstance::tiled(q, g, scale))
-                } else if q.gradient.is_some() || !self.plain_quads {
+                } else if q.gradient.is_some()
+                    || (q.corners.is_some() && q.inset.is_none())
+                    || !self.plain_quads
+                {
                     Instance::Gradient(GradientInstance::of(q, scale))
                 } else {
                     Instance::Plain(QuadInstance::of(q, scale))
@@ -2443,7 +2477,10 @@ impl Renderer {
                             }
                             Instance::Gradient(quad) => {
                                 gradients.push(GradientInstance { clip, ..quad });
-                                let pipe = if full_kind(quad.params[3]) {
+                                let exact = quad.effects[1] >= EXACT_CORNERS;
+                                let pipe = if exact && quad.params[3] == KIND_NONE {
+                                    Pipe::Exact
+                                } else if exact || full_kind(quad.params[3]) {
                                     Pipe::GradientFull
                                 } else {
                                     Pipe::Gradient
@@ -2836,6 +2873,7 @@ impl Renderer {
                             Pipe::Plain => (&self.plain_pipeline, &self.instances),
                             Pipe::Gradient => (&self.pipeline, &self.gradient_instances),
                             Pipe::GradientFull => (&self.full_pipeline, &self.gradient_instances),
+                            Pipe::Exact => (&self.exact_pipeline, &self.gradient_instances),
                             Pipe::Border => (&self.border_pipeline, &self.border_instances),
                             Pipe::BorderFull => (&self.border_full_pipeline, &self.border_instances),
                         };
@@ -3361,6 +3399,7 @@ mod background_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
     fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
@@ -3446,7 +3485,7 @@ mod background_tests {
         assert_eq!((plain.params[3], plain.colors[0]), (KIND_NONE, g));
         // The two layouts are what the pipelines say they are.
         assert_eq!(std::mem::size_of::<QuadInstance>(), 80);
-        assert_eq!(std::mem::size_of::<GradientInstance>(), 26 * 16);
+        assert_eq!(std::mem::size_of::<GradientInstance>(), 28 * 16);
         // Its grain goes in its effects.
         let grained = QuadItem { gradient: q.gradient.map(|g| g.with_grain(0.25)), ..q };
         assert_eq!(GradientInstance::of(&grained, 1.0).effects, [0.25, 0.0, 0.0, 0.0]);
@@ -5249,6 +5288,7 @@ mod text_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         };
         let text = TextItem {
             text: "HOH".into(),
@@ -5491,6 +5531,7 @@ mod culling_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
 

@@ -1024,6 +1024,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 border_gradient,
                 square,
                 inset,
+                corners,
             } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
@@ -1036,6 +1037,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *border_gradient == b.border_gradient
                 && *square == b.square
                 && *inset == b.inset
+                && *corners == b.corners
         })
         && texts.iter().zip(&screen.texts).all(|(a, b)| {
             let TextItem {
@@ -1167,6 +1169,7 @@ mod tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         }
     }
     fn window(x: f32, y: f32) -> Layer {

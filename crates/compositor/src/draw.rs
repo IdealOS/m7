@@ -317,6 +317,7 @@ impl Out<'_> {
                     border_gradient: None,
                     square,
                     inset: Some(Inset { dx: sh.dx, dy: sh.dy, spread: sh.spread }),
+                    corners: None,
                 });
             }
         }
@@ -355,6 +356,7 @@ impl Out<'_> {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
         });
     }
 
@@ -1613,6 +1615,7 @@ pub(crate) fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) 
                 border_gradient: None,
                 square,
                 inset: None,
+                corners: None,
             });
         }
     }
