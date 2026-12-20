@@ -20,6 +20,9 @@ import { createLibrary, type Library } from "./library.ts";
 import { photoCount } from "./photos.ts";
 import { viewer } from "./viewer.ts";
 
+/** What all photos is called in the album menu. */
+const ALL = "All photos";
+
 const [size, setSize] = signal({ width: 1180, height: 760 });
 
 const win = await openWindow({ title: "Photos", width: 1180, height: 760, style, menu: [{ action: "print" }] }, () => {
@@ -82,9 +85,6 @@ const win = await openWindow({ title: "Photos", width: 1180, height: 760, style,
     albumDialog({ draft, setDraft, save: saveDraft }),
   );
 });
-
-/** What all photos is called in the album menu. */
-const ALL = "All photos";
 
 /**
  * The toolbar's album controls: which album is shown, New album, Select, and
