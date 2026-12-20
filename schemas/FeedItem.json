@@ -25,7 +25,9 @@
       "additionalProperties": { "type": "integer", "minimum": 0 }
     },
     "read": { "type": "boolean", "default": false },
-    "starred": { "type": "boolean", "default": false, "description": "Kept by the user: never dropped as old." }
+    "starred": { "type": "boolean", "default": false, "description": "Kept by the user: never dropped as old." },
+    "fullArticle": {"type": "boolean", "description": "htmlTree is the main article from the item's own web page (reader mode), fetched by feedd when asked or for a Feed with fullArticles, not what the feed carried. Unset again if the feed changes the item."},
+    "articleError": {"type": "string", "description": "Why its full article couldn't be had, in words for the user; feedd doesn't try again by itself once it's set."}
   },
   "x-indexes": ["feed", "date"]
 }

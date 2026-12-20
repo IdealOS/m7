@@ -27,7 +27,7 @@ const T = Date.UTC(2026, 11, 7, 10, 0);
 
 test("feeds and items are read from their documents, oddities and all", () => {
   const f = feedOf(doc("Feed", { url: "https://tram.example/feed.xml", title: 7 }, "f1"));
-  assert.deepEqual(f, { id: "f1", url: "https://tram.example/feed.xml", title: "", link: "", description: "", error: "" });
+  assert.deepEqual(f, { id: "f1", url: "https://tram.example/feed.xml", title: "", link: "", description: "", error: "", fullArticles: false });
   assert.equal(feedName(f), "tram.example/feed.xml");
   assert.equal(feedName({ ...f, title: "Tram Notes" }), "Tram Notes");
   const i = itemOf(doc("FeedItem", { feed: { $link: "f1" }, key: "k", title: "Line 7", date: T, read: "yes" }, "i1"));
@@ -35,6 +35,9 @@ test("feeds and items are read from their documents, oddities and all", () => {
   assert.equal(i.date, T);
   assert.equal(i.read, false);
   assert.equal(i.starred, false);
+  assert.equal(i.fullArticle, false);
+  const full = itemOf(doc("FeedItem", { fullArticle: true, articleError: "Couldn’t find it." }));
+  assert.deepEqual([full.fullArticle, full.articleError], [true, "Couldn’t find it."]);
   assert.equal(itemOf(doc("FeedItem", { feed: "f1" })).feed, "");
 });
 

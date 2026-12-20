@@ -45,6 +45,19 @@ pub mod method {
     /// [`super::LOAD_PICTURE_TIMEOUT_MS`]. Asked as a streamed request, each
     /// part says how much has come: a [`crate::progress::Part`] in bytes.
     pub const LOAD_PICTURE: &str = "load_picture";
+    /// [`super::LoadArticleParams`]: fetch a FeedItem's own web page and keep
+    /// its main article (reader mode, found by the sandboxed worker) as its
+    /// `htmlTree`, setting `fullArticle`. Answers once it's kept, or with an
+    /// error in words for the user, also kept as the item's `articleError`.
+    /// A Feed with `fullArticles` set has this done for its new items.
+    pub const LOAD_ARTICLE: &str = "load_article";
+}
+
+/// `load_article`'s parameters.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoadArticleParams {
+    /// The FeedItem's id.
+    pub item: String,
 }
 
 /// How long a `load_picture` may take, in ms: ask with this timeout.

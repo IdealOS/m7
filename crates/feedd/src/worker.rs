@@ -45,6 +45,10 @@ pub struct Parsed {
     /// names, absolute, best first (and no items).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub discovered: Vec<String>,
+    /// When what was read is an item's own web page ([`ARTICLE`]): its main
+    /// article, as a simple HTML tree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub article: Option<Value>,
 }
 
 /// One item, as a FeedItem keeps it (less `feed` and `read`).
@@ -64,6 +68,32 @@ pub struct Item {
     pub summary: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub html_tree: Option<Value>,
+}
+
+/// What starts the URL the worker is given when it's to read an item's own
+/// web page for its main article (reader mode), rather than a feed.
+pub const ARTICLE: &str = "article ";
+
+/// The most elements of a page reader mode looks at.
+const ARTICLE_ELEMENTS: usize = 20_000;
+
+/// An item's own web page `html`, fetched from `url`, reduced to its main
+/// article (as Firefox's Reader View does) and made a simple HTML tree.
+pub fn article(url: &str, html: &[u8]) -> Result<Parsed, String> {
+    if !discover::looks_like_html(html) {
+        return Err("not a web page".into());
+    }
+    let text = String::from_utf8_lossy(html);
+    let cfg =
+        dom_smoothie::Config { max_elements_to_parse: ARTICLE_ELEMENTS, ..dom_smoothie::Config::default() };
+    let mut reader = dom_smoothie::Readability::new(text.as_ref(), Some(url), Some(cfg))
+        .map_err(|e| format!("reader mode: {e}"))?;
+    let found = reader.parse().map_err(|e| format!("no article found: {e}"))?;
+    if found.text_content.trim().len() < 200 {
+        return Err("no article found: too little text".into());
+    }
+    let doc = simplehtml::normalize_at(&found.content, Some(url), &simplehtml::Limits::default());
+    Ok(Parsed { title: plain(&found.title), article: serde_json::to_value(&doc).ok(), ..Parsed::default() })
 }
 
 /// How the worker's error for a web page with no feed in it starts.
@@ -86,6 +116,9 @@ fn read(bytes: &[u8]) -> Result<rss::Channel, String> {
 /// Feed, each item's HTML turned into a simple HTML tree with its links
 /// resolved against `url`. A web page instead gives the feeds it names.
 pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
+    if let Some(page) = url.strip_prefix(ARTICLE) {
+        return article(page, xml);
+    }
     let base = simplehtml::url::Base::parse(url);
     let channel = match read(xml) {
         Ok(c) => c,
@@ -153,7 +186,7 @@ pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
         link: absolute(&channel.link),
         description: plain(&channel.description),
         items,
-        discovered: Vec::new(),
+        ..Parsed::default()
     })
 }
 
@@ -311,6 +344,9 @@ pub fn checked(out: &[u8]) -> Result<Parsed, String> {
     p.discovered.truncate(discover::MAX_FOUND);
     p.discovered.retain(|u| u.len() <= rss::MAX_URL && simplehtml::url::Base::parse(u).is_some());
     p.items.retain(|i| !i.key.trim().is_empty());
+    if let Some(tree) = p.article.take() {
+        p.article = kept(tree);
+    }
     for it in &mut p.items {
         it.key = cut(&it.key, rss::MAX_URL);
         it.title = cut(&it.title, rss::MAX_SHORT);
