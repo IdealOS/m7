@@ -53,6 +53,8 @@
 #[cfg(target_os = "linux")]
 mod aliases;
 #[cfg(target_os = "linux")]
+pub mod canvas_plane;
+#[cfg(target_os = "linux")]
 mod cec;
 #[cfg(target_os = "linux")]
 mod console;

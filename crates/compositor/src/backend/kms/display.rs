@@ -18,6 +18,7 @@ use std::fs::{File, OpenOptions};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
+use super::canvas_plane::{CanvasShow, Choice};
 use super::plane::{self, Atomic};
 use super::window_plane::WindowShow;
 use crate::cursor::Bitmap;
@@ -725,18 +726,20 @@ impl Display {
     /// fail with the video anyway, the frame goes without it, and that placement is
     /// refused from then on (the caller draws it on the GPU).
     pub fn flip_with(&mut self, video: Option<&Placement>) -> Result<Duration, String> {
-        self.flip_with_planes(video, None)
+        self.flip_with_planes(video, None, None)
     }
 
     /// [`Display::flip_with`], also showing a window on the window plane (or nothing
     /// there): only one [`Display::prepare_window`] made and
     /// [`Display::window_fits`] said yes to. Should the commit fail with it anyway,
     /// the frame goes without it (one frame without the window, which was taken out
-    /// of the frame), and that placement is refused from then on.
+    /// of the frame), and that placement is refused from then on. The same goes
+    /// for a canvas on the canvas plane ([`Display::prepare_canvas`]).
     pub fn flip_with_planes(
         &mut self,
         video: Option<&Placement>,
         window: Option<&WindowShow>,
+        canvas: Option<&CanvasShow>,
     ) -> Result<Duration, String> {
         let waited = self.wait_for_flip()?;
         let fb = self.buffers[self.back].fb;
@@ -769,15 +772,19 @@ impl Display {
             }
             let mut video = video;
             let mut window = window;
+            let mut canvas = canvas;
             if let Some(v) = &mut atomic.video {
                 v.add(&self.card, &mut req, video, scale)?;
             }
             if let Some(w) = &atomic.window {
                 w.add(&mut req, window);
             }
+            if let Some(c) = &atomic.canvas {
+                c.add(&mut req, canvas);
+            }
             let result = self.card.atomic_commit(plane::FLIP, req);
             if let Err(e) = &result
-                && (video.is_some() || window.is_some() || frame_on)
+                && (video.is_some() || window.is_some() || canvas.is_some() || frame_on)
             {
                 log::warn!("kms: a commit with planes failed ({e}); drawing on the GPU instead");
                 if frame_on && let Some(f) = &mut atomic.frame {
@@ -792,13 +799,19 @@ impl Display {
                 if let (Some(s), Some(w)) = (window, &mut atomic.window) {
                     w.refuse(s);
                 }
-                (video, window) = (None, None);
+                if let (Some(s), Some(c)) = (canvas, &mut atomic.canvas) {
+                    c.refuse(s);
+                }
+                (video, window, canvas) = (None, None, None);
                 let mut req = primary_only;
                 if let Some(v) = &mut atomic.video {
                     v.add(&self.card, &mut req, None, scale)?;
                 }
                 if let Some(w) = &atomic.window {
                     w.add(&mut req, None);
+                }
+                if let Some(c) = &atomic.canvas {
+                    c.add(&mut req, None);
                 }
                 self.card.atomic_commit(plane::FLIP, req).map_err(|e| format!("atomic flip: {e}"))?;
             } else {
@@ -810,6 +823,9 @@ impl Display {
             if let Some(w) = &mut atomic.window {
                 w.committed(window);
             }
+            if let Some(c) = &mut atomic.canvas {
+                c.committed(canvas);
+            }
             if let Some(f) = &mut atomic.frame {
                 f.committed(frame_on, self.flips_queued + 1);
                 check_alpha = frame_on && !std::mem::replace(&mut f.alpha_checked, true);
@@ -817,7 +833,10 @@ impl Display {
             self.pending = true;
             self.flips_queued += 1;
         } else if self.shown {
-            assert!(video.is_none() && window.is_none(), "no planes without atomic commits");
+            assert!(
+                video.is_none() && window.is_none() && canvas.is_none(),
+                "no planes without atomic commits"
+            );
             self.card
                 .page_flip(self.output.crtc, fb, PageFlipFlags::EVENT, None)
                 .map_err(|e| format!("page flip: {e}"))?;
@@ -1074,9 +1093,10 @@ impl Display {
         &mut self,
         video: Option<&Placement>,
         window: Option<&WindowShow>,
+        canvas: Option<&CanvasShow>,
     ) -> Result<bool, String> {
         let background = self.background_changes();
-        if !self.window_changes(window) && !background {
+        if !self.window_changes(window) && !self.canvas_changes(canvas) && !background {
             return self.show_video(video);
         }
         let (scale, mode) = (self.video_scale(), self.mode_size());
@@ -1089,6 +1109,9 @@ impl Display {
         if let Some(w) = &atomic.window {
             w.add(&mut req, window);
         }
+        if let Some(c) = &atomic.canvas {
+            c.add(&mut req, canvas);
+        }
         // A newer background, drawn at its own rate, goes with it (#716).
         let primary = atomic.primary_plane();
         if background && let Some((bg, size)) = atomic.frame.as_ref().and_then(|f| f.background()) {
@@ -1098,16 +1121,19 @@ impl Display {
             if background && let Some(f) = &mut atomic.frame {
                 f.refuse(&format!("{e}"));
             }
-            let Some(s) = window else {
+            if window.is_none() && canvas.is_none() {
                 if background {
                     // The background stays as it was; the next frame draws it.
                     return Ok(false);
                 }
-                return Err(format!("take the window plane off: {e}"));
-            };
-            log::warn!("kms: moving the window plane failed ({e}); drawing it on the GPU instead");
-            if let Some(w) = &mut atomic.window {
+                return Err(format!("take the window and canvas planes off: {e}"));
+            }
+            log::warn!("kms: moving the window or canvas plane failed ({e}); drawing on the GPU instead");
+            if let (Some(s), Some(w)) = (window, &mut atomic.window) {
                 w.refuse(s);
+            }
+            if let (Some(s), Some(c)) = (canvas, &mut atomic.canvas) {
+                c.refuse(s);
             }
             return Ok(false);
         }
@@ -1120,9 +1146,55 @@ impl Display {
         if let Some(w) = &mut atomic.window {
             w.committed(window);
         }
+        if let Some(c) = &mut atomic.canvas {
+            c.committed(canvas);
+        }
         self.pending = true;
         self.flips_queued += 1;
         Ok(true)
+    }
+
+    /// Whether there's a plane a big canvas can go on.
+    pub fn has_canvas_plane(&self) -> bool {
+        self.atomic.as_ref().is_some_and(|a| a.canvas.is_some())
+    }
+
+    /// Bring a buffer of the canvas plane's up to date for `lift` (a canvas taken
+    /// out of the frame), and say how the plane shows it and whether it drew; or
+    /// `None` if the GPU should draw it this frame (zooming out). Drawing waits
+    /// for a pending flip first: the buffer drawn into may be the one it takes
+    /// off screen.
+    pub fn prepare_canvas(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        lift: &crate::canvas_plane::Lift,
+        scale: f32,
+    ) -> Result<Option<(CanvasShow, bool)>, String> {
+        let mode = self.video_scale();
+        let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
+        let (i, drew) = match c.choose(lift, scale, mode) {
+            Choice::Fallback => return Ok(None),
+            Choice::Show(i) => (i, false),
+            Choice::Draw(i, plan) => {
+                self.wait_for_flip()?;
+                let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
+                c.draw(&self.card, target, i, &plan, lift, scale)?;
+                (i, true)
+            }
+        };
+        let c = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).ok_or("no canvas plane")?;
+        let Some(show) = c.show(i, lift, scale, mode) else { return Ok(None) };
+        Ok(c.fits(&self.card, &show).then_some((show, drew)))
+    }
+
+    /// Whether showing `canvas` (or nothing) on the canvas plane would change it.
+    pub fn canvas_changes(&self, canvas: Option<&CanvasShow>) -> bool {
+        self.atomic.as_ref().and_then(|a| a.canvas.as_ref()).is_some_and(|c| c.changes(canvas))
+    }
+
+    /// A line on drawing into the canvas plane since the last, if it drew.
+    pub fn canvas_report(&mut self) -> Option<String> {
+        self.atomic.as_mut().and_then(|a| a.canvas.as_mut()).and_then(|c| c.report())
     }
 
     /// Commits queued so far that end in a page-flip event, and events received.
@@ -1150,6 +1222,12 @@ impl Drop for Display {
             w.add(&mut req, None);
             let _ = self.card.atomic_commit(drm::control::AtomicCommitFlags::empty(), req);
             w.close(&self.card);
+        }
+        if let Some(c) = self.atomic.as_mut().and_then(|a| a.canvas.as_mut()) {
+            let mut req = drm::control::atomic::AtomicModeReq::new();
+            c.add(&mut req, None);
+            let _ = self.card.atomic_commit(drm::control::AtomicCommitFlags::empty(), req);
+            c.close(&self.card);
         }
         let (mode, frame_size) = (self.mode_size(), self.render);
         if let Some(atomic) = &self.atomic

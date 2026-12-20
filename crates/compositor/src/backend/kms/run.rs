@@ -284,6 +284,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 log::info!("kms: {line}");
                 next_alias_report = now + ALIAS_REPORT;
             }
+            if let Some(line) = display.canvas_report() {
+                log::info!("kms: {line}");
+            }
             next_hud = now + Duration::from_secs(1);
         }
 
@@ -408,6 +411,26 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     None
                 };
             let window = lifted.map(|(show, _)| show);
+            // A canvas with many children nothing covers goes on a plane of its own:
+            // drawn into a buffer bigger than its view, panned by moving the plane's
+            // source and scaled up while a pinch zooms in, with only the strips
+            // coming into view and children that changed drawn. Zooming out, or
+            // one the plane can't show, is drawn on the GPU (#97). Not with video
+            // on a plane, or sharing.
+            let canvas =
+                if opts.canvas_plane && video.is_none() && share.is_none() && display.has_canvas_plane() {
+                    crate::canvas_plane::take(&mut list, 1.0).and_then(|lift| {
+                        match display.prepare_canvas(&mut target, &lift, 1.0) {
+                            Ok(Some((show, _))) => return Some(show),
+                            Ok(None) => {}
+                            Err(e) => log::warn!("kms: {e}; the canvas is drawn on the GPU"),
+                        }
+                        lift.restore(&mut list);
+                        None
+                    })
+                } else {
+                    None
+                };
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
@@ -469,7 +492,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 timer.record(cost, stats.quads, stats.texts);
                 desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.
-                display.flip_with_planes(video.as_ref(), window.as_ref())?;
+                display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;
                 if new_video {
                     timer.record_video_frame();
                 }
@@ -487,10 +510,14 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 drew = true;
-            } else if display.window_changes(window.as_ref()) || display.background_changes() {
+            } else if display.window_changes(window.as_ref())
+                || display.canvas_changes(canvas.as_ref())
+                || display.background_changes()
+            {
                 // Only the planes changed: the window moved or faded on its plane,
-                // or a newer background is ready on its own, nothing to draw.
-                display.show_planes(video.as_ref(), window.as_ref())?;
+                // a canvas panned on its own, or a newer background is ready on its
+                // own, nothing to draw.
+                display.show_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;
                 if new_video {
                     timer.record_video_frame();
                 }

@@ -132,6 +132,9 @@ pub struct Offscreen {
     pub adapter: wgpu::AdapterInfo,
     /// Where the last [`Offscreen::render`] or [`Offscreen::render_to`] spent its time.
     pub timing: FrameTiming,
+    /// Where the last [`Offscreen::render_aside_in`] or
+    /// [`Offscreen::render_aside_aliased`] spent its time.
+    pub aside_timing: FrameTiming,
     /// The device can import dma-bufs, so it can render into scanout buffers.
     pub dmabuf_import: bool,
     /// Return from [`Offscreen::render_to`] and [`Offscreen::render_aliased`]
@@ -196,6 +199,7 @@ impl Offscreen {
         Ok(Offscreen {
             adapter: adapter.get_info(),
             timing: FrameTiming::default(),
+            aside_timing: FrameTiming::default(),
             dmabuf_import: device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF),
             skip_gpu_wait: false,
             device,
@@ -547,6 +551,72 @@ impl Offscreen {
         );
         let index = self.queue.submit(Some(encoder.finish()));
         self.wait(index)?;
+        Ok(stats)
+    }
+
+    /// [`Offscreen::render_aside`] drawing only `region` (logical rects; `None`,
+    /// all of it), the rest of `view` kept: what changed of a canvas's picture for
+    /// its plane ([`crate::canvas_plane`]).
+    pub fn render_aside_in(
+        &mut self,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+        region: Option<&[Rect]>,
+    ) -> Result<FrameStats, String> {
+        let started = Instant::now();
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let stats = self.renderer.draw(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            view,
+            size,
+            scale,
+            list,
+            clear,
+            region,
+            false,
+        );
+        let encoded = Instant::now();
+        let index = self.queue.submit(Some(encoder.finish()));
+        self.wait(index)?;
+        self.aside_timing =
+            FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
+        Ok(stats)
+    }
+
+    /// [`Offscreen::render_aside_in`] through `aliases` of parts of the target
+    /// ([`crate::alias`]), each drawn whole.
+    pub fn render_aside_aliased(
+        &mut self,
+        aliases: &[crate::render::Alias<'_>],
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+    ) -> Result<FrameStats, String> {
+        let started = Instant::now();
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let stats = self.renderer.draw_to(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            crate::render::Target::Aliases(aliases),
+            size,
+            scale,
+            list,
+            clear,
+            None,
+            false,
+        );
+        let encoded = Instant::now();
+        let index = self.queue.submit(Some(encoder.finish()));
+        self.wait(index)?;
+        self.aside_timing =
+            FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
         Ok(stats)
     }
 
