@@ -169,7 +169,9 @@ export const news: WidgetKind = {
         (i) =>
           hstack(
             { gap: 8, align: "center", onClick: () => open(i().id, i().link), class: "news-row" },
-            label({ text: () => i().title, truncate: true, grow: 1, size: 13 }),
+            // The title starts at no width and grows into what the age leaves,
+            // so it's the title that's cut short, never the age (#981).
+            label({ text: () => i().title, truncate: true, grow: 1, w: 0, size: 13 }),
             label({ text: () => shortAgo(i().date, now()), color: "$muted", size: 12 }),
           ),
       ),
