@@ -7,6 +7,7 @@ import {
   allDayOn,
   byDay,
   columnTitle,
+  dayName,
   dayLayout,
   hourText,
   weekDays,
@@ -225,4 +226,10 @@ test("the all-day strip has all-day events and timed ones over the whole day", (
     tz,
   );
   assert.deepEqual(list.map((e) => e.id), ["trip", "flight"]);
+});
+
+test("a month day's control is named by its day and how many events it has", () => {
+  assert.equal(dayName(day("2026-12-02"), 0, "en-US"), "Wednesday, December 2");
+  assert.equal(dayName(day("2026-12-02"), 3, "en-US"), "Wednesday, December 2, 3 events");
+  assert.equal(dayName(day("2026-12-02"), 1, "en-US"), "Wednesday, December 2, 1 event");
 });

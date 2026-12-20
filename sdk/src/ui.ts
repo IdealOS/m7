@@ -404,9 +404,34 @@ export interface StackProps extends Common {
    * does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts
    * children, so a stack that fits on one line looks the same either way. */
   wrap?: Prop<boolean>;
-  /** The pointer clicked it (a row of text that opens something). A stack
-   * takes no keyboard focus, so offer the same action another way too. */
+  /** The pointer clicked it (a row of text that opens something). With
+   * `focusable: true` too it's one control, as a button is: a Tab stop with a
+   * focus ring that Enter and Space press (see `pressable`). Without, it takes
+   * no keyboard focus, so offer the same action another way. */
   onClick?: () => void;
+}
+
+export interface PressableProps extends StackProps {
+  /** It was clicked, or pressed with Enter or Space while it had the focus. */
+  onClick: () => void;
+  /** Its name, said for it as a button's label is (`"Wednesday, December 2, 3
+   * events"`): what its children show may not say what pressing it does. */
+  label: Prop<string>;
+  /** Its children in a row, not a column. */
+  row?: boolean;
+}
+
+/**
+ * A stack that's one control, with a button's semantics: a whole card, tile or
+ * calendar day to click. It's a Tab stop with a focus ring, Enter and Space
+ * press it, and other keys go on to a key listener above it (a grid's
+ * arrows). Buttons and other controls in it keep their own clicks. Style
+ * sheets theme it with `.pressable` (`:hover`, `:pressed`, `:focus`).
+ */
+export function pressable(props: PressableProps, ...children: UiNode[]): UiNode {
+  const { row, ...rest } = props;
+  const stack = { ...rest, focusable: true, class: withClass("pressable", rest.class) };
+  return row ? hstack(stack, ...children) : vstack(stack, ...children);
 }
 
 /** Children in a column. */

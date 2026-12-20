@@ -116,6 +116,15 @@ impl Desktop {
                 self.send(reply);
                 true
             }
+            // A container made one control presses as a button; other keys go
+            // on to a listener (a month view's arrows).
+            Some(NodeKind::Vstack | NodeKind::Hstack | NodeKind::Grid | NodeKind::Group)
+                if activate && mods == Mods::default() && self.pressable(node) =>
+            {
+                let reply = self.apps.click(node);
+                self.send(reply);
+                true
+            }
             // Space on a summary opens or closes its details, as on a button.
             Some(NodeKind::Html) if key == Key::Enter || key == Key::Char(' ') && self.on_button(node) => {
                 if let Some(i) = self.prop(node, "_link").and_then(Value::as_u64) {
