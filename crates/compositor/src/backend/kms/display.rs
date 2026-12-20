@@ -975,6 +975,16 @@ impl Display {
         }
     }
 
+    /// Draw the snow step [`Display::prepare_background`] put off until this
+    /// iteration's commit was made. A failure turns the plane off.
+    pub fn draw_background(&mut self, target: &mut crate::headless::Offscreen) {
+        let flips_done = self.flips_done;
+        let Some(f) = self.atomic.as_mut().and_then(|a| a.frame.as_mut()) else { return };
+        if let Err(e) = f.draw_deferred(&self.card, target, flips_done) {
+            f.refuse(&e);
+        }
+    }
+
     /// Whether the GPU is drawing a background for the plane: the caller looks
     /// again soon ([`Display::show_background`]).
     pub fn background_drawing(&self) -> bool {

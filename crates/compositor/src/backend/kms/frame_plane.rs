@@ -86,6 +86,9 @@ pub struct FramePlane {
     /// A buffer the GPU is drawing into: which, what, whether it's done, and when
     /// it was submitted.
     drawing: Option<(usize, Drawn, Arc<AtomicBool>, Instant)>,
+    /// A snow step to draw once this iteration has committed: what, at what
+    /// scale, in buffers of what size.
+    deferred: Option<(PlaneBackground, f32, (u32, u32))>,
     /// Draws seen done since the last report, and how long after submitting each.
     report: (Instant, Vec<f64>),
     /// Each scanout buffer's ARGB8888 framebuffer, by index, made as they're shown.
@@ -178,6 +181,7 @@ impl FramePlane {
                 previous_until: 0,
                 latest: None,
                 drawing: None,
+                deferred: None,
                 report: (Instant::now(), Vec::new()),
                 alpha_fbs: Vec::new(),
                 wanted: false,
@@ -198,6 +202,7 @@ impl FramePlane {
     /// The next commit shows no background, unless [`FramePlane::prepare`] says so.
     pub fn unprepare(&mut self) {
         self.next = None;
+        self.deferred = None;
         self.ready = None;
     }
 
@@ -342,34 +347,68 @@ impl FramePlane {
         }
         let (i, still_showing) = self.draw_target(flips_done);
         if self.drawing.is_none() && !still_showing {
-            if self.latest == Some(i) {
-                self.latest = self.showing;
-            }
-            if self.backgrounds[i].as_ref().is_some_and(|(b, _)| b.size != size)
-                && let Some((old, _)) = self.backgrounds[i].take()
-            {
-                free(card, old);
-            }
-            if self.backgrounds[i].is_none() {
-                self.backgrounds[i] = Some((make(card, target, size)?, None));
-            }
-            let (b, drawn) = self.backgrounds[i].as_mut().expect("made");
-            *drawn = None;
-            // The background itself, so not left out as the frame leaves it out.
-            let was = target.transparent_backdrop();
-            target.set_transparent_backdrop(false);
-            let (_, done) = target.submit_aside(&b.view, b.size, &bg.list(), scale, bg.quad.color);
-            target.set_transparent_backdrop(was);
-            self.drawing = Some((i, (bg.clone(), scale), done, Instant::now()));
-            // A still one is waited for, drawn once: nothing else may come to
-            // show it. Snow comes again soon enough.
             if bg.particles.is_none() {
+                // A still one is waited for, drawn once: nothing else may come to
+                // show it.
+                self.start_draw(card, target, bg, scale, size, i)?;
                 target.wait_all()?;
                 self.collect(target);
+            } else {
+                // Snow comes again soon enough: drawn after this iteration's
+                // commit (FramePlane::draw_deferred), so it doesn't delay it.
+                self.deferred = Some((bg.clone(), scale, size));
             }
         }
         self.next = self.holding(bg, scale).or(self.latest);
         Ok(self.next.is_some())
+    }
+
+    /// Submit `bg` at `scale` to the GPU to draw into buffer `i` (made `size`).
+    fn start_draw(
+        &mut self,
+        card: &Card,
+        target: &mut Offscreen,
+        bg: &PlaneBackground,
+        scale: f32,
+        size: (u32, u32),
+        i: usize,
+    ) -> Result<(), String> {
+        if self.latest == Some(i) {
+            self.latest = self.showing;
+        }
+        if self.backgrounds[i].as_ref().is_some_and(|(b, _)| b.size != size)
+            && let Some((old, _)) = self.backgrounds[i].take()
+        {
+            free(card, old);
+        }
+        if self.backgrounds[i].is_none() {
+            self.backgrounds[i] = Some((make(card, target, size)?, None));
+        }
+        let (b, drawn) = self.backgrounds[i].as_mut().expect("made");
+        *drawn = None;
+        // The background itself, so not left out as the frame leaves it out.
+        let was = target.transparent_backdrop();
+        target.set_transparent_backdrop(false);
+        let (_, done) = target.submit_aside(&b.view, b.size, &bg.list(), scale, bg.quad.color);
+        target.set_transparent_backdrop(was);
+        self.drawing = Some((i, (bg.clone(), scale), done, Instant::now()));
+        Ok(())
+    }
+
+    /// Submit the draw [`FramePlane::prepare`] put off until after the commit, if
+    /// it's still wanted and its buffer is free (`flips_done` commits flipped).
+    pub fn draw_deferred(
+        &mut self,
+        card: &Card,
+        target: &mut Offscreen,
+        flips_done: u64,
+    ) -> Result<(), String> {
+        let Some((bg, scale, size)) = self.deferred.take() else { return Ok(()) };
+        let (i, still_showing) = self.draw_target(flips_done);
+        if !self.on() || self.drawing.is_some() || still_showing || self.holding(&bg, scale).is_some() {
+            return Ok(());
+        }
+        self.start_draw(card, target, &bg, scale, size, i)
     }
 
     /// The framebuffer the next commit shows the background in, if one's ready,

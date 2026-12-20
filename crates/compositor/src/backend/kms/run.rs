@@ -507,13 +507,15 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        // A background the GPU finished drawing since, shown on its own.
+        // A background the GPU finished drawing since, shown on its own; then
+        // the next snow step, put off until this iteration's commit was made.
         if !dark && !drew {
             let started = Instant::now();
             if display.show_background(&target)? {
                 desktop.drew_frame(started, started.elapsed());
             }
         }
+        display.draw_background(&mut target);
         // During a drag the cursor waited for this frame, which shows where the
         // pointer is now (or there was nothing new to draw).
         if !dark && follow.frame() {
