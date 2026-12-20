@@ -118,6 +118,52 @@ impl Bench<'_> {
             let frame = summarize(&during).p50;
             self.upload_row(name, "write_texture from a thread", bytes, &uploads, Some(frame));
 
+            // As the compositor does (#373): a strip of rows before each frame,
+            // submitted with it, until the picture is all there.
+            let strip_rows = (compositor::decode::STRIP_BYTES / (w as usize * 4)).max(1) as u32;
+            let mut frames = Vec::new();
+            let t0 = Instant::now();
+            let mut row = 0;
+            while row < h {
+                let n = strip_rows.min(h - row);
+                let start = (row * w * 4) as usize;
+                let t = Instant::now();
+                self.target.queue().write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d { x: 0, y: row, z: 0 },
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    &pixels[start..start + (n * w * 4) as usize],
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(w * 4),
+                        rows_per_image: Some(n),
+                    },
+                    wgpu::Extent3d { width: w, height: n, depth_or_array_layers: 1 },
+                );
+                self.target.queue().submit(None);
+                self.target.render_to(&frame_view, size, &list, 1.0, Rgba::BLACK, None)?;
+                frames.push(t.elapsed());
+                row += n;
+            }
+            let whole = t0.elapsed();
+            let s = summarize(&frames);
+            let worst = frames.iter().max().copied().map_or(0.0, ms);
+            self.out.push(format!(
+                "| {name} | 2 MB strips, one a frame ({} frames, {:.0} ms in all) | | | | {:.2} ms (worst {worst:.2}) |",
+                frames.len(),
+                ms(whole),
+                s.p50
+            ));
+            self.row(
+                "upload",
+                &format!("{name} strips"),
+                json!({ "bytes": bytes, "frames": frames.len(), "total_ms": round3(ms(whole)),
+                        "frame_p50_ms": round3(s.p50), "frame_max_ms": round3(worst) }),
+            );
+
             self.upload_dumb(name, (w, h));
         }
         self.out.push(String::new());

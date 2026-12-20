@@ -131,6 +131,25 @@ fn the_globe_is_a_shader_node_over_the_desktop_lit_by_the_sun_now() {
 }
 
 #[test]
+fn the_globe_faces_where_the_user_is() {
+    let mut d = desk();
+    d.hold_time(std::time::UNIX_EPOCH + Duration::from_secs(1_797_886_200), 0.0);
+    background(&mut d, json!({"kind": "globe", "day": "ab".repeat(32), "night": "cd".repeat(32)}));
+    let view = |d: &Desktop| {
+        let p = d.scene.node(DESKTOP_PHOTO).unwrap().props.get("params").cloned().unwrap();
+        (p["view_lat"].as_f64().unwrap() as f32, p["view_lon"].as_f64().unwrap() as f32)
+    };
+    // The time zone's city, at once.
+    d.call(Call::TimeZone { name: Some("Europe/Paris".into()) });
+    assert_eq!(view(&d), (48.8667, 2.3333));
+    // Settings > Location's place wins over it.
+    d.call(Call::Location { at: Some((44.05, -123.09)) });
+    assert_eq!(view(&d), (44.05, -123.09));
+    d.call(Call::Location { at: None });
+    assert_eq!(view(&d), (48.8667, 2.3333), "back to the zone's city");
+}
+
+#[test]
 fn the_globe_turning_damages_only_where_the_desktop_shows() {
     let mut d = desk();
     let wall = std::time::UNIX_EPOCH + Duration::from_secs(1_797_886_200);

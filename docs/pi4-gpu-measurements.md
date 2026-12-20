@@ -941,3 +941,114 @@ With `FAST_BLUR_BG` the prelude's `blurBg` had kept the disk for a radius of 0,
 which left its loop and table in frosted (766 instructions, 450 uniforms) and
 liquid glass (1885, 1282 uniforms, first frame 5.3 s): a radius of 0 now reads
 the backdrop once instead.
+
+### R7 in the compositor: big pictures uploaded a strip a frame (#373)
+
+A picture over 2 MB (`decode::STRIP_BYTES`) is held back once decoded. The KMS
+loop uploads 2 MB of its rows a frame (`Offscreen::upload_ahead`), submitting each
+strip on its own, and shows the picture once every row is on the GPU. kms-probe's
+`upload` section times the same thing: the 4032x3024 photo going up 2 MB at a time,
+a strip before each frame of the 20-window demo desktop.
+
+`draw-bench-192.168.86.51-20261220-100112.md`, 3440x1440, two runs:
+
+| Photo, 49 MB | Run 1 | Run 2 |
+|---|---|---|
+| Frames alone, p50 | 33.80 ms | 34.12 ms |
+| `write_texture` whole, best | 103.6 ms | 104.4 ms |
+| Whole, from a thread: frame meanwhile | 129.7 ms | 126.2 ms |
+| In strips: frame p50 (worst) | 35.71 ms (37.46) | 35.54 ms (37.24) |
+| In strips: all of it | 24 frames, 856 ms | 24 frames, 856 ms |
+
+A whole photo upload is faster than it was in B5 (236 ms then), but it still holds
+up the frame drawn meanwhile for about 130 ms. In strips, frames take 1.5 to 2 ms
+longer while the photo goes up (3.5 ms at worst), and the photo shows about 0.9 s
+after it's decoded. This is the bench's version of the real path, not a photo opened
+in Photos while something animates. That check is still to do by hand.
+
+### One submit a frame (#371) and a texture pool (#372): no gain
+
+Two changes, measured on the Pi and not merged (draft PR 1094; #372's branch built
+on it):
+
+- **#371:** a buffered frame's layer updates, composite and direct draws recorded
+  into one encoder and submitted once. Each draw's buffers rotate, so one draw
+  doesn't overwrite another's data before the submit.
+- **#372:** layer buffers and animation temporaries taken from a pool (sizes
+  rounded to `STEP`, a 64 MB budget, freed after 600 unused frames), with one
+  screen-sized texture made at start-up.
+
+Run back to back on the same Pi, two rounds each, main (200190d1), then #371, then
+#372: `drag-bench --size 3440x1440 --desktop real`. Reports
+`drag-bench-192.168.86.51-20261220-0948…0955`. Frame p50 in ms, the two runs'
+mean:
+
+| Case | main | #371 | #372 |
+|---|---|---|---|
+| Resize, `--buffered --direct-resize` (GPU p50) | 45.4 (39.2) | 45.6 (39.4) | 45.6 (39.5) |
+| Move, `--buffered --direct-resize` | 17.3 | 17.3 | 17.4 |
+| `--animate` minimize | 39.9 | 40.5 | 40.8 |
+| restore | 41.7 | 42.3 | 42.5 |
+| close | 41.7 | 42.0 | 42.1 |
+| open | 42.4 | 46.3 | 46.5 |
+| minimize, worst frame | 66–67 | 68–69 | 69–70 |
+
+Neither meets its issue's goal. #371 merged the submits but kept every pass, and
+passes are what the `layer` section found expensive. Its GPU column for the
+animations rose by 1.5 to 3 ms and encode fell by about 0.5 ms, so the work moved
+into the measured submit rather than shrinking. Opening a window got about 9%
+slower. One guess, not checked: with one submit, the GPU can't start on the layers
+while the CPU is still encoding the rest of the frame. #372 left the worst
+(first-cycle) frames where they were, so the first frame's cost isn't made
+textures. The memory hints (small blocks) made earlier may already have removed
+that cost.
+### The quad shaders back to four threads (#374)
+
+Main had slipped: `fs_main` was back at 2 threads after grain (#855), inset
+shadows (#857) and corners of their own (#1034). `V3D_DEBUG=shaderdb
+MESA_SHADER_CACHE_DISABLE=true`, `drag-bench --candy-border`, at 7108a323 and
+after:
+
+| Shader | Before | After |
+|---|---|---|
+| `fs_main` (gradient) | 688, **2 threads**, 44 temps, 115 uniforms | 756, **4 threads**, 37 temps, 156 uniforms |
+| `fs_border` | 868, **2 threads**, 55 temps, 137 uniforms | 777, **4 threads**, 37 temps, 135 uniforms |
+| `fs_border_image` (new) | (in `fs_border`) | 740, 4 threads, 36 temps, 165 uniforms |
+| `fs_exact` | 371, 4 threads, 36 temps | 361, 4 threads, 36 temps |
+| `fs_full` | 1726, 2 threads, 65 temps | 1717, 2 threads, 66 temps |
+| `fs_border_full` | 1349, 2 threads, 69 temps | 1355, 2 threads, 69 temps |
+
+None spill, before or after. Two changes did it:
+
+- **Only the instance's index is passed as a varying** to the gradient and border
+  fragment shaders. They read the rect, line and params from the storage buffer
+  that already holds the colours and stops. V3D loads every flat varying at the
+  start and keeps it, so those 12 floats were taken from every other value's
+  registers. That alone brought `fs_main` to 4 threads.
+- **Image borders (`border-image`) have a shader of their own.** Taking code out of
+  `fs_border` one piece at a time on the Pi showed that removing any one of the
+  image slicing, the tiled layout or the border's ramp brings it to 4 threads.
+  The image mode is the rarest, so it went: `render.rs` sends quads whose mode is
+  `MODE_IMAGE` to `fs_border_image`, which has only that mode's code.
+
+`fs_full` and `fs_border_full` (conic gradients, more than eight stops) stay at
+2 threads.
+
+**On frame times it changes nothing measurable.** The shaders draw only title
+bars and small widgets here. Back to back, two rounds each (reports
+`drag-bench-192.168.86.51-20261220-1038…1050`), GPU p50 in ms, main → after:
+
+| Case | Run 1 | Run 2 |
+|---|---|---|
+| `--candy-border` move | 19.69 → 19.53 | 19.71 → 19.67 |
+| `--candy-border` resize | 19.92 → 19.91 | 19.79 → 19.63 |
+| `--candy-cane` move | 19.17 → 19.34 | 19.32 → 19.38 |
+| `--candy-cane` resize | 19.66 → 19.43 | 19.54 → 19.59 |
+| `--candy-border --animate` minimize | 36.85 → 36.35 | 36.63 → 36.27 |
+| restore | 38.66 → 38.41 | 38.66 → 38.59 |
+| close | 38.18 → 37.87 | 38.20 → 38.13 |
+| open | 38.40 → 38.64 | 39.13 → 38.61 |
+
+Within a percent either way. A page or app that fills big areas with gradients
+or gradient borders is where the threads would show; the stock desktop has
+none.

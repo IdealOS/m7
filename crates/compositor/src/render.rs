@@ -601,6 +601,10 @@ enum Pipe {
     /// the same to fs_dashed.
     DashedRound,
     Border,
+    /// The border pipeline's shader for image borders (`border-image`), which
+    /// `fs_border` leaves out to keep to four threads on the Pi; the same
+    /// instances.
+    BorderImage,
     BorderFull,
 }
 
@@ -726,6 +730,15 @@ struct GpuImage {
     size: (u32, u32),
 }
 
+/// A picture being uploaded a strip of rows at a time, ahead of being shown
+/// ([`Renderer::upload_ahead`]).
+struct Partial {
+    texture: wgpu::Texture,
+    size: (u32, u32),
+    /// Rows written so far, from the top.
+    rows: u32,
+}
+
 /// A surface's dma-buf, imported once and sampled in place for as long as the
 /// surface keeps it. Each frame drawn into it gets a bind group of its own
 /// ([`Renderer::upload`]), never this import's alone: see there.
@@ -772,6 +785,7 @@ pub struct Renderer {
     dashed_round_pipeline: wgpu::RenderPipeline,
     /// Quads with a gradient border, and those that need the full shader.
     border_pipeline: wgpu::RenderPipeline,
+    border_image_pipeline: wgpu::RenderPipeline,
     border_full_pipeline: wgpu::RenderPipeline,
     /// Quads of a single colour: nearly all of them, with far less to pass from
     /// vertex to fragment.
@@ -846,6 +860,8 @@ pub struct Renderer {
     image_capacity: usize,
     /// Uploaded images by blob hash.
     images: HashMap<String, GpuImage>,
+    /// Pictures part uploaded, by blob ([`Renderer::upload_ahead`]).
+    partial: HashMap<String, Partial>,
     /// Surfaces' dma-bufs, by [`crate::surface::SharedBuffer::id`].
     shared: HashMap<u64, SharedImage>,
     /// Dma-bufs that wouldn't import, so it's said once each.
@@ -1125,6 +1141,15 @@ impl Renderer {
             std::mem::size_of::<BorderInstance>() as u64,
             &border_attributes,
         );
+        let border_image_pipeline = quad_pipeline(
+            "quad border image",
+            &read_layout,
+            "vs_border",
+            "fs_border_image",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<BorderInstance>() as u64,
+            &border_attributes,
+        );
         let border_full_pipeline = quad_pipeline(
             "quad border full",
             &read_layout,
@@ -1394,6 +1419,7 @@ impl Renderer {
             dashed_round_pipeline,
             plain_pipeline,
             border_pipeline,
+            border_image_pipeline,
             border_full_pipeline,
             occlude: true,
             plain_quads: true,
@@ -1436,6 +1462,7 @@ impl Renderer {
             image_instances,
             image_capacity,
             images: HashMap::new(),
+            partial: HashMap::new(),
             shared: HashMap::new(),
             unshareable: Default::default(),
             video_targets: HashMap::new(),
@@ -1686,6 +1713,86 @@ impl Renderer {
     }
 
     /// Upload `item`'s pixels unless they're already on the GPU. False if it has none.
+    /// Upload as many of `img`'s rows as fit in `budget` bytes (at least one row
+    /// when `budget` is a whole frame's, `full`), carrying on from where the last
+    /// call for `blob` stopped, and take what was written off `budget`. Once every
+    /// row is there the picture is kept as `blob`'s, as drawing it would have
+    /// uploaded it, and this returns true: show it then.
+    ///
+    /// A 12 MP photo written whole holds up the GPU queue, and so every frame,
+    /// for ~240 ms on a Pi 4 (#373); a strip a frame keeps frames coming.
+    pub fn upload_ahead(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        blob: &str,
+        img: &crate::image::Image,
+        budget: &mut usize,
+        full: usize,
+    ) -> bool {
+        let size = (img.width, img.height);
+        if self.images.get(blob).is_some_and(|g| g.size == size) {
+            self.partial.remove(blob);
+            return true;
+        }
+        if self.partial.get(blob).is_none_or(|p| p.size != size) {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("image"),
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            self.partial.insert(blob.to_owned(), Partial { texture, size, rows: 0 });
+        }
+        let p = self.partial.get_mut(blob).expect("just made");
+        let row = 4 * size.0 as usize;
+        let fit = if *budget >= row || *budget < full { *budget / row } else { 1 };
+        let n = (fit as u32).min(size.1 - p.rows);
+        if n > 0 {
+            let start = p.rows as usize * row;
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &p.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d { x: 0, y: p.rows, z: 0 },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &img.rgba[start..start + n as usize * row],
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row as u32),
+                    rows_per_image: Some(n),
+                },
+                wgpu::Extent3d { width: size.0, height: n, depth_or_array_layers: 1 },
+            );
+            p.rows += n;
+            *budget = budget.saturating_sub(n as usize * row);
+        }
+        if p.rows < size.1 {
+            return false;
+        }
+        let p = self.partial.remove(blob).expect("there");
+        let view = p.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_group = self.image_bind_group("image", &view, device);
+        // Drawn next frame: kept until then like an image drawn this one.
+        self.images.insert(blob.to_owned(), GpuImage { bind_group, used: true, flip: false, size });
+        true
+    }
+
+    /// Let go of part-uploaded pictures `keep` doesn't name.
+    pub fn keep_partial(&mut self, keep: impl Fn(&str) -> bool) {
+        self.partial.retain(|blob, _| keep(blob));
+    }
+
+    /// Bytes of pictures part uploaded.
+    pub fn partial_bytes(&self) -> usize {
+        self.partial.values().map(|p| 4 * p.size.0 as usize * p.size.1 as usize).sum()
+    }
+
     fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, item: &ImageItem, scale: f32) -> bool {
         if let Some(spec) = &item.shader {
             let size = (
@@ -2588,7 +2695,14 @@ impl Renderer {
                             Instance::Border(quad) => {
                                 borders.push(BorderInstance { clip, ..quad });
                                 let full = full_kind(quad.params[2]) || full_kind(quad.params[3]);
-                                (borders.len() as u32 - 1, if full { Pipe::BorderFull } else { Pipe::Border })
+                                let pipe = if full {
+                                    Pipe::BorderFull
+                                } else if quad.mode[0] == MODE_IMAGE {
+                                    Pipe::BorderImage
+                                } else {
+                                    Pipe::Border
+                                };
+                                (borders.len() as u32 - 1, pipe)
                             }
                         };
                         match runs.last_mut() {
@@ -2975,6 +3089,7 @@ impl Renderer {
                             Pipe::Dashed => (&self.dashed_pipeline, &self.gradient_instances),
                             Pipe::DashedRound => (&self.dashed_round_pipeline, &self.gradient_instances),
                             Pipe::Border => (&self.border_pipeline, &self.border_instances),
+                            Pipe::BorderImage => (&self.border_image_pipeline, &self.border_instances),
                             Pipe::BorderFull => (&self.border_full_pipeline, &self.border_instances),
                         };
                         pass.set_pipeline(pipeline);

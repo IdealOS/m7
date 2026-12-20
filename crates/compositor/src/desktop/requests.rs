@@ -96,10 +96,20 @@ impl Desktop {
                     name.as_deref().unwrap_or("the device's time zone")
                 );
                 self.time_zone = name.as_deref().and_then(crate::shell::zone_named);
+                self.zone_city = name.as_deref().and_then(crate::zones::city_of);
+                self.globe_moved();
                 if self.scene.node(TOP_BAR).is_some() {
                     let clock = crate::shell::clock_text(self.wall_clock(), self.time_zone.as_ref());
                     crate::shell::set_clock(&mut self.scene, &clock);
                 }
+            }
+            Call::Location { at } => {
+                match at {
+                    Some((lat, lon)) => log::info!("desktop: the user is at {lat:.2}, {lon:.2}"),
+                    None => log::info!("desktop: no place set for the user"),
+                }
+                self.home_place = at;
+                self.globe_moved();
             }
             Call::CapsLockControl { on } => {
                 log::info!("desktop: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });

@@ -247,26 +247,32 @@ fn fs_plain(in: PlainOut) -> @location(0) vec4<f32> {
 
 struct VOut {
     @builtin(position) pos: vec4<f32>,
-    @location(0) @interpolate(flat, either) rect: vec4<f32>,
-    // As GradientInstance's.
-    @location(1) @interpolate(flat, either) line: vec4<f32>,
-    // Radius, border width, blur, and the kind of gradient.
-    @location(2) @interpolate(flat, either) params: vec4<f32>,
-    // Which instance it is, in `gradients`. Only these few values are passed on:
-    // the Pi 4 loads every one at the start of the fragment shader and keeps it,
-    // and with all fifteen vec4s it had too few registers left to run four
-    // threads. The colours and stops are read when needed, and only the two
-    // colours a pixel blends.
-    @location(3) @interpolate(flat, either) instance: u32,
+    // Which instance it is, in `gradients`: the only value passed on. The Pi 4
+    // loads every varying at the start of the fragment shader and keeps it in a
+    // register throughout; with the rect, line and params passed too, fs_main had
+    // too few left for four threads (#374). They're read from `gradients` instead,
+    // as are the colours and stops, and only the two colours a pixel blends.
+    @location(0) @interpolate(flat, either) instance: u32,
 };
+
+// What the gradient fragment shaders work from: the instance's rect, line and
+// params, read from `gradients`.
+struct GIn {
+    pos: vec4<f32>,
+    rect: vec4<f32>,
+    line: vec4<f32>,
+    params: vec4<f32>,
+    instance: u32,
+};
+
+fn gin(v: VOut) -> GIn {
+    return GIn(v.pos, gradients[v.instance].rect, gradients[v.instance].line, gradients[v.instance].params, v.instance);
+}
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, inst: GradientInstance) -> VOut {
     var out: VOut;
     out.pos = clip_position(corner(vi, inst.rect, inst.clip));
-    out.rect = inst.rect;
-    out.line = inst.line;
-    out.params = inst.params;
     out.instance = ii;
     return out;
 }
@@ -318,7 +324,7 @@ fn quad_grain(pos: vec4<f32>, rect: vec4<f32>, amount: f32) -> f32 {
 // dithered by up to half a step of the 8-bit target, which hides the bands a
 // smooth gradient otherwise shows, and grained if it has grain; the target is
 // sRGB, so the noise goes on before the colour is made linear.
-fn fill(in: VOut, full: bool) -> vec4<f32> {
+fn fill(in: GIn, full: bool) -> vec4<f32> {
     var c: vec4<f32>;
     var dither = 0.0;
     if (in.params.w > 0.5) {
@@ -353,7 +359,7 @@ fn fill(in: VOut, full: bool) -> vec4<f32> {
     return vec4<f32>(to_linear(c.rgb / c.a + vec3<f32>(noisy)), c.a);
 }
 
-fn gradient_quad(in: VOut, full: bool) -> vec4<f32> {
+fn gradient_quad(in: GIn, full: bool) -> vec4<f32> {
     // A border's colour only where there's a border, which a gradient quad has
     // only while plain quads are off; or an inset shadow's middle.
     var border_color = vec4<f32>(0.0);
@@ -616,20 +622,21 @@ fn shade_dashed(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color
 // even where they never ran it, and fs_main also reads its stops first, which
 // let along() overlap the reads: another 6%.
 @fragment
-fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-    return gradient_quad(in, false);
+fn fs_main(v: VOut) -> @location(0) vec4<f32> {
+    return gradient_quad(gin(v), false);
 }
 
 @fragment
-fn fs_full(in: VOut) -> @location(0) vec4<f32> {
-    return gradient_quad(in, true);
+fn fs_full(v: VOut) -> @location(0) vec4<f32> {
+    return gradient_quad(gin(v), true);
 }
 
 // A quad with corners of their own and no gradient, nearly every one an HTML
 // page has: shade_exact() and nothing else, so it isn't held to fs_full's
 // threads (that shader's gradient code needs registers the Pi has few of).
 @fragment
-fn fs_exact(in: VOut) -> @location(0) vec4<f32> {
+fn fs_exact(v: VOut) -> @location(0) vec4<f32> {
+    let in = gin(v);
     let n = in.instance;
     var border_color = vec4<f32>(0.0);
     if (in.params.y != 0.0) {
@@ -713,18 +720,22 @@ struct Border {
 
 struct BorderOut {
     @builtin(position) pos: vec4<f32>,
-    @location(0) @interpolate(flat, either) rect: vec4<f32>,
-    @location(1) @interpolate(flat, either) params: vec4<f32>,
-    // Which instance it is, in `borders`.
-    @location(2) @interpolate(flat, either) instance: u32,
+    // Which instance it is, in `borders`: the only value passed on, as VOut's.
+    @location(0) @interpolate(flat, either) instance: u32,
+};
+
+// What the border fragment shaders work from, as GIn: read from `borders`.
+struct BIn {
+    pos: vec4<f32>,
+    rect: vec4<f32>,
+    params: vec4<f32>,
+    instance: u32,
 };
 
 @vertex
 fn vs_border(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, inst: BorderInstance) -> BorderOut {
     var out: BorderOut;
     out.pos = clip_position(corner(vi, inst.rect, inst.clip));
-    out.rect = inst.rect;
-    out.params = inst.params;
     out.instance = ii;
     return out;
 }
@@ -798,18 +809,25 @@ fn tile(local: vec2<f32>, across: vec2<f32>, border: f32) -> vec2<f32> {
 }
 
 // fs_border and fs_border_full, as fs_main and fs_full: fs_border_full for a
-// quad whose fill or border is conic or has more than eight stops.
+// quad whose fill or border is conic or has more than eight stops. Image borders
+// have a shader of their own, fs_border_image: with that code in, fs_border ran
+// only two threads on the Pi (#374).
 @fragment
-fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
-    return border_quad(in, false);
+fn fs_border(v: BorderOut) -> @location(0) vec4<f32> {
+    return border_quad(BIn(v.pos, borders[v.instance].rect, borders[v.instance].params, v.instance), false, false);
 }
 
 @fragment
-fn fs_border_full(in: BorderOut) -> @location(0) vec4<f32> {
-    return border_quad(in, true);
+fn fs_border_image(v: BorderOut) -> @location(0) vec4<f32> {
+    return border_quad(BIn(v.pos, borders[v.instance].rect, borders[v.instance].params, v.instance), false, true);
 }
 
-fn border_quad(in: BorderOut, full: bool) -> vec4<f32> {
+@fragment
+fn fs_border_full(v: BorderOut) -> @location(0) vec4<f32> {
+    return border_quad(BIn(v.pos, borders[v.instance].rect, borders[v.instance].params, v.instance), true, false);
+}
+
+fn border_quad(in: BIn, full: bool, image: bool) -> vec4<f32> {
     let local = quad_pos(in.pos) - in.rect.xy;
     let size = in.rect.zw;
     let half = size * 0.5;
@@ -822,8 +840,14 @@ fn border_quad(in: BorderOut, full: bool) -> vec4<f32> {
 
     // Tiled, both gradients are laid out across the padding box and repeat out
     // over the border; otherwise across the rect.
+    // fs_border_image draws only image borders and fs_border never does (render.rs
+    // picks, by mode), so each has only its own modes' code: `image` is a
+    // constant in each. fs_border_full, for the rare conic or many-stop
+    // gradients, draws every mode.
     let mode = borders[in.instance].mode.x;
-    let tiled = mode > 1.5;
+    let tiled = !image && mode > 1.5;
+    let layered = !image && mode < 0.5;
+    let as_image = image || (full && !tiled && !layered);
     var at = local;
     var across = size;
     if (tiled) {
@@ -847,10 +871,10 @@ fn border_quad(in: BorderOut, full: bool) -> vec4<f32> {
     var p = at;
     var needed = d + border > -1.0;
     var weight = 1.0;
-    if (!tiled && mode < 0.5) {
+    if (layered) {
         // Layered, it's needed under a fill it shows through, too.
         needed = needed || fill.a < 1.0;
-    } else if (!tiled) {
+    } else if (as_image) {
         // An image: the border is square whatever the radius, and lies over the
         // fill, which keeps it.
         let square = sd_round_box(local - half, half, 0.0);
@@ -873,7 +897,7 @@ fn border_quad(in: BorderOut, full: bool) -> vec4<f32> {
         // gradient is the fill's with the border's colour over it.
         let top = fill * inner;
         c = (top + g * (1.0 - inner)) * coverage;
-    } else if (mode < 0.5) {
+    } else if (layered) {
         // Layered: the border's gradient under the whole rect, the fill over it
         // inside the border.
         let top = fill * inner;

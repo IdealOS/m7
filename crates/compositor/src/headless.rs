@@ -663,6 +663,32 @@ impl Offscreen {
         (stats, self.queue.submit(Some(encoder.finish())))
     }
 
+    /// Upload the pictures in `held` a strip at a time, in order, at most `budget`
+    /// bytes this call ([`Renderer::upload_ahead`]), and forget part-uploaded
+    /// pictures no longer held. Returns the blobs now uploaded whole, to be shown.
+    pub fn upload_ahead(
+        &mut self,
+        held: &[(String, std::sync::Arc<crate::image::Image>)],
+        budget: usize,
+    ) -> Vec<String> {
+        self.renderer.keep_partial(|blob| held.iter().any(|(b, _)| b == blob));
+        let mut left = budget;
+        let mut done = Vec::new();
+        for (blob, img) in held {
+            if left == 0 {
+                break;
+            }
+            if self.renderer.upload_ahead(&self.device, &self.queue, blob, img, &mut left, budget) {
+                done.push(blob.clone());
+            }
+        }
+        if left < budget {
+            // Each strip goes to the GPU now, not all together with the next frame.
+            self.queue.submit(None);
+        }
+        done
+    }
+
     /// Wait until the GPU has finished the submission `index` and all before it.
     pub fn wait(&self, index: wgpu::SubmissionIndex) -> Result<(), String> {
         self.device
@@ -890,6 +916,69 @@ mod tests {
         let Some(img) = render_or_skip(&list) else { return };
         assert_eq!(img.pixel(40, 30), [0, 255, 0, 255], "the image");
         assert_eq!(img.pixel(80, 30), [0, 0, 0, 255], "beside it, the clear color");
+    }
+
+    #[test]
+    fn a_picture_uploaded_ahead_goes_up_in_strips_and_is_drawn_from_them() {
+        // 8x8: green rows on top, blue below. 32 bytes a row; 80 bytes a call is
+        // two rows (the rest of the budget a row doesn't fit), so four calls.
+        let (w, h) = (8u32, 8u32);
+        let rgba: Vec<u8> = (0..h)
+            .flat_map(|y| {
+                (0..w).flat_map(move |_| if y < h / 2 { [0, 255, 0, 255] } else { [0, 0, 255, 255] })
+            })
+            .collect();
+        let ahead = std::sync::Arc::new(crate::image::Image { width: w, height: h, rgba });
+        let blob = "cd".repeat(32);
+        let mut t = match Offscreen::new(100, 60, wgpu::TextureFormat::Rgba8UnormSrgb) {
+            Ok(t) => t,
+            Err(e) if e.starts_with("no GPU adapter") => return eprintln!("skipping: {e}"),
+            Err(e) => panic!("{e}"),
+        };
+        let held = vec![(blob.clone(), ahead)];
+        let calls: Vec<usize> = (0..4).map(|_| t.upload_ahead(&held, 80).len()).collect();
+        assert_eq!(calls, [0, 0, 0, 1], "done on the fourth call");
+        assert_eq!(t.renderer.partial_bytes(), 0, "nothing left part uploaded");
+        // Drawn with other pixels of that size: the ones uploaded ahead show, so
+        // the item didn't upload its own.
+        let red = std::sync::Arc::new(crate::image::Image {
+            width: w,
+            height: h,
+            rgba: [255, 0, 0, 255].repeat((w * h) as usize),
+        });
+        let mut layer = crate::scene::Layer::default();
+        layer.images.push(crate::scene::ImageItem {
+            shared: None,
+            node: 1,
+            blob,
+            pixels: Some(red),
+            rect: crate::scene::Rect { x: 20.0, y: 10.0, w: 40.0, h: 40.0 },
+            clip: crate::scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 60.0 },
+            radius: 0.0,
+            uv: crate::scene::Rect::UNIT,
+            turn: 0,
+            shader: None,
+        });
+        let list = DrawList { layers: vec![layer], ..DrawList::default() };
+        let mut rows = Vec::new();
+        t.render(&list, 1.0, Rgba::BLACK, None, |r| rows.extend_from_slice(r)).unwrap();
+        let px = |x: usize, y: usize| rows[(y * 100 + x) * 4..][..4].to_vec();
+        assert_eq!(px(40, 15), [0, 255, 0, 255], "the top strips");
+        assert_eq!(px(40, 45), [0, 0, 255, 255], "the bottom strips");
+    }
+
+    #[test]
+    fn a_picture_dropped_while_uploading_is_let_go() {
+        let mut t = match Offscreen::new(16, 16, wgpu::TextureFormat::Rgba8UnormSrgb) {
+            Ok(t) => t,
+            Err(e) if e.starts_with("no GPU adapter") => return eprintln!("skipping: {e}"),
+            Err(e) => panic!("{e}"),
+        };
+        let img = std::sync::Arc::new(crate::image::Image { width: 4, height: 4, rgba: vec![9; 64] });
+        assert!(t.upload_ahead(&[("ef".repeat(32), img)], 16).is_empty());
+        assert_eq!(t.renderer.partial_bytes(), 64);
+        t.upload_ahead(&[], 16);
+        assert_eq!(t.renderer.partial_bytes(), 0);
     }
 
     #[test]

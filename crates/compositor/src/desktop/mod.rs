@@ -207,6 +207,11 @@ pub enum Call {
     TimeZone {
         name: Option<String>,
     },
+    /// The `location.place` setting changed: where the device is (degrees north
+    /// and east), as Settings > Location keeps it for the weather; `None` for no place.
+    Location {
+        at: Option<(f32, f32)>,
+    },
     /// The `input.caps_lock_is_control` setting changed.
     CapsLockControl {
         on: bool,
@@ -964,6 +969,10 @@ pub struct Desktop {
     arrived: Vec<(String, Option<String>, Vec<u8>)>,
     /// Most bytes and images of new pixels shown (so uploaded) a frame.
     upload_budget: (usize, usize),
+    /// Pictures bigger than this many bytes are uploaded a strip at a time before
+    /// they're shown ([`Desktop::set_strip_uploads`]); they wait in `held`.
+    strip_uploads: Option<usize>,
+    held: Vec<crate::decode::Ready>,
     uses: u64,
     /// Every app's grants, as permd last published them.
     pub grants: HashMap<String, AppGrants>,
@@ -990,6 +999,10 @@ pub struct Desktop {
     scroll_speed: f32,
     /// The time zone the menu bar's clock shows (`time.zone`); the device's own without it.
     time_zone: Option<jiff::tz::TimeZone>,
+    /// Where the user is, as the globe background faces it: the
+    /// `location.place` setting's place and the time zone's city.
+    home_place: Option<(f32, f32)>,
+    zone_city: Option<(f32, f32)>,
     /// Caps Lock is another Control key (`input.caps_lock_is_control`); the
     /// backend reads it, as it turns keys into input.
     caps_lock_control: bool,
@@ -1155,6 +1168,8 @@ impl Desktop {
             decodes: Default::default(),
             arrived: Vec::new(),
             upload_budget: (crate::decode::UPLOAD_BYTES, crate::decode::MAX_UPLOADS),
+            strip_uploads: None,
+            held: Vec::new(),
             uses: 0,
             grants: HashMap::new(),
             grants_version: -1,
@@ -1169,6 +1184,8 @@ impl Desktop {
             keymaps: keymaps::Keymaps::new(),
             devices: devices::Devices::default(),
             time_zone: None,
+            home_place: None,
+            zone_city: None,
             caps_lock_control: false,
             key_repeat: (
                 std::time::Duration::from_millis(crate::key_repeat::DEFAULT_DELAY_MS as u64),

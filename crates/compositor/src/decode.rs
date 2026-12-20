@@ -30,6 +30,11 @@ pub const UPLOAD_BYTES: usize = 2 * 1024 * 1024;
 /// Most newly decoded images handed out a frame, however small: each upload costs
 /// a texture and a bind group as well as its bytes.
 pub const MAX_UPLOADS: usize = 16;
+/// Pictures bigger than this are uploaded this much a frame, a strip of rows at a
+/// time, before they're shown, where the backend does that
+/// ([`crate::desktop::Desktop::set_strip_uploads`]): a 12 MP photo (48 MB) written
+/// whole held every frame on a Pi 4 for 236 ms (#373).
+pub const STRIP_BYTES: usize = 2 * 1024 * 1024;
 
 /// Who an image is for: the apps whose fetch of the blob came back (`None` is a
 /// system window).
