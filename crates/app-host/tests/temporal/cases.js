@@ -199,5 +199,12 @@ function temporalCases() {
   one("locale time", () => T.PlainTime.from("13:45:30").toLocaleString("en-GB"));
   one("locale zoned", () => T.ZonedDateTime.from("2026-03-15T13:45[Asia/Tokyo]").toLocaleString("en-US", { hour: "numeric", minute: "2-digit" }));
   one("locale yearmonth", () => T.PlainYearMonth.from("2026-03").toLocaleString("en-US", { year: "numeric", month: "long" }));
+  // What the Calendar app formats with (#639).
+  one("locale date weekday", () => T.PlainDate.from("2026-11-30").toLocaleString("en-US", { weekday: "short" }));
+  one("locale date short", () => T.PlainDate.from("2026-12-06").toLocaleString("en-US", { day: "numeric", month: "short", year: "numeric" }));
+  one("locale time hour", () => new T.PlainTime(9).toLocaleString("en-GB", { hour: "numeric" }));
+  one("zoned toString rfc", () => T.PlainDate.from("2026-07-01").toZonedDateTime({ timeZone: "America/Los_Angeles", plainTime: { hour: 9, minute: 30 } }).toString({ smallestUnit: "second", timeZoneName: "never" }));
+  one("zoned toPlainTime minute", () => T.ZonedDateTime.from("2026-03-15T13:45:30[Asia/Kolkata]").toPlainTime().toString({ smallestUnit: "minute" }));
+  one("date toZoned UTC ms", () => T.PlainDate.from("2026-12-24").toZonedDateTime("UTC").epochMilliseconds);
   return out;
 }
