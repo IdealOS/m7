@@ -153,6 +153,9 @@ struct Player {
     ended: bool,
     /// Held up waiting on the sound, as last said.
     buffering: bool,
+    /// When the sound was last told to play or pause somewhere, until it's heard
+    /// from after: how long a server's sound takes, logged.
+    set_at: Option<Instant>,
 }
 
 impl Player {
@@ -175,6 +178,7 @@ impl Player {
             drained: false,
             ended: false,
             buffering: false,
+            set_at: None,
         }
     }
 
@@ -285,6 +289,7 @@ impl Player {
     /// Have the sound play (or pause) from frame `frame`, as the video now does.
     fn tell_sound(&mut self, frame: u32, out: &mut impl FnMut(Out)) {
         let seq = self.sound.next_set();
+        self.set_at = Some(Instant::now());
         self.waiting = None;
         self.own = false;
         out(Out::Sound { frame, playing: self.playing, seq });
@@ -294,6 +299,11 @@ impl Player {
     /// didn't say where it was in time).
     fn follow(&mut self) -> Follow {
         let f = self.sound.follow(monotonic_ns());
+        if let (Follow::At { playing, .. }, Some(at)) = (f, self.set_at) {
+            self.set_at = None;
+            let ms = at.elapsed().as_secs_f64() * 1e3;
+            log::debug!("videod: the sound said where it is {ms:.0} ms after the set (playing {playing})");
+        }
         if self.own {
             // A sound slow to start (one a server converts as it plays takes a
             // second or two) is followed once it says where it is, rather than
