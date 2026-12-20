@@ -115,8 +115,8 @@ pub(crate) struct LayerBuffers {
     capacity: usize,
     buffers: HashMap<LayerId, Buffer>,
     /// Where a small change to a buffer is drawn before it's copied in: one for
-    /// every buffer, grown as needed (each layer's update is submitted before the
-    /// next one's is recorded, so they queue up behind each other).
+    /// every buffer, grown as needed (the GPU runs a frame's updates in the order
+    /// they're recorded, so they queue up behind each other).
     scratch: Option<Scratch>,
 }
 
@@ -312,7 +312,7 @@ impl LayerBuffers {
                 continue;
             }
             let (origin, px) = pixel_box(bounds, scale);
-            match self.update(r, device, queue, id, layer, origin, px, scale) {
+            match self.update(r, device, queue, encoder, id, layer, origin, px, scale) {
                 Some(drawn) => {
                     stats.quads += drawn.quads;
                     stats.texts += drawn.texts;
@@ -367,14 +367,15 @@ impl LayerBuffers {
     }
 
     /// Make layer `id`'s buffer hold `layer` (screen coordinates), shown at `origin`
-    /// and `size` (physical pixels). Returns what drawing it cost, or `None` if it
-    /// held the layer already.
+    /// and `size` (physical pixels), recorded into `encoder` with the rest of the
+    /// frame. Returns what drawing it cost, or `None` if it held the layer already.
     #[allow(clippy::too_many_arguments)]
     fn update(
         &mut self,
         r: &mut Renderer,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
         id: LayerId,
         layer: &Layer,
         origin: (u32, u32),
@@ -429,8 +430,18 @@ impl LayerBuffers {
         if let Some(local) = layer {
             b.layer = local;
         }
-        let mut encoder =
-            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("layer") });
+        // Timing layers, each is submitted and waited for on its own.
+        let mut own = r
+            .buffering()
+            .time_layers
+            .then(|| device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("layer") }));
+        let encoder = match own.as_mut() {
+            Some(own) => own,
+            None => encoder,
+        };
+        // Its own buffers for what the renderer writes, as the draws before and after
+        // it in the frame write theirs.
+        r.next_set(device);
         // The renderer takes a draw list; lend it the layer for the draw.
         let list = DrawList { layers: vec![std::mem::take(&mut b.layer)], ..DrawList::default() };
         // A pass loads and stores every pixel of its target, so a small change drawn
@@ -452,7 +463,7 @@ impl LayerBuffers {
             let stats = r.draw_to(
                 device,
                 queue,
-                &mut encoder,
+                encoder,
                 Target::Aliases(&alias),
                 b.capacity,
                 scale,
@@ -477,7 +488,7 @@ impl LayerBuffers {
             r.draw(
                 device,
                 queue,
-                &mut encoder,
+                encoder,
                 &b.view,
                 b.capacity,
                 scale,
@@ -488,10 +499,8 @@ impl LayerBuffers {
             )
         };
         b.layer = list.layers.into_iter().next().unwrap_or_default();
-        // Submitted now: the renderer fills its buffers through the queue, which takes
-        // effect at the next submit, so the next layer's draw would overwrite them.
-        let index = queue.submit(Some(encoder.finish()));
-        if r.buffering().time_layers {
+        if let Some(own) = own {
+            let index = queue.submit(Some(own.finish()));
             let started = std::time::Instant::now();
             let _ = device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: None });
             r.add_layer_gpu(started.elapsed());
@@ -544,10 +553,9 @@ impl LayerBuffers {
     /// With `alias`, `target` is that alias of part of the frame, which is cleared
     /// and drawn whole (`damage` is its rectangle).
     ///
-    /// Buffers are copied in passes recorded into `encoder`, but a layer drawn
-    /// straight on uses the renderer, which fills its buffers through the queue (in
-    /// effect at the next submit): so what comes before each such layer, and the
-    /// layer, are submitted here, and only what follows the last goes into `encoder`.
+    /// Everything is recorded into `encoder`, the layers drawn straight on each with
+    /// a [`crate::render::Renderer::next_set`] of their own, so the frame is one
+    /// submit.
     #[allow(clippy::too_many_arguments)]
     fn composite(
         &mut self,
@@ -570,6 +578,8 @@ impl LayerBuffers {
                 .filter(|_| !list.layers.is_empty())
                 .map(|rects| rects.iter().filter_map(|x| scissor(*x, scale, size)).collect()),
         };
+        // The frame's globals, apart from the layer updates' (and other aliases').
+        r.next_set(device);
         // An alias is cleared, so needs no backdrop for a flat background.
         let (clear, backdrop_count, _) = r.prepare_backdrop(
             device,
@@ -633,14 +643,12 @@ impl LayerBuffers {
             wgpu::LoadOp::Clear(wgpu::Color { r: cr as f64, g: cg as f64, b: cb as f64, a: ca as f64 })
         };
         let mut drawn = FrameStats::default();
-        let mut own: Option<wgpu::CommandEncoder> = None;
         let mut backdrop = Some(backdrop_count);
         let last_direct = shown.iter().rposition(|s| matches!(s, Shown::Direct(_)));
         let mut from = 0;
         for (k, s) in shown.iter().enumerate() {
             let Shown::Direct(layers) = s else { continue };
-            // The buffers beneath this layer, then the layer, on an encoder of our own.
-            let enc = own.get_or_insert_with(|| device.create_command_encoder(&Default::default()));
+            // The buffers beneath this layer, then the layer.
             let under = (&shown[from..k], &pieces[from..k]);
             // Every pass loads and stores the whole frame, which on a tiled GPU (the
             // Pi's) costs more than most drawing. So with no buffers beneath, the
@@ -651,7 +659,18 @@ impl LayerBuffers {
                 backdrop = None;
             } else if !under.0.is_empty() || backdrop.is_some() || !matches!(load, wgpu::LoadOp::Load) {
                 drawn.flakes += if backdrop.is_some() { placed } else { 0 };
-                self.pass(r, enc, target, origin, size, load, &scissors, backdrop.take(), under.0, under.1);
+                self.pass(
+                    r,
+                    encoder,
+                    target,
+                    origin,
+                    size,
+                    load,
+                    &scissors,
+                    backdrop.take(),
+                    under.0,
+                    under.1,
+                );
             }
             // Drawing the background (first), it draws the snow over it too. The
             // background's quad isn't in any layer shown (the desktop's layer is shown
@@ -672,13 +691,13 @@ impl LayerBuffers {
                 Some(a) => Target::Aliases(std::slice::from_ref(a)),
                 None => Target::Whole(target),
             };
-            let stats = r.draw_to(device, queue, enc, to, size, scale, &one, clear, damage, !first);
+            r.next_set(device);
+            let stats = r.draw_to(device, queue, encoder, to, size, scale, &one, clear, damage, !first);
             load = wgpu::LoadOp::Load;
             (drawn.quads, drawn.texts) = (drawn.quads + stats.quads, drawn.texts + stats.texts);
             drawn.shaded += stats.shaded;
             drawn.flakes += stats.flakes;
             drawn.add_pipes(&stats);
-            queue.submit(own.take().map(wgpu::CommandEncoder::finish));
             from = k + 1;
         }
         // The rest, above the last layer drawn straight on (or all of them).

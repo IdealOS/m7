@@ -829,6 +829,33 @@ pub struct Renderer {
     plain_quads: bool,
     /// Draw plain quads' insides with the shader's fill-only path (see [`solid_part`]).
     solid: bool,
+    /// glyphon's cache, to make a [`DrawSet`] with.
+    text_cache: Cache,
+    /// Whether the buffers in use (see [`DrawSet`]) hold a draw recorded this frame,
+    /// and the sets swapped out for one since, and those free for the next.
+    set_written: bool,
+    used_sets: Vec<DrawSet>,
+    spare_sets: Vec<DrawSet>,
+}
+
+/// What one draw writes through the queue: its globals, instances, text and
+/// paints. Writes through the queue all land at the next submit, so two draws
+/// recorded for the same submit each need their own, or the second's would be
+/// what the first draws with. The renderer's fields hold the set in use;
+/// [`Renderer::next_set`] swaps in another, so a frame's layer updates and its
+/// composite go to the GPU in one submit (#371).
+struct DrawSet {
+    globals: wgpu::Buffer,
+    bind_group: wgpu::BindGroup,
+    instances: Instances,
+    gradient_instances: Instances,
+    border_instances: Instances,
+    image_instances: wgpu::Buffer,
+    image_capacity: usize,
+    viewport: Viewport,
+    paints: Paints,
+    text_renderers: Vec<TextRenderer>,
+    curve_instances: (wgpu::Buffer, usize),
 }
 
 /// Choices in how the buffered compositor works (see [`crate::buffered`]), to compare
@@ -1299,6 +1326,7 @@ impl Renderer {
         let mut viewport = Viewport::new(device, &cache);
         let atlas = TextAtlas::new(device, queue, &cache, format);
         let paints = Paints::new(device, cache.clone(), &mut viewport);
+        let text_cache = cache.clone();
 
         let mut r = Renderer {
             format,
@@ -1311,6 +1339,10 @@ impl Renderer {
             occlude: true,
             plain_quads: true,
             solid: true,
+            text_cache,
+            set_written: false,
+            used_sets: Vec::new(),
+            spare_sets: Vec::new(),
             backdrop_pipeline,
             backdrop_grain_pipeline,
             backdrop_vertices,
@@ -1747,8 +1779,8 @@ impl Renderer {
     /// everything.
     ///
     /// Buffered ([`Renderer::set_buffered`]), the layers that changed are drawn into
-    /// their own buffers first, each submitted to `queue` on its own, and what's
-    /// recorded into `encoder` puts the frame together from the buffers.
+    /// their own buffers first and the frame is put together from the buffers, all
+    /// recorded into `encoder`, for one submit.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
@@ -1838,9 +1870,92 @@ impl Renderer {
         stats
     }
 
+    /// Before recording another draw for the same submit as the last: swap in a
+    /// [`DrawSet`] of its own, unless nothing has been drawn with the one in use
+    /// since the frame began.
+    pub(crate) fn next_set(&mut self, device: &wgpu::Device) {
+        if !std::mem::replace(&mut self.set_written, true) {
+            return;
+        }
+        let mut set = self.spare_sets.pop().unwrap_or_else(|| self.new_set(device));
+        self.swap_set(&mut set);
+        self.used_sets.push(set);
+    }
+
+    fn new_set(&self, device: &wgpu::Device) -> DrawSet {
+        let globals = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("globals"),
+            size: std::mem::size_of::<Globals>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("quad globals"),
+            layout: &self.globals_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() }],
+        });
+        let readable = |i: &Instances, label, size: usize| {
+            let layout = &i.storage.as_ref().expect("readable instances").0;
+            Instances::readable(device, label, 16 * size as u64, layout)
+        };
+        let mut viewport = Viewport::new(device, &self.text_cache);
+        let paints = Paints::new(device, self.text_cache.clone(), &mut viewport);
+        DrawSet {
+            globals,
+            bind_group,
+            instances: Instances::new(
+                device,
+                "quad instances",
+                256 * std::mem::size_of::<QuadInstance>() as u64,
+            ),
+            gradient_instances: readable(
+                &self.gradient_instances,
+                "gradient instances",
+                std::mem::size_of::<GradientInstance>(),
+            ),
+            border_instances: readable(
+                &self.border_instances,
+                "border instances",
+                std::mem::size_of::<BorderInstance>(),
+            ),
+            image_instances: Self::image_buffer(device, 16),
+            image_capacity: 16,
+            viewport,
+            paints,
+            text_renderers: Vec::new(),
+            curve_instances: crate::curves::Curves::new_instances(device),
+        }
+    }
+
+    /// Trade the buffers in use for `set`'s.
+    fn swap_set(&mut self, set: &mut DrawSet) {
+        use std::mem::swap;
+        swap(&mut self.globals, &mut set.globals);
+        swap(&mut self.bind_group, &mut set.bind_group);
+        swap(&mut self.instances, &mut set.instances);
+        swap(&mut self.gradient_instances, &mut set.gradient_instances);
+        swap(&mut self.border_instances, &mut set.border_instances);
+        swap(&mut self.image_instances, &mut set.image_instances);
+        swap(&mut self.image_capacity, &mut set.image_capacity);
+        swap(&mut self.viewport, &mut set.viewport);
+        swap(&mut self.paints, &mut set.paints);
+        swap(&mut self.text_renderers, &mut set.text_renderers);
+        self.curves.swap_instances(&mut set.curve_instances);
+    }
+
+    /// How many [`DrawSet`]s the renderer has besides the one in use: one for each
+    /// draw past the first recorded for one submit, at most, kept for the next frame.
+    #[cfg(test)]
+    pub(crate) fn spare_sets(&self) -> usize {
+        self.spare_sets.len() + self.used_sets.len()
+    }
+
     /// Start a frame: images and shaped text not drawn (or kept) before
     /// [`Renderer::end_frame`] are let go then.
     fn begin_frame(&mut self) {
+        // Last frame's draws are submitted: their sets are free again.
+        self.set_written = false;
+        self.spare_sets.append(&mut self.used_sets);
         // The run of all the flakes stays, uploaded, from frame to frame.
         self.particle_list.truncate(self.particle_all as usize);
         self.particle_runs.clear();

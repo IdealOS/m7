@@ -555,6 +555,18 @@ impl Curves {
     }
 
     /// Start a frame: glyphs drawn from now on count as used in it.
+    /// A new instance buffer, for another draw recorded before the same submit
+    /// (see `render::DrawSet`).
+    pub(crate) fn new_instances(device: &wgpu::Device) -> (wgpu::Buffer, usize) {
+        (Self::instance_buffer(device, 64), 64)
+    }
+
+    /// Trade the instance buffer for `other`.
+    pub(crate) fn swap_instances(&mut self, other: &mut (wgpu::Buffer, usize)) {
+        std::mem::swap(&mut self.instances, &mut other.0);
+        std::mem::swap(&mut self.capacity, &mut other.1);
+    }
+
     pub fn begin_frame(&mut self) {
         self.frame += 1;
     }
