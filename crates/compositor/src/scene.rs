@@ -2617,18 +2617,30 @@ impl Scene {
     /// transformed group or a canvas, its rect and clip are in the coordinates
     /// that transform maps onto the screen.
     pub fn paint_order_through(&self, root: NodeId) -> Vec<(NodeId, Rect, Rect, Affine)> {
+        self.paint_order_near(root, None)
+    }
+
+    /// [`Scene::paint_order_through`], leaving out what can't be under (`x`, `y`)
+    /// on screen: no node there is missing, but some not there may be listed. Far
+    /// cheaper over a window of thousands of nodes, for a hover.
+    pub fn paint_order_at(&self, root: NodeId, x: f32, y: f32) -> Vec<(NodeId, Rect, Rect, Affine)> {
+        self.paint_order_near(root, Some((x, y)))
+    }
+
+    fn paint_order_near(&self, root: NodeId, at: Option<(f32, f32)>) -> Vec<(NodeId, Rect, Rect, Affine)> {
         let mut top = root;
         while let Some(p) = self.parent(top).filter(|&p| p != ROOT) {
             top = p;
         }
         let mut out = Vec::new();
-        self.walk(
+        self.walk_at(
             top,
             SCREEN,
             None,
             Rect::INFINITE,
             Affine::IDENTITY,
             false,
+            at,
             &mut |id, _, rect, clip, xf| {
                 if top == root || self.is_within(id, root) {
                     out.push((id, rect, clip, *xf));
@@ -3391,13 +3403,14 @@ impl Scene {
     /// count). Pass the topmost window under the point, so covered nodes can't be hit.
     pub fn hit(&self, root: NodeId, x: f32, y: f32, wanted: impl Fn(NodeId) -> bool) -> Option<NodeId> {
         let mut found = None;
-        self.walk(
+        self.walk_at(
             root,
             SCREEN,
             None,
             Rect::INFINITE,
             Affine::IDENTITY,
             false,
+            Some((x, y)),
             &mut |id, _, rect, clip, xf| {
                 // Inside a transformed group, the point where it lands untransformed.
                 let (x, y) = if xf.is_identity() {
@@ -3452,6 +3465,26 @@ impl Scene {
         in_canvas: bool,
         visit: &mut dyn FnMut(NodeId, &Node, Rect, Rect, &Affine),
     ) {
+        self.walk_at(id, parent, forced, clip, xf, in_canvas, None, visit);
+    }
+
+    /// [`Scene::walk`], looking only for what's under point `at` on screen, if
+    /// given: children whose clip leaves the point out aren't visited, and the
+    /// clip passed down shrinks to the pixel round it, so a canvas looks up only
+    /// the children near it. A hit test over a window of thousands of nodes
+    /// visits a few dozen.
+    #[allow(clippy::too_many_arguments)]
+    fn walk_at(
+        &self,
+        id: NodeId,
+        parent: Rect,
+        forced: Option<Rect>,
+        clip: Rect,
+        xf: Affine,
+        in_canvas: bool,
+        at: Option<(f32, f32)>,
+        visit: &mut dyn FnMut(NodeId, &Node, Rect, Rect, &Affine),
+    ) {
         let Some(node) = self.nodes.get(&id) else { return };
         let moving;
         let node = if self.anim.borrow().moving(id) {
@@ -3492,15 +3525,16 @@ impl Scene {
             let view = crate::canvas::transform(crate::canvas::view(p, rect.w, rect.h), rect);
             let child_clip = crate::canvas::child_clip(p, rect, clip, &view);
             let xf = view.then(&xf);
+            let Some(child_clip) = near(child_clip, &xf, at) else { return };
             match self.canvas_children(id, node, rect, child_clip) {
                 Some(shown) => {
                     for i in shown {
-                        self.walk(node.children[i as usize], rect, None, child_clip, xf, true, visit);
+                        self.walk_at(node.children[i as usize], rect, None, child_clip, xf, true, at, visit);
                     }
                 }
                 None => {
                     for &c in &node.children {
-                        self.walk(c, rect, None, child_clip, xf, true, visit);
+                        self.walk_at(c, rect, None, child_clip, xf, true, at, visit);
                     }
                 }
             }
@@ -3521,6 +3555,7 @@ impl Scene {
             rect
         };
         let child_clip = if clips { clip.intersect(&shown) } else { clip };
+        let Some(child_clip) = near(child_clip, &xf, at) else { return };
         let scrolled = num(p, "_scroll", 0.0);
         // A table whose columns don't fit scrolls sideways too.
         let (scrolled_x, row_w) = if node.kind == NodeKind::Vlist {
@@ -3535,9 +3570,25 @@ impl Scene {
                 let index = self.nodes.get(&c).map_or(0.0, |n| num(&n.props, "index", 0.0));
                 Rect { x: 0.0, y: index * row_height, w: row_w, h: row_height }
             });
-            self.walk(c, inner, forced, child_clip, xf, false, visit);
+            self.walk_at(c, inner, forced, child_clip, xf, false, at, visit);
         }
     }
+}
+
+/// The clip for the children of a node drawn through `xf`, when looking only for
+/// what's under `at` on screen: `None` when they can't hold the point (so the walk
+/// stops there), else the clip cut down to the pixel round it. Through a turned or
+/// slanted transform the clip is a box round the true one, so it isn't cut.
+fn near(clip: Rect, xf: &Affine, at: Option<(f32, f32)>) -> Option<Rect> {
+    let Some((x, y)) = at else { return Some(clip) };
+    if xf.b != 0.0 || xf.c != 0.0 {
+        return Some(clip);
+    }
+    let Some((x, y)) = xf.inverse().map(|i| i.apply(x, y)) else { return Some(clip) };
+    if !clip.contains(x, y) {
+        return None;
+    }
+    Some(clip.intersect(&Rect { x: x - 0.5, y: y - 0.5, w: 1.0, h: 1.0 }))
 }
 
 impl Scene {
@@ -3784,6 +3835,41 @@ mod tests {
             h
         };
         assert_eq!(hit(&s, false), hit(&s, true));
+    }
+
+    #[test]
+    fn a_hit_test_visits_only_whats_near_the_point_and_finds_what_visiting_everything_does() {
+        let mut s = big_canvas(2000);
+        s.apply(SceneOp::Set { id: 1, props: props(json!({"_view": {"x": 2500, "y": 3100, "zoom": 0.5}})) });
+        // Every node, as an unhurried hit test would see it.
+        crate::canvas::INDEX_OFF.with(|o| o.set(true));
+        let all = s.paint_order_through(1);
+        crate::canvas::INDEX_OFF.with(|o| o.set(false));
+        let topmost = |x: f32, y: f32| {
+            all.iter()
+                .filter(|(id, rect, clip, xf)| {
+                    let (x, y) = if xf.is_identity() {
+                        (x, y)
+                    } else {
+                        xf.inverse().map_or((f32::NAN, 0.0), |i| i.apply(x, y))
+                    };
+                    *id != 1 && rect.intersect(clip).contains(x, y)
+                })
+                .map(|(id, ..)| *id)
+                .next_back()
+        };
+        let mut found = 0;
+        for i in 0..400 {
+            let (x, y) = (10.0 + (i % 20) as f32 * 40.0 + 3.3, 20.0 + (i / 20) as f32 * 30.0 + 1.7);
+            let hit = s.hit(1, x, y, |id| id != 1);
+            assert_eq!(hit, topmost(x, y), "at {x}, {y}");
+            found += usize::from(hit.is_some_and(|h| h != 2));
+            let near = s.paint_order_at(1, x, y).len();
+            assert!(near < 60, "{near} nodes visited at {x}, {y}, of {}", all.len());
+        }
+        assert!(found > 100, "the points land on children ({found})");
+        // Outside the canvas nothing inside it is visited.
+        assert_eq!(s.paint_order_at(1, 900.0, 700.0).len(), 1);
     }
 
     #[test]
