@@ -46,6 +46,12 @@ fn shown(path: &str) -> (Scene, Layout) {
         SceneOp::Insert { parent: VIEW, child: 3, index: usize::MAX },
     ]);
     let mut layout = Layout::new(compositor::fonts::ui_only());
+    // Scrolling a page already shown is what's counted. Measuring a new
+    // page's words on threads is first-layout work: here, in a process with
+    // no other threads that drops its layout, it would count glibc's
+    // allocator turning thread-safe and the threads' font systems being
+    // freed, which the compositor never pays (see `Layout::measure_ahead`).
+    layout.measure_ahead = false;
     layout.run(&mut scene);
     drop(scene.draw_list());
     (scene, layout)
