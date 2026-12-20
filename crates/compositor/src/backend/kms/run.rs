@@ -51,6 +51,10 @@ const BUFFERS: usize = 3;
 /// How often, at most, to log how aliases were imported and reused.
 const ALIAS_REPORT: Duration = Duration::from_secs(30);
 
+/// How often to look whether the GPU has finished drawing a background for its
+/// plane (#716): a half-size snow frame takes the Pi 4 several milliseconds.
+const BACKGROUND_POLL: Duration = Duration::from_millis(2);
+
 /// Start or stop sharing to match what the user wants, tell the desktop of viewers
 /// connecting (it asks the user) and leaving, and carry out the user's answers.
 fn sync_share(share: &mut Option<Share>, desktop: &mut Desktop, display: &Display, opts: &ShareOptions) {
@@ -353,12 +357,21 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // changes), and out of what's drawn. One the plane can't show is put
             // back. Not with video on a plane (it may be in the window) or sharing.
             // The background on a plane under the frame (#108), drawn into its own
-            // buffer when it changes and left out of the frame. Not while sharing,
-            // which sends the frame's buffer, nor under snow, drawn with the frame.
+            // buffers at its own rate (snow too, at half size: #716) and left out
+            // of the frame. Not while sharing, which sends the frame's buffer.
             display.want_background_plane(desktop.background_plane());
-            let elsewhere = share.is_none()
-                && list.particles.is_none()
-                && display.prepare_background(&mut target, crate::render::backdrop(&list, (w, h), 1.0), 1.0);
+            let photo = desktop.background_photo();
+            let plane_bg = share
+                .is_none()
+                .then(|| crate::bg_plane::PlaneBackground::of(&list, (w, h), 1.0, photo))
+                .flatten();
+            let elsewhere = display.prepare_background(&mut target, plane_bg.as_ref(), 1.0);
+            if elsewhere {
+                crate::bg_plane::leave_out(&mut list, photo);
+            }
+            // Snow on the plane is cheap enough to fall at its own rate, also
+            // while a window is moved.
+            desktop.set_background_on_plane(plane_bg.as_ref().filter(|_| elsewhere).map(|b| b.scale(1.0)));
             if elsewhere != target.transparent_backdrop() {
                 target.set_transparent_backdrop(elsewhere);
                 // Each buffer redrawn whole: one cleared to transparent shows black
@@ -463,9 +476,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 drew = true;
-            } else if display.window_changes(window.as_ref()) {
+            } else if display.window_changes(window.as_ref()) || display.background_changes() {
                 // Only the planes changed: the window moved or faded on its plane,
-                // nothing under it to draw.
+                // or a newer background is ready on its own, nothing to draw.
                 display.show_planes(video.as_ref(), window.as_ref())?;
                 if new_video {
                     timer.record_video_frame();
@@ -492,6 +505,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     Ok(()) => put_cursor(&display, &desktop.seat, &mut cursor_at)?,
                     Err(e) => log::warn!("kms: {e}; the pointer will be invisible"),
                 }
+            }
+        }
+        // A background the GPU finished drawing since, shown on its own.
+        if !dark && !drew {
+            let started = Instant::now();
+            if display.show_background(&target)? {
+                desktop.drew_frame(started, started.elapsed());
             }
         }
         // During a drag the cursor waited for this frame, which shows where the
@@ -540,6 +560,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             }
             if let Some(at) = share.as_ref().and_then(|s| s.next_wake(front, now)) {
                 wake = wake.min(at);
+            }
+            // The GPU drawing a background: shown once it's done (a flip pending
+            // wakes this anyway).
+            if display.background_drawing() {
+                wake = wake.min(now + BACKGROUND_POLL);
             }
             wake.saturating_duration_since(now)
         };

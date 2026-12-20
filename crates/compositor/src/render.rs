@@ -3867,6 +3867,86 @@ mod background_tests {
         }
     }
 
+    /// Snow drawn on its plane at half size (#716), scaled up as the display does
+    /// and the frame without it blended over, looks like snow drawn with the frame:
+    /// the same flakes in the same places, only softer.
+    #[test]
+    fn snow_at_half_size_on_its_plane_looks_like_snow_in_the_frame() {
+        use crate::bg_plane::{PlaneBackground, leave_out};
+        let (w, h) = (480u32, 300u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let night = stops(screen, &[Rgba([10, 16, 40, 255]), Rgba([40, 52, 92, 255])], None, 180.0);
+        let window = Rect { x: 120.0, y: 70.0, w: 220.0, h: 140.0 };
+        let shadow = QuadItem {
+            blur: 24.0,
+            radius: 8.0,
+            ..quad(Rect { y: window.y + 8.0, ..window }, Rgba([0, 0, 0, 128]))
+        };
+        let body = QuadItem { radius: 8.0, ..quad(window, Rgba([236, 236, 240, 255])) };
+        let mut l = list(vec![night, shadow, body]);
+        l.particles = Some(crate::background::Particles { time: 7.5, per_megapixel: 3000.0 });
+        let render = |l: &DrawList, (w, h): (u32, u32), scale: f32, transparent: bool| {
+            let mut t = crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_transparent_backdrop(transparent);
+            let mut pixels = Vec::new();
+            t.render(l, scale, Rgba::BLACK, None, |r| pixels.extend_from_slice(r)).ok()?;
+            Some(pixels)
+        };
+        let Some(want) = render(&l, (w, h), 1.0, false) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let bg = PlaneBackground::of(&l, (w, h), 1.0, None).expect("the plane holds it");
+        let size = bg.buffer_size((w, h), 1.0);
+        assert_eq!(size, (w / 2, h / 2));
+        let plane = render(&bg.list(), size, bg.scale(1.0), false).unwrap();
+        let mut frame_list = l.clone();
+        leave_out(&mut frame_list, None);
+        let frame = render(&frame_list, (w, h), 1.0, true).unwrap();
+        // Scaled up bilinearly, as the HVS filters, then the frame blended over.
+        let at = |x: usize, y: usize, c: usize| f32::from(plane[(y * size.0 as usize + x) * 4 + c]);
+        let mut composite = Vec::with_capacity(want.len());
+        let (mut total, mut window_off) = (0.0f64, 0u8);
+        for y in 0..h as usize {
+            for x in 0..w as usize {
+                let fx = ((x as f32 + 0.5) / 2.0 - 0.5).clamp(0.0, size.0 as f32 - 1.0);
+                let fy = ((y as f32 + 0.5) / 2.0 - 0.5).clamp(0.0, size.1 as f32 - 1.0);
+                let (x0, y0) = (fx as usize, fy as usize);
+                let (x1, y1) = ((x0 + 1).min(size.0 as usize - 1), (y0 + 1).min(size.1 as usize - 1));
+                let (ax, ay) = (fx - x0 as f32, fy - y0 as f32);
+                let i = (y * w as usize + x) * 4;
+                let a = f32::from(frame[i + 3]) / 255.0;
+                for c in 0..3 {
+                    let top = at(x0, y0, c) * (1.0 - ax) + at(x1, y0, c) * ax;
+                    let bottom = at(x0, y1, c) * (1.0 - ax) + at(x1, y1, c) * ax;
+                    let under = top * (1.0 - ay) + bottom * ay;
+                    let v = (f32::from(frame[i + c]) + under * (1.0 - a)).round().min(255.0) as u8;
+                    total += f64::from(v.abs_diff(want[i + c]));
+                    if window.contains(x as f32 + 0.5, y as f32 + 0.5) && a == 1.0 {
+                        window_off = window_off.max(v.abs_diff(want[i + c]));
+                    }
+                    composite.push(v);
+                }
+                composite.push(255);
+            }
+        }
+        if let Ok(dir) = std::env::var("BG_PLANE_SHOTS") {
+            for (what, pixels) in [("snow-gpu", want.clone()), ("snow-plane", composite)] {
+                let img = crate::headless::Image { width: w, height: h, pixels };
+                img.save_png(std::path::Path::new(&format!("{dir}/{what}.png"))).unwrap();
+            }
+        }
+        let mean = total / f64::from(w * h * 3);
+        eprintln!(
+            "snow on its plane: values off by {mean:.2} on average, the window by at most {window_off}"
+        );
+        assert_eq!(window_off, 0, "the window is the frame's own");
+        // Measured 2.5: the flakes are softer drawn at half size and scaled up.
+        assert!(mean < 4.0, "off by {mean:.2} on average");
+        // There is snow on the plane: flakes are brighter than the night sky.
+        let bright = plane.chunks(4).filter(|p| p[0] > 120).count();
+        assert!(bright > 50, "{bright} snowy pixels");
+    }
+
     /// The middle of a wide gradient's middle row, drawn as a quad (not the
     /// backdrop: over a black background) and as the backdrop.
     fn middles(colors: &[Rgba], at: Option<&[f32]>) -> Option<([u8; 4], [u8; 4])> {
