@@ -82,6 +82,10 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
     if out.is_some() && pages.len() > 1 {
         return Err("--out is for one page; more are written as page-N.png".into());
     }
+    if widths.windows(2).any(|w| w[0] == w[1]) {
+        // pdfd sends nothing for a resize to the size a page has.
+        return Err("--width names the same width twice in a row".into());
+    }
     if height.is_some() && widths.len() > 1 {
         return Err("--height is for one width".into());
     }
@@ -283,6 +287,7 @@ mod tests {
         assert!(parse("render", &args(&["d1", "1-5000"]), &[]).is_err(), "too many pages");
         assert!(parse("render", &args(&["d1", "1-2"]), &[("out".into(), "p.png".into())]).is_err());
         assert!(parse("render", &args(&["d1", "1"]), &[("hold".into(), "soon".into())]).is_err());
+        assert!(parse("render", &args(&["d1", "1"]), &[("width".into(), "800,800".into())]).is_err());
     }
 
     #[test]
