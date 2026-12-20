@@ -1002,3 +1002,53 @@ while the CPU is still encoding the rest of the frame. #372 left the worst
 (first-cycle) frames where they were, so the first frame's cost isn't made
 textures. The memory hints (small blocks) made earlier may already have removed
 that cost.
+### The quad shaders back to four threads (#374)
+
+Main had slipped: `fs_main` was back at 2 threads after grain (#855), inset
+shadows (#857) and corners of their own (#1034). `V3D_DEBUG=shaderdb
+MESA_SHADER_CACHE_DISABLE=true`, `drag-bench --candy-border`, at 7108a323 and
+after:
+
+| Shader | Before | After |
+|---|---|---|
+| `fs_main` (gradient) | 688, **2 threads**, 44 temps, 115 uniforms | 756, **4 threads**, 37 temps, 156 uniforms |
+| `fs_border` | 868, **2 threads**, 55 temps, 137 uniforms | 777, **4 threads**, 37 temps, 135 uniforms |
+| `fs_border_image` (new) | (in `fs_border`) | 740, 4 threads, 36 temps, 165 uniforms |
+| `fs_exact` | 371, 4 threads, 36 temps | 361, 4 threads, 36 temps |
+| `fs_full` | 1726, 2 threads, 65 temps | 1717, 2 threads, 66 temps |
+| `fs_border_full` | 1349, 2 threads, 69 temps | 1355, 2 threads, 69 temps |
+
+None spill, before or after. Two changes did it:
+
+- **Only the instance's index is passed as a varying** to the gradient and border
+  fragment shaders. They read the rect, line and params from the storage buffer
+  that already holds the colours and stops. V3D loads every flat varying at the
+  start and keeps it, so those 12 floats were taken from every other value's
+  registers. That alone brought `fs_main` to 4 threads.
+- **Image borders (`border-image`) have a shader of their own.** Taking code out of
+  `fs_border` one piece at a time on the Pi showed that removing any one of the
+  image slicing, the tiled layout or the border's ramp brings it to 4 threads.
+  The image mode is the rarest, so it went: `render.rs` sends quads whose mode is
+  `MODE_IMAGE` to `fs_border_image`, which has only that mode's code.
+
+`fs_full` and `fs_border_full` (conic gradients, more than eight stops) stay at
+2 threads.
+
+**On frame times it changes nothing measurable.** The shaders draw only title
+bars and small widgets here. Back to back, two rounds each (reports
+`drag-bench-192.168.86.51-20261220-1038…1050`), GPU p50 in ms, main → after:
+
+| Case | Run 1 | Run 2 |
+|---|---|---|
+| `--candy-border` move | 19.69 → 19.53 | 19.71 → 19.67 |
+| `--candy-border` resize | 19.92 → 19.91 | 19.79 → 19.63 |
+| `--candy-cane` move | 19.17 → 19.34 | 19.32 → 19.38 |
+| `--candy-cane` resize | 19.66 → 19.43 | 19.54 → 19.59 |
+| `--candy-border --animate` minimize | 36.85 → 36.35 | 36.63 → 36.27 |
+| restore | 38.66 → 38.41 | 38.66 → 38.59 |
+| close | 38.18 → 37.87 | 38.20 → 38.13 |
+| open | 38.40 → 38.64 | 39.13 → 38.61 |
+
+Within a percent either way. A page or app that fills big areas with gradients
+or gradient borders is where the threads would show; the stock desktop has
+none.
