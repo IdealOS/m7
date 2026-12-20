@@ -574,13 +574,14 @@ Document's `summary`; Mail's Summarize shows it above the message, unsaved.
 ### install_model
 
 `requestWithProgress("model", "install_model", null, onProgress)` fetches the
-language model IdealOS uses (`idealos-0.8b-q4_0.gguf`, about 500 MB, from the
-`llm-idealos-0.8b-v1` release of IdealOS/m7) into the models directory's `llm`,
+language model IdealOS uses (`idealos-0.8b-v2-q4_0.gguf`, about 500 MB, from the
+`llm-idealos-0.8b-v2` release of IdealOS/m7) into the models directory's `llm`,
 sending progress as it comes. It's checked against its SHA-256 and size before
 it's renamed into place, so a cut-off download never looks like a model, and
 cancelling stops it. `chat_status` says what it would fetch (`download: {file,
 size, installed}`) and whether it's `installing`. Ask shows an Install button
-when no model is there.
+when no model is there, and Update when an earlier IdealOS model is: installing
+removes earlier `idealos-*.gguf` models, but not other models put there by hand.
 
 ## speech: text to speech and speech to text
 
