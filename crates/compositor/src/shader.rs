@@ -889,6 +889,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             clip: rect,
             radius: 0.0,
             uv: crate::scene::Rect::UNIT,
+            turn: 0,
             shader: Some(Arc::new(spec)),
         });
         let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
@@ -949,6 +950,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             clip: rect,
             radius: 0.0,
             uv: crate::scene::Rect::UNIT,
+            turn: 0,
             shader: Some(Arc::new(spec)),
         });
         let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
