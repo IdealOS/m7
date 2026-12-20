@@ -261,3 +261,21 @@ fn a_zoom_settling_damages_the_canvas_on_screen() {
         |r: &Rect| r.x <= at.x && r.y <= at.y && r.x + r.w >= at.x + at.w && r.y + r.h >= at.y + at.h;
     assert!(region.as_ref().is_none_or(|rects| rects.iter().any(covers)), "{region:?} against {at:?}");
 }
+
+/// A picture not shown for a while (its window animating, say) is kept, and
+/// what changed meanwhile is drawn again when it shows.
+#[test]
+fn a_picture_kept_while_not_shown_catches_up_when_it_shows_again() {
+    let mut d = desk();
+    let (w, _, _) = big_canvas(&mut d);
+    let Some((mut kept, mut whole)) = renderers() else { return };
+    same_both_ways(&mut kept, &mut whole, &mut d, "first frame");
+    let empty = crate::scene::DrawList::default();
+    for _ in 0..3 {
+        kept.render(&empty, 1.0, Rgba::BLACK, None, |_| {}).unwrap();
+    }
+    commit(&mut d, 8, w, json!([{"op": "set", "id": 11, "props": {"color": "#a21caf"}}]));
+    d.input(Input::Scroll { dx: 0.0, dy: 20.0 });
+    let back = same_both_ways(&mut kept, &mut whole, &mut d, "shown again");
+    assert!(back.pictures < 200, "kept, not drawn whole again: {}", back.pictures);
+}

@@ -58,6 +58,8 @@ const DRIFT: f32 = 2.0;
 /// Room left round a drawn change, physical pixels: the shaders' anti-aliasing
 /// pad and rounding to whole pixels.
 const PAD: f32 = 2.0;
+/// A picture not shown for this many frames is let go.
+const FORGET: u32 = 120;
 /// A picture holding nothing yet.
 const EMPTY: Rect = Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
 
@@ -101,8 +103,11 @@ struct Cache {
     /// The canvas's parts as last drawn into it, in item space, with clips that
     /// were the canvas's own made [`Rect::INFINITE`] (see [`normalized`]).
     layers: Vec<Layer>,
-    /// Shown this frame; a picture not shown is let go.
-    seen: bool,
+    /// Frames drawn since it was last shown: one not shown for [`FORGET`] is let
+    /// go. Kept meanwhile (its window animating, say), so it isn't made again:
+    /// what it holds is compared with what's drawn when it shows again, like
+    /// every frame.
+    unseen: u32,
 }
 
 impl Cache {
@@ -145,6 +150,11 @@ impl CanvasCaches {
         CanvasCaches { caches: HashMap::new(), scratch: None }
     }
 
+    /// No pictures are kept.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.caches.is_empty()
+    }
+
     /// The memory the pictures take, in bytes.
     pub(crate) fn bytes(&self) -> u64 {
         let px = |c: &Cache| u64::from(c.capacity.0) * u64::from(c.capacity.1) * 4;
@@ -166,7 +176,7 @@ impl CanvasCaches {
         stats: &mut FrameStats,
     ) -> Option<DrawList> {
         for c in self.caches.values_mut() {
-            c.seen = false;
+            c.unseen += 1;
         }
         let runs = runs(list);
         let mut out = None::<DrawList>;
@@ -183,7 +193,7 @@ impl CanvasCaches {
             out.layers.push(Layer { key: group[0].key, images: vec![image], ..Layer::default() });
             next = range.end;
         }
-        self.caches.retain(|_, c| c.seen);
+        self.caches.retain(|_, c| c.unseen < FORGET);
         if self.caches.is_empty() {
             self.scratch = None;
         }
@@ -266,13 +276,13 @@ impl CanvasCaches {
                     origin,
                     valid: EMPTY,
                     layers: Vec::new(),
-                    seen: true,
+                    unseen: 0,
                 },
             );
         }
         let now: Vec<Layer> = group.iter().map(|l| normalized(l, shown)).collect();
         let c = self.caches.get_mut(&node).expect("kept or made");
-        c.seen = true;
+        c.unseen = 0;
         if !contains(&c.extent(), &shown) {
             recenter(c, r, device, queue, shown);
         }

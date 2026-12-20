@@ -1864,13 +1864,13 @@ impl Renderer {
         scale: f32,
         kept: &mut FrameStats,
     ) -> Option<DrawList> {
-        if !self.keep_canvases || !list.layers.iter().any(|l| l.canvas.is_some()) {
-            self.canvases = None;
+        if !self.keep_canvases || (self.canvases.is_none() && !list.layers.iter().any(|l| l.canvas.is_some()))
+        {
             return None;
         }
         let mut caches = self.canvases.take().unwrap_or_else(crate::canvas_cache::CanvasCaches::new);
         let out = caches.substitute(self, device, queue, list, scale, kept);
-        self.canvases = Some(caches);
+        self.canvases = (!caches.is_empty()).then_some(caches);
         out
     }
 
