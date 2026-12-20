@@ -89,12 +89,14 @@ import {
   type CacheUsageResult,
   type Space,
   type StatsResult,
+  type UsageResult,
   type UiNode,
   type WifiBand,
   type WifiNetwork,
 } from "@idealos/sdk";
 import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pairedDevices, summary } from "./bluetooth.ts";
 import { desktopSection } from "./desktop.ts";
+import { rowTotal, usageRows } from "./storage.ts";
 import {
   CANDY_CANE_KEY,
   GPU_OVERLAP_KEY,
@@ -1444,8 +1446,25 @@ function mailSection(shown: () => boolean): UiNode {
 
 // --- Storage ---------------------------------------------------------------------
 
+/** The Storage section's table of document types. */
+const USAGE_COLUMNS: Column[] = [
+  { key: "type", title: "Type", width: 140, grow: 1, sortable: true },
+  { key: "docs", title: "Documents", width: 90, align: "right", sortable: true },
+  { key: "data", title: "Data", width: 80, align: "right", sortable: true },
+  { key: "files", title: "Files", width: 80, align: "right", sortable: true },
+  { key: "total", title: "Total", width: 80, align: "right", sortable: true },
+];
+
 function storageSection(shown: () => boolean): UiNode {
   const [stats, setStats] = signal<StatsResult | null>(null);
+  // Counting every type's bytes reads all the documents: seconds on a big database,
+  // so it comes after the totals, which are quick.
+  const [usage, setUsage] = signal<UsageResult | null>(null);
+  const [usageSort, setUsageSort] = signal<Sort | undefined>({ key: "total", dir: "desc" });
+  const rows = () => {
+    const u = usage();
+    return u ? usageRows(u, stats()?.blob_bytes ?? 0, usageSort()) : [];
+  };
   const [cache, setCache] = signal<CacheUsageResult | null>(null);
   const [message, setMessage] = signal("");
   const [cacheMessage, setCacheMessage] = signal("");
@@ -1453,6 +1472,7 @@ function storageSection(shown: () => boolean): UiNode {
     try {
       setStats(await request<StatsResult>("db", "stats", null));
       setCache(await request<CacheUsageResult>("db", "cache_usage", null));
+      setUsage(await request<UsageResult>("db", "usage", {}, { timeoutMs: 120_000 }));
     } catch (e) {
       setMessage(errorText(e));
     }
@@ -1475,6 +1495,35 @@ function storageSection(shown: () => boolean): UiNode {
     heading("Storage"),
     label({ text: () => (s() ? `Database: ${bytes(s()!.db_bytes)}, ${count(s()!.docs)} documents of ${count(s()!.types)} types` : "…") }),
     muted(() => (s() ? `${count(s()!.blobs)} blobs (${bytes(s()!.blob_bytes)}), ${count(s()!.change_sets)} changes in history` : "")),
+    subheading("By type"),
+    muted("What each type of document takes: its data, and the files (pictures, music, attachments) it uses. The database file also holds history and indexes, so it is bigger than the data alone."),
+    label({ text: "Counting…", color: "$muted", hidden: () => usage() !== null }),
+    table(
+      {
+        count: () => rows().length,
+        rowHeight: 24,
+        // Its rows and header, up to ten rows; it scrolls past that.
+        h: () => 26 + 24 * Math.min(10, Math.max(1, rows().length)),
+        striped: true,
+        hidden: () => usage() === null,
+        columns: USAGE_COLUMNS,
+        sort: usageSort,
+        onSort: (key) => setUsageSort(nextSort(untrack(usageSort), key)),
+      },
+      (n) => {
+        const r = () => rows()[n];
+        const cell = (text: () => string) =>
+          label({ text, size: 13, color: "$muted", align: "right", truncate: true });
+        return hstack(
+          { align: "center" },
+          label({ text: () => (r() ? (r()!.type ?? "Files no document uses now") : ""), size: 13, truncate: true }),
+          cell(() => (r()?.type ? count(r()!.docs) : "")),
+          cell(() => (r()?.type ? bytes(r()!.data) : "")),
+          cell(() => (r() ? bytes(r()!.files) : "")),
+          cell(() => (r() ? bytes(rowTotal(r()!)) : "")),
+        );
+      },
+    ),
     hstack(
       { gap: 10, align: "center" },
       button({ icon: "database", label: "Browse the database", onClick: () => void openDatabase() }),
