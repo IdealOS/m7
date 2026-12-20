@@ -107,12 +107,14 @@ frames, nothing drawn by the GPU.
   margin across and much more down; at 1080p, a full screen of margin on every
   side.
 - **Watched run (Josh, 2026-12-20, same binary, report
-  `…-20261220-121329.md`):** the numbers matched the runs above. **Case 6, pinch
-  out to 0.5x, showed black flashes** on screen. That is an HVS underflow: when
+  `…-20261220-121329.md`):** the numbers matched the runs above. Cases 1 to 5
+  and 7 looked clean. **Case 6, pinch out to 0.5x, showed black flashes** on
+  screen. That is an HVS underflow: when
   scaling down, the HVS reads up to twice the rows and columns for each line it
   shows, and falls behind. Neither the kernel log nor the missed-vblank count
-  caught it; the only trace in the numbers is a 22.6 ms gap between flip events
-  in that case, in all three runs. **So the bench's numbers can't rule out an
+  caught it; the only trace in the numbers is the longest gap between flip
+  events, 22.59 ms in that case against about 16.7 ms in every other case, in all
+  three runs. **So the bench's numbers can't rule out an
   underflow: any future plane bench needs a run someone watches.**
 
 **Go for panning and scaling up; no-go for scaling down.** The display controller
