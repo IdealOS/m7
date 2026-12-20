@@ -212,6 +212,92 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
     out.extend(after.map(drawn));
 }
 
+/// Where `a` and `b`, two runs of layers without transforms or effects, draw
+/// differently within `area`, added to `out` (rectangles that may reach past
+/// it). Items compare in the order they're drawn (by layer; in each, quads,
+/// images, paths, then text), whichever layers hold them: a run split into
+/// layers differently draws the same.
+///
+/// A pixel draws differently only if the items over it, in order, differ;
+/// then some place in the order where the two runs' items differ holds one
+/// that covers it. So with the common start and end left out, what's between
+/// is compared item by item when it's as long in both runs, and is all drawn
+/// again when it isn't.
+pub(crate) fn order_diff(a: &[Layer], b: &[Layer], area: Rect, out: &mut Vec<Rect>) {
+    let (a, b) = (drawn_in(a, area), drawn_in(b, area));
+    let start = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let end = a[start..].iter().rev().zip(b[start..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[start..a.len() - end], &b[start..b.len() - end]);
+    if a.len() == b.len() {
+        for (x, y) in a.iter().zip(b) {
+            if x != y {
+                out.extend([x.bounds(), y.bounds()]);
+            }
+        }
+    } else {
+        let mut grown = None;
+        a.iter().chain(b).for_each(|x| grow(&mut grown, x.bounds()));
+        out.extend(grown);
+    }
+}
+
+/// An item of a layer, for [`order_diff`].
+enum Drawn<'a> {
+    Quad(&'a QuadItem),
+    Image(&'a ImageItem),
+    Path(&'a crate::scene::PathItem),
+    Text(&'a TextItem),
+}
+
+impl PartialEq for Drawn<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Drawn::Quad(x), Drawn::Quad(y)) => x == y,
+            (Drawn::Image(x), Drawn::Image(y)) => same_image(x, y),
+            (Drawn::Path(x), Drawn::Path(y)) => x == y,
+            (Drawn::Text(x), Drawn::Text(y)) => x == y,
+            _ => false,
+        }
+    }
+}
+
+impl Drawn<'_> {
+    fn bounds(&self) -> Rect {
+        match self {
+            Drawn::Quad(q) => quad_bounds(q),
+            Drawn::Image(i) => image_bounds(i),
+            Drawn::Path(p) => path_bounds(p),
+            Drawn::Text(t) => text_bounds(t),
+        }
+    }
+}
+
+/// `layers`' items that reach into `area`, in the order they're drawn.
+fn drawn_in(layers: &[Layer], area: Rect) -> Vec<Drawn<'_>> {
+    let reaches = |r: Rect| !r.intersect(&area).is_empty();
+    let mut out = Vec::new();
+    for l in layers {
+        out.extend(l.quads.iter().filter(|q| reaches(quad_bounds(q))).map(Drawn::Quad));
+        out.extend(l.images.iter().filter(|i| reaches(image_bounds(i))).map(Drawn::Image));
+        out.extend(l.paths.iter().filter(|p| reaches(path_bounds(p))).map(Drawn::Path));
+        out.extend(l.texts.iter().filter(|t| reaches(text_bounds(t))).map(Drawn::Text));
+    }
+    out
+}
+
+/// `l`'s items that reach into `area`, in their order: what draws there. (`l`'s
+/// own coordinates; for a layer without a transform.)
+pub(crate) fn within(l: &Layer, area: Rect) -> Layer {
+    let reaches = |r: Rect| !r.intersect(&area).is_empty();
+    Layer {
+        quads: l.quads.iter().filter(|q| reaches(quad_bounds(q))).cloned().collect(),
+        texts: l.texts.iter().filter(|t| reaches(text_bounds(t))).cloned().collect(),
+        images: l.images.iter().filter(|i| reaches(image_bounds(i))).cloned().collect(),
+        paths: l.paths.iter().filter(|p| reaches(path_bounds(p))).cloned().collect(),
+        ..Layer { key: l.key, transform: l.transform, canvas: l.canvas, effect: l.effect, ..Layer::default() }
+    }
+}
+
 /// Images compare by what they show, without comparing their pixels: the blob names
 /// them, and the pixels arrive once (loading counts as a change), or again bigger
 /// (a different size).
@@ -257,22 +343,22 @@ fn items_bounds(l: &Layer) -> Option<Rect> {
     acc
 }
 
-fn path_bounds(p: &crate::scene::PathItem) -> Rect {
+pub(crate) fn path_bounds(p: &crate::scene::PathItem) -> Rect {
     p.rect.expand(MARGIN).intersect(&p.clip)
 }
 
-fn quad_bounds(q: &QuadItem) -> Rect {
+pub(crate) fn quad_bounds(q: &QuadItem) -> Rect {
     q.rect.expand(MARGIN).intersect(&q.clip)
 }
 
 /// Where a text run can draw: the renderer clips glyphs to this (see render.rs).
-fn text_bounds(t: &TextItem) -> Rect {
+pub(crate) fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     let reach = t.reach();
     area.expand(reach).intersect(&t.clip).expand(MARGIN)
 }
 
-fn image_bounds(i: &ImageItem) -> Rect {
+pub(crate) fn image_bounds(i: &ImageItem) -> Rect {
     i.rect.expand(MARGIN).intersect(&i.clip)
 }
 
@@ -543,6 +629,36 @@ mod tests {
         }
         assert_eq!(t.region_for(0, SCREEN), None);
         assert!(t.region_for(1, SCREEN).is_some());
+    }
+
+    /// The same items split into layers differently draw the same; an item
+    /// changed is drawn again where it was and is; one added or removed, what
+    /// lies between the common start and end.
+    #[test]
+    fn order_diff_compares_items_in_the_order_they_are_drawn() {
+        let items: Vec<QuadItem> = (0..6).map(|i| quad(rect(i as f32 * 50.0, 0.0, 40.0, 40.0))).collect();
+        let layer = |q: &[QuadItem]| Layer { quads: q.to_vec(), ..Layer::default() };
+        let area = rect(-1e5, -1e5, 2e5, 2e5);
+        let one = [layer(&items)];
+        let split = [layer(&items[..2]), layer(&items[2..])];
+        let mut out = Vec::new();
+        order_diff(&one, &split, area, &mut out);
+        assert!(out.is_empty(), "{out:?}");
+
+        let mut changed = items.clone();
+        changed[3].color = Rgba([255, 0, 0, 255]);
+        order_diff(&one, &[layer(&changed)], area, &mut out);
+        assert_eq!(out, vec![quad_bounds(&items[3]); 2]);
+
+        // Outside `area`, nothing.
+        out.clear();
+        order_diff(&one, &[layer(&changed)], rect(0.0, 0.0, 60.0, 40.0), &mut out);
+        assert!(out.is_empty(), "{out:?}");
+
+        let mut fewer = items.clone();
+        fewer.remove(2);
+        order_diff(&one, &[layer(&fewer)], area, &mut out);
+        assert_eq!(out, vec![quad_bounds(&items[2])], "the common start and end left out");
     }
 
     #[test]

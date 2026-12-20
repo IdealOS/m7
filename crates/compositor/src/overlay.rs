@@ -202,7 +202,7 @@ fn rounded_out(r: Rect, scale: f32) -> Rect {
 
 /// Whether anything of layer `l` shows over `rect`, where it's drawn this frame and,
 /// moving, where it was.
-fn drawn_over(l: &Layer, rect: Rect) -> bool {
+pub(crate) fn drawn_over(l: &Layer, rect: Rect) -> bool {
     let over = |r: Rect, clip: Rect| !r.intersect(&clip).intersect(&rect).is_empty();
     let shows = |r: Rect, clip: Rect| match &l.effect {
         Some(e) => over(e.map(r), Rect::INFINITE) || over(r, clip),
@@ -315,6 +315,7 @@ mod tests {
             paths: Vec::new(),
             effect: None,
             transform: None,
+            canvas: None,
         };
         DrawList { layers: vec![back, window], ..Default::default() }
     }
