@@ -1725,7 +1725,7 @@ fn creators_are_recorded_and_backfilled_by_the_migration() {
         // 7's change set indexes, version 8's cache, version 9's sync and version 10's titles).
         s.connection()
             .execute_batch(
-                "DROP TABLE titles; DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types', 'titles_from');
+                "DROP TRIGGER email_rows_insert; DROP TRIGGER email_rows_update; DROP TRIGGER email_rows_delete; DROP TABLE email_rows; DROP TABLE titles; DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types', 'titles_from');
                  DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP INDEX documents_creator; ALTER TABLE documents DROP COLUMN creator;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
@@ -1982,7 +1982,7 @@ fn upgrading_records_the_blobs_of_existing_versions() {
         // version 6's version order and version 7's change set indexes, version 8's cache, version 9's sync and version 10's titles).
         s.conn
             .execute_batch(
-                "DROP TABLE titles; DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types', 'titles_from');
+                "DROP TRIGGER email_rows_insert; DROP TRIGGER email_rows_update; DROP TRIGGER email_rows_delete; DROP TABLE email_rows; DROP TABLE titles; DROP TABLE sync_sent; DELETE FROM meta WHERE key IN ('sync_seq', 'sync_types', 'titles_from');
                  DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
                  DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq'; PRAGMA user_version = 4;",
@@ -2524,7 +2524,7 @@ fn version_9_databases_get_titles() {
         s.create("Note", &obj(json!({"text": "no title"})), "t").unwrap();
         s.connection()
             .execute_batch(
-                "DROP TABLE titles; DELETE FROM meta WHERE key = 'titles_from'; PRAGMA user_version = 9;",
+                "DROP TRIGGER email_rows_insert; DROP TRIGGER email_rows_update; DROP TRIGGER email_rows_delete; DROP TABLE email_rows; DROP TABLE titles; DELETE FROM meta WHERE key = 'titles_from'; PRAGMA user_version = 9;",
             )
             .unwrap();
     }
@@ -2624,4 +2624,41 @@ fn sql_reads_the_views_and_nothing_else() {
     assert!(w.contains("took longer"), "{w}");
     // Still fine afterwards: the hooks are gone.
     assert_eq!(s.query(&Query::all("Track")).unwrap().len(), 4);
+}
+
+/// The `emails` view reads email_rows, which triggers keep in step with every
+/// write, so a question over all mail reads a small indexed table, not each
+/// email's JSON.
+#[test]
+fn email_rows_follow_every_change() {
+    let mut s = Store::open_in_memory().unwrap();
+    let all = ["emails"];
+    let unread = |s: &mut Store| {
+        s.sql("SELECT count(*) FROM emails WHERE is_read = 0", &all, 10).unwrap().rows[0][0].clone()
+    };
+    let a = s.create("Email", &obj(json!({"from": {"address": "a@x.example"}, "subject": "One", "date": 0, "labels": ["INBOX"], "read": false})), "t").unwrap();
+    let b = s.create("Email", &obj(json!({"from": {"address": "b@x.example"}, "subject": "Two", "date": 0, "labels": ["INBOX"], "read": false})), "t").unwrap();
+    s.create("Note", &obj(json!({"read": false})), "t").unwrap();
+    assert_eq!(unread(&mut s), json!(2));
+    s.update(&a.id, &obj(json!({"read": true})), "t").unwrap();
+    assert_eq!(unread(&mut s), json!(1));
+    let set = s.delete(&b.id, "t").unwrap();
+    assert_eq!(unread(&mut s), json!(0));
+    s.undo(set, "t").unwrap();
+    assert_eq!(unread(&mut s), json!(1), "undoing the delete brings it back");
+    s.update(&b.id, &obj(json!({"category": "updates", "labels": ["INBOX", "STARRED"]})), "t").unwrap();
+    let r = s
+        .sql("SELECT subject, is_starred, category FROM emails WHERE category = 'UPDATES'", &all, 10)
+        .unwrap();
+    assert_eq!(r.rows, vec![vec![json!("Two"), json!(1), json!("updates")]]);
+    // Counting unread mail reads only the index.
+    let plan: Vec<String> = s
+        .connection()
+        .prepare("EXPLAIN QUERY PLAN SELECT count(*) FROM email_rows WHERE is_read = 0")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(3))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    assert!(plan.iter().any(|p| p.contains("COVERING INDEX email_rows_read")), "{plan:?}");
 }
