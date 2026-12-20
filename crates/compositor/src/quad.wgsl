@@ -410,6 +410,13 @@ fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color:
         let d = sd_exact(p, inner, r);
         return vec4<f32>(fill.rgb, fill.a * (1.0 - smoothstep(-blur, blur, d)));
     }
+    // Well inside, clear of every corner, its border and a pixel of
+    // anti-aliasing, it's the fill, as shade()'s: most of a big box's pixels.
+    let most = max(max(max(top.x, top.y), max(top.z, top.w)), max(max(bottom.x, bottom.y), max(bottom.z, bottom.w)));
+    let inset = max(most, params.x) + 1.0 / globals.aa;
+    if (all(abs(p) < half - vec2<f32>(inset))) {
+        return fill;
+    }
     let d = sd_exact(p, half, r) * globals.aa;
     let coverage = clamp(0.5 - d, 0.0, 1.0);
     var color = fill;
