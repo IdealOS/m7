@@ -47,7 +47,11 @@ use crate::scene::{DrawList, Effect, Gradient, ImageItem, Layer, PathItem, QuadI
 
 /// Buffers are made in steps of this many physical pixels a side, so a layer that
 /// grows a little (a window being resized) keeps its buffer.
-const STEP: u32 = 128;
+pub(crate) const STEP: u32 = 128;
+/// What a buffer is for: drawn into, copied from, and a small change copied in.
+pub(crate) const BUFFER_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT
+    .union(wgpu::TextureUsages::TEXTURE_BINDING)
+    .union(wgpu::TextureUsages::COPY_DST);
 /// Positions closer than this (logical pixels) are the same place: a window moved by
 /// whole pixels comes out a rounding error away from its buffer's copy.
 const NEAR: f32 = 1e-3;
@@ -258,6 +262,20 @@ impl LayerBuffers {
     ///
     /// With `effects_only`, only layers with an effect are buffered, and the rest are
     /// drawn straight onto the frame: drawing without buffers while windows animate.
+    /// Give every buffer back to `pool`, as these buffers go.
+    pub(crate) fn release(self, pool: &mut crate::texpool::TexturePool) {
+        for (_, b) in self.buffers {
+            pool.give(b.texture);
+        }
+    }
+
+    /// Make one screen-sized buffer ahead (see [`crate::texpool::TexturePool::reserve`]).
+    pub(crate) fn reserve(r: &mut Renderer, device: &wgpu::Device, size: (u32, u32)) {
+        let limit = device.limits().max_texture_dimension_2d;
+        let format = r.format();
+        r.pool().reserve(device, format, BUFFER_USAGE, capacity_for(size, limit));
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn render(
         &mut self,
@@ -327,7 +345,13 @@ impl LayerBuffers {
             }
             shown.push(Shown::Buffer(id, layer.effect));
         }
-        self.buffers.retain(|id, _| live.contains(id));
+        // A layer gone gives its buffer back, for the next to take.
+        let gone: Vec<LayerId> = self.buffers.keys().filter(|id| !live.contains(id)).copied().collect();
+        for id in gone {
+            if let Some(b) = self.buffers.remove(&id) {
+                r.pool().give(b.texture);
+            }
+        }
         let drawn = match target {
             Target::Whole(view) => self
                 .composite(r, device, queue, encoder, view, None, size, scale, list, clear, damage, &shown),
@@ -422,8 +446,12 @@ impl LayerBuffers {
             // than one every STEP pixels. Making one can stall for 200 ms on a Pi 4.
             let grew = self.buffers.get(&id).is_some_and(|b| size.0 > b.capacity.0 || size.1 > b.capacity.1);
             let capacity = if grew { capacity_for(grown(size), limit) } else { need };
-            let b = self.make(r, device, capacity, scale);
-            self.buffers.insert(id, b);
+            // Kept as long as `fits` would keep it.
+            let most = (capacity.0.max(need.0.saturating_mul(2)), capacity.1.max(need.1.saturating_mul(2)));
+            let b = self.make(r, device, capacity, most, scale);
+            if let Some(old) = self.buffers.insert(id, b) {
+                r.pool().give(old.texture);
+            }
         }
         let b = self.buffers.get_mut(&id).expect("made");
         (b.origin, b.size) = (origin, size);
@@ -508,19 +536,19 @@ impl LayerBuffers {
         Some(stats)
     }
 
-    fn make(&self, r: &Renderer, device: &wgpu::Device, capacity: (u32, u32), scale: f32) -> Buffer {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("layer"),
-            size: wgpu::Extent3d { width: capacity.0, height: capacity.1, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: r.format(),
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+    /// A buffer of at least `capacity` and at most `most` each side: one given back
+    /// to the renderer's pool (see [`crate::texpool`]) if any fits, else a new one.
+    fn make(
+        &self,
+        r: &mut Renderer,
+        device: &wgpu::Device,
+        capacity: (u32, u32),
+        most: (u32, u32),
+        scale: f32,
+    ) -> Buffer {
+        let format = r.format();
+        let texture = r.pool().take(device, "layer", format, BUFFER_USAGE, capacity, most);
+        let capacity = (texture.width(), texture.height());
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let group = |sampler| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1663,6 +1691,33 @@ mod tests {
         assert_eq!(direct.effect_bytes(), 0, "freed when the effect ends");
         assert_eq!(px(&plain, 400, 200, 150), [255, 0, 0, 255]);
         assert_eq!(buffered.effect_bytes(), 0, "buffered, the window's own buffer serves");
+    }
+
+    /// #372: the second animation takes the first one's temporary from the pool,
+    /// rather than making one (which stalls on a Pi 4), and looks the same.
+    #[test]
+    fn a_second_animation_takes_the_firsts_texture_again() {
+        let Some(mut direct) = target(400, 300) else { return };
+        direct.set_buffered(false);
+        let first = shot(&mut direct, &faded(Some(HALF)), None);
+        let (made, reused) = direct.pool_counts();
+        assert_eq!((made, reused), (1, 0), "the first makes its temporary");
+        shot(&mut direct, &faded(None), None);
+        let second = shot(&mut direct, &faded(Some(HALF)), None);
+        assert_eq!(direct.pool_counts(), (1, 1), "the second takes it from the pool");
+        assert_eq!(first, second);
+        // Buffered, a window closed gives its buffer back for the next one opened.
+        let Some(mut buffered) = target(400, 300) else { return };
+        shot(&mut buffered, &faded(None), None);
+        // (The desktop's buffer took the screen-sized one made ahead.)
+        let (made, reused) = buffered.pool_counts();
+        assert_eq!(reused, 1, "the reserved one");
+        let mut gone = faded(None);
+        gone.layers.truncate(1);
+        shot(&mut buffered, &gone, None);
+        let again = shot(&mut buffered, &faded(None), None);
+        assert_eq!(buffered.pool_counts(), (made, 2), "the window's buffer, again");
+        assert_eq!(px(&again, 400, 200, 150), [255, 0, 0, 255]);
     }
 
     /// [`faded`]'s window halfway into an entry in a top bar, by the genie.

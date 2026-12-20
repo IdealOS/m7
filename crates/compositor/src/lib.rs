@@ -74,6 +74,7 @@ pub mod surface;
 pub mod syntax;
 pub mod table;
 pub mod terminal;
+pub(crate) mod texpool;
 pub mod textedit;
 pub mod texthistory;
 pub mod theme;

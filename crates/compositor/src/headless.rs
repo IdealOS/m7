@@ -261,6 +261,12 @@ impl Offscreen {
     }
 
     /// Draw buffered from now on, or not: see [`Renderer::set_buffered`].
+    /// Layer buffers made, and taken from the renderer's pool (see
+    /// [`crate::texpool`]), so far.
+    pub fn pool_counts(&self) -> (u64, u64) {
+        self.renderer.pool_counts()
+    }
+
     pub fn set_buffered(&mut self, on: bool) {
         self.renderer.set_buffered(on);
     }

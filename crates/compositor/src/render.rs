@@ -836,6 +836,8 @@ pub struct Renderer {
     set_written: bool,
     used_sets: Vec<DrawSet>,
     spare_sets: Vec<DrawSet>,
+    /// Layer buffers given back, to be used again rather than made (#372).
+    pool: crate::texpool::TexturePool,
 }
 
 /// What one draw writes through the queue: its globals, instances, text and
@@ -1343,6 +1345,7 @@ impl Renderer {
             set_written: false,
             used_sets: Vec::new(),
             spare_sets: Vec::new(),
+            pool: crate::texpool::TexturePool::default(),
             backdrop_pipeline,
             backdrop_grain_pipeline,
             backdrop_vertices,
@@ -1460,7 +1463,7 @@ impl Renderer {
     pub fn set_buffered(&mut self, on: bool) {
         self.buffered = on;
         if !on {
-            self.layers = None;
+            self.drop_layers();
         }
     }
 
@@ -1509,7 +1512,7 @@ impl Renderer {
     pub fn set_curve_overlay(&mut self, on: bool) {
         if on != self.curve_overlay {
             self.curve_overlay = on;
-            self.layers = None;
+            self.drop_layers();
         }
     }
 
@@ -1523,7 +1526,7 @@ impl Renderer {
     pub fn set_curve_threshold(&mut self, px: f32) {
         if px != self.curve_threshold {
             self.curve_threshold = px;
-            self.layers = None;
+            self.drop_layers();
         }
     }
 
@@ -1534,7 +1537,7 @@ impl Renderer {
     /// For profiling: see [`crate::curves::Curves::set_probe`].
     pub fn set_curve_probe(&mut self, device: &wgpu::Device, probe: u32, density: f32) {
         self.curves.set_probe(device, probe, density);
-        self.layers = None;
+        self.drop_layers();
     }
 
     /// See [`crate::curves::Curves::band_stats`].
@@ -1597,7 +1600,10 @@ impl Renderer {
         damage: Option<&[Rect]>,
     ) -> Option<FrameStats> {
         if !list.layers.iter().any(|l| l.effect.is_some()) {
-            self.effects = None;
+            // The animations' temporaries go back to the pool, for the next.
+            if let Some(fx) = self.effects.take() {
+                fx.release(&mut self.pool);
+            }
             return None;
         }
         let (w, h, scale) = frame;
@@ -1611,6 +1617,32 @@ impl Renderer {
     /// window's frame): empty when not buffered.
     pub fn buffer_bytes_by_root(&self) -> HashMap<NodeId, u64> {
         self.layers.as_ref().map_or_else(HashMap::new, crate::buffered::LayerBuffers::bytes_by_root)
+    }
+
+    /// Let the layers' buffers go, into the pool.
+    fn drop_layers(&mut self) {
+        if let Some(layers) = self.layers.take() {
+            layers.release(&mut self.pool);
+        }
+    }
+
+    pub(crate) fn pool(&mut self) -> &mut crate::texpool::TexturePool {
+        &mut self.pool
+    }
+
+    /// Let every texture kept for later go, for when GPU memory is short.
+    pub fn trim_pool(&mut self) {
+        self.pool.trim();
+    }
+
+    /// Bytes of GPU memory kept in textures for later.
+    pub fn pool_bytes(&self) -> u64 {
+        self.pool.bytes()
+    }
+
+    /// Layer buffers made, and taken from the pool, since the renderer was made.
+    pub fn pool_counts(&self) -> (u64, u64) {
+        (self.pool.made, self.pool.reused)
     }
 
     pub(crate) fn sampler_layout(&self) -> &wgpu::BindGroupLayout {
@@ -1795,6 +1827,7 @@ impl Renderer {
         damage: Option<&[Rect]>,
     ) -> FrameStats {
         self.begin_frame();
+        crate::buffered::LayerBuffers::reserve(self, device, size);
         let stats = if self.buffered {
             let mut layers =
                 self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
@@ -1851,6 +1884,7 @@ impl Renderer {
         clear: Rgba,
     ) -> FrameStats {
         self.begin_frame();
+        crate::buffered::LayerBuffers::reserve(self, device, size);
         let target = Target::Aliases(aliases);
         let stats = if self.buffered {
             let mut layers =
@@ -1982,6 +2016,7 @@ impl Renderer {
         self.texts.retain(|_, c| c.used);
         self.atlas.trim();
         self.curves.end_frame();
+        self.pool.end_frame();
     }
 
     /// Keep `layer`'s uploaded images and shaped text through this frame although it
