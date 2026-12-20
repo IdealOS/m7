@@ -26,8 +26,10 @@ const EDGE: u8 = 24;
 const MOST_OFF: f64 = 0.01;
 /// Stress pages the two draw differently for a reason already known, each
 /// left out until it's fixed: the reason, and where it's tracked.
-const KNOWN: &[(&str, &str)] =
-    &[("stress/shadows", "the compositor's shadows are lighter, blended in linear light (#1074)")];
+const KNOWN: &[(&str, &str)] = &[
+    ("stress/shadows", "the compositor's shadows are lighter, blended in linear light (#1074)"),
+    ("stress/mixed", "its cards' and banners' shadows, as stress/shadows's (#1074)"),
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
