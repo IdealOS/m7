@@ -261,6 +261,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // them off screen has happened (one on the video plane is read until then), as
     // (that flip's number, the frames).
     let mut held: Vec<(u64, Vec<crate::desktop::ReplacedFrame>)> = Vec::new();
+    // Snow on the background plane, as last drawn there: stepped on its own.
+    let mut plane_snow: Option<crate::bg_plane::PlaneBackground> = None;
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -369,9 +371,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             if elsewhere {
                 crate::bg_plane::leave_out(&mut list, photo);
             }
-            // Snow on the plane is cheap enough to fall at its own rate, also
-            // while a window is moved.
-            desktop.set_background_on_plane(plane_bg.as_ref().filter(|_| elsewhere).map(|b| b.scale(1.0)));
+            // Snow on its plane is cheap enough to fall at its own rate, also while
+            // a window is moved, and steps without the scene (plane_snow below).
+            let on_plane = plane_bg.filter(|_| elsewhere);
+            desktop.set_background_on_plane(on_plane.as_ref().map(|b| b.scale(1.0)));
+            plane_snow = on_plane.filter(|b| b.particles.is_some());
             if elsewhere != target.transparent_backdrop() {
                 target.set_transparent_backdrop(elsewhere);
                 // Each buffer redrawn whole: one cleared to transparent shows black
@@ -505,6 +509,22 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     Ok(()) => put_cursor(&display, &desktop.seat, &mut cursor_at)?,
                     Err(e) => log::warn!("kms: {e}; the pointer will be invisible"),
                 }
+            }
+        }
+        // A snow step on its plane, with nothing else changed: drawn there alone,
+        // no draw list or frame. Should the plane go, the frame draws it again.
+        if !dark
+            && !desktop.scene.is_dirty()
+            && let Some(bg) = plane_snow.as_mut()
+            && let Some(p) = desktop.plane_particles()
+            && bg.particles != Some(p)
+        {
+            bg.particles = Some(p);
+            display.want_background_plane(desktop.background_plane());
+            if !display.prepare_background(&mut target, Some(bg), 1.0) {
+                plane_snow = None;
+                desktop.set_background_on_plane(None);
+                desktop.scene.mark_dirty();
             }
         }
         // A background the GPU finished drawing since, shown on its own; then

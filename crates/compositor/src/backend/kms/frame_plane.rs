@@ -294,9 +294,9 @@ impl FramePlane {
         }
     }
 
-    /// Whether the GPU is drawing a background.
+    /// Whether the GPU is drawing a background, or one waits to be drawn.
     pub fn drawing(&self) -> bool {
-        self.drawing.is_some()
+        self.drawing.is_some() || self.deferred.is_some()
     }
 
     /// The buffer a new background is drawn into: the one not on screen. Also
@@ -405,7 +405,12 @@ impl FramePlane {
     ) -> Result<(), String> {
         let Some((bg, scale, size)) = self.deferred.take() else { return Ok(()) };
         let (i, still_showing) = self.draw_target(flips_done);
-        if !self.on() || self.drawing.is_some() || still_showing || self.holding(&bg, scale).is_some() {
+        if !self.on() || self.holding(&bg, scale).is_some() {
+            return Ok(());
+        }
+        if self.drawing.is_some() || still_showing {
+            // Once the GPU or the flip is done: looked at again next time round.
+            self.deferred = Some((bg, scale, size));
             return Ok(());
         }
         self.start_draw(card, target, &bg, scale, size, i)
