@@ -275,7 +275,7 @@ impl GradientInstance {
         };
         quad.params[3] = KIND_NONE;
         // An inset shadow keeps its one radius: shade_exact draws no inset.
-        if let Some(c) = q.corners.as_ref().filter(|_| q.inset.is_none()) {
+        if let Some(c) = q.corners.filter(|_| q.inset.is_none()).map(|c| c.get()) {
             let c = c.map(|r| r.map(|v| v * scale));
             quad.corners = [[c[0][0], c[0][1], c[1][0], c[1][1]], [c[2][0], c[2][1], c[3][0], c[3][1]]];
             quad.effects[1] = EXACT_CORNERS;

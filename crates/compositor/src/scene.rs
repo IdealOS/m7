@@ -549,7 +549,37 @@ pub struct QuadItem {
     /// drawn by the quad shader's full path, as quad.wgsl's `sd_corners`.
     /// `radius` is then the largest of them, for what only needs to know
     /// where the quad is surely filled.
-    pub corners: Option<std::sync::Arc<[[f32; 2]; 4]>>,
+    pub corners: Option<Radii>,
+}
+
+/// Four corners' radii, each across and down, in sixteenths of a pixel (as
+/// simplehtml keeps them), up to [`Radii::MOST`]: plain data, so a
+/// [`QuadItem`] stays one to copy, with nothing to count or free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Radii([u16; 8]);
+
+impl Radii {
+    /// The largest radius kept, in pixels; one larger is kept as this.
+    pub const MOST: f32 = u16::MAX as f32 / 16.0;
+
+    pub fn new(c: [[f32; 2]; 4]) -> Radii {
+        let mut r = [0; 8];
+        for (i, v) in c.iter().flatten().enumerate() {
+            r[i] = (v.clamp(0.0, Radii::MOST) * 16.0).round() as u16;
+        }
+        Radii(r)
+    }
+
+    /// Top left, top right, bottom right, bottom left; each across and down.
+    pub fn get(&self) -> [[f32; 2]; 4] {
+        let v = |i: usize| self.0[i] as f32 / 16.0;
+        [[v(0), v(1)], [v(2), v(3)], [v(4), v(5)], [v(6), v(7)]]
+    }
+
+    /// These `s` times their size.
+    pub fn scaled(&self, s: f32) -> Radii {
+        Radii::new(self.get().map(|r| r.map(|v| v * s)))
+    }
 }
 
 /// Where an inset shadow's clear middle is, from its quad's rect (logical px).

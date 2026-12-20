@@ -102,7 +102,7 @@ pub fn opaque(q: &QuadItem, scale: f32, screen: &Px) -> [Option<Px>; 2] {
     // deepest, which the shader also keeps within half the rect.
     let reach = match &q.corners {
         Some(c) if q.inset.is_none() => {
-            let c = c.map(|[x, y]| [(x * scale).clamp(0.0, w * 0.5), (y * scale).clamp(0.0, h * 0.5)]);
+            let c = c.get().map(|[x, y]| [(x * scale).clamp(0.0, w * 0.5), (y * scale).clamp(0.0, h * 0.5)]);
             [c[0][1].max(c[1][1]), c[1][0].max(c[2][0]), c[2][1].max(c[3][1]), c[0][0].max(c[3][0])]
                 .map(|r| r.max(border))
         }
@@ -230,7 +230,7 @@ mod tests {
         let screen = Px { l: 0.0, t: 0.0, r: 1000.0, b: 1000.0 };
         let ellipse = QuadItem {
             radius: 83.0,
-            corners: Some(std::sync::Arc::new([[83.0, 53.0]; 4])),
+            corners: Some(crate::scene::Radii::new([[83.0, 53.0]; 4])),
             ..quad(16.0, 264.0, 166.0, 106.0)
         };
         let parts: Vec<Px> = opaque(&ellipse, 1.0, &screen).into_iter().flatten().collect();
@@ -241,7 +241,7 @@ mod tests {
         // Corners of their own: in from each side as far as its deepest.
         let differing = QuadItem {
             radius: 30.0,
-            corners: Some(std::sync::Arc::new([[30.0, 10.0], [0.0, 0.0], [5.0, 20.0], [0.0, 0.0]])),
+            corners: Some(crate::scene::Radii::new([[30.0, 10.0], [0.0, 0.0], [5.0, 20.0], [0.0, 0.0]])),
             ..quad(0.0, 0.0, 100.0, 100.0)
         };
         let [a, b] = opaque(&differing, 1.0, &screen);

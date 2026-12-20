@@ -204,7 +204,7 @@ impl Laid {
                             border_width: *border_width,
                             radius: *radius,
                             square: *square,
-                            exact: exact.clone(),
+                            exact: *exact,
                         }
                     }
                     Item::Text { rect, text, font, color } => Item::Text {
@@ -491,12 +491,12 @@ impl Measure for Measurer<'_> {
 /// Exact corners `s` times their size.
 fn scale_exact(exact: &mut Exact, s: f32) {
     if let Some(c) = exact {
-        *c = std::sync::Arc::new(c.map(|r| r.map(|v| v * s)));
+        *c = c.scaled(s);
     }
 }
 
 /// A quad's corners, each one's radii across and down ([`QuadItem::corners`]).
-pub type Exact = Option<std::sync::Arc<[[f32; 2]; 4]>>;
+pub type Exact = Option<crate::scene::Radii>;
 
 /// Corners as the GPU's quads round them: one radius, the largest of
 /// them (as the app UI's `Style::round`), with the corners that have none
@@ -524,7 +524,7 @@ fn round(c: &Corners) -> (f32, u8, Exact) {
     // The largest radius either way: what's surely clear of every corner,
     // for occlusion.
     let largest = all.iter().flatten().fold(0.0_f32, |m, &r| m.max(r));
-    (largest, square, Some(std::sync::Arc::new(all)))
+    (largest, square, Some(crate::scene::Radii::new(all)))
 }
 
 /// A picture placed at `rect` and cut to its box `clip`, as what of it falls
@@ -1309,7 +1309,7 @@ pub fn draw(
                     border_width: *border_width,
                     radius: *radius,
                     square: *square,
-                    corners: exact.clone(),
+                    corners: *exact,
                     ..plain(r, *color, clip)
                 });
             }
@@ -1321,7 +1321,7 @@ pub fn draw(
                 let quad = |clip: Rect| QuadItem {
                     radius: *radius,
                     square: *square,
-                    corners: exact.clone(),
+                    corners: *exact,
                     blur: *blur,
                     inset: *inset,
                     ..plain(r, *color, clip)
@@ -1355,7 +1355,7 @@ pub fn draw(
                 layer.quads.push(QuadItem {
                     radius: *radius,
                     square: *square,
-                    corners: exact.clone(),
+                    corners: *exact,
                     gradient: Some(gradient.clone()),
                     ..plain(r, Rgba::TRANSPARENT, clip)
                 });
@@ -1619,9 +1619,9 @@ mod tests {
         assert_eq!(super::round(&bottom), (8.0, 0b0011, None));
         // An ellipse, and differing corners: exact, and the largest radius.
         let ellipse = Corners::each([50.0, 20.0]);
-        assert_eq!(super::round(&ellipse), (50.0, 0, Some(std::sync::Arc::new(ellipse.get()))));
+        assert_eq!(super::round(&ellipse), (50.0, 0, Some(crate::scene::Radii::new(ellipse.get()))));
         let differing = Corners::new([[4.0; 2], [9.0; 2], [0.0; 2], [9.0; 2]]);
-        assert_eq!(super::round(&differing), (9.0, 0b0100, Some(std::sync::Arc::new(differing.get()))));
+        assert_eq!(super::round(&differing), (9.0, 0b0100, Some(crate::scene::Radii::new(differing.get()))));
     }
 
     /// A picture cut to its box is drawn as the part of it in the box, so
