@@ -24,15 +24,16 @@ use crate::{Error, Result};
 pub const TIME_LIMIT: Duration = Duration::from_secs(5);
 
 /// The views, by name: the document type each shows, and its SQL. Each `id` is
-/// the document's id, so what a query finds can be opened.
+/// the document's id, so what a query finds can be opened. Names and words
+/// compare without case: the model writes 'jazz' for a genre tagged Jazz.
 pub const VIEWS: [(&str, &str, &str); 3] = [
     (
         "emails",
         "Email",
         "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
-            json ->> '$.from.name' AS sender_name,
-            json ->> '$.from.address' AS sender_address,
-            json ->> '$.subject' AS subject,
+            json ->> '$.from.name' COLLATE NOCASE AS sender_name,
+            json ->> '$.from.address' COLLATE NOCASE AS sender_address,
+            json ->> '$.subject' COLLATE NOCASE AS subject,
             strftime('%Y-%m-%d %H:%M', (json ->> '$.date') / 1000, 'unixepoch', 'localtime') AS date,
             CASE WHEN json ->> '$.read' = 0 THEN 0 ELSE 1 END AS is_read,
             EXISTS (SELECT 1 FROM json_each(d.json, '$.labels') WHERE value = 'STARRED') AS is_starred,
@@ -42,28 +43,28 @@ pub const VIEWS: [(&str, &str, &str); 3] = [
                     SELECT lower(substr(value, 10)) FROM json_each(d.json, '$.labels')
                     WHERE value IN ('CATEGORY_PERSONAL', 'CATEGORY_SOCIAL', 'CATEGORY_PROMOTIONS',
                                     'CATEGORY_UPDATES', 'CATEGORY_FORUMS')))
-            END AS category
+            END COLLATE NOCASE AS category
         FROM doc_json AS d WHERE type = 'Email'",
     ),
     (
         "contacts",
         "Contact",
         "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
-            json ->> '$.name' AS name,
-            json ->> '$.emails[0].value' AS email,
+            json ->> '$.name' COLLATE NOCASE AS name,
+            json ->> '$.emails[0].value' COLLATE NOCASE AS email,
             json ->> '$.phones[0].value' AS phone,
             json ->> '$.birthday' AS birthday,
-            json ->> '$.addresses[0].city' AS city
+            json ->> '$.addresses[0].city' COLLATE NOCASE AS city
         FROM doc_json AS d WHERE type = 'Contact'",
     ),
     (
         "tracks",
         "Track",
         "SELECT (SELECT id FROM documents WHERE documents.doc = d.doc) AS id,
-            json ->> '$.title' AS title,
-            json ->> '$.artist' AS artist,
-            json ->> '$.album' AS album,
-            json ->> '$.genre' AS genre,
+            json ->> '$.title' COLLATE NOCASE AS title,
+            json ->> '$.artist' COLLATE NOCASE AS artist,
+            json ->> '$.album' COLLATE NOCASE AS album,
+            json ->> '$.genre' COLLATE NOCASE AS genre,
             CAST(json ->> '$.year' AS INTEGER) AS year,
             CAST(round(json ->> '$.duration') AS INTEGER) AS duration_seconds,
             coalesce(json ->> '$.playCount', 0) AS play_count

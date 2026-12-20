@@ -2575,7 +2575,7 @@ fn sql_reads_the_views_and_nothing_else() {
 
     let r = s
         .sql(
-            "SELECT title, duration_seconds FROM tracks WHERE genre = 'Jazz' AND year < 1960 ORDER BY title",
+            "SELECT title, duration_seconds FROM tracks WHERE genre = 'jazz' AND year < 1960 ORDER BY title",
             &all,
             100,
         )
