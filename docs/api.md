@@ -561,6 +561,16 @@ with and today's date. The model is small and sometimes wrong, so show the
 query. Run it with db's `sql`. Database's Ask panel does both.
 
 
+### summarize
+
+`request("model", "summarize", {text})` answers `{summary, seconds}`: two to
+four sentences, at most about 80 words, on what the start of `text` says (4,000
+characters; up to 64 KB may be sent). It uses the prompt the model was trained
+with. The model is small, so its summary is a draft: show where it came from and
+let it be edited. Reader's Write a summary (in Details) saves it as the
+Document's `summary`; Mail's Summarize shows it above the message, unsaved.
+
+
 ### install_model
 
 `requestWithProgress("model", "install_model", null, onProgress)` fetches the
@@ -1591,6 +1601,10 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
 - Colours move in Oklab. A value set again mid-way moves on from where it is.
 - **Reduce motion**: the `Setting` with key `appearance.reduce_motion` and value
   `true` (Settings > Display) makes every change instant.
+- **Minimize effect**: the `Setting` with key `appearance.minimize_effect` and
+  value `"genie"` (Settings > Display, "Minimize with") pours a minimized window
+  into its entry in the top bar, and back out on restore, instead of shrinking
+  it (`"scale"`, the default). Reduce motion makes either a fade.
 - **Transforms**: a `group` takes `rotate` (degrees, clockwise), `scale`,
   `scale_x`, `scale_y`, `skew_x`, `skew_y` (degrees), and `origin_x`,
   `origin_y` (the point it turns about, as a fraction of its size; the middle

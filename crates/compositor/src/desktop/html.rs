@@ -125,3 +125,107 @@ impl Desktop {
         }
     }
 }
+
+// --- Lazy pictures (#1045) --------------------------------------------------------
+
+impl Desktop {
+    /// Html node `node`'s pictures, now its `images` or doc are set: those its
+    /// size attributes fix are wanted once near the view
+    /// ([`Desktop::want_near_pictures`]), unless they're decoded already; the
+    /// rest at once, as they size the page.
+    pub(super) fn want_html_pictures(&mut self, node: NodeId) {
+        let fixed = match (self.scene.html_doc(node), self.fixed_pictures.get(&node)) {
+            (Some(doc), Some((d, f))) if std::sync::Arc::ptr_eq(doc, d) => Some(f.clone()),
+            (Some(doc), _) => {
+                let f = std::sync::Arc::new(crate::html::fixed_pictures(doc));
+                self.fixed_pictures.insert(node, (doc.clone(), f.clone()));
+                Some(f)
+            }
+            (None, _) => {
+                self.fixed_pictures.remove(&node);
+                None
+            }
+        };
+        let images: Vec<(String, String)> = self
+            .prop(node, "images")
+            .and_then(Value::as_object)
+            .map(|m| {
+                m.iter().filter_map(|(k, v)| Some((k.to_ascii_lowercase(), v.as_str()?.to_owned()))).collect()
+            })
+            .unwrap_or_default();
+        let mut later = std::collections::HashSet::new();
+        for (cid, hash) in images {
+            let decoded = self.images.get(&hash).is_some_and(|c| c.image.is_some());
+            if !decoded && fixed.as_ref().is_some_and(|f| f.contains_key(&cid)) {
+                later.insert(cid);
+            } else {
+                self.want_blob(node, hash);
+            }
+        }
+        if later.is_empty() {
+            self.lazy_pictures.remove(&node);
+        } else {
+            self.lazy_pictures.insert(node, later);
+        }
+    }
+
+    /// Wants the lazy pictures (see [`Desktop::want_html_pictures`]) whose
+    /// boxes are within a view of what its scroll view shows: one view above
+    /// to two below, as layout looks ahead. A page in no scroll view wants
+    /// them all.
+    pub(super) fn want_near_pictures(&mut self) {
+        if self.lazy_pictures.is_empty() {
+            return;
+        }
+        let nodes: Vec<NodeId> = self.lazy_pictures.keys().copied().collect();
+        for node in nodes {
+            if self.scene.node(node).is_none() {
+                self.lazy_pictures.remove(&node);
+                self.fixed_pictures.remove(&node);
+                continue;
+            }
+            let Some(laid) = self.scene.html_laid(node).cloned() else { continue };
+            let (lo, hi) = self.html_near(node);
+            let Some(pending) = self.lazy_pictures.get_mut(&node) else { continue };
+            let near: Vec<String> = laid
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    crate::html::Item::Image { rect, cid }
+                        if rect.y < hi && rect.y + rect.h > lo && pending.remove(cid) =>
+                    {
+                        Some(cid.clone())
+                    }
+                    _ => None,
+                })
+                .collect();
+            if pending.is_empty() {
+                self.lazy_pictures.remove(&node);
+            }
+            let p = self.scene.node(node).map(|n| n.props.clone()).unwrap_or_default();
+            for cid in near {
+                if let Some(hash) = crate::html::image_hash(&p, &cid) {
+                    self.want_blob(node, hash.to_owned());
+                }
+            }
+        }
+    }
+
+    /// The part of html node `node`'s page, from its top in its own pixels,
+    /// within a view of what its scroll view shows.
+    fn html_near(&self, node: NodeId) -> (f32, f32) {
+        let mut offset = 0.0;
+        let mut at = node;
+        while let Some(parent) = self.scene.parent(at) {
+            offset += self.scene.local_rect(at).map_or(0.0, |r| r.y);
+            if self.kind(parent) == Some(NodeKind::Scroll) {
+                let scrolled = self.prop(parent, "_scroll").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                let view = self.scene.layout_rect(parent).map_or(0.0, |r| r.h);
+                let top = scrolled - offset;
+                return (top - view, top + 2.0 * view);
+            }
+            at = parent;
+        }
+        (f32::NEG_INFINITY, f32::INFINITY)
+    }
+}

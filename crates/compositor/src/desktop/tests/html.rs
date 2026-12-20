@@ -847,3 +847,132 @@ fn a_pages_text_scales_and_its_boxes_dont() {
     assert_eq!(set(&mut d, json!(100)).0, size * 3.0, "within limits");
     assert_eq!(set(&mut d, Value::Null), (size, height), "and back");
 }
+
+/// A picture whose `width` and `height` fix its box is fetched only once it's
+/// within a view of what its scroll view shows; once here, the shape those
+/// give, it's drawn without laying the page out again. One sized by itself
+/// is fetched at once, and one whose own shape differs lays the page out
+/// again (#1045).
+#[test]
+fn pictures_far_below_the_view_are_fetched_only_as_it_scrolls_near() {
+    let mut d = desk();
+    let png = |w: u32, h: u32| {
+        let mut png = Vec::new();
+        let mut enc = png::Encoder::new(&mut png, w, h);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&vec![200u8; (w * h * 3) as usize]).unwrap();
+        png
+    };
+    let (near, far, loose, odd) = ("ab".repeat(32), "cd".repeat(32), "ef".repeat(32), "12".repeat(32));
+    let page = r#"<body style="margin:0"><img src="cid:near" width="30" height="20"><img src="cid:loose">
+        <img src="cid:odd" width="30" height="30">
+        <div style="height:3000px"></div><img src="cid:far" width="30" height="20"></body>"#;
+    let images = json!({"near": near, "far": far, "loose": loose, "odd": odd});
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": doc(page), "images": images}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    d.relayout();
+    d.relayout();
+    let fetched = |d: &mut Desktop| -> Vec<String> {
+        let mut out: Vec<String> = d
+            .take_outs()
+            .into_iter()
+            .filter_map(|o| match o {
+                Out::FetchBlob { hash, .. } => Some(hash),
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out
+    };
+    let mut first = fetched(&mut d);
+    first.extend(d.fetching.iter().map(|(_, h)| h.clone()));
+    first.sort();
+    first.dedup();
+    assert!(first.contains(&near) && first.contains(&loose) && first.contains(&odd), "{first:?}");
+    assert!(!first.contains(&far), "far below the view: not yet");
+
+    // Here and decoded: drawn; the one the shape its attributes give isn't laid
+    // out for, the others are.
+    let me = Some("org.example.test".to_owned());
+    for (hash, (pw, ph)) in [(&near, (30, 20)), (&loose, (30, 20)), (&odd, (30, 20))] {
+        d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(png(pw, ph)) });
+    }
+    assert!(d.finish_decoding(DECODE_WAIT));
+    let node = global(&d, w, 2);
+    assert_eq!(prop(&d, node, "_sizes"), json!({"loose": [30, 20], "odd": [30, 20]}));
+    assert_eq!(prop(&d, node, "_ready"), json!({"near": true}));
+    d.relayout();
+    let drawn: Vec<String> =
+        d.draw_list().layers.iter().flat_map(|l| l.images.iter().map(|i| i.blob.clone())).collect();
+    assert!(drawn.contains(&near), "drawn from _ready: {drawn:?}");
+
+    // Scrolled near it: fetched.
+    let scroll = global(&d, w, 3);
+    d.scroll_by(scroll, 2700.0);
+    d.relayout();
+    assert!(fetched(&mut d).contains(&far) || d.fetching.iter().any(|(_, h)| *h == far));
+}
+
+/// A page whose app passed `onSelect` (`selectEvents`) is told what's
+/// selected once the selection settles, and when it's dropped, but not told
+/// the same thing twice (#1041).
+#[test]
+fn a_page_that_asks_is_told_its_selection_once_it_settles() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, "<p>Hello world</p><p>Second line</p>");
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 3, "props": {"selectEvents": true}}]));
+    let selects = |out: &[Out]| -> Vec<Value> {
+        events(out).into_iter().filter(|(_, e, _)| e == "select").map(|(_, _, v)| v).collect()
+    };
+    let first = run_rect(&mut d, page, "Hello world");
+    let second = run_rect(&mut d, page, "Second line");
+    let out =
+        drag(&mut d, (first.x + 1.0, first.y + first.h / 2.0), (first.x + first.w, first.y + first.h / 2.0));
+    assert_eq!(selects(&out), [json!({"text": "Hello world"})]);
+
+    // All of it, with the keys.
+    let out = d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } }).1;
+    assert_eq!(selects(&out), [json!({"text": "Hello world\nSecond line"})]);
+    let out = d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } }).1;
+    assert!(selects(&out).is_empty(), "the same again: not told");
+
+    // A click drops it.
+    let out = click(&mut d, (second.x + 2.0, second.y + 2.0));
+    assert_eq!(selects(&out), [Value::Null]);
+}
+
+/// A page for a newer embedding API than the compositor has is shown as its
+/// text, under a note, rather than laid out with what it may rely on missing.
+#[test]
+fn a_page_for_a_newer_api_is_shown_as_its_text() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, "<p>Hello <b>world</b></p>");
+    let shown =
+        |d: &Desktop| d.scene.html_doc(page).map(|doc| crate::html::plain_text(doc)).unwrap_or_default();
+    assert!(!shown(&d).contains(crate::html::AS_TEXT));
+    let newer = crate::html::API + 1;
+    commit(
+        &mut d,
+        2,
+        w,
+        json!([{"op": "set", "id": 3, "props": {"api": newer, "doc": doc("<p>Hello <b>world</b></p>")}}]),
+    );
+    let text = shown(&d);
+    assert!(text.contains(crate::html::AS_TEXT) && text.contains("Hello world"), "{text:?}");
+    commit(
+        &mut d,
+        3,
+        w,
+        json!([{"op": "set", "id": 3, "props": {"api": crate::html::API, "doc": doc("<p>Hello <b>world</b></p>")}}]),
+    );
+    assert!(!shown(&d).contains(crate::html::AS_TEXT), "its own version: laid out as made");
+}

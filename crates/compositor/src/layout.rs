@@ -130,8 +130,13 @@ struct HtmlEntry {
     /// A cut-off or truncation was logged already: once for each tree.
     logged: bool,
     /// Last laid out only down to a line, while its window was being
-    /// resized: to be laid out whole once the size settles.
+    /// resized or as a new page: to be laid out whole once the size settles,
+    /// or in the next frame.
     partial: bool,
+    /// A new page, not yet laid out whole: laid out only down to a screenful
+    /// below its view, so its first frame comes sooner (#1045). The rest
+    /// follows in the next frame ([`Layout::finish`]).
+    fresh: bool,
 }
 
 impl HtmlEntry {
@@ -145,6 +150,7 @@ impl HtmlEntry {
             fallback: None,
             logged: false,
             partial: false,
+            fresh: true,
         }
     }
 }
@@ -203,8 +209,13 @@ fn html_laid(
     let scale = crate::html::text_scale(props);
     let pictures = serde_json::json!([props.get("_sizes"), props.get("largeImages"), scale]);
     let entry = kept.entry(id).or_insert_with(|| HtmlEntry::new(doc.clone(), pictures.clone()));
-    if !Arc::ptr_eq(&entry.doc, doc) || entry.pictures != pictures {
+    if !Arc::ptr_eq(&entry.doc, doc) {
         *entry = HtmlEntry::new(doc.clone(), pictures);
+    } else if entry.pictures != pictures {
+        // Pictures arriving for a page already shown: laid out whole again.
+        let fresh = entry.fresh;
+        *entry = HtmlEntry::new(doc.clone(), pictures);
+        entry.fresh = fresh;
     }
     let doc = if scale == 1.0 {
         doc
@@ -221,7 +232,7 @@ fn html_laid(
         Some(s) if !s.is_empty() => format!("{s} (node {id})"),
         _ => format!("node {id}"),
     };
-    let until = if live { html_until(scene, id) } else { f32::INFINITY };
+    let until = if live || entry.fresh { html_until(scene, id) } else { f32::INFINITY };
     let mut kept = loop {
         let shown = entry.fallback.clone().unwrap_or_else(|| doc.clone());
         let band = shown.band(w);
@@ -271,6 +282,9 @@ fn html_laid(
         );
     }
     entry.partial = kept.laid.partial;
+    if !kept.laid.partial {
+        entry.fresh = false;
+    }
     if kept.laid.partial {
         return Some(Arc::new(kept.laid.fitted(w)));
     }
@@ -330,8 +344,19 @@ impl Layout {
     /// laid out only in part while it went on.
     pub fn settle(&mut self, scene: &mut Scene) {
         self.live_resize = false;
-        for (&id, entry) in &self.html {
+        self.finish(scene);
+    }
+
+    /// Lay out whole, in the next pass, each html node laid out only in part:
+    /// a new page's first screen (see `HtmlEntry::fresh`), or one laid out
+    /// while its window was being resized. Not while a resize goes on.
+    pub fn finish(&mut self, scene: &mut Scene) {
+        if self.live_resize {
+            return;
+        }
+        for (&id, entry) in &mut self.html {
             if entry.partial {
+                entry.fresh = false;
                 scene.relayout_node(id);
             }
         }
@@ -1610,6 +1635,8 @@ mod tests {
         }
         let mut layout = Layout::new(crate::fonts::ui_only());
         layout.run(&mut scene);
+        layout.finish(&mut scene);
+        layout.run(&mut scene);
         let whole = scene.html_laid(2).expect("laid out").clone();
         assert!(!whole.partial);
 
@@ -1635,18 +1662,68 @@ mod tests {
         let settled = scene.html_laid(2).expect("laid out").clone();
         assert!(!settled.partial);
         let mut again = Layout::new(crate::fonts::ui_only());
-        let fresh = html_laid(
-            &mut again.fonts,
-            &mut again.html_cache,
-            &mut again.html,
-            &scene,
-            2,
-            Some(480.0),
-            false,
-        )
-        .unwrap();
+        let lay = |again: &mut Layout| {
+            html_laid(&mut again.fonts, &mut again.html_cache, &mut again.html, &scene, 2, Some(480.0), false)
+                .unwrap()
+        };
+        lay(&mut again);
+        again.html.get_mut(&2).unwrap().fresh = false;
+        let fresh = lay(&mut again);
         assert_eq!(settled.items, fresh.items);
         assert_eq!(settled.height, fresh.height);
+    }
+
+    /// A new long page's first layout goes only down to a screenful below its
+    /// view, so its first frame comes sooner; the next pass, which that one
+    /// asks for, lays it out whole. A short page is laid out whole at once,
+    /// and pictures arriving later don't cut the page short again (#1045).
+    #[test]
+    fn a_new_long_page_shows_its_first_screen_then_the_rest_next_frame() {
+        let rows: String =
+            (0..300).map(|i| format!("<tr><td>Story {i}</td><td>Some words about it.</td></tr>")).collect();
+        let long = serde_json::to_value(simplehtml::normalize(&format!(
+            "<body style='margin:0'><table width='100%'>{rows}</table></body>"
+        )))
+        .unwrap();
+        let short = serde_json::to_value(simplehtml::normalize("<p>A short note.</p>")).unwrap();
+        let mut scene = Scene::new();
+        for o in [
+            json!({"op": "create", "id": 1, "type": "scroll", "props": {"w": 500, "h": 300}}),
+            json!({"op": "insert", "parent": 0, "child": 1, "index": 0}),
+            json!({"op": "create", "id": 4, "type": "scroll", "props": {"w": 500, "h": 300}}),
+            json!({"op": "insert", "parent": 0, "child": 4, "index": 1}),
+        ] {
+            scene.apply(op(o));
+        }
+        // The views are laid out before a page comes, as a reading pane is.
+        let mut layout = Layout::new(crate::fonts::ui_only());
+        layout.run(&mut scene);
+        for o in [
+            json!({"op": "create", "id": 2, "type": "html", "props": {"doc": long}}),
+            json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+            json!({"op": "create", "id": 3, "type": "html", "props": {"doc": short}}),
+            json!({"op": "insert", "parent": 4, "child": 3, "index": 0}),
+        ] {
+            scene.apply(op(o));
+        }
+        layout.run(&mut scene);
+        let first = scene.html_laid(2).expect("laid out").clone();
+        assert!(first.partial, "only the first screen");
+        assert!(!scene.html_laid(3).expect("laid out").partial, "a short page is whole at once");
+        layout.finish(&mut scene);
+        assert!(scene.needs_layout(), "the rest is asked for");
+        layout.run(&mut scene);
+        let whole = scene.html_laid(2).expect("laid out").clone();
+        assert!(!whole.partial);
+        assert!(first.items.len() * 3 < whole.items.len(), "{} of {}", first.items.len(), whole.items.len());
+        assert!(first.height < whole.height);
+        layout.finish(&mut scene);
+        assert!(!scene.needs_layout(), "nothing more to finish");
+
+        // A picture's size arriving: laid out again, whole.
+        scene.apply(op(json!({"op": "set", "id": 2, "props": {"_sizes": {"a": [10, 10]}}})));
+        layout.run(&mut scene);
+        assert!(!scene.html_laid(2).expect("laid out").partial);
     }
 
     /// A tree that makes layout panic (a child that isn't there: no app can

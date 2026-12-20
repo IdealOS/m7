@@ -108,18 +108,22 @@ export function manifest(packageJson: string): Manifest {
 }
 
 /** The keys in an app's keymap.json, its text. app-host checks them fully (that
- * the chords and actions exist, and none is the system's) when it's installed. */
+ * the chords and actions exist, none is the system's, and a key alone asks for
+ * one of the app's own actions) when it's installed. */
 export function keymap(json: string): Record<string, string> {
   const keys = JSON.parse(json) as unknown;
   if (typeof keys !== "object" || keys === null || Array.isArray(keys)) {
     throw new Error('keymap.json is an object such as {"Mod+Shift+A": "mail.archive"}');
   }
   for (const [chord, action] of Object.entries(keys)) {
-    if (!/^((Mod|Sys|Alt|Shift)\+)+[^+]+$/.test(chord) || !/(Mod|Sys|Alt)\+/.test(chord)) {
-      throw new Error(`keymap.json: "${chord}" isn't a chord with Mod, Sys or Alt, such as "Mod+Shift+A"`);
+    if (!/^((Mod|Sys|Alt|Shift)\+)*[^+]+$/.test(chord)) {
+      throw new Error(`keymap.json: "${chord}" isn't a chord, such as "Mod+Shift+A" or "Space"`);
     }
     if (typeof action !== "string" || !/^([a-z0-9]+(-[a-z0-9]+)*\.)?[a-z0-9]+(-[a-z0-9]+)*$/.test(action)) {
       throw new Error(`keymap.json: ${chord}: ${JSON.stringify(action)} isn't an action, such as "mail.archive"`);
+    }
+    if (!/(Mod|Sys|Alt)\+/.test(chord) && !action.includes(".")) {
+      throw new Error(`keymap.json: "${chord}" without Mod, Sys or Alt can only ask for one of the app's own actions, such as "videos.play-pause"`);
     }
   }
   return keys as Record<string, string>;

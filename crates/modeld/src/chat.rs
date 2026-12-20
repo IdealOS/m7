@@ -1,5 +1,5 @@
-//! `chat`, `chat_status`, `classify_email`, `write_sql` and `install_model`: the
-//! language model ([`crate::llm`]).
+//! `chat`, `chat_status`, `classify_email`, `write_sql`, `summarize` and
+//! `install_model`: the language model ([`crate::llm`]).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ use protocol::BusError;
 use protocol::model::{
     ChatDone, ChatParams, ChatPart, ChatStatus, ClassifyEmailParams, DEFAULT_ANSWER_TOKENS, EmailClass,
     Finish, InstalledModel, MAX_ANSWER_TOKENS, MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_QUESTION_CHARS,
-    ModelDownload, WriteSqlParams, WrittenSql, code, method,
+    MAX_SUMMARIZE_CHARS, ModelDownload, SummarizeParams, Summary, WriteSqlParams, WrittenSql, code, method,
 };
 use serde_json::Value;
 
@@ -205,6 +205,26 @@ impl Chat {
         }
     }
 
+    /// Answer a `summarize` request.
+    pub async fn summarize(&self, params: Value) -> Result<Value, BusError> {
+        let start = Instant::now();
+        let p: SummarizeParams = serde_json::from_value(params)
+            .map_err(|e| error(protocol::bus::code::BAD_REQUEST, e.to_string()))?;
+        if p.text.trim().is_empty() {
+            return Err(error(protocol::bus::code::BAD_REQUEST, "there's no text"));
+        }
+        if p.text.chars().count() > MAX_SUMMARIZE_CHARS {
+            return Err(error(code::TOO_LONG, "the text is too long"));
+        }
+        let answer = self.complete(llm::summary_prompt(&p.text), SUMMARY_TOKENS).await?;
+        let summary = answer.trim().to_string();
+        if summary.is_empty() {
+            return Err(error(code::FAILED, "the model wrote no summary"));
+        }
+        Ok(serde_json::to_value(Summary { summary, seconds: start.elapsed().as_secs_f64() })
+            .expect("summary"))
+    }
+
     /// The model's whole answer to `prompt`, its likeliest each time.
     async fn complete(&self, prompt: String, max_tokens: u32) -> Result<String, BusError> {
         let mut slot = self.load(async || {}).await?;
@@ -293,6 +313,8 @@ impl Drop for CancelOnDrop<'_> {
 const CATEGORY_TOKENS: u32 = 8;
 /// The most tokens of a query.
 const SQL_TOKENS: u32 = 300;
+/// The most tokens of a summary (80 words is about 110).
+const SUMMARY_TOKENS: u32 = 200;
 
 /// Read the worker's whole answer. Errors as [`read_answer`]'s.
 async fn read_all(engine: &mut Engine) -> Result<String, Result<BusError, String>> {
@@ -380,12 +402,16 @@ pub async fn serve(bus: Client, mut requests: Requests, chat: Rc<Chat>) -> Strin
                 running.borrow_mut().insert(id, task.abort_handle());
             }
             Incoming::Request { id, method, params, .. }
-                if method == method::CLASSIFY_EMAIL || method == method::WRITE_SQL =>
+                if method == method::CLASSIFY_EMAIL
+                    || method == method::WRITE_SQL
+                    || method == method::SUMMARIZE =>
             {
                 let (bus, chat, list) = (bus.clone(), chat.clone(), running.clone());
                 let task = tokio::task::spawn_local(async move {
                     let answer = if method == method::WRITE_SQL {
                         chat.write_sql(params).await
+                    } else if method == method::SUMMARIZE {
+                        chat.summarize(params).await
                     } else {
                         chat.classify_email(params).await
                     };

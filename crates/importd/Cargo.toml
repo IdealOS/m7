@@ -31,6 +31,9 @@ kamadak-exif = "0.6"
 jpeg-decoder.workspace = true
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 png.workspace = true
+# WebP and GIF, converted to JPEG or PNG for showing (convert.rs).
+image-webp = "0.2"
+gif = "0.14"
 
 # Mounting shares on a Mac (hosted sessions) with NetFS.
 [target.'cfg(target_os = "macos")'.dependencies]

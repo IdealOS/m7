@@ -71,6 +71,9 @@ impl Props {
 pub struct Atomic {
     primary: plane::Handle,
     primary_fb: property::Handle,
+    /// The primary plane's source and destination properties, where it has them:
+    /// to show a background smaller than the screen, scaled up (#716).
+    primary_size: Option<SizeProps>,
     /// `None` where no overlay plane on this display reads NV12.
     pub video: Option<VideoPlane>,
     /// The plane a window goes on (`--overlay-windows on`), where there's one.
@@ -94,7 +97,9 @@ impl Atomic {
             .copied()
             .find(|&p| card.get_plane(p).is_ok_and(|info| info.framebuffer() == Some(showing)))
             .ok_or("no plane is showing the display's buffer")?;
-        let primary_fb = Props::of(card, primary)?.handle("FB_ID")?;
+        let primary_props = Props::of(card, primary)?;
+        let primary_fb = primary_props.handle("FB_ID")?;
+        let primary_size = SizeProps::of(&primary_props).ok();
         let video = match VideoPlane::find(card, crtc, &planes) {
             Ok(v) => v,
             Err(e) => {
@@ -114,28 +119,65 @@ impl Atomic {
                 log::warn!("kms: no plane for the frame ({e})");
                 None
             });
-        Ok(Atomic { primary, primary_fb, video, window, frame })
-    }
-
-    /// Show `fb` on the primary plane, in `req`.
-    pub fn primary(&self, req: &mut AtomicModeReq, fb: framebuffer::Handle) {
-        self.primary_plane().show(req, fb);
+        Ok(Atomic { primary, primary_fb, primary_size, video, window, frame })
     }
 
     /// The primary plane, to show a buffer on while another field is borrowed.
     pub fn primary_plane(&self) -> PrimaryPlane {
-        PrimaryPlane(self.primary, self.primary_fb)
+        PrimaryPlane(self.primary, self.primary_fb, self.primary_size)
     }
 }
 
-/// The primary plane and its `FB_ID` property.
+/// A plane's source and destination rectangles' properties.
 #[derive(Clone, Copy)]
-pub struct PrimaryPlane(plane::Handle, property::Handle);
+pub struct SizeProps {
+    src: [property::Handle; 4],
+    crtc: [property::Handle; 4],
+}
+
+impl SizeProps {
+    fn of(p: &Props) -> Result<SizeProps, String> {
+        Ok(SizeProps {
+            src: [p.handle("SRC_X")?, p.handle("SRC_Y")?, p.handle("SRC_W")?, p.handle("SRC_H")?],
+            crtc: [p.handle("CRTC_X")?, p.handle("CRTC_Y")?, p.handle("CRTC_W")?, p.handle("CRTC_H")?],
+        })
+    }
+}
+
+/// The primary plane, its `FB_ID` property, and its size properties if it has them.
+#[derive(Clone, Copy)]
+pub struct PrimaryPlane(plane::Handle, property::Handle, Option<SizeProps>);
 
 impl PrimaryPlane {
     /// Show `fb` on it, in `req`.
     pub fn show(self, req: &mut AtomicModeReq, fb: framebuffer::Handle) {
         req.add_raw_property(self.0.into(), self.1, u64::from(u32::from(fb)));
+    }
+
+    /// Whether it can show a buffer smaller than the screen, scaled up.
+    pub fn scales(self) -> bool {
+        self.2.is_some()
+    }
+
+    /// Show `fb`, `size` pixels, over the whole `mode`, in `req`: scaled up by the
+    /// display if it's smaller. Without size properties, just `fb`.
+    pub fn show_sized(
+        self,
+        req: &mut AtomicModeReq,
+        fb: framebuffer::Handle,
+        size: (u32, u32),
+        mode: (u32, u32),
+    ) {
+        self.show(req, fb);
+        let Some(p) = self.2 else { return };
+        let id = self.0.into();
+        // The source is in 16.16 fixed point.
+        for (h, v) in p.src.into_iter().zip([0, 0, u64::from(size.0) << 16, u64::from(size.1) << 16]) {
+            req.add_raw_property(id, h, v);
+        }
+        for (h, v) in p.crtc.into_iter().zip([0, 0, u64::from(mode.0), u64::from(mode.1)]) {
+            req.add_raw_property(id, h, v);
+        }
     }
 }
 

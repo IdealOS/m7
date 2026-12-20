@@ -26,6 +26,13 @@ layout work at 600 px, measured as fixed-width text (the same on any machine)
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | newsletter | 99999 | 40 | 300 | 10/20 | 0/0 | 6 | 50 | 120 | 1.0% |
 
+stress pages, first-party, scrolled two screens in 40 frames 600 x 800: medians in ms, and the 90th percentile frame
+
+| stress page | items | frame | encode | gpu | p90 |
+|---|---:|---:|---:|---:|---:|
+| corners | 900 | 6.10 | 1.20 | 3.40 | 9.80 |
+| mixed | 700 | 8.25 | 1.50 | 5.00 | 12.00 |
+
 peak memory: 50 MB
 `;
 
@@ -55,7 +62,20 @@ test("dragBench: frame and GPU times, the median over runs", () => {
   assert.deepEqual(dragBench("no table here"), {});
 });
 
-test("htmlBench: the biggest page, the median cold layout and peak memory", () => {
+test("dragBench: minimize and restore, Scale and Genie, each a row of its own", () => {
+  const rows = `minimize   20    0.00   0.00    0.00   0.00    0.49   0.58       0      0      0    0.13   0.17    0.19   0.24    3.14   4.07   10.00  12.00   14.00  16.00   20.00     12%     0   1.11
+restore    20    0.00   0.00    0.00   0.00    0.49   0.58       0      0      0    0.13   0.17    0.19   0.24    3.14   4.07   11.00  13.00   15.00  17.00   20.00     12%     0   1.11
+genie-minimize 20 0.00 0.00  0.00   0.00    0.49   0.58       0      0      0    0.13   0.17    0.19   0.24    3.14   4.07   20.00  22.00   24.00  26.00   30.00     25%     0   1.11
+genie-restore 20  0.00 0.00  0.00   0.00    0.49   0.58       0      0      0    0.13   0.17    0.19   0.24    3.14   4.07   21.00  23.00   25.00  27.00   30.00     25%     0   1.11
+`;
+  const m = dragBench(rows);
+  assert.equal(m["pi.drag.minimize.frame_ms"], 14);
+  assert.equal(m["pi.drag.restore.frame_ms"], 15);
+  assert.equal(m["pi.drag.genie-minimize.frame_ms"], 24);
+  assert.equal(m["pi.drag.genie-restore.gpu_p99_ms"], 23);
+});
+
+test("htmlBench: the biggest page, the median cold layout, the stress pages and peak memory", () => {
   assert.deepEqual(htmlBench(HTML), {
     "pi.html.big_page.normalize_ms": 337.09,
     "pi.html.big_page.parse_ms": 35.53,
@@ -63,6 +83,12 @@ test("htmlBench: the biggest page, the median cold layout and peak memory", () =
     "pi.html.big_page.layout_warm_ms": 55.85,
     "pi.html.big_page.draw_ms": 16.6,
     "pi.html.layout_cold_median_ms": 5.67,
+    "pi.html.stress.corners.frame_ms": 6.1,
+    "pi.html.stress.corners.gpu_ms": 3.4,
+    "pi.html.stress.corners.frame_p90_ms": 9.8,
+    "pi.html.stress.mixed.frame_ms": 8.25,
+    "pi.html.stress.mixed.gpu_ms": 5,
+    "pi.html.stress.mixed.frame_p90_ms": 12,
     "pi.html.peak_memory_mb": 50,
   });
 });

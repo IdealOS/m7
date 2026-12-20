@@ -12,6 +12,8 @@ serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
 quick-xml = { version = "0.41", default-features = false }
+# Reader mode for full articles (a port of Mozilla's Readability), in the worker.
+dom_smoothie = "0.20"
 tokio.workspace = true
 protocol.workspace = true
 bus-client.workspace = true
@@ -21,6 +23,7 @@ webimage = { path = "../webimage" }
 sandbox = { path = "../sandbox" }
 
 [dev-dependencies]
+libc = "0.2"
 busd = { path = "../busd" }
 db = { path = "../db" }
 dbd = { path = "../dbd" }

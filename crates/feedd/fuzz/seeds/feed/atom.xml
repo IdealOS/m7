@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://go.example/blog/"><title type="html">The &lt;em&gt;Go&lt;/em&gt; Blog</title>
+<link href="https://go.example/blog" rel="alternate"/><updated>2026-12-07T10:00:00Z</updated>
+<entry><title>Generics</title><id>tag:go.example,2026:1</id><link href="generics" rel="alternate"/><updated>2026-12-07T10:00:00+01:00</updated>
+<author><name>Rob</name></author><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Type <code>parameters</code></p><pre>func F[T any]()</pre></div></content></entry>
+<entry><title>Summary only</title><id>2</id><summary type="text">Plain &amp; simple</summary></entry>
+</feed>

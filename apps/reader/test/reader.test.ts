@@ -159,3 +159,72 @@ test("a link's text is found across lines, case, spaces and quotes aside", () =>
   assert.equal(find(page, "tomatoes"), null);
   assert.equal(find(page, " … "), null, "nothing to look for");
 });
+
+test("a later place the text comes on a page is found by its count", () => {
+  const twice = [line("Sow peas, then", 100), line("more PEAS later", 120)];
+  assert.deepEqual(find(twice, "peas", 1), { anchor: { line: 1, char: 5 }, focus: { line: 1, char: 9 } });
+  assert.equal(find(twice, "peas", 2), null);
+});
+
+import { indexPages, matchesIn, matchesSummary, MAX_MATCHES, snippetText } from "../src/matches.ts";
+
+test("finding words lists each match with its page, in page order, case aside", () => {
+  const pages = indexPages([
+    { page: 3, text: "Nothing to see" },
+    { page: 2, text: "Beans and peas\nSow PEAS in March" },
+    { page: 1, text: "Peas" },
+  ]);
+  const found = matchesIn(pages, "peas");
+  assert.deepEqual(
+    found.map((m) => [m.page, m.nth, m.hit]),
+    [
+      [1, 0, "Peas"],
+      [2, 0, "peas"],
+      [2, 1, "PEAS"],
+    ],
+  );
+  assert.deepEqual(found[2], { page: 2, nth: 1, before: "Beans and peas Sow ", hit: "PEAS", after: " in March" }, "line breaks as spaces");
+  assert.equal(matchesSummary(found), "3 matches on 2 pages");
+});
+
+test("a match is found across a line break and quotes, as a link's text is", () => {
+  const pages = indexPages([{ page: 1, text: "the \u201cQuick\nStart\u201d guide" }]);
+  const [m] = matchesIn(pages, "quick start");
+  assert.equal(m.hit, "Quick Start");
+  assert.equal(m.before, "the \u201c");
+  assert.equal(m.after, "\u201d guide");
+});
+
+test("an empty search, or one with no letters or digits, finds nothing", () => {
+  const pages = indexPages([{ page: 1, text: "a - b" }]);
+  assert.deepEqual(matchesIn(pages, ""), []);
+  assert.deepEqual(matchesIn(pages, "  - "), []);
+  assert.deepEqual(matchesIn(pages, "zebra"), []);
+  assert.equal(matchesSummary([]), "No matches");
+});
+
+test("a match's text is cut to a few words either side, at spaces", () => {
+  const long = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen";
+  const [m] = matchesIn(indexPages([{ page: 4, text: long }]), "nine");
+  assert.equal(m.before, "…six seven eight ");
+  assert.equal(snippetText(m), "…six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen…");
+  assert.equal(m.after, " ten eleven twelve thirteen fourteen fifteen sixteen…");
+});
+
+test("at most so many matches are listed, and the summary says so", () => {
+  const pages = indexPages([{ page: 1, text: "ab ".repeat(30) }, { page: 2, text: "ab" }]);
+  const some = matchesIn(pages, "ab", 5);
+  assert.equal(some.length, 5);
+  assert.equal(matchesSummary(some, 5), "The first 5 matches on 1 page");
+  assert.equal(matchesIn(pages, "AB").length, 31);
+  assert.equal(MAX_MATCHES, 1000);
+});
+
+import { summaryFailure, textOfPages, SUMMARY_SEND_CHARS } from "../src/summary-text.ts";
+
+test("a summary reads the first pages in order, cut to what's sent", () => {
+  assert.equal(textOfPages([{ page: 2, text: " two " }, { page: 1, text: "one" }, { page: 3, text: "" }]), "one\n\ntwo");
+  assert.equal(textOfPages([{ page: 1, text: "x".repeat(9000) }]).length, SUMMARY_SEND_CHARS);
+  assert.match(summaryFailure("no_model", ""), /Ask app/);
+  assert.match(summaryFailure("failed", "boom"), /boom/);
+});

@@ -327,6 +327,9 @@ pub const BACKGROUND_PLANE_KEY: &str = "display.background_plane";
 /// The setting that draws a soft shadow under app windows: `true` or `false`. On
 /// without it.
 pub const WINDOW_SHADOWS_KEY: &str = "display.window_shadows";
+/// The setting for how windows minimize: `"genie"` pours them into their entry
+/// in the top bar, anything else shrinks them (see [`crate::winanim::MinimizeEffect`]).
+pub const MINIMIZE_EFFECT_KEY: &str = "appearance.minimize_effect";
 /// The setting that draws window title bars as candy canes (red and white
 /// stripes): `true` or `false`. Off without it.
 pub const CANDY_CANE_KEY: &str = "appearance.candy_cane_title_bars";
@@ -409,6 +412,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         KEY_REPEAT_DELAY_KEY,
         KEY_REPEAT_RATE_KEY,
         CLOSE_GRACE_KEY,
+        MINIMIZE_EFFECT_KEY,
         TIME_ZONE_KEY,
         LANGUAGE_KEY,
     ]
@@ -439,6 +443,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_scroll_speed: Option<f32> = None;
         let mut last_close_grace = None;
+        let mut last_minimize = None;
         let mut last_key_repeat: Option<(std::time::Duration, f32)> = None;
         let mut last_zone: Option<Option<String>> = None;
         let mut last_language: Option<Option<String>> = None;
@@ -519,6 +524,13 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_close_grace != Some(grace) {
                 last_close_grace = Some(grace);
                 sent.push(Call::CloseGrace { grace });
+            }
+            let how = crate::winanim::MinimizeEffect::from_setting(
+                latest(MINIMIZE_EFFECT_KEY).and_then(|d| d.data.get("value")),
+            );
+            if last_minimize != Some(how) {
+                last_minimize = Some(how);
+                sent.push(Call::MinimizeEffect { how });
             }
             let zone = name_setting(latest(TIME_ZONE_KEY).and_then(|d| d.data.get("value")));
             if last_zone.as_ref() != Some(&zone) {
@@ -744,7 +756,7 @@ fn app_keymap(doc: &protocol::db::Doc) -> Option<(String, Bindings)> {
     let keymap = doc.data.get("keymap").filter(|v| !v.is_null())?;
     let checked = serde_json::from_value::<Bindings>(keymap.clone())
         .map_err(|e| e.to_string())
-        .and_then(|b| b.check_app().map(|()| b));
+        .and_then(|b| b.check_app(id).map(|()| b));
     match checked {
         Ok(b) => Some((id.to_owned(), b)),
         Err(e) => {

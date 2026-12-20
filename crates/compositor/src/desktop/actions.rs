@@ -105,9 +105,16 @@ impl Desktop {
         {
             return None;
         }
-        // The top window's app has keys of its own, but never the system's.
+        // A key alone that the app has for one of its actions is the focused
+        // widget's first, if it takes the key: see `typed` and `bare_app_action`.
+        if chord.is_bare() && focus.is_none() && self.top_app_binds(chord) {
+            return None;
+        }
+        // The top window's app has keys of its own, but never the system's, and a
+        // key alone is never an app's where the focus is typing.
         let app = self
             .top_app()
+            .filter(|_| !chord.is_bare())
             .filter(|_| self.global_action(chord).is_none_or(|a| a.kind().is_apps()))
             .map(Context::App);
         let contexts: Vec<Context> = focus.clone().into_iter().chain(app).chain([Context::Global]).collect();
@@ -130,6 +137,26 @@ impl Desktop {
             ActionKind::App => focus != Some(Context::Surface),
             _ => false,
         })
+    }
+
+    /// Whether the top window's app binds `chord` to an action of its own.
+    fn top_app_binds(&self, chord: &Chord) -> bool {
+        self.top_app().is_some_and(|app| matches!(self.keymap.get(&Context::App(app), chord), Some(Some(_))))
+    }
+
+    /// The action of its own the top window's app has for `chord`, a key alone
+    /// (or with Shift), where the focus isn't somewhere typing goes: a text field
+    /// or area, a terminal or a view the app draws itself. Asked once the focused
+    /// widget has passed the key on (a button takes Space; a slider, Home).
+    pub(super) fn bare_app_action(&self, chord: &Chord) -> Option<Action> {
+        if !chord.is_bare() || self.focus_context().is_some() {
+            return None;
+        }
+        if self.global_action(chord).is_some_and(|a| !a.kind().is_apps()) {
+            return None;
+        }
+        let action = self.keymap.get(&Context::App(self.top_app()?), chord)?.clone()?;
+        matches!(action, Action::App(_)).then_some(action)
     }
 
     /// Do `action`. What nothing here does says so (`by` is None), and a key that
@@ -205,7 +232,10 @@ impl Desktop {
             .chain([Context::Global])
             .filter_map(|c| self.keymap.0.get(&c))
             .flat_map(|b| b.0.iter().filter(|(_, a)| a.as_ref() == Some(action)).map(|(k, _)| *k))
-            .filter(|k| self.action_for(k, Mods::of(k, self.mod_keys)).as_ref() == Some(action))
+            .filter(|k| {
+                self.action_for(k, Mods::of(k, self.mod_keys)).as_ref() == Some(action)
+                    || self.bare_app_action(k).as_ref() == Some(action)
+            })
             .min_by_key(|k| (!k.mod_key, k.sys, k.alt, k.shift, *k))
     }
 

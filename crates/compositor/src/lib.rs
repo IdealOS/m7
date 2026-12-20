@@ -19,6 +19,7 @@ pub mod apps;
 pub mod backdrop;
 pub mod backend;
 pub mod background;
+pub mod bg_plane;
 pub mod buffered;
 pub mod bus;
 pub mod canvas;

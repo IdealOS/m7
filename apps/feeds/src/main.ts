@@ -14,6 +14,7 @@
 import style from "./style.css";
 import {
   button,
+  checkbox,
   db,
   each,
   effect,
@@ -53,6 +54,7 @@ import {
   loadProblem,
   shownItems,
   importedText,
+  listFiles,
   opmlOf,
   sortedFeeds,
   subscribed,
@@ -66,8 +68,24 @@ import {
 } from "./feeds.ts";
 
 /** An item's fields the lists and the reader follow: everything but its HTML. */
-const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read", "starred", "htmlImages", "htmlImagesTooBig"];
+const ITEM_FIELDS = [
+  "feed",
+  "key",
+  "title",
+  "link",
+  "author",
+  "date",
+  "summary",
+  "read",
+  "starred",
+  "htmlImages",
+  "htmlImagesTooBig",
+  "fullArticle",
+  "articleError",
+];
 const FEED_ROW = 30;
+/** How many subscription lists from the user's files the import panel offers. */
+const LIST_FILES = 6;
 /** An item's row: three lines (feed and when, the title, the summary). */
 const ITEM_ROW = 78;
 
@@ -75,9 +93,12 @@ let win: AppWindow | null = null;
 win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
   const feedDocs = db.live({ type: "Feed", limit: 1000 });
   const itemDocs = db.live({ type: "FeedItem", orderBy: [["date", "desc"]], limit: 5000, fields: ITEM_FIELDS });
+  // Subscription lists among the user's files: imported .opml files.
+  const listDocs = db.live({ type: "TextDocument", where: { format: "xml" }, limit: 200, fields: ["title", "format"] });
   onCleanup(() => {
     feedDocs.close();
     itemDocs.close();
+    listDocs.close();
   });
 
   const [choice, setChoice] = signal<Choice>({ kind: "all" });
@@ -170,8 +191,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
   };
   /** Subscribe to the feeds a pasted subscription list (OPML) names; feedd
    * reads it, in its sandboxed worker. */
-  const importList = async () => {
-    const text = importing() ?? "";
+  const importList = async (text = importing() ?? "") => {
     setProblem("");
     setNotice("");
     if (text.trim() === "") return setProblem("Paste a subscription list first.");
@@ -182,6 +202,19 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
     } catch (e) {
       setProblem((e as Error).message);
     }
+  };
+  /** Subscribe to the feeds an .opml file among the user's files names. */
+  const importFile = async (id: string) => {
+    setProblem("");
+    setNotice("");
+    let body: unknown;
+    try {
+      body = (await db.get(id)).data.body;
+    } catch (e) {
+      return setProblem(`Couldn’t read that file: ${(e as Error).message}`);
+    }
+    if (typeof body !== "string" || body.trim() === "") return setProblem("That file is empty.");
+    await importList(body);
   };
   /** Copy every subscription as an OPML list, for another reader. */
   const exportList = () => {
@@ -243,6 +276,17 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
       label({ text: () => (count() > 0 ? String(count()) : ""), size: 12, color: "$muted" }),
     );
   };
+  /** The .opml files the import panel offers, by title. */
+  const lists = memo(() => listFiles(listDocs()));
+  const listRow = (i: number) => {
+    const f = () => lists()[i];
+    return hstack(
+      { gap: 6, align: "center", hidden: () => f() === undefined },
+      icon({ name: "file-text", color: "$muted" }),
+      label({ text: () => f()?.title ?? "", truncate: true, grow: 1 }),
+      button({ label: "Add", onClick: () => void (f() && importFile(f()!.id)) }),
+    );
+  };
   const sidebar = vstack(
     { gap: 8, padding: 10 },
     button({ icon: "plus", label: "Subscribe", class: "primary", onClick: () => setAdding(!adding()) }),
@@ -257,7 +301,20 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
     ),
     vstack(
       { gap: 6, hidden: () => importing() === null },
-      label({ text: "Paste a subscription list (OPML) from another reader:", size: 12, color: "$muted" }),
+      label({
+        text: "Subscribe to the feeds in an OPML file:",
+        size: 12,
+        color: "$muted",
+        hidden: () => lists().length === 0,
+      }),
+      ...Array.from({ length: LIST_FILES }, (_, i) => listRow(i)),
+      label({
+        text: () => (lists().length > LIST_FILES ? `and ${lists().length - LIST_FILES} more; open Files to find them` : ""),
+        size: 12,
+        color: "$muted",
+        hidden: () => lists().length <= LIST_FILES,
+      }),
+      label({ text: () => (lists().length > 0 ? "Or paste one:" : "Paste a subscription list (OPML) from another reader:"), size: 12, color: "$muted" }),
       textArea({ placeholder: "<opml> …", value: () => importing() ?? "", onChange: (t: string) => setImporting(t), h: 120 }),
       hstack(
         { gap: 6 },
@@ -342,6 +399,14 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
     hstack(
       { gap: 8, align: "center", padding: [0, 10, 6, 10], hidden: () => !chosenFeed() },
       label({ text: () => chosenFeed()?.url ?? "", size: 12, color: "$muted", grow: 1, truncate: true }),
+      checkbox({
+        label: "Full articles",
+        checked: () => chosenFeed()?.fullArticles ?? false,
+        onChange: (on) => {
+          const f = chosenFeed();
+          if (f) void db.update(f.id, { fullArticles: on }).catch((e: Error) => setProblem(e.message));
+        },
+      }),
       button({ label: "Unsubscribe", hidden: () => confirming() !== null, onClick: () => setConfirming(chosenFeed()?.id ?? null) }),
     ),
     hstack(
@@ -388,6 +453,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
     const [tree, setTree] = signal<unknown>(null);
     effect(() => {
       const id = it().id;
+      it().fullArticle; // fetched again when the full article comes
       db.get(id).then(
         (doc) => {
           if (it().id === id) setTree(doc.data.htmlTree ?? null);
@@ -438,6 +504,17 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
         () => set("failed"),
       );
     };
+    // The full article from its own page, fetched by feedd when asked.
+    const [articleLoading, setArticleLoading] = signal(false);
+    const loadArticle = () => {
+      if (untrack(articleLoading)) return;
+      const id = it().id;
+      setArticleLoading(true);
+      request("feed", "load_article", { item: id }, { timeoutMs: 60_000 }).then(
+        () => setArticleLoading(false),
+        () => setArticleLoading(false), // its articleError says why
+      );
+    };
     return vstack(
       { grow: 1 },
       hstack(
@@ -446,6 +523,12 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
         button({ icon: "star", label: () => (it().starred ? "Unstar" : "Star"), class: () => (it().starred ? "primary" : ""), onClick: () => star(it().id, !it().starred) }),
         button({ icon: "globe", label: "Open in Web", hidden: () => webLink(it().link) === null, onClick: () => openInWeb(webLink(it().link)) }),
         button({ icon: "copy", label: "Copy link", hidden: () => it().link === "", onClick: () => void setClipboard(it().link) }),
+        button({
+          icon: "book-open",
+          label: () => (articleLoading() ? "Loading article…" : "Full article"),
+          hidden: () => it().fullArticle || webLink(it().link) === null,
+          onClick: loadArticle,
+        }),
       ),
       hstack(
         { gap: 8, align: "center", padding: [0, 14, 8, 14], hidden: () => shownLink() === null },
@@ -458,6 +541,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
         { grow: 1, gap: 10, padding: [0, 14, 14, 14] },
         label({ text: () => it().title || "(no title)", size: 20, weight: "bold" }),
         label({ text: () => byline(it(), feedById(it().feed)), size: 12, color: "$muted" }),
+        label({ text: () => `Couldn’t load the full article: ${it().articleError}`, size: 12, class: "err", hidden: () => it().fullArticle || it().articleError === "" }),
         label({ text: () => it().summary || "(no text)", hidden: () => tree() !== null }),
         html({ doc: tree, followTheme: true, images, largeImages, onLoadImage: loadImage, source: () => `feeds ${it().id}`, hidden: () => tree() === null, onLink: (l) => openInWeb(webLink(l.href)) }),
       ),

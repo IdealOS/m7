@@ -16,7 +16,8 @@
 #    the build VM; --no-deploy measures what's there), so the Pi runs main afterwards.
 # 3. Waits for the desktop to settle, then records memory in use and each of our
 #    processes' resident set.
-# 4. Runs drag-bench (moving and resizing a window on the real desktop, 3440x1440),
+# 4. Runs drag-bench (moving and resizing a window on the real desktop, 3440x1440,
+#    then minimizing and restoring it with Scale and with Genie),
 #    html-bench and servo-bench, as tools/pi-bench, tools/pi-html-bench and
 #    tools/pi-servo-bench do. Of servo-bench, only the local article's numbers are
 #    recorded: the live sites change from day to day.
@@ -71,6 +72,13 @@ sed '1,/^---$/d' "$OUT/memory.txt" | sort -k2 -n -r | cut -c1-100 | head -15
 # Each bench keeps its own report too, under image/output/reports.
 echo "== drag-bench"
 "$REPO/tools/pi-bench" drag-bench "$HOST" "$PORT" --runs 2 --size 3440x1440 --desktop real | tee "$OUT/drag-bench.md" || echo "drag-bench failed"
+# Minimizing and restoring, with Scale and with Genie (#162), into the same report:
+# their rows have names of their own. The build from the run above serves.
+for effect in "" --genie; do
+	# shellcheck disable=SC2086 # $effect is one flag or none
+	"$REPO/tools/pi-bench" drag-bench "$HOST" "$PORT" --no-build --runs 2 --size 3440x1440 --desktop real --animate --cycles 5 $effect |
+		tee -a "$OUT/drag-bench.md" || echo "drag-bench --animate $effect failed"
+done
 echo "== html-bench"
 "$REPO/tools/pi-html-bench" "$HOST" "$PORT" | tee "$OUT/html-bench.md" || echo "html-bench failed"
 echo "== servo-bench"

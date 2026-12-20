@@ -1145,7 +1145,22 @@ export interface HtmlProps extends Common {
   /** A button with a custom command (`command="--name"`) was chosen, in a
    * `firstParty` page only: the app carries it out. */
   onCommand?: (command: HtmlCommand) => void;
+  /** What's selected in the page, once the selection settles (the pointer
+   * let go, Command-A, Shift and an arrow key), or `null` when it's dropped.
+   * Told only when it changes. */
+  onSelect?: (selection: HtmlSelection | null) => void;
 }
+
+/** What an `html` node's `onSelect` is told is selected. */
+export interface HtmlSelection {
+  /** The selected text, as Command-C would copy it. */
+  text: string;
+}
+
+/** The version of the `html` node's embedding API this SDK is written for
+ * (docs/html-embedding.md). `html()` sends it; a compositor with an older
+ * version shows the page as plain text. */
+export const HTML_API = 1;
 
 /** What an `html` node's `find` looks for. */
 export interface HtmlFind {
@@ -1166,7 +1181,7 @@ export interface HtmlFound {
  * top of the page, and copied with Command-C (or the menu a secondary click
  * opens). */
 export function html(props: HtmlProps): UiNode {
-  return node("html", { ...props });
+  return node("html", { ...props, api: HTML_API, ...(props.onSelect ? { selectEvents: true } : {}) });
 }
 
 export interface GraphProps extends Common {

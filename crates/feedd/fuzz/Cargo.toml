@@ -1,0 +1,33 @@
+[package]
+name = "feedd-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Built with nightly by `cargo fuzz`, apart from the workspace (which doesn't
+# list it), so the workspace's stable build never needs libFuzzer.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+feedd = { path = ".." }
+serde_json = "1"
+
+# What the feed worker reads: a feed (RSS, Atom, JSON Feed, an OPML list, or a
+# web page naming a feed), and an item's own page in reader mode.
+[[bin]]
+name = "feed"
+path = "fuzz_targets/feed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "article"
+path = "fuzz_targets/article.rs"
+test = false
+doc = false
+bench = false

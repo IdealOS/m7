@@ -172,6 +172,10 @@ pub enum Call {
     ReverseScroll {
         on: bool,
     },
+    /// The `appearance.minimize_effect` setting changed.
+    MinimizeEffect {
+        how: crate::winanim::MinimizeEffect,
+    },
     /// The `input.scroll_speed` setting changed: how many times its usual step
     /// the scroll wheel scrolls.
     ScrollSpeed {
@@ -428,6 +432,10 @@ pub struct ReplacedFrame {
 /// Most bytes of decoded images kept that no image node shows. Shown ones are
 /// always kept (each is at most 4096 by 4096).
 pub const IMAGE_CACHE_BYTES: usize = 128 * 1024 * 1024;
+
+/// An html node's doc, and the pictures its size attributes fix in it, with
+/// the height per width those give (see [`crate::html::fixed_pictures`]).
+type FixedPictures = (std::sync::Arc<simplehtml::Doc>, std::sync::Arc<HashMap<String, f32>>);
 
 /// A decoded image, and when it was last wanted, for evicting.
 struct Cached {
@@ -812,6 +820,9 @@ pub struct Desktop {
     edits: HashMap<NodeId, Edit>,
     /// Read-only text's selections (see `readtext`), by node.
     read_sels: HashMap<NodeId, ReadSel>,
+    /// What each `html` page's app was last told is selected in it (empty
+    /// for nothing), so it's told only of changes.
+    told_selection: HashMap<NodeId, String>,
     /// What each html page is asked to find (see `find`), by node.
     finds: HashMap<NodeId, find::Finding>,
     /// Where Shift-Up and Shift-Down keep the caret across lines in read-only
@@ -906,6 +917,10 @@ pub struct Desktop {
     /// desktop shows (where little shows, the windows over it are redrawn too, as
     /// damage is a few rects).
     background_pixels: f64,
+    /// The background is drawn on a plane of its own (#716), at this scale of the
+    /// screen's: it costs only its own pixels at that scale, and the windows'
+    /// frames nothing, so it doesn't pause while a window is moved.
+    background_on_plane: Option<f32>,
     menu: Option<Menu>,
     switcher_until: Option<Instant>,
     pending: HashMap<u64, Pending>,
@@ -935,6 +950,13 @@ pub struct Desktop {
     blob_ok: std::collections::HashSet<(Option<String>, String)>,
     /// Blob fetches in flight, by who they're for.
     fetching: std::collections::HashSet<(Option<String>, String)>,
+    /// Html nodes' pictures fetched only once near the view, not yet wanted:
+    /// by Content-ID, relative path or URL in lower case (#1045).
+    lazy_pictures: HashMap<NodeId, std::collections::HashSet<String>>,
+    /// Html nodes' pictures whose size attributes fix their boxes, with the
+    /// height per width those give, for the doc they were found in
+    /// ([`crate::html::fixed_pictures`]).
+    fixed_pictures: HashMap<NodeId, FixedPictures>,
     /// Blobs being decoded off this thread, until each is shown.
     decodes: crate::decode::Decodes,
     /// Blobs that arrived, their size set on their image nodes, to be decoded
@@ -954,6 +976,8 @@ pub struct Desktop {
     sleep: Sleep,
     /// The scroll wheel turned around (`input.reverse_scroll`).
     reverse_scroll: bool,
+    /// How windows minimize (`appearance.minimize_effect`).
+    pub minimize_effect: crate::winanim::MinimizeEffect,
     /// Which keys Mod and Sys are, as the keymap profile in use says.
     mod_keys: ModKeys,
     /// The chords that ask for actions.
@@ -1068,6 +1092,7 @@ impl Desktop {
             focus: None,
             edits: HashMap::new(),
             read_sels: HashMap::new(),
+            told_selection: HashMap::new(),
             finds: HashMap::new(),
             read_goal: None,
             read_click: None,
@@ -1106,6 +1131,7 @@ impl Desktop {
             background_meter: crate::stats::BackgroundMeter::default(),
             desktop_covered: false,
             background_drag_pause: true,
+            background_on_plane: None,
             animation_budget: None,
             background_pixels: 0.0,
             menu: None,
@@ -1124,6 +1150,8 @@ impl Desktop {
             shader_live: false,
             blob_ok: Default::default(),
             fetching: Default::default(),
+            lazy_pictures: HashMap::new(),
+            fixed_pictures: HashMap::new(),
             decodes: Default::default(),
             arrived: Vec::new(),
             upload_budget: (crate::decode::UPLOAD_BYTES, crate::decode::MAX_UPLOADS),
@@ -1134,6 +1162,7 @@ impl Desktop {
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
             sleep: Sleep::default(),
             reverse_scroll: false,
+            minimize_effect: crate::winanim::MinimizeEffect::default(),
             scroll_speed: 1.0,
             mod_keys: ModKeys::MAC,
             keymap: Keymap::system(),
@@ -1432,6 +1461,8 @@ impl Desktop {
     pub fn relayout(&mut self) {
         // Hiding a window needn't lay anything out, so before the check below.
         self.show_surfaces();
+        // Pictures scrolled near the view.
+        self.want_near_pictures();
         // While a window is being resized, html pages are laid out only as far
         // as can be seen; however the resize ends, they're laid out whole after.
         let live = matches!(self.drag, Some(Drag::Resize { .. }));
@@ -1459,6 +1490,10 @@ impl Desktop {
             .filter(|&id| matches!(self.kind(id), Some(NodeKind::Vlist | NodeKind::Scroll)))
             .collect();
         self.layout.run(&mut self.scene);
+        // A new page laid out only down to its first screen: the rest in the
+        // next frame, which this asks for.
+        self.layout.finish(&mut self.scene);
+        self.want_near_pictures();
         // Text areas whose text, marks or size may have changed place their
         // marks again (`marks`, character ranges, become `_marks`, rects).
         let touched_areas: Vec<NodeId> =

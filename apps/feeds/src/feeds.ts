@@ -17,6 +17,8 @@ export interface Feed {
   description: string;
   /** Why the last fetch failed, in words for the user. */
   error: string;
+  /** Its items are shown as the full articles from their own pages. */
+  fullArticles: boolean;
 }
 
 /** A `FeedItem` document, without its HTML. */
@@ -36,6 +38,10 @@ export interface Item {
   /** Its pictures too big for feedd to fetch unasked: sizes in bytes (0 if
    * unknown) by URL. The page offers to load each. */
   tooBig: Record<string, number>;
+  /** Its HTML is the full article from its own page (reader mode). */
+  fullArticle: boolean;
+  /** Why its full article couldn't be had. */
+  articleError: string;
 }
 
 /** What the sidebar can show: every feed's items, or one feed's. */
@@ -55,6 +61,7 @@ export function feedOf(d: Doc): Feed {
     link: str(d.data.link),
     description: str(d.data.description),
     error: str(d.data.error),
+    fullArticles: d.data.fullArticles === true,
   };
 }
 
@@ -71,6 +78,8 @@ export function itemOf(d: Doc): Item {
     starred: d.data.starred === true,
     images: htmlImages(d.data.htmlImages),
     tooBig: tooBigImages(d.data.htmlImagesTooBig),
+    fullArticle: d.data.fullArticle === true,
+    articleError: str(d.data.articleError),
   };
 }
 
@@ -243,4 +252,22 @@ export function importedText(r: { found?: unknown; added?: unknown }): string {
   if (added === 0) return found === 1 ? "You already follow its feed." : `You already follow all ${found} of its feeds.`;
   if (added === found) return `Subscribed to ${feedsWord(added)}.`;
   return `Subscribed to ${feedsWord(added)}. You already followed the other ${found - added}.`;
+}
+
+/** A subscription list among the user's files: an imported `.opml` file, a
+ * `TextDocument` in XML. */
+export interface ListFile {
+  id: string;
+  title: string;
+}
+
+/** The subscription lists in `docs` (XML `TextDocument`s), by title. */
+export function listFiles(docs: readonly Doc[]): ListFile[] {
+  return docs
+    .filter((d) => d.data.format === "xml")
+    .map((d) => {
+      const t = typeof d.data.title === "string" ? d.data.title.trim() : "";
+      return { id: d.id, title: t || "Untitled" };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
