@@ -102,7 +102,6 @@ fn the_probe_sees_what_an_unsandboxed_process_can_do() {
     }
 }
 
-
 #[test]
 fn the_feed_worker_can_reach_nothing() {
     assert_eq!(run_probe(feedd::worker::sandbox_spec), "l", "no files, no sockets, limits set");
