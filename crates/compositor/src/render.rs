@@ -4323,6 +4323,14 @@ mod background_tests {
         for (x, want) in [(24, white), (30, white), (36, Rgba::BLACK), (42, Rgba::BLACK), (48, white)] {
             assert!(near(img.pixel(x, 22), want, 8), "a dashed bar at {x}: {:?}", img.pixel(x, 22));
         }
+        // Only its 4 rows: none in the pixel either side of it.
+        for y in [19, 24] {
+            assert!(
+                near(img.pixel(24, y), Rgba::BLACK, 8),
+                "beside a dashed bar at y {y}: {:?}",
+                img.pixel(24, y)
+            );
+        }
         let Some(img) = on_black(bar(Dash::Dotted)) else { return };
         for (x, want) in [(30, white), (38, white), (34, Rgba::BLACK), (42, Rgba::BLACK)] {
             assert!(near(img.pixel(x, 22), want, 40), "a dotted bar at {x}: {:?}", img.pixel(x, 22));

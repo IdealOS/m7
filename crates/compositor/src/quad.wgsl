@@ -498,12 +498,15 @@ fn bar(local: vec2<f32>, size: vec2<f32>, style: f32) -> f32 {
     let w = select(size.x, size.y, across);
     let long = select(size.y, size.x, across);
     let t = select(local.y, local.x, across);
+    let off = select(local.x, local.y, across) - w * 0.5;
     if (style < 1.5) {
         let period = 6.0 * w;
         let m = t - floor(t / period) * period;
-        return clamp(0.5 + min(m, 3.0 * w - m) * globals.aa, 0.0, 1.0);
+        // Within the dash, the bar's ends and its width (the quad is drawn
+        // a pixel wider all round, for its edge's anti-aliasing).
+        let inside = min(min(m, 3.0 * w - m), min(min(t, long - t), w * 0.5 - abs(off)));
+        return clamp(0.5 + inside * globals.aa, 0.0, 1.0);
     }
-    let off = select(local.x, local.y, across) - w * 0.5;
     let last = max(floor((long - w) / (2.0 * w)), 0.0);
     let k = clamp(round((t - w * 0.5) / (2.0 * w)), 0.0, last);
     let d = length(vec2<f32>(t - (2.0 * k + 0.5) * w, off));
