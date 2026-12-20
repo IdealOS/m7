@@ -207,6 +207,11 @@ pub enum Call {
     TimeZone {
         name: Option<String>,
     },
+    /// The `location.place` setting changed: where the device is (degrees north
+    /// and east), as Settings > Location keeps it for the weather; `None` for no place.
+    Location {
+        at: Option<(f32, f32)>,
+    },
     /// The `input.caps_lock_is_control` setting changed.
     CapsLockControl {
         on: bool,
@@ -990,6 +995,10 @@ pub struct Desktop {
     scroll_speed: f32,
     /// The time zone the menu bar's clock shows (`time.zone`); the device's own without it.
     time_zone: Option<jiff::tz::TimeZone>,
+    /// Where the user is, as the globe background faces it: the
+    /// `location.place` setting's place and the time zone's city.
+    home_place: Option<(f32, f32)>,
+    zone_city: Option<(f32, f32)>,
     /// Caps Lock is another Control key (`input.caps_lock_is_control`); the
     /// backend reads it, as it turns keys into input.
     caps_lock_control: bool,
@@ -1169,6 +1178,8 @@ impl Desktop {
             keymaps: keymaps::Keymaps::new(),
             devices: devices::Devices::default(),
             time_zone: None,
+            home_place: None,
+            zone_city: None,
             caps_lock_control: false,
             key_repeat: (
                 std::time::Duration::from_millis(crate::key_repeat::DEFAULT_DELAY_MS as u64),

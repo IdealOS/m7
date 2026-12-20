@@ -271,9 +271,37 @@ pub fn globe_square(w: f32, h: f32) -> Value {
     let side = (w.min(h) * GLOBE_SIZE).round().max(1.0);
     json!({"x": ((w - side) / 2.0).round(), "y": ((h - side) / 2.0).round(), "w": side, "h": side})
 }
-/// The latitude the globe is seen from without a place set: a little north,
-/// where most land is.
+/// The latitude the globe is seen from when all it knows is the clock's offset:
+/// a little north, where most land is.
 const GLOBE_LAT: f32 = 20.0;
+/// The farthest north or south the globe tilts to face its user: from over a
+/// pole, little but ice would show.
+const GLOBE_TILT: f32 = 60.0;
+
+/// What the desktop knows of where its user is, for the globe to face: the
+/// first it has of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Home {
+    /// The `location.place` setting's latitude and longitude (Settings >
+    /// Location, which the weather uses too).
+    pub place: Option<(f32, f32)>,
+    /// The `time.zone` setting's main city ([`crate::zones::city_of`]).
+    pub zone_city: Option<(f32, f32)>,
+    /// The clock's offset from UTC, seconds: 15° of longitude an hour, seen
+    /// from [`GLOBE_LAT`].
+    pub utc_offset: i64,
+}
+
+impl Home {
+    /// Where the globe faces, degrees north and east: the place, or the zone's
+    /// city, tilted no further than [`GLOBE_TILT`]; or the offset's longitude.
+    pub fn facing(&self) -> (f32, f32) {
+        match self.place.or(self.zone_city) {
+            Some((lat, lon)) => (lat.clamp(-GLOBE_TILT, GLOBE_TILT), lon),
+            None => (GLOBE_LAT, ((self.utc_offset as f32 / 240.0) + 180.0).rem_euclid(360.0) - 180.0),
+        }
+    }
+}
 
 /// What the desktop shows.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -316,8 +344,8 @@ pub enum Background {
     Globe {
         day: String,
         night: String,
-        /// The latitude and longitude it's seen from: without one, from
-        /// [`GLOBE_LAT`] and the longitude the time zone's offset puts it at.
+        /// The latitude and longitude it's seen from: without one, where its
+        /// user is ([`Home`]).
         view: Option<(f32, f32)>,
     },
 }
@@ -506,14 +534,12 @@ impl Background {
         }
     }
 
-    /// The `globe` effect's parameters at `now`, `utc_offset` seconds east of
-    /// Greenwich by the clock (which, without a place set, says where it's seen
-    /// from: 15° an hour).
-    pub fn globe_params(&self, now: std::time::SystemTime, utc_offset: i64) -> Option<Value> {
+    /// The `globe` effect's parameters at `now`, its user at `home` (which it
+    /// faces unless the setting gives a place to be seen from).
+    pub fn globe_params(&self, now: std::time::SystemTime, home: Home) -> Option<Value> {
         let Background::Globe { view, .. } = self else { return None };
         let (sun_lat, sun_lon) = crate::sun::subsolar_at(now);
-        let zone_lon = ((utc_offset as f32 / 240.0) + 180.0).rem_euclid(360.0) - 180.0;
-        let (view_lat, view_lon) = view.unwrap_or((GLOBE_LAT, zone_lon));
+        let (view_lat, view_lon) = view.unwrap_or_else(|| home.facing());
         Some(json!({
             "sun_lat": sun_lat,
             "sun_lon": sun_lon,
@@ -938,20 +964,42 @@ mod tests {
         let globe = Background::Globe { day: "0".repeat(64), night: "1".repeat(64), view: None };
         // 2026-12-21 20:50 UTC: the December solstice, sun over the Pacific.
         let at = std::time::UNIX_EPOCH + Duration::from_secs(1_797_886_200);
-        let p = globe.globe_params(at, -8 * 3600).expect("a globe");
+        let pacific = Home { utc_offset: -8 * 3600, ..Home::default() };
+        let p = globe.globe_params(at, pacific).expect("a globe");
         let (sun_lat, sun_lon) = crate::sun::subsolar_at(at);
         assert!((p["sun_lat"].as_f64().unwrap() - sun_lat).abs() < 1e-9 && (sun_lat + 23.44).abs() < 0.05);
         assert!((p["sun_lon"].as_f64().unwrap() - sun_lon).abs() < 1e-9);
         // Pacific time: seen from 120 W, a little north.
         assert_eq!((p["view_lat"].as_f64(), p["view_lon"].as_f64()), (Some(20.0), Some(-120.0)));
         // East of the date line's wrap: UTC+13 is 165 W, not 195 E.
-        let tonga = globe.globe_params(at, 13 * 3600).unwrap();
+        let tonga = globe.globe_params(at, Home { utc_offset: 13 * 3600, ..Home::default() }).unwrap();
         assert_eq!(tonga["view_lon"].as_f64(), Some(-165.0));
         // A place set wins over the time zone.
         let set = Background::Globe { day: "0".repeat(64), night: "1".repeat(64), view: Some((51.5, 0.0)) };
-        let p = set.globe_params(at, -8 * 3600).unwrap();
+        let eugene = Home { place: Some((44.05, -123.09)), ..pacific };
+        let p = set.globe_params(at, eugene).unwrap();
         assert_eq!((p["view_lat"].as_f64(), p["view_lon"].as_f64()), (Some(51.5), Some(0.0)));
-        assert_eq!(Background::Theme.globe_params(at, 0), None);
+        assert_eq!(Background::Theme.globe_params(at, pacific), None);
+    }
+
+    #[test]
+    fn the_globe_faces_its_user() {
+        let near = |(a, b): (f32, f32), (c, d): (f32, f32)| (a - c).abs() < 1e-4 && (b - d).abs() < 1e-4;
+        let la = crate::zones::city_of("America/Los_Angeles");
+        // Settings > Location's place first, then the time zone's city, then the offset.
+        let all = Home { place: Some((44.05, -123.09)), zone_city: la, utc_offset: -8 * 3600 };
+        assert!(near(all.facing(), (44.05, -123.09)), "{:?}", all.facing());
+        let zone = Home { place: None, ..all };
+        assert!(near(zone.facing(), (34.0522, -118.2428)), "{:?}", zone.facing());
+        let offset = Home { zone_city: None, ..zone };
+        assert!(near(offset.facing(), (20.0, -120.0)), "{:?}", offset.facing());
+        // Near a pole, it tilts no further than 60°.
+        let svalbard = Home { place: Some((78.2, 15.6)), ..Home::default() };
+        assert!(near(svalbard.facing(), (60.0, 15.6)), "{:?}", svalbard.facing());
+        let globe = Background::Globe { day: "0".repeat(64), night: "1".repeat(64), view: None };
+        let p = globe.globe_params(std::time::UNIX_EPOCH, all).unwrap();
+        assert!((p["view_lat"].as_f64().unwrap() - 44.05).abs() < 1e-4);
+        assert!((p["view_lon"].as_f64().unwrap() + 123.09).abs() < 1e-4);
     }
 
     #[test]
