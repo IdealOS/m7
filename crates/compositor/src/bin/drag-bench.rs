@@ -67,7 +67,8 @@
 //! reported.
 //!
 //! `--genie` minimizes and restores with the genie effect (the
-//! `appearance.minimize_effect` setting) instead of scaling, for `--animate`.
+//! `appearance.minimize_effect` setting) instead of scaling, for `--animate`,
+//! whose rows are then `genie-minimize` and `genie-restore`.
 //! `--minimize-shot FILE.png` saves frames a quarter, half and three quarters of
 //! the way through minimizing the front window (FILE-25.png...), to see it.
 //!
@@ -1340,7 +1341,12 @@ fn settle(run: &mut Run, frame: u64, input: Option<Input>) -> (Vec<Frame>, u64) 
 fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
     let (d, mut window) = desktop(a);
     let mut run = Run::new(d, gpu, a);
-    let names = ["minimize", "restore", "close", "open"];
+    // Genie's rows go by names of their own, so one report can hold both effects.
+    let names = if a.genie {
+        ["genie-minimize", "genie-restore", "close", "open"]
+    } else {
+        ["minimize", "restore", "close", "open"]
+    };
     let mut frames: [Vec<Frame>; 4] = Default::default();
     let mut peak = 0;
     let take = |frames: &mut [Vec<Frame>; 4], peak: &mut u64, i: usize, (f, p): (Vec<Frame>, u64)| {
