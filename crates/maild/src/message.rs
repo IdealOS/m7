@@ -99,6 +99,8 @@ struct Body {
     html: Option<String>,
     attachments: Vec<Value>,
     inline: Vec<Inline>,
+    /// The first `text/calendar` part: a meeting invite (see ics.rs).
+    calendar: Option<String>,
 }
 
 /// A picture the HTML body shows by `cid:`: a part with a Content-ID.
@@ -149,6 +151,14 @@ fn walk(part: &Value, body: &mut Body, depth: u32) {
     let mime = part.get("mimeType").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
     let filename = part.get("filename").and_then(Value::as_str).unwrap_or("");
     let data = part.get("body").and_then(|b| b.get("data")).and_then(Value::as_str);
+    // An invite's calendar comes in the message (Gmail sends small parts'
+    // bytes along), as well as maybe an attachment.
+    if mime == "text/calendar"
+        && body.calendar.is_none()
+        && let Some(bytes) = data.and_then(unbase64)
+    {
+        body.calendar = Some(decode(&bytes, header(part, "Content-Type").unwrap_or("")));
+    }
     if let Some(i) = inline_of(part, &mime) {
         if body.inline.len() < MAX_INLINE && (i.data.is_some() || i.part.is_some()) {
             body.inline.push(i);
@@ -433,6 +443,9 @@ pub fn email_from(msg: &Value) -> Option<Map<String, Value>> {
     }
     if !body.attachments.is_empty() {
         data.insert("attachments".into(), body.attachments.into());
+    }
+    if let Some(invite) = body.calendar.as_deref().and_then(crate::ics::invite_from) {
+        data.insert("invite".into(), invite.into());
     }
     data.insert("read".into(), (!labels.iter().any(|l| l == "UNREAD")).into());
     data.insert("labels".into(), labels.into());
@@ -766,6 +779,24 @@ mod tests {
             <ul><li>a</li><li>b</li></ul><p>Caf&eacute; &#8364;5 &#x2014; ok</p></body></html>";
         assert_eq!(html_to_text(html), "Hello there\n\nOne & two\nthree\n\n• a\n• b\n\nCafé €5 — ok");
         assert_eq!(unescape("a &lt;b&gt; &bogus; &"), "a <b> &bogus; &");
+    }
+
+    #[test]
+    fn a_meeting_invite_is_read_from_its_calendar_part() {
+        let ics = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:abc@google.com\r\n\
+            DTSTART:20261211T173000Z\r\nDTEND:20261211T180000Z\r\nSUMMARY:Lunch\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let mut msg = gmail_message();
+        msg["payload"]["parts"][0]["parts"].as_array_mut().unwrap().push(json!({
+            "mimeType": "text/calendar",
+            "headers": [{"name": "Content-Type", "value": "text/calendar; charset=\"UTF-8\"; method=REQUEST"}],
+            "body": {"data": base64(ics.as_bytes(), true)}
+        }));
+        let e = Value::from(email_from(&msg).unwrap());
+        assert_eq!(e["invite"]["uid"], "abc@google.com");
+        assert_eq!(e["invite"]["method"], "REQUEST");
+        assert_eq!(e["invite"]["start"], "2026-12-11T17:30:00Z");
+        assert_eq!(e["text"], "Lunch on Friday? It's my treat.", "the body is still the plain text");
+        assert!(Value::from(email_from(&gmail_message()).unwrap()).get("invite").is_none());
     }
 
     fn gmail_message() -> Value {

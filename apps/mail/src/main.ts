@@ -53,6 +53,7 @@ import {
   type MenuItem,
 } from "@idealos/sdk";
 import { openComposer } from "./compose.ts";
+import { inviteCard } from "./invitecard.ts";
 import { labelPicker, type Picking } from "./labels.ts";
 import { changed, dropped, WAIT, waiting, withChanges, type Changes } from "./pending.ts";
 import {
@@ -117,6 +118,7 @@ const READER_FIELDS = [
   "showWebImages",
   "webImages",
   "category",
+  "invite",
 ];
 /** A thread's row: three lines (who and when, the subject, the snippet). */
 const THREAD_ROW = 78;
@@ -715,6 +717,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
           label({ text: () => CATEGORY_NAMES[e()?.category ?? ""] ?? "", size: 12 }),
         ),
       ),
+      inviteCard(() => e()?.invite ?? null),
       listStatus({ loading: fetching }),
       label({ text: () => e()?.text || "(no text)", size: () => Math.round(TEXT * textScale()), hidden: () => fetching() || tree() !== null }),
       hstack(
