@@ -510,9 +510,11 @@ pub async fn fetch(bus: &Client, who: &str, doc: &str, types: &[&str]) -> Result
         let wanted = types.join(" or ");
         return Err(error(bus_code::BAD_REQUEST, format!("{doc} is a {}, not a {wanted}", found.doc_type)));
     }
+    // A picture printed is the one shown: a WebP's or GIF's display copy.
+    let shown = Some("display").filter(|_| found.doc_type == "Image" && found.data.get("display").is_some());
     let hash = found
         .data
-        .get("blob")
+        .get(shown.unwrap_or("blob"))
         .and_then(|b| b.get("$blob"))
         .and_then(Value::as_str)
         .ok_or_else(|| error(code::UNREADABLE, "it has no blob"))?;

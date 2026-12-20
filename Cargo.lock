@@ -3565,6 +3565,8 @@ dependencies = [
  "db",
  "dbd",
  "drives",
+ "gif",
+ "image-webp",
  "jpeg-decoder",
  "jpeg-encoder",
  "kamadak-exif",
