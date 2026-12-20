@@ -302,7 +302,13 @@ the same clipboard. The clipboard can hold a picture as well as text
 form in `PasteEvent`, and a text field or area with `onPaste` hears a pasted
 picture (it can't type one in), as the Editor does to put it in a document.
 Photos copies the photo it shows. A page's copied text has a new line between blocks and at each
-`<br>`, and leaves out list bullets.
+`<br>`, and leaves out list bullets. It goes as styled text too (`html`): a
+clean fragment of its paragraphs, headings, list items, bold, italic, code and
+web links, written afresh from the laid-out page. A text area with
+`pasteHtml: true` hears a paste that has `html` in `onPaste` rather than typing
+its text in: the Editor, in Markdown, turns it into Markdown
+(`htmlToMarkdown`, which drops scripts, styles, attributes and any link that
+isn't to the web or an address).
 
 Where the focus isn't text (a list, a canvas, nothing), Command-C, -X and -V
 (Ctrl off a Mac) go to the nearest node with `onCopy`, `onCut` or `onPaste`

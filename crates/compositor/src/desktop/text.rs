@@ -354,8 +354,13 @@ impl Desktop {
                 }
             }
             // A picture goes to the app, if it takes pastes here (the Editor puts
-            // it in the document): a text widget can't.
-            EditCmd::Paste if self.clipboard.image.is_some() && self.clip_event(Some(node), cmd) => {}
+            // it in the document): a text widget can't. So does styled text, to
+            // a field that asks for it (`pasteHtml`: the Editor, in Markdown).
+            EditCmd::Paste
+                if (self.clipboard.image.is_some()
+                    || (self.clipboard.html.is_some()
+                        && self.prop(node, "pasteHtml").and_then(Value::as_bool) == Some(true)))
+                    && self.clip_event(Some(node), cmd) => {}
             EditCmd::Paste => {
                 let mut text = self.clipboard.text.clone();
                 if self.kind(node) != Some(NodeKind::TextArea) {

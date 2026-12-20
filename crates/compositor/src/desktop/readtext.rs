@@ -364,7 +364,16 @@ impl Desktop {
         let (a, b) = sel.ends();
         let text = self.read_text(node, a, b);
         if !text.is_empty() {
-            self.copy(Clipboard::text(text), self.apps.app_of(node).map(str::to_owned).as_deref());
+            // A page's text is styled: it goes as HTML too, for a target that
+            // shows it (the Editor), with its plain text for the rest.
+            let html = match self.kind(node) {
+                Some(NodeKind::Html) => {
+                    self.scene.html_laid(node).and_then(|laid| super::richcopy::selection_html(laid, a, b))
+                }
+                _ => None,
+            };
+            let clip = Clipboard { html, ..Clipboard::text(text) };
+            self.copy(clip, self.apps.app_of(node).map(str::to_owned).as_deref());
         }
     }
 
