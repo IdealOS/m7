@@ -147,6 +147,23 @@ fn solid_part(q: &QuadInstance) -> Option<[f32; 4]> {
     (r - l >= SOLID_MIN && b - t >= SOLID_MIN).then_some([l, t, r - l, b - t])
 }
 
+/// The part of a dashed border's box (as [`solid_part`]'s of a plain quad)
+/// inside its border, its corners and a pixel of anti-aliasing, where
+/// fs_dashed gives the fill: drawn apart as a plain quad's, so that fs_dashed
+/// shades only the border round it. `None` for any other quad, a bar (no
+/// border of its own) or one with too little inside.
+fn dashed_solid(q: &GradientInstance) -> Option<[f32; 4]> {
+    if !matches!(gradient_pipe(q), Pipe::Dashed | Pipe::DashedRound) || q.params[1] <= 0.0 {
+        return None;
+    }
+    let most = q.corners.iter().flatten().fold(0.0f32, |m, &r| m.max(r));
+    let inset = most.max(q.params[1]) + 1.0;
+    let [x, y, w, h] = q.rect;
+    let (l, t) = ((x + inset).ceil() + 1.0, (y + inset).ceil() + 1.0);
+    let (r, b) = ((x + w - inset).floor() - 1.0, (y + h - inset).floor() - 1.0);
+    (r - l >= SOLID_MIN && b - t >= SOLID_MIN).then_some([l, t, r - l, b - t])
+}
+
 /// A solid part narrower or shorter than this (physical px) isn't drawn apart: it
 /// saves less than the extra pieces round it cost.
 const SOLID_MIN: f32 = 8.0;
@@ -2525,9 +2542,19 @@ impl Renderer {
                 };
                 // A plain quad's piece is drawn as its part inside the fill, which the
                 // shader colours without working anything out, and the rest round it.
+                // So is a dashed border's box: its part inside as a plain quad's, its
+                // border round it with fs_dashed, which then shades only that.
+                let dashed_fill = match instance {
+                    Instance::Gradient(quad)
+                        if self.solid && layer.transform.is_none() && self.plain_quads =>
+                    {
+                        dashed_solid(&quad).map(|solid| (solid, QuadInstance::of(q, scale)))
+                    }
+                    _ => None,
+                };
                 let solid = match instance {
                     Instance::Plain(quad) if self.solid && layer.transform.is_none() => solid_part(&quad),
-                    _ => None,
+                    _ => dashed_fill.map(|(solid, _)| solid),
                 };
                 for p in pieces {
                     if matches!(instance, Instance::Plain(_)) {
@@ -2540,6 +2567,18 @@ impl Renderer {
                                 let mut params = quad.params;
                                 params[3] = if inside { 1.0 } else { 0.0 };
                                 plain.push(QuadInstance { clip, params, ..quad });
+                                (plain.len() as u32 - 1, Pipe::Plain)
+                            }
+                            Instance::Gradient(_) if inside => {
+                                let Some((_, fill)) = dashed_fill else {
+                                    unreachable!("only a dashed box has a part inside")
+                                };
+                                if fill.color[3] <= 0.0 {
+                                    continue;
+                                }
+                                let mut params = fill.params;
+                                params[3] = 1.0;
+                                plain.push(QuadInstance { clip, params, ..fill });
                                 (plain.len() as u32 - 1, Pipe::Plain)
                             }
                             Instance::Gradient(quad) => {
@@ -4344,6 +4383,62 @@ mod background_tests {
         let gradient = Gradient::new(&[RED, NAVY], None, 90.0);
         assert_eq!(pipe(QuadItem { gradient: gradient.clone(), ..dashed(Dash::Dashed) }), Pipe::GradientFull);
         assert_eq!(pipe(QuadItem { gradient, ..quad(BOXED, GREY) }), Pipe::Gradient);
+    }
+
+    /// A dashed border's box is drawn as its part inside, a plain quad's solid
+    /// part, and the border round it with fs_dashed, which then shades only
+    /// that: the part inside keeps clear of the border, the corners and a pixel
+    /// of anti-aliasing, as a plain quad's does. A bar (no border of its own)
+    /// and a solid border have none.
+    #[test]
+    fn a_dashed_boxs_inside_is_drawn_apart() {
+        let dashed = |q: QuadItem| dashed_solid(&GradientInstance::of(&q, 1.0));
+        let boxed =
+            |width, dash| QuadItem { border_width: width, border_color: GREEN, dash, ..quad(BOXED, GREY) };
+        // Border 2: inset 3, then whole pixels and one to spare.
+        assert_eq!(dashed(boxed(2.0, Dash::Dashed)), Some([24.0, 24.0, 152.0, 112.0]));
+        // Round corners of 10 keep it 11 in.
+        assert_eq!(
+            dashed(QuadItem { radius: 10.0, ..boxed(3.0, Dash::Dotted) }),
+            Some([32.0, 32.0, 136.0, 96.0])
+        );
+        assert_eq!(dashed(QuadItem { dash: Dash::Dashed, ..quad(BOXED, GREY) }), None, "a bar");
+        let corners = Some(crate::scene::Radii::new([[8.0, 4.0]; 4]));
+        assert_eq!(dashed(QuadItem { corners, ..boxed(2.0, Dash::Solid) }), None, "a solid border");
+    }
+
+    /// Drawn apart, a dashed box's inside is the very same pixels as drawn
+    /// whole by fs_dashed: square or round, dashes or dots.
+    #[test]
+    fn a_dashed_box_drawn_apart_looks_the_same() {
+        let fill = Rgba([200, 120, 40, 255]);
+        let boxes = list(vec![
+            quad(Rect { x: 0.0, y: 0.0, w: 200.0, h: 160.0 }, Rgba::BLACK),
+            QuadItem {
+                border_width: 2.0,
+                border_color: GREEN,
+                dash: Dash::Dashed,
+                ..quad(Rect { x: 10.0, y: 10.0, w: 80.0, h: 60.0 }, fill)
+            },
+            QuadItem {
+                border_width: 3.0,
+                border_color: NAVY,
+                dash: Dash::Dotted,
+                radius: 10.0,
+                ..quad(Rect { x: 100.5, y: 80.25, w: 90.0, h: 70.0 }, fill)
+            },
+        ]);
+        let draw = |apart: bool| {
+            let mut target =
+                crate::headless::Offscreen::new(200, 160, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            target.set_solid_insides(apart);
+            let mut pixels = Vec::new();
+            target.render(&boxes, 1.0, Rgba::BLACK, None, |row| pixels.extend_from_slice(row)).ok()?;
+            Some(pixels)
+        };
+        let (Some(whole), Some(apart)) = (draw(false), draw(true)) else { return };
+        let differ = whole.chunks(4).zip(apart.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{differ} pixels differ");
     }
 
     /// A border in dashes or dots is drawn along its middle from the end of
