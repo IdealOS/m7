@@ -260,6 +260,17 @@ const NIGHT: [&str; 3] = ["#070b1a", "#16244a", "#3b4f78"];
 const SPACE: &str = "#02040a";
 /// How much of the screen's shorter side the globe spans.
 const GLOBE_SIZE: f32 = 0.84;
+/// How much of its node the globe's disc spans: all but a sliver round it, for
+/// its edge's smoothing.
+const GLOBE_FILL: f32 = 0.99;
+
+/// Where the globe's node goes on a desktop `w` by `h` (logical px): a square in
+/// its middle, [`GLOBE_SIZE`] of the shorter side. Only that square is shaded
+/// (the desktop's rect is space round it): at 3440x1440 a fifth of the screen.
+pub fn globe_square(w: f32, h: f32) -> Value {
+    let side = (w.min(h) * GLOBE_SIZE).round().max(1.0);
+    json!({"x": ((w - side) / 2.0).round(), "y": ((h - side) / 2.0).round(), "w": side, "h": side})
+}
 /// The latitude the globe is seen from without a place set: a little north,
 /// where most land is.
 const GLOBE_LAT: f32 = 20.0;
@@ -508,7 +519,7 @@ impl Background {
             "sun_lon": sun_lon,
             "view_lat": view_lat,
             "view_lon": view_lon,
-            "size": GLOBE_SIZE,
+            "size": GLOBE_FILL,
             "space": SPACE,
         }))
     }
@@ -941,6 +952,12 @@ mod tests {
         let p = set.globe_params(at, -8 * 3600).unwrap();
         assert_eq!((p["view_lat"].as_f64(), p["view_lon"].as_f64()), (Some(51.5), Some(0.0)));
         assert_eq!(Background::Theme.globe_params(at, 0), None);
+    }
+
+    #[test]
+    fn the_globe_takes_a_square_in_the_middle_of_the_screen() {
+        assert_eq!(globe_square(3440.0, 1440.0), json!({"x": 1115.0, "y": 115.0, "w": 1210.0, "h": 1210.0}));
+        assert_eq!(globe_square(800.0, 1280.0), json!({"x": 64.0, "y": 304.0, "w": 672.0, "h": 672.0}));
     }
 
     #[test]

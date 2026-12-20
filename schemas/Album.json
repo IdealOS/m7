@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/Album",
+  "title": "Album",
+  "description": "Photos gathered by hand: an ordered list of Images, as a Playlist holds Tracks.",
+  "type": "object",
+  "required": ["name"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "photos": { "type": "array", "items": { "x-kind": "link" }, "description": "Images, in the album's order." },
+    "cover": { "x-kind": "link", "description": "The Image that stands for the album; left out, its first photo does." }
+  },
+  "x-indexes": ["name"]
+}

@@ -892,3 +892,52 @@ The same build, with and without `--no-backdrop-cache`, run 2 of 2, p50 ms:
 With the stock background (a linear gradient, no grain) it makes no difference:
 move GPU is 8.02 ms against 8.29. Screenshots of the two after 10 frames are the
 same bytes. The cache takes about 20 MB of GPU memory while there's a gradient.
+
+### R4 in the renderer: blurs made ahead (#370)
+
+blur, bloom, frosted and liquid glass each call `blurSrc` or `blurBg` with one
+`@param` as the radius. `ShaderRunner` now blurs that picture before the effect
+runs (`blur.wgsl`): boxed down by a power of two (so a Gaussian of at least about
+1.2 texels is left), into a texture with a clear margin round it, then a
+separable Gaussian across and down, two taps a bilinear read. The Gaussian's
+deviation is the 64-tap disk's (0.41 of the radius; the disk is a Gaussian of half
+the radius cut off at the radius), less what the box and the bilinear read back up
+add. The effect then reads the blurred picture once where it read 64 times, and
+the blur is kept until the picture, the node's size, its scale, its padding or the
+radius changes. An effect whose radius is worked out (`P.r * 2.0`) still takes
+the disk, now from a constant table rather than sqrt, cos, sin and exp per tap.
+Shader Lab's "heavy" badge follows the same rule.
+
+Next to the disk, at radii 1.5 to 30 over a checker (`blurs_made_ahead_look_like_the_disk`),
+the mean difference is at most 1.5 of 255 and the 99th percentile at most 13,
+mostly where the disk's 64 taps show grain at large radii.
+
+`tools/pi-draw-bench --only effects --frames 10 --runs 1`, reports
+`draw-bench-192.168.86.51-20261220-053915.md` (after) and B3's (before), GPU p50 ms:
+
+| Effect | 1000x700 before | after | 1920x1080 before | after | Fragment shader after |
+|---|---|---|---|---|---|
+| blur (any radius) | 224 | **3.9** | 659 | **8.7** | 96 instructions, no loop |
+| bloom | 223 | **7.1** | 657 | **17.2** | 154, no loop |
+| frosted (any blur) | 187 | **11.9** | 547 | **31.3** | 248, no loop |
+| liquid glass | 517 | **15.9** | 1525 | **43.0** | 358, no loop |
+| blur, radius changing every frame | | 12.5 | | 24.9 | |
+| frosted, blur changing every frame | | 21.1 | | 46.6 | |
+
+All run 4 threads without spills. Blur and bloom are under the 10 ms aim. Frosted
+and liquid glass are over it, but what's left is their own arithmetic (frosted's
+sRGB round trip for its grain, liquid glass's five rounded-box distances), not
+the blur: they now cost what the other effects of their size do. A radius that
+changes every frame makes the blur again each time, about 8.6 ms more at 1000x700.
+First frames, which compile the effect and make the blur, are 15 to 86 ms
+(liquid glass was 605).
+
+The bench's own blur variants hung V3D (B3), but nothing here did. The variants'
+first pass to hang was their copy of the plain 64-tap disk, the same arithmetic
+that ran fine through `ShaderRunner`, so the hang was in that harness rather than
+in blurring over several passes. It wasn't looked into further.
+
+With `FAST_BLUR_BG` the prelude's `blurBg` had kept the disk for a radius of 0,
+which left its loop and table in frosted (766 instructions, 450 uniforms) and
+liquid glass (1885, 1282 uniforms, first frame 5.3 s): a radius of 0 now reads
+the backdrop once instead.

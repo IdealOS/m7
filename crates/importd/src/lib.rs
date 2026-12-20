@@ -32,6 +32,7 @@
 pub mod audio;
 pub mod convert;
 pub mod covers;
+pub mod heif;
 pub mod kinds;
 pub mod photo;
 pub mod reader;
@@ -598,7 +599,7 @@ impl Service {
             log::info!("importd: refreshing {} pictures", images.len());
             let mut set = None;
             for image in images {
-                let what = image.data[SOURCE_FIELD]["path"].as_str().unwrap_or(&image.id).to_owned();
+                let what = source_path(&image.data).unwrap_or(&image.id).to_owned();
                 this.begin(&what);
                 let outcome = this.refresh_one(&image, &mut set).await;
                 if set.is_some() {
@@ -848,13 +849,13 @@ impl Service {
     /// lacks (and its size), in the refresh's change set `set`.
     async fn refresh_one(&self, image: &Doc, set: &mut Option<i64>) -> Result<Outcome, String> {
         let d = &image.data;
-        let hash = d["blob"]["$blob"].as_str().ok_or("it has no blob")?;
+        let hash = d.get("blob").and_then(blob_hash).ok_or("it has no blob")?;
         // Its file's name, for a date in it (and the extension, for HEIC).
-        let name = match d[SOURCE_FIELD]["path"].as_str() {
+        let name = match source_path(d) {
             Some(path) => path.rsplit('/').next().unwrap_or(path).to_owned(),
-            None => d["caption"].as_str().unwrap_or_default().to_owned(),
+            None => d.get("caption").and_then(Value::as_str).unwrap_or_default().to_owned(),
         };
-        let ext = match d["type"].as_str() {
+        let ext = match d.get("type").and_then(Value::as_str) {
             Some("image/heic") => "heic".to_owned(),
             _ => name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default(),
         };
@@ -1404,13 +1405,19 @@ fn own_thumb_display(photo: Option<&PhotoFound>, size: Option<(u32, u32)>) -> bo
     }) && size.is_some_and(|(w, h)| thumb::small_enough(w, h))
 }
 
+/// The path of the file a document was imported from, if it was imported (an
+/// `Image` saved from the clipboard or the Editor wasn't, and has no source).
+fn source_path(d: &Map<String, Value>) -> Option<&str> {
+    d.get(SOURCE_FIELD)?.get("path")?.as_str()
+}
+
 /// The hash in a `{"$blob": hash}`.
 fn blob_hash(v: &Value) -> Option<&str> {
     v.get("$blob").and_then(Value::as_str)
 }
 
 /// The types of picture `import-reader` converts for showing.
-const CONVERTED_TYPES: [&str; 2] = ["image/webp", "image/gif"];
+const CONVERTED_TYPES: [&str; 3] = ["image/webp", "image/gif", "image/heic"];
 
 /// The fields of an `Image` a photo's EXIF and thumbnail fill in.
 const PHOTO_FIELDS: [&str; 5] = ["taken", "thumb", "camera", "location", "orientation"];
@@ -1625,6 +1632,24 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     }
     activity.abort();
     Ok(())
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_with_no_source_has_no_source_path() {
+        // A refresh once panicked on an Image saved from the clipboard, which
+        // has no source, and its status said "running" for ever after.
+        let map = |v: Value| v.as_object().cloned().unwrap();
+        assert_eq!(source_path(&map(json!({"blob": {"$blob": "ab"}, "type": "image/heic"}))), None);
+        assert_eq!(source_path(&map(json!({SOURCE_FIELD: {"kind": "folder"}}))), None);
+        assert_eq!(
+            source_path(&map(json!({SOURCE_FIELD: {"path": "DCIM/IMG_1.HEIC"}}))),
+            Some("DCIM/IMG_1.HEIC")
+        );
+    }
 }
 
 #[cfg(test)]
