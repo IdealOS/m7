@@ -2485,7 +2485,7 @@ impl Renderer {
                     drawn.push((image_instances.len() as u32, item.blob.clone()));
                     image_instances.push(ImageInstance {
                         rect: phys(item.rect, scale),
-                        params: [item.radius * scale, flip, 0.0, 0.0],
+                        params: [item.radius * scale, flip, f32::from(item.turn), 0.0],
                         clip: phys(item.clip, scale),
                         uv: [item.uv.x, item.uv.y, item.uv.w, item.uv.h],
                     });

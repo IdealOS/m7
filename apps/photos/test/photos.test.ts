@@ -19,6 +19,7 @@ import {
   sizeText,
   stepped,
   takenText,
+  turned,
   type Photo,
 } from "../src/photos.ts";
 
@@ -35,6 +36,7 @@ test("a document becomes a photo, with only the fields that make sense", () => {
       width: 4032,
       height: 3024,
       orientation: 6,
+      turn: 3,
       camera: "Canon EOS R5",
       location: { lat: 48.8584, lon: 2.2945 },
       caption: "Paris",
@@ -51,6 +53,7 @@ test("a document becomes a photo, with only the fields that make sense", () => {
     width: 4032,
     height: 3024,
     orientation: 6,
+    turn: 3,
     camera: "Canon EOS R5",
     location: { lat: 48.8584, lon: 2.2945 },
     caption: "Paris",
@@ -62,6 +65,15 @@ test("a document becomes a photo, with only the fields that make sense", () => {
   assert.equal(photoOf(doc("3", { blob: { $blob: "" } })), null);
   const bare = photoOf(doc("4", { blob: { $blob: "cc" }, taken: "yesterday", width: 10, location: { lat: 1 }, favorite: "yes" }));
   assert.deepEqual(bare, { id: "4", blob: "cc" }, "malformed fields are left out");
+  assert.deepEqual(photoOf(doc("5", { blob: { $blob: "dd" }, turn: 0 })), { id: "5", blob: "dd" }, "not turned");
+  assert.equal(photoOf(doc("6", { blob: { $blob: "dd" }, turn: 5 }))?.turn, 1, "a turn past a whole one");
+});
+
+test("turns go round a quarter at a time", () => {
+  assert.equal(turned(0, 1), 1, "a quarter right");
+  assert.equal(turned(0, -1), 3, "a quarter left is three right");
+  assert.equal(turned(3, 1), 0, "all the way round");
+  assert.equal(turned(2, -3), 3);
 });
 
 test("the library is newest first, with undated photos last in their own order", () => {
@@ -120,6 +132,9 @@ test("the info panel's words", () => {
   assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024 }), "4032 × 3024 (12.2 MP)");
   assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024 }, "de-DE"), "4032 × 3024 (12,2 MP)");
   assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024, orientation: 6 }), "3024 × 4032 (12.2 MP)", "upright");
+  assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024, turn: 1 }), "3024 × 4032 (12.2 MP)", "turned");
+  assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024, orientation: 6, turn: 3 }), "4032 × 3024 (12.2 MP)", "upright, then turned back");
+  assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024, turn: 2 }), "4032 × 3024 (12.2 MP)", "upside down");
   assert.equal(sizeText({ id: "1", blob: "a", width: 240, height: 240 }), "240 × 240");
   assert.equal(sizeText({ id: "1", blob: "a" }), "Unknown");
   assert.equal(positionText({ lat: 48.8584, lon: 2.2945 }), "48.8584° N, 2.2945° E");

@@ -1002,6 +1002,7 @@ pub fn draw(
                         clip,
                         radius: 0.0,
                         uv: Rect::UNIT,
+                        turn: 0,
                         shader: None,
                     }),
                     None => {

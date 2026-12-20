@@ -50,11 +50,11 @@ type Shown = "loading" | "shown" | "failed";
  * until the photo itself is drawn; `onState` hears when it is (the toolbar
  * says it's loading meanwhile).
  */
-function stage(p: Photo, w: () => number, h: () => number, onState: (s: Shown) => void): UiNode {
+function stage(p: Photo, w: () => number, h: () => number, turn: () => number, onState: (s: Shown) => void): UiNode {
   const [state, setState] = signal<Shown>("loading");
   onState("loading");
   const thumb = p.thumb !== undefined && p.thumb !== p.blob ? p.thumb : null;
-  const box = { x: 0, y: 0, w, h, fit: "contain" as const };
+  const box = { x: 0, y: 0, w, h, fit: "contain" as const, turn };
   const told = (s: Shown) => {
     setState(s);
     onState(s);
@@ -82,6 +82,10 @@ export function viewer(lib: Library, size: () => { width: number; height: number
     const p = photo();
     const item = p && clipItem(p);
     if (item) setClipboard(item).catch((e: unknown) => console.error(`copy: ${e instanceof Error ? e.message : String(e)}`));
+  };
+  const turn = (by: number) => {
+    const p = photo();
+    if (p) lib.turn(p, by);
   };
   const [printError, setPrintError] = signal("");
   const print = () => {
@@ -127,7 +131,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
         progressBar({ value: () => (shown() === "loading" ? { done: 0 } : null), text: false, thickness: 4 }),
         label({ text: () => (shown() === "failed" ? "Couldn’t show it" : "Loading full size…"), size: 11, color: "$muted" }),
       ),
-      // A delete here is undone here: the library's own Undo is behind the viewer.
+      // A change here is undone here: the library's own Undo is behind the viewer.
       button({ icon: "undo-2", label: "Undo", hidden: () => lib.undoable() === null, onClick: () => lib.undo() }),
       toggle({
         label: "Favourite",
@@ -137,6 +141,9 @@ export function viewer(lib: Library, size: () => { width: number; height: number
           if (p) lib.setFavorite(p, on);
         },
       }),
+      // Turned as it's drawn; its file stays as it is.
+      button({ icon: "rotate-ccw", class: "flat", onClick: () => turn(-1) }),
+      button({ icon: "rotate-cw", class: "flat", onClick: () => turn(1) }),
       toggle({ label: "Info", checked: info, onChange: setInfo }),
       button({ icon: "copy", label: "Copy", hidden: () => !photo() || clipItem(photo()!) === null, onClick: copy }),
       label({ text: printError, size: 12, class: "err", hidden: () => printError() === "" }),
@@ -173,7 +180,7 @@ export function viewer(lib: Library, size: () => { width: number; height: number
           return p ? [p] : [];
         },
         (p) => p.blob,
-        (p) => stage(p(), shownW, shownH, setShown),
+        (p) => stage(p(), shownW, shownH, () => photo()?.turn ?? 0, setShown),
         { w: shownW, h: shownH, class: "stage" },
       ),
       vstack(

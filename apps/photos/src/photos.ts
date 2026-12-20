@@ -20,6 +20,9 @@ export interface Photo {
   height?: number;
   /** EXIF's 1 to 8; 5 to 8 turn it a quarter, so it's shown on its side. */
   orientation?: number;
+  /** Quarter turns clockwise it's shown turned by, 1 to 3, on top of its
+   * orientation; left out when it isn't. */
+  turn?: number;
   camera?: string;
   location?: { lat: number; lon: number };
   caption?: string;
@@ -31,7 +34,7 @@ export interface Photo {
 }
 
 /** The fields a library query needs (not the source's hash and the rest). */
-export const FIELDS = ["blob", "thumb", "taken", "width", "height", "orientation", "camera", "location", "caption", "favorite", "source", "type"];
+export const FIELDS = ["blob", "thumb", "taken", "width", "height", "orientation", "turn", "camera", "location", "caption", "favorite", "source", "type"];
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -54,6 +57,8 @@ export function photoOf(d: Doc): Photo | null {
     p.height = data.height;
   }
   if (isNum(data.orientation)) p.orientation = data.orientation;
+  const turn = isNum(data.turn) ? turned(data.turn, 0) : 0;
+  if (turn) p.turn = turn;
   if (isStr(data.camera)) p.camera = data.camera;
   const loc = data.location as { lat?: unknown; lon?: unknown } | null | undefined;
   if (loc && isNum(loc.lat) && isNum(loc.lon)) p.location = { lat: loc.lat, lon: loc.lon };
@@ -63,6 +68,11 @@ export function photoOf(d: Doc): Photo | null {
   const path = (data.source as { path?: unknown } | null | undefined)?.path;
   if (isStr(path)) p.file = path;
   return p;
+}
+
+/** Quarter turns `turn` turned `by` more (-1 is a quarter left), as 0 to 3. */
+export function turned(turn: number, by: number): number {
+  return (((Math.round(turn) + Math.round(by)) % 4) + 4) % 4;
 }
 
 /** Newest first; undated ones last, in the order they came. */
@@ -143,11 +153,11 @@ export function takenText(taken: number | undefined, locale?: string): string {
 /** Megapixels to one decimal, in the app's language ("12,2" in German). */
 const megapixels = (locale?: string) => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-/** Its size as it's shown, upright: "4032 × 3024 (12.2 MP)". */
+/** Its size as it's shown, upright and turned: "4032 × 3024 (12.2 MP)". */
 export function sizeText(p: Photo, locale?: string): string {
   if (p.width === undefined || p.height === undefined) return "Unknown";
   const sideways = p.orientation !== undefined && p.orientation >= 5 && p.orientation <= 8;
-  const [w, h] = sideways ? [p.height, p.width] : [p.width, p.height];
+  const [w, h] = sideways !== ((p.turn ?? 0) % 2 === 1) ? [p.height, p.width] : [p.width, p.height];
   const mp = (w * h) / 1e6;
   return mp >= 1 ? `${w} × ${h} (${megapixels(locale).format(mp)} MP)` : `${w} × ${h}`;
 }
