@@ -578,41 +578,19 @@ fn solid(rect: Rect, color: Rgba) -> Item {
     }
 }
 
-/// A side's border bar, `rect` (its width the shorter way), in `style`:
-/// one quad, or a quad for each dash, or a round one for each dot, along
-/// its middle the long way from its start, as simplehtml's CPU painter
-/// draws a bar: dashes three widths long with gaps as long, dots a width
-/// across two widths apart, the first and last half a dot in.
+/// One side's border in `style` along `rect`: one quad, dashed or dotted
+/// along its longer side by the shader when the style is (see
+/// [`QuadItem::dash`]), as simplehtml's CPU painter draws a side's bar.
 fn styled_bar(items: &mut Vec<Item>, rect: Rect, color: Rgba, style: BorderStyle) {
-    let across = rect.w >= rect.h;
-    let (w, long) = if across { (rect.h, rect.w) } else { (rect.w, rect.h) };
-    let (on, step, from, to, round) = match style {
-        BorderStyle::Dashed => (3.0 * w, 6.0 * w, 0.0, long, false),
-        BorderStyle::Dotted => (w, 2.0 * w, 0.0, long - w, true),
-        _ => (long, long, 0.0, 0.0, false),
-    };
-    if w <= 0.0 || matches!(style, BorderStyle::Solid | BorderStyle::None) || long / step > MOST_DASHES as f32
-    {
-        items.push(solid(rect, color));
-        return;
-    }
-    let mut at = from;
-    while at <= to {
-        let len = if round { w } else { on.min(long - at) };
-        let piece = if across {
-            Rect { x: rect.x + at, w: len, ..rect }
-        } else {
-            Rect { y: rect.y + at, h: len, ..rect }
+    let mut item = solid(rect, color);
+    if let Item::Quad { dash, .. } = &mut item {
+        *dash = match style {
+            BorderStyle::Dashed => Dash::Dashed,
+            BorderStyle::Dotted => Dash::Dotted,
+            _ => Dash::Solid,
         };
-        let mut item = solid(piece, color);
-        if let Item::Quad { radius, .. } = &mut item
-            && round
-        {
-            *radius = w / 2.0;
-        }
-        items.push(item);
-        at += step;
     }
+    items.push(item);
 }
 
 /// A `box-shadow` as quads draw one (see [`Item::Shadow`]): an outer one
@@ -1749,8 +1727,9 @@ mod tests {
     }
 
     /// A border in dashes or dots all round is one quad the shader dashes;
-    /// one on some sides only, a quad for each dash, or a round one for
-    /// each dot, as simplehtml's CPU painter draws a side's bar.
+    /// one on some sides only, a quad for each side (a bar, which the
+    /// shader dashes along its length): never a quad for each dash, which
+    /// a long page's borders would make thousands of.
     #[test]
     fn dashed_and_dotted_borders_become_quads() {
         use super::{Dash, Item};
@@ -1774,18 +1753,20 @@ mod tests {
         let all = borders(&laid("border:2px dashed #000;border-radius:6px"));
         assert_eq!(all.len(), 1, "{all:?}");
         assert_eq!(all[0].2, Dash::Dashed);
-        // 2 wide, dotted along the top: dots 2 across, 4 apart, from x 0.
-        let dots = borders(&laid("border-top:2px dotted #000"));
-        assert!(
-            dots.iter()
-                .all(|&(r, radius, dash)| r.w == 2.0 && r.h == 2.0 && radius == 1.0 && dash == Dash::Solid)
+        // Dotted along the top, dashed along the bottom: one bar each.
+        let mut one = |css: &str| {
+            let bars = borders(&laid(css));
+            assert_eq!(bars.len(), 1, "{css}: {bars:?}");
+            bars[0]
+        };
+        assert_eq!(
+            one("border-top:2px dotted #000"),
+            (super::Rect { x: 0.0, y: 0.0, w: 100.0, h: 2.0 }, 0.0, Dash::Dotted)
         );
-        assert_eq!(dots.iter().map(|d| d.0.x).take(3).collect::<Vec<_>>(), [0.0, 4.0, 8.0]);
-        assert_eq!(dots.len(), 25, "the last dot ends at the side's end");
-        // Dashed along the bottom: 6 long, 6 apart, the last cut to fit.
-        let dashes = borders(&laid("border-bottom:2px dashed #000"));
-        assert_eq!(dashes.iter().map(|d| d.0.w).collect::<Vec<_>>()[..2], [6.0, 6.0]);
-        assert_eq!(dashes.last().unwrap().0.x + dashes.last().unwrap().0.w, 100.0);
+        assert_eq!(
+            one("border-bottom:2px dashed #000"),
+            (super::Rect { x: 0.0, y: 40.0, w: 100.0, h: 2.0 }, 0.0, Dash::Dashed)
+        );
         // Drawn, a dashed border with nothing inside is only its band.
         let style =
             crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);

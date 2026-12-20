@@ -488,11 +488,37 @@ fn dashed(p: vec2<f32>, half: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>, w: f
     return clamp(0.5 - (length(vec2<f32>(along, across)) - w * 0.5) * globals.aa, 0.0, 1.0);
 }
 
+// How much of a bar's pixel at `local` (from its top left) is drawn: a side's
+// border on its own, `size` the bar's, in dashes (style 1) or dots (2) along
+// its longer side, from its start, as simplehtml's CPU painter draws one: its
+// width `w` the shorter side, dashes 3w long every 6w, the last cut by the
+// bar's end; dots w across, every 2w, while they fit.
+fn bar(local: vec2<f32>, size: vec2<f32>, style: f32) -> f32 {
+    let across = size.x >= size.y;
+    let w = select(size.x, size.y, across);
+    let long = select(size.y, size.x, across);
+    let t = select(local.y, local.x, across);
+    if (style < 1.5) {
+        let period = 6.0 * w;
+        let m = t - floor(t / period) * period;
+        return clamp(0.5 + min(m, 3.0 * w - m) * globals.aa, 0.0, 1.0);
+    }
+    let off = select(local.x, local.y, across) - w * 0.5;
+    let last = max(floor((long - w) / (2.0 * w)), 0.0);
+    let k = clamp(round((t - w * 0.5) / (2.0 * w)), 0.0, last);
+    let d = length(vec2<f32>(t - (2.0 * k + 0.5) * w, off));
+    return clamp(0.5 - (d - w * 0.5) * globals.aa, 0.0, 1.0);
+}
+
 // shade()'s fill, border and edge, and its outer shadow, for a quad whose
 // corners each have their own radii (`top`, `bottom`: see exact_radii), or
 // whose border is in dashes or dots (`style`, see dashed(); 0 a line).
 // `params` is the border's width and the blur.
 fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>, style: f32) -> vec4<f32> {
+    // A bar: no border, its fill in dashes or dots.
+    if (style > 0.0 && params.x <= 0.0 && params.y <= 0.0) {
+        return vec4<f32>(fill.rgb, fill.a * bar(local, size, style));
+    }
     let half = size * 0.5;
     let p = local - half;
     let r = exact_radii(p, top, bottom);

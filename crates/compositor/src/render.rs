@@ -264,8 +264,7 @@ const EXACT_CORNERS: f32 = 1.0;
 /// Whether quad `q` is drawn by `shade_exact`: corners of their own, or a
 /// border in dashes or dots (not a shadow's: shadows have no border).
 fn exact(q: &QuadItem) -> bool {
-    q.inset.is_none()
-        && (q.corners.is_some() || (q.dash != Dash::Solid && q.border_width > 0.0 && !q.is_shadow()))
+    q.inset.is_none() && (q.corners.is_some() || (q.dash != Dash::Solid && !q.is_shadow()))
 }
 
 impl GradientInstance {
@@ -4316,6 +4315,26 @@ mod background_tests {
         for x in [34, 42] {
             assert!(near(img.pixel(x, 22), Rgba::BLACK, 8), "between dots at {x}: {:?}", img.pixel(x, 22));
         }
+        // A side's bar alone, 4 high along y 20..24: the fill in the same
+        // pattern from its start, and it hides nothing under its gaps.
+        let white = Rgba([255, 255, 255, 255]);
+        let bar = |dash| QuadItem { dash, ..quad(Rect { x: 20.0, y: 20.0, w: 160.0, h: 4.0 }, white) };
+        let Some(img) = on_black(bar(Dash::Dashed)) else { return };
+        for (x, want) in [(24, white), (30, white), (36, Rgba::BLACK), (42, Rgba::BLACK), (48, white)] {
+            assert!(near(img.pixel(x, 22), want, 8), "a dashed bar at {x}: {:?}", img.pixel(x, 22));
+        }
+        let Some(img) = on_black(bar(Dash::Dotted)) else { return };
+        for (x, want) in [(30, white), (38, white), (34, Rgba::BLACK), (42, Rgba::BLACK)] {
+            assert!(near(img.pixel(x, 22), want, 40), "a dotted bar at {x}: {:?}", img.pixel(x, 22));
+        }
+        assert_eq!(
+            crate::occlusion::opaque(
+                &bar(Dash::Dotted),
+                1.0,
+                &crate::occlusion::Px::xywh([0.0, 0.0, 200.0, 160.0])
+            ),
+            [None, None]
+        );
         // A solid one still goes to the quads' own pipeline.
         assert!(!super::exact(&border(Dash::Solid)));
         assert!(super::exact(&border(Dash::Dotted)));
