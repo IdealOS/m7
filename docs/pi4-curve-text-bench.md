@@ -270,3 +270,81 @@ Keeping the canvas's pixels and moving them while it pans (step 3 of the plan
 in #97) avoids all three costs during the gesture; drawing transformed-but-
 upright canvas text from the atlas would cut the text share, but not the rest.
 Next, the encode/gpu split says whether the per-rect cost is the CPU or the GPU.
+
+## Canvas pixel cache, 2026-12-20 (#97 step 3)
+
+A canvas with 64 or more children can now be shown from a picture of its
+children kept between frames (`crates/compositor/src/canvas_cache.rs`): a pan
+draws only the strips it brings into view, a pinch shows the picture scaled
+until the zoom settles (150 ms) or drifts past 2x, and changes are found by
+comparing the canvas's items with those the picture was drawn from. slug-bench
+draws the old rows with it off and adds rows marked "kept" with it on;
+"redrawn" is the items drawn into the picture a frame, "settle" the one frame
+that draws it sharp after a pinch. The "before" run is main at 0c594b92,
+which gives the CPU/GPU split (encode, gpu) of the old path that the last
+section asked for.
+
+Pi 4, 1920x1080, 60 frames a row, compositor stopped, ondemand up to 1500 MHz,
+v3d 550 MHz, 51 to 54 °C, no under-voltage, 6.18.65-v8. Run 2 of 2 each; run 1
+agreed within 1%. Times in ms; 60 fps is 16.67 ms.
+
+| Canvas, 3,000 children | Input | List | Draw | Encode | GPU | Worst | Quads | Shaded | Redrawn |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| main, rects, panning | 15.34 | 2.81 | 24.49 | 1.75 | 22.74 | 44.90 | 625 | 1.71x | |
+| main, rects, zooming | 3.16 | 3.42 | 24.43 | 2.29 | 22.14 | 35.71 | 430 | 3.25x | |
+| main, text, panning | 15.85 | 2.89 | 28.72 | 2.52 | 26.19 | 49.89 | 564 | 1.65x | |
+| main, text, zooming | 3.18 | 3.57 | 27.60 | 3.00 | 24.60 | 40.84 | 389 | 3.06x | |
+| branch, rects, panning, cache off | 6.88 | 4.27 | 24.86 | 2.09 | 22.77 | 38.12 | 625 | 1.71x | |
+| branch, text, panning, cache off | 6.65 | 4.36 | 29.06 | 2.81 | 26.25 | 42.37 | 564 | 1.65x | |
+| **kept, rects, panning** | 6.71 | 3.97 | 29.22 | 5.22 | 23.99 | 64.81 | 83 | 1.06x | 56 |
+| **kept, rects, zooming** | 3.11 | 3.78 | 26.11 | 4.29 | 21.81 | 45.98 | 58 | 1.06x | 31 |
+| kept, rects, settle (one frame) | | | 52.33 | | | | | | 286 |
+| **kept, text, panning** | 6.70 | 4.09 | 29.50 | 5.20 | 24.29 | 50.84 | 78 | 1.06x | 84 |
+| **kept, text, zooming** | 3.10 | 3.72 | 26.43 | 4.52 | 21.91 | 47.08 | 54 | 1.06x | 49 |
+| kept, text, settle (one frame) | | | 56.12 | | | | | | 261 |
+| kept, labels, panning | 5.31 | 4.29 | 31.36 | 6.97 | 24.38 | 50.15 | 27 | 1.06x | 355 |
+| main, labels, panning | 14.39 | 2.85 | 58.33 | 7.27 | 51.06 | 82.62 | 27 | 1.06x | |
+| kept, text, zoom 1, panning | 3.58 | 1.83 | 30.02 | 5.89 | 24.13 | 46.29 | 52 | 1.12x | 41 |
+| main, text, zoom 1, panning | 5.50 | 1.51 | 24.71 | 2.28 | 22.42 | 34.00 | 184 | 2.35x | |
+
+Reports: `image/output/reports/slug-bench-192.168.86.51-20261220-053120.md`
+(main) and `…-20261220-052511.md` (branch) on the machine that ran them.
+
+What it shows:
+
+1. **The old path is GPU-bound, and not by geometry.** Of main's 24.5 ms for
+   rects, 22.7 ms is waiting for the GPU; encoding is 1.75 ms. At zoom 1, a
+   third of the rects take the same GPU time (22.4 ms). The GPU time follows
+   the pixels filled, about 10 ms per screenful at 1080p (the window alone,
+   1.06x shaded, drew in 9.8 ms in the last section).
+2. **The cache removes the geometry but not the fill, so it doesn't help on
+   the Pi.** Kept frames draw 7x fewer quads and shade 1.06x of the screen
+   instead of 1.71x, yet the GPU still takes ~22 to 24 ms: putting a
+   screen-sized picture on screen over the canvas's own background costs about
+   what the rects did. Panning with the cache is 29.2 ms against 24.9 without:
+   encoding goes up ~3 ms (each strip is its own pass and submit). It wins
+   only where the old path was curve-bound: all labels pan in 31.4 ms against
+   58.3.
+3. **Input is fixed: 15.3 → 6.7 ms a pan frame.** A wheel event hit-tested
+   every child for a surface under the pointer (with no surfaces open) and
+   again for a table row to hover, each walking all 3,000 children. Both are
+   skipped when they can't find anything. The rest (6.7 ms) is the wheel's own
+   walk of the paint order to find what scrolls; zooming, which has only that
+   walk, takes 3.1 ms.
+4. **The list costs ~1.2 ms more on the branch** (4.0 against 2.8): canvas
+   layers carry their mark, and the window's layers split there.
+5. **A settle costs one frame of 52 to 84 ms** (the picture, ~1.7 screens,
+   drawn whole), and the worst pan frame rose to 65 ms: the picture's second
+   texture is made the first time the view reaches the picture's edge.
+
+So #97's done-when isn't met on the Pi: a frame where only the view changed
+now builds no new geometry, but it still fills the screen about twice, and
+that is what costs. Ways on, cheapest first: draw the canvas's background into
+the picture and skip the quad under it (≈ one screenful less, ~10 ms); show
+the picture without the image shader's rounded-corner and filtering work when
+it's unscaled (a straight copy); or put the canvas on a KMS plane and move it
+with no GPU work at all (as the desktop background plane does, #108).
+
+Mid-zoom shots (Mac, same renderer): [drawn whole](images/canvas-cache/before-mid-zoom.png),
+[picture scaled](images/canvas-cache/after-mid-zoom.png),
+[settled](images/canvas-cache/after-settled.png).
