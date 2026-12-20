@@ -1,0 +1,55 @@
+#!/bin/sh
+# Mount the writable data partition (the database lives here) and, on dev
+# images, a writable overlay on /opt/idealos for pushing new binaries over SSH.
+
+case "$1" in
+start)
+	dev=$(findfs LABEL=data) || { echo "S05data: no partition labelled data"; exit 1; }
+	# The image's data partition is a fixed size: stretch it to fill the card (once),
+	# then its file system once mounted.
+	/usr/libexec/idealos/grow-data partition "$dev"
+	mount -t ext4 -o rw,noatime "$dev" /data
+	/usr/libexec/idealos/grow-data filesystem "$dev"
+	# The clock starts at 1970 on a Pi (no battery): move it to the last time known
+	# before anything stamps files with it. ntpd (in session.conf) corrects it.
+	/usr/libexec/idealos/clock restore
+	# SSH host keys (/etc/dropbear links here; dropbear makes them on first boot).
+	# shellcheck disable=SC2174 # only the last directory holds secrets
+	mkdir -p -m 0700 /data/etc/dropbear
+	# NetworkManager's saved networks (passwords included) and state.
+	# shellcheck disable=SC2174 # likewise
+	mkdir -p -m 0700 /data/etc/NetworkManager/system-connections
+	mkdir -p /data/var/lib/NetworkManager
+	# bluetoothd's paired devices and their link keys (/data/var/lib made above).
+	# shellcheck disable=SC2174 # likewise
+	mkdir -p -m 0700 /data/var/lib/bluetooth
+	# A Wi-Fi preset written to the Pi's boot partition from another computer
+	# (tools/sd-wifi): save it as a NetworkManager profile, which starts next, then
+	# delete it, so the password doesn't stay readable on the card's FAT partition.
+	if [ -b /dev/mmcblk0p1 ]; then
+		mkdir -p /run/boot-fat
+		if mount -t vfat -o rw,noatime /dev/mmcblk0p1 /run/boot-fat 2>/dev/null; then
+			if [ -f /run/boot-fat/wifi.txt ]; then
+				if ssid=$(/usr/libexec/idealos/import-wifi /run/boot-fat/wifi.txt \
+					/data/etc/NetworkManager/system-connections); then
+					echo "S05data: saved Wi-Fi network $ssid"
+				fi
+				# ._wifi.txt is the extended attributes macOS writes beside it.
+				rm -f /run/boot-fat/wifi.txt /run/boot-fat/._wifi.txt
+			fi
+			umount /run/boot-fat
+		fi
+	fi
+	if [ -e /etc/idealos/dev-image ]; then
+		mkdir -p /data/dev-overlay/upper /data/dev-overlay/work
+		mount -t overlay overlay \
+			-o lowerdir=/opt/idealos,upperdir=/data/dev-overlay/upper,workdir=/data/dev-overlay/work \
+			/opt/idealos
+	fi
+	;;
+stop)
+	/usr/libexec/idealos/clock save
+	umount /opt/idealos 2>/dev/null
+	umount /data
+	;;
+esac

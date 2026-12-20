@@ -38,10 +38,16 @@ IDEALOS_LLAMA_CPP_CONF_OPTS += -DCMAKE_SHARED_LINKER_FLAGS=-latomic
 endif
 
 # Only the libraries reach the image; headers, CMake and pkg-config files stay
-# in staging.
+# in staging. libidealos-llm is the small C interface modeld's llm-worker opens
+# (crates/modeld/llm/llm.c), compiled against these headers.
+IDEALOS_LLAMA_CPP_SHIM = $(BR2_EXTERNAL_IDEALOS_PATH)/../crates/modeld/llm/llm.c
+
 define IDEALOS_LLAMA_CPP_INSTALL_TARGET_CMDS
 	cp -a $(STAGING_DIR)/usr/lib/libllama.so* $(STAGING_DIR)/usr/lib/libggml*.so* \
 		$(TARGET_DIR)/usr/lib/
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -shared -fPIC $(IDEALOS_LLAMA_CPP_SHIM) \
+		-I$(STAGING_DIR)/usr/include -L$(STAGING_DIR)/usr/lib -lllama \
+		-o $(TARGET_DIR)/usr/lib/libidealos-llm.so
 endef
 
 $(eval $(cmake-package))

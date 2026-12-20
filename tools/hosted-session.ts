@@ -68,7 +68,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `remote      always  bus=system  ${bin}/remoted --state ${join(dir, "remote")}`,
     // On-device models: OCR for scanned PDFs by its ocr-worker, beside it, with the
     // models tools/install-ocr-models --local put in ~/.local/share/idealos/models
-    // (without them, scans wait).
+    // (without them, scans wait); chat with the language model in its llm/
+    // directory, through llm-worker and the libidealos-llm run-hosted builds.
     `model       always  bus=system  ${bin}/modeld`,
     // Secrets, sealed in DIR/secrets (not the user's ~/.local/share, which a
     // fresh hosted directory shouldn't share), for sociald's sign-ins.
