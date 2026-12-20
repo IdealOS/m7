@@ -224,7 +224,9 @@ impl Setup {
         let drive = list("drive")?
             .into_iter()
             .map(|f| match f.as_str() {
-                Some(p) if !p.is_empty() && !p.starts_with('/') && !p.split('/').any(|s| s == "..") => Ok(p.to_owned()),
+                Some(p) if !p.is_empty() && !p.starts_with('/') && !p.split('/').any(|s| s == "..") => {
+                    Ok(p.to_owned())
+                }
                 _ => Err(at(&"\"drive\" lists paths of files: \"DCIM/100CANON/IMG_0001.JPG\"")),
             })
             .collect::<Result<_, _>>()?;
