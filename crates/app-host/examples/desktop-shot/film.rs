@@ -217,7 +217,7 @@ impl Camera {
         let all = Rect { x: 0.0, y: 0.0, w: self.size.0, h: self.size.1 };
         for mut layer in self.overlay.draw_list().layers {
             if layer.key.0 == CAPTION && shown < 1.0 {
-                layer.effect = Some(Effect { opacity: shown, from: all, to: all });
+                layer.effect = Some(Effect { opacity: shown, from: all, to: all, warp: None });
             }
             layer.key.0 += KEYS;
             list.layers.push(layer);
