@@ -9,6 +9,7 @@
     "autostart": false,
     "permissions": [
       { "capability": "service:print" },
+      { "capability": "service:import" },
       { "type": "Image", "access": ["read", "write"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["desktop.background"] } } }
     ]

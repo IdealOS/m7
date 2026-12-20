@@ -8,7 +8,7 @@
 //! BUNDLE is a built app (apps/NAME/dist/sources.json, or a bundle). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
 //! monitor, network and Bluetooth devices, wakeups (schedd, by the app's clock), remote servers (a fixed stand-in), a terminal whose shell shows a made-up home folder, an
-//! import service with one USB drive, speech from a pretend runtime, the pdf service (when pdf-worker is built
+//! import service with a USB drive if the setup puts files on one, speech from a pretend runtime, the pdf service (when pdf-worker is built
 //! beside this example's folder) and (if asked) mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
 //! database first and says what to click and type before the picture (see [`Setup`]).
@@ -19,7 +19,7 @@
 //! is a changed app (CI commits them, as a record): seeded documents get fixed
 //! ids and times, the system monitor answers with the same minute of samples,
 //! the app's clock stands still at [`NOW`], and nothing shown depends on this
-//! machine (the USB drive has no size).
+//! machine (but the USB drive's size is this disk's: don't show it).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -92,11 +92,16 @@ struct Args {
 /// have: `{"app": "org.idealos.clock", "key": "alarm:1", "in": 3600000}`, due
 /// `in` ms after [`NOW`] (the Activity Monitor's Scheduled tab).
 ///
+/// `drive` lists files on the USB drive (empty ones, by path: a camera's card
+/// is `["DCIM/100CANON/IMG_0001.JPG", ...]`); with none, no drive is plugged in.
+///
 /// The password vault always holds a few made-up logins, unlocked;
 /// `"vault": "locked"` locks it and `"vault": "empty"` leaves it not set up.
 struct Setup {
     docs: Vec<Value>,
     wakeups: Vec<Value>,
+    /// Files on the USB drive, by path; none: unplugged.
+    drive: Vec<String>,
     steps: Vec<Step>,
     mail: bool,
     vault: Vault,
@@ -124,6 +129,7 @@ impl Default for Setup {
         Setup {
             docs: Vec::new(),
             wakeups: Vec::new(),
+            drive: Vec::new(),
             steps: Vec::new(),
             mail: false,
             vault: Vault::Unlocked,
@@ -215,9 +221,17 @@ impl Setup {
                 return Err(at(&"a wakeup is {\"app\": \"...\", \"key\": \"...\", \"in\": ms}"));
             }
         }
+        let drive = list("drive")?
+            .into_iter()
+            .map(|f| match f.as_str() {
+                Some(p) if !p.is_empty() && !p.starts_with('/') && !p.split('/').any(|s| s == "..") => Ok(p.to_owned()),
+                _ => Err(at(&"\"drive\" lists paths of files: \"DCIM/100CANON/IMG_0001.JPG\"")),
+            })
+            .collect::<Result<_, _>>()?;
         Ok(Setup {
             docs: list("docs")?,
             wakeups,
+            drive,
             steps,
             mail,
             vault,
@@ -301,6 +315,11 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     );
     let setup = args.setup.as_deref().map(Setup::read).transpose()?.unwrap_or_default();
     std::fs::create_dir_all(dir)?;
+    for file in &setup.drive {
+        let path = dir.join("drive").join(file);
+        std::fs::create_dir_all(path.parent().unwrap_or(dir))?;
+        std::fs::write(path, b"")?;
+    }
     let socket = dir.join("bus.sock");
 
     // The broker and the services, on their own thread, all in the temporary
@@ -553,8 +572,8 @@ async fn start_services(
     tokio::spawn(btd::serve(claim(protocol::bluetooth::SERVICE).await?, bluetooth));
     let import = importd::Config {
         mounts: dir.join("mounts"),
-        // A folder that isn't there: a drive with no size, the same everywhere.
-        drives: drives::Drives::Dir(dir.join("no-drive")),
+        // A folder that's there only when the setup puts files on the drive.
+        drives: drives::Drives::Dir(dir.join("drive")),
         dir_root: None,
         reader: dir.join("no-reader"),
         zone: importd::photo::Zone::Fixed(0),
