@@ -206,3 +206,41 @@ export function loadButton(bytes: number, state?: LoadState): string | { label: 
   }
   return bytes > 0 ? `Load picture (${megabytes(bytes)})` : "Load picture";
 }
+
+const xmlText = (s: string): string =>
+  s
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+    .replace(/[\t\n\r]/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+/** `feeds` as an OPML 2.0 subscription list, which other readers import. */
+export function opmlOf(feeds: Feed[]): string {
+  const lines = sortedFeeds(feeds).map((f) => {
+    const name = xmlText(feedName(f));
+    const site = f.link ? ` htmlUrl="${xmlText(f.link)}"` : "";
+    return `    <outline type="rss" text="${name}" title="${name}" xmlUrl="${xmlText(f.url)}"${site}/>`;
+  });
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<opml version="2.0">`,
+    `  <head><title>Feeds subscriptions</title></head>`,
+    `  <body>`,
+    ...lines,
+    `  </body>`,
+    `</opml>`,
+    ``,
+  ].join("\n");
+}
+
+/** What an import did, in words: feedd's `import_opml` answer. */
+export function importedText(r: { found?: unknown; added?: unknown }): string {
+  const found = typeof r.found === "number" ? r.found : 0;
+  const added = typeof r.added === "number" ? r.added : 0;
+  const feedsWord = (n: number) => (n === 1 ? "1 feed" : `${n} feeds`);
+  if (added === 0) return found === 1 ? "You already follow its feed." : `You already follow all ${found} of its feeds.`;
+  if (added === found) return `Subscribed to ${feedsWord(added)}.`;
+  return `Subscribed to ${feedsWord(added)}. You already followed the other ${found - added}.`;
+}

@@ -14,6 +14,7 @@ pub mod discover;
 pub mod docs;
 pub mod engine;
 pub mod jsonfeed;
+pub mod opml;
 pub mod rss;
 pub mod state;
 pub mod worker;
@@ -27,7 +28,9 @@ use protocol::BusError;
 use protocol::activity::Activity;
 use protocol::bus::code as bus_code;
 use protocol::db;
-use protocol::feed::{LoadPictureParams, RefreshParams, SERVICE, StatusResult, method};
+use protocol::feed::{
+    ImportOpmlParams, LoadPictureParams, MAX_OPML_BYTES, RefreshParams, SERVICE, StatusResult, method,
+};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 
@@ -134,6 +137,19 @@ impl Shared {
             }
             method::STATUS => Ok(to_value(StatusResult { feeds: self.engine.status() })),
             method::LOAD_PICTURE => self.load_picture(params, None).await,
+            method::IMPORT_OPML => {
+                let p: ImportOpmlParams = parse(params)?;
+                if p.opml.len() > MAX_OPML_BYTES {
+                    return Err(error(bus_code::BAD_REQUEST, "That subscription list is too big."));
+                }
+                match self.engine.import_opml(p.opml).await {
+                    Ok(r) => {
+                        self.wake.notify_one();
+                        Ok(to_value(r))
+                    }
+                    Err(why) => Err(error(bus_code::BAD_REQUEST, why)),
+                }
+            }
             other => Err(error(bus_code::BAD_REQUEST, format!("feed has no method {other:?}"))),
         }
     }

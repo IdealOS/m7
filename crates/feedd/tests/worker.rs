@@ -24,3 +24,14 @@ fn the_worker_says_why_a_feed_isnt_one() {
         Err("a web page that names no feed (not an RSS feed)".into())
     );
 }
+
+#[test]
+fn the_worker_reads_a_subscription_list() {
+    let p = run(br#"<opml version="2.0"><body><outline text="Go" xmlUrl="https://go.dev/blog/feed.atom"/>
+<outline text="Nope" xmlUrl="file:///etc/passwd"/></body></opml>"#)
+    .unwrap();
+    assert!(p.items.is_empty());
+    let subs: Vec<_> = p.subscriptions.iter().map(|s| (s.url.as_str(), s.title.as_str())).collect();
+    assert_eq!(subs, [("https://go.dev/blog/feed.atom", "Go")]);
+    assert!(run(b"<opml><body/></opml>").is_err());
+}
