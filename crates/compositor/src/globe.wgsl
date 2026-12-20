@@ -59,7 +59,7 @@ fn effect(uv: vec2f) -> vec4f {
   let daylight = smoothstep(-0.1, 0.1, mu);
   let lit = day * (0.3 + 0.7 * sqrt(clamp(mu, 0.0, 1.0)));
   // Night lights show where it's dark, the brighter the darker.
-  let dark = night * (1.0 - smoothstep(-0.15, 0.05, mu)) * 1.4;
+  let dark = night * (1.0 - smoothstep(-0.15, 0.05, mu));
   var c = mix(dark, lit, daylight);
   // Air thickens towards the edge, lit by day.
   let rim = pow(1.0 - z, 3.0) * daylight;

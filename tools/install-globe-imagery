@@ -32,9 +32,9 @@ PORT="${2:-22}"
 
 NASA=https://assets.science.nasa.gov/content/dam/science/esd/eo/images
 DAY_URL=$NASA/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x5400x2700.jpg
-DAY_SHA=@DAY_SHA@
+DAY_SHA=1684c4f8f51970dcb4a7451302bf3be17bed657aed9fece6f80d7b191e8afa3d
 NIGHT_URL=$NASA/imagerecords/144000/144898/BlackMarble_2016_01deg.jpg
-NIGHT_SHA=@NIGHT_SHA@
+NIGHT_SHA=d87de751a264e4f8ff69c68de5dab9606daee87a6f15ae743c93200743bd7ec1
 if [ "$HOST" != --local ]; then
 	. "$REPO/tools/_device.sh"
 	require_lease exclusive
