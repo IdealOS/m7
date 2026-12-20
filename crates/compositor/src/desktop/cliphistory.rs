@@ -58,7 +58,11 @@ impl Desktop {
 
 /// Whether `a` and `b` are the same item, in what would be kept of them.
 fn same_item(a: &Clipboard, b: &Clipboard) -> bool {
-    a.text == b.text && a.html == b.html && a.image == b.image && a.sensitive == b.sensitive
+    a.text == b.text
+        && a.html == b.html
+        && a.image == b.image
+        && a.files == b.files
+        && a.sensitive == b.sensitive
 }
 
 /// What history keeps of `clip`, copied in app `app`: None for an item with
@@ -66,7 +70,7 @@ fn same_item(a: &Clipboard, b: &Clipboard) -> bool {
 /// and the clip says so.
 pub(super) fn history_data(clip: &Clipboard, app: Option<&str>) -> Option<Value> {
     let html = clip.html.as_deref().filter(|h| !h.is_empty());
-    if clip.text.is_empty() && html.is_none() && clip.image.is_none() {
+    if clip.text.is_empty() && html.is_none() && !clip.has_items() {
         return None;
     }
     let (text, mut truncated) = cut(&clip.text);
@@ -81,6 +85,14 @@ pub(super) fn history_data(clip: &Clipboard, app: Option<&str>) -> Option<Value>
         data["mime"] = json!(i.mime);
         data["width"] = json!(i.width);
         data["height"] = json!(i.height);
+    }
+    if !clip.files.is_empty() {
+        let files: Vec<Value> = clip
+            .files
+            .iter()
+            .map(|f| json!({"name": f.name, "type": f.mime, "size": f.size, "blob": {"$blob": f.blob}}))
+            .collect();
+        data["files"] = json!(files);
     }
     if let Some(doc) = &clip.doc {
         data["doc"] = json!(doc);

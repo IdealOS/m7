@@ -3,7 +3,10 @@
 // Tick files or folders to import them, or import the row chosen, or the whole
 // thing. Progress shows as it goes, and a finished import can be taken back in
 // one step: it's one change set. A PDF opens in the Reader (Open, or a
-// double-click): importd imports it first, unless it's in already.
+// double-click): importd imports it first, unless it's in already. Copy
+// (Command-C, Edit ▸ Copy) puts the ticked files, or the chosen one, on the
+// clipboard, each read in by importd, to paste into Mail; sources stay
+// read-only, so there's no Cut or Paste here.
 
 import {
   button,
@@ -17,6 +20,7 @@ import {
   onCleanup,
   progressBar,
   request,
+  setClipboard,
   signal,
   stream,
   treeModel,
@@ -24,13 +28,15 @@ import {
   untrack,
   vstack,
   type BrowseResult,
+  type ClipFile,
+  type CopiedFile,
   type Entry,
   type ImportStatus,
   type Sort,
   type Source,
   type UiNode,
 } from "@idealos/sdk";
-import { fileType, iconOf, importable, inside, modifiedText, openable, progress, sizeText, sortEntries, up } from "./places.ts";
+import { copiedText, copyPaths, fileType, iconOf, importable, inside, modifiedText, openable, progress, sizeText, sortEntries, up } from "./places.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
 const IMPORT = "import";
@@ -228,6 +234,37 @@ export function listing(props: ListingProps): UiNode {
       setOpening(false);
     }
   };
+  // Copy: importd reads each file in as a blob (it imports nothing), and the
+  // clipboard holds them, with their names as its text.
+  const [copying, setCopying] = signal(false);
+  const toCopy = () => {
+    const listed = new Map(tree.rows().flatMap((r) => (r.kind === "item" ? [[r.key, r.item.entry] as const] : [])));
+    return copyPaths(ticked(), selected(), (path) => listed.get(path));
+  };
+  const copy = async () => {
+    const src = props.source();
+    const paths = toCopy();
+    if (!src || paths.length === 0 || copying()) return;
+    setCopying(true);
+    const files: ClipFile[] = [];
+    const failed: string[] = [];
+    for (const path of paths) {
+      try {
+        const f = await request<CopiedFile>(IMPORT, "copy_file", { source: src, path }, SLOW);
+        files.push({ name: f.name, mime: f.mime, size: f.size, blob: f.blob });
+      } catch (e) {
+        failed.push(`${path.split("/").pop()}: ${(e as Error).message}`);
+      }
+    }
+    try {
+      if (files.length > 0) await setClipboard({ text: files.map((f) => f.name).join("\n"), files });
+      setMessage(copiedText(files.length, failed));
+    } catch (e) {
+      setMessage(`Couldn't copy: ${(e as Error).message}`);
+    } finally {
+      setCopying(false);
+    }
+  };
   const undo = async () => {
     const set = status()?.change_set;
     if (set === undefined) return;
@@ -243,7 +280,7 @@ export function listing(props: ListingProps): UiNode {
   const now = Date.now();
   const muted = (i: () => Item | undefined) => (i() && !importable(i()!.entry) ? "$muted" : "$text");
   return vstack(
-    { grow: 1, hidden: props.hidden },
+    { grow: 1, hidden: props.hidden, onCopy: () => void copy() },
     hstack(
       { gap: 8, align: "center", padding: [10, 12] },
       label({ text: props.title, weight: "bold", size: 16, grow: 1, truncate: true }),
@@ -299,6 +336,12 @@ export function listing(props: ListingProps): UiNode {
         label: () => (opening() ? "Opening…" : "Open"),
         hidden: () => !selected() || !openable(selected()!.entry),
         onClick: () => selected() && void open(selected()!),
+      }),
+      button({
+        icon: "copy",
+        label: () => (copying() ? "Copying…" : "Copy"),
+        hidden: () => toCopy().length === 0,
+        onClick: () => void copy(),
       }),
       label({
         text: () => (undone() ? "Import undone." : status() ? progress(status()!) : ""),

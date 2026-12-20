@@ -81,8 +81,8 @@ struct Args {
 /// to open it), `{"type": "..."}` types into what has the focus, and
 /// `{"key": "right"}` presses a key (`up`, `down`, `left`, `right`, `enter`,
 /// `escape`, `tab`), `{"paste": {...}}` puts that on the clipboard and presses
-/// Command-V (a clipboard item, but a picture's `"file": "a.jpg"`, beside the
-/// setup file, stands for `"blob"`, its hash: a document in `docs` must hold
+/// Command-V (a clipboard item, but a picture's or a file's `"file": "a.jpg"`,
+/// beside the setup file, stands for `"blob"`, its hash: a document in `docs` must hold
 /// the same file, so db has it), `{"hover": "..."}` leaves the pointer over the text that
 /// says it, last of all;
 /// `{"open": "..."}`, last of all too, clicks it and leaves what that opens (a
@@ -174,10 +174,20 @@ impl Setup {
             .map(|v| match (&v, v.get("type").and_then(Value::as_str)) {
                 _ if v.get("paste").is_some() => {
                     let mut clip = v["paste"].clone();
-                    if let Some(f) = clip.pointer("/image/file").and_then(Value::as_str) {
-                        let bytes = std::fs::read(dir.join(f)).map_err(|e| at(&format!("{f}: {e}")))?;
-                        clip["image"]["blob"] = db::sha256::hex(&bytes).into();
-                        clip["image"].as_object_mut().map(|i| i.remove("file"));
+                    let by_hash = |item: &mut Value| -> Result<(), String> {
+                        let Some(f) = item.get("file").and_then(Value::as_str).map(str::to_owned) else {
+                            return Ok(());
+                        };
+                        let bytes = std::fs::read(dir.join(&f)).map_err(|e| at(&format!("{f}: {e}")))?;
+                        item["blob"] = db::sha256::hex(&bytes).into();
+                        item.as_object_mut().map(|i| i.remove("file"));
+                        Ok(())
+                    };
+                    if let Some(i) = clip.get_mut("image") {
+                        by_hash(i)?;
+                    }
+                    if let Some(Value::Array(files)) = clip.get_mut("files") {
+                        files.iter_mut().try_for_each(by_hash)?;
                     }
                     let clip: protocol::Clipboard =
                         serde_json::from_value(clip).map_err(|e| at(&format!("a paste: {e}")))?;

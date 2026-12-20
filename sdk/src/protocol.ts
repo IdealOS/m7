@@ -918,6 +918,17 @@ export type Clip = {
   installed: boolean;
 };
 
+/** A file on the clipboard. */
+export type ClipFile = {
+  /** Its name, without folders. */
+  name: string;
+  /** Its type, as `type/subtype`. */
+  mime: string;
+  size: number;
+  /** The blob's SHA-256, as in `{"$blob": hash}`. */
+  blob: string;
+};
+
 /** A picture on the clipboard. */
 export type ClipImage = {
   /** The blob's SHA-256, as in `{"$blob": hash}`. */
@@ -938,6 +949,11 @@ export type Clipboard = {
   text: string;
   /** The document it came from, if any. */
   doc?: string | null;
+  /**
+   * Files, each by the blob db holds it in: copied in Files, pasted into
+   * Mail as attachments. `text` holds their names.
+   */
+  files?: ClipFile[];
   /**
    * The same as styled text: an HTML fragment (no scripts run from it; a
    * target cleans it as it would any HTML it shows).
@@ -1073,6 +1089,17 @@ export type Connection = {
   device: string;
   /** Its IPv4 address, with prefix length, if it has one yet. */
   ip4?: string | null;
+};
+
+/** Result of `copy_file`. */
+export type CopiedFile = {
+  /** Its name, without the folders. */
+  name: string;
+  /** Its type, by its name's ending (`application/octet-stream` if unknown). */
+  mime: string;
+  size: number;
+  /** The blob's SHA-256. */
+  blob: string;
 };
 
 /** CPU use, as a fraction of the time (0 to 1) not idle. */

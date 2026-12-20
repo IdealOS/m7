@@ -1275,6 +1275,10 @@ pub struct Clipboard {
     /// through the compositor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ClipImage>,
+    /// Files, each by the blob db holds it in: copied in Files, pasted into
+    /// Mail as attachments. `text` holds their names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<ClipFile>,
     /// A secret, such as a password: it's pasted like any other item, but
     /// clipboard history ([`CLIP_TYPE`]) never keeps it. Whatever the Passwords
     /// app copies is taken as one, whether it says so or not.
@@ -1285,7 +1289,7 @@ pub struct Clipboard {
 /// The type of the documents clipboard history keeps in db: one for each item
 /// copied, but sensitive ones, made by the compositor as it's copied. Each holds
 /// `text`, and may hold `html`, `image` (`{"$blob": hash}` with `mime`, `width`
-/// and `height`), `doc`, `app` (the id of the app it was copied in), and
+/// and `height`), `files` (`{name, type, size, blob: {"$blob": hash}}` each), `doc`, `app` (the id of the app it was copied in), and
 /// `truncated` (true when text or HTML was cut to [`CLIP_HISTORY_TEXT`]). The
 /// Clipboard app shows them; dbd erases deleted ones for good after a week.
 pub const CLIP_TYPE: &str = "Clip";
@@ -1308,13 +1312,39 @@ pub struct ClipImage {
     pub height: u32,
 }
 
+/// A file on the clipboard.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ClipFile {
+    /// Its name, without folders.
+    pub name: String,
+    /// Its type, as `type/subtype`.
+    pub mime: String,
+    pub size: u64,
+    /// The blob's SHA-256, as in `{"$blob": hash}`.
+    pub blob: String,
+}
+
+/// Most files on the clipboard at once.
+pub const MAX_CLIP_FILES: usize = 100;
+
 /// Most bytes of `text` or `html` on the clipboard.
 pub const MAX_CLIP_TEXT: usize = 8 << 20;
 
 /// Widest or tallest picture on the clipboard, in pixels.
 pub const MAX_CLIP_SIDE: u32 = 32_768;
 
+/// Whether `s` is a SHA-256 in lowercase hex, as blobs are named.
+fn is_hash(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 impl Clipboard {
+    /// Whether it holds something only an app can paste: a picture or files.
+    pub fn has_items(&self) -> bool {
+        self.image.is_some() || !self.files.is_empty()
+    }
+
     /// Plain text, with no other forms.
     pub fn text(text: String) -> Clipboard {
         Clipboard { text, ..Clipboard::default() }
@@ -1328,8 +1358,7 @@ impl Clipboard {
             return Err(format!("clipboard text is at most {MAX_CLIP_TEXT} bytes"));
         }
         if let Some(i) = &self.image {
-            if i.blob.len() != 64 || !i.blob.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            {
+            if !is_hash(&i.blob) {
                 return Err("an image's blob is a SHA-256 in lowercase hex".into());
             }
             if !matches!(i.mime.as_str(), "image/png" | "image/jpeg" | "image/gif" | "image/webp") {
@@ -1337,6 +1366,26 @@ impl Clipboard {
             }
             if i.width == 0 || i.height == 0 || i.width > MAX_CLIP_SIDE || i.height > MAX_CLIP_SIDE {
                 return Err(format!("a {}x{} image", i.width, i.height));
+            }
+        }
+        if self.files.len() > MAX_CLIP_FILES {
+            return Err(format!("at most {MAX_CLIP_FILES} files go on the clipboard"));
+        }
+        for f in &self.files {
+            if !is_hash(&f.blob) {
+                return Err("a file's blob is a SHA-256 in lowercase hex".into());
+            }
+            if f.name.trim().is_empty()
+                || f.name.len() > 255
+                || f.name.chars().any(|c| c.is_control() || c == '/' || c == '\\')
+            {
+                return Err(format!("a file can't be called {:?}", f.name));
+            }
+            let part = |p: &str| {
+                !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&b))
+            };
+            if f.mime.len() > 255 || !f.mime.split_once('/').is_some_and(|(a, b)| part(a) && part(b)) {
+                return Err(format!("a file's type can't be {:?}", f.mime));
             }
         }
         Ok(())

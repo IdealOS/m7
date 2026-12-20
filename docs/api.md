@@ -1095,8 +1095,8 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `open_window` | `{title, width?, height?, style?, floating?, widget?, x?, y?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
 | `commit` | `{window, ops}` | null, or `{style_errors: [{node, errors}]}` if a node's `style` has mistakes |
 | `answer_close` | `{window, answer}`: `holding` or `refuse` | null: what the app does about a `close` event, other than closing the window |
-| `get_clipboard` | none | `{text, doc?, html?, image?}` (needs `clipboard`) |
-| `set_clipboard` | `{text, doc?, html?, image?}` | null |
+| `get_clipboard` | none | `{text, doc?, html?, image?, files?}` (needs `clipboard`) |
+| `set_clipboard` | `{text, doc?, html?, image?, files?}` (`files`: `{name, mime, size, blob}` each, at most 100) | null |
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
 | `window_actions` | none | `{window?, title, actions: [{action, label, keys?, enabled}]}`: what the app of the window behind the assistant does there. Only the assistant may ask |
 | `run_action` | `{window, action}` | `{action, by}`: hides the assistant and has that window's app do one of its actions (`by` is `app`, or `none` if it can't now). Only the assistant may ask |
@@ -1769,7 +1769,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `onCut` and `onPaste` (Command or Ctrl with C, X or V where the focus isn't
   text: the compositor's `copy`, `cut` and `paste` events, heard by the nearest
   listening node as keys are; a copy or cut from a selectable list carries
-  `{rows}`, its selected ranges, and a paste `{text, doc, html?, image?}`, the clipboard,
+  `{rows}`, its selected ranges, and a paste `{text, doc, html?, image?, files?}`, the clipboard,
   which needs no `clipboard` capability), and a node that
   takes `onClick` can take `drag` (`{group, rank}`), with `onDragDrop(target)`
   hearing the `dropTarget` it was let go on. A text widget given a `control` from

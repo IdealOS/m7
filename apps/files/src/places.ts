@@ -301,3 +301,23 @@ export function progress(s: ImportStatus): string {
   const head = s.running ? `Importing ${s.done} of ${s.total}` : `Done: ${countText(s.total, "file", "files")}`;
   return `${head} · ${parts.join(", ")}`;
 }
+
+/** Most files one Copy takes. */
+export const MAX_COPY = 20;
+
+/**
+ * The files Copy puts on the clipboard, as paths: the ticked ones that are
+ * files (`entryOf` finds each, if it's listed), else the chosen row if it's a
+ * file. Folders aren't copied. At most {@link MAX_COPY}.
+ */
+export function copyPaths(ticked: Iterable<string>, chosen: { path: string; entry: Entry } | undefined, entryOf: (path: string) => Entry | undefined): string[] {
+  const t = [...ticked].filter((p) => entryOf(p)?.kind !== undefined && entryOf(p)?.kind !== "folder");
+  const paths = t.length > 0 ? t : chosen && chosen.entry.kind !== "folder" ? [chosen.path] : [];
+  return paths.slice(0, MAX_COPY);
+}
+
+/** What Copy says when it's done: `copied` files on the clipboard, and what failed. */
+export function copiedText(copied: number, failed: readonly string[]): string {
+  const done = copied > 0 ? `Copied ${countText(copied, "file", "files")}: paste ${copied === 1 ? "it" : "them"} into a message in Mail.` : "";
+  return failed.length > 0 ? `${done}${done ? " " : ""}Couldn't copy ${failed.join("; ")}` : done;
+}

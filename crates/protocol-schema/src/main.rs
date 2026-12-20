@@ -287,6 +287,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::OpenPathParams>();
     g.subschema_for::<protocol::import::OpenFileParams>();
     g.subschema_for::<protocol::import::OpenResult>();
+    g.subschema_for::<protocol::import::CopiedFile>();
     g.subschema_for::<protocol::progress::Part>();
     g.subschema_for::<protocol::mail::MailStatus>();
     g.subschema_for::<protocol::mail::ConnectParams>();

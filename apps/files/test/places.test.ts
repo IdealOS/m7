@@ -5,6 +5,9 @@ import { test } from "node:test";
 
 import type { Entry, ImportStatus, UsbDrive } from "@idealos/sdk";
 import {
+  copiedText,
+  copyPaths,
+  MAX_COPY,
   addressOf,
   computerKey,
   driveName,
@@ -150,4 +153,21 @@ test("only a PDF opens from here, in the Reader", () => {
   assert.equal(openable(entry("Plan.pdf", "pdf")), true);
   assert.equal(openable(entry("Notes.md", "text")), false);
   assert.equal(openable(entry("Trip", "folder")), false);
+});
+
+test("Copy takes the ticked files, else the chosen one, never folders", () => {
+  const file = (name: string): Entry => ({ name, kind: "pdf", size: 10, modified: 0 }) as Entry;
+  const folder = (name: string): Entry => ({ name, kind: "folder", size: 0, modified: 0 }) as Entry;
+  const listed = new Map<string, Entry>([["a.pdf", file("a.pdf")], ["Trips", folder("Trips")], ["Trips/b.pdf", file("b.pdf")]]);
+  const entryOf = (p: string) => listed.get(p);
+  assert.deepEqual(copyPaths(["a.pdf", "Trips", "Trips/b.pdf"], undefined, entryOf), ["a.pdf", "Trips/b.pdf"]);
+  assert.deepEqual(copyPaths([], { path: "a.pdf", entry: file("a.pdf") }, entryOf), ["a.pdf"]);
+  assert.deepEqual(copyPaths([], { path: "Trips", entry: folder("Trips") }, entryOf), [], "a folder isn't copied");
+  assert.deepEqual(copyPaths(["Trips"], { path: "a.pdf", entry: file("a.pdf") }, entryOf), ["a.pdf"], "only folders ticked: the chosen file");
+  assert.deepEqual(copyPaths(["gone.pdf"], undefined, entryOf), [], "not listed");
+  const many = Array.from({ length: 30 }, (_, i) => `${i}.pdf`);
+  assert.equal(copyPaths(many, undefined, () => file("x.pdf")).length, MAX_COPY);
+  assert.equal(copiedText(2, []), "Copied 2 files: paste them into a message in Mail.");
+  assert.equal(copiedText(1, []), "Copied 1 file: paste it into a message in Mail.");
+  assert.equal(copiedText(0, ["big.mov: it is over 25 MB"]), "Couldn't copy big.mov: it is over 25 MB");
 });

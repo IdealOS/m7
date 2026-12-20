@@ -67,6 +67,11 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `undo`   | [`crate::db::UndoParams`] | [`crate::db::UndoResult`]: an import taken back |
 /// | `open`   | [`OpenPathParams`] | [`OpenResult`]: the file is a document (imported now, or before) and is open in the app for its type |
 /// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
+/// | `copy_file` | [`OpenPathParams`] | [`CopiedFile`]: the file, read in as a blob, for the clipboard |
+///
+/// `copy_file` reads one file of at most [`MAX_COPY_FILE_BYTES`] into db as a
+/// blob and imports nothing: Files copies it so it can be pasted (into Mail, as
+/// an attachment). Sources stay read-only.
 ///
 /// `open` and `open_file` import one file as an import does, unless a
 /// document of the same contents is there already, and then ask session to
@@ -98,6 +103,54 @@ pub mod method {
     pub const FIND_COVERS: &str = "find_covers";
     pub const OPEN: &str = "open";
     pub const OPEN_FILE: &str = "open_file";
+    pub const COPY_FILE: &str = "copy_file";
+}
+
+/// The largest file `copy_file` reads, in bytes: what Gmail sends.
+pub const MAX_COPY_FILE_BYTES: u64 = 25 * 1000 * 1000;
+
+/// Result of `copy_file`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CopiedFile {
+    /// Its name, without the folders.
+    pub name: String,
+    /// Its type, by its name's ending (`application/octet-stream` if unknown).
+    pub mime: String,
+    pub size: u64,
+    /// The blob's SHA-256.
+    pub blob: String,
+}
+
+/// A file's type by the ending of its `name`: the common ones, else
+/// `application/octet-stream`.
+pub fn mime_of(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "heic" => "image/heic",
+        "pdf" => "application/pdf",
+        "txt" | "text" | "log" => "text/plain",
+        "md" | "markdown" => "text/markdown",
+        "csv" => "text/csv",
+        "html" | "htm" => "text/html",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _ => "application/octet-stream",
+    }
 }
 
 /// The largest file `open_file` takes, in bytes (Gmail's attachments are at

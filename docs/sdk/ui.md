@@ -300,8 +300,10 @@ select all with the same shortcuts, the Edit menu and a secondary click, through
 the same clipboard. The clipboard can hold a picture as well as text
 (`setClipboard({text, image})`, the picture by its blob): a paste brings every
 form in `PasteEvent`, and a text field or area with `onPaste` hears a pasted
-picture (it can't type one in), as the Editor does to put it in a document.
-Photos copies the photo it shows. A page's copied text has a new line between blocks and at each
+picture or files (it can't type them in), as the Editor does to put it in a document.
+Photos copies the photo it shows. Files copies files (`files`, each by its blob,
+read in by importd's `copy_file`; drives and shares stay read-only), which Mail
+compose takes as attachments, as it does a picture. A page's copied text has a new line between blocks and at each
 `<br>`, and leaves out list bullets. It goes as styled text too (`html`): a
 clean fragment of its paragraphs, headings, list items, bold, italic, code and
 web links, written afresh from the laid-out page. A text area with

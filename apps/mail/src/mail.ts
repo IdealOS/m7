@@ -355,13 +355,17 @@ export function freeName(name: string, taken: readonly string[]): string {
 }
 
 /** The files a paste adds to draft files `have`: its picture, if it has one,
- * named for its type ("Picture.jpg"). None if there's no room for more. */
+ * named for its type ("Picture.jpg"), and its files (copied in Files), by
+ * their names. Only as many as there's room for. */
 export function pastedFiles(e: PasteEvent, have: readonly DraftFile[]): DraftFile[] {
   const added: DraftFile[] = [];
   const names = () => [...have, ...added].map((f) => f.name);
   if (e.image) {
     const end = PICTURE_ENDINGS[e.image.mime] ?? "img";
     added.push({ name: freeName(`Picture.${end}`, names()), type: e.image.mime, blob: e.image.blob });
+  }
+  for (const f of e.files ?? []) {
+    added.push({ name: freeName(f.name, names()), type: f.mime, blob: f.blob, size: f.size });
   }
   return added.slice(0, Math.max(0, MAX_DRAFT_FILES - have.length));
 }
