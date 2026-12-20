@@ -1,21 +1,23 @@
-//! A WebP or still GIF made into a picture the compositor can show. The
+//! A WebP, still GIF or HEIC made into a picture the compositor can show. The
 //! compositor decodes only JPEG and PNG, so `import-reader` decodes a WebP
-//! (`image-webp`) or the first frame of a GIF (`gif`), both pure Rust, and
-//! encodes it again: a JPEG (quality [`QUALITY`]) when every pixel is opaque, a
-//! PNG where any is see-through. The copy is upright (its EXIF orientation is
-//! applied, since a copy carries no EXIF of its own), and its thumbnail is made
-//! from the same pixels. The original stays the `Image`'s `blob`; the copy is
-//! its `display`.
+//! (`image-webp`) or the first frame of a GIF (`gif`), both pure Rust, or a
+//! HEIC with libheif where the system has it ([`crate::heif`]), and encodes it
+//! again: a JPEG (quality [`QUALITY`]) when every pixel is opaque, a PNG where
+//! any is see-through. The copy is upright (a WebP's or GIF's EXIF orientation
+//! is applied, since a copy carries no EXIF of its own; libheif turns a HEIC
+//! itself), and its thumbnail is made from the same pixels. The original stays
+//! the `Image`'s `blob`; the copy is its `display`.
 //!
 //! Everything is held whole in memory, so a picture of more than [`MAX_PIXELS`]
 //! is refused before anything is decoded: 32 MP as RGBA is 128 MB, a third of
 //! the reader's memory.
 
+use crate::heif::{self, Heif};
 use crate::thumb::{self, Rgb};
 
-/// The JPEG quality of a display copy, 1 to 100 (as HEIC's will be).
+/// The JPEG quality of a display copy, 1 to 100.
 pub const QUALITY: u8 = 85;
-/// The largest picture converted, in pixels (a GIF's whole screen, or a WebP).
+/// The largest picture converted, in pixels (a GIF's whole screen, a WebP or a HEIC).
 pub const MAX_PIXELS: u64 = 32_000_000;
 /// What a decoder may allocate for one frame, beyond the pixels themselves.
 const DECODER_BYTES: u64 = 160 * 1024 * 1024;
@@ -25,6 +27,7 @@ const DECODER_BYTES: u64 = 160 * 1024 * 1024;
 pub enum Source {
     Webp,
     Gif,
+    Heic,
 }
 
 impl Source {
@@ -33,9 +36,17 @@ impl Source {
             Some(Source::Gif)
         } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
             Some(Source::Webp)
+        } else if heif::is_heic(bytes) {
+            Some(Source::Heic)
         } else {
             None
         }
+    }
+
+    /// What `bytes` are, of those this system can convert: a HEIC only where
+    /// there's libheif (`heif`). Elsewhere a HEIC is left as it is.
+    pub fn convertible(bytes: &[u8], heif: Option<&Heif>) -> Option<Source> {
+        Source::of(bytes).filter(|s| *s != Source::Heic || heif.is_some())
     }
 }
 
@@ -60,14 +71,27 @@ struct Rgba {
     data: Vec<u8>,
 }
 
-/// Convert a WebP or GIF (`bytes`) for showing, turned as EXIF `orientation`
-/// (1 to 8) says. `own_thumb_bytes` is the largest copy that may be its own
-/// thumbnail.
-pub fn convert(bytes: &[u8], orientation: u16, own_thumb_bytes: u64) -> Result<Converted, String> {
+/// Convert a WebP, GIF or (with `heif`) HEIC in `bytes` for showing, turned as
+/// EXIF `orientation` (1 to 8) says. `own_thumb_bytes` is the largest copy
+/// that may be its own thumbnail.
+pub fn convert(
+    bytes: &[u8],
+    orientation: u16,
+    own_thumb_bytes: u64,
+    heif: Option<&Heif>,
+) -> Result<Converted, String> {
     let img = match Source::of(bytes) {
         Some(Source::Webp) => decode_webp(bytes)?,
         Some(Source::Gif) => decode_gif(bytes)?,
-        None => return Err("not a WebP or GIF".into()),
+        Some(Source::Heic) => match heif.ok_or("no HEIC decoder on this system")?.decode(bytes, too_big)? {
+            d if d.alpha => Rgba { width: d.width, height: d.height, data: d.data },
+            d => {
+                // Most HEICs: opaque, decoded as RGB, a quarter smaller than RGBA.
+                let rgb = thumb::orient(Rgb { width: d.width, height: d.height, data: d.data }, orientation);
+                return finish(thumb::encode_jpeg(&rgb, QUALITY)?, false, rgb, own_thumb_bytes);
+            }
+        },
+        None => return Err("not a WebP, GIF or HEIC".into()),
     };
     let see_through = img.data.as_chunks::<4>().0.iter().any(|p| p[3] != 255);
     let (display, rgb) = if see_through {
@@ -78,6 +102,11 @@ pub fn convert(bytes: &[u8], orientation: u16, own_thumb_bytes: u64) -> Result<C
         let rgb = thumb::orient(opaque(img), orientation);
         (thumb::encode_jpeg(&rgb, QUALITY)?, rgb)
     };
+    finish(display, see_through, rgb, own_thumb_bytes)
+}
+
+/// A converted picture's display copy and the thumbnail made from its pixels.
+fn finish(display: Vec<u8>, see_through: bool, rgb: Rgb, own_thumb_bytes: u64) -> Result<Converted, String> {
     let (width, height) = (rgb.width, rgb.height);
     let own = thumb::small_enough(width, height) && display.len() as u64 <= own_thumb_bytes;
     let thumb = if own {
@@ -268,7 +297,7 @@ mod tests {
     #[test]
     fn an_opaque_webp_becomes_a_jpeg_with_a_thumbnail() {
         let webp = sample::webp(800, 600, |x, _| if x < 400 { [200, 0, 0, 255] } else { [0, 0, 200, 255] });
-        let c = convert(&webp, 1, OWN).unwrap();
+        let c = convert(&webp, 1, OWN, None).unwrap();
         assert!(!c.png && c.display.starts_with(&[0xff, 0xd8, 0xff]));
         assert_eq!((c.width, c.height), (800, 600));
         let (w, h, px) = decoded(&c);
@@ -281,7 +310,7 @@ mod tests {
     #[test]
     fn a_see_through_webp_becomes_a_png_and_keeps_its_alpha() {
         let webp = sample::webp(40, 20, |x, _| if x < 20 { [0, 0, 0, 0] } else { [10, 200, 10, 255] });
-        let c = convert(&webp, 1, OWN).unwrap();
+        let c = convert(&webp, 1, OWN, None).unwrap();
         assert!(c.png && c.display.starts_with(b"\x89PNG"));
         let (w, h, px) = decoded(&c);
         assert_eq!((w, h), (40, 20));
@@ -296,12 +325,12 @@ mod tests {
         // with red at the top right.
         let webp =
             sample::webp(3, 2, |x, y| if (x, y) == (0, 0) { [255, 0, 0, 0] } else { [0, 0, 255, 255] });
-        let c = convert(&webp, 6, OWN).unwrap();
+        let c = convert(&webp, 6, OWN, None).unwrap();
         let (w, h, px) = decoded(&c);
         assert_eq!((w, h), (2, 3));
         assert_eq!(px[4 + 3], 0, "the see-through corner is at the top right");
         let opaque = sample::webp(300, 200, |_, _| [9, 9, 9, 255]);
-        let c = convert(&opaque, 8, OWN).unwrap();
+        let c = convert(&opaque, 8, OWN, None).unwrap();
         assert_eq!((c.width, c.height), (200, 300));
     }
 
@@ -309,7 +338,7 @@ mod tests {
     fn a_gif_shows_its_first_frame_where_it_sits() {
         // Two frames; the first covers the left half, so the right is see-through.
         let g = sample::gif(20, 10, &[(0, 0, 10, 10, [250, 0, 0]), (0, 0, 20, 10, [0, 250, 0])]);
-        let c = convert(&g, 1, OWN).unwrap();
+        let c = convert(&g, 1, OWN, None).unwrap();
         assert!(c.png, "the uncovered half is see-through");
         let (w, h, px) = decoded(&c);
         assert_eq!((w, h), (20, 10));
@@ -317,7 +346,7 @@ mod tests {
         assert_eq!(px[15 * 4 + 3], 0);
         // A frame covering its whole screen is a JPEG.
         let full = sample::gif(500, 400, &[(0, 0, 500, 400, [0, 0, 250])]);
-        let c = convert(&full, 1, OWN).unwrap();
+        let c = convert(&full, 1, OWN, None).unwrap();
         assert!(!c.png);
         assert!(c.thumb.is_ok(), "{:?}", c.thumb);
     }
@@ -325,20 +354,49 @@ mod tests {
     #[test]
     fn broken_and_huge_pictures_fail_alone() {
         let webp = sample::webp(64, 64, |_, _| [1, 2, 3, 255]);
-        assert!(convert(&webp[..webp.len() / 2], 1, OWN).is_err(), "a WebP cut short");
+        assert!(convert(&webp[..webp.len() / 2], 1, OWN, None).is_err(), "a WebP cut short");
         let g = sample::gif(64, 64, &[(0, 0, 64, 64, [1, 2, 3])]);
-        assert!(convert(&g[..g.len() - 12], 1, OWN).is_err(), "a GIF cut short");
-        assert!(convert(b"GIF89a", 1, OWN).is_err());
-        assert!(convert(b"\x89PNG\r\n\x1a\n", 1, OWN).is_err(), "not ours to convert");
+        assert!(convert(&g[..g.len() - 12], 1, OWN, None).is_err(), "a GIF cut short");
+        assert!(convert(b"GIF89a", 1, OWN, None).is_err());
+        assert!(convert(b"\x89PNG\r\n\x1a\n", 1, OWN, None).is_err(), "not ours to convert");
         // A GIF claiming a 65535 x 65535 screen asks for 17 GB: refused unread.
         let mut huge = sample::gif(64, 64, &[(0, 0, 64, 64, [1, 2, 3])]);
         huge[6..10].copy_from_slice(&[0xff; 4]);
-        let e = convert(&huge, 1, OWN).unwrap_err();
+        let e = convert(&huge, 1, OWN, None).unwrap_err();
         assert!(e.contains("too big"), "{e}");
         // So is a frame that big, on a small screen.
         let mut wide = sample::gif(64, 64, &[(0, 0, 64, 64, [1, 2, 3])]);
         let at = wide.windows(1).position(|b| b == [0x2c]).unwrap();
         wide[at + 5..at + 9].copy_from_slice(&[0xff; 4]);
-        assert!(convert(&wide, 1, OWN).unwrap_err().contains("too big"));
+        assert!(convert(&wide, 1, OWN, None).unwrap_err().contains("too big"));
+    }
+
+    /// The colour at (x, y) of a JPEG copy: 'r' red, 'b' blue.
+    fn colour(c: &Converted, x: u32, y: u32) -> char {
+        let (w, _, px) = decoded(c);
+        let i = ((y * w + x) * 3) as usize;
+        if px[i] > px[i + 2] { 'r' } else { 'b' }
+    }
+
+    #[test]
+    fn a_heic_becomes_an_upright_jpeg_where_there_is_libheif() {
+        use crate::heif::sample;
+        // Without libheif, a HEIC isn't converted at all: it's left as before.
+        assert_eq!(Source::of(sample::UPRIGHT), Some(Source::Heic));
+        assert_eq!(Source::convertible(sample::UPRIGHT, None), None);
+        assert!(convert(sample::UPRIGHT, 1, OWN, None).unwrap_err().contains("no HEIC decoder"));
+        let Some(heif) = sample::heif() else { return };
+        assert_eq!(Source::convertible(sample::UPRIGHT, Some(heif)), Some(Source::Heic));
+
+        let c = convert(sample::UPRIGHT, 1, OWN, Some(heif)).unwrap();
+        assert!(!c.png && c.display.starts_with(&[0xff, 0xd8]));
+        assert_eq!((c.width, c.height), (96, 64));
+        assert_eq!((colour(&c, 4, 4), colour(&c, 90, 4), colour(&c, 4, 60)), ('r', 'b', 'b'));
+        assert_eq!(c.thumb, Err(String::new()), "small enough to be its own thumbnail");
+
+        // Turned a quarter clockwise by its irot: the red quarter is top right.
+        let c = convert(sample::TURNED, 1, OWN, Some(heif)).unwrap();
+        assert_eq!((c.width, c.height), (64, 96));
+        assert_eq!((colour(&c, 60, 4), colour(&c, 4, 4), colour(&c, 60, 90)), ('r', 'b', 'b'));
     }
 }
