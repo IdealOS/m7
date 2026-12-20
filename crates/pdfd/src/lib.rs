@@ -511,7 +511,7 @@ pub async fn fetch(bus: &Client, who: &str, doc: &str, types: &[&str]) -> Result
         return Err(error(bus_code::BAD_REQUEST, format!("{doc} is a {}, not a {wanted}", found.doc_type)));
     }
     // A picture printed is the one shown: a WebP's or GIF's display copy.
-    let shown = Some("display").filter(|_| found.doc_type == "Image" && found.data.get("display").is_some());
+    let shown = (found.doc_type == "Image" && found.data.get("display").is_some()).then_some("display");
     let hash = found
         .data
         .get(shown.unwrap_or("blob"))
