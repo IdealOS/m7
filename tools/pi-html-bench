@@ -15,6 +15,11 @@
 # column then shares the GPU with the screen). It leaves
 # /data/<branch>/bin/html-bench and the reports under /data/<branch>/html-bench.
 #
+# Then it adds what each quad shader compiled to on the device's GPU (html-bench
+# --shaders with Mesa's V3D_DEBUG=shaderdb, through tools/shader-stats.ts): on the
+# Pi 4, one on 2 threads, not 4, is slower for every pixel it draws. On a GPU
+# other than V3D (QEMU) there are no numbers and the report has no such table.
+#
 # It times a benchmark, so on a real device it needs this checkout's exclusive
 # lease first (tools/pi-claim). A run takes under a minute.
 set -eu
@@ -80,6 +85,9 @@ OUT="$REPO/image/output/reports/html-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-
 } | tee "$OUT.md"
 status=$(cat "$OUT.status")
 rm -f "$OUT.status"
+# Mesa's shader cache off, so that it compiles, and prints, every shader.
+remote "cd /tmp && QUAD_SHADER_NAMES=1 MESA_SHADER_CACHE_DISABLE=true V3D_DEBUG=shaderdb '$DIR/bin/html-bench' --shaders 2>&1" |
+	node "$REPO/tools/shader-stats.ts" | tee -a "$OUT.md" || echo "No quad shader numbers: html-bench --shaders failed."
 remote "cp /dev/stdin '$DIR/html-bench/$STAMP.md'" <"$OUT.md" || true
 echo "Saved $OUT.md (also on the device in $DIR/html-bench)."
 echo "Left on $HOST: $DIR/bin/html-bench and $DIR/html-bench/."

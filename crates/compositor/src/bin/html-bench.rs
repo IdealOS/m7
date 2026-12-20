@@ -38,6 +38,10 @@
 //! frame (the slowest are text met for the first time, shaped and uploaded).
 //! Their pictures get pixels as the desktop gives them once loaded. With
 //! `HTML_BENCH_SHOTS=DIR`, each page's last frame is saved there as a PNG.
+//!
+//! `--shaders` only makes the renderer, which compiles its shaders, and stops:
+//! with `QUAD_SHADER_NAMES=1` and, on the Pi, `V3D_DEBUG=shaderdb`, what each
+//! quad shader compiled to, threads included (see tools/pi-html-bench).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -160,6 +164,7 @@ fn main() {
     let mut runs = 7;
     let mut trace = false;
     let mut threads = 0;
+    let mut shaders = false;
     let mut only: Vec<String> = Vec::new();
     let mut dirs: Vec<String> = Vec::new();
     let mut args = std::env::args().skip(1);
@@ -169,12 +174,13 @@ fn main() {
             "--email" => only.push(args.next().expect("--email NAME")),
             "--dir" => dirs.push(args.next().expect("--dir DIR")),
             "--trace" => trace = true,
+            "--shaders" => shaders = true,
             "--threads" => {
                 threads = args.next().and_then(|n| n.parse().ok()).filter(|&n| n > 0).expect("--threads N")
             }
             other => {
                 eprintln!(
-                    "usage: html-bench [--runs N] [--email NAME]... [--dir DIR]... [--trace] [--threads N] (not {other})"
+                    "usage: html-bench [--runs N] [--email NAME]... [--dir DIR]... [--trace] [--threads N] [--shaders] (not {other})"
                 );
                 std::process::exit(2);
             }
@@ -190,6 +196,9 @@ fn main() {
             None
         }
     };
+    if shaders {
+        return;
+    }
     // Emails of one's own (`--dir`, every .html in it): kept out of the repo.
     let mut own: Vec<(String, String)> = Vec::new();
     for dir in &dirs {

@@ -1051,6 +1051,11 @@ impl Renderer {
         let gradient_attributes = wgpu::vertex_attr_array![
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
         ];
+        // With QUAD_SHADER_NAMES set, each quad pipeline's fragment entry point
+        // is printed (stderr) just before it's made: on the Pi, Mesa compiles it
+        // then, and with V3D_DEBUG=shaderdb prints its numbers, threads among
+        // them, under no name of ours (html-bench --shaders, tools/pi-html-bench).
+        let shader_names = std::env::var_os("QUAD_SHADER_NAMES").is_some();
         let quad_pipeline = |label,
                              layout: &wgpu::PipelineLayout,
                              vertex_entry,
@@ -1058,6 +1063,9 @@ impl Renderer {
                              blend,
                              stride,
                              attributes: &[wgpu::VertexAttribute]| {
+            if shader_names {
+                eprintln!("quad shader: {entry_point}");
+            }
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(layout),
