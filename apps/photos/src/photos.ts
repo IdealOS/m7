@@ -143,6 +143,14 @@ export function rowsByMonth(photos: readonly Photo[], cols: number): Row[] {
   return rows;
 }
 
+/** An album's photos (in its order) as rows of `cols`, with no months. */
+export function rowsInOrder(count: number, cols: number): Row[] {
+  const n = Math.max(1, Math.floor(cols));
+  const rows: Row[] = [];
+  for (let start = 0; start < count; start += n) rows.push({ start, count: Math.min(n, count - start) });
+  return rows;
+}
+
 /** The row holding the photo at `index`, or -1. */
 export function rowOf(rows: readonly Row[], index: number): number {
   return rows.findIndex((r) => index >= r.start && index < r.start + r.count);

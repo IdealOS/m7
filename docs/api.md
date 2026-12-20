@@ -114,7 +114,7 @@ to try again, which looks for it in Gmail first.
 Deleted mail (Email, Thread, Label and MailAccount) is the exception: Gmail has it,
 so dbd erases it for good a week after it was deleted.
 
-**System types** have JSON Schemas (`schemas/`): App, Contact, Email, Image,
+**System types** have JSON Schemas (`schemas/`): Album, App, Contact, Email, Image,
 Message, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are
 checked against them.
 
