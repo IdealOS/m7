@@ -191,7 +191,7 @@ impl Desktop {
                 .items
                 .iter()
                 .filter_map(|item| match item {
-                    crate::html::Item::Image { rect, cid }
+                    crate::html::Item::Image { rect, cid, .. }
                         if rect.y < hi && rect.y + rect.h > lo && pending.remove(cid) =>
                     {
                         Some(cid.clone())

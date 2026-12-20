@@ -58,6 +58,13 @@ fn shown(path: &str) -> (Scene, Layout) {
 #[bench::mail_newsletter(shown("corpus/mail/newsletter.html"))]
 // A long help page, as the help window shows it (#706).
 #[bench::help_terminal_osctl(shown("corpus/help/terminal-osctl.html"))]
+// The stress pages (fixtures/html/stress): the newer drawing in bulk.
+#[bench::stress_corners(shown("stress/corners.html"))]
+#[bench::stress_pictures(shown("stress/pictures.html"))]
+#[bench::stress_shadows(shown("stress/shadows.html"))]
+#[bench::stress_gradients(shown("stress/gradients.html"))]
+#[bench::stress_borders(shown("stress/borders.html"))]
+#[bench::stress_mixed(shown("stress/mixed.html"))]
 fn scroll((mut scene, mut layout): (Scene, Layout)) -> usize {
     let mut items = 0;
     for frame in 1..=FRAMES {

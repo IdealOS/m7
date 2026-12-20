@@ -16,11 +16,14 @@ use glyphon::{AttrsList, Buffer, FontSystem, LayoutLine, Metrics, ShapeLine, Sha
 use protocol::{NodeId, Props};
 use rustc_hash::FxHashMap;
 use serde_json::Value;
-use simplehtml::layout::{self as hl, Measure, Paint};
+use simplehtml::layout::{self as hl, Corners, GradientShape as HlShape, Measure, Paint};
 use simplehtml::style::{BorderStyle, Family};
 use simplehtml::{Doc, Limits};
 
-use crate::scene::{Align, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
+use crate::scene::{
+    Align, ColorStop, Extent, Gradient, GradientShape, ImageItem, Inset, Layer, Length, QuadItem, Rect, Rgba,
+    StopAt, TextItem,
+};
 use crate::style::{Font, Style};
 
 /// A node's `doc` prop as a tree, if it is one and within the limits, taken
@@ -72,6 +75,8 @@ pub enum Item {
         border_color: Rgba,
         border_width: f32,
         radius: f32,
+        /// Which corners are square whatever the radius ([`QuadItem::square`]).
+        square: u8,
     },
     /// A run of text on one line: `rect` is its line box, top left where the
     /// renderer starts the line.
@@ -88,6 +93,32 @@ pub enum Item {
     Image {
         rect: Rect,
         cid: String,
+        /// Its corners' radius (one for all, as the image shader rounds).
+        radius: f32,
+        /// The part of the picture drawn over `rect` ([`ImageItem::uv`]).
+        uv: Rect,
+    },
+    /// A box's shadow (`box-shadow`, first-party pages): `rect` is all it
+    /// covers, its blur CSS's blur radius (see [`shadow`]).
+    Shadow {
+        rect: Rect,
+        color: Rgba,
+        radius: f32,
+        square: u8,
+        blur: f32,
+        inset: Option<Inset>,
+        /// For an outer shadow, where it never shows: under its box (its
+        /// border box, in from each side by its largest corner radius), as
+        /// CSS clips it. Left undrawn, so the shader doesn't shade pixels
+        /// the box hides, and a translucent box doesn't show it.
+        hole: Option<Rect>,
+    },
+    /// A box's gradient background (first-party pages), filling `rect`.
+    Gradient {
+        rect: Rect,
+        radius: f32,
+        square: u8,
+        gradient: Gradient,
     },
     /// What follows, to the matching `EndClip`, is cut to `rect`.
     Clip(Rect),
@@ -154,12 +185,13 @@ impl Laid {
                 .items
                 .iter()
                 .map(|i| match i {
-                    Item::Quad { rect, color, border_color, border_width, radius } => Item::Quad {
+                    Item::Quad { rect, color, border_color, border_width, radius, square } => Item::Quad {
                         rect: *rect,
                         color: dark_fill(*color),
                         border_color: dark_fill(*border_color),
                         border_width: *border_width,
                         radius: *radius,
+                        square: *square,
                     },
                     Item::Text { rect, text, font, color } => Item::Text {
                         rect: *rect,
@@ -362,6 +394,143 @@ impl Measure for Measurer<'_> {
     }
 }
 
+/// Corners as the GPU's quads round them: one radius, the largest of
+/// them (as the app UI's `Style::round`), with the corners that have none
+/// square. Exact when every rounded corner is the same circle; an
+/// elliptical corner is as round as its smaller radius (issue 1034).
+fn round(c: &Corners) -> (f32, u8) {
+    let mut square = 0;
+    let mut radius: f32 = 0.0;
+    for (i, [x, y]) in c.get().into_iter().enumerate() {
+        if x > 0.0 && y > 0.0 {
+            radius = radius.max(x.min(y));
+        } else {
+            square |= 1 << i;
+        }
+    }
+    if radius > 0.0 { (radius, square) } else { (0.0, 0) }
+}
+
+/// A picture placed at `rect` and cut to its box `clip`, as what of it falls
+/// in the box, drawn over the box: so the image shader's radius rounds the
+/// box's corners, not the picture's (which reach past the box when
+/// `object-fit: cover` crops it). Corners round only when they're all the
+/// same circle, as the shader has one radius and no square ones.
+fn picture(rect: Rect, clip: Rect, radius: &Corners, cid: String) -> Item {
+    let (r, square) = round(radius);
+    let radius = if square == 0 { r } else { 0.0 };
+    let shown = rect.intersect(&clip);
+    if shown.is_empty() || rect.w <= 0.0 || rect.h <= 0.0 || shown == rect {
+        return Item::Image { rect, cid, radius: if shown == clip { radius } else { 0.0 }, uv: Rect::UNIT };
+    }
+    let uv = Rect {
+        x: (shown.x - rect.x) / rect.w,
+        y: (shown.y - rect.y) / rect.h,
+        w: shown.w / rect.w,
+        h: shown.h / rect.h,
+    };
+    Item::Image { rect: shown, cid, radius: if shown == clip { radius } else { 0.0 }, uv }
+}
+
+/// A `box-shadow` as quads draw one (see [`Item::Shadow`]): an outer one
+/// the box moved and grown by its spread, an inset one inside the padding
+/// box `rect`. A quad's shadow edge fades by a smoothstep over `blur` either
+/// side, which is CSS's Gaussian (its deviation half the blur radius) to
+/// within a few percent when `blur` is CSS's blur radius itself.
+fn shadow(
+    rect: Rect,
+    radius: &Corners,
+    offset: [f32; 2],
+    blur: f32,
+    spread: f32,
+    color: Rgba,
+    inset: bool,
+) -> Option<Item> {
+    if color.0[3] == 0 {
+        return None;
+    }
+    if inset {
+        let (radius, square) = round(radius);
+        let inset = Some(Inset { dx: offset[0], dy: offset[1], spread });
+        return (rect.w > 0.0 && rect.h > 0.0).then_some(Item::Shadow {
+            rect,
+            color,
+            radius,
+            square,
+            blur,
+            inset,
+            hole: None,
+        });
+    }
+    let shape = Rect { x: rect.x + offset[0], y: rect.y + offset[1], ..rect }.expand(spread);
+    let blur = blur.max(0.5);
+    let most = radius.get().iter().flatten().fold(0.0f32, |m, &r| m.max(r));
+    let hole = Some(rect.expand(-most)).filter(|h| h.w > 0.0 && h.h > 0.0);
+    let (radius, square) = round(&radius.grown(spread));
+    (shape.w > 0.0 && shape.h > 0.0).then_some(Item::Shadow {
+        rect: shape.expand(blur),
+        color,
+        radius,
+        square,
+        blur,
+        inset: None,
+        hole,
+    })
+}
+
+/// A gradient background (see [`Item::Gradient`]) as the quads' gradients
+/// draw one, its geometry in fractions of `rect`, so it scales with the
+/// page. A linear one is along CSS's line for its angle, through the box's
+/// middle; layout may have moved its line to fit stops past its ends, so
+/// each stop is put where it falls on that line.
+fn gradient(
+    rect: Rect,
+    radius: &Corners,
+    shape: HlShape,
+    stops: &[(f32, simplehtml::Rgba)],
+    repeating: bool,
+) -> Option<Item> {
+    if rect.w <= 0.0 || rect.h <= 0.0 {
+        return None;
+    }
+    let (shape, at): (GradientShape, Box<dyn Fn(f32) -> f32>) = match shape {
+        HlShape::Linear { from, to } => {
+            let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+            let long = (dx * dx + dy * dy).sqrt();
+            if long.is_nan() || long <= 0.0 {
+                return None;
+            }
+            let angle = dx.atan2(-dy).to_degrees();
+            let (sin, cos) = angle.to_radians().sin_cos();
+            let len = (rect.w * sin).abs() + (rect.h * cos).abs();
+            if len.is_nan() || len <= 0.0 {
+                return None;
+            }
+            // Where CSS's line for this angle starts.
+            let start = [rect.x + rect.w / 2.0 - sin * len / 2.0, rect.y + rect.h / 2.0 + cos * len / 2.0];
+            let along = move |t: f32| {
+                let p = [from[0] + dx * t, from[1] + dy * t];
+                ((p[0] - start[0]) * sin - (p[1] - start[1]) * cos) / len
+            };
+            (GradientShape::Linear { angle }, Box::new(along))
+        }
+        HlShape::Radial { center, radii } => {
+            let c = [
+                Length::fraction((center[0] - rect.x) / rect.w),
+                Length::fraction((center[1] - rect.y) / rect.h),
+            ];
+            let size =
+                Extent::Lengths(Length::fraction(radii[0] / rect.w), Length::fraction(radii[1] / rect.h));
+            (GradientShape::Radial { circle: false, center: c, size }, Box::new(|t| t))
+        }
+    };
+    let stops: Vec<ColorStop> =
+        stops.iter().map(|&(t, c)| ColorStop::new(rgba(c), Some(StopAt::Fraction(at(t))))).collect();
+    let gradient = Gradient::from_stops(&stops, shape)?.with_repeating(repeating);
+    let (radius, square) = round(radius);
+    Some(Item::Gradient { rect, radius, square, gradient })
+}
+
 fn rgba(c: simplehtml::Rgba) -> Rgba {
     Rgba(c.0)
 }
@@ -427,7 +596,7 @@ impl Laid {
     /// button is under (`x`, `y`), if it isn't shown yet.
     pub fn large_at(&self, p: &Props, x: f32, y: f32) -> Option<String> {
         self.items.iter().find_map(|item| match item {
-            Item::Image { rect, cid } if image_blob(p, cid).is_none() => {
+            Item::Image { rect, cid, .. } if image_blob(p, cid).is_none() => {
                 let l = large(p, cid)?;
                 let b = large_button(*rect, l.label);
                 (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h).then(|| l.url.to_string())
@@ -562,20 +731,21 @@ pub fn lay_out_until(
         border_color: Rgba::TRANSPARENT,
         border_width: 0.0,
         radius: 0.0,
+        square: 0,
     };
-    // The GPU's quads round corners by one radius: an elliptical corner
-    // (a percentage on a box that isn't square) is drawn as round as its
-    // smaller radius.
-    let round = |r: [f32; 2]| r[0].min(r[1]);
     for p in laid.paints {
         match p {
-            Paint::Fill { rect: r, color, radius } => items.push(Item::Quad {
-                rect: rect(r),
-                color: rgba(color),
-                border_color: Rgba::TRANSPARENT,
-                border_width: 0.0,
-                radius: round(radius),
-            }),
+            Paint::Fill { rect: r, color, radius } => {
+                let (radius, square) = round(&radius);
+                items.push(Item::Quad {
+                    rect: rect(r),
+                    color: rgba(color),
+                    border_color: Rgba::TRANSPARENT,
+                    border_width: 0.0,
+                    radius,
+                    square,
+                })
+            }
             Paint::Line { rect: r, color, dash } => dashes(&mut items, rect(r), rgba(color), dash),
             Paint::Border { rect: r, widths, colors, styles, radius } => {
                 let r = rect(r);
@@ -586,12 +756,14 @@ pub fn lay_out_until(
                     && widths.iter().all(|&w| w == widths[0])
                     && colors.iter().all(|&c| c == colors[0]);
                 if even {
+                    let (radius, square) = round(&radius);
                     items.push(Item::Quad {
                         rect: r,
                         color: Rgba::TRANSPARENT,
                         border_color: rgba(colors[0]),
                         border_width: widths[0],
-                        radius: round(radius),
+                        radius,
+                        square,
                     });
                     continue;
                 }
@@ -624,23 +796,28 @@ pub fn lay_out_until(
                 sources.push((items.len() as u32, node));
                 items.push(Item::Text { rect, text, font: f, color: rgba(color) });
             }
-            Paint::Image { rect: r, node, .. } => items.push(match cid(node) {
-                Some(cid) => Item::Image { rect: rect(r), cid },
+            Paint::Image { rect: r, clip, radius, node, .. } => items.push(match cid(node) {
+                Some(cid) => picture(rect(r), rect(clip), &radius, cid),
                 None => Item::Quad {
                     rect: rect(r),
                     color: IMAGE_FILL,
                     border_color: IMAGE_EDGE,
                     border_width: 1.0,
                     radius: 0.0,
+                    square: 0,
                 },
             }),
-            Paint::Background { clip, rect: r, repeat, node, .. } => {
+            Paint::Background { clip, rect: r, radius, repeat, node, .. } => {
                 if let Some(cid) = cid(node) {
-                    background(&mut items, rect(clip), rect(r), repeat, &cid);
+                    background(&mut items, (rect(clip), &radius), rect(r), repeat, &cid);
                 }
             }
-            // `box-shadow` (first-party pages only): not drawn here yet.
-            Paint::Shadow { .. } => {}
+            Paint::Shadow { rect: r, radius, offset, blur, spread, color, inset } => {
+                items.extend(shadow(rect(r), &radius, offset, blur, spread, rgba(color), inset));
+            }
+            Paint::Gradient { clip, radius, shape, stops, repeating } => {
+                items.extend(gradient(rect(clip), &radius, shape, &stops, repeating));
+            }
             Paint::Clip { rect: r } => items.push(Item::Clip(rect(r))),
             Paint::EndClip => items.push(Item::EndClip),
         }
@@ -681,9 +858,11 @@ pub fn lay_out_until(
             clips.pop();
             r
         }
-        Item::Quad { rect, .. } | Item::Image { rect, .. } => {
+        Item::Quad { rect, .. } | Item::Image { rect, .. } | Item::Gradient { rect, .. } => {
             r.max(clips.last().map_or(rect.x + rect.w, |&c| c.min(rect.x + rect.w)))
         }
+        // A shadow reaches past its box, and never widens the page.
+        Item::Shadow { .. } => r,
         // A run's rectangle has room to spare; its text ends a font size sooner.
         Item::Text { rect, font, .. } => r.max(rect.x + rect.w - font.size),
     });
@@ -696,8 +875,16 @@ pub fn lay_out_until(
 const MOST_TILES: usize = 256;
 
 /// A box's background picture `cid`, first copy at `first`, repeated
-/// across and down as `repeat` says, all cut to `clip`.
-fn background(items: &mut Vec<Item>, clip: Rect, first: Rect, repeat: [bool; 2], cid: &str) {
+/// across and down as `repeat` says, all cut to `clip`. One copy that
+/// covers the box (`cover`, say) is cut to its corners too; copies aren't,
+/// as each would need its own part of the curve.
+fn background(
+    items: &mut Vec<Item>,
+    (clip, radius): (Rect, &Corners),
+    first: Rect,
+    repeat: [bool; 2],
+    cid: &str,
+) {
     if first.w <= 0.0 || first.h <= 0.0 || clip.w <= 0.0 || clip.h <= 0.0 {
         return;
     }
@@ -711,6 +898,13 @@ fn background(items: &mut Vec<Item>, clip: Rect, first: Rect, repeat: [bool; 2],
     };
     let (x0, nx) = span(first.x, first.w, clip.x, clip.w, repeat[0]);
     let (y0, ny) = span(first.y, first.h, clip.y, clip.h, repeat[1]);
+    let covers = |r: Rect| {
+        r.x <= clip.x && r.y <= clip.y && r.x + r.w >= clip.x + clip.w && r.y + r.h >= clip.y + clip.h
+    };
+    if nx == 1 && ny == 1 && !radius.is_square() && covers(Rect { x: x0, y: y0, ..first }) {
+        items.push(picture(Rect { x: x0, y: y0, ..first }, clip, radius, cid.to_string()));
+        return;
+    }
     items.push(Item::Clip(clip));
     if nx.saturating_mul(ny) > MOST_TILES {
         let rect = Rect {
@@ -719,13 +913,13 @@ fn background(items: &mut Vec<Item>, clip: Rect, first: Rect, repeat: [bool; 2],
             w: if repeat[0] { clip.w } else { first.w },
             h: if repeat[1] { clip.h } else { first.h },
         };
-        items.push(Item::Image { rect, cid: cid.to_string() });
+        items.push(Item::Image { rect, cid: cid.to_string(), radius: 0.0, uv: Rect::UNIT });
     } else {
         for j in 0..ny {
             for i in 0..nx {
                 let rect =
                     Rect { x: x0 + i as f32 * first.w, y: y0 + j as f32 * first.h, w: first.w, h: first.h };
-                items.push(Item::Image { rect, cid: cid.to_string() });
+                items.push(Item::Image { rect, cid: cid.to_string(), radius: 0.0, uv: Rect::UNIT });
             }
         }
     }
@@ -740,8 +934,14 @@ const MOST_DASHES: usize = 1024;
 /// A dotted or dashed line: `rect` in dashes `dash` long with gaps as long,
 /// from its left edge, the last cut to fit.
 fn dashes(items: &mut Vec<Item>, r: Rect, color: Rgba, dash: f32) {
-    let quad =
-        |rect| Item::Quad { rect, color, border_color: Rgba::TRANSPARENT, border_width: 0.0, radius: 0.0 };
+    let quad = |rect| Item::Quad {
+        rect,
+        color,
+        border_color: Rgba::TRANSPARENT,
+        border_width: 0.0,
+        radius: 0.0,
+        square: 0,
+    };
     if dash.is_nan() || dash <= 0.0 || r.w / (dash * 2.0) > MOST_DASHES as f32 {
         items.push(quad(r));
         return;
@@ -824,6 +1024,7 @@ fn cut_short_note(
         border_color: IMAGE_EDGE,
         border_width: 1.0,
         radius: 4.0,
+        square: 0,
     });
     let w = cache.width(fonts, CUT_SHORT, &font);
     let f = cache.font(&font);
@@ -892,7 +1093,22 @@ impl Laid {
                     r(rect);
                     font.size *= s;
                 }
-                Item::Image { rect, .. } | Item::Clip(rect) => r(rect),
+                Item::Image { rect, radius, .. } | Item::Gradient { rect, radius, .. } => {
+                    r(rect);
+                    *radius *= s;
+                }
+                Item::Shadow { rect, radius, blur, inset, hole, .. } => {
+                    r(rect);
+                    if let Some(h) = hole {
+                        r(h);
+                    }
+                    *radius *= s;
+                    *blur *= s;
+                    if let Some(i) = inset {
+                        *i = Inset { dx: i.dx * s, dy: i.dy * s, spread: i.spread * s };
+                    }
+                }
+                Item::Clip(rect) => r(rect),
                 Item::EndClip => {}
             }
         }
@@ -950,7 +1166,7 @@ pub fn draw(
     for (slot, item) in laid.items.iter().enumerate() {
         let clip = *clips.last().expect("never empty");
         match item {
-            Item::Quad { rect: r, color, border_color, border_width, radius } => {
+            Item::Quad { rect: r, color, border_color, border_width, radius, square } => {
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
@@ -959,7 +1175,53 @@ pub fn draw(
                     border_color: *border_color,
                     border_width: *border_width,
                     radius: *radius,
+                    square: *square,
                     ..plain(r, *color, clip)
+                });
+            }
+            Item::Shadow { rect: r, color, radius, square, blur, inset, hole } => {
+                let r = at(r);
+                if r.intersect(&clip).is_empty() {
+                    continue;
+                }
+                let quad = |clip: Rect| QuadItem {
+                    radius: *radius,
+                    square: *square,
+                    blur: *blur,
+                    inset: *inset,
+                    ..plain(r, *color, clip)
+                };
+                // Around its hole, as up to four strips of the one shadow,
+                // each clipped to its part.
+                let hole = hole.map(|h| at(&h).intersect(&r)).filter(|h| !h.is_empty());
+                let Some(h) = hole else {
+                    layer.quads.push(quad(clip));
+                    continue;
+                };
+                let (right, bottom) = (r.x + r.w, r.y + r.h);
+                let (h_right, h_bottom) = (h.x + h.w, h.y + h.h);
+                for strip in [
+                    Rect { x: r.x, y: r.y, w: r.w, h: h.y - r.y },
+                    Rect { x: r.x, y: h_bottom, w: r.w, h: bottom - h_bottom },
+                    Rect { x: r.x, y: h.y, w: h.x - r.x, h: h.h },
+                    Rect { x: h_right, y: h.y, w: right - h_right, h: h.h },
+                ] {
+                    let part = strip.intersect(&clip);
+                    if !part.is_empty() {
+                        layer.quads.push(quad(part));
+                    }
+                }
+            }
+            Item::Gradient { rect: r, radius, square, gradient } => {
+                let r = at(r);
+                if r.intersect(&clip).is_empty() {
+                    continue;
+                }
+                layer.quads.push(QuadItem {
+                    radius: *radius,
+                    square: *square,
+                    gradient: Some(gradient.clone()),
+                    ..plain(r, Rgba::TRANSPARENT, clip)
                 });
             }
             Item::Text { rect: r, text, font, color, .. } => {
@@ -987,7 +1249,7 @@ pub fn draw(
                     clip,
                 });
             }
-            Item::Image { rect: r, cid } => {
+            Item::Image { rect: r, cid, radius, uv } => {
                 let r = at(r);
                 if r.intersect(&clip).is_empty() {
                     continue;
@@ -1000,8 +1262,8 @@ pub fn draw(
                         shared: None,
                         rect: r,
                         clip,
-                        radius: 0.0,
-                        uv: Rect::UNIT,
+                        radius: *radius,
+                        uv: *uv,
                         shader: None,
                     }),
                     None => {
@@ -1207,6 +1469,146 @@ mod tests {
 
     const LISTING: &str = "<h1>Notes</h1><div data-untrusted><p>From the developer</p></div>";
 
+    /// The GPU's quads round by one radius and mask square corners: exact
+    /// for one circle, or some corners square and the rest one circle.
+    #[test]
+    fn corners_become_a_radius_and_square_corners() {
+        use simplehtml::layout::Corners;
+        assert_eq!(super::round(&Corners::SQUARE), (0.0, 0));
+        assert_eq!(super::round(&Corners::each([6.0; 2])), (6.0, 0));
+        // `0 0 8px 8px`: the top two square.
+        let bottom = Corners::new([[0.0; 2], [0.0; 2], [8.0; 2], [8.0; 2]]);
+        assert_eq!(super::round(&bottom), (8.0, 0b0011));
+        // An ellipse, as round as its smaller radius; differing corners, the largest.
+        assert_eq!(super::round(&Corners::each([50.0, 20.0])), (20.0, 0));
+        assert_eq!(super::round(&Corners::new([[4.0; 2], [9.0; 2], [4.0; 2], [9.0; 2]])), (9.0, 0));
+    }
+
+    /// A picture cut to its box is drawn as the part of it in the box, so
+    /// the image's radius rounds the box's corners.
+    #[test]
+    fn a_covered_picture_is_cropped_to_its_box_and_rounded() {
+        use simplehtml::layout::Corners;
+
+        use super::{Item, Rect, picture};
+        let boxed = Rect { x: 10.0, y: 10.0, w: 100.0, h: 100.0 };
+        let round = Corners::each([50.0; 2]);
+        // Fills its box: round, all of it.
+        let Item::Image { rect, radius, uv, .. } = picture(boxed, boxed, &round, "a".into()) else {
+            panic!()
+        };
+        assert_eq!((rect, radius, uv), (boxed, 50.0, Rect::UNIT));
+        // Covered: 200 wide, centred, so its middle half shows.
+        let wide = Rect { x: -40.0, w: 200.0, ..boxed };
+        let Item::Image { rect, radius, uv, .. } = picture(wide, boxed, &round, "a".into()) else { panic!() };
+        assert_eq!((rect, radius), (boxed, 50.0));
+        assert_eq!(uv, Rect { x: 0.25, y: 0.0, w: 0.5, h: 1.0 });
+        // Contained, smaller than its box: not round (its corners aren't the box's).
+        let small = Rect { y: 35.0, h: 50.0, ..boxed };
+        let Item::Image { rect, radius, .. } = picture(small, boxed, &round, "a".into()) else { panic!() };
+        assert_eq!((rect, radius), (small, 0.0));
+        // Some corners square: the image shader can't, so none round.
+        let top = Corners::new([[9.0; 2], [9.0; 2], [0.0; 2], [0.0; 2]]);
+        let Item::Image { radius, .. } = picture(boxed, boxed, &top, "a".into()) else { panic!() };
+        assert_eq!(radius, 0.0);
+    }
+
+    /// `box-shadow` as CSS draws it: the box moved and grown by the spread,
+    /// then by the blur radius, which its edge fades over either side.
+    #[test]
+    fn shadows_are_quads_as_the_app_ui_draws_them() {
+        use simplehtml::layout::Corners;
+
+        use super::{Item, Rect, Rgba, shadow};
+        let b = Rect { x: 10.0, y: 10.0, w: 100.0, h: 40.0 };
+        let black = Rgba([0, 0, 0, 128]);
+        let r = Corners::each([8.0; 2]);
+        let Some(Item::Shadow { rect, radius, blur, inset, .. }) =
+            shadow(b, &r, [0.0, 4.0], 12.0, 2.0, black, false)
+        else {
+            panic!()
+        };
+        assert_eq!(rect, Rect { x: -4.0, y: 0.0, w: 128.0, h: 68.0 });
+        assert_eq!((radius, blur, inset), (10.0, 12.0, None));
+        let Some(Item::Shadow { rect, blur, inset, .. }) = shadow(b, &r, [1.0, 2.0], 4.0, 3.0, black, true)
+        else {
+            panic!()
+        };
+        assert_eq!((rect, blur), (b, 4.0));
+        assert_eq!(inset, Some(super::Inset { dx: 1.0, dy: 2.0, spread: 3.0 }));
+        assert!(shadow(b, &r, [0.0; 2], 4.0, 0.0, Rgba::TRANSPARENT, false).is_none());
+    }
+
+    /// An outer shadow is drawn around its box, as strips, never under it:
+    /// CSS clips it there, and the box hides it anyway. An inset one is
+    /// drawn whole.
+    #[test]
+    fn outer_shadows_leave_their_box_undrawn() {
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let html = "<body style='margin:0'><div style='margin:20px;width:100px;height:40px;\
+                    border-radius:8px;box-shadow:0 4px 12px #0008'></div>\
+                    <div style='margin:20px;width:100px;height:40px;box-shadow:inset 0 0 6px #000'></div>";
+        let tree = serde_json::to_value(simplehtml::normalize_first_party(html)).unwrap();
+        let doc = super::parse_as(tree, true).unwrap();
+        let laid = super::lay_out(&doc, 300.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        let style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
+        let mut layer = crate::scene::Layer::default();
+        let view = crate::scene::Rect { x: 0.0, y: 0.0, w: 300.0, h: laid.height };
+        super::draw(1, &protocol::Props::default(), Some(&laid), view, view, &style, &mut layer);
+        let (outer, inset): (Vec<_>, Vec<_>) =
+            layer.quads.iter().filter(|q| q.is_shadow()).partition(|q| q.inset.is_none());
+        assert_eq!(outer.len(), 4, "four strips");
+        assert_eq!(inset.len(), 1, "an inset shadow whole");
+        // The box, in from its sides by its radius, is in none of them.
+        let hole = super::Rect { x: 28.0, y: 28.0, w: 84.0, h: 24.0 };
+        let shadow = outer[0].rect;
+        let mut area = 0.0;
+        for q in &outer {
+            assert_eq!(q.rect, shadow, "each the whole shadow, clipped");
+            assert!(q.clip.intersect(&hole).is_empty(), "{:?} is over the box", q.clip);
+            area += q.clip.area();
+        }
+        assert_eq!(area, shadow.area() - hole.area(), "all of the shadow but the hole");
+    }
+
+    /// A gradient keeps CSS's line for its angle: stops put on it where they
+    /// fall, as fractions of the box, so the page can be zoomed.
+    #[test]
+    fn gradients_map_to_the_quads_gradients() {
+        use simplehtml::layout::{Corners, GradientShape as Hl};
+
+        use super::{GradientShape, Item, Rect, gradient};
+        use crate::scene::{Extent, Geometry, Length};
+        let b = Rect { x: 0.0, y: 0.0, w: 200.0, h: 100.0 };
+        let red = simplehtml::Rgba([255, 0, 0, 255]);
+        let blue = simplehtml::Rgba([0, 0, 255, 255]);
+        // `to bottom`, but with its line moved to start a quarter down.
+        let line = Hl::Linear { from: [100.0, 25.0], to: [100.0, 75.0] };
+        let Some(Item::Gradient { gradient: g, .. }) =
+            gradient(b, &Corners::SQUARE, line, &[(0.0, red), (1.0, blue)], false)
+        else {
+            panic!()
+        };
+        assert_eq!(g.shape, GradientShape::Linear { angle: 180.0 });
+        let at: Vec<f32> = g.stops(100.0).iter().map(|s| s.at).collect();
+        assert!((at[0] - 0.25).abs() < 1e-4 && (at[1] - 0.75).abs() < 1e-4, "{at:?}");
+        let ring = Hl::Radial { center: [50.0, 50.0], radii: [100.0, 25.0] };
+        let Some(Item::Gradient { gradient: g, .. }) =
+            gradient(b, &Corners::SQUARE, ring, &[(0.0, red), (1.0, blue)], true)
+        else {
+            panic!()
+        };
+        assert!(g.repeating);
+        let GradientShape::Radial { center, size: Extent::Lengths(x, y), circle: false } = g.shape else {
+            panic!()
+        };
+        assert_eq!(center, [Length::fraction(0.25), Length::fraction(0.5)]);
+        assert_eq!((x, y), (Length::fraction(0.5), Length::fraction(0.25)));
+        assert!(matches!(g.geometry(200.0, 100.0), Geometry::Ellipse { radii: [100.0, 25.0], .. }));
+    }
+
     /// A background picture's copies: as many as cover the box, from where
     /// the first goes, and one stretched copy past [`super::MOST_TILES`].
     #[test]
@@ -1214,7 +1616,7 @@ mod tests {
         use super::{Item, Rect, background};
         let rects = |clip: Rect, first: Rect, repeat: [bool; 2]| {
             let mut items = Vec::new();
-            background(&mut items, clip, first, repeat, "bg");
+            background(&mut items, (clip, &simplehtml::layout::Corners::SQUARE), first, repeat, "bg");
             assert!(matches!(items.first(), Some(Item::Clip(c)) if *c == clip));
             assert!(matches!(items.last(), Some(Item::EndClip)));
             items
@@ -1238,7 +1640,8 @@ mod tests {
         assert_eq!(rects(wide, strip, [true, false]), [(0.0, 0.0, 2000.0, 40.0)]);
         // Nothing for a picture of no size (not fetched yet).
         let mut items = Vec::new();
-        background(&mut items, clip, Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, [true, true], "bg");
+        let square = simplehtml::layout::Corners::SQUARE;
+        background(&mut items, (clip, &square), Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, [true, true], "bg");
         assert!(items.is_empty());
     }
 
