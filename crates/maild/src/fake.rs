@@ -179,7 +179,10 @@ impl Fake {
             &["INBOX", "UNREAD", "IMPORTANT"],
             None,
         );
-        fake.set_attachments_of_last(vec![("ridge.jpg".into(), "image/jpeg".into(), 2_480_133)]);
+        fake.set_attachments_of_last(vec![
+            ("ridge.jpg".into(), "image/jpeg".into(), 2_480_133),
+            ("trail-map.pdf".into(), "application/pdf".into(), 1_204),
+        ]);
         fake.deliver_html_at(
             "Lisbon Tram Co <news@example.net>",
             "Winter timetable",
@@ -988,10 +991,14 @@ impl Gmail for Fake {
         if let Some(i) = index("cid") {
             return m.inline.get(i).map(|x| x.2.clone()).ok_or(Error::NotFound);
         }
-        // An attachment's bytes are only its size, in zeros.
+        // A PDF's bytes are a small PDF of one page that names it, so it can
+        // be opened; any other attachment's are only its size, in zeros.
         let i = index("att").ok_or(Error::NotFound)?;
-        let size = m.attachments.get(i).ok_or(Error::NotFound)?.2;
-        Ok(vec![0; size.min(1 << 20) as usize])
+        let (name, mime, size) = m.attachments.get(i).ok_or(Error::NotFound)?;
+        if mime == "application/pdf" {
+            return Ok(one_page_pdf(name));
+        }
+        Ok(vec![0; (*size).min(1 << 20) as usize])
     }
 
     fn message(&self, id: &str, full: bool) -> Result<Value> {
@@ -1088,6 +1095,40 @@ impl Gmail for Fake {
         });
         Ok(State::brief(&m))
     }
+}
+
+/// A PDF of one US Letter page with `title` on it, written out by hand (its
+/// cross-reference table needs each object's offset).
+fn one_page_pdf(title: &str) -> Vec<u8> {
+    let text: String = title
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .filter(|c| !"()\\".contains(*c))
+        .collect();
+    let content = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"
+            .to_owned(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+    ];
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, o) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).bytes());
+    }
+    let xref = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).bytes());
+    for at in offsets {
+        out.extend(format!("{at:010} 00000 n \n").bytes());
+    }
+    out.extend(
+        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).bytes(),
+    );
+    out
 }
 
 #[cfg(test)]

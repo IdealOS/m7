@@ -284,11 +284,15 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::FindCoversParams>();
     g.subschema_for::<protocol::import::FoundCover>();
     g.subschema_for::<protocol::import::FindCoversResult>();
+    g.subschema_for::<protocol::import::OpenPathParams>();
+    g.subschema_for::<protocol::import::OpenFileParams>();
+    g.subschema_for::<protocol::import::OpenResult>();
     g.subschema_for::<protocol::progress::Part>();
     g.subschema_for::<protocol::mail::MailStatus>();
     g.subschema_for::<protocol::mail::ConnectParams>();
     g.subschema_for::<protocol::mail::LoginParams>();
     g.subschema_for::<protocol::mail::BackfillParams>();
+    g.subschema_for::<protocol::mail::OpenAttachmentParams>();
     g.subschema_for::<protocol::session::InfoResult>();
     g.subschema_for::<protocol::session::AboutResult>();
     g.subschema_for::<protocol::scene::ScreenInfo>();

@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
 import {
+  openFailure,
+  opensInReader,
   summarizeParams,
   summaryFailure,
   boxFor,
@@ -295,4 +297,12 @@ test("a summary reads the subject, then the text, cut to what's sent", () => {
   assert.equal(p.text.length, 6000);
   assert.match(summaryFailure("no_model", ""), /can't be summarized/);
   assert.match(summaryFailure("failed", "boom"), /couldn't be summarized: boom/);
+});
+
+test("a PDF attachment opens in the Reader, by its type or its name", () => {
+  assert.equal(opensInReader({ name: "menu.pdf", type: "application/pdf", size: 5120 }), true);
+  assert.equal(opensInReader({ name: "Invoice.PDF", type: "application/octet-stream", size: 9 }), true);
+  assert.equal(opensInReader({ name: "ridge.jpg", type: "image/jpeg", size: 9 }), false);
+  assert.match(openFailure("menu.pdf", "busy", "an import is already running"), /while an import is running/);
+  assert.equal(openFailure("menu.pdf", undefined, "boom"), "menu.pdf couldn't be opened: boom");
 });
