@@ -559,6 +559,11 @@ impl Desktop {
                 }
                 Effect::default()
             }
+            Some(Drag::ReadText { node, link: None, .. }) => {
+                // The selection is made: tell a page's app what it is.
+                self.tell_selection(node);
+                Effect::default()
+            }
             Some(Drag::Track { node, .. }) => {
                 self.track(node, "end", None);
                 self.hover();

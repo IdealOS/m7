@@ -25,6 +25,7 @@ import {
   graph,
   group,
   html,
+  HTML_API,
   hstack,
   type KeyEvent,
   label,
@@ -399,9 +400,24 @@ test("an html page sends its tree and hears the links followed in it", async () 
   await tick();
   const create = host.commits()[0].find((op) => op.op === "create") as { id: number; type: string; props: Record<string, unknown> };
   assert.equal(create.type, "html");
-  assert.deepEqual(withoutSrc(create.props), { doc });
+  assert.deepEqual(withoutSrc(create.props), { doc, api: HTML_API }, "with the API version it's written for");
   host.streams[0].part({ kind: "event", node: create.id, event: "link", value: { href: "https://example.com", index: 0 } });
   assert.deepEqual(followed, [{ href: "https://example.com", index: 0 }]);
+});
+
+test("an html page with onSelect asks for selection events and hears them", async () => {
+  const host = fresh();
+  const told: unknown[] = [];
+  const doc = { version: 1, nodes: [] };
+  const opened = openWindow({ title: "Page" }, () => html({ doc, onSelect: (s) => told.push(s) }));
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const create = host.commits()[0].find((op) => op.op === "create") as { id: number; props: Record<string, unknown> };
+  assert.deepEqual(withoutSrc(create.props), { doc, api: HTML_API, selectEvents: true });
+  host.streams[0].part({ kind: "event", node: create.id, event: "select", value: { text: "Hello" } });
+  host.streams[0].part({ kind: "event", node: create.id, event: "select", value: null });
+  assert.deepEqual(told, [{ text: "Hello" }, null]);
 });
 
 test("each keeps rows in step with a list: added, kept, reordered, removed", async () => {

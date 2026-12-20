@@ -45,6 +45,19 @@ pub fn parse_as(value: Value, first_party: bool) -> Result<Arc<Doc>, String> {
     Ok(Arc::new(doc))
 }
 
+/// The version of the html node's embedding API this compositor provides
+/// (docs/html-embedding.md). An app's SDK sends the one it was written for
+/// as the node's `api` prop; a page for a newer one is shown as its text
+/// ([`plain_page`]), as what it relies on may not be here. Adding props or
+/// callbacks keeps the version; anything an app could notice breaking bumps it.
+pub const API: u64 = 1;
+
+/// Whether an html node's `api` prop asks for more than [`API`]. A node
+/// without one is taken as written for version 1.
+pub fn newer_api(api: Option<&Value>) -> Option<u64> {
+    api.and_then(Value::as_u64).filter(|&v| v > API)
+}
+
 /// How big an html node's text is, as a share of its own size (`textScale`).
 pub fn text_scale(p: &Props) -> f32 {
     p.get("textScale").and_then(Value::as_f64).map_or(1.0, |s| s.clamp(0.5, 3.0) as f32)
