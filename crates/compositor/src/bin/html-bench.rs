@@ -647,9 +647,11 @@ mod threaded {
             }
         );
         println!(
-            "| page | words | layout cold | find words | measure on {threads} | layout after | cold on {threads} | live | live on worker |"
+            "| page | words | layout cold | find words | measure on {threads} | layout after | cold on {threads} | cold, shipped | live | live on worker |"
         );
-        println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+        println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+        // What the compositor does now (#1038): its pool, made once and kept.
+        let mut shipped_pool = None;
         let worker = Worker::new();
         let docs: Vec<Arc<simplehtml::Doc>> = pages
             .iter()
@@ -692,6 +694,13 @@ mod threaded {
                 let mut c = measure_parallel(&mut pool, &ws);
                 drop(html::lay_out(doc, WIDTH, &|_| None, fonts, &mut c, &mut Default::default()));
             });
+            // As the compositor lays out a new page: words listed by
+            // `layout::words` and measured ahead if there are enough.
+            let shipped = median(runs, || {
+                let mut c = html::Cache::default();
+                c.measure_ahead(&mut shipped_pool, fonts, doc, WIDTH);
+                drop(html::lay_out(doc, WIDTH, &|_| None, fonts, &mut c, &mut Default::default()));
+            });
             // Live, inline (as today) and on the worker, the worker warmed
             // first as a page already open would be.
             let mut kept = hl::Intrinsics::default();
@@ -713,13 +722,14 @@ mod threaded {
                 drop(worker.lay_out(doc, WIDTH - (step % 2) as f32 * 7.0));
             });
             println!(
-                "| {name} | {} | {} | {} | {} | {} | {} | {} | {} |",
+                "| {name} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
                 words.len(),
                 ms(cold),
                 ms(find),
                 ms(measure),
                 ms(after),
                 ms(total),
+                ms(shipped),
                 ms(live),
                 ms(on_worker)
             );

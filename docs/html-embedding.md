@@ -60,6 +60,7 @@ the page scrolls near them, not all when it opens (#1045).
 | `onCommand` | A button with a custom command (`command="--name"`) was chosen. First-party pages only. |
 | `onSelect` | What's selected (`{ text }`), once the selection settles, or `null` when it's dropped. Only changes are told. |
 | `find` / `onFound` | Find in page: what to look for, and how many matches there are and which is current. |
+| `onSubmit` | A form was sent (`{ action, values }`): its submit button was chosen. First-party pages only. See [Forms](#forms). |
 
 The compositor itself handles the following. The app has nothing to do for
 them:
@@ -68,6 +69,12 @@ them:
 - Text can be selected with the pointer, or with Shift and the arrow keys,
   and copied with Command-C or the menu a secondary click opens.
 - `<details>` opens and closes when its summary is chosen.
+- In a first-party page, buttons with a built-in command
+  (`command="show-modal"`, `close`, `toggle-popover` and the rest, with
+  `commandfor`) open and close `<dialog>`s and `popover`s (#1043). A dialog
+  opens in the middle of what the view shows. Escape closes the popovers,
+  or else the last dialog, and a click outside a popover hides it. Setting
+  `doc` again starts the page as its markup does.
 - The Inspector shows the page's accessibility tree, with roles, names and
   bounds. No screen reader reads it yet.
 
@@ -86,18 +93,48 @@ it's first-party is still demoted.
 
 The README of the simplehtml version m7 pins (`Cargo.toml`) is the list.
 
-## Coming in version 1
+### Host elements
 
-These parts of #477 add props and callbacks, so they keep version 1:
+An element with `data-host="NAME"` in a first-party page is a place for one
+of the app's own widgets (#1042). The page lays the element out, and the
+app's widget is drawn in its box instead of what the element holds:
 
-- **Dialogs and popovers** (#1043): `command="show-modal"` and the other
-  built-in invoker commands open a `<dialog>` or `popover` in a first-party
-  page, with no script and no callback. Escape and a click outside close
-  them.
-- **Host elements** (#1042): an element with `data-host="NAME"` in a
-  first-party page, laid out by the page, with the app's own widget drawn in
-  its box (`hosts: { NAME: node }`).
-- **Forms** (#1044): fields in first-party pages, whose values the app hears
-  when the form is sent.
+```ts
+html({
+  doc,
+  firstParty: true,
+  hosts: { install: button({ label: "Install", onClick: install }) },
+});
+```
+
+- **A name used more than once:** give an array, and the widgets go in that
+  name's hosts in the page's order. A host with no widget draws what it
+  holds, as it would with no app.
+- **Fallback:** what the element holds sizes its box, so give it content of
+  about the widget's size.
+- **Names** are letters, digits and `-`.
+
+### Forms
+
+A `<form action="--name">` in a first-party page keeps its text, search,
+email and number fields, checkboxes, radios, text areas and selects (#1044).
+Given `onSubmit`, the SDK draws each as its own widget, in the control's
+box, starting as the markup does. Choosing a submit button (a `<button>`
+with no `type`, or `type=submit`) sends the form:
+
+```ts
+html({ doc, firstParty: true, onSubmit: ({ action, values }) => save(action, values) });
+```
+
+- **`values`:** what a browser would send, by name in the page's order:
+  - hidden inputs first;
+  - nothing for a box that's off;
+  - `on` for a box with no `value`;
+  - a select's chosen option's value.
+- **`doc`:** should be fixed while a form is shown, not a signal.
+- **Not kept:** password, file and other inputs, and forms whose action is
+  a URL. A select with `multiple` is drawn as a single choice.
+- **No `onSubmit`:** the controls draw as the empty boxes they lay out as,
+  and the submit button's command goes to `onCommand`.
 
 None of these reach untrusted pages.

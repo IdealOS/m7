@@ -160,6 +160,12 @@ pub struct Laid {
     /// ([`lay_out_until`]): what's below is left out, and `height` is the
     /// page's when last laid out whole.
     pub partial: bool,
+    /// The open modal dialogs and shown popovers, drawn over the rest
+    /// (simplehtml's `Layout::top_layer`): a click outside a popover hides it.
+    pub top_layer: Vec<hl::TopLayer>,
+    /// Where the page's host elements' boxes are (simplehtml's
+    /// `Layout::hosts`): the app's widgets for them are placed there.
+    pub hosts: Vec<hl::HostBox>,
     /// The page in a dark theme's colours, made the first time it's drawn
     /// in one (a first-party page: see [`Laid::for_theme`]).
     pub dark: std::sync::OnceLock<Box<Laid>>,
@@ -243,6 +249,28 @@ impl Laid {
 
 /// Most measured words kept; past it they're all let go.
 const WIDTHS_MAX: usize = 32 * 1024;
+
+/// How many threads measure a new page's words ([`Cache::measure_ahead`]):
+/// three of the Pi 4's four cores, the compositor's own thread waiting.
+pub const AHEAD_THREADS: usize = 3;
+
+/// The fewest unmeasured words a new page measures ahead, on threads
+/// ([`Cache::measure_ahead`]). On the Pi, starting the threads costs about
+/// half a millisecond, more than measuring a few dozen words.
+pub const AHEAD_LEAST: usize = 100;
+
+/// Font systems for measuring words on threads ([`Cache::measure_ahead`]),
+/// each shaping as the compositor's does, kept from page to page.
+pub struct WordPool {
+    fonts: Vec<FontSystem>,
+}
+
+impl WordPool {
+    /// [`AHEAD_THREADS`] font systems like `fonts`.
+    pub fn new(fonts: &FontSystem) -> WordPool {
+        WordPool { fonts: (0..AHEAD_THREADS).map(|_| crate::fonts::like(fonts)).collect() }
+    }
+}
 
 /// Measurements kept between layouts: words' widths, and where a line's
 /// baseline sits below its top, by font.
@@ -330,18 +358,76 @@ impl Cache {
         } else {
             self.shaper.width(fonts, text, &font)
         };
+        self.keep(text, f, w);
+        w
+    }
+
+    /// Keeps `text`'s width in `f`, `w`.
+    fn keep(&mut self, text: &str, f: &hl::Font, w: f32) {
         if self.words >= WIDTHS_MAX {
             self.widths.clear();
             self.words = 0;
         }
-        self.widths.entry(key(f)).or_default().insert(text.to_owned(), w);
-        self.words += 1;
-        w
+        if self.widths.entry(key(f)).or_default().insert(text.to_owned(), w).is_none() {
+            self.words += 1;
+        }
+    }
+
+    /// Whether it has `text`'s width in `f`.
+    fn has(&self, text: &str, f: &hl::Font) -> bool {
+        self.widths.get(&key(f)).is_some_and(|m| m.contains_key(text))
+    }
+
+    /// Measures the words a layout of `doc` for a view `view` wide asks for
+    /// that this hasn't measured, on `pool`'s threads, so a new page's first
+    /// layout finds them measured (#1038). On the Pi that halves a wordy
+    /// email's first layout. Only for [`AHEAD_LEAST`] words or more:
+    /// starting the threads costs more than measuring a few dozen. The pool
+    /// is made the first time. How many words it measured.
+    pub fn measure_ahead(
+        &mut self,
+        pool: &mut Option<WordPool>,
+        fonts: &FontSystem,
+        doc: &Doc,
+        view: f32,
+    ) -> usize {
+        let words: Vec<(String, hl::Font)> =
+            hl::words(doc, view).into_iter().filter(|(t, f)| !self.has(t, f)).collect();
+        if words.len() < AHEAD_LEAST {
+            return 0;
+        }
+        let pool = pool.get_or_insert_with(|| WordPool::new(fonts));
+        let chunk = words.len().div_ceil(pool.fonts.len());
+        // The threads send back only widths: the words kept are this
+        // thread's own strings. Strings allocated on the threads and kept
+        // here left the heap mixed, and every frame's allocations after
+        // cost ~10% more (the scroll bench).
+        let widths: Vec<Option<Vec<f32>>> = std::thread::scope(|s| {
+            let handles: Vec<_> = (pool.fonts.iter_mut())
+                .zip(words.chunks(chunk))
+                .map(|(fonts, part)| {
+                    s.spawn(move || {
+                        let mut cache = Cache::default();
+                        part.iter().map(|(text, f)| cache.width(fonts, text, f)).collect::<Vec<f32>>()
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().ok()).collect()
+        });
+        let mut measured = 0;
+        for (part, widths) in words.chunks(chunk).zip(widths) {
+            let Some(widths) = widths else { continue };
+            for ((text, f), w) in part.iter().zip(widths) {
+                self.keep(text, f, w);
+                measured += 1;
+            }
+        }
+        measured
     }
 
     /// Measures each of `words` (text and font, as layout asks for them)
     /// and keeps its width: for measuring a page's words before laying it
-    /// out, as `html-bench --threads` does (research for #480).
+    /// out (see [`Cache::measure_ahead`]).
     pub fn measure_all(&mut self, fonts: &mut FontSystem, words: &[(String, hl::Font)]) {
         for (text, f) in words {
             self.width(fonts, text, f);
@@ -844,6 +930,8 @@ pub fn lay_out_until(
         truncated: laid.truncated,
         cut_offs: laid.cut_offs,
         partial: laid.partial,
+        top_layer: laid.top_layer,
+        hosts: laid.hosts,
         dark: Default::default(),
     };
     // What's inside a clip reaches no further than its clip (a background
@@ -1747,6 +1835,43 @@ mod tests {
             },
         );
         assert!((12.0..20.0).contains(&b), "{b}");
+    }
+
+    /// A page's words measured ahead on threads (#1038) give the layout the
+    /// same widths it would measure itself: the page comes out the same.
+    #[test]
+    fn a_page_measured_ahead_on_threads_lays_out_the_same() {
+        let path =
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/html/corpus/mail/cerberus-fluid.html");
+        let doc = std::sync::Arc::new(simplehtml::normalize(&std::fs::read_to_string(path).unwrap()));
+        let mut fonts = crate::fonts::ui_only();
+        let none = |_: &str| None;
+        let usual = super::lay_out(
+            &doc,
+            600.0,
+            &none,
+            &mut fonts,
+            &mut super::Cache::default(),
+            &mut Default::default(),
+        );
+
+        let mut pool = None;
+        let mut cache = super::Cache::default();
+        let measured = cache.measure_ahead(&mut pool, &fonts, &doc, 600.0);
+        assert!(measured >= super::AHEAD_LEAST, "{measured} words");
+        assert!(pool.is_some(), "the pool is made for the first page that needs it");
+        assert_eq!(cache.measure_ahead(&mut pool, &fonts, &doc, 600.0), 0, "measured already");
+        let ahead = super::lay_out(&doc, 600.0, &none, &mut fonts, &mut cache, &mut Default::default());
+        assert_eq!(ahead.items, usual.items);
+        assert_eq!(ahead.height, usual.height);
+
+        // A small page stays on this thread.
+        let small = std::sync::Arc::new(simplehtml::normalize(
+            "<p>A few words, measured as layout asks for them.</p>",
+        ));
+        let mut pool = None;
+        assert_eq!(super::Cache::default().measure_ahead(&mut pool, &fonts, &small, 600.0), 0);
+        assert!(pool.is_none());
     }
 
     #[test]
