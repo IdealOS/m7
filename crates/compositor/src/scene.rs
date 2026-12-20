@@ -2470,6 +2470,52 @@ impl Scene {
         }
     }
 
+    /// Changes html node `id`'s page with `change`, which says whether it
+    /// changed anything: if so, the page is laid out again. The page's tree
+    /// is the app's, so this changes a copy; setting the doc again starts
+    /// from the app's tree.
+    fn change_html(&mut self, id: NodeId, change: impl FnOnce(&mut simplehtml::Doc) -> bool) {
+        let Some(doc) = self.html_docs.get_mut(&id) else { return };
+        let mut copy = (**doc).clone();
+        if change(&mut copy) {
+            *doc = Arc::new(copy);
+            self.html_laid.remove(&id);
+        }
+    }
+
+    /// Tells html node `id`'s page which of its hosts the app draws its own
+    /// widgets in (#1042): one for each of its children that names a host by
+    /// its `host` prop, in the page's order, so three children named
+    /// `rating` take the first three. Their fallback isn't drawn.
+    fn rehost(&mut self, id: NodeId) {
+        let Some(node) = self.nodes.get(&id).filter(|n| n.kind == NodeKind::Html) else { return };
+        let mut wanted: HashMap<&str, usize> = HashMap::default();
+        for c in &node.children {
+            if let Some(name) = self.nodes.get(c).and_then(|n| n.props.get("host")).and_then(Value::as_str) {
+                *wanted.entry(name).or_default() += 1;
+            }
+        }
+        let Some(doc) = self.html_docs.get(&id) else { return };
+        let hosted: Vec<simplehtml::NodeId> = doc
+            .hosts
+            .iter()
+            .filter(|h| {
+                wanted.get_mut(h.name.as_str()).is_some_and(|n| {
+                    let left = *n > 0;
+                    *n = n.saturating_sub(1);
+                    left
+                })
+            })
+            .map(|h| h.node)
+            .collect();
+        if hosted != doc.hosted {
+            self.change_html(id, |doc| {
+                doc.set_hosted(hosted);
+                true
+            });
+        }
+    }
+
     /// Opens or closes `<details>` node `details` of html node `id`'s page,
     /// as choosing its summary does. The page's tree is the app's, so this
     /// changes a copy, which the page is laid out again from; setting the
@@ -2753,6 +2799,22 @@ impl Scene {
                     if let Some(details) = props.remove("_toggle").and_then(|v| v.as_u64()) {
                         self.toggle_details(id, details);
                     }
+                    // A first-party page's dialogs and popovers (#1043): a
+                    // built-in command chosen, Escape, or a click outside.
+                    if let Some(button) = props.remove("_command").and_then(|v| v.as_u64()) {
+                        let viewport = props.remove("_viewport").and_then(|v| serde_json::from_value(v).ok());
+                        self.change_html(id, |doc| {
+                            doc.viewport = viewport.or(doc.viewport);
+                            u32::try_from(button).is_ok_and(|b| doc.run_command(b))
+                        });
+                    }
+                    if props.remove("_dismiss").is_some() {
+                        self.change_html(id, simplehtml::Doc::dismiss);
+                    }
+                    if props.remove("_hide_popovers").is_some() {
+                        self.change_html(id, simplehtml::Doc::hide_popovers);
+                    }
+                    self.rehost(id);
                 }
                 match self.nodes.get_mut(&id) {
                     Some(node) => node.props.extend(props),
@@ -2762,6 +2824,7 @@ impl Scene {
             SceneOp::Insert { parent, child, index } => {
                 self.insert(parent, child, index);
                 self.rescope_in(child);
+                self.rehost(parent);
             }
             SceneOp::Remove { parent, child } => {
                 if let Some(p) = self.nodes.get_mut(&parent) {
@@ -2770,8 +2833,15 @@ impl Scene {
                 if let Some(c) = self.nodes.get_mut(&child) {
                     c.parent = None;
                 }
+                self.rehost(parent);
             }
-            SceneOp::Destroy { id } => self.destroy(id),
+            SceneOp::Destroy { id } => {
+                let parent = self.nodes.get(&id).and_then(|n| n.parent);
+                self.destroy(id);
+                if let Some(parent) = parent {
+                    self.rehost(parent);
+                }
+            }
             SceneOp::Listen { .. } => {
                 // Event routing back over the bus arrives with the bus in M2.
             }
@@ -3373,10 +3443,11 @@ impl Scene {
     /// rectangle on screen, `parent`. `forced` places it (a virtual list's rows).
     fn place(&self, id: NodeId, node: &Node, parent: Rect, forced: Option<Rect>) -> Rect {
         let own = rect_of(&node.props);
-        let in_flow = node
-            .parent
-            .and_then(|p| self.nodes.get(&p))
-            .is_some_and(|p| crate::layout::container_kind(p.kind));
+        let parent_kind = node.parent.and_then(|p| self.nodes.get(&p)).map(|p| p.kind);
+        // An app's widget in a page's host element is placed by layout, in
+        // the host's box (#1042).
+        let hosted = parent_kind == Some(NodeKind::Html) && node.props.contains_key("host");
+        let in_flow = hosted || parent_kind.is_some_and(crate::layout::container_kind);
         let mut local = match (forced, self.layout.get(&id)) {
             (Some(f), _) => f,
             // Laid out by its parent container.

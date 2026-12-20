@@ -45,6 +45,13 @@ impl Desktop {
         let Some(laid) = self.scene.html_laid(node).cloned() else { return };
         if let Some(l) = laid.links.get(i).filter(|l| l.link == simplehtml::layout::COMMAND) {
             let Some(c) = laid.doc.command(l.node) else { return };
+            // One the page carries out itself (#1043): a dialog or popover
+            // opens in the middle of what its scroll view shows.
+            if c.is_built_in() {
+                let viewport = self.html_view(node).map(|(top, view)| [top.max(0.0), view]);
+                self.set(node, json!({"_command": l.node, "_viewport": viewport}));
+                return;
+            }
             let mut e = json!({"command": c.name});
             if let Some(t) = &c.target {
                 e["for"] = json!(t);
@@ -214,6 +221,16 @@ impl Desktop {
     /// The part of html node `node`'s page, from its top in its own pixels,
     /// within a view of what its scroll view shows.
     fn html_near(&self, node: NodeId) -> (f32, f32) {
+        match self.html_view(node) {
+            Some((top, view)) => (top - view, top + 2.0 * view),
+            None => (f32::NEG_INFINITY, f32::INFINITY),
+        }
+    }
+
+    /// Where html node `node`'s scroll view shows its page from (in the
+    /// page's own pixels, from its top), and how tall the view is; none if
+    /// it's in no scroll view.
+    pub(super) fn html_view(&self, node: NodeId) -> Option<(f32, f32)> {
         let mut offset = 0.0;
         let mut at = node;
         while let Some(parent) = self.scene.parent(at) {
@@ -221,11 +238,34 @@ impl Desktop {
             if self.kind(parent) == Some(NodeKind::Scroll) {
                 let scrolled = self.prop(parent, "_scroll").and_then(Value::as_f64).unwrap_or(0.0) as f32;
                 let view = self.scene.layout_rect(parent).map_or(0.0, |r| r.h);
-                let top = scrolled - offset;
-                return (top - view, top + 2.0 * view);
+                return Some((scrolled - offset, view));
             }
             at = parent;
         }
-        (f32::NEG_INFINITY, f32::INFINITY)
+        None
+    }
+
+    /// Escape in html node `node`: closes its shown popovers, or else its
+    /// last modal dialog. Whether there was one.
+    pub(super) fn html_dismiss(&mut self, node: NodeId) -> bool {
+        let open = self.scene.html_laid(node).is_some_and(|l| !l.top_layer.is_empty());
+        if open {
+            self.set(node, json!({"_dismiss": true}));
+        }
+        open
+    }
+
+    /// A press at (`x`, `y`) on html node `node`, drawn at `rect`: outside
+    /// all its shown popovers, it hides them (and goes on to what's there).
+    pub(super) fn html_press_outside(&mut self, node: NodeId, rect: Rect, x: f32, y: f32) {
+        let Some(laid) = self.scene.html_laid(node) else { return };
+        let (px, py) = (x - rect.x, y - rect.y);
+        let popovers = laid.top_layer.iter().any(|t| !t.modal);
+        let inside = laid.top_layer.iter().any(|t| {
+            px >= t.rect.x && px < t.rect.x + t.rect.w && py >= t.rect.y && py < t.rect.y + t.rect.h
+        });
+        if popovers && !inside {
+            self.set(node, json!({"_hide_popovers": true}));
+        }
     }
 }

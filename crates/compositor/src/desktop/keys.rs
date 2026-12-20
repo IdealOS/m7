@@ -84,6 +84,11 @@ impl Desktop {
             {
                 false
             }
+            Some(NodeKind::Html)
+                if key == Key::Escape && mods == Mods::default() && self.html_dismiss(node) =>
+            {
+                true
+            }
             Some(NodeKind::Html | NodeKind::Label | NodeKind::Text) if self.read_key(node, key, typing) => {
                 true
             }
