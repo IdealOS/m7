@@ -1342,7 +1342,7 @@ pub fn draw(
                 if r.intersect(&clip).is_empty() {
                     continue;
                 }
-                let quad = |clip: Rect| QuadItem {
+                layer.quads.push(QuadItem {
                     border_color: *border_color,
                     border_width: *border_width,
                     radius: *radius,
@@ -1350,20 +1350,7 @@ pub fn draw(
                     corners: *exact,
                     dash: *dash,
                     ..plain(r, *color, clip)
-                };
-                // A border in dashes or dots with no fill: only its band, so the
-                // full shader, which draws it, shades nothing inside.
-                let inside = r.expand(-border_width.max(*radius));
-                if *dash == Dash::Solid || color.0[3] != 0 || inside.w <= 0.0 || inside.h <= 0.0 {
-                    layer.quads.push(quad(clip));
-                    continue;
-                }
-                for part in around(r, inside) {
-                    let part = part.intersect(&clip);
-                    if !part.is_empty() {
-                        layer.quads.push(quad(part));
-                    }
-                }
+                });
             }
             Item::Shadow { rect: r, color, radius, square, exact, blur, inset, hole } => {
                 let r = at(r);
@@ -1767,17 +1754,6 @@ mod tests {
             one("border-bottom:2px dashed #000"),
             (super::Rect { x: 0.0, y: 40.0, w: 100.0, h: 2.0 }, 0.0, Dash::Dashed)
         );
-        // Drawn, a dashed border with nothing inside is only its band.
-        let style =
-            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
-        let mut layer = crate::scene::Layer::default();
-        let l = laid("border:2px dashed #000");
-        let view = super::Rect { x: 0.0, y: 0.0, w: 300.0, h: l.height };
-        super::draw(1, &protocol::Props::default(), Some(&l), view, view, &style, &mut layer);
-        let band: Vec<_> = layer.quads.iter().filter(|q| q.dash == Dash::Dashed).collect();
-        assert_eq!(band.len(), 4, "four strips");
-        let inside = super::Rect { x: 2.0, y: 2.0, w: 100.0, h: 40.0 };
-        assert!(band.iter().all(|q| q.clip.intersect(&inside).is_empty() && q.rect.w == 104.0));
     }
 
     /// An outer shadow is drawn around its box, as strips, never under it:
