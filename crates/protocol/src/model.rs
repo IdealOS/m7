@@ -33,6 +33,11 @@ pub mod method {
     /// Params none. [`ChatStatus`]: whether there is a model, and whether it is
     /// loaded.
     pub const CHAT_STATUS: &str = "chat_status";
+    /// Params [`ClassifyEmailParams`]. [`EmailClass`]: which of
+    /// [`super::EMAIL_CATEGORIES`] an email is, as the language model sees it.
+    /// The first one loads the model, which takes a while (~20 s on a Pi 4).
+    /// Errors: [`super::code`].
+    pub const CLASSIFY_EMAIL: &str = "classify_email";
 }
 
 /// Error codes of [`method::CHAT`].
@@ -45,6 +50,31 @@ pub mod code {
     pub const TOO_LONG: &str = "too_long";
     /// The model, or the process running it, failed.
     pub const FAILED: &str = "failed";
+}
+
+/// What [`method::CLASSIFY_EMAIL`] sorts email into: the categories the model
+/// was trained on (Gmail's tabs, without Primary's "sent").
+pub const EMAIL_CATEGORIES: [&str; 5] = ["personal", "social", "promotions", "updates", "forums"];
+
+/// [`method::CLASSIFY_EMAIL`]'s params: the parts of an email the model reads.
+/// Only the start of the text is read.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClassifyEmailParams {
+    /// Who sent it, as `Name <address>`.
+    pub from: String,
+    pub subject: String,
+    /// The plain-text body.
+    pub text: String,
+}
+
+/// [`method::CLASSIFY_EMAIL`]'s answer.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct EmailClass {
+    /// One of [`EMAIL_CATEGORIES`].
+    pub category: String,
+    /// How long it took, loading the model included.
+    pub seconds: f64,
 }
 
 /// The most messages in one [`ChatParams`].

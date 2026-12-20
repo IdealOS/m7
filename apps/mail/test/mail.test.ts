@@ -4,6 +4,8 @@ import { test } from "node:test";
 import type { Doc } from "@idealos/sdk";
 import {
   boxFor,
+  classifyFailure,
+  classifyParams,
   printPage,
   dateText,
   emailOf,
@@ -269,4 +271,17 @@ test("an email opened from elsewhere shows in a mailbox that has its thread", ()
   assert.equal(boxFor(thread(["INBOX"]), sent, MAILBOXES).key, "INBOX");
   assert.equal(boxFor(thread(["Label_1"]), box("INBOX"), MAILBOXES).key, "ALL", "archived");
   assert.equal(boxFor(thread(["TRASH", "INBOX"]), box("INBOX"), MAILBOXES).key, "TRASH");
+});
+
+test("classifying sends who, the subject and the start of the text, and keeps the category", () => {
+  const e = emailOf(doc("Email", { from: { name: "Ann", address: "ann@example.com" }, subject: "Hi", text: "x".repeat(9000), category: "personal" }, "c1"));
+  assert.equal(e.category, "personal");
+  const p = classifyParams(e);
+  assert.equal(p.from, "Ann <ann@example.com>");
+  assert.equal(p.subject, "Hi");
+  assert.equal(p.text.length, 6000);
+  assert.equal(classifyParams(emailOf(doc("Email", { from: { address: "b@example.com" } }, "c2"))).from, "<b@example.com>");
+  assert.equal(emailOf(doc("Email", { from: { address: "b@example.com" } }, "c3")).category, "");
+  assert.match(classifyFailure("no_model", ""), /No language model/);
+  assert.match(classifyFailure("failed", "boom"), /boom/);
 });

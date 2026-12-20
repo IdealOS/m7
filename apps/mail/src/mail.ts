@@ -59,6 +59,8 @@ export interface Email {
   sendError: string;
   /** The user asked to see the pictures its HTML loads from the web. */
   showWebImages: boolean;
+  /** What kind of mail the language model said it is, when asked: "" if not. */
+  category: string;
   /** Those pictures, once maild has fetched them: blob hashes by URL. */
   webImages: Record<string, string>;
 }
@@ -120,6 +122,7 @@ export function emailOf(doc: Doc): Email {
     outbox: d.outbox === true,
     sendError: str(d.sendError),
     showWebImages: d.showWebImages === true,
+    category: str(d.category),
     webImages: htmlImages(d.webImages),
   };
 }
@@ -475,4 +478,35 @@ export function hasWebPictures(tree: unknown): boolean {
     const src = (n as { kind?: { Image?: { src?: unknown } } } | null)?.kind?.Image?.src;
     return typeof src === "object" && src !== null && typeof (src as { Remote?: unknown }).Remote === "string";
   });
+}
+
+/** The categories the language model sorts mail into, as Mail shows them. */
+export const CATEGORY_NAMES: Record<string, string> = {
+  personal: "Personal",
+  social: "Social",
+  promotions: "Promotions",
+  updates: "Updates",
+  forums: "Forums",
+};
+
+/** What modeld's classify_email reads of an email. */
+export function classifyParams(e: Email): { from: string; subject: string; text: string } {
+  const from = e.from.name ? `${e.from.name} <${e.from.address}>` : `<${e.from.address}>`;
+  // modeld reads only the start; no need to send a long one whole.
+  return { from, subject: e.subject, text: e.text.slice(0, 6000) };
+}
+
+/** What to say when classifying fails, by its error code. */
+export function classifyFailure(code: string | undefined, message: string): string {
+  switch (code) {
+    case "no_model":
+      return "No language model is installed, so mail can't be classified.";
+    case "low_memory":
+      return "There isn't enough free memory to load the language model now.";
+    case "not_found":
+    case "no_such_service":
+      return "The model service isn't running.";
+    default:
+      return `This message couldn't be classified: ${message}`;
+  }
 }

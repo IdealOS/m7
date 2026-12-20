@@ -24,6 +24,8 @@ typedef struct {
     struct llama_context *ctx;
     const struct llama_vocab *vocab;
     struct llama_sampler *sampler;
+    struct llama_sampler *greedy; // for answers that must be the same each time
+    int use_greedy;
     int32_t n_ctx;
     llama_token *read; // the tokens the context holds, in order
     int32_t n_read;
@@ -92,12 +94,14 @@ idealos_llm *idealos_llm_open(const char *path, int32_t n_ctx, int32_t threads, 
     llama_sampler_chain_add(s, llama_sampler_init_temp(0.7f));
     llama_sampler_chain_add(s, llama_sampler_init_dist(seed));
     llm->sampler = s;
+    llm->greedy = llama_sampler_init_greedy();
     return llm;
 }
 
 void idealos_llm_close(idealos_llm *llm) {
     if (!llm) return;
     llama_sampler_free(llm->sampler);
+    llama_sampler_free(llm->greedy);
     llama_free(llm->ctx);
     llama_model_free(llm->model);
     free(llm->read);
@@ -109,6 +113,10 @@ void idealos_llm_threads(idealos_llm *llm, int32_t threads) {
 }
 
 int32_t idealos_llm_context(const idealos_llm *llm) { return llm->n_ctx; }
+
+// Whether the next answers take the likeliest token each time (1) or sample (0,
+// the default): a classification should come out the same every time.
+void idealos_llm_greedy(idealos_llm *llm, int32_t on) { llm->use_greedy = on != 0; }
 
 // Read `n` tokens into the context, after the ones it holds. 0, or < 0.
 static int32_t feed(idealos_llm *llm, llama_token *tokens, int32_t n) {
@@ -146,6 +154,7 @@ int32_t idealos_llm_prompt(idealos_llm *llm, const char *prompt) {
         same = 0;
     }
     llama_sampler_reset(llm->sampler);
+    llama_sampler_reset(llm->greedy);
     int32_t r = feed(llm, tokens + same, n - same);
     free(tokens);
     if (r < 0) {
@@ -161,8 +170,9 @@ int32_t idealos_llm_prompt(idealos_llm *llm, const char *prompt) {
 // end-of-turn token is read, so the next prompt can continue from it); < 0: -2
 // the context is full, -3 the model failed, -4 `out` too small.
 int32_t idealos_llm_next(idealos_llm *llm, char *out, int32_t out_len) {
-    llama_token t = llama_sampler_sample(llm->sampler, llm->ctx, -1);
-    llama_sampler_accept(llm->sampler, t);
+    struct llama_sampler *s = llm->use_greedy ? llm->greedy : llm->sampler;
+    llama_token t = llama_sampler_sample(s, llm->ctx, -1);
+    llama_sampler_accept(s, t);
     int32_t r = feed(llm, &t, 1);
     if (r < 0) return r;
     if (llama_vocab_is_eog(llm->vocab, t)) return 0;

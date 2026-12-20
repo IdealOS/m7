@@ -324,6 +324,11 @@ fn chat_says_when_there_is_no_model() {
             )
             .await;
         assert!(not_streamed.is_err());
+        let email = json!({"from": "Shop <deals@shop.example>", "subject": "Sale", "text": "50% off"});
+        let classified = s.tool.request(protocol::model::SERVICE, "classify_email", email).await;
+        assert!(classified.unwrap_err().to_string().contains("no_model"));
+        let wrong = s.tool.request(protocol::model::SERVICE, "classify_email", json!({"subject": "x"})).await;
+        assert!(wrong.unwrap_err().to_string().contains("bad_request"));
     });
 }
 
@@ -385,5 +390,13 @@ fn chat_answers_continues_and_stops_with_a_real_model() {
         assert!(said(&parts).contains("Paris"));
         let status = s.tool.request(protocol::model::SERVICE, "chat_status", Value::Null).await.unwrap();
         assert_eq!(status["loaded"], true);
+        // An email sorted, with the model already loaded.
+        let email = json!({
+            "from": "Big Shoe Store <deals@shoes.example>",
+            "subject": "48 hours only: 40% off every running shoe",
+            "text": "Our winter sale starts now. Use code RUN40 at checkout. Unsubscribe here: https://shoes.example/u",
+        });
+        let class = s.tool.request(protocol::model::SERVICE, "classify_email", email).await.unwrap();
+        assert_eq!(class["category"], "promotions", "{class}");
     });
 }

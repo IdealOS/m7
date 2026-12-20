@@ -15,6 +15,7 @@
       { "type": "MailAccount", "access": ["read"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["mail.sidebar", "mail.textSize"] } } },
       { "capability": "service:mail" },
+      { "capability": "service:model" },
       { "capability": "service:print" },
       { "capability": "service:session" }
     ]
