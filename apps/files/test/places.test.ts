@@ -12,6 +12,7 @@ import {
   iconOf,
   loginFor,
   modifiedText,
+  openable,
   sidebarRows,
   sizeText,
   sortEntries,
@@ -142,4 +143,11 @@ test("the sidebar lists drives, then computers with their shares under the ones 
   const loading = sidebarRows([], [mac], [login], new Map([[computerKey(mac), "loading" as const]]));
   assert.deepEqual(loading.map((r) => r.kind), ["heading", "computer", "note"]);
   assert.deepEqual(sidebarRows([], [], [], new Map()).map((r) => r.kind), ["heading", "note"], "still looking");
+});
+
+test("only a PDF opens from here, in the Reader", () => {
+  const entry = (name: string, kind: Entry["kind"]): Entry => ({ name, kind, size: 1 });
+  assert.equal(openable(entry("Plan.pdf", "pdf")), true);
+  assert.equal(openable(entry("Notes.md", "text")), false);
+  assert.equal(openable(entry("Trip", "folder")), false);
 });

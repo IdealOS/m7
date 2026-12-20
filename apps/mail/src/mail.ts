@@ -508,6 +508,27 @@ export function summaryFailure(code: string | undefined, message: string): strin
     : `This message couldn't be summarized: ${message}`;
 }
 
+/** Whether an attachment opens from Mail: a PDF, which maild fetches and
+ * importd imports as a Document (once) for the Reader to show. */
+export function opensInReader(a: Attachment): boolean {
+  return a.type.toLowerCase() === "application/pdf" || a.name.toLowerCase().endsWith(".pdf");
+}
+
+/** What to say when opening an attachment fails, by its error code. */
+export function openFailure(name: string, code: string | undefined, message: string): string {
+  switch (code) {
+    case "busy":
+      return `${name} can't be opened while an import is running. Try again when it's done.`;
+    case "no_such_service":
+      return `${name} can't be opened: the import service isn't running.`;
+    case "not_connected":
+    case "unreachable":
+      return `${name} couldn't be fetched from Gmail: ${message}`;
+    default:
+      return `${name} couldn't be opened: ${message}`;
+  }
+}
+
 /** What to say when classifying fails, by its error code. */
 export function classifyFailure(code: string | undefined, message: string): string {
   switch (code) {

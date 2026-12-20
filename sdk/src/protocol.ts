@@ -2598,8 +2598,21 @@ export type OffsiteTested = {
   problems: string[];
 };
 
+/**
+ * Params of `open_attachment`: attachment `index` (from 0, in the Email's
+ * `attachments`) of Email `email`.
+ */
+export type OpenAttachmentParams = { email: string; index: number };
+
 /** Params of `open`: the `Document` to show. */
 export type OpenDocParams = { doc: string };
+
+/**
+ * Params of `open_file`: the file sent with it is called `name` (its
+ * extension says its kind) and came `from` somewhere ("Mail"), as its
+ * document's `Origin` says.
+ */
+export type OpenFileParams = { name: string; from: string };
 
 /** Params of `open`. */
 export type OpenInAppParams = {
@@ -2624,6 +2637,12 @@ export type OpenParams = { cols: number; rows: number };
 
 /** Params of `open`: where to start, if anywhere (a blank page otherwise). */
 export type OpenParams2 = { url?: string | null };
+
+/** Params of `open`: file `path` of `source`. */
+export type OpenPathParams = { source: Source; path: string };
+
+/** Result of `open` and `open_file`: the file's document. */
+export type OpenResult = { doc: string };
 
 /**
  * Params of `open`: the `Video` to play, or a ticket from jellyfind for a

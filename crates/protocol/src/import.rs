@@ -65,6 +65,13 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `refresh` | none             | [`ImportStatus`]: the refresh has started |
 /// | `find_covers` | [`FindCoversParams`], streamed | parts: a [`FoundCover`] each, as its picture arrives; it ends with [`FindCoversResult`] |
 /// | `undo`   | [`crate::db::UndoParams`] | [`crate::db::UndoResult`]: an import taken back |
+/// | `open`   | [`OpenPathParams`] | [`OpenResult`]: the file is a document (imported now, or before) and is open in the app for its type |
+/// | `open_file` | [`OpenFileParams`] and one descriptor | [`OpenResult`]: the same, for a file another service sends (maild: an email's attachment) |
+///
+/// `open` and `open_file` import one file as an import does, unless a
+/// document of the same contents is there already, and then ask session to
+/// open that document, which grants the app it opens in only that document.
+/// They count as an import while they run, so they wait for none.
 ///
 /// One import (or refresh) runs at a time; `status` tells where it is and `watch` follows it. Everything one
 /// import makes is one change set ([`ImportStatus::change_set`]), which `undo`
@@ -89,6 +96,37 @@ pub mod method {
     pub const UNDO: &str = "undo";
     pub const REFRESH: &str = "refresh";
     pub const FIND_COVERS: &str = "find_covers";
+    pub const OPEN: &str = "open";
+    pub const OPEN_FILE: &str = "open_file";
+}
+
+/// The largest file `open_file` takes, in bytes (Gmail's attachments are at
+/// most 25 MB).
+pub const MAX_OPEN_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Params of `open`: file `path` of `source`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OpenPathParams {
+    pub source: Source,
+    pub path: String,
+}
+
+/// Params of `open_file`: the file sent with it is called `name` (its
+/// extension says its kind) and came `from` somewhere ("Mail"), as its
+/// document's [`Origin`] says.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OpenFileParams {
+    pub name: String,
+    pub from: String,
+}
+
+/// Result of `open` and `open_file`: the file's document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OpenResult {
+    pub doc: String,
 }
 
 /// The longest search `find_covers` takes, in characters.

@@ -6095,6 +6095,24 @@
       ],
       "type": "object"
     },
+    "OpenAttachmentParams": {
+      "description": "Params of `open_attachment`: attachment `index` (from 0, in the Email's\n`attachments`) of Email `email`.",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "index": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "email",
+        "index"
+      ],
+      "type": "object"
+    },
     "OpenDocParams": {
       "description": "Params of `open`: the `Document` to show.",
       "properties": {
@@ -6104,6 +6122,22 @@
       },
       "required": [
         "doc"
+      ],
+      "type": "object"
+    },
+    "OpenFileParams": {
+      "description": "Params of `open_file`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "from"
       ],
       "type": "object"
     },
@@ -6166,6 +6200,34 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "OpenPathParams": {
+      "description": "Params of `open`: file `path` of `source`.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        }
+      },
+      "required": [
+        "source",
+        "path"
+      ],
+      "type": "object"
+    },
+    "OpenResult": {
+      "description": "Result of `open` and `open_file`: the file's document.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
       "type": "object"
     },
     "OpenVideoParams": {
