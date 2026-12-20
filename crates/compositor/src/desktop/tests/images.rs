@@ -379,6 +379,27 @@ fn cover_crops_to_the_box_and_contain_fits_inside_it() {
 }
 
 #[test]
+fn a_turned_image_is_laid_out_drawn_and_decoded_turned() {
+    let mut d = desk();
+    // The 32x16 picture in an 8x16 box: upright, it fits 8x4 in it.
+    let (w, hash) = same_blob_at(&mut d, &[(8, 16)], "contain");
+    assert!(d.finish_decoding(DECODE_WAIT));
+    assert_eq!(decoded_size(&d, &hash), Some((8, 4)));
+    // Turned a quarter, it's 16x32: it fills the box, and needs 16x8 upright.
+    let ops = json!([{"op": "set", "id": 10, "props": {"turn": 1}}]);
+    let out = d.call(request(41, "commit", json!({"window": w, "ops": ops}), false));
+    let me = Some("org.example.test".to_owned());
+    assert!(out.contains(&Out::FetchBlob { hash: hash.clone(), app: me.clone() }), "{out:?}");
+    d.call(Call::Blob { hash: hash.clone(), app: me, result: Ok(COLOR_JPEG.to_vec()) });
+    assert!(d.finish_decoding(DECODE_WAIT));
+    assert_eq!(decoded_size(&d, &hash), Some((16, 8)), "decoded upright");
+    let list = d.draw_list();
+    let item = list.layers.iter().flat_map(|l| &l.images).next().unwrap().clone();
+    assert_eq!((item.rect.w, item.rect.h, item.turn), (8.0, 16.0, 1), "drawn turned, filling the box");
+    assert_eq!(item.uv, crate::scene::Rect::UNIT);
+}
+
+#[test]
 fn decodes_for_images_gone_are_cancelled() {
     let mut d = desk();
     let (w, hashes) = image_grid(&mut d, 30, 40);

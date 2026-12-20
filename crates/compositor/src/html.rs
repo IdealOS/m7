@@ -1467,6 +1467,7 @@ pub fn draw(
                         clip,
                         radius: *radius,
                         uv: *uv,
+                        turn: 0,
                         shader: None,
                     }),
                     None => {

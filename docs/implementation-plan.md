@@ -717,7 +717,8 @@ A Photos app for the pictures already coming in through importd: a library by da
   Done (`crates/importd/src/convert.rs`). Tests make their WebPs and GIFs with the same crates' encoders (`convert::sample`).
 - [ ] (Backlog) **Albums** as `Album` documents: a name, a cover, and its photos as `$link`s in order, as a `Playlist` holds tracks.
 - [ ] (Backlog) **Importing from a camera's card.** A drive with a `DCIM` folder offers "Import 312 new photos from CAMERA" in Photos. What's already stored is skipped by hash, and Undo takes back the whole import. Photos then holds `service:import`.
-- [ ] (Backlog) **Turning a photo** a quarter at a time, kept as a field and applied when it's drawn; the original bytes never change.
+- [x] **Turning a photo** a quarter at a time, kept as a field and applied when it's drawn; the original bytes never change.
+  Done: `Image.turn` (0 to 3 quarter turns clockwise, on top of the EXIF orientation) and the image node's `turn` prop. The compositor lays a turned image out at its turned size, decodes it upright at the size it needs, and turns it in the image shader (an overlay plane won't show a turned one). Photos turns the open photo left or right from the viewer's toolbar, with Undo; the grid's thumbnails and the info panel's size follow it. Copying a turned photo still copies the picture as stored.
 
 The stages marked Backlog are in the feature list's [Backlog](feature-list.md#backlog), each waiting for its own go-ahead.
 

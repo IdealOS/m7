@@ -1177,14 +1177,11 @@ fn natural(
         ),
         // Its own size, shrunk to fit `max_w`, `max_h` and the width it has,
         // keeping its shape: a photo previews whole.
-        NodeKind::Image => fit_within(
-            (num(p, "_iw", 64.0), num(p, "_ih", 64.0)),
-            [
-                explicit("max_w"),
-                explicit("max_h").map(|h| h * num(p, "_iw", 64.0) / num(p, "_ih", 64.0).max(1.0)),
-                width,
-            ],
-        ),
+        NodeKind::Image => {
+            // Turned a quarter, it's as wide as it was tall.
+            let (iw, ih) = crate::draw::turned_size(p, 64.0);
+            fit_within((iw, ih), [explicit("max_w"), explicit("max_h").map(|h| h * iw / ih.max(1.0)), width])
+        }
         // Its view box's size, or the path's, from path (0, 0).
         NodeKind::Path => match crate::draw::view_box(p) {
             Some([_, _, w, h]) => (w, h),
@@ -2129,13 +2126,19 @@ mod tests {
             {"op": "insert", "parent": 2, "child": 3, "index": 0},
             {"op": "insert", "parent": 2, "child": 4, "index": 1},
             {"op": "insert", "parent": 2, "child": 5, "index": 2},
-            {"op": "insert", "parent": 2, "child": 6, "index": 3}
+            {"op": "insert", "parent": 2, "child": 6, "index": 3},
+            photo(7, json!({"max_w": 360, "max_h": 360, "turn": 1})),
+            {"op": "insert", "parent": 2, "child": 7, "index": 4},
+            photo(8, json!({"max_w": 360, "max_h": 360, "turn": -2})),
+            {"op": "insert", "parent": 2, "child": 8, "index": 5}
         ]));
         let size = |id| (rect(&s, id).w, rect(&s, id).h);
         assert_eq!(size(3), (360.0, 270.0), "the wider side meets its limit");
         assert_eq!(size(4), (200.0, 150.0), "a height limit keeps the shape too");
         assert_eq!(size(5), (500.0, 375.0), "no limit: as wide as the room");
         assert_eq!(size(6), (300.0, 200.0), "a small image isn't made bigger");
+        assert_eq!(size(7), (270.0, 360.0), "turned a quarter, it's taller than wide");
+        assert_eq!(size(8), (360.0, 270.0), "turned half way round, it isn't");
     }
 
     #[test]

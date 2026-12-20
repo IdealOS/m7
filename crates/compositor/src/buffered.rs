@@ -1080,13 +1080,14 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {
-            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, shader } = a;
+            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, turn, shader } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && *node == b.node
                 && *blob == b.blob
                 && *radius == b.radius
                 && *uv == b.uv
+                && *turn == b.turn
                 && crate::damage::pixel_size(a) == crate::damage::pixel_size(b)
                 && *shared == b.shared
                 && *shader == b.shader

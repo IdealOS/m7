@@ -90,3 +90,28 @@ test("the photo grid keeps its list and makes the rows it scrolls back to when t
   // Rows 7 to 16 were made already (10 to 13, and three either side).
   assert.deepEqual(rowsMade(), [17, 18, 19, 20, 21, 22, 23, 24, 25, 26], "the rows from 20, and three either side");
 });
+
+test("a turned photo's tile is turned", async () => {
+  const host = new FakeHost();
+  (globalThis as { __idealos?: unknown }).__idealos = host;
+  const photos: Photo[] = [
+    { id: "p0", blob: "b0", turn: 1 },
+    { id: "p1", blob: "b1" },
+  ];
+  const lib: Lib = { photos: () => photos, open: () => {} };
+  const opened = openWindow({ title: "Photos" }, () => grid.photoGrid(lib, () => 4, listControl(), () => {}));
+  host.streams[0].part({ kind: "opened", window: 3, width: 1000, height: 800 });
+  await opened;
+  await tick();
+  const list = host.commits.flat().find((op) => op.op === "create" && op.type === "vlist");
+  host.streams[0].part({ kind: "event", node: list?.id, event: "range", value: [0, 1] });
+  await tick();
+  // A reactive prop is set just after its node is made.
+  const ops = host.commits.flat();
+  const turnOf = (blob: string) => {
+    const id = ops.find((op) => op.op === "create" && op.type === "image" && op.props?.blob === blob)?.id;
+    return ops.filter((op) => op.id === id && op.props?.turn !== undefined).at(-1)?.props?.turn;
+  };
+  assert.equal(turnOf("b0"), 1);
+  assert.equal(turnOf("b1"), 0);
+});

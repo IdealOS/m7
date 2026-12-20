@@ -61,6 +61,8 @@ export function photoGrid(lib: Library, cols: () => number, control: ListControl
                   h: TILE,
                   fit: "cover",
                   radius: 4,
+                  // Thumbnails are upright; a photo turned in the viewer is turned here too.
+                  turn: () => photo()?.turn ?? 0,
                   onClick: () => {
                     if (at() >= 0) lib.open(at());
                   },

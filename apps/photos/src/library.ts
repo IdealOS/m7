@@ -6,9 +6,9 @@
 
 import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
 import { BACKGROUND_KEY, photoBackground } from "./background.ts";
-import { FIELDS, newestFirst, photoOf, stepped, type Photo } from "./photos.ts";
+import { FIELDS, newestFirst, photoOf, stepped, turned, type Photo } from "./photos.ts";
 
-/** How long Undo is offered after a delete, in milliseconds. */
+/** How long Undo is offered after a change, in milliseconds. */
 const UNDO_FOR = 10_000;
 
 export interface Library {
@@ -29,6 +29,8 @@ export interface Library {
   step(by: number): void;
 
   setFavorite(p: Photo, on: boolean): void;
+  /** Turn a photo `by` quarter turns clockwise (-1 is a quarter left), offering Undo. */
+  turn(p: Photo, by: number): void;
   /** Delete a photo, offering Undo for a while. The viewer moves to the next one. */
   remove(p: Photo): void;
   /** What Undo would bring back ("Deleted 0201y"), or null when there's nothing to undo. */
@@ -53,6 +55,18 @@ export function createLibrary(): Library {
   let undoTimer = -1;
   onCleanup(() => clearTimeout(undoTimer));
   const fail = (e: Error) => setProblem(`Couldn't save that: ${e.message}`);
+  const offer = (text: string, changeSet: number) => {
+    clearTimeout(undoTimer);
+    setUndoable({ text, changeSet });
+    undoTimer = setTimeout(() => setUndoable(null), UNDO_FOR);
+  };
+  /** The change set of a document's latest change, which its Undo reverts. */
+  const latest = async (id: string) => {
+    const versions = await db.history(id);
+    const last = versions[versions.length - 1];
+    if (!last) throw new Error("it has no history");
+    return last.change_set;
+  };
 
   return {
     photos,
@@ -71,6 +85,14 @@ export function createLibrary(): Library {
       setProblem("");
       db.update(p.id, { favorite: on ? true : null }).catch(fail);
     },
+    turn: (p, by) => {
+      setProblem("");
+      const turn = turned(p.turn ?? 0, by);
+      db.update(p.id, { turn: turn === 0 ? null : turn })
+        .then(() => latest(p.id))
+        .then((cs) => offer(by < 0 ? "Turned left" : "Turned right", cs))
+        .catch(fail);
+    },
     remove: (p) => {
       setProblem("");
       // The viewer goes on to the next photo, or the one before at the end.
@@ -78,11 +100,7 @@ export function createLibrary(): Library {
       const at = list.findIndex((x) => x.id === p.id);
       if (openId() === p.id) setOpenId((list[at + 1] ?? list[at - 1])?.id ?? null);
       db.remove(p.id)
-        .then((changeSet) => {
-          clearTimeout(undoTimer);
-          setUndoable({ text: `Deleted ${p.caption || "a photo"}`, changeSet });
-          undoTimer = setTimeout(() => setUndoable(null), UNDO_FOR);
-        })
+        .then((changeSet) => offer(`Deleted ${p.caption || "a photo"}`, changeSet))
         .catch(fail);
     },
     undoable: () => undoable()?.text ?? null,

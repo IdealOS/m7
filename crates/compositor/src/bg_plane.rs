@@ -89,6 +89,7 @@ impl PlaneBackground {
                     && a.rect == b.rect
                     && a.clip == b.clip
                     && a.uv == b.uv
+                    && a.turn == b.turn
                     && a.radius == b.radius
                     && match (&a.pixels, &b.pixels) {
                         (Some(x), Some(y)) => Arc::ptr_eq(x, y),
@@ -178,6 +179,7 @@ mod tests {
             clip: SCREEN,
             radius: 0.0,
             uv: Rect::UNIT,
+            turn: 0,
             shader: None,
         };
         Layer { key: (node, 0), images: vec![image], ..Layer::default() }

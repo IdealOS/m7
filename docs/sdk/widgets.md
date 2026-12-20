@@ -400,6 +400,7 @@ No picture: It shows a picture from a blob: an asset (`asset("logo.png")`) or a 
 | `blob` (required) | `Prop<string>` | The blob holding the image (a PNG or JPEG), by its SHA-256. |
 | `radius` | `Prop<number>` | Its corners' radius in pixels: the picture is clipped to them. |
 | `fit` | `Prop<"cover" \| "contain">` | How the picture fills a box of another shape (given `w` and `h`): `cover` fills the box and crops what overflows, `contain` fits all of it inside, centred. Left out, it's stretched to the box. |
+| `turn` | `Prop<number>` | Quarter turns clockwise to draw it turned by (`1` is a quarter turn right, `-1` or `3` left); its own size turns with it. The blob is unchanged. |
 | `onClick` | `() => void` | The pointer clicked it. An image takes no keyboard focus, so offer the same action another way too (a button, or a list's Enter). |
 | `onState` | `(state: "shown" \| "failed") => void` | Its picture is drawn (`shown`), or can't be (`failed`: not there, or not a picture). Until then it's a placeholder box; a big photo takes a moment to read and decode. Told again for each new `blob`. |
 

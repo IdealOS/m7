@@ -1351,6 +1351,9 @@ export interface ImageProps extends Common {
    * `cover` fills the box and crops what overflows, `contain` fits all of it
    * inside, centred. Left out, it's stretched to the box. */
   fit?: Prop<"cover" | "contain">;
+  /** Quarter turns clockwise to draw it turned by (`1` is a quarter turn right,
+   * `-1` or `3` left); its own size turns with it. The blob is unchanged. */
+  turn?: Prop<number>;
   /** The pointer clicked it. An image takes no keyboard focus, so offer the
    * same action another way too (a button, or a list's Enter). */
   onClick?: () => void;
