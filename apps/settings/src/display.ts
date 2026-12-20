@@ -16,6 +16,21 @@ export function shadowsOn(doc: { data: { value?: unknown } } | undefined): boole
   return doc === undefined || doc.data.value === true;
 }
 
+/** How windows minimize into their entry in the top bar, and grow back out. */
+export const MINIMIZE_EFFECT_KEY = "appearance.minimize_effect";
+
+/** The choices, as the setting stores them and as they read. */
+export const MINIMIZE_CHOICES: readonly (readonly ["scale" | "genie", string])[] = [
+  ["scale", "Scale"],
+  ["genie", "Genie"],
+];
+
+/** The effect the compositor uses for a setting's value: Genie only for
+ * `"genie"`, Scale for anything else (no document too). */
+export function minimizeEffect(value: unknown): "scale" | "genie" {
+  return value === "genie" ? "genie" : "scale";
+}
+
 /** Whether the compositor overlaps the next frame's CPU work with this one's GPU
  * work (flipping to a frame once it's submitted). Off with no document; on only
  * for the value `true`. */

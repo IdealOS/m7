@@ -37,7 +37,7 @@ export function dragBench(text: string): Metrics {
   const rows = new Map<string, { frame: number[]; frameP99: number[]; gpu: number[]; gpuP99: number[]; redrew: number[] }>();
   for (const line of text.split("\n")) {
     const t = line.trim().split(/\s+/);
-    if (!/^(move|resize|animate|open|close|minimize)$/.test(t[0] ?? "") || !/^\d+$/.test(t[1] ?? "") || t.length < 10) continue;
+    if (!/^(move|resize|animate|open|close|minimize|restore|genie-minimize|genie-restore)$/.test(t[0] ?? "") || !/^\d+$/.test(t[1] ?? "") || t.length < 10) continue;
     const at = (i: number) => Number(t[t.length + i]);
     const redrew = t[t.length - 3];
     if (!redrew.endsWith("%")) continue;

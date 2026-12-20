@@ -76,3 +76,56 @@ fn fs_scaled(in: VScaled) -> @location(0) vec4<f32> {
     let uv = clamp(in.uv, in.bounds.xy + half, in.bounds.zw - half);
     return textureSample(tex, samp, uv) * in.opacity;
 }
+
+// A buffer bent by the genie effect (a window pouring into its entry in the top
+// bar, see winanim.rs): drawn as a grid of GRID x GRID quads, two triangles each,
+// whose corners `genie` moves. The same sums as winanim::genie, in physical pixels.
+const GRID: u32 = 16u;
+
+struct GenieInstance {
+    @location(0) rect: vec4<f32>,   // where the part would be unbent: x, y, w, h
+    @location(1) uv: vec4<f32>,
+    @location(2) params: vec4<f32>, // opacity, how far along (0 to 1)
+    @location(3) frame: vec4<f32>,  // the window's frame
+    @location(4) into: vec4<f32>,   // the entry it pours into
+};
+
+fn genie(f: vec4<f32>, d: vec4<f32>, t: f32, p: vec2<f32>) -> vec2<f32> {
+    let squeeze = smoothstep(0.0, 0.45, t);
+    let slide = smoothstep(0.2, 1.0, t);
+    let lag = 0.6;
+    let down = d.y + d.w * 0.5 > f.y + f.w * 0.5;
+    let vy = (p.y - f.y) / max(f.w, 1e-3);
+    let v = select(vy, 1.0 - vy, down);
+    let s = clamp(slide * (1.0 + lag) - lag * v, 0.0, 1.0);
+    let y = mix(p.y, d.y + vy * d.w, s);
+    let near = select(d.y + d.w, d.y, down);
+    let far = select(f.y + f.w, f.y, down);
+    var span = far - near;
+    if abs(span) < 1.0 {
+        span = select(1.0, -1.0, down);
+    }
+    let k = smoothstep(0.0, 1.0, (y - near) / span);
+    let left = mix(f.x, mix(d.x, f.x, k), squeeze);
+    let right = mix(f.x + f.z, mix(d.x + d.z, f.x + f.z, k), squeeze);
+    let u = (p.x - f.x) / max(f.z, 1e-3);
+    return vec2<f32>(mix(left, right, u), y);
+}
+
+@vertex
+fn vs_genie(@builtin(vertex_index) vi: u32, inst: GenieInstance) -> VScaled {
+    // Quad `vi / 6`, row by row; its corners 0, 1, 2 and 2, 1, 3 (as a strip's).
+    let quad = vi / 6u;
+    var corners = array<u32, 6>(0u, 1u, 2u, 2u, 1u, 3u);
+    let c = corners[vi % 6u];
+    let cell = vec2<u32>(quad % GRID + (c & 1u), quad / GRID + (c >> 1u));
+    let k = vec2<f32>(cell) / f32(GRID);
+    let world = genie(inst.frame, inst.into, inst.params.y, inst.rect.xy + k * inst.rect.zw);
+    let ndc = world / globals.viewport * 2.0 - 1.0;
+    var out: VScaled;
+    out.pos = vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
+    out.uv = inst.uv.xy + k * inst.uv.zw;
+    out.opacity = inst.params.x;
+    out.bounds = vec4<f32>(inst.uv.xy, inst.uv.xy + inst.uv.zw);
+    return out;
+}

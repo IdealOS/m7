@@ -921,3 +921,58 @@ fn pictures_far_below_the_view_are_fetched_only_as_it_scrolls_near() {
     d.relayout();
     assert!(fetched(&mut d).contains(&far) || d.fetching.iter().any(|(_, h)| *h == far));
 }
+
+/// A page whose app passed `onSelect` (`selectEvents`) is told what's
+/// selected once the selection settles, and when it's dropped, but not told
+/// the same thing twice (#1041).
+#[test]
+fn a_page_that_asks_is_told_its_selection_once_it_settles() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, "<p>Hello world</p><p>Second line</p>");
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 3, "props": {"selectEvents": true}}]));
+    let selects = |out: &[Out]| -> Vec<Value> {
+        events(out).into_iter().filter(|(_, e, _)| e == "select").map(|(_, _, v)| v).collect()
+    };
+    let first = run_rect(&mut d, page, "Hello world");
+    let second = run_rect(&mut d, page, "Second line");
+    let out =
+        drag(&mut d, (first.x + 1.0, first.y + first.h / 2.0), (first.x + first.w, first.y + first.h / 2.0));
+    assert_eq!(selects(&out), [json!({"text": "Hello world"})]);
+
+    // All of it, with the keys.
+    let out = d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } }).1;
+    assert_eq!(selects(&out), [json!({"text": "Hello world\nSecond line"})]);
+    let out = d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } }).1;
+    assert!(selects(&out).is_empty(), "the same again: not told");
+
+    // A click drops it.
+    let out = click(&mut d, (second.x + 2.0, second.y + 2.0));
+    assert_eq!(selects(&out), [Value::Null]);
+}
+
+/// A page for a newer embedding API than the compositor has is shown as its
+/// text, under a note, rather than laid out with what it may rely on missing.
+#[test]
+fn a_page_for_a_newer_api_is_shown_as_its_text() {
+    let mut d = desk();
+    let (w, page) = window_of_page(&mut d, "<p>Hello <b>world</b></p>");
+    let shown =
+        |d: &Desktop| d.scene.html_doc(page).map(|doc| crate::html::plain_text(doc)).unwrap_or_default();
+    assert!(!shown(&d).contains(crate::html::AS_TEXT));
+    let newer = crate::html::API + 1;
+    commit(
+        &mut d,
+        2,
+        w,
+        json!([{"op": "set", "id": 3, "props": {"api": newer, "doc": doc("<p>Hello <b>world</b></p>")}}]),
+    );
+    let text = shown(&d);
+    assert!(text.contains(crate::html::AS_TEXT) && text.contains("Hello world"), "{text:?}");
+    commit(
+        &mut d,
+        3,
+        w,
+        json!([{"op": "set", "id": 3, "props": {"api": crate::html::API, "doc": doc("<p>Hello <b>world</b></p>")}}]),
+    );
+    assert!(!shown(&d).contains(crate::html::AS_TEXT), "its own version: laid out as made");
+}

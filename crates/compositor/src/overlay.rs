@@ -353,7 +353,8 @@ mod tests {
                 let mut l = desktop();
                 let mut m = menu(rect(2000.0, 900.0, 300.0, 300.0));
                 let at = rect(2000.0, 900.0, 300.0, 300.0);
-                m.effect = Some(Effect { opacity: 0.5, from: at, to: rect(400.0, 300.0, 300.0, 300.0) });
+                m.effect =
+                    Some(Effect { opacity: 0.5, from: at, to: rect(400.0, 300.0, 300.0, 300.0), warp: None });
                 l.layers.push(m);
                 l
             }),
@@ -397,7 +398,7 @@ mod tests {
         check("partly off screen", &|l| l.layers[1].images[0].rect.x = 3000.0);
         check("fading in", &|l| {
             let r = rect(40.0, 40.0, 1000.0, 640.0);
-            l.layers[1].effect = Some(Effect { opacity: 0.5, from: r, to: r });
+            l.layers[1].effect = Some(Effect { opacity: 0.5, from: r, to: r, warp: None });
         });
         check("not video", &|l| l.layers[1].images[0].shared = Some(buffer(SharedFormat::Rgba)));
         check("a picture", &|l| l.layers[1].images[0].shared = None);
@@ -478,10 +479,10 @@ mod tests {
         let mut list = windows();
         let from = rect(100.0, 100.0, 400.0, 300.0);
         let to = rect(120.0, 115.0, 360.0, 270.0);
-        list.layers[1].effect = Some(Effect { opacity: 0.4, from, to });
+        list.layers[1].effect = Some(Effect { opacity: 0.4, from, to, warp: None });
         let lifted = take_window(&mut list, None, 1.0).expect("on a plane");
         assert_eq!(lifted.opacity, 0.4);
-        assert_eq!(lifted.dest, Effect { opacity: 0.4, from, to }.map(lifted.bounds));
+        assert_eq!(lifted.dest, Effect { opacity: 0.4, from, to, warp: None }.map(lifted.bounds));
         assert!(lifted.layers[0].effect.is_none(), "drawn into the buffer unfaded");
     }
 }

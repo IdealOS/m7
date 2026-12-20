@@ -75,6 +75,10 @@ impl Desktop {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);
             }
+            Call::MinimizeEffect { how } => {
+                log::info!("desktop: windows minimize with {how:?}");
+                self.minimize_effect = how;
+            }
             Call::ReverseScroll { on } => {
                 log::info!("desktop: the scroll wheel {}", if on { "reversed" } else { "as it comes" });
                 self.reverse_scroll = on;

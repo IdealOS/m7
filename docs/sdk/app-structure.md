@@ -83,8 +83,10 @@ until something gives them some. A `keymap.json` beside `package.json` does:
 { "Mod+Shift+A": "readinglist.archive" }
 ```
 
-`Mod` is whichever key the user chose for commands, Command or Ctrl. The app's code never
-sees the keys. [The keymap](../keymap.md#an-apps-own-keys) says which chords an app may use.
+`Mod` is whichever key the user chose for commands, Command or Ctrl. A key alone (`"Space"`,
+`"K"`) may ask for one of the app's own actions, and does only where the focus isn't
+typing. The app's code never sees the keys. [The keymap](../keymap.md#an-apps-own-keys)
+says which chords an app may use.
 
 ### Opening documents
 

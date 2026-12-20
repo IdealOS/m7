@@ -7,6 +7,9 @@ import {
   CANDY_CANE_KEY,
   GPU_OVERLAP_KEY,
   BACKGROUND_PLANE_KEY,
+  MINIMIZE_CHOICES,
+  MINIMIZE_EFFECT_KEY,
+  minimizeEffect,
   shadowsOn,
   SLEEP_AFTER_KEY,
   SLEEP_CHOICES,
@@ -30,6 +33,17 @@ test("a setting turns them on or off as the compositor reads it", () => {
 
 test("the key is the one the compositor follows", () => {
   assert.equal(WINDOW_SHADOWS_KEY, "display.window_shadows");
+});
+
+test("windows minimize with Scale unless the setting says Genie, as the compositor reads it", () => {
+  assert.equal(MINIMIZE_EFFECT_KEY, "appearance.minimize_effect");
+  assert.equal(minimizeEffect(undefined), "scale");
+  assert.equal(minimizeEffect("genie"), "genie");
+  assert.equal(minimizeEffect("Genie"), "scale");
+  assert.deepEqual(
+    MINIMIZE_CHOICES.map(([v]) => v),
+    ["scale", "genie"],
+  );
 });
 
 test("the GPU overlap key is the one the compositor follows", () => {

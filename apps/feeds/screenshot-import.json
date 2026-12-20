@@ -75,6 +75,22 @@
         "summary": "Three big pots that freeze well: leek and potato, spiced lentil, and a smoky bean.",
         "read": true
       }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Subscriptions from Reeder",
+        "format": "xml",
+        "body": "<?xml version=\"1.0\"?>\n<opml version=\"2.0\"><body><outline text=\"Night Sky Notes\" xmlUrl=\"https://sky.example/feed\"/></body></opml>"
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Work blogs",
+        "format": "xml",
+        "body": "<opml version=\"2.0\"><body/></opml>"
+      }
     }
   ],
   "steps": [
