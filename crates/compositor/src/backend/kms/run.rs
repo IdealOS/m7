@@ -205,6 +205,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 
     let background = Rgba::parse(demo::BACKGROUND).expect("valid color");
     let mut desktop = Desktop::new(w as f32, h as f32);
+    desktop.set_strip_uploads(Some(crate::decode::STRIP_BYTES));
     // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
     desktop.set_dmabuf_import(target.dmabuf_import);
 
@@ -289,6 +290,12 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // Coasting scroll views, the window switcher's timeout, the clock; then
         // layout, which can change what's drawn.
         desktop.tick(display.next_vblank());
+        // Big pictures go up a strip a frame, then show (#373).
+        let held = desktop.held_uploads();
+        if !held.is_empty() {
+            let done = target.upload_ahead(&held, crate::decode::STRIP_BYTES);
+            desktop.uploaded(&done);
+        }
         if let Some(b) = &bridge {
             b.send(desktop.take_outs());
         }
