@@ -453,6 +453,42 @@ pub fn fitting_width(
     hl::fitting_width(doc, width, &mut Measurer { fonts, cache }, &|node| sizes(&cid(node)?), intrinsics)
 }
 
+/// The pictures whose boxes their `width` and `height` attributes fix,
+/// wherever the page shows them, with the height per width those give, by
+/// Content-ID, relative path or web URL in lower case. Such a picture is
+/// fetched only once it's near the view, and its arriving lays the page out
+/// again only if its own shape differs ([`same_shape`]) (#1045).
+pub fn fixed_pictures(doc: &Doc) -> std::collections::HashMap<String, f32> {
+    let mut out = std::collections::HashMap::new();
+    let mut loose = std::collections::HashSet::new();
+    for (i, n) in doc.nodes.iter().enumerate() {
+        let simplehtml::Kind::Image(img) = &n.kind else { continue };
+        let Some(cid) = image_cid(doc, i as simplehtml::NodeId) else { continue };
+        match (img.width, img.height) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => {
+                let r = h as f32 / w as f32;
+                if out.insert(cid.clone(), r).is_some_and(|o: f32| (o - r).abs() > o * 0.01) {
+                    loose.insert(cid);
+                }
+            }
+            // Shown somewhere at its own size: wanted at once.
+            _ => {
+                loose.insert(cid);
+            }
+        }
+    }
+    for cid in loose {
+        out.remove(&cid);
+    }
+    out
+}
+
+/// Whether a picture `natural` pixels in size has the shape `ratio` (height
+/// per width), to within 1%: laid out the same with or without it.
+pub fn same_shape(ratio: f32, natural: (u32, u32)) -> bool {
+    natural.0 > 0 && natural.1 > 0 && ((natural.1 as f32 / natural.0 as f32) - ratio).abs() <= ratio * 0.01
+}
+
 /// A picture's Content-ID, relative path or web URL, lower case.
 fn image_cid(doc: &Doc, node: simplehtml::NodeId) -> Option<String> {
     match &doc.nodes.get(node as usize)?.kind {
@@ -1108,9 +1144,13 @@ pub fn selection(p: &Props, shape: &[f64]) -> Option<Vec<Rect>> {
 }
 
 /// The blob an html node's `images` gives for Content-ID `cid` (any case), if
-/// its pixels are ready: the desktop lists those in `_sizes`.
+/// its pixels are ready: the desktop lists those in `_sizes`, or in `_ready`
+/// if their size attributes fix their boxes (see [`fixed_pictures`]).
 fn image_blob<'a>(p: &'a Props, cid: &str) -> Option<&'a str> {
-    p.get("_sizes")?.as_object()?.get(cid)?;
+    let listed = |key: &str| p.get(key).and_then(Value::as_object).is_some_and(|m| m.contains_key(cid));
+    if !listed("_sizes") && !listed("_ready") {
+        return None;
+    }
     image_hash(p, cid)
 }
 

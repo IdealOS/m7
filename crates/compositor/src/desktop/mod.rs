@@ -429,6 +429,10 @@ pub struct ReplacedFrame {
 /// always kept (each is at most 4096 by 4096).
 pub const IMAGE_CACHE_BYTES: usize = 128 * 1024 * 1024;
 
+/// An html node's doc, and the pictures its size attributes fix in it, with
+/// the height per width those give (see [`crate::html::fixed_pictures`]).
+type FixedPictures = (std::sync::Arc<simplehtml::Doc>, std::sync::Arc<HashMap<String, f32>>);
+
 /// A decoded image, and when it was last wanted, for evicting.
 struct Cached {
     image: Option<std::sync::Arc<crate::image::Image>>,
@@ -935,6 +939,13 @@ pub struct Desktop {
     blob_ok: std::collections::HashSet<(Option<String>, String)>,
     /// Blob fetches in flight, by who they're for.
     fetching: std::collections::HashSet<(Option<String>, String)>,
+    /// Html nodes' pictures fetched only once near the view, not yet wanted:
+    /// by Content-ID, relative path or URL in lower case (#1045).
+    lazy_pictures: HashMap<NodeId, std::collections::HashSet<String>>,
+    /// Html nodes' pictures whose size attributes fix their boxes, with the
+    /// height per width those give, for the doc they were found in
+    /// ([`crate::html::fixed_pictures`]).
+    fixed_pictures: HashMap<NodeId, FixedPictures>,
     /// Blobs being decoded off this thread, until each is shown.
     decodes: crate::decode::Decodes,
     /// Blobs that arrived, their size set on their image nodes, to be decoded
@@ -1124,6 +1135,8 @@ impl Desktop {
             shader_live: false,
             blob_ok: Default::default(),
             fetching: Default::default(),
+            lazy_pictures: HashMap::new(),
+            fixed_pictures: HashMap::new(),
             decodes: Default::default(),
             arrived: Vec::new(),
             upload_budget: (crate::decode::UPLOAD_BYTES, crate::decode::MAX_UPLOADS),
@@ -1432,6 +1445,8 @@ impl Desktop {
     pub fn relayout(&mut self) {
         // Hiding a window needn't lay anything out, so before the check below.
         self.show_surfaces();
+        // Pictures scrolled near the view.
+        self.want_near_pictures();
         // While a window is being resized, html pages are laid out only as far
         // as can be seen; however the resize ends, they're laid out whole after.
         let live = matches!(self.drag, Some(Drag::Resize { .. }));
@@ -1462,6 +1477,7 @@ impl Desktop {
         // A new page laid out only down to its first screen: the rest in the
         // next frame, which this asks for.
         self.layout.finish(&mut self.scene);
+        self.want_near_pictures();
         // Text areas whose text, marks or size may have changed place their
         // marks again (`marks`, character ranges, become `_marks`, rects).
         let touched_areas: Vec<NodeId> =
