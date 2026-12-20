@@ -43,6 +43,12 @@ pub mod method {
     /// `tracks`). The model is small: check what it wrote. Loads the model the
     /// first time, as [`CLASSIFY_EMAIL`] does. Errors: [`super::code`].
     pub const WRITE_SQL: &str = "write_sql";
+    /// Params none; sent streamed. Parts [`crate::progress::Part`] as it
+    /// downloads; answers [`InstalledModel`]. Fetches the language model IdealOS
+    /// uses (its size is [`ChatStatus::download`]) into the models directory,
+    /// checking its SHA-256. Cancelling stops it and leaves nothing behind.
+    /// Errors: [`super::code`], `busy` while one is under way.
+    pub const INSTALL_MODEL: &str = "install_model";
 }
 
 /// Error codes of [`method::CHAT`].
@@ -55,6 +61,8 @@ pub mod code {
     pub const TOO_LONG: &str = "too_long";
     /// The model, or the process running it, failed.
     pub const FAILED: &str = "failed";
+    /// An install is already under way.
+    pub const BUSY: &str = "busy";
 }
 
 /// What [`method::CLASSIFY_EMAIL`] sorts email into: the categories the model
@@ -180,4 +188,28 @@ pub struct ChatStatus {
     pub model: Option<String>,
     /// Whether it's in memory now (it's let go after a few idle minutes).
     pub loaded: bool,
+    /// What [`method::INSTALL_MODEL`] would fetch, if it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download: Option<ModelDownload>,
+    /// Whether [`method::INSTALL_MODEL`] is under way.
+    #[serde(default)]
+    pub installing: bool,
+}
+
+/// The model [`method::INSTALL_MODEL`] fetches.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ModelDownload {
+    /// Its file name, once installed.
+    pub file: String,
+    /// Its size in bytes.
+    pub size: u64,
+    /// Whether it's the one installed now.
+    pub installed: bool,
+}
+
+/// [`method::INSTALL_MODEL`]'s answer.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct InstalledModel {
+    /// Its file name.
+    pub model: String,
 }

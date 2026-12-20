@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerNote, conversationOf, failureText, forModel, phaseAfter, phaseText, textOf, titleOf } from "../src/chat.ts";
+import { answerNote, conversationOf, failureText, forModel, phaseAfter, phaseText, textOf, titleOf, installText } from "../src/chat.ts";
 
 test("a title is the first question's first line, cut at a word", () => {
   assert.equal(titleOf("  What is a Raspberry Pi?\nAnd more"), "What is a Raspberry Pi?");
@@ -56,4 +56,12 @@ test("an answer's note says how long it took and whether it was stopped", () => 
   assert.equal(answerNote({ role: "assistant", content: "x", seconds: 4.25 }), "4.3 s");
   assert.equal(answerNote({ role: "assistant", content: "x", seconds: 31.6, stopped: true }), "Stopped · 32 s");
   assert.equal(answerNote({ role: "assistant", content: "x" }), "");
+});
+
+test("the install line says how big the model is and what went wrong", () => {
+  const d = { file: "idealos-0.8b-q4_0.gguf", size: 501_450_368, installed: false };
+  assert.match(installText({ kind: "idle" }, d), /501 MB/);
+  assert.match(installText({ kind: "installing" }, d), /Fetching.*501 MB/);
+  assert.match(installText({ kind: "failed", message: "no network" }, d), /no network/);
+  assert.equal(installText({ kind: "idle" }, null), "No language model is installed yet.");
 });

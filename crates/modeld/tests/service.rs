@@ -89,11 +89,20 @@ impl Setup {
         ocr: Arc<dyn Ocr>,
         llm: Option<modeld::llm::WorkerSpec>,
     ) -> tokio::task::JoinHandle<Result<(), String>> {
+        self.modeld_installing(ocr, llm, None).await
+    }
+
+    async fn modeld_installing(
+        &self,
+        ocr: Arc<dyn Ocr>,
+        llm: Option<modeld::llm::WorkerSpec>,
+        install: Option<modeld::install::Installer>,
+    ) -> tokio::task::JoinHandle<Result<(), String>> {
         let bus = self.bus.system().await;
         // A modeld just stopped gives the name back once the broker sees it gone.
         for _ in 0..100 {
             if bus.claim(protocol::model::SERVICE).await.is_ok() {
-                return tokio::task::spawn_local(modeld::serve(bus, Config { ocr, llm }));
+                return tokio::task::spawn_local(modeld::serve(bus, Config { ocr, llm, install }));
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -266,7 +275,10 @@ fn modeld_started_before_db_waits_for_it() {
         let model = bus.system().await;
         model.claim(protocol::model::SERVICE).await.unwrap();
         let fake = Fake::new(&[]);
-        let modeld = tokio::task::spawn_local(modeld::serve(model, Config { ocr: fake.clone(), llm: None }));
+        let modeld = tokio::task::spawn_local(modeld::serve(
+            model,
+            Config { ocr: fake.clone(), llm: None, install: None },
+        ));
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert!(!modeld.is_finished(), "modeld waits for dbd, not exits");
 
@@ -285,7 +297,12 @@ fn modeld_started_before_db_waits_for_it() {
 
 /// A chat's streamed parts and its end.
 async fn chat(tool: &Client, params: Value) -> (Vec<Value>, Result<Value, String>) {
-    let mut stream = match tool.request_stream(protocol::model::SERVICE, "chat", params).await {
+    streamed(tool, "chat", params).await
+}
+
+/// A streamed request's parts and its end.
+async fn streamed(tool: &Client, method: &str, params: Value) -> (Vec<Value>, Result<Value, String>) {
+    let mut stream = match tool.request_stream(protocol::model::SERVICE, method, params).await {
         Ok(s) => s,
         Err(e) => return (vec![], Err(e.to_string())),
     };
@@ -303,13 +320,71 @@ fn said(parts: &[Value]) -> String {
     parts.iter().filter_map(|p| p["text"].as_str()).collect()
 }
 
+/// The model's bytes, served from memory.
+struct Served(Vec<u8>);
+
+impl modeld::install::Source for Served {
+    fn open(&self, _: &modeld::install::Download) -> Result<Box<dyn Read + Send>, String> {
+        Ok(Box::new(std::io::Cursor::new(self.0.clone())))
+    }
+}
+
+#[test]
+fn install_model_fetches_the_model_and_status_says_so() {
+    run(async {
+        let s = Setup::start("install").await;
+        let body = vec![3u8; 300_000];
+        let sha: String = {
+            use sha2::Digest;
+            sha2::Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect()
+        };
+        let download = modeld::install::Download {
+            name: "test",
+            url: "",
+            file: "test-q4_0.gguf",
+            sha256: Box::leak(sha.into_boxed_str()),
+            size: body.len() as u64,
+        };
+        let models = s.dir.join("models");
+        let spec = modeld::llm::WorkerSpec {
+            program: PathBuf::from("no-worker"),
+            library: PathBuf::from("no-library"),
+            models: models.clone(),
+        };
+        let installer = modeld::install::Installer { source: Arc::new(Served(body.clone())), download };
+        s.modeld_installing(Fake::new(&[]), Some(spec), Some(installer)).await;
+
+        let status = s.tool.request(protocol::model::SERVICE, "chat_status", Value::Null).await.unwrap();
+        assert_eq!(status["model"], Value::Null);
+        assert_eq!(
+            status["download"],
+            json!({"file": "test-q4_0.gguf", "size": 300_000, "installed": false})
+        );
+
+        // Only streamed.
+        let plain = s.tool.request(protocol::model::SERVICE, "install_model", Value::Null).await;
+        assert!(plain.unwrap_err().to_string().contains("bad_request"));
+
+        let (parts, end) = streamed(&s.tool, "install_model", Value::Null).await;
+        assert_eq!(end.unwrap(), json!({"model": "test-q4_0.gguf"}));
+        let last = parts.last().expect("progress");
+        assert_eq!(last["progress"]["done"], 300_000, "{parts:?}");
+        assert_eq!(std::fs::read(models.join("llm/test-q4_0.gguf")).unwrap(), body);
+
+        let status = s.tool.request(protocol::model::SERVICE, "chat_status", Value::Null).await.unwrap();
+        assert_eq!(status["model"], "test-q4_0.gguf");
+        assert_eq!(status["download"]["installed"], true);
+        assert_eq!(status["installing"], false);
+    });
+}
+
 #[test]
 fn chat_says_when_there_is_no_model() {
     run(async {
         let s = Setup::start("chat-none").await;
         s.modeld(Fake::new(&[])).await;
         let status = s.tool.request(protocol::model::SERVICE, "chat_status", Value::Null).await.unwrap();
-        assert_eq!(status, json!({"model": null, "loaded": false}));
+        assert_eq!(status, json!({"model": null, "loaded": false, "installing": false}));
         let (_, end) = chat(&s.tool, json!({"messages": [{"role": "user", "content": "Hi"}]})).await;
         assert!(end.unwrap_err().contains("no_model"));
         // The conversation has to end with the person, and the request be streamed.

@@ -79,7 +79,7 @@ fn main() {
         .filter(|p| p.exists())
         .unwrap_or_else(|| PathBuf::from(modeld::llm::SYSTEM_LIBRARY));
     let llm = modeld::llm::WorkerSpec { program: beside("llm-worker"), library, models };
-    let config = modeld::Config { ocr: Arc::new(ocr), llm: Some(llm) };
+    let config = modeld::Config { ocr: Arc::new(ocr), llm: Some(llm), install: Some(Default::default()) };
     service::run("modeld", async move {
         let bus = service::connect_and_claim(socket, protocol::model::SERVICE).await?;
         log::info!("modeld: serving model");
