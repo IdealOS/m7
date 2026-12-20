@@ -611,7 +611,12 @@ enum Pipe {
 /// Which pipeline draws gradient instance `quad`: corners of its own or a
 /// dashed border, with a gradient, take the full shader; with no gradient,
 /// fs_exact, fs_dashed or (a round corner) fs_dashed_round, which are apart so
-/// that each keeps its threads on the Pi's GPU.
+/// that each keeps its threads on the Pi's GPU. A gradient that needs the full
+/// shader ([`full_kind`]) or an inset shadow (a gradient pipeline's only while
+/// plain quads are off) takes fs_full too; the rest, fs_main. fs_main has no
+/// inset shadows' code, which cost every gradient's pixels on the Pi's GPU.
+/// Grain stays in fs_main: in fs_full, which the Pi runs on half the threads,
+/// a big grained gradient took 5 ms more a frame.
 fn gradient_pipe(quad: &GradientInstance) -> Pipe {
     let exact = quad.effects[1] >= EXACT_CORNERS;
     if exact && quad.params[3] == KIND_NONE {
@@ -622,7 +627,7 @@ fn gradient_pipe(quad: &GradientInstance) -> Pipe {
         } else {
             Pipe::Dashed
         }
-    } else if exact || full_kind(quad.params[3]) {
+    } else if exact || full_kind(quad.params[3]) || quad.params[1] == INSET {
         Pipe::GradientFull
     } else {
         Pipe::Gradient
@@ -3858,6 +3863,28 @@ mod background_tests {
     fn grainy(screen: Rect, c: Rgba, grain: f32) -> QuadItem {
         let q = gradient(screen, c, c, 180.0);
         QuadItem { gradient: q.gradient.map(|g| g.with_grain(grain)), ..q }
+    }
+
+    /// A gradient quad takes fs_main, which has no inset shadows' code,
+    /// unless it's an inset shadow (with plain quads off), needs the full
+    /// shader or has corners of its own. Grain stays in fs_main: in fs_full,
+    /// on half the Pi's threads, a big grained gradient cost 5 ms a frame.
+    #[test]
+    fn inset_shadows_take_the_full_gradient_shader() {
+        let rect = Rect { x: 0.0, y: 0.0, w: 64.0, h: 48.0 };
+        let pipe = |q: QuadItem| gradient_pipe(&GradientInstance::of(&q, 1.0));
+        assert_eq!(pipe(gradient(rect, GREY, NAVY, 90.0)), Pipe::Gradient);
+        assert_eq!(pipe(grainy(rect, GREY, 0.5)), Pipe::Gradient);
+        assert_eq!(pipe(QuadItem { blur: 8.0, ..quad(rect, GREY) }), Pipe::Gradient, "an outer shadow");
+        let inset = Some(crate::scene::Inset { dx: 2.0, dy: 2.0, spread: 1.0 });
+        assert_eq!(
+            pipe(QuadItem { inset, blur: 4.0, ..quad(rect, GREY) }),
+            Pipe::GradientFull,
+            "an inset one"
+        );
+        assert_eq!(pipe(QuadItem { inset, ..quad(rect, GREY) }), Pipe::GradientFull, "a hard inset one");
+        let corners = Some(crate::scene::Radii::new([[8.0, 4.0]; 4]));
+        assert_eq!(pipe(QuadItem { corners, ..quad(rect, GREY) }), Pipe::Exact);
     }
 
     #[test]
