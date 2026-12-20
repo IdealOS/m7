@@ -5,7 +5,7 @@
 
 import { each, hstack, image, label, memo, virtualList, type ListControl, type UiNode } from "@idealos/sdk";
 import type { Library } from "./library.ts";
-import { columnsFor, rowOf, rowsByMonth, rowsInOrder, type Row } from "./photos.ts";
+import { columnsFor, rowOf, rowsByMonth, rowsInOrder, shownBlob, type Row } from "./photos.ts";
 
 /** A tile's side, in pixels. */
 export const TILE = 180;
@@ -54,7 +54,7 @@ export function photoGrid(lib: GridLibrary, cols: () => number, control: ListCon
             return each(
               () => {
                 const p = photo();
-                return p ? [p.thumb ?? p.blob] : [];
+                return p ? [p.thumb ?? shownBlob(p)] : [];
               },
               (hash) => hash,
               (hash) =>

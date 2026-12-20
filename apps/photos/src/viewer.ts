@@ -27,7 +27,7 @@ import {
 } from "@idealos/sdk";
 import { addOptions, NEW_ALBUM } from "./albums.ts";
 import { setAsBackground, type Library } from "./library.ts";
-import { clipItem, positionText, sizeText, takenText, type Photo } from "./photos.ts";
+import { clipItem, positionText, shownBlob, sizeText, takenText, type Photo } from "./photos.ts";
 
 /** The toolbar's height, which the photo leaves room for. */
 const BAR = 48;
@@ -55,7 +55,7 @@ type Shown = "loading" | "shown" | "failed";
 function stage(p: Photo, w: () => number, h: () => number, onState: (s: Shown) => void): UiNode {
   const [state, setState] = signal<Shown>("loading");
   onState("loading");
-  const thumb = p.thumb !== undefined && p.thumb !== p.blob ? p.thumb : null;
+  const thumb = p.thumb !== undefined && p.thumb !== shownBlob(p) ? p.thumb : null;
   const box = { x: 0, y: 0, w, h, fit: "contain" as const };
   const told = (s: Shown) => {
     setState(s);
@@ -63,7 +63,7 @@ function stage(p: Photo, w: () => number, h: () => number, onState: (s: Shown) =
   };
   return group(
     { w, h },
-    image({ ...box, blob: p.blob, onState: told }),
+    image({ ...box, blob: shownBlob(p), onState: told }),
     ...(thumb ? [image({ ...box, blob: thumb, hidden: () => state() === "shown" })] : []),
   );
 }
@@ -169,12 +169,12 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       button({ icon: "printer", label: "Print", onClick: print }),
       button({
         icon: "image",
-        label: () => (photo() !== undefined && photo()?.blob === background() ? "Background set" : "Set as background"),
+        label: () => (photo() !== undefined && shownBlob(photo()!) === background() ? "Background set" : "Set as background"),
         onClick: () => {
           const p = photo();
           if (!p) return;
-          setAsBackground(p.blob).then(
-            () => setBackground(p.blob),
+          setAsBackground(shownBlob(p)).then(
+            () => setBackground(shownBlob(p)),
             (e: unknown) => console.error(`set as background: ${e instanceof Error ? e.message : String(e)}`),
           );
         },

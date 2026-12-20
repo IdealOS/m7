@@ -8,7 +8,8 @@
 //                  and 99th percentile, for moving and resizing a window. With several
 //                  runs, each number is the median over the runs.
 //   html-bench.md  tools/pi-html-bench's report: the largest page's normalize, parse,
-//                  cold layout and draw times, and peak memory.
+//                  cold layout and draw times, peak memory, and each stress page's
+//                  scrolling frame, GPU and 90th percentile frame times.
 //   servo-bench.md tools/pi-servo-bench's report: the local article's first frame,
 //                  load, scrolling and memory (the live sites change daily, so not them).
 //   memory.txt     /proc/meminfo, a line "---", then "NAME RSS_KIB CMDLINE" for each
@@ -90,6 +91,23 @@ export function htmlBench(text: string): Metrics {
     if (cold >= 0) {
       const all = rows.map((r) => Number(r[cold])).filter(Number.isFinite);
       if (all.length) m["pi.html.layout_cold_median_ms"] = round(median(all));
+    }
+  }
+  // The stress pages, scrolled: their own table.
+  const stress = all.findIndex((l) => l.startsWith("| stress page |"));
+  if (stress >= 0) {
+    const head = all[stress].split("|").slice(1, -1).map((c) => c.trim());
+    for (const l of all.slice(stress + 2)) {
+      if (!l.startsWith("|")) break;
+      const r = l.split("|").slice(1, -1).map((c) => c.trim());
+      for (const [name, key] of [
+        ["frame", "frame_ms"],
+        ["gpu", "gpu_ms"],
+        ["p90", "frame_p90_ms"],
+      ]) {
+        const v = Number(r[head.indexOf(name)]);
+        if (head.includes(name) && /^[a-z0-9_-]+$/.test(r[0]) && Number.isFinite(v)) m[`pi.html.stress.${r[0]}.${key}`] = v;
+      }
     }
   }
   const peak = /peak memory:\s*([\d.]+)\s*MB/.exec(text);
