@@ -494,6 +494,10 @@ pub fn lay_out_until(
         border_width: 0.0,
         radius: 0.0,
     };
+    // The GPU's quads round corners by one radius: an elliptical corner
+    // (a percentage on a box that isn't square) is drawn as round as its
+    // smaller radius.
+    let round = |r: [f32; 2]| r[0].min(r[1]);
     for p in laid.paints {
         match p {
             Paint::Fill { rect: r, color, radius } => items.push(Item::Quad {
@@ -501,7 +505,7 @@ pub fn lay_out_until(
                 color: rgba(color),
                 border_color: Rgba::TRANSPARENT,
                 border_width: 0.0,
-                radius,
+                radius: round(radius),
             }),
             Paint::Line { rect: r, color, dash } => dashes(&mut items, rect(r), rgba(color), dash),
             Paint::Border { rect: r, widths, colors, styles, radius } => {
@@ -518,7 +522,7 @@ pub fn lay_out_until(
                         color: Rgba::TRANSPARENT,
                         border_color: rgba(colors[0]),
                         border_width: widths[0],
-                        radius,
+                        radius: round(radius),
                     });
                     continue;
                 }
@@ -566,6 +570,8 @@ pub fn lay_out_until(
                     background(&mut items, rect(clip), rect(r), repeat, &cid);
                 }
             }
+            // `box-shadow` (first-party pages only): not drawn here yet.
+            Paint::Shadow { .. } => {}
             Paint::Clip { rect: r } => items.push(Item::Clip(rect(r))),
             Paint::EndClip => items.push(Item::EndClip),
         }
