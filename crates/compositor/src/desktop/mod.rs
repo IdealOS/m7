@@ -1459,6 +1459,9 @@ impl Desktop {
             .filter(|&id| matches!(self.kind(id), Some(NodeKind::Vlist | NodeKind::Scroll)))
             .collect();
         self.layout.run(&mut self.scene);
+        // A new page laid out only down to its first screen: the rest in the
+        // next frame, which this asks for.
+        self.layout.finish(&mut self.scene);
         // Text areas whose text, marks or size may have changed place their
         // marks again (`marks`, character ranges, become `_marks`, rects).
         let touched_areas: Vec<NodeId> =

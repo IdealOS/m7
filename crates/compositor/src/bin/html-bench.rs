@@ -197,9 +197,9 @@ fn main() {
 
     println!("median of {runs} runs, in ms; layout at {WIDTH} px wide unless it says {NARROW}\n");
     println!(
-        "| page | HTML KB | tree KB | normalize | to JSON | parse+check | layout cold | layout warm | layout {NARROW} | resized | live | a11y | draw |"
+        "| page | HTML KB | tree KB | normalize | to JSON | parse+check | layout cold | first screen | layout warm | layout {NARROW} | resized | live | a11y | draw |"
     );
-    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     let mut fonts = compositor::fonts::ui_only();
     let mut work = Vec::new();
     for &(name, src) in &pages {
@@ -222,6 +222,25 @@ fn main() {
         let cold = median(runs, || {
             let mut cache = html::Cache::default();
             drop(html::lay_out(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache, &mut Default::default()));
+        });
+        // First screen: cold too, but laid out only down to a screenful below
+        // the view, as a page's first layout is (#1045); the rest follows a
+        // frame later.
+        let first = median(runs, || {
+            let mut cache = html::Cache::default();
+            let mut kept = Default::default();
+            let at = html::fitting_width(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache, &mut kept);
+            let until = 2.0 * LIVE_VIEW * at / WIDTH;
+            drop(html::lay_out_until(
+                &parsed,
+                at,
+                WIDTH,
+                until,
+                &|_| None,
+                &mut fonts,
+                &mut cache,
+                &mut kept,
+            ));
         });
         let mut cache = html::Cache::default();
         let fresh = || simplehtml::layout::Intrinsics::default();
@@ -273,13 +292,14 @@ fn main() {
             })
         });
         println!(
-            "| {name} | {:.0} | {:.0} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {name} | {:.0} | {:.0} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             src.len() as f64 / 1024.0,
             json.len() as f64 / 1024.0,
             normalize.map_or("-".into(), ms),
             ms(to_json),
             ms(parse),
             ms(cold),
+            ms(first),
             ms(warm),
             ms(narrow),
             ms(resized),
