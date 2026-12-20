@@ -207,6 +207,87 @@ pub fn category_of(answer: &str) -> Option<&'static str> {
         .map(|(_, c)| c)
 }
 
+/// The tables the model was trained to write SQL for (model-training's
+/// `schemaOf` of its practice database): dbd's `sql` views have the same shape.
+pub const SQL_SCHEMA: &str =
+    "CREATE TABLE emails (id integer primary key, sender_name text, sender_address text, subject text,
+  date text, is_read integer, is_starred integer, category text);
+CREATE TABLE contacts (id integer primary key, name text, email text, phone text, birthday text, city text);
+CREATE TABLE tracks (id integer primary key, title text, artist text, album text, genre text, year integer,
+  duration_seconds integer, play_count integer)";
+
+/// model-training's `sqlSystem`, for `today` (YYYY-MM-DD): it must stay word for
+/// word the same.
+pub fn sql_system(today: &str) -> String {
+    format!(
+        "You write SQLite queries for this database:
+
+{SQL_SCHEMA};
+
+Dates are text in local time, like '{today} 16:06'. Today is {today}.
+emails.category is one of personal, social, promotions, updates, forums, sent. Flags are 0 or 1.
+Mail I sent has category 'sent'; every other row is mail I received. Match people by sender_address (an email address) or sender_name (their name).
+Birthdays are 'YYYY-MM-DD'. Use DISTINCT when listing values that can repeat, such as albums.
+Answer with a single SQLite query and nothing else."
+    )
+}
+
+/// The prompt to turn `question` into SQL, ending where the query starts.
+pub fn sql_prompt(question: &str, today: &str) -> String {
+    format!(
+        "<|im_start|>system\n{}<|im_end|>\n<|im_start|>user\n{}<|im_end|>\n\
+         <|im_start|>assistant\n<think>\n\n</think>\n\n",
+        sql_system(today),
+        plain(question.trim())
+    )
+}
+
+/// The query in an answer (model-training's `extractSql`): inside a code fence if
+/// there is one, from its first SELECT or WITH, up to a `;` that ends a line.
+pub fn extract_sql(answer: &str) -> String {
+    let mut s = answer;
+    if let Some(open) = s.find("```") {
+        let rest = &s[open + 3..];
+        let rest =
+            ["sqlite", "sql", "SQLite", "SQL"].iter().find_map(|t| rest.strip_prefix(t)).unwrap_or(rest);
+        s = rest.split("```").next().unwrap_or(rest);
+    }
+    let mut s = s.trim();
+    let lower = s.to_lowercase();
+    let starts = ["select", "with"].iter().filter_map(|w| {
+        lower.match_indices(w).map(|(i, _)| i).find(|&i| {
+            let before = lower[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric() && c != '_');
+            let after = lower[i + w.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '_');
+            before && after
+        })
+    });
+    if let Some(at) = starts.min().filter(|&at| at > 0) {
+        s = &s[at..];
+    }
+    // Up to a ';' at the end of a line or of the text.
+    let mut end = s.len();
+    for (i, _) in s.match_indices(';') {
+        let rest = &s[i + 1..];
+        let line_end = rest.trim_start_matches([' ', '\t', '\r']);
+        if line_end.is_empty() || line_end.starts_with('\n') {
+            end = i;
+            break;
+        }
+    }
+    s[..end].trim().to_string()
+}
+
+/// Today's date here, as YYYY-MM-DD.
+pub fn today() -> String {
+    let now =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+    let t = now as libc::time_t;
+    // SAFETY: localtime_r writes into tm, which is ours.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::localtime_r(&t, &mut tm) };
+    format!("{:04}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday)
+}
+
 /// Bytes of text that may end partway through a character: what's whole comes
 /// out, the rest waits for the next piece.
 #[derive(Default)]
@@ -638,6 +719,25 @@ mod tests {
         assert!(p.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n"));
         assert_eq!(p.matches("<|im_end|>").count(), 2, "the subject can't end the turn");
         assert!(p.len() < EMAIL_SYSTEM.len() + EMAIL_CHARS + 200);
+    }
+
+    #[test]
+    fn sql_is_asked_and_read_back_like_training() {
+        let p = sql_prompt("songs before 1960 that are jazz", "2026-12-19");
+        assert!(p.contains("CREATE TABLE tracks (id integer primary key, title text, artist text, album text, genre text, year integer,\n  duration_seconds integer, play_count integer);\n\nDates are text in local time, like '2026-12-19 16:06'. Today is 2026-12-19."));
+        assert!(p.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n"));
+        assert_eq!(
+            extract_sql("SELECT title FROM tracks WHERE year < 1960;"),
+            "SELECT title FROM tracks WHERE year < 1960"
+        );
+        assert_eq!(extract_sql("Here:\n```sql\nSELECT 1;\n```\nDone"), "SELECT 1");
+        assert_eq!(extract_sql("The query is select x from t; -- no\nmore"), "select x from t; -- no\nmore");
+        assert_eq!(
+            extract_sql("WITH a AS (SELECT 1) SELECT * FROM a"),
+            "WITH a AS (SELECT 1) SELECT * FROM a"
+        );
+        assert_eq!(extract_sql("selected nothing"), "selected nothing");
+        assert_eq!(today().len(), 10);
     }
 
     #[test]

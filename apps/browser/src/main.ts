@@ -4,10 +4,14 @@
 // (followable both ways) and its version history (any version can be shown as
 // it was).
 //
+// Ask turns a question in plain words into a query with the on-device language
+// model, and shows what it finds in Email, Contact and Track documents.
+//
 // It reads every type and changes nothing but its own smart lists. Open with
 // shows a document in an app that opens its type (Mail for an email, Reader
 // for a PDF).
 
+import style from "./style.css";
 import {
   dateTimeText,
   batch,
@@ -70,6 +74,7 @@ import {
   type Op,
   type SavedQuery,
 } from "./filters.ts";
+import { columnWidths, EXAMPLES, cellText as sqlCell, rowDoc, runFailure, summary, writeFailure, type Asking, type SqlResult } from "./ask.ts";
 import { MAX_PICTURES, pictures } from "./pictures.ts";
 import { commonFields, commonValues, matching, schemaFields, type TypeFields } from "./suggest.ts";
 import { cellText, documentTree, initiallyOpen, typeText, type Field } from "./tree.ts";
@@ -103,7 +108,7 @@ const BLANK: Filter = { field: "", op: "=", value: "" };
 
 /** What the middle shows: a type's documents, or a smart list (by its saved
  * name, or null when it's new). */
-type View = { kind: "type"; type: string } | { kind: "list"; name: string | null };
+type View = { kind: "type"; type: string } | { kind: "list"; name: string | null } | { kind: "ask" };
 
 /** The box of a clause being typed in. */
 interface Active {
@@ -140,7 +145,7 @@ function small(text: string | (() => string)): UiNode {
   return label({ text, size: 12, color: "$muted" });
 }
 
-await openWindow({ title: "Database", width: 980, height: 620 }, () => {
+await openWindow({ title: "Database", width: 980, height: 620, style }, () => {
   const [types, setTypes] = signal<[string, number][]>([]);
   // Each type's fields, from its schema: what clauses offer and what a query
   // in every type asks each type.
@@ -420,6 +425,16 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
 
   // The sidebar: a section of smart lists and a section of types, each a list.
   const savedRow = (i: number) => saved.value()[i];
+  const askButton = hstack(
+    { padding: [10, 10, 0, 10] },
+    button({
+      label: "Ask a question",
+      icon: "sparkles",
+      w: "fill",
+      class: () => (view().kind === "ask" ? "primary" : "flat"),
+      onClick: () => setView({ kind: "ask" }),
+    }),
+  );
   const savedSection = vstack(
     { gap: 4, padding: [10, 10, 0, 10] },
     label({ text: "Saved", weight: "bold", size: 13, color: "$muted" }),
@@ -647,6 +662,109 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
     ),
   );
 
+  // Ask: a question in plain words, the query the model wrote for it, and what
+  // that found. A row with an id opens its document in the inspector.
+  const [question, setQuestion] = signal("");
+  const [asking, setAsking] = signal<Asking>({ kind: "idle" });
+  // Bumped for each answer, so its table is made anew with its own columns.
+  let answers = 0;
+  const [answerKey, setAnswerKey] = signal("0");
+  const ask = async () => {
+    const q = question().trim();
+    const k = asking().kind;
+    if (!q || k === "writing" || k === "running") return;
+    setAsking({ kind: "writing" });
+    const start = Date.now();
+    let sql = "";
+    try {
+      // The first question loads the model, which takes a while on a Pi.
+      sql = (await request<{ sql: string }>("model", "write_sql", { question: q }, { timeoutMs: 180_000 })).sql;
+    } catch (e) {
+      const err = e as Error & { code?: string };
+      setAsking({ kind: "failed", sql: "", message: writeFailure(err.code, err.message) });
+      return;
+    }
+    setAsking({ kind: "running", sql });
+    try {
+      const result = await request<SqlResult>("db", "sql", { sql, limit: 500 });
+      batch(() => {
+        setAnswerKey(String(++answers));
+        setAsking({ kind: "done", sql, result, seconds: (Date.now() - start) / 1000 });
+      });
+    } catch (e) {
+      setAsking({ kind: "failed", sql, message: runFailure(errorText(e)) });
+    }
+  };
+  const askedSql = () => {
+    const a = asking();
+    return a.kind === "running" || a.kind === "done" || a.kind === "failed" ? a.sql : "";
+  };
+  const answer = () => {
+    const a = asking();
+    return a.kind === "done" ? a.result : null;
+  };
+  const answerTable = () => {
+    const r = answer();
+    if (!r) return vstack({});
+    const widths = columnWidths(r);
+    return table(
+      {
+        count: r.rows.length,
+        rowHeight: ROW,
+        grow: 1,
+        columns: r.columns.map((c, i) => ({ key: `c${i}`, title: c, width: widths[i]!, grow: c.toLowerCase() === "id" ? 0 : 1 })),
+        selectable: "single",
+        onSelectionChange: (picked) => {
+          const id = rowDoc(r, picked[0] ?? -1);
+          if (id) void open(id);
+        },
+        onActivate: (i) => {
+          const id = rowDoc(r, i);
+          if (id) void openIn(id);
+        },
+      },
+      (i) =>
+        hstack(
+          { align: "center" },
+          ...r.columns.map((c, k) =>
+            label({ text: sqlCell(r.rows[i]?.[k]), truncate: true, color: c.toLowerCase() === "id" ? "$muted" : "$text" }),
+          ),
+        ),
+    );
+  };
+  const askPanel = vstack(
+    { padding: 10, gap: 8, grow: 1, hidden: () => view().kind !== "ask" },
+    label({ text: "Ask the database", weight: "bold" }),
+    hstack(
+      { gap: 8, align: "center" },
+      textField({ placeholder: `Ask in plain words, like "${EXAMPLES[0]}"`, value: question, onChange: setQuestion, onSubmit: () => void ask(), grow: 1 }),
+      button({
+        label: () => (asking().kind === "writing" || asking().kind === "running" ? "Asking…" : "Ask"),
+        icon: "sparkles",
+        class: "primary",
+        onClick: () => void ask(),
+      }),
+    ),
+    small("A small language model on this computer writes a query over your email, contacts and music. It can be wrong: check the query."),
+    label({
+      text: () => {
+        const a = asking();
+        if (a.kind === "writing") return "Writing the query… (the first question loads the model)";
+        if (a.kind === "running") return "Running it…";
+        if (a.kind === "done") return summary(a.result, a.seconds);
+        if (a.kind === "failed") return a.message;
+        return `Try: ${EXAMPLES.join(" · ")}`;
+      },
+      size: 12,
+      color: () => (asking().kind === "failed" ? "$danger" : "$muted"),
+    }),
+    vstack(
+      { class: "sql", padding: 8, hidden: () => askedSql() === "" },
+      label({ text: askedSql, selectable: true, size: 12, class: "code" }),
+    ),
+    each(() => [answerKey()], (k) => k, () => answerTable(), { grow: 1 }),
+  );
+
   // The inspector: the document's header, its fields as a tree table, and
   // under them its pictures, links and history.
   // The row right-clicked (a right-click selects it first): what's copied.
@@ -776,5 +894,9 @@ await openWindow({ title: "Database", width: 980, height: 620 }, () => {
 
   const inspector = vstack({ grow: 1 }, header, split({ vertical: true, ratio: 0.6, grow: 1 }, fields, below));
 
-  return split({ ratio: 0.2, grow: 1 }, vstack({ grow: 1 }, savedSection, typeSection), split({ ratio: 0.5 }, middle, inspector));
+  return split(
+    { ratio: 0.2, grow: 1 },
+    vstack({ grow: 1 }, askButton, savedSection, typeSection),
+    split({ ratio: 0.5 }, vstack({ grow: 1 }, vstack({ grow: 1, hidden: () => view().kind === "ask" }, middle), askPanel), inspector),
+  );
 });

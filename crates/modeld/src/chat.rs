@@ -1,4 +1,4 @@
-//! `chat`, `chat_status` and `classify_email`: the language model ([`crate::llm`]).
+//! `chat`, `chat_status`, `classify_email` and `write_sql`: the language model ([`crate::llm`]).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -9,7 +9,8 @@ use bus_client::{Client, Incoming, Requests};
 use protocol::BusError;
 use protocol::model::{
     ChatDone, ChatParams, ChatPart, ChatStatus, ClassifyEmailParams, DEFAULT_ANSWER_TOKENS, EmailClass,
-    Finish, MAX_ANSWER_TOKENS, MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, code, method,
+    Finish, MAX_ANSWER_TOKENS, MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_QUESTION_CHARS, WriteSqlParams,
+    WrittenSql, code, method,
 };
 use serde_json::Value;
 
@@ -101,10 +102,40 @@ impl Chat {
             return Err(error(code::TOO_LONG, "the email's sender or subject is too long"));
         }
         let prompt = llm::email_prompt(&p.from, &p.subject, &p.text);
+        let answer = self.complete(prompt, CATEGORY_TOKENS).await?;
+        let category = llm::category_of(&answer).ok_or_else(|| {
+            error(code::FAILED, format!("the model answered {:?}, not a category", answer.trim()))
+        })?;
+        let class = EmailClass { category: category.into(), seconds: start.elapsed().as_secs_f64() };
+        Ok(serde_json::to_value(class).expect("class"))
+    }
+
+    /// Answer a `write_sql` request: a query for the question.
+    pub async fn write_sql(&self, params: Value) -> Result<Value, BusError> {
+        let start = Instant::now();
+        let p: WriteSqlParams = serde_json::from_value(params)
+            .map_err(|e| error(protocol::bus::code::BAD_REQUEST, e.to_string()))?;
+        if p.question.trim().is_empty() {
+            return Err(error(protocol::bus::code::BAD_REQUEST, "there's no question"));
+        }
+        if p.question.chars().count() > MAX_QUESTION_CHARS {
+            return Err(error(code::TOO_LONG, "the question is too long"));
+        }
+        let answer = self.complete(llm::sql_prompt(&p.question, &llm::today()), SQL_TOKENS).await?;
+        let sql = llm::extract_sql(&answer);
+        if sql.is_empty() {
+            return Err(error(code::FAILED, "the model wrote no query"));
+        }
+        let written = WrittenSql { sql, seconds: start.elapsed().as_secs_f64() };
+        Ok(serde_json::to_value(written).expect("written"))
+    }
+
+    /// The model's whole answer to `prompt`, its likeliest each time.
+    async fn complete(&self, prompt: String, max_tokens: u32) -> Result<String, BusError> {
         let mut slot = self.load(async || {}).await?;
         let result = {
             let engine = slot.as_mut().expect("loaded");
-            match engine.ask(prompt, CATEGORY_TOKENS, true).await {
+            match engine.ask(prompt, max_tokens, true).await {
                 Err(why) => Err(Err(why)),
                 Ok(()) => {
                     let mut guard = CancelOnDrop { engine, armed: true };
@@ -116,13 +147,7 @@ impl Chat {
         };
         self.used.set(Instant::now());
         match result {
-            Ok(answer) => {
-                let category = llm::category_of(&answer).ok_or_else(|| {
-                    error(code::FAILED, format!("the model answered {:?}, not a category", answer.trim()))
-                })?;
-                let class = EmailClass { category: category.into(), seconds: start.elapsed().as_secs_f64() };
-                Ok(serde_json::to_value(class).expect("class"))
-            }
+            Ok(answer) => Ok(answer),
             Err(Ok(e)) => Err(e),
             Err(Err(why)) => {
                 log::warn!("modeld: the language model failed: {why}");
@@ -191,6 +216,8 @@ impl Drop for CancelOnDrop<'_> {
 
 /// The most tokens a category takes ("promotions" is 2 or 3).
 const CATEGORY_TOKENS: u32 = 8;
+/// The most tokens of a query.
+const SQL_TOKENS: u32 = 300;
 
 /// Read the worker's whole answer. Errors as [`read_answer`]'s.
 async fn read_all(engine: &mut Engine) -> Result<String, Result<BusError, String>> {
@@ -277,10 +304,16 @@ pub async fn serve(bus: Client, mut requests: Requests, chat: Rc<Chat>) -> Strin
                 });
                 running.borrow_mut().insert(id, task.abort_handle());
             }
-            Incoming::Request { id, method, params, .. } if method == method::CLASSIFY_EMAIL => {
+            Incoming::Request { id, method, params, .. }
+                if method == method::CLASSIFY_EMAIL || method == method::WRITE_SQL =>
+            {
                 let (bus, chat, list) = (bus.clone(), chat.clone(), running.clone());
                 let task = tokio::task::spawn_local(async move {
-                    let answer = chat.classify_email(params).await;
+                    let answer = if method == method::WRITE_SQL {
+                        chat.write_sql(params).await
+                    } else {
+                        chat.classify_email(params).await
+                    };
                     list.borrow_mut().remove(&id);
                     let _ = bus.respond(id, answer).await;
                 });

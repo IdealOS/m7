@@ -30,6 +30,7 @@ mod reclaim;
 mod refs;
 pub mod retention;
 pub mod schemas;
+pub mod sql;
 /// SHA-256, which names blobs (in the protocol crate, which osctl uses too).
 pub use protocol::sha256;
 pub mod sync;
@@ -517,6 +518,22 @@ impl Store {
     }
 
     /// Documents matching `q` (see [`protocol::db`] for the filter language).
+    /// Read-only SQL over the views in `allowed` (see [`sql`]).
+    pub fn sql(&mut self, query: &str, allowed: &[&str], limit: usize) -> Result<sql::SqlRows> {
+        sql::run(&mut self.conn, query, allowed, limit, sql::TIME_LIMIT)
+    }
+
+    /// [`Store::sql`], stopped after `time`.
+    pub fn sql_within(
+        &mut self,
+        query: &str,
+        allowed: &[&str],
+        limit: usize,
+        time: std::time::Duration,
+    ) -> Result<sql::SqlRows> {
+        sql::run(&mut self.conn, query, allowed, limit, time)
+    }
+
     pub fn query(&self, q: &Query) -> Result<Vec<Doc>> {
         let compiled = query::compile(q)?;
         let mut stmt = self.conn.prepare_cached(&compiled.sql)?;

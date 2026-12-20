@@ -232,6 +232,12 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             check(store, scope, &id, false)?;
             handle_system(store, app, method, params)
         }
+        method::SQL => {
+            // A view of a type it may read all of: its rows aren't filtered.
+            let allowed: Vec<&str> =
+                db::sql::VIEWS.iter().filter(|v| scope.read(v.1).is_empty()).map(|v| v.0).collect();
+            run_sql(store, params, &allowed)
+        }
         method::QUERY => {
             let q = scope.query(&parse::<Query>(params)?);
             reply(store.query(&q).map(|docs| DocsResult { docs }))
@@ -319,6 +325,13 @@ fn err(e: Error) -> BusError {
     reply_err(e).expect_err("an error")
 }
 
+/// `sql` over the views in `allowed`.
+fn run_sql(store: &mut Store, params: Value, allowed: &[&str]) -> Result<Value, BusError> {
+    let p: protocol::db::SqlParams = parse(params)?;
+    let limit = p.limit.unwrap_or(protocol::db::DEFAULT_SQL_ROWS).clamp(1, protocol::db::MAX_SQL_ROWS);
+    reply(store.sql(&p.sql, allowed, limit as usize))
+}
+
 /// Run one request against the store, unrestricted, recorded as `origin`.
 fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -> Result<Value, BusError> {
     match method {
@@ -327,6 +340,10 @@ fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -
             reply(store.create_in(&p.doc_type, &p.data, origin, p.change_set))
         }
         method::GET => reply(store.get(&parse::<IdParams>(params)?.id)),
+        method::SQL => {
+            let all: Vec<&str> = db::sql::VIEWS.iter().map(|v| v.0).collect();
+            run_sql(store, params, &all)
+        }
         method::UPDATE => {
             let p: UpdateParams = parse(params)?;
             reply(store.update_in(&p.id, &p.patch, origin, p.change_set))
