@@ -29,7 +29,7 @@ impl Bench<'_> {
 }
 
 #[cfg(target_os = "linux")]
-mod linux {
+pub(super) mod linux {
     use std::time::{Duration, Instant};
 
     use compositor::backend::kms::display::Card;
@@ -43,7 +43,7 @@ mod linux {
     use super::super::{Bench, summarize};
 
     /// The window buffer: a 1280x800 window with its shadow round it.
-    const WINDOW: (u32, u32) = (1280, 800);
+    pub(crate) const WINDOW: (u32, u32) = (1280, 800);
     /// How far the shadow reaches, px.
     const SHADOW: u32 = 32;
     /// Frames a moving case runs: 10 s at 60 Hz.
@@ -52,23 +52,23 @@ mod linux {
     const STEP: i32 = 10;
 
     /// One overlay plane's properties.
-    struct Overlay {
-        handle: plane::Handle,
-        fb: property::Handle,
-        crtc: property::Handle,
-        crtc_x: property::Handle,
-        crtc_y: property::Handle,
-        crtc_w: property::Handle,
-        crtc_h: property::Handle,
-        src_x: property::Handle,
-        src_y: property::Handle,
-        src_w: property::Handle,
-        src_h: property::Handle,
-        alpha: Option<property::Handle>,
+    pub(crate) struct Overlay {
+        pub(crate) handle: plane::Handle,
+        pub(crate) fb: property::Handle,
+        pub(crate) crtc: property::Handle,
+        pub(crate) crtc_x: property::Handle,
+        pub(crate) crtc_y: property::Handle,
+        pub(crate) crtc_w: property::Handle,
+        pub(crate) crtc_h: property::Handle,
+        pub(crate) src_x: property::Handle,
+        pub(crate) src_y: property::Handle,
+        pub(crate) src_w: property::Handle,
+        pub(crate) src_h: property::Handle,
+        pub(crate) alpha: Option<property::Handle>,
         /// `pixel blend mode`'s handle and its `Pre-multiplied` value.
-        blend: Option<(property::Handle, u64)>,
+        pub(crate) blend: Option<(property::Handle, u64)>,
         /// `zpos`'s handle and range.
-        zpos: Option<(property::Handle, u64, u64)>,
+        pub(crate) zpos: Option<(property::Handle, u64, u64)>,
     }
 
     fn props(card: &Card, handle: plane::Handle) -> Result<Vec<(String, property::Info, u64)>, String> {
@@ -83,7 +83,7 @@ mod linux {
     }
 
     /// The overlay planes `crtc` can use that show ARGB8888.
-    fn overlays(card: &Card, crtc: crtc::Handle) -> Result<Vec<Overlay>, String> {
+    pub(crate) fn overlays(card: &Card, crtc: crtc::Handle) -> Result<Vec<Overlay>, String> {
         card.set_client_capability(drm::ClientCapability::UniversalPlanes, true)
             .map_err(|e| format!("universal planes: {e}"))?;
         card.set_client_capability(drm::ClientCapability::Atomic, true)
@@ -192,7 +192,7 @@ mod linux {
             }
         }
 
-        fn off(&self, req: &mut AtomicModeReq) {
+        pub(crate) fn off(&self, req: &mut AtomicModeReq) {
             req.add_raw_property(self.handle.into(), self.fb, 0);
             req.add_raw_property(self.handle.into(), self.crtc, 0);
         }
@@ -200,7 +200,7 @@ mod linux {
 
     /// A window with a soft shadow, premultiplied ARGB8888: the body opaque, its
     /// title bar darker, the shadow fading out over `SHADOW` px.
-    fn window_pixels(m: &mut [u8], pitch: usize) {
+    pub(crate) fn window_pixels(m: &mut [u8], pitch: usize) {
         let (w, h) = (WINDOW.0 as i32, WINDOW.1 as i32);
         let s = SHADOW as i32;
         for y in 0..h {
@@ -223,7 +223,7 @@ mod linux {
     }
 
     /// Kernel log lines that say the display fell behind (`vc4`, `hvs`, underrun).
-    fn display_log() -> Vec<String> {
+    pub(crate) fn display_log() -> Vec<String> {
         let Ok(out) = std::process::Command::new("dmesg").output() else { return Vec::new() };
         String::from_utf8_lossy(&out.stdout)
             .lines()

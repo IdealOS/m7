@@ -1,6 +1,8 @@
 # A big canvas on its own display plane (research note, #97)
 
-**Status:** research only, 2026-12-20. Nothing is built. This follows the shelved
+**Status:** research, plus the probe bench (step 1 of the plan) run on the Pi 4 on
+2026-12-20: **go** (results below). Nothing is built in the compositor yet. This
+follows the shelved
 canvas pixel cache (#1091), which didn't help on the Pi 4 because its GPU is
 limited by fill: copying a cached picture into the frame costs about as much as
 drawing the canvas.
@@ -27,10 +29,9 @@ inside a window rather than to the window.
 - **Scaling:** free during scanout, with `SCALING_FILTER` `Default` or
   `Nearest Neighbor`. Non-integer scales look poor for text
   (pi4-plane-scaling-test.md), which is fine during a pinch but not at rest.
-- **Not measured:** the largest source buffer the HVS accepts, and its scanout
-  bandwidth with three full-screen layers (background, canvas, frame) at
-  3440x1440 and 60 Hz, about 1.2 GB/s each. A bandwidth underflow would show as
-  flicker before it shows in `dmesg`.
+- **Buffer size and bandwidth:** measured by the probe below. A buffer up to
+  6624 px wide and 7680 tall was taken, and three full-screen layers at 3440x1440
+  and 60 Hz (about 1.2 GB/s each) ran with no missed frames.
 - **Memory:** a viewport plus a half-screen margin on each side at 1080p is about
   4,000x2,200 px, or 33 MB per buffer. Two buffers fit in the 512 MB CMA pool,
   of which ~430 MB is reclaimable.
@@ -65,9 +66,51 @@ inside a window rather than to the window.
 - **Screenshots** (`pi-shot`, app-shot) read the frame, so they would have to
   composite the canvas plane in, as they must the background plane.
 
+## Probe results (Pi 4, 3440x1440 at 60 Hz, 2026-12-20)
+
+`tools/pi-draw-bench 192.168.86.51 --only canvas-plane` (`kms-probe --bench`,
+section `canvas-plane`), compositor stopped, two runs that agree to within noise;
+the second is below. Report:
+`image/output/reports/draw-bench-192.168.86.51-20261220-091254.md`.
+
+Three layers on every frame: the background (the 20-window demo desktop, on the
+primary plane), a 6624x2720 XRGB canvas buffer (72 MB) on an overlay at `zpos` 1,
+shown 3312x1280 in a big window's body, and a full-screen premultiplied ARGB frame
+at `zpos` 2, clear over the canvas. One non-blocking atomic commit a vblank for 600
+frames, nothing drawn by the GPU.
+
+| Case | Commit p50 | p90 | max | Flip p50 | Missed vblanks | Kernel lines |
+|---|---:|---:|---:|---:|---:|---:|
+| still (baseline) | 0.073 ms | 0.094 | 0.214 | 16.67 ms | 0 | 0 |
+| pan 10 px a frame | 0.073 | 0.098 | 0.211 | 16.67 | 0 | 0 |
+| pan 40 px a frame | 0.073 | 0.099 | 0.206 | 16.67 | 0 | 0 |
+| pan 10 px, canvas full screen (3 full-screen layers) | 0.073 | 0.091 | 0.173 | 16.67 | 0 | 0 |
+| pinch in to 2x (scaled up) | 0.078 | 0.105 | 0.178 | 16.67 | 0 | 0 |
+| pinch out to 0.5x (scaled down, reads 2x the pixels) | 0.076 | 0.100 | 0.191 | 16.67 | 0 | 0 |
+| pan + a window moving on a 4th plane | 0.083 | 0.107 | 0.266 | 16.67 | 0 | 0 |
+
+- **Every case holds 60 fps.** A pan costs about 0.07 ms of CPU and no GPU,
+  against about 25 ms of GPU per pan frame today (#1091's slug-bench rows). No
+  vblank was missed and the kernel logged nothing, even with three full-screen
+  layers at 3440x1440, a 2x downscale, or a fourth plane moving.
+- The longest gap between flip events was 22.6 ms, in the pinch-out case. That
+  is event delivery, not the display: the vblank counter shows no frame missed.
+- **Buffer size.** Framebuffers 6624 px wide were taken and 8280 were refused
+  (EINVAL), so the width limit lies between them (probably 7680). Heights up to
+  7680, the most tried, were taken. At 3440x1440 that allows about 1.6 views of
+  margin across and much more down; at 1080p, a full screen of margin on every
+  side.
+- **Not checked:** nobody watched the screen, and an HVS underflow can flicker
+  before the kernel logs it. Before building on this, one run should be watched
+  (`tools/pi-draw-bench HOST --only canvas-plane --runs 1`).
+
+**Go.** The display controller pans and scales a big canvas at vblank rate with no
+GPU work, at the Pi's real resolution. The remaining work and risk is in the
+compositor (steps 2 to 4), not the hardware.
+
 ## Rough plan
 
-1. **Probe** (kms-probe bench section, no compositor change): a
+1. **Probe** (done, above: kms-probe's `canvas-plane` section): a
    viewport-plus-margin XRGB buffer at `zpos` 1, panned 10 px a frame under a
    still ARGB frame with a hole and the background under it. Record commit
    times, missed vblanks, underruns at 3440x1440, and the largest buffer a
@@ -85,8 +128,7 @@ inside a window rather than to the window.
 
 ## Risks
 
-- HVS bandwidth with three full-screen layers on an ultra-wide display (step 1
-  answers this).
+- An HVS underflow nobody saw (the probe was not watched).
 - Showing the old buffer's edge during fast pans until a redraw lands.
 - One more plane path in `flip_with_planes`, whose refusals and fallbacks are
   already intricate.
