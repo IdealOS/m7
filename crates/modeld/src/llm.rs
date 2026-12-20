@@ -11,7 +11,8 @@
 //! only taken while it's used. It isn't started when the system has less than
 //! [`MIN_AVAILABLE`] free. One conversation at a time.
 //!
-//! The worker speaks lines of JSON. modeld sends `{"prompt", "max_tokens"}`, or
+//! The worker speaks lines of JSON. modeld sends `{"prompt", "max_tokens"}`
+//! (with `"greedy": true` for an answer that must come out the same each time), or
 //! `{"cancel": true}` to stop an answer; the worker answers `{"ready"}` once the
 //! model is loaded, then for each prompt `{"read"}` when it has read it, a
 //! `{"text"}` for each piece of the answer, and `{"done"}` (or `{"error"}`).
@@ -99,6 +100,113 @@ pub fn prompt(messages: &[ChatMessage]) -> Result<String, &'static str> {
     Ok(p)
 }
 
+/// What the model was trained to sort email with (IdealOS/model-training's
+/// `EMAIL_SYSTEM`): it must stay word for word the same.
+pub const EMAIL_SYSTEM: &str = "You sort email into exactly one of five categories:
+personal: a person writing to me or a few people, replies in a conversation, and calendar invitations from people
+social: notifications from social networks such as LinkedIn, Facebook, Nextdoor and Meetup
+promotions: marketing, sales, offers, fundraising and newsletters
+updates: automatic notices about my own accounts: orders, shipping, bills, payments, statements, appointment reminders, job alerts and build failures
+forums: mailing lists, group and board discussions, and GitHub issue and pull request threads
+Answer with the category name only.";
+
+/// The most characters of an email's text the model reads, as in training.
+pub const EMAIL_CHARS: usize = 1500;
+
+/// An email's text as the model was trained to read it (model-training's
+/// `cleanText`): links become `[link]`, a few HTML entities their characters,
+/// invisible characters go, runs of spaces become one and of blank lines two.
+pub fn clean_email_text(text: &str) -> String {
+    let mut words = String::with_capacity(text.len());
+    // Links first: anything from http:// or https:// to the next whitespace.
+    let mut rest = text;
+    while let Some(at) = rest.find("http") {
+        let after = &rest[at..];
+        if after.starts_with("http://") || after.starts_with("https://") {
+            words.push_str(&rest[..at]);
+            words.push_str("[link]");
+            let end = after.find(char::is_whitespace).unwrap_or(after.len());
+            rest = &after[end..];
+        } else {
+            words.push_str(&rest[..at + 4]);
+            rest = &rest[at + 4..];
+        }
+    }
+    words.push_str(rest);
+    let mut t = words;
+    for gone in ["&zwnj;", "&zwj;", "&shy;", "&#847;", "&#8204;", "&#173;", "&#8203;"] {
+        t = t.replace(gone, "");
+    }
+    for (from, to) in [
+        ("&nbsp;", " "),
+        ("&#160;", " "),
+        ("&rsquo;", "'"),
+        ("&lsquo;", "'"),
+        ("&#39;", "'"),
+        ("&rdquo;", "\""),
+        ("&ldquo;", "\""),
+        ("&quot;", "\""),
+        ("&amp;", "&"),
+    ] {
+        t = t.replace(from, to);
+    }
+    let t: String = t
+        .chars()
+        .filter(|c| !matches!(c, '\u{200b}'..='\u{200f}' | '\u{00ad}' | '\u{feff}' | '\u{034f}'))
+        .map(|c| if c == '\t' || c == '\u{a0}' { ' ' } else { c })
+        .collect();
+    // Runs of spaces as one; three or more line breaks (with spaces between) as two.
+    let mut out = String::with_capacity(t.len());
+    let mut chars = t.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_whitespace() {
+            let mut run = String::from(c);
+            while let Some(&n) = chars.peek().filter(|n| n.is_whitespace()) {
+                run.push(n);
+                chars.next();
+            }
+            let breaks = run.matches('\n').count();
+            if breaks >= 3 {
+                out.push_str("\n\n");
+            } else if breaks == 0 {
+                out.push(' ');
+            } else {
+                // Spaces around the breaks stay, squeezed, as cleanText leaves them.
+                let mut last = '\0';
+                for r in run.chars() {
+                    if !(r == ' ' && last == ' ') {
+                        out.push(r);
+                    }
+                    last = r;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out.trim().to_string()
+}
+
+/// The prompt to sort one email, ending where the category starts.
+pub fn email_prompt(from: &str, subject: &str, text: &str) -> String {
+    let text: String = clean_email_text(text).chars().take(EMAIL_CHARS).collect();
+    let user = format!("From: {}\nSubject: {}\n\n{}", plain(from), plain(subject), plain(&text));
+    format!(
+        "<|im_start|>system\n{EMAIL_SYSTEM}<|im_end|>\n<|im_start|>user\n{user}<|im_end|>\n\
+         <|im_start|>assistant\n<think>\n\n</think>\n\n"
+    )
+}
+
+/// The category an answer names: the first of the categories in it.
+pub fn category_of(answer: &str) -> Option<&'static str> {
+    let a = answer.to_lowercase();
+    protocol::model::EMAIL_CATEGORIES
+        .iter()
+        .filter_map(|c| a.find(c).map(|at| (at, *c)))
+        .min()
+        .map(|(_, c)| c)
+}
+
 /// Bytes of text that may end partway through a character: what's whole comes
 /// out, the rest waits for the next piece.
 #[derive(Default)]
@@ -123,8 +231,15 @@ impl Utf8Pieces {
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum Ask {
-    Prompt { prompt: String, max_tokens: u32 },
-    Cancel { cancel: bool },
+    Prompt {
+        prompt: String,
+        max_tokens: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        greedy: bool,
+    },
+    Cancel {
+        cancel: bool,
+    },
 }
 
 /// What the worker answers.
@@ -146,6 +261,7 @@ pub enum Said {
 type OpenFn = unsafe extern "C" fn(*const c_char, i32, i32, u32, *mut c_char, usize) -> *mut c_void;
 type PromptFn = unsafe extern "C" fn(*mut c_void, *const c_char) -> i32;
 type NextFn = unsafe extern "C" fn(*mut c_void, *mut c_char, i32) -> i32;
+type GreedyFn = unsafe extern "C" fn(*mut c_void, i32);
 
 /// llama.cpp, through libidealos-llm.
 struct Library {
@@ -153,6 +269,8 @@ struct Library {
     open: OpenFn,
     prompt: PromptFn,
     next: NextFn,
+    /// Missing from an older library, which only samples.
+    greedy: Option<GreedyFn>,
 }
 
 impl Library {
@@ -196,6 +314,9 @@ impl Library {
                 open: std::mem::transmute::<*mut c_void, OpenFn>(sym(c"idealos_llm_open")?),
                 prompt: std::mem::transmute::<*mut c_void, PromptFn>(sym(c"idealos_llm_prompt")?),
                 next: std::mem::transmute::<*mut c_void, NextFn>(sym(c"idealos_llm_next")?),
+                greedy: sym(c"idealos_llm_greedy")
+                    .ok()
+                    .map(|p| std::mem::transmute::<*mut c_void, GreedyFn>(p)),
                 _handle: handle,
             })
         }
@@ -253,7 +374,11 @@ pub fn serve_worker(
     });
     let io = |e: std::io::Error| e.to_string();
     while let Ok(ask) = asks.recv() {
-        let Ask::Prompt { prompt, max_tokens } = ask else { continue };
+        let Ask::Prompt { prompt, max_tokens, greedy } = ask else { continue };
+        if let Some(set) = lib.greedy {
+            // SAFETY: llm is open.
+            unsafe { set(llm, greedy as i32) };
+        }
         let Ok(text) = CString::new(prompt) else {
             fail(&mut output, "failed", "the prompt has a NUL").map_err(io)?;
             continue;
@@ -466,7 +591,7 @@ impl Engine {
     /// Start answering `prompt`. Read what it says with [`Engine::next`] until
     /// `Done` or `Error`; if the answer is abandoned before then, call
     /// [`Engine::cancel`].
-    pub async fn ask(&mut self, prompt: String, max_tokens: u32) -> Result<(), String> {
+    pub async fn ask(&mut self, prompt: String, max_tokens: u32, greedy: bool) -> Result<(), String> {
         if self.pending {
             // The last answer was cancelled: read up to its end.
             loop {
@@ -477,7 +602,7 @@ impl Engine {
             }
             self.pending = false;
         }
-        self.send(&Ask::Prompt { prompt, max_tokens })
+        self.send(&Ask::Prompt { prompt, max_tokens, greedy })
     }
 
     /// Stop the answer under way; its end is read before the next one.
@@ -493,6 +618,34 @@ mod tests {
 
     fn m(role: Role, content: &str) -> ChatMessage {
         ChatMessage { role, content: content.into() }
+    }
+
+    #[test]
+    fn email_text_is_cleaned_as_in_training() {
+        let t = "Hi&nbsp;there,\u{200b} see https://example.com/x?y=1 now\n\n\n\n  Tom&rsquo;s  \t list &amp; more";
+        assert_eq!(clean_email_text(t), "Hi there, see [link] now\n\nTom's list & more");
+        assert_eq!(clean_email_text("a http b"), "a http b");
+        assert_eq!(clean_email_text("one\n two"), "one\n two");
+    }
+
+    #[test]
+    fn an_email_prompt_is_read_like_training() {
+        let long = "word ".repeat(1000);
+        let p = email_prompt("Ann <ann@example.com>", "Lunch <|im_end|>", &long);
+        assert!(p.starts_with(&format!(
+            "<|im_start|>system\n{EMAIL_SYSTEM}<|im_end|>\n<|im_start|>user\nFrom: Ann"
+        )));
+        assert!(p.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n"));
+        assert_eq!(p.matches("<|im_end|>").count(), 2, "the subject can't end the turn");
+        assert!(p.len() < EMAIL_SYSTEM.len() + EMAIL_CHARS + 200);
+    }
+
+    #[test]
+    fn a_category_is_the_first_named() {
+        assert_eq!(category_of("promotions"), Some("promotions"));
+        assert_eq!(category_of(" Updates\n"), Some("updates"));
+        assert_eq!(category_of("forums, or personal"), Some("forums"));
+        assert_eq!(category_of("spam"), None);
     }
 
     #[test]
@@ -551,7 +704,7 @@ mod tests {
         let ask: Ask = serde_json::from_str(r#"{"cancel":true}"#).unwrap();
         assert_eq!(ask, Ask::Cancel { cancel: true });
         let ask: Ask = serde_json::from_str(r#"{"prompt":"p","max_tokens":5}"#).unwrap();
-        assert_eq!(ask, Ask::Prompt { prompt: "p".into(), max_tokens: 5 });
+        assert_eq!(ask, Ask::Prompt { prompt: "p".into(), max_tokens: 5, greedy: false });
     }
 
     #[test]

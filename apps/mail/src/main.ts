@@ -31,6 +31,7 @@ import {
   opens,
   openWindow,
   printing,
+  request,
   progressBar,
   rect,
   requestWithProgress,
@@ -56,6 +57,9 @@ import { labelPicker, type Picking } from "./labels.ts";
 import { changed, dropped, WAIT, waiting, withChanges, type Changes } from "./pending.ts";
 import {
   boxFor,
+  CATEGORY_NAMES,
+  classifyFailure,
+  classifyParams,
   dateText,
   emailOf,
   forwardDraft,
@@ -108,6 +112,7 @@ const READER_FIELDS = [
   "sendError",
   "showWebImages",
   "webImages",
+  "category",
 ];
 /** A thread's row: three lines (who and when, the subject, the snippet). */
 const THREAD_ROW = 78;
@@ -607,6 +612,22 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
         if (err.code !== "limit_exceeded") setPrintError(`This message couldn't be printed: ${err.message}`);
       });
     };
+    // Classify: the on-device language model says what kind of mail it is, and
+    // that's kept on the email. The first time loads the model (~20 s on a Pi).
+    const [classifying, setClassifying] = signal(false);
+    const [classifyError, setClassifyError] = signal("");
+    const classify = () => {
+      const x = e();
+      if (!x || classifying()) return;
+      setClassifying(true);
+      setClassifyError("");
+      request<{ category: string }>("model", "classify_email", classifyParams(x), { timeoutMs: 180_000 })
+        .then((r) => db.update(x.id, { category: r.category }))
+        .catch((err: Error & { code?: string }) => {
+          if (e()?.id === x.id) setClassifyError(classifyFailure(err.code, err.message));
+        })
+        .finally(() => setClassifying(false));
+    };
     const shownId = untrack(e)?.id;
     if (shownId) {
       printers.set(shownId, print);
@@ -619,9 +640,26 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style, menu: MENU, a
         label({ text: () => e()?.from.name ?? e()?.from.address ?? "", weight: "bold" }),
         label({ text: () => (e()?.from.name ? `<${e()!.from.address}>` : ""), size: 12, color: "$muted", grow: 1, truncate: true }),
         label({ text: () => (e() ? fullDate(e()!.date) : ""), size: 12, color: "$muted" }),
+        button({
+          icon: "sparkles",
+          // Once it has a category, just the icon, to ask again.
+          label: () => (classifying() ? "Classifying…" : e()?.category ? "" : "Classify"),
+          onClick: classify,
+          // Not mail I wrote: the model sorts what comes in.
+          hidden: () => e()?.outbox === true || e()?.from.address === me(),
+        }),
         button({ icon: "printer", onClick: print }),
       ),
-      label({ text: to, size: 12, color: "$muted", hidden: () => to() === "" }),
+      label({ text: classifyError, size: 12, class: "err", hidden: () => classifyError() === "" }),
+      // Who it's to, and what kind of mail the model said it is.
+      hstack(
+        { gap: 8, align: "center", hidden: () => to() === "" && !e()?.category },
+        label({ text: to, size: 12, color: "$muted", grow: 1, truncate: true }),
+        hstack(
+          { padding: [2, 8], class: "category", hidden: () => !e()?.category || classifying() },
+          label({ text: () => CATEGORY_NAMES[e()?.category ?? ""] ?? "", size: 12 }),
+        ),
+      ),
       listStatus({ loading: fetching }),
       label({ text: () => e()?.text || "(no text)", size: () => Math.round(TEXT * textScale()), hidden: () => fetching() || tree() !== null }),
       hstack(

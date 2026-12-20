@@ -73,6 +73,11 @@
       "description": "The pictures the HTML shows by cid: URLs (inline parts of the message), by Content-ID.",
       "additionalProperties": { "x-kind": "blob" }
     },
+    "category": {
+      "type": "string",
+      "enum": ["personal", "social", "promotions", "updates", "forums"],
+      "description": "What kind of mail it is, as the on-device language model sorted it when the user asked Mail to (modeld's classify_email)."
+    },
     "showWebImages": {
       "type": "boolean",
       "description": "Set by Mail when the user asks to see the pictures the HTML loads from the web (off by default, since loading one tells the sender the email was opened). maild then fetches them into webImages."

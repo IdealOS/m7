@@ -1,4 +1,4 @@
-//! `chat` and `chat_status`: answering people with the language model ([`crate::llm`]).
+//! `chat`, `chat_status` and `classify_email`: the language model ([`crate::llm`]).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use bus_client::{Client, Incoming, Requests};
 use protocol::BusError;
 use protocol::model::{
-    ChatDone, ChatParams, ChatPart, ChatStatus, DEFAULT_ANSWER_TOKENS, Finish, MAX_ANSWER_TOKENS,
-    MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, code, method,
+    ChatDone, ChatParams, ChatPart, ChatStatus, ClassifyEmailParams, DEFAULT_ANSWER_TOKENS, EmailClass,
+    Finish, MAX_ANSWER_TOKENS, MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, code, method,
 };
 use serde_json::Value;
 
@@ -60,19 +60,12 @@ impl Chat {
         }
     }
 
-    /// Answer a `chat` request: stream its parts to `id`, and return its end.
-    pub async fn answer(&self, bus: &Client, id: u64, params: Value) -> Result<Value, BusError> {
-        let start = Instant::now();
-        let p: ChatParams = serde_json::from_value(params)
-            .map_err(|e| error(protocol::bus::code::BAD_REQUEST, e.to_string()))?;
-        if p.messages.len() > MAX_CHAT_MESSAGES
-            || p.messages.iter().any(|m| m.content.chars().count() > MAX_CHAT_CHARS)
-        {
-            return Err(error(code::TOO_LONG, "the conversation is too long"));
-        }
-        let max_tokens = p.max_tokens.unwrap_or(DEFAULT_ANSWER_TOKENS).clamp(1, MAX_ANSWER_TOKENS);
-        let prompt = llm::prompt(&p.messages).map_err(|e| error(protocol::bus::code::BAD_REQUEST, e))?;
-        let part = |p: ChatPart| serde_json::to_value(p).expect("a part");
+    /// The model, loaded: started if it isn't, after `loading` is called. Held
+    /// until dropped, so one question is answered at a time.
+    async fn load(
+        &self,
+        loading: impl AsyncFnOnce(),
+    ) -> Result<tokio::sync::MutexGuard<'_, Option<Engine>>, BusError> {
         let mut slot = self.engine.lock().await;
         self.used.set(Instant::now());
         if slot.is_none() {
@@ -92,13 +85,73 @@ impl Chat {
                     ),
                 ));
             }
-            let _ = bus.stream(id, part(ChatPart::Loading)).await;
+            loading().await;
             let engine = Engine::start(spec, &model).await.map_err(|(c, m)| error(c, m))?;
             *slot = Some(engine);
         }
+        Ok(slot)
+    }
+
+    /// Answer a `classify_email` request: which category the email is.
+    pub async fn classify_email(&self, params: Value) -> Result<Value, BusError> {
+        let start = Instant::now();
+        let p: ClassifyEmailParams = serde_json::from_value(params)
+            .map_err(|e| error(protocol::bus::code::BAD_REQUEST, e.to_string()))?;
+        if p.from.chars().count() > MAX_CHAT_CHARS || p.subject.chars().count() > MAX_CHAT_CHARS {
+            return Err(error(code::TOO_LONG, "the email's sender or subject is too long"));
+        }
+        let prompt = llm::email_prompt(&p.from, &p.subject, &p.text);
+        let mut slot = self.load(async || {}).await?;
         let result = {
             let engine = slot.as_mut().expect("loaded");
-            if let Err(why) = engine.ask(prompt, max_tokens).await {
+            match engine.ask(prompt, CATEGORY_TOKENS, true).await {
+                Err(why) => Err(Err(why)),
+                Ok(()) => {
+                    let mut guard = CancelOnDrop { engine, armed: true };
+                    let r = read_all(guard.engine).await;
+                    guard.armed = false;
+                    r
+                }
+            }
+        };
+        self.used.set(Instant::now());
+        match result {
+            Ok(answer) => {
+                let category = llm::category_of(&answer).ok_or_else(|| {
+                    error(code::FAILED, format!("the model answered {:?}, not a category", answer.trim()))
+                })?;
+                let class = EmailClass { category: category.into(), seconds: start.elapsed().as_secs_f64() };
+                Ok(serde_json::to_value(class).expect("class"))
+            }
+            Err(Ok(e)) => Err(e),
+            Err(Err(why)) => {
+                log::warn!("modeld: the language model failed: {why}");
+                *slot = None;
+                Err(error(code::FAILED, why))
+            }
+        }
+    }
+
+    /// Answer a `chat` request: stream its parts to `id`, and return its end.
+    pub async fn answer(&self, bus: &Client, id: u64, params: Value) -> Result<Value, BusError> {
+        let start = Instant::now();
+        let p: ChatParams = serde_json::from_value(params)
+            .map_err(|e| error(protocol::bus::code::BAD_REQUEST, e.to_string()))?;
+        if p.messages.len() > MAX_CHAT_MESSAGES
+            || p.messages.iter().any(|m| m.content.chars().count() > MAX_CHAT_CHARS)
+        {
+            return Err(error(code::TOO_LONG, "the conversation is too long"));
+        }
+        let max_tokens = p.max_tokens.unwrap_or(DEFAULT_ANSWER_TOKENS).clamp(1, MAX_ANSWER_TOKENS);
+        let prompt = llm::prompt(&p.messages).map_err(|e| error(protocol::bus::code::BAD_REQUEST, e))?;
+        let mut slot = self
+            .load(async || {
+                let _ = bus.stream(id, serde_json::to_value(ChatPart::Loading).expect("a part")).await;
+            })
+            .await?;
+        let result = {
+            let engine = slot.as_mut().expect("loaded");
+            if let Err(why) = engine.ask(prompt, max_tokens, false).await {
                 Err(Err(why))
             } else {
                 // If this request is cancelled (dropped) mid-answer, stop the worker too.
@@ -132,6 +185,25 @@ impl Drop for CancelOnDrop<'_> {
     fn drop(&mut self) {
         if self.armed {
             self.engine.cancel();
+        }
+    }
+}
+
+/// The most tokens a category takes ("promotions" is 2 or 3).
+const CATEGORY_TOKENS: u32 = 8;
+
+/// Read the worker's whole answer. Errors as [`read_answer`]'s.
+async fn read_all(engine: &mut Engine) -> Result<String, Result<BusError, String>> {
+    let mut text = String::new();
+    loop {
+        match engine.next(llm::STEP_TIME).await.map_err(Err)? {
+            Said::Text(t) => text.push_str(&t),
+            Said::Done { .. } => return Ok(text),
+            Said::Error { message, code: c } => {
+                let c = [code::TOO_LONG, code::FAILED].into_iter().find(|k| *k == c).unwrap_or(code::FAILED);
+                return Err(Ok(error(c, message)));
+            }
+            Said::Read { .. } | Said::Ready { .. } => {}
         }
     }
 }
@@ -200,6 +272,15 @@ pub async fn serve(bus: Client, mut requests: Requests, chat: Rc<Chat>) -> Strin
                 let (bus, chat, list) = (bus.clone(), chat.clone(), running.clone());
                 let task = tokio::task::spawn_local(async move {
                     let answer = chat.answer(&bus, id, params).await;
+                    list.borrow_mut().remove(&id);
+                    let _ = bus.respond(id, answer).await;
+                });
+                running.borrow_mut().insert(id, task.abort_handle());
+            }
+            Incoming::Request { id, method, params, .. } if method == method::CLASSIFY_EMAIL => {
+                let (bus, chat, list) = (bus.clone(), chat.clone(), running.clone());
+                let task = tokio::task::spawn_local(async move {
+                    let answer = chat.classify_email(params).await;
                     list.borrow_mut().remove(&id);
                     let _ = bus.respond(id, answer).await;
                 });

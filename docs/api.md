@@ -517,6 +517,19 @@ the first `.gguf` file in `/data/models/llm` on a device, or
 `libidealos-llm` over Homebrew's `llama.cpp` if it's installed). On a Pi 4 it
 reads about 20 tokens a second and writes about 3.5.
 
+
+### classify_email
+
+`request("model", "classify_email", {from, subject, text})` answers `{category,
+seconds}`: which of `personal`, `social`, `promotions`, `updates` or `forums` the
+email is (Gmail's tabs), as the language model sorts it. `from` is
+`Name <address>`; only the start of `text` is read (1,500 characters, links as
+`[link]`). It uses the same prompt the model was trained with
+(IdealOS/model-training) and the likeliest answer, so the same email gets the
+same category. The first question loads the model (~20 s on a Pi 4): give the
+request a longer timeout. Errors are `chat`'s codes. Mail's Classify button keeps
+the answer on the email as `category`.
+
 ## speech: text to speech and speech to text
 
 `speechd` turns text into speech on the device and has audiod play it, as its
