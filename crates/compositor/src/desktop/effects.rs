@@ -34,8 +34,9 @@ impl Desktop {
     }
 
     /// Put the background on the desktop's nodes: its rect's props and, for a
-    /// photo, an image node over the rect (made, changed or taken away). Waits, still
-    /// pending, while there's no desktop rect yet.
+    /// photo, an image node over the rect, or for the globe a shader node (made,
+    /// changed or taken away). Waits, still pending, while there's no desktop rect
+    /// yet.
     pub(super) fn apply_background(&mut self) {
         let Some(desktop) = self.scene.node(DESKTOP) else { return };
         let (w, h) = (num(&desktop.props, "w", 0.0), num(&desktop.props, "h", 0.0));
@@ -56,7 +57,23 @@ impl Desktop {
             let index = self.scene.top_level().iter().position(|&c| c == DESKTOP).map_or(0, |i| i + 1);
             self.scene.apply(SceneOp::Insert { parent: ROOT, child: DESKTOP_PHOTO, index });
             self.load_bound(&[DESKTOP_PHOTO]);
+        } else if let Some((day, night)) = self.background.globe_maps() {
+            let mut props = json!({
+                "x": 0, "y": 0, "w": w, "h": h, "effect": "globe", "blob": day, "backdrop": night,
+            });
+            props["params"] = self.globe_params().unwrap_or(Value::Null);
+            let props = props.as_object().cloned().unwrap_or_default();
+            self.scene.apply(SceneOp::Create { id: DESKTOP_PHOTO, kind: NodeKind::Shader, props });
+            let index = self.scene.top_level().iter().position(|&c| c == DESKTOP).map_or(0, |i| i + 1);
+            self.scene.apply(SceneOp::Insert { parent: ROOT, child: DESKTOP_PHOTO, index });
+            self.load_bound(&[DESKTOP_PHOTO]);
         }
+    }
+
+    /// The globe's effect parameters now, while the background is the globe.
+    fn globe_params(&self) -> Option<Value> {
+        let now = self.wall_clock();
+        self.background.globe_params(now, crate::shell::utc_offset(now, self.time_zone.as_ref()))
     }
 
     /// Whether an animated background moves now. It pauses while the screen
@@ -165,13 +182,13 @@ impl Desktop {
         self.background.photo().is_some().then_some(DESKTOP_PHOTO)
     }
 
-    /// Move an animated background on, when it's due; and keep a photo the
-    /// desktop's size.
+    /// Move an animated background on, when it's due; and keep a photo (or the
+    /// globe) the desktop's size.
     pub(super) fn tick_background(&mut self, now: Instant) {
         if self.background_pending {
             self.apply_background();
         }
-        if self.background.photo().is_some()
+        if (self.background.photo().is_some() || self.background.globe_maps().is_some())
             && let (Some(d), Some(p)) = (self.scene.node(DESKTOP), self.scene.node(DESKTOP_PHOTO))
         {
             let size = |props: &Props| (num(props, "w", 0.0), num(props, "h", 0.0));
@@ -197,6 +214,12 @@ impl Desktop {
                 // and the frame is drawn only for snow that landed.
                 if self.background_on_plane.is_none() || landed {
                     self.scene.mark_dirty();
+                }
+            } else if let Some(params) = self.globe_params() {
+                // The sun's place by the wall clock, not the animation's: right
+                // at once after a pause.
+                if self.scene.node(DESKTOP_PHOTO).is_some() {
+                    self.set(DESKTOP_PHOTO, json!({"params": params}));
                 }
             } else {
                 let props =

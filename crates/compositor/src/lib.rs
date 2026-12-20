@@ -69,6 +69,7 @@ pub mod snowcap;
 pub mod snowfall;
 pub mod stats;
 pub mod style;
+pub mod sun;
 pub mod surface;
 pub mod syntax;
 pub mod table;

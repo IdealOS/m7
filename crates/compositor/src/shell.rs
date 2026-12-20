@@ -284,7 +284,7 @@ pub fn launcher_rect(scene: &Scene) -> Rect {
 /// device's own local time without one.
 pub fn clock_text(now: std::time::SystemTime, zone: Option<&jiff::tz::TimeZone>) -> String {
     let secs = now.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let local = secs + zone.map_or_else(|| local_offset(secs), |z| zone_offset(z, secs));
+    let local = secs + utc_offset(now, zone);
     let minutes = local.div_euclid(60);
     format!("{:02}:{:02}", minutes.div_euclid(60).rem_euclid(24), minutes.rem_euclid(60))
 }
@@ -300,6 +300,13 @@ pub fn zone_named(name: &str) -> Option<jiff::tz::TimeZone> {
             None
         }
     }
+}
+
+/// The offset from UTC at `now` of `zone`, or of the device's own time zone
+/// without one, in seconds.
+pub fn utc_offset(now: std::time::SystemTime, zone: Option<&jiff::tz::TimeZone>) -> i64 {
+    let secs = now.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    zone.map_or_else(|| local_offset(secs), |z| zone_offset(z, secs))
 }
 
 /// `zone`'s offset from UTC at `secs`, in seconds.

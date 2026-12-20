@@ -6,11 +6,13 @@ import { test } from "node:test";
 
 import {
   BACKGROUND_KEY,
+  GLOBE_MAPS_KEY,
   GRAIN_KEY,
   GRADIENT_PRESETS,
   MAX_COLORS,
   addStop,
   applyPreset,
+  globeMapsOf,
   grainOf,
   isColor,
   presetOf,
@@ -95,6 +97,21 @@ test("switching kinds carries a colour over, and a photo waits for one to be pic
   assert.deepEqual(switchKind(color, "theme"), { kind: "theme" });
 });
 
+test("the globe needs its maps, and keeps a place it's seen from", () => {
+  const maps = { day: HASH, night: "cd".repeat(32) };
+  assert.equal(GLOBE_MAPS_KEY, "desktop.globe_maps");
+  assert.deepEqual(globeMapsOf(doc({ day: HASH.toUpperCase(), night: maps.night })), maps);
+  assert.equal(globeMapsOf(doc({ day: HASH })), undefined);
+  assert.equal(globeMapsOf(undefined), undefined);
+  const color = { kind: "color", color: "#ff0000" } as const;
+  assert.equal(switchKind(color, "globe"), null, "no maps, no globe");
+  assert.deepEqual(switchKind(color, "globe", undefined, maps), { kind: "globe", ...maps });
+  assert.deepEqual(backgroundOf(doc({ kind: "globe", ...maps })), { kind: "globe", ...maps });
+  assert.deepEqual(backgroundOf(doc({ kind: "globe", ...maps, lat: 51.5, lon: 0 })), { kind: "globe", ...maps, lat: 51.5, lon: 0 });
+  assert.deepEqual(backgroundOf(doc({ kind: "globe", day: HASH })), { kind: "theme" });
+  assert.equal(takesGrain({ kind: "globe", ...maps }), false, "the globe covers the grain");
+});
+
 const g3: GradientValue = { kind: "gradient", colors: ["#000000", "#ff0000", "#ffffff"], stops: [0, 0.5, 1], angle: 180, shape: "linear" };
 
 test("a stop moves only between its neighbours", () => {
@@ -126,6 +143,7 @@ test("a preview always gives every gradient prop, so none is left from before", 
     { kind: "drift", palette: "ocean", speed: "slow" } as const,
     { kind: "snow", density: "light", speed: "fast", settle: true } as const,
     { kind: "photo", blob: HASH, fit: "contain", fill: "#101010" } as const,
+    { kind: "globe", day: HASH, night: HASH } as const,
   ]) {
     const p = previewOf(b);
     assert.equal(p.gradient.length, p.gradient_stops.length, b.kind);

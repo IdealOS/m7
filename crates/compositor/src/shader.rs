@@ -62,9 +62,14 @@ pub const EFFECTS: &[(&str, &str)] = &[
     ("zoom", include_str!("effects/zoom.wgsl")),
 ];
 
+/// The desktop's own effects, written the same way but not Shader Lab's: the
+/// globe background (`globe.wgsl`, see [`crate::background`]), which reads two
+/// pictures.
+pub const DESKTOP_EFFECTS: &[(&str, &str)] = &[("globe", include_str!("globe.wgsl"))];
+
 /// Built-in effect `name`'s code.
 pub fn effect(name: &str) -> Option<&'static str> {
-    EFFECTS.iter().find(|(n, _)| *n == name).map(|(_, code)| *code)
+    EFFECTS.iter().chain(DESKTOP_EFFECTS).find(|(n, _)| *n == name).map(|(_, code)| *code)
 }
 
 /// The most `@param`s an effect may declare; more are left out.
@@ -795,7 +800,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
     #[test]
     fn every_shader_lab_effect_compiles() {
         assert_eq!(EFFECTS.len(), 26);
-        for (name, code) in EFFECTS {
+        for (name, code) in EFFECTS.iter().chain(DESKTOP_EFFECTS) {
             assert_eq!(check(code), Ok(()), "{name}");
         }
     }
@@ -855,6 +860,63 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             let Some(img) = draw(code, 8.0) else { return };
             assert!(img.pixels.chunks(4).any(|p| p != [0, 0, 0, 255]), "{name} drew something");
         }
+    }
+
+    /// The globe effect at 80x80 over a day map whose western half is red and
+    /// eastern half green, and night lights all blue, lit by a sun overhead at
+    /// (0, `sun_lon`) and seen from (0, 0).
+    fn globe(sun_lon: f32) -> Option<crate::headless::Image> {
+        let (red, green) = ([255, 0, 0, 255], [0, 255, 0, 255]);
+        let row = [[red; 4], [green; 4]].concat();
+        let day = Arc::new(Image { width: 8, height: 2, rgba: [row.clone(), row].concat().concat() });
+        let night = Arc::new(Image { width: 1, height: 1, rgba: vec![0, 0, 160, 255] });
+        let rect = crate::scene::Rect { x: 0.0, y: 0.0, w: 80.0, h: 80.0 };
+        let mut spec = spec(effect("globe").expect("the globe"), 0.0, Some(day));
+        spec.backdrop = Some("cd".repeat(32));
+        spec.backdrop_px = Some(night);
+        spec.params = serde_json::json!({
+            "sun_lat": 0.0, "sun_lon": sun_lon, "view_lat": 0.0, "view_lon": 0.0,
+            "size": 0.9, "space": "#000000",
+        });
+        let mut layer = crate::scene::Layer::default();
+        layer.images.push(crate::scene::ImageItem {
+            node: 1,
+            blob: "shader:1".into(),
+            pixels: None,
+            shared: None,
+            rect,
+            clip: rect,
+            radius: 0.0,
+            uv: crate::scene::Rect::UNIT,
+            shader: Some(Arc::new(spec)),
+        });
+        let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
+        match crate::headless::render(&list, 80, 80, 1.0) {
+            Ok(img) => Some(img),
+            Err(e) if e.starts_with("no GPU adapter") => {
+                eprintln!("skipping: {e}");
+                None
+            }
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn the_globe_is_lit_on_the_suns_side_and_shows_lights_on_the_other() {
+        // The sun over 90 E: the eastern half (on the right) is day, green, and
+        // the western half night, blue lights.
+        let Some(img) = globe(90.0) else { return };
+        let [r, g, b, _] = img.pixel(60, 40);
+        assert!(g > 150 && r < 30 && b < 30, "the day side, east: {:?}", img.pixel(60, 40));
+        let [r, g, b, _] = img.pixel(20, 40);
+        assert!(b > 150 && r < 30 && g < 30, "the night side, west: {:?}", img.pixel(20, 40));
+        assert_eq!(img.pixel(1, 1), [0, 0, 0, 255], "space round it");
+        // The sun over 90 W: day in the west, red, and night in the east.
+        let Some(img) = globe(-90.0) else { return };
+        let [r, g, b, _] = img.pixel(20, 40);
+        assert!(r > 150 && g < 30 && b < 30, "the day side, west: {:?}", img.pixel(20, 40));
+        let [r, g, b, _] = img.pixel(60, 40);
+        assert!(b > 150 && r < 30 && g < 30, "the night side, east: {:?}", img.pixel(60, 40));
     }
 
     #[test]
