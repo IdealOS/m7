@@ -221,6 +221,7 @@ fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
         && a.clip == b.clip
         && a.radius == b.radius
         && a.uv == b.uv
+        && a.turn == b.turn
         && pixel_size(a) == pixel_size(b)
         && a.shared == b.shared
         && a.shader == b.shader

@@ -61,7 +61,11 @@ pub fn take(
 /// drawn: square, whole (not clipped), on screen, its layer not fading or moving.
 fn placement(layer: &Layer, item: &ImageItem, scale: f32, screen: (u32, u32)) -> Option<Placement> {
     let buffer = item.shared.as_ref()?;
-    if !matches!(buffer.format, SharedFormat::Nv12 { .. }) || layer.effect.is_some() || item.radius > 0.0 {
+    if !matches!(buffer.format, SharedFormat::Nv12 { .. })
+        || layer.effect.is_some()
+        || item.radius > 0.0
+        || item.turn != 0
+    {
         return None;
     }
     if item.rect.intersect(&item.clip) != item.rect || item.rect.is_empty() {
@@ -256,6 +260,7 @@ mod tests {
             clip: Rect::INFINITE,
             radius: 0.0,
             uv: Rect::UNIT,
+            turn: 0,
             shader: None,
         }
     }
