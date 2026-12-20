@@ -9,6 +9,7 @@ import type { Doc, Progress, printing } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateTimeText, dayText, whenText } from "../../../sdk/src/date.ts";
+import { inviteOf, type Invite } from "./invite.ts";
 
 /** An email address, with the name shown for it. */
 export interface Address {
@@ -63,6 +64,8 @@ export interface Email {
   category: string;
   /** Those pictures, once maild has fetched them: blob hashes by URL. */
   webImages: Record<string, string>;
+  /** The meeting invite in it, if it has one. */
+  invite: Invite | null;
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -124,6 +127,7 @@ export function emailOf(doc: Doc): Email {
     showWebImages: d.showWebImages === true,
     category: str(d.category),
     webImages: htmlImages(d.webImages),
+    invite: inviteOf(d.invite),
   };
 }
 

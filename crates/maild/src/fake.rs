@@ -38,6 +38,8 @@ pub struct Msg {
     pub attachments: Vec<(String, String, u64)>,
     /// Pictures the HTML shows by `cid:`: Content-ID, MIME type and bytes.
     pub inline: Vec<(String, String, Vec<u8>)>,
+    /// A meeting invite: its text/calendar part (iCalendar).
+    pub calendar: Option<String>,
 }
 
 struct State {
@@ -102,6 +104,8 @@ struct FakeCalendar {
     page: usize,
     /// The queries `events` was asked, in order.
     queries: Vec<EventsQuery>,
+    /// Invitations answered: calendar, event, attendee and answer, in order.
+    responses: Vec<[String; 4]>,
     /// The sample calendars wait to be made until first asked for, so their
     /// days are around the clock as it is set by then.
     sample: bool,
@@ -346,6 +350,7 @@ impl Fake {
             html: None,
             attachments: Vec::new(),
             inline: Vec::new(),
+            calendar: None,
         })
     }
 
@@ -369,6 +374,39 @@ impl Fake {
         let id = format!("m{:04}", s.next_id - 1);
         if let Some(m) = s.messages.iter_mut().find(|m| m.id == id) {
             m.inline = inline;
+        }
+    }
+
+    /// Deliver an invitation to the sample calendar's design review (see
+    /// seed_calendars), unread in the inbox: for app-shot's Mail picture, as the
+    /// sample mailbox's tests count its mail. Its event is on the day after
+    /// NEWEST's at 15:00 UTC, as the sample calendar has it when the clock is on
+    /// NEWEST's day.
+    pub fn deliver_sample_invite(&self) {
+        self.deliver_at(
+            "Sam Okafor <sam@example.com>",
+            "Invitation: Design review: Calendar",
+            "Sam Okafor has invited you to Design review: Calendar.\n\nAgenda:\n1. Month view\n2. Agenda list\n3. What's next",
+            NEWEST - HOUR,
+            &["INBOX", "UNREAD"],
+            None,
+        );
+        let at =
+            |h: i64| gcal::utc_text(gcal::day_start(NEWEST) + 24 * HOUR + h * HOUR).replace(['-', ':'], "");
+        self.set_calendar_of_last(format!(
+            "BEGIN:VCALENDAR\r\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\n\
+             BEGIN:VEVENT\r\nDTSTART:{}\r\nDTEND:{}\r\nORGANIZER;CN=Sam Okafor:mailto:sam@example.com\r\n\
+             UID:review@google.com\r\nSUMMARY:Design review: Calendar\r\nLOCATION:Meeting room 2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            at(15),
+            at(16)
+        ));
+    }
+
+    fn set_calendar_of_last(&self, ics: String) {
+        let mut s = self.state.lock().unwrap();
+        let id = format!("m{:04}", s.next_id - 1);
+        if let Some(m) = s.messages.iter_mut().find(|m| m.id == id) {
+            m.calendar = Some(ics);
         }
     }
 
@@ -464,6 +502,9 @@ impl Fake {
         }
         if let Some(h) = &m.html {
             parts.push(body("text/html", h));
+        }
+        if let Some(c) = &m.calendar {
+            parts.push(body("text/calendar", c));
         }
         let mut content = if parts.len() == 1 {
             parts.remove(0)
@@ -666,6 +707,8 @@ impl Fake {
             {"email": "priya@example.org", "displayName": "Priya Natarajan", "responseStatus": "tentative"}
         ]);
         review["hangoutLink"] = "https://meet.google.com/xyz-abcd-efg".into();
+        // The invitation in the sample mail is to it.
+        review["iCalUID"] = "review@google.com".into();
         self.put_event(me, review);
         self.put_event(me, timed("dentist", "Dentist", at(2, 10, 0), 45));
         self.put_event(me, timed("planning", "Quarter planning", at(-2, 14, 0), 90));
@@ -907,6 +950,53 @@ impl Calendars for Fake {
         self.cancel_event(cal, id);
         Ok(())
     }
+
+    fn respond(&self, cal: &str, id: &str, email: &str, response: &str) -> Result<Value> {
+        self.state.lock().unwrap().check()?;
+        self.seed_calendars();
+        // The event, or for a repeating one (which the fake keeps only as its
+        // times) every time of it.
+        let times: Vec<Value> = {
+            let c = self.calendar.lock().unwrap();
+            c.events
+                .iter()
+                .filter(|e| e.0 == cal && !e.3 && (e.1["id"] == id || e.1["recurringEventId"] == id))
+                .map(|e| e.1.clone())
+                .collect()
+        };
+        if times.is_empty() {
+            return Err(Error::NotFound);
+        }
+        for mut event in times.clone() {
+            let attendees = event["attendees"].as_array().cloned().unwrap_or_default();
+            let mut found = false;
+            let mut list: Vec<Value> = attendees
+                .into_iter()
+                .map(|mut a| {
+                    if a["email"] == email {
+                        a["responseStatus"] = response.into();
+                        found = true;
+                    }
+                    a
+                })
+                .collect();
+            if !found {
+                list.push(json!({"email": email, "self": true, "responseStatus": response}));
+            }
+            event["attendees"] = list.into();
+            self.put_event(cal, event);
+        }
+        self.calendar.lock().unwrap().responses.push([cal.into(), id.into(), email.into(), response.into()]);
+        let first = times[0]["id"].as_str().unwrap_or(id).to_owned();
+        self.event(cal, &first).ok_or(Error::NotFound)
+    }
+}
+
+impl Fake {
+    /// The invitations answered so far: calendar, event, attendee and answer.
+    pub fn responses(&self) -> Vec<[String; 4]> {
+        self.calendar.lock().unwrap().responses.clone()
+    }
 }
 
 impl Fake {
@@ -1092,6 +1182,7 @@ impl Gmail for Fake {
             html: None,
             attachments: Vec::new(),
             inline: Vec::new(),
+            calendar: None,
         });
         Ok(State::brief(&m))
     }

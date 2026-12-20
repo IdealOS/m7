@@ -66,6 +66,15 @@
 //! calendar the account may only read, `access` reader) gets `syncError`.
 //! Calendars need the calendar scope (sign in again).
 //!
+//! Meeting invites: an `Email` with a `text/calendar` part has it read into
+//! `invite` (`method`, `uid`, `title`, `start`, `end`, `timeZone`,
+//! `organizer`...; see `schemas/Email.json`). Its `uid` is the synced Event's
+//! `uid` (Google's `iCalUID`). To answer it, an app sets `reply` (`accepted`,
+//! `tentative` or `declined`) and `pending` on that Event, and `replySeries`
+//! to answer for every time of a repeating one; maild sends Google only that
+//! answer, Google emails the organizer, and the account's attendee in
+//! `attendees` shows it.
+//!
 //! maild claims `mail` for what tools and Settings need: signing in and out, a
 //! sync now, and its status. Its tokens are kept in `secretsd`. `login` gets
 //! them on the device: it opens Google's sign-in in the Web app and takes the

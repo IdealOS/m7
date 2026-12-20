@@ -23,11 +23,14 @@
     "link": { "type": "string", "description": "The event in Google Calendar on the web." },
     "videoLink": { "type": "string", "description": "Its Google Meet link." },
     "recurringEventId": { "type": "string", "description": "The repeating event this is a time of." },
+    "uid": { "type": "string", "description": "Its iCalendar UID (Google's iCalUID): the UID in an emailed invitation to it (Email.invite.uid). The times of a repeating event share it." },
     "etag": { "type": "string", "description": "Google's version of it, as last synced." },
     "updated": { "type": "integer", "description": "When it last changed at Google, in ms since the Unix epoch." },
     "pending": { "type": "boolean", "description": "An app changed it (title, start, end, allDay, timeZone, location, notes) or made it: maild writes it to Google, and a sync leaves it alone meanwhile." },
     "deleted": { "type": "boolean", "description": "With pending: delete it at Google, then here." },
-    "syncError": { "type": "string", "description": "Why Google refused the app's last change." }
+    "syncError": { "type": "string", "description": "Why Google refused the app's last change." },
+    "reply": { "type": "string", "enum": ["accepted", "tentative", "declined"], "description": "With pending: answer the invitation to it as the account's attendee (Mail's Accept, Maybe, Decline). maild sends only that, and Google emails the organizer." },
+    "replySeries": { "type": "boolean", "description": "With reply: answer for every time of the repeating event, not this one alone." }
   },
   "$defs": {
     "person": {
@@ -43,5 +46,5 @@
       }
     }
   },
-  "x-indexes": ["calendar", "eventId", "startMs", "pending"]
+  "x-indexes": ["calendar", "eventId", "startMs", "pending", "uid"]
 }

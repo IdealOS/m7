@@ -360,6 +360,15 @@ impl Calendars for Google {
             other => other.map(|_| ()).map_err(calendar_error),
         }
     }
+
+    fn respond(&self, cal: &str, id: &str, email: &str, response: &str) -> Result<Value> {
+        // sendUpdates=all: Google emails the organizer the answer.
+        let url = format!("{}/calendars/{}/events/{}?sendUpdates=all", self.calendar_api, enc(cal), enc(id));
+        match self.request("PATCH", &url, Some(&gcal::response_body(email, response))) {
+            Err((410, _)) => Err(Error::NotFound),
+            other => other.map_err(calendar_error),
+        }
+    }
 }
 
 impl Gmail for Google {

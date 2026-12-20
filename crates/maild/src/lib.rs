@@ -22,6 +22,7 @@ pub mod gcal;
 pub mod gmail;
 pub mod google;
 pub mod html;
+pub mod ics;
 pub mod login;
 pub mod message;
 pub mod people;

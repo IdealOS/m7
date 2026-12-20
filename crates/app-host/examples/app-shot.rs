@@ -602,6 +602,7 @@ async fn start_services(
             maild::html::set_worker(worker);
         }
         let fake = maild::fake::Fake::sample();
+        fake.deliver_sample_invite();
         fake.set_clock(NOW);
         let source = maild::Source::Fake(std::sync::Arc::new(fake));
         tokio::task::spawn_local(maild::serve(claim(protocol::mail::SERVICE).await?, source));
