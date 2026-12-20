@@ -713,7 +713,11 @@ export class Win {
       }
     }
     const action = keymap[chord(e)];
-    if (action && (!inText || e.metaKey || e.ctrlKey) && this.runAction(action)) {
+    // A key alone (an app's `Space`) is the focused widget's first, if it takes it.
+    const bare = !(e.metaKey || e.ctrlKey || e.altKey);
+    const widgets = bare && (target.matches("button") ? [" ", "Enter"] : target.matches("input[type=range]") ? ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"] : []);
+    const widgetsKey = widgets && widgets.includes(e.key);
+    if (action && (!inText || e.metaKey || e.ctrlKey) && !widgetsKey && this.runAction(action)) {
       e.preventDefault();
       return;
     }

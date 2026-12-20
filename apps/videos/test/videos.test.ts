@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
-import { clipOf, clock, details, fitted, frameAt, keyAction, newestFirst, seeker, videoCount } from "../src/videos.ts";
+import { readFileSync } from "node:fs";
+
+import { clipOf, clock, details, fitted, frameAt, newestFirst, PLAYER_ACTIONS, seeker, videoCount } from "../src/videos.ts";
 
 const doc = (id: string, data: Record<string, unknown>) => ({ id, type: "Video", data }) as unknown as Doc;
-const none = { ctrl: false, alt: false, logo: false };
 
 test("a Video document is a clip, its odd fields left out", () => {
   const c = clipOf(
@@ -55,14 +56,16 @@ test("the picture fits its box in its own shape, and a time is a frame within it
   assert.equal(frameAt(999, 30, 600), 599);
 });
 
-test("the player's keys, and none with a modifier held", () => {
-  assert.deepEqual(keyAction(" ", none), { kind: "toggle" });
-  assert.deepEqual(keyAction("k", none), { kind: "toggle" });
-  assert.deepEqual(keyAction("j", none), { kind: "skip", by: -10 });
-  assert.deepEqual(keyAction("l", none), { kind: "skip", by: 10 });
-  assert.deepEqual(keyAction("Home", none), { kind: "start" });
-  assert.equal(keyAction("ArrowLeft", none), null, "the slider's");
-  assert.equal(keyAction("k", { ...none, logo: true }), null);
+test("the player's keys ask for its own actions", () => {
+  const keymap = JSON.parse(readFileSync(new URL("../keymap.json", import.meta.url), "utf8")) as Record<string, string>;
+  const does = (chord: string) => PLAYER_ACTIONS.find((a) => a.id === keymap[chord])?.does;
+  assert.deepEqual(does("Space"), { kind: "toggle" });
+  assert.deepEqual(does("K"), { kind: "toggle" });
+  assert.deepEqual(does("J"), { kind: "skip", by: -10 });
+  assert.deepEqual(does("L"), { kind: "skip", by: 10 });
+  assert.deepEqual(does("0"), { kind: "start" });
+  assert.deepEqual(does("Home"), { kind: "start" });
+  for (const id of Object.values(keymap)) assert.ok(PLAYER_ACTIONS.some((a) => a.id === id), `${id} is declared`);
 });
 
 test("seeks go one at a time, the latest one waiting replacing the rest", async () => {

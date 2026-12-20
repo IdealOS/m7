@@ -66,6 +66,12 @@
 //! animating window is drawn into a temporary texture first; the peak size of those is
 //! reported.
 //!
+//! `--genie` minimizes and restores with the genie effect (the
+//! `appearance.minimize_effect` setting) instead of scaling, for `--animate`,
+//! whose rows are then `genie-minimize` and `genie-restore`.
+//! `--minimize-shot FILE.png` saves frames a quarter, half and three quarters of
+//! the way through minimizing the front window (FILE-25.png...), to see it.
+//!
 //! `--desktop grain|linear|shadows|shadow1|conic|gtext|ptext` is one big window
 //! (80% of the screen) of style effects, set by the system sheet
 //! ([`EFFECTS_CSS`]): a gradient background with grain behind text, or the
@@ -151,6 +157,10 @@ struct Args {
     shot: Option<String>,
     /// Time window animations rather than drags, this many rounds.
     animate: Option<usize>,
+    /// Minimize with the genie effect.
+    genie: bool,
+    /// Save frames of the front window minimizing, as this path with -25, -50...
+    minimize_shot: Option<String>,
     /// The `desktop.background` setting's value.
     background: Option<Value>,
     /// Keep an animated background going during drags.
@@ -190,7 +200,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--no-backdrop-cache] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--no-backdrop-cache] [--shot FILE.png] [--minimize-shot FILE.png] [--animate [--cycles N]] [--genie] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -219,6 +229,8 @@ fn args() -> Args {
         no_backdrop_cache: false,
         shot: None,
         animate: None,
+        genie: false,
+        minimize_shot: None,
         background: None,
         keep_animating: false,
         no_budget: false,
@@ -263,6 +275,8 @@ fn args() -> Args {
             "--no-backdrop-cache" => a.no_backdrop_cache = true,
             "--shot" => a.shot = Some(value()),
             "--animate" => a.animate = Some(0),
+            "--genie" => a.genie = true,
+            "--minimize-shot" => a.minimize_shot = Some(value()),
             "--edit" => a.edit = true,
             "--caret" => a.caret = true,
             "--load-partial" => a.load_partial = true,
@@ -525,6 +539,9 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     d.set_buffered_opaque(a.opaque);
     d.set_buffered_direct_resize(a.direct_resize);
     d.scene.set_shadows(!a.no_shadows);
+    if a.genie {
+        d.call(Call::MinimizeEffect { how: compositor::winanim::MinimizeEffect::Genie });
+    }
     if let Some(value) = &a.background {
         d.call(Call::Background { value: Some(value.clone()) });
     }
@@ -1309,8 +1326,10 @@ fn settle(run: &mut Run, frame: u64, input: Option<Input>) -> (Vec<Frame>, u64) 
     let effects = |run: &Run| run.gpu.as_ref().map_or(0, Offscreen::effect_bytes);
     let mut frames = vec![run.frame(input)];
     let mut peak = effects(run);
+    let started = Instant::now();
     while run.d.scene.window_animating(frame) || run.d.scene.has_ghost(frame) {
-        assert!(frames.len() < 1000, "window {frame}'s animation never ends");
+        // By time, not frames: a fast GPU draws over a thousand in the genie's 400 ms.
+        assert!(started.elapsed() < Duration::from_secs(10), "window {frame}'s animation never ends");
         frames.push(run.frame(None));
         peak = peak.max(effects(run));
     }
@@ -1322,7 +1341,12 @@ fn settle(run: &mut Run, frame: u64, input: Option<Input>) -> (Vec<Frame>, u64) 
 fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
     let (d, mut window) = desktop(a);
     let mut run = Run::new(d, gpu, a);
-    let names = ["minimize", "restore", "close", "open"];
+    // Genie's rows go by names of their own, so one report can hold both effects.
+    let names = if a.genie {
+        ["genie-minimize", "genie-restore", "close", "open"]
+    } else {
+        ["minimize", "restore", "close", "open"]
+    };
     let mut frames: [Vec<Frame>; 4] = Default::default();
     let mut peak = 0;
     let take = |frames: &mut [Vec<Frame>; 4], peak: &mut u64, i: usize, (f, p): (Vec<Frame>, u64)| {
@@ -1371,6 +1395,33 @@ fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
     }
     if !a.buffered {
         println!("temporary textures for animating windows: at most {:.1} MB", peak as f64 / 1e6);
+    }
+}
+
+/// `--minimize-shot`: the front window minimizing, a quarter, half and three
+/// quarters of the way, each saved as `path` with -25, -50 or -75 before its
+/// extension.
+fn minimize_shots(a: &Args, path: &str) {
+    let (mut d, window) = desktop(a);
+    let frame = d.apps.frame_of(window).expect("the window's frame");
+    let t0 = Instant::now() + Duration::from_secs(1);
+    d.tick(t0);
+    d.input(Input::Key { key: Key::Char('m'), mods: Mods { logo: true, ..Mods::default() } });
+    assert!(d.wm.is_minimized(frame), "Command-M minimized the front window");
+    let length = match d.minimize_effect {
+        compositor::winanim::MinimizeEffect::Genie => compositor::anim::WINDOW_GENIE,
+        compositor::winanim::MinimizeEffect::Scale => compositor::anim::WINDOW_MINIMIZE,
+    };
+    d.tick(t0);
+    let path = std::path::Path::new(path);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("minimize");
+    for pct in [25u32, 50, 75] {
+        d.tick(t0 + length.mul_f32(pct as f32 / 100.0));
+        let img = compositor::headless::render_as(&d.draw_list(), a.w as u32, a.h as u32, 1.0, a.buffered)
+            .expect("renders");
+        let out = path.with_file_name(format!("{stem}-{pct}.png"));
+        img.save_png(&out).expect("saves");
+        println!("saved {pct}% of the way to {}", out.display());
     }
 }
 
@@ -1532,6 +1583,11 @@ fn main() {
         println!(
             "(milliseconds, median and 99th percentile; gpu is the composite alone when buffered, the layer updates timed apart)"
         );
+        return;
+    }
+
+    if let Some(path) = &a.minimize_shot {
+        minimize_shots(&a, path);
         return;
     }
 

@@ -179,6 +179,7 @@ impl Desktop {
                 view.sel = None;
             }
             self.read_sels.remove(&old);
+            self.tell_selection(old);
             self.surface_input(old, protocol::surface::SurfaceInput::Focus { on: false });
         }
         self.focus = node;

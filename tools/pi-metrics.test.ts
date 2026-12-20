@@ -55,6 +55,19 @@ test("dragBench: frame and GPU times, the median over runs", () => {
   assert.deepEqual(dragBench("no table here"), {});
 });
 
+test("dragBench: minimize and restore, Scale and Genie, each a row of its own", () => {
+  const rows = `minimize   20    0.00   0.00    0.00   0.00    0.49   0.58       0      0      0    0.13   0.17    0.19   0.24    3.14   4.07   10.00  12.00   14.00  16.00   20.00     12%     0   1.11
+restore    20    0.00   0.00    0.00   0.00    0.49   0.58       0      0      0    0.13   0.17    0.19   0.24    3.14   4.07   11.00  13.00   15.00  17.00   20.00     12%     0   1.11
+genie-minimize 20 0.00 0.00  0.00   0.00    0.49   0.58       0      0      0    0.13   0.17    0.19   0.24    3.14   4.07   20.00  22.00   24.00  26.00   30.00     25%     0   1.11
+genie-restore 20  0.00 0.00  0.00   0.00    0.49   0.58       0      0      0    0.13   0.17    0.19   0.24    3.14   4.07   21.00  23.00   25.00  27.00   30.00     25%     0   1.11
+`;
+  const m = dragBench(rows);
+  assert.equal(m["pi.drag.minimize.frame_ms"], 14);
+  assert.equal(m["pi.drag.restore.frame_ms"], 15);
+  assert.equal(m["pi.drag.genie-minimize.frame_ms"], 24);
+  assert.equal(m["pi.drag.genie-restore.gpu_p99_ms"], 23);
+});
+
 test("htmlBench: the biggest page, the median cold layout and peak memory", () => {
   assert.deepEqual(htmlBench(HTML), {
     "pi.html.big_page.normalize_ms": 337.09,

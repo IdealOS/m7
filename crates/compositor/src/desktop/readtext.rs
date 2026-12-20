@@ -382,13 +382,47 @@ impl Desktop {
             (Spot::default(), Spot { item: 0, at: len })
         };
         self.set_read_sel(node, ends.0, ends.1);
+        self.tell_selection(node);
+    }
+
+    /// Tells the app an `html` page `node` belongs to what's selected in it
+    /// (`{"text": ...}`, or `null` for nothing), if it asked (its
+    /// `selectEvents` prop, which the SDK sets for `onSelect`), once the
+    /// selection settles:
+    /// the pointer let go, all selected, the selection moved with the keys or
+    /// dropped. Only when that's changed since it was last told.
+    pub(super) fn tell_selection(&mut self, node: NodeId) {
+        let asked = self.prop(node, "selectEvents").and_then(Value::as_bool) == Some(true);
+        if self.kind(node) != Some(NodeKind::Html) || !asked {
+            return;
+        }
+        let text = match self.read_sel(node) {
+            Some(sel) if !sel.is_empty() => {
+                let (a, b) = sel.ends();
+                self.read_text(node, a, b)
+            }
+            _ => String::new(),
+        };
+        if self.told_selection.get(&node).map_or(text.is_empty(), |t| *t == text) {
+            return;
+        }
+        let value = if text.is_empty() { Value::Null } else { json!({ "text": text }) };
+        // Few pages are ever selected in: forget those that are gone here.
+        let scene = &self.scene;
+        self.told_selection.retain(|n, _| scene.node(*n).is_some());
+        self.told_selection.insert(node, text);
+        self.event(node, "select", value);
     }
 
     /// A key typed while read-only text `node` has the keyboard. Whether it was used.
     pub(super) fn read_key(&mut self, node: NodeId, key: Key, typing: Typing) -> bool {
-        typing.extend
+        let used = typing.extend
             && matches!(key, Key::Left | Key::Right | Key::Up | Key::Down)
-            && self.extend_read(node, key, typing.word)
+            && self.extend_read(node, key, typing.word);
+        if used {
+            self.tell_selection(node);
+        }
+        used
     }
 
     /// Shift and an arrow key in read-only text `node`: the selection's moving

@@ -157,9 +157,23 @@ A `keymap.json` beside an app's `package.json` gives its actions their first key
 
 Installing the app puts them in its `App` document, where the compositor reads them;
 the app's code never does. They hold while the app's window is on top (`app:<id>`),
-after the focus's own context and before `global`. Each chord needs `Mod`, `Sys` or
-`Alt`. An app can't bind a chord the system uses for windows, navigation or itself,
-nor give a key to one of those actions, and can't unbind a chord.
+after the focus's own context and before `global`. An app can't bind a chord the
+system uses for windows, navigation or itself, nor give a key to one of those
+actions, and can't unbind a chord.
+
+A key alone, or with `Shift` (no `Mod`, `Sys` or `Alt`), may ask only for one of the
+app's own actions, named after the last part of its id (`videos.` for
+`org.idealos.videos`), such as a player's keys:
+
+```json
+{ "Space": "videos.play-pause", "K": "videos.play-pause", "J": "videos.skip-back" }
+```
+
+Such a key is typing first: it does nothing where the focus is in a text field or
+area, a terminal or a view an app draws itself, and a focused widget that uses the
+key keeps it (a button its `Space` and `Enter`, a slider its arrows and `Home`, a
+list all of them). Only a key the focused widget passes on asks for the action,
+before the app's `onKey` hears it. Menus show it beside the action while that's so.
 
 ## Menus
 
