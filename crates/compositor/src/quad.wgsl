@@ -456,6 +456,26 @@ fn along_border(p: vec2<f32>, hm: vec2<f32>, tl: vec2<f32>, tr: vec2<f32>, br: v
     return to_left + (hm.y - bl.y) - p.y;
 }
 
+// along_border() with square corners, the same to the bit, without the
+// corners' code: the compiler can't drop that by itself, as it can't tell
+// middle_radii() makes no corner of a radius of 0.
+fn along_square(p: vec2<f32>, hm: vec2<f32>) -> f32 {
+    let top = 2.0 * hm.x;
+    let right = top + 2.0 * hm.y;
+    let bottom = right + 2.0 * hm.x;
+    let d = abs(p) - hm;
+    if (d.y > d.x) {
+        if (p.y < 0.0) {
+            return p.x + hm.x;
+        }
+        return right + hm.x - p.x;
+    }
+    if (p.x > 0.0) {
+        return top + p.y + hm.y;
+    }
+    return bottom + hm.y - p.y;
+}
+
 // A corner's radii along a border's middle, `w` in from its edge: each in by
 // half the width, a corner square if either comes to nothing, at most `hm`.
 fn middle_radii(r: vec2<f32>, w: f32, hm: vec2<f32>) -> vec2<f32> {
@@ -470,16 +490,19 @@ fn middle_radii(r: vec2<f32>, w: f32, hm: vec2<f32>) -> vec2<f32> {
 // (`style` 1: three widths long, gaps as long, square ends) or dots (2: a width
 // across, two widths apart), `d` from its outer edge (negative inside). As
 // simplehtml's CPU painter strokes them, along the border's middle.
-fn dashed(p: vec2<f32>, half: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>, w: f32, style: f32, d: f32) -> f32 {
+fn dashed(p: vec2<f32>, half: vec2<f32>, top: vec4<f32>, bottom: vec4<f32>, w: f32, style: f32, d: f32, curved: bool) -> f32 {
     let hm = max(half - vec2<f32>(w * 0.5), vec2<f32>(0.0));
-    let t = along_border(
-        p,
-        hm,
-        middle_radii(top.xy, w, hm),
-        middle_radii(top.zw, w, hm),
-        middle_radii(bottom.xy, w, hm),
-        middle_radii(bottom.zw, w, hm),
-    );
+    var t = along_square(p, hm);
+    if (curved) {
+        t = along_border(
+            p,
+            hm,
+            middle_radii(top.xy, w, hm),
+            middle_radii(top.zw, w, hm),
+            middle_radii(bottom.xy, w, hm),
+            middle_radii(bottom.zw, w, hm),
+        );
+    }
     if (style < 1.5) {
         let period = 6.0 * w;
         let m = t - floor(t / period) * period;
@@ -555,13 +578,13 @@ fn shade_exact(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color:
 // shader on half as many threads: every quad with corners of its own got
 // slower, not only these.
 //
-// `round`, a constant in each shader, is whether its corners may be round:
+// `curved`, a constant in each shader, is whether its corners may be round:
 // without, the radii are 0 and the corners' code folds away, which leaves
 // fs_dashed, for nearly every dashed border, small enough for the Pi's GPU to
 // run on four threads; fs_dashed_round has the rest.
-fn shade_dashed(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, w: f32, corners_top: vec4<f32>, corners_bottom: vec4<f32>, style: f32, round: bool) -> vec4<f32> {
-    let top = select(vec4<f32>(0.0), corners_top, round);
-    let bottom = select(vec4<f32>(0.0), corners_bottom, round);
+fn shade_dashed(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, w: f32, corners_top: vec4<f32>, corners_bottom: vec4<f32>, style: f32, curved: bool) -> vec4<f32> {
+    let top = select(vec4<f32>(0.0), corners_top, curved);
+    let bottom = select(vec4<f32>(0.0), corners_bottom, curved);
     if (w <= 0.0) {
         return vec4<f32>(fill.rgb, fill.a * bar(local, size, style));
     }
@@ -577,7 +600,7 @@ fn shade_dashed(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color
     let coverage = clamp(0.5 - d, 0.0, 1.0);
     let inner = clamp(0.5 - (d + w * globals.aa), 0.0, 1.0);
     // Only in its dashes or dots; between them, the fill.
-    var shown = dashed(p, half, top, bottom, w, style, edge);
+    var shown = dashed(p, half, top, bottom, w, style, edge, curved);
     if (style < 1.5) {
         shown = shown * (1.0 - inner);
     }
@@ -636,7 +659,7 @@ fn fs_dashed_round(in: VOut) -> @location(0) vec4<f32> {
     return dashed_quad(in, true);
 }
 
-fn dashed_quad(in: VOut, round: bool) -> vec4<f32> {
+fn dashed_quad(in: VOut, curved: bool) -> vec4<f32> {
     let n = in.instance;
     var border_color = vec4<f32>(0.0);
     if (in.params.y != 0.0) {
@@ -649,7 +672,7 @@ fn dashed_quad(in: VOut, round: bool) -> vec4<f32> {
     }
     let corners = gradients[n].corners;
     let local = quad_pos(in.pos) - in.rect.xy;
-    return shade_dashed(local, in.rect.zw, fill, border_color, in.params.y, corners[0], corners[1], gradients[n].effects.y - 1.0, round);
+    return shade_dashed(local, in.rect.zw, fill, border_color, in.params.y, corners[0], corners[1], gradients[n].effects.y - 1.0, curved);
 }
 
 // --- A gradient border --------------------------------------------------------------
