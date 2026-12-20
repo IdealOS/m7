@@ -127,11 +127,17 @@ pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
     {
         out.extend(shows.iter().copied());
     }
+    // The background's layers: the desktop's own and, just over it, its picture
+    // (the globe's shader node, which changes as the Earth turns).
+    let background = |key: &(NodeId, u32), n: usize| {
+        backdrop
+            .is_some_and(|(_, k)| (n == 0 && k == *key) || (n == 1 && key.0 == crate::demo::DESKTOP_PHOTO))
+    };
     for (key, &n) in &now {
         match was.get(key) {
-            Some(&0) if n == 0 && backdrop.is_some_and(|(_, k)| k == *key) => {
+            Some(&o) if o == n && background(key, n) => {
                 let mut changed = Vec::new();
-                layer_diff(&old.layers[0], &new.layers[0], &mut changed);
+                layer_diff(&old.layers[o], &new.layers[n], &mut changed);
                 if !changed.is_empty() {
                     out.extend(backdrop.map_or(&[][..], |(r, _)| r.as_slice()).iter().copied());
                 }
