@@ -1357,8 +1357,14 @@ export interface VirtualListProps extends Common {
   /** Every row's height. Changing it keeps the list scrolled by the same
    * pixels; scroll to a row with `control` to stay on it. */
   rowHeight: Prop<number>;
-  /** The rows on screen changed: the first and last, partly shown or not. */
-  onVisibleRows?: (first: number, last: number) => void;
+  /** The rows on screen changed: the first and last, partly shown or not, and
+   * whether the list is scrolled to its end (so the last row is the one read,
+   * though the one before it starts higher up). */
+  onVisibleRows?: (first: number, last: number, atEnd: boolean) => void;
+  /** How wide the rows are, when wider than the list: it scrolls sideways
+   * then too (the wheel, Left and Right, a thumb along the bottom), as a
+   * table does when its columns don't fit. */
+  contentWidth?: Prop<number>;
   /**
    * For a list without a selection, such as a document's pages: clicking it
    * gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End
@@ -1580,7 +1586,7 @@ export function listControl(): ListControl {
 
 export function virtualList(props: VirtualListProps, render: (index: number) => UiNode): UiNode {
   const w = win();
-  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onExpand, onDrop, dropRows, onVisibleRows, control, ...rest } = props;
+  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onExpand, onDrop, dropRows, onVisibleRows, control, contentWidth, ...rest } = props;
   const { columns, onColumnsChange, onSort, ...others } = rest as Partial<TableProps>;
   type Row = { node: UiNode; dispose: () => void };
   const rows = new Map<number, Row>();
@@ -1589,6 +1595,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
   const list = node("vlist", {
     ...others,
     row_height: rowHeight,
+    ...(contentWidth !== undefined ? { content_width: contentWidth } : {}),
     ...(onReorder ? { reorder: reorderable, onReorder: (value: unknown) => reordered(value, onReorder) } : {}),
     ...(onDrop ? { drop_rows: dropRows ?? true, onDrop: (value: unknown) => dropped(value, onDrop) } : {}),
     // Selection events always come, so what the compositor shows is known.
@@ -1620,9 +1627,9 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
         }
       : {}),
     onRange: (value: unknown) => {
-      const [first, last] = value as [number, number];
+      const [first, last, atEnd] = value as [number, number, boolean?];
       shows = last - first;
-      onVisibleRows?.(first, last);
+      onVisibleRows?.(first, last, atEnd === true);
       make(first - overscan, last + overscan, true);
     },
   });

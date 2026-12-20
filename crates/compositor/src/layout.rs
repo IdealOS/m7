@@ -525,12 +525,15 @@ impl Layout {
                 fit_cells(scene, &mut tree, root, &ids, &crate::table::spans(&columns, p.w));
             }
         }
-        if dim(props.get("w")).is_none()
+        // A root with no size, or `"fill"`, takes its parent's: there's no
+        // stack around it to fill.
+        let fills = |key: &str| matches!(dim(props.get(key)), None | Some(Dim::Fill));
+        if fills("w")
             && let Some(p) = parent
         {
             style.size.width = Dimension::length(p.w);
         }
-        if dim(props.get("h")).is_none()
+        if fills("h")
             && let Some(p) = parent
         {
             style.size.height = Dimension::length(p.h);

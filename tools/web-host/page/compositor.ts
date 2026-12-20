@@ -621,10 +621,12 @@ export class Win {
     const top = Math.max(0, n.el.scrollTop - this.header(n));
     const first = Math.min(Math.max(0, count - 1), Math.floor(top / rh));
     const last = Math.max(first, Math.min(count - 1, Math.ceil((top + n.el.clientHeight) / rh) - 1));
-    const key = count === 0 ? "" : `${first},${last}`;
+    const end = n.el.scrollHeight - n.el.clientHeight;
+    const atEnd = end > 0 && n.el.scrollTop >= end - 0.5;
+    const key = count === 0 ? "" : `${first},${last},${atEnd}`;
     if (n.el.dataset.range === key) return;
     n.el.dataset.range = key;
-    if (count > 0) this.event(n.id, "range", [first, last]);
+    if (count > 0) this.event(n.id, "range", [first, last, atEnd]);
   }
 
   private scrollToRow(n: Node, row: number, justEnough: boolean) {
@@ -1104,6 +1106,8 @@ export class Win {
       );
     } else head?.remove();
     n.box.style.height = `${count * rh}px`;
+    // Rows wider than the list scroll sideways.
+    n.box.style.minWidth = typeof p.content_width === "number" ? `${p.content_width}px` : "";
     if (changed.includes("selected") || changed.includes("striped") || changed.length === 0) {
       const sel = new Set(this.selectedRows(n));
       for (const c of n.children) {
