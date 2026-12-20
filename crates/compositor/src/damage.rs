@@ -338,6 +338,7 @@ mod tests {
             square: 0,
             inset: None,
             corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
     /// A window: a layer with a body and a title bar at (x, y).

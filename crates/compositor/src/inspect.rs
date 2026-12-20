@@ -479,6 +479,7 @@ fn quad(rect: Rect, color: Rgba, border_color: Rgba, border_width: f32) -> QuadI
         square: 0,
         inset: None,
         corners: None,
+        dash: crate::scene::Dash::Solid,
     }
 }
 

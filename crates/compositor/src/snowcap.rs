@@ -270,6 +270,7 @@ pub fn quads(cap: &Cap, frame: Rect, out: &mut Vec<QuadItem>) {
             square: 0,
             inset: None,
             corners: None,
+            dash: crate::scene::Dash::Solid,
         });
     }
 }

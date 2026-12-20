@@ -550,6 +550,21 @@ pub struct QuadItem {
     /// `radius` is then the largest of them, for what only needs to know
     /// where the quad is surely filled.
     pub corners: Option<Radii>,
+    /// How its border is drawn: in one line, or in dashes or dots along
+    /// it, as CSS's `border-style` (drawn by the quad shader's full path).
+    pub dash: Dash,
+}
+
+/// A quad's border as CSS's `border-style` draws it: one line, dashes
+/// three times its width long with gaps as long, or round dots its width
+/// across, two widths apart, along the border's middle from the end of
+/// its top-left corner, clockwise (as simplehtml's CPU painter does).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Dash {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
 }
 
 /// Four corners' radii, each across and down, in sixteenths of a pixel (as

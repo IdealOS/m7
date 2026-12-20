@@ -75,7 +75,8 @@ pub const MAX_PIECES: usize = 24;
 /// (which fades everywhere, whatever its colour). A rounded quad gives two
 /// rectangles, a cross: inset by the radius across, and down.
 pub fn opaque(q: &QuadItem, scale: f32, screen: &Px) -> [Option<Px>; 2] {
-    if q.is_shadow() {
+    // A shadow, or a bar in dashes or dots: its gaps show what's under it.
+    if q.is_shadow() || (q.dash != crate::scene::Dash::Solid && q.border_width <= 0.0) {
         return [None, None];
     }
     let opaque_fill = match &q.gradient {
@@ -219,6 +220,7 @@ mod tests {
             square: 0,
             inset: None,
             corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
 
