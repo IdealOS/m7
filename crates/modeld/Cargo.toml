@@ -20,8 +20,11 @@ pdf = { path = "../pdf" }
 ocrs = "0.14"
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
 rayon = "1.12"
+ureq.workspace = true
+sha2 = "0.10"
 
 [dev-dependencies]
+sha2 = "0.10"
 busd = { path = "../busd" }
 dbd = { path = "../dbd" }
 db = { path = "../db" }

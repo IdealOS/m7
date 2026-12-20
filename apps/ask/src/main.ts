@@ -21,7 +21,9 @@ import {
   memo,
   onCleanup,
   openWindow,
+  progressBar,
   request,
+  requestWithProgress,
   scroll,
   scrollControl,
   signal,
@@ -31,6 +33,7 @@ import {
   textField,
   virtualList,
   vstack,
+  type Progress,
   type RequestError,
 } from "@idealos/sdk";
 import {
@@ -39,12 +42,15 @@ import {
   CONVERSATION_TYPE,
   failureText,
   forModel,
+  installText,
   MAX_CONVERSATIONS,
   phaseAfter,
   phaseText,
   textOf,
   titleOf,
   type Conversation,
+  type Install,
+  type ModelDownload,
   type Message,
   type Phase,
 } from "./chat.ts";
@@ -80,10 +86,42 @@ await openWindow({ title: "Ask", width: 860, height: 640, style }, () => {
     return k === "loading" || k === "reading" || k === "writing";
   };
 
+  // What can be installed, and how installing it is going.
+  const [download, setDownload] = signal<ModelDownload | null>(null);
+  const [install, setInstall] = signal<Install>({ kind: "idle" });
+  const [installed, setInstalled] = signal<Progress | null>(null);
+  let installing: { cancel(): void } | null = null;
+  onCleanup(() => installing?.cancel());
   const checkModel = () =>
-    void request<{ model: string | null }>("model", "chat_status")
-      .then((s) => setModel(s.model))
+    void request<{ model: string | null; download?: ModelDownload }>("model", "chat_status")
+      .then((s) => {
+        setModel(s.model);
+        setDownload(s.download ?? null);
+      })
       .catch(() => setModel(undefined));
+  const installModel = () => {
+    if (installing) return;
+    setInstall({ kind: "installing" });
+    setInstalled(null);
+    const req = requestWithProgress<{ model: string }>("model", "install_model", null, (p) => setInstalled(p));
+    installing = req;
+    req.result.then(
+      () => {
+        installing = null;
+        setInstall({ kind: "idle" });
+        checkModel();
+      },
+      (e: RequestError) => {
+        installing = null;
+        setInstall({ kind: "failed", message: e.message });
+      },
+    );
+  };
+  const cancelInstall = () => {
+    installing?.cancel();
+    installing = null;
+    setInstall({ kind: "idle" });
+  };
   checkModel();
 
   // Keep the newest words in view as they come.
@@ -239,11 +277,27 @@ await openWindow({ title: "Ask", width: 860, height: 640, style }, () => {
       align: "center",
       max_w: 440,
     }),
-    label({
-      text: "No language model is installed yet.",
-      class: "err",
-      hidden: () => model() !== null,
-    }),
+    vstack(
+      { gap: 8, align: "center", hidden: () => model() !== null, max_w: 440 },
+      label({
+        text: () => installText(install(), download()),
+        class: () => (install().kind === "failed" || !download() ? "err" : ""),
+        color: "$muted",
+        align: "center",
+      }),
+      hstack(
+        { gap: 8 },
+        button({
+          label: () => (install().kind === "failed" ? "Try again" : "Install the model"),
+          icon: "download",
+          class: "primary",
+          hidden: () => !download() || install().kind === "installing",
+          onClick: installModel,
+        }),
+        button({ label: "Cancel", hidden: () => install().kind !== "installing", onClick: cancelInstall }),
+      ),
+      progressBar({ value: installed, w: 320, hidden: () => install().kind !== "installing" }),
+    ),
   );
   const right = vstack(
     { grow: 1 },

@@ -1,19 +1,23 @@
-//! `chat`, `chat_status`, `classify_email` and `write_sql`: the language model ([`crate::llm`]).
+//! `chat`, `chat_status`, `classify_email`, `write_sql` and `install_model`: the
+//! language model ([`crate::llm`]).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bus_client::{Client, Incoming, Requests};
 use protocol::BusError;
 use protocol::model::{
     ChatDone, ChatParams, ChatPart, ChatStatus, ClassifyEmailParams, DEFAULT_ANSWER_TOKENS, EmailClass,
-    Finish, MAX_ANSWER_TOKENS, MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_QUESTION_CHARS, WriteSqlParams,
-    WrittenSql, code, method,
+    Finish, InstalledModel, MAX_ANSWER_TOKENS, MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_QUESTION_CHARS,
+    ModelDownload, WriteSqlParams, WrittenSql, code, method,
 };
 use serde_json::Value;
 
+use crate::install::{self, Installer};
 use crate::llm::{self, Engine, Said, WorkerSpec};
 
 /// How often it looks for a model that has been idle long enough to let go.
@@ -28,11 +32,25 @@ pub struct Chat {
     spec: Option<WorkerSpec>,
     engine: tokio::sync::Mutex<Option<Engine>>,
     used: Cell<Instant>,
+    install: Option<Installer>,
+    installing: Cell<bool>,
 }
 
 impl Chat {
     pub fn new(spec: Option<WorkerSpec>) -> Chat {
-        Chat { spec, engine: tokio::sync::Mutex::new(None), used: Cell::new(Instant::now()) }
+        Chat {
+            spec,
+            engine: tokio::sync::Mutex::new(None),
+            used: Cell::new(Instant::now()),
+            install: None,
+            installing: Cell::new(false),
+        }
+    }
+
+    /// The same, able to install a model as `install` says.
+    pub fn installing_from(mut self, install: Option<Installer>) -> Chat {
+        self.install = install;
+        self
     }
 
     fn model(&self) -> Option<std::path::PathBuf> {
@@ -44,6 +62,12 @@ impl Chat {
             model: self.model().and_then(|m| Some(m.file_name()?.to_string_lossy().into_owned())),
             // Busy means loaded (or loading).
             loaded: self.engine.try_lock().map(|e| e.is_some()).unwrap_or(true),
+            download: self.spec.as_ref().zip(self.install.as_ref()).map(|(spec, i)| ModelDownload {
+                file: i.download.file.into(),
+                size: i.download.size,
+                installed: self.model() == Some(install::path(&spec.models, &i.download)),
+            }),
+            installing: self.installing.get(),
         }
     }
 
@@ -128,6 +152,57 @@ impl Chat {
         }
         let written = WrittenSql { sql, seconds: start.elapsed().as_secs_f64() };
         Ok(serde_json::to_value(written).expect("written"))
+    }
+
+    /// Answer an `install_model` request: fetch the model on a blocking thread,
+    /// sending its progress as parts. Stops if the request is dropped.
+    pub async fn install_model(&self, bus: &Client, id: u64) -> Result<Value, BusError> {
+        let (Some(spec), Some(installer)) = (self.spec.as_ref(), self.install.clone()) else {
+            return Err(error(code::FAILED, "models can't be installed here"));
+        };
+        if self.installing.replace(true) {
+            return Err(error(code::BUSY, "the model is already being installed"));
+        }
+        let stop = StopOnDrop(Arc::new(AtomicBool::new(false)));
+        let flag = stop.0.clone();
+        let models = spec.models.clone();
+        log::info!("modeld: installing {} in {}", installer.download.file, models.display());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let work = tokio::task::spawn_blocking(move || {
+            let mut reporter = protocol::progress::Reporter::new(|p| {
+                let _ = tx.send(p);
+            });
+            let done =
+                install::install(installer.source.as_ref(), &installer.download, &models, &flag, &mut |p| {
+                    reporter.tell(p)
+                });
+            reporter.finish();
+            done
+        });
+        let _done = ClearOnDrop(&self.installing);
+        while let Some(p) = rx.recv().await {
+            let _ = bus
+                .stream(id, serde_json::to_value(protocol::progress::Part { progress: p }).expect("part"))
+                .await;
+        }
+        drop(stop);
+        match work.await {
+            Ok(Ok(to)) => {
+                // A model loaded from another file gives way to this one.
+                if let Ok(mut engine) = self.engine.try_lock() {
+                    *engine = None;
+                }
+                log::info!("modeld: installed {}", to.display());
+                let model = to.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+                Ok(serde_json::to_value(InstalledModel { model }).expect("installed"))
+            }
+            Ok(Err(install::Failed::Stopped)) => Err(error(code::FAILED, "installing was stopped")),
+            Ok(Err(install::Failed::Error(why))) => {
+                log::warn!("modeld: installing the model failed: {why}");
+                Err(error(code::FAILED, why))
+            }
+            Err(e) => Err(error(code::FAILED, format!("installing stopped: {e}"))),
+        }
     }
 
     /// The model's whole answer to `prompt`, its likeliest each time.
@@ -319,6 +394,23 @@ pub async fn serve(bus: Client, mut requests: Requests, chat: Rc<Chat>) -> Strin
                 });
                 running.borrow_mut().insert(id, task.abort_handle());
             }
+            Incoming::Request { id, method, stream, .. } if method == method::INSTALL_MODEL => {
+                if !stream {
+                    let e = error(
+                        protocol::bus::code::BAD_REQUEST,
+                        "install_model must be sent as a streamed request",
+                    );
+                    let _ = bus.respond(id, Err(e)).await;
+                    continue;
+                }
+                let (bus, chat, list) = (bus.clone(), chat.clone(), running.clone());
+                let task = tokio::task::spawn_local(async move {
+                    let answer = chat.install_model(&bus, id).await;
+                    list.borrow_mut().remove(&id);
+                    let _ = bus.respond(id, answer).await;
+                });
+                running.borrow_mut().insert(id, task.abort_handle());
+            }
             Incoming::Request { id, method, .. } if method == method::CHAT_STATUS => {
                 let _ = bus.respond(id, Ok(serde_json::to_value(chat.status()).expect("status"))).await;
             }
@@ -334,6 +426,24 @@ pub async fn serve(bus: Client, mut requests: Requests, chat: Rc<Chat>) -> Strin
         }
     }
     String::new()
+}
+
+/// Tells a download to stop when it's dropped: when its request is cancelled.
+struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Says no install is under way when it's dropped, however the install ends.
+struct ClearOnDrop<'a>(&'a Cell<bool>);
+
+impl Drop for ClearOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
 }
 
 struct AbortOnDrop(tokio::task::AbortHandle);

@@ -23,6 +23,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 pub mod chat;
+pub mod install;
 pub mod llm;
 pub mod ocr;
 
@@ -94,6 +95,8 @@ pub struct Config {
     pub ocr: Arc<dyn Ocr>,
     /// How to run the language model; `None` where there's none (tests).
     pub llm: Option<llm::WorkerSpec>,
+    /// Where `install_model` fetches the language model from, and which.
+    pub install: Option<install::Installer>,
 }
 
 /// Serve until the bus goes away: follow every Document and OCR the ones that
@@ -101,7 +104,8 @@ pub struct Config {
 pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let mut tasks = Tasks(Vec::new());
     if let Some(requests) = bus.take_requests() {
-        let chat = std::rc::Rc::new(chat::Chat::new(config.llm.clone()));
+        let chat =
+            std::rc::Rc::new(chat::Chat::new(config.llm.clone()).installing_from(config.install.clone()));
         tasks.0.push(tokio::task::spawn_local(chat::serve(bus.clone(), requests, chat)));
     }
     // Started with everything else, it may be up before dbd.

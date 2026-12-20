@@ -124,3 +124,26 @@ export function answerNote(m: Message): string {
   if (m.seconds !== undefined) parts.push(`${m.seconds < 10 ? m.seconds.toFixed(1) : Math.round(m.seconds)} s`);
   return parts.join(" · ");
 }
+
+/** What `chat_status` says can be installed (`install_model`). */
+export interface ModelDownload {
+  file: string;
+  size: number;
+  installed: boolean;
+}
+
+/** Where installing the model is. */
+export type Install = { kind: "idle" } | { kind: "installing" } | { kind: "failed"; message: string };
+
+/** The line beside the Install button. */
+export function installText(install: Install, download: ModelDownload | null): string {
+  const mb = download ? `${Math.round(download.size / 1_000_000)} MB` : "";
+  switch (install.kind) {
+    case "installing":
+      return `Fetching the model (${mb}) from GitHub…`;
+    case "failed":
+      return `Installing the model failed: ${install.message}`;
+    case "idle":
+      return download ? `Install IdealOS's model from GitHub: ${mb}, kept on this computer.` : "No language model is installed yet.";
+  }
+}
