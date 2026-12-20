@@ -1,7 +1,8 @@
 # A big canvas on its own display plane (research note, #97)
 
 **Status:** research, plus the probe bench (step 1 of the plan) run on the Pi 4 on
-2026-12-20: **go** (results below). Nothing is built in the compositor yet. This
+2026-12-20, then a run watched by eye: **go for panning and scaling up, not for
+scaling down** (results below). Nothing is built in the compositor yet. This
 follows the shelved
 canvas pixel cache (#1091), which didn't help on the Pi 4 because its GPU is
 limited by fill: copying a cached picture into the frame costs about as much as
@@ -56,9 +57,14 @@ inside a window rather than to the window.
   submitted and not waited for, as the background's draws are (#716); until it
   is done the plane stops at the old buffer's edge. A fast fling could show that
   edge for a frame or two.
-- **Zoom** scales the plane while pinching (free in the HVS) and redraws the
-  buffer sharp once the zoom settles. This is the cache's 150 ms settle, moved
-  to the plane.
+- **Zoom** scales the plane while pinching and redraws the buffer sharp once
+  the zoom settles (the cache's 150 ms settle, moved to the plane). Only scaling
+  *up* is safe: the watched run showed black flashes when the plane scaled down
+  (below). So zooming out must never show the plane scaled below 1x. When a
+  zoom-out starts, the GPU draws a smaller copy once (a half-size mip of what's
+  in view and around it), and the plane shows that at 1x or scaled up until the
+  zoom settles. If a copy isn't ready, or the zoom-out goes past what it covers,
+  the canvas falls back to the GPU path for those frames.
 - **Fallbacks** go back to drawing on the GPU, as #1091 did: the window moving,
   fading or transformed (the window plane may take it instead); a canvas
   without an opaque plain fill under it; a driver refusal of a test commit; or
@@ -100,13 +106,23 @@ frames, nothing drawn by the GPU.
   7680, the most tried, were taken. At 3440x1440 that allows about 1.6 views of
   margin across and much more down; at 1080p, a full screen of margin on every
   side.
-- **Not checked:** nobody watched the screen, and an HVS underflow can flicker
-  before the kernel logs it. Before building on this, one run should be watched
-  (`tools/pi-draw-bench HOST --only canvas-plane --runs 1`).
+- **Watched run (Josh, 2026-12-20, same binary, report
+  `…-20261220-121329.md`):** the numbers matched the runs above. Cases 1 to 5
+  and 7 looked clean. **Case 6, pinch out to 0.5x, showed black flashes** on
+  screen. That is an HVS underflow: when
+  scaling down, the HVS reads up to twice the rows and columns for each line it
+  shows, and falls behind. Neither the kernel log nor the missed-vblank count
+  caught it; the only trace in the numbers is the longest gap between flip
+  events, 22.59 ms in that case against about 16.7 ms in every other case, in all
+  three runs. **So the bench's numbers can't rule out an
+  underflow: any future plane bench needs a run someone watches.**
 
-**Go.** The display controller pans and scales a big canvas at vblank rate with no
-GPU work, at the Pi's real resolution. The remaining work and risk is in the
-compositor (steps 2 to 4), not the hardware.
+**Go for panning and scaling up; no-go for scaling down.** The display controller
+pans a big canvas at vblank rate with no GPU work at the Pi's real resolution, and
+scales it up for a pinch-in. Scaling the canvas plane down by half at this size
+underflows, so zooming out has to use a pre-drawn smaller copy or the GPU (see
+Zoom above). Where between 1x and 0.5x downscaling becomes unsafe hasn't been
+measured. The remaining work and risk is in the compositor (steps 2 to 4).
 
 ## Rough plan
 
@@ -122,13 +138,19 @@ compositor (steps 2 to 4), not the hardware.
    TEST_ONLY `fits`), added to `flip_with_planes`, with the frame moved up one
    `zpos`.
 4. **Damage, recentering and zoom settle,** reusing #1091's pieces, kept on the
-   `claude/canvas-pixel-cache` branch.
+   `claude/canvas-pixel-cache` branch. Zooming out shows a half-size copy drawn
+   once by the GPU, never the plane scaled below 1x, and falls back to the GPU
+   path when no copy covers the view.
 5. **Pi runs** with `tools/pi-slug-bench`. The aim is pans at vblank (16.7 ms)
    with GPU near zero, and settle or recenter frames off the pan's path.
 
 ## Risks
 
-- An HVS underflow nobody saw (the probe was not watched).
+- HVS underflow: seen when scaling the plane down, so the plane is never scaled
+  below 1x. Bench numbers don't show underflows, so every plane change needs a
+  watched run on the Pi.
+- Zooming out quickly could outrun the half-size copy, falling back to the GPU
+  (and its slower frames) for a moment.
 - Showing the old buffer's edge during fast pans until a redraw lands.
 - One more plane path in `flip_with_planes`, whose refusals and fallbacks are
   already intricate.
