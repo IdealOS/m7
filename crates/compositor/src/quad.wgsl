@@ -657,16 +657,16 @@ fn fs_exact(v: VOut) -> @location(0) vec4<f32> {
 // fs_exact keeps its threads (see shade_dashed()); fs_dashed for square
 // corners, fs_dashed_round for any round one.
 @fragment
-fn fs_dashed(in: VOut) -> @location(0) vec4<f32> {
-    return dashed_quad(in, false);
+fn fs_dashed(v: VOut) -> @location(0) vec4<f32> {
+    return dashed_quad(gin(v), false);
 }
 
 @fragment
-fn fs_dashed_round(in: VOut) -> @location(0) vec4<f32> {
-    return dashed_quad(in, true);
+fn fs_dashed_round(v: VOut) -> @location(0) vec4<f32> {
+    return dashed_quad(gin(v), true);
 }
 
-fn dashed_quad(in: VOut, curved: bool) -> vec4<f32> {
+fn dashed_quad(in: GIn, curved: bool) -> vec4<f32> {
     let n = in.instance;
     var border_color = vec4<f32>(0.0);
     if (in.params.y != 0.0) {
