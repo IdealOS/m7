@@ -163,6 +163,12 @@ test("a photo's blobs are read from the database's blob fields", () => {
   const thumb = "cd".repeat(32);
   assert.deepEqual(photoOf({ id: "p", data: { blob: { $blob: HASH }, thumb: { $blob: thumb } } }), { id: "p", blob: HASH, thumb });
   assert.deepEqual(photoOf({ id: "p", data: { blob: { $blob: HASH } } }), { id: "p", blob: HASH, thumb: HASH });
+  const copy = "c".repeat(64);
+  assert.deepEqual(
+    photoOf({ id: "p", data: { blob: { $blob: HASH }, display: { $blob: copy } } }),
+    { id: "p", blob: copy, thumb: copy },
+    "a WebP's display copy, which the compositor can draw",
+  );
   assert.equal(photoOf({ id: "p", data: { blob: HASH } }), null, "a bare string isn't a blob field");
 });
 

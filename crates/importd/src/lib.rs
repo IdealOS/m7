@@ -30,6 +30,7 @@
 //! symbolic link on the share can lead importd anywhere else.
 
 pub mod audio;
+pub mod convert;
 pub mod covers;
 pub mod kinds;
 pub mod photo;
@@ -699,16 +700,21 @@ impl Service {
         Ok(())
     }
 
-    /// Every `Image` without a `thumb` or a `taken`, with the fields a refresh reads.
+    /// Every `Image` without a `thumb` or a `taken`, or a WebP or GIF without a
+    /// `display` copy, with the fields a refresh reads.
     async fn stale_images(&self) -> Result<Vec<Doc>, String> {
         const PAGE: usize = 1000;
-        let fields = ["blob", "type", "caption", SOURCE_FIELD, "width", "height"];
+        let fields = ["blob", "type", "caption", SOURCE_FIELD, "width", "height", "display", "displayType"];
         let fields: Vec<&str> = fields.into_iter().chain(PHOTO_FIELDS).collect();
         let mut found = Vec::new();
         loop {
             let query = json!({
                 "type": "Image",
-                "where": {"$or": [{"thumb": null}, {"taken": null}]},
+                "where": {"$or": [
+                    {"thumb": null},
+                    {"taken": null},
+                    {"display": null, "type": {"$in": CONVERTED_TYPES}},
+                ]},
                 "fields": fields,
                 "limit": PAGE,
                 "offset": found.len(),
@@ -760,7 +766,20 @@ impl Service {
         }
         let missing = |key: &str| d.get(key).is_none_or(Value::is_null);
         let mut patch = Map::new();
-        let own = own_thumb(found.photo.as_ref(), found.size, bytes).then_some(hash);
+        // A WebP or GIF imported before it could be shown gets its display copy.
+        let shown = match d.get("display").and_then(blob_hash) {
+            Some(had) => Map::from_iter([("display".to_owned(), json!({"$blob": had}))]),
+            None => self.display_fields(found.photo.as_ref(), &name).await,
+        };
+        let own = match shown.get("display") {
+            Some(d) => own_thumb_display(found.photo.as_ref(), found.size).then(|| blob_hash(d)).flatten(),
+            None => own_thumb(found.photo.as_ref(), found.size, bytes).then_some(hash),
+        };
+        for (key, value) in &shown {
+            if missing(key) {
+                patch.insert(key.clone(), value.clone());
+            }
+        }
         for (key, value) in self.photo_fields(found.photo.as_ref(), &name, None, &name, own).await {
             if missing(&key) {
                 patch.insert(key, value);
@@ -783,6 +802,27 @@ impl Service {
             *set = versions.versions.last().map(|v| v.change_set);
         }
         Ok(Outcome::Imported)
+    }
+
+    /// An `Image`'s `display` and `displayType`: the copy the reader made of a
+    /// WebP or GIF to show in its place, stored as a blob. None when there's no
+    /// copy, or it can't be stored (a refresh tries again). `what` names it in the log.
+    async fn display_fields(&self, photo: Option<&PhotoFound>, what: &str) -> Map<String, Value> {
+        let mut fields = Map::new();
+        let Some(p) = photo else { return fields };
+        match (&p.display, &p.no_display) {
+            (Some(copy), _) => match self.store_bytes(copy).await {
+                Ok(hash) => {
+                    let mime = if copy.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
+                    fields.insert("display".into(), json!({"$blob": hash}));
+                    fields.insert("displayType".into(), json!(mime));
+                }
+                Err(e) => log::warn!("importd: {what}: its display copy: {e}"),
+            },
+            (None, Some(why)) => log::info!("importd: {what}: can't be shown ({why})"),
+            (None, None) => {}
+        }
+        fields
     }
 
     /// An `Image`'s fields from what the reader found in a photo: `taken` (from
@@ -971,8 +1011,15 @@ impl Service {
                     image["width"] = json!(w);
                     image["height"] = json!(h);
                 }
-                let own = own_thumb(found.photo.as_ref(), found.size, file.size).then_some(hash.as_str());
+                let shown = self.display_fields(found.photo.as_ref(), &file.path).await;
+                let own = match shown.get("display") {
+                    Some(d) => {
+                        own_thumb_display(found.photo.as_ref(), found.size).then(|| blob_hash(d)).flatten()
+                    }
+                    None => own_thumb(found.photo.as_ref(), found.size, file.size).then_some(hash.as_str()),
+                };
                 let fields = self.photo_fields(found.photo.as_ref(), name, modified, &file.path, own).await;
+                image.as_object_mut().expect("an object").extend(shown.clone());
                 image.as_object_mut().expect("an object").extend(fields);
                 image
             }
@@ -1200,6 +1247,23 @@ fn own_thumb(photo: Option<&PhotoFound>, size: Option<(u32, u32)>, bytes: u64) -
         && bytes <= reader::MAX_OWN_THUMB_BYTES
         && size.is_some_and(|(w, h)| thumb::small_enough(w, h))
 }
+
+/// Whether a picture converted for showing has a display copy that may be its
+/// own thumbnail: the reader says so, and the picture's size says it may be (the
+/// copy's bytes were bounded by the reader, and are checked by importd's store).
+fn own_thumb_display(photo: Option<&PhotoFound>, size: Option<(u32, u32)>) -> bool {
+    photo.is_some_and(|p| {
+        p.own_thumb && p.display.as_ref().is_some_and(|d| d.len() as u64 <= reader::MAX_OWN_THUMB_BYTES)
+    }) && size.is_some_and(|(w, h)| thumb::small_enough(w, h))
+}
+
+/// The hash in a `{"$blob": hash}`.
+fn blob_hash(v: &Value) -> Option<&str> {
+    v.get("$blob").and_then(Value::as_str)
+}
+
+/// The types of picture `import-reader` converts for showing.
+const CONVERTED_TYPES: [&str; 2] = ["image/webp", "image/gif"];
 
 /// The fields of an `Image` a photo's EXIF and thumbnail fill in.
 const PHOTO_FIELDS: [&str; 5] = ["taken", "thumb", "camera", "location", "orientation"];

@@ -194,7 +194,8 @@ export function documentPane(p: PaneProps): UiNode {
         (found) =>
           setImages(
             found.flatMap((d) => {
-              const hash = (d.data.blob as { $blob?: string } | undefined)?.$blob;
+              // A WebP or GIF goes in as its display copy, which every app can draw.
+              const hash = ((d.data.display ?? d.data.blob) as { $blob?: string } | undefined)?.$blob;
               const w = d.data.width;
               const caption = str(d.data.caption) || (typeof w === "number" ? `Image, ${w} × ${d.data.height}` : `Image ${hash?.slice(0, 8)}`);
               return hash ? [{ key: `${hash} ${caption}`, label: caption }] : [];

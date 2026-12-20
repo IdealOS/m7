@@ -215,7 +215,7 @@ export function desktopSection(shown: () => boolean): UiNode {
   };
 
   // The photo picker: the newest photos' thumbnails, from the library.
-  const photos = db.live({ type: "Image", fields: ["blob", "thumb", "taken"], orderBy: [["taken", "desc"]], limit: PHOTOS });
+  const photos = db.live({ type: "Image", fields: ["blob", "display", "thumb", "taken"], orderBy: [["taken", "desc"]], limit: PHOTOS });
   const [picking, setPicking] = signal(false);
   const pick = (blob: string) => {
     const b = bg();
