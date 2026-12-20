@@ -485,6 +485,8 @@ pub struct Flake {
     /// Where it starts down and across its loop, 0 to 1.
     start_y: f32,
     start_x: f32,
+    /// Physical pixels a logical one.
+    scale: f32,
 }
 
 impl Flake {
@@ -501,12 +503,15 @@ impl Flake {
             phase: flake_hash(seed.wrapping_add(2)) * std::f32::consts::TAU,
             start_y: flake_hash(seed.wrapping_add(3)),
             start_x: flake_hash(seed.wrapping_add(4)),
+            scale,
         }
     }
 
-    /// How far past the frame's edges it goes before wrapping round.
+    /// How far past the frame's edges it goes before wrapping round: in
+    /// proportion to the scale, so the flake is in the same place on the screen
+    /// at any scale.
     fn room(&self) -> f32 {
-        2.0 * self.radius + 2.0
+        2.0 * self.radius + 2.0 * self.scale
     }
 
     /// Its centre's distance down a frame `vh` physical pixels tall at `time`
@@ -929,6 +934,24 @@ mod tests {
         assert!(c.tick(t0 + ms(250), true, ms(250)));
         assert_eq!(c.seconds(), 0.25);
         assert_eq!(c.next_wake(), Some(t0 + ms(500)));
+    }
+
+    #[test]
+    fn a_flake_is_in_the_same_place_at_any_scale() {
+        // The background plane draws snow at half size (#716); landing works it out
+        // at the screen's scale.
+        let (w, h) = (3440.0, 1440.0);
+        for i in [0, 7, 123, 4567] {
+            for t in [0.0, 3.3, 600.0, 2047.0] {
+                let (a, b) = (Flake::new(i, 1.0), Flake::new(i, 0.5));
+                let (x, y) = (a.x(t, w), a.y(t, h));
+                let (hx, hy) = (b.x(t, w / 2.0) * 2.0, b.y(t, h / 2.0) * 2.0);
+                assert!(
+                    (x - hx).abs() < 0.05 && (y - hy).abs() < 0.05,
+                    "flake {i} at {t}: ({x}, {y}) vs ({hx}, {hy})"
+                );
+            }
+        }
     }
 
     #[test]

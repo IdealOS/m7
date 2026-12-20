@@ -8,21 +8,31 @@
 //! framebuffer on the same memory. Above it the video plane and then the window
 //! plane, as without it; the cursor stays on top.
 //!
-//! The background (the desktop's full-screen first quad: a colour or gradient, with
-//! grain) is drawn into one of two buffers of its own whenever it changes, the other
-//! staying on screen meanwhile. The frame then leaves it out, clearing to
-//! transparent where the desktop shows (#715), and the HVS blends the frame over it.
-//! A commit the driver refuses turns it off, said once.
+//! The background ([`crate::bg_plane`]: the desktop's full-screen first quad, the
+//! photo over it, and snow) is drawn into one of two buffers of its own whenever it
+//! changes, the other staying on screen meanwhile. The frame then leaves it out,
+//! clearing to transparent where the desktop shows (#715), and the HVS blends the
+//! frame over it. A commit the driver refuses turns it off, said once.
+//!
+//! The background is drawn at its own rate (#716): a draw is submitted to the GPU
+//! and not waited for, and the buffer goes on screen with the first commit after
+//! it's done, the frame's or one of its own. Snow is drawn at half size and the HVS
+//! scales it up (the primary plane's source and destination sizes). Until a buffer
+//! is done the one on screen stays, so a frame never waits for the background.
 
 use drm::buffer::DrmFourcc;
 use drm::control::atomic::AtomicModeReq;
 use drm::control::{Device as ControlDevice, crtc, framebuffer, plane, property};
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
 use super::display::Card;
 use super::plane::Props;
 use super::window_plane::{PlaneBuffer, free, make};
+use crate::bg_plane::PlaneBackground;
 use crate::headless::Offscreen;
-use crate::scene::{DrawList, Layer, QuadItem};
 
 /// The frame plane's properties.
 struct FrameProps {
@@ -41,8 +51,14 @@ struct FrameProps {
     blend: (property::Handle, u64),
 }
 
-/// What a background buffer holds: the background's quad, at a scale.
-type Drawn = (QuadItem, f32);
+/// A background buffer's framebuffer, and its size.
+pub type Background = (framebuffer::Handle, (u32, u32));
+
+/// What a background buffer holds: the background, at a scale.
+type Drawn = (PlaneBackground, f32);
+
+/// How often the background's draws are reported, while it's drawn.
+const REPORT: Duration = Duration::from_secs(10);
 
 /// The zpos the frame plane takes: just above the primary.
 const FRAME_ZPOS: u64 = 1;
@@ -55,11 +71,26 @@ pub struct FramePlane {
     /// the frame while the frame is on its plane, and back after.
     video: Option<(plane::Handle, property::Handle, u64)>,
     /// The background's two buffers for the primary plane, made when first drawn,
-    /// and what each holds (the background's quad, at a scale).
+    /// and what each holds once the GPU has drawn it.
     backgrounds: [Option<(PlaneBuffer, Option<Drawn>)>; 2],
-    /// The background buffer the next commit shows, and the one on screen.
+    /// The background buffer the next commit shows, the one on screen, and the one
+    /// on screen before the latest commit (until that flips, it still is).
     next: Option<usize>,
     showing: Option<usize>,
+    previous: Option<usize>,
+    /// The commit (by number, as the display counts flips) that took `previous`
+    /// off screen: once that many have flipped, it's free to draw into.
+    previous_until: u64,
+    /// The buffer most recently drawn, once the GPU is done with it.
+    latest: Option<usize>,
+    /// A buffer the GPU is drawing into: which, what, whether it's done, and when
+    /// it was submitted.
+    drawing: Option<(usize, Drawn, Arc<AtomicBool>, Instant)>,
+    /// A snow step to draw once this iteration has committed: what, at what
+    /// scale, in buffers of what size.
+    deferred: Option<(PlaneBackground, f32, (u32, u32))>,
+    /// Draws seen done since the last report, and how long after submitting each.
+    report: (Instant, Vec<f64>),
     /// Each scanout buffer's ARGB8888 framebuffer, by index, made as they're shown.
     alpha_fbs: Vec<Option<framebuffer::Handle>>,
     /// Wanted on (the setting), and on in the latest commit.
@@ -69,7 +100,7 @@ pub struct FramePlane {
     refused: bool,
     /// The background and frame framebuffers the next commit shows, once
     /// [`FramePlane::set_ready`] has said so; and pairs a test commit has passed.
-    ready: Option<(framebuffer::Handle, framebuffer::Handle)>,
+    ready: Option<(Background, framebuffer::Handle)>,
     tested: std::collections::HashSet<(framebuffer::Handle, framebuffer::Handle)>,
     /// The first frame on the plane has had its alpha looked at.
     pub alpha_checked: bool,
@@ -146,6 +177,12 @@ impl FramePlane {
                 backgrounds: [None, None],
                 next: None,
                 showing: None,
+                previous: None,
+                previous_until: 0,
+                latest: None,
+                drawing: None,
+                deferred: None,
+                report: (Instant::now(), Vec::new()),
                 alpha_fbs: Vec::new(),
                 wanted: false,
                 committed: false,
@@ -165,17 +202,18 @@ impl FramePlane {
     /// The next commit shows no background, unless [`FramePlane::prepare`] says so.
     pub fn unprepare(&mut self) {
         self.next = None;
+        self.deferred = None;
         self.ready = None;
     }
 
     /// The background and frame framebuffers the next commit shows, if it shows
     /// the frame on its plane.
-    pub fn ready(&self) -> Option<(framebuffer::Handle, framebuffer::Handle)> {
+    pub fn ready(&self) -> Option<(Background, framebuffer::Handle)> {
         self.ready.filter(|_| self.on())
     }
 
     /// The next commit shows frame `alpha` over background `bg`.
-    pub fn set_ready(&mut self, bg: framebuffer::Handle, alpha: framebuffer::Handle) {
+    pub fn set_ready(&mut self, bg: Background, alpha: framebuffer::Handle) {
         self.ready = Some((bg, alpha));
     }
 
@@ -212,38 +250,132 @@ impl FramePlane {
         self.ready = None;
     }
 
-    /// Whether a buffer holds `quad` at `scale`: the one on screen, or one drawn
-    /// for the next commit.
-    fn holding(&self, quad: &QuadItem, scale: f32) -> Option<usize> {
-        [self.next, self.showing].into_iter().flatten().find(|&i| {
+    /// A buffer the GPU has drawn `bg` at `scale` into, the one on screen first.
+    fn holding(&self, bg: &PlaneBackground, scale: f32) -> Option<usize> {
+        [self.showing, self.latest].into_iter().flatten().find(|&i| {
             self.backgrounds[i]
                 .as_ref()
-                .is_some_and(|(_, d)| d.as_ref().is_some_and(|(q, s)| q == quad && *s == scale))
+                .is_some_and(|(_, d)| d.as_ref().is_some_and(|(b, s)| *s == scale && b.same(bg)))
         })
     }
 
-    /// Whether drawing `quad` needs a buffer drawn (none holds it yet): the caller
-    /// waits for a pending flip first, since the buffer drawn into may be the one a
-    /// commit not yet flipped took off screen.
-    pub fn needs_draw(&self, quad: &QuadItem, scale: f32) -> bool {
-        self.holding(quad, scale).is_none()
+    /// Take in a draw the GPU has finished: the newest background, from now on.
+    fn collect(&mut self, target: &Offscreen) {
+        let Some((_, _, done, _)) = &self.drawing else { return };
+        if !done.load(Ordering::Acquire) {
+            target.poll();
+            if !done.load(Ordering::Acquire) {
+                return;
+            }
+        }
+        let (i, drawn, _, at) = self.drawing.take().expect("drawing");
+        if let Some((_, d)) = self.backgrounds[i].as_mut() {
+            *d = Some(drawn);
+            self.latest = Some(i);
+        }
+        self.note_drawn(at.elapsed());
     }
 
-    /// Get the background, `quad` at `scale` on a screen of `size`, ready for the
-    /// next commit: drawn into the buffer not on screen, unless one holds it already.
+    /// A background was drawn, `took` after it was submitted (as seen: up to a
+    /// poll late). Every [`REPORT`] that any were, a line says how many and how long.
+    fn note_drawn(&mut self, took: Duration) {
+        let (since, times) = &mut self.report;
+        times.push(took.as_secs_f64() * 1000.0);
+        if since.elapsed() >= REPORT {
+            let p50 = crate::stats::percentile(times, 0.5);
+            let fps = times.len() as f64 / since.elapsed().as_secs_f64();
+            log::info!(
+                "kms: background plane: {} drawn in {:.0} s ({fps:.1} a second), done p50 {p50:.1} ms after submitting",
+                times.len(),
+                since.elapsed().as_secs_f64()
+            );
+            *since = Instant::now();
+            times.clear();
+        }
+    }
+
+    /// Whether the GPU is drawing a background, or one waits to be drawn.
+    pub fn drawing(&self) -> bool {
+        self.drawing.is_some() || self.deferred.is_some()
+    }
+
+    /// The buffer a new background is drawn into: the one not on screen. Also
+    /// whether a commit not yet flipped (with `flips_done` flipped so far) took it
+    /// off screen, so it's still showing until then.
+    fn draw_target(&self, flips_done: u64) -> (usize, bool) {
+        let i = match (self.showing, self.previous) {
+            (Some(s), _) => 1 - s,
+            (None, Some(p)) => 1 - p,
+            (None, None) => 0,
+        };
+        (i, self.previous == Some(i) && flips_done < self.previous_until)
+    }
+
+    /// Whether drawing `bg` at `scale` needs a buffer a commit not yet flipped
+    /// took off screen: if so, the caller waits for that flip first.
+    pub fn needs_flip_for(&self, bg: &PlaneBackground, scale: f32, flips_done: u64) -> bool {
+        self.drawing.is_none() && self.holding(bg, scale).is_none() && self.draw_target(flips_done).1
+    }
+
+    /// The buffer on screen changes with commit number `flip`.
+    fn show_next(&mut self, next: Option<usize>, flip: u64) {
+        if next != self.showing {
+            self.previous = self.showing;
+            self.previous_until = flip;
+            self.showing = next;
+        }
+    }
+
+    /// Get the background `bg` (at `scale`, in buffers of `size`) ready for the
+    /// next commit: the newest drawn, and `bg` itself submitted to the GPU to draw
+    /// into the buffer not on screen, unless a buffer holds it or another draw is
+    /// under way. `flips_done`: commits flipped so far. Returns whether a
+    /// buffer is ready (a background, if not yet `bg`, to show).
     pub fn prepare(
         &mut self,
         card: &Card,
         target: &mut Offscreen,
-        quad: &QuadItem,
+        bg: &PlaneBackground,
         scale: f32,
         size: (u32, u32),
-    ) -> Result<(), String> {
-        if let Some(i) = self.holding(quad, scale) {
+        flips_done: u64,
+    ) -> Result<bool, String> {
+        self.collect(target);
+        if let Some(i) = self.holding(bg, scale) {
             self.next = Some(i);
-            return Ok(());
+            return Ok(true);
         }
-        let i = self.showing.map_or(0, |s| 1 - s);
+        let (i, still_showing) = self.draw_target(flips_done);
+        if self.drawing.is_none() && !still_showing {
+            if bg.particles.is_none() {
+                // A still one is waited for, drawn once: nothing else may come to
+                // show it.
+                self.start_draw(card, target, bg, scale, size, i)?;
+                target.wait_all()?;
+                self.collect(target);
+            } else {
+                // Snow comes again soon enough: drawn after this iteration's
+                // commit (FramePlane::draw_deferred), so it doesn't delay it.
+                self.deferred = Some((bg.clone(), scale, size));
+            }
+        }
+        self.next = self.holding(bg, scale).or(self.latest);
+        Ok(self.next.is_some())
+    }
+
+    /// Submit `bg` at `scale` to the GPU to draw into buffer `i` (made `size`).
+    fn start_draw(
+        &mut self,
+        card: &Card,
+        target: &mut Offscreen,
+        bg: &PlaneBackground,
+        scale: f32,
+        size: (u32, u32),
+        i: usize,
+    ) -> Result<(), String> {
+        if self.latest == Some(i) {
+            self.latest = self.showing;
+        }
         if self.backgrounds[i].as_ref().is_some_and(|(b, _)| b.size != size)
             && let Some((old, _)) = self.backgrounds[i].take()
         {
@@ -253,32 +385,74 @@ impl FramePlane {
             self.backgrounds[i] = Some((make(card, target, size)?, None));
         }
         let (b, drawn) = self.backgrounds[i].as_mut().expect("made");
-        let list = DrawList {
-            layers: vec![Layer { quads: vec![quad.clone()], ..Layer::default() }],
-            ..DrawList::default()
-        };
+        *drawn = None;
         // The background itself, so not left out as the frame leaves it out.
         let was = target.transparent_backdrop();
         target.set_transparent_backdrop(false);
-        let drawn_now = target.render_aside(&b.view, b.size, &list, 1.0, quad.color);
+        let (_, done) = target.submit_aside(&b.view, b.size, &bg.list(), scale, bg.quad.color);
         target.set_transparent_backdrop(was);
-        drawn_now?;
-        *drawn = Some((quad.clone(), scale));
-        self.next = Some(i);
-        log::info!("kms: background drawn into its plane's buffer {i}");
+        self.drawing = Some((i, (bg.clone(), scale), done, Instant::now()));
         Ok(())
     }
 
-    /// The framebuffer the next commit shows the background in, if one's ready.
-    pub fn background(&self) -> Option<framebuffer::Handle> {
-        self.backgrounds[self.next?].as_ref().map(|(b, _)| b.fb)
+    /// Submit the draw [`FramePlane::prepare`] put off until after the commit, if
+    /// it's still wanted and its buffer is free (`flips_done` commits flipped).
+    pub fn draw_deferred(
+        &mut self,
+        card: &Card,
+        target: &mut Offscreen,
+        flips_done: u64,
+    ) -> Result<(), String> {
+        let Some((bg, scale, size)) = self.deferred.take() else { return Ok(()) };
+        let (i, still_showing) = self.draw_target(flips_done);
+        if !self.on() || self.holding(&bg, scale).is_some() {
+            return Ok(());
+        }
+        if self.drawing.is_some() || still_showing {
+            // Once the GPU or the flip is done: looked at again next time round.
+            self.deferred = Some((bg, scale, size));
+            return Ok(());
+        }
+        self.start_draw(card, target, &bg, scale, size, i)
     }
 
-    /// A commit showing the frame over the background (`on`) succeeded, or one
-    /// without it.
-    pub fn committed(&mut self, on: bool) {
+    /// The framebuffer the next commit shows the background in, if one's ready,
+    /// and its size.
+    pub fn background(&self) -> Option<Background> {
+        self.backgrounds[self.next?].as_ref().map(|(b, _)| (b.fb, b.size))
+    }
+
+    /// Whether a newer background than the one on screen is ready, the frame being
+    /// on its plane: a commit of the primary plane alone can show it.
+    pub fn background_changes(&self) -> bool {
+        self.on() && self.committed && self.next.is_some() && self.next != self.showing
+    }
+
+    /// Take in a finished draw, and say which background a commit of the primary
+    /// plane alone would show, if it'd be a change: the newest, the frame being
+    /// on its plane.
+    pub fn newer(&mut self, target: &Offscreen) -> Option<Background> {
+        if !(self.on() && self.committed) {
+            return None;
+        }
+        self.collect(target);
+        if self.latest.is_some() && self.latest != self.showing {
+            self.next = self.latest;
+            return self.background();
+        }
+        None
+    }
+
+    /// Commit number `flip`, of the primary plane alone, showed the next background.
+    pub fn background_committed(&mut self, flip: u64) {
+        self.show_next(self.next, flip);
+    }
+
+    /// Commit number `flip`, showing the frame over the background (`on`) or
+    /// without it, succeeded.
+    pub fn committed(&mut self, on: bool, flip: u64) {
         self.committed = on;
-        self.showing = if on { self.next } else { None };
+        self.show_next(if on { self.next } else { None }, flip);
     }
 
     /// Scanout buffer `index`'s ARGB8888 framebuffer, made from `buffer` (its frame
@@ -341,6 +515,7 @@ impl FramePlane {
     /// Let go of the background buffer and the ARGB framebuffers (the display is
     /// closing; the plane is off screen).
     pub fn close(&mut self, card: &Card) {
+        self.drawing = None;
         for fb in self.alpha_fbs.drain(..).flatten() {
             let _ = card.destroy_framebuffer(fb);
         }

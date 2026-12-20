@@ -917,6 +917,10 @@ pub struct Desktop {
     /// desktop shows (where little shows, the windows over it are redrawn too, as
     /// damage is a few rects).
     background_pixels: f64,
+    /// The background is drawn on a plane of its own (#716), at this scale of the
+    /// screen's: it costs only its own pixels at that scale, and the windows'
+    /// frames nothing, so it doesn't pause while a window is moved.
+    background_on_plane: Option<f32>,
     menu: Option<Menu>,
     switcher_until: Option<Instant>,
     pending: HashMap<u64, Pending>,
@@ -1127,6 +1131,7 @@ impl Desktop {
             background_meter: crate::stats::BackgroundMeter::default(),
             desktop_covered: false,
             background_drag_pause: true,
+            background_on_plane: None,
             animation_budget: None,
             background_pixels: 0.0,
             menu: None,
