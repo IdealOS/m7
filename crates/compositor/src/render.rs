@@ -645,6 +645,12 @@ struct GpuImage {
     /// Its colours are premultiplied by alpha (a picture the renderer drew, see
     /// [`crate::canvas_cache`]), so the shader divides them out.
     premultiplied: bool,
+    /// Opaque everywhere: an image of it, square and upright, hides what's
+    /// drawn before it there, which isn't drawn.
+    opaque: bool,
+    /// Shown one texel to a pixel, on whole pixels: the shader reads texels
+    /// rather than filtering.
+    exact: bool,
 }
 
 /// A surface's dma-buf, imported once and sampled in place for as long as the
@@ -1602,7 +1608,15 @@ impl Renderer {
             let bind_group = self.image_bind_group("shader node", &view, device);
             self.images.insert(
                 item.blob.clone(),
-                GpuImage { bind_group, used: true, flip: false, size, premultiplied: false },
+                GpuImage {
+                    bind_group,
+                    used: true,
+                    flip: false,
+                    size,
+                    premultiplied: false,
+                    opaque: false,
+                    exact: false,
+                },
             );
             return true;
         }
@@ -1644,7 +1658,15 @@ impl Renderer {
             let bind_group = self.image_bind_group("shared image", &view, device);
             self.images.insert(
                 item.blob.clone(),
-                GpuImage { bind_group, used: true, flip, size, premultiplied: false },
+                GpuImage {
+                    bind_group,
+                    used: true,
+                    flip,
+                    size,
+                    premultiplied: false,
+                    opaque: false,
+                    exact: false,
+                },
             );
             return true;
         }
@@ -1680,15 +1702,30 @@ impl Renderer {
         let size = (img.width, img.height);
         self.images.insert(
             item.blob.clone(),
-            GpuImage { bind_group, used: true, flip: false, size, premultiplied: false },
+            GpuImage {
+                bind_group,
+                used: true,
+                flip: false,
+                size,
+                premultiplied: false,
+                opaque: false,
+                exact: false,
+            },
         );
         true
     }
 
     /// Show `bind_group`'s texture, `size` pixels of premultiplied colour, for
     /// image items naming `blob`, this frame: a canvas's picture.
-    pub(crate) fn put_picture(&mut self, blob: &str, bind_group: wgpu::BindGroup, size: (u32, u32)) {
-        let gpu = GpuImage { bind_group, used: true, flip: false, size, premultiplied: true };
+    pub(crate) fn put_picture(
+        &mut self,
+        blob: &str,
+        bind_group: wgpu::BindGroup,
+        size: (u32, u32),
+        opaque: bool,
+        exact: bool,
+    ) {
+        let gpu = GpuImage { bind_group, used: true, flip: false, size, premultiplied: true, opaque, exact };
         self.images.insert(blob.to_owned(), gpu);
     }
 
@@ -2444,6 +2481,16 @@ impl Renderer {
             images_shown[i] = layer.images.iter().map(|m| shows(drawn(m.rect.intersect(&m.clip)))).collect();
             paths_shown[i] =
                 layer.paths.iter().map(|p| shows(drawn(p.rect.expand(1.0).intersect(&p.clip)))).collect();
+            // An opaque picture (a canvas's, see crate::canvas_cache) hides what's
+            // drawn before it, its own layer's quads too: images are drawn after them.
+            if self.occlude && layer.transform.is_none() {
+                for (m, _) in layer.images.iter().zip(&images_shown[i]).filter(|(_, s)| **s) {
+                    if m.radius == 0.0 && self.images.get(&m.blob).is_some_and(|g| g.opaque) {
+                        let at = Px::xywh(phys(m.rect.intersect(&m.clip), scale)).inner_pixels();
+                        cover.add_hole(at.intersect(&hull));
+                    }
+                }
+            }
             let skip = usize::from(i == 0 && background);
             let quads = &layer.quads[skip..];
             let mut pieces = vec![Vec::new(); quads.len()];
@@ -2570,10 +2617,11 @@ impl Renderer {
                     let gpu = &self.images[&item.blob];
                     let flip = if gpu.flip { 1.0 } else { 0.0 };
                     let premultiplied = if gpu.premultiplied { 1.0 } else { 0.0 };
+                    let exact = if gpu.exact && item.radius == 0.0 { 1.0 } else { 0.0 };
                     drawn.push((image_instances.len() as u32, item.blob.clone()));
                     image_instances.push(ImageInstance {
                         rect: phys(item.rect, scale),
-                        params: [item.radius * scale, flip, premultiplied, 0.0],
+                        params: [item.radius * scale, flip, premultiplied, exact],
                         clip: phys(item.clip, scale),
                         uv: [item.uv.x, item.uv.y, item.uv.w, item.uv.h],
                     });

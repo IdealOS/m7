@@ -343,22 +343,22 @@ fn items_bounds(l: &Layer) -> Option<Rect> {
     acc
 }
 
-fn path_bounds(p: &crate::scene::PathItem) -> Rect {
+pub(crate) fn path_bounds(p: &crate::scene::PathItem) -> Rect {
     p.rect.expand(MARGIN).intersect(&p.clip)
 }
 
-fn quad_bounds(q: &QuadItem) -> Rect {
+pub(crate) fn quad_bounds(q: &QuadItem) -> Rect {
     q.rect.expand(MARGIN).intersect(&q.clip)
 }
 
 /// Where a text run can draw: the renderer clips glyphs to this (see render.rs).
-fn text_bounds(t: &TextItem) -> Rect {
+pub(crate) fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     let reach = t.reach();
     area.expand(reach).intersect(&t.clip).expand(MARGIN)
 }
 
-fn image_bounds(i: &ImageItem) -> Rect {
+pub(crate) fn image_bounds(i: &ImageItem) -> Rect {
     i.rect.expand(MARGIN).intersect(&i.clip)
 }
 

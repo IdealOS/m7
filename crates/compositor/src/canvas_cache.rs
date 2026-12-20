@@ -103,6 +103,10 @@ struct Cache {
     /// The canvas's parts as last drawn into it, in item space, with clips that
     /// were the canvas's own made [`Rect::INFINITE`] (see [`normalized`]).
     layers: Vec<Layer>,
+    /// The opaque colour it's filled with under the children: what's drawn
+    /// under the whole canvas (see [`under`]). Then it hides what's under it,
+    /// which isn't drawn. `None`: transparent, drawn over what's under it.
+    fill: Option<Rgba>,
     /// Frames drawn since it was last shown: one not shown for [`FORGET`] is let
     /// go. Kept meanwhile (its window animating, say), so it isn't made again:
     /// what it holds is compared with what's drawn when it shows again, like
@@ -183,14 +187,30 @@ impl CanvasCaches {
         let mut next = 0;
         for (node, range) in runs {
             let group = &list.layers[range.clone()];
-            let Some(image) = self.update(r, device, queue, node, group, scale, stats) else { continue };
+            let under =
+                group[0].canvas.and_then(|part| under(&list.layers[..range.start], part.shown, scale));
+            let fill = under.map(|(colour, _)| colour);
+            let Some(mut image) = self.update(r, device, queue, node, group, scale, fill, stats) else {
+                continue;
+            };
             let out = out.get_or_insert_with(|| DrawList {
                 layers: Vec::with_capacity(list.layers.len()),
                 particles: list.particles,
                 backdrop_damage: list.backdrop_damage.clone(),
             });
             out.layers.extend_from_slice(&list.layers[next..range.start]);
+            // Filled, the picture is shown only where what's under it is that
+            // fill; round that (a window's border and corners) the canvas's items
+            // are drawn as before, clipped to the strips.
+            let mut ring = Vec::new();
+            if let (Some((_, inner)), Some(view)) = (under, group[0].transform) {
+                for strip in subtract(image.clip, inner) {
+                    ring.extend(clipped(group, strip, &view));
+                }
+                image.clip = inner;
+            }
             out.layers.push(Layer { key: group[0].key, images: vec![image], ..Layer::default() });
+            out.layers.extend(ring);
             next = range.end;
         }
         self.caches.retain(|_, c| c.unseen < FORGET);
@@ -213,6 +233,7 @@ impl CanvasCaches {
         node: NodeId,
         group: &[Layer],
         scale: f32,
+        fill: Option<Rgba>,
         stats: &mut FrameStats,
     ) -> Option<ImageItem> {
         let part = group[0].canvas?;
@@ -233,6 +254,7 @@ impl CanvasCaches {
         let keep = self.caches.get(&node).is_some_and(|c| {
             let ratio = zoom / c.zoom;
             c.scale == scale
+                && c.fill == fill
                 && (same(zoom, c.zoom) || (part.zooming && (1.0 / DRIFT..=DRIFT).contains(&ratio)))
                 && fits(c)
         });
@@ -276,6 +298,7 @@ impl CanvasCaches {
                     origin,
                     valid: EMPTY,
                     layers: Vec::new(),
+                    fill,
                     unseen: 0,
                 },
             );
@@ -316,7 +339,8 @@ impl CanvasCaches {
         };
         let rect = Rect { x, y, w: c.capacity.0 as f32 / scale * k, h: c.capacity.1 as f32 / scale * k };
         let blob = format!("canvas {node}");
-        r.put_picture(&blob, c.front.bind_group.clone(), c.capacity);
+        let exact = same(zoom, c.zoom);
+        r.put_picture(&blob, c.front.bind_group.clone(), c.capacity, c.fill.is_some(), exact);
         Some(ImageItem {
             node,
             blob,
@@ -374,7 +398,7 @@ impl CanvasCaches {
                 c.capacity,
                 scale,
                 &list,
-                Rgba::TRANSPARENT,
+                c.fill.unwrap_or(Rgba::TRANSPARENT),
                 None,
                 false,
             );
@@ -399,7 +423,7 @@ impl CanvasCaches {
                 c.capacity,
                 scale,
                 &list,
-                Rgba::TRANSPARENT,
+                c.fill.unwrap_or(Rgba::TRANSPARENT),
                 None,
                 false,
             );
@@ -452,7 +476,7 @@ fn recenter(c: &mut Cache, r: &Renderer, device: &wgpu::Device, queue: &wgpu::Qu
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    load: wgpu::LoadOp::Clear(clear_color(c.fill)),
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -572,6 +596,88 @@ fn merged(mut rects: Vec<Rect>) -> Vec<Rect> {
     }
 }
 
+/// What's drawn under a canvas showing `shown` (logical px on screen) by
+/// `layers`, those drawn before it: the colour of the frontmost item there, if
+/// it's a plain opaque quad, and the part of `shown` it fills (inside its
+/// border and rounded corners). `None` when anything else is frontmost (an item
+/// of another kind, a turned layer, an effect) or it fills none of it.
+fn under(layers: &[Layer], shown: Rect, scale: f32) -> Option<(Rgba, Rect)> {
+    let reaches = |r: Rect| !r.intersect(&shown).is_empty();
+    for l in layers.iter().rev() {
+        let bounds = |r: Rect| l.transform.map_or(r, |t| t.bounds(r));
+        let any = l.texts.iter().any(|t| reaches(bounds(crate::damage::text_bounds(t))))
+            || l.paths.iter().any(|p| reaches(bounds(crate::damage::path_bounds(p))))
+            || l.images.iter().any(|i| reaches(bounds(crate::damage::image_bounds(i))));
+        // Quads where they paint: on whole pixels (as windows' are), a quad
+        // just outside `shown` doesn't touch it.
+        let paints = |q: &crate::scene::QuadItem| {
+            let o = bounds(q.rect.intersect(&q.clip)).intersect(&shown);
+            !o.is_empty() && o.w * o.h > 0.0
+        };
+        let Some(q) = l.quads.iter().rev().find(|q| paints(q)) else {
+            if any || (l.effect.is_some() && layers_reach(l, shown)) {
+                return None;
+            }
+            continue;
+        };
+        if any || l.effect.is_some() || l.transform.is_some() {
+            return None;
+        }
+        let inner = filled(q, scale)?.intersect(&shown);
+        let some = !inner.is_empty() && inner.w * scale >= 1.0 && inner.h * scale >= 1.0;
+        return some.then_some((q.color, inner));
+    }
+    None
+}
+
+/// Some item of `l` reaches into `area`.
+fn layers_reach(l: &Layer, area: Rect) -> bool {
+    crate::damage::within(l, area).items() > 0
+}
+
+/// Where quad `q` paints its fill colour, opaque, on whole pixels: inside its
+/// border and clear of its rounded corners. `None` if its fill isn't one
+/// opaque colour.
+fn filled(q: &crate::scene::QuadItem, scale: f32) -> Option<Rect> {
+    let plain = q.gradient.is_none() && q.blur == 0.0 && q.inset.is_none() && q.color.0[3] == 255;
+    if !plain {
+        return None;
+    }
+    // A pixel more on each side for anti-aliasing, then whole pixels.
+    let px = 1.0 / scale;
+    let edge = q.radius.max(q.border_width).max(0.0) + px;
+    let r = q.rect.intersect(&q.clip);
+    let (x0, y0) = (((r.x + edge) * scale).ceil() / scale, ((r.y + edge) * scale).ceil() / scale);
+    let (x1, y1) =
+        (((r.x + r.w - edge) * scale).floor() / scale, ((r.y + r.h - edge) * scale).floor() / scale);
+    (x1 > x0 && y1 > y0).then_some(Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+}
+
+/// `group`, a canvas's parts, drawn only within `strip` (logical px on screen):
+/// its items there, clipped to it.
+fn clipped(group: &[Layer], strip: Rect, view: &Affine) -> Vec<Layer> {
+    let Some(back) = view.inverse() else { return Vec::new() };
+    let area = back.bounds(strip);
+    group
+        .iter()
+        .map(|l| {
+            let mut l = crate::damage::within(l, area.expand(1.0));
+            l.quads.iter_mut().for_each(|q| q.clip = q.clip.intersect(&area));
+            l.texts.iter_mut().for_each(|t| t.clip = t.clip.intersect(&area));
+            l.images.iter_mut().for_each(|i| i.clip = i.clip.intersect(&area));
+            l.paths.iter_mut().for_each(|p| p.clip = p.clip.intersect(&area));
+            l.canvas = None;
+            l
+        })
+        .filter(|l| l.items() > 0)
+        .collect()
+}
+
+fn clear_color(fill: Option<Rgba>) -> wgpu::Color {
+    let [r, g, b, a] = fill.unwrap_or(Rgba::TRANSPARENT).to_linear().map(f64::from);
+    wgpu::Color { r, g, b, a }
+}
+
 /// `outer` holds `inner`.
 fn contains(outer: &Rect, inner: &Rect) -> bool {
     inner.x >= outer.x
@@ -664,6 +770,45 @@ fn scratch_for<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn quad(rect: Rect, colour: Rgba) -> crate::scene::QuadItem {
+        crate::scene::QuadItem {
+            rect,
+            color: colour,
+            border_color: Rgba([85, 85, 85, 255]),
+            border_width: 1.0,
+            radius: 3.0,
+            clip: Rect::INFINITE,
+            gradient: None,
+            blur: 0.0,
+            border_gradient: None,
+            square: 0,
+            inset: None,
+        }
+    }
+
+    /// What's under a canvas is the frontmost thing there: its fill, inside its
+    /// border and corners, if it's a plain opaque quad, else nothing.
+    #[test]
+    fn under_a_canvas_is_the_fill_of_the_quad_in_front_there() {
+        let white = Rgba([255, 255, 255, 255]);
+        let body = Rect { x: 60.0, y: 60.0, w: 400.0, h: 328.0 };
+        let shown = Rect { x: 60.0, y: 88.0, w: 400.0, h: 300.0 };
+        let layers = [Layer { quads: vec![quad(body, white)], ..Layer::default() }];
+        let (colour, inner) = under(&layers, shown, 1.0).expect("the body");
+        assert_eq!(colour, white);
+        // Clear of the 1 px border and 3 px corners, and a pixel more.
+        assert_eq!(inner, Rect { x: 64.0, y: 88.0, w: 392.0, h: 296.0 });
+        // Translucent, or with a turned layer in front, nothing.
+        let glass = [Layer { quads: vec![quad(body, Rgba([255, 255, 255, 200]))], ..Layer::default() }];
+        assert_eq!(under(&glass, shown, 1.0), None);
+        let turned = Layer {
+            quads: vec![quad(Rect { x: 100.0, y: 100.0, w: 50.0, h: 50.0 }, white)],
+            transform: Some(Affine::rotate(0.3)),
+            ..Layer::default()
+        };
+        assert_eq!(under(&[layers[0].clone(), turned], shown, 1.0), None);
+    }
 
     #[test]
     fn subtracting_a_hole_leaves_the_strips_round_it() {

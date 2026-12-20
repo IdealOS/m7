@@ -18,7 +18,7 @@ struct Globals {
 
 struct Instance {
     @location(0) rect: vec4<f32>,   // x, y, w, h (physical px)
-    @location(1) params: vec4<f32>, // radius, flip (1: rows bottom up), premultiplied (1), unused
+    @location(1) params: vec4<f32>, // radius, flip (1: rows bottom up), premultiplied (1), exact (1: one texel a pixel, square)
     @location(2) clip: vec4<f32>,   // x, y, w, h (physical px)
     @location(3) uv: vec4<f32>,     // the part of the texture drawn: x, y, w, h in 0..1
 };
@@ -68,6 +68,14 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let c = in.clip;
     if (in.world.x < c.x || in.world.y < c.y || in.world.x > c.x + c.z || in.world.y > c.y + c.w) {
         discard;
+    }
+    if (in.params.w > 0.5) {
+        // A canvas's picture one texel to a pixel, square: the texel itself.
+        var texel = textureLoad(tex, vec2<i32>(floor(in.local)), 0);
+        if (texel.a > 0.0) {
+            texel = vec4<f32>(texel.rgb / texel.a, texel.a);
+        }
+        return texel;
     }
     let half = in.size * 0.5;
     let radius = min(in.params.x, min(half.x, half.y));

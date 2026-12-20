@@ -54,7 +54,7 @@ impl Px {
     /// The whole pixels inside it. An edge a hair past a pixel's edge (float error)
     /// still counts that pixel: it's covered all but a thousandth, which an 8-bit
     /// target can't show.
-    fn inner_pixels(&self) -> Px {
+    pub fn inner_pixels(&self) -> Px {
         const E: f32 = 1e-3;
         Px {
             l: (self.l - E).ceil(),
@@ -176,6 +176,14 @@ impl Cover {
             subtract(&mut pieces, hole);
         }
         pieces
+    }
+
+    /// Add `hole`, all opaque, as an occluder of everything drawn before it.
+    pub fn add_hole(&mut self, hole: Px) {
+        if !hole.is_empty() {
+            let at = self.holes.partition_point(|h| h.area() >= hole.area());
+            self.holes.insert(at, hole);
+        }
     }
 
     /// Add quad `q`'s opaque part as an occluder of everything drawn before it.

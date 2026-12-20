@@ -279,3 +279,29 @@ fn a_picture_kept_while_not_shown_catches_up_when_it_shows_again() {
     let back = same_both_ways(&mut kept, &mut whole, &mut d, "shown again");
     assert!(back.pictures < 200, "kept, not drawn whole again: {}", back.pictures);
 }
+
+/// A canvas's picture is filled with the opaque colour under it (here the
+/// window's body), so it hides that, which isn't drawn; round it (the window's
+/// border and rounded corners) the canvas is drawn as before. The same pixels
+/// shown as drawing it whole.
+#[test]
+fn an_opaque_picture_hides_the_background_under_it() {
+    let mut d = desk();
+    big_canvas(&mut d);
+    let Some((mut kept, mut whole)) = renderers() else { return };
+    same_both_ways(&mut kept, &mut whole, &mut d, "first frame");
+    d.input(Input::Scroll { dx: 0.0, dy: 30.0 });
+    let (got, stats) = shot(&mut kept, &mut d);
+    let (want, all) = shot(&mut whole, &mut d);
+    assert_eq!(differ(&got, &want), 0);
+    // The window's body under the canvas isn't shaded: little more than one
+    // screenful in all (the backdrop under the window, the window's chrome),
+    // where with it a tenth more is.
+    let screen = 1280.0 * 800.0;
+    assert!(
+        (stats.shaded as f64) < screen * 1.05,
+        "shaded {} kept against {} whole",
+        stats.shaded,
+        all.shaded
+    );
+}
