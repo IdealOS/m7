@@ -80,6 +80,8 @@ pub struct Atomic {
     pub window: Option<super::window_plane::WindowPlane>,
     /// The plane the frame goes on over the background (`display.background_plane`).
     pub frame: Option<super::frame_plane::FramePlane>,
+    /// The plane a big canvas goes on (#97).
+    pub canvas: Option<super::canvas_plane::CanvasPlane>,
 }
 
 impl Atomic {
@@ -119,7 +121,13 @@ impl Atomic {
                 log::warn!("kms: no plane for the frame ({e})");
                 None
             });
-        Ok(Atomic { primary, primary_fb, primary_size, video, window, frame })
+        let taken: Vec<plane::Handle> = taken.into_iter().chain(frame.as_ref().map(|f| f.plane())).collect();
+        let canvas =
+            super::canvas_plane::CanvasPlane::find(card, crtc, &planes, &taken).unwrap_or_else(|e| {
+                log::warn!("kms: no canvas plane ({e})");
+                None
+            });
+        Ok(Atomic { primary, primary_fb, primary_size, video, window, frame, canvas })
     }
 
     /// The primary plane, to show a buffer on while another field is borrowed.

@@ -1413,6 +1413,27 @@ impl Desktop {
     pub(super) fn zoom_canvas(&mut self, id: NodeId, rect: Rect, factor: f32, x: f32, y: f32) {
         let p = self.scene.node(id).map(|n| n.props.clone()).unwrap_or_default();
         self.move_canvas(id, rect, |v| v.zoomed(factor, x - rect.x, y - rect.y, &p));
+        // Zooming until it settles: see `Desktop::zooming`.
+        if self.zooming.insert(id, Instant::now()).is_none() {
+            self.set(id, json!({"_zooming": true}));
+        }
+    }
+
+    /// Canvases whose zoom hasn't changed for [`ZOOM_SETTLES`] stop zooming, so
+    /// their pictures are drawn sharp at their new zoom.
+    pub(super) fn settle_zooms(&mut self, now: Instant) {
+        let done: Vec<NodeId> = self
+            .zooming
+            .iter()
+            .filter(|(_, t)| now.saturating_duration_since(**t) >= ZOOM_SETTLES)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in done {
+            self.zooming.remove(&id);
+            if self.scene.node(id).is_some() {
+                self.set(id, json!({"_zooming": false}));
+            }
+        }
     }
 
     /// Move canvas `id`'s view with `to`, unless it shows a page, and tell its app.

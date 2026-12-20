@@ -23,6 +23,7 @@ pub mod bg_plane;
 pub mod buffered;
 pub mod bus;
 pub mod canvas;
+pub mod canvas_plane;
 pub mod css_color;
 #[cfg(test)]
 mod css_conformance;

@@ -264,6 +264,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut held: Vec<(u64, Vec<crate::desktop::ReplacedFrame>)> = Vec::new();
     // Snow on the background plane, as last drawn there: stepped on its own.
     let mut plane_snow: Option<crate::bg_plane::PlaneBackground> = None;
+    // Why a big canvas last stayed on the GPU, logged when it changes.
+    let mut canvas_why: Option<&'static str> = None;
+    // Commits this second, those that drew a frame, and their costs' sum and
+    // most (ms): see "busy second" below.
+    let mut busy: (u32, u32, f64, f64) = (0, 0, 0.0, 0.0);
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -283,6 +288,22 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             {
                 log::info!("kms: {line}");
                 next_alias_report = now + ALIAS_REPORT;
+            }
+            // A busy second (a pan, a drag): how many commits reached the display,
+            // how many drew a frame, and what each cost from the draw list to the
+            // commit, so the canvas plane compares with drawing on the GPU.
+            if busy.0 >= 5 {
+                log::info!(
+                    "kms: busy second: {} commits ({} drew a frame), mean {:.1} ms, max {:.1} ms",
+                    busy.0,
+                    busy.1,
+                    busy.2 / f64::from(busy.0),
+                    busy.3
+                );
+            }
+            busy = (0, 0, 0.0, 0.0);
+            if let Some(line) = display.canvas_report() {
+                log::info!("kms: {line}");
             }
             next_hud = now + Duration::from_secs(1);
         }
@@ -408,6 +429,36 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     None
                 };
             let window = lifted.map(|(show, _)| show);
+            // A canvas with many children nothing covers goes on a plane of its own:
+            // drawn into a buffer bigger than its view, panned by moving the plane's
+            // source and scaled up while a pinch zooms in, with only the strips
+            // coming into view and children that changed drawn. Zooming out, or
+            // one the plane can't show, is drawn on the GPU (#97). Not with video
+            // on a plane, or sharing.
+            let canvas_started = Instant::now();
+            let canvas =
+                if opts.canvas_plane && video.is_none() && share.is_none() && display.has_canvas_plane() {
+                    let taken = crate::canvas_plane::take_or_why(&mut list, 1.0);
+                    let why = taken.as_ref().err().copied().flatten();
+                    if why != canvas_why {
+                        if let Some(why) = why {
+                            log::info!("kms: a big canvas is drawn on the GPU: {why}");
+                        }
+                        canvas_why = why;
+                    }
+                    taken.ok().and_then(|lift| {
+                        match display.prepare_canvas(&mut target, &lift, 1.0) {
+                            Ok(Some((show, _))) => return Some(show),
+                            Ok(None) => {}
+                            Err(e) => log::warn!("kms: {e}; the canvas is drawn on the GPU"),
+                        }
+                        lift.restore(&mut list);
+                        None
+                    })
+                } else {
+                    None
+                };
+            let canvas_time = canvas_started.elapsed();
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
@@ -457,9 +508,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if cost >= SLOW {
                     let t = &target.timing;
                     log::info!(
-                        "kms: slow frame, {:.0} ms: draw list {:.1} ms, encode {:.1} ms (shaping {:.1}, glyphs {:.1}), gpu {:.1} ms",
+                        "kms: slow frame, {:.0} ms: draw list {:.1} ms, canvas plane {:.1} ms, encode {:.1} ms (shaping {:.1}, glyphs {:.1}), gpu {:.1} ms",
                         ms(cost),
                         ms(listed),
+                        ms(canvas_time),
                         ms(t.encode),
                         ms(stats.shape),
                         ms(stats.glyphs),
@@ -469,7 +521,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 timer.record(cost, stats.quads, stats.texts);
                 desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.
-                display.flip_with_planes(video.as_ref(), window.as_ref())?;
+                display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;
+                let took = ms(started.elapsed());
+                busy = (busy.0 + 1, busy.1 + 1, busy.2 + took, busy.3.max(took));
                 if new_video {
                     timer.record_video_frame();
                 }
@@ -487,10 +541,17 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 drew = true;
-            } else if display.window_changes(window.as_ref()) || display.background_changes() {
+            } else if display.window_changes(window.as_ref())
+                || display.canvas_changes(canvas.as_ref())
+                || display.background_changes()
+            {
                 // Only the planes changed: the window moved or faded on its plane,
-                // or a newer background is ready on its own, nothing to draw.
-                display.show_planes(video.as_ref(), window.as_ref())?;
+                // a canvas panned on its own, or a newer background is ready on its
+                // own, nothing to draw.
+                if display.show_planes(video.as_ref(), window.as_ref(), canvas.as_ref())? {
+                    let took = ms(started.elapsed());
+                    busy = (busy.0 + 1, busy.1, busy.2 + took, busy.3.max(took));
+                }
                 if new_video {
                     timer.record_video_frame();
                 }

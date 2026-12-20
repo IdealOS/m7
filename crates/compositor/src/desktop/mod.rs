@@ -792,6 +792,9 @@ const SWITCHER_SHOWS: Duration = Duration::from_millis(1200);
 /// that depends on the size follows the drag rather than jumping at the end,
 /// without its script redoing it for every pointer move.
 pub const LIVE_RESIZE: Duration = Duration::from_millis(100);
+/// A canvas's zoom is settled once it hasn't changed for this long: then its
+/// picture is drawn sharp at the new zoom (see [`crate::canvas_plane`]).
+pub const ZOOM_SETTLES: Duration = Duration::from_millis(150);
 /// An animated background pauses while less than this share of the desktop shows.
 const COVERED: f32 = 0.05;
 /// How long the window manager's own motion takes: windows sliding in on a
@@ -1071,6 +1074,11 @@ pub struct Desktop {
     /// New windows' frames held back until their app's first commit, each with
     /// when it fades in without one.
     revealing: HashMap<NodeId, Instant>,
+    /// Canvases being zoomed, each with when its zoom last changed: marked
+    /// `_zooming` until [`ZOOM_SETTLES`] after, so the renderer shows their
+    /// picture scaled meanwhile and draws it sharp once they stop (see
+    /// [`crate::canvas_plane`]).
+    zooming: HashMap<NodeId, Instant>,
     /// Windows whose apps were asked to close them, and haven't answered.
     closing: HashMap<u64, closing::Closing>,
     /// Scripts' requests waiting to hear how those end.
@@ -1216,6 +1224,7 @@ impl Desktop {
             frame_stats: protocol::scene::FrameStats::default(),
             injected_input: false,
             revealing: HashMap::new(),
+            zooming: HashMap::new(),
             closing: HashMap::new(),
             asked_closes: Vec::new(),
             close_grace: CLOSE_GRACE,
@@ -1713,6 +1722,7 @@ impl Desktop {
                 paths: Vec::new(),
                 effect: None,
                 transform: None,
+                canvas: None,
             });
         }
         if self.background.rate().is_some() {
@@ -1807,6 +1817,7 @@ impl Desktop {
                 paths: Vec::new(),
                 effect: list.layers[first].effect,
                 transform: None,
+                canvas: None,
             };
             list.layers.insert(first, layer);
         }

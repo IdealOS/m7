@@ -1,0 +1,474 @@
+//! A big canvas on an overlay plane of its own (#97, `--canvas-plane on`): its
+//! items drawn into a buffer bigger than its view, which the display scans out
+//! over the frame. A pan moves the plane's source rectangle and draws only the
+//! strips coming into view; a pinch zooming in scales it up until the zoom
+//! settles. What to draw, and when the GPU draws the canvas instead, is
+//! [`crate::canvas_plane`]'s; this keeps the buffers, draws into them, and adds
+//! the plane to the frame's commit (as [`super::window_plane`] does a window's).
+//!
+//! Three buffers, each holding its own picture: one is on screen, one may
+//! still be until a pending flip happens, and the newest of the others is
+//! brought up to date and shown next. So nothing is drawn into what's scanned
+//! out, and nothing waits for a flip to draw. Strips are drawn through aliases of the buffer ([`crate::alias`]), so a
+//! 10 px strip of a 5,000 px buffer costs the GPU a 10 px strip.
+//!
+//! The buffers are XRGB8888 (the picture is opaque: drawn over its window's
+//! fill), on the overlay with the lowest `zpos` after the planes the frame,
+//! video and windows take, put at `zpos` 2: over the frame (0, or 1 on its own
+//! plane), under a window on its plane and the cursor. A canvas goes on it only
+//! while nothing is drawn over it ([`crate::canvas_plane::take`]).
+
+use std::collections::HashMap;
+use std::os::fd::OwnedFd;
+
+use drm::buffer::{Buffer as _, DrmFourcc};
+use drm::control::atomic::AtomicModeReq;
+use drm::control::{AtomicCommitFlags, Device as ControlDevice, crtc, framebuffer, plane, property};
+use protocol::NodeId;
+
+use super::aliases::Aliases;
+use super::display::Card;
+use super::plane::Props;
+use super::window_plane::{PlaneBuffer, free, make};
+use crate::alias::{self, PxRect};
+use crate::canvas_plane::{Lift, Picture, Plan, drawn, plan, show};
+use crate::headless::Offscreen;
+use crate::render::{Alias, FrameStats, scissor};
+
+/// How many buffers it draws into, in turn.
+const BUFFERS: usize = 3;
+
+/// The zpos the plane takes: over the frame (on the primary at 0, or its own
+/// plane at 1), under the window plane.
+const CANVAS_ZPOS: u64 = 2;
+/// A picture is this much bigger than the canvas's view each way, so a pan
+/// draws strips for a while before the picture is drawn again round the view.
+const AHEAD: f32 = 2.0;
+/// Buffer sides are multiples of this (so rows stay aligned for aliases), and
+/// no wider than [`MAX_W`]: vc4 refuses framebuffers much wider (#97: 6,624
+/// taken, 8,280 refused).
+const STEP: u32 = 64;
+const MAX_W: u32 = 6400;
+const MAX_H: u32 = 4096;
+
+/// The plane's properties.
+struct CanvasProps {
+    fb: property::Handle,
+    crtc: property::Handle,
+    crtc_x: property::Handle,
+    crtc_y: property::Handle,
+    crtc_w: property::Handle,
+    crtc_h: property::Handle,
+    src_x: property::Handle,
+    src_y: property::Handle,
+    src_w: property::Handle,
+    src_h: property::Handle,
+    zpos: property::Handle,
+}
+
+/// What the plane shows, in the mode's pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CanvasShow {
+    fb: framebuffer::Handle,
+    /// The source rectangle in the buffer, 16.16 fixed point.
+    src: [u64; 4],
+    /// Where on screen.
+    dest: (i32, i32, u32, u32),
+}
+
+/// A test commit's answer is the same for the same buffer, source size and place.
+type Shape = (framebuffer::Handle, (u64, u64), (i32, i32, u32, u32));
+
+/// One of the plane's buffers: memory the GPU draws into, an opaque framebuffer
+/// on it, and the picture it holds.
+struct Buffer {
+    memory: PlaneBuffer,
+    fb: framebuffer::Handle,
+    picture: Option<Picture>,
+}
+
+/// What [`CanvasPlane::choose`] found to do.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Choice {
+    /// Show buffer `i` as it is.
+    Show(usize),
+    /// Draw `plan` into buffer `i`, then show it.
+    Draw(usize, Plan),
+    /// Draw the canvas on the GPU this frame.
+    Fallback,
+}
+
+pub struct CanvasPlane {
+    plane: plane::Handle,
+    crtc: crtc::Handle,
+    props: CanvasProps,
+    /// Opaque framebuffers if the plane takes XRGB8888, else premultiplied ARGB
+    /// ones (the picture is opaque either way).
+    format: (u32, u32),
+    buffers: [Option<Buffer>; BUFFERS],
+    size: (u32, u32),
+    aliases: Option<Aliases>,
+    /// The canvas the pictures are of.
+    node: Option<NodeId>,
+    showing: Option<usize>,
+    /// The buffer on screen before `showing`: still on screen while the commit
+    /// that replaced it hasn't flipped.
+    previous: Option<usize>,
+    committed: Option<CanvasShow>,
+    tested: HashMap<Shape, bool>,
+    /// What drawing into it has cost since the last [`CanvasPlane::report`]:
+    /// draws, pixels drawn, encode and GPU ms, of strips and changes, then of
+    /// whole pictures.
+    drawn: [(u32, u64, f64, f64); 2],
+}
+
+impl CanvasPlane {
+    /// The overlay plane `crtc` can use with the lowest `zpos` that takes
+    /// ARGB8888 and a `zpos` it can set, other than those in `not`.
+    pub fn find(
+        card: &Card,
+        crtc: crtc::Handle,
+        planes: &[plane::Handle],
+        not: &[plane::Handle],
+    ) -> Result<Option<CanvasPlane>, String> {
+        let res = card.resource_handles().map_err(|e| format!("resource handles: {e}"))?;
+        let mut best: Option<(u64, plane::Handle, CanvasProps, bool)> = None;
+        for &plane in planes {
+            if not.contains(&plane) {
+                continue;
+            }
+            let info = card.get_plane(plane).map_err(|e| format!("get plane: {e}"))?;
+            if !res.filter_crtcs(info.possible_crtcs()).contains(&crtc)
+                || !info.formats().contains(&(DrmFourcc::Argb8888 as u32))
+            {
+                continue;
+            }
+            let p = Props::of(card, plane)?;
+            if !p.is("type", "Overlay") {
+                continue;
+            }
+            let Ok(zpos) = p.handle("zpos") else { continue };
+            let z = p.value("zpos").unwrap_or(u64::MAX);
+            if best.as_ref().is_some_and(|(bz, ..)| *bz <= z) {
+                continue;
+            }
+            let props = CanvasProps {
+                fb: p.handle("FB_ID")?,
+                crtc: p.handle("CRTC_ID")?,
+                crtc_x: p.handle("CRTC_X")?,
+                crtc_y: p.handle("CRTC_Y")?,
+                crtc_w: p.handle("CRTC_W")?,
+                crtc_h: p.handle("CRTC_H")?,
+                src_x: p.handle("SRC_X")?,
+                src_y: p.handle("SRC_Y")?,
+                src_w: p.handle("SRC_W")?,
+                src_h: p.handle("SRC_H")?,
+                zpos,
+            };
+            let opaque = info.formats().contains(&(DrmFourcc::Xrgb8888 as u32));
+            best = Some((z, plane, props, opaque));
+        }
+        Ok(best.map(|(_, plane, props, opaque)| {
+            log::info!("kms: a big canvas can go on overlay plane {} (zpos {CANVAS_ZPOS})", u32::from(plane));
+            CanvasPlane {
+                plane,
+                crtc,
+                props,
+                format: if opaque { (24, 32) } else { (32, 32) },
+                buffers: [None, None, None],
+                size: (0, 0),
+                aliases: None,
+                node: None,
+                showing: None,
+                previous: None,
+                committed: None,
+                tested: HashMap::new(),
+                drawn: [(0, 0, 0.0, 0.0); 2],
+            }
+        }))
+    }
+
+    /// The plane.
+    pub fn plane(&self) -> plane::Handle {
+        self.plane
+    }
+
+    /// The buffer size for `lift` drawn at `scale`: [`AHEAD`] times its view,
+    /// and never smaller than the buffers it has.
+    fn size_for(&self, lift: &Lift, scale: f32) -> (u32, u32) {
+        let side = |v: f32, max: u32| ((v * scale * AHEAD).ceil() as u32).next_multiple_of(STEP).min(max);
+        let (w, h) = (side(lift.inner.w, MAX_W), side(lift.inner.h, MAX_H));
+        (w.max(self.size.0), h.max(self.size.1))
+    }
+
+    /// What to do for `lift` (drawn at `scale`, frames `mode` times smaller than
+    /// the display's mode): show the buffer on screen as it is, bring the other up
+    /// to date and show that, or draw it on the GPU. `pending`: a commit hasn't
+    /// flipped yet, so the buffer it replaced is still on screen.
+    pub fn choose(&mut self, lift: &Lift, scale: f32, mode: (f64, f64), pending: bool) -> Choice {
+        // A mode smaller than the frames would scale the picture down.
+        if mode.0 < 1.0 || mode.1 < 1.0 {
+            return Choice::Fallback;
+        }
+        if self.node != Some(lift.node) {
+            for b in self.buffers.iter_mut().flatten() {
+                b.picture = None;
+            }
+            self.node = Some(lift.node);
+        }
+        let size = self.size_for(lift, scale);
+        let picture = |i: usize| {
+            self.buffers[i].as_ref().filter(|_| self.size == size).and_then(|b| b.picture.as_ref())
+        };
+        if let Some(i) = self.showing {
+            match plan(picture(i), lift, scale, size) {
+                Plan::Draw { fresh: false, rects, .. } if rects.is_empty() => return Choice::Show(i),
+                Plan::Fallback => return Choice::Fallback,
+                _ => {}
+            }
+        }
+        // The newest picture not on screen: the previous one's, once its flip
+        // is done, else the oldest.
+        let busy = |i: usize| Some(i) == self.showing || (pending && Some(i) == self.previous);
+        let i = match self.previous.filter(|&p| !busy(p)) {
+            Some(p) => p,
+            None => (0..BUFFERS).find(|&i| !busy(i) && Some(i) != self.previous).unwrap_or(0),
+        };
+        match plan(picture(i), lift, scale, size) {
+            Plan::Fallback => Choice::Fallback,
+            p => Choice::Draw(i, p),
+        }
+    }
+
+    /// Draw `plan` for `lift` into buffer `i` ([`CanvasPlane::choose`]), making
+    /// the buffers first if they're missing or too small.
+    pub fn draw(
+        &mut self,
+        card: &Card,
+        target: &mut Offscreen,
+        i: usize,
+        plan: &Plan,
+        lift: &Lift,
+        scale: f32,
+    ) -> Result<(), String> {
+        let Plan::Draw { origin, zoom, fresh, rects } = plan else { return Ok(()) };
+        let size = self.size_for(lift, scale);
+        if size != self.size || self.buffers.iter().any(Option::is_none) {
+            self.remake(card, target, size)?;
+        }
+        let b = self.buffers[i].as_ref().expect("made");
+        let at = match (&b.picture, fresh) {
+            (Some(p), false) => p.clone(),
+            _ => Picture {
+                size,
+                origin: *origin,
+                zoom: *zoom,
+                fill: lift.fill,
+                valid: crate::scene::Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
+                layers: Vec::new(),
+            },
+        };
+        let region: Vec<crate::scene::Rect> = rects.iter().filter_map(|r| at.px(*r)).collect();
+        if !region.is_empty() {
+            let list = at.list_within(&lift.layers, rects);
+            let view = &self.buffers[i].as_ref().expect("made").memory.view;
+            draw_picture(target, view, &mut self.aliases, i, size, &list, lift.fill, &region)?;
+            let t = target.aside_timing;
+            let px: f64 = region.iter().map(|r| f64::from(r.w * r.h)).sum();
+            let d = &mut self.drawn[usize::from(*fresh)];
+            d.0 += 1;
+            d.1 += px as u64;
+            d.2 += t.encode.as_secs_f64() * 1000.0;
+            d.3 += t.gpu.as_secs_f64() * 1000.0;
+        }
+        let b = self.buffers[i].as_mut().expect("made");
+        b.picture = drawn(b.picture.take(), plan, lift, size);
+        Ok(())
+    }
+
+    /// How the plane shows buffer `i` for `lift` (drawn at `scale`, frames `mode`
+    /// times smaller than the display's mode). `None` if it holds no picture.
+    pub fn show(&self, i: usize, lift: &Lift, scale: f32, mode: (f64, f64)) -> Option<CanvasShow> {
+        let b = self.buffers[i].as_ref()?;
+        let p = b.picture.as_ref()?;
+        let (src, dest) = show(p, lift, scale);
+        let fixed = |v: f32| (f64::from(v.max(0.0)) * 65536.0).round() as u64;
+        let (x0, y0) = ((f64::from(dest[0]) * mode.0).round(), (f64::from(dest[1]) * mode.1).round());
+        let x1 = (f64::from(dest[0] + dest[2]) * mode.0).round();
+        let y1 = (f64::from(dest[1] + dest[3]) * mode.1).round();
+        // The source within the buffer, as the driver insists.
+        let (bw, bh) = (p.size.0 as f32, p.size.1 as f32);
+        let (sx, sy) = (src[0].clamp(0.0, bw), src[1].clamp(0.0, bh));
+        let (sw, sh) = (src[2].min(bw - sx), src[3].min(bh - sy));
+        if sw < 1.0 || sh < 1.0 {
+            return None;
+        }
+        Some(CanvasShow {
+            fb: b.fb,
+            src: [fixed(sx), fixed(sy), fixed(sw), fixed(sh)],
+            dest: (x0 as i32, y0 as i32, (x1 - x0).max(1.0) as u32, (y1 - y0).max(1.0) as u32),
+        })
+    }
+
+    fn remake(&mut self, card: &Card, target: &Offscreen, size: (u32, u32)) -> Result<(), String> {
+        self.close(card);
+        let mut fds: Vec<OwnedFd> = Vec::new();
+        let mut pitch = 0;
+        for slot in &mut self.buffers {
+            let memory = make(card, target, size)?;
+            let fb = match card.add_framebuffer(&memory.buffer, self.format.0, self.format.1) {
+                Ok(fb) => fb,
+                Err(e) => {
+                    free(card, memory);
+                    return Err(format!("a framebuffer for the canvas plane: {e}"));
+                }
+            };
+            pitch = memory.buffer.pitch();
+            if let Ok(fd) = card.buffer_to_prime_fd(memory.buffer.handle(), drm::CLOEXEC | drm::RDWR) {
+                fds.push(fd);
+            }
+            *slot = Some(Buffer { memory, fb, picture: None });
+        }
+        self.size = size;
+        self.aliases = if fds.len() == BUFFERS {
+            Aliases::new(fds, pitch)
+                .map_err(|e| log::info!("kms: canvas pictures drawn with scissors ({e})"))
+                .ok()
+        } else {
+            None
+        };
+        log::info!("kms: canvas plane buffers {}x{}", size.0, size.1);
+        Ok(())
+    }
+
+    /// Whether the driver takes `show` on the plane: asked with a test commit, once
+    /// for each buffer, source size and place.
+    pub fn fits(&mut self, card: &Card, show: &CanvasShow) -> bool {
+        let shape = (show.fb, (show.src[2], show.src[3]), show.dest);
+        if let Some(&ok) = self.tested.get(&shape) {
+            return ok;
+        }
+        let mut req = AtomicModeReq::new();
+        self.add(&mut req, Some(show));
+        let ok = match card.atomic_commit(AtomicCommitFlags::TEST_ONLY, req) {
+            Ok(()) => true,
+            Err(e) => {
+                log::info!("kms: the canvas plane can't show {:?} at {:?}: {e}", show.src, show.dest);
+                false
+            }
+        };
+        if self.tested.len() > 256 {
+            self.tested.clear();
+        }
+        self.tested.insert(shape, ok);
+        ok
+    }
+
+    /// Say that `show` doesn't fit after all (a real commit with it failed).
+    pub fn refuse(&mut self, show: &CanvasShow) {
+        self.tested.insert((show.fb, (show.src[2], show.src[3]), show.dest), false);
+    }
+
+    /// Whether showing `show` (or nothing) changes what the plane shows.
+    pub fn changes(&self, show: Option<&CanvasShow>) -> bool {
+        self.committed.as_ref() != show
+    }
+
+    /// Add putting `show` on the plane (or taking what's there off) to `req`.
+    pub fn add(&self, req: &mut AtomicModeReq, show: Option<&CanvasShow>) {
+        let v = &self.props;
+        let id = self.plane.into();
+        let Some(s) = show else {
+            req.add_raw_property(id, v.fb, 0);
+            req.add_raw_property(id, v.crtc, 0);
+            return;
+        };
+        req.add_raw_property(id, v.fb, u64::from(u32::from(s.fb)));
+        req.add_raw_property(id, v.crtc, u64::from(u32::from(self.crtc)));
+        req.add_raw_property(id, v.crtc_x, i64::from(s.dest.0) as u64);
+        req.add_raw_property(id, v.crtc_y, i64::from(s.dest.1) as u64);
+        req.add_raw_property(id, v.crtc_w, u64::from(s.dest.2));
+        req.add_raw_property(id, v.crtc_h, u64::from(s.dest.3));
+        req.add_raw_property(id, v.src_x, s.src[0]);
+        req.add_raw_property(id, v.src_y, s.src[1]);
+        req.add_raw_property(id, v.src_w, s.src[2]);
+        req.add_raw_property(id, v.src_h, s.src[3]);
+        req.add_raw_property(id, v.zpos, CANVAS_ZPOS);
+    }
+
+    /// A commit with `show` (or nothing) on the plane succeeded.
+    pub fn committed(&mut self, show: Option<&CanvasShow>) {
+        self.committed = show.copied();
+        let now =
+            show.and_then(|s| self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == s.fb)));
+        if now != self.showing {
+            self.previous = self.showing;
+            self.showing = now;
+        }
+    }
+
+    /// A line on what drawing into it cost since the last report, if it drew.
+    pub fn report(&mut self) -> Option<String> {
+        let drawn = std::mem::replace(&mut self.drawn, [(0, 0, 0.0, 0.0); 2]);
+        let part = |(n, px, encode, gpu): (u32, u64, f64, f64), what: &str| {
+            let n_f = f64::from(n.max(1));
+            format!(
+                "{n} {what} (mean {:.0} kpx, encode {:.2} ms, gpu {:.2} ms)",
+                px as f64 / n_f / 1000.0,
+                encode / n_f,
+                gpu / n_f
+            )
+        };
+        (drawn[0].0 + drawn[1].0 > 0).then(|| {
+            format!("canvas plane: {}, {}", part(drawn[0], "strip draws"), part(drawn[1], "whole pictures"))
+        })
+    }
+
+    /// Let go of the buffers (the display is closing, or they're remade).
+    pub fn close(&mut self, card: &Card) {
+        self.aliases = None;
+        for b in self.buffers.iter_mut().filter_map(Option::take) {
+            let _ = card.destroy_framebuffer(b.fb);
+            free(card, b.memory);
+        }
+        self.size = (0, 0);
+        self.showing = None;
+        self.previous = None;
+    }
+}
+
+/// Draw `region` (buffer px) of `list` into buffer `buffer` (`view`, `size`),
+/// through aliases where it can.
+#[allow(clippy::too_many_arguments)]
+fn draw_picture(
+    target: &mut Offscreen,
+    view: &wgpu::TextureView,
+    aliases: &mut Option<Aliases>,
+    buffer: usize,
+    size: (u32, u32),
+    list: &crate::scene::DrawList,
+    clear: crate::scene::Rgba,
+    region: &[crate::scene::Rect],
+) -> Result<FrameStats, String> {
+    let Some(a) = aliases.as_mut() else {
+        return target.render_aside_in(view, size, list, 1.0, clear, Some(region));
+    };
+    let scissors: Vec<PxRect> = region.iter().filter_map(|r| scissor(*r, 1.0, size)).collect();
+    let Some(rects) = alias::plan(&scissors, size) else {
+        return target.render_aside_in(view, size, list, 1.0, clear, None);
+    };
+    match a.views(target, buffer, &rects) {
+        Ok(views) => {
+            let through: Vec<Alias> =
+                rects.iter().zip(&views).map(|(&rect, view)| Alias { rect, view }).collect();
+            target.render_aside_aliased(&through, size, list, 1.0, clear)
+        }
+        Err(e) => {
+            if a.failed() {
+                log::warn!("kms: {e}; canvas pictures drawn with scissors from now on");
+                *aliases = None;
+            }
+            target.render_aside_in(view, size, list, 1.0, clear, Some(region))
+        }
+    }
+}

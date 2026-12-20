@@ -107,6 +107,11 @@ pub struct FramePlane {
 }
 
 impl FramePlane {
+    /// The plane.
+    pub fn plane(&self) -> plane::Handle {
+        self.plane
+    }
+
     /// The overlay plane `crtc` can use with the lowest `zpos` that takes ARGB8888,
     /// premultiplied blending and a `zpos` it can set, other than `not` (the video
     /// and window planes'). `video` is the video plane, moved over the frame.
