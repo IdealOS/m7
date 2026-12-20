@@ -19,6 +19,11 @@
 //! - **canvas**: a window-filling canvas of 3,000 children (rects and labels)
 //!   panned and zoomed by scrolling and pinching, as the desktop does it: the
 //!   input, the draw list (culling included) and the drawing, timed apart.
+//!   Then the same grid with every child a rect, every child a label, mixed
+//!   with labels that draw (the first scene's labels have no height, so they
+//!   draw nothing), and at zoom 1 instead of 0.5, to split the drawing time; and how many
+//!   quads and curve instances (glyphs drawn from their curves) a frame drew,
+//!   and how many times the quad and backdrop shaders shaded each pixel.
 //!
 //! `slug-bench --size 1280x720 --frames 30` changes the screen and how many
 //! frames each row times.
@@ -43,10 +48,12 @@ struct Args {
     frames: usize,
     /// Profile the curve shader instead (`--probe`).
     probe: bool,
+    /// Save each canvas variant's first frame as a PNG here (`--shots DIR`).
+    shots: Option<std::path::PathBuf>,
 }
 
 fn args() -> Args {
-    let mut a = Args { w: 1920, h: 1080, frames: 60, probe: false };
+    let mut a = Args { w: 1920, h: 1080, frames: 60, probe: false, shots: None };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < argv.len() {
@@ -61,6 +68,10 @@ fn args() -> Args {
                 i += 1;
             }
             "--probe" => a.probe = true,
+            "--shots" => {
+                a.shots = Some(argv[i + 1].clone().into());
+                i += 1;
+            }
             other => panic!("unknown argument {other}"),
         }
         i += 1;
@@ -174,10 +185,26 @@ fn canvas_title(a: &Args, zoom: f32, angle: f32) -> DrawList {
 /// How many children the canvas scene's canvas holds.
 const CANVAS_CHILDREN: usize = 3000;
 
+/// What the canvas scene's children are: the grid and child count stay the
+/// same, so the variants split the drawing time between rects and labels.
+#[derive(Clone, Copy, PartialEq)]
+enum CanvasMix {
+    /// Rounded rects, every tenth a label: the scene as first measured. Its
+    /// labels have no height, and a canvas doesn't lay its children out, so they
+    /// draw nothing: kept as it was, so old numbers stay comparable.
+    Mixed,
+    /// The same, its labels given a height so they draw.
+    MixedText,
+    /// Every child a rounded rect.
+    Rects,
+    /// Every child a label, given a height so it draws.
+    Labels,
+}
+
 /// A desktop with one window filling the screen, holding a canvas of
-/// [`CANVAS_CHILDREN`] children: rounded rects in a grid, every tenth a
-/// label. Returns it and the canvas's middle on screen.
-fn canvas_desktop(a: &Args) -> (Desktop, (f32, f32)) {
+/// [`CANVAS_CHILDREN`] children in a grid, as `mix` says, shown at `zoom`.
+/// Returns it and the canvas's middle on screen.
+fn canvas_desktop(a: &Args, mix: CanvasMix, zoom: f32) -> (Desktop, (f32, f32)) {
     let (w, h) = (a.w as f32, a.h as f32);
     let mut d = Desktop::with_fonts(w, h, compositor::fonts::ui_only());
     d.scene.apply_all(compositor::demo::build(w, h, 0));
@@ -198,14 +225,21 @@ fn canvas_desktop(a: &Args) -> (Desktop, (f32, f32)) {
         })
         .expect("a window");
     let mut ops = vec![
-        json!({"op": "create", "id": 2, "type": "canvas", "props": {"x": 0, "y": 0, "w": w, "h": h, "view": {"x": 0, "y": 0, "zoom": 0.5}}}),
+        json!({"op": "create", "id": 2, "type": "canvas", "props": {"x": 0, "y": 0, "w": w, "h": h, "view": {"x": 0, "y": 0, "zoom": zoom}}}),
         json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
     ];
     for i in 0..CANVAS_CHILDREN {
         let id = 10 + i as u64;
         let (x, y) = ((i % 60) as f32 * 120.0, (i / 60) as f32 * 120.0);
-        let node = if i % 10 == 0 {
+        let label = match mix {
+            CanvasMix::Mixed | CanvasMix::MixedText => i % 10 == 0,
+            CanvasMix::Rects => false,
+            CanvasMix::Labels => true,
+        };
+        let node = if label && mix == CanvasMix::Mixed {
             json!({"op": "create", "id": id, "type": "label", "props": {"x": x, "y": y, "w": 100, "text": format!("Item {i}"), "size": 18}})
+        } else if label {
+            json!({"op": "create", "id": id, "type": "label", "props": {"x": x, "y": y, "w": 100, "h": 24, "text": format!("Item {i}"), "size": 18}})
         } else {
             json!({"op": "create", "id": id, "type": "rect", "props": {"x": x, "y": y, "w": 90, "h": 90, "radius": 12, "color": "#334155"}})
         };
@@ -225,16 +259,48 @@ fn canvas_desktop(a: &Args) -> (Desktop, (f32, f32)) {
     (d, (w * 0.5, h * 0.5))
 }
 
+/// What [`canvas_frames`] measured.
+struct CanvasTimes {
+    /// Mean input, draw list and drawing times.
+    means: [Duration; 3],
+    /// The worst whole frame.
+    worst: Duration,
+    /// The fewest and most layer items a frame drew.
+    items: (usize, usize),
+    /// Mean quads and curve instances (glyphs drawn from their curves) a frame
+    /// drew, from the renderer's stats.
+    quads: usize,
+    /// Mean text items drawn a frame.
+    texts: usize,
+    curves: usize,
+    /// Mean pixels the quad and backdrop shaders ran on a frame, over the
+    /// screen's: how many times each pixel was shaded.
+    shaded: f64,
+}
+
 /// Time the canvas scene: each frame a scroll (panning) or a pinch (zooming)
-/// at the canvas's middle, then the draw list, then drawing it. Gives the mean
-/// input, draw list and drawing times, the worst whole frame, and the most and
-/// fewest layer items a frame drew.
-fn canvas_frames(gpu: &mut Offscreen, a: &Args, zooming: bool) -> ([Duration; 3], Duration, (usize, usize)) {
-    let (mut d, (cx, cy)) = canvas_desktop(a);
+/// at the canvas's middle, then the draw list, then drawing it.
+fn canvas_frames(gpu: &mut Offscreen, a: &Args, mix: CanvasMix, zoom: f32, zooming: bool) -> CanvasTimes {
+    let (mut d, (cx, cy)) = canvas_desktop(a, mix, zoom);
     d.input(Input::MotionTo { x: cx, y: cy });
     d.input(Input::Modifiers(Mods::default()));
-    gpu.draw(&d.draw_list(), 1.0, WHITE, None).expect("draws");
+    let first = d.draw_list();
+    gpu.draw(&first, 1.0, WHITE, None).expect("draws");
+    if let (Some(dir), false) = (&a.shots, zooming) {
+        let name = format!(
+            "canvas-{}-zoom{zoom}.png",
+            match mix {
+                CanvasMix::Mixed => "mixed",
+                CanvasMix::MixedText => "mixed-text",
+                CanvasMix::Rects => "rects",
+                CanvasMix::Labels => "labels",
+            }
+        );
+        let img = compositor::headless::render(&first, a.w, a.h, 1.0).expect("renders");
+        img.save_png(&dir.join(name)).expect("saves the shot");
+    }
     let (mut sums, mut worst, mut items) = ([Duration::ZERO; 3], Duration::ZERO, (0, usize::MAX));
+    let (mut quads, mut texts, mut curves, mut shaded) = (0, 0, 0, 0u64);
     for n in 0..a.frames {
         let t0 = Instant::now();
         let phase = (n as f32 * 0.15).sin();
@@ -246,8 +312,10 @@ fn canvas_frames(gpu: &mut Offscreen, a: &Args, zooming: bool) -> ([Duration; 3]
         let t1 = Instant::now();
         let list = d.draw_list();
         let t2 = Instant::now();
-        gpu.draw(&list, 1.0, WHITE, None).expect("draws");
+        let stats = gpu.draw(&list, 1.0, WHITE, None).expect("draws");
         let t3 = Instant::now();
+        (quads, texts) = (quads + stats.quads, texts + stats.texts);
+        (curves, shaded) = (curves + stats.curves, shaded + stats.shaded);
         for (sum, d) in sums.iter_mut().zip([t1 - t0, t2 - t1, t3 - t2]) {
             *sum += d;
         }
@@ -255,7 +323,15 @@ fn canvas_frames(gpu: &mut Offscreen, a: &Args, zooming: bool) -> ([Duration; 3]
         let drawn: usize = list.layers.iter().map(|l| l.items()).sum();
         items = (items.0.max(drawn), items.1.min(drawn));
     }
-    (sums.map(|s| s / a.frames as u32), worst, items)
+    CanvasTimes {
+        means: sums.map(|s| s / a.frames as u32),
+        worst,
+        items: (items.1, items.0),
+        quads: quads / a.frames,
+        texts: texts / a.frames,
+        curves: curves / a.frames,
+        shaded: shaded as f64 / a.frames as f64 / (a.w as f64 * a.h as f64),
+    }
 }
 
 /// Lines of prose at `size` px, as many as fill the screen.
@@ -398,17 +474,40 @@ fn main() {
     }
 
     // A canvas of thousands of children, panned and zoomed through the desktop.
-    println!("\n{:<28} {:>9} {:>9} {:>9} {:>9}  items drawn", "canvas", "input", "list", "draw", "worst");
-    for zooming in [false, true] {
-        let ([input, list, draw], worst, (most, fewest)) = canvas_frames(&mut gpu, &a, zooming);
-        let name = format!("{CANVAS_CHILDREN} children, {}", if zooming { "zooming" } else { "panning" });
-        println!(
-            "{name:<28} {:>9} {:>9} {:>9} {:>9}  {fewest}-{most}",
-            ms(input),
-            ms(list),
-            ms(draw),
-            ms(worst)
-        );
+    // The first two rows are the scene as first measured (its labels draw
+    // nothing: see `CanvasMix::Mixed`); the rest split it: the same grid all
+    // rects, all labels, mixed with labels that draw, and at full size.
+    println!(
+        "\n{:<36} {:>9} {:>9} {:>9} {:>9}  {:<11} {:>6} {:>6} {:>6} {:>7}",
+        "canvas", "input", "list", "draw", "worst", "items drawn", "quads", "texts", "curves", "shaded"
+    );
+    let variants = [
+        (CanvasMix::Mixed, 0.5, ""),
+        (CanvasMix::Rects, 0.5, ", rects"),
+        (CanvasMix::Labels, 0.5, ", labels"),
+        (CanvasMix::MixedText, 0.5, ", text"),
+        (CanvasMix::Mixed, 1.0, ", zoom 1"),
+        (CanvasMix::MixedText, 1.0, ", text, zoom 1"),
+    ];
+    for (mix, zoom, what) in variants {
+        for zooming in [false, true] {
+            let t = canvas_frames(&mut gpu, &a, mix, zoom, zooming);
+            let [input, list, draw] = t.means;
+            let name =
+                format!("{CANVAS_CHILDREN} children{what}, {}", if zooming { "zooming" } else { "panning" });
+            let items = format!("{}-{}", t.items.0, t.items.1);
+            println!(
+                "{name:<36} {:>9} {:>9} {:>9} {:>9}  {items:<11} {:>6} {:>6} {:>6} {:>6.2}x",
+                ms(input),
+                ms(list),
+                ms(draw),
+                ms(t.worst),
+                t.quads,
+                t.texts,
+                t.curves,
+                t.shaded
+            );
+        }
     }
     println!("\n60 fps is 16.67 ms a frame.");
 }

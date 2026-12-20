@@ -860,14 +860,19 @@ pub struct FrameStats {
     /// The CPU preparing text's glyphs: rasterizing those not in the atlas yet (a
     /// size not drawn before has none there) and growing the atlas when it fills.
     pub glyphs: std::time::Duration,
+    /// Curve instances drawn: glyphs of large or transformed text drawn from
+    /// their curves (see [`crate::curves`]), and vector paths.
+    pub curves: usize,
 }
 
 impl FrameStats {
-    /// Add `other`'s quad draws by pipeline, and its text times, to these.
+    /// Add `other`'s quad draws by pipeline, its curve instances and its text
+    /// times, to these.
     pub(crate) fn add_pipes(&mut self, other: &FrameStats) {
         for (n, d) in self.pipes.iter_mut().zip(other.pipes) {
             *n += d;
         }
+        self.curves += other.curves;
         self.shape += other.shape;
         self.glyphs += other.glyphs;
     }
@@ -2871,6 +2876,7 @@ impl Renderer {
             scratched: 0,
             shape: shape_time,
             glyphs: glyph_time,
+            curves: curve_instances.len(),
         }
     }
 
