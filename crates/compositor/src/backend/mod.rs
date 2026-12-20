@@ -52,7 +52,7 @@ pub struct Options {
     /// `display.gpu_overlap` setting, once read, decides.
     pub gpu_overlap: bool,
     /// Start with the KMS backend showing the frame on an overlay plane, over the
-    /// background on the primary plane (`--background-plane on`; off by default).
+    /// background on the primary plane (on by default; `--background-plane off`).
     /// The `display.background_plane` setting, once read, decides (#108).
     pub background_plane: bool,
     /// Start with windows drawn into buffers of their own (see [`crate::buffered`]).
@@ -106,7 +106,7 @@ impl Default for Options {
             video_plane: true,
             overlay_windows: true,
             gpu_overlap: false,
-            background_plane: false,
+            background_plane: true,
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,

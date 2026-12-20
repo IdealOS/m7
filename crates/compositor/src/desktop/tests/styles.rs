@@ -439,16 +439,20 @@ fn a_forced_state_changes_a_nodes_style_and_nothing_else() {
 }
 
 #[test]
-fn the_background_plane_setting_is_off_until_turned_on_and_redraws_nothing() {
+fn the_background_plane_is_on_until_turned_off_and_redraws_nothing() {
     let mut d = desk();
-    assert!(!d.background_plane(), "off unless turned on");
+    assert!(d.background_plane(), "on unless turned off");
     d.relayout();
     d.scene.clear_dirty();
-    d.call(Call::BackgroundPlane { on: true });
-    assert!(d.background_plane());
-    assert!(!d.scene.is_dirty(), "the same picture, so no frame for it");
     d.call(Call::BackgroundPlane { on: false });
     assert!(!d.background_plane());
+    assert!(!d.scene.is_dirty(), "the same picture, so no frame for it");
+    d.call(Call::BackgroundPlane { on: true });
+    assert!(d.background_plane());
+    assert!(
+        crate::backend::Options::default().background_plane,
+        "a device starts with it on, before the setting is read"
+    );
 }
 
 #[test]

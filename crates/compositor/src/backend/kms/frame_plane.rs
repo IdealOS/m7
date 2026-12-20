@@ -1,6 +1,6 @@
 //! The desktop frame on an overlay plane, and the background on the primary plane
-//! under it (#108, step 1: #714): the `display.background_plane` setting, or
-//! `--background-plane on`.
+//! under it (#108, step 1: #714): on by default; the `display.background_plane`
+//! setting, or `--background-plane off`, turns it off.
 //!
 //! On vc4 the primary plane's `zpos` is fixed at 0, the bottom, so the background
 //! goes there and the frame (windows, panels, menus) moves up to a full-screen

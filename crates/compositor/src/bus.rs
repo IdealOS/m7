@@ -321,8 +321,8 @@ pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
 /// GPU. `true` or `false`; off without it.
 pub const GPU_OVERLAP_KEY: &str = "display.gpu_overlap";
 /// The setting that shows the desktop frame on an overlay plane, over the
-/// background on the primary plane (KMS only, #108): `true` or `false`; off
-/// without it.
+/// background on the primary plane (KMS only, #108): `true` or `false`; on
+/// without it (where the display can't, frames stay on the primary plane).
 pub const BACKGROUND_PLANE_KEY: &str = "display.background_plane";
 /// The setting that draws a soft shadow under app windows: `true` or `false`. On
 /// without it.
