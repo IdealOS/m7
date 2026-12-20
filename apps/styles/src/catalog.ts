@@ -181,6 +181,7 @@ export const SECTIONS: readonly Section[] = [
     parts: [
       part("Row", ".list-row", ["hover", "odd", "selected"], ["background", "color"], { kind: "rect" }),
       button("Arrow that opens a row or section", ".disclosure"),
+      part("Card that's one control", ".pressable", PRESSED, BOX, { kind: "vstack" }),
     ],
   },
   {

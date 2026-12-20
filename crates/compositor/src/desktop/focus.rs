@@ -229,10 +229,8 @@ impl Desktop {
     /// `focusable: true` on a stack, the SDK's `pressable`): a Tab stop that
     /// Enter and Space press, as a button.
     pub(super) fn pressable(&self, id: NodeId) -> bool {
-        matches!(
-            self.kind(id),
-            Some(NodeKind::Vstack | NodeKind::Hstack | NodeKind::Grid | NodeKind::Group)
-        ) && self.prop(id, "focusable") == Some(&Value::Bool(true))
+        matches!(self.kind(id), Some(NodeKind::Vstack | NodeKind::Hstack | NodeKind::Grid | NodeKind::Group))
+            && self.prop(id, "focusable") == Some(&Value::Bool(true))
             && self.apps.listens_for_click(id)
     }
 
