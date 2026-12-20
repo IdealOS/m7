@@ -362,12 +362,7 @@ fn fill(in: GIn, full: bool) -> vec4<f32> {
     if (c.a <= 0.0) {
         return vec4<f32>(0.0);
     }
-    // Grain only in the full shader (render.rs sends a quad with grain there):
-    // its hash, too, would leave fs_main with half its threads on the Pi.
-    var noisy = dither;
-    if (full) {
-        noisy = noisy + quad_grain(in.pos, in.rect, gradients[in.instance].effects.x);
-    }
+    let noisy = dither + quad_grain(in.pos, in.rect, gradients[in.instance].effects.x);
     return vec4<f32>(to_linear(c.rgb / c.a + vec3<f32>(noisy)), c.a);
 }
 
@@ -385,7 +380,7 @@ fn gradient_quad(in: GIn, full: bool) -> vec4<f32> {
         let c = gradients[in.instance].corners;
         return shade_exact(local, in.rect.zw, fill(in, full), border_color, in.params.yz, c[0], c[1]);
     }
-    // An inset shadow only in the full shader too (see shade_outside()).
+    // An inset shadow only in the full shader (see shade_outside()).
     if (!full) {
         return shade_outside(local, in.rect.zw, fill(in, full), border_color, in.params.xyz);
     }

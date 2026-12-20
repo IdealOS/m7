@@ -568,15 +568,16 @@ enum Pipe {
 
 /// Which pipeline draws gradient instance `quad`: corners of their own with
 /// no gradient, fs_exact; corners with a gradient, a gradient that needs the
-/// full shader ([`full_kind`]), grain, or an inset shadow (a gradient
-/// pipeline's only while plain quads are off), fs_full; the rest, fs_main.
-/// fs_main has no grain or inset shadows' code: with it, the Pi's GPU ran
-/// that shader on half the threads.
+/// full shader ([`full_kind`]), or an inset shadow (a gradient pipeline's only
+/// while plain quads are off), fs_full; the rest, fs_main. fs_main has no
+/// inset shadows' code, which cost every gradient's pixels on the Pi's GPU.
+/// Grain stays in fs_main: in fs_full, which the Pi runs on half the threads,
+/// a big grained gradient took 5 ms more a frame.
 fn gradient_pipe(quad: &GradientInstance) -> Pipe {
     let exact = quad.effects[1] >= EXACT_CORNERS;
     if exact && quad.params[3] == KIND_NONE {
         Pipe::Exact
-    } else if exact || full_kind(quad.params[3]) || quad.effects[0] > 0.0 || quad.params[1] == INSET {
+    } else if exact || full_kind(quad.params[3]) || quad.params[1] == INSET {
         Pipe::GradientFull
     } else {
         Pipe::Gradient
@@ -3768,16 +3769,16 @@ mod background_tests {
         QuadItem { gradient: q.gradient.map(|g| g.with_grain(grain)), ..q }
     }
 
-    /// A gradient quad takes fs_main, which has no grain or inset shadows'
-    /// code (with it, the Pi's GPU ran that shader on half the threads),
-    /// unless it has grain, is an inset shadow (with plain quads off), needs
-    /// the full shader or has corners of its own.
+    /// A gradient quad takes fs_main, which has no inset shadows' code,
+    /// unless it's an inset shadow (with plain quads off), needs the full
+    /// shader or has corners of its own. Grain stays in fs_main: in fs_full,
+    /// on half the Pi's threads, a big grained gradient cost 5 ms a frame.
     #[test]
-    fn grain_and_inset_shadows_take_the_full_gradient_shader() {
+    fn inset_shadows_take_the_full_gradient_shader() {
         let rect = Rect { x: 0.0, y: 0.0, w: 64.0, h: 48.0 };
         let pipe = |q: QuadItem| gradient_pipe(&GradientInstance::of(&q, 1.0));
         assert_eq!(pipe(gradient(rect, GREY, NAVY, 90.0)), Pipe::Gradient);
-        assert_eq!(pipe(grainy(rect, GREY, 0.5)), Pipe::GradientFull);
+        assert_eq!(pipe(grainy(rect, GREY, 0.5)), Pipe::Gradient);
         assert_eq!(pipe(QuadItem { blur: 8.0, ..quad(rect, GREY) }), Pipe::Gradient, "an outer shadow");
         let inset = Some(crate::scene::Inset { dx: 2.0, dy: 2.0, spread: 1.0 });
         assert_eq!(
