@@ -1,0 +1,3 @@
+/* Ask's look: the person's questions in tinted bubbles on the right, the answers as plain text. */
+.question { background: var(--surface-alt); border-radius: 14px; }
+.err { color: var(--danger); }
