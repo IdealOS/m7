@@ -23,7 +23,8 @@
 //!   with labels that draw (the first scene's labels have no height, so they
 //!   draw nothing), and at zoom 1 instead of 0.5, to split the drawing time; and how many
 //!   quads and curve instances (glyphs drawn from their curves) a frame drew,
-//!   and how many times the quad and backdrop shaders shaded each pixel.
+//!   how many times the quad and backdrop shaders shaded each pixel, and the
+//!   drawing time split into the renderer's CPU encoding and the GPU wait.
 //!
 //! `slug-bench --size 1280x720 --frames 30` changes the screen and how many
 //! frames each row times.
@@ -270,6 +271,10 @@ struct CanvasTimes {
     /// Mean quads and curve instances (glyphs drawn from their curves) a frame
     /// drew, from the renderer's stats.
     quads: usize,
+    /// Of the mean drawing time, the renderer on the CPU recording the frame's
+    /// GPU commands (text shaping included), and the wait for the GPU after.
+    encode: Duration,
+    gpu: Duration,
     /// Mean text items drawn a frame.
     texts: usize,
     curves: usize,
@@ -301,6 +306,7 @@ fn canvas_frames(gpu: &mut Offscreen, a: &Args, mix: CanvasMix, zoom: f32, zoomi
     }
     let (mut sums, mut worst, mut items) = ([Duration::ZERO; 3], Duration::ZERO, (0, usize::MAX));
     let (mut quads, mut texts, mut curves, mut shaded) = (0, 0, 0, 0u64);
+    let (mut encode, mut gpu_wait) = (Duration::ZERO, Duration::ZERO);
     for n in 0..a.frames {
         let t0 = Instant::now();
         let phase = (n as f32 * 0.15).sin();
@@ -315,6 +321,7 @@ fn canvas_frames(gpu: &mut Offscreen, a: &Args, mix: CanvasMix, zoom: f32, zoomi
         let stats = gpu.draw(&list, 1.0, WHITE, None).expect("draws");
         let t3 = Instant::now();
         (quads, texts) = (quads + stats.quads, texts + stats.texts);
+        (encode, gpu_wait) = (encode + gpu.timing.encode, gpu_wait + gpu.timing.gpu);
         (curves, shaded) = (curves + stats.curves, shaded + stats.shaded);
         for (sum, d) in sums.iter_mut().zip([t1 - t0, t2 - t1, t3 - t2]) {
             *sum += d;
@@ -328,6 +335,8 @@ fn canvas_frames(gpu: &mut Offscreen, a: &Args, mix: CanvasMix, zoom: f32, zoomi
         worst,
         items: (items.1, items.0),
         quads: quads / a.frames,
+        encode: encode / a.frames as u32,
+        gpu: gpu_wait / a.frames as u32,
         texts: texts / a.frames,
         curves: curves / a.frames,
         shaded: shaded as f64 / a.frames as f64 / (a.w as f64 * a.h as f64),
@@ -478,8 +487,19 @@ fn main() {
     // nothing: see `CanvasMix::Mixed`); the rest split it: the same grid all
     // rects, all labels, mixed with labels that draw, and at full size.
     println!(
-        "\n{:<36} {:>9} {:>9} {:>9} {:>9}  {:<11} {:>6} {:>6} {:>6} {:>7}",
-        "canvas", "input", "list", "draw", "worst", "items drawn", "quads", "texts", "curves", "shaded"
+        "\n{:<36} {:>9} {:>9} {:>9} {:>9}  {:<11} {:>6} {:>6} {:>6} {:>7} {:>9} {:>9}",
+        "canvas",
+        "input",
+        "list",
+        "draw",
+        "worst",
+        "items drawn",
+        "quads",
+        "texts",
+        "curves",
+        "shaded",
+        "encode",
+        "gpu"
     );
     let variants = [
         (CanvasMix::Mixed, 0.5, ""),
@@ -497,7 +517,7 @@ fn main() {
                 format!("{CANVAS_CHILDREN} children{what}, {}", if zooming { "zooming" } else { "panning" });
             let items = format!("{}-{}", t.items.0, t.items.1);
             println!(
-                "{name:<36} {:>9} {:>9} {:>9} {:>9}  {items:<11} {:>6} {:>6} {:>6} {:>6.2}x",
+                "{name:<36} {:>9} {:>9} {:>9} {:>9}  {items:<11} {:>6} {:>6} {:>6} {:>6.2}x {:>9} {:>9}",
                 ms(input),
                 ms(list),
                 ms(draw),
@@ -505,7 +525,9 @@ fn main() {
                 t.quads,
                 t.texts,
                 t.curves,
-                t.shaded
+                t.shaded,
+                ms(t.encode),
+                ms(t.gpu)
             );
         }
     }
