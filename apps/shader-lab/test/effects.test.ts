@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { CATEGORIES, formatValue, isEdited, isHeavy, isHex, matches, typedNumber, normalHex, notes, parseMeta, shaderParams, splitUnit, usesProgress, usesTime } from "../src/effects.ts";
+import { blurRadius, CATEGORIES, formatValue, isEdited, isHeavy, isHex, matches, typedNumber, normalHex, notes, parseMeta, shaderParams, splitUnit, usesProgress, usesTime } from "../src/effects.ts";
 
 const DIR = join(import.meta.dirname, "..", "..", "..", "crates", "compositor", "src", "effects");
 const library = readdirSync(DIR)
@@ -58,7 +58,9 @@ test("colours, numbers and notes", () => {
   assert.ok(usesTime("fn effect() { seconds(); }"));
   assert.ok(!usesTime("// seconds()\nfn effect() {}"), "a comment doesn't count");
   const blur = library.find((e) => e.file === "blur.wgsl")!.source;
-  assert.match(notes(blur).map((n) => n.text).join(" "), /64 texture reads/);
+  assert.match(notes(blur).map((n) => n.text).join(" "), /ahead of time/);
+  const worked = blur.replace("P.radius)", "P.radius * 2.0)");
+  assert.match(notes(worked).map((n) => n.text).join(" "), /64 texture reads/);
   const lens = library.find((e) => e.file === "lens.wgsl")!.source;
   assert.match(notes(lens).map((n) => n.text).join(" "), /pointer/);
   const wobbly = library.find((e) => e.file === "wobbly.wgsl")!.source;
@@ -67,7 +69,16 @@ test("colours, numbers and notes", () => {
 
 test("costs are told apart from the rest, and which effects play open and closed", () => {
   const blur = library.find((e) => e.file === "blur.wgsl")!.source;
-  assert.equal(notes(blur)[0].kind, "cost");
+  assert.ok(!isHeavy(blur), "a blur by one param is made ahead");
+  assert.equal(notes(blur.replace("P.radius)", "P.radius * 2.0)"))[0].kind, "cost");
+  for (const file of ["bloom.wgsl", "frosted.wgsl", "liquid_glass.wgsl"]) {
+    assert.ok(!isHeavy(library.find((e) => e.file === file)!.source), file);
+  }
+  const numbers = ["r", "s"];
+  assert.equal(blurRadius("return blurSrc(uv, P.r) + blurSrc(f(uv), P.r);", "blurSrc", numbers), "r");
+  assert.equal(blurRadius("return blurSrc(uv, P.r) + blurSrc(uv, P.s);", "blurSrc", numbers), null);
+  assert.equal(blurRadius("return blurSrc(uv, P.on);", "blurSrc", numbers), null);
+  assert.equal(blurRadius("return myblurSrc(uv, 3.0);", "blurSrc", numbers), "");
   const lens = library.find((e) => e.file === "lens.wgsl")!.source;
   assert.ok(notes(lens).every((n) => n.kind === "info"));
   const transitions = library.filter((e) => usesProgress(e.source)).map((e) => e.file).sort();
@@ -82,7 +93,8 @@ test("a label's unit", () => {
 
 test("heavy effects, edited params, typed numbers and the filter", () => {
   const src = (f: string) => library.find((e) => e.file === f)!.source;
-  assert.ok(isHeavy(src("frosted.wgsl")));
+  assert.ok(!isHeavy(src("frosted.wgsl")), "its blur is made ahead (#370)");
+  assert.ok(isHeavy(src("frosted.wgsl").replace("P.blur)", "P.blur * 2.0)")));
   assert.ok(!isHeavy(src("opacity.wgsl")));
   const { params } = parseMeta('// @param a f32 0 10 0.5 2 "A (px)"\n// @param b bool 0 "B"');
   assert.ok(!isEdited(params, {}));
