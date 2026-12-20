@@ -50,6 +50,7 @@ import {
   titleOf,
   type Conversation,
   type Install,
+  updateAvailable,
   type ModelDownload,
   type Message,
   type Phase,
@@ -99,6 +100,7 @@ await openWindow({ title: "Ask", width: 860, height: 640, style }, () => {
         setDownload(s.download ?? null);
       })
       .catch(() => setModel(undefined));
+  const update = () => updateAvailable(model(), download());
   const installModel = () => {
     if (installing) return;
     setInstall({ kind: "installing" });
@@ -278,9 +280,9 @@ await openWindow({ title: "Ask", width: 860, height: 640, style }, () => {
       max_w: 440,
     }),
     vstack(
-      { gap: 8, align: "center", hidden: () => model() !== null, max_w: 440 },
+      { gap: 8, align: "center", hidden: () => model() !== null && !update(), max_w: 440 },
       label({
-        text: () => installText(install(), download()),
+        text: () => installText(install(), download(), update()),
         class: () => (install().kind === "failed" || !download() ? "err" : ""),
         color: "$muted",
         align: "center",
@@ -288,7 +290,7 @@ await openWindow({ title: "Ask", width: 860, height: 640, style }, () => {
       hstack(
         { gap: 8 },
         button({
-          label: () => (install().kind === "failed" ? "Try again" : "Install the model"),
+          label: () => (install().kind === "failed" ? "Try again" : update() ? "Update the model" : "Install the model"),
           icon: "download",
           class: "primary",
           hidden: () => !download() || install().kind === "installing",

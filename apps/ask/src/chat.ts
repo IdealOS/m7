@@ -135,8 +135,14 @@ export interface ModelDownload {
 /** Where installing the model is. */
 export type Install = { kind: "idle" } | { kind: "installing" } | { kind: "failed"; message: string };
 
-/** The line beside the Install button. */
-export function installText(install: Install, download: ModelDownload | null): string {
+/** Whether `download` is a newer IdealOS model than `model`, the one there now:
+ * one IdealOS installed earlier, not one someone put there themselves. */
+export function updateAvailable(model: string | null | undefined, download: ModelDownload | null): boolean {
+  return !!model && !!download && !download.installed && model !== download.file && model.startsWith("idealos-");
+}
+
+/** The line beside the Install button; `update` when a model is there already. */
+export function installText(install: Install, download: ModelDownload | null, update = false): string {
   const mb = download ? `${Math.round(download.size / 1_000_000)} MB` : "";
   switch (install.kind) {
     case "installing":
@@ -144,6 +150,7 @@ export function installText(install: Install, download: ModelDownload | null): s
     case "failed":
       return `Installing the model failed: ${install.message}`;
     case "idle":
+      if (update) return `A newer model can summarize too: ${mb} from GitHub, in place of the one you have.`;
       return download ? `Install IdealOS's model from GitHub: ${mb}, kept on this computer.` : "No language model is installed yet.";
   }
 }

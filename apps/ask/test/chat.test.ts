@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerNote, conversationOf, failureText, forModel, phaseAfter, phaseText, textOf, titleOf, installText } from "../src/chat.ts";
+import { answerNote, conversationOf, failureText, forModel, phaseAfter, phaseText, textOf, titleOf, installText, updateAvailable } from "../src/chat.ts";
 
 test("a title is the first question's first line, cut at a word", () => {
   assert.equal(titleOf("  What is a Raspberry Pi?\nAnd more"), "What is a Raspberry Pi?");
@@ -59,9 +59,18 @@ test("an answer's note says how long it took and whether it was stopped", () => 
 });
 
 test("the install line says how big the model is and what went wrong", () => {
-  const d = { file: "idealos-0.8b-q4_0.gguf", size: 501_450_368, installed: false };
+  const d = { file: "idealos-0.8b-v2-q4_0.gguf", size: 501_450_368, installed: false };
   assert.match(installText({ kind: "idle" }, d), /501 MB/);
   assert.match(installText({ kind: "installing" }, d), /Fetching.*501 MB/);
   assert.match(installText({ kind: "failed", message: "no network" }, d), /no network/);
   assert.equal(installText({ kind: "idle" }, null), "No language model is installed yet.");
+});
+
+test("a newer IdealOS model is offered in place of the old one, not of someone's own", () => {
+  const d = { file: "idealos-0.8b-v2-q4_0.gguf", size: 501_450_368, installed: false };
+  assert.equal(updateAvailable("idealos-0.8b-q4_0.gguf", d), true);
+  assert.equal(updateAvailable("idealos-0.8b-v2-q4_0.gguf", { ...d, installed: true }), false);
+  assert.equal(updateAvailable("my-own.gguf", d), false);
+  assert.equal(updateAvailable(null, d), false);
+  assert.match(installText({ kind: "idle" }, d, true), /newer model.*501 MB/);
 });
