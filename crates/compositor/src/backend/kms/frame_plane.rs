@@ -352,15 +352,16 @@ impl FramePlane {
         }
         let (i, still_showing) = self.draw_target(flips_done);
         if self.drawing.is_none() && !still_showing {
-            if bg.particles.is_none() {
+            if !bg.animated() {
                 // A still one is waited for, drawn once: nothing else may come to
                 // show it.
                 self.start_draw(card, target, bg, scale, size, i)?;
                 target.wait_all()?;
                 self.collect(target);
             } else {
-                // Snow comes again soon enough: drawn after this iteration's
-                // commit (FramePlane::draw_deferred), so it doesn't delay it.
+                // Snow, or the globe's next step, comes again soon enough: drawn
+                // after this iteration's commit (FramePlane::draw_deferred), so it
+                // doesn't delay it.
                 self.deferred = Some((bg.clone(), scale, size));
             }
         }

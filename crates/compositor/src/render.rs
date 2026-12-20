@@ -858,6 +858,9 @@ pub struct Renderer {
 
     image_pipeline: wgpu::RenderPipeline,
     /// Shader nodes' effects, rendered into textures drawn as images.
+    /// Layers drawn elsewhere (the background plane's), whose pictures and shader
+    /// textures frames keep though they don't draw them ([`Renderer::hold`]).
+    held: Vec<crate::scene::Layer>,
     shaders: crate::shader::ShaderRunner,
     image_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
@@ -1470,6 +1473,7 @@ impl Renderer {
             border_instances,
             image_pipeline,
             shaders: crate::shader::ShaderRunner::new(device),
+            held: Vec::new(),
             image_layout,
             sampler,
             image_instances,
@@ -2068,6 +2072,11 @@ impl Renderer {
     }
 
     fn end_frame(&mut self) {
+        let held = std::mem::take(&mut self.held);
+        for l in &held {
+            self.keep(l);
+        }
+        self.held = held;
         self.alias_globals.retain(|_, g| g.2);
         self.xf_globals.retain(|_, g| g.2);
         self.images.retain(|_, gpu| gpu.used);
@@ -2081,6 +2090,13 @@ impl Renderer {
         self.texts.retain(|_, c| c.used);
         self.atlas.trim();
         self.curves.end_frame();
+    }
+
+    /// Keep what `layers` draw (their pictures, shader textures and text) through
+    /// every frame from now on, though frames leave them out: the background
+    /// plane draws them (the globe's maps needn't be uploaded again each step).
+    pub fn hold(&mut self, layers: Vec<crate::scene::Layer>) {
+        self.held = layers;
     }
 
     /// Keep `layer`'s uploaded images and shaped text through this frame although it

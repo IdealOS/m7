@@ -402,6 +402,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // Snow on its plane is cheap enough to fall at its own rate, also while
             // a window is moved, and steps without the scene (plane_snow below).
             let on_plane = plane_bg.filter(|_| elsewhere);
+            // Its pictures stay uploaded while frames leave them out.
+            target.hold(on_plane.as_ref().map(|b| b.list().layers).unwrap_or_default());
             desktop.set_background_on_plane(on_plane.as_ref().map(|b| b.scale(1.0)));
             plane_snow = on_plane.filter(|b| b.particles.is_some());
             if elsewhere != target.transparent_backdrop() {
