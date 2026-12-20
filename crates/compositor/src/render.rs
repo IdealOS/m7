@@ -1943,13 +1943,6 @@ impl Renderer {
         self.curves.swap_instances(&mut set.curve_instances);
     }
 
-    /// How many [`DrawSet`]s the renderer has besides the one in use: one for each
-    /// draw past the first recorded for one submit, at most, kept for the next frame.
-    #[cfg(test)]
-    pub(crate) fn spare_sets(&self) -> usize {
-        self.spare_sets.len() + self.used_sets.len()
-    }
-
     /// Start a frame: images and shaped text not drawn (or kept) before
     /// [`Renderer::end_frame`] are let go then.
     fn begin_frame(&mut self) {
