@@ -272,3 +272,31 @@ fn the_wheel_over_a_scroll_view_on_a_canvas_scrolls_it_not_the_canvas() {
     assert!(prop(&d, scroll, "_scroll").as_f64().unwrap_or(0.0) > 0.0, "the scroll view scrolled");
     assert!(prop(&d, c, "_view").is_null());
 }
+
+/// Panning a canvas looks for a table row to hover (rows that moved under the
+/// pointer) only if the canvas holds a table, even inside a group: that look
+/// walks all the canvas's children, most of a pan's input time with thousands.
+#[test]
+fn a_canvas_holds_a_table_only_if_one_is_among_its_children() {
+    let mut d = desk();
+    let columns = json!([{"key": "title", "title": "Title", "width": 200}]);
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "canvas", "props": {"x": 0, "y": 0, "w": 400, "h": 260}},
+        {"op": "create", "id": 3, "type": "group", "props": {"x": 0, "y": 100, "w": 300, "h": 140}},
+        {"op": "create", "id": 4, "type": "vlist", "props": {
+            "x": 0, "y": 0, "w": 300, "h": 140, "count": 20, "row_height": 20, "columns": columns}},
+        {"op": "create", "id": 5, "type": "canvas", "props": {"x": 0, "y": 0, "w": 400, "h": 260}},
+        {"op": "create", "id": 6, "type": "vlist", "props": {"x": 0, "y": 0, "w": 300, "h": 140, "count": 20}},
+        {"op": "create", "id": 7, "type": "rect", "props": {"x": 10, "y": 10, "w": 40, "h": 20}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 4, "index": 0},
+        {"op": "insert", "parent": 1, "child": 5, "index": 1},
+        {"op": "insert", "parent": 5, "child": 6, "index": 0},
+        {"op": "insert", "parent": 5, "child": 7, "index": 1}
+    ]);
+    let w = open(&mut d, 7, ops);
+    d.relayout();
+    assert!(d.holds_table(global(&d, w, 2)), "a table in a group in it");
+    assert!(!d.holds_table(global(&d, w, 5)), "a plain list and a rect aren't tables");
+}
