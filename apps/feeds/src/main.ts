@@ -14,6 +14,7 @@
 import style from "./style.css";
 import {
   button,
+  checkbox,
   db,
   each,
   effect,
@@ -66,7 +67,21 @@ import {
 } from "./feeds.ts";
 
 /** An item's fields the lists and the reader follow: everything but its HTML. */
-const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read", "starred", "htmlImages", "htmlImagesTooBig"];
+const ITEM_FIELDS = [
+  "feed",
+  "key",
+  "title",
+  "link",
+  "author",
+  "date",
+  "summary",
+  "read",
+  "starred",
+  "htmlImages",
+  "htmlImagesTooBig",
+  "fullArticle",
+  "articleError",
+];
 const FEED_ROW = 30;
 /** An item's row: three lines (feed and when, the title, the summary). */
 const ITEM_ROW = 78;
@@ -342,6 +357,14 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
     hstack(
       { gap: 8, align: "center", padding: [0, 10, 6, 10], hidden: () => !chosenFeed() },
       label({ text: () => chosenFeed()?.url ?? "", size: 12, color: "$muted", grow: 1, truncate: true }),
+      checkbox({
+        label: "Full articles",
+        checked: () => chosenFeed()?.fullArticles ?? false,
+        onChange: (on) => {
+          const f = chosenFeed();
+          if (f) void db.update(f.id, { fullArticles: on }).catch((e: Error) => setProblem(e.message));
+        },
+      }),
       button({ label: "Unsubscribe", hidden: () => confirming() !== null, onClick: () => setConfirming(chosenFeed()?.id ?? null) }),
     ),
     hstack(
@@ -388,6 +411,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
     const [tree, setTree] = signal<unknown>(null);
     effect(() => {
       const id = it().id;
+      it().fullArticle; // fetched again when the full article comes
       db.get(id).then(
         (doc) => {
           if (it().id === id) setTree(doc.data.htmlTree ?? null);
@@ -438,6 +462,17 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
         () => set("failed"),
       );
     };
+    // The full article from its own page, fetched by feedd when asked.
+    const [articleLoading, setArticleLoading] = signal(false);
+    const loadArticle = () => {
+      if (untrack(articleLoading)) return;
+      const id = it().id;
+      setArticleLoading(true);
+      request("feed", "load_article", { item: id }, { timeoutMs: 60_000 }).then(
+        () => setArticleLoading(false),
+        () => setArticleLoading(false), // its articleError says why
+      );
+    };
     return vstack(
       { grow: 1 },
       hstack(
@@ -446,6 +481,12 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
         button({ icon: "star", label: () => (it().starred ? "Unstar" : "Star"), class: () => (it().starred ? "primary" : ""), onClick: () => star(it().id, !it().starred) }),
         button({ icon: "globe", label: "Open in Web", hidden: () => webLink(it().link) === null, onClick: () => openInWeb(webLink(it().link)) }),
         button({ icon: "copy", label: "Copy link", hidden: () => it().link === "", onClick: () => void setClipboard(it().link) }),
+        button({
+          icon: "book-open",
+          label: () => (articleLoading() ? "Loading article…" : "Full article"),
+          hidden: () => it().fullArticle || webLink(it().link) === null,
+          onClick: loadArticle,
+        }),
       ),
       hstack(
         { gap: 8, align: "center", padding: [0, 14, 8, 14], hidden: () => shownLink() === null },
@@ -458,6 +499,7 @@ win = await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () =
         { grow: 1, gap: 10, padding: [0, 14, 14, 14] },
         label({ text: () => it().title || "(no title)", size: 20, weight: "bold" }),
         label({ text: () => byline(it(), feedById(it().feed)), size: 12, color: "$muted" }),
+        label({ text: () => `Couldn’t load the full article: ${it().articleError}`, size: 12, class: "err", hidden: () => it().fullArticle || it().articleError === "" }),
         label({ text: () => it().summary || "(no text)", hidden: () => tree() !== null }),
         html({ doc: tree, followTheme: true, images, largeImages, onLoadImage: loadImage, source: () => `feeds ${it().id}`, hidden: () => tree() === null, onLink: (l) => openInWeb(webLink(l.href)) }),
       ),

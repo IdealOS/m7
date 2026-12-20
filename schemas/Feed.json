@@ -10,7 +10,8 @@
     "title": { "type": "string", "maxLength": 1000, "description": "The feed's title, or the user's name for it." },
     "link": { "type": "string", "maxLength": 4096, "description": "The site the feed belongs to." },
     "description": { "type": "string", "maxLength": 10000 },
-    "error": { "type": "string", "description": "Why the last fetch failed, in words for the user; absent once one works." }
+    "error": { "type": "string", "description": "Why the last fetch failed, in words for the user; absent once one works." },
+    "fullArticles": {"type": "boolean", "description": "Show each item as the full article from its own web page (reader mode), fetched by feedd as items arrive, rather than what the feed carries. For feeds that carry only a summary."}
   },
   "x-indexes": ["url"]
 }

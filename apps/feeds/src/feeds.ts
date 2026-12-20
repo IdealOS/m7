@@ -17,6 +17,8 @@ export interface Feed {
   description: string;
   /** Why the last fetch failed, in words for the user. */
   error: string;
+  /** Its items are shown as the full articles from their own pages. */
+  fullArticles: boolean;
 }
 
 /** A `FeedItem` document, without its HTML. */
@@ -36,6 +38,10 @@ export interface Item {
   /** Its pictures too big for feedd to fetch unasked: sizes in bytes (0 if
    * unknown) by URL. The page offers to load each. */
   tooBig: Record<string, number>;
+  /** Its HTML is the full article from its own page (reader mode). */
+  fullArticle: boolean;
+  /** Why its full article couldn't be had. */
+  articleError: string;
 }
 
 /** What the sidebar can show: every feed's items, or one feed's. */
@@ -55,6 +61,7 @@ export function feedOf(d: Doc): Feed {
     link: str(d.data.link),
     description: str(d.data.description),
     error: str(d.data.error),
+    fullArticles: d.data.fullArticles === true,
   };
 }
 
@@ -71,6 +78,8 @@ export function itemOf(d: Doc): Item {
     starred: d.data.starred === true,
     images: htmlImages(d.data.htmlImages),
     tooBig: tooBigImages(d.data.htmlImagesTooBig),
+    fullArticle: d.data.fullArticle === true,
+    articleError: str(d.data.articleError),
   };
 }
 
