@@ -109,21 +109,21 @@ impl Plane {
                     layers: Vec::new(),
                 };
                 let at = if *fresh { fresh_pic } else { self.picture.clone().unwrap() };
-                let region: Vec<Rect> = rects.iter().filter_map(|r| at.px(*r)).collect();
+                // As the Pi draws it, through aliases of the buffer: each part is
+                // cleared whole, then drawn. With nothing to draw, it's only read
+                // back (with the whole list, as an empty one is a new frame).
+                let (list, parts) = at.drawing(&lift.layers, rects, true);
+                let nothing = parts.as_ref().is_some_and(Vec::is_empty);
+                let list = if nothing { at.list(&lift.layers) } else { list };
+                let damage = parts.map(|parts| {
+                    if nothing {
+                        return vec![Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }];
+                    }
+                    parts.iter().map(|&p| crate::alias::logical(p, 1.0)).collect()
+                });
                 let mut pixels = Vec::new();
-                // As the backend draws it: only the items in the rects. With none
-                // (nothing to draw, only reading the buffer back), the whole list,
-                // as an empty one is drawn as a new frame.
-                let list = if region.is_empty() {
-                    at.list(&lift.layers)
-                } else {
-                    at.list_within(&lift.layers, rects)
-                };
-                // Nothing to draw still reads the buffer back.
-                let damage =
-                    if region.is_empty() { vec![Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }] } else { region };
                 self.buffer
-                    .render(&list, 1.0, lift.fill, Some(&damage), |r| pixels.extend_from_slice(r))
+                    .render(&list, 1.0, lift.fill, damage.as_deref(), |r| pixels.extend_from_slice(r))
                     .unwrap();
                 self.picture = canvas_plane::drawn(self.picture.take(), &plan, &lift, BUFFER);
                 let shown = canvas_plane::show(self.picture.as_ref().unwrap(), &lift, 1.0);
@@ -206,6 +206,64 @@ fn panning_past_the_pictures_edge_draws_a_new_one_that_still_matches() {
         fresh += usize::from(drawn_area(&f).0);
     }
     assert!(fresh > 0, "720 px of panning passes a margin of about 150");
+}
+
+#[test]
+fn panning_both_ways_at_once_keeps_whats_between_the_strips() {
+    // The strips on two sides meet in a corner, so their aliases overlap and are
+    // made one, over most of the picture: all of that is cleared, so it all has to
+    // be drawn again, not only what's in the strips.
+    let mut d = desk();
+    big_canvas(&mut d);
+    let Some(mut p) = Plane::new() else { return };
+    p.frame(&mut d);
+    for (step, (dx, dy)) in [(7.0, 5.0), (9.0, 3.0), (-20.0, 4.0), (3.0, -14.0)].into_iter().enumerate() {
+        d.input(Input::Scroll { dx, dy });
+        let f = p.frame(&mut d);
+        assert_eq!(f.differ, 0, "pan {step}");
+        assert!(!drawn_area(&f).0, "pan {step} keeps its picture");
+    }
+}
+
+#[test]
+fn dragging_its_window_moves_the_plane_and_draws_nothing_into_it() {
+    let mut d = desk();
+    let (w, c, _) = big_canvas(&mut d);
+    // Type Lab's fitted zoom, no power of two: where the canvas shows then comes
+    // out a rounding error apart from one window position to the next.
+    d.set(c, json!({"_view": {"x": -40, "y": -40, "zoom": 900.0 / 1680.0}}));
+    let Some(mut p) = Plane::new() else { return };
+    p.frame(&mut d);
+    let frame = d.apps.frame_of(w).unwrap();
+    let at = d.scene.screen_rects()[&frame].0;
+    let from = (at.x + 200.0, at.y + 12.0);
+    d.input(Input::MotionTo { x: from.0, y: from.1 });
+    d.input(Input::Button { pressed: true });
+    let mut places = HashSet::new();
+    let (mut wiped, mut drew, mut scaled) = (Vec::new(), Vec::new(), Vec::new());
+    for step in 1..60 {
+        let t = step as f32;
+        d.input(Input::MotionTo { x: from.0 + (t * 7.0) % 311.0, y: from.1 + (t * 5.0) % 97.0 });
+        let f = p.frame(&mut d);
+        if f.differ > 0 {
+            wiped.push((step, f.differ));
+        }
+        if drawn_area(&f) != (false, 0.0) {
+            drew.push(step);
+        }
+        // Exactly unscaled, from whole pixels: a source a hair narrower than
+        // where it goes has the display scale it.
+        let (src, dest) = f.scaled.expect("on its plane");
+        if (src[2], src[3]) != (dest[2] as f32, dest[3] as f32) || src[0].fract() + src[1].fract() != 0.0 {
+            scaled.push((step, src));
+        }
+        places.insert((dest[0], dest[1]));
+    }
+    assert_eq!(wiped, [], "steps, and pixels that aren't what the GPU draws");
+    assert_eq!(drew, [0; 0], "steps that drew, though nothing in the canvas changed");
+    assert_eq!(scaled, [], "steps shown scaled");
+    d.input(Input::Button { pressed: false });
+    assert!(places.len() > 40, "it moved: {}", places.len());
 }
 
 #[test]

@@ -33,7 +33,7 @@ use super::window_plane::{PlaneBuffer, free, make};
 use crate::alias::{self, PxRect};
 use crate::canvas_plane::{Lift, Picture, Plan, drawn, plan, show};
 use crate::headless::Offscreen;
-use crate::render::{Alias, FrameStats, scissor};
+use crate::render::{Alias, FrameStats};
 
 /// How many buffers it draws into, in turn.
 const BUFFERS: usize = 3;
@@ -268,16 +268,17 @@ impl CanvasPlane {
                 layers: Vec::new(),
             },
         };
-        let region: Vec<crate::scene::Rect> = rects.iter().filter_map(|r| at.px(*r)).collect();
-        if !region.is_empty() {
-            let list = at.list_within(&lift.layers, rects);
+        let (list, parts) = at.drawing(&lift.layers, rects, self.aliases.is_some());
+        if parts.as_ref().is_none_or(|p| !p.is_empty()) {
             let view = &self.buffers[i].as_ref().expect("made").memory.view;
-            draw_picture(target, view, &mut self.aliases, i, size, &list, lift.fill, &region)?;
+            draw_picture(target, view, &mut self.aliases, i, size, &list, lift.fill, parts.as_deref())?;
             let t = target.aside_timing;
-            let px: f64 = region.iter().map(|r| f64::from(r.w * r.h)).sum();
+            let whole = [[0, 0, size.0, size.1]];
+            let drawn = parts.as_deref().unwrap_or(&whole);
+            let px: u64 = drawn.iter().map(|r| u64::from(r[2]) * u64::from(r[3])).sum();
             let d = &mut self.drawn[usize::from(*fresh)];
             d.0 += 1;
-            d.1 += px as u64;
+            d.1 += px;
             d.2 += t.encode.as_secs_f64() * 1000.0;
             d.3 += t.gpu.as_secs_f64() * 1000.0;
         }
@@ -437,8 +438,9 @@ impl CanvasPlane {
     }
 }
 
-/// Draw `region` (buffer px) of `list` into buffer `buffer` (`view`, `size`),
-/// through aliases where it can.
+/// Draw `list` into `parts` of buffer `buffer` (`view`, `size`; `None`, all of
+/// it), each cleared first, as [`Picture::drawing`] says: through aliases where it
+/// can.
 #[allow(clippy::too_many_arguments)]
 fn draw_picture(
     target: &mut Offscreen,
@@ -448,16 +450,14 @@ fn draw_picture(
     size: (u32, u32),
     list: &crate::scene::DrawList,
     clear: crate::scene::Rgba,
-    region: &[crate::scene::Rect],
+    parts: Option<&[PxRect]>,
 ) -> Result<FrameStats, String> {
-    let Some(a) = aliases.as_mut() else {
-        return target.render_aside_in(view, size, list, 1.0, clear, Some(region));
+    let region: Option<Vec<crate::scene::Rect>> =
+        parts.map(|parts| parts.iter().map(|&p| alias::logical(p, 1.0)).collect());
+    let (Some(a), Some(rects)) = (aliases.as_mut(), parts) else {
+        return target.render_aside_in(view, size, list, 1.0, clear, region.as_deref());
     };
-    let scissors: Vec<PxRect> = region.iter().filter_map(|r| scissor(*r, 1.0, size)).collect();
-    let Some(rects) = alias::plan(&scissors, size) else {
-        return target.render_aside_in(view, size, list, 1.0, clear, None);
-    };
-    match a.views(target, buffer, &rects) {
+    match a.views(target, buffer, rects) {
         Ok(views) => {
             let through: Vec<Alias> =
                 rects.iter().zip(&views).map(|(&rect, view)| Alias { rect, view }).collect();
@@ -468,7 +468,7 @@ fn draw_picture(
                 log::warn!("kms: {e}; canvas pictures drawn with scissors from now on");
                 *aliases = None;
             }
-            target.render_aside_in(view, size, list, 1.0, clear, Some(region))
+            target.render_aside_in(view, size, list, 1.0, clear, region.as_deref())
         }
     }
 }
