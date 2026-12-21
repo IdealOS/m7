@@ -3338,8 +3338,8 @@ impl Renderer {
         for run in runs {
             match run {
                 CurveRun::Curves(r) => self.curves.draw(pass, globals, &self.paints.curves, r.clone()),
-                CurveRun::Stills(r) => self.stills.draw(pass, upright, r.clone(), false),
-                CurveRun::Scaled(r) => self.stills.draw(pass, upright, r.clone(), true),
+                CurveRun::Stills(r) => self.stills.draw(pass, upright, r.clone(), crate::stills::From::Exact),
+                CurveRun::Scaled(r, from) => self.stills.draw(pass, upright, r.clone(), *from),
             }
         }
     }
@@ -3579,7 +3579,7 @@ enum CurveRun {
     /// Copied from where they're kept ([`crate::stills`]).
     Stills(std::ops::Range<u32>),
     /// The same, at another size.
-    Scaled(std::ops::Range<u32>),
+    Scaled(std::ops::Range<u32>, crate::stills::From),
 }
 
 /// A frame's curves, as each is to be drawn.
@@ -3612,7 +3612,7 @@ impl StillRuns {
         };
         // The overlay shows what's drawn by curves, still or not.
         let how = match instance.glyph[2] & 1 {
-            0 => kept.how(key, &instance, xf, self.size, paint, zooming > 0),
+            0 => kept.how(key, &instance, xf, self.size, paint, zooming),
             _ => How::Curves,
         };
         let still = match how {
@@ -3626,12 +3626,12 @@ impl StillRuns {
                 }
                 return;
             }
-            How::Scaled(scaled) => {
+            How::Scaled(scaled, from) => {
                 let at = self.scaled.len() as u32;
                 self.scaled.push(scaled);
                 match runs.last_mut() {
-                    Some(CurveRun::Scaled(r)) if r.end == at => r.end += 1,
-                    _ => runs.push(CurveRun::Scaled(at..at + 1)),
+                    Some(CurveRun::Scaled(r, f)) if r.end == at && *f == from => r.end += 1,
+                    _ => runs.push(CurveRun::Scaled(at..at + 1, from)),
                 }
                 return;
             }

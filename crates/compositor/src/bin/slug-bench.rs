@@ -416,16 +416,16 @@ fn row_kept(gpu: &mut Offscreen, a: &Args, name: &str, scene: &dyn Fn() -> DrawL
 /// the frames after it stops: those drawing it sharp, and the one it settles in.
 fn rows_zoomed(gpu: &mut Offscreen, a: &Args, name: &str, scene: &dyn Fn(f32) -> DrawList) {
     let zoom = |n: usize| 2f32.powf(-(n as f32 / a.frames as f32 * std::f32::consts::TAU).cos());
-    let at = |k: f32, zooming: bool| {
+    let at = |k: f32, zooming: u32| {
         let mut l = scene(k);
-        l.layers.iter_mut().for_each(|l| l.zooming = u32::from(zooming));
+        l.layers.iter_mut().for_each(|l| l.zooming = zooming);
         l
     };
     for (way, on) in [("curves", false), ("scaled", true)] {
         gpu.set_still_curves(on);
         // At rest first, long enough to be kept.
-        time(gpu, 20, |_| at(zoom(0), false));
-        let t = time(gpu, a.frames, |n| at(zoom(n), true));
+        time(gpu, 20, |_| at(zoom(0), 0));
+        let t = time(gpu, a.frames, |n| at(zoom(n), 1));
         let stopped = zoom(a.frames + 5);
         let mut draw = |zooming| {
             let list = at(stopped, zooming);
@@ -435,13 +435,13 @@ fn rows_zoomed(gpu: &mut Offscreen, a: &Args, name: &str, scene: &dyn Fn(f32) ->
         };
         let (mut sharpening, mut worst) = (0, std::time::Duration::ZERO);
         while on && sharpening < 200 {
-            let (took, soft) = draw(true);
+            let (took, soft) = draw(2 + sharpening);
             (sharpening, worst) = (sharpening + 1, worst.max(took));
             if soft == 0 {
                 break;
             }
         }
-        let settles = ms(draw(false).0);
+        let settles = ms(draw(0).0);
         let note = format!("sharp in {sharpening} frames, worst {}; settles in {settles}", ms(worst));
         row(name, way, t, &note);
     }
