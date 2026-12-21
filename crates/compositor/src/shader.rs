@@ -1361,7 +1361,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
     /// The globe effect at 80x80 over a day map whose western half is red and
     /// eastern half green, and night lights all blue, lit by a sun overhead at
     /// (0, `sun_lon`) and seen from (0, 0).
-    fn globe(sun_lon: f32) -> Option<crate::headless::Image> {
+    fn globe_layer(sun_lon: f32) -> crate::scene::Layer {
         let (red, green) = ([255, 0, 0, 255], [0, 255, 0, 255]);
         let row = [[red; 4], [green; 4]].concat();
         let day = Arc::new(Image { width: 8, height: 2, rgba: [row.clone(), row].concat().concat() });
@@ -1387,7 +1387,13 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             turn: 0,
             shader: Some(Arc::new(spec)),
         });
-        let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
+        layer
+    }
+
+    /// [`globe_layer`] drawn, or `None` without a GPU.
+    fn globe(sun_lon: f32) -> Option<crate::headless::Image> {
+        let layers = vec![globe_layer(sun_lon)];
+        let list = crate::scene::DrawList { layers, ..Default::default() };
         match crate::headless::render(&list, 80, 80, 1.0) {
             Ok(img) => Some(img),
             Err(e) if e.starts_with("no GPU adapter") => {
@@ -1414,6 +1420,67 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
         assert!(r > 150 && g < 30 && b < 30, "the day side, west: {:?}", img.pixel(20, 40));
         let [r, g, b, _] = img.pixel(60, 40);
         assert!(b > 150 && r < 30 && g < 30, "the night side, east: {:?}", img.pixel(60, 40));
+    }
+
+    /// On the background plane, step after step with frames between that leave it
+    /// out, the globe looks as it does drawn with the frame.
+    #[test]
+    fn the_globe_on_the_background_plane_looks_as_it_does_in_the_frame() {
+        use crate::bg_plane::{PlaneBackground, leave_out};
+        use crate::scene::{DrawList, Layer, Rect, Rgba};
+        let screen = Rect { x: 0.0, y: 0.0, w: 80.0, h: 80.0 };
+        let full = |sun: f32| {
+            let mut list = DrawList::default();
+            for (key, rect, color) in [
+                (9, screen, Rgba([2, 4, 10, 255])),
+                (7, Rect { x: 10.0, y: 30.0, w: 20.0, h: 20.0 }, Rgba([200, 200, 200, 255])),
+            ] {
+                let quad = crate::scene::QuadItem {
+                    rect,
+                    color,
+                    border_color: Rgba::TRANSPARENT,
+                    border_width: 0.0,
+                    radius: 0.0,
+                    clip: screen,
+                    gradient: None,
+                    blur: 0.0,
+                    border_gradient: None,
+                    square: 0,
+                    inset: None,
+                    corners: None,
+                    dash: crate::scene::Dash::Solid,
+                };
+                list.layers.push(Layer { key: (key, 0), quads: vec![quad], ..Layer::default() });
+            }
+            list.layers.insert(1, Layer { key: (1, 0), ..globe_layer(sun) });
+            list
+        };
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let Ok(mut target) = crate::headless::Offscreen::new(80, 80, format) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let mut draw = |list: &DrawList, transparent: bool, hold: Vec<Layer>| {
+            target.set_transparent_backdrop(transparent);
+            target.hold(hold);
+            let mut pixels = Vec::new();
+            target.render(list, 1.0, Rgba::BLACK, None, |r| pixels.extend_from_slice(r)).unwrap();
+            pixels
+        };
+        for sun in [90.0, -90.0, 0.0] {
+            let list = full(sun);
+            let want = draw(&list, false, vec![]);
+            let bg = PlaneBackground::of(&list, (80, 80), 1.0, Some(1)).expect("the plane holds it");
+            let mut rest = list.clone();
+            leave_out(&mut rest, Some(1));
+            let frame = draw(&rest, true, bg.list().layers);
+            let plane = draw(&bg.list(), false, bg.list().layers);
+            assert_eq!(frame[3], 0, "the frame is clear where the background shows");
+            for (i, w) in want.chunks(4).enumerate() {
+                let (f, p) = (&frame[i * 4..][..4], &plane[i * 4..][..4]);
+                let shown = if f[3] == 0 { p } else { f };
+                assert_eq!(shown, w, "sun over {sun}, pixel {}, {}", i % 80, i / 80);
+            }
+        }
     }
 
     /// GLOBE_MAPS=dir (with day.jpg and night.jpg, as tools/install-globe-imagery

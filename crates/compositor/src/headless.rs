@@ -654,6 +654,12 @@ impl Offscreen {
         (stats, done)
     }
 
+    /// Keep what `layers` draw through frames that leave them out
+    /// ([`crate::render::Renderer::hold`]).
+    pub fn hold(&mut self, layers: Vec<crate::scene::Layer>) {
+        self.renderer.hold(layers);
+    }
+
     /// Let wgpu see what the GPU has finished, without waiting.
     pub fn poll(&self) {
         let _ = self.device.poll(wgpu::PollType::Poll);

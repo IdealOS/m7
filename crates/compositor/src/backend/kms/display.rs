@@ -951,8 +951,9 @@ impl Display {
         let Some(bg) = bg.filter(|_| f.on() && frame_size == mode) else { return false };
         let (at, size) = if scales { (bg.scale(scale), bg.buffer_size(mode, scale)) } else { (scale, mode) };
         // A still background is drawn now, into the buffer the latest commit took
-        // off screen once that flips; snow, which comes again, is drawn next time.
-        if bg.particles.is_none()
+        // off screen once that flips; snow or the globe, which come again, are drawn
+        // next time.
+        if !bg.animated()
             && f.needs_flip_for(bg, at, self.flips_done)
             && let Err(e) = self.wait_for_flip()
         {

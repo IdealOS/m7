@@ -2,9 +2,13 @@
 //!
 //! The plane under the frame shows the desktop's background: its full-screen first
 //! quad (a colour or any opaque gradient, repeating and conic ones too, with grain),
-//! the photo over it, and snow (#716). It's drawn into the plane's own buffers when
+//! the photo or the globe over it, and snow (#716). It's drawn into the plane's own buffers when
 //! it changes, at its own rate, and the frame leaves it out: snow falling, or a
 //! gradient drifting, then redraws none of the windows.
+//!
+//! The globe (#111) turns every few seconds: on the plane a step redraws only the
+//! plane's buffer, put off until after the frame's commit as snow's steps are, and
+//! no part of the frame.
 //!
 //! Snow is drawn at half size and scaled up by the display hardware ([`HALF`]): it
 //! costs the GPU a quarter of the pixels, and soft falling flakes don't need more.
@@ -28,7 +32,7 @@ pub const HALF: f32 = 0.5;
 pub struct PlaneBackground {
     /// The desktop's full-screen first quad.
     pub quad: QuadItem,
-    /// The photo over it, if there is one.
+    /// The photo over it, or the globe (a shader node's picture), if there is one.
     pub photo: Option<ImageItem>,
     /// Snow over both.
     pub particles: Option<Particles>,
@@ -54,6 +58,12 @@ impl PlaneBackground {
             Some(_) => return None,
         };
         Some(PlaneBackground { quad: quad.clone(), photo, particles: list.particles })
+    }
+
+    /// Whether it changes by itself (snow falling, the globe turning), so a new
+    /// step is drawn after the frame's commit rather than waited for.
+    pub fn animated(&self) -> bool {
+        self.particles.is_some() || self.photo.as_ref().is_some_and(|p| p.shader.is_some())
     }
 
     /// The scale it's drawn at on the plane, the frame's being `scale`: half that
@@ -91,6 +101,7 @@ impl PlaneBackground {
                     && a.uv == b.uv
                     && a.turn == b.turn
                     && a.radius == b.radius
+                    && a.shader == b.shader
                     && match (&a.pixels, &b.pixels) {
                         (Some(x), Some(y)) => Arc::ptr_eq(x, y),
                         (None, None) => true,
@@ -134,14 +145,15 @@ fn alone(l: &Layer) -> bool {
     l.quads.len() == 1 && l.texts.is_empty() && l.images.is_empty() && l.paths.is_empty()
 }
 
-/// The layer is one still picture from a blob, and nothing else.
+/// The layer is one picture, a still one from a blob or a shader node's (the
+/// globe), and nothing else.
 fn only_photo(l: &Layer) -> bool {
     l.effect.is_none()
         && l.transform.is_none()
         && l.quads.is_empty()
         && l.texts.is_empty()
         && l.paths.is_empty()
-        && matches!(l.images.as_slice(), [i] if i.shader.is_none() && i.shared.is_none())
+        && matches!(l.images.as_slice(), [i] if i.shared.is_none())
 }
 
 #[cfg(test)]
@@ -247,6 +259,53 @@ mod tests {
         // Not just over it.
         let list = DrawList { layers: vec![desktop(bg), window(), photo(5)], ..DrawList::default() };
         assert!(PlaneBackground::of(&list, (400, 300), 1.0, Some(5)).is_none());
+    }
+
+    #[test]
+    fn the_globe_goes_on_the_plane_and_turning_redraws_it_there() {
+        let spec = |lon: f64| crate::shader::ShaderSpec {
+            node: 5,
+            code: "",
+            params: serde_json::json!({"view_lon": lon}),
+            source: "day".into(),
+            source_px: None,
+            backdrop: Some("night".into()),
+            backdrop_px: None,
+            progress: 0.0,
+            seconds: 0.0,
+            padding: 0.0,
+            mouse: [0.0; 4],
+            click: [0.0; 4],
+        };
+        let globe = |lon: f64| {
+            let mut l = photo(5);
+            l.images[0].shader = Some(Arc::new(spec(lon)));
+            l
+        };
+        let list = |lon| DrawList {
+            layers: vec![desktop(quad(SCREEN, Rgba::BLACK)), globe(lon), window()],
+            ..DrawList::default()
+        };
+        let a = PlaneBackground::of(&list(-120.0), (400, 300), 1.0, Some(5)).expect("on the plane");
+        assert!(a.animated(), "drawn after the commit, not waited for");
+        let b = PlaneBackground::of(&list(-117.5), (400, 300), 1.0, Some(5)).unwrap();
+        assert!(!a.same(&b), "a step redraws the plane");
+        assert!(a.same(&PlaneBackground::of(&list(-120.0), (400, 300), 1.0, Some(5)).unwrap()));
+        // And the frame, which leaves it out, doesn't change.
+        let frame = |lon| {
+            let mut l = list(lon);
+            leave_out(&mut l, Some(5));
+            l
+        };
+        assert_eq!(frame(-120.0), frame(-117.5));
+        let still = PlaneBackground::of(
+            &DrawList { layers: vec![desktop(quad(SCREEN, Rgba::BLACK)), photo(5)], ..DrawList::default() },
+            (400, 300),
+            1.0,
+            Some(5),
+        )
+        .unwrap();
+        assert!(!still.animated());
     }
 
     #[test]

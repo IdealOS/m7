@@ -191,10 +191,10 @@ impl Desktop {
         self.background.particles(self.background_clock.seconds())
     }
 
-    /// The photo node over the desktop, while the background is a photo: the
-    /// background plane shows it with the desktop's own rect (#716).
+    /// The photo node over the desktop, while the background is a photo or the
+    /// globe: the background plane shows it with the desktop's own rect (#716).
     pub fn background_photo(&self) -> Option<NodeId> {
-        self.background.photo().is_some().then_some(DESKTOP_PHOTO)
+        (self.background.photo().is_some() || self.background.globe_maps().is_some()).then_some(DESKTOP_PHOTO)
     }
 
     /// Move an animated background on, when it's due; and keep a photo the
