@@ -137,7 +137,12 @@ fn shapes(a: &Args, cell: f32, stroked: bool) -> DrawList {
         (0..cols * rows)
             .map(|i| {
                 let k = i % SHAPES.len();
-                let origin = ((i % cols) as f32 * cell + cell * 0.05, (i / cols) as f32 * cell + cell * 0.05);
+                // Each at its own place within a pixel, so no two are the same pixels.
+                let within = |k: f32| (i as f32 * k).fract();
+                let origin = (
+                    (i % cols) as f32 * cell + cell * 0.05 + within(0.618),
+                    (i / cols) as f32 * cell + cell * 0.05 + within(0.414),
+                );
                 let (paint, pad) = if stroked {
                     (Paint::Stroke(stroke.clone()), stroke.width * stroke.reach() * 0.5)
                 } else {
@@ -394,6 +399,41 @@ fn row(name: &str, way: &str, (mean, worst): (Duration, Duration), note: &str) {
     println!("{name:<28} {way:<7} {:>9} {:>9}  {note}", ms(mean), ms(worst));
 }
 
+/// A row of `scene` with its still curves' pixels kept, once they are: its worst
+/// frame is one after that, and the note gives the worst while they were being kept.
+fn row_kept(gpu: &mut Offscreen, a: &Args, name: &str, scene: &dyn Fn() -> DrawList) {
+    gpu.set_still_curves(true);
+    let first = time(gpu, 19, |_| scene()).1;
+    let t = time(gpu, a.frames, |_| scene());
+    let (bytes, cells) = gpu.still_curves();
+    let note = format!("worst of the first 20: {}; {cells} kept, {} KB", ms(first), bytes / 1024);
+    row(name, "kept", t, &note);
+    gpu.set_still_curves(false);
+}
+
+/// Rows of `scene` zoomed in from half to twice its size and back, as a canvas
+/// being pinched draws it: by curves, and from what's kept, scaled. The notes give
+/// the frame drawn when it settles.
+fn rows_zoomed(gpu: &mut Offscreen, a: &Args, name: &str, scene: &dyn Fn(f32) -> DrawList) {
+    let zoom = |n: usize| 2f32.powf(-(n as f32 / a.frames as f32 * std::f32::consts::TAU).cos());
+    let at = |k: f32, zooming| {
+        let mut l = scene(k);
+        l.layers.iter_mut().for_each(|l| l.zooming = zooming);
+        l
+    };
+    for (way, on) in [("curves", false), ("scaled", true)] {
+        gpu.set_still_curves(on);
+        // At rest first, long enough to be kept.
+        time(gpu, 20, |_| at(zoom(0), false));
+        let t = time(gpu, a.frames, |n| at(zoom(n), true));
+        let settles = at(zoom(a.frames + 5), false);
+        let started = Instant::now();
+        gpu.draw(&settles, 1.0, WHITE, None).expect("draws");
+        row(name, way, t, &format!("settles in {}", ms(started.elapsed())));
+    }
+    gpu.set_still_curves(false);
+}
+
 fn main() {
     let a = args();
     let mut gpu = match Offscreen::new(a.w, a.h, wgpu::TextureFormat::Rgba8UnormSrgb) {
@@ -418,6 +458,8 @@ fn main() {
     }
     println!("{:<28} {:<7} {:>9} {:>9}", "scene", "way", "mean ms", "worst ms");
     let f = a.frames;
+    // Every row but "kept" draws its curves again each frame (`compositor::stills`).
+    gpu.set_still_curves(false);
     let ways: [(&str, f32); 2] = [("curves", 0.0), ("atlas", f32::INFINITY)];
 
     // A title zooming from 25% to 800% of 300 px and back, a size each frame. The
@@ -449,6 +491,8 @@ fn main() {
         gpu.set_curve_threshold(threshold);
         row("title 300 px, still", way, time(&mut gpu, f, |_| title(&a, 300.0)), "");
     }
+    gpu.set_curve_threshold(0.0);
+    row_kept(&mut gpu, &a, "title 300 px, still", &|| title(&a, 300.0));
 
     // The screen full of text.
     for size in [48.0, 96.0, 300.0] {
@@ -456,6 +500,8 @@ fn main() {
             gpu.set_curve_threshold(threshold);
             row(&format!("fill {size:.0} px, still"), way, time(&mut gpu, f, |_| fill(&a, size)), "");
         }
+        gpu.set_curve_threshold(0.0);
+        row_kept(&mut gpu, &a, &format!("fill {size:.0} px, still"), &|| fill(&a, size));
         for (way, threshold) in ways {
             gpu.set_curve_threshold(threshold);
             let zoom = |n: usize| size * (0.9 + 0.2 * ((n as f32 * 0.21).sin() * 0.5 + 0.5));
@@ -463,14 +509,22 @@ fn main() {
         }
     }
     // The screen tiled with shapes, filled and stroked: always curves.
-    for cell in [96.0, 300.0] {
+    // At 26 px, about 3,000 of them.
+    for cell in [26.0, 96.0, 300.0] {
         for stroked in [false, true] {
             let kind = if stroked { "stroked" } else { "filled" };
             let t = time(&mut gpu, f, |_| shapes(&a, cell, stroked));
             row(&format!("shapes {cell:.0} px {kind}, still"), "curves", t, "");
+            row_kept(&mut gpu, &a, &format!("shapes {cell:.0} px {kind}, still"), &|| {
+                shapes(&a, cell, stroked)
+            });
             let zoom = |n: usize| cell * (0.9 + 0.2 * ((n as f32 * 0.21).sin() * 0.5 + 0.5));
-            let t = time(&mut gpu, f, |n| shapes(&a, zoom(n), stroked));
-            row(&format!("shapes {cell:.0} px {kind}, zooming"), "curves", t, "");
+            for (way, on) in [("curves", false), ("kept", true)] {
+                gpu.set_still_curves(on);
+                let t = time(&mut gpu, f, |n| shapes(&a, zoom(n), stroked));
+                row(&format!("shapes {cell:.0} px {kind}, zooming"), way, t, "");
+            }
+            gpu.set_still_curves(false);
         }
     }
 
@@ -495,7 +549,25 @@ fn main() {
     for angle in [0.0, 30.0, 90.0] {
         let t = time(&mut gpu, f, |_| canvas_title(&a, 1.0, angle));
         row(&format!("canvas title, turned {angle:.0}°"), "curves", t, "");
+        row_kept(&mut gpu, &a, &format!("canvas title, turned {angle:.0}°"), &|| {
+            canvas_title(&a, 1.0, angle)
+        });
     }
+
+    rows_zoomed(&mut gpu, &a, "canvas title, pinched", &|k| canvas_title(&a, k, 0.0));
+    for (cell, stroked) in [(26.0, false), (26.0, true), (96.0, false), (96.0, true)] {
+        let kind = if stroked { "stroked" } else { "filled" };
+        rows_zoomed(&mut gpu, &a, &format!("canvas {cell:.0} px {kind}, pinched"), &|k| {
+            let mut l = shapes(&a, cell, stroked);
+            let (cx, cy) = (a.w as f32 * 0.5, a.h as f32 * 0.5);
+            let about = Affine::translate(-cx, -cy).then(&Affine::scale(k, k));
+            l.layers[0].transform = Some(about.then(&Affine::translate(cx, cy)));
+            l
+        });
+    }
+
+    // As the desktop draws it.
+    gpu.set_still_curves(true);
 
     // A canvas of thousands of children, panned and zoomed through the desktop.
     // The first two rows are the scene as first measured (its labels draw

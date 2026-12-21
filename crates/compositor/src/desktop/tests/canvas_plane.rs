@@ -296,11 +296,12 @@ fn a_pinch_in_scales_the_plane_up_a_pinch_out_falls_back_and_a_settled_zoom_is_d
     let f = p.frame(&mut d);
     assert_eq!(f.differ, 0);
     assert!(drawn_area(&f).0, "a new picture at the new zoom");
-    // Zooming out: never shown scaled down; on the GPU, the same pixels.
+    // Zooming out: never shown scaled down; on the GPU, the same pixels but for its
+    // text, soft until it settles (see `stills`).
     d.input(Input::Pinch { scale: 0.8 });
     let f = p.frame(&mut d);
     assert_eq!(f.plan, Some(Plan::Fallback));
-    assert_eq!(f.differ, 0);
+    assert!(f.differ < 2000, "{}", f.differ);
     d.tick(Instant::now() + ZOOM_SETTLES + Duration::from_millis(10));
     let f = p.frame(&mut d);
     assert_eq!(f.differ, 0);
@@ -367,4 +368,25 @@ fn a_canvas_whose_children_are_in_a_list_qualifies_and_matches() {
     let f = p.frame(&mut d);
     assert_eq!(f.differ, 0, "panned");
     assert!(!drawn_area(&f).0);
+}
+
+#[test]
+fn a_zooming_canvass_layers_say_so_until_it_settles_then_all_of_it_is_drawn_again() {
+    let mut d = desk();
+    big_canvas(&mut d);
+    let zooming = |l: &crate::scene::DrawList| l.layers.iter().filter(|l| l.zooming).count();
+    assert_eq!(zooming(&d.draw_list()), 0);
+    d.input(Input::Pinch { scale: 1.1 });
+    let moving = d.draw_list();
+    assert!(zooming(&moving) > 0);
+    // Only what's drawn through the canvas.
+    assert!(moving.layers.iter().all(|l| !l.zooming || l.transform.is_some()));
+    d.tick(Instant::now() + ZOOM_SETTLES + Duration::from_millis(10));
+    let still = d.draw_list();
+    assert_eq!(zooming(&still), 0);
+    let mut out = Vec::new();
+    for (a, b) in moving.layers.iter().zip(&still.layers).filter(|(a, _)| a.zooming) {
+        crate::damage::layer_diff(a, b, &mut out);
+    }
+    assert!(out.iter().any(|r| r.w > 400.0 && r.h > 300.0), "{out:?}");
 }

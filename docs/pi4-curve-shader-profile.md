@@ -98,7 +98,8 @@ A full screen of curves is still far over a 60 fps frame on the Pi. Making the
 per-pixel work cheaper has run out of big steps; the big one left is not doing
 it every frame:
 
-- **Draw still curves once, then reuse the pixels.** While a title or a shape
+- **Draw still curves once, then reuse the pixels** (done: see "Still curves kept as
+  pixels" in pi4-curve-text-bench.md). While a title or a shape
   isn't zooming or turning, keep what the curve shader drew (in the glyph atlas
   for text, or a cached texture for a path) and draw that, so still frames cost
   what the atlas does. Curves then run only on frames where the scale changes.

@@ -1400,6 +1400,9 @@ pub struct Layer {
     /// display plane of its own (see [`crate::canvas_plane`]). It changes nothing
     /// drawn.
     pub canvas: Option<CanvasPart>,
+    /// Drawn through a canvas being zoomed: its curves may be drawn soft, from
+    /// what was kept at another zoom (see [`crate::stills`]), until it settles.
+    pub zooming: bool,
 }
 
 /// The canvas a layer part draws the children of (see [`Layer::canvas`]).
@@ -3365,6 +3368,11 @@ impl Scene {
             {
                 drawing.part(transform, canvas);
             }
+            drawing.layer.zooming |= transform.is_some()
+                && self
+                    .canvas_of(id)
+                    .and_then(|c| self.nodes.get(&c))
+                    .is_some_and(|c| c.props.get("_zooming").and_then(Value::as_bool) == Some(true));
             // A group with effects draws into a texture of its own, and so does
             // what a group that blends with what's under it is in.
             let spec = if node.kind == NodeKind::Group { crate::groups::Spec::of(&node.props) } else { None };
@@ -3403,6 +3411,7 @@ impl Scene {
                     key: (layer.key.0, layer.key.1 + 1),
                     transform: layer.transform,
                     canvas: layer.canvas,
+                    zooming: layer.zooming,
                     quads: layer.quads.split_off(q),
                     texts: layer.texts.split_off(t),
                     images: layer.images.split_off(i),
@@ -4069,7 +4078,8 @@ impl Drawing {
     /// Start a part of the layer drawn through `transform`.
     fn part(&mut self, transform: Option<Affine>, canvas: Option<CanvasPart>) {
         let key = (self.layer.key.0, self.layer.key.1 + 1);
-        let next = Layer { key, transform, canvas, ..Layer::default() };
+        let zooming = self.layer.zooming && self.layer.transform == transform;
+        let next = Layer { key, transform, canvas, zooming, ..Layer::default() };
         let done = std::mem::replace(&mut self.layer, next);
         if done.items() > 0 || done.key.1 == 0 {
             self.done.push(done);
