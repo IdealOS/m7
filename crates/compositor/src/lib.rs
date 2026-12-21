@@ -72,6 +72,7 @@ pub mod snowburst;
 pub mod snowcap;
 pub mod snowfall;
 pub mod stats;
+mod stills;
 pub mod style;
 pub mod sun;
 pub mod surface;

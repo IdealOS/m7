@@ -386,6 +386,15 @@ impl PaintInstance {
             stops,
         }
     }
+
+    /// The same for paints that look alike to an outline at `origin` (physical px),
+    /// wherever that is.
+    fn look(&self, origin: [f32; 4]) -> u64 {
+        let near = |v: f32| (v * 64.0).round() as i64;
+        let [x, y, w, h] = self.rect;
+        let rect = [x - origin[0], y - origin[1], w, h].map(near);
+        crate::stills::hash(&(rect, bytemuck::bytes_of(&PaintInstance { rect: [0.0; 4], ..*self })))
+    }
 }
 
 /// The paints gradient text is drawn with (paint.wgsl), in a storage buffer
@@ -912,6 +921,8 @@ pub struct Renderer {
     texts: HashMap<(NodeId, u32), CachedText>,
     /// Large text, drawn from its glyphs' outlines (see [`crate::curves`]).
     curves: crate::curves::Curves,
+    /// Those that stay the same, kept as pixels.
+    stills: crate::stills::Stills,
     /// Tint text by how it's drawn: glyphon's atlas blue, curves orange.
     curve_overlay: bool,
     /// Text this size and above (physical px) is drawn from its curves.
@@ -995,6 +1006,9 @@ pub struct FrameStats {
     /// Curve instances drawn: glyphs of large or transformed text drawn from
     /// their curves (see [`crate::curves`]), and vector paths.
     pub curves: usize,
+    /// Curve glyphs and paths copied from where they were drawn before (see
+    /// [`crate::stills`]).
+    pub stills: usize,
 }
 
 impl FrameStats {
@@ -1005,6 +1019,7 @@ impl FrameStats {
             *n += d;
         }
         self.curves += other.curves;
+        self.stills += other.stills;
         self.shape += other.shape;
         self.glyphs += other.glyphs;
     }
@@ -1509,6 +1524,7 @@ impl Renderer {
             font_system: crate::fonts::system(),
             swash_cache: SwashCache::new(),
             curves: crate::curves::Curves::new(device, &bgl, &paints.layout, format),
+            stills: crate::stills::Stills::new(device, &bgl, format),
             viewport,
             paints,
             atlas,
@@ -1655,12 +1671,25 @@ impl Renderer {
     /// For profiling: see [`crate::curves::Curves::set_probe`].
     pub fn set_curve_probe(&mut self, device: &wgpu::Device, probe: u32, density: f32) {
         self.curves.set_probe(device, probe, density);
+        self.stills.forget();
         self.layers = None;
     }
 
     /// See [`crate::curves::Curves::band_stats`].
     pub fn curve_band_stats(&self) -> (f32, usize) {
         self.curves.band_stats()
+    }
+
+    /// Keep the pixels of curves that stay the same (the default), or draw them all
+    /// every frame: to compare the two.
+    pub fn set_still_curves(&mut self, on: bool) {
+        self.stills.set_on(on);
+        self.layers = None;
+    }
+
+    /// Bytes still curves' pixels take, and how many are kept.
+    pub fn still_curves(&self) -> (u64, usize) {
+        self.stills.kept()
     }
 
     /// Glyphs whose curves are cached for large text, and the bytes their
@@ -2098,6 +2127,7 @@ impl Renderer {
             cached.used = false;
         }
         self.curves.begin_frame();
+        self.stills.begin_frame();
     }
 
     fn end_frame(&mut self) {
@@ -2120,6 +2150,7 @@ impl Renderer {
         self.texts.retain(|_, c| c.used);
         self.atlas.trim();
         self.curves.end_frame();
+        self.stills.end_frame();
     }
 
     /// Keep what `layers` draw (their pictures, shader textures and text) through
@@ -3020,21 +3051,18 @@ impl Renderer {
             &mut self.font_system,
             path_keys.chain(glyphs.iter().map(|(_, g)| g.key)),
         );
-        let mut curve_instances: Vec<crate::curves::CurveInstance> =
-            Vec::with_capacity(paths.len() + glyphs.len());
-        let mut path_ranges: Vec<std::ops::Range<u32>> = vec![0..0; list.layers.len()];
-        let mut curve_ranges: Vec<std::ops::Range<u32>> = vec![0..0; list.layers.len()];
+        let xfs: Vec<Option<Affine>> =
+            list.layers.iter().map(|l| l.transform.map(|t| t.physical(scale))).collect();
+        // Those drawn the same way before are copied from where they were kept.
+        let mut kept = StillRuns { size, ..StillRuns::default() };
+        let mut path_runs: Vec<Vec<CurveRun>> = vec![Vec::new(); list.layers.len()];
+        let mut curve_runs: Vec<Vec<CurveRun>> = vec![Vec::new(); list.layers.len()];
         let flags = u32::from(self.curve_overlay);
         for (i, p, g, path_flags) in &paths {
-            let Some(placed) = self.curves.placed(&crate::curves::CurveKey::Path(g.key)) else {
+            let key = crate::curves::CurveKey::Path(g.key);
+            let Some(placed) = self.curves.placed(&key) else {
                 continue;
             };
-            let at = curve_instances.len() as u32;
-            let r = &mut path_ranges[*i];
-            if r.start == r.end {
-                *r = at..at;
-            }
-            r.end = at + 1;
             let paint = p.gradient.as_ref().map_or(0, |g| {
                 paints.push(PaintInstance::of_path(g, p, scale));
                 paints.len() as u32
@@ -3042,7 +3070,7 @@ impl Renderer {
             let transformed = list.layers[*i].transform.is_some();
             let area = Px::xywh(phys(p.rect.expand(1.0).intersect(&p.clip), scale));
             let clip = if transformed { area } else { area.intersect(&hull) }.to_xywh();
-            curve_instances.push(crate::curves::CurveInstance {
+            let instance = crate::curves::CurveInstance {
                 origin: [
                     (p.origin.0 + g.at.0 * p.scale) * scale,
                     (p.origin.1 + g.at.1 * p.scale) * scale,
@@ -3058,25 +3086,25 @@ impl Renderer {
                 color: p.color.to_linear(),
                 clip,
                 glyph: [placed.bands, placed.n, *path_flags, paint],
-            });
+            };
+            kept.add(&mut self.stills, key, instance, (*i, xfs[*i].as_ref()), &paints, &mut path_runs[*i]);
         }
         for (i, g) in &glyphs {
             let Some(p) = self.curves.placed(&g.key) else { continue };
-            let at = curve_instances.len() as u32;
-            let r = &mut curve_ranges[*i];
-            if r.start == r.end {
-                *r = at..at;
-            }
-            r.end = at + 1;
-            curve_instances.push(crate::curves::CurveInstance {
+            let instance = crate::curves::CurveInstance {
                 origin: [g.origin[0], g.origin[1], g.size, g.blur],
                 xform: crate::curves::CurveInstance::IDENTITY,
                 bbox: p.bbox,
                 color: g.color,
                 clip: g.clip,
                 glyph: [p.bands, p.n, flags, g.paint],
-            });
+            };
+            kept.add(&mut self.stills, g.key, instance, (*i, xfs[*i].as_ref()), &paints, &mut curve_runs[*i]);
         }
+        let StillRuns { curves: mut curve_instances, stills, records, .. } = kept;
+        let first_record = curve_instances.len() as u32;
+        curve_instances.extend(records.iter().map(|(_, r)| r.instance));
+        self.stills.write(device, queue, &stills);
         self.curves.write_instances(device, queue, &curve_instances);
         self.paints.write(device, queue, &mut self.viewport, &paints);
 
@@ -3101,8 +3129,6 @@ impl Renderer {
             self.prepare_alias_globals(device, queue, size, a);
         }
         // Transformed layers draw through globals of their own, on every target.
-        let xfs: Vec<Option<Affine>> =
-            list.layers.iter().map(|l| l.transform.map(|t| t.physical(scale))).collect();
         let origins: Vec<Option<(u32, u32)>> = match target {
             Target::Whole(_) => vec![None],
             Target::Aliases(a) => a.iter().map(|x| Some((x.rect[0], x.rect[1]))).collect(),
@@ -3112,6 +3138,49 @@ impl Renderer {
                 for &o in &origins {
                     self.prepare_xf_globals(device, queue, o, size, &xf);
                 }
+            }
+        }
+
+        // Curves to keep, each drawn as it would be on the frame, moved to its cell.
+        if !records.is_empty() {
+            let side = (self.stills.side(), self.stills.side());
+            let moved = |(i, r): &(usize, crate::stills::Record)| {
+                r.off_frame.then(|| {
+                    let to = Affine::translate(r.frame_at[0], r.frame_at[1]);
+                    xfs[*i].unwrap_or(Affine::IDENTITY).then(&to)
+                })
+            };
+            let moved: Vec<Option<Affine>> = records.iter().map(moved).collect();
+            for xf in moved.iter().flatten() {
+                self.prepare_xf_globals(device, queue, None, side, xf);
+            }
+            let (view, fresh) = self.stills.atlas(device);
+            let load = if fresh { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) } else { wgpu::LoadOp::Load };
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("still curves"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            for (n, (i, r)) in records.iter().enumerate() {
+                let [x, y, cw, ch] = r.cell;
+                let globals = if let Some(xf) = &moved[n] {
+                    pass.set_viewport(0.0, 0.0, side.0 as f32, side.1 as f32, 0.0, 1.0);
+                    self.globals_through(None, side, Some(xf))
+                } else {
+                    pass.set_viewport(r.frame_at[0], r.frame_at[1], w as f32, h as f32, 0.0, 1.0);
+                    self.globals_through(origins[0], size, xfs[*i].as_ref())
+                };
+                pass.set_scissor_rect(x, y, cw, ch);
+                let at = first_record + n as u32;
+                self.curves.draw(&mut pass, globals, &self.paints.curves, at..at + 1);
             }
         }
 
@@ -3215,11 +3284,12 @@ impl Renderer {
                             pass.draw(0..4, *at..*at + 1);
                         }
                     }
-                    self.curves.draw(&mut pass, globals, &self.paints.curves, path_ranges[i].clone());
+                    let upright = self.globals_at(origin, size);
+                    self.draw_curves(&mut pass, globals, upright, &path_runs[i]);
                     if let Err(e) = self.text_renderers[i].render(&self.atlas, &self.viewport, &mut pass) {
                         log::error!("text render failed: {e}");
                     }
-                    self.curves.draw(&mut pass, globals, &self.paints.curves, curve_ranges[i].clone());
+                    self.draw_curves(&mut pass, globals, upright, &curve_runs[i]);
                 }
             }
         }
@@ -3236,6 +3306,22 @@ impl Renderer {
             shape: shape_time,
             glyphs: glyph_time,
             curves: curve_instances.len(),
+            stills: stills.len(),
+        }
+    }
+
+    fn draw_curves(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        globals: &wgpu::BindGroup,
+        upright: &wgpu::BindGroup,
+        runs: &[CurveRun],
+    ) {
+        for run in runs {
+            match run {
+                CurveRun::Curves(r) => self.curves.draw(pass, globals, &self.paints.curves, r.clone()),
+                CurveRun::Stills(r) => self.stills.draw(pass, upright, r.clone()),
+            }
         }
     }
 
@@ -3464,6 +3550,72 @@ fn curved(t: &TextItem, scale: f32, threshold: f32) -> bool {
     t.stroke.is_some()
         || t.effects.is_some()
         || crate::rich::largest(&t.font, t.runs.as_ref()) * scale >= threshold
+}
+
+/// Some of a layer's curves, in the order they're drawn: instances of one kind.
+#[derive(Debug, Clone, PartialEq)]
+enum CurveRun {
+    /// Drawn by the curve shader.
+    Curves(std::ops::Range<u32>),
+    /// Copied from where they're kept ([`crate::stills`]).
+    Stills(std::ops::Range<u32>),
+}
+
+/// A frame's curves, as each is to be drawn.
+#[derive(Default)]
+struct StillRuns {
+    size: (u32, u32),
+    curves: Vec<crate::curves::CurveInstance>,
+    stills: Vec<crate::stills::Still>,
+    /// Those to keep this frame, and the layer of each.
+    records: Vec<(usize, crate::stills::Record)>,
+}
+
+impl StillRuns {
+    /// Add `instance` of `key`, of layer `i` through `xf`, to the layer's `runs`.
+    fn add(
+        &mut self,
+        kept: &mut crate::stills::Stills,
+        key: crate::curves::CurveKey,
+        instance: crate::curves::CurveInstance,
+        (i, xf): (usize, Option<&Affine>),
+        paints: &[PaintInstance],
+        runs: &mut Vec<CurveRun>,
+    ) {
+        use crate::stills::How;
+        let paint = match instance.glyph[3] {
+            0 => 0,
+            n => paints[n as usize - 1].look(instance.origin),
+        };
+        // The overlay shows what's drawn by curves, still or not.
+        let how = match instance.glyph[2] & 1 {
+            0 => kept.how(key, &instance, xf, self.size, paint),
+            _ => How::Curves,
+        };
+        let still = match how {
+            How::Hidden => return,
+            How::Curves => {
+                let at = self.curves.len() as u32;
+                self.curves.push(instance);
+                match runs.last_mut() {
+                    Some(CurveRun::Curves(r)) if r.end == at => r.end += 1,
+                    _ => runs.push(CurveRun::Curves(at..at + 1)),
+                }
+                return;
+            }
+            How::Still(still) => still,
+            How::Record(still, record) => {
+                self.records.push((i, record));
+                still
+            }
+        };
+        let at = self.stills.len() as u32;
+        self.stills.push(still);
+        match runs.last_mut() {
+            Some(CurveRun::Stills(r)) if r.end == at => r.end += 1,
+            _ => runs.push(CurveRun::Stills(at..at + 1)),
+        }
+    }
 }
 
 /// A glyph of large text to draw from its curves.

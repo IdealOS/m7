@@ -394,6 +394,18 @@ fn row(name: &str, way: &str, (mean, worst): (Duration, Duration), note: &str) {
     println!("{name:<28} {way:<7} {:>9} {:>9}  {note}", ms(mean), ms(worst));
 }
 
+/// A row of `scene` with its still curves' pixels kept, once they are: its worst
+/// frame is one after that, and the note gives the worst while they were being kept.
+fn row_kept(gpu: &mut Offscreen, a: &Args, name: &str, scene: &dyn Fn() -> DrawList) {
+    gpu.set_still_curves(true);
+    let first = time(gpu, 9, |_| scene()).1;
+    let t = time(gpu, a.frames, |_| scene());
+    let (bytes, cells) = gpu.still_curves();
+    let note = format!("worst of the first 10: {}; {cells} kept, {} KB", ms(first), bytes / 1024);
+    row(name, "kept", t, &note);
+    gpu.set_still_curves(false);
+}
+
 fn main() {
     let a = args();
     let mut gpu = match Offscreen::new(a.w, a.h, wgpu::TextureFormat::Rgba8UnormSrgb) {
@@ -418,6 +430,8 @@ fn main() {
     }
     println!("{:<28} {:<7} {:>9} {:>9}", "scene", "way", "mean ms", "worst ms");
     let f = a.frames;
+    // Every row but "kept" draws its curves again each frame (`compositor::stills`).
+    gpu.set_still_curves(false);
     let ways: [(&str, f32); 2] = [("curves", 0.0), ("atlas", f32::INFINITY)];
 
     // A title zooming from 25% to 800% of 300 px and back, a size each frame. The
@@ -449,6 +463,8 @@ fn main() {
         gpu.set_curve_threshold(threshold);
         row("title 300 px, still", way, time(&mut gpu, f, |_| title(&a, 300.0)), "");
     }
+    gpu.set_curve_threshold(0.0);
+    row_kept(&mut gpu, &a, "title 300 px, still", &|| title(&a, 300.0));
 
     // The screen full of text.
     for size in [48.0, 96.0, 300.0] {
@@ -456,6 +472,8 @@ fn main() {
             gpu.set_curve_threshold(threshold);
             row(&format!("fill {size:.0} px, still"), way, time(&mut gpu, f, |_| fill(&a, size)), "");
         }
+        gpu.set_curve_threshold(0.0);
+        row_kept(&mut gpu, &a, &format!("fill {size:.0} px, still"), &|| fill(&a, size));
         for (way, threshold) in ways {
             gpu.set_curve_threshold(threshold);
             let zoom = |n: usize| size * (0.9 + 0.2 * ((n as f32 * 0.21).sin() * 0.5 + 0.5));
@@ -463,14 +481,22 @@ fn main() {
         }
     }
     // The screen tiled with shapes, filled and stroked: always curves.
-    for cell in [96.0, 300.0] {
+    // At 26 px, about 3,000 of them.
+    for cell in [26.0, 96.0, 300.0] {
         for stroked in [false, true] {
             let kind = if stroked { "stroked" } else { "filled" };
             let t = time(&mut gpu, f, |_| shapes(&a, cell, stroked));
             row(&format!("shapes {cell:.0} px {kind}, still"), "curves", t, "");
+            row_kept(&mut gpu, &a, &format!("shapes {cell:.0} px {kind}, still"), &|| {
+                shapes(&a, cell, stroked)
+            });
             let zoom = |n: usize| cell * (0.9 + 0.2 * ((n as f32 * 0.21).sin() * 0.5 + 0.5));
-            let t = time(&mut gpu, f, |n| shapes(&a, zoom(n), stroked));
-            row(&format!("shapes {cell:.0} px {kind}, zooming"), "curves", t, "");
+            for (way, on) in [("curves", false), ("kept", true)] {
+                gpu.set_still_curves(on);
+                let t = time(&mut gpu, f, |n| shapes(&a, zoom(n), stroked));
+                row(&format!("shapes {cell:.0} px {kind}, zooming"), way, t, "");
+            }
+            gpu.set_still_curves(false);
         }
     }
 
@@ -495,8 +521,13 @@ fn main() {
     for angle in [0.0, 30.0, 90.0] {
         let t = time(&mut gpu, f, |_| canvas_title(&a, 1.0, angle));
         row(&format!("canvas title, turned {angle:.0}°"), "curves", t, "");
+        row_kept(&mut gpu, &a, &format!("canvas title, turned {angle:.0}°"), &|| {
+            canvas_title(&a, 1.0, angle)
+        });
     }
 
+    // As the desktop draws it.
+    gpu.set_still_curves(true);
     // A canvas of thousands of children, panned and zoomed through the desktop.
     // The first two rows are the scene as first measured (its labels draw
     // nothing: see `CanvasMix::Mixed`); the rest split it: the same grid all

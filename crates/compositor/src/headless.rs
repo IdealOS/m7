@@ -296,6 +296,16 @@ impl Offscreen {
         self.renderer.curve_cache()
     }
 
+    /// See [`Renderer::set_still_curves`].
+    pub fn set_still_curves(&mut self, on: bool) {
+        self.renderer.set_still_curves(on);
+    }
+
+    /// See [`Renderer::still_curves`].
+    pub fn still_curves(&self) -> (u64, usize) {
+        self.renderer.still_curves()
+    }
+
     /// See [`Renderer::set_curve_probe`].
     pub fn set_curve_probe(&mut self, probe: u32, density: f32) {
         self.renderer.set_curve_probe(&self.device, probe, density);
