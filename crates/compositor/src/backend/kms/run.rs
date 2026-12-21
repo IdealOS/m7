@@ -701,6 +701,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             d.repeat(Instant::now(), &mut inputs);
             input_at = Instant::now();
             desktop.seat.coalesce(&mut inputs);
+            crate::input::merge_scrolls(&mut inputs);
             for input in inputs.drain(..) {
                 let took = Instant::now();
                 let (effect, outs) = desktop.input(input);

@@ -357,9 +357,65 @@ impl Seat {
     }
 }
 
+/// Make each run of scrolls going the same way in `inputs` one scroll as far as
+/// all of them, so the notches that came while a frame was drawn cost one scroll.
+/// Each one hit-tests the window and has its app fill in rows; one by one, a fast
+/// spin of the wheel left a list little time for frames. Only the same way,
+/// because back and forth at an end isn't the same as the sum; everything else
+/// keeps its place and order.
+pub fn merge_scrolls(inputs: &mut Vec<Input>) {
+    let way = |dx: f32, dy: f32| {
+        let sign = |v: f32| if v == 0.0 { 0 } else { v.signum() as i32 };
+        // Which one is larger decides whether a view scrolls sideways.
+        (sign(dx), sign(dy), dx.abs() > dy.abs())
+    };
+    inputs.dedup_by(|next, kept| match (next, kept) {
+        (Input::Scroll { dx, dy }, Input::Scroll { dx: x, dy: y }) if way(*dx, *dy) == way(*x, *y) => {
+            *x += *dx;
+            *y += *dy;
+            true
+        }
+        _ => false,
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scrolls_going_the_same_way_become_one_and_nothing_else_moves() {
+        let by = |dx: f32, dy: f32| Input::Scroll { dx, dy };
+        let press = Input::Button { pressed: true };
+        let mut inputs = vec![
+            by(0.0, 15.0),
+            by(0.0, 15.0),
+            by(0.0, 30.0),
+            // Back the other way: at the list's end this isn't the same as less down.
+            by(0.0, -15.0),
+            press,
+            by(0.0, -15.0),
+            by(0.0, -15.0),
+            // Sideways, then mostly sideways, then mostly down.
+            by(10.0, 0.0),
+            by(10.0, 2.0),
+            by(20.0, 4.0),
+            by(1.0, 5.0),
+        ];
+        merge_scrolls(&mut inputs);
+        assert_eq!(
+            inputs,
+            vec![
+                by(0.0, 60.0),
+                by(0.0, -15.0),
+                press,
+                by(0.0, -30.0),
+                by(10.0, 0.0),
+                by(30.0, 6.0),
+                by(1.0, 5.0),
+            ]
+        );
+    }
     use crate::demo;
 
     fn desktop() -> (Scene, WindowManager, Seat) {
