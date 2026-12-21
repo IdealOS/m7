@@ -34,6 +34,12 @@ export interface VideoListener {
    * and four times a second while playing.
    */
   onPosition?: (frame: number, playing: boolean) => void;
+  /**
+   * Playing is held up waiting on the network (a stream from a server) or on
+   * its sound, or goes on again: the frame showing stays until then. Said only
+   * on a change, while playing or seeking.
+   */
+  onBuffering?: (buffering: boolean) => void;
 }
 
 /**
@@ -78,6 +84,9 @@ export function open(doc: string | { ticket: string }, listener: VideoListener =
             break;
           case "position":
             listener.onPosition?.(event.frame, event.playing);
+            break;
+          case "buffering":
+            listener.onBuffering?.(event.buffering);
             break;
           case "failed":
             done(event.reason);

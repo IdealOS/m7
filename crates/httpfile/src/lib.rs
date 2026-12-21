@@ -10,6 +10,8 @@
 //! it holds starts a new request there. A dropped connection is opened again
 //! where it left off, a few times, before a read fails; a read that waits longer
 //! than [`Config::stall`] fails too, so a dead server doesn't hang the player.
+//! A read kept waiting a while is told to a [`Waiting`], so a player can say
+//! it's buffering rather than look stuck.
 //!
 //! The URL may carry a token (Jellyfin's `api_key`): it's never logged.
 //!
@@ -33,12 +35,62 @@ pub const BEHIND: u64 = 2 * 1024 * 1024;
 const SKIP: u64 = 1024 * 1024;
 /// What the thread reads at a time.
 const CHUNK: usize = 64 * 1024;
+/// A read kept waiting this long is told to the file's [`Waiting`]: shorter
+/// waits (a new request after a seek, on a quick network) aren't worth showing.
+pub const WAIT_TOLD: Duration = Duration::from_millis(300);
+
+/// Whether a read is being kept waiting on the network (for longer than
+/// [`WAIT_TOLD`]): the reader's position isn't read yet, the connection is
+/// being opened again, or the server has gone quiet. Shared by every
+/// [`HttpFile`] [`HttpFile::watched_by`] it, and told to whoever asked with
+/// [`Waiting::on_change`] as it changes, from the reading thread.
+#[derive(Clone, Default)]
+pub struct Waiting(Arc<Mutex<Watch>>);
+
+type Tell = Box<dyn Fn(bool) + Send>;
+
+#[derive(Default)]
+struct Watch {
+    waiting: bool,
+    tell: Option<Tell>,
+}
+
+impl Waiting {
+    /// Call `tell` with each change from now on, and at once if a read is waiting
+    /// already. It's called with a lock held: it must be quick and not read the file.
+    pub fn on_change(&self, tell: impl Fn(bool) + Send + 'static) {
+        let mut w = self.0.lock().expect("httpfile waiting");
+        if w.waiting {
+            tell(true);
+        }
+        w.tell = Some(Box::new(tell));
+    }
+
+    /// Whether a read is waiting now.
+    pub fn is_waiting(&self) -> bool {
+        self.0.lock().expect("httpfile waiting").waiting
+    }
+
+    fn set(&self, waiting: bool) {
+        let mut w = self.0.lock().expect("httpfile waiting");
+        if w.waiting != waiting {
+            w.waiting = waiting;
+            if let Some(tell) = &w.tell {
+                tell(waiting);
+            }
+        }
+    }
+}
 
 /// How patient to be.
 #[derive(Debug, Clone)]
 pub struct Config {
     /// Connecting, and the server answering a request.
     pub connect: Duration,
+    /// Connecting again, while reading: shorter, so that once a network that was
+    /// lost is back a new try finds it soon, rather than the last one's next packet,
+    /// each sent twice as long after the one before.
+    pub reconnect: Duration,
     /// How long a read waits for bytes before it fails.
     pub stall: Duration,
     /// Tries at a request before giving up: each failure waits a little longer.
@@ -47,7 +99,12 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config { connect: Duration::from_secs(10), stall: Duration::from_secs(30), retries: 5 }
+        Config {
+            connect: Duration::from_secs(10),
+            reconnect: Duration::from_secs(3),
+            stall: Duration::from_secs(30),
+            retries: 10,
+        }
     }
 }
 
@@ -79,6 +136,7 @@ pub struct HttpFile {
     pos: u64,
     len: u64,
     stall: Duration,
+    waiting: Waiting,
 }
 
 /// The path and host of a URL, for messages: no query string (it may hold a token).
@@ -87,10 +145,11 @@ fn shown(url: &str) -> &str {
 }
 
 /// An agent that finds `.local` names (a Jellyfin server at `tv.local`) over mDNS.
-fn agent(config: &Config) -> ureq::Agent {
+/// It waits `connect` for a connection.
+fn agent(config: &Config, connect: Duration) -> ureq::Agent {
     mdns::agent(
         ureq::Agent::config_builder()
-            .timeout_connect(Some(config.connect))
+            .timeout_connect(Some(connect))
             .timeout_recv_response(Some(config.connect))
             .http_status_as_error(false)
             .user_agent("idealos-httpfile")
@@ -134,8 +193,8 @@ impl HttpFile {
     }
 
     pub fn open_with(url: &str, config: Config) -> Result<HttpFile, String> {
-        let agent = agent(&config);
-        let first = get_from(&agent, url, 0)?;
+        let first = get_from(&agent(&config, config.connect), url, 0)?;
+        let agent = agent(&config, config.reconnect);
         let len = length_of(&first).ok_or_else(|| format!("{} doesn't say how long it is", shown(url)))?;
         let shared: Shared = Arc::default();
         let (s, u, c) = (shared.clone(), url.to_owned(), config.clone());
@@ -143,7 +202,13 @@ impl HttpFile {
             .name("httpfile".into())
             .spawn(move || fetch(s, agent, u, c, len, first))
             .map_err(|e| e.to_string())?;
-        Ok(HttpFile { shared, pos: 0, len, stall: config.stall })
+        Ok(HttpFile { shared, pos: 0, len, stall: config.stall, waiting: Waiting::default() })
+    }
+
+    /// Tell `waiting` when this file's reads are kept waiting on the network.
+    pub fn watched_by(mut self, waiting: Waiting) -> HttpFile {
+        self.waiting = waiting;
+        self
     }
 
     /// The file's length in bytes.
@@ -166,12 +231,26 @@ impl Drop for HttpFile {
 
 impl Read for HttpFile {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let mut told = false;
+        let r = self.read_waiting(out, &mut told);
+        if told {
+            self.waiting.set(false);
+        }
+        r
+    }
+}
+
+impl HttpFile {
+    /// Read, waiting for the thread to fetch it if need be: `told` is set if the
+    /// wait was long enough to tell [`Waiting`].
+    fn read_waiting(&mut self, out: &mut [u8], told: &mut bool) -> io::Result<usize> {
         if out.is_empty() || self.pos >= self.len {
             return Ok(0);
         }
         let (lock, cv) = &*self.shared;
         let mut s = lock.lock().expect("httpfile state");
-        let deadline = Instant::now() + self.stall;
+        let began = Instant::now();
+        let deadline = began + self.stall;
         loop {
             let end = s.start + s.buf.len() as u64;
             if self.pos >= s.start && self.pos < end {
@@ -206,7 +285,12 @@ impl Read for HttpFile {
             if now >= deadline {
                 return Err(io::Error::new(io::ErrorKind::TimedOut, "the server stopped sending"));
             }
-            s = cv.wait_timeout(s, deadline - now).expect("httpfile state").0;
+            if !*told && now >= began + WAIT_TOLD {
+                *told = true;
+                self.waiting.set(true);
+            }
+            let until = if *told { deadline } else { (began + WAIT_TOLD).min(deadline) };
+            s = cv.wait_timeout(s, until - now).expect("httpfile state").0;
         }
     }
 }
@@ -282,14 +366,16 @@ fn fetch(
         // Read, without the lock.
         let got = match &mut body {
             Some((at, reader)) if *at == from => reader.read(&mut chunk).map_err(|e| e.to_string()),
-            _ => match get_from(&agent, &url, from) {
-                Ok(resp) => {
+            _ => match (Instant::now(), get_from(&agent, &url, from)) {
+                (asked, Ok(resp)) => {
                     let mut reader = resp.into_body().into_reader();
                     let r = reader.read(&mut chunk).map_err(|e| e.to_string());
+                    let ms = asked.elapsed().as_millis();
+                    log::debug!("httpfile: a request from byte {from} gave its first bytes in {ms} ms");
                     body = Some((from, reader));
                     r
                 }
-                Err(e) => Err(e),
+                (_, Err(e)) => Err(e),
             },
         };
         let mut s = lock.lock().expect("httpfile state");
@@ -330,6 +416,6 @@ fn fetch(
             continue;
         }
         drop(s);
-        std::thread::sleep(Duration::from_millis(200 * u64::from(failures)));
+        std::thread::sleep(Duration::from_millis(200 * u64::from(failures.min(5))));
     }
 }

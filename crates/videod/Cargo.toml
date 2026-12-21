@@ -20,6 +20,7 @@ v4l2.workspace = true
 symphonia = { version = "0.6", default-features = false, features = ["isomp4", "mkv"] }
 # A poster frame as a JPEG, for importd: the encoder importd uses for thumbnails.
 httpfile = { path = "../httpfile" }
+keyframes = { path = "../keyframes" }
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 
 [dev-dependencies]

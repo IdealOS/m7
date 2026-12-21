@@ -5,26 +5,32 @@
 //! each sample's lengths become start codes and the parameter sets go in front of
 //! the first picture and of every keyframe a seek lands on.
 //!
-//! Frames are counted, not timed: the decoder hands pictures out in display order,
-//! and the player shows them a period apart from the keyframe it started at. (The
+//! A Matroska file says when each picture is shown, and the player goes by that
+//! ([`Times`]). An MP4's frames are counted, not timed: the player shows them a
+//! period apart from the keyframe it started at, as at a constant frame rate. (The
 //! MP4 reader doesn't apply the composition offsets B-frames need, so a picture's
 //! own time can't be trusted; a keyframe's can, as it's shown when it's decoded.)
-//! So a video is taken to be at a constant frame rate.
+//!
+//! A seek goes straight to the keyframe the file's index says ([`keyframes`]);
+//! without one, or if it's wrong, it reads from further and further back until
+//! it meets one.
 
 use std::collections::VecDeque;
 use std::fs::File;
+use std::sync::Arc;
 
 use symphonia::core::codecs::CodecParameters;
 use symphonia::core::codecs::video::well_known::CODEC_ID_H264;
 use symphonia::core::codecs::video::well_known::extra_data::VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG;
 use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::well_known::FORMAT_ID_MKV;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::packet::Packet;
 use symphonia::core::units::{Time, TimeBase, Timestamp};
 
-use crate::stream::Demux;
+use crate::stream::{Demux, Times};
 
 /// Video pictures read at the start to tell the frame rate from.
 const RATE_SAMPLE: usize = 60;
@@ -34,6 +40,9 @@ const SEEK_BACK: f64 = 2.0;
 /// Pictures past a seek's target to read while looking for its keyframe: B-frames
 /// come out of order, so one shown before the target may be stored a little after it.
 const REORDER: u32 = 16;
+/// Asked for past a keyframe's own time, in seconds, so rounding never makes it
+/// the one before: well inside the keyframe's.
+const INSIDE: f64 = 0.0005;
 /// Common frame rates: an estimate this close (a fraction) to one is taken as it.
 const RATES: [f64; 8] = [24000.0 / 1001.0, 24.0, 25.0, 30000.0 / 1001.0, 30.0, 50.0, 60000.0 / 1001.0, 60.0];
 const SNAP: f64 = 0.005;
@@ -68,6 +77,10 @@ pub struct Container {
     /// Video packets read already: at the start, to tell the rate; by a seek,
     /// looking for its keyframe.
     ahead: VecDeque<Packet>,
+    /// Its keyframes' times in seconds, in order, if its index says.
+    keyframes: Vec<f64>,
+    /// When the pictures given out are shown, if the file says (Matroska).
+    times: Option<Arc<Times>>,
 }
 
 impl Container {
@@ -78,7 +91,8 @@ impl Container {
 
     /// Read the header and first pictures of what `origin` holds.
     pub fn open_from(origin: Origin) -> Result<Container, String> {
-        let reader = reader(&origin)?;
+        let (reader, index) = reader(&origin)?;
+        let matroska = reader.format_info().format == FORMAT_ID_MKV;
         let track = reader.default_track(TrackType::Video).ok_or("it has no video")?;
         let Some(CodecParameters::Video(params)) = &track.codec_params else {
             return Err("its video has no codec parameters".into());
@@ -93,6 +107,10 @@ impl Container {
             .ok_or("its H.264 has no decoder configuration (avcC)")?;
         let (length_size, parameter_sets) = avc_config(&avcc.data)?;
         let size = params.width.zip(params.height).map(|(w, h)| (u32::from(w), u32::from(h)));
+        let id = u64::from(track.id);
+        let keyframes = index.times.into_iter().filter(|k| k.0 == id);
+        let keyframes: Vec<f64> = keyframes.map(|k| k.1 as f64 / 1e9).collect();
+        log::debug!("videod: its index has {} keyframes of track {id}", keyframes.len());
         let sound_track = reader.default_track(TrackType::Audio).map(|t| (t.id, t.time_base));
         let sound = sound_track.is_some();
         let time_base = track.time_base.ok_or("its video has no time base")?;
@@ -123,6 +141,8 @@ impl Container {
             sound_start: None,
             params_first: true,
             ahead: VecDeque::new(),
+            keyframes,
+            times: matroska.then(Arc::default),
         };
         while c.ahead.len() < RATE_SAMPLE {
             match c.read()? {
@@ -204,7 +224,40 @@ impl Container {
 
     /// The frame a packet is shown as.
     fn frame_of(&self, p: &Packet) -> u32 {
-        (self.secs(p.pts) * self.frame_rate).round().max(0.0) as u32
+        self.frame_at(self.secs(p.pts))
+    }
+
+    fn frame_at(&self, secs: f64) -> u32 {
+        (secs * self.frame_rate).round().max(0.0) as u32
+    }
+
+    fn seek_reader(&mut self, secs: f64) -> Result<(), String> {
+        let time = Time::try_from_secs_f64(secs).ok_or("can't seek there")?;
+        self.reader
+            .seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(self.track) })
+            .map_err(|e| format!("seeking: {e}"))?;
+        Ok(())
+    }
+
+    /// Go to the last keyframe the index has at or before `frame`: the frame it
+    /// is, or `None` if there's none or it isn't where the index says.
+    fn seek_by_index(&mut self, frame: u32) -> Result<Option<u32>, String> {
+        let before = self.keyframes.partition_point(|&t| self.frame_at(t) <= frame);
+        let Some(&at) = before.checked_sub(1).and_then(|i| self.keyframes.get(i)) else { return Ok(None) };
+        if let Err(e) = self.seek_reader(at + INSIDE) {
+            log::info!("videod: its index's keyframe at {at:.3} s: {e}");
+            return Ok(None);
+        }
+        // The reader may give the picture before it first.
+        for _ in 0..REORDER {
+            let Some(p) = self.read()? else { break };
+            let f = self.frame_of(&p);
+            if f <= frame && is_idr(&p.data, self.length_size) {
+                self.ahead = VecDeque::from([p]);
+                return Ok(Some(f));
+            }
+        }
+        Ok(None)
     }
 }
 
@@ -217,6 +270,10 @@ impl Demux for Container {
         self.frame_rate
     }
 
+    fn times(&self) -> Option<Arc<Times>> {
+        self.times.clone()
+    }
+
     fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String> {
         let p = match self.ahead.pop_front() {
             Some(p) => p,
@@ -225,6 +282,9 @@ impl Demux for Container {
                 None => return Ok(None),
             },
         };
+        if let Some(times) = &self.times {
+            times.push(self.secs(p.pts));
+        }
         let mut unit = Vec::with_capacity(p.data.len() + self.parameter_sets.len() + 16);
         if std::mem::take(&mut self.params_first) {
             unit.extend_from_slice(&self.parameter_sets);
@@ -236,16 +296,23 @@ impl Demux for Container {
     fn seek(&mut self, frame: u32) -> Result<u32, String> {
         let frame = frame.min(self.frames.saturating_sub(1));
         let target = f64::from(frame) / self.frame_rate;
+        if let Some(times) = &self.times {
+            times.clear();
+        }
+        if std::mem::take(&mut self.at_end) {
+            self.reader = reader(&self.origin)?.0;
+        }
+        if let Some(at) = self.seek_by_index(frame)? {
+            self.params_first = true;
+            return Ok(at);
+        }
         let mut back = SEEK_BACK;
         loop {
             if std::mem::take(&mut self.at_end) {
-                self.reader = reader(&self.origin)?;
+                self.reader = reader(&self.origin)?.0;
             }
             let from = (target - back).max(0.0);
-            let time = Time::try_from_secs_f64(from).ok_or("can't seek there")?;
-            self.reader
-                .seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(self.track) })
-                .map_err(|e| format!("seeking: {e}"))?;
+            self.seek_reader(from)?;
             // From the last keyframe at or before the target, what's been read.
             let mut found: Option<(u32, VecDeque<Packet>)> = None;
             while let Some(p) = self.read()? {
@@ -278,8 +345,9 @@ impl Demux for Container {
 pub enum Origin {
     /// A file here (a blob dbd sent).
     File(File),
-    /// A file on a web server that takes Range requests (a Jellyfin stream).
-    Http(String),
+    /// A file on a web server that takes Range requests (a Jellyfin stream),
+    /// and who hears when reading it waits on the network.
+    Http { url: String, waiting: httpfile::Waiting },
 }
 
 impl Origin {
@@ -291,17 +359,21 @@ impl Origin {
                 let len = file.metadata().map_err(|e| e.to_string())?.len();
                 Ok(Box::new(Positioned { file, pos: 0, len }))
             }
-            Origin::Http(url) => Ok(Box::new(httpfile::HttpFile::open(url)?)),
+            Origin::Http { url, waiting } => {
+                Ok(Box::new(httpfile::HttpFile::open(url)?.watched_by(waiting.clone())))
+            }
         }
     }
 }
 
-/// A reader for what `origin` holds, from the top.
-fn reader(origin: &Origin) -> Result<Box<dyn FormatReader>, String> {
-    let mss = MediaSourceStream::new(origin.source()?, Default::default());
-    symphonia::default::get_probe()
+/// A reader for what `origin` holds, from the top, and its index.
+fn reader(origin: &Origin) -> Result<(Box<dyn FormatReader>, keyframes::Index), String> {
+    let (source, index) = keyframes::open(origin.source()?).map_err(|e| e.to_string())?;
+    let mss = MediaSourceStream::new(source, Default::default());
+    let reader = symphonia::default::get_probe()
         .probe(&Hint::new(), mss, FormatOptions::default(), MetadataOptions::default())
-        .map_err(|e| format!("not a container symphonia can read: {e}"))
+        .map_err(|e| format!("not a container symphonia can read: {e}"))?;
+    Ok((reader, index))
 }
 
 /// A file read at a position of its own. The descriptor's offset is shared
@@ -478,6 +550,48 @@ mod tests {
                 assert!(units[0].starts_with(&c.parameter_sets) && v4l2::annexb::is_keyframe(&units[0]));
             }
         }
+    }
+
+    #[test]
+    fn a_seek_goes_straight_to_the_indexs_keyframe() {
+        let mut c = clip("clip.mkv");
+        assert_eq!(c.keyframes.len(), 3, "{:?}", c.keyframes);
+        for (to, at) in [(17, 10), (20, 20), (9, 0), (0, 0), (29, 20)] {
+            assert_eq!(c.seek(to).unwrap(), at, "seek to {to}");
+            assert_eq!(c.ahead.len(), 1, "nothing read past the keyframe");
+        }
+        // An index that's wrong is found out, and the seek reads for its keyframe.
+        c.keyframes = vec![0.0, 0.5];
+        assert_eq!(c.seek(17).unwrap(), 10);
+        c.keyframes.clear();
+        assert_eq!(c.seek(25).unwrap(), 20);
+        let mut c = clip("clip.mp4");
+        assert_eq!(c.keyframes.len(), 3, "{:?}", c.keyframes);
+        for (to, at) in [(17, 10), (20, 20), (9, 0), (29, 20)] {
+            assert_eq!(c.seek(to).unwrap(), at, "mp4: seek to {to}");
+            assert_eq!(c.ahead.len(), 1, "mp4: nothing read past the keyframe");
+        }
+    }
+
+    #[test]
+    fn a_matroska_files_pictures_have_their_own_times() {
+        // 30 pictures at 30 a second, then 15 at 15, with B-frames.
+        let mut c = clip("uneven.mkv");
+        let units = all(&mut c).len();
+        assert_eq!(units, 45);
+        let times = c.times().unwrap();
+        let t: Vec<f64> = std::iter::from_fn(|| times.pop()).collect();
+        assert_eq!(t.len(), units);
+        for (i, &t) in t.iter().enumerate() {
+            let want = if i < 30 { i as f64 / 30.0 } else { 1.0 + (i - 30) as f64 / 15.0 };
+            assert!((t - want).abs() < 0.04, "picture {i} at {t}, not {want}");
+        }
+        let at = c.seek(c.frames() - 1).unwrap();
+        assert_eq!(at, c.frame_at(1.0), "the keyframe at 1 s");
+        assert!(times.pop().is_none(), "a seek forgets those before it");
+        all(&mut c);
+        let first = times.pop().unwrap();
+        assert_eq!(c.frame_at(first), at, "from where it landed");
     }
 
     #[test]

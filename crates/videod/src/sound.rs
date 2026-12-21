@@ -39,7 +39,14 @@ struct State {
     heard: u64,
     /// The latest clock after the latest set: position, when, playing.
     clock: Option<(f64, u64, bool)>,
+    /// Playing, the sound has said the same position since this moment: it
+    /// ran dry (its server went quiet).
+    still_since: Option<u64>,
 }
+
+/// How long a playing sound stays at one position before it's taken to be held
+/// up, in nanoseconds: a little more than audiod's own steps.
+const STILL: u64 = 300_000_000;
 
 /// Where a video's sound is, shared by the link (which hears it) and the
 /// player (which follows it).
@@ -53,6 +60,7 @@ impl SoundClock {
         let mut s = self.0.lock().unwrap();
         s.seq += 1;
         s.clock = None;
+        s.still_since = None;
         s.ended = false;
         s.seq
     }
@@ -67,10 +75,19 @@ impl SoundClock {
             None => Follow::Wait,
             Some((position, at, playing)) => {
                 // `at` may be ahead: the moment a frame given to the output is heard.
-                let since = if playing { now.saturating_sub(at) as f64 / 1e9 } else { 0.0 };
+                // A sound that's stopped moving isn't run on past where it stopped.
+                let moving = playing && s.still_since.is_none();
+                let since = if moving { now.saturating_sub(at) as f64 / 1e9 } else { 0.0 };
                 Follow::At { position: position + since, playing }
             }
         }
+    }
+
+    /// Whether the sound, playing, has stayed at one position for a while at
+    /// `now`: audiod ran out of it (a server's sound held up on the network).
+    pub fn stalled(&self, now: u64) -> bool {
+        let s = self.0.lock().unwrap();
+        s.open && !s.ended && s.still_since.is_some_and(|t| now.saturating_sub(t) >= STILL)
     }
 
     /// How long frames wait for the sound to say where it is after a play or
@@ -90,6 +107,12 @@ impl SoundClock {
     pub(crate) fn heard(&self, position: f64, at: u64, playing: bool, seq: u64) {
         let mut s = self.0.lock().unwrap();
         if seq == s.seq {
+            s.still_since = match s.clock {
+                Some((was, since, true)) if playing && at > since && (position - was).abs() < 1e-6 => {
+                    Some(s.still_since.unwrap_or(since))
+                }
+                _ => None,
+            };
             s.clock = Some((position, at, playing));
             s.heard = seq;
         }
@@ -107,6 +130,7 @@ impl SoundClock {
         let mut s = self.0.lock().unwrap();
         s.open = false;
         s.clock = None;
+        s.still_since = None;
     }
 }
 
@@ -221,5 +245,35 @@ mod tests {
         c.heard(0.0, 0, false, seq);
         c.closed();
         assert_eq!(c.follow(0), Follow::Own, "closed");
+    }
+
+    #[test]
+    fn a_sound_that_stops_moving_while_playing_is_stalled_and_held_where_it_stopped() {
+        const MS: u64 = 1_000_000;
+        let c = SoundClock::default();
+        c.opened();
+        let seq = c.next_set();
+        c.heard(1.0, 1_000 * MS, true, seq);
+        c.heard(1.5, 1_500 * MS, true, seq);
+        assert!(!c.stalled(1_900 * MS), "moving");
+        // It ran dry at 1.5 s: audiod says so again as time goes by.
+        c.heard(1.5, 1_550 * MS, true, seq);
+        assert!(!c.stalled(1_700 * MS), "not for long yet");
+        assert_eq!(c.follow(1_700 * MS), Follow::At { position: 1.5, playing: true }, "held, not run on");
+        c.heard(1.5, 1_900 * MS, true, seq);
+        assert!(c.stalled(1_900 * MS), "still since 1.5 s of the clock");
+        // Sound again: moving, and run on from there.
+        c.heard(1.52, 1_920 * MS, true, seq);
+        assert!(!c.stalled(2_000 * MS));
+        let Follow::At { position, playing: true } = c.follow(2_020 * MS) else { panic!("playing") };
+        assert!((position - 1.62).abs() < 1e-9, "{position}");
+        // Paused at one place isn't stalled, nor is a new set.
+        c.heard(1.6, 2_100 * MS, false, seq);
+        c.heard(1.6, 3_100 * MS, false, seq);
+        assert!(!c.stalled(4_000 * MS));
+        c.heard(1.6, 4_000 * MS, true, seq);
+        c.heard(1.6, 4_500 * MS, true, seq);
+        c.next_set();
+        assert!(!c.stalled(5_000 * MS), "a new set starts afresh");
     }
 }

@@ -26,6 +26,8 @@ export interface Player {
   /** The session, once videod has opened it. */
   session: () => video.VideoSession | null;
   playing: () => boolean;
+  /** Playing is held up waiting on the network, as videod last said. */
+  buffering: () => boolean;
   /** Seconds in, as videod last said. */
   position: () => number;
   /** Seconds long. */
@@ -68,6 +70,7 @@ export function createPlayer(): Player {
   const [doc, setDoc] = signal<string | null>(null);
   const [session, setSession] = signal<video.VideoSession | null>(null);
   const [playing, setPlaying] = signal(false);
+  const [buffering, setBuffering] = signal(false);
   const [position, setPosition] = signal(0);
   const [problem, setProblem] = signal("");
   const [title, setTitle] = signal("");
@@ -94,6 +97,7 @@ export function createPlayer(): Player {
       setSession(null);
       setDoc(null);
       setPlaying(false);
+      setBuffering(false);
       setPosition(0);
       setProblem("");
       setTitle("");
@@ -103,6 +107,7 @@ export function createPlayer(): Player {
 
   const listener = (): video.VideoListener => ({
     onEnded: () => setPlaying(false),
+    onBuffering: (on) => setBuffering(on),
     onPosition: (frame, on) => {
       const s = session();
       const secs = s ? frame / s.frameRate : position();
@@ -149,6 +154,7 @@ export function createPlayer(): Player {
     notice,
     session,
     playing,
+    buffering,
     position,
     length,
     problem,

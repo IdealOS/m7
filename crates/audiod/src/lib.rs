@@ -1231,12 +1231,14 @@ impl Service {
         if self.sound.as_ref().is_some_and(|s| s.stream == id) {
             let mut s = self.sound.take().expect("checked");
             s.stop(&self.voice);
+            let _ = self.voice.cmds.send(Cmd::Forget);
         }
     }
 
     /// Stop `sound` and end its stream with `result`.
     async fn end_sound(&mut self, mut sound: Sound, result: Result<Value, BusError>) {
         sound.stop(&self.voice);
+        let _ = self.voice.cmds.send(Cmd::Forget);
         let _ = self.bus.respond(sound.stream, result).await;
     }
 
