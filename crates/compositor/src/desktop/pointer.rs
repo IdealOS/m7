@@ -825,7 +825,7 @@ impl Desktop {
         if let Some(n) = self.scene.hit(window, x, y, |id| control(self, id)) {
             return Over::Control(n);
         }
-        for (id, rect, clip) in self.scene.paint_order(root).into_iter().rev() {
+        for (id, rect, clip, _) in self.scene.paint_order_at(root, x, y).into_iter().rev() {
             if !rect.intersect(&clip).contains(x, y) {
                 continue;
             }

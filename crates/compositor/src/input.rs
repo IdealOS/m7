@@ -284,6 +284,36 @@ impl Seat {
         self.cursor = self.clamp(self.cursor.0, self.cursor.1);
     }
 
+    /// Make each run of pointer moves in `inputs` one move to where the run ends
+    /// (kept on screen at every step, as handling them one by one would), so a
+    /// batch costs one hover, not one per move. A mouse reports about 125 moves a
+    /// second; over a window of thousands of nodes, handling each one fell behind
+    /// every frame drawn, and the cursor trailed the mouse by half a second.
+    /// Everything else keeps its place and order: a click still lands where the
+    /// moves before it took the pointer.
+    pub fn coalesce(&self, inputs: &mut Vec<Input>) {
+        let mut at = self.cursor;
+        let mut out: Vec<Input> = Vec::with_capacity(inputs.len());
+        for input in inputs.drain(..) {
+            let to = match input {
+                Input::Motion { dx, dy } => self.clamp(at.0 + dx, at.1 + dy),
+                Input::MotionTo { x, y } => self.clamp(x, y),
+                other => {
+                    out.push(other);
+                    continue;
+                }
+            };
+            at = to;
+            match out.last_mut() {
+                Some(last @ (Input::Motion { .. } | Input::MotionTo { .. })) => {
+                    *last = Input::MotionTo { x: to.0, y: to.1 }
+                }
+                _ => out.push(input),
+            }
+        }
+        *inputs = out;
+    }
+
     pub fn handle(&mut self, input: Input, scene: &mut Scene, wm: &mut WindowManager) -> Effect {
         match input {
             Input::Motion { dx, dy } => self.move_to(self.cursor.0 + dx, self.cursor.1 + dy, scene, wm),
@@ -349,6 +379,48 @@ mod tests {
         assert_eq!(device_id(0xfeed, 0x6060, "A1/2\n", port), "feed:6060:A1-2");
         assert_eq!(device_id(0xfeed, 0x60, "\n", port), "feed:0060@usb-0000:01:00.0-1.2");
         assert_eq!(device_id(0, 0, "", ""), "0000:0000");
+    }
+
+    #[test]
+    fn a_run_of_moves_becomes_one_to_where_it_ends_and_nothing_else_moves() {
+        let (_, _, seat) = desktop();
+        let start = seat.cursor();
+        let down = Input::Button { pressed: true };
+        let key = Input::Key { key: Key::Char('a'), mods: Mods::default() };
+        let mut inputs: Vec<Input> = (0..500).map(|_| Input::Motion { dx: 1.0, dy: 0.5 }).collect();
+        inputs.push(down);
+        inputs.push(Input::Motion { dx: -3.0, dy: 0.0 });
+        inputs.push(key);
+        seat.coalesce(&mut inputs);
+        let end = (start.0 + 500.0, start.1 + 250.0);
+        assert_eq!(
+            inputs,
+            vec![Input::MotionTo { x: end.0, y: end.1 }, down, Input::Motion { dx: -3.0, dy: 0.0 }, key,],
+            "a lone move is left as it is"
+        );
+    }
+
+    #[test]
+    fn coalesced_moves_stop_at_the_screens_edge_at_every_step() {
+        let (_, _, seat) = desktop();
+        let (x, y) = seat.cursor();
+        // Into the left edge, then back 5: one by one that ends 5 from the edge.
+        let mut inputs = vec![
+            Input::Motion { dx: -5000.0, dy: 0.0 },
+            Input::Motion { dx: 5.0, dy: 0.0 },
+            Input::MotionTo { x: 2000.0, y: y + 1.0 },
+            Input::Motion { dx: -10.0, dy: 0.0 },
+        ];
+        let mut one_by_one = Seat::new(1280.0, 800.0);
+        one_by_one.cursor = (x, y);
+        let (mut scene, mut wm, _) = desktop();
+        for i in &inputs {
+            one_by_one.handle(*i, &mut scene, &mut wm);
+        }
+        seat.coalesce(&mut inputs);
+        let (ex, ey) = one_by_one.cursor();
+        assert_eq!(inputs, vec![Input::MotionTo { x: ex, y: ey }]);
+        assert_eq!((ex, ey), (1279.0 - 10.0, y + 1.0));
     }
 
     #[test]
