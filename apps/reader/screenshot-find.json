@@ -1,0 +1,106 @@
+{
+  "docs": [
+    {
+      "as": "qs",
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/quick-start.pdf"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Ideal OS Quick Start",
+        "pages": 3,
+        "outline": [
+          {
+            "title": "Welcome",
+            "depth": 0,
+            "page": 1
+          },
+          {
+            "title": "Apps to try",
+            "depth": 0,
+            "page": 2
+          },
+          {
+            "title": "About this demo",
+            "depth": 0,
+            "page": 3
+          }
+        ]
+      }
+    },
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Invoice 2026-0142",
+        "pages": 1
+      }
+    },
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Ridge Loop Trail Guide",
+        "pages": 2
+      }
+    },
+    {
+      "type": "DocumentText",
+      "data": {
+        "document": {
+          "$link": "@qs"
+        },
+        "page": 1,
+        "text": "Ideal OS\nQuick Start Guide\nWelcome\nThis computer started in demo mode, with a small library already in place: music, photos,\ndocuments and a mailbox. Everything here was made for the demo, so look around, open\nthings, and change whatever you like.\nThe top bar’s app menu lists every app. Each app opens in its own window, which you can\nmove, resize and close like any other.\nWhat’s in the library\nMusic: two albums, eight songs, composed and played by a program.\nPhotos: a dozen landscapes from four trips, each with the date it was “taken”.\nDocuments: notes, a recipe and plans in Markdown, and three PDFs, this guide among them.\nMail: a pretend inbox of conversations, newsletters and receipts.\nIdeal OS Quick Start 1"
+      }
+    },
+    {
+      "type": "DocumentText",
+      "data": {
+        "document": {
+          "$link": "@qs"
+        },
+        "page": 2,
+        "text": "Apps to try\nMusic plays the demo albums. Browse by artist or album, rate songs, and make playlists.\nPhotos shows the pictures by date. Open one to see it large.\nReader lists the PDFs in the library when started from the app menu. Click one to read it.\nEditor opens the Markdown documents, styled as you type, with a preview.\nMail reads the pretend inbox: threads, labels, a starred message and an HTML newsletter.\nFiles imports more music, photos and documents from a USB drive or a shared folder.\nSettings changes the desktop background, the display and the sound.\nTips\nNothing in demo mode reaches the internet on your behalf: the mailbox is pretend, and\nsending a message only adds it to the pretend Sent folder. To start over, start the demo\nagain with a fresh data folder.\nIdeal OS Quick Start 2"
+      }
+    },
+    {
+      "type": "DocumentText",
+      "data": {
+        "document": {
+          "$link": "@qs"
+        },
+        "page": 3,
+        "text": "About this demo\nEvery file in the demo library was made by Ideal OS’s demo-content program: the songs\nare synthesized, the photos are painted from noise, and the documents were written for it.\nNone of it is anyone’s real data.\nThe library is dedicated to the public domain under CC0 1.0 Universal: copy it, change it\nand share it, for any purpose, without asking.\nFolder What Files\nMusic MP3, tagged, with covers 8\nPhotos JPEG, with EXIF dates 12\nDocuments Markdown and PDF 10\nIdeal OS Quick Start 3"
+      }
+    }
+  ],
+  "steps": [
+    "Ideal OS Quick Start",
+    "Find",
+    {
+      "type": "pretend"
+    },
+    {
+      "key": "enter"
+    },
+    {
+      "key": "enter"
+    }
+  ],
+  "window": "last",
+  "fit": false
+}

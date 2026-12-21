@@ -27,6 +27,7 @@ import {
   type UiNode,
 } from "@idealos/sdk";
 import type { Store } from "./store.ts";
+import { eventTimeText, type DayEvent } from "./events.ts";
 import {
   checklistText,
   dayText,
@@ -91,7 +92,7 @@ export function listPane(s: Store, props: ListProps): ListPane {
   const rows = memo((): Row[] =>
     searching()
       ? search(s.todos(), s.search(), projectTitle).map((todo) => ({ kind: "todo", todo }))
-      : rowsFor(s.view(), s.todos(), s.projects(), s.today()),
+      : rowsFor(s.view(), s.todos(), s.projects(), s.today(), s.events()),
   );
   const idOf = (r: Row | undefined) => (r?.kind === "todo" ? r.todo.id : r?.kind === "project" ? r.project.id : undefined);
   const selectedRows = () => {
@@ -176,7 +177,7 @@ export function listPane(s: Store, props: ListProps): ListPane {
       case "today":
         return "Nothing for today.";
       case "upcoming":
-        return "Nothing planned. Give a to-do a day to see it here.";
+        return "Nothing planned. Give a to-do a day, or add an event in Calendar, to see it here.";
       case "logbook":
         return "Completed to-dos show here.";
       default:
@@ -333,6 +334,10 @@ function rowView(s: Store, row: () => Row | undefined): UiNode {
     const r = row();
     return r?.kind === "heading" ? r.text : "";
   };
+  const event = () => {
+    const r = row();
+    return r?.kind === "event" ? r : undefined;
+  };
   return vstack(
     { grow: 1, hidden: () => row() === undefined },
     // A day in Upcoming.
@@ -341,7 +346,24 @@ function rowView(s: Store, row: () => Row | undefined): UiNode {
       label({ text: heading, size: 15, weight: "bold" }),
     ),
     projectRow(s, project),
+    eventRow(s, event),
     todoRow(s, todo),
+  );
+}
+
+/** A calendar event on a day of Upcoming: its calendar's colour, its time and
+ * title. Read-only; the Calendar app changes it. */
+function eventRow(s: Store, r: () => { event: DayEvent; day: string } | undefined): UiNode {
+  const time = () => {
+    const x = r();
+    return x ? eventTimeText(x.event, x.day, s.timeZone) : "";
+  };
+  return hstack(
+    { gap: 10, align: "center", padding: [0, 10], h: ROW, hidden: () => r() === undefined },
+    rect({ w: 4, h: 26, radius: 2, color: () => r()?.event.color ?? "$muted" }),
+    label({ text: time, size: 12, color: "$muted", w: 132, truncate: true }),
+    label({ text: () => r()?.event.title ?? "", truncate: true, grow: 1 }),
+    icon({ name: "calendar", size: 14, color: "$muted" }),
   );
 }
 

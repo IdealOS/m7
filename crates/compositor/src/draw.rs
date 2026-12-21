@@ -317,6 +317,8 @@ impl Out<'_> {
                     border_gradient: None,
                     square,
                     inset: Some(Inset { dx: sh.dx, dy: sh.dy, spread: sh.spread }),
+                    corners: None,
+                    dash: crate::scene::Dash::Solid,
                 });
             }
         }
@@ -355,6 +357,8 @@ impl Out<'_> {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         });
     }
 
@@ -884,24 +888,32 @@ pub fn draw(
                     w: (b.w + reach * 2.0) * scale,
                     h: (b.h + reach * 2.0) * scale,
                 };
-                let item = |color, paint, rect| crate::scene::PathItem {
+                // Painted with a gradient or a colour.
+                type Ink = (Rgba, Option<std::sync::Arc<Gradient>>);
+                let gradient = |text: &str| {
+                    style.resolve_gradient(text).map(|g| (Rgba::TRANSPARENT, Some(std::sync::Arc::new(g))))
+                };
+                let item = |(color, gradient): Ink, paint, rect| crate::scene::PathItem {
                     node: id,
                     geometry: geometry.clone(),
                     origin,
                     scale,
                     color,
+                    gradient,
                     paint,
                     rect,
                     clip,
                 };
                 // Filled when it says how, or when it isn't stroked; then stroked.
                 let given = |k: &str| p.get(k).and_then(Value::as_str);
-                let stroke = given("stroke").filter(|s| *s != "none").and_then(|s| style.resolve(s));
+                let stroke: Option<Ink> = given("stroke")
+                    .filter(|s| *s != "none")
+                    .and_then(|s| gradient(s).or_else(|| Some((style.resolve(s)?, None))));
                 let filled = given("fill") != Some("none") && (given("fill").is_some() || stroke.is_none());
                 let even_odd = given("fill_rule") == Some("evenodd");
                 // Its shadow, then its outlines, outermost first, under it all.
                 if let Some(fx) = effects_of(p, style, false) {
-                    let s = stroke.map(|_| stroke_of(p)).filter(|s| s.width > 0.0);
+                    let s = stroke.as_ref().map(|_| stroke_of(p)).filter(|s| s.width > 0.0);
                     // Round what's filled, and its stroke's outer edge; or, only
                     // stroked, round the stroke's outline.
                     let (base, even_odd, from) = match &s {
@@ -921,6 +933,7 @@ pub fn draw(
                             origin: (origin.0 + dx * scale, origin.1 + dy * scale),
                             scale,
                             color,
+                            gradient: None,
                             paint: crate::scene::Paint::Spread { by: from + by, even_odd, blur },
                             rect: Rect {
                                 x: origin.0 + (bb.x + dx - reach) * scale,
@@ -940,7 +953,10 @@ pub fn draw(
                 }
                 if filled {
                     let paint = crate::scene::Paint::Fill { even_odd };
-                    o.layer.paths.push(item(color(p, "fill", style, style.color), paint, placed(0.0)));
+                    let ink = given("fill")
+                        .and_then(gradient)
+                        .unwrap_or_else(|| (color(p, "fill", style, style.color), None));
+                    o.layer.paths.push(item(ink, paint, placed(0.0)));
                 }
                 if let Some(ink) = stroke {
                     let s = stroke_of(p);
@@ -1333,7 +1349,9 @@ pub fn draw(
                     clip,
                     radius: 0.0,
                     uv: Rect::UNIT,
+                    turn: 0,
                     shader: None,
+                    group: None,
                 }),
                 _ => o.quad(rect, fill, Rgba::TRANSPARENT, 0.0, 0.0),
             }
@@ -1343,8 +1361,7 @@ pub fn draw(
             // may be known before that, from the blob's header.
             match p.get("blob").and_then(Value::as_str) {
                 Some(blob) if p.get("_px").and_then(Value::as_bool) == Some(true) => {
-                    let natural = (num(p, "_iw", 0.0), num(p, "_ih", 0.0));
-                    let (rect, uv) = fitted(rect, natural, Fit::of(p));
+                    let (rect, uv) = fitted(rect, turned_size(p, 0.0), Fit::of(p));
                     o.layer.images.push(ImageItem {
                         node: id,
                         blob: blob.to_owned(),
@@ -1354,7 +1371,9 @@ pub fn draw(
                         clip,
                         radius: radius(p, style, 0.0),
                         uv,
+                        turn: turn(p),
                         shader: None,
+                        group: None,
                     });
                 }
                 // Not loaded (yet): a placeholder box.
@@ -1392,7 +1411,9 @@ pub fn draw(
                     clip,
                     radius: radius(p, style, 0.0),
                     uv: Rect::UNIT,
+                    turn: 0,
                     shader: Some(std::sync::Arc::new(spec)),
+                    group: None,
                 });
             }
         }
@@ -1613,6 +1634,8 @@ pub(crate) fn outer_shadows(rect: Rect, style: &Style, radius: f32, clip: Rect) 
                 border_gradient: None,
                 square,
                 inset: None,
+                corners: None,
+                dash: crate::scene::Dash::Solid,
             });
         }
     }
@@ -1638,6 +1661,19 @@ impl Fit {
             _ => Fit::Fill,
         }
     }
+}
+
+/// An image node's `turn`: how many quarter turns clockwise it's drawn turned
+/// by, 0 to 3 (a negative turn is that many anticlockwise).
+pub(crate) fn turn(p: &Props) -> u8 {
+    (num(p, "turn", 0.0).round() as i64).rem_euclid(4) as u8
+}
+
+/// An image node's own size as drawn, turned: `_iw` by `_ih` (`or` when not
+/// known), the other way round when it's turned a quarter.
+pub(crate) fn turned_size(p: &Props, or: f32) -> (f32, f32) {
+    let (w, h) = (num(p, "_iw", or), num(p, "_ih", or));
+    if turn(p) % 2 == 1 { (h, w) } else { (w, h) }
 }
 
 /// Where a picture of size `natural` draws in box `rect` with `fit`, and the

@@ -621,10 +621,12 @@ export class Win {
     const top = Math.max(0, n.el.scrollTop - this.header(n));
     const first = Math.min(Math.max(0, count - 1), Math.floor(top / rh));
     const last = Math.max(first, Math.min(count - 1, Math.ceil((top + n.el.clientHeight) / rh) - 1));
-    const key = count === 0 ? "" : `${first},${last}`;
+    const end = n.el.scrollHeight - n.el.clientHeight;
+    const atEnd = end > 0 && n.el.scrollTop >= end - 0.5;
+    const key = count === 0 ? "" : `${first},${last},${atEnd}`;
     if (n.el.dataset.range === key) return;
     n.el.dataset.range = key;
-    if (count > 0) this.event(n.id, "range", [first, last]);
+    if (count > 0) this.event(n.id, "range", [first, last, atEnd]);
   }
 
   private scrollToRow(n: Node, row: number, justEnough: boolean) {
@@ -713,7 +715,11 @@ export class Win {
       }
     }
     const action = keymap[chord(e)];
-    if (action && (!inText || e.metaKey || e.ctrlKey) && this.runAction(action)) {
+    // A key alone (an app's `Space`) is the focused widget's first, if it takes it.
+    const bare = !(e.metaKey || e.ctrlKey || e.altKey);
+    const widgets = bare && (target.matches("button") ? [" ", "Enter"] : target.matches("input[type=range]") ? ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"] : []);
+    const widgetsKey = widgets && widgets.includes(e.key);
+    if (action && (!inText || e.metaKey || e.ctrlKey) && !widgetsKey && this.runAction(action)) {
       e.preventDefault();
       return;
     }
@@ -988,6 +994,10 @@ export class Win {
         if (sc !== 1 || p.scale_x !== undefined || p.scale_y !== undefined) t.push(`scale(${sc * Number(p.scale_x ?? 1)}, ${sc * Number(p.scale_y ?? 1)})`);
         if (typeof p.skew_x === "number" || typeof p.skew_y === "number") t.push(`skew(${p.skew_x ?? 0}deg, ${p.skew_y ?? 0}deg)`);
         el.style.transform = t.join(" ");
+        el.style.opacity = typeof p.opacity === "number" ? String(p.opacity) : "";
+        el.style.mixBlendMode = typeof p.blend === "string" ? p.blend : "";
+        // Masks (`mask`) aren't shown here.
+        el.style.clipPath = typeof p.clip_path === "string" ? `path(${p.clip_rule === "evenodd" ? "evenodd, " : ""}${JSON.stringify(p.clip_path)})` : "";
         el.style.transformOrigin = `${Number(p.origin_x ?? 0.5) * 100}% ${Number(p.origin_y ?? 0.5) * 100}%`;
         break;
       }
@@ -1100,6 +1110,8 @@ export class Win {
       );
     } else head?.remove();
     n.box.style.height = `${count * rh}px`;
+    // Rows wider than the list scroll sideways.
+    n.box.style.minWidth = typeof p.content_width === "number" ? `${p.content_width}px` : "";
     if (changed.includes("selected") || changed.includes("striped") || changed.length === 0) {
       const sel = new Set(this.selectedRows(n));
       for (const c of n.children) {

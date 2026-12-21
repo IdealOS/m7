@@ -1679,6 +1679,35 @@
       ],
       "type": "object"
     },
+    "ClipFile": {
+      "description": "A file on the clipboard.",
+      "properties": {
+        "blob": {
+          "description": "The blob's SHA-256, as in `{\"$blob\": hash}`.",
+          "type": "string"
+        },
+        "mime": {
+          "description": "Its type, as `type/subtype`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, without folders.",
+          "type": "string"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "mime",
+        "size",
+        "blob"
+      ],
+      "type": "object"
+    },
     "ClipImage": {
       "description": "A picture on the clipboard.",
       "properties": {
@@ -1718,6 +1747,13 @@
             "string",
             "null"
           ]
+        },
+        "files": {
+          "description": "Files, each by the blob db holds it in: copied in Files, pasted into\nMail as attachments. `text` holds their names.",
+          "items": {
+            "$ref": "#/$defs/ClipFile"
+          },
+          "type": "array"
         },
         "html": {
           "description": "The same as styled text: an HTML fragment (no scripts run from it; a\ntarget cleans it as it would any HTML it shows).",
@@ -2015,6 +2051,35 @@
         "name",
         "kind",
         "device"
+      ],
+      "type": "object"
+    },
+    "CopiedFile": {
+      "description": "Result of `copy_file`.",
+      "properties": {
+        "blob": {
+          "description": "The blob's SHA-256.",
+          "type": "string"
+        },
+        "mime": {
+          "description": "Its type, by its name's ending (`application/octet-stream` if unknown).",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, without the folders.",
+          "type": "string"
+        },
+        "size": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "mime",
+        "size",
+        "blob"
       ],
       "type": "object"
     },
@@ -2610,6 +2675,134 @@
         "size"
       ],
       "type": "object"
+    },
+    "EraseParams": {
+      "additionalProperties": false,
+      "description": "Params of `erase`: documents to remove for good, live or already deleted, at\nmost `MAX_ERASE`. All of them go, or none if one can't.",
+      "properties": {
+        "dry_run": {
+          "description": "Change nothing, and answer with what erasing them now would free.",
+          "type": "boolean"
+        },
+        "ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "EraseResult": {
+      "description": "Result of `erase`: what went, or would.",
+      "properties": {
+        "blob_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blobs": {
+          "description": "Blob files deleted, and their bytes, free on the disk.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes": {
+          "description": "Bytes freed inside the database and restore points, for other documents to\nuse: the files keep their size.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "docs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "docs",
+        "bytes",
+        "blobs",
+        "blob_bytes"
+      ],
+      "type": "object"
+    },
+    "ExportCanvasParams": {
+      "description": "Params of `export_canvas`: write canvases of the asking app's window `window` as a\nfile, drawn as they are on screen, whether or not they show now.",
+      "properties": {
+        "canvases": {
+          "description": "The canvas nodes, by the app's ids: one for an SVG, a page each in a PDF. A\ncanvas with a `page` is exported as that, any other as all that's on it.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "format": {
+          "$ref": "#/$defs/ExportFormat"
+        },
+        "title": {
+          "description": "What the file says it's called.",
+          "type": "string"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window",
+        "canvases",
+        "format"
+      ],
+      "type": "object"
+    },
+    "ExportCanvasResult": {
+      "description": "Result of `export_canvas`.",
+      "properties": {
+        "blob": {
+          "description": "The file, in db, for a document to refer to (`{\"$blob\": hash}`).",
+          "type": "string"
+        },
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left_out": {
+          "description": "What the file doesn't have, or has only roughly: \"a video or web page\".",
+          "items": {
+            "$ref": "#/$defs/LeftOut"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "blob",
+        "bytes",
+        "left_out"
+      ],
+      "type": "object"
+    },
+    "ExportFormat": {
+      "description": "What a canvas is exported as.",
+      "oneOf": [
+        {
+          "const": "svg",
+          "description": "One canvas. Text is its letters' outlines.",
+          "type": "string"
+        },
+        {
+          "const": "pdf",
+          "description": "A page for each canvas, a CSS pixel 1/96 inch. Text is text.",
+          "type": "string"
+        }
+      ]
     },
     "FeedPost": {
       "description": "One post as a timeline shows it.",
@@ -4539,6 +4732,24 @@
       },
       "type": "object"
     },
+    "LeftOut": {
+      "description": "Something an exported file doesn't have as it is on screen, and how many.",
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "what": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "what",
+        "count"
+      ],
+      "type": "object"
+    },
     "Leveling": {
       "description": "How audiod evens out loudness between tracks, from their ReplayGain tags. A\ntrack without them plays as it is.",
       "oneOf": [
@@ -5704,12 +5915,12 @@
         },
         {
           "const": "text_area",
-          "description": "Several lines of editable text. With `syntax` (`markdown`, or a language:\n`rust`, `javascript`, `typescript`, `python`, `json`, `shell`, `css`,\n`c`, `go`) the compositor styles it as it's typed: Markdown's headings,\nemphasis, code, links, quotes and lists (its markup kept, muted), fenced\ncode blocks in their language, and code's keywords, types, strings,\ncomments, numbers and calls, in the theme's `--syntax-*` colours. For\ncode, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a\nlevel of indent, or `true` for a tab) has Tab and Shift-Tab indent and\nEnter keep the indent.",
+          "description": "Several lines of editable text. With `syntax` (`markdown`, or a language:\n`rust`, `javascript`, `typescript`, `python`, `json`, `shell`, `css`,\n`c`, `go`) the compositor styles it as it's typed: Markdown's headings,\nemphasis, code, links, quotes and lists (its markup kept, muted), fenced\ncode blocks in their language, and code's keywords, types, strings,\ncomments, numbers and calls, in the theme's `--syntax-*` colours. For\ncode, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a\nlevel of indent, or `true` for a tab) has Tab and Shift-Tab indent and\nEnter keep the indent. With `pasteHtml: true` a paste that has styled\ntext (`html`) goes to the app's `paste` listener instead, to put in\nas it likes (the Editor, as Markdown).",
           "type": "string"
         },
         {
           "const": "vlist",
-          "description": "A virtual list: `count` rows of `row_height`, of which the app creates only\nthe visible ones (it hears which, as `range` events), each with an `index`.\nWith `reorder: true` its rows can be dragged to new places: the compositor\nruns the drag and sends one `reorder` event when a row is dropped. With\n`drag_out: true` its selection can be dragged onto a row of another list\nin the window that takes drops (`drop_rows`: `true`, or the rows that\ndo), which hears a `drop` event, `{row, source}`: the row, and the\ndragged list's id. With `tree: true`, Left and Right on the row the\nkeyboard is on send an `expand` event, `[row, open]` (`open` true for\nRight), instead of scrolling sideways: the app opens or closes the row.",
+          "description": "A virtual list: `count` rows of `row_height`, of which the app creates only\nthe visible ones (it hears which, as `range` events: `[first, last, end]`,\n`end` true when it's scrolled to its end, if it scrolls at all), each with an `index`. Its rows\nare as wide as it, or as `content_width` if that's wider: then it scrolls\nsideways too (the wheel, Left and Right, a thumb along the bottom).\nWith `reorder: true` its rows can be dragged to new places: the compositor\nruns the drag and sends one `reorder` event when a row is dropped. With\n`drag_out: true` its selection can be dragged onto a row of another list\nin the window that takes drops (`drop_rows`: `true`, or the rows that\ndo), which hears a `drop` event, `{row, source}`: the row, and the\ndragged list's id. With `tree: true`, Left and Right on the row the\nkeyboard is on send an `expand` event, `[row, open]` (`open` true for\nRight), instead of scrolling sideways: the app opens or closes the row.",
           "type": "string"
         },
         {
@@ -5754,7 +5965,7 @@
         },
         {
           "const": "path",
-          "description": "A vector shape, filled: SVG path data in `d` (at most 256 KB), or in\nblob `blob` for big artwork (at most 4 MB), drawn by the GPU straight\nfrom its curves, sharp at any zoom or turn. Path units are logical px\nfrom the node's top left, unless `view_box: [x, y, w, h]` names the\npart of path space to show: then that's scaled to fit the node, keeping\nits shape, and centred. `fill` (default: the style's text colour) is its\ncolour, and `fill_rule` (`nonzero`, the default, or `evenodd`) says\nwhich parts of a shape that crosses itself are inside. With `stroke` (a\ncolour) it's outlined too, over the fill: `stroke_width` (path units,\ndefault 1; 0 is a hairline, a device pixel wide at any zoom),\n`stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`,\n`round`, `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off\nlengths) and `stroke_dash_offset`. With a stroke and no `fill`, or with\n`fill: \"none\"`, it's only outlined. `outlines` (`[{width, color}]`,\ninnermost first) ring it behind, and `shadow` (`{dx, dy, blur, spread,\ncolor}`) goes under it, as for a label. Path data that\nisn't valid, or makes more than 50,000 curves, draws nothing: the commit\nthat sends it inline is refused with why, and a blob's is reported in an\n`error` event. Without a size, the node is as big as its `view_box`, or\nas the path.",
+          "description": "A vector shape, filled: SVG path data in `d` (at most 256 KB), or in blob\n`blob` for big artwork (at most 4 MB), drawn by the GPU straight from its\ncurves, sharp at any zoom or turn. Path units are logical px from the node's\ntop left, unless `view_box: [x, y, w, h]` names the part of path space to\nshow: then that's scaled to fit the node, keeping its shape, and centred.\n`fill` (default: the style's text colour) is its colour, or a CSS gradient\n(`linear-gradient(45deg, red, var(--accent))`), laid out across the path's\nbounds with its px as path units, and refused if it isn't valid; and\n`fill_rule` (`nonzero`, the default, or `evenodd`) says which parts of a\nshape that crosses itself are inside. With `stroke` (a colour, or a gradient\nacross the same box) it's outlined too, over the fill: `stroke_width` (path\nunits, default 1; 0 is a hairline, a device pixel wide at any zoom),\n`stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`, `round`,\n`bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off lengths) and\n`stroke_dash_offset`. With a stroke and no `fill`, or with `fill: \"none\"`,\nit's only outlined. `outlines` (`[{width, color}]`, innermost first) ring it\nbehind, and `shadow` (`{dx, dy, blur, spread, color}`) goes under it, as for\na label. Path data that isn't valid, or makes more than 50,000 curves, draws\nnothing: the commit that sends it inline is refused with why, and a blob's\nis reported in an `error` event. Without a size, the node is as big as its\n`view_box`, or as the path.",
           "type": "string"
         }
       ]
@@ -6095,6 +6306,24 @@
       ],
       "type": "object"
     },
+    "OpenAttachmentParams": {
+      "description": "Params of `open_attachment`: attachment `index` (from 0, in the Email's\n`attachments`) of Email `email`.",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "index": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "email",
+        "index"
+      ],
+      "type": "object"
+    },
     "OpenDocParams": {
       "description": "Params of `open`: the `Document` to show.",
       "properties": {
@@ -6104,6 +6333,22 @@
       },
       "required": [
         "doc"
+      ],
+      "type": "object"
+    },
+    "OpenFileParams": {
+      "description": "Params of `open_file`: the file sent with it is called `name` (its\nextension says its kind) and came `from` somewhere (\"Mail\"), as its\ndocument's `Origin` says.",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "from"
       ],
       "type": "object"
     },
@@ -6166,6 +6411,34 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "OpenPathParams": {
+      "description": "Params of `open`: file `path` of `source`.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        }
+      },
+      "required": [
+        "source",
+        "path"
+      ],
+      "type": "object"
+    },
+    "OpenResult": {
+      "description": "Result of `open` and `open_file`: the file's document.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
       "type": "object"
     },
     "OpenVideoParams": {

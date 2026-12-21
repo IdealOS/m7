@@ -2,7 +2,7 @@
 // type; queries filter, order and limit them (see protocol.ts `Query`).
 
 import { request, stream } from "./bus.ts";
-import type { AtResult, Doc, DocsResult, FindResult, Hit, HistoryResult, LinksResult, MissingBlobsResult, Query, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
+import type { AtResult, Doc, DocsResult, EraseResult, FindResult, Hit, HistoryResult, LinksResult, MissingBlobsResult, Query, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
 import { signal, untrack } from "./signals.ts";
 
 export type Data = Record<string, unknown>;
@@ -35,6 +35,38 @@ export function missingBlobs(hashes: readonly string[]): Promise<string[]> {
 /** Delete a document. Its history stays: the change set returned undoes it. */
 export function remove(id: string): Promise<number> {
   return request<UndoResult>("db", "delete", { id }).then((r) => r.change_set);
+}
+
+/** The most documents one `erase` request takes (MAX_ERASE in crates/protocol). */
+const ERASE_BATCH = 1000;
+/** Many big files and restore points take a while on an SD card. */
+const ERASE_TIMEOUT = 5 * 60 * 1000;
+
+/** Remove documents for good, live or already deleted, with their history, their
+ * copies in restore points and the blobs nothing else needs. **It can't be
+ * undone**, so ask first; `remove` is what a plain Delete does. Resolves to what it
+ * freed (`blob_bytes` is what the disk gains). Types that sync between devices are
+ * refused. */
+export function erase(ids: readonly string[]): Promise<EraseResult> {
+  return eraseAll(ids, false);
+}
+
+/** What `erase` of these documents would free now, changing nothing: to say so when
+ * asking. */
+export function eraseSize(ids: readonly string[]): Promise<EraseResult> {
+  return eraseAll(ids, true);
+}
+
+async function eraseAll(ids: readonly string[], dryRun: boolean): Promise<EraseResult> {
+  const total: EraseResult = { docs: 0, bytes: 0, blobs: 0, blob_bytes: 0 };
+  for (let i = 0; i < ids.length; i += ERASE_BATCH) {
+    const r = await request<EraseResult>("db", "erase", { ids: ids.slice(i, i + ERASE_BATCH), dry_run: dryRun }, { timeoutMs: ERASE_TIMEOUT });
+    total.docs += r.docs;
+    total.bytes += r.bytes;
+    total.blobs += r.blobs;
+    total.blob_bytes += r.blob_bytes;
+  }
+  return total;
 }
 
 /** Revert one of this app's change sets (a delete, say) with a new change set,

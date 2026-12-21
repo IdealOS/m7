@@ -8,7 +8,9 @@
 //                  and 99th percentile, for moving and resizing a window. With several
 //                  runs, each number is the median over the runs.
 //   html-bench.md  tools/pi-html-bench's report: the largest page's normalize, parse,
-//                  cold layout and draw times, and peak memory.
+//                  cold layout and draw times, peak memory, each stress page's
+//                  scrolling frame, GPU and 90th percentile frame times, and each
+//                  quad shader's threads and instructions (tools/shader-stats.ts).
 //   servo-bench.md tools/pi-servo-bench's report: the local article's first frame,
 //                  load, scrolling and memory (the live sites change daily, so not them).
 //   memory.txt     /proc/meminfo, a line "---", then "NAME RSS_KIB CMDLINE" for each
@@ -19,6 +21,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { fromReport } from "./shader-stats.ts";
 
 export type Metrics = Record<string, number>;
 
@@ -90,6 +94,23 @@ export function htmlBench(text: string): Metrics {
     if (cold >= 0) {
       const all = rows.map((r) => Number(r[cold])).filter(Number.isFinite);
       if (all.length) m["pi.html.layout_cold_median_ms"] = round(median(all));
+    }
+  }
+  // The stress pages, scrolled: their own table.
+  const stress = all.findIndex((l) => l.startsWith("| stress page |"));
+  if (stress >= 0) {
+    const head = all[stress].split("|").slice(1, -1).map((c) => c.trim());
+    for (const l of all.slice(stress + 2)) {
+      if (!l.startsWith("|")) break;
+      const r = l.split("|").slice(1, -1).map((c) => c.trim());
+      for (const [name, key] of [
+        ["frame", "frame_ms"],
+        ["gpu", "gpu_ms"],
+        ["p90", "frame_p90_ms"],
+      ]) {
+        const v = Number(r[head.indexOf(name)]);
+        if (head.includes(name) && /^[a-z0-9_-]+$/.test(r[0]) && Number.isFinite(v)) m[`pi.html.stress.${r[0]}.${key}`] = v;
+      }
     }
   }
   const peak = /peak memory:\s*([\d.]+)\s*MB/.exec(text);
@@ -181,11 +202,23 @@ export function servoBench(text: string): Metrics {
   return m;
 }
 
+/** Each quad shader's threads and instructions on the GPU, from html-bench's
+ * report (tools/shader-stats.ts). */
+export function quadShaders(text: string): Metrics {
+  const m: Metrics = {};
+  for (const s of fromReport(text)) {
+    m[`pi.shader.${s.name}.threads`] = s.threads;
+    m[`pi.shader.${s.name}.instructions`] = s.instructions;
+  }
+  return m;
+}
+
 export function collect(dir: string): Metrics {
   const read = (f: string) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "");
   return {
     ...dragBench(read("drag-bench.md")),
     ...htmlBench(read("html-bench.md")),
+    ...quadShaders(read("html-bench.md")),
     ...servoBench(read("servo-bench.md")),
     ...memory(read("memory.txt")),
   };

@@ -58,5 +58,5 @@ pub const HTML_LINK_SCHEMES: [&str; 3] = ["app:", "settings:", "doc:"];
 /// (`blob:<hash>`, the Editor's), found among its images as relative ones are.
 pub const HTML_IMAGE_SCHEMES: [&str; 1] = ["blob:"];
 pub use scene::{
-    ClipImage, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, WindowEvent,
+    ClipFile, ClipImage, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, WindowEvent,
 };

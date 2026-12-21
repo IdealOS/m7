@@ -128,6 +128,19 @@ impl Watches {
         Ok(self.rerun(store, keys))
     }
 
+    /// Re-run the live queries that showed any of `ids`, which were erased (see
+    /// [`crate::erase()`]), and return a diff for each. [`Watches::refresh`] doesn't
+    /// hear of those: it follows versions, and theirs are gone.
+    pub fn erased(&mut self, store: &Store, ids: &[String]) -> Vec<(u64, Result<WatchEvent>)> {
+        let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let shows = |w: &Watch| {
+            // With an offset, one before its window would shift it.
+            w.query.offset.unwrap_or(0) > 0 || w.last.iter().any(|d| ids.contains(d.id.as_str()))
+        };
+        let keys = self.watches.iter().filter(|(_, w)| shows(w)).map(|(&key, _)| key).collect();
+        self.rerun(store, keys)
+    }
+
     fn rerun(&mut self, store: &Store, mut keys: Vec<u64>) -> Vec<(u64, Result<WatchEvent>)> {
         keys.sort_unstable(); // deterministic order for tests
         // Every result below is as of now: writes wait their turn behind this.

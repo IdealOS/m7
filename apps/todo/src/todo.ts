@@ -21,6 +21,7 @@
 
 import type { Doc } from "@idealos/sdk";
 import { dateFormat, relativeDayText } from "../../../sdk/src/date.ts";
+import { EVENT_DAYS, type DayEvent } from "./events.ts";
 
 export const TODO = "Todo";
 export const PROJECT = "Project";
@@ -349,28 +350,39 @@ export function progressText(p: { done: number; total: number }): string {
 
 // --- The rows a list shows ------------------------------------------------------------
 
-/** A row of the main list: a to-do, a project (in an area), or a day's heading. */
+/** A row of the main list: a to-do, a project (in an area), a day's heading,
+ * or a calendar event on a day of Upcoming (read-only). */
 export type Row =
   | { kind: "todo"; todo: Todo }
   | { kind: "project"; project: Project }
-  | { kind: "heading"; text: string; key: string };
+  | { kind: "heading"; text: string; key: string }
+  | { kind: "event"; event: DayEvent; day: Day };
 
 /**
- * The rows view `v` shows. Upcoming has a heading for each day; an area lists
- * its projects, then its own to-dos; the Logbook its completed projects too.
+ * The rows view `v` shows. Upcoming has a heading for each day, with the day's
+ * calendar events (from `events`, by day) before its to-dos: every day with
+ * events for the next week, and after that the days that have to-dos. An area
+ * lists its projects, then its own to-dos; the Logbook its completed projects too.
  */
-export function rowsFor(v: View, todos: Todo[], projects: Project[], today: Day): Row[] {
+export function rowsFor(v: View, todos: Todo[], projects: Project[], today: Day, events?: Map<Day, DayEvent[]>): Row[] {
   const items = todosIn(todos, v, today);
   const todoRows = (ts: Todo[]): Row[] => ts.map((todo) => ({ kind: "todo", todo }));
   if (v.kind === "upcoming") {
-    const rows: Row[] = [];
-    let last = "";
+    const byDay = new Map<Day, Todo[]>();
     for (const t of items) {
-      if (t.when !== last) {
-        last = t.when ?? "";
-        rows.push({ kind: "heading", text: dayText(last, today), key: last });
-      }
-      rows.push({ kind: "todo", todo: t });
+      const d = t.when ?? "";
+      const list = byDay.get(d);
+      if (list) list.push(t);
+      else byDay.set(d, [t]);
+    }
+    const week = addDays(today, EVENT_DAYS);
+    const days = new Set(byDay.keys());
+    for (const d of events?.keys() ?? []) if (d > today && (d <= week || byDay.has(d))) days.add(d);
+    const rows: Row[] = [];
+    for (const d of [...days].sort()) {
+      rows.push({ kind: "heading", text: dayText(d, today), key: d });
+      for (const event of events?.get(d) ?? []) rows.push({ kind: "event", event, day: d });
+      rows.push(...todoRows(byDay.get(d) ?? []));
     }
     return rows;
   }
@@ -665,7 +677,7 @@ export const sameView = (a: View, b: View) =>
  */
 export function rowMove(rows: Row[], from: number, to: number): [string, Patch][] {
   const moved = rows[from];
-  if (!moved || moved.kind === "heading" || to < 0 || to >= rows.length || from === to) return [];
+  if (!moved || moved.kind === "heading" || moved.kind === "event" || to < 0 || to >= rows.length || from === to) return [];
   const rest = rows.filter((_, i) => i !== from);
   const at = rest.slice(0, to).filter((r) => r.kind === moved.kind).length;
   const items = rows.flatMap((r) => (r.kind === "todo" && moved.kind === "todo" ? [r.todo] : r.kind === "project" && moved.kind === "project" ? [r.project] : []));

@@ -13,6 +13,7 @@ import { batch, button, db, each, effect, hstack, icon, label, listStatus, memo,
 import { collection } from "./collection.ts";
 import { coverDialog } from "./covers.ts";
 import { playlistDialog, type Draft } from "./dialog.ts";
+import { eraseDialog } from "./erase.ts";
 import {
   albumMatches,
   albumsOf,
@@ -32,7 +33,7 @@ import { player } from "./player.ts";
 import { BUILT_IN, describe, entriesOf, freshName, smartQuery, type Playlist, type Rule } from "./playlists.ts";
 import { COLUMNS_KEY, SORTS_KEY, sortsFrom, widthsFrom } from "./remembered.ts";
 import { stored } from "@idealos/sdk";
-import { albumGrid, albumPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songList, TILE } from "./views.ts";
+import { albumGrid, albumPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songList, TILE, unqueue } from "./views.ts";
 import { countText } from "../../../sdk/src/count.ts";
 
 type Section = "albums" | "artists" | "genres" | "years" | "songs" | "playing";
@@ -364,6 +365,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
     nowPlaying(p, c, (id) => trackById().get(id), (id) => byTrack().get(id), () => go("playing")),
     playlistDialog({ draft, setDraft, artists: () => artists().map((a) => a.name), genres: () => genres().map((g) => g.name), save: saveDraft }),
     coverDialog({ album: coverless, close: () => setCoverless(null), pick: (a, blob) => c.setCover(a.tracks.map((t) => t.id), blob) }),
+    eraseDialog(c, (ids) => unqueue(p, ids)),
   );
 
   /** A playlist's page: its own tracks, or what a smart playlist's rule finds. */

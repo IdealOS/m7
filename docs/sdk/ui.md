@@ -54,7 +54,9 @@ await openWindow({
 
 - Which keys ask for an action is [the keymap](../keymap.md)'s business, and the user's.
   The standard actions there have keys already; give your own (`app.name-of-action`)
-  their first keys in [`keymap.json`](app-structure.md#keys).
+  their first keys in [`keymap.json`](app-structure.md#keys). Your own may have keys
+  alone there, such as a player's `Space` or `K`: they act only where the focus isn't
+  in a text field, terminal or surface and the focused widget doesn't use the key.
 - `undo`, `copy` and the other editing actions go to the focused text field, list or
   page first, and come to the app if it has no use for them.
 - `enabled: false` dims it in menus, and nothing runs it. Give `actions` as a function
@@ -78,6 +80,7 @@ Layout is props, not CSS. A window's content is a tree of containers:
 | `group(props, ...children)` | at their own `x` and `y`, later ones on top; can rotate and scale |
 | `canvas({ view, page }, ...children)` | at document coordinates, in an area that pans and zooms |
 | `dialog(props, ...children)` | as a `vstack`, in a panel over the window that takes its input while shown |
+| `pressable({ label, onClick, row }, ...children)` | as one control: a stack that takes focus, a click, Space or Return |
 
 Stacks take `gap`, `padding` (one number, `[vertical, horizontal]`, or `[top,
 right, bottom, left]`), `align` (across: `start`, `center`, `end`, `stretch`),
@@ -241,7 +244,8 @@ new come; `children.forget()` drops them, to load when next opened.
   `focusable: true` so Tab can reach it. Text fields, lists and buttons keep the
   keys they use, but Command with a letter (other than the Edit menu's A, C, V,
   X and Z) comes here from them too. It's for keys that are the app's input, such
-  as a game's arrows. For a command, declare an [action](#actions) instead
+  as a game's arrows. For a command, declare an [action](#actions) instead, even one
+  with a key alone (a game's `H` for Hint), which then never comes here
   (`isCommand` and `printing.isPrintKey` are deprecated).
 
 ## Dragging
@@ -296,9 +300,17 @@ select all with the same shortcuts, the Edit menu and a secondary click, through
 the same clipboard. The clipboard can hold a picture as well as text
 (`setClipboard({text, image})`, the picture by its blob): a paste brings every
 form in `PasteEvent`, and a text field or area with `onPaste` hears a pasted
-picture (it can't type one in), as the Editor does to put it in a document.
-Photos copies the photo it shows. A page's copied text has a new line between blocks and at each
-`<br>`, and leaves out list bullets.
+picture or files (it can't type them in), as the Editor does to put it in a document.
+Photos copies the photo it shows. Files copies files (`files`, each by its blob,
+read in by importd's `copy_file`; drives and shares stay read-only), which Mail
+compose takes as attachments, as it does a picture. A page's copied text has a new line between blocks and at each
+`<br>`, and leaves out list bullets. It goes as styled text too (`html`): a
+clean fragment of its paragraphs, headings, list items, bold, italic, code and
+web links, written afresh from the laid-out page. A text area with
+`pasteHtml: true` hears a paste that has `html` in `onPaste` rather than typing
+its text in: the Editor, in Markdown, turns it into Markdown
+(`htmlToMarkdown`, which drops scripts, styles, attributes and any link that
+isn't to the web or an address).
 
 Where the focus isn't text (a list, a canvas, nothing), Command-C, -X and -V
 (Ctrl off a Mac) go to the nearest node with `onCopy`, `onCut` or `onPaste`
@@ -358,3 +370,29 @@ void printing.print({ title: "Lunch", heading: [{ label: "From:", text: "Ann" }]
 The system splits it into pages of the paper the user picks, without cutting through a
 line, a picture or a table row. A `heading` prints the title and its lines above; leave
 it out to print only the page. Other nodes, a canvas or a list, can't be printed yet.
+
+### SVG and PDF files
+
+`window.exportCanvas(canvas, { format })` writes a canvas as a `"pdf"` or `"svg"` file
+that looks as it does on screen, and `importSvg` reads an SVG file as nodes to put on
+one:
+
+```ts
+const drawing = await importSvg(fileText);
+const main = await openWindow({ title: "Slide" }, () => (slide = canvas({ page: [960, 540], w: 640, h: 360 }, svg(drawing, { x: 40, y: 40, w: 400 }))));
+const { blob, left_out } = await main.exportCanvas(slide, { format: "pdf", title: "Slide" });
+await db.put("Document", { type: "application/pdf", title: "Slide", blob: { $blob: blob } });
+```
+
+A list of canvases makes a PDF with a page each. Text in a PDF is text, to select and
+search; in an SVG it's its letters' outlines, so it looks right without the fonts.
+`left_out` says what isn't in the file: a video, a web page, a shader's effect.
+See-through parts, such as soft shadows and faded groups, come out a little stronger
+in the file than on screen when they're dark on light, and a little fainter when
+they're light on dark: SVG and PDF viewers blend colours on their sRGB values, and the
+desktop blends linear light.
+
+`importSvg` gives plain data (`drawing.nodes`: paths, labels, images and groups), so a
+document can keep it, and `drawing.unsupported` says what the file asks for that nodes
+can't do: filters, patterns, markers, text along a path. Its embedded pictures are
+stored in db; refer to their blobs from a document before you show them.

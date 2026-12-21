@@ -83,3 +83,12 @@ test("an app with no name known is named from its id", () => {
   assert.equal(appName("org.idealos.reader", new Map([["org.idealos.reader", "Books"]])), "Books");
   assert.equal(appName("conn.", new Map()), "conn.");
 });
+
+test("files copied in Files are kept, shown as files and copied again", () => {
+  const blob = "ab".repeat(32);
+  const d = { id: "c1", type: "Clip", created: 5, updated: 5, data: { text: "plan.pdf", app: "org.idealos.files", files: [{ name: "plan.pdf", type: "application/pdf", size: 13, blob: { $blob: blob } }, { bad: true }] } } as unknown as Doc;
+  const c = clipOf(d)!;
+  assert.deepEqual(c.files, [{ name: "plan.pdf", mime: "application/pdf", size: 13, blob }]);
+  assert.equal(subtitle(c, new Map([["org.idealos.files", "Files"]]), "now"), "Files · File · now");
+  assert.deepEqual(clipboardOf(c).files, c.files);
+});

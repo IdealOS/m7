@@ -129,6 +129,14 @@ function services(ctx: Context): { requests: Record<string, Request>; streams: R
     "db.create": (params) => db.create(p<{ type: string }>(params).type, p<{ data: Record<string, unknown> }>(params).data),
     "db.update": (params) => db.update(p<{ id: string }>(params).id, p<{ patch: Record<string, unknown> }>(params).patch),
     "db.delete": (params) => ({ change_set: db.remove(p<{ id: string }>(params).id) }),
+    // Documents here have no history or files, so erasing is removing.
+    "db.erase": (params) => {
+      const e = p<{ ids: string[]; dry_run?: boolean }>(params);
+      const ids = [...new Set(e.ids)];
+      for (const id of ids) db.get(id);
+      if (!e.dry_run) for (const id of ids) db.remove(id);
+      return { docs: ids.length, bytes: 0, blobs: 0, blob_bytes: 0 };
+    },
     "db.splice": (params) => {
       const s = p<{ id: string; path: string; at: number; delete: number; insert: string }>(params);
       return { change_set: db.splice(s.id, s.path, s.at, s.delete, s.insert) };

@@ -127,6 +127,13 @@ pub fn html_families(family: HtmlFamily) -> &'static [&'static str] {
     simplehtml_fonts::families(family)
 }
 
+/// Another font system with `fonts`' fonts and locale, for shaping on another
+/// thread: it shapes text as `fonts` does. Its fonts' data is shared, not
+/// copied, so it's quick to make.
+pub fn like(fonts: &FontSystem) -> FontSystem {
+    FontSystem::new_with_locale_and_db_and_fallback(fonts.locale().into(), fonts.db().clone(), Fallbacks)
+}
+
 /// A font system with only the bundled UI font: what tests use, since loading every
 /// system font takes a while.
 pub fn ui_only() -> FontSystem {

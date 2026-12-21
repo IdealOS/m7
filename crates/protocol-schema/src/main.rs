@@ -24,6 +24,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::AnswerCloseParams>();
     g.subschema_for::<protocol::scene::RaiseWindowParams>();
     g.subschema_for::<protocol::scene::RaiseWindowResult>();
+    g.subschema_for::<protocol::scene::ExportCanvasParams>();
+    g.subschema_for::<protocol::scene::ExportCanvasResult>();
     g.subschema_for::<protocol::scene::CheckStyleResult>();
     g.subschema_for::<protocol::scene::CommitResult>();
     g.subschema_for::<protocol::scene::SystemStyleResult>();
@@ -54,6 +56,8 @@ fn document() -> Value {
     g.subschema_for::<db::FindParams>();
     g.subschema_for::<db::FindResult>();
     g.subschema_for::<db::DocsResult>();
+    g.subschema_for::<db::EraseParams>();
+    g.subschema_for::<db::EraseResult>();
     g.subschema_for::<db::HistoryResult>();
     g.subschema_for::<db::AtParams>();
     g.subschema_for::<db::AtResult>();
@@ -284,11 +288,16 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::FindCoversParams>();
     g.subschema_for::<protocol::import::FoundCover>();
     g.subschema_for::<protocol::import::FindCoversResult>();
+    g.subschema_for::<protocol::import::OpenPathParams>();
+    g.subschema_for::<protocol::import::OpenFileParams>();
+    g.subschema_for::<protocol::import::OpenResult>();
+    g.subschema_for::<protocol::import::CopiedFile>();
     g.subschema_for::<protocol::progress::Part>();
     g.subschema_for::<protocol::mail::MailStatus>();
     g.subschema_for::<protocol::mail::ConnectParams>();
     g.subschema_for::<protocol::mail::LoginParams>();
     g.subschema_for::<protocol::mail::BackfillParams>();
+    g.subschema_for::<protocol::mail::OpenAttachmentParams>();
     g.subschema_for::<protocol::session::InfoResult>();
     g.subschema_for::<protocol::session::AboutResult>();
     g.subschema_for::<protocol::scene::ScreenInfo>();

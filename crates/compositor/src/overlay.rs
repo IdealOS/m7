@@ -61,7 +61,11 @@ pub fn take(
 /// drawn: square, whole (not clipped), on screen, its layer not fading or moving.
 fn placement(layer: &Layer, item: &ImageItem, scale: f32, screen: (u32, u32)) -> Option<Placement> {
     let buffer = item.shared.as_ref()?;
-    if !matches!(buffer.format, SharedFormat::Nv12 { .. }) || layer.effect.is_some() || item.radius > 0.0 {
+    if !matches!(buffer.format, SharedFormat::Nv12 { .. })
+        || layer.effect.is_some()
+        || item.radius > 0.0
+        || item.turn != 0
+    {
         return None;
     }
     if item.rect.intersect(&item.clip) != item.rect || item.rect.is_empty() {
@@ -198,7 +202,7 @@ fn rounded_out(r: Rect, scale: f32) -> Rect {
 
 /// Whether anything of layer `l` shows over `rect`, where it's drawn this frame and,
 /// moving, where it was.
-fn drawn_over(l: &Layer, rect: Rect) -> bool {
+pub(crate) fn drawn_over(l: &Layer, rect: Rect) -> bool {
     let over = |r: Rect, clip: Rect| !r.intersect(&clip).intersect(&rect).is_empty();
     let shows = |r: Rect, clip: Rect| match &l.effect {
         Some(e) => over(e.map(r), Rect::INFINITE) || over(r, clip),
@@ -256,7 +260,9 @@ mod tests {
             clip: Rect::INFINITE,
             radius: 0.0,
             uv: Rect::UNIT,
+            turn: 0,
             shader: None,
+            group: None,
         }
     }
 
@@ -273,6 +279,8 @@ mod tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
 
@@ -308,6 +316,8 @@ mod tests {
             paths: Vec::new(),
             effect: None,
             transform: None,
+            canvas: None,
+            zooming: 0,
         };
         DrawList { layers: vec![back, window], ..Default::default() }
     }

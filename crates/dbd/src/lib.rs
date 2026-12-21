@@ -39,13 +39,14 @@ use protocol::bus::{Sender, code as bus_code, valid_app_id};
 use protocol::db::{
     AtParams, AtResult, BacklinkInfo, BlobInfo, CacheBlobParams, CacheUsageResult, ChangeKind, ChangeSetInfo,
     ChangesParams, ChangesResult, CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult,
-    DocsResult, FieldChangeInfo, FindParams, FindResult, GoBackParams, GoBackResult, HashParams,
-    HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_MISSING_BLOBS, MAX_WATCHES,
-    MissingBlobsParams, MissingBlobsResult, PinParams, Query, RestorePointInfo, RestorePointsResult,
-    SYNC_BATCH_BYTES, SchemasResult, SearchParams, SpliceParams, StatsResult, SyncImportParams, SyncImported,
-    SyncOutgoing, SyncOutgoingParams, SyncRecord, SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH,
-    TakeRestorePointResult, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams,
-    UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code, method,
+    DocsResult, EraseParams, EraseResult, FieldChangeInfo, FindParams, FindResult, GoBackParams,
+    GoBackResult, HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_ERASE,
+    MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, Query,
+    RestorePointInfo, RestorePointsResult, SYNC_BATCH_BYTES, SchemasResult, SearchParams, SpliceParams,
+    StatsResult, SyncImportParams, SyncImported, SyncOutgoing, SyncOutgoingParams, SyncRecord,
+    SyncSentParams, SyncSkipped, SyncTypes, TRIM_BATCH, TakeRestorePointResult, TrimParams, TrimResult,
+    TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS,
+    VacuumResult, VersionInfo, WatchEvent, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -170,6 +171,22 @@ fn check(store: &Store, scope: &Scope, id: &str, write: bool) -> Result<(), BusE
     } else {
         let verb = if write { "change" } else { "read" };
         Err(denied(format!("{} may not {verb} {doc_type} {id}", scope.app)))
+    }
+}
+
+/// Refuse unless the app may erase document `id`: one it may delete, or of those
+/// already deleted, one it made or of a type it may change all of (a grant's filter
+/// can't be tried on a deleted document's data).
+fn check_erase(store: &Store, scope: &Scope, id: &str) -> Result<(), BusError> {
+    let (doc_type, live) = store.type_of_any(id).map_err(err)?;
+    if live {
+        return check(store, scope, id, true);
+    }
+    let own = store.creator(id).map_err(err)?.as_deref() == Some(scope.app.as_str());
+    if own || scope.write(&doc_type).is_empty() {
+        Ok(())
+    } else {
+        Err(denied(format!("{} may not erase {doc_type} {id}", scope.app)))
     }
 }
 
@@ -513,8 +530,8 @@ pub const VACUUM_MARGIN: u64 = 64 << 20;
 /// Where dbd keeps the files beside its database.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Restore points (see [`restore_points`]).
-    pub points: PathBuf,
+    /// Restore points (see [`restore_points`]); none takes none.
+    pub points: Option<PathBuf>,
     pub blobs: PathBuf,
 }
 
@@ -522,7 +539,7 @@ impl Config {
     /// `points/` and `blobs/` next to the database at `db`.
     pub fn beside(db: &std::path::Path) -> Config {
         let dir = db.parent().unwrap_or(std::path::Path::new("."));
-        Config { points: dir.join("points"), blobs: dir.join("blobs") }
+        Config { points: Some(dir.join("points")), blobs: dir.join("blobs") }
     }
 }
 
@@ -573,8 +590,9 @@ enum Part {
 /// the connection closes. Fails only if the blob directory can't be made.
 pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), String> {
     // Damaged restore points mustn't keep the database from being served.
-    let points = store.connection().path().filter(|p| !p.is_empty()).map(PathBuf::from).and_then(|db| {
-        RestorePoints::open(&config.points, db)
+    let db_file = store.connection().path().filter(|p| !p.is_empty()).map(PathBuf::from);
+    let points = db_file.zip(config.points.as_ref()).and_then(|(db, dir)| {
+        RestorePoints::open(dir, db)
             .map(Arc::new)
             .inspect_err(|e| log::error!("dbd: no restore points: {e}"))
             .ok()
@@ -976,6 +994,55 @@ impl Worker {
         Ok(done)
     }
 
+    /// `erase`: documents and the files only they used, gone for good. Returns the
+    /// answer and the documents that went, for live queries to drop.
+    fn erase(
+        &mut self,
+        caller: &Caller,
+        grants: &Grants,
+        params: Value,
+    ) -> Result<(Value, Vec<String>), BusError> {
+        let p: EraseParams = parse(params)?;
+        if p.ids.len() > MAX_ERASE {
+            return Err(error(bus_code::BAD_REQUEST, format!("at most {MAX_ERASE} documents")));
+        }
+        let by = match caller {
+            Caller::System(origin) => origin,
+            Caller::App(app) => {
+                let scope = scope(app, grants);
+                p.ids.iter().try_for_each(|id| check_erase(&self.store, &scope, id))?;
+                app
+            }
+            Caller::ViewAs { .. } => {
+                return Err(error(bus_code::BAD_REQUEST, "erase doesn't take view_as: it only reads"));
+            }
+        };
+        // Held throughout, so no point is taken of the database as it was before.
+        let mut points = self.points.as_ref().map(|p| p.points());
+        let done = db::erase(&mut self.store, points.as_deref_mut(), &self.blobs, &p.ids, p.dry_run);
+        drop(points);
+        let e = done.map_err(err)?;
+        if !p.dry_run {
+            log::info!(
+                "dbd: erased {} documents for {by}, with {} blobs ({} KB)",
+                e.docs,
+                e.blobs,
+                e.blob_bytes >> 10
+            );
+        }
+        let answer = EraseResult { docs: e.docs, bytes: e.bytes, blobs: e.blobs, blob_bytes: e.blob_bytes };
+        Ok((to_value(answer), if p.dry_run { Vec::new() } else { p.ids }))
+    }
+
+    /// `add_blob`: record a blob whose file was just written.
+    fn add_blob(&mut self, hash: &str, size: u64) -> Result<Value, BusError> {
+        // The same bytes were stored already, and erased since the upload found them.
+        if !self.blobs.path(hash).map_err(err)?.exists() {
+            return Err(error(code::BUSY, format!("blob {hash} was being erased; store it again")));
+        }
+        reply(self.store.add_blob(hash, size).map(blob_info))
+    }
+
     /// `restore_points` and `take_restore_point`.
     fn points_method(&mut self, method: &str) -> Result<Value, BusError> {
         let points = self.restore_points()?;
@@ -1307,6 +1374,12 @@ fn work(
                     method::RESTORE_POINTS | method::TAKE_RESTORE_POINT if may_store(&caller, &grants) => {
                         w.points_method(&method)
                     }
+                    method::ERASE => w.erase(&caller, &grants, params).map(|(answer, gone)| {
+                        if !gone.is_empty() && !watches.is_empty() {
+                            send_parts(&parts, Ok(watches.erased(&w.store, &gone)));
+                        }
+                        answer
+                    }),
                     method::GO_BACK if matches!(caller, Caller::System(_)) => {
                         let Caller::System(origin) = &caller else { unreachable!("matched") };
                         w.go_back(origin, params)
@@ -1363,7 +1436,7 @@ fn work(
                 }
             }
             Job::AddBlob { hash, size, reply: r } => {
-                let _ = r.send(reply(w.store.add_blob(&hash, size).map(blob_info)));
+                let _ = r.send(w.add_blob(&hash, size));
             }
             Job::GetBlob { hash, caller, reply } => {
                 let _ = reply.send(w.get_blob(&hash, &caller, &grants));

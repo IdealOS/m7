@@ -506,6 +506,59 @@ async fn going_back_to_a_restore_point_over_the_bus() {
 }
 
 #[tokio::test]
+async fn erasing_frees_the_files_and_live_queries_drop_the_documents() {
+    let s = Setup::start("erase").await;
+    let c = s.client().await;
+    let file = file_with(&s.dir, b"a long song");
+    let put = c.request_with(SERVICE, "put_blob", Value::Null, vec![file], None).await.unwrap();
+    let hash = put.result["hash"].as_str().unwrap().to_owned();
+    let path = s.dir.join("blobs").join(&hash[..2]).join(&hash[2..]);
+    let song = json!({"type": "Song", "data": {"audio": {"$blob": hash}}});
+    let song = doc(call(&c, "create", song).await.unwrap()).id;
+    call(&c, "take_restore_point", Value::Null).await.unwrap();
+    let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Song"})).await.unwrap();
+    next_part(&mut live).await;
+
+    let would = call(&c, "erase", json!({"ids": [song], "dry_run": true})).await.unwrap();
+    assert_eq!((&would["blobs"], &would["blob_bytes"]), (&json!(1), &json!(11)));
+    assert!(path.exists() && call(&c, "get", json!({"id": song})).await.is_ok());
+
+    assert_eq!(call(&c, "erase", json!({"ids": [song]})).await.unwrap(), would);
+    assert!(!path.exists());
+    let protocol::db::WatchEvent::Diff { removed, .. } = next_part(&mut live).await else {
+        panic!("not a diff")
+    };
+    assert_eq!(removed, std::slice::from_ref(&song));
+    let points = call(&c, "restore_points", Value::Null).await.unwrap();
+    assert_eq!(points["points"][0]["docs"], 0, "the restore point forgot it");
+    let e = call(&c, "erase", json!({"ids": [song]})).await.unwrap_err();
+    assert_eq!(e.code(), code::NOT_FOUND);
+    let many = vec!["x"; protocol::db::MAX_ERASE + 1];
+    assert_eq!(call(&c, "erase", json!({"ids": many})).await.unwrap_err().code(), "bad_request");
+}
+
+#[tokio::test]
+async fn without_restore_points_none_are_taken() {
+    let s = Setup::start_with("nopoints", |db| db::Store::open(db).unwrap()).await;
+    // A second dbd on its own bus, configured like `--no-restore-points`.
+    let socket = s.dir.join("bus2.sock");
+    let own = s.dir.join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    let db = own.join("other.db");
+    tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
+    let service = Client::connect(&socket).await.unwrap();
+    service.claim(SERVICE).await.unwrap();
+    let config = dbd::Config { points: None, ..dbd::Config::beside(&db) };
+    tokio::spawn(dbd::serve(service, db::Store::open(&db).unwrap(), config));
+    let c = Client::connect(&socket).await.unwrap();
+
+    call(&c, "create", json!({"type": "Note", "data": {"n": 1}})).await.unwrap();
+    assert!(call(&c, "take_restore_point", Value::Null).await.is_err());
+    assert!(call(&c, "restore_points", Value::Null).await.is_err());
+    assert!(!own.join("points").exists(), "no points folder is made");
+}
+
+#[tokio::test]
 async fn trimming_and_vacuuming_over_the_bus() {
     let s = Setup::start("trim").await;
     let c = s.client().await;

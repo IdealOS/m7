@@ -1,0 +1,10 @@
+{
+  "docs": [
+    {"type": "Note", "data": {"title": "Groceries", "body": "Eggs, flour, butter, apples, coffee."}},
+    {"type": "Note", "data": {"title": "Ideas", "body": "A widget that shows the tide. A clock that speaks the hour."}},
+    {"type": "Task", "data": {"title": "Call the plumber", "done": false}},
+    {"type": "Task", "data": {"title": "Renew the car registration", "done": true}},
+    {"type": "Bookmark", "data": {"title": "Rust book", "url": "https://doc.rust-lang.org/book/"}}
+  ],
+  "steps": ["Storage"]
+}

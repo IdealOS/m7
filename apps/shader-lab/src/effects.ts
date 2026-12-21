@@ -151,14 +151,45 @@ export function notes(source: string): Note[] {
   const cost = (text: string) => out.push({ kind: "cost", text });
   const info = (text: string) => out.push({ kind: "info", text });
   const reads = (code.match(/\bsrc\s*\(/g) ?? []).length;
-  const blurs = (code.match(/\b(blurSrc|blurBg)\s*\(/g) ?? []).length;
-  if (blurs > 0) cost(`Too slow for a whole window on a Pi 4: blurs with ${blurs * 64} texture reads a pixel.`);
+  const numbers = parseMeta(source).params.filter((p) => p.type === "f32").map((p) => p.key);
+  const slow = ["blurSrc", "blurBg"].filter((f) => blurRadius(code, f, numbers) === null).length;
+  const disks = (code.match(/\b(blurSrc|blurBg)\s*\(/g) ?? []).length;
+  if (slow > 0) cost(`Too slow for a whole window on a Pi 4: blurs with ${disks * 64} texture reads a pixel. Give each blur one number param as its radius to have it made ahead.`);
   else if (reads > 4) cost(`Heavy for every window on a Pi 4: ${reads} texture reads a pixel.`);
+  if (disks > 0 && slow === 0) info("Blurs ahead of time, at reduced size, when the picture or the radius changes.");
   if (/\b(bg|bgScreen|blurBg)\s*\(/.test(code)) info("Reads what's beneath (the backdrop picture).");
   if (usesTime(source)) info("Moves with time: redrawn every frame (Pause holds it still).");
   if (/\blab\.wob/.test(code)) info("Needs window springs, which only the web lab runs: it holds still here.");
   else if (/\blab\./.test(code)) info("Follows the pointer: move it over the preview, or click.");
   return out;
+}
+
+/**
+ * The number param every call of `func` (blurSrc or blurBg) in `code` passes as its
+ * radius, as the compositor reads it (shader.rs, `BlurUses`): "" when it isn't
+ * called, null when a call passes anything but the same `P.key`, which then takes
+ * the 64-read disk.
+ */
+export function blurRadius(code: string, func: string, numbers: string[]): string | null {
+  let found = "";
+  const call = new RegExp(`(^|[^A-Za-z0-9_])${func}\\s*\\(`, "g");
+  for (let m = call.exec(code); m; m = call.exec(code)) {
+    let depth = 0;
+    let comma = -1;
+    let end = -1;
+    for (let i = m.index + m[0].length; i < code.length && end < 0; i++) {
+      const c = code[i];
+      if (c === "(" || c === "[") depth++;
+      else if ((c === ")" || c === "]") && depth === 0) end = i;
+      else if (c === ")" || c === "]") depth--;
+      else if (c === "," && depth === 0 && comma < 0) comma = i;
+    }
+    if (comma < 0 || end < 0) return null;
+    const key = /^P\.([A-Za-z_][A-Za-z0-9_]*)$/.exec(code.slice(comma + 1, end).trim())?.[1];
+    if (!key || !numbers.includes(key) || (found && found !== key)) return null;
+    found = key;
+  }
+  return found;
 }
 
 /** A param's label split into its name and its unit, if it ends in one: "Blur (px)" is "Blur" in px. */

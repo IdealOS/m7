@@ -135,7 +135,7 @@ pub async fn put_blob(bus: &Client, bytes: Vec<u8>) -> Result<String, String> {
 
 /// A file holding `bytes`, read from the start, with no path: a memfd on
 /// Linux; on macOS, which has no memfd, a temporary file removed at once.
-fn memory_file(bytes: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
+pub fn memory_file(bytes: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
     use std::io::{Seek, Write};
     #[cfg(target_os = "linux")]
     let mut file = {

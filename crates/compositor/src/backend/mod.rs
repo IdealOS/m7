@@ -46,13 +46,18 @@ pub struct Options {
     /// overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
     /// On by default; `--overlay-windows off` draws it on the GPU, to compare.
     pub overlay_windows: bool,
+    /// The KMS backend shows a canvas with many children on an overlay plane of its
+    /// own while nothing covers it, panned by the plane's source rectangle (see
+    /// [`crate::canvas_plane`], #97). On by default; `--canvas-plane off` draws it
+    /// on the GPU, to compare.
+    pub canvas_plane: bool,
     /// Start with the KMS backend flipping to a frame as soon as it's submitted,
     /// leaving the wait for the GPU to the kernel, so the next frame's CPU work
     /// overlaps this one's GPU work (`--gpu-overlap on`; off by default). The
     /// `display.gpu_overlap` setting, once read, decides.
     pub gpu_overlap: bool,
     /// Start with the KMS backend showing the frame on an overlay plane, over the
-    /// background on the primary plane (`--background-plane on`; off by default).
+    /// background on the primary plane (on by default; `--background-plane off`).
     /// The `display.background_plane` setting, once read, decides (#108).
     pub background_plane: bool,
     /// Start with windows drawn into buffers of their own (see [`crate::buffered`]).
@@ -105,8 +110,9 @@ impl Default for Options {
             damage_alias: true,
             video_plane: true,
             overlay_windows: true,
+            canvas_plane: true,
             gpu_overlap: false,
-            background_plane: false,
+            background_plane: true,
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,

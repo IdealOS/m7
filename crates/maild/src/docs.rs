@@ -10,6 +10,9 @@ use serde_json::{Map, Value};
 
 pub type Result<T> = std::result::Result<T, String>;
 
+/// What [`Docs::get_blob`] says of a blob bigger than it was asked to read.
+pub const TOO_BIG: &str = "too big";
+
 /// Reading and writing documents.
 #[allow(async_fn_in_trait)]
 pub trait Docs {
@@ -24,6 +27,8 @@ pub trait Docs {
     async fn put_blob(&self, bytes: Vec<u8>) -> Result<String>;
     /// Keep blob `hash` as a cached copy for document `doc` until `expires`.
     async fn cache_blob(&self, hash: &str, doc: &str, expires: i64) -> Result<()>;
+    /// Blob `hash`'s bytes, if it's no bigger than `max`.
+    async fn get_blob(&self, hash: &str, max: usize) -> Result<Vec<u8>>;
 }
 
 /// db, over the bus, as maild (with its own rights).
@@ -69,11 +74,36 @@ impl Docs for BusDocs {
         let p = db::CacheBlobParams { hash: hash.into(), doc: doc.into(), expires };
         self.ask::<Value>(db::method::CACHE_BLOB, to_value(p)).await.map(|_| ())
     }
+
+    async fn get_blob(&self, hash: &str, max: usize) -> Result<Vec<u8>> {
+        let params = serde_json::json!({"hash": hash});
+        let mut reply = self
+            .bus
+            .request_with(db::SERVICE, db::method::GET_BLOB, params, Vec::new(), None)
+            .await
+            .map_err(|e| format!("db: {e}"))?;
+        let fd = reply.fds.pop().ok_or("db sent no blob")?;
+        tokio::task::spawn_blocking(move || {
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            std::fs::File::from(fd)
+                .take(max as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|e| format!("reading a blob: {e}"))?;
+            if bytes.len() > max { Err(TOO_BIG.to_owned()) } else { Ok(bytes) }
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
 }
 
 /// The database in memory, as maild's documents (tests).
 #[cfg(test)]
-pub struct StoreDocs(pub std::cell::RefCell<::db::Store>);
+/// The store, and each blob's bytes.
+pub struct StoreDocs(
+    pub std::cell::RefCell<::db::Store>,
+    pub std::cell::RefCell<std::collections::HashMap<String, Vec<u8>>>,
+);
 
 #[cfg(test)]
 impl Default for StoreDocs {
@@ -85,7 +115,10 @@ impl Default for StoreDocs {
 #[cfg(test)]
 impl StoreDocs {
     pub fn new() -> StoreDocs {
-        StoreDocs(std::cell::RefCell::new(::db::Store::open_in_memory().expect("an in-memory store")))
+        StoreDocs(
+            std::cell::RefCell::new(::db::Store::open_in_memory().expect("an in-memory store")),
+            Default::default(),
+        )
     }
 }
 
@@ -110,10 +143,18 @@ impl Docs for StoreDocs {
     async fn put_blob(&self, bytes: Vec<u8>) -> Result<String> {
         let hash = ::db::sha256::hex(&bytes);
         self.0.borrow_mut().add_blob(&hash, bytes.len() as u64).map_err(|e| e.to_string())?;
+        self.1.borrow_mut().insert(hash.clone(), bytes);
         Ok(hash)
     }
     async fn cache_blob(&self, hash: &str, doc: &str, expires: i64) -> Result<()> {
         self.0.borrow_mut().cache_blob(hash, doc, expires).map_err(|e| e.to_string())
+    }
+    async fn get_blob(&self, hash: &str, max: usize) -> Result<Vec<u8>> {
+        match self.1.borrow().get(hash) {
+            Some(b) if b.len() > max => Err(TOO_BIG.to_owned()),
+            Some(b) => Ok(b.clone()),
+            None => Err(format!("db: not_found: no blob {hash}")),
+        }
     }
 }
 

@@ -22,6 +22,7 @@ pub mod gcal;
 pub mod gmail;
 pub mod google;
 pub mod html;
+pub mod ics;
 pub mod login;
 pub mod message;
 pub mod people;
@@ -39,10 +40,10 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::mail::{
-    BackfillParams, ConnectParams, LOGIN_TIMEOUT_SECS, LoginParams, MailState, MailStatus, POLL_SECS,
-    PicturesParams, code, method,
+    BackfillParams, ConnectParams, LOGIN_TIMEOUT_SECS, LoginParams, MailState, MailStatus,
+    OpenAttachmentParams, POLL_SECS, PicturesParams, code, method,
 };
-use protocol::{db, secrets};
+use protocol::{db, import, secrets, session};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify, oneshot, watch};
 
@@ -439,6 +440,9 @@ impl Shared {
             if let Err(e) = engine.prune().await {
                 log::info!("maild: removing old mail waits: {e}");
             }
+            if let Err(e) = engine.read_old_invites().await {
+                log::info!("maild: reading older invites waits: {e}");
+            }
             let _ = engine.note_stored().await;
         }
         let problem = result.as_ref().err().map(|e| e.to_string());
@@ -545,9 +549,68 @@ impl Shared {
                 self.wake.notify_one();
                 Ok(Value::Null)
             }
+            method::OPEN_ATTACHMENT => {
+                let p: OpenAttachmentParams = parse(params)?;
+                self.open_attachment(p).await.map(|r| serde_json::to_value(r).expect("serializes"))
+            }
             other => Err(error(bus_code::BAD_REQUEST, format!("mail has no method {other:?}"))),
         }
     }
+
+    /// `open_attachment`: the document it was opened as before, opened again;
+    /// or else fetched, and imported and opened by importd.
+    async fn open_attachment(&self, p: OpenAttachmentParams) -> Result<import::OpenResult, BusError> {
+        let Some(engine) = self.engine() else {
+            return Err(error(code::NOT_CONNECTED, "no mail account is connected"));
+        };
+        let failed = |e: sync::Error| match e {
+            sync::Error::NotFound(what) => error(code::NOT_FOUND, format!("no {what}")),
+            e => error(code::UNREACHABLE, e.to_string()),
+        };
+        if let Some(doc) = engine.opened_as(&p.email, p.index).await.map_err(failed)? {
+            let open = json!({"doc": doc});
+            match self.bus.request(session::SERVICE, session::method::OPEN, open).await {
+                Ok(_) => return Ok(import::OpenResult { doc }),
+                // Gone since (deleted, say): imported anew.
+                Err(e) => log::info!(
+                    "maild: attachment {} of {} was {doc}, which didn't open: {e}",
+                    p.index,
+                    p.email
+                ),
+            }
+        }
+        let (name, mime, bytes) = engine.attachment(&p.email, p.index).await.map_err(failed)?;
+        let fd =
+            bus_client::service::memory_file(&bytes).map_err(|e| error(code::UNREACHABLE, e.to_string()))?;
+        let params = json!(import::OpenFileParams { name: named(&name, &mime), from: "Mail".into() });
+        let reply = self
+            .bus
+            .request_with(import::SERVICE, import::method::OPEN_FILE, params, vec![fd], Some(OPEN_TIMEOUT))
+            .await
+            .map_err(|e| match e {
+                bus_client::CallError::Bus(e) => e,
+                e => error(code::UNREACHABLE, e.to_string()),
+            })?;
+        let opened: import::OpenResult = serde_json::from_value(reply.result)
+            .map_err(|e| error(code::UNREACHABLE, format!("import answered oddly: {e}")))?;
+        if let Err(e) = engine.note_opened(&p.email, p.index, &opened.doc).await {
+            log::warn!("maild: noting attachment {} of {} as {}: {e}", p.index, p.email, opened.doc);
+        }
+        Ok(opened)
+    }
+}
+
+/// How long importd may take to import and open an attachment.
+const OPEN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
+/// An attachment's name, with the extension that says its kind if it lacks
+/// one (importd goes by the name): a PDF sent as "invoice" is "invoice.pdf".
+fn named(name: &str, mime: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    if mime.eq_ignore_ascii_case("application/pdf") && !lower.ends_with(".pdf") {
+        return format!("{name}.pdf");
+    }
+    name.to_owned()
 }
 
 /// Follow the emails apps have changed and not yet had told to Gmail, waking

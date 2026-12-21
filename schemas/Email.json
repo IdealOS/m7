@@ -108,6 +108,27 @@
       "type": "boolean",
       "description": "Not UNREAD."
     },
+    "invite": {
+      "type": "object",
+      "description": "The meeting invite in its text/calendar part (iCalendar), as maild reads it: the calendar's method and its first event. To answer it, see Event.reply.",
+      "required": ["method", "uid", "start"],
+      "properties": {
+        "method": { "type": "string", "description": "REQUEST (an invitation or update), CANCEL, REPLY (someone's answer) or PUBLISH." },
+        "uid": { "type": "string", "description": "The event's UID: the synced Event's uid." },
+        "title": { "type": "string" },
+        "location": { "type": "string" },
+        "allDay": { "type": "boolean", "description": "start and end are dates." },
+        "start": { "type": "string", "description": "2026-12-11 (all day), 2026-12-11T09:30:00 (wall time in timeZone, or floating without one), or 2026-12-11T17:30:00Z (UTC)." },
+        "end": { "type": "string", "description": "As start; for an all-day event the day after its last." },
+        "duration": { "type": "string", "description": "An ISO 8601 duration (PT1H), when the invite gives one instead of an end." },
+        "timeZone": { "type": "string", "description": "The invite's TZID for start and end: an IANA zone, or whatever the sender's calendar calls it." },
+        "organizer": { "type": "object", "properties": { "address": { "type": "string" }, "name": { "type": "string" } } },
+        "attendee": { "type": "object", "description": "In a REPLY: who answered, and their PARTSTAT as response (ACCEPTED, TENTATIVE, DECLINED).", "properties": { "address": { "type": "string" }, "name": { "type": "string" }, "response": { "type": "string" } } },
+        "repeats": { "type": "boolean", "description": "It has an RRULE." },
+        "recurrenceId": { "type": "string", "description": "Which time of a repeating event it's about, as start." },
+        "status": { "type": "string", "description": "Its STATUS: CONFIRMED, TENTATIVE or CANCELLED." }
+      }
+    },
     "attachments": {
       "type": "array",
       "items": {

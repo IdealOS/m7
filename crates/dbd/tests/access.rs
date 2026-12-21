@@ -253,6 +253,40 @@ async fn blobs_are_readable_through_a_readable_document() {
 }
 
 #[tokio::test]
+async fn an_app_erases_only_what_it_may_delete() {
+    let s = Setup::start("erase").await;
+    let tool = s.bus.system().await;
+    let app = s.bus.app("org.example.music").await;
+    let erase = |ids: Vec<&String>| call(&app, "erase", json!({"ids": ids}));
+    let song = create(&tool, "Song", json!({"title": "one"})).await.unwrap().id;
+    let mine = create(&tool, "Song", json!({"title": "two", "mood": "mine"})).await.unwrap().id;
+    assert!(denied(erase(vec![&song]).await));
+    assert!(denied(call(&app, "erase", json!({"ids": [song], "dry_run": true})).await), "nor ask its size");
+    s.grant(&[("org.example.music", Rule::data("Song", &[Access::Read]))]).await;
+    assert!(denied(erase(vec![&song]).await), "reading isn't enough");
+
+    let mut some = Rule::data("Song", &[Access::Write]);
+    let Rule::Data(rule) = &mut some else { panic!("a data rule") };
+    rule.filter = json!({"mood": "mine"}).as_object().unwrap().clone();
+    s.grant(&[("org.example.music", some)]).await;
+    assert!(denied(erase(vec![&mine, &song]).await), "all of them or none");
+    assert!(call(&tool, "get", json!({"id": mine})).await.is_ok());
+    assert_eq!(erase(vec![&mine]).await.unwrap()["docs"], 1);
+    // Whether a deleted one matched the filter, nobody can say.
+    call(&tool, "delete", json!({"id": song})).await.unwrap();
+    assert!(denied(erase(vec![&song]).await));
+
+    s.grant(&[("org.example.music", Rule::data("Song", &[Access::Write, Access::Create]))]).await;
+    assert_eq!(erase(vec![&song]).await.unwrap()["docs"], 1);
+    let own = create(&app, "Song", json!({"title": "three"})).await.unwrap().id;
+    call(&app, "delete", json!({"id": own})).await.unwrap();
+    s.grant(&[]).await;
+    assert_eq!(erase(vec![&own]).await.unwrap()["docs"], 1, "one it made, deleted already");
+    let e = call(&tool, "erase", json!({"ids": [own], "view_as": "org.example.music"})).await.unwrap_err();
+    assert_eq!(e.code(), "bad_request");
+}
+
+#[tokio::test]
 async fn cached_blobs_are_readable_through_their_document_and_cleared_by_settings() {
     use std::io::Write;
     let s = Setup::start("cache").await;

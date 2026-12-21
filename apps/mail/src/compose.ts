@@ -1,13 +1,16 @@
 // The composer: a window for a new message, a reply or a forward. It edits a
 // draft; Send puts it in the outbox (an `Email` document maild sends), and the
 // window closes. The thread shows it as sending until Gmail has it. Closing a
-// window with something written in it asks first.
+// window with something written in it asks first. A picture or files pasted
+// anywhere in it (Command-V or Edit ▸ Paste) are sent with it, as attachments.
 
 import style from "./style.css";
 import {
   button,
   dialog,
+  each,
   hstack,
+  icon,
   label,
   openWindow,
   signal,
@@ -17,9 +20,10 @@ import {
   untrack,
   vstack,
   type AppWindow,
+  type PasteEvent,
   type UiNode,
 } from "@idealos/sdk";
-import { edited, type Draft } from "./mail.ts";
+import { edited, pastedFiles, sizeText, type Draft } from "./mail.ts";
 
 export interface ComposeProps {
   /** The message to start from. */
@@ -84,13 +88,31 @@ export async function openComposer(props: ComposeProps): Promise<void> {
       } else to.focus();
     }, 0);
 
+    // Text a field pastes itself; a picture or files come here, wherever the focus is.
+    const paste = (e: PasteEvent) => {
+      const added = pastedFiles(e, draft().attachments ?? []);
+      if (added.length > 0) edit({ attachments: [...(draft().attachments ?? []), ...added] });
+    };
+    const unattach = (index: number) => edit({ attachments: (draft().attachments ?? []).filter((_, i) => i !== index) });
     const row = (text: string, field: UiNode) => hstack({ gap: 10, align: "center" }, label({ text, w: 60, color: "$muted" }), field);
     return vstack(
-      { gap: 10, grow: 1, padding: 16 },
+      { gap: 10, grow: 1, padding: 16, onPaste: paste },
       row("To", textField({ control: to, value: () => draft().to, onChange: (v) => edit({ to: v }), grow: 1 })),
       row("Cc", textField({ value: () => draft().cc, onChange: (v) => edit({ cc: v }), grow: 1 })),
       row("Subject", textField({ value: () => draft().subject, onChange: (v) => edit({ subject: v }), grow: 1 })),
       textArea({ control: body, value: () => draft().text, onChange: (v) => edit({ text: v }), grow: 1 }),
+      each(
+        () => (draft().attachments ?? []).map((f, index) => ({ ...f, index })),
+        (f) => `${f.index} ${f.blob}`,
+        (f) =>
+          hstack(
+            { gap: 6, align: "center", class: "attachment" },
+            icon({ name: "paperclip", color: "$muted" }),
+            label({ text: () => (f().size === undefined ? f().name : `${f().name}  ${sizeText(f().size!)}`), size: 12, grow: 1 }),
+            button({ icon: "x", label: "Remove", class: "flat", onClick: () => unattach(f().index) }),
+          ),
+        { gap: 4 },
+      ),
       label({ text: problem, class: "err", hidden: () => problem() === "" }),
       hstack(
         { gap: 8, justify: "end" },

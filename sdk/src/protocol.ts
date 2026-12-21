@@ -918,6 +918,17 @@ export type Clip = {
   installed: boolean;
 };
 
+/** A file on the clipboard. */
+export type ClipFile = {
+  /** Its name, without folders. */
+  name: string;
+  /** Its type, as `type/subtype`. */
+  mime: string;
+  size: number;
+  /** The blob's SHA-256, as in `{"$blob": hash}`. */
+  blob: string;
+};
+
 /** A picture on the clipboard. */
 export type ClipImage = {
   /** The blob's SHA-256, as in `{"$blob": hash}`. */
@@ -938,6 +949,11 @@ export type Clipboard = {
   text: string;
   /** The document it came from, if any. */
   doc?: string | null;
+  /**
+   * Files, each by the blob db holds it in: copied in Files, pasted into
+   * Mail as attachments. `text` holds their names.
+   */
+  files?: ClipFile[];
   /**
    * The same as styled text: an HTML fragment (no scripts run from it; a
    * target cleans it as it would any HTML it shows).
@@ -1073,6 +1089,17 @@ export type Connection = {
   device: string;
   /** Its IPv4 address, with prefix length, if it has one yet. */
   ip4?: string | null;
+};
+
+/** Result of `copy_file`. */
+export type CopiedFile = {
+  /** Its name, without the folders. */
+  name: string;
+  /** Its type, by its name's ending (`application/octet-stream` if unknown). */
+  mime: string;
+  size: number;
+  /** The blob's SHA-256. */
+  blob: string;
 };
 
 /** CPU use, as a fraction of the time (0 to 1) not idle. */
@@ -1271,6 +1298,61 @@ export type Entry = {
   /** When it was last changed, in ms since the epoch, if the source says. */
   modified?: number | null;
 };
+
+/**
+ * Params of `erase`: documents to remove for good, live or already deleted, at
+ * most `MAX_ERASE`. All of them go, or none if one can't.
+ */
+export type EraseParams = {
+  ids: string[];
+  /** Change nothing, and answer with what erasing them now would free. */
+  dry_run?: boolean;
+};
+
+/** Result of `erase`: what went, or would. */
+export type EraseResult = {
+  docs: number;
+  /**
+   * Bytes freed inside the database and restore points, for other documents to
+   * use: the files keep their size.
+   */
+  bytes: number;
+  /** Blob files deleted, and their bytes, free on the disk. */
+  blobs: number;
+  blob_bytes: number;
+};
+
+/**
+ * Params of `export_canvas`: write canvases of the asking app's window `window` as a
+ * file, drawn as they are on screen, whether or not they show now.
+ */
+export type ExportCanvasParams = {
+  window: number;
+  /**
+   * The canvas nodes, by the app's ids: one for an SVG, a page each in a PDF. A
+   * canvas with a `page` is exported as that, any other as all that's on it.
+   */
+  canvases: number[];
+  format: ExportFormat;
+  /** What the file says it's called. */
+  title?: string;
+};
+
+/** Result of `export_canvas`. */
+export type ExportCanvasResult = {
+  /** The file, in db, for a document to refer to (`{"$blob": hash}`). */
+  blob: string;
+  bytes: number;
+  /** What the file doesn't have, or has only roughly: "a video or web page". */
+  left_out: LeftOut[];
+};
+
+/** What a canvas is exported as. */
+export type ExportFormat =
+  /** One canvas. Text is its letters' outlines. */
+  | "svg"
+  /** A page for each canvas, a CSS pixel 1/96 inch. Text is text. */
+  | "pdf";
 
 /** One post as a timeline shows it. */
 export type FeedPost = {
@@ -1960,6 +2042,9 @@ export type LanguageParams = {
   locale?: string | null;
 };
 
+/** Something an exported file doesn't have as it is on screen, and how many. */
+export type LeftOut = { what: string; count: number };
+
 /**
  * How audiod evens out loudness between tracks, from their ReplayGain tags. A
  * track without them plays as it is.
@@ -2353,12 +2438,17 @@ export type NodeKind =
    * comments, numbers and calls, in the theme's `--syntax-*` colours. For
    * code, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a
    * level of indent, or `true` for a tab) has Tab and Shift-Tab indent and
-   * Enter keep the indent.
+   * Enter keep the indent. With `pasteHtml: true` a paste that has styled
+   * text (`html`) goes to the app's `paste` listener instead, to put in
+   * as it likes (the Editor, as Markdown).
    */
   | "text_area"
   /**
    * A virtual list: `count` rows of `row_height`, of which the app creates only
-   * the visible ones (it hears which, as `range` events), each with an `index`.
+   * the visible ones (it hears which, as `range` events: `[first, last, end]`,
+   * `end` true when it's scrolled to its end, if it scrolls at all), each with an `index`. Its rows
+   * are as wide as it, or as `content_width` if that's wider: then it scrolls
+   * sideways too (the wheel, Left and Right, a thumb along the bottom).
    * With `reorder: true` its rows can be dragged to new places: the compositor
    * runs the drag and sends one `reorder` event when a row is dropped. With
    * `drag_out: true` its selection can be dragged onto a row of another list
@@ -2442,26 +2532,27 @@ export type NodeKind =
    */
   | "canvas"
   /**
-   * A vector shape, filled: SVG path data in `d` (at most 256 KB), or in
-   * blob `blob` for big artwork (at most 4 MB), drawn by the GPU straight
-   * from its curves, sharp at any zoom or turn. Path units are logical px
-   * from the node's top left, unless `view_box: [x, y, w, h]` names the
-   * part of path space to show: then that's scaled to fit the node, keeping
-   * its shape, and centred. `fill` (default: the style's text colour) is its
-   * colour, and `fill_rule` (`nonzero`, the default, or `evenodd`) says
-   * which parts of a shape that crosses itself are inside. With `stroke` (a
-   * colour) it's outlined too, over the fill: `stroke_width` (path units,
-   * default 1; 0 is a hairline, a device pixel wide at any zoom),
-   * `stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`,
-   * `round`, `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off
-   * lengths) and `stroke_dash_offset`. With a stroke and no `fill`, or with
-   * `fill: "none"`, it's only outlined. `outlines` (`[{width, color}]`,
-   * innermost first) ring it behind, and `shadow` (`{dx, dy, blur, spread,
-   * color}`) goes under it, as for a label. Path data that
-   * isn't valid, or makes more than 50,000 curves, draws nothing: the commit
-   * that sends it inline is refused with why, and a blob's is reported in an
-   * `error` event. Without a size, the node is as big as its `view_box`, or
-   * as the path.
+   * A vector shape, filled: SVG path data in `d` (at most 256 KB), or in blob
+   * `blob` for big artwork (at most 4 MB), drawn by the GPU straight from its
+   * curves, sharp at any zoom or turn. Path units are logical px from the node's
+   * top left, unless `view_box: [x, y, w, h]` names the part of path space to
+   * show: then that's scaled to fit the node, keeping its shape, and centred.
+   * `fill` (default: the style's text colour) is its colour, or a CSS gradient
+   * (`linear-gradient(45deg, red, var(--accent))`), laid out across the path's
+   * bounds with its px as path units, and refused if it isn't valid; and
+   * `fill_rule` (`nonzero`, the default, or `evenodd`) says which parts of a
+   * shape that crosses itself are inside. With `stroke` (a colour, or a gradient
+   * across the same box) it's outlined too, over the fill: `stroke_width` (path
+   * units, default 1; 0 is a hairline, a device pixel wide at any zoom),
+   * `stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`, `round`,
+   * `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off lengths) and
+   * `stroke_dash_offset`. With a stroke and no `fill`, or with `fill: "none"`,
+   * it's only outlined. `outlines` (`[{width, color}]`, innermost first) ring it
+   * behind, and `shadow` (`{dx, dy, blur, spread, color}`) goes under it, as for
+   * a label. Path data that isn't valid, or makes more than 50,000 curves, draws
+   * nothing: the commit that sends it inline is refused with why, and a blob's
+   * is reported in an `error` event. Without a size, the node is as big as its
+   * `view_box`, or as the path.
    */
   | "path";
 
@@ -2595,8 +2686,21 @@ export type OffsiteTested = {
   problems: string[];
 };
 
+/**
+ * Params of `open_attachment`: attachment `index` (from 0, in the Email's
+ * `attachments`) of Email `email`.
+ */
+export type OpenAttachmentParams = { email: string; index: number };
+
 /** Params of `open`: the `Document` to show. */
 export type OpenDocParams = { doc: string };
+
+/**
+ * Params of `open_file`: the file sent with it is called `name` (its
+ * extension says its kind) and came `from` somewhere ("Mail"), as its
+ * document's `Origin` says.
+ */
+export type OpenFileParams = { name: string; from: string };
 
 /** Params of `open`. */
 export type OpenInAppParams = {
@@ -2621,6 +2725,12 @@ export type OpenParams = { cols: number; rows: number };
 
 /** Params of `open`: where to start, if anywhere (a blank page otherwise). */
 export type OpenParams2 = { url?: string | null };
+
+/** Params of `open`: file `path` of `source`. */
+export type OpenPathParams = { source: Source; path: string };
+
+/** Result of `open` and `open_file`: the file's document. */
+export type OpenResult = { doc: string };
 
 /**
  * Params of `open`: the `Video` to play, or a ticket from jellyfind for a

@@ -68,10 +68,15 @@ pub enum NodeKind {
     /// comments, numbers and calls, in the theme's `--syntax-*` colours. For
     /// code, `lineNumbers: true` numbers its lines in a gutter, and `tabs` (a
     /// level of indent, or `true` for a tab) has Tab and Shift-Tab indent and
-    /// Enter keep the indent.
+    /// Enter keep the indent. With `pasteHtml: true` a paste that has styled
+    /// text (`html`) goes to the app's `paste` listener instead, to put in
+    /// as it likes (the Editor, as Markdown).
     TextArea,
     /// A virtual list: `count` rows of `row_height`, of which the app creates only
-    /// the visible ones (it hears which, as `range` events), each with an `index`.
+    /// the visible ones (it hears which, as `range` events: `[first, last, end]`,
+    /// `end` true when it's scrolled to its end, if it scrolls at all), each with an `index`. Its rows
+    /// are as wide as it, or as `content_width` if that's wider: then it scrolls
+    /// sideways too (the wheel, Left and Right, a thumb along the bottom).
     /// With `reorder: true` its rows can be dragged to new places: the compositor
     /// runs the drag and sends one `reorder` event when a row is dropped. With
     /// `drag_out: true` its selection can be dragged onto a row of another list
@@ -137,26 +142,27 @@ pub enum NodeKind {
     /// centred, clipped to it, and doesn't pan or zoom. Children wholly out of
     /// view aren't drawn.
     Canvas,
-    /// A vector shape, filled: SVG path data in `d` (at most 256 KB), or in
-    /// blob `blob` for big artwork (at most 4 MB), drawn by the GPU straight
-    /// from its curves, sharp at any zoom or turn. Path units are logical px
-    /// from the node's top left, unless `view_box: [x, y, w, h]` names the
-    /// part of path space to show: then that's scaled to fit the node, keeping
-    /// its shape, and centred. `fill` (default: the style's text colour) is its
-    /// colour, and `fill_rule` (`nonzero`, the default, or `evenodd`) says
-    /// which parts of a shape that crosses itself are inside. With `stroke` (a
-    /// colour) it's outlined too, over the fill: `stroke_width` (path units,
-    /// default 1; 0 is a hairline, a device pixel wide at any zoom),
-    /// `stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`,
-    /// `round`, `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off
-    /// lengths) and `stroke_dash_offset`. With a stroke and no `fill`, or with
-    /// `fill: "none"`, it's only outlined. `outlines` (`[{width, color}]`,
-    /// innermost first) ring it behind, and `shadow` (`{dx, dy, blur, spread,
-    /// color}`) goes under it, as for a label. Path data that
-    /// isn't valid, or makes more than 50,000 curves, draws nothing: the commit
-    /// that sends it inline is refused with why, and a blob's is reported in an
-    /// `error` event. Without a size, the node is as big as its `view_box`, or
-    /// as the path.
+    /// A vector shape, filled: SVG path data in `d` (at most 256 KB), or in blob
+    /// `blob` for big artwork (at most 4 MB), drawn by the GPU straight from its
+    /// curves, sharp at any zoom or turn. Path units are logical px from the node's
+    /// top left, unless `view_box: [x, y, w, h]` names the part of path space to
+    /// show: then that's scaled to fit the node, keeping its shape, and centred.
+    /// `fill` (default: the style's text colour) is its colour, or a CSS gradient
+    /// (`linear-gradient(45deg, red, var(--accent))`), laid out across the path's
+    /// bounds with its px as path units, and refused if it isn't valid; and
+    /// `fill_rule` (`nonzero`, the default, or `evenodd`) says which parts of a
+    /// shape that crosses itself are inside. With `stroke` (a colour, or a gradient
+    /// across the same box) it's outlined too, over the fill: `stroke_width` (path
+    /// units, default 1; 0 is a hairline, a device pixel wide at any zoom),
+    /// `stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`, `round`,
+    /// `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off lengths) and
+    /// `stroke_dash_offset`. With a stroke and no `fill`, or with `fill: "none"`,
+    /// it's only outlined. `outlines` (`[{width, color}]`, innermost first) ring it
+    /// behind, and `shadow` (`{dx, dy, blur, spread, color}`) goes under it, as for
+    /// a label. Path data that isn't valid, or makes more than 50,000 curves, draws
+    /// nothing: the commit that sends it inline is refused with why, and a blob's
+    /// is reported in an `error` event. Without a size, the node is as big as its
+    /// `view_box`, or as the path.
     Path,
 }
 
@@ -217,6 +223,7 @@ pub const SERVICE: &str = "compositor";
 /// | `set_style`   | [`SetStyleParams`]   | [`CheckStyleResult`] |
 /// | `answer_close` | [`AnswerCloseParams`] | null                 |
 /// | `raise_window` | [`RaiseWindowParams`] | [`RaiseWindowResult`] |
+/// | `export_canvas` | [`ExportCanvasParams`] | [`ExportCanvasResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
 /// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
 /// | `inspect_windows` | none             | [`InspectWindowsResult`] |
@@ -316,6 +323,7 @@ pub mod method {
     pub const ANSWER_CLOSE: &str = "answer_close";
     pub const RAISE_WINDOW: &str = "raise_window";
     pub const SYSTEM_STYLE: &str = "system_style";
+    pub const EXPORT_CANVAS: &str = "export_canvas";
     pub const SCREENSHOT: &str = "screenshot";
     pub const INSPECT_WINDOWS: &str = "inspect_windows";
     pub const INSPECT_TREE: &str = "inspect_tree";
@@ -356,6 +364,51 @@ pub struct RaiseWindowParams {
 pub struct RaiseWindowResult {
     /// False if it wasn't the time for it (see [`RaiseWindowParams`]).
     pub raised: bool,
+}
+
+/// What a canvas is exported as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ExportFormat {
+    /// One canvas. Text is its letters' outlines.
+    Svg,
+    /// A page for each canvas, a CSS pixel 1/96 inch. Text is text.
+    Pdf,
+}
+
+/// Params of `export_canvas`: write canvases of the asking app's window `window` as a
+/// file, drawn as they are on screen, whether or not they show now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ExportCanvasParams {
+    pub window: u64,
+    /// The canvas nodes, by the app's ids: one for an SVG, a page each in a PDF. A
+    /// canvas with a `page` is exported as that, any other as all that's on it.
+    pub canvases: Vec<NodeId>,
+    pub format: ExportFormat,
+    /// What the file says it's called.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+}
+
+/// Result of `export_canvas`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ExportCanvasResult {
+    /// The file, in db, for a document to refer to (`{"$blob": hash}`).
+    pub blob: String,
+    pub bytes: u64,
+    /// What the file doesn't have, or has only roughly: "a video or web page".
+    pub left_out: Vec<LeftOut>,
+}
+
+/// Something an exported file doesn't have as it is on screen, and how many.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LeftOut {
+    pub what: String,
+    pub count: u32,
 }
 
 /// The assistant: its floating window is the one the launch key (Command-Space)
@@ -1270,6 +1323,10 @@ pub struct Clipboard {
     /// through the compositor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ClipImage>,
+    /// Files, each by the blob db holds it in: copied in Files, pasted into
+    /// Mail as attachments. `text` holds their names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<ClipFile>,
     /// A secret, such as a password: it's pasted like any other item, but
     /// clipboard history ([`CLIP_TYPE`]) never keeps it. Whatever the Passwords
     /// app copies is taken as one, whether it says so or not.
@@ -1280,7 +1337,7 @@ pub struct Clipboard {
 /// The type of the documents clipboard history keeps in db: one for each item
 /// copied, but sensitive ones, made by the compositor as it's copied. Each holds
 /// `text`, and may hold `html`, `image` (`{"$blob": hash}` with `mime`, `width`
-/// and `height`), `doc`, `app` (the id of the app it was copied in), and
+/// and `height`), `files` (`{name, type, size, blob: {"$blob": hash}}` each), `doc`, `app` (the id of the app it was copied in), and
 /// `truncated` (true when text or HTML was cut to [`CLIP_HISTORY_TEXT`]). The
 /// Clipboard app shows them; dbd erases deleted ones for good after a week.
 pub const CLIP_TYPE: &str = "Clip";
@@ -1303,13 +1360,39 @@ pub struct ClipImage {
     pub height: u32,
 }
 
+/// A file on the clipboard.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ClipFile {
+    /// Its name, without folders.
+    pub name: String,
+    /// Its type, as `type/subtype`.
+    pub mime: String,
+    pub size: u64,
+    /// The blob's SHA-256, as in `{"$blob": hash}`.
+    pub blob: String,
+}
+
+/// Most files on the clipboard at once.
+pub const MAX_CLIP_FILES: usize = 100;
+
 /// Most bytes of `text` or `html` on the clipboard.
 pub const MAX_CLIP_TEXT: usize = 8 << 20;
 
 /// Widest or tallest picture on the clipboard, in pixels.
 pub const MAX_CLIP_SIDE: u32 = 32_768;
 
+/// Whether `s` is a SHA-256 in lowercase hex, as blobs are named.
+fn is_hash(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 impl Clipboard {
+    /// Whether it holds something only an app can paste: a picture or files.
+    pub fn has_items(&self) -> bool {
+        self.image.is_some() || !self.files.is_empty()
+    }
+
     /// Plain text, with no other forms.
     pub fn text(text: String) -> Clipboard {
         Clipboard { text, ..Clipboard::default() }
@@ -1323,8 +1406,7 @@ impl Clipboard {
             return Err(format!("clipboard text is at most {MAX_CLIP_TEXT} bytes"));
         }
         if let Some(i) = &self.image {
-            if i.blob.len() != 64 || !i.blob.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            {
+            if !is_hash(&i.blob) {
                 return Err("an image's blob is a SHA-256 in lowercase hex".into());
             }
             if !matches!(i.mime.as_str(), "image/png" | "image/jpeg" | "image/gif" | "image/webp") {
@@ -1332,6 +1414,26 @@ impl Clipboard {
             }
             if i.width == 0 || i.height == 0 || i.width > MAX_CLIP_SIDE || i.height > MAX_CLIP_SIDE {
                 return Err(format!("a {}x{} image", i.width, i.height));
+            }
+        }
+        if self.files.len() > MAX_CLIP_FILES {
+            return Err(format!("at most {MAX_CLIP_FILES} files go on the clipboard"));
+        }
+        for f in &self.files {
+            if !is_hash(&f.blob) {
+                return Err("a file's blob is a SHA-256 in lowercase hex".into());
+            }
+            if f.name.trim().is_empty()
+                || f.name.len() > 255
+                || f.name.chars().any(|c| c.is_control() || c == '/' || c == '\\')
+            {
+                return Err(format!("a file can't be called {:?}", f.name));
+            }
+            let part = |p: &str| {
+                !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&b))
+            };
+            if f.mime.len() > 255 || !f.mime.split_once('/').is_some_and(|(a, b)| part(a) && part(b)) {
+                return Err(format!("a file's type can't be {:?}", f.mime));
             }
         }
         Ok(())

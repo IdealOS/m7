@@ -5,10 +5,11 @@
 // whether it's open or not, and tells Gmail what the app changes (see
 // crates/protocol/src/mail.rs).
 
-import type { Doc, Progress, printing } from "@idealos/sdk";
+import type { Doc, PasteEvent, Progress, printing } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
 import { dateTimeText, dayText, whenText } from "../../../sdk/src/date.ts";
+import { inviteOf, type Invite } from "./invite.ts";
 
 /** An email address, with the name shown for it. */
 export interface Address {
@@ -63,6 +64,8 @@ export interface Email {
   category: string;
   /** Those pictures, once maild has fetched them: blob hashes by URL. */
   webImages: Record<string, string>;
+  /** The meeting invite in it, if it has one. */
+  invite: Invite | null;
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -124,6 +127,7 @@ export function emailOf(doc: Doc): Email {
     showWebImages: d.showWebImages === true,
     category: str(d.category),
     webImages: htmlImages(d.webImages),
+    invite: inviteOf(d.invite),
   };
 }
 
@@ -322,6 +326,48 @@ export interface Draft {
   replyTo?: string;
   /** That email's thread. */
   threadId?: string;
+  /** Files sent with it: pictures and files pasted in. */
+  attachments?: DraftFile[];
+}
+
+/** A file sent with a draft, by the blob db holds it in. */
+export interface DraftFile {
+  name: string;
+  type: string;
+  /** The blob's hash. */
+  blob: string;
+  /** Its bytes, if known (maild finds out when it sends). */
+  size?: number;
+}
+
+/** Most files sent with one message (as maild takes). */
+export const MAX_DRAFT_FILES = 20;
+
+/** File name endings for the picture types the clipboard holds. */
+const PICTURE_ENDINGS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+
+/** `name`, or with " 2", " 3", … before its ending if `taken` has it already. */
+export function freeName(name: string, taken: readonly string[]): string {
+  if (!taken.includes(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let n = 2; ; n++) if (!taken.includes(`${stem} ${n}${end}`)) return `${stem} ${n}${end}`;
+}
+
+/** The files a paste adds to draft files `have`: its picture, if it has one,
+ * named for its type ("Picture.jpg"), and its files (copied in Files), by
+ * their names. Only as many as there's room for. */
+export function pastedFiles(e: PasteEvent, have: readonly DraftFile[]): DraftFile[] {
+  const added: DraftFile[] = [];
+  const names = () => [...have, ...added].map((f) => f.name);
+  if (e.image) {
+    const end = PICTURE_ENDINGS[e.image.mime] ?? "img";
+    added.push({ name: freeName(`Picture.${end}`, names()), type: e.image.mime, blob: e.image.blob });
+  }
+  for (const f of e.files ?? []) {
+    added.push({ name: freeName(f.name, names()), type: f.mime, blob: f.blob, size: f.size });
+  }
+  return added.slice(0, Math.max(0, MAX_DRAFT_FILES - have.length));
 }
 
 /** How big messages' text can be, as shares of the size they ask for. */
@@ -336,7 +382,11 @@ export const nextTextScale = (scale: number, by: number): number =>
 
 /** Whether the user wrote anything in draft `d`, which started as `start`. */
 export const edited = (d: Draft, start: Draft): boolean =>
-  d.to !== start.to || d.cc !== start.cc || d.subject !== start.subject || d.text !== start.text;
+  d.to !== start.to ||
+  d.cc !== start.cc ||
+  d.subject !== start.subject ||
+  d.text !== start.text ||
+  (d.attachments?.length ?? 0) !== (start.attachments?.length ?? 0);
 
 export const newDraft = (): Draft => ({ title: "New message", to: "", cc: "", subject: "", text: "" });
 
@@ -449,6 +499,14 @@ export function outboxEmail(d: Draft, me: string, now: number, thread: string): 
     read: true,
   };
   if (d.replyTo) data.replyTo = { $link: d.replyTo };
+  if (d.attachments?.length) {
+    data.attachments = d.attachments.map((f) => ({
+      name: f.name,
+      type: f.type,
+      ...(f.size === undefined ? {} : { size: f.size }),
+      blob: { $blob: f.blob },
+    }));
+  }
   return { data };
 }
 
@@ -506,6 +564,27 @@ export function summaryFailure(code: string | undefined, message: string): strin
   return code === "no_model" || code === "low_memory" || code === "not_found" || code === "no_such_service"
     ? classifyFailure(code, message).replace("so mail can't be classified", "so mail can't be summarized")
     : `This message couldn't be summarized: ${message}`;
+}
+
+/** Whether an attachment opens from Mail: a PDF, which maild fetches and
+ * importd imports as a Document (once) for the Reader to show. */
+export function opensInReader(a: Attachment): boolean {
+  return a.type.toLowerCase() === "application/pdf" || a.name.toLowerCase().endsWith(".pdf");
+}
+
+/** What to say when opening an attachment fails, by its error code. */
+export function openFailure(name: string, code: string | undefined, message: string): string {
+  switch (code) {
+    case "busy":
+      return `${name} can't be opened while an import is running. Try again when it's done.`;
+    case "no_such_service":
+      return `${name} can't be opened: the import service isn't running.`;
+    case "not_connected":
+    case "unreachable":
+      return `${name} couldn't be fetched from Gmail: ${message}`;
+    default:
+      return `${name} couldn't be opened: ${message}`;
+  }
 }
 
 /** What to say when classifying fails, by its error code. */

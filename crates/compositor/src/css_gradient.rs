@@ -49,6 +49,10 @@
 //! two layers, other clips or origins; and `fill`, `round`, `space`, `repeat`,
 //! more than one slice, and the width and outset of `border-image`.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use crate::scene::{Extent, GradientShape, Interp, Length, MAX_STOPS, StopAt};
 use crate::style::{ColorRef, parse_color_ref};
 
@@ -325,6 +329,34 @@ fn unsupported_background_word(word: &str) -> String {
         return format!("{word:?} isn't a gradient or a colour");
     };
     format!("{word:?}: {why}")
+}
+
+/// Most gradients [`prop`] keeps; past it, all are let go and read again.
+const KEEP: usize = 1024;
+
+/// A prop's gradient (a path's `fill` or `stroke`), as [`gradient`], read once
+/// while it's kept: a canvas may draw thousands of paths every frame.
+pub fn prop(text: &str) -> Result<Option<Arc<GradientRef>>, String> {
+    type Read = Result<Option<Arc<GradientRef>>, String>;
+    thread_local! {
+        static CACHE: RefCell<HashMap<String, Read>> = RefCell::new(HashMap::new());
+    }
+    // Most are colours: say so without keeping them.
+    if !text.contains('(') || !text.to_ascii_lowercase().contains("gradient") {
+        return Ok(None);
+    }
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some(found) = c.get(text) {
+            return found.clone();
+        }
+        if c.len() >= KEEP {
+            c.clear();
+        }
+        let read = gradient(text).map(|g| g.map(Arc::new));
+        c.insert(text.to_owned(), read.clone());
+        read
+    })
 }
 
 /// A gradient function, `Ok(None)` if `text` isn't one at all (a colour, say),

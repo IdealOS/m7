@@ -65,6 +65,7 @@ mod desktop_widgets;
 mod devices;
 mod editmenu;
 mod effects;
+mod exports;
 mod find;
 mod floating;
 mod focus;
@@ -75,10 +76,12 @@ mod keymaps;
 mod keys;
 mod lists;
 mod menus;
+mod objects;
 mod pointer;
 mod prompts;
 mod readtext;
 mod requests;
+mod richcopy;
 mod shortcuts;
 mod surfaces;
 mod system;
@@ -86,6 +89,7 @@ mod text;
 mod workspaces;
 
 pub use devices::{Connected, DEVICE_PREFIX};
+pub use exports::Job as ExportJob;
 pub use keymaps::{CHOSEN_KEY as KEYMAP_CHOSEN_KEY, PROFILE_PREFIX as KEYMAP_PROFILE_PREFIX};
 
 /// A request (or a cancel) addressed to the compositor, or the answer to one the
@@ -206,6 +210,11 @@ pub enum Call {
     /// shows, `None` for the device's own.
     TimeZone {
         name: Option<String>,
+    },
+    /// The `location.place` setting changed: where the device is (degrees north
+    /// and east), as Settings > Location keeps it for the weather; `None` for no place.
+    Location {
+        at: Option<(f32, f32)>,
     },
     /// The `input.caps_lock_is_control` setting changed.
     CapsLockControl {
@@ -406,6 +415,9 @@ pub enum Out {
     /// Read blob `hash` (an image) from `db`, as app `app` if given; it comes
     /// back as [`Call::Blob`].
     FetchBlob { hash: String, app: Option<String> },
+    /// Write a file off this thread, store it in `db`, and answer request `id` with
+    /// where it is.
+    Export { id: u64, job: Box<exports::Job> },
     /// Attach terminal node `node` to its pty session (`params` for `attach`);
     /// frames come back as [`Call::Screen`].
     Attach { node: NodeId, params: Value },
@@ -595,6 +607,9 @@ enum Drag {
     /// An app's node held, then dragged with the nodes that go with it (see
     /// `node_drag`).
     Nodes(NodeDrag),
+    /// A press on a canvas being edited, then dragging its objects, a handle or a
+    /// path's point (see `objects`).
+    Canvas(Box<objects::CanvasDrag>),
     /// Dragging the divider at table `list`'s column `col`'s right edge, from
     /// `from` (the pointer's x then), with the columns as they were then.
     Column {
@@ -625,6 +640,9 @@ struct Settling {
     window: u64,
     nodes: Vec<NodeId>,
     until: Instant,
+    /// Wait until the app's props agree with what's shown (an edit's), not just for
+    /// its next commit.
+    agree: bool,
 }
 
 /// How long dropped nodes wait for their app's answer before sliding back: an
@@ -685,6 +703,8 @@ enum Over {
     Text,
     /// A number to drag.
     Number,
+    /// A canvas being edited, with the cursor for what's there.
+    Editing(Shape),
 }
 
 /// An open popup menu.
@@ -787,6 +807,14 @@ const SWITCHER_SHOWS: Duration = Duration::from_millis(1200);
 /// that depends on the size follows the drag rather than jumping at the end,
 /// without its script redoing it for every pointer move.
 pub const LIVE_RESIZE: Duration = Duration::from_millis(100);
+/// A canvas's zoom is settled once it hasn't changed for this long: then its
+/// picture is drawn sharp at the new zoom (see [`crate::canvas_plane`]).
+pub const ZOOM_SETTLES: Duration = Duration::from_millis(150);
+/// One that hasn't changed for this long has stopped: its curves are drawn sharp,
+/// some each frame, and it settles once they all are...
+const ZOOM_STOPS: Duration = Duration::from_millis(40);
+/// ...or after this long.
+const ZOOM_GIVES_UP: Duration = Duration::from_secs(2);
 /// An animated background pauses while less than this share of the desktop shows.
 const COVERED: f32 = 0.05;
 /// How long the window manager's own motion takes: windows sliding in on a
@@ -842,6 +870,10 @@ pub struct Desktop {
     selects_told: HashMap<NodeId, (usize, usize)>,
     drag: Option<Drag>,
     settling: Option<Settling>,
+    /// Canvases being exported, waiting for their pictures.
+    exports: Vec<exports::Export>,
+    /// The canvas object last clicked, and when: a second click opens its points.
+    object_click: Option<(NodeId, Instant)>,
     /// The control the pointer is over, which shows its `:hover` style.
     hovered: Option<NodeId>,
     /// The app window whose title bar the pointer is over, and the one being
@@ -917,6 +949,10 @@ pub struct Desktop {
     /// desktop shows (where little shows, the windows over it are redrawn too, as
     /// damage is a few rects).
     background_pixels: f64,
+    /// The background is drawn on a plane of its own (#716), at this scale of the
+    /// screen's: it costs only its own pixels at that scale, and the windows'
+    /// frames nothing, so it doesn't pause while a window is moved.
+    background_on_plane: Option<f32>,
     menu: Option<Menu>,
     switcher_until: Option<Instant>,
     pending: HashMap<u64, Pending>,
@@ -960,6 +996,10 @@ pub struct Desktop {
     arrived: Vec<(String, Option<String>, Vec<u8>)>,
     /// Most bytes and images of new pixels shown (so uploaded) a frame.
     upload_budget: (usize, usize),
+    /// Pictures bigger than this many bytes are uploaded a strip at a time before
+    /// they're shown ([`Desktop::set_strip_uploads`]); they wait in `held`.
+    strip_uploads: Option<usize>,
+    held: Vec<crate::decode::Ready>,
     uses: u64,
     /// Every app's grants, as permd last published them.
     pub grants: HashMap<String, AppGrants>,
@@ -986,6 +1026,10 @@ pub struct Desktop {
     scroll_speed: f32,
     /// The time zone the menu bar's clock shows (`time.zone`); the device's own without it.
     time_zone: Option<jiff::tz::TimeZone>,
+    /// Where the user is, as the globe background faces it: the
+    /// `location.place` setting's place and the time zone's city.
+    home_place: Option<(f32, f32)>,
+    zone_city: Option<(f32, f32)>,
     /// Caps Lock is another Control key (`input.caps_lock_is_control`); the
     /// backend reads it, as it turns keys into input.
     caps_lock_control: bool,
@@ -1038,7 +1082,8 @@ pub struct Desktop {
     /// `--gpu-overlap on` until it's read.
     gpu_overlap: bool,
     /// The KMS backend shows the frame on an overlay plane over the background (the
-    /// `display.background_plane` setting, or `--background-plane on` until it's read).
+    /// `display.background_plane` setting, or `--background-plane` until it's read;
+    /// on by default).
     background_plane: bool,
     /// Tint text by how it's drawn (the `display.curve_text_overlay` setting).
     /// The backends' renderers follow it.
@@ -1053,6 +1098,13 @@ pub struct Desktop {
     /// New windows' frames held back until their app's first commit, each with
     /// when it fades in without one.
     revealing: HashMap<NodeId, Instant>,
+    /// Canvases being zoomed, each with when its zoom last changed: marked
+    /// `_zooming` until [`ZOOM_SETTLES`] after, so the renderer shows their
+    /// picture scaled meanwhile and draws it sharp once they stop (see
+    /// [`crate::canvas_plane`]).
+    zooming: HashMap<NodeId, Instant>,
+    /// The last frame drew curves of theirs soft that it could draw sharp.
+    soft: bool,
     /// Windows whose apps were asked to close them, and haven't answered.
     closing: HashMap<u64, closing::Closing>,
     /// Scripts' requests waiting to hear how those end.
@@ -1097,6 +1149,8 @@ impl Desktop {
             selects_told: HashMap::new(),
             drag: None,
             settling: None,
+            exports: Vec::new(),
+            object_click: None,
             hovered: None,
             hovered_title: None,
             hovered_table: None,
@@ -1127,6 +1181,7 @@ impl Desktop {
             background_meter: crate::stats::BackgroundMeter::default(),
             desktop_covered: false,
             background_drag_pause: true,
+            background_on_plane: None,
             animation_budget: None,
             background_pixels: 0.0,
             menu: None,
@@ -1150,6 +1205,8 @@ impl Desktop {
             decodes: Default::default(),
             arrived: Vec::new(),
             upload_budget: (crate::decode::UPLOAD_BYTES, crate::decode::MAX_UPLOADS),
+            strip_uploads: None,
+            held: Vec::new(),
             uses: 0,
             grants: HashMap::new(),
             grants_version: -1,
@@ -1164,6 +1221,8 @@ impl Desktop {
             keymaps: keymaps::Keymaps::new(),
             devices: devices::Devices::default(),
             time_zone: None,
+            home_place: None,
+            zone_city: None,
             caps_lock_control: false,
             key_repeat: (
                 std::time::Duration::from_millis(crate::key_repeat::DEFAULT_DELAY_MS as u64),
@@ -1187,12 +1246,14 @@ impl Desktop {
             buffered_opaque: false,
             buffered_direct_resize: false,
             gpu_overlap: false,
-            background_plane: false,
+            background_plane: true,
             curve_overlay: false,
             curve_threshold: crate::curves::THRESHOLD,
             frame_stats: protocol::scene::FrameStats::default(),
             injected_input: false,
             revealing: HashMap::new(),
+            zooming: HashMap::new(),
+            soft: false,
             closing: HashMap::new(),
             asked_closes: Vec::new(),
             close_grace: CLOSE_GRACE,
@@ -1316,6 +1377,12 @@ impl Desktop {
     /// with `screen`.
     pub fn set_frame_stats(&mut self, stats: protocol::scene::FrameStats) {
         self.frame_stats = stats;
+    }
+
+    /// The backends' last frame drew curves of a canvas being zoomed soft, that
+    /// more frames would draw sharp ([`crate::render::FrameStats::soft`]).
+    pub fn set_soft(&mut self, soft: bool) {
+        self.soft = soft;
     }
 
     /// Draw windows into buffers of their own, or not, from the next frame: redrawn
@@ -1690,6 +1757,8 @@ impl Desktop {
                 paths: Vec::new(),
                 effect: None,
                 transform: None,
+                canvas: None,
+                zooming: 0,
             });
         }
         if self.background.rate().is_some() {
@@ -1714,6 +1783,19 @@ impl Desktop {
             }
             if let Some(spec) = item.shader.as_mut() {
                 live |= self.fill_shader(std::sync::Arc::make_mut(spec), item.rect, cursor, now);
+            }
+            // Those in a group with effects, copied only if there are any.
+            if let Some(group) = item.group.as_mut()
+                && group.any_image(&|i| i.group.is_none())
+            {
+                std::sync::Arc::make_mut(group).each_image(&mut |i| {
+                    if let Some(c) = self.images.get(&i.blob) {
+                        (i.pixels, i.shared) = (c.image.clone(), c.shared.clone());
+                    }
+                    if let Some(spec) = i.shader.as_mut() {
+                        live |= self.fill_shader(std::sync::Arc::make_mut(spec), i.rect, cursor, now);
+                    }
+                });
             }
         }
         self.shader_live = live;
@@ -1784,6 +1866,8 @@ impl Desktop {
                 paths: Vec::new(),
                 effect: list.layers[first].effect,
                 transform: None,
+                canvas: None,
+                zooming: 0,
             };
             list.layers.insert(first, layer);
         }

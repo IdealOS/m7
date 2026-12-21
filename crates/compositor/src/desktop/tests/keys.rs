@@ -159,6 +159,51 @@ fn a_focusable_key_listener_is_a_tab_stop() {
     assert_eq!(stops, [global(&d, w, 4), global(&d, w, 5), global(&d, w, 4)]);
 }
 
+/// A stack that hears clicks and is `focusable` (the SDK's `pressable`) is a
+/// Tab stop with a focus ring, Enter and Space press it, and keys it doesn't
+/// use go on to the key listener above it. Without `focusable` it's no stop.
+#[test]
+fn a_focusable_clickable_stack_is_one_control() {
+    let ops = |focusable: bool| {
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"gap": 8, "w": 300, "h": 200}},
+            {"op": "create", "id": 3, "type": "button", "props": {"label": "Go"}},
+            {"op": "create", "id": 4, "type": "vstack", "props": {"w": 80, "h": 60, "focusable": focusable}},
+            {"op": "create", "id": 5, "type": "label", "props": {"text": "12"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0},
+            {"op": "listen", "id": 2, "events": ["key"]},
+            {"op": "listen", "id": 3, "events": ["click"]},
+            {"op": "listen", "id": 4, "events": ["click"]}
+        ])
+    };
+    let mut d = desk();
+    let w = open(&mut d, 7, ops(true));
+    let (button, cell) = (global(&d, w, 3), global(&d, w, 4));
+    key(&mut d, Key::Tab);
+    assert_eq!(d.focus, Some(button));
+    key(&mut d, Key::Tab);
+    assert_eq!(d.focus, Some(cell), "a Tab stop");
+    assert_eq!(d.prop(cell, "_focus"), Some(&json!(true)), "so it shows the focus ring");
+    for k in [Key::Enter, Key::Char(' ')] {
+        let out = key(&mut d, k);
+        assert!(events(&out).iter().any(|(n, e, _)| *n == 4 && e == "click"), "{k:?}: {out:?}");
+        assert!(keys_heard(&out).is_empty());
+    }
+    assert_eq!(keys_heard(&key(&mut d, Key::Right))[0].0, 2, "arrows go on up");
+    // Shift+Enter isn't a press.
+    let out = d.input(Input::Key { key: Key::Enter, mods: Mods { shift: true, ..Mods::default() } }).1;
+    assert!(!events(&out).iter().any(|(_, e, _)| e == "click"));
+
+    let mut d = desk();
+    let w = open(&mut d, 7, ops(false));
+    key(&mut d, Key::Tab);
+    key(&mut d, Key::Tab);
+    assert_eq!(d.focus, Some(global(&d, w, 3)), "only the button");
+}
+
 /// Apps that listen hear where the caret and selection are, and can select
 /// text and focus a field; Command-Up stays in a text area.
 #[test]
@@ -510,4 +555,52 @@ fn mod_alt_tab_goes_from_pane_to_pane() {
     }
     let (a, c) = (global(&d, w, 5), global(&d, w, 7));
     assert_eq!(stops, [a, c, a, c]);
+}
+
+/// Styled text pasted in a field goes to the app only where the field asks for
+/// it (`pasteHtml`); elsewhere its plain text is typed in.
+#[test]
+fn styled_text_goes_to_the_app_only_where_the_field_asks() {
+    let mut d = desk();
+    let w = clip_window(&mut d, json!(["paste"]));
+    let field = global(&d, w, 4);
+    d.set_focus(Some(field));
+    let cmd = Mods { logo: true, ..Mods::default() };
+    d.clipboard = protocol::Clipboard {
+        html: Some("<p><b>Hi</b></p>".into()),
+        ..protocol::Clipboard::text("Hi".into())
+    };
+    assert!(!shortcut(&mut d, 'v', cmd).iter().any(|(_, e, _)| e == "paste"));
+    assert_eq!(d.text_value(field), "Hi", "no pasteHtml: its text");
+    commit(&mut d, 90, w, json!([{"op": "set", "id": 4, "props": {"pasteHtml": true}}]));
+    let heard = shortcut(&mut d, 'v', cmd);
+    assert_eq!(heard.len(), 1);
+    assert_eq!((heard[0].1.as_str(), &heard[0].2["html"]), ("paste", &json!("<p><b>Hi</b></p>")));
+    assert_eq!(d.text_value(field), "Hi", "not typed in as well");
+    // Plain text is still the field's.
+    d.clipboard = protocol::Clipboard::text("!".into());
+    assert!(!shortcut(&mut d, 'v', cmd).iter().any(|(_, e, _)| e == "paste"));
+    assert_eq!(d.text_value(field), "Hi!");
+}
+
+/// Files pasted in a text field go to the app listening for pastes there, as a
+/// picture does; with no listener their names are typed in.
+#[test]
+fn files_pasted_in_a_text_field_go_to_the_app() {
+    let mut d = desk();
+    let w = clip_window(&mut d, json!(["paste"]));
+    let field = global(&d, w, 4);
+    d.set_focus(Some(field));
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let file = protocol::ClipFile {
+        name: "plan.pdf".into(),
+        mime: "application/pdf".into(),
+        size: 13,
+        blob: "0f".repeat(32),
+    };
+    d.clipboard = protocol::Clipboard { text: "plan.pdf".into(), files: vec![file], ..Default::default() };
+    let heard = shortcut(&mut d, 'v', cmd);
+    assert_eq!(heard.len(), 1);
+    assert_eq!((heard[0].1.as_str(), &heard[0].2["files"][0]["name"]), ("paste", &json!("plan.pdf")));
+    assert_eq!(d.text_value(field), "", "not typed in as well");
 }

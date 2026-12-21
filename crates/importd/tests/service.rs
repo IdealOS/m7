@@ -523,6 +523,70 @@ async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_one
     }
 }
 
+/// A WebP or GIF comes in with a JPEG or PNG copy to show (the compositor
+/// decodes neither) and a thumbnail; the original stays its blob. A broken one is
+/// still imported, without a copy, and doesn't stop the rest. Ones imported
+/// before get their copy from `refresh`.
+#[tokio::test]
+async fn webps_and_gifs_get_a_copy_to_show_and_a_refresh_makes_old_ones_one() {
+    use importd::convert::sample;
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-webp-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("beach.webp"), sample::webp(900, 600, |_, _| [20, 120, 220, 255])).unwrap();
+    std::fs::write(files.join("sticker.gif"), sample::gif(40, 40, &[(0, 0, 20, 40, [200, 0, 0])])).unwrap();
+    let mut broken = sample::webp(64, 64, |_, _| [1, 1, 1, 255]);
+    broken.truncate(40);
+    std::fs::write(files.join("broken.webp"), broken).unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.failed), (3, 0), "{:?}", s.errors);
+
+    let images = docs(&c, "Image").await;
+    let image = |name: &str| images.iter().find(|d| d.data["source"]["path"] == name).unwrap().data.clone();
+    let beach = image("beach.webp");
+    assert_eq!(
+        (beach["type"].clone(), beach["displayType"].clone()),
+        (json!("image/webp"), json!("image/jpeg"))
+    );
+    assert_eq!((beach["width"].clone(), beach["height"].clone()), (json!(900), json!(600)));
+    assert!(
+        blob(&c, beach["blob"]["$blob"].as_str().unwrap()).await.starts_with(b"RIFF"),
+        "the original kept"
+    );
+    let shown = blob(&c, beach["display"]["$blob"].as_str().expect("a copy")).await;
+    let shown = importd::thumb::decode_jpeg(&shown, 1).unwrap();
+    assert_eq!((shown.width, shown.height), (900, 600));
+    let t =
+        importd::thumb::decode_jpeg(&blob(&c, beach["thumb"]["$blob"].as_str().unwrap()).await, 1).unwrap();
+    assert_eq!((t.width, t.height), (384, 256));
+    let sticker = image("sticker.gif");
+    assert_eq!(sticker["displayType"], "image/png", "see-through pixels stay see-through");
+    assert_eq!(sticker["thumb"], sticker["display"], "a small copy is its own thumbnail");
+    let broken = image("broken.webp");
+    assert!(broken.get("display").is_none() && broken.get("thumb").is_none());
+
+    // As if they'd been imported before importd made copies.
+    let strip = json!({"display": null, "displayType": null, "thumb": null});
+    for d in &images {
+        c.request(protocol::db::SERVICE, "update", json!({"id": d.id, "patch": strip})).await.unwrap();
+    }
+    call(&c, "refresh", Value::Null).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.total, s.imported), (3, 2), "{s:?}");
+    let refreshed = docs(&c, "Image").await;
+    let image =
+        |name: &str| refreshed.iter().find(|d| d.data["source"]["path"] == name).unwrap().data.clone();
+    for (name, before) in [("beach.webp", &beach), ("sticker.gif", &sticker)] {
+        let again = image(name);
+        for key in ["display", "displayType", "thumb"] {
+            assert_eq!(again[key], before[key], "{name}: {key} is filled in again");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_video_comes_in_with_its_size_length_and_a_poster_and_junk_fails() {
     let dir = TempDir(std::env::temp_dir().join(format!("importd-videos-{}", std::process::id())));
@@ -694,5 +758,109 @@ async fn covers_asked_for_come_from_both_places_and_change_nothing() {
     for bad in [json!({"text": "  ", "track": track}), json!({"text": "x", "track": other})] {
         let mut s = find(bad).await.unwrap();
         assert!(matches!(s.next().await, Some(Err(_))));
+    }
+}
+
+/// A stand-in for session on `c`'s broker: the documents it's asked to open.
+async fn session_stand_in(dir: &Path) -> std::sync::Arc<std::sync::Mutex<Vec<Value>>> {
+    let s = Client::connect(&dir.join("bus.sock")).await.unwrap();
+    s.claim(protocol::session::SERVICE).await.unwrap();
+    let mut requests = s.take_requests().unwrap();
+    let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = opened.clone();
+    tokio::spawn(async move {
+        while let Some(incoming) = requests.next().await {
+            if let bus_client::Incoming::Request { id, method, params, .. } = incoming {
+                assert_eq!(method, "open");
+                heard.lock().unwrap().push(params);
+                s.respond(id, Ok(Value::Null)).await.unwrap();
+            }
+        }
+    });
+    opened
+}
+
+#[tokio::test]
+async fn a_pdf_opened_is_imported_once_and_session_opens_its_document() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-open-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(files.join("Papers")).unwrap();
+    let readme = pdf::sample::pdf(&pdf::sample::Spec::default());
+    std::fs::write(files.join("Papers/readme.pdf"), &readme).unwrap();
+    std::fs::write(files.join("archive.zip"), b"PK\x03\x04").unwrap();
+    let c = start(&dir.0, &files).await;
+    let opened = session_stand_in(&dir.0).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+
+    // Opened from a folder: imported, with its pages' text, and opened.
+    let r = call(&c, "open", json!({"source": source, "path": "Papers/readme.pdf"})).await.unwrap();
+    let doc = r["doc"].as_str().unwrap().to_owned();
+    let pdfs = docs(&c, "Document").await;
+    assert_eq!(pdfs.len(), 1);
+    assert_eq!(pdfs[0].id, doc);
+    assert!(!docs(&c, "DocumentText").await.is_empty(), "its pages' text, for search");
+    assert_eq!(*opened.lock().unwrap(), [json!({"doc": doc})]);
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.total), (1, 1));
+
+    // Again: the same document, not another.
+    let r = call(&c, "open", json!({"source": source, "path": "Papers/readme.pdf"})).await.unwrap();
+    assert_eq!(r["doc"], doc.as_str());
+    assert_eq!(docs(&c, "Document").await.len(), 1);
+    assert_eq!(finished(&c).await.skipped, 1);
+
+    // The same bytes sent by another service (maild, an attachment): the same
+    // document again; new bytes, a new one, called by their name.
+    let send = |bytes: Vec<u8>, name: &str| {
+        let fd = bus_client::service::memory_file(&bytes).unwrap();
+        c.request_with(
+            protocol::import::SERVICE,
+            "open_file",
+            json!({"name": name, "from": "Mail"}),
+            vec![fd],
+            None,
+        )
+    };
+    let r = send(readme.clone(), "readme.pdf").await.unwrap();
+    assert_eq!(r.result["doc"], doc.as_str());
+    let other = pdf::sample::pdf(&pdf::sample::Spec { looped_outline: true, ..pdf::sample::Spec::default() });
+    let r = send(other, "../../trail map.pdf").await.unwrap();
+    let new = r.result["doc"].as_str().unwrap().to_owned();
+    assert_ne!(new, doc);
+    let made = docs(&c, "Document").await.into_iter().find(|d| d.id == new).unwrap();
+    assert_eq!(
+        (made.data["source"]["from"].as_str(), made.data["source"]["path"].as_str()),
+        (Some("Mail"), Some("trail map.pdf"))
+    );
+    assert_eq!(opened.lock().unwrap().len(), 4);
+    let left = std::fs::read_dir(dir.0.join("mounts")).map(|d| d.count()).unwrap_or(0);
+    assert_eq!(left, 0, "nothing left of the copies");
+
+    // Not a file that's opened this way, or not there: refused, nothing opened.
+    for path in ["archive.zip", "Papers", "gone.pdf"] {
+        assert!(call(&c, "open", json!({"source": source, "path": path})).await.is_err(), "{path}");
+    }
+    let e = send(b"not a pdf".to_vec(), "fake.pdf").await.unwrap_err();
+    assert!(e.to_string().contains("not a PDF"), "{e}");
+    assert_eq!(opened.lock().unwrap().len(), 4);
+}
+
+/// `copy_file` reads one file into a blob for the clipboard and imports
+/// nothing; a folder, a path out of the source and a missing file are refused.
+#[tokio::test]
+async fn a_file_is_copied_in_as_a_blob_without_importing_it() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-copy-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(files.join("Trips")).unwrap();
+    std::fs::write(files.join("Trips/plan.pdf"), b"%PDF-1.4 plan").unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let got = call(&c, "copy_file", json!({"source": source, "path": "Trips/plan.pdf"})).await.unwrap();
+    let got: protocol::import::CopiedFile = serde_json::from_value(got).unwrap();
+    assert_eq!((got.name.as_str(), got.mime.as_str(), got.size), ("plan.pdf", "application/pdf", 13));
+    assert_eq!(blob(&c, &got.blob).await, b"%PDF-1.4 plan");
+    assert!(docs(&c, "PdfDocument").await.is_empty(), "nothing imported");
+    for bad in ["Trips", "../files/Trips/plan.pdf", "Trips/gone.pdf"] {
+        assert!(call(&c, "copy_file", json!({"source": source, "path": bad})).await.is_err(), "{bad}");
     }
 }

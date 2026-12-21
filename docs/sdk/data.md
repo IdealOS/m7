@@ -109,6 +109,17 @@ await db.undo(cs);
 
 Text widgets bound to a document have Command-Z built in.
 
+A deleted document keeps its history, and the blobs in it, so deleting frees no
+space. When the user wants a thing gone for good, ask first, then erase it:
+
+```ts
+const { blob_bytes } = await db.eraseSize(ids);  // what it would free; changes nothing
+await db.erase(ids);                             // can't be undone
+```
+
+This takes live or deleted documents, removes them from restore points too, and
+needs the same access as `db.remove`. Types that sync between devices are refused.
+
 ## History
 
 Every version of every document is kept for 30 days, then one a day, then one
@@ -176,7 +187,7 @@ location. The API reference lists them.
 
 ## System types
 
-These types have JSON schemas, and writes of them are checked: `App`,
+These types have JSON schemas, and writes of them are checked: `Album`, `App`,
 `Bookmark`, `Calendar`, `Contact`, `Document`, `DocumentText`, `Email`, `Event`, `Feed`,
 `FeedItem`, `Image`, `JellyfinItem`, `JellyfinServer`, `Label`, `MailAccount`,
 `Message`, `Playlist`, `Setting`, `StyleSheet`, `TextDocument`, `Thread`,

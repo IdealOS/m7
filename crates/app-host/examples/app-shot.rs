@@ -8,7 +8,7 @@
 //! BUNDLE is a built app (apps/NAME/dist/sources.json, or a bundle). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
 //! monitor, network and Bluetooth devices, wakeups (schedd, by the app's clock), remote servers (a fixed stand-in), a terminal whose shell shows a made-up home folder, an
-//! import service with one USB drive, speech from a pretend runtime, the pdf service (when pdf-worker is built
+//! import service with a USB drive if the setup puts files on one, speech from a pretend runtime, the pdf service (when pdf-worker is built
 //! beside this example's folder) and (if asked) mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
 //! database first and says what to click and type before the picture (see [`Setup`]).
@@ -19,7 +19,7 @@
 //! is a changed app (CI commits them, as a record): seeded documents get fixed
 //! ids and times, the system monitor answers with the same minute of samples,
 //! the app's clock stands still at [`NOW`], and nothing shown depends on this
-//! machine (the USB drive has no size).
+//! machine (but the USB drive's size is this disk's: don't show it).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -80,8 +80,12 @@ struct Args {
 /// settle after each: a string clicks the text that says it (a document's title,
 /// to open it), `{"type": "..."}` types into what has the focus, and
 /// `{"key": "right"}` presses a key (`up`, `down`, `left`, `right`, `enter`,
-/// `escape`, `tab`), `{"hover": "..."}` leaves the pointer over the text that
-/// says it, last of all;
+/// `escape`, `tab`), `{"paste": {...}}` puts that on the clipboard and presses
+/// Command-V (a clipboard item, but a picture's or a file's `"file": "a.jpg"`,
+/// beside the setup file, stands for `"blob"`, its hash: a document in `docs` must hold
+/// the same file, so db has it), `{"hover": "..."}` leaves the pointer over the text that
+/// says it, last of all; `{"menu": "..."}` right-clicks the text that says it, opening
+/// its context menu, whose items the next steps can click;
 /// `{"open": "..."}`, last of all too, clicks it and leaves what that opens (a
 /// select's menu) open.
 ///
@@ -92,11 +96,16 @@ struct Args {
 /// have: `{"app": "org.idealos.clock", "key": "alarm:1", "in": 3600000}`, due
 /// `in` ms after [`NOW`] (the Activity Monitor's Scheduled tab).
 ///
+/// `drive` lists files on the USB drive (empty ones, by path: a camera's card
+/// is `["DCIM/100CANON/IMG_0001.JPG", ...]`); with none, no drive is plugged in.
+///
 /// The password vault always holds a few made-up logins, unlocked;
 /// `"vault": "locked"` locks it and `"vault": "empty"` leaves it not set up.
 struct Setup {
     docs: Vec<Value>,
     wakeups: Vec<Value>,
+    /// Files on the USB drive, by path; none: unplugged.
+    drive: Vec<String>,
     steps: Vec<Step>,
     mail: bool,
     vault: Vault,
@@ -124,6 +133,7 @@ impl Default for Setup {
         Setup {
             docs: Vec::new(),
             wakeups: Vec::new(),
+            drive: Vec::new(),
             steps: Vec::new(),
             mail: false,
             vault: Vault::Unlocked,
@@ -140,6 +150,10 @@ enum Step {
     Type(String),
     /// Press a key that types nothing (an arrow key, Enter).
     Press(Key),
+    /// Right-click the text that says it.
+    Menu(String),
+    /// Put this on the clipboard, and paste it.
+    Paste(protocol::Clipboard),
     /// Leave the pointer over the text that says it, to show a hover look.
     Hover(String),
     /// Click the text that says it once the window has its final size, leaving
@@ -157,9 +171,32 @@ impl Setup {
             Some(Value::Array(items)) => Ok(items.clone()),
             Some(_) => Err(at(&format!("{key:?} is an array"))),
         };
+        let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let steps = list("steps")?
             .into_iter()
             .map(|v| match (&v, v.get("type").and_then(Value::as_str)) {
+                _ if v.get("paste").is_some() => {
+                    let mut clip = v["paste"].clone();
+                    let by_hash = |item: &mut Value| -> Result<(), String> {
+                        let Some(f) = item.get("file").and_then(Value::as_str).map(str::to_owned) else {
+                            return Ok(());
+                        };
+                        let bytes = std::fs::read(dir.join(&f)).map_err(|e| at(&format!("{f}: {e}")))?;
+                        item["blob"] = db::sha256::hex(&bytes).into();
+                        item.as_object_mut().map(|i| i.remove("file"));
+                        Ok(())
+                    };
+                    if let Some(i) = clip.get_mut("image") {
+                        by_hash(i)?;
+                    }
+                    if let Some(Value::Array(files)) = clip.get_mut("files") {
+                        files.iter_mut().try_for_each(by_hash)?;
+                    }
+                    let clip: protocol::Clipboard =
+                        serde_json::from_value(clip).map_err(|e| at(&format!("a paste: {e}")))?;
+                    clip.check().map_err(|e| at(&format!("a paste: {e}")))?;
+                    Ok(Step::Paste(clip))
+                }
                 (Value::String(s), _) => Ok(Step::Click(s.clone())),
                 (_, Some(t)) => Ok(Step::Type(t.to_owned())),
                 _ if v.get("key").and_then(Value::as_str).is_some() => {
@@ -179,10 +216,13 @@ impl Setup {
                 _ if v.get("hover").and_then(Value::as_str).is_some() => {
                     Ok(Step::Hover(v["hover"].as_str().unwrap_or_default().to_owned()))
                 }
+                _ if v.get("menu").and_then(Value::as_str).is_some() => {
+                    Ok(Step::Menu(v["menu"].as_str().unwrap_or_default().to_owned()))
+                }
                 _ if v.get("open").and_then(Value::as_str).is_some() => {
                     Ok(Step::Open(v["open"].as_str().unwrap_or_default().to_owned()))
                 }
-                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
+                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"menu\": \"...\"}, {\"paste\": {...}}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
             })
             .collect::<Result<_, _>>()?;
         let mail = match file.get("mail") {
@@ -215,16 +255,16 @@ impl Setup {
                 return Err(at(&"a wakeup is {\"app\": \"...\", \"key\": \"...\", \"in\": ms}"));
             }
         }
-        Ok(Setup {
-            docs: list("docs")?,
-            wakeups,
-            steps,
-            mail,
-            vault,
-            last_window,
-            fit,
-            dir: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
-        })
+        let drive = list("drive")?
+            .into_iter()
+            .map(|f| match f.as_str() {
+                Some(p) if !p.is_empty() && !p.starts_with('/') && !p.split('/').any(|s| s == "..") => {
+                    Ok(p.to_owned())
+                }
+                _ => Err(at(&"\"drive\" lists paths of files: \"DCIM/100CANON/IMG_0001.JPG\"")),
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Setup { docs: list("docs")?, wakeups, drive, steps, mail, vault, last_window, fit, dir })
     }
 }
 
@@ -301,6 +341,11 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     );
     let setup = args.setup.as_deref().map(Setup::read).transpose()?.unwrap_or_default();
     std::fs::create_dir_all(dir)?;
+    for file in &setup.drive {
+        let path = dir.join("drive").join(file);
+        std::fs::create_dir_all(path.parent().unwrap_or(dir))?;
+        std::fs::write(path, b"")?;
+    }
     let socket = dir.join("bus.sock");
 
     // The broker and the services, on their own thread, all in the temporary
@@ -366,11 +411,27 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 let r = find_text(&mut desktop, &bridge, label)?;
                 click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
             }
+            Step::Menu(label) => {
+                let r = find_text(&mut desktop, &bridge, label)?;
+                let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+                for input in [
+                    Input::MotionTo { x, y },
+                    Input::Secondary { pressed: true },
+                    Input::Secondary { pressed: false },
+                ] {
+                    bridge.send(desktop.input(input).1);
+                }
+            }
             // Last of all, once the window has its final size.
             Step::Hover(label) => hover = Some(label),
             Step::Open(label) => open = Some(label),
             Step::Press(key) => {
                 bridge.send(desktop.input(Input::Key { key: *key, mods: Mods::default() }).1);
+            }
+            Step::Paste(clip) => {
+                desktop.clipboard = clip.clone();
+                let cmd = Mods { logo: true, ..Mods::default() };
+                bridge.send(desktop.input(Input::Key { key: Key::Char('v'), mods: cmd }).1);
             }
             Step::Type(text) => {
                 for c in text.chars() {
@@ -553,8 +614,8 @@ async fn start_services(
     tokio::spawn(btd::serve(claim(protocol::bluetooth::SERVICE).await?, bluetooth));
     let import = importd::Config {
         mounts: dir.join("mounts"),
-        // A folder that isn't there: a drive with no size, the same everywhere.
-        drives: drives::Drives::Dir(dir.join("no-drive")),
+        // A folder that's there only when the setup puts files on the drive.
+        drives: drives::Drives::Dir(dir.join("drive")),
         dir_root: None,
         reader: dir.join("no-reader"),
         zone: importd::photo::Zone::Fixed(0),
@@ -581,6 +642,7 @@ async fn start_services(
             maild::html::set_worker(worker);
         }
         let fake = maild::fake::Fake::sample();
+        fake.deliver_sample_invite();
         fake.set_clock(NOW);
         let source = maild::Source::Fake(std::sync::Arc::new(fake));
         tokio::task::spawn_local(maild::serve(claim(protocol::mail::SERVICE).await?, source));

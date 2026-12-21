@@ -132,6 +132,9 @@ pub struct Offscreen {
     pub adapter: wgpu::AdapterInfo,
     /// Where the last [`Offscreen::render`] or [`Offscreen::render_to`] spent its time.
     pub timing: FrameTiming,
+    /// Where the last [`Offscreen::render_aside_in`] or
+    /// [`Offscreen::render_aside_aliased`] spent its time.
+    pub aside_timing: FrameTiming,
     /// The device can import dma-bufs, so it can render into scanout buffers.
     pub dmabuf_import: bool,
     /// Return from [`Offscreen::render_to`] and [`Offscreen::render_aliased`]
@@ -196,6 +199,7 @@ impl Offscreen {
         Ok(Offscreen {
             adapter: adapter.get_info(),
             timing: FrameTiming::default(),
+            aside_timing: FrameTiming::default(),
             dmabuf_import: device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF),
             skip_gpu_wait: false,
             device,
@@ -292,6 +296,16 @@ impl Offscreen {
         self.renderer.curve_cache()
     }
 
+    /// See [`Renderer::set_still_curves`].
+    pub fn set_still_curves(&mut self, on: bool) {
+        self.renderer.set_still_curves(on);
+    }
+
+    /// See [`Renderer::still_curves`].
+    pub fn still_curves(&self) -> (u64, usize) {
+        self.renderer.still_curves()
+    }
+
     /// See [`Renderer::set_curve_probe`].
     pub fn set_curve_probe(&mut self, probe: u32, density: f32) {
         self.renderer.set_curve_probe(&self.device, probe, density);
@@ -315,6 +329,11 @@ impl Offscreen {
     /// See [`Renderer::set_transparent_backdrop`].
     pub fn set_transparent_backdrop(&mut self, on: bool) {
         self.renderer.set_transparent_backdrop(on);
+    }
+
+    /// See [`Renderer::groups`].
+    pub fn groups(&self) -> (u64, usize) {
+        self.renderer.groups()
     }
 
     /// See [`Renderer::set_transparent_backdrop`].
@@ -550,6 +569,125 @@ impl Offscreen {
         Ok(stats)
     }
 
+    /// [`Offscreen::render_aside`] drawing only `region` (logical rects; `None`,
+    /// all of it), the rest of `view` kept: what changed of a canvas's picture for
+    /// its plane ([`crate::canvas_plane`]).
+    pub fn render_aside_in(
+        &mut self,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+        region: Option<&[Rect]>,
+    ) -> Result<FrameStats, String> {
+        let started = Instant::now();
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let stats = self.renderer.draw(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            view,
+            size,
+            scale,
+            list,
+            clear,
+            region,
+            false,
+        );
+        let encoded = Instant::now();
+        let index = self.queue.submit(Some(encoder.finish()));
+        self.wait(index)?;
+        self.aside_timing =
+            FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
+        Ok(stats)
+    }
+
+    /// [`Offscreen::render_aside_in`] through `aliases` of parts of the target
+    /// ([`crate::alias`]), each drawn whole.
+    pub fn render_aside_aliased(
+        &mut self,
+        aliases: &[crate::render::Alias<'_>],
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+    ) -> Result<FrameStats, String> {
+        let started = Instant::now();
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let stats = self.renderer.draw_to(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            crate::render::Target::Aliases(aliases),
+            size,
+            scale,
+            list,
+            clear,
+            None,
+            false,
+        );
+        let encoded = Instant::now();
+        let index = self.queue.submit(Some(encoder.finish()));
+        self.wait(index)?;
+        self.aside_timing =
+            FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
+        Ok(stats)
+    }
+
+    /// [`Offscreen::render_aside`] without waiting for the GPU: the flag returned
+    /// turns true once it has drawn it, as seen the next time the device is polled
+    /// ([`Offscreen::poll`], or any wait). Something drawn at its own rate (the
+    /// background on its plane) so doesn't hold up input or the frame meanwhile.
+    pub fn submit_aside(
+        &mut self,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+    ) -> (FrameStats, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let stats = self.renderer.draw(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            view,
+            size,
+            scale,
+            list,
+            clear,
+            None,
+            false,
+        );
+        self.queue.submit(Some(encoder.finish()));
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = done.clone();
+        self.queue.on_submitted_work_done(move || flag.store(true, std::sync::atomic::Ordering::Release));
+        // Flushed to the GPU now, not at the next poll.
+        let _ = self.device.poll(wgpu::PollType::Poll);
+        (stats, done)
+    }
+
+    /// Keep what `layers` draw through frames that leave them out
+    /// ([`crate::render::Renderer::hold`]).
+    pub fn hold(&mut self, layers: Vec<crate::scene::Layer>) {
+        self.renderer.hold(layers);
+    }
+
+    /// Let wgpu see what the GPU has finished, without waiting.
+    pub fn poll(&self) {
+        let _ = self.device.poll(wgpu::PollType::Poll);
+    }
+
+    /// Wait until the GPU has finished everything submitted.
+    pub fn wait_all(&self) -> Result<(), String> {
+        self.device
+            .poll(wgpu::PollType::Wait { submission_index: None, timeout: None })
+            .map(|_| ())
+            .map_err(|e| format!("poll: {e}"))
+    }
+
     /// The first half of [`Offscreen::render_to`]: record the frame and submit it,
     /// without waiting for the GPU. Pass the index to [`Offscreen::wait`] before the
     /// buffer is shown. Sets no [`Offscreen::timing`].
@@ -614,6 +752,32 @@ impl Offscreen {
             damage,
         );
         (stats, self.queue.submit(Some(encoder.finish())))
+    }
+
+    /// Upload the pictures in `held` a strip at a time, in order, at most `budget`
+    /// bytes this call ([`Renderer::upload_ahead`]), and forget part-uploaded
+    /// pictures no longer held. Returns the blobs now uploaded whole, to be shown.
+    pub fn upload_ahead(
+        &mut self,
+        held: &[(String, std::sync::Arc<crate::image::Image>)],
+        budget: usize,
+    ) -> Vec<String> {
+        self.renderer.keep_partial(|blob| held.iter().any(|(b, _)| b == blob));
+        let mut left = budget;
+        let mut done = Vec::new();
+        for (blob, img) in held {
+            if left == 0 {
+                break;
+            }
+            if self.renderer.upload_ahead(&self.device, &self.queue, blob, img, &mut left, budget) {
+                done.push(blob.clone());
+            }
+        }
+        if left < budget {
+            // Each strip goes to the GPU now, not all together with the next frame.
+            self.queue.submit(None);
+        }
+        done
     }
 
     /// Wait until the GPU has finished the submission `index` and all before it.
@@ -836,11 +1000,115 @@ mod tests {
             clip: crate::scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 60.0 },
             radius: 0.0,
             uv: crate::scene::Rect::UNIT,
+            turn: 0,
             shader: None,
+            group: None,
         });
         let list = DrawList { layers: vec![layer], ..DrawList::default() };
         let Some(img) = render_or_skip(&list) else { return };
         assert_eq!(img.pixel(40, 30), [0, 255, 0, 255], "the image");
         assert_eq!(img.pixel(80, 30), [0, 0, 0, 255], "beside it, the clear color");
+    }
+
+    #[test]
+    fn a_picture_uploaded_ahead_goes_up_in_strips_and_is_drawn_from_them() {
+        // 8x8: green rows on top, blue below. 32 bytes a row; 80 bytes a call is
+        // two rows (the rest of the budget a row doesn't fit), so four calls.
+        let (w, h) = (8u32, 8u32);
+        let rgba: Vec<u8> = (0..h)
+            .flat_map(|y| {
+                (0..w).flat_map(move |_| if y < h / 2 { [0, 255, 0, 255] } else { [0, 0, 255, 255] })
+            })
+            .collect();
+        let ahead = std::sync::Arc::new(crate::image::Image { width: w, height: h, rgba });
+        let blob = "cd".repeat(32);
+        let mut t = match Offscreen::new(100, 60, wgpu::TextureFormat::Rgba8UnormSrgb) {
+            Ok(t) => t,
+            Err(e) if e.starts_with("no GPU adapter") => return eprintln!("skipping: {e}"),
+            Err(e) => panic!("{e}"),
+        };
+        let held = vec![(blob.clone(), ahead)];
+        let calls: Vec<usize> = (0..4).map(|_| t.upload_ahead(&held, 80).len()).collect();
+        assert_eq!(calls, [0, 0, 0, 1], "done on the fourth call");
+        assert_eq!(t.renderer.partial_bytes(), 0, "nothing left part uploaded");
+        // Drawn with other pixels of that size: the ones uploaded ahead show, so
+        // the item didn't upload its own.
+        let red = std::sync::Arc::new(crate::image::Image {
+            width: w,
+            height: h,
+            rgba: [255, 0, 0, 255].repeat((w * h) as usize),
+        });
+        let mut layer = crate::scene::Layer::default();
+        layer.images.push(crate::scene::ImageItem {
+            shared: None,
+            node: 1,
+            blob,
+            pixels: Some(red),
+            rect: crate::scene::Rect { x: 20.0, y: 10.0, w: 40.0, h: 40.0 },
+            clip: crate::scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 60.0 },
+            radius: 0.0,
+            uv: crate::scene::Rect::UNIT,
+            turn: 0,
+            shader: None,
+            group: None,
+        });
+        let list = DrawList { layers: vec![layer], ..DrawList::default() };
+        let mut rows = Vec::new();
+        t.render(&list, 1.0, Rgba::BLACK, None, |r| rows.extend_from_slice(r)).unwrap();
+        let px = |x: usize, y: usize| rows[(y * 100 + x) * 4..][..4].to_vec();
+        assert_eq!(px(40, 15), [0, 255, 0, 255], "the top strips");
+        assert_eq!(px(40, 45), [0, 0, 255, 255], "the bottom strips");
+    }
+
+    #[test]
+    fn a_picture_dropped_while_uploading_is_let_go() {
+        let mut t = match Offscreen::new(16, 16, wgpu::TextureFormat::Rgba8UnormSrgb) {
+            Ok(t) => t,
+            Err(e) if e.starts_with("no GPU adapter") => return eprintln!("skipping: {e}"),
+            Err(e) => panic!("{e}"),
+        };
+        let img = std::sync::Arc::new(crate::image::Image { width: 4, height: 4, rgba: vec![9; 64] });
+        assert!(t.upload_ahead(&[("ef".repeat(32), img)], 16).is_empty());
+        assert_eq!(t.renderer.partial_bytes(), 64);
+        t.upload_ahead(&[], 16);
+        assert_eq!(t.renderer.partial_bytes(), 0);
+    }
+
+    #[test]
+    fn renders_an_image_turned() {
+        // Red on the left, green on the right, drawn into a tall box: turned a
+        // quarter right its left side is on top; a quarter left, at the bottom;
+        // half way round, on the right.
+        let pixels = std::sync::Arc::new(crate::image::Image {
+            width: 2,
+            height: 1,
+            rgba: vec![255, 0, 0, 255, 0, 255, 0, 255],
+        });
+        let drawn = |turn: u8, w: f32, h: f32| {
+            let mut layer = crate::scene::Layer::default();
+            layer.images.push(crate::scene::ImageItem {
+                shared: None,
+                node: 1,
+                blob: "ab".repeat(32),
+                pixels: Some(pixels.clone()),
+                rect: crate::scene::Rect { x: 10.0, y: 5.0, w, h },
+                clip: crate::scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 60.0 },
+                radius: 0.0,
+                uv: crate::scene::Rect::UNIT,
+                turn,
+                shader: None,
+                group: None,
+            });
+            render_or_skip(&DrawList { layers: vec![layer], ..DrawList::default() })
+        };
+        let (red, green) = ([255, 0, 0, 255], [0, 255, 0, 255]);
+        let Some(right) = drawn(1, 20.0, 40.0) else { return };
+        assert_eq!((right.pixel(20, 8), right.pixel(20, 42)), (red, green), "a quarter right");
+        let Some(left) = drawn(3, 20.0, 40.0) else { return };
+        assert_eq!((left.pixel(20, 8), left.pixel(20, 42)), (green, red), "a quarter left");
+        let Some(round) = drawn(2, 40.0, 20.0) else { return };
+        assert_eq!((round.pixel(13, 15), round.pixel(47, 15)), (green, red), "half way round");
+        let Some(upright) = drawn(0, 40.0, 20.0) else { return };
+        assert_eq!((upright.pixel(13, 15), upright.pixel(47, 15)), (red, green), "upright");
     }
 }

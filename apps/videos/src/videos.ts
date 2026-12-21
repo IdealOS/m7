@@ -1,6 +1,6 @@
 // What the Videos app knows about videos, without any UI: a `Video` document as
-// a clip in the library, the library's order, times as words, the keys the
-// player takes, and seeks that don't pile up. Kept apart so it can be tested on
+// a clip in the library, the library's order, times as words, the actions the
+// player does, and seeks that don't pile up. Kept apart so it can be tested on
 // its own.
 
 import type { Doc } from "@idealos/sdk";
@@ -87,34 +87,25 @@ export function frameAt(secs: number, frameRate: number, frames: number): number
   return Math.min(Math.max(0, frames - 1), Math.max(0, Math.round(secs * frameRate)));
 }
 
-/** What a key does in the player, besides what its controls take. */
+/** What one of the player's actions does. */
 export type Action =
   | { kind: "toggle" }
   | { kind: "skip"; by: number }
   | { kind: "start" };
 
 /**
- * The player's keys: Space or K plays and pauses, J and L go back and on ten
- * seconds, 0 or Home to the start. (The seek slider has the arrows, five
- * seconds a step, and Escape goes back to the library.)
+ * The player's own actions, which keymap.json gives keys: Space or K plays and
+ * pauses, J and L go back and on ten seconds, 0 or Home to the start. (The seek
+ * slider has the arrows, five seconds a step, and Home and End; Escape goes back
+ * to the library.) Keys alone, they act only while the focus isn't in a text
+ * field, and a focused button keeps its Space.
  */
-export function keyAction(key: string, mods: { ctrl: boolean; alt: boolean; logo: boolean }): Action | null {
-  if (mods.ctrl || mods.alt || mods.logo) return null;
-  switch (key) {
-    case " ":
-    case "k":
-      return { kind: "toggle" };
-    case "j":
-      return { kind: "skip", by: -10 };
-    case "l":
-      return { kind: "skip", by: 10 };
-    case "0":
-    case "Home":
-      return { kind: "start" };
-    default:
-      return null;
-  }
-}
+export const PLAYER_ACTIONS: readonly { readonly id: string; readonly label: string; readonly does: Action }[] = [
+  { id: "videos.play-pause", label: "Play or Pause", does: { kind: "toggle" } },
+  { id: "videos.skip-back", label: "Back 10 Seconds", does: { kind: "skip", by: -10 } },
+  { id: "videos.skip-forward", label: "Forward 10 Seconds", does: { kind: "skip", by: 10 } },
+  { id: "videos.to-start", label: "Go to Start", does: { kind: "start" } },
+];
 
 /**
  * Seeks one at a time: while one is on its way, a newer one waits, replacing any

@@ -60,6 +60,7 @@ lives in blobs, named by their SHA-256.
 | `update` | `{id, patch}` (a JSON merge patch) | the document |
 | `splice` | `{id, path, at, delete, insert}` | `{change_set}`: an edit to a text field, as collaborative text |
 | `delete` | `{id}` | `{change_set}`: its history stays, and `undo` of that brings it back |
+| `erase` | `{ids, dry_run?}` | `{docs, bytes, blobs, blob_bytes}`: documents gone for good, with their files (below); with `dry_run`, what that would free |
 | `query` | a query (below) | `{docs}` |
 | `search` | `{text, type?, limit?}` | `{docs}`: every word matches |
 | `watch` | a query, streamed | the result, then each change: `{kind: "initial", docs}`, then `{kind: "diff", added, changed, removed, order?}` |
@@ -114,7 +115,18 @@ to try again, which looks for it in Gmail first.
 Deleted mail (Email, Thread, Label and MailAccount) is the exception: Gmail has it,
 so dbd erases it for good a week after it was deleted.
 
-**System types** have JSON Schemas (`schemas/`): App, Contact, Email, Image,
+**Erasing** (`erase`) is for getting the space back, which deleting doesn't: a deleted
+document's history keeps its blobs. It removes documents by id, live or already
+deleted, with every version (pinned ones too), takes them out of this device's restore
+points, and deletes at once the blob files nothing else needs: no other document, kept
+version, cache entry or document in a restore point. It can't be undone. Up to 1,000
+ids at a time, and either all go or none. An app may erase what it may delete; of
+deleted documents, those it made, or any of a type it may write without a filter.
+Types this device syncs are refused, since a delete travels in the document itself:
+erased here, it would stay on the other devices. Backups already on a drive or the
+backup server keep what they hold.
+
+**System types** have JSON Schemas (`schemas/`): Album, App, Contact, Email, Image,
 Message, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are
 checked against them.
 
@@ -574,13 +586,14 @@ Document's `summary`; Mail's Summarize shows it above the message, unsaved.
 ### install_model
 
 `requestWithProgress("model", "install_model", null, onProgress)` fetches the
-language model IdealOS uses (`idealos-0.8b-q4_0.gguf`, about 500 MB, from the
-`llm-idealos-0.8b-v1` release of IdealOS/m7) into the models directory's `llm`,
+language model IdealOS uses (`idealos-0.8b-v2-q4_0.gguf`, about 500 MB, from the
+`llm-idealos-0.8b-v2` release of IdealOS/m7) into the models directory's `llm`,
 sending progress as it comes. It's checked against its SHA-256 and size before
 it's renamed into place, so a cut-off download never looks like a model, and
 cancelling stops it. `chat_status` says what it would fetch (`download: {file,
 size, installed}`) and whether it's `installing`. Ask shows an Install button
-when no model is there.
+when no model is there, and Update when an earlier IdealOS model is: installing
+removes earlier `idealos-*.gguf` models, but not other models put there by hand.
 
 ## speech: text to speech and speech to text
 
@@ -958,8 +971,10 @@ Each document is read by a `pdf-worker` of its own, sandboxed as importd's
 reader is (384 MB, 20 s a page). A page that crashes it or takes too long fails
 alone (`failed`) and the worker starts again; three in a row close the document
 (`crashed`). Pages drawn are kept (64 MB in all), so scrolling back costs
-nothing. `osctl pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]`
-draws one the same way and says how long it took.
+nothing. `osctl pdf render DOC PAGES [--width W[,W2...]] [--height H] [--out FILE.png]`
+draws pages (`3`, `1-14`, `1,5`) the same way, in one document as the Reader does,
+and says how long each took; further widths resize each page as zooming does, and
+`--hold SECS` keeps them all attached that long, to look at pdfd's memory.
 
 ## print: printers and print jobs
 
@@ -1092,8 +1107,8 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `open_window` | `{title, width?, height?, style?, floating?, widget?, x?, y?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
 | `commit` | `{window, ops}` | null, or `{style_errors: [{node, errors}]}` if a node's `style` has mistakes |
 | `answer_close` | `{window, answer}`: `holding` or `refuse` | null: what the app does about a `close` event, other than closing the window |
-| `get_clipboard` | none | `{text, doc?, html?, image?}` (needs `clipboard`) |
-| `set_clipboard` | `{text, doc?, html?, image?}` | null |
+| `get_clipboard` | none | `{text, doc?, html?, image?, files?}` (needs `clipboard`) |
+| `set_clipboard` | `{text, doc?, html?, image?, files?}` (`files`: `{name, mime, size, blob}` each, at most 100) | null |
 | `activate` | `{app}` | null: raises the app's window (or launches it) and hides the assistant's floating window. Only the assistant (`org.idealos.assistant`) may ask |
 | `window_actions` | none | `{window?, title, actions: [{action, label, keys?, enabled}]}`: what the app of the window behind the assistant does there. Only the assistant may ask |
 | `run_action` | `{window, action}` | `{action, by}`: hides the assistant and has that window's app do one of its actions (`by` is `app`, or `none` if it can't now). Only the assistant may ask |
@@ -1219,8 +1234,13 @@ The GPU draws it straight from its curves (as it draws large text), so it's
 sharp at any size, zoom or turn. A path unit is a pixel from the node's top
 left, unless `view_box: [x, y, w, h]` names the part of path space to show:
 that's scaled to fit the node, keeping its shape, and centred, as SVG's
-`viewBox` does. `fill` is its colour (the text colour by default) and
-`fill_rule` is `nonzero` (the default) or `evenodd`. With `stroke` (a colour)
+`viewBox` does. `fill` is its colour (the text colour by default), or a CSS
+gradient as a style sheet writes one (`linear-gradient(45deg, red,
+var(--accent))`, or a `radial-`, `conic-` or `repeating-` one). A gradient is
+laid out across the path's bounds (not the node's box), with its `px` as path
+units, so it scales with the shape; one that isn't valid refuses the commit,
+saying why. `fill_rule` is `nonzero` (the default) or `evenodd`. With `stroke` (a colour,
+or a gradient across the same bounds)
 it's outlined too, over the fill: `stroke_width` (path units, default 1),
 `stroke_cap` (`butt`, `round` or `square`), `stroke_join` (`miter`, `round` or
 `bevel`), `stroke_miter` (the miter limit, default 4), `stroke_dash` (on and off
@@ -1614,6 +1634,21 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   from its glyphs' outlines, so it's sharp at any angle. Widgets work through
   it too: a slider in a turned group follows the pointer along its turned track,
   and a click in a text field on a zoomed canvas lands on the letter under it.
+- **Group effects**: a `group` can be drawn as one thing and then faded, cut or
+  mixed. `opacity` (0 to 1) fades it without what overlaps in it showing through
+  itself, and can move with a `transition`. `clip_path` (SVG path data from the
+  group's top left, at most 256 KB, with `clip_rule` `nonzero` or `evenodd`)
+  shows it only inside a shape. `mask: "alpha"` or `"luminance"` takes the
+  group's first child as its mask: that child isn't drawn, and the rest show as
+  much as it's opaque, or light. `blend` (`multiply`, `screen`, `overlay`,
+  `darken`, `lighten`) mixes it with what's under it in the nearest group with an
+  effect, canvas or window, as CSS's `mix-blend-mode`. Groups with effects nest.
+  Clicks are cut by a clip path, not by a mask. A bad value refuses the commit.
+  Each such group is drawn into a texture the size of what shows of it, kept
+  until something in it changes, so a fade or a move draws nothing again. What a
+  `blend` mixes within is drawn into one too, and drawn again when anything in it
+  changes: put blends in a canvas rather than straight in a window. A canvas with
+  such groups in it doesn't get a display plane of its own.
 - **Canvases**: a `canvas` is a pannable, zoomable area with document
   coordinates of its own (`ui.canvas`). Its children aren't laid out; each
   sits at its own `x`, `y` in the document. Scrolling pans it, and pinching or
@@ -1623,6 +1658,47 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   shows that page scaled to fit and centred, and doesn't pan or zoom: a slide.
   Children wholly out of view aren't drawn, and moving the view changes only
   the transform the rest are drawn through.
+- **Editing a canvas**: with `edit: true`, or `{grid, guides: {x, y}, snap,
+  live}`, the user can select and change the nodes on it named by an `object`
+  prop. The compositor does it all, handles included, with no round trip:
+  - A click selects the object whose shape is under the pointer (a path by its
+    fill or within 4 px of its line; what's in a group, as the outermost named
+    group), and on nothing, none. Shift adds or takes one away. The canvas's
+    `selected` lists their names, and an `objects` event, `{selected}`, says when
+    the user changes it.
+  - Dragging moves what's selected; its box's handles scale it, and the one above
+    turns it. Shift keeps to one direction, a shape or 15° steps. A `group` (which
+    needs a `w` and `h`) changes `scale_x`, `scale_y` and `rotate`; any other node
+    changes `w` and `h` and doesn't turn. Several scale together from the corners.
+  - A second click on an object with a path in it, or Enter, shows the path's
+    points (`points` names the object; a `points` event, `{object}`, says so), to
+    drag with their control points. A path in a `blob` can't be edited.
+  - Edges, centres and points snap, within 6 px, to other objects in view, the
+    `guides` and the `grid`, unless Mod is held.
+  - Tab goes from object to object (or point to point) and then on; arrows move
+    by 1 or the grid, Shift ten times that; Alt with arrows resizes; `[` and `]`
+    turn by 1°, `{` and `}` by 15°; Escape cancels a drag, then closes the points,
+    then selects nothing.
+  - When a drag ends, or for each key, the app hears one `edit` event, `{phase:
+    "end", by, changes}`: `by` is `move`, `scale`, `rotate` or `points`, and each
+    change is an object's name and the props that changed. It sets them on its
+    nodes; if it hasn't in 0.6 s, they go back. So each `end` is one step to undo.
+    With `live: true` it also hears `phase: "move"` at most every 50 ms during a
+    drag, and `cancel` if it's put back.
+  A canvas with something selected doesn't get a display plane of its own.
+- **Exporting a canvas**: `export_canvas` with `{window, canvases, format, title?}`
+  writes canvases as they're drawn: `format` is `svg` (one canvas, letters as
+  outlines) or `pdf` (a page for each, a px 1/96 inch, with real text to select and
+  search, in subsets of its fonts). A canvas with a `page` is exported as that, any
+  other as all that's on it. The answer, `{blob, bytes, left_out}`, comes when the
+  file is stored in db; `left_out` lists what isn't in it, or only roughly, as
+  `{what, count}`: videos and web pages, shader effects, film grain, pictures that
+  can't be read. See-through parts look a little different in a file: programs that
+  show SVG and PDF blend colours on their sRGB values, and the compositor blends
+  linear light. Dark over light (a soft shadow, a faded group on a white page) comes
+  out a little stronger than on screen, and light over dark a little fainter. That's
+  accepted ([#103](https://github.com/IdealOS/m7/issues/103)); solid colours match.
+- A `path` that hears clicks is clicked only where its shape is, not its box.
 - Size and whole-window opacity don't move yet: they need windows drawn as
   textures.
 
@@ -1766,7 +1842,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `onCut` and `onPaste` (Command or Ctrl with C, X or V where the focus isn't
   text: the compositor's `copy`, `cut` and `paste` events, heard by the nearest
   listening node as keys are; a copy or cut from a selectable list carries
-  `{rows}`, its selected ranges, and a paste `{text, doc, html?, image?}`, the clipboard,
+  `{rows}`, its selected ranges, and a paste `{text, doc, html?, image?, files?}`, the clipboard,
   which needs no `clipboard` capability), and a node that
   takes `onClick` can take `drag` (`{group, rank}`), with `onDragDrop(target)`
   hearing the `dropTarget` it was let go on. A text widget given a `control` from

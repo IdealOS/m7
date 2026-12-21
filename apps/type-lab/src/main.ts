@@ -22,15 +22,22 @@
 // - Rich text: one label in runs of their own font, size, weight and colour,
 //   wrapping together, one run's size crossing the threshold.
 // - Paths: vector shapes drawn by the same curve renderer, on a canvas to
-//   zoom into, by either fill rule, one of them turning.
+//   zoom into, by either fill rule, in gradients or plain colours, one of
+//   them turning.
 // - Strokes: every cap and join, dashes and hairlines, on a canvas: zoomed,
 //   strokes scale with it and hairlines stay a pixel wide.
 // - Outlined text: a title with a stroke round each glyph, filled or not.
 // - Outlines and shadows: an old movie poster's stacked outlines and hard
 //   shadow, soft shadows, a neon glow and a shape with outlines, on a canvas.
+// - Group effects: groups faded as one, cut to a path, masked and blended.
+// - SVG and PDF: a slide with an imported SVG file on it, exported as each.
+// - Editing: objects to select, drag, scale, turn and reshape, by pointer or
+//   keyboard, snapping to each other, guides and a grid, with undo.
 
 import style from "./style.css";
-import { button, canvas, db, each, group, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
+import { button, byteText, canvas, db, each, group, importSvg, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, svg, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
+import { edited, item, redo, start, undo, type Item } from "./drawing.ts";
+import { POSTCARD } from "./postcard.ts";
 import { commands, gear, heart, ring, rose, star } from "./shapes.ts";
 import { curveFrom, DRAWN_BY, drawnBy, FAMILIES, ladder, proseLines, px, readout, sweepSize, THRESHOLD, type Frames } from "./type.ts";
 
@@ -52,7 +59,7 @@ const askScreen = () =>
 void askScreen();
 setInterval(askScreen, 1000);
 
-type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects";
+type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects" | "groups" | "editing" | "files";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
@@ -65,6 +72,9 @@ const PANELS: { id: Panel; name: string }[] = [
   { id: "strokes", name: "Strokes" },
   { id: "outlined", name: "Outlined text" },
   { id: "effects", name: "Outlines and shadows" },
+  { id: "groups", name: "Group effects" },
+  { id: "editing", name: "Editing" },
+  { id: "files", name: "SVG and PDF" },
 ];
 
 const LATER: { name: string; needs: string }[] = [];
@@ -75,10 +85,33 @@ const STAGE = { w: 900, h: 560 };
 /** The page the Zoom panel shows, in document units: a 16:9 slide. */
 const PAGE = { w: 1600, h: 900 };
 
+/** A group's blend modes, in the order the Group effects panel shows them. */
+const BLENDS = ["normal", "multiply", "screen", "overlay", "darken", "lighten"] as const;
+
+/** What the Editing panel starts with. */
+const LEAF = "M10 190 C10 80 90 10 190 10 C190 120 120 190 10 190 Z";
+const WAVE = "M0 60 C40 0 80 0 120 60 C160 120 200 120 240 60";
+const DRAWING: readonly Item[] = [
+  item("card", 80, 70, 260, 150),
+  item("title", 420, 80, 330, 60),
+  item("leaf", 120, 300, 200, 200, { d: LEAF }),
+  item("wave", 450, 220, 240, 120, { d: WAVE }),
+  item("note", 520, 390, 150, 110, { rotate: 20 }),
+];
+const [drawing, setDrawing] = signal(start(DRAWING));
+
 /** The poster title's bands, innermost first, as many as asked for. */
 const POSTER_BANDS = ["#dc2626", "#fff7ed", "#1e3a8a", "#fff7ed", "#dc2626"];
 
-await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
+const actions = () => [
+  { id: "undo", enabled: drawing().past.length > 0, run: () => setDrawing(undo(drawing())) },
+  { id: "redo", enabled: drawing().future.length > 0, run: () => setDrawing(redo(drawing())) },
+];
+
+/** The SVG and PDF panel's picture, read as an app reads a file it's given. */
+const postcard = await importSvg(POSTCARD);
+
+const main = await openWindow({ title: "Type Lab", width: 1180, height: 780, style, actions }, () => {
   const [panel, setPanel] = signal<Panel>("sweep");
 
   // The overlay and the way text is drawn are settings, so the compositor
@@ -159,6 +192,9 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       group({ hidden: () => panel() !== "strokes" }, strokes()),
       group({ hidden: () => panel() !== "outlined" }, outlined()),
       group({ hidden: () => panel() !== "effects" }, effects()),
+      group({ hidden: () => panel() !== "groups" }, groups()),
+      group({ hidden: () => panel() !== "editing" }, editing()),
+      group({ hidden: () => panel() !== "files" }, files()),
     ),
   );
 });
@@ -510,11 +546,14 @@ function richText(): UiNode {
 }
 
 /** Vector shapes on a canvas: a star and a ring that each fill rule fills
- * differently, a gear and a heart, and a rose of many curves that turns. */
+ * differently, a gear and a heart, and a rose of many curves that turns, each
+ * filled with a gradient of its own kind, or a plain colour. */
 function paths(): UiNode {
   const home: CanvasView = { x: -20, y: -20, zoom: STAGE.w / (PAGE.w + 40) };
   const [view, setView] = signal<CanvasView>(home);
   const [evenOdd, setEvenOdd] = signal(false);
+  const [gradients, setGradients] = signal(true);
+  const inks = (gradient: string, plain: string) => () => (gradients() ? gradient : plain);
   const [petals, setPetals] = signal(5);
   const [angle, setAngle] = signal(0);
   const [spinning, setSpinning] = signal(false);
@@ -540,6 +579,7 @@ function paths(): UiNode {
       button({ label: "Star tip ×40", onClick: () => zoomTo(40, { x: 200, y: 150 }) }),
       button({ label: "Rose ×12", onClick: () => zoomTo(12, { x: 1200, y: 400 }) }),
       toggle({ label: "Even-odd", checked: evenOdd, onChange: setEvenOdd }),
+      toggle({ label: "Gradients", checked: gradients, onChange: setGradients }),
       label({ text: "Petals", class: "muted" }),
       slider({ w: 140, min: 4, max: 40, step: 1, value: petals, onChange: setPetals }),
       toggle({ label: "Spin", checked: spinning, onChange: spin }),
@@ -554,17 +594,219 @@ function paths(): UiNode {
       canvas(
         { x: 0, y: 0, w: STAGE.w, h: STAGE.h, view, zoom_min: 0.1, zoom_max: 200, onView: setView },
         rect({ x: 0, y: 0, w: PAGE.w, h: PAGE.h, radius: 8, color: "#f8fafc" }),
-        path({ x: 40, y: 40, w: 320, h: 320, d: star(200, 200, 190), view_box: [0, 0, 400, 400], fill: "#f97316", fill_rule: rule }),
-        path({ x: 420, y: 40, w: 320, h: 320, d: ring(200, 200, 190, 110), view_box: [0, 0, 400, 400], fill: "#0ea5e9", fill_rule: rule }),
-        path({ x: 40, y: 400, w: 320, h: 300, d: gear(200, 200, 190, 14, 60), view_box: [0, 0, 400, 400], fill: "#334155", fill_rule: rule }),
-        path({ x: 420, y: 400, w: 320, h: 300, d: heart(200, 200, 360), view_box: [0, 0, 400, 400], fill: "#e11d48" }),
+        path({ x: 40, y: 40, w: 320, h: 320, d: star(200, 200, 190), view_box: [0, 0, 400, 400], fill: inks("linear-gradient(#facc15, #ea580c)", "#f97316"), fill_rule: rule }),
+        path({ x: 420, y: 40, w: 320, h: 320, d: ring(200, 200, 190, 110), view_box: [0, 0, 400, 400], fill: inks("radial-gradient(circle closest-side, #a5f3fc 58%, #0369a1)", "#0ea5e9"), fill_rule: rule }),
+        path({ x: 40, y: 400, w: 320, h: 300, d: gear(200, 200, 190, 14, 60), view_box: [0, 0, 400, 400], fill: inks("repeating-linear-gradient(45deg, #334155 0 20px, #64748b 20px 40px)", "#334155"), fill_rule: rule }),
+        path({ x: 420, y: 400, w: 320, h: 300, d: heart(200, 200, 360), view_box: [0, 0, 400, 400], fill: inks("radial-gradient(circle at 32% 25%, #fecdd3, #e11d48 45%, #881337)", "#e11d48"), stroke: inks("linear-gradient(#9f1239, #4c0519)", "#881337"), stroke_width: 8 }),
         group(
           { x: 820, y: 40, w: 760, h: 720, rotate: angle },
-          path({ x: 0, y: 0, w: 760, h: 720, d: roseData, view_box: [0, 0, 400, 400], fill: "#7c3aed", fill_rule: "evenodd" }),
+          path({ x: 0, y: 0, w: 760, h: 720, d: roseData, view_box: [0, 0, 400, 400], fill: inks("linear-gradient(135deg, #7c3aed, #db2777 50%, #f59e0b)", "#7c3aed"), fill_rule: "evenodd" }),
         ),
         caption(40, () => (evenOdd() ? "Even-odd: the middle is open" : "Nonzero: the middle winds twice")),
         caption(420, "A hole wound the same way"),
         label({ x: 860, y: 720, w: 700, h: 80, text: "One path crossing itself, even-odd. Pinch or Ctrl+scroll to zoom.", size: 28, color: "#475569", class: "inter" }),
+      ),
+    ),
+  );
+}
+
+/** Groups drawn as one thing: faded, clipped to a path, masked and blended. */
+function groups(): UiNode {
+  const home: CanvasView = { x: -20, y: -20, zoom: STAGE.w / (PAGE.w + 40) };
+  const [view, setView] = signal<CanvasView>(home);
+  const [opacity, setOpacity] = signal(0.5);
+  const [angle, setAngle] = signal(0);
+  const [effects, setEffects] = signal(true);
+  const caption = (x: number, y: number, text: string) =>
+    label({ x, y, w: 460, h: 40, text, size: 26, color: "#475569", class: "inter" });
+  // Three overlapping circles, faded as one.
+  const circles = () =>
+    [["#ef4444", 0, 0], ["#22c55e", 110, 0], ["#3b82f6", 55, 95]].map(([fill, x, y]) =>
+      path({ x: x as number, y: y as number, w: 200, h: 200, d: "M200 100 A100 100 0 1 1 0 100 A100 100 0 1 1 200 100 Z", view_box: [0, 0, 200, 200], fill: fill as string }),
+    );
+  const stripes = "repeating-linear-gradient(45deg, #f97316 0 24px, #1e3a8a 24px 48px)";
+  const box = "M0 0 H460 V300 H0 Z";
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      button({ label: "Fit", icon: "maximize", onClick: () => setView(home) }),
+      toggle({ label: "Effects", checked: effects, onChange: setEffects }),
+      label({ text: "Opacity", class: "muted" }),
+      slider({ w: 160, min: 0, max: 1, step: 0.01, value: opacity, onChange: setOpacity }),
+      label({ text: () => `${Math.round(opacity() * 100)}%`, w: 50 }),
+      label({ text: "Angle", class: "muted" }),
+      slider({ w: 160, min: -180, max: 180, step: 1, value: angle, onChange: setAngle }),
+    ),
+    label({
+      text: "Each group is drawn into a texture, then faded, cut or mixed as one thing. The texture is kept until something in it changes.",
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      canvas(
+        { x: 0, y: 0, w: STAGE.w, h: STAGE.h, view, zoom_min: 0.1, zoom_max: 200, onView: setView },
+        rect({ x: 0, y: 0, w: PAGE.w, h: PAGE.h, radius: 8, color: "#f8fafc" }),
+        rect({ x: 40, y: 130, w: 460, h: 60, color: "#94a3b8" }),
+        group({ x: 110, y: 30, w: 310, h: 300, rotate: angle, opacity: () => (effects() ? opacity() : 1) }, ...circles()),
+        caption(40, 350, "Faded as one thing"),
+        group(
+          { x: 580, y: 30, w: 300, h: 300, rotate: angle, clip_path: () => (effects() ? star(150, 160, 150) : null) },
+          path({ x: 0, y: 0, w: 460, h: 300, d: box, view_box: [0, 0, 460, 300], fill: stripes }),
+          label({ x: 60, y: 130, w: 240, h: 70, text: "Clipped", size: 48, weight: "bold", color: "#ffffff", class: "inter" }),
+        ),
+        caption(580, 350, "Clipped to a path"),
+        group(
+          { x: 1080, y: 30, w: 460, h: 300, mask: () => (effects() ? "luminance" : "none") },
+          path({ x: 0, y: 0, w: 460, h: 300, d: box, view_box: [0, 0, 460, 300], fill: "radial-gradient(circle closest-side, #ffffff 40%, #000000)" }),
+          path({ x: 0, y: 0, w: 460, h: 300, d: box, view_box: [0, 0, 460, 300], fill: stripes }),
+        ),
+        caption(1080, 350, "Masked by how light a gradient is"),
+        ...BLENDS.flatMap((mode, i) => {
+          const x = 40 + i * 256;
+          return [
+            path({ x, y: 440, w: 230, h: 300, d: "M0 0 H230 V300 H0 Z", view_box: [0, 0, 230, 300], fill: "linear-gradient(#fde047, #be123c)" }),
+            group(
+              { x: x + 15, y: 490, w: 200, h: 200, blend: () => (effects() ? mode : "normal") },
+              path({ x: 0, y: 0, w: 200, h: 200, d: "M200 100 A100 100 0 1 1 0 100 A100 100 0 1 1 200 100 Z", view_box: [0, 0, 200, 200], fill: "linear-gradient(90deg, #0ea5e9, #a7f3d0)" }),
+            ),
+            label({ x, y: 760, w: 230, h: 40, text: mode, size: 26, color: "#475569", class: "inter" }),
+          ];
+        }),
+      ),
+    ),
+  );
+}
+
+/** A slide with an imported SVG file on it, to export as SVG and as PDF. */
+function files(): UiNode {
+  const [told, setTold] = signal("The picture on the slide is an SVG file, read by the app into paths and labels.");
+  const count = (list: readonly { what: string; count: number }[]) => list.map((u) => (u.count > 1 ? `${u.what} (${u.count})` : u.what)).join(", ");
+  const slide = canvas(
+    { x: 0, y: 0, w: STAGE.w, h: (STAGE.w * 9) / 16, page: [960, 540] },
+    rect({ x: 0, y: 0, w: 960, h: 540, color: "#f8fafc" }),
+    path({ x: 0, y: 0, d: "M0 0H300V540H0Z", fill: "linear-gradient(160deg, #4338ca, #be185d)" }),
+    path({ x: 36, y: 400, d: "M0 60C40 -20 90 110 140 30S210 20 228 60", stroke: "linear-gradient(90deg, #fde68a, #f9a8d4)", stroke_width: 9, stroke_cap: "round" }),
+    label({ x: 36, y: 60, w: 240, h: 130, text: "One scene, three ways", size: 38, weight: "bold", color: "#ffffff", class: "inter" }),
+    label({ x: 36, y: 230, w: 230, h: 120, text: "On screen, in an SVG file and in a PDF, where this text can still be selected and searched.", size: 17, color: "#e0e7ff", class: "inter" }),
+    svg(postcard, { x: 350, y: 60, w: 560 }),
+    group(
+      { x: 640, y: 380, w: 280, h: 130, opacity: 0.8 },
+      path({ x: 0, y: 0, d: "M65 0A65 65 0 1 1 64.9 0Z", fill: "#0ea5e9" }),
+      path({ x: 75, y: 0, d: "M65 0A65 65 0 1 1 64.9 0Z", fill: "#f43f5e" }),
+      path({ x: 150, y: 0, d: "M65 0A65 65 0 1 1 64.9 0Z", fill: "#facc15" }),
+    ),
+  );
+  const save = async (format: "svg" | "pdf") => {
+    try {
+      const made = await main.exportCanvas(slide, { format, title: "One scene, three ways" });
+      const missing = made.left_out.length > 0 ? ` Not in it: ${count(made.left_out)}.` : " Everything on the slide is in it.";
+      const size = byteText(made.bytes);
+      if (format === "svg") return setTold(`An SVG of ${size}.${missing}`);
+      await db.put("Document", { type: "application/pdf", title: "One scene, three ways", pages: 1, blob: { $blob: made.blob } });
+      setTold(`A PDF of ${size}, to open in the Reader.${missing}`);
+    } catch (e) {
+      setTold(`Couldn't export it: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center" },
+      button({ icon: "file-text", label: "Save as PDF", onClick: () => void save("pdf") }),
+      button({ icon: "image", label: "Try as SVG", onClick: () => void save("svg") }),
+      label({ text: told, class: "muted", w: 620, truncate: true }),
+    ),
+    label({ text: `The file also asks for what the scene can't show: ${count(postcard.unsupported)}.`, class: "note" }),
+    group({ w: STAGE.w, h: (STAGE.w * 9) / 16, clip: true, class: "stage" }, slide),
+  );
+}
+
+/** Objects to edit, with the canvas's own handles, and undo by whole edits. */
+function editing(): UiNode {
+  const home: CanvasView = { x: 0, y: 0, zoom: 1 };
+  const [view, setView] = signal<CanvasView>(home);
+  const [selection, setSelection] = signal<readonly string[]>(["note"]);
+  const [points, setPoints] = signal<string | null>(null);
+  const [grid, setGrid] = signal(false);
+  const [guides, setGuides] = signal(true);
+  const [last, setLast] = signal("Nothing changed yet.");
+  const of = (name: string) => drawing().now.find((i) => i.name === name)!;
+  const place = (name: string) => ({
+    object: name,
+    x: () => of(name).x,
+    y: () => of(name).y,
+    w: () => of(name).w,
+    h: () => of(name).h,
+  });
+  const turns = (name: string) => ({
+    ...place(name),
+    scale_x: () => of(name).scale_x,
+    scale_y: () => of(name).scale_y,
+    rotate: () => of(name).rotate,
+  });
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center" },
+      button({ icon: "undo-2", label: "Undo", onClick: () => setDrawing(undo(drawing())) }),
+      button({ icon: "redo-2", label: "Redo", onClick: () => setDrawing(redo(drawing())) }),
+      button({ label: "Fit", icon: "maximize", onClick: () => setView(home) }),
+      toggle({ label: "Grid", checked: grid, onChange: setGrid }),
+      toggle({ label: "Guides", checked: guides, onChange: setGuides }),
+      label({ text: last, class: "muted", w: 420, truncate: true }),
+    ),
+    label({
+      text: () =>
+        points()
+          ? "Drag a point, or Tab to one and use the arrows. Escape when you're done."
+          : "Click or Tab to select, drag or use the arrows to move, Alt and arrows to resize, [ and ] to turn. Double-click a shape for its points.",
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      canvas(
+        {
+          x: 0,
+          y: 0,
+          w: STAGE.w,
+          h: STAGE.h,
+          view,
+          onView: setView,
+          edit: () => ({ grid: grid() ? 20 : 0, guides: guides() ? { x: [450], y: [280] } : {} }),
+          selected: selection,
+          onObjects: setSelection,
+          points,
+          onPoints: setPoints,
+          onEdit: (e) => {
+            setDrawing(edited(drawing(), e.changes));
+            setLast(`${e.by}: ${e.changes.map((c) => c.object).join(", ")}`);
+          },
+        },
+        path({
+          x: 0,
+          y: 0,
+          w: STAGE.w,
+          h: STAGE.h,
+          d: hairGrid(STAGE.w, STAGE.h, 20),
+          view_box: [0, 0, STAGE.w, STAGE.h],
+          stroke: "#94a3b850",
+          stroke_width: 0,
+          hidden: () => !grid(),
+        }),
+        group(
+          turns("card"),
+          path({ x: 0, y: 0, w: 260, h: 150, d: "M16 0 H244 A16 16 0 0 1 260 16 V134 A16 16 0 0 1 244 150 H16 A16 16 0 0 1 0 134 V16 A16 16 0 0 1 16 0 Z", fill: "linear-gradient(120deg, #6366f1, #ec4899)" }),
+          label({ x: 24, y: 50, w: 220, h: 50, text: "A group", size: 38, weight: "bold", color: "#ffffff", class: "inter" }),
+        ),
+        label({ ...place("title"), text: "A label, resized", size: 36, color: "$text", class: "inter" }),
+        group(turns("leaf"), path({ x: 0, y: 0, w: 200, h: 200, d: () => of("leaf").d, fill: "#16a34a" })),
+        path({ ...place("wave"), d: () => of("wave").d, stroke: "#ea580c", stroke_width: 10, stroke_cap: "round" }),
+        group(
+          turns("note"),
+          rect({ x: 0, y: 0, w: 150, h: 110, color: "#fde047" }),
+          label({ x: 14, y: 14, w: 122, h: 80, text: "Turn me", size: 26, color: "#713f12", class: "inter" }),
+        ),
       ),
     ),
   );

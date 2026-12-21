@@ -24,6 +24,15 @@ pub const PEOPLE_API: &str = "https://people.googleapis.com/v1";
 pub const CALENDAR_API: &str = "https://www.googleapis.com/calendar/v3";
 pub use protocol::google_oauth::{SCOPE, TOKEN_URL};
 
+/// The biggest message sent as JSON: Gmail refuses those over 5 MB, base64
+/// and all, so bigger ones go to its upload endpoint.
+const MAX_JSON_SEND: usize = 3 << 20;
+
+/// Gmail's upload endpoint for API base `api`: `.../upload/gmail/v1/...`.
+fn upload_api(api: &str) -> String {
+    api.replacen("/gmail/", "/upload/gmail/", 1)
+}
+
 /// The most of one answer read: a message with its parts, or a page of history.
 const MAX_BODY: u64 = 32 * 1024 * 1024;
 
@@ -179,11 +188,22 @@ impl Google {
         url: &str,
         body: Option<&Value>,
     ) -> std::result::Result<Value, (u16, Error)> {
+        let json = body.map(|v| v.to_string().into_bytes());
+        self.request_raw(method, url, json.as_deref().map(|b| ("application/json", b)))
+    }
+
+    /// As [`Google::request`], with a body of any type: `(content type, bytes)`.
+    fn request_raw(
+        &self,
+        method: &str,
+        url: &str,
+        body: Option<(&str, &[u8])>,
+    ) -> std::result::Result<Value, (u16, Error)> {
         let (mut refreshed, mut waits) = (false, 0);
+        let (kind, bytes) = body.unwrap_or(("application/json", b""));
         loop {
             let token = self.access_token(refreshed).map_err(|e| (0, e))?;
             let auth = format!("Bearer {token}");
-            let json = body.map(Value::to_string).unwrap_or_default();
             let sent = match method {
                 "GET" => self.agent.get(url).header("Authorization", &auth).call(),
                 "DELETE" => self.agent.delete(url).header("Authorization", &auth).call(),
@@ -191,14 +211,14 @@ impl Google {
                     .agent
                     .patch(url)
                     .header("Authorization", &auth)
-                    .header("Content-Type", "application/json")
-                    .send(json),
+                    .header("Content-Type", kind)
+                    .send(bytes),
                 _ => self
                     .agent
                     .post(url)
                     .header("Authorization", &auth)
-                    .header("Content-Type", "application/json")
-                    .send(json),
+                    .header("Content-Type", kind)
+                    .send(bytes),
             };
             let mut resp = sent.map_err(|e| (0, Error::Unreachable(e.to_string())))?;
             let status = resp.status().as_u16();
@@ -360,6 +380,34 @@ impl Calendars for Google {
             other => other.map(|_| ()).map_err(calendar_error),
         }
     }
+
+    fn respond(&self, cal: &str, id: &str, email: &str, response: &str) -> Result<Value> {
+        // sendUpdates=all: Google emails the organizer the answer.
+        let url = format!("{}/calendars/{}/events/{}?sendUpdates=all", self.calendar_api, enc(cal), enc(id));
+        match self.request("PATCH", &url, Some(&gcal::response_body(email, response))) {
+            Err((410, _)) => Err(Error::NotFound),
+            other => other.map_err(calendar_error),
+        }
+    }
+
+    fn events_by_uid(&self, cal: &str, uid: &str) -> Result<Vec<Value>> {
+        let url = format!(
+            "{}/calendars/{}/events?iCalUID={}&showHiddenInvitations=true&maxResults=250",
+            self.calendar_api,
+            enc(cal),
+            enc(uid)
+        );
+        let found = gcal::page_from(&self.request("GET", &url, None).map_err(calendar_error)?)?.events;
+        // Google leaves an unknown sender's invitation out of that list too, but
+        // gives it by its id, which for its own events is the UID's first part.
+        let Some(id) = uid.strip_suffix("@google.com").filter(|_| found.is_empty()) else { return Ok(found) };
+        let url = format!("{}/calendars/{}/events/{}", self.calendar_api, enc(cal), enc(id));
+        match self.request("GET", &url, None) {
+            Ok(event) => Ok(vec![event]),
+            Err((404 | 410, _)) => Ok(found),
+            Err(e) => Err(calendar_error(e)),
+        }
+    }
 }
 
 impl Gmail for Google {
@@ -423,11 +471,27 @@ impl Gmail for Google {
     }
 
     fn send(&self, raw: &[u8], thread: Option<&str>) -> Result<Brief> {
-        let mut body = json!({"raw": base64(raw, true)});
+        let mut meta = json!({});
         if let Some(t) = thread {
-            body["threadId"] = t.into();
+            meta["threadId"] = t.into();
         }
-        let m = self.post("/messages/send", body)?;
+        let m = if raw.len() <= MAX_JSON_SEND {
+            meta["raw"] = base64(raw, true).into();
+            self.post("/messages/send", meta)?
+        } else {
+            // Bigger ones (with files) go to the upload endpoint, as the
+            // message itself after its metadata.
+            let boundary = "=_upload_=_"; // not a prefix of one inside, which are letters after "=_idealos_"
+            let mut body = format!(
+                "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n--{boundary}\r\nContent-Type: message/rfc822\r\n\r\n"
+            )
+            .into_bytes();
+            body.extend_from_slice(raw);
+            body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+            let url = format!("{}/messages/send?uploadType=multipart", upload_api(&self.api));
+            let kind = format!("multipart/related; boundary=\"{boundary}\"");
+            self.request_raw("POST", &url, Some((&kind, &body))).map_err(|(_, e)| e)?
+        };
         gmail::brief_from(&m).ok_or(Error::Rejected("an odd answer to send".into()))
     }
 }
@@ -637,6 +701,12 @@ mod tests {
             (204, ""),
             (410, r#"{"error": {"code": 410, "message": "Resource has been deleted"}}"#),
             (404, r#"{"error": {"code": 404, "message": "Not Found"}}"#),
+            (200, r#"{"items": [{"id": "h1"}]}"#),
+            (200, r#"{"items": []}"#),
+            (200, r#"{"id": "h2"}"#),
+            (200, r#"{"items": []}"#),
+            (404, r#"{"error": {"code": 404, "message": "Not Found"}}"#),
+            (200, r#"{"items": []}"#),
         ]);
         let g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"))
             .with_calendar_api(&format!("{base}/cal"));
@@ -646,11 +716,40 @@ mod tests {
         g.delete_event("p", "e1").unwrap();
         assert_eq!(g.delete_event("p", "e1"), Err(Error::NotFound), "410: deleted already");
         assert_eq!(g.patch_event("p", "e9", &body), Err(Error::NotFound));
+        assert_eq!(g.events_by_uid("p", "h1@google.com").unwrap(), [json!({"id": "h1"})]);
+        assert_eq!(g.events_by_uid("p", "h2@google.com").unwrap(), [json!({"id": "h2"})], "hidden");
+        assert!(g.events_by_uid("p", "h3@google.com").unwrap().is_empty());
+        assert!(g.events_by_uid("p", "h4@example.com").unwrap().is_empty(), "not an id at Google");
         let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen[8].line, "GET /cal/calendars/p/events/h2 HTTP/1.1");
         assert_eq!(seen[1].line, "POST /cal/calendars/fam%231/events HTTP/1.1");
         assert_eq!(seen[2].line, "PATCH /cal/calendars/p/events/e1 HTTP/1.1");
         assert_eq!(seen[3].line, "DELETE /cal/calendars/p/events/e1 HTTP/1.1");
+        assert_eq!(
+            seen[6].line,
+            "GET /cal/calendars/p/events?iCalUID=h1%40google.com&showHiddenInvitations=true&maxResults=250 HTTP/1.1"
+        );
         assert_eq!(serde_json::from_str::<Value>(&seen[1].body).unwrap(), body);
+    }
+
+    #[test]
+    fn a_big_message_goes_to_the_upload_endpoint() {
+        let (base, seen) =
+            google(vec![(200, TOKEN), (200, r#"{"id": "s2", "threadId": "t9", "labelIds": ["SENT"]}"#)]);
+        let g =
+            Google::with_endpoints(tokens(), &format!("{base}/gmail/v1/users/me"), &format!("{base}/token"));
+        let raw = [b"Subject: Big\r\n\r\n".as_slice(), &vec![b'A'; MAX_JSON_SEND]].concat();
+        assert_eq!(g.send(&raw, Some("t9")).unwrap().id, "s2");
+        let seen = &seen.lock().unwrap()[1];
+        assert!(
+            seen.line.starts_with("POST /upload/gmail/v1/users/me/messages/send?uploadType=multipart "),
+            "{}",
+            seen.line
+        );
+        let (meta, message) = seen.body.split_once("Content-Type: message/rfc822\r\n\r\n").unwrap();
+        assert!(meta.contains(r#"{"threadId":"t9"}"#), "{meta}");
+        assert!(message.starts_with("Subject: Big\r\n\r\nAAAA"));
+        assert!(message.ends_with("AAAA\r\n--=_upload_=_--\r\n"));
     }
 
     #[test]

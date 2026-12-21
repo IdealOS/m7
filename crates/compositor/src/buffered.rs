@@ -951,6 +951,9 @@ fn shift(r: Rect, dx: f32, dy: f32) -> Rect {
 /// its effect, which is how the buffer is shown.
 pub(crate) fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
     let mut out = Layer { effect: None, ..layer.clone() };
+    if let Some(c) = &mut out.canvas {
+        c.shown = shift(c.shown, dx, dy);
+    }
     // A transformed layer's items stay put inside its transform, which moves.
     if let Some(t) = &mut out.transform {
         *t = t.then(&crate::transform::Affine::translate(dx, dy));
@@ -987,7 +990,11 @@ fn near(a: Rect, b: Rect, dx: f32, dy: f32) -> bool {
 /// so a new one can't be missed; images by what they show, not their pixels.
 fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
     // The effect is how the buffer is shown, not what it holds.
-    let Layer { key: _, quads, texts, images, paths, effect: _, transform } = local;
+    // Which canvas it draws for changes nothing drawn.
+    let Layer { key: _, quads, texts, images, paths, effect: _, transform, canvas: _, zooming } = local;
+    if *zooming != screen.zooming {
+        return false;
+    }
     // A transformed layer moves by its transform; its items stay put.
     let (dx, dy) = match (transform, &screen.transform) {
         (None, None) => (dx, dy),
@@ -1024,6 +1031,8 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 border_gradient,
                 square,
                 inset,
+                corners,
+                dash,
             } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
@@ -1036,6 +1045,8 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *border_gradient == b.border_gradient
                 && *square == b.square
                 && *inset == b.inset
+                && *corners == b.corners
+                && *dash == b.dash
         })
         && texts.iter().zip(&screen.texts).all(|(a, b)| {
             let TextItem {
@@ -1076,19 +1087,21 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {
-            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, shader } = a;
+            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, turn, shader, group } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && *node == b.node
                 && *blob == b.blob
                 && *radius == b.radius
                 && *uv == b.uv
+                && *turn == b.turn
                 && crate::damage::pixel_size(a) == crate::damage::pixel_size(b)
                 && *shared == b.shared
                 && *shader == b.shader
+                && *group == b.group
         })
         && paths.iter().zip(&screen.paths).all(|(a, b)| {
-            let PathItem { node, geometry, origin, scale, color, paint, rect, clip } = a;
+            let PathItem { node, geometry, origin, scale, color, gradient, paint, rect, clip } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && (origin.0 + dx - b.origin.0).abs() < NEAR
@@ -1097,6 +1110,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && geometry.key == b.geometry.key
                 && *scale == b.scale
                 && *color == b.color
+                && *gradient == b.gradient
                 && *paint == b.paint
         })
 }
@@ -1167,6 +1181,8 @@ mod tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
     fn window(x: f32, y: f32) -> Layer {

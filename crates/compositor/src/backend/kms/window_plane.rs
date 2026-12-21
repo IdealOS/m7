@@ -55,7 +55,7 @@ struct WindowProps {
 /// A buffer the plane shows: a dumb buffer, its framebuffer, and the same memory
 /// as a texture the GPU draws into.
 pub(super) struct PlaneBuffer {
-    buffer: DumbBuffer,
+    pub(super) buffer: DumbBuffer,
     pub(super) fb: framebuffer::Handle,
     pub(super) view: wgpu::TextureView,
     _texture: wgpu::Texture,

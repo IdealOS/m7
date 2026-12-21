@@ -19,8 +19,9 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { ActionDone, AnswerCloseParams, CheckStyleResult, ClipImage, Clipboard, CommitResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
+import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ClipFile, ClipImage, Clipboard, CommitResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
+import type { Signal } from "./signals.ts";
 
 /** Where this module starts, so debug names pass over its frames. */
 const FROM = here();
@@ -81,9 +82,11 @@ export interface PasteEvent {
   readonly html?: string;
   /** A picture, by the blob db holds it in (`{"$blob": image.blob}`). */
   readonly image?: ClipImage;
+  /** Files (copied in Files), each by its blob; `text` holds their names. */
+  readonly files?: readonly ClipFile[];
 }
 
-export type { ClipImage, Clipboard };
+export type { ClipFile, ClipImage, Clipboard };
 
 /** A node's place among the nodes that can be dragged (see `Common.drag`). */
 export interface DragKey {
@@ -124,12 +127,18 @@ const HANDLERS: Record<string, string> = {
   onFound: "found",
   onCommand: "command",
   onView: "view",
+  onObjects: "objects",
+  onEdit: "edit",
+  onPoints: "points",
   onError: "error",
   onState: "state",
   onCopy: "copy",
   onCut: "cut",
   onPaste: "paste",
 };
+
+/** Handler props that hear one field of their event's value. */
+const FIELD: Record<string, string> = { onObjects: "selected", onPoints: "object" };
 
 /** SDK prop names the compositor spells differently. */
 const RENAMED: Record<string, string> = {
@@ -221,7 +230,7 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
     if (k in HANDLERS) {
       if (typeof v === "function") {
         const h = v as Handler;
-        const wrapped: Handler = k === "onDragDrop" ? (value) => droppedOn(value, h) : k === "onClick" ? (value) => h(clickEvent(value)) : h;
+        const wrapped: Handler = k in FIELD ? (value) => h((value as Record<string, unknown> | null)?.[FIELD[k]]) : k === "onDragDrop" ? (value) => droppedOn(value, h) : k === "onClick" ? (value) => h(clickEvent(value)) : h;
         handlers.push([HANDLERS[k], wrapped]);
       }
       continue;
@@ -372,6 +381,13 @@ export interface Common {
    * puts them back. Null, or left out, for a node that can't be dragged now.
    */
   drag?: Prop<DragKey | null>;
+  /**
+   * On a canvas with `edit`: this node, with what's in it, is an object the user
+   * can select and change, known to `selected` and `onEdit` by this name, its
+   * own on the canvas. A `group` with a `w` and `h` moves, scales and turns; any
+   * other node moves and is resized.
+   */
+  object?: Prop<string | null>;
   /** What dropping dragged nodes on this node (or inside it) drops them on. */
   dropTarget?: Prop<string>;
   /**
@@ -403,9 +419,34 @@ export interface StackProps extends Common {
    * does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts
    * children, so a stack that fits on one line looks the same either way. */
   wrap?: Prop<boolean>;
-  /** The pointer clicked it (a row of text that opens something). A stack
-   * takes no keyboard focus, so offer the same action another way too. */
+  /** The pointer clicked it (a row of text that opens something). With
+   * `focusable: true` too it's one control, as a button is: a Tab stop with a
+   * focus ring that Enter and Space press (see `pressable`). Without, it takes
+   * no keyboard focus, so offer the same action another way. */
   onClick?: () => void;
+}
+
+export interface PressableProps extends StackProps {
+  /** It was clicked, or pressed with Enter or Space while it had the focus. */
+  onClick: () => void;
+  /** Its name, said for it as a button's label is (`"Wednesday, December 2, 3
+   * events"`): what its children show may not say what pressing it does. */
+  label: Prop<string>;
+  /** Its children in a row, not a column. */
+  row?: boolean;
+}
+
+/**
+ * A stack that's one control, with a button's semantics: a whole card, tile or
+ * calendar day to click. It's a Tab stop with a focus ring, Enter and Space
+ * press it, and other keys go on to a key listener above it (a grid's
+ * arrows). Buttons and other controls in it keep their own clicks. Style
+ * sheets theme it with `.pressable` (`:hover`, `:pressed`, `:focus`).
+ */
+export function pressable(props: PressableProps, ...children: UiNode[]): UiNode {
+  const { row, ...rest } = props;
+  const stack = { ...rest, focusable: true, class: withClass("pressable", rest.class) };
+  return row ? hstack(stack, ...children) : vstack(stack, ...children);
 }
 
 /** Children in a column. */
@@ -423,7 +464,11 @@ export function toolbar(props: StackProps, ...children: UiNode[]): UiNode {
   return node("toolbar", { ...props }, children);
 }
 
-/** Children in `columns` equal columns, filling row by row. */
+/**
+ * Children in `columns` equal columns, filling row by row. The columns share
+ * the grid's width whatever is in them: a child wider than its column is cut
+ * to fit (a button's label, or a label with `truncate`, ends in "…").
+ */
 export function grid(
   props: StackProps & {
     /** How many columns. */
@@ -962,6 +1007,13 @@ export interface TextAreaProps extends TextProps {
    * keys for `next-control` (Sys-Tab). Unset, Tab moves the focus.
    */
   tabs?: Prop<string | boolean>;
+  /**
+   * A paste with styled text (its `html`, copied from a page, say) goes to
+   * `onPaste` here, rather than its plain text into the area: for an app that
+   * keeps styles in its text, as the Editor does in Markdown. Text alone still
+   * pastes as usual.
+   */
+  pasteHtml?: Prop<boolean>;
 }
 
 /** Several lines of editable text. */
@@ -1149,6 +1201,27 @@ export interface HtmlProps extends Common {
    * let go, Command-A, Shift and an arrow key), or `null` when it's dropped.
    * Told only when it changes. */
   onSelect?: (selection: HtmlSelection | null) => void;
+  /** The app's own widgets for the page's host elements (`data-host="name"`,
+   * in a `firstParty` page only), by name: each is placed in its host's box,
+   * which the page lays out, and the page's own content there isn't drawn.
+   * Several widgets for a name go in its hosts in the page's order. */
+  hosts?: Record<string, UiNode | UiNode[]>;
+  /** A form in the page was sent: its submit button was chosen, in a
+   * `firstParty` page only. Given this, the page's forms' fields, boxes and
+   * selects are drawn as the app's own widgets, starting as the page's markup
+   * does, and what the user changes in them is sent here, not to `onCommand`.
+   * The page's `doc` should be fixed, not a signal. */
+  onSubmit?: (form: HtmlSubmit) => void;
+}
+
+/** What an `html` node's `onSubmit` is told when a form is sent. */
+export interface HtmlSubmit {
+  /** The form's `action`, the command its submit button sends (`--review`). */
+  readonly action: string;
+  /** Each value sent, as a browser sends them: by name, in the page's order,
+   * hidden inputs first, none for a box that's off, and a select's chosen
+   * option's value. */
+  readonly values: readonly (readonly [name: string, value: string])[];
 }
 
 /** What an `html` node's `onSelect` is told is selected. */
@@ -1181,7 +1254,125 @@ export interface HtmlFound {
  * top of the page, and copied with Command-C (or the menu a secondary click
  * opens). */
 export function html(props: HtmlProps): UiNode {
-  return node("html", { ...props, api: HTML_API, ...(props.onSelect ? { selectEvents: true } : {}) });
+  const { hosts, onSubmit, ...rest } = props;
+  const children: UiNode[] = [];
+  for (const [name, widgets] of Object.entries(hosts ?? {})) {
+    for (const widget of Array.isArray(widgets) ? widgets : [widgets]) children.push(node("hstack", { host: name }, [widget]));
+  }
+  let onCommand = rest.onCommand;
+  if (onSubmit && rest.firstParty && typeof rest.doc !== "function") {
+    const forms = pageForms(rest.doc);
+    children.push(...forms.widgets);
+    onCommand = (c) => {
+      const values = forms.send(c.command);
+      if (values) onSubmit({ action: c.command, values });
+      else rest.onCommand?.(c);
+    };
+  }
+  return node("html", { ...rest, ...(onCommand ? { onCommand } : {}), api: HTML_API, ...(props.onSelect ? { selectEvents: true } : {}) }, children);
+}
+
+/** A page's form as its `doc` gives it (simplehtml's `Form`). */
+interface PageForm {
+  node: number;
+  action: string;
+  hidden?: [string, string][];
+}
+
+/** A form's control as its `doc` gives it (simplehtml's `Control`). */
+interface PageControl {
+  node: number;
+  form: number;
+  kind: "text" | "search" | "email" | "number" | "checkbox" | "radio" | "text_area" | "select" | "submit";
+  name?: string;
+  value?: string;
+  checked?: boolean;
+  placeholder?: string;
+  options?: { value: string; label: string; selected: boolean }[];
+}
+
+/** The host each kind of control is drawn in (simplehtml's `ControlKind::host_name`). */
+const CONTROL_HOSTS: Record<PageControl["kind"], string | null> = {
+  text: "text",
+  search: "search",
+  email: "email",
+  number: "number",
+  checkbox: "checkbox",
+  radio: "radio",
+  text_area: "textarea",
+  select: "select",
+  submit: null,
+};
+
+/** Widgets for `doc`'s forms' controls, each in its host, and what each form
+ * sends: `send(action)` gives the values of the form with that action, or
+ * null if there's none. */
+function pageForms(doc: unknown): { widgets: UiNode[]; send: (action: string) => [string, string][] | null } {
+  const page = (doc ?? {}) as { forms?: PageForm[]; controls?: PageControl[] };
+  const forms = page.forms ?? [];
+  const controls = (page.controls ?? []).filter((c) => CONTROL_HOSTS[c.kind] !== null);
+  // What each control sends now, by its index in `controls`: changed as the user changes it.
+  const now = controls.map((c) => {
+    if (c.kind === "select") return c.options?.find((o) => o.selected)?.value ?? c.options?.[0]?.value ?? "";
+    return c.value ?? "";
+  });
+  const on = controls.map((c) => c.checked === true);
+  // A form's radios of a name: one is on, so each group's choice is a signal.
+  const radios = new Map<string, Signal<number>>();
+  controls.forEach((c, i) => {
+    const key = `${c.form} ${c.name ?? ""}`;
+    if (c.kind !== "radio" || radios.has(key)) return;
+    const first = controls.findIndex((o, j) => j >= i && o.kind === "radio" && `${o.form} ${o.name ?? ""}` === key && o.checked);
+    radios.set(key, signal(first));
+  });
+  const widgets = controls.map((c, i) => {
+    let widget: UiNode;
+    switch (c.kind) {
+      case "checkbox":
+        widget = checkbox({ checked: on[i], onChange: (v) => (on[i] = v) });
+        break;
+      case "radio": {
+        const [chosen, choose] = radios.get(`${c.form} ${c.name ?? ""}`) as Signal<number>;
+        widget = checkbox({ checked: () => chosen() === i, onChange: () => choose(i) });
+        break;
+      }
+      case "select": {
+        const options = c.options ?? [];
+        const label = options.find((o) => o.value === now[i])?.label ?? "";
+        widget = select({
+          options: options.map((o) => o.label),
+          value: label,
+          grow: 1,
+          onChange: (l) => (now[i] = options.find((o) => o.label === l)?.value ?? ""),
+        });
+        break;
+      }
+      case "text_area":
+        widget = textArea({ value: now[i], placeholder: c.placeholder, grow: 1, onChange: (v) => (now[i] = v) });
+        break;
+      default:
+        widget = textField({ value: now[i], placeholder: c.placeholder, grow: 1, onChange: (v) => (now[i] = v) });
+    }
+    return node("hstack", { host: CONTROL_HOSTS[c.kind] }, [widget]);
+  });
+  const send = (action: string): [string, string][] | null => {
+    const form = forms.find((f) => f.action === action);
+    if (!form) return null;
+    const values: [string, string][] = [...(form.hidden ?? [])];
+    controls.forEach((c, i) => {
+      if (c.form !== form.node || !c.name) return;
+      if (c.kind === "radio") {
+        const [chosen] = radios.get(`${c.form} ${c.name}`) as Signal<number>;
+        if (untrack(chosen) === i) values.push([c.name, c.value || "on"]);
+      } else if (c.kind === "checkbox") {
+        if (on[i]) values.push([c.name, c.value || "on"]);
+      } else {
+        values.push([c.name, now[i]]);
+      }
+    });
+    return values;
+  };
+  return { widgets, send };
 }
 
 export interface GraphProps extends Common {
@@ -1211,6 +1402,9 @@ export interface ImageProps extends Common {
    * `cover` fills the box and crops what overflows, `contain` fits all of it
    * inside, centred. Left out, it's stretched to the box. */
   fit?: Prop<"cover" | "contain">;
+  /** Quarter turns clockwise to draw it turned by (`1` is a quarter turn right,
+   * `-1` or `3` left); its own size turns with it. The blob is unchanged. */
+  turn?: Prop<number>;
   /** The pointer clicked it. An image takes no keyboard focus, so offer the
    * same action another way too (a button, or a list's Enter). */
   onClick?: () => void;
@@ -1239,12 +1433,16 @@ export interface PathProps extends Common {
    * unit is a px from the node's top left. */
   view_box?: Prop<readonly [number, number, number, number]>;
   /** Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text
-   * colour), or `none`. A path with a `stroke` and no `fill` is only stroked. */
+   * colour), or `none`. A path with a `stroke` and no `fill` is only stroked.
+   * Or a CSS gradient, `linear-gradient(45deg, red, var(--accent))`, or
+   * `radial-`, `conic-` or `repeating-` ones, laid out across the shape's own
+   * box, its px path units; one that isn't valid is refused, as `d` is. */
   fill?: Prop<string>;
   /** Which parts of a shape that crosses itself, or has holes, are inside:
    * `nonzero` (the default) or `evenodd`. */
   fill_rule?: Prop<"nonzero" | "evenodd">;
-  /** An outline along it, in this colour. */
+  /** An outline along it, in this colour, or a gradient as `fill` takes, across
+   * the same box. */
   stroke?: Prop<string>;
   /** The outline's width, in path units (px without a view box); 1 unless set. 0 is a hairline: one device pixel wide at any zoom. */
   stroke_width?: Prop<number>;
@@ -1357,8 +1555,14 @@ export interface VirtualListProps extends Common {
   /** Every row's height. Changing it keeps the list scrolled by the same
    * pixels; scroll to a row with `control` to stay on it. */
   rowHeight: Prop<number>;
-  /** The rows on screen changed: the first and last, partly shown or not. */
-  onVisibleRows?: (first: number, last: number) => void;
+  /** The rows on screen changed: the first and last, partly shown or not, and
+   * whether the list is scrolled to its end (so the last row is the one read,
+   * though the one before it starts higher up). */
+  onVisibleRows?: (first: number, last: number, atEnd: boolean) => void;
+  /** How wide the rows are, when wider than the list: it scrolls sideways
+   * then too (the wheel, Left and Right, a thumb along the bottom), as a
+   * table does when its columns don't fit. */
+  contentWidth?: Prop<number>;
   /**
    * For a list without a selection, such as a document's pages: clicking it
    * gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End
@@ -1580,7 +1784,7 @@ export function listControl(): ListControl {
 
 export function virtualList(props: VirtualListProps, render: (index: number) => UiNode): UiNode {
   const w = win();
-  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onExpand, onDrop, dropRows, onVisibleRows, control, ...rest } = props;
+  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onExpand, onDrop, dropRows, onVisibleRows, control, contentWidth, ...rest } = props;
   const { columns, onColumnsChange, onSort, ...others } = rest as Partial<TableProps>;
   type Row = { node: UiNode; dispose: () => void };
   const rows = new Map<number, Row>();
@@ -1589,6 +1793,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
   const list = node("vlist", {
     ...others,
     row_height: rowHeight,
+    ...(contentWidth !== undefined ? { content_width: contentWidth } : {}),
     ...(onReorder ? { reorder: reorderable, onReorder: (value: unknown) => reordered(value, onReorder) } : {}),
     ...(onDrop ? { drop_rows: dropRows ?? true, onDrop: (value: unknown) => dropped(value, onDrop) } : {}),
     // Selection events always come, so what the compositor shows is known.
@@ -1620,9 +1825,9 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
         }
       : {}),
     onRange: (value: unknown) => {
-      const [first, last] = value as [number, number];
+      const [first, last, atEnd] = value as [number, number, boolean?];
       shows = last - first;
-      onVisibleRows?.(first, last);
+      onVisibleRows?.(first, last, atEnd === true);
       make(first - overscan, last + overscan, true);
     },
   });
@@ -1728,8 +1933,8 @@ export function table(props: TableProps, render: (index: number) => UiNode): UiN
  * new items get new rows, and rows for items that left are destroyed along with
  * their effects.
  */
-/** The props of a group's transform, which a `transition` can move. */
-export type TransformProp = "rotate" | "scale" | "scale_x" | "scale_y" | "skew_x" | "skew_y" | "origin_x" | "origin_y";
+/** The props of a group's transform, which a `transition` can move, as it can its `opacity`. */
+export type TransformProp = "rotate" | "scale" | "scale_x" | "scale_y" | "skew_x" | "skew_y" | "origin_x" | "origin_y" | "opacity";
 
 export interface GroupProps extends Common {
   /** Clip the children to the group's box. */
@@ -1755,6 +1960,28 @@ export interface GroupProps extends Common {
   origin_x?: Prop<number>;
   /** The point it turns and scales about, down from its top, as a fraction of its height (0.5 unless set). */
   origin_y?: Prop<number>;
+  /**
+   * Fade the group, 0 to 1, as one thing: what overlaps in it doesn't show
+   * through itself. A group with this or any effect below is drawn into a
+   * texture first, kept until something in it changes.
+   */
+  opacity?: Prop<number>;
+  /** Show the group only inside this shape: SVG path data, from the group's top left. */
+  clip_path?: Prop<string | null>;
+  /** What's inside a `clip_path` that crosses itself: `nonzero` unless set. */
+  clip_rule?: Prop<"nonzero" | "evenodd">;
+  /**
+   * Make the group's first child its mask, which isn't drawn: the rest show as
+   * much as it's opaque (`alpha`), or as it's light (`luminance`).
+   */
+  mask?: Prop<"none" | "alpha" | "luminance">;
+  /**
+   * Mix the group's colours with what's under it, as CSS's `mix-blend-mode`:
+   * with what's drawn before it in the nearest group with an effect, canvas or
+   * window. That's drawn into a texture too, so a canvas is cheaper to blend in
+   * than a whole window.
+   */
+  blend?: Prop<"normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten">;
 }
 
 /** Children placed by their own `x` and `y` (from the group's top left), drawn
@@ -1770,7 +1997,66 @@ export interface CanvasView {
   zoom: number;
 }
 
+/** How a canvas with `edit` is edited. */
+export interface CanvasEdit {
+  /** Edges snap to lines this far apart, in document units, and arrow keys go by it. */
+  readonly grid?: number;
+  /** Lines to snap to, shown over the canvas: down at each `x`, across at each `y`. */
+  readonly guides?: { readonly x?: readonly number[]; readonly y?: readonly number[] };
+  /** Whether objects snap to each other's edges and centres (they do unless this is false). */
+  readonly snap?: boolean;
+  /** Hear a drag as it goes too, at most every 50 ms, as `onEdit` with `phase: "move"`. */
+  readonly live?: boolean;
+}
+
+/** An object's props an edit changed, with their new values: only those that did. */
+export interface ObjectChange {
+  /** Its `object` name. */
+  readonly object: string;
+  readonly x?: number;
+  readonly y?: number;
+  readonly w?: number;
+  readonly h?: number;
+  readonly scale_x?: number;
+  readonly scale_y?: number;
+  readonly rotate?: number;
+  /** Path data: its path's points were moved (the object's own, or the first path in it). */
+  readonly d?: string;
+}
+
+/** The user changed objects on a canvas. */
+export interface CanvasEditEvent {
+  /** `end`: it's done. With `live`, `move` while a drag goes on, and `cancel` if it's put back. */
+  readonly phase: "end" | "move" | "cancel";
+  readonly by: "move" | "scale" | "rotate" | "points";
+  readonly changes: readonly ObjectChange[];
+}
+
 export interface CanvasProps extends Common {
+  /**
+   * Let the user edit what's on it: the children with an `object` name. A click
+   * selects one by its true shape (Shift adds to them), and a drag moves what's
+   * selected or, by its handles, scales or turns it; a double click on a path, or
+   * Enter, shows its points to drag. The keyboard does the same: Tab goes from one
+   * to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]`
+   * turn, and Escape cancels a drag or lets go. The compositor does it all, so it
+   * keeps up with the pointer, and `onEdit` hears each finished change once.
+   */
+  edit?: Prop<boolean | CanvasEdit>;
+  /** The names of the objects selected. The user changes them without asking, and `onObjects` hears. */
+  selected?: Prop<readonly string[]>;
+  /** The name of the object whose path's points are shown to edit, if any; `onPoints` hears the user change it. */
+  points?: Prop<string | null>;
+  /** The user selected other objects: these. */
+  onObjects?: (selected: string[]) => void;
+  /**
+   * The user changed objects. Set these props on them, in the order heard: until
+   * the app does, what's shown is only the compositor's, and goes back. Each
+   * `end` is one step to undo.
+   */
+  onEdit?: (e: CanvasEditEvent) => void;
+  /** The user opened object `name`'s path to edit its points, or closed it (null). */
+  onPoints?: (name: string | null) => void;
   /**
    * Where it looks. Setting it moves the view there; the pointer moves it on
    * from there without asking, and `onView` hears where to.
@@ -1957,6 +2243,14 @@ export interface AppWindow {
    * A function `style` option does this for you as it changes.
    */
   setStyle(css: string | null): Promise<StyleError[]>;
+  /**
+   * Write `canvas`, one of this window's, as an SVG or PDF file drawn as it is on
+   * screen: its `page` if it has one, else all that's on it, whatever its view
+   * shows and even if it's hidden. Several make a PDF with a page each. The file
+   * is a blob in db for a document to refer to (`{"$blob": blob}`, which keeps
+   * it); `left_out` says what it couldn't hold.
+   */
+  exportCanvas(canvas: UiNode | readonly UiNode[], options: { format: ExportFormat; title?: string }): Promise<ExportCanvasResult>;
 }
 
 function logStyleErrors(errors: readonly StyleError[]) {
@@ -2066,7 +2360,14 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
           });
           const raise = () =>
             request<RaiseWindowResult>("compositor", "raise_window", { window: event.window }).then((r) => r.raised);
-          resolve({ id: event.window, size, close, closed, setStyle, raise });
+          const exportCanvas = (canvas: UiNode | readonly UiNode[], { format, title }: { format: ExportFormat; title?: string }) => {
+            // As it is now, with what was just changed.
+            opened.flush();
+            const canvases = (Array.isArray(canvas) ? canvas : [canvas]).map((c: UiNode) => c.id);
+            const params: ExportCanvasParams = { window: event.window, canvases, format, ...(title === undefined ? {} : { title }) };
+            return request<ExportCanvasResult>("compositor", "export_canvas", params, { timeoutMs: 120_000 });
+          };
+          resolve({ id: event.window, size, close, closed, setStyle, raise, exportCanvas });
         } else if (event.kind === "event") {
           try {
             w?.handlers.get(event.node)?.get(event.event)?.(event.value);

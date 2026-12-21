@@ -16,14 +16,19 @@
 //! reader speaks SMB on it (see [`crate::smb`]), since what a computer sends is
 //! as untrusted as a file. The reader answers with a little-endian `u32` length, that many
 //! bytes of JSON (a [`Reply`]), then `artwork` bytes of cover art (a PDF's
-//! thumbnail), then `text` bytes of a PDF's page text. importd trusts none of it:
+//! thumbnail), then `text` bytes of a PDF's page text, then `display` bytes of a
+//! picture's display copy. importd trusts none of it:
 //! [`check`] bounds every field.
 //!
 //! A PDF is read with the `pdf` crate (hayro), which has no memory limit of its
 //! own; the reader's [`READER_MEMORY`] is what makes a hostile PDF fail alone.
 //!
 //! A picture's answer is its size and what its EXIF says (see [`crate::photo`]),
-//! with a JPEG thumbnail of a JPEG or PNG ([`crate::thumb`]) as the artwork.
+//! with a JPEG thumbnail of a JPEG or PNG ([`crate::thumb`]) as the artwork. A
+//! WebP or GIF, which the compositor can't show, is converted too
+//! ([`crate::convert`]): a JPEG or PNG display copy follows, and the thumbnail
+//! is made from it. So is a HEIC, where the system has libheif
+//! ([`crate::heif`]); where it hasn't, a HEIC gets neither, as before.
 
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
@@ -35,6 +40,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::audio::{self, Artwork, Tags};
+use crate::convert;
+use crate::heif::Heif;
 use crate::kinds::{HEAD_BYTES, image_size};
 use crate::photo::{self, LocalTime};
 use crate::smb::{self, ShareInfo};
@@ -103,6 +110,9 @@ pub struct Reply {
     /// How many bytes of a PDF's page text follow the artwork.
     #[serde(default)]
     pub text: u32,
+    /// How many bytes of a picture's display copy (a JPEG or PNG) follow the text.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub display: u32,
     /// Why nothing could be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -160,9 +170,17 @@ pub struct PhotoReply {
     /// Why a JPEG or PNG has no thumbnail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_thumb: Option<String>,
-    /// A JPEG or PNG small enough to be its own thumbnail, so none was made.
+    /// A JPEG or PNG small enough to be its own thumbnail, so none was made;
+    /// or, for a picture converted, a display copy small enough to be its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own_thumb: bool,
+    /// Why a WebP or GIF has no display copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_display: Option<String>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// One entry of a PDF's outline.
@@ -180,6 +198,8 @@ pub struct OutlineEntry {
 pub const MAX_HEADER: u32 = 1024 * 1024;
 /// The largest cover importd takes.
 pub const MAX_ARTWORK: u32 = 16 * 1024 * 1024;
+/// The largest display copy importd takes: a 32 MP PNG of noise, at worst.
+pub const MAX_DISPLAY: u32 = 160 * 1024 * 1024;
 /// The longest a tag may be, in characters; longer ones are cut.
 pub const MAX_TAG_CHARS: usize = 512;
 /// How long the reader gets for one file.
@@ -265,15 +285,18 @@ pub struct PhotoFound {
     /// A JPEG, upright.
     pub thumbnail: Option<Vec<u8>>,
     pub no_thumb: Option<String>,
-    /// The reader says the picture can be its own thumbnail (importd checks its
-    /// size again before it believes it).
+    /// The reader says the picture (or its display copy) can be its own
+    /// thumbnail (importd checks its size again before it believes it).
     pub own_thumb: bool,
+    /// A JPEG or PNG to show in place of a WebP, GIF or HEIC, upright.
+    pub display: Option<Vec<u8>>,
+    pub no_display: Option<String>,
 }
 
 /// Bound everything in `reply` (and its `artwork` and `text`), which came from a
 /// process that may be in a bad file's hands: tags cut to [`MAX_TAG_CHARS`],
 /// numbers kept only when plausible, cover art only with a picture type.
-pub fn check(reply: Reply, artwork: Vec<u8>, text: Vec<u8>) -> Found {
+pub fn check(reply: Reply, artwork: Vec<u8>, text: Vec<u8>, display: Vec<u8>) -> Found {
     if let Some(e) = reply.error {
         return Found {
             problem: Some(e.chars().filter(|c| !c.is_control()).take(200).collect()),
@@ -288,7 +311,7 @@ pub fn check(reply: Reply, artwork: Vec<u8>, text: Vec<u8>) -> Found {
         .map(|[w, h]| (w, h))
         .filter(|&(w, h)| (1..=1_000_000).contains(&w) && (1..=1_000_000).contains(&h));
     if let Some(photo) = reply.photo {
-        return Found { size, photo: Some(check_photo(photo, artwork)), ..Found::default() };
+        return Found { size, photo: Some(check_photo(photo, artwork, display)), ..Found::default() };
     }
     let mut tags = reply.tags.unwrap_or_default();
     for t in [&mut tags.title, &mut tags.artist, &mut tags.album, &mut tags.album_artist, &mut tags.genre] {
@@ -319,9 +342,9 @@ pub fn check(reply: Reply, artwork: Vec<u8>, text: Vec<u8>) -> Found {
 
 /// Bound what the reader says about a photo: a real day and time, an offset
 /// within UTC±14:00, a position on the Earth (not 0°, 0°, which is what a
-/// camera without a fix can write), an EXIF orientation, and a thumbnail only
-/// if it's a JPEG of a sensible size.
-fn check_photo(p: PhotoReply, artwork: Vec<u8>) -> PhotoFound {
+/// camera without a fix can write), an EXIF orientation, a thumbnail only if
+/// it's a JPEG of a sensible size, and a display copy only if it's a JPEG or PNG.
+fn check_photo(p: PhotoReply, artwork: Vec<u8>, display: Vec<u8>) -> PhotoFound {
     let on_earth = |&(lat, lon): &(f64, f64)| {
         lat.is_finite()
             && lon.is_finite()
@@ -338,6 +361,8 @@ fn check_photo(p: PhotoReply, artwork: Vec<u8>) -> PhotoFound {
         thumbnail: Some(artwork).filter(|a| a.len() <= MAX_THUMB_BYTES && a.starts_with(&[0xff, 0xd8, 0xff])),
         no_thumb: clean(p.no_thumb, 200),
         own_thumb: p.own_thumb,
+        display: Some(display).filter(|d| crate::thumb::Format::of(d).is_some()),
+        no_display: clean(p.no_display, 200),
     }
 }
 
@@ -543,7 +568,7 @@ pub fn answer(message: &[u8], file: &mut std::fs::File) -> (Reply, Vec<u8>) {
             }
             Err(e) => failed(e),
         },
-        Some(b'i') => answer_image(file, ext),
+        Some(b'i') => answer_image(file, ext, Heif::system),
         Some(b'p') => answer_pdf(file),
         _ => failed("nothing to read".into()),
     }
@@ -552,8 +577,13 @@ pub fn answer(message: &[u8], file: &mut std::fs::File) -> (Reply, Vec<u8>) {
 /// Read a picture: its size, its EXIF and, for a JPEG or PNG, a thumbnail. A
 /// thumbnail that can't be made (a picture too big for one, or broken past its
 /// header) leaves the rest; HEIC's orientation is left out, since libheif turns
-/// it upright as it decodes and its EXIF says the same again.
-fn answer_image(file: &mut std::fs::File, ext: &str) -> (Reply, Vec<u8>) {
+/// it upright as it decodes and its EXIF says the same again. A WebP, GIF or
+/// (with libheif, which `heif` finds) HEIC is converted for showing.
+fn answer_image(
+    file: &mut std::fs::File,
+    ext: &str,
+    heif: fn() -> Option<&'static Heif>,
+) -> (Reply, Vec<u8>) {
     let len = file.metadata().map(|m| m.len()).unwrap_or(0);
     let whole = len <= MAX_PHOTO_BYTES;
     let mut bytes = Vec::new();
@@ -561,21 +591,49 @@ fn answer_image(file: &mut std::fs::File, ext: &str) -> (Reply, Vec<u8>) {
     if let Err(e) = file.take(limit).read_to_end(&mut bytes) {
         return (Reply { error: Some(e.to_string()), ..Reply::default() }, Vec::new());
     }
-    let size = image_size(&bytes[..bytes.len().min(HEAD_BYTES)]).map(|(w, h)| [w, h]);
+    let mut size = image_size(&bytes[..bytes.len().min(HEAD_BYTES)]).map(|(w, h)| [w, h]);
     let exif = photo::read_exif(&bytes).unwrap_or_default();
-    let heic = matches!(ext, "heic" | "heif");
+    let heic = matches!(ext, "heic" | "heif") || convert::Source::of(&bytes) == Some(convert::Source::Heic);
+    let heif = if heic { heif() } else { None };
     let orientation = exif.orientation.filter(|o| !heic && (1..=8).contains(o));
     // A small JPEG or PNG is its own thumbnail: one made from it would be much
     // the same pixels again, re-encoded. The compositor turns it upright.
-    let own_thumb = thumb::Format::of(&bytes).is_some()
+    let mut own_thumb = thumb::Format::of(&bytes).is_some()
         && len <= MAX_OWN_THUMB_BYTES
         && size.is_some_and(|[w, h]| thumb::small_enough(w, h));
-    let thumb = match thumb::Format::of(&bytes) {
-        Some(_) if !whole => Err(format!("too big to read ({} MB)", len / (1024 * 1024))),
-        Some(_) if own_thumb => Err(String::new()),
-        Some(_) => thumb::make(&bytes, orientation.unwrap_or(1)),
-        None => Err(String::new()),
+    // A WebP, GIF or HEIC is converted for showing, and its thumbnail made from that.
+    let (mut display, mut no_display) = (Vec::new(), None);
+    let thumb = match (thumb::Format::of(&bytes), convert::Source::convertible(&bytes, heif)) {
+        (Some(_), _) if !whole => Err(format!("too big to read ({} MB)", len / (1024 * 1024))),
+        (Some(_), _) if own_thumb => Err(String::new()),
+        (Some(_), _) => thumb::make(&bytes, orientation.unwrap_or(1)).map(|t| t.jpeg),
+        (None, Some(_)) if !whole => {
+            no_display = Some(format!("too big to read ({} MB)", len / (1024 * 1024)));
+            Err(String::new())
+        }
+        (None, Some(_)) => {
+            match convert::convert(&bytes, orientation.unwrap_or(1), MAX_OWN_THUMB_BYTES, heif) {
+                Ok(c) if c.display.len() <= MAX_DISPLAY as usize => {
+                    own_thumb = c.thumb.as_ref().is_err_and(String::is_empty);
+                    // A HEIC's header isn't read for its size: its copy's is it, upright.
+                    size = size.or(Some([c.width, c.height]));
+                    display = c.display;
+                    c.thumb
+                }
+                Ok(c) => {
+                    no_display =
+                        Some(format!("its copy is too big ({} MB)", c.display.len() / (1024 * 1024)));
+                    Err(String::new())
+                }
+                Err(e) => {
+                    no_display = Some(e);
+                    Err(String::new())
+                }
+            }
+        }
+        (None, None) => Err(String::new()),
     };
+    drop(bytes);
     let photo = PhotoReply {
         taken: exif.taken,
         offset: exif.offset,
@@ -584,16 +642,20 @@ fn answer_image(file: &mut std::fs::File, ext: &str) -> (Reply, Vec<u8>) {
         orientation,
         no_thumb: thumb.as_ref().err().filter(|e| !e.is_empty()).cloned(),
         own_thumb,
+        no_display,
     };
-    let jpeg = thumb.ok().map(|t| t.jpeg).filter(|j| j.len() <= MAX_THUMB_BYTES);
+    let jpeg = thumb.ok().filter(|j| j.len() <= MAX_THUMB_BYTES);
     let reply = Reply {
         size,
         artwork: jpeg.as_ref().map_or(0, |j| j.len() as u32),
         artwork_mime: jpeg.as_ref().map(|_| "image/jpeg".to_owned()),
         photo: Some(photo),
+        display: display.len() as u32,
         ..Reply::default()
     };
-    (reply, jpeg.unwrap_or_default())
+    let mut tail = jpeg.unwrap_or_default();
+    tail.extend(display);
+    (reply, tail)
 }
 
 /// Read a PDF: what it says about itself, its outline, a thumbnail of its first
@@ -677,8 +739,11 @@ pub fn write_reply(mut out: impl Write, reply: &Reply, tail: &[u8]) -> io::Resul
     out.flush()
 }
 
-/// Read a reply, its cover art and its text from `input`, refusing anything too big.
-pub fn read_reply(mut input: impl Read) -> io::Result<(Reply, Vec<u8>, Vec<u8>)> {
+/// A reply and the bytes that follow it: its artwork, its text and its display copy.
+pub type ReplyAndBytes = (Reply, Vec<u8>, Vec<u8>, Vec<u8>);
+
+/// Read a reply, its cover art, its text and its display copy from `input`, refusing anything too big.
+pub fn read_reply(mut input: impl Read) -> io::Result<ReplyAndBytes> {
     let mut len = [0u8; 4];
     input.read_exact(&mut len)?;
     let len = u32::from_le_bytes(len);
@@ -694,11 +759,16 @@ pub fn read_reply(mut input: impl Read) -> io::Result<(Reply, Vec<u8>, Vec<u8>)>
     if reply.text > MAX_PDF_TEXT {
         return Err(io::Error::other(format!("{} bytes of text", reply.text)));
     }
+    if reply.display > MAX_DISPLAY {
+        return Err(io::Error::other(format!("a {}-byte display copy", reply.display)));
+    }
     let mut artwork = vec![0u8; reply.artwork as usize];
     input.read_exact(&mut artwork)?;
     let mut text = vec![0u8; reply.text as usize];
     input.read_exact(&mut text)?;
-    Ok((reply, artwork, text))
+    let mut display = vec![0u8; reply.display as usize];
+    input.read_exact(&mut display)?;
+    Ok((reply, artwork, text, display))
 }
 
 /// importd's side: the reader process, started when first needed.
@@ -734,7 +804,7 @@ impl Reader {
         use std::os::fd::AsFd;
         let answer = send_fd(sock, &message, file.as_fd()).and_then(|()| read_reply(sock));
         match answer {
-            Ok((reply, artwork, text)) => Ok(check(reply, artwork, text)),
+            Ok((reply, artwork, text, display)) => Ok(check(reply, artwork, text, display)),
             Err(e) => {
                 let ended = self.stop_after_exit();
                 let e = if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
@@ -879,9 +949,9 @@ mod tests {
         };
         let mut wire = Vec::new();
         write_reply(&mut wire, &reply, b"png").unwrap();
-        let (back, art, text) = read_reply(wire.as_slice()).unwrap();
+        let (back, art, text, display) = read_reply(wire.as_slice()).unwrap();
         assert_eq!(back, reply);
-        let found = check(back, art, text);
+        let found = check(back, art, text, display);
         let t = &found.tags;
         assert_eq!(
             (t.track_gain, t.album_gain, t.track_peak, t.album_peak),
@@ -895,9 +965,9 @@ mod tests {
 
         // Cover art that isn't a picture is dropped; an error is the error.
         let odd = Reply { artwork: 1, artwork_mime: Some("text/html".into()), ..Reply::default() };
-        assert_eq!(check(odd, b"<".to_vec(), Vec::new()).tags.artwork, None);
+        assert_eq!(check(odd, b"<".to_vec(), Vec::new(), Vec::new()).tags.artwork, None);
         let bad = Reply { error: Some("no tags".into()), ..Reply::default() };
-        assert_eq!(check(bad, Vec::new(), Vec::new()).problem.as_deref(), Some("no tags"));
+        assert_eq!(check(bad, Vec::new(), Vec::new(), Vec::new()).problem.as_deref(), Some("no tags"));
     }
 
     #[test]
@@ -934,8 +1004,8 @@ mod tests {
         let (reply, tail) = answer(b"ppdf", &mut file);
         let mut wire = Vec::new();
         write_reply(&mut wire, &reply, &tail).unwrap();
-        let (back, art, text) = read_reply(wire.as_slice()).unwrap();
-        let found = check(back, art, text).pdf.expect("a PDF");
+        let (back, art, text, display) = read_reply(wire.as_slice()).unwrap();
+        let found = check(back, art, text, display).pdf.expect("a PDF");
         assert_eq!(found.title.as_deref(), Some("Garden Notes — Spring"));
         assert_eq!(found.author.as_deref(), Some("Ann Gärtner"));
         assert_eq!((found.pages, found.page_size), (Some(3), Some((612.0, 792.0))));
@@ -948,12 +1018,15 @@ mod tests {
         let locked = pdf::sample::pdf(&pdf::sample::Spec { encrypted: true, ..pdf::sample::Spec::default() });
         let (locked_path, mut file) = temp_file("locked", &locked);
         let (reply, tail) = answer(b"ppdf", &mut file);
-        let found = check(reply, tail, Vec::new()).pdf.expect("a PDF");
+        let found = check(reply, tail, Vec::new(), Vec::new()).pdf.expect("a PDF");
         assert!(found.locked && found.pages.is_none() && found.text.is_empty());
 
         let (broken_path, mut file) = temp_file("broken", b"%PDF-1.4\nnothing here");
         let (reply, tail) = answer(b"ppdf", &mut file);
-        assert_eq!(check(reply, tail, Vec::new()).problem.as_deref(), Some("not a PDF that can be read"));
+        assert_eq!(
+            check(reply, tail, Vec::new(), Vec::new()).problem.as_deref(),
+            Some("not a PDF that can be read")
+        );
         for p in [path, locked_path, broken_path] {
             std::fs::remove_file(p).unwrap();
         }
@@ -1015,8 +1088,8 @@ mod tests {
         let (reply, tail) = answer(b"ijpg", &mut file);
         let mut wire = Vec::new();
         write_reply(&mut wire, &reply, &tail).unwrap();
-        let (back, art, text) = read_reply(wire.as_slice()).unwrap();
-        let found = check(back, art, text);
+        let (back, art, text, display) = read_reply(wire.as_slice()).unwrap();
+        let found = check(back, art, text, display);
         assert_eq!(found.size, Some((1200, 800)));
         let p = found.photo.expect("a photo");
         assert_eq!(p.taken.map(|t| (t.year, t.hour, t.second)), Some((2024, 18, 5)));
@@ -1041,8 +1114,8 @@ mod tests {
             let (reply, tail) = answer(b"ipng", &mut file);
             let mut wire = Vec::new();
             write_reply(&mut wire, &reply, &tail).unwrap();
-            let (back, art, text) = read_reply(wire.as_slice()).unwrap();
-            let p = check(back, art, text).photo.unwrap();
+            let (back, art, text, display) = read_reply(wire.as_slice()).unwrap();
+            let p = check(back, art, text, display).photo.unwrap();
             assert_eq!((p.own_thumb, p.thumbnail, p.no_thumb), (true, None, None), "{w} x {h}");
             std::fs::remove_file(tile_path).unwrap();
         }
@@ -1056,13 +1129,80 @@ mod tests {
         // Something that only claims to be a picture: no size, no EXIF, no thumbnail.
         let (junk_path, mut file) = temp_file("junk", b"\xff\xd8\xffnot really");
         let (reply, tail) = answer(b"ijpg", &mut file);
-        let found = check(reply, tail, Vec::new());
+        let found = check(reply, tail, Vec::new(), Vec::new());
         let p = found.photo.unwrap();
         assert_eq!((found.size, p.taken, p.thumbnail.is_none()), (None, None, true));
         assert!(p.no_thumb.is_some(), "and why not");
         for p in [path, heic_path, junk_path] {
             std::fs::remove_file(p).unwrap();
         }
+    }
+
+    #[test]
+    fn a_heic_is_shown_with_libheif_and_left_as_before_without() {
+        use crate::heif::sample;
+        let reply_for = |bytes: &[u8], heif: fn() -> Option<&'static Heif>| {
+            let (path, mut file) = temp_file("heic-copy", bytes);
+            let (reply, tail) = answer_image(&mut file, "heic", heif);
+            std::fs::remove_file(path).unwrap();
+            let mut wire = Vec::new();
+            write_reply(&mut wire, &reply, &tail).unwrap();
+            let (back, art, text, display) = read_reply(wire.as_slice()).unwrap();
+            check(back, art, text, display)
+        };
+        // Without libheif: no size, no thumbnail, no copy, and no complaint.
+        let found = reply_for(sample::TURNED, || None);
+        let p = found.photo.unwrap();
+        assert_eq!(
+            (found.size, p.thumbnail, p.display, p.no_display, p.no_thumb),
+            (None, None, None, None, None)
+        );
+        assert!(!p.own_thumb);
+
+        if sample::heif().is_none() {
+            return;
+        }
+        let found = reply_for(sample::TURNED, sample::heif);
+        let p = found.photo.unwrap();
+        // Upright, by libheif alone: its size is the turned one, and no orientation.
+        assert_eq!((found.size, p.orientation, p.no_display), (Some((64, 96)), None, None));
+        let copy = p.display.expect("a display copy");
+        let rgb = thumb::decode_jpeg(&copy, 1).unwrap();
+        assert_eq!((rgb.width, rgb.height), (64, 96));
+        assert!(p.own_thumb, "the copy is small enough to be its own thumbnail");
+    }
+
+    #[test]
+    fn webps_and_gifs_get_a_display_copy_and_a_thumbnail() {
+        use crate::convert::sample as conv;
+        let through_the_wire = |bytes: &[u8], ext: &str| {
+            let (path, mut file) = temp_file(ext, bytes);
+            let (reply, tail) = answer(format!("i{ext}").as_bytes(), &mut file);
+            let mut wire = Vec::new();
+            write_reply(&mut wire, &reply, &tail).unwrap();
+            let (back, art, text, display) = read_reply(wire.as_slice()).unwrap();
+            std::fs::remove_file(path).unwrap();
+            check(back, art, text, display)
+        };
+        // A big opaque WebP: a JPEG to show, and a thumbnail.
+        let found = through_the_wire(&conv::webp(900, 600, |_, _| [20, 120, 220, 255]), "webp");
+        assert_eq!(found.size, Some((900, 600)));
+        let p = found.photo.unwrap();
+        assert!(p.display.as_ref().unwrap().starts_with(&[0xff, 0xd8, 0xff]), "a JPEG");
+        let t = crate::thumb::decode_jpeg(p.thumbnail.as_ref().unwrap(), 1).unwrap();
+        assert_eq!((t.width, t.height), (384, 256));
+        assert!(!p.own_thumb);
+        // A small GIF with see-through pixels: a PNG, its own thumbnail.
+        let found = through_the_wire(&conv::gif(40, 40, &[(0, 0, 20, 40, [1, 2, 3])]), "gif");
+        let p = found.photo.unwrap();
+        assert!(p.display.unwrap().starts_with(b"\x89PNG"));
+        assert!(p.own_thumb && p.thumbnail.is_none());
+        // A broken one is still imported, by its name, with why it can't be shown.
+        let mut broken = conv::webp(64, 64, |_, _| [1, 1, 1, 255]);
+        broken.truncate(40);
+        let p = through_the_wire(&broken, "webp").photo.unwrap();
+        assert_eq!((p.display, p.thumbnail, p.own_thumb), (None, None, false));
+        assert!(p.no_display.is_some());
     }
 
     #[test]
@@ -1083,17 +1223,19 @@ mod tests {
             orientation: Some(9),
             no_thumb: None,
             own_thumb: true,
+            no_display: None,
         };
-        let p = check_photo(lies.clone(), b"<html>".to_vec());
+        let p = check_photo(lies.clone(), b"<html>".to_vec(), b"<html>".to_vec());
         assert_eq!(
             (p.taken, p.offset, p.location, p.orientation, p.thumbnail),
             (None, None, None, None, None)
         );
         assert_eq!(p.camera.unwrap().chars().count(), MAX_CAMERA);
+        assert_eq!(p.display, None, "a display copy that isn't a JPEG or PNG");
         let null_island = PhotoReply { location: Some([0.0, 0.0]), ..lies.clone() };
-        assert_eq!(check_photo(null_island, Vec::new()).location, None, "no fix");
+        assert_eq!(check_photo(null_island, Vec::new(), Vec::new()).location, None, "no fix");
         let big = vec![0xff; MAX_THUMB_BYTES + 1];
-        assert_eq!(check_photo(lies, big).thumbnail, None, "too big for a thumbnail");
+        assert_eq!(check_photo(lies, big, Vec::new()).thumbnail, None, "too big for a thumbnail");
     }
 
     #[test]
@@ -1109,6 +1251,10 @@ mod tests {
         let mut wire = (big.len() as u32).to_le_bytes().to_vec();
         wire.extend(big.as_bytes());
         assert!(read_reply(wire.as_slice()).is_err());
+        let display = format!("{{\"display\":{}}}", MAX_DISPLAY + 1);
+        let mut wire = (display.len() as u32).to_le_bytes().to_vec();
+        wire.extend(display.as_bytes());
+        assert!(read_reply(wire.as_slice()).is_err(), "too big a display copy");
         let unknown = b"{\"root\":true}";
         let mut wire = (unknown.len() as u32).to_le_bytes().to_vec();
         wire.extend(unknown);

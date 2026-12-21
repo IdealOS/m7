@@ -23,6 +23,7 @@ export * from "./bytes.ts";
 export * from "./count.ts";
 export * from "./progress.ts";
 export { stored, type Stored } from "./settings.ts";
+export { importSvg, svg, type SvgDrawing, type SvgNode, type Unsupported } from "./svg.ts";
 export * from "./tree.ts";
 export * from "./color.ts";
 export * from "./colorpicker.ts";

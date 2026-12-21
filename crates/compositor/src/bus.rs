@@ -107,6 +107,16 @@ pub fn connect_with(
                                 });
                                 Ok(())
                             }
+                            Out::Export { id, job } => {
+                                let bus = sender.clone();
+                                tokio::spawn(async move {
+                                    let result = export(&bus, job).await;
+                                    if let Err(e) = bus.respond(id, result).await {
+                                        log::warn!("bus: couldn't answer an export: {e}");
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::Attach { node, params } => {
                                 let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
                                 let task = tokio::spawn(async move {
@@ -321,8 +331,8 @@ pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
 /// GPU. `true` or `false`; off without it.
 pub const GPU_OVERLAP_KEY: &str = "display.gpu_overlap";
 /// The setting that shows the desktop frame on an overlay plane, over the
-/// background on the primary plane (KMS only, #108): `true` or `false`; off
-/// without it.
+/// background on the primary plane (KMS only, #108): `true` or `false`; on
+/// without it (where the display can't, frames stay on the primary plane).
 pub const BACKGROUND_PLANE_KEY: &str = "display.background_plane";
 /// The setting that draws a soft shadow under app windows: `true` or `false`. On
 /// without it.
@@ -364,6 +374,9 @@ pub const KEY_REPEAT_RATE_KEY: &str = "input.key_repeat_rate";
 /// `"Europe/Paris"`. The device's own (`/etc/localtime`) without it. Passed on to
 /// session too, so the apps it starts from then on see it as `TZ`.
 pub const TIME_ZONE_KEY: &str = "time.zone";
+/// The setting for where the device is (Settings > Location, for the weather):
+/// `{"name", "latitude", "longitude", ...}`. The globe background faces it.
+pub const LOCATION_KEY: &str = "location.place";
 /// The setting for the language apps format dates and numbers, and sort text,
 /// in: a BCP 47 tag, such as `"de-DE"`. `en-US` without it. Passed on to
 /// session, so the apps it starts from then on see it as `LANG`.
@@ -396,6 +409,13 @@ fn name_setting(value: Option<&serde_json::Value>) -> Option<String> {
     value.and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from)
 }
 
+/// The `location.place` setting's latitude and longitude, if it holds a place.
+fn place_setting(value: Option<&serde_json::Value>) -> Option<(f32, f32)> {
+    let v = value?;
+    let deg = |k: &str, max: f64| v.get(k)?.as_f64().filter(|d| d.is_finite() && d.abs() <= max);
+    Some((deg("latitude", 90.0)? as f32, deg("longitude", 180.0)? as f32))
+}
+
 /// Follow the appearance and display settings (the theme, reduce motion, buffered
 /// windows and how) with a live query, passing each change to the frame loop.
 /// Without a setting, things stay as the compositor started (`--theme`,
@@ -414,6 +434,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         CLOSE_GRACE_KEY,
         MINIMIZE_EFFECT_KEY,
         TIME_ZONE_KEY,
+        LOCATION_KEY,
         LANGUAGE_KEY,
     ]
     .into_iter()
@@ -446,6 +467,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_minimize = None;
         let mut last_key_repeat: Option<(std::time::Duration, f32)> = None;
         let mut last_zone: Option<Option<String>> = None;
+        let mut last_place: Option<Option<(f32, f32)>> = None;
         let mut last_language: Option<Option<String>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
@@ -544,6 +566,11 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
                     log::warn!("bus: cannot tell session the time zone: {e}");
                 }
                 sent.push(Call::TimeZone { name: zone });
+            }
+            let place = place_setting(latest(LOCATION_KEY).and_then(|d| d.data.get("value")));
+            if last_place != Some(place) {
+                last_place = Some(place);
+                sent.push(Call::Location { at: place });
             }
             // Only session needs this one.
             let language = name_setting(latest(LANGUAGE_KEY).and_then(|d| d.data.get("value")));
@@ -756,7 +783,7 @@ fn app_keymap(doc: &protocol::db::Doc) -> Option<(String, Bindings)> {
     let keymap = doc.data.get("keymap").filter(|v| !v.is_null())?;
     let checked = serde_json::from_value::<Bindings>(keymap.clone())
         .map_err(|e| e.to_string())
-        .and_then(|b| b.check_app().map(|()| b));
+        .and_then(|b| b.check_app(id).map(|()| b));
     match checked {
         Ok(b) => Some((id.to_owned(), b)),
         Err(e) => {
@@ -829,6 +856,24 @@ async fn follow_backups(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn
 
 /// Blob `hash`'s bytes, read from the descriptor `get_blob` answers with. For
 /// an app's image, `db` checks the app may read it.
+async fn export(
+    bus: &Client,
+    job: Box<crate::desktop::ExportJob>,
+) -> Result<serde_json::Value, protocol::bus::BusError> {
+    let failed =
+        |message: String| protocol::bus::BusError { code: protocol::bus::code::BAD_REQUEST.into(), message };
+    let made = tokio::task::spawn_blocking(move || job.run()).await.map_err(|e| failed(e.to_string()))?;
+    let made = made.map_err(failed)?;
+    let bytes = made.bytes.len() as u64;
+    let blob = bus_client::service::put_blob(bus, made.bytes).await.map_err(failed)?;
+    let left_out = made
+        .left_out
+        .into_iter()
+        .map(|(what, count)| protocol::scene::LeftOut { what: what.to_owned(), count })
+        .collect();
+    Ok(serde_json::json!(protocol::scene::ExportCanvasResult { blob, bytes, left_out }))
+}
+
 async fn fetch_blob(bus: &Client, hash: &str, app: Option<&str>) -> Result<Vec<u8>, String> {
     let mut params = serde_json::json!({"hash": hash});
     if let Some(app) = app {
@@ -861,4 +906,19 @@ async fn connect_and_claim(socket: Option<std::path::PathBuf>) -> Result<Client,
     .map_err(|e| e.to_string())?;
     bus.claim(SERVICE).await.map_err(|e| format!("cannot claim {SERVICE}: {e}"))?;
     Ok(bus)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_place_setting_gives_its_latitude_and_longitude() {
+        let eugene = json!({"name": "Eugene", "latitude": 44.05207, "longitude": -123.08675, "zone": "America/Los_Angeles"});
+        assert_eq!(place_setting(Some(&eugene)), Some((44.05207, -123.08675)));
+        assert_eq!(place_setting(None), None);
+        assert_eq!(place_setting(Some(&json!({"name": "Nowhere"}))), None);
+        assert_eq!(place_setting(Some(&json!({"latitude": 95, "longitude": 0}))), None);
+    }
 }

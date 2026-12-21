@@ -26,6 +26,20 @@
 //! A change Google refuses (a calendar the account may only read) gets
 //! `syncError` and stops being pending; with no network it waits. A sync
 //! leaves pending events alone.
+//!
+//! **Answering an invitation** (Mail's Accept, Maybe and Decline): an app sets
+//! `reply` (`accepted`, `tentative` or `declined`) and `pending` on the
+//! invitation's `Event`, and `replySeries` to answer for every time of a
+//! repeating one. maild sends only that answer, as the account's attendee
+//! ([`gcal::response_body`]), and Google emails the organizer. Nothing else
+//! of the event is written: an attendee may not change it. The answer then
+//! shows in the document's `attendees`; a sync brings the rest.
+//!
+//! Google hides an invitation from a sender the account doesn't know until it's
+//! answered, so a sync brings no `Event` for it. To answer one, an app makes an
+//! `Event` in calendar [`PRIMARY`] with the invite's `uid`, no `eventId`, and
+//! `reply`: maild finds the invitation by that UID, answers it, and the document
+//! becomes Google's copy.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -41,6 +55,9 @@ use crate::sync::{Error, Result, note, now_ms};
 /// The documents' types.
 pub const CALENDAR: &str = "Calendar";
 pub const EVENT: &str = "Event";
+/// The `calendar` of an Event an app makes only to answer an invitation: maild
+/// puts it in the account's own calendar.
+pub const PRIMARY: &str = "primary";
 /// How far back and ahead events are kept, in days.
 pub const PAST_DAYS: i64 = 30;
 pub const AHEAD_DAYS: i64 = 90;
@@ -50,7 +67,9 @@ const DAY_MS: i64 = 86_400_000;
 /// sync from Google leaves them alone.
 const CALENDAR_OURS: &[&str] = &["hidden", "syncToken", "window", "synced", "error"];
 /// An Event's fields only apps set.
-const EVENT_OURS: &[&str] = &["pending", "deleted", "syncError"];
+const EVENT_OURS: &[&str] = &["pending", "deleted", "syncError", "reply", "replySeries"];
+/// The answers an app may give an invitation (Google's `responseStatus`).
+const REPLIES: &[&str] = &["accepted", "tentative", "declined"];
 
 pub struct Calendar<D> {
     docs: D,
@@ -74,7 +93,8 @@ fn plain(e: &Error) -> String {
     } else if said.contains("Calendar API has not been used") || said.contains("SERVICE_DISABLED") {
         "the Google Calendar API is off for this Google Cloud project: enable it, then sync again".into()
     } else {
-        said
+        // It's Google Calendar (or maild) that refused, not Gmail.
+        said.strip_prefix("Gmail refused: ").map(str::to_owned).unwrap_or(said)
     }
 }
 
@@ -301,6 +321,9 @@ impl<D: Docs> Calendar<D> {
             }
             return self.docs.delete(&d.id).await.map_err(Error::Docs);
         }
+        if let Some(reply) = text(d, "reply") {
+            return self.reply(d, &cal, eid, reply).await;
+        }
         let body = |patch| gcal::event_body(&d.data, patch).map_err(Error::Docs);
         let saved = match eid {
             None => {
@@ -327,6 +350,120 @@ impl<D: Docs> Calendar<D> {
             self.docs.update(&d.id, patch).await?;
         }
         Ok(())
+    }
+
+    /// Answer the invitation `d` is a time of, as the account's attendee.
+    async fn reply(&self, d: &Doc, cal: &str, eid: Option<String>, reply: &str) -> Result<()> {
+        if !REPLIES.contains(&reply) {
+            return Err(Error::Gmail(gmail::Error::Rejected(format!(
+                "{reply:?} isn't an answer to an invitation"
+            ))));
+        }
+        let Some(eid) = eid else { return self.reply_by_uid(d, reply).await };
+        // The repeating event, to answer for every time of it.
+        let target = match text(d, "recurringEventId").filter(|r| !r.is_empty()) {
+            Some(series) if is_true(d, "replySeries") => series.to_owned(),
+            _ => eid,
+        };
+        let attendees: Vec<Value> =
+            d.data.get("attendees").and_then(Value::as_array).cloned().unwrap_or_default();
+        let me = attendees.iter().find(|a| a.get("self").and_then(Value::as_bool) == Some(true));
+        let email = match me.and_then(|a| a.get("email")).and_then(Value::as_str) {
+            Some(e) => e.to_owned(),
+            None => self.own_address().await?.ok_or_else(|| {
+                Error::Gmail(gmail::Error::Rejected("maild doesn't know the account's address yet".into()))
+            })?,
+        };
+        let (c, e, r) = (cal.to_owned(), email.clone(), reply.to_owned());
+        self.call(move |g| g.respond(&c, &target, &e, &r)).await?;
+        // The answer shows at once; a sync brings Google's copy.
+        let mut found = false;
+        let mut list: Vec<Value> = attendees
+            .into_iter()
+            .map(|mut a| {
+                if a.get("email").and_then(Value::as_str) == Some(email.as_str()) {
+                    a["response"] = reply.into();
+                    found = true;
+                }
+                a
+            })
+            .collect();
+        if !found {
+            list.push(json!({"email": email, "self": true, "response": reply}));
+        }
+        let patch = json!({"pending": null, "reply": null, "replySeries": null, "syncError": null, "attendees": list});
+        self.docs.update(&d.id, object(patch)).await?;
+        Ok(())
+    }
+
+    /// Answer the invitation `d` was made for, which no sync brought: found at
+    /// Google by its UID.
+    async fn reply_by_uid(&self, d: &Doc, reply: &str) -> Result<()> {
+        let refuse = |why: &str| Err(Error::Gmail(gmail::Error::Rejected(why.into())));
+        let Some(uid) = text(d, "uid").filter(|u| !u.is_empty()) else {
+            return refuse("it isn't at Google yet, so it has no invitation");
+        };
+        let primary = self.all(CALENDAR, json!({"primary": true})).await?;
+        let Some(cal) = primary.first().and_then(|c| text(c, "calendarId")).map(str::to_owned) else {
+            return refuse("your calendar hasn't synced yet");
+        };
+        let (c, u) = (cal.clone(), uid.to_owned());
+        let mut found = self.call(move |g| g.events_by_uid(&c, &u)).await?;
+        found.retain(|e| !gcal::is_cancelled(e));
+        // Every time of a repeating one, or the time `d` is, or the only one.
+        let repeats = |e: &Value| e.get("recurrence").is_some();
+        let start = d.data.get("startMs").and_then(Value::as_i64);
+        let at_start = |e: &Value| {
+            !repeats(e) && gcal::event_from(e, &cal).and_then(|m| m.get("startMs")?.as_i64()) == start
+        };
+        let event = if is_true(d, "replySeries") {
+            found.iter().find(|e| repeats(e))
+        } else {
+            found.iter().find(|e| at_start(e))
+        };
+        let Some(event) = event.or(found.first()) else {
+            return refuse("Google Calendar doesn't have this invitation");
+        };
+        let id = gcal::id_of(event).unwrap_or_default().to_owned();
+        let me = event
+            .get("attendees")
+            .and_then(Value::as_array)
+            .and_then(|l| l.iter().find(|a| a.get("self").and_then(Value::as_bool) == Some(true)))
+            .and_then(|a| a.get("email")?.as_str())
+            .map(str::to_owned);
+        let email = match me {
+            Some(e) => e,
+            None => match self.own_address().await? {
+                Some(e) => e,
+                None => return refuse("maild doesn't know the account's address yet"),
+            },
+        };
+        let (c, r) = (cal.clone(), reply.to_owned());
+        let answered = self.call(move |g| g.respond(&c, &id, &email, &r)).await?;
+        if repeats(event) {
+            // Its times are Events of their own: a sync brings them.
+            self.docs.delete(&d.id).await?;
+            return self.sync().await.map(|_| ());
+        }
+        let Some(data) = gcal::event_from(&answered, &cal) else {
+            return Ok(self.docs.delete(&d.id).await?);
+        };
+        // Synced meanwhile (or before maild kept UIDs): that one is it.
+        let same = json!({"calendar": cal, "eventId": data.get("eventId")});
+        if let Some(have) = self.all(EVENT, same).await?.first() {
+            self.save_event(Some(have), data).await?;
+            return Ok(self.docs.delete(&d.id).await?);
+        }
+        let patch = replacing(&d.data, &data);
+        self.docs.update(&d.id, patch).await?;
+        Ok(())
+    }
+
+    /// The account's address, from its `MailAccount`.
+    async fn own_address(&self) -> Result<Option<String>> {
+        let q = Query { limit: Some(1), ..Query::all(crate::sync::ACCOUNT) };
+        let docs = self.docs.query(q).await?;
+        Ok(docs.first().and_then(|d| text(d, "address")).map(str::to_owned))
     }
 
     /// Make `doc` (or a new Event) hold Google's `data`, unless an app is changing it.
@@ -611,6 +748,117 @@ mod tests {
         let s = named(&c, "Standup!").await;
         assert_ne!(text(&s, "eventId"), Some("a"));
         assert!(fake.event("p", text(&s, "eventId").unwrap()).is_some());
+    }
+
+    #[tokio::test]
+    async fn invitations_are_answered_as_the_account_and_only_that_is_sent() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        fake.add_calendar(json!({"id": "p", "summary": "Mine", "primary": true}));
+        let mut invite =
+            sample_event("i", "Design review", SampleWhen::At { start_ms: NOW + HOUR, minutes: 60 });
+        invite["iCalUID"] = "abc123@google.com".into();
+        invite["organizer"] = json!({"email": "ana@example.com"});
+        invite["attendees"] = json!([
+            {"email": "ana@example.com", "organizer": true, "responseStatus": "accepted"},
+            {"email": "you@example.com", "self": true, "responseStatus": "needsAction"},
+        ]);
+        fake.put_event("p", invite);
+        let mut weekly =
+            sample_event("w_1", "Weekly", SampleWhen::At { start_ms: NOW + 2 * HOUR, minutes: 30 });
+        weekly["recurringEventId"] = "w".into();
+        fake.put_event("p", weekly);
+        let now = clock();
+        let c = calendar(&fake, &now);
+        with_account(&c).await;
+        c.sync().await.unwrap();
+        let review = named(&c, "Design review").await;
+        assert_eq!(review.data["uid"], "abc123@google.com", "the invite's UID, to find it by");
+
+        edit(&c, &review, json!({"reply": "accepted", "pending": true})).await;
+        // A series answered for every time; it has no self attendee, so the
+        // account's address answers.
+        let w = named(&c, "Weekly").await;
+        edit(&c, &w, json!({"reply": "tentative", "replySeries": true, "pending": true})).await;
+        c.push().await.unwrap();
+        let mut answered = fake.responses();
+        answered.sort();
+        assert_eq!(
+            answered,
+            [
+                ["p", "i", "you@example.com", "accepted"].map(String::from),
+                ["p", "w", "you@example.com", "tentative"].map(String::from),
+            ]
+        );
+        assert_eq!(fake.event("p", "i").unwrap()["summary"], "Design review", "nothing else sent");
+        let review = named(&c, "Design review").await;
+        for gone in ["pending", "reply", "replySeries"] {
+            assert!(review.data.get(gone).is_none(), "{gone}");
+        }
+        let mine =
+            review.data["attendees"].as_array().unwrap().iter().find(|a| a["self"] == true).unwrap().clone();
+        assert_eq!(mine["response"], "accepted", "shown at once");
+
+        // Not an answer: the schema refuses it.
+        assert!(c.docs.update(&review.id, object(json!({"reply": "sure", "pending": true}))).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_invitation_google_hides_is_answered_by_its_uid() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        fake.add_calendar(json!({"id": "p", "summary": "Mine", "primary": true}));
+        let mut hidden =
+            sample_event("s", "From a stranger", SampleWhen::At { start_ms: NOW + HOUR, minutes: 60 });
+        hidden["iCalUID"] = "s@google.com".into();
+        hidden["attendees"] =
+            json!([{"email": "alias@example.com", "self": true, "responseStatus": "needsAction"}]);
+        fake.put_event("p", hidden);
+        fake.hide_event("s");
+        let mut known = sample_event("k", "Known", SampleWhen::At { start_ms: NOW + HOUR, minutes: 60 });
+        known["iCalUID"] = "k@google.com".into();
+        fake.put_event("p", known);
+        let now = clock();
+        let c = calendar(&fake, &now);
+        with_account(&c).await;
+        assert_eq!(c.sync().await.unwrap(), 1, "the hidden one doesn't sync");
+
+        let ask = async |uid: &str| {
+            let doc = json!({"calendar": PRIMARY, "uid": uid, "title": "T", "start": "2026-01-01T00:00:00Z",
+                "end": "2026-01-01T01:00:00Z", "startMs": NOW + HOUR, "endMs": NOW + 2 * HOUR,
+                "reply": "accepted", "pending": true});
+            c.docs.create(EVENT, object(doc)).await.unwrap()
+        };
+        let mine = ask("s@google.com").await;
+        ask("k@google.com").await;
+        ask("nobody@google.com").await;
+        c.push().await.unwrap();
+        let answered = fake.responses();
+        assert_eq!(answered.len(), 2, "{answered:?}");
+        assert!(answered.contains(&["p", "s", "alias@example.com", "accepted"].map(String::from)));
+
+        // The document made to answer is Google's copy now, and stays the only one.
+        c.sync().await.unwrap();
+        let s = named(&c, "From a stranger").await;
+        assert_eq!(
+            (s.id.as_str(), text(&s, "calendar"), text(&s, "eventId")),
+            (mine.id.as_str(), Some("p"), Some("s"))
+        );
+        assert!(s.data.get("pending").is_none() && s.data.get("reply").is_none());
+        assert_eq!(s.data["attendees"][0]["response"], "accepted");
+        assert_eq!(c.all(EVENT, json!({"uid": "s@google.com"})).await.unwrap().len(), 1);
+        // One synced already keeps its own document.
+        assert_eq!(c.all(EVENT, json!({"uid": "k@google.com"})).await.unwrap().len(), 1);
+        // One Google doesn't have says so.
+        let lost = c.all(EVENT, json!({"uid": "nobody@google.com"})).await.unwrap().remove(0);
+        assert_eq!(text(&lost, "syncError"), Some("Google Calendar doesn't have this invitation"));
+        assert!(lost.data.get("pending").is_none());
+    }
+
+    #[test]
+    fn response_bodies_name_only_the_attendee() {
+        assert_eq!(
+            gcal::response_body("you@example.com", "declined"),
+            json!({"attendeesOmitted": true, "attendees": [{"email": "you@example.com", "responseStatus": "declined"}]})
+        );
     }
 
     #[test]

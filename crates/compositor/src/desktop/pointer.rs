@@ -58,9 +58,15 @@ impl Desktop {
                 let (dx, dy) = (dx * self.scroll_speed, dy * self.scroll_speed);
                 let (dx, dy) = if self.reverse_scroll { (-dx, -dy) } else { (dx, dy) };
                 if !self.surface_wheel(dx, dy) {
-                    self.wheel(dx, dy);
-                    // The rows moved under a pointer that didn't.
-                    if self.menu.is_none() && self.drag.is_none() {
+                    let canvas = self.wheel(dx, dy);
+                    // The rows moved under a pointer that didn't. Not looked for
+                    // when a canvas without a table moved: finding what's under
+                    // the pointer walks all its children several times, most of
+                    // a pan's input time with thousands of them.
+                    if self.menu.is_none()
+                        && self.drag.is_none()
+                        && canvas.is_none_or(|c| self.holds_table(c))
+                    {
                         let (x, y) = self.seat.cursor();
                         let over = self.over(x, y);
                         self.hover_row(over);
@@ -250,6 +256,11 @@ impl Desktop {
             }
             return Effect::default();
         }
+        // A canvas being edited takes presses on what's on it.
+        if let Some(canvas) = self.editing_at(root, x, y).filter(|_| !self.touch) {
+            self.press_canvas(canvas, x, y);
+            return Effect::default();
+        }
         if let Some(node) = self.apps.track_at(&self.scene, window, x, y, allow) {
             self.set_focus(Some(node));
             let at = self.track(node, "start", None);
@@ -340,6 +351,7 @@ impl Desktop {
                 }
                 NodeKind::Terminal => self.press_terminal(node, rect, x, y),
                 NodeKind::Html => {
+                    self.html_press_outside(node, rect, x, y);
                     // Text selects, from a press anywhere; a link pressed and let
                     // go without moving is followed.
                     let link = self.html_link_at(node, rect, x, y);
@@ -468,6 +480,10 @@ impl Desktop {
             && d.active()
         {
             self.drop_nodes(d, x, y);
+            return Effect::default();
+        }
+        if let Some(Drag::Canvas(d)) = self.drag.take_if(|d| matches!(d, Drag::Canvas(_))) {
+            self.drop_canvas(*d);
             return Effect::default();
         }
         if let Some(Drag::Reorder(r)) = self.drag {
@@ -649,6 +665,7 @@ impl Desktop {
             Over::Divider(_, true) => Shape::ResizeNs,
             Over::Divider(_, false) | Over::Column(_) | Over::Number => Shape::ResizeEw,
             Over::Text => Shape::Text,
+            Over::Editing(shape) => shape,
             _ => Shape::Arrow,
         };
         // A control or a divider: `_hover`.
@@ -742,6 +759,7 @@ impl Desktop {
             Drag::Menu { .. } => "menu",
             Drag::Reorder(_) => "reorder",
             Drag::Nodes(_) => "drag",
+            Drag::Canvas(_) => "edit",
             Drag::Column { .. } => "column",
             Drag::Header { .. } => "header",
         })
@@ -815,10 +833,13 @@ impl Desktop {
             return Over::Nothing;
         };
         let root = self.dialog_in(window).unwrap_or(window);
+        if let Some(canvas) = self.editing_at(root, x, y).filter(|_| !self.touch) {
+            return Over::Editing(self.canvas_cursor(canvas, x, y));
+        }
         if let Some(n) = self.scene.hit(window, x, y, |id| control(self, id)) {
             return Over::Control(n);
         }
-        for (id, rect, clip) in self.scene.paint_order(root).into_iter().rev() {
+        for (id, rect, clip, _) in self.scene.paint_order_at(root, x, y).into_iter().rev() {
             if !rect.intersect(&clip).contains(x, y) {
                 continue;
             }
@@ -1213,6 +1234,10 @@ impl Desktop {
                 }
                 Drag::Nodes(d)
             }
+            Drag::Canvas(d) => match self.drag_canvas(*d, x, y) {
+                Some(d) => Drag::Canvas(Box::new(d)),
+                None => return,
+            },
         });
     }
 
@@ -1269,7 +1294,7 @@ impl Desktop {
         let reply = self.apps.event(d.node, "drag_drop", Some(json!({"target": target})));
         self.send(reply);
         let nodes = d.moving.iter().map(|m| m.node).collect();
-        self.settling = Some(Settling { window, nodes, until: Instant::now() + SETTLE });
+        self.settling = Some(Settling { window, nodes, until: Instant::now() + SETTLE, agree: false });
         self.hover();
     }
 
@@ -1320,7 +1345,7 @@ impl Desktop {
     pub(super) fn put_down(&mut self, nodes: Vec<NodeId>) {
         for n in nodes {
             self.scene.reset_overrides(n, &["transition".to_owned()]);
-            self.scene.reset_overrides(n, &["x".to_owned(), "y".to_owned()]);
+            self.scene.reset_overrides(n, &crate::objects::PROPS.map(str::to_owned));
         }
     }
 
@@ -1331,12 +1356,26 @@ impl Desktop {
         }
     }
 
+    /// Whether a table is among `id`'s descendants.
+    pub(super) fn holds_table(&self, id: NodeId) -> bool {
+        let mut todo = self.scene.node(id).map(|n| n.children.clone()).unwrap_or_default();
+        while let Some(n) = todo.pop() {
+            let Some(node) = self.scene.node(n) else { continue };
+            if table::is_table(&node.props) {
+                return true;
+            }
+            todo.extend_from_slice(&node.children);
+        }
+        false
+    }
+
     /// Scroll whatever scrolls under the pointer, in the topmost window there.
-    pub(super) fn wheel(&mut self, dx: f32, dy: f32) {
+    /// Returns the canvas it panned or zoomed, if that's what it did.
+    pub(super) fn wheel(&mut self, dx: f32, dy: f32) -> Option<NodeId> {
         // Shift turns a mouse wheel sideways; a trackpad scrolls sideways itself.
         let (dx, dy) = if self.seat.mods().shift && dx == 0.0 { (dy, 0.0) } else { (dx, dy) };
         let (x, y) = self.seat.cursor();
-        let Some(window) = self.wm.window_at(&self.scene, x, y) else { return };
+        let window = self.wm.window_at(&self.scene, x, y)?;
         let root = self.dialog_in(window).unwrap_or(window);
         let (sx, sy) = (x, y);
         for (id, rect, clip, xf) in self.scene.paint_order_through(root).into_iter().rev() {
@@ -1352,20 +1391,21 @@ impl Desktop {
                 } else {
                     self.move_canvas(id, rect, |v| v.panned(dx, dy));
                 }
-                return;
+                return Some(id);
             }
             if dx.abs() > dy.abs() && self.scroll_x_extent(id) > 0.0 {
                 self.scroll_x_by(id, dx);
-                return;
+                return None;
             }
             if dy != 0.0
                 && matches!(self.kind(id), Some(NodeKind::Scroll | NodeKind::Vlist | NodeKind::TextArea))
                 && self.scroll_extent(id) > 0.0
             {
                 self.scroll_by(id, dy);
-                return;
+                return None;
             }
         }
+        None
     }
 
     /// Zoom the canvas under the pointer by `scale`, about the pointer.
@@ -1391,6 +1431,50 @@ impl Desktop {
     pub(super) fn zoom_canvas(&mut self, id: NodeId, rect: Rect, factor: f32, x: f32, y: f32) {
         let p = self.scene.node(id).map(|n| n.props.clone()).unwrap_or_default();
         self.move_canvas(id, rect, |v| v.zoomed(factor, x - rect.x, y - rect.y, &p));
+        // Zooming until it settles: see `Desktop::zooming`.
+        if self.zooming.insert(id, Instant::now()).is_none() {
+            self.set(id, json!({"_zooming": 1}));
+        }
+    }
+
+    /// Canvases whose zoom hasn't changed for [`ZOOM_SETTLES`] stop zooming, so
+    /// their pictures are drawn sharp at their new zoom.
+    pub(super) fn settle_zooms(&mut self, now: Instant) {
+        let done: Vec<NodeId> = self
+            .zooming
+            .iter()
+            .filter(|(_, t)| {
+                let still = now.saturating_duration_since(**t);
+                still >= ZOOM_SETTLES && (!self.soft || still >= ZOOM_GIVES_UP)
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in done {
+            self.zooming.remove(&id);
+            if self.scene.node(id).is_some() {
+                self.set(id, json!({"_zooming": 0}));
+            }
+        }
+    }
+
+    /// Draw canvases that have stopped being zoomed again while they're soft: each
+    /// frame draws more of them sharp.
+    pub(super) fn sharpen_zooms(&mut self, now: Instant) {
+        if !self.soft {
+            return;
+        }
+        let stopped: Vec<NodeId> = self
+            .zooming
+            .iter()
+            .filter(|(_, t)| now.saturating_duration_since(**t) >= ZOOM_STOPS)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in stopped {
+            let frame = self.scene.node(id).and_then(|n| n.props.get("_zooming")).and_then(Value::as_u64);
+            if let Some(n) = frame {
+                self.set(id, json!({"_zooming": n + 1}));
+            }
+        }
     }
 
     /// Move canvas `id`'s view with `to`, unless it shows a page, and tell its app.

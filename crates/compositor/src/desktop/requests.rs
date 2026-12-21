@@ -96,10 +96,20 @@ impl Desktop {
                     name.as_deref().unwrap_or("the device's time zone")
                 );
                 self.time_zone = name.as_deref().and_then(crate::shell::zone_named);
+                self.zone_city = name.as_deref().and_then(crate::zones::city_of);
+                self.globe_moved();
                 if self.scene.node(TOP_BAR).is_some() {
                     let clock = crate::shell::clock_text(self.wall_clock(), self.time_zone.as_ref());
                     crate::shell::set_clock(&mut self.scene, &clock);
                 }
+            }
+            Call::Location { at } => {
+                match at {
+                    Some((lat, lon)) => log::info!("desktop: the user is at {lat:.2}, {lon:.2}"),
+                    None => log::info!("desktop: no place set for the user"),
+                }
+                self.home_place = at;
+                self.globe_moved();
             }
             Call::CapsLockControl { on } => {
                 log::info!("desktop: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });
@@ -160,7 +170,10 @@ impl Desktop {
                 self.show_minimized();
             }
             Call::Reply { token, result } => self.reply(token, result),
-            Call::Blob { hash, app, result } => self.blob_loaded(hash, app, result),
+            Call::Blob { hash, app, result } => {
+                self.blob_loaded(hash, app, result);
+                self.start_exports();
+            }
             Call::Request { id, from, method, params, stream } => {
                 self.request_in(id, from, &method, params, stream)
             }
@@ -230,6 +243,11 @@ impl Desktop {
             && self.scene.node(d.node).is_none()
         {
             self.cancel_node_drag();
+        }
+        if let Some(Drag::Canvas(d)) = &self.drag
+            && self.scene.node(d.canvas).is_none()
+        {
+            self.cancel_canvas_drag();
         }
         let scene = &self.scene;
         if let Some(s) = &mut self.settling {
@@ -398,6 +416,11 @@ impl Desktop {
                     Err(e) => fail(e),
                 });
             }
+            method::EXPORT_CANVAS => {
+                if let Err(e) = parse(params).and_then(|p| self.export(id, &from, p)) {
+                    self.outbox.push(fail(e));
+                }
+            }
             method::ANSWER_CLOSE => {
                 let answered = parse(params).and_then(|p| self.close_answered(&from, p));
                 self.outbox.push(match answered {
@@ -414,7 +437,11 @@ impl Desktop {
                     Ok((created, style_errors)) => {
                         self.keep_slider(held);
                         // The app's answer to a drop: the nodes go where it put them.
-                        if window.is_some() && self.settling.as_ref().map(|s| s.window) == window {
+                        if self
+                            .settling
+                            .as_ref()
+                            .is_some_and(|s| Some(s.window) == window && (!s.agree || self.agreed(&s.nodes)))
+                        {
                             self.settle();
                         }
                         self.forget_gone();

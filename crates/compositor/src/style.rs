@@ -2106,6 +2106,14 @@ impl Style {
             Paint::Current => Some(self.color),
         }
     }
+
+    /// A path's `fill` or `stroke` that is a gradient, as a sheet writes one:
+    /// `None` for a colour, one that can't be read, or one naming a variable
+    /// that isn't set.
+    pub fn resolve_gradient(&self, text: &str) -> Option<Gradient> {
+        let read = crate::css_gradient::prop(text).ok()??;
+        gradient(&read, &self.vars, self.color)
+    }
 }
 
 /// What the cascade needs to know about a node.

@@ -7,6 +7,7 @@ import {
   CANDY_CANE_KEY,
   GPU_OVERLAP_KEY,
   BACKGROUND_PLANE_KEY,
+  backgroundPlaneOn,
   MINIMIZE_CHOICES,
   MINIMIZE_EFFECT_KEY,
   minimizeEffect,
@@ -52,6 +53,14 @@ test("the GPU overlap key is the one the compositor follows", () => {
 
 test("the background plane key is the one the compositor follows", () => {
   assert.equal(BACKGROUND_PLANE_KEY, "display.background_plane");
+});
+
+test("the background plane is on until a setting turns it off", () => {
+  assert.equal(backgroundPlaneOn(undefined), true);
+  assert.equal(backgroundPlaneOn({ data: { value: true } }), true);
+  assert.equal(backgroundPlaneOn({ data: { value: false } }), false);
+  // The compositor takes anything but `true` as off, so the toggle must too.
+  assert.equal(backgroundPlaneOn({ data: { value: "yes" } }), false);
 });
 
 test("the candy-cane title bar key is the one the compositor follows", () => {

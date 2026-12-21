@@ -384,6 +384,31 @@ Drawn onto the screen, every animation runs at about 21 to 25 fps on the GPU alo
 The first minimize costs about 16 to 19 ms more than later ones: a first-use cost,
 but nowhere near the 200 ms the estimate feared, and smaller than the frame itself.
 
+#### Genie against Scale (#162)
+
+On 2026-12-20, main b3b543bc, `tools/pi-bench drag-bench 192.168.86.51 --runs 2
+--size 3440x1440 --desktop real --animate --cycles 5`, with and without `--genie`
+and `--buffered`. Reports `drag-bench-192.168.86.51-20261220-035729.md` (Scale,
+drawn on), `…-035815.md` (Genie, drawn on), `…-035905.md` (Scale, buffered) and
+`…-035950.md` (Genie, buffered). Whole-frame ms, run 2 (run 1 was within 2% on
+p50s), with the share of the screen redrawn:
+
+| Drawn | Animation | Scale p50 | Scale p95 | Genie p50 | Genie p95 | Redrawn, Scale / Genie |
+|---|---|---|---|---|---|---|
+| on the screen | minimize | 40.26 | 59.39 | 41.14 | 59.63 | 23% / 28% |
+| | restore | 41.62 | 59.78 | 41.86 | 60.97 | 20% / 28% |
+| buffered | minimize | 15.23 | 21.00 | **17.48** | 21.36 | 15% / 22% |
+| | restore | 17.63 | 32.34 | 18.05 | **19.82** | 15% / 23% |
+
+Genie costs about as much as Scale. Drawn onto the screen, both are bound by
+drawing the desktop under the window (34 to 37 ms GPU), and the bent window adds
+under 1 ms. Buffered, Genie's median frame is 2.3 ms more on minimize (GPU p50
+15.8 against 13.6 ms). Its redrawn area is one box around the window and its
+entry, a third bigger than Scale's. Genie runs 400 ms against Scale's 250, so it
+draws more frames, at the same 50 to 60 fps. Narrowing its damage to the funnel
+(bands that follow its sides) would win back most of the 2 ms. It isn't worth
+doing at these numbers.
+
 ### A4. The planes
 
 From `tools/pi-report` (`192.168.86.51-20261207-154105.md`): vc4 offers **16
@@ -867,3 +892,163 @@ The same build, with and without `--no-backdrop-cache`, run 2 of 2, p50 ms:
 With the stock background (a linear gradient, no grain) it makes no difference:
 move GPU is 8.02 ms against 8.29. Screenshots of the two after 10 frames are the
 same bytes. The cache takes about 20 MB of GPU memory while there's a gradient.
+
+### R4 in the renderer: blurs made ahead (#370)
+
+blur, bloom, frosted and liquid glass each call `blurSrc` or `blurBg` with one
+`@param` as the radius. `ShaderRunner` now blurs that picture before the effect
+runs (`blur.wgsl`): boxed down by a power of two (so a Gaussian of at least about
+1.2 texels is left), into a texture with a clear margin round it, then a
+separable Gaussian across and down, two taps a bilinear read. The Gaussian's
+deviation is the 64-tap disk's (0.41 of the radius; the disk is a Gaussian of half
+the radius cut off at the radius), less what the box and the bilinear read back up
+add. The effect then reads the blurred picture once where it read 64 times, and
+the blur is kept until the picture, the node's size, its scale, its padding or the
+radius changes. An effect whose radius is worked out (`P.r * 2.0`) still takes
+the disk, now from a constant table rather than sqrt, cos, sin and exp per tap.
+Shader Lab's "heavy" badge follows the same rule.
+
+Next to the disk, at radii 1.5 to 30 over a checker (`blurs_made_ahead_look_like_the_disk`),
+the mean difference is at most 1.5 of 255 and the 99th percentile at most 13,
+mostly where the disk's 64 taps show grain at large radii.
+
+`tools/pi-draw-bench --only effects --frames 10 --runs 1`, reports
+`draw-bench-192.168.86.51-20261220-053915.md` (after) and B3's (before), GPU p50 ms:
+
+| Effect | 1000x700 before | after | 1920x1080 before | after | Fragment shader after |
+|---|---|---|---|---|---|
+| blur (any radius) | 224 | **3.9** | 659 | **8.7** | 96 instructions, no loop |
+| bloom | 223 | **7.1** | 657 | **17.2** | 154, no loop |
+| frosted (any blur) | 187 | **11.9** | 547 | **31.3** | 248, no loop |
+| liquid glass | 517 | **15.9** | 1525 | **43.0** | 358, no loop |
+| blur, radius changing every frame | | 12.5 | | 24.9 | |
+| frosted, blur changing every frame | | 21.1 | | 46.6 | |
+
+All run 4 threads without spills. Blur and bloom are under the 10 ms aim. Frosted
+and liquid glass are over it, but what's left is their own arithmetic (frosted's
+sRGB round trip for its grain, liquid glass's five rounded-box distances), not
+the blur: they now cost what the other effects of their size do. A radius that
+changes every frame makes the blur again each time, about 8.6 ms more at 1000x700.
+First frames, which compile the effect and make the blur, are 15 to 86 ms
+(liquid glass was 605).
+
+The bench's own blur variants hung V3D (B3), but nothing here did. The variants'
+first pass to hang was their copy of the plain 64-tap disk, the same arithmetic
+that ran fine through `ShaderRunner`, so the hang was in that harness rather than
+in blurring over several passes. It wasn't looked into further.
+
+With `FAST_BLUR_BG` the prelude's `blurBg` had kept the disk for a radius of 0,
+which left its loop and table in frosted (766 instructions, 450 uniforms) and
+liquid glass (1885, 1282 uniforms, first frame 5.3 s): a radius of 0 now reads
+the backdrop once instead.
+
+### R7 in the compositor: big pictures uploaded a strip a frame (#373)
+
+A picture over 2 MB (`decode::STRIP_BYTES`) is held back once decoded. The KMS
+loop uploads 2 MB of its rows a frame (`Offscreen::upload_ahead`), submitting each
+strip on its own, and shows the picture once every row is on the GPU. kms-probe's
+`upload` section times the same thing: the 4032x3024 photo going up 2 MB at a time,
+a strip before each frame of the 20-window demo desktop.
+
+`draw-bench-192.168.86.51-20261220-100112.md`, 3440x1440, two runs:
+
+| Photo, 49 MB | Run 1 | Run 2 |
+|---|---|---|
+| Frames alone, p50 | 33.80 ms | 34.12 ms |
+| `write_texture` whole, best | 103.6 ms | 104.4 ms |
+| Whole, from a thread: frame meanwhile | 129.7 ms | 126.2 ms |
+| In strips: frame p50 (worst) | 35.71 ms (37.46) | 35.54 ms (37.24) |
+| In strips: all of it | 24 frames, 856 ms | 24 frames, 856 ms |
+
+A whole photo upload is faster than it was in B5 (236 ms then), but it still holds
+up the frame drawn meanwhile for about 130 ms. In strips, frames take 1.5 to 2 ms
+longer while the photo goes up (3.5 ms at worst), and the photo shows about 0.9 s
+after it's decoded. This is the bench's version of the real path, not a photo opened
+in Photos while something animates. That check is still to do by hand.
+
+### One submit a frame (#371) and a texture pool (#372): no gain
+
+Two changes, measured on the Pi and not merged (draft PR 1094; #372's branch built
+on it):
+
+- **#371:** a buffered frame's layer updates, composite and direct draws recorded
+  into one encoder and submitted once. Each draw's buffers rotate, so one draw
+  doesn't overwrite another's data before the submit.
+- **#372:** layer buffers and animation temporaries taken from a pool (sizes
+  rounded to `STEP`, a 64 MB budget, freed after 600 unused frames), with one
+  screen-sized texture made at start-up.
+
+Run back to back on the same Pi, two rounds each, main (200190d1), then #371, then
+#372: `drag-bench --size 3440x1440 --desktop real`. Reports
+`drag-bench-192.168.86.51-20261220-0948…0955`. Frame p50 in ms, the two runs'
+mean:
+
+| Case | main | #371 | #372 |
+|---|---|---|---|
+| Resize, `--buffered --direct-resize` (GPU p50) | 45.4 (39.2) | 45.6 (39.4) | 45.6 (39.5) |
+| Move, `--buffered --direct-resize` | 17.3 | 17.3 | 17.4 |
+| `--animate` minimize | 39.9 | 40.5 | 40.8 |
+| restore | 41.7 | 42.3 | 42.5 |
+| close | 41.7 | 42.0 | 42.1 |
+| open | 42.4 | 46.3 | 46.5 |
+| minimize, worst frame | 66–67 | 68–69 | 69–70 |
+
+Neither meets its issue's goal. #371 merged the submits but kept every pass, and
+passes are what the `layer` section found expensive. Its GPU column for the
+animations rose by 1.5 to 3 ms and encode fell by about 0.5 ms, so the work moved
+into the measured submit rather than shrinking. Opening a window got about 9%
+slower. One guess, not checked: with one submit, the GPU can't start on the layers
+while the CPU is still encoding the rest of the frame. #372 left the worst
+(first-cycle) frames where they were, so the first frame's cost isn't made
+textures. The memory hints (small blocks) made earlier may already have removed
+that cost.
+### The quad shaders back to four threads (#374)
+
+Main had slipped: `fs_main` was back at 2 threads after grain (#855), inset
+shadows (#857) and corners of their own (#1034). `V3D_DEBUG=shaderdb
+MESA_SHADER_CACHE_DISABLE=true`, `drag-bench --candy-border`, at 7108a323 and
+after:
+
+| Shader | Before | After |
+|---|---|---|
+| `fs_main` (gradient) | 688, **2 threads**, 44 temps, 115 uniforms | 756, **4 threads**, 37 temps, 156 uniforms |
+| `fs_border` | 868, **2 threads**, 55 temps, 137 uniforms | 777, **4 threads**, 37 temps, 135 uniforms |
+| `fs_border_image` (new) | (in `fs_border`) | 740, 4 threads, 36 temps, 165 uniforms |
+| `fs_exact` | 371, 4 threads, 36 temps | 361, 4 threads, 36 temps |
+| `fs_full` | 1726, 2 threads, 65 temps | 1717, 2 threads, 66 temps |
+| `fs_border_full` | 1349, 2 threads, 69 temps | 1355, 2 threads, 69 temps |
+
+None spill, before or after. Two changes did it:
+
+- **Only the instance's index is passed as a varying** to the gradient and border
+  fragment shaders. They read the rect, line and params from the storage buffer
+  that already holds the colours and stops. V3D loads every flat varying at the
+  start and keeps it, so those 12 floats were taken from every other value's
+  registers. That alone brought `fs_main` to 4 threads.
+- **Image borders (`border-image`) have a shader of their own.** Taking code out of
+  `fs_border` one piece at a time on the Pi showed that removing any one of the
+  image slicing, the tiled layout or the border's ramp brings it to 4 threads.
+  The image mode is the rarest, so it went: `render.rs` sends quads whose mode is
+  `MODE_IMAGE` to `fs_border_image`, which has only that mode's code.
+
+`fs_full` and `fs_border_full` (conic gradients, more than eight stops) stay at
+2 threads.
+
+**On frame times it changes nothing measurable.** The shaders draw only title
+bars and small widgets here. Back to back, two rounds each (reports
+`drag-bench-192.168.86.51-20261220-1038…1050`), GPU p50 in ms, main → after:
+
+| Case | Run 1 | Run 2 |
+|---|---|---|
+| `--candy-border` move | 19.69 → 19.53 | 19.71 → 19.67 |
+| `--candy-border` resize | 19.92 → 19.91 | 19.79 → 19.63 |
+| `--candy-cane` move | 19.17 → 19.34 | 19.32 → 19.38 |
+| `--candy-cane` resize | 19.66 → 19.43 | 19.54 → 19.59 |
+| `--candy-border --animate` minimize | 36.85 → 36.35 | 36.63 → 36.27 |
+| restore | 38.66 → 38.41 | 38.66 → 38.59 |
+| close | 38.18 → 37.87 | 38.20 → 38.13 |
+| open | 38.40 → 38.64 | 39.13 → 38.61 |
+
+Within a percent either way. A page or app that fills big areas with gradients
+or gradient borders is where the threads would show; the stock desktop has
+none.

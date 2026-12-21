@@ -138,5 +138,11 @@
   "locale date de long": "15. März 2026",
   "locale time": "13:45:30",
   "locale zoned": "1:45 PM",
-  "locale yearmonth": "RangeError"
+  "locale yearmonth": "RangeError",
+  "locale date weekday": "Mon",
+  "locale date short": "Dec 6, 2026",
+  "locale time hour": "09",
+  "zoned toString rfc": "2026-07-01T09:30:00-07:00",
+  "zoned toPlainTime minute": "13:45",
+  "date toZoned UTC ms": 1798070400000
 }

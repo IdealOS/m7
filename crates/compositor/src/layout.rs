@@ -105,6 +105,15 @@ pub struct Layout {
     html: HtmlKept,
     /// Words measured for html nodes.
     html_cache: crate::html::Cache,
+    /// Threads that measure a new page's words, made the first time a page
+    /// has enough of them (see [`crate::html::Cache::measure_ahead`]).
+    word_pool: Option<crate::html::WordPool>,
+    /// A new html page's words are measured on threads before its first
+    /// layout (#1038). On unless turned off, as the scroll bench does: a
+    /// single-threaded process that drops its layout, it would count the
+    /// threads' cost to its allocator and the pool's freeing, which the
+    /// compositor never pays.
+    pub measure_ahead: bool,
     /// A window is being resized: html nodes are laid out only down to a
     /// screenful below what's on screen ([`html_until`]), and whole once
     /// this is off again ([`Layout::settle`]).
@@ -137,6 +146,8 @@ struct HtmlEntry {
     /// below its view, so its first frame comes sooner (#1045). The rest
     /// follows in the next frame ([`Layout::finish`]).
     fresh: bool,
+    /// Its words were measured ahead, on threads, before its first layout.
+    ahead: bool,
 }
 
 impl HtmlEntry {
@@ -151,6 +162,7 @@ impl HtmlEntry {
             logged: false,
             partial: false,
             fresh: true,
+            ahead: false,
         }
     }
 }
@@ -193,9 +205,11 @@ fn html_until(scene: &Scene, id: NodeId) -> f32 {
 /// window is being resized, only what's on screen and a screenful more is
 /// laid out (unless it was laid out whole at that width lately), and that
 /// layout isn't kept: see [`Layout::settle`].
+#[allow(clippy::too_many_arguments)]
 fn html_laid(
     fonts: &mut FontSystem,
     cache: &mut crate::html::Cache,
+    pool: Option<&mut Option<crate::html::WordPool>>,
     kept: &mut HtmlKept,
     scene: &Scene,
     id: NodeId,
@@ -232,6 +246,13 @@ fn html_laid(
         Some(s) if !s.is_empty() => format!("{s} (node {id})"),
         _ => format!("node {id}"),
     };
+    // A new page's words, measured on threads first.
+    if !entry.ahead {
+        entry.ahead = true;
+        if let Some(pool) = pool {
+            cache.measure_ahead(pool, fonts, doc, w);
+        }
+    }
     let until = if live || entry.fresh { html_until(scene, id) } else { f32::INFINITY };
     let mut kept = loop {
         let shown = entry.fallback.clone().unwrap_or_else(|| doc.clone());
@@ -323,6 +344,11 @@ pub struct Computed {
 }
 
 impl Layout {
+    /// The fonts it shapes with.
+    pub(crate) fn fonts(&self) -> &FontSystem {
+        &self.fonts
+    }
+
     pub fn new(fonts: FontSystem) -> Layout {
         Layout {
             fonts,
@@ -335,6 +361,8 @@ impl Layout {
             html_time: std::time::Duration::ZERO,
             html: HashMap::default(),
             html_cache: crate::html::Cache::default(),
+            word_pool: None,
+            measure_ahead: true,
             live_resize: false,
         }
     }
@@ -492,7 +520,11 @@ impl Layout {
         // A root fills its parent (a window's content area) unless it has a size; a
         // dialog keeps its own size, since it floats over its parent.
         let floats = scene.node(root).is_some_and(|n| n.kind == NodeKind::Dialog);
-        let parent = if in_vlist(scene, root) {
+        // An app's widget in a page's host element fills the host's box.
+        let host = host_box(scene, out, root);
+        let parent = if let Some(host) = host {
+            Some(host)
+        } else if in_vlist(scene, root) {
             // A row: as wide as its list (laid out just now), one row high.
             let list = scene.parent(root).expect("in a list");
             let lp = &scene.node(list).expect("exists").props;
@@ -525,12 +557,15 @@ impl Layout {
                 fit_cells(scene, &mut tree, root, &ids, &crate::table::spans(&columns, p.w));
             }
         }
-        if dim(props.get("w")).is_none()
+        // A root with no size, or `"fill"`, takes its parent's: there's no
+        // stack around it to fill.
+        let fills = |key: &str| matches!(dim(props.get(key)), None | Some(Dim::Fill));
+        if fills("w")
             && let Some(p) = parent
         {
             style.size.width = Dimension::length(p.w);
         }
-        if dim(props.get("h")).is_none()
+        if fills("h")
             && let Some(p) = parent
         {
             style.size.height = Dimension::length(p.h);
@@ -542,6 +577,7 @@ impl Layout {
         let shaped = &mut self.shaped;
         let html = &mut self.html;
         let html_cache = &mut self.html_cache;
+        let mut word_pool = self.measure_ahead.then_some(&mut self.word_pool);
         let live = self.live_resize;
         let html_time = &mut self.html_time;
         let styles = scene.styles();
@@ -565,7 +601,16 @@ impl Layout {
                         if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
                             // As wide as it's let be, and as tall as its tree is then.
                             let started = std::time::Instant::now();
-                            let laid = html_laid(fonts, html_cache, html, scene, id, width, live);
+                            let laid = html_laid(
+                                fonts,
+                                html_cache,
+                                word_pool.as_deref_mut(),
+                                html,
+                                scene,
+                                id,
+                                width,
+                                live,
+                            );
                             *html_time += started.elapsed();
                             (crate::html::layout_width(width), laid.map_or(0.0, |l| l.height.ceil()))
                         } else {
@@ -583,8 +628,13 @@ impl Layout {
         for &(tid, id) in &ids {
             let l = tree.layout(tid).expect("computed");
             let rect = if id == root {
-                // The root keeps its own position.
-                let own = scene.local_rect(root).unwrap_or(Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 });
+                // The root keeps its own position (a host widget, its host's).
+                let own = host.or_else(|| scene.local_rect(root)).unwrap_or(Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 0.0,
+                    h: 0.0,
+                });
                 Rect { x: own.x, y: own.y, w: l.size.width, h: l.size.height }
             } else {
                 Rect { x: l.location.x, y: l.location.y, w: l.size.width, h: l.size.height }
@@ -595,6 +645,7 @@ impl Layout {
                 let laid = html_laid(
                     &mut self.fonts,
                     &mut self.html_cache,
+                    self.measure_ahead.then_some(&mut self.word_pool),
                     &mut self.html,
                     scene,
                     id,
@@ -719,6 +770,24 @@ pub fn container_kind(kind: NodeKind) -> bool {
 fn in_tree(scene: &Scene, roots: &HashSet<NodeId>, id: NodeId) -> bool {
     scene.parent(id).and_then(|p| scene.parent(p)).is_some_and(|g| root_of(scene, roots, g).is_some())
         && scene.node(id).is_some_and(|n| n.kind != NodeKind::Dialog)
+}
+
+/// Where `id`, a child of an html node naming one of its page's hosts by its
+/// `host` prop, goes: that host's box, in the html node's coordinates. The
+/// nth child naming a host takes the nth host of that name in the page.
+/// None for anything else, or a host the page hasn't laid out.
+fn host_box(scene: &Scene, out: &Computed, id: NodeId) -> Option<Rect> {
+    let name = scene.node(id)?.props.get("host")?.as_str()?;
+    let page = scene.parent(id)?;
+    let siblings = &scene.node(page).filter(|n| n.kind == NodeKind::Html)?.children;
+    let nth = siblings
+        .iter()
+        .take_while(|&&c| c != id)
+        .filter(|&&c| scene.node(c).and_then(|n| n.props.get("host")).and_then(Value::as_str) == Some(name))
+        .count();
+    let laid = out.html.get(&page).or_else(|| scene.html_laid(page))?;
+    let b = laid.hosts.iter().filter(|b| laid.doc.host(b.node) == Some(name)).nth(nth)?;
+    Some(Rect { x: b.rect.x, y: b.rect.y, w: b.rect.w, h: b.rect.h })
 }
 
 fn in_vlist(scene: &Scene, id: NodeId) -> bool {
@@ -862,7 +931,10 @@ fn style_for(kind: NodeKind, p: &Props) -> Style {
         NodeKind::Grid => {
             s.display = Display::Grid;
             let columns = num(p, "columns", 2.0).clamp(1.0, 64.0) as u16;
-            s.grid_template_columns = vec![repeat(columns, vec![fr(1.0)])];
+            // Equal shares of the grid's width, whatever is in them: CSS's
+            // `repeat(n, minmax(0, 1fr))`. A bare `1fr` has a floor of its
+            // content's width, so one long title widened its column.
+            s.grid_template_columns = vec![repeat(columns, vec![minmax(length(0.0), fr(1.0))])];
         }
         _ => {}
     }
@@ -1113,14 +1185,11 @@ fn natural(
         ),
         // Its own size, shrunk to fit `max_w`, `max_h` and the width it has,
         // keeping its shape: a photo previews whole.
-        NodeKind::Image => fit_within(
-            (num(p, "_iw", 64.0), num(p, "_ih", 64.0)),
-            [
-                explicit("max_w"),
-                explicit("max_h").map(|h| h * num(p, "_iw", 64.0) / num(p, "_ih", 64.0).max(1.0)),
-                width,
-            ],
-        ),
+        NodeKind::Image => {
+            // Turned a quarter, it's as wide as it was tall.
+            let (iw, ih) = crate::draw::turned_size(p, 64.0);
+            fit_within((iw, ih), [explicit("max_w"), explicit("max_h").map(|h| h * iw / ih.max(1.0)), width])
+        }
         // Its view box's size, or the path's, from path (0, 0).
         NodeKind::Path => match crate::draw::view_box(p) {
             Some([_, _, w, h]) => (w, h),
@@ -1604,8 +1673,17 @@ mod tests {
         scene.apply(op(json!({"op": "insert", "parent": 0, "child": 1, "index": 0})));
         let mut layout = Layout::new(crate::fonts::ui_only());
         let mut at = |w: f32| {
-            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w), false)
-                .unwrap()
+            html_laid(
+                &mut layout.fonts,
+                &mut layout.html_cache,
+                Some(&mut layout.word_pool),
+                &mut layout.html,
+                &scene,
+                1,
+                Some(w),
+                false,
+            )
+            .unwrap()
         };
         let (a, b, c) = (at(430.0), at(429.0), at(400.0));
         assert!(Arc::ptr_eq(&a, &b), "a pixel narrower, the same zoom step: shown as it was");
@@ -1663,8 +1741,17 @@ mod tests {
         assert!(!settled.partial);
         let mut again = Layout::new(crate::fonts::ui_only());
         let lay = |again: &mut Layout| {
-            html_laid(&mut again.fonts, &mut again.html_cache, &mut again.html, &scene, 2, Some(480.0), false)
-                .unwrap()
+            html_laid(
+                &mut again.fonts,
+                &mut again.html_cache,
+                Some(&mut again.word_pool),
+                &mut again.html,
+                &scene,
+                2,
+                Some(480.0),
+                false,
+            )
+            .unwrap()
         };
         lay(&mut again);
         again.html.get_mut(&2).unwrap().fresh = false;
@@ -1742,8 +1829,17 @@ mod tests {
         let mut layout = Layout::new(crate::fonts::ui_only());
         layout.run(&mut scene);
         let mut at = |w: f32| {
-            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w), false)
-                .expect("something to show")
+            html_laid(
+                &mut layout.fonts,
+                &mut layout.html_cache,
+                Some(&mut layout.word_pool),
+                &mut layout.html,
+                &scene,
+                1,
+                Some(w),
+                false,
+            )
+            .expect("something to show")
         };
         let texts = |l: &crate::html::Laid| -> Vec<String> {
             l.items
@@ -2038,13 +2134,19 @@ mod tests {
             {"op": "insert", "parent": 2, "child": 3, "index": 0},
             {"op": "insert", "parent": 2, "child": 4, "index": 1},
             {"op": "insert", "parent": 2, "child": 5, "index": 2},
-            {"op": "insert", "parent": 2, "child": 6, "index": 3}
+            {"op": "insert", "parent": 2, "child": 6, "index": 3},
+            photo(7, json!({"max_w": 360, "max_h": 360, "turn": 1})),
+            {"op": "insert", "parent": 2, "child": 7, "index": 4},
+            photo(8, json!({"max_w": 360, "max_h": 360, "turn": -2})),
+            {"op": "insert", "parent": 2, "child": 8, "index": 5}
         ]));
         let size = |id| (rect(&s, id).w, rect(&s, id).h);
         assert_eq!(size(3), (360.0, 270.0), "the wider side meets its limit");
         assert_eq!(size(4), (200.0, 150.0), "a height limit keeps the shape too");
         assert_eq!(size(5), (500.0, 375.0), "no limit: as wide as the room");
         assert_eq!(size(6), (300.0, 200.0), "a small image isn't made bigger");
+        assert_eq!(size(7), (270.0, 360.0), "turned a quarter, it's taller than wide");
+        assert_eq!(size(8), (360.0, 270.0), "turned half way round, it isn't");
     }
 
     #[test]
@@ -2376,6 +2478,33 @@ mod tests {
         assert_eq!(rect(&s, 11).w, 102.0);
         assert_eq!(rect(&s, 12).x, 102.0 + DIVIDER);
         assert_eq!(rect(&s, 21).w, 50.0);
+    }
+
+    #[test]
+    fn a_grids_columns_are_equal_whatever_is_in_them() {
+        // A day of a month view with a long event title: its column keeps
+        // its share, and the button inside is cut to fit (its label ends in "…").
+        let s = laid_out(json!([
+            {"op": "create", "id": 2, "type": "grid", "props": {"w": 300, "columns": 3, "gap": 0}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 4, "type": "button", "props": {"label": "A very long event title that is far wider than a third"}},
+            {"op": "create", "id": 5, "type": "vstack", "props": {}},
+            {"op": "create", "id": 6, "type": "hstack", "props": {}},
+            {"op": "create", "id": 7, "type": "label", "props": {"text": "Another long line of text in the middle", "truncate": true}},
+            {"op": "create", "id": 8, "type": "rect", "props": {"h": 20}},
+            {"op": "insert", "parent": 0, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 4, "index": 0},
+            {"op": "insert", "parent": 2, "child": 5, "index": 1},
+            {"op": "insert", "parent": 5, "child": 6, "index": 0},
+            {"op": "insert", "parent": 6, "child": 7, "index": 0},
+            {"op": "insert", "parent": 2, "child": 8, "index": 2}
+        ]));
+        for (id, x) in [(3, 0.0), (5, 100.0), (8, 200.0)] {
+            assert_eq!((rect(&s, id).x, rect(&s, id).w), (x, 100.0), "cell {id}");
+        }
+        assert!(rect(&s, 4).w <= 100.0, "the button fits its day: {:?}", rect(&s, 4));
+        assert!(rect(&s, 7).w <= 100.0, "the label fits its day: {:?}", rect(&s, 7));
     }
 
     #[test]

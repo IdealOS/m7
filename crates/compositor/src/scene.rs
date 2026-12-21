@@ -100,6 +100,11 @@ pub struct Scene {
     generation: u64,
     /// Large canvases' children by where they are (see [`crate::canvas::Index`]).
     canvas_index: RefCell<HashMap<NodeId, crate::canvas::Index>>,
+    /// The groups that blend with what's under them (see [`crate::groups`]).
+    blending: HashSet<NodeId>,
+    /// The nodes with each `object` name: what a canvas's user can edit (see
+    /// [`crate::objects`]).
+    objects: HashMap<String, Vec<NodeId>>,
 }
 
 /// The draw list's layers kept from frame to frame, so a frame draws again only
@@ -426,6 +431,18 @@ const VISUAL: &[&str] = &[
     "app_menu",
     "actions",
     crate::style::FORCE_STATE,
+    "opacity",
+    "blend",
+    "clip_path",
+    "clip_rule",
+    "mask",
+    "object",
+    "edit",
+    "selected",
+    "points",
+    "_points",
+    "_point",
+    "_snap",
 ];
 
 /// Whether setting `key` on a `kind` node only changes how it looks. Besides the
@@ -543,6 +560,58 @@ pub struct QuadItem {
     /// own inset by the spread and moved by the offset, whose edge fades over
     /// `blur` either side. No border. Never opaque: see [`QuadItem::is_shadow`].
     pub inset: Option<Inset>,
+    /// Each corner's radii exactly, across and down (logical px): top left,
+    /// top right, bottom right, bottom left. For corners `radius` and
+    /// `square` can't say, elliptical or differing ones (an HTML page's):
+    /// drawn by the quad shader's full path, as quad.wgsl's `sd_corners`.
+    /// `radius` is then the largest of them, for what only needs to know
+    /// where the quad is surely filled.
+    pub corners: Option<Radii>,
+    /// How its border is drawn: in one line, or in dashes or dots along
+    /// it, as CSS's `border-style` (drawn by the quad shader's full path).
+    pub dash: Dash,
+}
+
+/// A quad's border as CSS's `border-style` draws it: one line, dashes
+/// three times its width long with gaps as long, or round dots its width
+/// across, two widths apart, along the border's middle from the end of
+/// its top-left corner, clockwise (as simplehtml's CPU painter does).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Dash {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+}
+
+/// Four corners' radii, each across and down, in sixteenths of a pixel (as
+/// simplehtml keeps them), up to [`Radii::MOST`]: plain data, so a
+/// [`QuadItem`] stays one to copy, with nothing to count or free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Radii([u16; 8]);
+
+impl Radii {
+    /// The largest radius kept, in pixels; one larger is kept as this.
+    pub const MOST: f32 = u16::MAX as f32 / 16.0;
+
+    pub fn new(c: [[f32; 2]; 4]) -> Radii {
+        let mut r = [0; 8];
+        for (i, v) in c.iter().flatten().enumerate() {
+            r[i] = (v.clamp(0.0, Radii::MOST) * 16.0).round() as u16;
+        }
+        Radii(r)
+    }
+
+    /// Top left, top right, bottom right, bottom left; each across and down.
+    pub fn get(&self) -> [[f32; 2]; 4] {
+        let v = |i: usize| self.0[i] as f32 / 16.0;
+        [[v(0), v(1)], [v(2), v(3)], [v(4), v(5)], [v(6), v(7)]]
+    }
+
+    /// These `s` times their size.
+    pub fn scaled(&self, s: f32) -> Radii {
+        Radii::new(self.get().map(|r| r.map(|v| v * s)))
+    }
 }
 
 /// Where an inset shadow's clear middle is, from its quad's rect (logical px).
@@ -1184,6 +1253,11 @@ pub struct PathItem {
     pub origin: (f32, f32),
     pub scale: f32,
     pub color: Rgba,
+    /// A gradient under its colour, which is then transparent: laid out across
+    /// its geometry's bounds in path units, its lengths path units too, so it
+    /// scales with the shape. A stroke's is across the same box, not the
+    /// stroke's own.
+    pub gradient: Option<Arc<Gradient>>,
     /// Filled, or stroked.
     pub paint: Paint,
     /// Where it draws: its curves' box, placed (and a stroke's reach round it).
@@ -1198,6 +1272,7 @@ impl PartialEq for PathItem {
             && self.origin == o.origin
             && self.scale == o.scale
             && self.color == o.color
+            && self.gradient == o.gradient
             && self.paint == o.paint
             && self.rect == o.rect
             && self.clip == o.clip
@@ -1287,9 +1362,15 @@ pub struct ImageItem {
     /// The part of the picture drawn over `rect`, in fractions of its width and
     /// height: all of it ([`Rect::UNIT`]) unless `fit: cover` crops it.
     pub uv: Rect,
+    /// Quarter turns clockwise, 0 to 3, the picture is drawn turned by: an
+    /// image node's `turn`. `uv` is a part of the turned picture.
+    pub turn: u8,
     /// Or a shader node's effect, rendered for the node first (see
     /// [`crate::shader`]); `blob` then only names its texture.
     pub shader: Option<std::sync::Arc<crate::shader::ShaderSpec>>,
+    /// Or a group with effects, drawn into a texture first (see
+    /// [`crate::groups`]); `blob` then only names it.
+    pub group: Option<Arc<crate::groups::Group>>,
 }
 
 /// Everything under one child of the root draws as one layer: its rects, then its
@@ -1314,6 +1395,31 @@ pub struct Layer {
     /// [`crate::transform`]). A group with a transform starts a layer part of
     /// its own, and what follows it in the window another.
     pub transform: Option<crate::transform::Affine>,
+    /// What a canvas with many children draws through its view: set on each part
+    /// of the window holding the canvas's children, so the canvas can go on a
+    /// display plane of its own (see [`crate::canvas_plane`]). It changes nothing
+    /// drawn.
+    pub canvas: Option<CanvasPart>,
+    /// Drawn through a canvas being zoomed: its curves may be drawn soft, from
+    /// what was kept at another zoom (see [`crate::stills`]), until it settles.
+    /// 0 if not. Once the view stops, it counts the frames its curves are drawn
+    /// sharp over, so each differs from the last and is drawn.
+    pub zooming: u32,
+}
+
+/// The canvas a layer part draws the children of (see [`Layer::canvas`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CanvasPart {
+    /// The canvas node.
+    pub node: NodeId,
+    /// Where the canvas shows (its rectangle within what clips it), as the
+    /// layer's own transform places it: logical px, moved as the layer is.
+    pub shown: Rect,
+    /// The same in its children's coordinates: what they may draw in, as the
+    /// walk clips them (see [`crate::canvas::child_clip`]).
+    pub clip: Rect,
+    /// A pinch or zoom is under way: the view may change again soon.
+    pub zooming: bool,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -1368,6 +1474,8 @@ impl Scene {
             ghosts: Vec::new(),
             generation: 0,
             canvas_index: RefCell::new(HashMap::default()),
+            blending: HashSet::default(),
+            objects: HashMap::default(),
         }
     }
 
@@ -1632,6 +1740,9 @@ impl Scene {
     fn prop_value(&self, id: NodeId, prop: &str, v: Option<&Value>) -> Option<Val> {
         // A transform prop that isn't set is where it does nothing, so a group
         // can turn from upright.
+        if v.is_none() && prop == "opacity" {
+            return Some(Val::Num(1.0));
+        }
         if v.is_none() && crate::transform::PROPS.contains(&prop) {
             let rest = if prop.starts_with("scale") {
                 1.0
@@ -1644,7 +1755,7 @@ impl Scene {
         }
         let v = v?;
         match (prop, v) {
-            ("x" | "y", _) => v.as_f64().map(|n| Val::Num(n as f32)),
+            ("x" | "y" | "opacity", _) => v.as_f64().map(|n| Val::Num(n as f32)),
             (p, _) if crate::transform::PROPS.contains(&p) => v.as_f64().map(|n| Val::Num(n as f32)),
             ("gradient" | "border_gradient", Value::Array(_)) => {
                 crate::draw::gradient_colors(v, &self.style(id)).map(|c| Val::colors(&c))
@@ -2463,6 +2574,52 @@ impl Scene {
         }
     }
 
+    /// Changes html node `id`'s page with `change`, which says whether it
+    /// changed anything: if so, the page is laid out again. The page's tree
+    /// is the app's, so this changes a copy; setting the doc again starts
+    /// from the app's tree.
+    fn change_html(&mut self, id: NodeId, change: impl FnOnce(&mut simplehtml::Doc) -> bool) {
+        let Some(doc) = self.html_docs.get_mut(&id) else { return };
+        let mut copy = (**doc).clone();
+        if change(&mut copy) {
+            *doc = Arc::new(copy);
+            self.html_laid.remove(&id);
+        }
+    }
+
+    /// Tells html node `id`'s page which of its hosts the app draws its own
+    /// widgets in (#1042): one for each of its children that names a host by
+    /// its `host` prop, in the page's order, so three children named
+    /// `rating` take the first three. Their fallback isn't drawn.
+    fn rehost(&mut self, id: NodeId) {
+        let Some(node) = self.nodes.get(&id).filter(|n| n.kind == NodeKind::Html) else { return };
+        let mut wanted: HashMap<&str, usize> = HashMap::default();
+        for c in &node.children {
+            if let Some(name) = self.nodes.get(c).and_then(|n| n.props.get("host")).and_then(Value::as_str) {
+                *wanted.entry(name).or_default() += 1;
+            }
+        }
+        let Some(doc) = self.html_docs.get(&id) else { return };
+        let hosted: Vec<simplehtml::NodeId> = doc
+            .hosts
+            .iter()
+            .filter(|h| {
+                wanted.get_mut(h.name.as_str()).is_some_and(|n| {
+                    let left = *n > 0;
+                    *n = n.saturating_sub(1);
+                    left
+                })
+            })
+            .map(|h| h.node)
+            .collect();
+        if hosted != doc.hosted {
+            self.change_html(id, |doc| {
+                doc.set_hosted(hosted);
+                true
+            });
+        }
+    }
+
     /// Opens or closes `<details>` node `details` of html node `id`'s page,
     /// as choosing its summary does. The page's tree is the app's, so this
     /// changes a copy, which the page is laid out again from; setting the
@@ -2496,18 +2653,30 @@ impl Scene {
     /// transformed group or a canvas, its rect and clip are in the coordinates
     /// that transform maps onto the screen.
     pub fn paint_order_through(&self, root: NodeId) -> Vec<(NodeId, Rect, Rect, Affine)> {
+        self.paint_order_near(root, None)
+    }
+
+    /// [`Scene::paint_order_through`], leaving out what can't be under (`x`, `y`)
+    /// on screen: no node there is missing, but some not there may be listed. Far
+    /// cheaper over a window of thousands of nodes, for a hover.
+    pub fn paint_order_at(&self, root: NodeId, x: f32, y: f32) -> Vec<(NodeId, Rect, Rect, Affine)> {
+        self.paint_order_near(root, Some((x, y)))
+    }
+
+    fn paint_order_near(&self, root: NodeId, at: Option<(f32, f32)>) -> Vec<(NodeId, Rect, Rect, Affine)> {
         let mut top = root;
         while let Some(p) = self.parent(top).filter(|&p| p != ROOT) {
             top = p;
         }
         let mut out = Vec::new();
-        self.walk(
+        self.walk_at(
             top,
             SCREEN,
             None,
             Rect::INFINITE,
             Affine::IDENTITY,
             false,
+            at,
             &mut |id, _, rect, clip, xf| {
                 if top == root || self.is_within(id, root) {
                     out.push((id, rect, clip, *xf));
@@ -2661,6 +2830,7 @@ impl Scene {
             for k in gone.keys() {
                 node.props.remove(k);
             }
+            self.note_blend(id);
             self.layout_marks.deep.insert(id);
             self.touch(id);
             let restyled = self.restyled_by(id, gone.keys());
@@ -2726,6 +2896,7 @@ impl Scene {
         if !visual {
             self.mark_layout(&op);
         }
+        self.note_name(&op);
         match op {
             SceneOp::Create { id, kind, mut props } => {
                 if id == ROOT {
@@ -2739,6 +2910,7 @@ impl Scene {
                     self.set_doc(id, &mut props);
                 }
                 self.nodes.insert(id, Node { kind, props, children: Vec::new(), parent: None });
+                self.note_blend(id);
             }
             SceneOp::Set { id, mut props } => {
                 if self.nodes.get(&id).is_some_and(|n| n.kind == NodeKind::Html) {
@@ -2746,15 +2918,41 @@ impl Scene {
                     if let Some(details) = props.remove("_toggle").and_then(|v| v.as_u64()) {
                         self.toggle_details(id, details);
                     }
+                    // A first-party page's dialogs and popovers (#1043): a
+                    // built-in command chosen, Escape, or a click outside.
+                    if let Some(button) = props.remove("_command").and_then(|v| v.as_u64()) {
+                        let viewport = props.remove("_viewport").and_then(|v| serde_json::from_value(v).ok());
+                        self.change_html(id, |doc| {
+                            doc.viewport = viewport.or(doc.viewport);
+                            u32::try_from(button).is_ok_and(|b| doc.run_command(b))
+                        });
+                    }
+                    if props.remove("_dismiss").is_some() {
+                        self.change_html(id, simplehtml::Doc::dismiss);
+                    }
+                    if props.remove("_hide_popovers").is_some() {
+                        self.change_html(id, simplehtml::Doc::hide_popovers);
+                    }
+                    self.rehost(id);
                 }
-                match self.nodes.get_mut(&id) {
-                    Some(node) => node.props.extend(props),
-                    None => log::warn!("set: unknown node {id}"),
+                let group = match self.nodes.get_mut(&id) {
+                    Some(node) => {
+                        node.props.extend(props);
+                        node.kind == NodeKind::Group
+                    }
+                    None => {
+                        log::warn!("set: unknown node {id}");
+                        false
+                    }
+                };
+                if group {
+                    self.note_blend(id);
                 }
             }
             SceneOp::Insert { parent, child, index } => {
                 self.insert(parent, child, index);
                 self.rescope_in(child);
+                self.rehost(parent);
             }
             SceneOp::Remove { parent, child } => {
                 if let Some(p) = self.nodes.get_mut(&parent) {
@@ -2763,8 +2961,15 @@ impl Scene {
                 if let Some(c) = self.nodes.get_mut(&child) {
                     c.parent = None;
                 }
+                self.rehost(parent);
             }
-            SceneOp::Destroy { id } => self.destroy(id),
+            SceneOp::Destroy { id } => {
+                let parent = self.nodes.get(&id).and_then(|n| n.parent);
+                self.destroy(id);
+                if let Some(parent) = parent {
+                    self.rehost(parent);
+                }
+            }
             SceneOp::Listen { .. } => {
                 // Event routing back over the bus arrives with the bus in M2.
             }
@@ -2897,6 +3102,10 @@ impl Scene {
         }
         let Some(node) = self.nodes.remove(&id) else { return };
         self.canvas_index.get_mut().remove(&id);
+        self.blending.remove(&id);
+        if let Some(name) = node.props.get("object").and_then(Value::as_str) {
+            self.unname(id, name);
+        }
         self.html_docs.remove(&id);
         self.html_laid.remove(&id);
         self.style_marks.get_mut().gone.push(id);
@@ -3083,104 +3292,579 @@ impl Scene {
         styles: &HashMap<NodeId, Style>,
         out: &mut Vec<Layer>,
     ) -> Option<Rect> {
+        self.layers_under(child, origin, styles, out, None)
+    }
+
+    /// All that's on canvas `canvas`, drawn at its own size: not only what its view
+    /// shows, and nothing over it (see [`crate::export`]).
+    pub(crate) fn canvas_layers(&self, canvas: NodeId, sizes: &crate::export::Sizes) -> Vec<Layer> {
+        let mut out = Vec::new();
+        self.layers_under(canvas, (0.0, 0.0), &self.styles(), &mut out, Some(sizes));
+        out
+    }
+
+    /// [`Scene::child_layers`], or with `apart`, what's on a canvas, `child`, alone,
+    /// the pictures of those sizes drawn as loaded.
+    fn layers_under(
+        &self,
+        child: NodeId,
+        origin: (f32, f32),
+        styles: &HashMap<NodeId, Style>,
+        out: &mut Vec<Layer>,
+        apart: Option<&crate::export::Sizes>,
+    ) -> Option<Rect> {
         let root = &styles[&ROOT];
         // The screen, moved so the child's place lands on (0, 0).
         let screen = Rect { x: SCREEN.x - origin.0, y: SCREEN.y - origin.1, ..SCREEN };
         let mut frame = None;
-        let mut layer = Layer { key: (child, 0), ..Layer::default() };
+        let mut drawing = Drawing::new(child);
+        let isolated = self.isolated(child);
         // A window's or menu's surface, whose outer shadows the frame casts.
         let surface = self.nodes.get(&child).and_then(|n| self.shadow_surface(n));
-        self.walk(
-            child,
-            screen,
-            None,
-            Rect::INFINITE,
-            Affine::IDENTITY,
-            false,
-            &mut |id, node, rect, clip, xf| {
-                if id == child {
-                    frame = Some(rect);
-                    // A window's or menu's shadow goes under everything in it: its
-                    // layer's first quad. Its rect takes the layer's extent out past the
-                    // frame, so damage, buffers and window animations cover it with no
-                    // more said.
-                    layer.quads.extend(self.cast_shadow(node, rect, styles));
+        // Canvases whose children the renderer may keep the pixels of, with the
+        // transform their children draw through (see [`CanvasPart`]).
+        let mut canvases: HashMap<NodeId, (CanvasPart, Affine)> = HashMap::default();
+        // The canvas being edited that's being drawn, and what's to go over it.
+        let mut editing: Option<(NodeId, Vec<Layer>)> = None;
+        let mut visit = |id: NodeId, node: &Node, rect: Rect, clip: Rect, xf: &Affine| {
+            let ready = apart.and_then(|sizes| crate::export::loaded(node, sizes));
+            let node = ready.as_ref().unwrap_or(node);
+            if let Some((_, over)) = editing.take_if(|(canvas, _)| !self.within(id, *canvas)) {
+                drawing.over(over);
+            }
+            if id == child {
+                frame = Some(rect);
+                // A window's or menu's shadow goes under everything in it: its
+                // layer's first quad. Its rect takes the layer's extent out past the
+                // frame, so damage, buffers and window animations cover it with no
+                // more said.
+                drawing.layer.quads.extend(self.cast_shadow(node, rect, styles));
+            }
+            // Out of the groups with effects it isn't in, and into the mask it is.
+            if !drawing.frames.is_empty() {
+                drawing.leave(|group| self.within(id, group));
+                let parent = self.parent(id).filter(|p| self.nodes[p].children.first() == Some(&id));
+                if parent.is_some_and(|p| drawing.masked_by(p)) {
+                    drawing.enter(id, None, rect, clip, xf);
                 }
-                // A layer's text draws over all its quads, so a dialog, which must
-                // cover its window's text too, starts a layer of its own.
-                // Likewise what a transformed group holds, which draws through its
-                // transform, and what comes after it, which doesn't.
-                let transform = (!xf.is_identity()).then_some(*xf);
-                if node.kind == NodeKind::Dialog || transform != layer.transform {
-                    let next = Layer { key: (child, layer.key.1 + 1), transform, ..Layer::default() };
-                    let done = std::mem::replace(&mut layer, next);
-                    if done.items() > 0 || done.key.1 == 0 {
-                        out.push(done);
-                    } else {
-                        // Nothing in it: the next part takes its number.
-                        layer.key.1 = done.key.1;
-                    }
-                }
-                let style = styles.get(&id).unwrap_or(root);
-                let mut moving = self.anim.borrow().moving(id).then(|| self.moving_style(id, style));
-                if Some(id) == surface {
-                    let mut own = moving.take().unwrap_or_else(|| style.clone());
-                    own.shadow = own.shadow.map(|l| l.inset_only()).filter(|l| !l.is_empty());
-                    moving = Some(own);
-                }
-                let style = moving.as_ref().unwrap_or(style);
-                let before = (layer.quads.len(), layer.texts.len(), layer.images.len(), layer.paths.len());
-                if node.kind == NodeKind::Html {
-                    let laid = self.html_laid.get(&id).map(|l| l.for_theme(&node.props, style));
-                    crate::html::draw(id, &node.props, laid, rect, clip, style, &mut layer)
-                } else {
-                    let parts = self.parts(id, node);
-                    crate::draw::draw(id, node, rect, clip, style, parts.as_ref(), &mut layer)
-                }
-                // A layer draws its rects and images, then its paths, then its text.
-                // So a path over text drawn before it, or rects or images over a
-                // path, start a layer part of their own, holding what this node drew.
-                let (q, t, i, p) = before;
-                let over_text = layer.paths.len() > p && t > 0;
-                let over_path = (layer.quads.len() > q || layer.images.len() > i) && p > 0;
-                if over_text || over_path {
-                    let next = Layer {
-                        key: (child, layer.key.1 + 1),
-                        transform: layer.transform,
-                        quads: layer.quads.split_off(q),
-                        texts: layer.texts.split_off(t),
-                        images: layer.images.split_off(i),
-                        paths: layer.paths.split_off(p),
-                        ..Layer::default()
-                    };
-                    out.push(std::mem::replace(&mut layer, next));
-                }
-            },
-        );
-        out.push(layer);
+            }
+            let (xf0, within) = (xf, drawing.through(xf));
+            let xf = &within;
+            // A layer's text draws over all its quads, so a dialog, which must
+            // cover its window's text too, starts a layer of its own.
+            // Likewise what a transformed group holds, which draws through its
+            // transform, and what comes after it, which doesn't.
+            let transform = (!xf.is_identity()).then_some(*xf);
+            // A canvas's children start a part of their own, marked with it, so
+            // long as they draw through its view alone (not a turned group).
+            let canvas = self
+                .canvas_of(id)
+                .and_then(|c| canvases.get(&c))
+                .filter(|(_, through)| *through == *xf0)
+                .map(|(part, _)| *part)
+                .filter(|_| drawing.frames.is_empty());
+            let layer = &mut drawing.layer;
+            if node.kind == NodeKind::Dialog
+                || transform != layer.transform
+                || canvas.map(|c| c.node) != layer.canvas.map(|c| c.node)
+            {
+                drawing.part(transform, canvas);
+            }
+            if transform.is_some()
+                && let Some(c) = self.canvas_of(id).and_then(|c| self.nodes.get(&c))
+            {
+                drawing.layer.zooming = zooming_of(&c.props);
+            }
+            // A group with effects draws into a texture of its own, and so does
+            // what a group that blends with what's under it is in.
+            let spec = if node.kind == NodeKind::Group { crate::groups::Spec::of(&node.props) } else { None };
+            if let Some(spec) =
+                spec.or_else(|| isolated.contains(&id).then_some(crate::groups::Spec::ISOLATED))
+            {
+                drawing.enter(id, Some(spec), rect, clip, xf0);
+            }
+            let layer = &mut drawing.layer;
+            let style = styles.get(&id).unwrap_or(root);
+            let mut moving = self.anim.borrow().moving(id).then(|| self.moving_style(id, style));
+            if Some(id) == surface {
+                let mut own = moving.take().unwrap_or_else(|| style.clone());
+                own.shadow = own.shadow.map(|l| l.inset_only()).filter(|l| !l.is_empty());
+                moving = Some(own);
+            }
+            let style = moving.as_ref().unwrap_or(style);
+            let before = (layer.quads.len(), layer.texts.len(), layer.images.len(), layer.paths.len());
+            if node.kind == NodeKind::Html {
+                let laid = self.html_laid.get(&id).map(|l| l.for_theme(&node.props, style));
+                crate::html::draw(id, &node.props, laid, rect, clip, style, layer)
+            } else {
+                let parts = self.parts(id, node);
+                crate::draw::draw(id, node, rect, clip, style, parts.as_ref(), layer)
+            }
+            // A layer draws its rects and images, then its paths, then its text.
+            // So a path over text drawn before it, or rects or images over a
+            // path, start a layer part of their own, holding what this node drew.
+            let (q, t, i, p) = before;
+            let over_text = layer.paths.len() > p && t > 0;
+            let over_path = (layer.quads.len() > q || layer.images.len() > i) && p > 0;
+            // Likewise rects over a group drawn as an image.
+            let over_group = layer.quads.len() > q && layer.images[..i].iter().any(|i| i.group.is_some());
+            if over_text || over_path || over_group {
+                let next = Layer {
+                    key: (layer.key.0, layer.key.1 + 1),
+                    transform: layer.transform,
+                    canvas: layer.canvas,
+                    zooming: layer.zooming,
+                    quads: layer.quads.split_off(q),
+                    texts: layer.texts.split_off(t),
+                    images: layer.images.split_off(i),
+                    paths: layer.paths.split_off(p),
+                    ..Layer::default()
+                };
+                drawing.done.push(std::mem::replace(layer, next));
+            }
+            if node.kind == NodeKind::Canvas
+                && apart.is_none()
+                && let Some(part) = self.canvas_part(id, node, rect, clip, xf0)
+            {
+                canvases.insert(id, part);
+            }
+            if node.kind == NodeKind::Canvas && apart.is_none() && node.props.contains_key("edit") {
+                let over = self.draw_editing(id, style, origin, xf0.bounds(rect.intersect(&clip)));
+                editing = Some((id, over));
+            }
+        };
+        let all = Rect::INFINITE;
+        if apart.is_some() {
+            for &c in self.nodes.get(&child).map_or(&[][..], |n| &n.children) {
+                let none = Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
+                self.walk(c, none, None, all, Affine::IDENTITY, false, &mut visit);
+            }
+        } else {
+            self.walk(child, screen, None, all, Affine::IDENTITY, false, &mut visit);
+        }
+        if let Some((_, over)) = editing {
+            drawing.over(over);
+        }
+        drawing.leave(|_| false);
+        out.append(&mut drawing.done);
+        out.push(drawing.layer);
         frame
+    }
+
+    /// Whether `id` is `group` or in it.
+    fn within(&self, mut id: NodeId, group: NodeId) -> bool {
+        while id != group {
+            match self.parent(id) {
+                Some(p) => id = p,
+                None => return false,
+            }
+        }
+        true
+    }
+
+    /// Note whether node `id` blends with what's under it.
+    fn note_blend(&mut self, id: NodeId) {
+        let blends = self.nodes.get(&id).is_some_and(|n| {
+            n.kind == NodeKind::Group && crate::groups::blend_of(&n.props) != crate::groups::Blend::Normal
+        });
+        if blends {
+            self.blending.insert(id);
+        } else if !self.blending.is_empty() {
+            self.blending.remove(&id);
+        }
+    }
+
+    /// Note the `object` name `op`, about to be applied, gives a node.
+    fn note_name(&mut self, op: &SceneOp) {
+        let (SceneOp::Create { id, props, .. } | SceneOp::Set { id, props }) = op else { return };
+        let Some(name) = props.get("object") else { return };
+        // One made again under its old id is destroyed first, and unnamed with it.
+        if let Some(was) = self.nodes.get(id).and_then(|n| n.props.get("object")).and_then(Value::as_str) {
+            let was = was.to_owned();
+            self.unname(*id, &was);
+            if let Some(n) = self.nodes.get_mut(id) {
+                n.props.remove("object");
+            }
+        }
+        if let Some(name) = name.as_str() {
+            self.objects.entry(name.to_owned()).or_default().push(*id);
+        }
+    }
+
+    fn unname(&mut self, id: NodeId, name: &str) {
+        if let Some(ids) = self.objects.get_mut(name) {
+            ids.retain(|i| *i != id);
+            if ids.is_empty() {
+                self.objects.remove(name);
+            }
+        }
+    }
+
+    /// The object named `name` on canvas `canvas`.
+    pub fn object_named(&self, canvas: NodeId, name: &str) -> Option<NodeId> {
+        self.objects.get(name)?.iter().copied().find(|&id| self.canvas_of(id) == Some(canvas))
+    }
+
+    /// Where node `id` is placed (its parent's space: see [`Placed`]), or `None`
+    /// if it isn't in the scene or isn't shown. Found from the node up, not by
+    /// walking the scene.
+    pub fn placed(&self, id: NodeId) -> Option<Placed> {
+        let node = self.nodes.get(&id)?;
+        let moving;
+        let node = if self.anim.borrow().moving(id) {
+            moving = self.moving_node(id, node);
+            &moving
+        } else {
+            node
+        };
+        if node.props.get("hidden").and_then(Value::as_bool) == Some(true) {
+            return None;
+        }
+        let parent = node.parent?;
+        let (inner, xf, forced) = if parent == ROOT {
+            (SCREEN, Affine::IDENTITY, None)
+        } else {
+            let up = self.placed(parent)?;
+            let p = self.nodes.get(&parent)?;
+            let r = up.rect;
+            let xf = up.through();
+            match p.kind {
+                NodeKind::Canvas => {
+                    let view = crate::canvas::view(&p.props, r.w, r.h);
+                    (r, crate::canvas::transform(view, r).then(&xf), None)
+                }
+                // A virtual list places its rows itself.
+                NodeKind::Vlist => {
+                    let body = crate::table::body(r, &p.props, self.table_metrics(parent));
+                    let h = num(&p.props, "row_height", 28.0).max(1.0);
+                    let row = Rect {
+                        x: 0.0,
+                        y: num(&node.props, "index", 0.0) * h,
+                        w: crate::table::content_width(&p.props, r.w),
+                        h,
+                    };
+                    let (sx, sy) = (crate::table::scroll_x(&p.props, r), num(&p.props, "_scroll", 0.0));
+                    (Rect { x: body.x - sx, y: body.y - sy, ..body }, xf, Some(row))
+                }
+                _ => (Rect { y: r.y - num(&p.props, "_scroll", 0.0), ..r }, xf, None),
+            }
+        };
+        let local = self.place(id, node, inner, forced);
+        let rect = Rect { x: inner.x + local.x, y: inner.y + local.y, ..local };
+        let own = if node.kind == NodeKind::Group { Affine::of(&node.props, rect) } else { None };
+        Some(Placed { rect, corner: (inner.x, inner.y), own: own.unwrap_or(Affine::IDENTITY), outer: xf })
+    }
+
+    /// Object `id`'s pose, and where it is.
+    pub fn pose(&self, id: NodeId) -> Option<(crate::objects::Pose, Placed)> {
+        let (n, at) = (self.nodes.get(&id)?, self.placed(id)?);
+        Some((crate::objects::Pose::of(n.kind, &n.props, at.rect), at))
+    }
+
+    /// The path whose points object `id` is edited by: itself, or the first path
+    /// in it with its data in `d`; its shape, and what maps it onto the screen.
+    pub fn shape_of(&self, id: NodeId) -> Option<(NodeId, Arc<crate::paths::Geometry>, Affine)> {
+        let n = self.nodes.get(&id)?;
+        let d = (n.kind == NodeKind::Path).then(|| n.props.get("d")).flatten();
+        let Some(d) = d.and_then(Value::as_str) else {
+            return n.children.iter().find_map(|&c| self.shape_of(c));
+        };
+        let at = self.placed(id)?;
+        let (s, (ox, oy)) = crate::paths::placement(crate::draw::view_box(&n.props), at.rect);
+        let map = Affine::scale(s, s).then(&Affine::translate(ox, oy)).then(&at.through());
+        Some((id, crate::paths::inline(d).ok()?, map))
+    }
+
+    /// Whether screen point (`x`, `y`), in node `id`'s box, is on what it draws: a
+    /// path only by its shape, its lines `slop` screen px wider each side. Anything
+    /// else is on all its box.
+    pub fn on_shape(&self, id: NodeId, x: f32, y: f32, slop: f32) -> bool {
+        let Some(n) = self.nodes.get(&id) else { return false };
+        if n.kind != NodeKind::Path {
+            return true;
+        }
+        let p = &n.props;
+        let (Some(g), Some(at)) = (crate::draw::path_geometry(p), self.placed(id)) else { return false };
+        let (s, (ox, oy)) = crate::paths::placement(crate::draw::view_box(p), at.rect);
+        let map = Affine::scale(s, s).then(&Affine::translate(ox, oy)).then(&at.through());
+        let Some((px, py)) = map.inverse().map(|i| i.apply(x, y)) else { return false };
+        let given = |k: &str| p.get(k).and_then(Value::as_str);
+        let stroked = given("stroke").is_some_and(|s| s != "none");
+        let filled = given("fill") != Some("none") && (given("fill").is_some() || !stroked);
+        if filled && g.covers(px, py, given("fill_rule") == Some("evenodd")) {
+            return true;
+        }
+        let width = if stroked { crate::draw::stroke_of(p).width / 2.0 } else { 0.0 };
+        let slop = slop / map.stretch().0.max(1e-6);
+        (stroked || slop > 0.0) && g.within(px, py, width + slop)
+    }
+
+    /// Whether a group node `id` is in, or is, is clipped to a path (`clip_path`)
+    /// that leaves out screen point (`x`, `y`).
+    pub fn clipped_out(&self, id: NodeId, x: f32, y: f32) -> bool {
+        let mut at = Some(id);
+        while let Some(i) = at {
+            let Some(n) = self.nodes.get(&i) else { return false };
+            if n.kind == NodeKind::Group
+                && let Some(d) = n.props.get("clip_path").and_then(Value::as_str)
+                && let (Ok(g), Some(placed)) = (crate::paths::inline(d), self.placed(i))
+            {
+                let r = placed.rect;
+                let even_odd = n.props.get("clip_rule").and_then(Value::as_str) == Some("evenodd");
+                let inside = placed.through().inverse().is_some_and(|inv| {
+                    let (x, y) = inv.apply(x, y);
+                    g.covers(x - r.x, y - r.y, even_odd)
+                });
+                if !inside {
+                    return true;
+                }
+            }
+            at = n.parent;
+        }
+        false
+    }
+
+    /// What's selected on canvas `id`, as names and nodes: those still there.
+    pub fn selected_objects(&self, id: NodeId) -> Vec<(String, NodeId)> {
+        let p = self.nodes.get(&id).map(|n| &n.props);
+        let list = p.and_then(|p| p.get("_selected").or_else(|| p.get("selected"))).and_then(Value::as_array);
+        list.into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter_map(|name| Some((name.to_owned(), self.object_named(id, name)?)))
+            .collect()
+    }
+
+    /// The object on canvas `id` whose points are being edited.
+    pub fn points_object(&self, id: NodeId) -> Option<(String, NodeId)> {
+        let p = &self.nodes.get(&id)?.props;
+        let name = p.get("_points").or_else(|| p.get("points"))?.as_str()?;
+        Some((name.to_owned(), self.object_named(id, name)?))
+    }
+
+    /// Draw what editing canvas `id` shows over it: guides, what's snapped to, the
+    /// boxes and handles of what's selected, or a path's points. `shown` is where
+    /// the canvas is on screen, less `origin`, which everything is drawn less too.
+    fn draw_editing(&self, id: NodeId, style: &Style, origin: (f32, f32), shown: Rect) -> Vec<Layer> {
+        use crate::objects::{Frame, Handle, Ink, Knob, Options};
+        let Some(p) = self.nodes.get(&id).map(|n| &n.props) else { return Vec::new() };
+        let Some(options) = Options::of(p) else { return Vec::new() };
+        let Some(at) = self.placed(id) else { return Vec::new() };
+        let accent = style.resolve("$accent").unwrap_or(Rgba([0x2f, 0x80, 0xed, 255]));
+        let less = Affine::translate(-origin.0, -origin.1);
+        let mut ink = Ink::new(shown);
+        // The document, from its corner, on screen.
+        let doc = crate::objects::document(p, &at).then(&less);
+        // As far as it's shown: lines longer than that would lose their places.
+        let Some(view) = doc.inverse().map(|i| i.bounds(shown)) else { return Vec::new() };
+        let (l, t, r, b) = (view.x, view.y, view.x + view.w, view.y + view.h);
+        let rule = |ink: &mut Ink, x: Option<f32>, y: Option<f32>, color| {
+            if let Some(x) = x {
+                ink.line(doc.apply(x, t), doc.apply(x, b), 1.0, color);
+            }
+            if let Some(y) = y {
+                ink.line(doc.apply(l, y), doc.apply(r, y), 1.0, color);
+            }
+        };
+        let faint = Rgba([accent.0[0], accent.0[1], accent.0[2], 110]);
+        options.guides.0.iter().for_each(|&x| rule(&mut ink, Some(x), None, faint));
+        options.guides.1.iter().for_each(|&y| rule(&mut ink, None, Some(y), faint));
+        if let Some(s) = p.get("_snap").and_then(Value::as_array) {
+            let n = |i: usize| s.get(i).and_then(Value::as_f64).map(|v| v as f32);
+            rule(&mut ink, n(0), n(1), SNAP_LINE);
+        }
+        let white = Rgba([255, 255, 255, 255]);
+        let mut paths = Vec::new();
+        if let Some((path, geometry, map)) =
+            self.points_object(id).and_then(|(_, object)| self.shape_of(object))
+        {
+            let map = map.then(&less);
+            // Its line, a pixel wide, then the picked point's arms, then its points.
+            if let Some(clip) = map.inverse().map(|i| i.bounds(shown)) {
+                paths.push(PathItem {
+                    node: path,
+                    rect: geometry.bounds.expand(1.0),
+                    origin: (0.0, 0.0),
+                    scale: 1.0,
+                    color: accent,
+                    gradient: None,
+                    paint: Paint::Stroke(Arc::new(crate::paths::Stroke {
+                        width: 0.0,
+                        ..crate::paths::Stroke::default()
+                    })),
+                    clip,
+                    geometry: geometry.clone(),
+                });
+            }
+            let place = |v: kurbo::Point| map.apply(v.x as f32, v.y as f32);
+            let nodes = crate::objects::nodes(&geometry.path);
+            let picked = p.get("_point").and_then(Value::as_u64).and_then(|i| nodes.get(i as usize));
+            let arms = picked.map(|n| crate::objects::shown_arms(&geometry.path, n)).unwrap_or_default();
+            for (n, hub) in &arms {
+                ink.line(place(n.at), place(*hub), 1.0, accent);
+            }
+            let above = ink.above();
+            let on = |n: &crate::objects::Node| picked.is_some_and(|p| (p.el, p.part) == (n.el, n.part));
+            for n in nodes.iter().filter(|n| n.on_curve()).take(crate::objects::MAX_POINTS) {
+                let fill = if on(n) { accent } else { white };
+                ink.knob(place(n.at), 0.0, Knob::square(fill, accent), above);
+            }
+            for (n, _) in &arms {
+                let fill = if on(n) { accent } else { white };
+                ink.knob(place(n.at), 0.0, Knob::circle(fill, accent, 8.0), above);
+            }
+            let layer = Layer { transform: Some(map), paths, ..Layer::default() };
+            return std::iter::once(layer).chain(ink.layers().map(ink_layer)).collect();
+        }
+        let selected = self.selected_objects(id);
+        let mut frames = Vec::new();
+        let mut turns = true;
+        for (_, node) in &selected {
+            let Some((pose, at)) = self.pose(*node) else { continue };
+            turns &= pose.group;
+            let out = at.outer.then(&less);
+            frames.push(Frame(pose.corners().map(|(x, y)| out.apply(x, y))));
+        }
+        let several = frames.len() > 1;
+        for f in &frames {
+            ink.sides(f, if several { 1.0 } else { 1.5 }, accent);
+        }
+        let whole = match &frames[..] {
+            [] => return ink.layers().map(ink_layer).collect(),
+            [one] => *one,
+            _ => {
+                let all = Frame::upright(crate::objects::bounds(frames.iter().flat_map(|f| f.0)));
+                ink.sides(&all, 1.5, accent);
+                all
+            }
+        };
+        let handles = whole.handles(turns, several);
+        let turn = whole.handle(Handle::Turn);
+        if turns {
+            let [a, b, ..] = whole.0;
+            ink.line(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0), turn, 1.0, accent);
+        }
+        let above = ink.above();
+        let [a, b, ..] = whole.0;
+        let angle = (b.1 - a.1).atan2(b.0 - a.0).to_degrees();
+        for h in handles {
+            let knob = match h {
+                Handle::Turn => Knob::circle(white, accent, 10.0),
+                Handle::Scale(..) => Knob::square(white, accent),
+            };
+            ink.knob(whole.handle(h), angle, knob, above);
+        }
+        ink.layers().map(ink_layer).collect()
+    }
+
+    /// What each blending group in root child `child` blends within: the nearest
+    /// group with an effect or canvas it's in, or `child` itself. That's drawn into
+    /// a texture, which the group can be blended with (see [`crate::groups`]).
+    fn isolated(&self, child: NodeId) -> HashSet<NodeId> {
+        let mut out = HashSet::default();
+        for &id in self.blending.iter().filter(|&&id| id != child && self.within(id, child)) {
+            let mut at = self.parent(id);
+            while let Some(p) = at {
+                let Some(n) = self.nodes.get(&p) else { break };
+                let holds = n.kind == NodeKind::Canvas
+                    || (n.kind == NodeKind::Group && crate::groups::Spec::of(&n.props).is_some());
+                if holds || p == child {
+                    out.insert(p);
+                    break;
+                }
+                at = n.parent;
+            }
+        }
+        out
+    }
+
+    /// The canvas whose children `id` is among, or under: the nearest canvas
+    /// above it, unless a window or other root child comes first.
+    fn canvas_of(&self, id: NodeId) -> Option<NodeId> {
+        let mut at = self.nodes.get(&id)?.parent;
+        while let Some(p) = at {
+            let n = self.nodes.get(&p)?;
+            if n.kind == NodeKind::Canvas {
+                return Some(p);
+            }
+            if p == ROOT {
+                return None;
+            }
+            at = n.parent;
+        }
+        None
+    }
+
+    /// For canvas `id`, drawn at `rect` within `clip` through `xf`: what marks its
+    /// children's layer part, and the transform they draw through. `None` for a
+    /// canvas whose pixels aren't worth keeping: one with few children, or one
+    /// showing a page, which doesn't pan or zoom.
+    fn canvas_part(
+        &self,
+        id: NodeId,
+        node: &Node,
+        rect: Rect,
+        clip: Rect,
+        xf: &Affine,
+    ) -> Option<(CanvasPart, Affine)> {
+        let p = &node.props;
+        if !self.has_descendants(node, crate::canvas::PLANE_MIN) || crate::canvas::page(p).is_some() {
+            return None;
+        }
+        let view = crate::canvas::transform(crate::canvas::view(p, rect.w, rect.h), rect).then(xf);
+        let part = CanvasPart {
+            node: id,
+            shown: xf.bounds(rect.intersect(&clip)),
+            clip: crate::canvas::child_clip(p, rect, clip, &view),
+            zooming: zooming_of(p) > 0,
+        };
+        Some((part, view))
+    }
+
+    /// Whether `node` has at least `n` nodes under it, children's children too (a
+    /// canvas's children are often in a list: `each` makes a column of them).
+    /// Stops counting at `n`.
+    fn has_descendants(&self, node: &Node, n: usize) -> bool {
+        let mut count = 0;
+        let mut stack: Vec<NodeId> = node.children.clone();
+        while let Some(id) = stack.pop() {
+            count += 1;
+            if count >= n {
+                return true;
+            }
+            if let Some(child) = self.nodes.get(&id) {
+                stack.extend_from_slice(&child.children);
+            }
+        }
+        false
     }
 
     /// The topmost node in `root` (a root child, such as a window) under (`x`, `y`)
     /// for which `wanted` is true, by where it's drawn (stack layout and clipping
-    /// count). Pass the topmost window under the point, so covered nodes can't be hit.
+    /// count, and a path is only where its shape is). Pass the topmost window under the point, so covered nodes can't be hit.
     pub fn hit(&self, root: NodeId, x: f32, y: f32, wanted: impl Fn(NodeId) -> bool) -> Option<NodeId> {
         let mut found = None;
-        self.walk(
+        self.walk_at(
             root,
             SCREEN,
             None,
             Rect::INFINITE,
             Affine::IDENTITY,
             false,
+            Some((x, y)),
             &mut |id, _, rect, clip, xf| {
                 // Inside a transformed group, the point where it lands untransformed.
+                let (sx, sy) = (x, y);
                 let (x, y) = if xf.is_identity() {
                     (x, y)
                 } else {
                     xf.inverse().map_or((f32::NAN, 0.0), |i| i.apply(x, y))
                 };
-                if wanted(id) && rect.intersect(&clip).contains(x, y) {
+                if wanted(id)
+                    && rect.intersect(&clip).contains(x, y)
+                    && self.on_shape(id, sx, sy, 0.0)
+                    && !self.clipped_out(id, sx, sy)
+                {
                     found = Some(id);
                 }
             },
@@ -3227,6 +3911,26 @@ impl Scene {
         in_canvas: bool,
         visit: &mut dyn FnMut(NodeId, &Node, Rect, Rect, &Affine),
     ) {
+        self.walk_at(id, parent, forced, clip, xf, in_canvas, None, visit);
+    }
+
+    /// [`Scene::walk`], looking only for what's under point `at` on screen, if
+    /// given: children whose clip leaves the point out aren't visited, and the
+    /// clip passed down shrinks to the pixel round it, so a canvas looks up only
+    /// the children near it. A hit test over a window of thousands of nodes
+    /// visits a few dozen.
+    #[allow(clippy::too_many_arguments)]
+    fn walk_at(
+        &self,
+        id: NodeId,
+        parent: Rect,
+        forced: Option<Rect>,
+        clip: Rect,
+        xf: Affine,
+        in_canvas: bool,
+        at: Option<(f32, f32)>,
+        visit: &mut dyn FnMut(NodeId, &Node, Rect, Rect, &Affine),
+    ) {
         let Some(node) = self.nodes.get(&id) else { return };
         let moving;
         let node = if self.anim.borrow().moving(id) {
@@ -3267,15 +3971,16 @@ impl Scene {
             let view = crate::canvas::transform(crate::canvas::view(p, rect.w, rect.h), rect);
             let child_clip = crate::canvas::child_clip(p, rect, clip, &view);
             let xf = view.then(&xf);
+            let Some(child_clip) = near(child_clip, &xf, at) else { return };
             match self.canvas_children(id, node, rect, child_clip) {
                 Some(shown) => {
                     for i in shown {
-                        self.walk(node.children[i as usize], rect, None, child_clip, xf, true, visit);
+                        self.walk_at(node.children[i as usize], rect, None, child_clip, xf, true, at, visit);
                     }
                 }
                 None => {
                     for &c in &node.children {
-                        self.walk(c, rect, None, child_clip, xf, true, visit);
+                        self.walk_at(c, rect, None, child_clip, xf, true, at, visit);
                     }
                 }
             }
@@ -3296,6 +4001,7 @@ impl Scene {
             rect
         };
         let child_clip = if clips { clip.intersect(&shown) } else { clip };
+        let Some(child_clip) = near(child_clip, &xf, at) else { return };
         let scrolled = num(p, "_scroll", 0.0);
         // A table whose columns don't fit scrolls sideways too.
         let (scrolled_x, row_w) = if node.kind == NodeKind::Vlist {
@@ -3310,9 +4016,177 @@ impl Scene {
                 let index = self.nodes.get(&c).map_or(0.0, |n| num(&n.props, "index", 0.0));
                 Rect { x: 0.0, y: index * row_height, w: row_w, h: row_height }
             });
-            self.walk(c, inner, forced, child_clip, xf, false, visit);
+            self.walk_at(c, inner, forced, child_clip, xf, false, at, visit);
         }
     }
+}
+
+/// Where a node is (see [`Scene::placed`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placed {
+    /// Its box in its parent's space: the screen's, but for the transforms above.
+    pub rect: Rect,
+    /// Where its `x` 0, `y` 0 is there.
+    pub corner: (f32, f32),
+    /// Its own transform, and those above it, from its parent's space to the screen.
+    pub own: Affine,
+    pub outer: Affine,
+}
+
+impl Placed {
+    /// From its own space to the screen.
+    pub fn through(&self) -> Affine {
+        self.own.then(&self.outer)
+    }
+}
+
+/// The line showing what's snapped to: not the accent, so it isn't taken for a guide.
+const SNAP_LINE: Rgba = Rgba([0xe6, 0x3e, 0x8f, 255]);
+
+fn ink_layer((xf, quads): (Affine, Vec<QuadItem>)) -> Layer {
+    Layer { transform: (!xf.is_identity()).then_some(xf), quads, ..Layer::default() }
+}
+
+/// The layers of a root child as they're drawn: the parts done, the one being
+/// drawn, and the groups with effects it's in, each drawing parts of its own.
+struct Drawing {
+    layer: Layer,
+    done: Vec<Layer>,
+    frames: Vec<GroupFrame>,
+}
+
+/// A group with effects being drawn (see [`crate::groups`]), or a mask.
+struct GroupFrame {
+    id: NodeId,
+    /// `None` for the first child of a group with a mask, which is the mask.
+    spec: Option<crate::groups::Spec>,
+    rect: Rect,
+    clip: Rect,
+    /// What it's drawn through on screen, and back.
+    xf: Affine,
+    back: Affine,
+    /// What its mask drew, once it has.
+    mask: Option<Vec<Layer>>,
+    /// What's around it: the part being drawn, and those done.
+    layer: Layer,
+    done: Vec<Layer>,
+}
+
+impl Drawing {
+    fn new(child: NodeId) -> Drawing {
+        Drawing { layer: Layer { key: (child, 0), ..Layer::default() }, done: Vec::new(), frames: Vec::new() }
+    }
+
+    /// Start a part of the layer drawn through `transform`.
+    fn part(&mut self, transform: Option<Affine>, canvas: Option<CanvasPart>) {
+        let key = (self.layer.key.0, self.layer.key.1 + 1);
+        let zooming = if self.layer.transform == transform { self.layer.zooming } else { 0 };
+        let next = Layer { key, transform, canvas, zooming, ..Layer::default() };
+        let done = std::mem::replace(&mut self.layer, next);
+        if done.items() > 0 || done.key.1 == 0 {
+            self.done.push(done);
+        } else {
+            // Nothing in it: the next part takes its number.
+            self.layer.key.1 = done.key.1;
+        }
+    }
+
+    /// Draw `layers`, in the screen's space, over what's drawn so far.
+    fn over(&mut self, layers: Vec<Layer>) {
+        for l in layers {
+            let xf = self.through(&l.transform.unwrap_or(Affine::IDENTITY));
+            self.part((!xf.is_identity()).then_some(xf), None);
+            self.layer.quads = l.quads;
+            self.layer.paths = l.paths;
+        }
+        // What comes next starts one of its own.
+        if self.layer.items() > 0 {
+            self.part(None, None);
+        }
+    }
+
+    /// `xf`, from a node to the screen, as from it to the group being drawn.
+    fn through(&self, xf: &Affine) -> Affine {
+        match self.frames.last() {
+            Some(f) if f.xf == *xf => Affine::IDENTITY,
+            Some(f) => xf.then(&f.back),
+            None => *xf,
+        }
+    }
+
+    /// Whether the first child of `parent`, about to be drawn, is a mask: the group
+    /// being drawn's.
+    fn masked_by(&self, parent: NodeId) -> bool {
+        self.frames.last().is_some_and(|f| {
+            f.id == parent && f.mask.is_none() && f.spec.as_ref().is_some_and(|s| s.mask.is_some())
+        })
+    }
+
+    /// Draw what follows into group `id`, with effects `spec`, or as a mask.
+    fn enter(&mut self, id: NodeId, spec: Option<crate::groups::Spec>, rect: Rect, clip: Rect, xf: &Affine) {
+        let inside = Layer { key: (id, 0), ..Layer::default() };
+        self.frames.push(GroupFrame {
+            id,
+            spec,
+            rect,
+            clip,
+            xf: *xf,
+            back: xf.inverse().unwrap_or(Affine::IDENTITY),
+            mask: None,
+            layer: std::mem::replace(&mut self.layer, inside),
+            done: std::mem::take(&mut self.done),
+        });
+    }
+
+    /// Finish the groups being drawn that `holds` says don't hold what's next.
+    fn leave(&mut self, holds: impl Fn(NodeId) -> bool) {
+        while self.frames.last().is_some_and(|f| !holds(f.id)) {
+            let f = self.frames.pop().expect("there's one");
+            let mut layers = std::mem::replace(&mut self.done, f.done);
+            layers.push(std::mem::replace(&mut self.layer, f.layer));
+            layers.retain(|l| l.items() > 0);
+            let Some(spec) = f.spec else {
+                if let Some(group) = self.frames.last_mut() {
+                    group.mask = Some(layers);
+                }
+                continue;
+            };
+            let blends = spec.blend != crate::groups::Blend::Normal;
+            let Some(item) = crate::groups::item(f.id, spec, f.rect, f.clip, layers, f.mask) else {
+                continue;
+            };
+            // Over the paths and text before it; one that blends, alone.
+            let (transform, canvas) = (self.layer.transform, self.layer.canvas);
+            if blends || !self.layer.paths.is_empty() || !self.layer.texts.is_empty() {
+                self.part(transform, canvas);
+            }
+            self.layer.images.push(item);
+            if blends {
+                self.part(transform, canvas);
+            }
+        }
+    }
+}
+
+/// [`Layer::zooming`] of what's drawn through a canvas with props `p`.
+fn zooming_of(p: &Props) -> u32 {
+    p.get("_zooming").and_then(Value::as_u64).unwrap_or(0) as u32
+}
+
+/// The clip for the children of a node drawn through `xf`, when looking only for
+/// what's under `at` on screen: `None` when they can't hold the point (so the walk
+/// stops there), else the clip cut down to the pixel round it. Through a turned or
+/// slanted transform the clip is a box round the true one, so it isn't cut.
+fn near(clip: Rect, xf: &Affine, at: Option<(f32, f32)>) -> Option<Rect> {
+    let Some((x, y)) = at else { return Some(clip) };
+    if xf.b != 0.0 || xf.c != 0.0 {
+        return Some(clip);
+    }
+    let Some((x, y)) = xf.inverse().map(|i| i.apply(x, y)) else { return Some(clip) };
+    if !clip.contains(x, y) {
+        return None;
+    }
+    Some(clip.intersect(&Rect { x: x - 0.5, y: y - 0.5, w: 1.0, h: 1.0 }))
 }
 
 impl Scene {
@@ -3366,10 +4240,11 @@ impl Scene {
     /// rectangle on screen, `parent`. `forced` places it (a virtual list's rows).
     fn place(&self, id: NodeId, node: &Node, parent: Rect, forced: Option<Rect>) -> Rect {
         let own = rect_of(&node.props);
-        let in_flow = node
-            .parent
-            .and_then(|p| self.nodes.get(&p))
-            .is_some_and(|p| crate::layout::container_kind(p.kind));
+        let parent_kind = node.parent.and_then(|p| self.nodes.get(&p)).map(|p| p.kind);
+        // An app's widget in a page's host element is placed by layout, in
+        // the host's box (#1042).
+        let hosted = parent_kind == Some(NodeKind::Html) && node.props.contains_key("host");
+        let in_flow = hosted || parent_kind.is_some_and(crate::layout::container_kind);
         let mut local = match (forced, self.layout.get(&id)) {
             (Some(f), _) => f,
             // Laid out by its parent container.
@@ -3395,10 +4270,14 @@ impl Layer {
 
     /// A copy moved by (`dx`, `dy`). Clips that clip nothing ([`Rect::INFINITE`])
     /// stay as they are.
-    fn shifted(&self, dx: f32, dy: f32) -> Layer {
+    pub(crate) fn shifted(&self, dx: f32, dy: f32) -> Layer {
         let mut out = self.clone();
         if dx == 0.0 && dy == 0.0 {
             return out;
+        }
+        if let Some(c) = &mut out.canvas {
+            c.shown.x += dx;
+            c.shown.y += dy;
         }
         // Its items stay put inside its transform, which moves.
         if let Some(t) = &mut out.transform {
@@ -3554,6 +4433,41 @@ mod tests {
             h
         };
         assert_eq!(hit(&s, false), hit(&s, true));
+    }
+
+    #[test]
+    fn a_hit_test_visits_only_whats_near_the_point_and_finds_what_visiting_everything_does() {
+        let mut s = big_canvas(2000);
+        s.apply(SceneOp::Set { id: 1, props: props(json!({"_view": {"x": 2500, "y": 3100, "zoom": 0.5}})) });
+        // Every node, as an unhurried hit test would see it.
+        crate::canvas::INDEX_OFF.with(|o| o.set(true));
+        let all = s.paint_order_through(1);
+        crate::canvas::INDEX_OFF.with(|o| o.set(false));
+        let topmost = |x: f32, y: f32| {
+            all.iter()
+                .filter(|(id, rect, clip, xf)| {
+                    let (x, y) = if xf.is_identity() {
+                        (x, y)
+                    } else {
+                        xf.inverse().map_or((f32::NAN, 0.0), |i| i.apply(x, y))
+                    };
+                    *id != 1 && rect.intersect(clip).contains(x, y)
+                })
+                .map(|(id, ..)| *id)
+                .next_back()
+        };
+        let mut found = 0;
+        for i in 0..400 {
+            let (x, y) = (10.0 + (i % 20) as f32 * 40.0 + 3.3, 20.0 + (i / 20) as f32 * 30.0 + 1.7);
+            let hit = s.hit(1, x, y, |id| id != 1);
+            assert_eq!(hit, topmost(x, y), "at {x}, {y}");
+            found += usize::from(hit.is_some_and(|h| h != 2));
+            let near = s.paint_order_at(1, x, y).len();
+            assert!(near < 60, "{near} nodes visited at {x}, {y}, of {}", all.len());
+        }
+        assert!(found > 100, "the points land on children ({found})");
+        // Outside the canvas nothing inside it is visited.
+        assert_eq!(s.paint_order_at(1, 900.0, 700.0).len(), 1);
     }
 
     #[test]

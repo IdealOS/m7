@@ -51,6 +51,10 @@ const BUFFERS: usize = 3;
 /// How often, at most, to log how aliases were imported and reused.
 const ALIAS_REPORT: Duration = Duration::from_secs(30);
 
+/// How often to look whether the GPU has finished drawing a background for its
+/// plane (#716): a half-size snow frame takes the Pi 4 several milliseconds.
+const BACKGROUND_POLL: Duration = Duration::from_millis(2);
+
 /// Start or stop sharing to match what the user wants, tell the desktop of viewers
 /// connecting (it asks the user) and leaving, and carry out the user's answers.
 fn sync_share(share: &mut Option<Share>, desktop: &mut Desktop, display: &Display, opts: &ShareOptions) {
@@ -129,7 +133,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 let pitch = buffers.first().map_or(0, |b| b.2);
                 let (views, fds): (Vec<_>, Vec<_>) = buffers.into_iter().map(|(v, fd, _)| (v, fd)).unzip();
                 if opts.damage_alias {
-                    match Aliases::new(fds, pitch) {
+                    match Aliases::new(fds, pitch, h, alias::SCREEN_CLAIM) {
                         Ok(a) => aliases = Some(a),
                         Err(e) => log::info!("kms: {e}; partial frames drawn with scissors"),
                     }
@@ -201,6 +205,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 
     let background = Rgba::parse(demo::BACKGROUND).expect("valid color");
     let mut desktop = Desktop::new(w as f32, h as f32);
+    desktop.set_strip_uploads(Some(crate::decode::STRIP_BYTES));
     // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
     desktop.set_dmabuf_import(target.dmabuf_import);
 
@@ -257,6 +262,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // them off screen has happened (one on the video plane is read until then), as
     // (that flip's number, the frames).
     let mut held: Vec<(u64, Vec<crate::desktop::ReplacedFrame>)> = Vec::new();
+    // Snow on the background plane, as last drawn there: stepped on its own.
+    let mut plane_snow: Option<crate::bg_plane::PlaneBackground> = None;
+    // Why a big canvas last stayed on the GPU, logged when it changes.
+    let mut canvas_why: Option<&'static str> = None;
+    // Commits this second, those that drew a frame, and their costs' sum and
+    // most (ms): see "busy second" below.
+    let mut busy: (u32, u32, f64, f64) = (0, 0, 0.0, 0.0);
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -277,12 +289,34 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 log::info!("kms: {line}");
                 next_alias_report = now + ALIAS_REPORT;
             }
+            // A busy second (a pan, a drag): how many commits reached the display,
+            // how many drew a frame, and what each cost from the draw list to the
+            // commit, so the canvas plane compares with drawing on the GPU.
+            if busy.0 >= 5 {
+                log::info!(
+                    "kms: busy second: {} commits ({} drew a frame), mean {:.1} ms, max {:.1} ms",
+                    busy.0,
+                    busy.1,
+                    busy.2 / f64::from(busy.0),
+                    busy.3
+                );
+            }
+            busy = (0, 0, 0.0, 0.0);
+            if let Some(line) = display.canvas_report() {
+                log::info!("kms: {line}");
+            }
             next_hud = now + Duration::from_secs(1);
         }
 
         // Coasting scroll views, the window switcher's timeout, the clock; then
         // layout, which can change what's drawn.
         desktop.tick(display.next_vblank());
+        // Big pictures go up a strip a frame, then show (#373).
+        let waiting = desktop.held_uploads();
+        if !waiting.is_empty() {
+            let done = target.upload_ahead(&waiting, crate::decode::STRIP_BYTES);
+            desktop.uploaded(&done);
+        }
         if let Some(b) = &bridge {
             b.send(desktop.take_outs());
         }
@@ -353,12 +387,25 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             // changes), and out of what's drawn. One the plane can't show is put
             // back. Not with video on a plane (it may be in the window) or sharing.
             // The background on a plane under the frame (#108), drawn into its own
-            // buffer when it changes and left out of the frame. Not while sharing,
-            // which sends the frame's buffer, nor under snow, drawn with the frame.
+            // buffers at its own rate (snow too, at half size: #716) and left out
+            // of the frame. Not while sharing, which sends the frame's buffer.
             display.want_background_plane(desktop.background_plane());
-            let elsewhere = share.is_none()
-                && list.particles.is_none()
-                && display.prepare_background(&mut target, crate::render::backdrop(&list, (w, h), 1.0), 1.0);
+            let photo = desktop.background_photo();
+            let plane_bg = share
+                .is_none()
+                .then(|| crate::bg_plane::PlaneBackground::of(&list, (w, h), 1.0, photo))
+                .flatten();
+            let elsewhere = display.prepare_background(&mut target, plane_bg.as_ref(), 1.0);
+            if elsewhere {
+                crate::bg_plane::leave_out(&mut list, photo);
+            }
+            // Snow on its plane is cheap enough to fall at its own rate, also while
+            // a window is moved, and steps without the scene (plane_snow below).
+            let on_plane = plane_bg.filter(|_| elsewhere);
+            // Its pictures stay uploaded while frames leave them out.
+            target.hold(on_plane.as_ref().map(|b| b.list().layers).unwrap_or_default());
+            desktop.set_background_on_plane(on_plane.as_ref().map(|b| b.scale(1.0)));
+            plane_snow = on_plane.filter(|b| b.particles.is_some());
             if elsewhere != target.transparent_backdrop() {
                 target.set_transparent_backdrop(elsewhere);
                 // Each buffer redrawn whole: one cleared to transparent shows black
@@ -384,6 +431,36 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     None
                 };
             let window = lifted.map(|(show, _)| show);
+            // A canvas with many children nothing covers goes on a plane of its own:
+            // drawn into a buffer bigger than its view, panned by moving the plane's
+            // source and scaled up while a pinch zooms in, with only the strips
+            // coming into view and children that changed drawn. Zooming out, or
+            // one the plane can't show, is drawn on the GPU (#97). Not with video
+            // on a plane, or sharing.
+            let canvas_started = Instant::now();
+            let canvas =
+                if opts.canvas_plane && video.is_none() && share.is_none() && display.has_canvas_plane() {
+                    let taken = crate::canvas_plane::take_or_why(&mut list, 1.0);
+                    let why = taken.as_ref().err().copied().flatten();
+                    if why != canvas_why {
+                        if let Some(why) = why {
+                            log::info!("kms: a big canvas is drawn on the GPU: {why}");
+                        }
+                        canvas_why = why;
+                    }
+                    taken.ok().and_then(|lift| {
+                        match display.prepare_canvas(&mut target, &lift, 1.0) {
+                            Ok(Some((show, _))) => return Some(show),
+                            Ok(None) => {}
+                            Err(e) => log::warn!("kms: {e}; the canvas is drawn on the GPU"),
+                        }
+                        lift.restore(&mut list);
+                        None
+                    })
+                } else {
+                    None
+                };
+            let canvas_time = canvas_started.elapsed();
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
@@ -433,19 +510,23 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if cost >= SLOW {
                     let t = &target.timing;
                     log::info!(
-                        "kms: slow frame, {:.0} ms: draw list {:.1} ms, encode {:.1} ms (shaping {:.1}, glyphs {:.1}), gpu {:.1} ms",
+                        "kms: slow frame, {:.0} ms: draw list {:.1} ms, canvas plane {:.1} ms, encode {:.1} ms (shaping {:.1}, glyphs {:.1}), gpu {:.1} ms",
                         ms(cost),
                         ms(listed),
+                        ms(canvas_time),
                         ms(t.encode),
                         ms(stats.shape),
                         ms(stats.glyphs),
                         ms(t.gpu)
                     );
                 }
+                desktop.set_soft(stats.soft > 0);
                 timer.record(cost, stats.quads, stats.texts);
                 desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.
-                display.flip_with_planes(video.as_ref(), window.as_ref())?;
+                display.flip_with_planes(video.as_ref(), window.as_ref(), canvas.as_ref())?;
+                let took = ms(started.elapsed());
+                busy = (busy.0 + 1, busy.1 + 1, busy.2 + took, busy.3.max(took));
                 if new_video {
                     timer.record_video_frame();
                 }
@@ -463,10 +544,17 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 drew = true;
-            } else if display.window_changes(window.as_ref()) {
+            } else if display.window_changes(window.as_ref())
+                || display.canvas_changes(canvas.as_ref())
+                || display.background_changes()
+            {
                 // Only the planes changed: the window moved or faded on its plane,
-                // nothing under it to draw.
-                display.show_planes(video.as_ref(), window.as_ref())?;
+                // a canvas panned on its own, or a newer background is ready on its
+                // own, nothing to draw.
+                if display.show_planes(video.as_ref(), window.as_ref(), canvas.as_ref())? {
+                    let took = ms(started.elapsed());
+                    busy = (busy.0 + 1, busy.1, busy.2 + took, busy.3.max(took));
+                }
                 if new_video {
                     timer.record_video_frame();
                 }
@@ -494,6 +582,31 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        // A snow step on its plane, with nothing else changed: drawn there alone,
+        // no draw list or frame. Should the plane go, the frame draws it again.
+        if !dark
+            && !desktop.scene.is_dirty()
+            && let Some(bg) = plane_snow.as_mut()
+            && let Some(p) = desktop.plane_particles()
+            && bg.particles != Some(p)
+        {
+            bg.particles = Some(p);
+            display.want_background_plane(desktop.background_plane());
+            if !display.prepare_background(&mut target, Some(bg), 1.0) {
+                plane_snow = None;
+                desktop.set_background_on_plane(None);
+                desktop.scene.mark_dirty();
+            }
+        }
+        // A background the GPU finished drawing since, shown on its own; then
+        // the next snow step, put off until this iteration's commit was made.
+        if !dark && !drew {
+            let started = Instant::now();
+            if display.show_background(&target)? {
+                desktop.drew_frame(started, started.elapsed());
+            }
+        }
+        display.draw_background(&mut target);
         // During a drag the cursor waited for this frame, which shows where the
         // pointer is now (or there was nothing new to draw).
         if !dark && follow.frame() {
@@ -541,6 +654,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             if let Some(at) = share.as_ref().and_then(|s| s.next_wake(front, now)) {
                 wake = wake.min(at);
             }
+            // The GPU drawing a background: shown once it's done (a flip pending
+            // wakes this anyway).
+            if display.background_drawing() {
+                wake = wake.min(now + BACKGROUND_POLL);
+            }
             wake.saturating_duration_since(now)
         };
         let flip_fd = display.flip_pending().then(|| display.fd());
@@ -585,6 +703,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             }
             d.repeat(Instant::now(), &mut inputs);
             input_at = Instant::now();
+            desktop.seat.coalesce(&mut inputs);
+            crate::input::merge_scrolls(&mut inputs);
             for input in inputs.drain(..) {
                 let took = Instant::now();
                 let (effect, outs) = desktop.input(input);

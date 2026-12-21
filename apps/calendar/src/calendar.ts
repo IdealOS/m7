@@ -97,6 +97,9 @@ function personOf(v: unknown): Person | null {
   return out;
 }
 
+/** A place on one line, for a row: Google puts its name and address on two. */
+export const oneLine = (place: string): string => place.trim().replace(/\s*\n\s*/g, ", ");
+
 export function eventOf(d: Doc): CalEvent {
   const x = d.data;
   return {
@@ -199,6 +202,12 @@ export function dayTitle(day: Temporal.PlainDate, today: Temporal.PlainDate, loc
   if (diff === 1) return `Tomorrow · ${long}`;
   if (diff === -1) return `Yesterday · ${long}`;
   return day.year === today.year ? long : day.toLocaleString(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+}
+
+/** A month day as its control is named: "Wednesday, December 2, 3 events". */
+export function dayName(day: Temporal.PlainDate, events: number, locale?: string): string {
+  const name = day.toLocaleString(locale, { weekday: "long", month: "long", day: "numeric" });
+  return events === 0 ? name : `${name}, ${countText(events, "event", "events")}`;
 }
 
 /** A time of day in `tz`: "9:30 AM", or "09:30" where that's the custom. */
@@ -330,12 +339,10 @@ export interface Draft {
   recurring: boolean;
 }
 
-const pad = (n: number): string => String(n).padStart(2, "0");
-
 /** The day and time of day of `ms` in `tz`. */
 function wallOf(ms: number, tz: string): { date: string; time: string } {
   const z = Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(tz);
-  return { date: z.toPlainDate().toString(), time: `${pad(z.hour)}:${pad(z.minute)}` };
+  return { date: z.toPlainDate().toString(), time: z.toPlainTime().toString({ smallestUnit: "minute" }) };
 }
 
 /** `date` at `time` in `tz` (a time a clock change skips moves on, as Temporal does). */
@@ -364,7 +371,7 @@ export function draftOf(e: CalEvent, tz: string): Draft {
  * given (a slot of the week view clicked), else from the next whole hour
  * today, else from 9:00. */
 export function newDraft(day: Temporal.PlainDate, calendar: string, now: number, tz: string, hour?: number): Draft {
-  const at = (h: number) => day.toZonedDateTime({ timeZone: tz, plainTime: `${pad(h)}:00` }).epochMilliseconds;
+  const at = (hour: number) => day.toZonedDateTime({ timeZone: tz, plainTime: { hour } }).epochMilliseconds;
   let start = at(9);
   if (hour !== undefined) start = at(Math.min(23, Math.max(0, Math.floor(hour))));
   else if (day.equals(todayIn(now, tz))) start = Math.ceil((now + 1) / 3_600_000) * 3_600_000;
@@ -420,7 +427,7 @@ export function draftData(d: Draft, tz: string): DraftData {
     if (Temporal.PlainDate.compare(last, first) < 0) return { ok: false, error: "It ends before it starts." };
     // Google's end is the day after its last.
     const after = last.add({ days: 1 });
-    const ms = (p: Temporal.PlainDate) => Date.UTC(p.year, p.month - 1, p.day);
+    const ms = (p: Temporal.PlainDate) => p.toZonedDateTime("UTC").epochMilliseconds;
     return {
       ok: true,
       data: { ...rest, allDay: true, start: first.toString(), end: after.toString(), startMs: ms(first), endMs: ms(after), timeZone: null },
@@ -430,7 +437,7 @@ export function draftData(d: Draft, tz: string): DraftData {
   const e = zoned(d.endDate, d.endTime, tz);
   if (!s || !e) return { ok: false, error: "Choose when it starts and ends." };
   if (e.epochMilliseconds < s.epochMilliseconds) return { ok: false, error: "It ends before it starts." };
-  const rfc = (z: Temporal.ZonedDateTime) => `${z.toPlainDate().toString()}T${pad(z.hour)}:${pad(z.minute)}:00${z.offset}`;
+  const rfc = (z: Temporal.ZonedDateTime) => z.toString({ smallestUnit: "second", timeZoneName: "never" });
   return {
     ok: true,
     data: { ...rest, allDay: null, start: rfc(s), end: rfc(e), startMs: s.epochMilliseconds, endMs: e.epochMilliseconds, timeZone: tz },
@@ -459,8 +466,7 @@ export function weekTitle(days: readonly Temporal.PlainDate[], locale?: string):
   const last = days[days.length - 1];
   if (!first || !last) return "";
   // By hand: app-host's Intl has no formatRange.
-  const ms = (d: Temporal.PlainDate) => Date.UTC(d.year, d.month - 1, d.day);
-  const fmt = (o: Intl.DateTimeFormatOptions, d: Temporal.PlainDate) => new Intl.DateTimeFormat(locale, { ...o, timeZone: "UTC" }).format(ms(d));
+  const fmt = (o: Intl.DateTimeFormatOptions, d: Temporal.PlainDate) => d.toLocaleString(locale, o);
   const dm: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
   const dmy: Intl.DateTimeFormatOptions = { ...dm, year: "numeric" };
   if (first.year !== last.year) return `${fmt(dmy, first)} – ${fmt(dmy, last)}`;
@@ -469,13 +475,12 @@ export function weekTitle(days: readonly Temporal.PlainDate[], locale?: string):
 
 /** A column's heading: "Mon 30". */
 export function columnTitle(day: Temporal.PlainDate, locale?: string): string {
-  const wd = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(Date.UTC(day.year, day.month - 1, day.day));
-  return `${wd} ${day.day}`;
+  return `${day.toLocaleString(locale, { weekday: "short" })} ${day.day}`;
 }
 
 /** An hour as the time grid labels it: "9 AM" in en-US, "09" in en-GB. */
 export function hourText(hour: number, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2001, 0, 1, hour));
+  return new Temporal.PlainTime(hour).toLocaleString(locale, { hour: "numeric" });
 }
 
 /** The shortest a block is drawn, in minutes, so a short event can be clicked. */

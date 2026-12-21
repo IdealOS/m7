@@ -164,6 +164,12 @@ progress { background: var(--track); border-radius: var(--radius); height: 6px; 
 .segment-only { border-radius: calc(var(--radius) - 1px); }
 .segment-divider { background: var(--control-border); }
 
+/* A stack that's one control (the SDK's `pressable`): a card or tile to click,
+   lit as a button is under the pointer and pressed. */
+.pressable { border-radius: var(--radius); }
+.pressable:hover { background: var(--control-hover); }
+.pressable:pressed { background: var(--control-pressed); }
+
 /* The track of a toggle that's off, and of a slider beyond its value. */
 toggle, slider { background: var(--track); }
 toggle:hover, slider:hover { background: var(--track-hover); }

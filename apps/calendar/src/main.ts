@@ -21,6 +21,7 @@ import {
   grid,
   hstack,
   label,
+  pressable,
   listStatus,
   memo,
   parseIsoTime,
@@ -52,6 +53,7 @@ import {
   dayLayout,
   hourText,
   calOf,
+  dayName,
   dayTitle,
   DEFAULT_COLOR,
   draftData,
@@ -64,6 +66,7 @@ import {
   moveStart,
   newDraft,
   notesText,
+  oneLine,
   personText,
   responseText,
   syncText,
@@ -302,19 +305,25 @@ const win = await openWindow({ title: "Calendar", width: 1120, height: 740, styl
       },
     });
   };
+  // A day is one control: click it, or Tab to it and press Enter, to pick it.
+  // Its event chips keep their own clicks.
   const cell = (i: number) =>
-    vstack(
-      { class: cellClass(i), gap: 2, padding: 4, align: "stretch", grow: 1, w: 0, min_w: 0, min_h: 0 },
+    pressable(
+      {
+        label: () => dayName(cells()[i]!, eventsOn(cells()[i]!).length),
+        onClick: () => pickDay(cells()[i]!),
+        class: cellClass(i),
+        gap: 2,
+        padding: 4,
+        align: "stretch",
+        min_h: 0,
+      },
       hstack(
         {},
-        button({
-          label: () => String(cells()[i]!.day),
-          class: () => (cells()[i]!.equals(today()) ? "day-num day-today" : "day-num"),
-          size: 12,
-          w: 28,
-          h: 24,
-          onClick: () => pickDay(cells()[i]!),
-        }),
+        hstack(
+          { class: () => (cells()[i]!.equals(today()) ? "day-num day-today" : "day-num"), w: 28, h: 24, align: "center", justify: "center" },
+          label({ text: () => String(cells()[i]!.day), size: 12, color: () => (cells()[i]!.equals(today()) ? "#ffffff" : "$text") }),
+        ),
       ),
       ...Array.from({ length: CHIPS }, (_, n) => chip(i, n)),
       label({
@@ -324,9 +333,11 @@ const win = await openWindow({ title: "Calendar", width: 1120, height: 740, styl
         hidden: () => eventsOn(cells()[i]!).length <= chipsFit(),
       }),
     );
+  // A week is a grid, so its days share the width equally however long
+  // their events' titles are.
   const week = (w: number) =>
-    hstack(
-      { gap: 0, grow: 1, h: 0, min_h: 0, align: "stretch", hidden: () => w >= weeksIn(month()) },
+    grid(
+      { columns: 7, gap: 0, grow: 1, h: 0, min_h: 0, hidden: () => w >= weeksIn(month()) },
       ...Array.from({ length: 7 }, (_, d) => cell(w * 7 + d)),
     );
   const monthView = vstack(
@@ -355,7 +366,7 @@ const win = await openWindow({ title: "Calendar", width: 1120, height: 740, styl
           text: () => {
             const x = e();
             if (!x) return "";
-            const where = x.location ? ` · ${x.location}` : "";
+            const where = x.location ? ` · ${oneLine(x.location)}` : "";
             return `${timeText(x, tz)}${where}`;
           },
           size: 12,

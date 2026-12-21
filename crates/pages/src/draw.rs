@@ -16,7 +16,7 @@ use krilla::paint::{Fill, FillRule, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, GlyphId, KrillaGlyph, Tag};
 use simplehtml::Rgba;
-use simplehtml::layout::{self as hl, Paint};
+use simplehtml::layout::{self as hl, Corners, Paint};
 use simplehtml::style::{BorderStyle, Family};
 
 use crate::breaks::Span;
@@ -68,7 +68,7 @@ pub fn draw(
         }
         // A little over at the top and bottom, for accents on a page's first line.
         let (y, h) = (MARGIN - OVER, bottom - top + 2.0 * OVER);
-        let inside = path(hl::Rect { x: MARGIN, y, w: width, h }, [0.0; 2]);
+        let inside = path(hl::Rect { x: MARGIN, y, w: width, h }, &Corners::SQUARE);
         let Some(inside) = inside else { continue };
         s.push_clip_path(&inside, &FillRule::NonZero);
         for part in parts {
@@ -100,29 +100,28 @@ fn is_dark(c: Rgba) -> bool {
     a > 128 && r * 54 + g * 183 + b * 19 < 128 * 256
 }
 
-/// `r` with its corners rounded by `radius` (across, down: quarter ellipses),
-/// shrunk together until they meet if they'd overlap, as CSS does.
-fn path(r: hl::Rect, radius: [f32; 2]) -> Option<Path> {
+/// `r` with its corners rounded by `radius` (each a quarter ellipse, across
+/// and down), shrunk together until they meet if they'd overlap, as CSS does.
+fn path(r: hl::Rect, radius: &Corners) -> Option<Path> {
     let mut p = PathBuilder::new();
     let (x, y, right, bottom) = (r.x, r.y, r.x + r.w, r.y + r.h);
-    let [rx, ry] = radius;
-    if !(rx > 0.01 && ry > 0.01 && r.w > 0.0 && r.h > 0.0) {
+    if radius.is_square() || !(r.w > 0.0 && r.h > 0.0) {
         p.push_rect(Rect::from_ltrb(x, y, right, bottom).filter(|_| r.w > 0.0 && r.h > 0.0)?);
         return p.finish();
     }
-    let f = (r.w / (2.0 * rx)).min(r.h / (2.0 * ry)).min(1.0);
-    let (rx, ry) = (rx * f, ry * f);
+    let [tl, tr, br, bl] = radius.fitted(r.w, r.h).get();
     // How far along a corner's tangents its curve's handles are, for a quarter ellipse.
-    let (kx, ky) = (rx * (1.0 - 0.552_284_8), ry * (1.0 - 0.552_284_8));
-    p.move_to(x + rx, y);
-    p.line_to(right - rx, y);
-    p.cubic_to(right - kx, y, right, y + ky, right, y + ry);
-    p.line_to(right, bottom - ry);
-    p.cubic_to(right, bottom - ky, right - kx, bottom, right - rx, bottom);
-    p.line_to(x + rx, bottom);
-    p.cubic_to(x + kx, bottom, x, bottom - ky, x, bottom - ry);
-    p.line_to(x, y + ry);
-    p.cubic_to(x, y + ky, x + kx, y, x + rx, y);
+    let k = |c: [f32; 2]| c.map(|v| v * (1.0 - 0.552_284_8));
+    let (ktl, ktr, kbr, kbl) = (k(tl), k(tr), k(br), k(bl));
+    p.move_to(x + tl[0], y);
+    p.line_to(right - tr[0], y);
+    p.cubic_to(right - ktr[0], y, right, y + ktr[1], right, y + tr[1]);
+    p.line_to(right, bottom - br[1]);
+    p.cubic_to(right, bottom - kbr[1], right - kbr[0], bottom, right - br[0], bottom);
+    p.line_to(x + bl[0], bottom);
+    p.cubic_to(x + kbl[0], bottom, x, bottom - kbl[1], x, bottom - bl[1]);
+    p.line_to(x, y + tl[1]);
+    p.cubic_to(x, y + ktl[1], x + ktl[0], y, x + tl[0], y);
     p.close();
     p.finish()
 }
@@ -141,7 +140,7 @@ fn fill(s: &mut Surface, c: Rgba) {
     }));
 }
 
-fn fill_rect(s: &mut Surface, r: hl::Rect, c: Rgba, radius: [f32; 2]) {
+fn fill_rect(s: &mut Surface, r: hl::Rect, c: Rgba, radius: &Corners) {
     if c.0[3] == 0 {
         return;
     }
@@ -164,7 +163,7 @@ fn dashes(s: &mut Surface, r: hl::Rect, c: Rgba, dash: f32) {
         } else {
             hl::Rect { y: r.y + at, h: long, ..r }
         };
-        fill_rect(s, d, c, [0.0; 2]);
+        fill_rect(s, d, c, &Corners::SQUARE);
         at += 2.0 * dash;
     }
 }
@@ -176,7 +175,7 @@ fn border(
     widths: &[f32; 4],
     colors: &[Rgba; 4],
     styles: &[BorderStyle; 4],
-    radius: [f32; 2],
+    radius: &Corners,
 ) {
     let shown: [bool; 4] =
         std::array::from_fn(|i| widths[i] > 0.0 && styles[i] != BorderStyle::None && colors[i].0[3] > 0);
@@ -184,10 +183,10 @@ fn border(
     let alike =
         shown == [true; 4] && *widths == [w; 4] && *colors == [colors[0]; 4] && *styles == [styles[0]; 4];
     let solid = |style| !matches!(style, BorderStyle::Dotted | BorderStyle::Dashed);
-    if alike && solid(styles[0]) && radius[0] > 0.0 && radius[1] > 0.0 {
+    if alike && solid(styles[0]) && !radius.is_square() {
         // Down the middle of the border.
         let middle = hl::Rect { x: r.x + w / 2.0, y: r.y + w / 2.0, w: r.w - w, h: r.h - w };
-        if let Some(p) = path(middle, radius.map(|r| (r - w / 2.0).max(0.0))) {
+        if let Some(p) = path(middle, &radius.inside([w / 2.0; 4])) {
             let [r, g, b, a] = colors[0].0;
             s.set_fill(None);
             s.set_stroke(Some(Stroke {
@@ -214,7 +213,7 @@ fn border(
         match styles[i] {
             BorderStyle::Dotted => dashes(s, sides[i], colors[i], widths[i]),
             BorderStyle::Dashed => dashes(s, sides[i], colors[i], widths[i] * 3.0),
-            _ => fill_rect(s, sides[i], colors[i], [0.0; 2]),
+            _ => fill_rect(s, sides[i], colors[i], &Corners::SQUARE),
         }
     }
 }
@@ -235,7 +234,7 @@ impl Drawer<'_> {
         if is_dark(layout.background) {
             let all =
                 hl::Rect { x: 0.0, y: shown.0.max(0.0), w: layout.width, h: shown.1 - shown.0.max(0.0) };
-            fill_rect(s, all, layout.background, [0.0; 2]);
+            fill_rect(s, all, layout.background, &Corners::SQUARE);
         }
         // Not what only just starts or ends at a break, which would show as a sliver.
         let on = |r: &hl::Rect| r.y < shown.1 - 0.5 && r.y + r.h > shown.0 + 0.5;
@@ -244,7 +243,7 @@ impl Drawer<'_> {
         for p in &layout.paints {
             match p {
                 Paint::Clip { rect } => {
-                    let clip = path(*rect, [0.0; 2]);
+                    let clip = path(*rect, &Corners::SQUARE);
                     if let Some(clip) = &clip {
                         s.push_clip_path(clip, &FillRule::NonZero);
                     }
@@ -256,10 +255,10 @@ impl Drawer<'_> {
                     }
                 }
                 _ if clips.contains(&false) => {}
-                Paint::Fill { rect, color, radius } if on(rect) => fill_rect(s, *rect, *color, *radius),
+                Paint::Fill { rect, color, radius } if on(rect) => fill_rect(s, *rect, *color, radius),
                 Paint::Line { rect, color, dash } if on(rect) => dashes(s, *rect, *color, *dash),
                 Paint::Border { rect, widths, colors, styles, radius } if on(rect) => {
-                    border(s, *rect, widths, colors, styles, *radius);
+                    border(s, *rect, widths, colors, styles, radius);
                 }
                 // A line is on the page its baseline is.
                 Paint::Text { x, y, text, font, color, letter_spacing, .. }
@@ -267,17 +266,25 @@ impl Drawer<'_> {
                 {
                     self.text(s, (*x, *y), text, font, *color, *letter_spacing);
                 }
-                Paint::Image { rect, node, opacity } if on(rect) => {
+                Paint::Image { rect, clip, radius, node, opacity } if on(rect) => {
                     let name = picture(&part.doc, *node);
-                    if !self.picture(s, name.as_deref(), *rect, *opacity, part.scale) {
-                        fill_rect(s, *rect, NO_PICTURE, [0.0; 2]);
+                    // Cut to its box's corners, when it has round ones.
+                    let round = if radius.is_square() { None } else { path(*clip, radius) };
+                    if let Some(inside) = &round {
+                        s.push_clip_path(inside, &FillRule::NonZero);
+                    }
+                    let drawn = self.picture(s, name.as_deref(), *rect, *opacity, part.scale);
+                    if round.is_some() {
+                        s.pop();
+                    }
+                    if !drawn {
+                        fill_rect(s, *rect, NO_PICTURE, &Corners::SQUARE);
                         let edge = [NO_PICTURE_EDGE; 4];
-                        border(s, *rect, &[1.0; 4], &edge, &[BorderStyle::Solid; 4], [0.0; 2]);
+                        border(s, *rect, &[1.0; 4], &edge, &[BorderStyle::Solid; 4], &Corners::SQUARE);
                     }
                 }
-                Paint::Background { clip, rect, repeat, node, opacity } if on(clip) => {
-                    let (Some(name), Some(inside)) = (picture(&part.doc, *node), path(*clip, [0.0; 2]))
-                    else {
+                Paint::Background { clip, rect, radius, repeat, node, opacity } if on(clip) => {
+                    let (Some(name), Some(inside)) = (picture(&part.doc, *node), path(*clip, radius)) else {
                         continue;
                     };
                     s.push_clip_path(&inside, &FillRule::NonZero);

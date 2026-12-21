@@ -13,7 +13,7 @@ import { button, db, effect, hstack, label, menu, onCleanup, printing, select, s
 import { findBar } from "./find.ts";
 import { historyPanel } from "./history.ts";
 import { formatName, formatNamed, formatOf, FORMATS, isCode, parseTags, syntaxOf, tagsOf, titleOf } from "./library.ts";
-import { blobImages, blobRefs, docLinks, imageLine, saysTitle } from "./markdown.ts";
+import { blobImages, blobRefs, docLinks, htmlToMarkdown, imageLine, saysTitle } from "./markdown.ts";
 import { picker, type Choice } from "./picker.ts";
 import { remoteStatus } from "./remote.ts";
 import { page, preview } from "./preview.ts";
@@ -194,7 +194,8 @@ export function documentPane(p: PaneProps): UiNode {
         (found) =>
           setImages(
             found.flatMap((d) => {
-              const hash = (d.data.blob as { $blob?: string } | undefined)?.$blob;
+              // A WebP or GIF goes in as its display copy, which every app can draw.
+              const hash = ((d.data.display ?? d.data.blob) as { $blob?: string } | undefined)?.$blob;
               const w = d.data.width;
               const caption = str(d.data.caption) || (typeof w === "number" ? `Image, ${w} × ${d.data.height}` : `Image ${hash?.slice(0, 8)}`);
               return hash ? [{ key: `${hash} ${caption}`, label: caption }] : [];
@@ -343,10 +344,18 @@ export function documentPane(p: PaneProps): UiNode {
       control: body,
       onChange: onBody,
       onSelect: setSelection,
-      // Only a picture comes here (text the field pastes itself): in Markdown
-      // it's shown, on its own line; elsewhere its text goes in instead.
+      // Styled text comes here in Markdown, to keep its styles as Markdown.
+      pasteHtml: markdown,
+      // Only pictures, files or styled text come here (plain text the field
+      // pastes itself): in Markdown pictures are shown, on their own lines, and
+      // styled text becomes Markdown; elsewhere their text goes in instead.
       onPaste: (e) => {
+        const md = e.html && markdown() ? htmlToMarkdown(e.html) : "";
+        // Pictures among files copied in Files are shown too.
+        const pictures = (e.files ?? []).filter((f) => ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.mime));
         if (e.image && markdown()) void insert(imageLine(e.text, e.image.blob), true).catch(fail);
+        else if (pictures.length > 0 && markdown()) void insert(pictures.map((f) => imageLine(f.name, f.blob)).join("\n"), true).catch(fail);
+        else if (md !== "") void insert(md).catch(fail);
         else if (e.text !== "") void insert(e.text).catch(fail);
       },
     }),

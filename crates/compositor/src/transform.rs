@@ -246,6 +246,8 @@ mod gpu_tests {
             border_gradient: None,
             square: 0,
             inset: None,
+            corners: None,
+            dash: crate::scene::Dash::Solid,
         }
     }
 

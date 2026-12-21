@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
 import {
+  openFailure,
+  opensInReader,
   summarizeParams,
   summaryFailure,
   boxFor,
@@ -24,6 +26,9 @@ import {
   toggleLabel,
   parseAddresses,
   outboxEmail,
+  pastedFiles,
+  freeName,
+  MAX_DRAFT_FILES,
   relabeled,
   replyDraft,
   statusText,
@@ -264,6 +269,44 @@ test("a draft is only edited once something in it changed from how it started", 
   assert.equal(edited({ ...start }, start), false);
   assert.equal(edited({ ...start, text: "Hi" }, start), true);
   assert.equal(edited({ ...start, to: "" }, start), true);
+  assert.equal(edited({ ...start, attachments: [{ name: "a.png", type: "image/png", blob: "ab".repeat(32) }] }, start), true);
+});
+
+test("a pasted picture becomes a file to send, named for its type, and only so many", () => {
+  const image = { blob: "ab".repeat(32), mime: "image/jpeg", width: 4, height: 3 };
+  assert.deepEqual(pastedFiles({ text: "Paris", image }, []), [{ name: "Picture.jpg", type: "image/jpeg", blob: image.blob }]);
+  const have = [{ name: "Picture.jpg", type: "image/jpeg", blob: "cd".repeat(32) }];
+  assert.equal(pastedFiles({ text: "", image }, have)[0].name, "Picture 2.jpg", "a name of its own");
+  assert.equal(pastedFiles({ text: "", image: { ...image, mime: "image/png" } }, [])[0].name, "Picture.png");
+  assert.deepEqual(pastedFiles({ text: "just text" }, []), [], "text goes in the field, not here");
+  const full = Array.from({ length: MAX_DRAFT_FILES }, (_, i) => ({ name: `${i}`, type: "x/y", blob: "ab".repeat(32) }));
+  assert.deepEqual(pastedFiles({ text: "", image }, full), [], "no room");
+  assert.equal(freeName("notes", ["notes", "notes 2"]), "notes 3");
+  const files = [
+    { name: "plan.pdf", mime: "application/pdf", size: 13, blob: "ef".repeat(32) },
+    { name: "plan.pdf", mime: "application/pdf", size: 20, blob: "01".repeat(32) },
+  ];
+  assert.deepEqual(pastedFiles({ text: "plan.pdf\nplan.pdf", files }, []), [
+    { name: "plan.pdf", type: "application/pdf", blob: "ef".repeat(32), size: 13 },
+    { name: "plan 2.pdf", type: "application/pdf", blob: "01".repeat(32), size: 20 },
+  ], "files copied in Files, each with a name of its own");
+  assert.equal(pastedFiles({ text: "", files }, full.slice(1)).length, 1, "as many as there's room for");
+  assert.equal(freeName(".bashrc", [".bashrc"]), ".bashrc 2", "a leading dot isn't an ending");
+});
+
+test("a draft's files go in its outbox email by blob", () => {
+  const draft = {
+    title: "", to: "rosa@example.com", cc: "", subject: "", text: "",
+    attachments: [{ name: "Picture.jpg", type: "image/jpeg", blob: "ab".repeat(32) }, { name: "a.pdf", type: "application/pdf", blob: "cd".repeat(32), size: 99 }],
+  };
+  const out = outboxEmail(draft, "you@example.com", 5, "outbox-1");
+  assert.ok("data" in out);
+  assert.deepEqual(out.data.attachments, [
+    { name: "Picture.jpg", type: "image/jpeg", blob: { $blob: "ab".repeat(32) } },
+    { name: "a.pdf", type: "application/pdf", size: 99, blob: { $blob: "cd".repeat(32) } },
+  ]);
+  const plain = outboxEmail({ ...draft, attachments: [] }, "you@example.com", 5, "outbox-1");
+  assert.ok("data" in plain && !("attachments" in plain.data));
 });
 
 test("an email opened from elsewhere shows in a mailbox that has its thread", () => {
@@ -295,4 +338,12 @@ test("a summary reads the subject, then the text, cut to what's sent", () => {
   assert.equal(p.text.length, 6000);
   assert.match(summaryFailure("no_model", ""), /can't be summarized/);
   assert.match(summaryFailure("failed", "boom"), /couldn't be summarized: boom/);
+});
+
+test("a PDF attachment opens in the Reader, by its type or its name", () => {
+  assert.equal(opensInReader({ name: "menu.pdf", type: "application/pdf", size: 5120 }), true);
+  assert.equal(opensInReader({ name: "Invoice.PDF", type: "application/octet-stream", size: 9 }), true);
+  assert.equal(opensInReader({ name: "ridge.jpg", type: "image/jpeg", size: 9 }), false);
+  assert.match(openFailure("menu.pdf", "busy", "an import is already running"), /while an import is running/);
+  assert.equal(openFailure("menu.pdf", undefined, "boom"), "menu.pdf couldn't be opened: boom");
 });

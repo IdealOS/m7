@@ -160,6 +160,11 @@ impl Desktop {
 
     /// The surface under the pointer, in the topmost window there.
     pub(super) fn surface_under(&mut self) -> Option<NodeId> {
+        // Finding what's under the pointer walks the window's nodes: not worth
+        // it with no surface to find.
+        if self.surfaces.is_empty() {
+            return None;
+        }
         let (x, y) = self.seat.cursor();
         let window = self.wm.window_at(&self.scene, x, y)?;
         let root = self.dialog_in(window).unwrap_or(window);
