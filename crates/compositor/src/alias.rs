@@ -21,6 +21,26 @@ pub const OFFSET_ALIGN: u32 = 64;
 /// and draws in one pass (as [`crate::damage`] decides before rounding).
 pub const FULL_FRACTION: u64 = 60;
 
+/// The most aliases of one set of buffers kept for reuse, however small those are.
+const KEEP: u64 = 32;
+/// How much GPU memory the aliases kept of the screen's buffers, and of a canvas's
+/// on its plane, may count for (see [`keep`]).
+pub const SCREEN_CLAIM: u64 = 240 << 20;
+pub const CANVAS_CLAIM: u64 = 64 << 20;
+
+/// How many aliases to keep of buffers of `bytes` each, to count for at most
+/// `claim` (but one at least).
+///
+/// An alias takes no memory of its own, but v3dv counts every import of a buffer
+/// as all of that buffer, however little of it the alias covers, and refuses any
+/// allocation once the count reaches its heap: half the RAM, 965 MB on a 2 GB Pi.
+/// 32 aliases of a 3440x1440 screen counted for 634 MB, and a canvas's 32 more for
+/// 274 MB, so with the textures on top it answered "out of memory" with most of
+/// the memory free (#97). Importing one again takes about 0.1 ms.
+pub fn keep(bytes: u64, claim: u64) -> usize {
+    (claim / bytes.max(1)).clamp(1, KEEP) as usize
+}
+
 /// A rectangle in physical pixels: x, y, width, height.
 pub type PxRect = [u32; 4];
 
@@ -97,6 +117,26 @@ mod tests {
 
     const SCREEN: (u32, u32) = (3440, 1440);
     const PITCH: u32 = 3440 * 4;
+
+    #[test]
+    fn the_aliases_kept_leave_most_of_a_2_gb_pis_gpu_memory() {
+        let bytes = |w: u64, h: u64| w * h * u64::from(BYTES_PER_PIXEL);
+        let heap = 1_885_148 * 1024 / 2;
+        // The screen, and Type Lab's canvas on its plane; a 4K screen and the
+        // biggest canvas.
+        for (screen, canvas) in
+            [(bytes(3440, 1440), bytes(1856, 1152)), (bytes(3840, 2160), bytes(6400, 4096))]
+        {
+            let claimed =
+                keep(screen, SCREEN_CLAIM) as u64 * screen + keep(canvas, CANVAS_CLAIM) as u64 * canvas;
+            assert!(claimed < heap * 2 / 5, "{claimed} of {heap}");
+        }
+        // Enough for a few rectangles changing over and over in each of three
+        // buffers; a small screen keeps as many as is any use.
+        assert_eq!(keep(bytes(3440, 1440), SCREEN_CLAIM), 12);
+        assert_eq!(keep(bytes(1280, 720), SCREEN_CLAIM), 32);
+        assert_eq!(keep(bytes(6400, 4096), CANVAS_CLAIM), 1);
+    }
 
     #[test]
     fn x_rounds_down_to_16_and_the_right_edge_stays() {
