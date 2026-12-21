@@ -1030,7 +1030,7 @@ impl Apps {
                             if props.contains_key("_selected") {
                                 self.forget_old_selections(*id);
                             }
-                            for held in ["_value", "_selected", "_view"] {
+                            for held in ["_value", "_selected", "_view", "_points"] {
                                 if let Some(v) = props.get(held).cloned()
                                     && self.is_echo(*id, &v)
                                 {
@@ -1250,12 +1250,16 @@ impl Apps {
                 if let Some(v) = p.get("value").cloned() {
                     p.insert("_value".into(), v);
                 }
-                // So does setting a list's selected rows replace the user's
-                // selection, and new columns any widths dragged since.
+                // So does setting a list's selected rows, or a canvas's selected
+                // objects, replace the user's selection, and new columns any widths dragged since.
                 if let Some(v) = p.get("selected").cloned() {
                     p.insert("_selected".into(), v);
                 }
-                // And a canvas's view the pan and zoom since.
+                // And what a canvas shows the points of.
+                if let Some(v) = p.get("points").cloned() {
+                    p.insert("_points".into(), v);
+                }
+                // And its view the pan and zoom since.
                 if let Some(v) = p.get("view").cloned() {
                     p.insert("_view".into(), v);
                 }

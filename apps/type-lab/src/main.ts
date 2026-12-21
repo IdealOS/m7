@@ -30,9 +30,12 @@
 // - Outlines and shadows: an old movie poster's stacked outlines and hard
 //   shadow, soft shadows, a neon glow and a shape with outlines, on a canvas.
 // - Group effects: groups faded as one, cut to a path, masked and blended.
+// - Editing: objects to select, drag, scale, turn and reshape, by pointer or
+//   keyboard, snapping to each other, guides and a grid, with undo.
 
 import style from "./style.css";
 import { button, canvas, db, each, group, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
+import { edited, item, redo, start, undo, type Item } from "./drawing.ts";
 import { commands, gear, heart, ring, rose, star } from "./shapes.ts";
 import { curveFrom, DRAWN_BY, drawnBy, FAMILIES, ladder, proseLines, px, readout, sweepSize, THRESHOLD, type Frames } from "./type.ts";
 
@@ -54,7 +57,7 @@ const askScreen = () =>
 void askScreen();
 setInterval(askScreen, 1000);
 
-type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects" | "groups";
+type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects" | "groups" | "editing";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
@@ -68,6 +71,7 @@ const PANELS: { id: Panel; name: string }[] = [
   { id: "outlined", name: "Outlined text" },
   { id: "effects", name: "Outlines and shadows" },
   { id: "groups", name: "Group effects" },
+  { id: "editing", name: "Editing" },
 ];
 
 const LATER: { name: string; needs: string }[] = [];
@@ -81,10 +85,27 @@ const PAGE = { w: 1600, h: 900 };
 /** A group's blend modes, in the order the Group effects panel shows them. */
 const BLENDS = ["normal", "multiply", "screen", "overlay", "darken", "lighten"] as const;
 
+/** What the Editing panel starts with. */
+const LEAF = "M10 190 C10 80 90 10 190 10 C190 120 120 190 10 190 Z";
+const WAVE = "M0 60 C40 0 80 0 120 60 C160 120 200 120 240 60";
+const DRAWING: readonly Item[] = [
+  item("card", 80, 70, 260, 150),
+  item("title", 420, 80, 330, 60),
+  item("leaf", 120, 300, 200, 200, { d: LEAF }),
+  item("wave", 450, 220, 240, 120, { d: WAVE }),
+  item("note", 520, 390, 150, 110, { rotate: 20 }),
+];
+const [drawing, setDrawing] = signal(start(DRAWING));
+
 /** The poster title's bands, innermost first, as many as asked for. */
 const POSTER_BANDS = ["#dc2626", "#fff7ed", "#1e3a8a", "#fff7ed", "#dc2626"];
 
-await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
+const actions = () => [
+  { id: "undo", enabled: drawing().past.length > 0, run: () => setDrawing(undo(drawing())) },
+  { id: "redo", enabled: drawing().future.length > 0, run: () => setDrawing(redo(drawing())) },
+];
+
+await openWindow({ title: "Type Lab", width: 1180, height: 780, style, actions }, () => {
   const [panel, setPanel] = signal<Panel>("sweep");
 
   // The overlay and the way text is drawn are settings, so the compositor
@@ -166,6 +187,7 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       group({ hidden: () => panel() !== "outlined" }, outlined()),
       group({ hidden: () => panel() !== "effects" }, effects()),
       group({ hidden: () => panel() !== "groups" }, groups()),
+      group({ hidden: () => panel() !== "editing" }, editing()),
     ),
   );
 });
@@ -644,6 +666,96 @@ function groups(): UiNode {
             label({ x, y: 760, w: 230, h: 40, text: mode, size: 26, color: "#475569", class: "inter" }),
           ];
         }),
+      ),
+    ),
+  );
+}
+
+/** Objects to edit, with the canvas's own handles, and undo by whole edits. */
+function editing(): UiNode {
+  const home: CanvasView = { x: 0, y: 0, zoom: 1 };
+  const [view, setView] = signal<CanvasView>(home);
+  const [selection, setSelection] = signal<readonly string[]>(["note"]);
+  const [points, setPoints] = signal<string | null>(null);
+  const [grid, setGrid] = signal(false);
+  const [guides, setGuides] = signal(true);
+  const [last, setLast] = signal("Nothing changed yet.");
+  const of = (name: string) => drawing().now.find((i) => i.name === name)!;
+  const place = (name: string) => ({
+    object: name,
+    x: () => of(name).x,
+    y: () => of(name).y,
+    w: () => of(name).w,
+    h: () => of(name).h,
+  });
+  const turns = (name: string) => ({
+    ...place(name),
+    scale_x: () => of(name).scale_x,
+    scale_y: () => of(name).scale_y,
+    rotate: () => of(name).rotate,
+  });
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center" },
+      button({ icon: "undo-2", label: "Undo", onClick: () => setDrawing(undo(drawing())) }),
+      button({ icon: "redo-2", label: "Redo", onClick: () => setDrawing(redo(drawing())) }),
+      button({ label: "Fit", icon: "maximize", onClick: () => setView(home) }),
+      toggle({ label: "Grid", checked: grid, onChange: setGrid }),
+      toggle({ label: "Guides", checked: guides, onChange: setGuides }),
+      label({ text: last, class: "muted", w: 420, truncate: true }),
+    ),
+    label({
+      text: () =>
+        points()
+          ? "Drag a point, or Tab to one and use the arrows. Escape when you're done."
+          : "Click or Tab to select, drag or use the arrows to move, Alt and arrows to resize, [ and ] to turn. Double-click a shape for its points.",
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      canvas(
+        {
+          x: 0,
+          y: 0,
+          w: STAGE.w,
+          h: STAGE.h,
+          view,
+          onView: setView,
+          edit: () => ({ grid: grid() ? 20 : 0, guides: guides() ? { x: [450], y: [280] } : {} }),
+          selected: selection,
+          onObjects: setSelection,
+          points,
+          onPoints: setPoints,
+          onEdit: (e) => {
+            setDrawing(edited(drawing(), e.changes));
+            setLast(`${e.by}: ${e.changes.map((c) => c.object).join(", ")}`);
+          },
+        },
+        path({
+          x: 0,
+          y: 0,
+          w: STAGE.w,
+          h: STAGE.h,
+          d: hairGrid(STAGE.w, STAGE.h, 20),
+          view_box: [0, 0, STAGE.w, STAGE.h],
+          stroke: "#94a3b850",
+          stroke_width: 0,
+          hidden: () => !grid(),
+        }),
+        group(
+          turns("card"),
+          path({ x: 0, y: 0, w: 260, h: 150, d: "M16 0 H244 A16 16 0 0 1 260 16 V134 A16 16 0 0 1 244 150 H16 A16 16 0 0 1 0 134 V16 A16 16 0 0 1 16 0 Z", fill: "linear-gradient(120deg, #6366f1, #ec4899)" }),
+          label({ x: 24, y: 50, w: 220, h: 50, text: "A group", size: 38, weight: "bold", color: "#ffffff", class: "inter" }),
+        ),
+        label({ ...place("title"), text: "A label, resized", size: 36, color: "$text", class: "inter" }),
+        group(turns("leaf"), path({ x: 0, y: 0, w: 200, h: 200, d: () => of("leaf").d, fill: "#16a34a" })),
+        path({ ...place("wave"), d: () => of("wave").d, stroke: "#ea580c", stroke_width: 10, stroke_cap: "round" }),
+        group(
+          turns("note"),
+          rect({ x: 0, y: 0, w: 150, h: 110, color: "#fde047" }),
+          label({ x: 14, y: 14, w: 122, h: 80, text: "Turn me", size: 26, color: "#713f12", class: "inter" }),
+        ),
       ),
     ),
   );

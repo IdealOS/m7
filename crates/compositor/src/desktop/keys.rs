@@ -92,6 +92,7 @@ impl Desktop {
             Some(NodeKind::Html | NodeKind::Label | NodeKind::Text) if self.read_key(node, key, typing) => {
                 true
             }
+            Some(NodeKind::Canvas) => self.canvas_key(node, key, mods),
             Some(NodeKind::Vlist) => {
                 self.list_key(node, key, typing);
                 true

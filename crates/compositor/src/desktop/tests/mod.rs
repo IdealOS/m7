@@ -25,6 +25,7 @@ mod inspector;
 mod keymaps;
 mod keys;
 mod lists;
+mod objects;
 mod paths;
 mod pointer;
 mod prompts;

@@ -763,6 +763,12 @@ export default () => {
 
 | prop | type | what it does |
 | --- | --- | --- |
+| `edit` | `Prop<boolean \| CanvasEdit>` | Let the user edit what's on it: the children with an `object` name. A click selects one by its true shape (Shift adds to them), and a drag moves what's selected or, by its handles, scales or turns it; a double click on a path, or Enter, shows its points to drag. The keyboard does the same: Tab goes from one to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]` turn, and Escape cancels a drag or lets go. The compositor does it all, so it keeps up with the pointer, and `onEdit` hears each finished change once. |
+| `selected` | `Prop<readonly string[]>` | The names of the objects selected. The user changes them without asking, and `onObjects` hears. |
+| `points` | `Prop<string \| null>` | The name of the object whose path's points are shown to edit, if any; `onPoints` hears the user change it. |
+| `onObjects` | `(selected: string[]) => void` | The user selected other objects: these. |
+| `onEdit` | `(e: CanvasEditEvent) => void` | The user changed objects. Set these props on them, in the order heard: until the app does, what's shown is only the compositor's, and goes back. Each `end` is one step to undo. |
+| `onPoints` | `(name: string \| null) => void` | The user opened object `name`'s path to edit its points, or closed it (null). |
 | `view` | `Prop<CanvasView>` | Where it looks. Setting it moves the view there; the pointer moves it on from there without asking, and `onView` hears where to. |
 | `zoom_min` | `Prop<number>` | How far it zooms out and in: 0.1 and 32 unless set. |
 | `zoom_max` | `Prop<number>` | How far it zooms in (32 unless set). |
@@ -1135,6 +1141,7 @@ Every node takes these, as well as its own.
 | `onHover` | `(over: boolean) => void` | The pointer came onto the node (true) or left it (false). Of nodes over each other that listen, only the topmost hears. For a widget's own look, a style sheet's `:hover` does, without asking the app. |
 | `focusable` | `Prop<boolean>` | With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. |
 | `drag` | `Prop<DragKey \| null>` | Lets a node that hears clicks (`onClick`) be dragged: pressed and moved, it takes the nodes of its `group` of the same `rank` or higher with it (a card and the cards on it). The compositor moves them under the pointer; Escape puts them back. Null, or left out, for a node that can't be dragged now. |
+| `object` | `Prop<string \| null>` | On a canvas with `edit`: this node, with what's in it, is an object the user can select and change, known to `selected` and `onEdit` by this name, its own on the canvas. A `group` with a `w` and `h` moves, scales and turns; any other node moves and is resized. |
 | `dropTarget` | `Prop<string>` | What dropping dragged nodes on this node (or inside it) drops them on. |
 | `onDragDrop` | `(target: string \| null) => void` | The dragged nodes were let go: on the `dropTarget` named, or null if none. Set their new `x` and `y` to move them; nodes left as they were slide back. |
 | `debug` | `string \| false` | The name the layout inspector shows for the node. Left out, it's the app's function that made the node, the nearest named one (`const threadRow = (i) => hstack(...)` names its nodes `threadRow`); `false` gives it none. |

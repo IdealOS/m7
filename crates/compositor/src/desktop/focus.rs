@@ -205,6 +205,7 @@ impl Desktop {
                         || (self.apps.listens_for_key(id)
                             && self.prop(id, "focusable") == Some(&Value::Bool(true)))
                         || self.pressable(id)
+                        || self.edits(id).is_some()
                         || (self.kind(id) == Some(NodeKind::Surface) && !self.inert(id))
                         || (self.kind(id) == Some(NodeKind::Html) && self.html_links(id) > 0)
                         || matches!(
@@ -267,6 +268,12 @@ impl Desktop {
         {
             return;
         }
+        // And a canvas's objects.
+        if let Some(f) = self.focus.filter(|&f| self.edits(f).is_some())
+            && self.tab_on_canvas(f, back)
+        {
+            return;
+        }
         let order = self.focusable(root);
         if order.is_empty() {
             return;
@@ -284,6 +291,12 @@ impl Desktop {
         if self.kind(n) == Some(NodeKind::Html) {
             let count = self.html_links(n);
             self.focus_link(n, if back { count - 1 } else { 0 });
+        } else if self.edits(n).is_some() {
+            // Onto a canvas's first object, unless some are selected.
+            if self.scene.selected_objects(n).is_empty() || at.is_some_and(|i| order[i] == n) {
+                self.set(n, json!({"_selected": []}));
+                self.tab_on_canvas(n, back);
+            }
         } else {
             self.show_focused(n);
         }

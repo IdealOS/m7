@@ -270,3 +270,29 @@ Keeping the canvas's pixels and moving them while it pans (step 3 of the plan
 in #97) avoids all three costs during the gesture; drawing transformed-but-
 upright canvas text from the atlas would cut the text share, but not the rest.
 Next, the encode/gpu split says whether the per-rect cost is the CPU or the GPU.
+
+## Groups with effects, 2026-12-20 (#101)
+
+`tools/pi-slug-bench 192.168.86.51 --groups`: a white 1920x1080 page with four
+480x270 groups of overlapping curves, each group drawn into a texture
+(`compositor::groups`). "Still" draws the same scene again, "changing" changes
+something in every group every frame, so each texture is drawn again. The second of
+two runs, which agreed within 0.2 ms:
+
+| | mean ms | worst ms | each group adds, ms | textures |
+|---|---|---|---|---|
+| no effect, still or changing | 14.2 | 14.7 | | 0 |
+| opacity, still or fading | 4.7 | 5.3 | -2.4 | 2.5 MB |
+| opacity, changing | 17.5 | 18.3 | 0.8 | 2.5 MB |
+| clip path, still | 4.7 | 4.8 | -2.4 | 3.1 MB |
+| clip path, changing | 51.5 | 53.3 | 9.3 | 3.1 MB |
+| mask by luminance, still | 4.7 | 4.8 | -2.4 | 3.1 MB |
+| mask by luminance, changing | 35.2 | 35.7 | 5.3 | 3.1 MB |
+| blend (multiply), still | 8.7 | 9.1 | -1.4 | 18.4 MB |
+| blend (multiply), changing | 55.9 | 56.3 | 10.4 | 18.4 MB |
+
+- A group that stays the same, or only fades, costs less than no effect at all: its
+  curves are drawn once, and each frame after only copies the texture. That's what
+  #1128 wants for every still path.
+- A clip, mask or blend whose contents change every frame isn't for animating at
+  this size: one such group takes 5 to 10 ms of a 16.7 ms frame.
