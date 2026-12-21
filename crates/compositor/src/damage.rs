@@ -172,6 +172,7 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
         return;
     }
     if a.transform != b.transform
+        || a.zooming != b.zooming
         || a.quads.len() != b.quads.len()
         || a.texts.len() != b.texts.len()
         || a.images.len() != b.images.len()
@@ -294,7 +295,14 @@ pub(crate) fn within(l: &Layer, area: Rect) -> Layer {
         texts: l.texts.iter().filter(|t| reaches(text_bounds(t))).cloned().collect(),
         images: l.images.iter().filter(|i| reaches(image_bounds(i))).cloned().collect(),
         paths: l.paths.iter().filter(|p| reaches(path_bounds(p))).cloned().collect(),
-        ..Layer { key: l.key, transform: l.transform, canvas: l.canvas, effect: l.effect, ..Layer::default() }
+        ..Layer {
+            key: l.key,
+            transform: l.transform,
+            canvas: l.canvas,
+            effect: l.effect,
+            zooming: l.zooming,
+            ..Layer::default()
+        }
     }
 }
 
@@ -307,7 +315,14 @@ pub(crate) fn within_any(l: &Layer, areas: &[Rect]) -> Layer {
         texts: l.texts.iter().filter(|t| reaches(text_bounds(t))).cloned().collect(),
         images: l.images.iter().filter(|i| reaches(image_bounds(i))).cloned().collect(),
         paths: l.paths.iter().filter(|p| reaches(path_bounds(p))).cloned().collect(),
-        ..Layer { key: l.key, transform: l.transform, canvas: l.canvas, effect: l.effect, ..Layer::default() }
+        ..Layer {
+            key: l.key,
+            transform: l.transform,
+            canvas: l.canvas,
+            effect: l.effect,
+            zooming: l.zooming,
+            ..Layer::default()
+        }
     }
 }
 

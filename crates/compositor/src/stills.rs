@@ -13,6 +13,10 @@
 //! - Nor is anything kept or copied while its layer moves by parts of a pixel, as a
 //!   canvas panned by a trackpad does, or zooms: every letter is new each frame, and
 //!   the few that match another's place by chance aren't worth switching for.
+//! - While a canvas is zoomed ([`crate::scene::Layer::zooming`]) its curves are
+//!   copied from the cells there are, scaled: soft for as long as it moves, then
+//!   drawn sharp when it settles. A cell scaled past twice or half is drawn again on
+//!   the way, a part of a frame's worth at a time.
 //! - Its pixels are the ones the shader would have drawn: the cell is recorded
 //!   through the layer's own globals, with the viewport moved by whole pixels.
 
@@ -29,6 +33,11 @@ const SIDES: [u32; 2] = [1024, 2048];
 /// Cells recorded in a frame at most: each is a draw call, so a canvas of
 /// thousands of shapes is kept over a few frames after it stops zooming.
 const RECORDS: usize = 256;
+/// While zooming, how much of a frame's area is drawn again in one frame, for cells
+/// scaled too far: this much of it by curves takes a Pi 4 about 14 ms.
+const REDRAWN: u64 = 12;
+/// How far a cell is scaled, up or down, before it's drawn again.
+const FAR: f32 = 2.0;
 /// How finely a place within a pixel is told apart.
 const PHASES: f32 = 256.0;
 /// Frames an outline is remembered for, to see whether it's drawn again.
@@ -68,6 +77,8 @@ struct Cell {
     size: [u32; 2],
     /// From the whole pixel its origin is in to its corner.
     off: [i32; 2],
+    /// The same from its origin itself.
+    from: [f32; 2],
     used: u64,
 }
 
@@ -80,6 +91,17 @@ pub(crate) struct Still {
     color: [f32; 4],
 }
 
+/// An outline drawn from its cell at another size.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
+pub(crate) struct Scaled {
+    rect: [f32; 4],
+    part: [f32; 4],
+    cell: [f32; 4],
+    color: [f32; 4],
+    own: [f32; 4],
+}
+
 /// How to draw one outline.
 pub(crate) enum How {
     /// By the curve shader.
@@ -88,6 +110,8 @@ pub(crate) enum How {
     Still(Still),
     /// From its cell, once `Record` has drawn it there.
     Record(Still, Record),
+    /// From a cell kept at another zoom.
+    Scaled(Scaled),
     /// Its clip hides all of it.
     Hidden,
 }
@@ -154,6 +178,8 @@ struct Atlas {
 pub(crate) struct Stills {
     on: bool,
     pipeline: wgpu::RenderPipeline,
+    scaled: wgpu::RenderPipeline,
+    sampler: wgpu::Sampler,
     layout: wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
     atlas: Option<Atlas>,
@@ -161,6 +187,12 @@ pub(crate) struct Stills {
     step: usize,
     rows: Rows,
     cells: HashMap<Key, Cell>,
+    /// Each upright outline's cell drawn last, whatever its zoom (its key has none),
+    /// and the zoom it was drawn at.
+    latest: HashMap<Key, (Key, f32)>,
+    /// A canvas is zooming in this frame, and texels drawn again for it.
+    zooming: bool,
+    redrawn: u64,
     seen: HashMap<Key, u64>,
     /// The transforms layers were drawn through lately, and when: this frame's, and
     /// the last before it.
@@ -177,6 +209,8 @@ pub(crate) struct Stills {
     recorded: usize,
     instances: wgpu::Buffer,
     capacity: usize,
+    scaled_instances: wgpu::Buffer,
+    scaled_capacity: usize,
 }
 
 impl Stills {
@@ -187,16 +221,24 @@ impl Stills {
     ) -> Stills {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("still curves"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
         });
         let shader = device.create_shader_module(wgpu::include_wgsl!("stills.wgsl"));
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -204,48 +246,65 @@ impl Stills {
             bind_group_layouts: &[Some(globals), Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let pipeline = |[vs, fs]: [&str; 2], stride, attributes: &[wgpu::VertexAttribute]| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("still curves"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some(vs),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: stride,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(fs),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let exact = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
+        let scaled = wgpu::vertex_attr_array![
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
+        ];
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("still curves"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<Still>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4],
-                })],
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
         });
         let capacity = 64;
         Stills {
             on: true,
-            pipeline,
+            pipeline: pipeline(["vs_main", "fs_main"], std::mem::size_of::<Still>() as u64, &exact),
+            scaled: pipeline(["vs_scaled", "fs_scaled"], std::mem::size_of::<Scaled>() as u64, &scaled),
+            sampler,
             layout,
             format,
             atlas: None,
             step: 0,
             rows: Rows::new(SIDES[0]),
             cells: HashMap::new(),
+            latest: HashMap::new(),
+            zooming: false,
+            redrawn: 0,
             seen: HashMap::new(),
             through: HashMap::new(),
             settled: None,
@@ -255,15 +314,22 @@ impl Stills {
             used: 0,
             full: false,
             recorded: 0,
-            instances: Self::buffer(device, capacity),
+            instances: Self::buffer(device, "still curve instances", capacity, std::mem::size_of::<Still>()),
             capacity,
+            scaled_instances: Self::buffer(
+                device,
+                "scaled curve instances",
+                capacity,
+                std::mem::size_of::<Scaled>(),
+            ),
+            scaled_capacity: capacity,
         }
     }
 
-    fn buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
+    fn buffer(device: &wgpu::Device, label: &str, capacity: usize, each: usize) -> wgpu::Buffer {
         device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("still curve instances"),
-            size: (capacity * std::mem::size_of::<Still>()) as u64,
+            label: Some(label),
+            size: (capacity * each) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         })
@@ -281,6 +347,7 @@ impl Stills {
     /// Let go of every cell, keeping the texture.
     pub(crate) fn forget(&mut self) {
         self.cells.clear();
+        self.latest.clear();
         self.seen.clear();
         self.rows = Rows::new(self.rows.side);
         (self.using, self.used, self.full) = (0, 0, false);
@@ -294,7 +361,9 @@ impl Stills {
         self.settled = None;
         self.recorded = 0;
         self.using = 0;
-        if !self.full {
+        self.redrawn = 0;
+        // Never while zooming: what there is stands in for what there's no room for.
+        if !self.full || std::mem::take(&mut self.zooming) {
             return;
         }
         // Emptied only if most of it is no longer drawn: a frame that needs more
@@ -356,6 +425,7 @@ impl Stills {
         xf: Option<&Affine>,
         size: (u32, u32),
         paint: u64,
+        zooming: bool,
     ) -> How {
         if !self.on {
             return How::Curves;
@@ -364,7 +434,10 @@ impl Stills {
         let linear = [xf.a, xf.b, xf.c, xf.d].map(f32::to_bits);
         // Not even a cell that matches by chance: switching between the two ways
         // for a few letters costs more than it saves.
-        if !self.settled((linear, [within(xf.e).1, within(xf.f).1])) {
+        let upright = xf.b == 0.0 && xf.c == 0.0 && xf.a > 0.0 && xf.d > 0.0;
+        let zooming = zooming && upright;
+        self.zooming |= zooming;
+        if !zooming && !self.settled((linear, [within(xf.e).1, within(xf.f).1])) {
             return How::Curves;
         }
         let (x, y) = xf.apply(i.origin[0], i.origin[1]);
@@ -388,19 +461,58 @@ impl Stills {
             i.origin[1] - (s - blur) * em,
         ];
         let [cx, cy, cw, ch] = i.clip;
-        let upright = xf.b == 0.0 && xf.c == 0.0 && xf.a > 0.0 && xf.d > 0.0;
         // A copy can only be cut upright.
         if !upright && (world[0] < cx || world[1] < cy || world[2] > cx + cw || world[3] > cy + ch) {
             return How::Curves;
+        }
+
+        let any_zoom = Key { linear: [0; 4], phase: [0; 2], ..key };
+        // Zooming: from the cell there is, unless it's too far from this size and
+        // there's time to draw it again.
+        let old = self.latest.get(&any_zoom).filter(|_| zooming && !self.cells.contains_key(&key)).copied();
+        let mut stale = None;
+        if let Some((was, zoom)) = old
+            && let Some(c) = self.cells.get_mut(&was)
+        {
+            let k = xf.a / zoom;
+            if c.used != self.frame {
+                c.used = self.frame;
+                self.using += u64::from(c.size[0]) * u64::from(c.size[1]);
+            }
+            self.last = self.frame;
+            let [w, h] = c.size.map(|v| v as f32);
+            let (left, top) = (x + c.from[0] * k, y + c.from[1] * k);
+            let ((x0, y0), (x1, y1)) = (xf.apply(cx, cy), xf.apply(cx + cw, cy + ch));
+            let (l, t) = (left.max(x0).max(0.0), top.max(y0).max(0.0));
+            let r = (left + w * k).min(x1).min(size.0 as f32);
+            let b = (top + h * k).min(y1).min(size.1 as f32);
+            if l >= r || t >= b {
+                return How::Hidden;
+            }
+            let [ax, ay] = c.at.map(|v| v as f32);
+            let a = i.color[3];
+            let scaled = How::Scaled(Scaled {
+                rect: [l, t, r - l, b - t],
+                part: [ax + (l - left) / k, ay + (t - top) / k, (r - l) / k, (b - t) / k],
+                cell: [ax, ay, ax + w, ay + h],
+                color: [i.color[0] * a, i.color[1] * a, i.color[2] * a, a],
+                own: [if paint == 0 { 0.0 } else { 1.0 }, 0.0, 0.0, 0.0],
+            });
+            let time = self.redrawn < u64::from(size.0) * u64::from(size.1) / REDRAWN;
+            if (1.0 / FAR..=FAR).contains(&k) || !time || self.full {
+                return scaled;
+            }
+            stale = Some(scaled);
         }
 
         let mut record = None;
         let cell = if let Some(c) = self.cells.get_mut(&key) {
             c
         } else {
-            let again = self.seen.insert(key, self.frame).is_some_and(|at| at != self.frame);
-            if !again || self.recorded >= RECORDS {
-                return How::Curves;
+            // Zooming, one never kept is drawn by curves whether it's kept or not.
+            let again = zooming || self.seen.insert(key, self.frame).is_some_and(|at| at != self.frame);
+            if !again || (self.recorded >= RECORDS && (!zooming || stale.is_some())) {
+                return stale.unwrap_or(How::Curves);
             }
             // Every pixel it touches, and one round them.
             let r = crate::scene::Rect {
@@ -415,13 +527,19 @@ impl Stills {
             // Bigger than the frame, most of it may be off it: only that part's drawn
             // by curves.
             if !(wide >= 1.0 && tall >= 1.0 && wide <= size.0 as f32 && tall <= size.1 as f32) {
-                return How::Curves;
+                return stale.unwrap_or(How::Curves);
             }
             let Some(at) = self.rows.place(wide as u32, tall as u32) else {
                 self.full = true;
-                return How::Curves;
+                return stale.unwrap_or(How::Curves);
             };
             self.recorded += 1;
+            if stale.is_some() {
+                self.redrawn += wide as u64 * tall as u64;
+            }
+            if upright {
+                self.latest.insert(any_zoom, (key, xf.a));
+            }
             let cell = [at[0], at[1], wide as u32, tall as u32];
             const ALL: [f32; 4] = [-1e9, -1e9, 2e9, 2e9];
             let color = if paint == 0 { [1.0; 4] } else { i.color };
@@ -432,7 +550,8 @@ impl Stills {
                 off_frame: l < 0.0 || t < 0.0 || l + wide > size.0 as f32 || t + tall > size.1 as f32,
             });
             let off = [l as i32 - bx, t as i32 - by];
-            self.cells.entry(key).or_insert(Cell { at, size: [cell[2], cell[3]], off, used: 0 })
+            let from = [l - x, t - y];
+            self.cells.entry(key).or_insert(Cell { at, size: [cell[2], cell[3]], off, from, used: 0 })
         };
         if cell.used != self.frame {
             cell.used = self.frame;
@@ -490,10 +609,13 @@ impl Stills {
             let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("still curves"),
                 layout: &self.layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                }],
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                ],
             });
             Atlas { view, bind_group, fresh: true }
         });
@@ -501,29 +623,50 @@ impl Stills {
         (&atlas.view, fresh)
     }
 
-    pub(crate) fn write(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, stills: &[Still]) {
+    pub(crate) fn write(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        stills: &[Still],
+        scaled: &[Scaled],
+    ) {
         if stills.len() > self.capacity {
             self.capacity = stills.len().next_power_of_two();
-            self.instances = Self::buffer(device, self.capacity);
+            let each = std::mem::size_of::<Still>();
+            self.instances = Self::buffer(device, "still curve instances", self.capacity, each);
         }
         if !stills.is_empty() {
             queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(stills));
         }
+        if scaled.len() > self.scaled_capacity {
+            self.scaled_capacity = scaled.len().next_power_of_two();
+            let each = std::mem::size_of::<Scaled>();
+            self.scaled_instances =
+                Self::buffer(device, "scaled curve instances", self.scaled_capacity, each);
+        }
+        if !scaled.is_empty() {
+            queue.write_buffer(&self.scaled_instances, 0, bytemuck::cast_slice(scaled));
+        }
     }
 
-    /// Draw `range` of the stills last written. `globals` are the frame's, never a
-    /// transform's.
+    /// Draw `range` of the stills last written, or the `scaled` ones. `globals` are
+    /// the frame's, never a transform's.
     pub(crate) fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         globals: &wgpu::BindGroup,
         range: std::ops::Range<u32>,
+        scaled: bool,
     ) {
         let Some(atlas) = &self.atlas else { return };
-        pass.set_pipeline(&self.pipeline);
+        let (pipeline, instances) = match scaled {
+            true => (&self.scaled, &self.scaled_instances),
+            false => (&self.pipeline, &self.instances),
+        };
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, globals, &[]);
         pass.set_bind_group(1, &atlas.bind_group, &[]);
-        pass.set_vertex_buffer(0, self.instances.slice(..));
+        pass.set_vertex_buffer(0, instances.slice(..));
         pass.draw(0..4, range);
     }
 }
@@ -736,6 +879,58 @@ mod gpu_tests {
             list.layers[0].texts.extend(more);
             assert_eq!(draw(&mut kept, &list).1.stills, 0, "frame {n}");
         }
+    }
+
+    /// The mean difference of a channel, over the picture.
+    fn mean_apart(a: &Image, b: &Image) -> f64 {
+        let sum: u64 = a.pixels.iter().zip(&b.pixels).map(|(p, q)| u64::from(p.abs_diff(*q))).sum();
+        sum as f64 / a.pixels.len() as f64
+    }
+
+    #[test]
+    fn a_canvas_being_zoomed_is_drawn_from_what_was_kept_and_sharp_once_it_settles() {
+        let (Some(mut kept), Some(mut fresh)) = (device(), device()) else { return };
+        fresh.set_still_curves(false);
+        let at = |k: f32, zooming| {
+            let mut list = scene((0.0, 0.0), Affine::scale(k, k).then(&Affine::translate(3.3, -7.8)));
+            list.layers.remove(0);
+            list.layers[0].zooming = zooming;
+            list
+        };
+        for _ in 0..4 {
+            draw(&mut kept, &at(1.0, false));
+        }
+        let shapes = draw(&mut fresh, &at(1.0, false)).1.curves;
+        let mut redrawn = 0;
+        // In to three times the size, then out to a third.
+        for n in (0..=22).chain((-22..22).rev()) {
+            let k = 1.05f32.powi(n);
+            let (img, stats) = draw(&mut kept, &at(k, true));
+            let (truth, _) = draw(&mut fresh, &at(k, false));
+            assert!(stats.curves < shapes, "zoom {k}: {stats:?}");
+            let off = mean_apart(&img, &truth);
+            assert!(off < 1.5, "zoom {k}: {off} levels off on average");
+            redrawn += stats.curves;
+        }
+        assert!(redrawn > 0 && redrawn < shapes * 8, "{redrawn} drawn again of {shapes}");
+        let last = 1.05f32.powi(-22);
+        let (img, stats) = draw(&mut kept, &at(last, false));
+        assert_eq!(stats.curves + stats.stills, shapes);
+        assert!(apart(&img, &draw(&mut fresh, &at(last, false)).0) <= 3, "sharp again");
+    }
+
+    #[test]
+    fn a_first_zoom_keeps_what_it_draws() {
+        let Some(mut kept) = device() else { return };
+        let mut counts = Vec::new();
+        for n in 0..6 {
+            let k = 1.0 + n as f32 * 0.02;
+            let mut list = scene((0.0, 0.0), Affine::scale(k, k));
+            list.layers.remove(0);
+            list.layers[0].zooming = true;
+            counts.push(draw(&mut kept, &list).1.curves);
+        }
+        assert!(counts[0] > 0 && counts[1..].iter().all(|c| *c == 0), "{counts:?}");
     }
 
     #[test]

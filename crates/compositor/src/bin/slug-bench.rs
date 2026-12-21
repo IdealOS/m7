@@ -411,6 +411,29 @@ fn row_kept(gpu: &mut Offscreen, a: &Args, name: &str, scene: &dyn Fn() -> DrawL
     gpu.set_still_curves(false);
 }
 
+/// Rows of `scene` zoomed in from half to twice its size and back, as a canvas
+/// being pinched draws it: by curves, and from what's kept, scaled. The notes give
+/// the frame drawn when it settles.
+fn rows_zoomed(gpu: &mut Offscreen, a: &Args, name: &str, scene: &dyn Fn(f32) -> DrawList) {
+    let zoom = |n: usize| 2f32.powf(-(n as f32 / a.frames as f32 * std::f32::consts::TAU).cos());
+    let at = |k: f32, zooming| {
+        let mut l = scene(k);
+        l.layers.iter_mut().for_each(|l| l.zooming = zooming);
+        l
+    };
+    for (way, on) in [("curves", false), ("scaled", true)] {
+        gpu.set_still_curves(on);
+        // At rest first, long enough to be kept.
+        time(gpu, 20, |_| at(zoom(0), false));
+        let t = time(gpu, a.frames, |n| at(zoom(n), true));
+        let settles = at(zoom(a.frames + 5), false);
+        let started = Instant::now();
+        gpu.draw(&settles, 1.0, WHITE, None).expect("draws");
+        row(name, way, t, &format!("settles in {}", ms(started.elapsed())));
+    }
+    gpu.set_still_curves(false);
+}
+
 fn main() {
     let a = args();
     let mut gpu = match Offscreen::new(a.w, a.h, wgpu::TextureFormat::Rgba8UnormSrgb) {
@@ -528,6 +551,18 @@ fn main() {
         row(&format!("canvas title, turned {angle:.0}°"), "curves", t, "");
         row_kept(&mut gpu, &a, &format!("canvas title, turned {angle:.0}°"), &|| {
             canvas_title(&a, 1.0, angle)
+        });
+    }
+
+    rows_zoomed(&mut gpu, &a, "canvas title, pinched", &|k| canvas_title(&a, k, 0.0));
+    for (cell, stroked) in [(26.0, false), (26.0, true), (96.0, false), (96.0, true)] {
+        let kind = if stroked { "stroked" } else { "filled" };
+        rows_zoomed(&mut gpu, &a, &format!("canvas {cell:.0} px {kind}, pinched"), &|k| {
+            let mut l = shapes(&a, cell, stroked);
+            let (cx, cy) = (a.w as f32 * 0.5, a.h as f32 * 0.5);
+            let about = Affine::translate(-cx, -cy).then(&Affine::scale(k, k));
+            l.layers[0].transform = Some(about.then(&Affine::translate(cx, cy)));
+            l
         });
     }
 

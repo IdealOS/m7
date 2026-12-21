@@ -1744,6 +1744,7 @@ impl Desktop {
                 effect: None,
                 transform: None,
                 canvas: None,
+                zooming: false,
             });
         }
         if self.background.rate().is_some() {
@@ -1852,6 +1853,7 @@ impl Desktop {
                 effect: list.layers[first].effect,
                 transform: None,
                 canvas: None,
+                zooming: false,
             };
             list.layers.insert(first, layer);
         }

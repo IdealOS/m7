@@ -3087,7 +3087,14 @@ impl Renderer {
                 clip,
                 glyph: [placed.bands, placed.n, *path_flags, paint],
             };
-            kept.add(&mut self.stills, key, instance, (*i, xfs[*i].as_ref()), &paints, &mut path_runs[*i]);
+            kept.add(
+                &mut self.stills,
+                key,
+                instance,
+                (*i, xfs[*i].as_ref(), list.layers[*i].zooming),
+                &paints,
+                &mut path_runs[*i],
+            );
         }
         for (i, g) in &glyphs {
             let Some(p) = self.curves.placed(&g.key) else { continue };
@@ -3099,12 +3106,19 @@ impl Renderer {
                 clip: g.clip,
                 glyph: [p.bands, p.n, flags, g.paint],
             };
-            kept.add(&mut self.stills, g.key, instance, (*i, xfs[*i].as_ref()), &paints, &mut curve_runs[*i]);
+            kept.add(
+                &mut self.stills,
+                g.key,
+                instance,
+                (*i, xfs[*i].as_ref(), list.layers[*i].zooming),
+                &paints,
+                &mut curve_runs[*i],
+            );
         }
-        let StillRuns { curves: mut curve_instances, stills, records, .. } = kept;
+        let StillRuns { curves: mut curve_instances, stills, scaled, records, .. } = kept;
         let first_record = curve_instances.len() as u32;
         curve_instances.extend(records.iter().map(|(_, r)| r.instance));
-        self.stills.write(device, queue, &stills);
+        self.stills.write(device, queue, &stills, &scaled);
         self.curves.write_instances(device, queue, &curve_instances);
         self.paints.write(device, queue, &mut self.viewport, &paints);
 
@@ -3306,7 +3320,7 @@ impl Renderer {
             shape: shape_time,
             glyphs: glyph_time,
             curves: curve_instances.len(),
-            stills: stills.len(),
+            stills: stills.len() + scaled.len(),
         }
     }
 
@@ -3320,7 +3334,8 @@ impl Renderer {
         for run in runs {
             match run {
                 CurveRun::Curves(r) => self.curves.draw(pass, globals, &self.paints.curves, r.clone()),
-                CurveRun::Stills(r) => self.stills.draw(pass, upright, r.clone()),
+                CurveRun::Stills(r) => self.stills.draw(pass, upright, r.clone(), false),
+                CurveRun::Scaled(r) => self.stills.draw(pass, upright, r.clone(), true),
             }
         }
     }
@@ -3559,6 +3574,8 @@ enum CurveRun {
     Curves(std::ops::Range<u32>),
     /// Copied from where they're kept ([`crate::stills`]).
     Stills(std::ops::Range<u32>),
+    /// The same, at another size.
+    Scaled(std::ops::Range<u32>),
 }
 
 /// A frame's curves, as each is to be drawn.
@@ -3567,18 +3584,20 @@ struct StillRuns {
     size: (u32, u32),
     curves: Vec<crate::curves::CurveInstance>,
     stills: Vec<crate::stills::Still>,
+    scaled: Vec<crate::stills::Scaled>,
     /// Those to keep this frame, and the layer of each.
     records: Vec<(usize, crate::stills::Record)>,
 }
 
 impl StillRuns {
-    /// Add `instance` of `key`, of layer `i` through `xf`, to the layer's `runs`.
+    /// Add `instance` of `key`, of layer `i` through `xf` (and whether that's a
+    /// canvas's being zoomed), to the layer's `runs`.
     fn add(
         &mut self,
         kept: &mut crate::stills::Stills,
         key: crate::curves::CurveKey,
         instance: crate::curves::CurveInstance,
-        (i, xf): (usize, Option<&Affine>),
+        (i, xf, zooming): (usize, Option<&Affine>, bool),
         paints: &[PaintInstance],
         runs: &mut Vec<CurveRun>,
     ) {
@@ -3589,7 +3608,7 @@ impl StillRuns {
         };
         // The overlay shows what's drawn by curves, still or not.
         let how = match instance.glyph[2] & 1 {
-            0 => kept.how(key, &instance, xf, self.size, paint),
+            0 => kept.how(key, &instance, xf, self.size, paint, zooming),
             _ => How::Curves,
         };
         let still = match how {
@@ -3600,6 +3619,15 @@ impl StillRuns {
                 match runs.last_mut() {
                     Some(CurveRun::Curves(r)) if r.end == at => r.end += 1,
                     _ => runs.push(CurveRun::Curves(at..at + 1)),
+                }
+                return;
+            }
+            How::Scaled(scaled) => {
+                let at = self.scaled.len() as u32;
+                self.scaled.push(scaled);
+                match runs.last_mut() {
+                    Some(CurveRun::Scaled(r)) if r.end == at => r.end += 1,
+                    _ => runs.push(CurveRun::Scaled(at..at + 1)),
                 }
                 return;
             }

@@ -344,7 +344,7 @@ fn keepable(group: &[Layer]) -> bool {
 /// clipping nothing, so an item that only came further into view compares the
 /// same. The picture's own edges clip them instead.
 fn normalized(layer: &Layer, shown: Rect) -> Layer {
-    let mut out = Layer { key: layer.key, transform: None, canvas: None, effect: None, ..layer.clone() };
+    let mut out = Layer { transform: None, canvas: None, effect: None, zooming: false, ..layer.clone() };
     let open = |clip: &mut Rect| {
         if *clip == shown {
             *clip = Rect::INFINITE;
