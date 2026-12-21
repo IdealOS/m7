@@ -337,27 +337,37 @@ frames a row, kernel 6.18.65-v8, 51 °C. Run 1 agreed within 3%. Means in ms:
 ## Zooming from kept curves, 2026-12-21 (#1128)
 
 A canvas being zoomed is now drawn from the cells kept before, scaled with
-bilinear filtering, so its shapes and text are a little soft while it moves; when it
-settles (150 ms after the last pinch) it's drawn sharp. A cell scaled past twice or
-half its size is drawn again on the way, up to a twelfth of a frame's area at a
-time. The "pinched" rows zoom from half to twice the size and back in 60 frames,
-starting from a canvas at rest. Two runs of `tools/pi-slug-bench 192.168.86.51`
-(slug-bench af4ab6ffbd62), the worse of the two below; they agree to 0.4 ms but for
-the settling frame, to 1.3. Times in ms:
+bilinear filtering, so its shapes and text are a little soft while it moves. A cell
+scaled past twice or half its size is drawn again on the way, up to a twelfth of a
+frame's area at a time. Once the view has stopped for 40 ms, each frame draws up to
+96 more outlines sharp, and the zoom settles when none is soft. An atlas that fills
+on the way is drawn from until the next one has everything: 32 MB while there are
+two, for half a second or so.
 
-| Zooming | curves, mean | worst | scaled, mean | worst | settling frame |
-|---|---:|---:|---:|---:|---:|
-| 300 px title | 17.7 | 35.0 | 4.5 | 18.1 | 7.1 |
-| shapes 26 px, filled (3,108) | 120.5 | 166.1 | 12.2 | 21.3 | 71.0 |
-| shapes 26 px, stroked (3,108) | 234.5 | 330.5 | 14.2 | 22.1 | 147.1 |
-| shapes 96 px, filled | 76.4 | 102.0 | 7.0 | 14.2 | 42.0 |
-| shapes 96 px, stroked | 136.4 | 186.6 | 7.7 | 16.2 | 77.8 |
+The "pinched" rows zoom from half to twice the size and back in 60 frames, starting
+from a canvas at rest. `tools/pi-slug-bench 192.168.86.51 --runs 1`, slug-bench
+719775717769; in the two runs before it (with 128 outlines a frame) the zooming
+columns agree to 0.4 ms on average and 3 ms at worst. Times in ms:
 
-- **No frame of a zoom is over 33 ms.** The one after it is, on a canvas full of
-  shapes: settling draws every curve again at the new size, all in one frame (42 to
-  147 ms here). It could be spread over several, sharpening a part at a time.
+| Zooming | curves, mean | worst | scaled, mean | worst | frames to sharpen | worst | then |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 300 px title | 17.7 | 35.0 | 4.5 | 17.9 | 1 | 9.9 | 7.1 |
+| shapes 26 px, filled (3,108) | 120.6 | 166.5 | 12.3 | 21.3 | 34 | 28.0 | 13.4 |
+| shapes 26 px, stroked (3,108) | 234.7 | 330.9 | 14.2 | 25.0 | 34 | 32.3 | 16.1 |
+| shapes 96 px, filled | 76.4 | 102.5 | 7.1 | 13.7 | 7 | 23.0 | 5.4 |
+| shapes 96 px, stroked | 136.4 | 186.5 | 7.8 | 15.7 | 8 | 28.4 | 5.7 |
+
+- **No frame of a zoom is over 33 ms, nor any after it stops.** Drawn sharp all at
+  once, as before, the frame it settled in took 42 to 147 ms.
+- **3,000 small shapes take about a second to be all sharp.** Small ones are drawn
+  sharp in no particular order.
 - **Zooming 3,000 labels draws in 18 ms, from 50.** Rects gain nothing, being
   drawn no differently.
+- An outline bigger than the frame is never kept, so a title zoomed to 800% is
+  still drawn by curves: up to 88 ms a frame ("canvas title, 25%-800%").
 - A canvas zoomed before anything of it was kept draws its first frame by curves,
-  keeping them as it goes, and is quick from the second.
+  keeping them as it goes, and is quick from the second. The first frame a big
+  drawing shows at all is as slow as ever: up to 360 ms with 3,000 stroked shapes.
+- On a display plane of its own ([canvas_plane.rs](../crates/compositor/src/canvas_plane.rs))
+  a pinch in scales the plane instead, and the picture is then drawn sharp all at once.
 - Panning by parts of a pixel still draws by curves every frame.
