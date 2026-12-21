@@ -445,7 +445,8 @@ impl Stills {
         self.soft = 0;
         let zooming = std::mem::take(&mut self.zooming);
         let stopped = std::mem::take(&mut self.stopped);
-        let stops = stopped && !std::mem::replace(&mut self.had_stopped, stopped);
+        let had_stopped = std::mem::replace(&mut self.had_stopped, stopped);
+        let stops = stopped && !had_stopped;
         // All of it is about to be drawn again: in a new one, if this would fill up on
         // the way.
         let side = u64::from(self.rows.side);
@@ -854,6 +855,7 @@ mod tests {
 mod gpu_tests {
     use std::sync::Arc;
 
+    use super::{OLD_FOR, SHARPENED_RECORDS};
     use crate::headless::{Image, Offscreen};
     use crate::render::FrameStats;
     use crate::scene::{Align, DrawList, Layer, Paint, PathItem, Rect, Rgba, TextItem};
@@ -1135,6 +1137,49 @@ mod gpu_tests {
             draw(&mut kept, &at(1.5, 0));
         }
         assert_eq!(kept.still_curves().0, 2048 * 2048 * 4);
+    }
+
+    #[test]
+    fn every_zoom_that_stops_is_drawn_sharp_without_starting_over() {
+        let Ok(mut kept) = Offscreen::new(1920, 1080, wgpu::TextureFormat::Rgba8UnormSrgb) else { return };
+        // Enough that three zooms' worth don't fit an atlas.
+        const SHAPES: usize = 1000;
+        let mut curves = |k: f32, zooming: u32| {
+            let paths = (0..SHAPES)
+                .map(|n| {
+                    // Each its own place within a pixel, at any zoom, so its own cell.
+                    let part = (n as f32 * 0.618_034).fract();
+                    let at = ((n % 40) as f32 * 46.0 + part, (n / 40) as f32 * 40.0 + (part * 37.0).fract());
+                    shape(at, 0.55, None, n % 2 == 0, Rect::INFINITE)
+                })
+                .collect();
+            let layer = Layer { paths, transform: Some(Affine::scale(k, k)), zooming, ..Layer::default() };
+            let list = DrawList { layers: vec![layer], ..DrawList::default() };
+            let stats = kept.render(&list, 1.0, Rgba([250, 250, 250, 255]), None, |_| ()).expect("draws");
+            (stats.curves, stats.soft, kept.still_curves().1)
+        };
+        for _ in 0..20 {
+            curves(0.98, 0);
+        }
+        for k in [0.8, 0.85, 0.9, 0.95, 1.0] {
+            curves(k, 1);
+            let (mut drawn, mut frames) = (0, 0);
+            let cells = loop {
+                let (sharp, soft, cells) = curves(k, 2 + frames);
+                assert!(sharp <= SHARPENED_RECORDS);
+                (drawn, frames) = (drawn + sharp, frames + 1);
+                if soft == 0 {
+                    break cells;
+                }
+                assert!(frames < 100, "zoom {k}");
+            };
+            // Only the first frame's share may be drawn twice.
+            assert!(drawn >= SHAPES * 9 / 10 && cells >= SHAPES * 9 / 10, "zoom {k}: {drawn}, {cells}");
+            assert!(drawn <= SHAPES + SHARPENED_RECORDS, "zoom {k}: {drawn}");
+            for _ in 0..OLD_FOR + 2 {
+                assert_eq!(curves(k, 0).0, 0);
+            }
+        }
     }
 
     #[test]
