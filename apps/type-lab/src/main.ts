@@ -22,7 +22,8 @@
 // - Rich text: one label in runs of their own font, size, weight and colour,
 //   wrapping together, one run's size crossing the threshold.
 // - Paths: vector shapes drawn by the same curve renderer, on a canvas to
-//   zoom into, by either fill rule, one of them turning.
+//   zoom into, by either fill rule, in gradients or plain colours, one of
+//   them turning.
 // - Strokes: every cap and join, dashes and hairlines, on a canvas: zoomed,
 //   strokes scale with it and hairlines stay a pixel wide.
 // - Outlined text: a title with a stroke round each glyph, filled or not.
@@ -510,11 +511,14 @@ function richText(): UiNode {
 }
 
 /** Vector shapes on a canvas: a star and a ring that each fill rule fills
- * differently, a gear and a heart, and a rose of many curves that turns. */
+ * differently, a gear and a heart, and a rose of many curves that turns, each
+ * filled with a gradient of its own kind, or a plain colour. */
 function paths(): UiNode {
   const home: CanvasView = { x: -20, y: -20, zoom: STAGE.w / (PAGE.w + 40) };
   const [view, setView] = signal<CanvasView>(home);
   const [evenOdd, setEvenOdd] = signal(false);
+  const [gradients, setGradients] = signal(true);
+  const inks = (gradient: string, plain: string) => () => (gradients() ? gradient : plain);
   const [petals, setPetals] = signal(5);
   const [angle, setAngle] = signal(0);
   const [spinning, setSpinning] = signal(false);
@@ -540,6 +544,7 @@ function paths(): UiNode {
       button({ label: "Star tip ×40", onClick: () => zoomTo(40, { x: 200, y: 150 }) }),
       button({ label: "Rose ×12", onClick: () => zoomTo(12, { x: 1200, y: 400 }) }),
       toggle({ label: "Even-odd", checked: evenOdd, onChange: setEvenOdd }),
+      toggle({ label: "Gradients", checked: gradients, onChange: setGradients }),
       label({ text: "Petals", class: "muted" }),
       slider({ w: 140, min: 4, max: 40, step: 1, value: petals, onChange: setPetals }),
       toggle({ label: "Spin", checked: spinning, onChange: spin }),
@@ -554,13 +559,13 @@ function paths(): UiNode {
       canvas(
         { x: 0, y: 0, w: STAGE.w, h: STAGE.h, view, zoom_min: 0.1, zoom_max: 200, onView: setView },
         rect({ x: 0, y: 0, w: PAGE.w, h: PAGE.h, radius: 8, color: "#f8fafc" }),
-        path({ x: 40, y: 40, w: 320, h: 320, d: star(200, 200, 190), view_box: [0, 0, 400, 400], fill: "#f97316", fill_rule: rule }),
-        path({ x: 420, y: 40, w: 320, h: 320, d: ring(200, 200, 190, 110), view_box: [0, 0, 400, 400], fill: "#0ea5e9", fill_rule: rule }),
-        path({ x: 40, y: 400, w: 320, h: 300, d: gear(200, 200, 190, 14, 60), view_box: [0, 0, 400, 400], fill: "#334155", fill_rule: rule }),
-        path({ x: 420, y: 400, w: 320, h: 300, d: heart(200, 200, 360), view_box: [0, 0, 400, 400], fill: "#e11d48" }),
+        path({ x: 40, y: 40, w: 320, h: 320, d: star(200, 200, 190), view_box: [0, 0, 400, 400], fill: inks("linear-gradient(#facc15, #ea580c)", "#f97316"), fill_rule: rule }),
+        path({ x: 420, y: 40, w: 320, h: 320, d: ring(200, 200, 190, 110), view_box: [0, 0, 400, 400], fill: inks("radial-gradient(circle closest-side, #a5f3fc 58%, #0369a1)", "#0ea5e9"), fill_rule: rule }),
+        path({ x: 40, y: 400, w: 320, h: 300, d: gear(200, 200, 190, 14, 60), view_box: [0, 0, 400, 400], fill: inks("repeating-linear-gradient(45deg, #334155 0 20px, #64748b 20px 40px)", "#334155"), fill_rule: rule }),
+        path({ x: 420, y: 400, w: 320, h: 300, d: heart(200, 200, 360), view_box: [0, 0, 400, 400], fill: inks("radial-gradient(circle at 32% 25%, #fecdd3, #e11d48 45%, #881337)", "#e11d48"), stroke: inks("linear-gradient(#9f1239, #4c0519)", "#881337"), stroke_width: 8 }),
         group(
           { x: 820, y: 40, w: 760, h: 720, rotate: angle },
-          path({ x: 0, y: 0, w: 760, h: 720, d: roseData, view_box: [0, 0, 400, 400], fill: "#7c3aed", fill_rule: "evenodd" }),
+          path({ x: 0, y: 0, w: 760, h: 720, d: roseData, view_box: [0, 0, 400, 400], fill: inks("linear-gradient(135deg, #7c3aed, #db2777 50%, #f59e0b)", "#7c3aed"), fill_rule: "evenodd" }),
         ),
         caption(40, () => (evenOdd() ? "Even-odd: the middle is open" : "Nonzero: the middle winds twice")),
         caption(420, "A hole wound the same way"),

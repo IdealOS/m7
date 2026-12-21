@@ -2497,26 +2497,27 @@ export type NodeKind =
    */
   | "canvas"
   /**
-   * A vector shape, filled: SVG path data in `d` (at most 256 KB), or in
-   * blob `blob` for big artwork (at most 4 MB), drawn by the GPU straight
-   * from its curves, sharp at any zoom or turn. Path units are logical px
-   * from the node's top left, unless `view_box: [x, y, w, h]` names the
-   * part of path space to show: then that's scaled to fit the node, keeping
-   * its shape, and centred. `fill` (default: the style's text colour) is its
-   * colour, and `fill_rule` (`nonzero`, the default, or `evenodd`) says
-   * which parts of a shape that crosses itself are inside. With `stroke` (a
-   * colour) it's outlined too, over the fill: `stroke_width` (path units,
-   * default 1; 0 is a hairline, a device pixel wide at any zoom),
-   * `stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`,
-   * `round`, `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off
-   * lengths) and `stroke_dash_offset`. With a stroke and no `fill`, or with
-   * `fill: "none"`, it's only outlined. `outlines` (`[{width, color}]`,
-   * innermost first) ring it behind, and `shadow` (`{dx, dy, blur, spread,
-   * color}`) goes under it, as for a label. Path data that
-   * isn't valid, or makes more than 50,000 curves, draws nothing: the commit
-   * that sends it inline is refused with why, and a blob's is reported in an
-   * `error` event. Without a size, the node is as big as its `view_box`, or
-   * as the path.
+   * A vector shape, filled: SVG path data in `d` (at most 256 KB), or in blob
+   * `blob` for big artwork (at most 4 MB), drawn by the GPU straight from its
+   * curves, sharp at any zoom or turn. Path units are logical px from the node's
+   * top left, unless `view_box: [x, y, w, h]` names the part of path space to
+   * show: then that's scaled to fit the node, keeping its shape, and centred.
+   * `fill` (default: the style's text colour) is its colour, or a CSS gradient
+   * (`linear-gradient(45deg, red, var(--accent))`), laid out across the path's
+   * bounds with its px as path units, and refused if it isn't valid; and
+   * `fill_rule` (`nonzero`, the default, or `evenodd`) says which parts of a
+   * shape that crosses itself are inside. With `stroke` (a colour, or a gradient
+   * across the same box) it's outlined too, over the fill: `stroke_width` (path
+   * units, default 1; 0 is a hairline, a device pixel wide at any zoom),
+   * `stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`, `round`,
+   * `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off lengths) and
+   * `stroke_dash_offset`. With a stroke and no `fill`, or with `fill: "none"`,
+   * it's only outlined. `outlines` (`[{width, color}]`, innermost first) ring it
+   * behind, and `shadow` (`{dx, dy, blur, spread, color}`) goes under it, as for
+   * a label. Path data that isn't valid, or makes more than 50,000 curves, draws
+   * nothing: the commit that sends it inline is refused with why, and a blob's
+   * is reported in an `error` event. Without a size, the node is as big as its
+   * `view_box`, or as the path.
    */
   | "path";
 

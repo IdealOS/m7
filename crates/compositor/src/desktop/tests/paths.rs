@@ -72,6 +72,45 @@ fn bad_path_data_is_refused_with_why_and_changes_nothing() {
 }
 
 #[test]
+fn a_path_is_filled_and_stroked_with_gradients_and_a_bad_one_is_refused() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "path", "props": {
+                "d": "M0 0 H10 V10 Z", "fill": "linear-gradient(45deg, var(--accent), #0000ff)",
+                "stroke": "radial-gradient(circle, white, black)", "stroke_width": 2}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]),
+    );
+    d.relayout();
+    let drawn = paths(&mut d);
+    let [fill, stroke] = &drawn[..] else { panic!("{drawn:?}") };
+    let g = fill.gradient.as_deref().expect("a gradient fill");
+    assert_eq!(fill.color, Rgba::TRANSPARENT, "nothing over the gradient");
+    assert_eq!(g.colors().nth(1), Some(Rgba([0, 0, 255, 255])));
+    assert_ne!(g.colors().next(), Some(Rgba([255, 0, 255, 255])), "the theme's accent");
+    assert!(matches!(stroke.paint, Paint::Stroke(_)) && stroke.gradient.is_some());
+    // One that can't be read says why, and which prop; the old one stays.
+    for (id, prop) in [(8, "fill"), (9, "stroke")] {
+        let ops = json!([{"op": "set", "id": 2, "props": {prop: "linear-gradient(red)"}}]);
+        let out = d.call(request(id, "commit", json!({"window": w, "ops": ops}), false));
+        let why = out.iter().find_map(|o| match o {
+            Out::Respond { result: Err(e), .. } => Some(e.message.clone()),
+            _ => None,
+        });
+        let why = why.unwrap_or_else(|| panic!("accepted: {out:?}"));
+        assert!(why.contains(prop) && why.contains("two colour stops"), "{why}");
+    }
+    assert_eq!(paths(&mut d), drawn);
+    // A colour takes the gradient's place.
+    commit(&mut d, 10, w, json!([{"op": "set", "id": 2, "props": {"fill": "#00ff00"}}]));
+    let fill = &paths(&mut d)[0];
+    assert_eq!((fill.color, fill.gradient.is_none()), (Rgba([0, 255, 0, 255]), true));
+}
+
+#[test]
 fn a_path_in_a_blob_draws_once_it_arrives_and_a_bad_one_says_why() {
     let mut d = desk();
     let (good, bad) = ("ab".repeat(32), "cd".repeat(32));

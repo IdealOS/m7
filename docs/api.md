@@ -1234,8 +1234,13 @@ The GPU draws it straight from its curves (as it draws large text), so it's
 sharp at any size, zoom or turn. A path unit is a pixel from the node's top
 left, unless `view_box: [x, y, w, h]` names the part of path space to show:
 that's scaled to fit the node, keeping its shape, and centred, as SVG's
-`viewBox` does. `fill` is its colour (the text colour by default) and
-`fill_rule` is `nonzero` (the default) or `evenodd`. With `stroke` (a colour)
+`viewBox` does. `fill` is its colour (the text colour by default), or a CSS
+gradient as a style sheet writes one (`linear-gradient(45deg, red,
+var(--accent))`, or a `radial-`, `conic-` or `repeating-` one). A gradient is
+laid out across the path's bounds (not the node's box), with its `px` as path
+units, so it scales with the shape; one that isn't valid refuses the commit,
+saying why. `fill_rule` is `nonzero` (the default) or `evenodd`. With `stroke` (a colour,
+or a gradient across the same bounds)
 it's outlined too, over the fill: `stroke_width` (path units, default 1),
 `stroke_cap` (`butt`, `round` or `square`), `stroke_join` (`miter`, `round` or
 `bevel`), `stroke_miter` (the miter limit, default 4), `stroke_dash` (on and off

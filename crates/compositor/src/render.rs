@@ -371,6 +371,21 @@ impl PaintInstance {
             stops,
         }
     }
+
+    /// Path `p`'s gradient `g`, laid out across its geometry's bounds in path
+    /// units, then placed as the path is.
+    fn of_path(g: &Gradient, p: &crate::scene::PathItem, scale: f32) -> PaintInstance {
+        let b = p.geometry.bounds;
+        let k = p.scale * scale;
+        let (kind, line, colors, stops) = ramp(g, b, k);
+        PaintInstance {
+            rect: [p.origin.0 * scale + b.x * k, p.origin.1 * scale + b.y * k, b.w * k, b.h * k],
+            line,
+            kind: [kind, 0.0, 0.0, 0.0],
+            colors: colors.map(premultiplied),
+            stops,
+        }
+    }
 }
 
 /// The paints gradient text is drawn with (paint.wgsl), in a storage buffer
@@ -2903,8 +2918,6 @@ impl Renderer {
             }
             glyph_time += preparing.elapsed();
         }
-        self.paints.write(device, queue, &mut self.viewport, &paints);
-
         // Paths that show, drawn by the same renderer as large text, before it:
         // each fill's outline, or its stroke's, expanded once and kept.
         type Shape<'a> = (usize, &'a crate::scene::PathItem, std::sync::Arc<crate::paths::Geometry>, u32);
@@ -2969,6 +2982,10 @@ impl Renderer {
                 *r = at..at;
             }
             r.end = at + 1;
+            let paint = p.gradient.as_ref().map_or(0, |g| {
+                paints.push(PaintInstance::of_path(g, p, scale));
+                paints.len() as u32
+            });
             let transformed = list.layers[*i].transform.is_some();
             let area = Px::xywh(phys(p.rect.expand(1.0).intersect(&p.clip), scale));
             let clip = if transformed { area } else { area.intersect(&hull) }.to_xywh();
@@ -2987,7 +3004,7 @@ impl Renderer {
                 bbox: placed.bbox,
                 color: p.color.to_linear(),
                 clip,
-                glyph: [placed.bands, placed.n, *path_flags, 0],
+                glyph: [placed.bands, placed.n, *path_flags, paint],
             });
         }
         for (i, g) in &glyphs {
@@ -3008,6 +3025,7 @@ impl Renderer {
             });
         }
         self.curves.write_instances(device, queue, &curve_instances);
+        self.paints.write(device, queue, &mut self.viewport, &paints);
 
         // The whole frame once, or every layer once per damaged rectangle; and in
         // each, the backdrop only where no opaque quad covers it.
@@ -5804,6 +5822,7 @@ mod text_tests {
                 origin: (100.0, 100.0),
                 scale: 2.0,
                 color: Rgba([255, 255, 255, 255]),
+                gradient: None,
                 paint,
                 rect: Rect { x: 40.0, y: 40.0, w: 220.0, h: 220.0 },
                 clip,

@@ -888,24 +888,32 @@ pub fn draw(
                     w: (b.w + reach * 2.0) * scale,
                     h: (b.h + reach * 2.0) * scale,
                 };
-                let item = |color, paint, rect| crate::scene::PathItem {
+                // Painted with a gradient or a colour.
+                type Ink = (Rgba, Option<std::sync::Arc<Gradient>>);
+                let gradient = |text: &str| {
+                    style.resolve_gradient(text).map(|g| (Rgba::TRANSPARENT, Some(std::sync::Arc::new(g))))
+                };
+                let item = |(color, gradient): Ink, paint, rect| crate::scene::PathItem {
                     node: id,
                     geometry: geometry.clone(),
                     origin,
                     scale,
                     color,
+                    gradient,
                     paint,
                     rect,
                     clip,
                 };
                 // Filled when it says how, or when it isn't stroked; then stroked.
                 let given = |k: &str| p.get(k).and_then(Value::as_str);
-                let stroke = given("stroke").filter(|s| *s != "none").and_then(|s| style.resolve(s));
+                let stroke: Option<Ink> = given("stroke")
+                    .filter(|s| *s != "none")
+                    .and_then(|s| gradient(s).or_else(|| Some((style.resolve(s)?, None))));
                 let filled = given("fill") != Some("none") && (given("fill").is_some() || stroke.is_none());
                 let even_odd = given("fill_rule") == Some("evenodd");
                 // Its shadow, then its outlines, outermost first, under it all.
                 if let Some(fx) = effects_of(p, style, false) {
-                    let s = stroke.map(|_| stroke_of(p)).filter(|s| s.width > 0.0);
+                    let s = stroke.as_ref().map(|_| stroke_of(p)).filter(|s| s.width > 0.0);
                     // Round what's filled, and its stroke's outer edge; or, only
                     // stroked, round the stroke's outline.
                     let (base, even_odd, from) = match &s {
@@ -925,6 +933,7 @@ pub fn draw(
                             origin: (origin.0 + dx * scale, origin.1 + dy * scale),
                             scale,
                             color,
+                            gradient: None,
                             paint: crate::scene::Paint::Spread { by: from + by, even_odd, blur },
                             rect: Rect {
                                 x: origin.0 + (bb.x + dx - reach) * scale,
@@ -944,7 +953,10 @@ pub fn draw(
                 }
                 if filled {
                     let paint = crate::scene::Paint::Fill { even_odd };
-                    o.layer.paths.push(item(color(p, "fill", style, style.color), paint, placed(0.0)));
+                    let ink = given("fill")
+                        .and_then(gradient)
+                        .unwrap_or_else(|| (color(p, "fill", style, style.color), None));
+                    o.layer.paths.push(item(ink, paint, placed(0.0)));
                 }
                 if let Some(ink) = stroke {
                     let s = stroke_of(p);

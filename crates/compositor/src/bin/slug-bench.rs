@@ -144,6 +144,7 @@ fn shapes(a: &Args, cell: f32, stroked: bool) -> DrawList {
                     origin,
                     scale,
                     color: Rgba([30, 60, 120, 255]),
+                    gradient: None,
                     paint,
                     rect: Rect {
                         x: origin.0 + (b.x - pad) * scale,
