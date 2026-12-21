@@ -28,7 +28,9 @@ use std::ops::Range;
 
 use protocol::NodeId;
 
+use crate::alias::{self, PxRect};
 use crate::damage::order_diff;
+use crate::render::scissor;
 use crate::scene::{DrawList, Layer, Rect, Rgba};
 use crate::transform::Affine;
 
@@ -164,14 +166,55 @@ impl Picture {
         (x1 > x0 && y1 > y0).then_some(Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
     }
 
-    /// The list that draws what of `layers` reaches `rects` (the items'
-    /// coordinates) into it, at scale 1: a strip draws only the items in it.
-    pub fn list_within(&self, layers: &[Layer], rects: &[Rect]) -> DrawList {
-        // A pixel more, as the rects are drawn rounded out to whole pixels.
-        let rects: Vec<Rect> = rects.iter().map(|r| r.expand(1.0 / self.zoom)).collect();
-        let culled: Vec<Layer> =
-            layers.iter().map(|l| crate::damage::within_any(l, &rects)).filter(|l| l.items() > 0).collect();
-        self.list(&culled)
+    /// `r` with its edges on the nearest of the picture's pixels. The same place
+    /// comes out a rounding error apart as the window moves; without this, that
+    /// error was a strip to draw.
+    fn on_pixels(&self, r: Rect) -> Rect {
+        let edge = |v: f32, origin: f32| ((v - origin) * self.zoom).round();
+        let (x0, y0) = (edge(r.x, self.origin.0), edge(r.y, self.origin.1));
+        let (x1, y1) = (edge(r.x + r.w, self.origin.0), edge(r.y + r.h, self.origin.1));
+        let (w, h) = (self.size.0 as f32, self.size.1 as f32);
+        let (x0, y0) = (x0.clamp(0.0, w), y0.clamp(0.0, h));
+        self.items(Rect { x: x0, y: y0, w: x1.min(w) - x0, h: y1.min(h) - y0 })
+    }
+
+    /// Buffer px `r` in the items' coordinates.
+    fn items(&self, r: Rect) -> Rect {
+        Rect {
+            x: self.origin.0 + r.x / self.zoom,
+            y: self.origin.1 + r.y / self.zoom,
+            w: r.w / self.zoom,
+            h: r.h / self.zoom,
+        }
+    }
+
+    /// How to draw `rects` (the items' coordinates) of `layers` into it: the
+    /// list, at scale 1, and the parts of the buffer it's drawn into (`None`, all
+    /// of it), each cleared first. With `aliased`, those are what aliases of the
+    /// buffer cover, which is more than `rects`: each starts at a multiple of 16
+    /// pixels, and those that overlap are made one ([`alias::plan`]). So the list
+    /// has the items in the parts cleared, not only in `rects`: an item left out
+    /// of one would be wiped off the picture.
+    pub fn drawing(
+        &self,
+        layers: &[Layer],
+        rects: &[Rect],
+        aliased: bool,
+    ) -> (DrawList, Option<Vec<PxRect>>) {
+        let px: Vec<PxRect> = rects.iter().filter_map(|r| scissor(self.px(*r)?, 1.0, self.size)).collect();
+        let parts = if aliased { alias::plan(&px, self.size) } else { Some(px) };
+        let Some(parts) = parts else { return (self.list(layers), None) };
+        // A pixel more, for what's drawn just outside its own bounds.
+        let cleared: Vec<Rect> =
+            parts.iter().map(|&p| self.items(alias::logical(p, 1.0)).expand(1.0 / self.zoom)).collect();
+        let mut culled: Vec<Layer> =
+            layers.iter().map(|l| crate::damage::within_any(l, &cleared)).filter(|l| l.items() > 0).collect();
+        // Nothing there but the fill: still a layer, as a list with none is drawn
+        // as a new frame, all of it cleared.
+        if culled.is_empty() {
+            culled.push(Layer::default());
+        }
+        (self.list(&culled), Some(parts))
     }
 
     /// The list that draws `layers` into it, at scale 1.
@@ -208,7 +251,7 @@ pub fn plan(old: Option<&Picture>, lift: &Lift, scale: f32, size: (u32, u32)) ->
         }
         // Panned, or zooming in (shown scaled up), and still within it.
         if (unscaled || lift.zooming) && contains(&p.extent(), &shown) {
-            let want = want.intersect(&p.extent());
+            let want = p.on_pixels(want);
             let mut rects = minus(want, p.valid);
             let kept = p.valid.intersect(&want);
             if !kept.is_empty() {
@@ -236,7 +279,14 @@ pub fn show(p: &Picture, lift: &Lift, scale: f32) -> ([f32; 4], [i32; 4]) {
     let src = [(s.x - p.origin.0) * p.zoom, (s.y - p.origin.1) * p.zoom, s.w * p.zoom, s.h * p.zoom];
     let r = lift.inner;
     let px = |v: f32| (v * scale).round() as i32;
-    (src, [px(r.x), px(r.y), px(r.x + r.w) - px(r.x), px(r.y + r.h) - px(r.y)])
+    let dest = [px(r.x), px(r.y), px(r.x + r.w) - px(r.x), px(r.y + r.h) - px(r.y)];
+    // At the picture's own zoom it's shown unscaled, from whole pixels: exactly,
+    // as a source even 0.0002 px narrower than where it goes has the Pi's display
+    // scale it, and one starting at 477.9998 start at 477.
+    if same(p.zoom, lift.zoom() * scale) {
+        return ([src[0].round(), src[1].round(), dest[2] as f32, dest[3] as f32], dest);
+    }
+    (src, dest)
 }
 
 /// After drawing `plan` (a [`Plan::Draw`]) for `lift`: the picture the buffer
@@ -250,7 +300,7 @@ pub fn drawn(old: Option<Picture>, plan: &Plan, lift: &Lift, size: (u32, u32)) -
             Picture { size, origin: *origin, zoom: *zoom, fill: lift.fill, valid: EMPTY, layers: Vec::new() }
         }
     };
-    p.valid = want.intersect(&p.extent());
+    p.valid = p.on_pixels(want);
     p.layers = lift.layers.clone();
     Some(p)
 }
@@ -516,6 +566,39 @@ mod tests {
         assert_eq!(area, r.area() - hole.area());
         assert!(strips.iter().all(|s| s.intersect(&hole).is_empty()));
         assert!(subtract(r, r).is_empty());
+    }
+
+    /// Each part of the buffer drawn is cleared first, so the list for it has all
+    /// that's in the part, also what aliasing added to it.
+    #[test]
+    fn a_partial_draw_has_everything_in_the_parts_it_clears() {
+        let item = |x: f32, y: f32| quad(Rect { x, y, w: 10.0, h: 10.0 }, Rgba([0, 0, 0, 255]));
+        let layers = [Layer { quads: vec![item(40.0, 40.0), item(500.0, 400.0)], ..Layer::default() }];
+        let p = Picture {
+            size: (640, 512),
+            origin: (0.0, 0.0),
+            zoom: 1.0,
+            fill: Rgba([255, 255, 255, 255]),
+            valid: EMPTY,
+            layers: Vec::new(),
+        };
+        let quads = |list: &DrawList| list.layers.iter().map(|l| l.quads.len()).sum::<usize>();
+        // A strip on the right and one along the bottom, neither over an item. As
+        // scissors, only they're drawn.
+        let strips =
+            [Rect { x: 100.0, y: 0.0, w: 1.0, h: 101.0 }, Rect { x: 0.0, y: 100.0, w: 101.0, h: 1.0 }];
+        let (list, parts) = p.drawing(&layers, &strips, false);
+        assert_eq!((quads(&list), parts.map(|p| p.len())), (0, Some(2)));
+        // As aliases they meet in the corner and are made one, over the first item.
+        let (list, parts) = p.drawing(&layers, &strips, true);
+        assert_eq!(parts, Some(vec![[0, 0, 101, 101]]));
+        assert_eq!(quads(&list), 1);
+        // With nothing in it, still a layer: a list with none clears everything.
+        let (list, _) = p.drawing(&layers, &[Rect { x: 300.0, y: 100.0, w: 20.0, h: 20.0 }], true);
+        assert_eq!((list.layers.len(), quads(&list)), (1, 0));
+        // Over most of the buffer, all of it.
+        let (list, parts) = p.drawing(&layers, &[Rect { x: 0.0, y: 0.0, w: 640.0, h: 400.0 }], true);
+        assert_eq!((quads(&list), parts), (2, None));
     }
 
     /// A lift of a canvas with no items, shown at `inner` through `view`.
