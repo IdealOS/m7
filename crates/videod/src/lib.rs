@@ -16,11 +16,13 @@
 //! is kept for the next attachment: a paused video shows again at once.
 
 pub mod container;
+pub mod hls;
 pub mod player;
 pub mod poster;
 pub mod sound;
 pub mod source;
 pub mod stream;
+pub mod ts;
 
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;

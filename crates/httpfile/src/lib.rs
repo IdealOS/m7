@@ -71,6 +71,11 @@ impl Waiting {
         self.0.lock().expect("httpfile waiting").waiting
     }
 
+    /// Say whether a read is waiting: for a reader of a kind of its own.
+    pub fn tell(&self, waiting: bool) {
+        self.set(waiting);
+    }
+
     fn set(&self, waiting: bool) {
         let mut w = self.0.lock().expect("httpfile waiting");
         if w.waiting != waiting {
@@ -171,6 +176,30 @@ fn get_from(agent: &ureq::Agent, url: &str, from: u64) -> Result<ureq::http::Res
         200 => Err(format!("{} can't be read from the middle (no Range support)", shown(url))),
         s => Err(format!("{} answered {s}", shown(url))),
     }
+}
+
+/// Read all of `url`, no more than `most` bytes of it, from a server that may take
+/// `patience` to start answering (it's making what's asked for).
+pub fn get(url: &str, most: u64, patience: Duration) -> Result<Vec<u8>, String> {
+    let config = Config { connect: patience, ..Config::default() };
+    let failed = |e: &dyn std::fmt::Display| format!("reading {}: {e}", shown(url));
+    let resp = agent(&config, Config::default().connect)
+        .get(url)
+        .config()
+        .timeout_recv_body(Some(patience))
+        .build()
+        .call()
+        .map_err(|e| failed(&e))?;
+    let status = resp.status().as_u16();
+    if status != 200 {
+        return Err(format!("{} answered {status}", shown(url)));
+    }
+    let mut out = Vec::new();
+    resp.into_body().into_reader().take(most + 1).read_to_end(&mut out).map_err(|e| failed(&e))?;
+    if out.len() as u64 > most {
+        return Err(format!("{} is too big", shown(url)));
+    }
+    Ok(out)
 }
 
 /// The file's length, from a `Content-Range: bytes a-b/LEN` or a `Content-Length`.

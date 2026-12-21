@@ -483,7 +483,7 @@ fn is_idr(sample: &[u8], length_size: usize) -> bool {
 
 /// The frame rate presentation times (in any order) say, snapped to a common
 /// rate if it's close to one; `None` from fewer than two distinct times.
-fn frame_rate(times: &[f64]) -> Option<f64> {
+pub(crate) fn frame_rate(times: &[f64]) -> Option<f64> {
     let mut t = times.to_vec();
     t.sort_by(f64::total_cmp);
     t.dedup();
