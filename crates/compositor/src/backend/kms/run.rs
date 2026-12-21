@@ -520,6 +520,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                         ms(t.gpu)
                     );
                 }
+                desktop.set_soft(stats.soft > 0);
                 timer.record(cost, stats.quads, stats.texts);
                 desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.

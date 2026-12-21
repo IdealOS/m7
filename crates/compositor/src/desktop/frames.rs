@@ -52,6 +52,7 @@ impl Desktop {
         }
         self.close_overdue(now);
         self.settle_zooms(now);
+        self.sharpen_zooms(now);
         if self.switcher_until.is_some_and(|t| now >= t) {
             self.switcher_until = None;
             self.scene.apply(SceneOp::Destroy { id: SWITCHER });
@@ -178,7 +179,10 @@ impl Desktop {
         let wake = self.next_overdue().map_or(wake, |t| t.min(wake));
         let wake = self.settling.as_ref().map_or(wake, |s| s.until.min(wake));
         let wake = self.revealing.values().fold(wake, |w, t| w.min(*t));
-        let wake = self.zooming.values().fold(wake, |w, t| w.min(*t + ZOOM_SETTLES));
+        let wake = self.zooming.values().fold(wake, |w, t| {
+            let stops = if self.soft { (*t + ZOOM_STOPS).max(now + Duration::from_millis(16)) } else { w };
+            w.min(stops).min((*t + ZOOM_SETTLES).max(now + Duration::from_millis(1)))
+        });
         let wake = match &self.drag {
             Some(Drag::Resize { last: Some(_), told: Some(t), .. }) => wake.min(*t + LIVE_RESIZE),
             _ => wake,

@@ -810,6 +810,11 @@ pub const LIVE_RESIZE: Duration = Duration::from_millis(100);
 /// A canvas's zoom is settled once it hasn't changed for this long: then its
 /// picture is drawn sharp at the new zoom (see [`crate::canvas_plane`]).
 pub const ZOOM_SETTLES: Duration = Duration::from_millis(150);
+/// One that hasn't changed for this long has stopped: its curves are drawn sharp,
+/// some each frame, and it settles once they all are...
+const ZOOM_STOPS: Duration = Duration::from_millis(40);
+/// ...or after this long.
+const ZOOM_GIVES_UP: Duration = Duration::from_secs(2);
 /// An animated background pauses while less than this share of the desktop shows.
 const COVERED: f32 = 0.05;
 /// How long the window manager's own motion takes: windows sliding in on a
@@ -1098,6 +1103,8 @@ pub struct Desktop {
     /// picture scaled meanwhile and draws it sharp once they stop (see
     /// [`crate::canvas_plane`]).
     zooming: HashMap<NodeId, Instant>,
+    /// The last frame drew curves of theirs soft that it could draw sharp.
+    soft: bool,
     /// Windows whose apps were asked to close them, and haven't answered.
     closing: HashMap<u64, closing::Closing>,
     /// Scripts' requests waiting to hear how those end.
@@ -1246,6 +1253,7 @@ impl Desktop {
             injected_input: false,
             revealing: HashMap::new(),
             zooming: HashMap::new(),
+            soft: false,
             closing: HashMap::new(),
             asked_closes: Vec::new(),
             close_grace: CLOSE_GRACE,
@@ -1369,6 +1377,12 @@ impl Desktop {
     /// with `screen`.
     pub fn set_frame_stats(&mut self, stats: protocol::scene::FrameStats) {
         self.frame_stats = stats;
+    }
+
+    /// The backends' last frame drew curves of a canvas being zoomed soft, that
+    /// more frames would draw sharp ([`crate::render::FrameStats::soft`]).
+    pub fn set_soft(&mut self, soft: bool) {
+        self.soft = soft;
     }
 
     /// Draw windows into buffers of their own, or not, from the next frame: redrawn
@@ -1744,7 +1758,7 @@ impl Desktop {
                 effect: None,
                 transform: None,
                 canvas: None,
-                zooming: false,
+                zooming: 0,
             });
         }
         if self.background.rate().is_some() {
@@ -1853,7 +1867,7 @@ impl Desktop {
                 effect: list.layers[first].effect,
                 transform: None,
                 canvas: None,
-                zooming: false,
+                zooming: 0,
             };
             list.layers.insert(first, layer);
         }

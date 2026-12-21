@@ -1009,6 +1009,8 @@ pub struct FrameStats {
     /// Curve glyphs and paths copied from where they were drawn before (see
     /// [`crate::stills`]).
     pub stills: usize,
+    /// Those of them drawn soft, that another frame of the same could draw sharp.
+    pub soft: usize,
 }
 
 impl FrameStats {
@@ -1020,6 +1022,7 @@ impl FrameStats {
         }
         self.curves += other.curves;
         self.stills += other.stills;
+        self.soft += other.soft;
         self.shape += other.shape;
         self.glyphs += other.glyphs;
     }
@@ -3321,6 +3324,7 @@ impl Renderer {
             glyphs: glyph_time,
             curves: curve_instances.len(),
             stills: stills.len() + scaled.len(),
+            soft: self.stills.soft(),
         }
     }
 
@@ -3597,7 +3601,7 @@ impl StillRuns {
         kept: &mut crate::stills::Stills,
         key: crate::curves::CurveKey,
         instance: crate::curves::CurveInstance,
-        (i, xf, zooming): (usize, Option<&Affine>, bool),
+        (i, xf, zooming): (usize, Option<&Affine>, u32),
         paints: &[PaintInstance],
         runs: &mut Vec<CurveRun>,
     ) {
@@ -3608,7 +3612,7 @@ impl StillRuns {
         };
         // The overlay shows what's drawn by curves, still or not.
         let how = match instance.glyph[2] & 1 {
-            0 => kept.how(key, &instance, xf, self.size, paint, zooming),
+            0 => kept.how(key, &instance, xf, self.size, paint, zooming > 0),
             _ => How::Curves,
         };
         let still = match how {

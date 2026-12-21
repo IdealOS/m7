@@ -15,7 +15,7 @@
 //!   the few that match another's place by chance aren't worth switching for.
 //! - While a canvas is zoomed ([`crate::scene::Layer::zooming`]) its curves are
 //!   copied from the cells there are, scaled: soft for as long as it moves, then
-//!   drawn sharp when it settles. A cell scaled past twice or half is drawn again on
+//!   drawn sharp over a few frames when it stops. A cell scaled past twice or half is drawn again on
 //!   the way, a part of a frame's worth at a time.
 //! - Its pixels are the ones the shader would have drawn: the cell is recorded
 //!   through the layer's own globals, with the viewport moved by whole pixels.
@@ -234,6 +234,8 @@ pub(crate) struct Stills {
     /// A canvas is zooming in this frame, and texels drawn again for it.
     zooming: bool,
     redrawn: u64,
+    /// How many of this frame's were drawn scaled that needn't stay so.
+    soft: usize,
     seen: HashMap<Key, u64>,
     /// The transforms layers were drawn through lately, and when: this frame's, and
     /// the last before it.
@@ -346,6 +348,7 @@ impl Stills {
             latest: HashMap::default(),
             zooming: false,
             redrawn: 0,
+            soft: 0,
             seen: HashMap::default(),
             through: HashMap::default(),
             settled: None,
@@ -403,6 +406,7 @@ impl Stills {
         self.recorded = 0;
         self.using = 0;
         self.redrawn = 0;
+        self.soft = 0;
         // Never while zooming: what there is stands in for what there's no room for.
         if !self.full || std::mem::take(&mut self.zooming) {
             return;
@@ -439,6 +443,12 @@ impl Stills {
     pub(crate) fn kept(&self) -> (u64, usize) {
         let side = u64::from(self.rows.side);
         (if self.atlas.is_some() { side * side * 4 } else { 0 }, self.cells.len())
+    }
+
+    /// How many of this frame's were drawn scaled, that another frame of the same
+    /// could draw sharp.
+    pub(crate) fn soft(&self) -> usize {
+        self.soft
     }
 
     /// Whether a layer was drawn through `t` in an earlier frame too.
@@ -478,7 +488,8 @@ impl Stills {
         let upright = xf.b == 0.0 && xf.c == 0.0 && xf.a > 0.0 && xf.d > 0.0;
         let zooming = zooming && upright;
         self.zooming |= zooming;
-        if !zooming && !self.settled((linear, [within(xf.e).1, within(xf.f).1])) {
+        let settled = self.settled((linear, [within(xf.e).1, within(xf.f).1]));
+        if !zooming && !settled {
             return How::Curves;
         }
         let (x, y) = xf.apply(i.origin[0], i.origin[1]);
@@ -508,8 +519,8 @@ impl Stills {
         }
 
         let any_zoom = Key { linear: [0; 4], phase: [0; 2], ..key };
-        // Zooming: from the cell there is, unless it's too far from this size and
-        // there's time to draw it again.
+        // Zooming: from the cell there is, unless it's too far from this size (or the
+        // view has stopped) and there's time to draw it again.
         let old = match zooming && !self.cells.contains_key(&key) {
             true => self.latest.get(&any_zoom).copied(),
             false => None,
@@ -543,7 +554,11 @@ impl Stills {
                 own: [if paint == 0 { 0.0 } else { 1.0 }, 0.0, 0.0, 0.0],
             });
             let time = self.redrawn < u64::from(size.0) * u64::from(size.1) / REDRAWN;
-            if (1.0 / FAR..=FAR).contains(&k) || !time || self.full {
+            if self.full {
+                return scaled;
+            }
+            if !time || (!settled && (1.0 / FAR..=FAR).contains(&k)) {
+                self.soft += 1;
                 return scaled;
             }
             stale = Some(scaled);
@@ -556,6 +571,7 @@ impl Stills {
             // Zooming, one never kept is drawn by curves whether it's kept or not.
             let again = zooming || self.seen.insert(key, self.frame).is_some_and(|at| at != self.frame);
             if !again || (self.recorded >= RECORDS && (!zooming || stale.is_some())) {
+                self.soft += usize::from(stale.is_some());
                 return stale.unwrap_or(How::Curves);
             }
             // Every pixel it touches, and one round them.
@@ -938,7 +954,7 @@ mod gpu_tests {
         let at = |k: f32, zooming| {
             let mut list = scene((0.0, 0.0), Affine::scale(k, k).then(&Affine::translate(3.3, -7.8)));
             list.layers.remove(0);
-            list.layers[0].zooming = zooming;
+            list.layers[0].zooming = u32::from(zooming);
             list
         };
         for _ in 0..4 {
@@ -957,9 +973,17 @@ mod gpu_tests {
             redrawn += stats.curves;
         }
         assert!(redrawn > 0 && redrawn < shapes * 8, "{redrawn} drawn again of {shapes}");
-        let last = 1.05f32.powi(-22);
+        // Stopped there, it's drawn sharp before it's said to have settled.
+        let last = 1.2;
+        assert!(draw(&mut kept, &at(last, true)).1.soft > 0);
+        let mut frames = 0;
+        while draw(&mut kept, &at(last, true)).1.soft > 0 {
+            frames += 1;
+            assert!(frames < 10);
+        }
+        assert!(frames > 0);
         let (img, stats) = draw(&mut kept, &at(last, false));
-        assert_eq!(stats.curves + stats.stills, shapes);
+        assert_eq!((stats.curves, stats.stills), (0, shapes));
         assert!(apart(&img, &draw(&mut fresh, &at(last, false)).0) <= 3, "sharp again");
     }
 
@@ -971,7 +995,7 @@ mod gpu_tests {
             let k = 1.0 + n as f32 * 0.02;
             let mut list = scene((0.0, 0.0), Affine::scale(k, k));
             list.layers.remove(0);
-            list.layers[0].zooming = true;
+            list.layers[0].zooming = 1;
             counts.push(draw(&mut kept, &list).1.curves);
         }
         assert!(counts[0] > 0 && counts[1..].iter().all(|c| *c == 0), "{counts:?}");
