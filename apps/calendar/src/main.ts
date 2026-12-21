@@ -66,6 +66,7 @@ import {
   moveStart,
   newDraft,
   notesText,
+  oneLine,
   personText,
   responseText,
   syncText,
@@ -365,7 +366,7 @@ const win = await openWindow({ title: "Calendar", width: 1120, height: 740, styl
           text: () => {
             const x = e();
             if (!x) return "";
-            const where = x.location ? ` · ${x.location}` : "";
+            const where = x.location ? ` · ${oneLine(x.location)}` : "";
             return `${timeText(x, tz)}${where}`;
           },
           size: 12,
