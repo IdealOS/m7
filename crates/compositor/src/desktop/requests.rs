@@ -170,7 +170,10 @@ impl Desktop {
                 self.show_minimized();
             }
             Call::Reply { token, result } => self.reply(token, result),
-            Call::Blob { hash, app, result } => self.blob_loaded(hash, app, result),
+            Call::Blob { hash, app, result } => {
+                self.blob_loaded(hash, app, result);
+                self.start_exports();
+            }
             Call::Request { id, from, method, params, stream } => {
                 self.request_in(id, from, &method, params, stream)
             }
@@ -412,6 +415,11 @@ impl Desktop {
                     Ok(raised) => Out::Respond { id, result: Ok(json!({"raised": raised})) },
                     Err(e) => fail(e),
                 });
+            }
+            method::EXPORT_CANVAS => {
+                if let Err(e) = parse(params).and_then(|p| self.export(id, &from, p)) {
+                    self.outbox.push(fail(e));
+                }
             }
             method::ANSWER_CLOSE => {
                 let answered = parse(params).and_then(|p| self.close_answered(&from, p));

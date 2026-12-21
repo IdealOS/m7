@@ -65,6 +65,7 @@ mod desktop_widgets;
 mod devices;
 mod editmenu;
 mod effects;
+mod exports;
 mod find;
 mod floating;
 mod focus;
@@ -88,6 +89,7 @@ mod text;
 mod workspaces;
 
 pub use devices::{Connected, DEVICE_PREFIX};
+pub use exports::Job as ExportJob;
 pub use keymaps::{CHOSEN_KEY as KEYMAP_CHOSEN_KEY, PROFILE_PREFIX as KEYMAP_PROFILE_PREFIX};
 
 /// A request (or a cancel) addressed to the compositor, or the answer to one the
@@ -413,6 +415,9 @@ pub enum Out {
     /// Read blob `hash` (an image) from `db`, as app `app` if given; it comes
     /// back as [`Call::Blob`].
     FetchBlob { hash: String, app: Option<String> },
+    /// Write a file off this thread, store it in `db`, and answer request `id` with
+    /// where it is.
+    Export { id: u64, job: Box<exports::Job> },
     /// Attach terminal node `node` to its pty session (`params` for `attach`);
     /// frames come back as [`Call::Screen`].
     Attach { node: NodeId, params: Value },
@@ -860,6 +865,8 @@ pub struct Desktop {
     selects_told: HashMap<NodeId, (usize, usize)>,
     drag: Option<Drag>,
     settling: Option<Settling>,
+    /// Canvases being exported, waiting for their pictures.
+    exports: Vec<exports::Export>,
     /// The canvas object last clicked, and when: a second click opens its points.
     object_click: Option<(NodeId, Instant)>,
     /// The control the pointer is over, which shows its `:hover` style.
@@ -1135,6 +1142,7 @@ impl Desktop {
             selects_told: HashMap::new(),
             drag: None,
             settling: None,
+            exports: Vec::new(),
             object_click: None,
             hovered: None,
             hovered_title: None,

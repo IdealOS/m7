@@ -8,7 +8,10 @@ impl Desktop {
     /// nodes lay out at it with their placeholders, and decode it next frame
     /// ([`Desktop::take_decoded`]) at the size they're laid out at.
     pub(super) fn blob_loaded(&mut self, hash: String, app: Option<String>, result: Result<Vec<u8>, String>) {
-        self.fetching.remove(&(app.clone(), hash.clone()));
+        let asked = self.fetching.remove(&(app.clone(), hash.clone()));
+        if self.picture_for_export(&hash, &app, &result) && !asked {
+            return; // Only they wanted it.
+        }
         // Path data, for path nodes: parsed here, then drawn or refused.
         let paths = self.path_nodes(&hash, &app);
         if !paths.is_empty() {

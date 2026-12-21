@@ -36,6 +36,7 @@ pub mod decode;
 pub mod demo;
 pub mod desktop;
 pub mod draw;
+pub mod export;
 pub mod follow;
 pub mod fonts;
 pub mod groups;

@@ -18,6 +18,7 @@ mod devices;
 mod drawing;
 mod edit_menu;
 mod effects;
+mod exports;
 mod floating;
 mod html;
 mod images;

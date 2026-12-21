@@ -344,6 +344,11 @@ pub struct Computed {
 }
 
 impl Layout {
+    /// The fonts it shapes with.
+    pub(crate) fn fonts(&self) -> &FontSystem {
+        &self.fonts
+    }
+
     pub fn new(fonts: FontSystem) -> Layout {
         Layout {
             fonts,

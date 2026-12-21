@@ -223,6 +223,7 @@ pub const SERVICE: &str = "compositor";
 /// | `set_style`   | [`SetStyleParams`]   | [`CheckStyleResult`] |
 /// | `answer_close` | [`AnswerCloseParams`] | null                 |
 /// | `raise_window` | [`RaiseWindowParams`] | [`RaiseWindowResult`] |
+/// | `export_canvas` | [`ExportCanvasParams`] | [`ExportCanvasResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
 /// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
 /// | `inspect_windows` | none             | [`InspectWindowsResult`] |
@@ -322,6 +323,7 @@ pub mod method {
     pub const ANSWER_CLOSE: &str = "answer_close";
     pub const RAISE_WINDOW: &str = "raise_window";
     pub const SYSTEM_STYLE: &str = "system_style";
+    pub const EXPORT_CANVAS: &str = "export_canvas";
     pub const SCREENSHOT: &str = "screenshot";
     pub const INSPECT_WINDOWS: &str = "inspect_windows";
     pub const INSPECT_TREE: &str = "inspect_tree";
@@ -362,6 +364,51 @@ pub struct RaiseWindowParams {
 pub struct RaiseWindowResult {
     /// False if it wasn't the time for it (see [`RaiseWindowParams`]).
     pub raised: bool,
+}
+
+/// What a canvas is exported as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ExportFormat {
+    /// One canvas. Text is its letters' outlines.
+    Svg,
+    /// A page for each canvas, a CSS pixel 1/96 inch. Text is text.
+    Pdf,
+}
+
+/// Params of `export_canvas`: write canvases of the asking app's window `window` as a
+/// file, drawn as they are on screen, whether or not they show now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ExportCanvasParams {
+    pub window: u64,
+    /// The canvas nodes, by the app's ids: one for an SVG, a page each in a PDF. A
+    /// canvas with a `page` is exported as that, any other as all that's on it.
+    pub canvases: Vec<NodeId>,
+    pub format: ExportFormat,
+    /// What the file says it's called.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+}
+
+/// Result of `export_canvas`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ExportCanvasResult {
+    /// The file, in db, for a document to refer to (`{"$blob": hash}`).
+    pub blob: String,
+    pub bytes: u64,
+    /// What the file doesn't have, or has only roughly: "a video or web page".
+    pub left_out: Vec<LeftOut>,
+}
+
+/// Something an exported file doesn't have as it is on screen, and how many.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LeftOut {
+    pub what: String,
+    pub count: u32,
 }
 
 /// The assistant: its floating window is the one the launch key (Command-Space)

@@ -2730,6 +2730,80 @@
       ],
       "type": "object"
     },
+    "ExportCanvasParams": {
+      "description": "Params of `export_canvas`: write canvases of the asking app's window `window` as a\nfile, drawn as they are on screen, whether or not they show now.",
+      "properties": {
+        "canvases": {
+          "description": "The canvas nodes, by the app's ids: one for an SVG, a page each in a PDF. A\ncanvas with a `page` is exported as that, any other as all that's on it.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "format": {
+          "$ref": "#/$defs/ExportFormat"
+        },
+        "title": {
+          "description": "What the file says it's called.",
+          "type": "string"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window",
+        "canvases",
+        "format"
+      ],
+      "type": "object"
+    },
+    "ExportCanvasResult": {
+      "description": "Result of `export_canvas`.",
+      "properties": {
+        "blob": {
+          "description": "The file, in db, for a document to refer to (`{\"$blob\": hash}`).",
+          "type": "string"
+        },
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left_out": {
+          "description": "What the file doesn't have, or has only roughly: \"a video or web page\".",
+          "items": {
+            "$ref": "#/$defs/LeftOut"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "blob",
+        "bytes",
+        "left_out"
+      ],
+      "type": "object"
+    },
+    "ExportFormat": {
+      "description": "What a canvas is exported as.",
+      "oneOf": [
+        {
+          "const": "svg",
+          "description": "One canvas. Text is its letters' outlines.",
+          "type": "string"
+        },
+        {
+          "const": "pdf",
+          "description": "A page for each canvas, a CSS pixel 1/96 inch. Text is text.",
+          "type": "string"
+        }
+      ]
+    },
     "FeedPost": {
       "description": "One post as a timeline shows it.",
       "properties": {
@@ -4656,6 +4730,24 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "LeftOut": {
+      "description": "Something an exported file doesn't have as it is on screen, and how many.",
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "what": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "what",
+        "count"
+      ],
       "type": "object"
     },
     "Leveling": {

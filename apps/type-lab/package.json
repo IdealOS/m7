@@ -9,6 +9,7 @@
     "category": "Developer",
     "autostart": false,
     "permissions": [
+      { "type": "Document", "access": ["create"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["display.curve_text_overlay", "display.curve_text_from"] } } }
     ]
   },

@@ -203,3 +203,18 @@ async fn an_installed_apps_assets_are_blobs_it_and_only_it_may_read() {
     let again = app_host::install::install(&tool, &manifest, &app_dir.join("app.js")).await.unwrap();
     assert!(!again.changed);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_stores_a_blob() {
+    let stack = Stack::start("store-blob").await;
+    let source = r#"
+        const hash = await __idealos.storeBlob("aGVsbG8=");
+        const bad = await __idealos.storeBlob("not base64!").catch((e) => e.code);
+        const hello = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        __idealos.exit(hash === hello && bad === "bad_request" ? 0 : 1);
+    "#;
+    assert_eq!(stack.run("org.example.draw", source).await, 0);
+    let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+    let info = stack.tool().await.request("db", "blob_info", json!({"hash": hash})).await.unwrap();
+    assert_eq!((info["size"].as_u64(), info["refs"].as_u64()), (Some(5), Some(0)));
+}
