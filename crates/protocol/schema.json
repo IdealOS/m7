@@ -2676,6 +2676,60 @@
       ],
       "type": "object"
     },
+    "EraseParams": {
+      "additionalProperties": false,
+      "description": "Params of `erase`: documents to remove for good, live or already deleted, at\nmost `MAX_ERASE`. All of them go, or none if one can't.",
+      "properties": {
+        "dry_run": {
+          "description": "Change nothing, and answer with what erasing them now would free.",
+          "type": "boolean"
+        },
+        "ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "EraseResult": {
+      "description": "Result of `erase`: what went, or would.",
+      "properties": {
+        "blob_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blobs": {
+          "description": "Blob files deleted, and their bytes, free on the disk.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes": {
+          "description": "Bytes freed inside the database and restore points, for other documents to\nuse: the files keep their size.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "docs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "docs",
+        "bytes",
+        "blobs",
+        "blob_bytes"
+      ],
+      "type": "object"
+    },
     "FeedPost": {
       "description": "One post as a timeline shows it.",
       "properties": {

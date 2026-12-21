@@ -11,15 +11,18 @@
 //! with the next history compaction (see `retention`). The file keeps its size;
 //! SQLite reuses the pages, and [`Store::vacuum`] gives them back.
 //!
+//! [`crate::erase()`] erases chosen documents instead, at once.
+//!
 //! These stay, whatever their age: documents with a pinned version; documents of
 //! a type this device syncs, whose deletes must still reach other devices; and
 //! documents deleted while the clock was unset, whose real age is unknown.
 
 use rusqlite::params;
 
+use crate::erase::erase_row;
 use crate::reclaim::doc_bytes;
 use crate::retention::CLOCK_FLOOR;
-use crate::{Result, Store, refs, sync, write_tx};
+use crate::{Result, Store, sync, write_tx};
 
 /// What one [`Store::purge_deleted`] call did.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -60,12 +63,8 @@ impl Store {
         };
         for row in rows {
             out.bytes += doc_bytes(&tx, row)?;
-            // Its JSON copy, search rows and links went when it was deleted; its
-            // versions take their blob records with them.
-            refs::clear(&tx, row)?;
-            for table in ["doc_versions", "changes", "doc_state", "sync_sent", "documents"] {
-                tx.prepare_cached(&format!("DELETE FROM {table} WHERE doc = ?1"))?.execute([row])?;
-            }
+            // Its search rows went when it was deleted.
+            erase_row(&tx, row)?;
         }
         tx.commit()?;
         Ok(out)

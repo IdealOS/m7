@@ -59,6 +59,7 @@ pub const SERVICE: &str = "db";
 /// | `get`    | [`IdParams`]     | [`Doc`]        |
 /// | `update` | [`UpdateParams`] | [`Doc`]        |
 /// | `delete` | [`IdParams`]     | [`UndoResult`] (the change set, to undo it) |
+/// | `erase`  | [`EraseParams`]  | [`EraseResult`]: documents gone for good, with their files |
 /// | `query`  | [`Query`]        | [`DocsResult`] |
 /// | `search` | [`SearchParams`] | [`DocsResult`] |
 /// | `find`   | [`FindParams`]   | [`FindResult`]: type-ahead hits, small enough for every keystroke |
@@ -105,6 +106,13 @@ pub const SERVICE: &str = "db";
 /// for. `missing_blobs` says which of some hashes aren't stored any more, so an
 /// app can tell a picture was let go and ask for it again.
 ///
+/// `delete` keeps a document's history, so it can be undone, and with it the
+/// blobs it uses. `erase` can't be undone: the documents go, live or already
+/// deleted, with every version, their copies in this device's restore points, and
+/// the blobs nothing else needs. An app may erase what it may delete; of deleted
+/// documents, those it made or whose type it may change all of. A type this device
+/// syncs is refused, since other devices would never hear of it.
+///
 /// `compact`, `trim` and `vacuum` are for system services and tools only; an app
 /// may `pin` versions of documents it may change. dbd compacts history once a day
 /// by itself; `compact` runs it now. Before that, either way, it erases the mail
@@ -129,6 +137,7 @@ pub mod method {
     pub const GET: &str = "get";
     pub const UPDATE: &str = "update";
     pub const DELETE: &str = "delete";
+    pub const ERASE: &str = "erase";
     pub const QUERY: &str = "query";
     pub const SEARCH: &str = "search";
     pub const FIND: &str = "find";
@@ -240,6 +249,34 @@ pub struct SqlResult {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct IdParams {
     pub id: String,
+}
+
+/// The most documents one `erase` takes.
+pub const MAX_ERASE: usize = 1000;
+
+/// Params of `erase`: documents to remove for good, live or already deleted, at
+/// most [`MAX_ERASE`]. All of them go, or none if one can't.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct EraseParams {
+    pub ids: Vec<String>,
+    /// Change nothing, and answer with what erasing them now would free.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dry_run: bool,
+}
+
+/// Result of `erase`: what went, or would.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct EraseResult {
+    pub docs: u64,
+    /// Bytes freed inside the database and restore points, for other documents to
+    /// use: the files keep their size.
+    pub bytes: u64,
+    /// Blob files deleted, and their bytes, free on the disk.
+    pub blobs: u64,
+    pub blob_bytes: u64,
 }
 
 /// Params of `update`: a JSON merge patch (RFC 7396) for document `id`. A key set

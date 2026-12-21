@@ -111,8 +111,8 @@ impl Blobs {
         Ok((hash, size))
     }
 
-    /// Delete blob `hash`'s file, if it's there. Only history compaction does this,
-    /// once the database has forgotten the blob.
+    /// Delete blob `hash`'s file, if it's there. Only history compaction and
+    /// erasing documents do this, once the database has forgotten the blob.
     pub fn remove(&self, hash: &str) -> Result<()> {
         let path = self.path(hash)?;
         match std::fs::remove_file(&path) {

@@ -17,6 +17,7 @@
 pub mod access;
 pub mod blobs;
 mod cache;
+mod erase;
 pub mod export;
 pub mod find;
 mod history;
@@ -37,6 +38,7 @@ pub mod sync;
 
 pub use blobs::{BlobInfo, Blobs};
 pub use cache::CacheUsage;
+pub use erase::{Erased, erase};
 pub use history::FieldChange;
 pub use history::{ChangeSet, Version};
 pub use live::Watches;

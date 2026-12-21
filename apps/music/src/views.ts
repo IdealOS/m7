@@ -53,6 +53,7 @@ const MOVE_DOWN = "Move down";
 const REMOVE = "Remove from playlist";
 const FIND_COVER = "Find cover…";
 const DELETE = "Delete from library";
+const ERASE = "Delete permanently…";
 const addTo = (name: string) => `Add to “${name}”`;
 
 /** The playlists tracks can be added to: the listener's, not smart ones. */
@@ -69,8 +70,13 @@ function addToChosen(c: Collection, option: string, ids: string[]): boolean {
  * couldn't play them. */
 function deleteTracks(p: Player, c: Collection, name: string, tracks: readonly Track[]): void {
   const ids = tracks.map((t) => t.id);
-  for (const at of queuePlaces(p.status()?.queue.map((q) => q.id) ?? [], ids)) p.remove(at);
+  unqueue(p, ids);
   c.deleteTracks(name, ids);
+}
+
+/** Take tracks off Up Next, wherever they are in it. */
+export function unqueue(p: Player, ids: readonly string[]): void {
+  for (const at of queuePlaces(p.status()?.queue.map((q) => q.id) ?? [], ids)) p.remove(at);
 }
 
 /** Delete an album's songs from the library. */
@@ -181,13 +187,14 @@ export function albumGrid(
                   w: TILE,
                   gap: 2,
                   hidden: () => album() === undefined,
-                  contextMenu: [PLAY, PLAY_NEXT, ADD, FIND_COVER, DELETE],
+                  contextMenu: [PLAY, PLAY_NEXT, ADD, FIND_COVER, DELETE, ERASE],
                   onContextMenu: (o) => {
                     const a = album();
                     if (!a) return;
                     const ids = a.tracks.map((t) => t.id);
                     if (o === PLAY) p.play(ids, 0);
                     else if (o === DELETE) deleteAlbum(p, c, a);
+                    else if (o === ERASE) c.askErase(`“${a.title}”`, ids);
                     else if (o === FIND_COVER) findCover(a);
                     else p.enqueue(ids, o === PLAY_NEXT);
                   },
@@ -309,16 +316,18 @@ function trackTable(p: Player, c: Collection, tracks: () => Track[], opts: Table
   const chosen = (i?: number) => (i === undefined || selected().includes(i) ? selected() : [i]).filter((j) => shown()[j] !== undefined);
   // The context menu's items are read when it opens, before the app hears of
   // the row the click selected, so they don't depend on the selection.
-  const items = () => [PLAY, PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name)), ...(opts.remove ? [REMOVE] : []), DELETE];
+  const items = () => [PLAY, PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name)), ...(opts.remove ? [REMOVE] : []), DELETE, ERASE];
   const choose = (rows: number[], o: string) => {
     const ids = rows.map((j) => shown()[j].t.id);
     if (ids.length === 0 || addToChosen(c, o, ids)) return;
     if (o === PLAY) return rows.length === 1 ? play(rows[0]) : p.play(ids, 0);
     if (o === REMOVE) return opts.remove?.(rows.map((j) => shown()[j].at));
-    if (o === DELETE) {
+    if (o === DELETE || o === ERASE) {
       const gone = [...new Map(rows.map((j) => [shown()[j].t.id, shown()[j].t])).values()];
+      const name = gone.length === 1 ? `“${gone[0].title}”` : countText(gone.length, "song", "songs");
+      if (o === ERASE) return c.askErase(name, gone.map((t) => t.id));
       setSelected([]);
-      return deleteTracks(p, c, gone.length === 1 ? `“${gone[0].title}”` : countText(gone.length, "song", "songs"), gone);
+      return deleteTracks(p, c, name, gone);
     }
     if (o === PLAY_NEXT || o === ADD) p.enqueue(ids, o === PLAY_NEXT);
   };

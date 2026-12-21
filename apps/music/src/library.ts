@@ -3,6 +3,7 @@
 // people expect, and searched.
 
 import type { Doc } from "@idealos/sdk";
+import { byteText } from "../../../sdk/src/bytes.ts";
 
 export const TYPE = "Track";
 /** What a track without an album, or an album without an artist, shows. */
@@ -373,4 +374,12 @@ export function withCover<T extends { title: string; artist: string }>(found: re
   const rank = (c: T) => (letters(c.title) !== letters(a.title) ? 2 : letters(c.artist) !== letters(a.artist) ? 1 : 0);
   const at = found.filter((c) => rank(c) <= rank(cover)).length;
   return [...found.slice(0, at), cover, ...found.slice(at)];
+}
+
+/** What the dialog that deletes songs for good says: what goes, and what it frees once that's known. */
+export function eraseText(songs: number, bytes: number | null): string {
+  const what = songs === 1 ? "The song and its file are" : "The songs and their files are";
+  const frees =
+    bytes === null ? "" : bytes === 0 ? " It frees no space: something else uses the files too." : ` It frees ${byteText(bytes)}.`;
+  return `${what} deleted from this device and its restore points. This can’t be undone.${frees}`;
 }
