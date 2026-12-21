@@ -1433,7 +1433,7 @@ impl Desktop {
         self.move_canvas(id, rect, |v| v.zoomed(factor, x - rect.x, y - rect.y, &p));
         // Zooming until it settles: see `Desktop::zooming`.
         if self.zooming.insert(id, Instant::now()).is_none() {
-            self.set(id, json!({"_zooming": true}));
+            self.set(id, json!({"_zooming": 1}));
         }
     }
 
@@ -1443,13 +1443,36 @@ impl Desktop {
         let done: Vec<NodeId> = self
             .zooming
             .iter()
-            .filter(|(_, t)| now.saturating_duration_since(**t) >= ZOOM_SETTLES)
+            .filter(|(_, t)| {
+                let still = now.saturating_duration_since(**t);
+                still >= ZOOM_SETTLES && (!self.soft || still >= ZOOM_GIVES_UP)
+            })
             .map(|(id, _)| *id)
             .collect();
         for id in done {
             self.zooming.remove(&id);
             if self.scene.node(id).is_some() {
-                self.set(id, json!({"_zooming": false}));
+                self.set(id, json!({"_zooming": 0}));
+            }
+        }
+    }
+
+    /// Draw canvases that have stopped being zoomed again while they're soft: each
+    /// frame draws more of them sharp.
+    pub(super) fn sharpen_zooms(&mut self, now: Instant) {
+        if !self.soft {
+            return;
+        }
+        let stopped: Vec<NodeId> = self
+            .zooming
+            .iter()
+            .filter(|(_, t)| now.saturating_duration_since(**t) >= ZOOM_STOPS)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in stopped {
+            let frame = self.scene.node(id).and_then(|n| n.props.get("_zooming")).and_then(Value::as_u64);
+            if let Some(n) = frame {
+                self.set(id, json!({"_zooming": n + 1}));
             }
         }
     }

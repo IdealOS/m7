@@ -15,7 +15,7 @@
 //!   the few that match another's place by chance aren't worth switching for.
 //! - While a canvas is zoomed ([`crate::scene::Layer::zooming`]) its curves are
 //!   copied from the cells there are, scaled: soft for as long as it moves, then
-//!   drawn sharp when it settles. A cell scaled past twice or half is drawn again on
+//!   drawn sharp over a few frames when it stops. A cell scaled past twice or half is drawn again on
 //!   the way, a part of a frame's worth at a time.
 //! - Its pixels are the ones the shader would have drawn: the cell is recorded
 //!   through the layer's own globals, with the viewport moved by whole pixels.
@@ -77,6 +77,10 @@ const RECORDS: usize = 256;
 /// While zooming, how much of a frame's area is drawn again in one frame, for cells
 /// scaled too far: this much of it by curves takes a Pi 4 about 14 ms.
 const REDRAWN: u64 = 12;
+/// The same once the view has stopped, when every frame draws that much, and how
+/// many outlines: 96 small stroked ones take a Pi 4 about 15 ms.
+const SHARPENED: u64 = 24;
+const SHARPENED_RECORDS: usize = 96;
 /// How far a cell is scaled, up or down, before it's drawn again.
 const FAR: f32 = 2.0;
 /// How finely a place within a pixel is told apart.
@@ -85,6 +89,8 @@ const PHASES: f32 = 256.0;
 const SEEN_FOR: u64 = 4;
 /// Frames with nothing drawn from it before the atlas is let go.
 const IDLE: u64 = 600;
+/// The atlas before goes after this many frames without use.
+const OLD_FOR: u64 = 30;
 /// Rows are in steps of this many texels, so cells of nearly a height share one.
 const ROW_STEP: u32 = 8;
 
@@ -152,7 +158,7 @@ pub(crate) enum How {
     /// From its cell, once `Record` has drawn it there.
     Record(Still, Record),
     /// From a cell kept at another zoom.
-    Scaled(Scaled),
+    Scaled(Scaled, From),
     /// Its clip hides all of it.
     Hidden,
 }
@@ -216,6 +222,28 @@ struct Atlas {
     fresh: bool,
 }
 
+/// An atlas that filled up while zooming, with what was kept at zooms passed since:
+/// drawn from, scaled, until each cell is drawn again in the new one.
+struct Old {
+    atlas: Atlas,
+    cells: HashMap<Key, Cell>,
+    latest: HashMap<Key, (Key, f32)>,
+    side: u32,
+    /// The last frame it was drawn from.
+    last: u64,
+}
+
+/// What a run of copies is drawn from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum From {
+    /// As they were kept.
+    Exact,
+    /// Scaled.
+    Scaled,
+    /// Scaled, from the atlas before.
+    Old,
+}
+
 pub(crate) struct Stills {
     on: bool,
     pipeline: wgpu::RenderPipeline,
@@ -224,6 +252,7 @@ pub(crate) struct Stills {
     layout: wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
     atlas: Option<Atlas>,
+    old: Option<Old>,
     /// Which of [`SIDES`] it is.
     step: usize,
     rows: Rows,
@@ -233,7 +262,12 @@ pub(crate) struct Stills {
     latest: HashMap<Key, (Key, f32)>,
     /// A canvas is zooming in this frame, and texels drawn again for it.
     zooming: bool,
+    /// ...that has stopped, and whether it had in the frame before.
+    stopped: bool,
+    had_stopped: bool,
     redrawn: u64,
+    /// How many of this frame's were drawn scaled that needn't stay so.
+    soft: usize,
     seen: HashMap<Key, u64>,
     /// The transforms layers were drawn through lately, and when: this frame's, and
     /// the last before it.
@@ -344,8 +378,12 @@ impl Stills {
             rows: Rows::new(SIDES[0]),
             cells: HashMap::default(),
             latest: HashMap::default(),
+            old: None,
             zooming: false,
+            stopped: false,
+            had_stopped: false,
             redrawn: 0,
+            soft: 0,
             seen: HashMap::default(),
             through: HashMap::default(),
             settled: None,
@@ -379,6 +417,7 @@ impl Stills {
     /// Keep still curves, or draw them all every frame.
     pub(crate) fn set_on(&mut self, on: bool) {
         self.on = on;
+        self.old = None;
         self.forget();
         self.atlas = None;
         self.step = 0;
@@ -403,8 +442,37 @@ impl Stills {
         self.recorded = 0;
         self.using = 0;
         self.redrawn = 0;
-        // Never while zooming: what there is stands in for what there's no room for.
-        if !self.full || std::mem::take(&mut self.zooming) {
+        self.soft = 0;
+        let zooming = std::mem::take(&mut self.zooming);
+        let stopped = std::mem::take(&mut self.stopped);
+        let had_stopped = std::mem::replace(&mut self.had_stopped, stopped);
+        let stops = stopped && !had_stopped;
+        // All of it is about to be drawn again: in a new one, if this would fill up on
+        // the way.
+        let side = u64::from(self.rows.side);
+        if stops && zooming && self.rows.taken * 4 > side * side && !self.old_in_use() {
+            self.full = true;
+        }
+        if !self.full {
+            return;
+        }
+        // While zooming, what there is stands in for what there's no room for: it's
+        // drawn from until all of it is in a new one.
+        if zooming {
+            if !self.old_in_use()
+                && let Some(atlas) = self.atlas.take()
+            {
+                self.old = Some(Old {
+                    atlas,
+                    cells: std::mem::take(&mut self.cells),
+                    latest: std::mem::take(&mut self.latest),
+                    side: self.rows.side,
+                    last: self.frame,
+                });
+                self.step = (self.step + 1).min(SIDES.len() - 1);
+                self.rows = Rows::new(SIDES[self.step]);
+                self.forget();
+            }
             return;
         }
         // Emptied only if most of it is no longer drawn: a frame that needs more
@@ -425,6 +493,7 @@ impl Stills {
         self.used = self.using;
         self.seen.retain(|_, at| frame - *at < SEEN_FOR);
         self.through.retain(|_, at| frame - at[0] < SEEN_FOR);
+        self.old.take_if(|o| frame - o.last > OLD_FOR);
         if self.atlas.is_some() && frame - self.last > IDLE {
             self.set_on(self.on);
         }
@@ -437,8 +506,20 @@ impl Stills {
 
     /// Bytes the atlas takes, and the cells in it.
     pub(crate) fn kept(&self) -> (u64, usize) {
-        let side = u64::from(self.rows.side);
-        (if self.atlas.is_some() { side * side * 4 } else { 0 }, self.cells.len())
+        let bytes = |side: u32| u64::from(side) * u64::from(side) * 4;
+        let old = self.old.as_ref().map_or(0, |o| bytes(o.side));
+        (old + self.atlas.as_ref().map_or(0, |_| bytes(self.rows.side)), self.cells.len())
+    }
+
+    /// The atlas before this one is still drawn from.
+    fn old_in_use(&self) -> bool {
+        self.old.as_ref().is_some_and(|o| self.frame - o.last < 2)
+    }
+
+    /// How many of this frame's were drawn scaled, that another frame of the same
+    /// could draw sharp.
+    pub(crate) fn soft(&self) -> usize {
+        self.soft
     }
 
     /// Whether a layer was drawn through `t` in an earlier frame too.
@@ -458,7 +539,8 @@ impl Stills {
     }
 
     /// How to draw outline `outline`, which `i` would draw on a frame of `size`
-    /// through `xf` (physical). `paint` is its gradient's hash, 0 for none.
+    /// through `xf` (physical). `paint` is its gradient's hash, 0 for none, and
+    /// `zooming` its layer's.
     pub(crate) fn how(
         &mut self,
         outline: CurveKey,
@@ -466,7 +548,7 @@ impl Stills {
         xf: Option<&Affine>,
         size: (u32, u32),
         paint: u64,
-        zooming: bool,
+        zooming: u32,
     ) -> How {
         if !self.on {
             return How::Curves;
@@ -476,9 +558,12 @@ impl Stills {
         // Not even a cell that matches by chance: switching between the two ways
         // for a few letters costs more than it saves.
         let upright = xf.b == 0.0 && xf.c == 0.0 && xf.a > 0.0 && xf.d > 0.0;
-        let zooming = zooming && upright;
+        let stopped = zooming > 1;
+        let zooming = zooming > 0 && upright;
         self.zooming |= zooming;
-        if !zooming && !self.settled((linear, [within(xf.e).1, within(xf.f).1])) {
+        self.stopped |= zooming && stopped;
+        let settled = self.settled((linear, [within(xf.e).1, within(xf.f).1]));
+        if !zooming && !settled {
             return How::Curves;
         }
         let (x, y) = xf.apply(i.origin[0], i.origin[1]);
@@ -508,21 +593,29 @@ impl Stills {
         }
 
         let any_zoom = Key { linear: [0; 4], phase: [0; 2], ..key };
-        // Zooming: from the cell there is, unless it's too far from this size and
-        // there's time to draw it again.
-        let old = match zooming && !self.cells.contains_key(&key) {
-            true => self.latest.get(&any_zoom).copied(),
-            false => None,
-        };
-        let mut stale = None;
-        if let Some((was, zoom)) = old
-            && let Some(c) = self.cells.get_mut(&was)
-        {
-            let k = xf.a / zoom;
-            if c.used != self.frame {
-                c.used = self.frame;
-                self.using += u64::from(c.size[0]) * u64::from(c.size[1]);
+        // Zooming: from the cell there is, unless it's too far from this size (or the
+        // view has stopped) and there's time to draw it again.
+        let mut was = None;
+        if zooming && !self.cells.contains_key(&key) {
+            if let Some((key, zoom)) = self.latest.get(&any_zoom)
+                && let Some(c) = self.cells.get_mut(key)
+            {
+                if c.used != self.frame {
+                    c.used = self.frame;
+                    self.using += u64::from(c.size[0]) * u64::from(c.size[1]);
+                }
+                was = Some((*c, *zoom, From::Scaled));
+            } else if let Some(o) = &mut self.old
+                && let Some((key, zoom)) = o.latest.get(&any_zoom)
+                && let Some(c) = o.cells.get(key)
+            {
+                o.last = self.frame;
+                was = Some((*c, *zoom, From::Old));
             }
+        }
+        let mut stale = None;
+        if let Some((c, zoom, from)) = was {
+            let k = xf.a / zoom;
             self.last = self.frame;
             let [w, h] = c.size.map(|v| v as f32);
             let (left, top) = (x + c.from[0] * k, y + c.from[1] * k);
@@ -535,15 +628,23 @@ impl Stills {
             }
             let [ax, ay] = c.at.map(|v| v as f32);
             let a = i.color[3];
-            let scaled = How::Scaled(Scaled {
+            let scaled = Scaled {
                 rect: [l, t, r - l, b - t],
                 part: [ax + (l - left) / k, ay + (t - top) / k, (r - l) / k, (b - t) / k],
                 cell: [ax, ay, ax + w, ay + h],
                 color: [i.color[0] * a, i.color[1] * a, i.color[2] * a, a],
                 own: [if paint == 0 { 0.0 } else { 1.0 }, 0.0, 0.0, 0.0],
-            });
-            let time = self.redrawn < u64::from(size.0) * u64::from(size.1) / REDRAWN;
-            if (1.0 / FAR..=FAR).contains(&k) || !time || self.full {
+            };
+            let scaled = How::Scaled(scaled, from);
+            let share = if stopped { SHARPENED } else { REDRAWN };
+            let time = self.redrawn < u64::from(size.0) * u64::from(size.1) / share;
+            if self.full {
+                // Sharp in the next atlas, unless this one is the next already.
+                self.soft += usize::from(!stopped || !self.old_in_use());
+                return scaled;
+            }
+            if !time || (!stopped && (1.0 / FAR..=FAR).contains(&k)) {
+                self.soft += 1;
                 return scaled;
             }
             stale = Some(scaled);
@@ -553,9 +654,11 @@ impl Stills {
         let cell = if let Some(c) = self.cells.get_mut(&key) {
             c
         } else {
+            let records = if stopped { SHARPENED_RECORDS } else { RECORDS };
             // Zooming, one never kept is drawn by curves whether it's kept or not.
             let again = zooming || self.seen.insert(key, self.frame).is_some_and(|at| at != self.frame);
-            if !again || (self.recorded >= RECORDS && (!zooming || stale.is_some())) {
+            if !again || (self.recorded >= records && (!zooming || stale.is_some())) {
+                self.soft += usize::from(stale.is_some());
                 return stale.unwrap_or(How::Curves);
             }
             // Every pixel it touches, and one round them.
@@ -575,6 +678,7 @@ impl Stills {
             }
             let Some(at) = self.rows.place(wide as u32, tall as u32) else {
                 self.full = true;
+                self.soft += usize::from(stale.is_some());
                 return stale.unwrap_or(How::Curves);
             };
             self.recorded += 1;
@@ -700,12 +804,16 @@ impl Stills {
         pass: &mut wgpu::RenderPass<'_>,
         globals: &wgpu::BindGroup,
         range: std::ops::Range<u32>,
-        scaled: bool,
+        from: From,
     ) {
-        let Some(atlas) = &self.atlas else { return };
-        let (pipeline, instances) = match scaled {
-            true => (&self.scaled, &self.scaled_instances),
-            false => (&self.pipeline, &self.instances),
+        let atlas = match from {
+            From::Old => self.old.as_ref().map(|o| &o.atlas),
+            _ => self.atlas.as_ref(),
+        };
+        let Some(atlas) = atlas else { return };
+        let (pipeline, instances) = match from {
+            From::Exact => (&self.pipeline, &self.instances),
+            From::Scaled | From::Old => (&self.scaled, &self.scaled_instances),
         };
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, globals, &[]);
@@ -747,6 +855,7 @@ mod tests {
 mod gpu_tests {
     use std::sync::Arc;
 
+    use super::{OLD_FOR, SHARPENED_RECORDS};
     use crate::headless::{Image, Offscreen};
     use crate::render::FrameStats;
     use crate::scene::{Align, DrawList, Layer, Paint, PathItem, Rect, Rgba, TextItem};
@@ -935,32 +1044,40 @@ mod gpu_tests {
     fn a_canvas_being_zoomed_is_drawn_from_what_was_kept_and_sharp_once_it_settles() {
         let (Some(mut kept), Some(mut fresh)) = (device(), device()) else { return };
         fresh.set_still_curves(false);
-        let at = |k: f32, zooming| {
+        let at = |k: f32, zooming: u32| {
             let mut list = scene((0.0, 0.0), Affine::scale(k, k).then(&Affine::translate(3.3, -7.8)));
             list.layers.remove(0);
             list.layers[0].zooming = zooming;
             list
         };
         for _ in 0..4 {
-            draw(&mut kept, &at(1.0, false));
+            draw(&mut kept, &at(1.0, 0));
         }
-        let shapes = draw(&mut fresh, &at(1.0, false)).1.curves;
+        let shapes = draw(&mut fresh, &at(1.0, 0)).1.curves;
         let mut redrawn = 0;
         // In to three times the size, then out to a third.
         for n in (0..=22).chain((-22..22).rev()) {
             let k = 1.05f32.powi(n);
-            let (img, stats) = draw(&mut kept, &at(k, true));
-            let (truth, _) = draw(&mut fresh, &at(k, false));
+            let (img, stats) = draw(&mut kept, &at(k, 1));
+            let (truth, _) = draw(&mut fresh, &at(k, 0));
             assert!(stats.curves < shapes, "zoom {k}: {stats:?}");
             let off = mean_apart(&img, &truth);
             assert!(off < 1.5, "zoom {k}: {off} levels off on average");
             redrawn += stats.curves;
         }
         assert!(redrawn > 0 && redrawn < shapes * 8, "{redrawn} drawn again of {shapes}");
-        let last = 1.05f32.powi(-22);
-        let (img, stats) = draw(&mut kept, &at(last, false));
-        assert_eq!(stats.curves + stats.stills, shapes);
-        assert!(apart(&img, &draw(&mut fresh, &at(last, false)).0) <= 3, "sharp again");
+        // Stopped there, it's drawn sharp before it's said to have settled.
+        let last = 1.2;
+        assert!(draw(&mut kept, &at(last, 1)).1.soft > 0);
+        let mut frames = 0;
+        while draw(&mut kept, &at(last, 2)).1.soft > 0 {
+            frames += 1;
+            assert!(frames < 10);
+        }
+        assert!(frames > 0);
+        let (img, stats) = draw(&mut kept, &at(last, 0));
+        assert_eq!((stats.curves, stats.stills), (0, shapes));
+        assert!(apart(&img, &draw(&mut fresh, &at(last, 0)).0) <= 3, "sharp again");
     }
 
     #[test]
@@ -971,10 +1088,98 @@ mod gpu_tests {
             let k = 1.0 + n as f32 * 0.02;
             let mut list = scene((0.0, 0.0), Affine::scale(k, k));
             list.layers.remove(0);
-            list.layers[0].zooming = true;
+            list.layers[0].zooming = 1;
             counts.push(draw(&mut kept, &list).1.curves);
         }
         assert!(counts[0] > 0 && counts[1..].iter().all(|c| *c == 0), "{counts:?}");
+    }
+
+    #[test]
+    fn an_atlas_filled_while_zooming_is_drawn_from_till_the_next_has_it_all() {
+        let (Some(mut kept), Some(mut fresh)) = (device(), device()) else { return };
+        fresh.set_still_curves(false);
+        // Drawn again at every other zoom, these fill an atlas many times over.
+        let at = |k: f32, zooming: u32| {
+            let paths = (0..60)
+                .map(|n| {
+                    let at = ((n % 10) as f32 * 11.0 + n as f32 / 64.0, (n / 10) as f32 * 11.0);
+                    shape(at, 0.4, None, n % 2 == 0, Rect::INFINITE)
+                })
+                .collect();
+            let layer = Layer { paths, transform: Some(Affine::scale(k, k)), zooming, ..Layer::default() };
+            DrawList { layers: vec![layer], ..DrawList::default() }
+        };
+        for _ in 0..4 {
+            draw(&mut kept, &at(1.0, 0));
+        }
+        let mut most = 0;
+        for n in 0..60 {
+            let k = if n % 2 == 0 { 0.9 + n as f32 / 1000.0 } else { 2.2 - n as f32 / 1000.0 };
+            let (img, _) = draw(&mut kept, &at(k, 1));
+            // Each stops for a while, so is drawn sharp.
+            for step in 2..8 {
+                draw(&mut kept, &at(k, step));
+            }
+            assert!(mean_apart(&img, &draw(&mut fresh, &at(k, 0)).0) < 4.0, "zoom {k}");
+            most = most.max(kept.still_curves().0);
+        }
+        assert!(most > 2048 * 2048 * 4, "an atlas filled: {most}");
+        let mut frames = 0;
+        while draw(&mut kept, &at(1.5, 2 + frames)).1.soft > 0 {
+            frames += 1;
+            assert!(frames < 40);
+        }
+        let (img, stats) = draw(&mut kept, &at(1.5, 0));
+        assert_eq!(stats.curves, 0);
+        assert!(apart(&img, &draw(&mut fresh, &at(1.5, 0)).0) <= 3);
+        // And the one before goes.
+        for _ in 0..40 {
+            draw(&mut kept, &at(1.5, 0));
+        }
+        assert_eq!(kept.still_curves().0, 2048 * 2048 * 4);
+    }
+
+    #[test]
+    fn every_zoom_that_stops_is_drawn_sharp_without_starting_over() {
+        let Ok(mut kept) = Offscreen::new(1920, 1080, wgpu::TextureFormat::Rgba8UnormSrgb) else { return };
+        // Enough that three zooms' worth don't fit an atlas.
+        const SHAPES: usize = 1000;
+        let mut curves = |k: f32, zooming: u32| {
+            let paths = (0..SHAPES)
+                .map(|n| {
+                    // Each its own place within a pixel, at any zoom, so its own cell.
+                    let part = (n as f32 * 0.618_034).fract();
+                    let at = ((n % 40) as f32 * 46.0 + part, (n / 40) as f32 * 40.0 + (part * 37.0).fract());
+                    shape(at, 0.55, None, n % 2 == 0, Rect::INFINITE)
+                })
+                .collect();
+            let layer = Layer { paths, transform: Some(Affine::scale(k, k)), zooming, ..Layer::default() };
+            let list = DrawList { layers: vec![layer], ..DrawList::default() };
+            let stats = kept.render(&list, 1.0, Rgba([250, 250, 250, 255]), None, |_| ()).expect("draws");
+            (stats.curves, stats.soft, kept.still_curves().1)
+        };
+        for _ in 0..20 {
+            curves(0.98, 0);
+        }
+        for k in [0.8, 0.85, 0.9, 0.95, 1.0] {
+            curves(k, 1);
+            let (mut drawn, mut frames) = (0, 0);
+            let cells = loop {
+                let (sharp, soft, cells) = curves(k, 2 + frames);
+                assert!(sharp <= SHARPENED_RECORDS);
+                (drawn, frames) = (drawn + sharp, frames + 1);
+                if soft == 0 {
+                    break cells;
+                }
+                assert!(frames < 100, "zoom {k}");
+            };
+            // Only the first frame's share may be drawn twice.
+            assert!(drawn >= SHAPES * 9 / 10 && cells >= SHAPES * 9 / 10, "zoom {k}: {drawn}, {cells}");
+            assert!(drawn <= SHAPES + SHARPENED_RECORDS, "zoom {k}: {drawn}");
+            for _ in 0..OLD_FOR + 2 {
+                assert_eq!(curves(k, 0).0, 0);
+            }
+        }
     }
 
     #[test]

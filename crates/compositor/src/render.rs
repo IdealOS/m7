@@ -1009,6 +1009,8 @@ pub struct FrameStats {
     /// Curve glyphs and paths copied from where they were drawn before (see
     /// [`crate::stills`]).
     pub stills: usize,
+    /// Those of them drawn soft, that another frame of the same could draw sharp.
+    pub soft: usize,
 }
 
 impl FrameStats {
@@ -1020,6 +1022,7 @@ impl FrameStats {
         }
         self.curves += other.curves;
         self.stills += other.stills;
+        self.soft += other.soft;
         self.shape += other.shape;
         self.glyphs += other.glyphs;
     }
@@ -3321,6 +3324,7 @@ impl Renderer {
             glyphs: glyph_time,
             curves: curve_instances.len(),
             stills: stills.len() + scaled.len(),
+            soft: self.stills.soft(),
         }
     }
 
@@ -3334,8 +3338,8 @@ impl Renderer {
         for run in runs {
             match run {
                 CurveRun::Curves(r) => self.curves.draw(pass, globals, &self.paints.curves, r.clone()),
-                CurveRun::Stills(r) => self.stills.draw(pass, upright, r.clone(), false),
-                CurveRun::Scaled(r) => self.stills.draw(pass, upright, r.clone(), true),
+                CurveRun::Stills(r) => self.stills.draw(pass, upright, r.clone(), crate::stills::From::Exact),
+                CurveRun::Scaled(r, from) => self.stills.draw(pass, upright, r.clone(), *from),
             }
         }
     }
@@ -3575,7 +3579,7 @@ enum CurveRun {
     /// Copied from where they're kept ([`crate::stills`]).
     Stills(std::ops::Range<u32>),
     /// The same, at another size.
-    Scaled(std::ops::Range<u32>),
+    Scaled(std::ops::Range<u32>, crate::stills::From),
 }
 
 /// A frame's curves, as each is to be drawn.
@@ -3597,7 +3601,7 @@ impl StillRuns {
         kept: &mut crate::stills::Stills,
         key: crate::curves::CurveKey,
         instance: crate::curves::CurveInstance,
-        (i, xf, zooming): (usize, Option<&Affine>, bool),
+        (i, xf, zooming): (usize, Option<&Affine>, u32),
         paints: &[PaintInstance],
         runs: &mut Vec<CurveRun>,
     ) {
@@ -3622,12 +3626,12 @@ impl StillRuns {
                 }
                 return;
             }
-            How::Scaled(scaled) => {
+            How::Scaled(scaled, from) => {
                 let at = self.scaled.len() as u32;
                 self.scaled.push(scaled);
                 match runs.last_mut() {
-                    Some(CurveRun::Scaled(r)) if r.end == at => r.end += 1,
-                    _ => runs.push(CurveRun::Scaled(at..at + 1)),
+                    Some(CurveRun::Scaled(r, f)) if r.end == at && *f == from => r.end += 1,
+                    _ => runs.push(CurveRun::Scaled(at..at + 1, from)),
                 }
                 return;
             }

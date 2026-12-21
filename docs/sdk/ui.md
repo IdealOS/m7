@@ -387,6 +387,10 @@ await db.put("Document", { type: "application/pdf", title: "Slide", blob: { $blo
 A list of canvases makes a PDF with a page each. Text in a PDF is text, to select and
 search; in an SVG it's its letters' outlines, so it looks right without the fonts.
 `left_out` says what isn't in the file: a video, a web page, a shader's effect.
+See-through parts, such as soft shadows and faded groups, come out a little stronger
+in the file than on screen when they're dark on light, and a little fainter when
+they're light on dark: SVG and PDF viewers blend colours on their sRGB values, and the
+desktop blends linear light.
 
 `importSvg` gives plain data (`drawing.nodes`: paths, labels, images and groups), so a
 document can keep it, and `drawing.unsupported` says what the file asks for that nodes

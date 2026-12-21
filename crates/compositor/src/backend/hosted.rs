@@ -176,6 +176,7 @@ impl App {
         gpu.window.pre_present_notify();
         gpu.queue.present(frame);
         self.desktop.scene.clear_dirty();
+        self.desktop.set_soft(stats.soft > 0);
         self.timer.record(started.elapsed(), stats.quads, stats.texts);
         // Drawing here is only handing the GPU its work: the cost leaves out the GPU.
         self.desktop.drew_frame(started, started.elapsed());

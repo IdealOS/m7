@@ -1402,7 +1402,9 @@ pub struct Layer {
     pub canvas: Option<CanvasPart>,
     /// Drawn through a canvas being zoomed: its curves may be drawn soft, from
     /// what was kept at another zoom (see [`crate::stills`]), until it settles.
-    pub zooming: bool,
+    /// 0 if not. Once the view stops, it counts the frames its curves are drawn
+    /// sharp over, so each differs from the last and is drawn.
+    pub zooming: u32,
 }
 
 /// The canvas a layer part draws the children of (see [`Layer::canvas`]).
@@ -3368,11 +3370,11 @@ impl Scene {
             {
                 drawing.part(transform, canvas);
             }
-            drawing.layer.zooming |= transform.is_some()
-                && self
-                    .canvas_of(id)
-                    .and_then(|c| self.nodes.get(&c))
-                    .is_some_and(|c| c.props.get("_zooming").and_then(Value::as_bool) == Some(true));
+            if transform.is_some()
+                && let Some(c) = self.canvas_of(id).and_then(|c| self.nodes.get(&c))
+            {
+                drawing.layer.zooming = zooming_of(&c.props);
+            }
             // A group with effects draws into a texture of its own, and so does
             // what a group that blends with what's under it is in.
             let spec = if node.kind == NodeKind::Group { crate::groups::Spec::of(&node.props) } else { None };
@@ -3814,7 +3816,7 @@ impl Scene {
             node: id,
             shown: xf.bounds(rect.intersect(&clip)),
             clip: crate::canvas::child_clip(p, rect, clip, &view),
-            zooming: p.get("_zooming").and_then(Value::as_bool) == Some(true),
+            zooming: zooming_of(p) > 0,
         };
         Some((part, view))
     }
@@ -4078,7 +4080,7 @@ impl Drawing {
     /// Start a part of the layer drawn through `transform`.
     fn part(&mut self, transform: Option<Affine>, canvas: Option<CanvasPart>) {
         let key = (self.layer.key.0, self.layer.key.1 + 1);
-        let zooming = self.layer.zooming && self.layer.transform == transform;
+        let zooming = if self.layer.transform == transform { self.layer.zooming } else { 0 };
         let next = Layer { key, transform, canvas, zooming, ..Layer::default() };
         let done = std::mem::replace(&mut self.layer, next);
         if done.items() > 0 || done.key.1 == 0 {
@@ -4164,6 +4166,11 @@ impl Drawing {
             }
         }
     }
+}
+
+/// [`Layer::zooming`] of what's drawn through a canvas with props `p`.
+fn zooming_of(p: &Props) -> u32 {
+    p.get("_zooming").and_then(Value::as_u64).unwrap_or(0) as u32
 }
 
 /// The clip for the children of a node drawn through `xf`, when looking only for
