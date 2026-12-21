@@ -335,7 +335,7 @@ fn keepable(group: &[Layer]) -> bool {
             l.transform == Some(view)
                 && l.canvas == Some(part)
                 && l.effect.is_none()
-                && l.images.iter().all(|i| i.shader.is_none() && i.shared.is_none())
+                && l.images.iter().all(|i| i.shader.is_none() && i.shared.is_none() && i.group.is_none())
         })
 }
 

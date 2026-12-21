@@ -100,6 +100,8 @@ pub struct Scene {
     generation: u64,
     /// Large canvases' children by where they are (see [`crate::canvas::Index`]).
     canvas_index: RefCell<HashMap<NodeId, crate::canvas::Index>>,
+    /// The groups that blend with what's under them (see [`crate::groups`]).
+    blending: HashSet<NodeId>,
 }
 
 /// The draw list's layers kept from frame to frame, so a frame draws again only
@@ -372,6 +374,11 @@ const VISUAL: &[&str] = &[
     "skew_y",
     "origin_x",
     "origin_y",
+    "opacity",
+    "blend",
+    "clip_path",
+    "clip_rule",
+    "mask",
     "pressed",
     "color",
     "border_color",
@@ -1351,6 +1358,9 @@ pub struct ImageItem {
     /// Or a shader node's effect, rendered for the node first (see
     /// [`crate::shader`]); `blob` then only names its texture.
     pub shader: Option<std::sync::Arc<crate::shader::ShaderSpec>>,
+    /// Or a group with effects, drawn into a texture first (see
+    /// [`crate::groups`]); `blob` then only names it.
+    pub group: Option<Arc<crate::groups::Group>>,
 }
 
 /// Everything under one child of the root draws as one layer: its rects, then its
@@ -1449,6 +1459,7 @@ impl Scene {
             ghosts: Vec::new(),
             generation: 0,
             canvas_index: RefCell::new(HashMap::default()),
+            blending: HashSet::default(),
         }
     }
 
@@ -1713,6 +1724,9 @@ impl Scene {
     fn prop_value(&self, id: NodeId, prop: &str, v: Option<&Value>) -> Option<Val> {
         // A transform prop that isn't set is where it does nothing, so a group
         // can turn from upright.
+        if v.is_none() && prop == "opacity" {
+            return Some(Val::Num(1.0));
+        }
         if v.is_none() && crate::transform::PROPS.contains(&prop) {
             let rest = if prop.starts_with("scale") {
                 1.0
@@ -1725,7 +1739,7 @@ impl Scene {
         }
         let v = v?;
         match (prop, v) {
-            ("x" | "y", _) => v.as_f64().map(|n| Val::Num(n as f32)),
+            ("x" | "y" | "opacity", _) => v.as_f64().map(|n| Val::Num(n as f32)),
             (p, _) if crate::transform::PROPS.contains(&p) => v.as_f64().map(|n| Val::Num(n as f32)),
             ("gradient" | "border_gradient", Value::Array(_)) => {
                 crate::draw::gradient_colors(v, &self.style(id)).map(|c| Val::colors(&c))
@@ -2800,6 +2814,7 @@ impl Scene {
             for k in gone.keys() {
                 node.props.remove(k);
             }
+            self.note_blend(id);
             self.layout_marks.deep.insert(id);
             self.touch(id);
             let restyled = self.restyled_by(id, gone.keys());
@@ -2878,6 +2893,7 @@ impl Scene {
                     self.set_doc(id, &mut props);
                 }
                 self.nodes.insert(id, Node { kind, props, children: Vec::new(), parent: None });
+                self.note_blend(id);
             }
             SceneOp::Set { id, mut props } => {
                 if self.nodes.get(&id).is_some_and(|n| n.kind == NodeKind::Html) {
@@ -2906,6 +2922,7 @@ impl Scene {
                     Some(node) => node.props.extend(props),
                     None => log::warn!("set: unknown node {id}"),
                 }
+                self.note_blend(id);
             }
             SceneOp::Insert { parent, child, index } => {
                 self.insert(parent, child, index);
@@ -3060,6 +3077,7 @@ impl Scene {
         }
         let Some(node) = self.nodes.remove(&id) else { return };
         self.canvas_index.get_mut().remove(&id);
+        self.blending.remove(&id);
         self.html_docs.remove(&id);
         self.html_laid.remove(&id);
         self.style_marks.get_mut().gone.push(id);
@@ -3250,7 +3268,8 @@ impl Scene {
         // The screen, moved so the child's place lands on (0, 0).
         let screen = Rect { x: SCREEN.x - origin.0, y: SCREEN.y - origin.1, ..SCREEN };
         let mut frame = None;
-        let mut layer = Layer { key: (child, 0), ..Layer::default() };
+        let mut drawing = Drawing::new(child);
+        let isolated = self.isolated(child);
         // A window's or menu's surface, whose outer shadows the frame casts.
         let surface = self.nodes.get(&child).and_then(|n| self.shadow_surface(n));
         // Canvases whose children the renderer may keep the pixels of, with the
@@ -3270,8 +3289,16 @@ impl Scene {
                     // layer's first quad. Its rect takes the layer's extent out past the
                     // frame, so damage, buffers and window animations cover it with no
                     // more said.
-                    layer.quads.extend(self.cast_shadow(node, rect, styles));
+                    drawing.layer.quads.extend(self.cast_shadow(node, rect, styles));
                 }
+                // Out of the groups with effects it isn't in, and into the mask it is.
+                drawing.leave(|group| self.within(id, group));
+                let parent = self.parent(id).filter(|p| self.nodes[p].children.first() == Some(&id));
+                if parent.is_some_and(|p| drawing.masked_by(p)) {
+                    drawing.enter(id, None, rect, clip, xf);
+                }
+                let (xf0, within) = (xf, drawing.through(xf));
+                let xf = &within;
                 // A layer's text draws over all its quads, so a dialog, which must
                 // cover its window's text too, starts a layer of its own.
                 // Likewise what a transformed group holds, which draws through its
@@ -3282,21 +3309,26 @@ impl Scene {
                 let canvas = self
                     .canvas_of(id)
                     .and_then(|c| canvases.get(&c))
-                    .filter(|(_, through)| *through == *xf)
-                    .map(|(part, _)| *part);
+                    .filter(|(_, through)| *through == *xf0)
+                    .map(|(part, _)| *part)
+                    .filter(|_| drawing.frames.is_empty());
+                let layer = &mut drawing.layer;
                 if node.kind == NodeKind::Dialog
                     || transform != layer.transform
                     || canvas.map(|c| c.node) != layer.canvas.map(|c| c.node)
                 {
-                    let next = Layer { key: (child, layer.key.1 + 1), transform, canvas, ..Layer::default() };
-                    let done = std::mem::replace(&mut layer, next);
-                    if done.items() > 0 || done.key.1 == 0 {
-                        out.push(done);
-                    } else {
-                        // Nothing in it: the next part takes its number.
-                        layer.key.1 = done.key.1;
-                    }
+                    drawing.part(transform, canvas);
                 }
+                // A group with effects draws into a texture of its own, and so does
+                // what a group that blends with what's under it is in.
+                let spec =
+                    if node.kind == NodeKind::Group { crate::groups::Spec::of(&node.props) } else { None };
+                if let Some(spec) =
+                    spec.or_else(|| isolated.contains(&id).then_some(crate::groups::Spec::ISOLATED))
+                {
+                    drawing.enter(id, Some(spec), rect, clip, xf0);
+                }
+                let layer = &mut drawing.layer;
                 let style = styles.get(&id).unwrap_or(root);
                 let mut moving = self.anim.borrow().moving(id).then(|| self.moving_style(id, style));
                 if Some(id) == surface {
@@ -3308,10 +3340,10 @@ impl Scene {
                 let before = (layer.quads.len(), layer.texts.len(), layer.images.len(), layer.paths.len());
                 if node.kind == NodeKind::Html {
                     let laid = self.html_laid.get(&id).map(|l| l.for_theme(&node.props, style));
-                    crate::html::draw(id, &node.props, laid, rect, clip, style, &mut layer)
+                    crate::html::draw(id, &node.props, laid, rect, clip, style, layer)
                 } else {
                     let parts = self.parts(id, node);
-                    crate::draw::draw(id, node, rect, clip, style, parts.as_ref(), &mut layer)
+                    crate::draw::draw(id, node, rect, clip, style, parts.as_ref(), layer)
                 }
                 // A layer draws its rects and images, then its paths, then its text.
                 // So a path over text drawn before it, or rects or images over a
@@ -3319,9 +3351,11 @@ impl Scene {
                 let (q, t, i, p) = before;
                 let over_text = layer.paths.len() > p && t > 0;
                 let over_path = (layer.quads.len() > q || layer.images.len() > i) && p > 0;
-                if over_text || over_path {
+                // Likewise rects over a group drawn as an image.
+                let over_group = layer.quads.len() > q && layer.images[..i].iter().any(|i| i.group.is_some());
+                if over_text || over_path || over_group {
                     let next = Layer {
-                        key: (child, layer.key.1 + 1),
+                        key: (layer.key.0, layer.key.1 + 1),
                         transform: layer.transform,
                         canvas: layer.canvas,
                         quads: layer.quads.split_off(q),
@@ -3330,17 +3364,63 @@ impl Scene {
                         paths: layer.paths.split_off(p),
                         ..Layer::default()
                     };
-                    out.push(std::mem::replace(&mut layer, next));
+                    drawing.done.push(std::mem::replace(layer, next));
                 }
                 if node.kind == NodeKind::Canvas
-                    && let Some(part) = self.canvas_part(id, node, rect, clip, xf)
+                    && let Some(part) = self.canvas_part(id, node, rect, clip, xf0)
                 {
                     canvases.insert(id, part);
                 }
             },
         );
-        out.push(layer);
+        drawing.leave(|_| false);
+        out.append(&mut drawing.done);
+        out.push(drawing.layer);
         frame
+    }
+
+    /// Whether `id` is `group` or in it.
+    fn within(&self, mut id: NodeId, group: NodeId) -> bool {
+        while id != group {
+            match self.parent(id) {
+                Some(p) => id = p,
+                None => return false,
+            }
+        }
+        true
+    }
+
+    /// Note whether node `id` blends with what's under it.
+    fn note_blend(&mut self, id: NodeId) {
+        let blends = self.nodes.get(&id).is_some_and(|n| {
+            n.kind == NodeKind::Group && crate::groups::blend_of(&n.props) != crate::groups::Blend::Normal
+        });
+        if blends {
+            self.blending.insert(id);
+        } else {
+            self.blending.remove(&id);
+        }
+    }
+
+    /// What each blending group in root child `child` blends within: the nearest
+    /// group with an effect or canvas it's in, or `child` itself. That's drawn into
+    /// a texture, which the group can be blended with (see [`crate::groups`]).
+    fn isolated(&self, child: NodeId) -> HashSet<NodeId> {
+        let mut out = HashSet::default();
+        for &id in self.blending.iter().filter(|&&id| id != child && self.within(id, child)) {
+            let mut at = self.parent(id);
+            while let Some(p) = at {
+                let Some(n) = self.nodes.get(&p) else { break };
+                let holds = n.kind == NodeKind::Canvas
+                    || (n.kind == NodeKind::Group && crate::groups::Spec::of(&n.props).is_some());
+                if holds || p == child {
+                    out.insert(p);
+                    break;
+                }
+                at = n.parent;
+            }
+        }
+        out
     }
 
     /// The canvas whose children `id` is among, or under: the nearest canvas
@@ -3581,6 +3661,112 @@ impl Scene {
     }
 }
 
+/// The layers of a root child as they're drawn: the parts done, the one being
+/// drawn, and the groups with effects it's in, each drawing parts of its own.
+struct Drawing {
+    layer: Layer,
+    done: Vec<Layer>,
+    frames: Vec<GroupFrame>,
+}
+
+/// A group with effects being drawn (see [`crate::groups`]), or a mask.
+struct GroupFrame {
+    id: NodeId,
+    /// `None` for the first child of a group with a mask, which is the mask.
+    spec: Option<crate::groups::Spec>,
+    rect: Rect,
+    clip: Rect,
+    /// What it's drawn through on screen, and back.
+    xf: Affine,
+    back: Affine,
+    /// What its mask drew, once it has.
+    mask: Option<Vec<Layer>>,
+    /// What's around it: the part being drawn, and those done.
+    layer: Layer,
+    done: Vec<Layer>,
+}
+
+impl Drawing {
+    fn new(child: NodeId) -> Drawing {
+        Drawing { layer: Layer { key: (child, 0), ..Layer::default() }, done: Vec::new(), frames: Vec::new() }
+    }
+
+    /// Start a part of the layer drawn through `transform`.
+    fn part(&mut self, transform: Option<Affine>, canvas: Option<CanvasPart>) {
+        let key = (self.layer.key.0, self.layer.key.1 + 1);
+        let next = Layer { key, transform, canvas, ..Layer::default() };
+        let done = std::mem::replace(&mut self.layer, next);
+        if done.items() > 0 || done.key.1 == 0 {
+            self.done.push(done);
+        } else {
+            // Nothing in it: the next part takes its number.
+            self.layer.key.1 = done.key.1;
+        }
+    }
+
+    /// `xf`, from a node to the screen, as from it to the group being drawn.
+    fn through(&self, xf: &Affine) -> Affine {
+        match self.frames.last() {
+            Some(f) if f.xf == *xf => Affine::IDENTITY,
+            Some(f) => xf.then(&f.back),
+            None => *xf,
+        }
+    }
+
+    /// Whether the first child of `parent`, about to be drawn, is a mask: the group
+    /// being drawn's.
+    fn masked_by(&self, parent: NodeId) -> bool {
+        self.frames.last().is_some_and(|f| {
+            f.id == parent && f.mask.is_none() && f.spec.as_ref().is_some_and(|s| s.mask.is_some())
+        })
+    }
+
+    /// Draw what follows into group `id`, with effects `spec`, or as a mask.
+    fn enter(&mut self, id: NodeId, spec: Option<crate::groups::Spec>, rect: Rect, clip: Rect, xf: &Affine) {
+        let inside = Layer { key: (id, 0), ..Layer::default() };
+        self.frames.push(GroupFrame {
+            id,
+            spec,
+            rect,
+            clip,
+            xf: *xf,
+            back: xf.inverse().unwrap_or(Affine::IDENTITY),
+            mask: None,
+            layer: std::mem::replace(&mut self.layer, inside),
+            done: std::mem::take(&mut self.done),
+        });
+    }
+
+    /// Finish the groups being drawn that `holds` says don't hold what's next.
+    fn leave(&mut self, holds: impl Fn(NodeId) -> bool) {
+        while self.frames.last().is_some_and(|f| !holds(f.id)) {
+            let f = self.frames.pop().expect("there's one");
+            let mut layers = std::mem::replace(&mut self.done, f.done);
+            layers.push(std::mem::replace(&mut self.layer, f.layer));
+            layers.retain(|l| l.items() > 0);
+            let Some(spec) = f.spec else {
+                if let Some(group) = self.frames.last_mut() {
+                    group.mask = Some(layers);
+                }
+                continue;
+            };
+            let blends = spec.blend != crate::groups::Blend::Normal;
+            let Some(item) = crate::groups::item(f.id, spec, f.rect, f.clip, layers, f.mask) else {
+                continue;
+            };
+            // Over the paths and text before it; one that blends, alone.
+            let (transform, canvas) = (self.layer.transform, self.layer.canvas);
+            if blends || !self.layer.paths.is_empty() || !self.layer.texts.is_empty() {
+                self.part(transform, canvas);
+            }
+            self.layer.images.push(item);
+            if blends {
+                self.part(transform, canvas);
+            }
+        }
+    }
+}
+
 /// The clip for the children of a node drawn through `xf`, when looking only for
 /// what's under `at` on screen: `None` when they can't hold the point (so the walk
 /// stops there), else the clip cut down to the pixel round it. Through a turned or
@@ -3678,7 +3864,7 @@ impl Layer {
 
     /// A copy moved by (`dx`, `dy`). Clips that clip nothing ([`Rect::INFINITE`])
     /// stay as they are.
-    fn shifted(&self, dx: f32, dy: f32) -> Layer {
+    pub(crate) fn shifted(&self, dx: f32, dy: f32) -> Layer {
         let mut out = self.clone();
         if dx == 0.0 && dy == 0.0 {
             return out;

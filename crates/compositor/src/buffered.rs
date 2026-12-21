@@ -1084,7 +1084,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {
-            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, turn, shader } = a;
+            let ImageItem { node, blob, pixels: _, shared, rect, clip, radius, uv, turn, shader, group } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && *node == b.node
@@ -1095,6 +1095,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && crate::damage::pixel_size(a) == crate::damage::pixel_size(b)
                 && *shared == b.shared
                 && *shader == b.shader
+                && *group == b.group
         })
         && paths.iter().zip(&screen.paths).all(|(a, b)| {
             let PathItem { node, geometry, origin, scale, color, gradient, paint, rect, clip } = a;

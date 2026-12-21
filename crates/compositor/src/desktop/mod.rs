@@ -1749,6 +1749,19 @@ impl Desktop {
             if let Some(spec) = item.shader.as_mut() {
                 live |= self.fill_shader(std::sync::Arc::make_mut(spec), item.rect, cursor, now);
             }
+            // Those in a group with effects, copied only if there are any.
+            if let Some(group) = item.group.as_mut()
+                && group.any_image(&|i| i.group.is_none())
+            {
+                std::sync::Arc::make_mut(group).each_image(&mut |i| {
+                    if let Some(c) = self.images.get(&i.blob) {
+                        (i.pixels, i.shared) = (c.image.clone(), c.shared.clone());
+                    }
+                    if let Some(spec) = i.shader.as_mut() {
+                        live |= self.fill_shader(std::sync::Arc::make_mut(spec), i.rect, cursor, now);
+                    }
+                });
+            }
         }
         self.shader_live = live;
         self.shader_clicks.retain(|_, (_, at)| now.duration_since(*at) < SHADER_CLICK);

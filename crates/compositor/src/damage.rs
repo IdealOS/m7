@@ -314,7 +314,7 @@ pub(crate) fn within_any(l: &Layer, areas: &[Rect]) -> Layer {
 /// Images compare by what they show, without comparing their pixels: the blob names
 /// them, and the pixels arrive once (loading counts as a change), or again bigger
 /// (a different size).
-fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
+pub(crate) fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
     a.blob == b.blob
         && a.rect == b.rect
         && a.clip == b.clip
@@ -324,6 +324,7 @@ fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
         && pixel_size(a) == pixel_size(b)
         && a.shared == b.shared
         && a.shader == b.shader
+        && a.group == b.group
 }
 
 /// The size of an image's pixels, if it has them.

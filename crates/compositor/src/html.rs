@@ -1434,6 +1434,7 @@ pub fn draw(
                         uv: *uv,
                         turn: 0,
                         shader: None,
+                        group: None,
                     }),
                     None => {
                         layer.quads.push(QuadItem {

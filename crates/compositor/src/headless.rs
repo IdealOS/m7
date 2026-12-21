@@ -321,6 +321,11 @@ impl Offscreen {
         self.renderer.set_transparent_backdrop(on);
     }
 
+    /// See [`Renderer::groups`].
+    pub fn groups(&self) -> (u64, usize) {
+        self.renderer.groups()
+    }
+
     /// See [`Renderer::set_transparent_backdrop`].
     pub fn transparent_backdrop(&self) -> bool {
         self.renderer.transparent_backdrop()
@@ -987,6 +992,7 @@ mod tests {
             uv: crate::scene::Rect::UNIT,
             turn: 0,
             shader: None,
+            group: None,
         });
         let list = DrawList { layers: vec![layer], ..DrawList::default() };
         let Some(img) = render_or_skip(&list) else { return };
@@ -1034,6 +1040,7 @@ mod tests {
             uv: crate::scene::Rect::UNIT,
             turn: 0,
             shader: None,
+            group: None,
         });
         let list = DrawList { layers: vec![layer], ..DrawList::default() };
         let mut rows = Vec::new();
@@ -1080,6 +1087,7 @@ mod tests {
                 uv: crate::scene::Rect::UNIT,
                 turn,
                 shader: None,
+                group: None,
             });
             render_or_skip(&DrawList { layers: vec![layer], ..DrawList::default() })
         };

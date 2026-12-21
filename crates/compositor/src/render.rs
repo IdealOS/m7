@@ -832,6 +832,11 @@ pub struct Renderer {
     /// Leave a full-screen background out, clearing to transparent where it shows:
     /// the KMS backend shows it on a plane of its own under the frame (#715).
     transparent_backdrop: bool,
+    /// Groups with effects (see [`crate::groups`]).
+    pub(crate) groups: crate::groups::Groups,
+    /// The next [`Renderer::draw_to`] that draws over its target clears it first: a
+    /// group's texture.
+    pub(crate) fresh: bool,
     /// Draws snow over the backdrop (see [`crate::background`] and `particles.wgsl`):
     /// the time and scale in `particles_uniform`, and which flakes to draw in
     /// `particle_ids`, one number an instance.
@@ -1467,6 +1472,8 @@ impl Renderer {
             backdrop_cache: BackdropCache::default(),
             cache_backdrop: true,
             transparent_backdrop: false,
+            groups: crate::groups::Groups::default(),
+            fresh: false,
             particles_pipeline,
             particles_uniform,
             particles_bind_group,
@@ -1690,6 +1697,12 @@ impl Renderer {
         self.layers.as_ref().map_or(0, crate::buffered::LayerBuffers::bytes)
     }
 
+    /// The memory the textures of groups with effects take, in bytes, and how many
+    /// the last frame drew rather than kept (see [`crate::groups`]).
+    pub fn groups(&self) -> (u64, usize) {
+        (self.groups.bytes(), self.groups.drawn())
+    }
+
     /// The memory the temporary textures of animating windows take while not
     /// buffered, in bytes: 0 once no layer has an effect.
     pub fn effect_bytes(&self) -> u64 {
@@ -1910,7 +1923,7 @@ impl Renderer {
     }
 
     /// A bind group sampling `view` with the image pipeline's sampler.
-    fn image_bind_group(
+    pub(crate) fn image_bind_group(
         &self,
         label: &str,
         view: &wgpu::TextureView,
@@ -2080,6 +2093,7 @@ impl Renderer {
             gpu.used = false;
         }
         self.shaders.begin_frame();
+        self.groups.begin_frame();
         for cached in self.texts.values_mut() {
             cached.used = false;
         }
@@ -2096,6 +2110,7 @@ impl Renderer {
         self.xf_globals.retain(|_, g| g.2);
         self.images.retain(|_, gpu| gpu.used);
         self.shaders.end_frame();
+        self.groups.end_frame();
         // A dma-buf stays imported while its surface holds it: each is shown again
         // a few frames later.
         self.shared.retain(|_, s| s.buffer.strong_count() > 0);
@@ -2128,6 +2143,10 @@ impl Renderer {
             }
             if let Some(spec) = &i.shader {
                 self.shaders.keep(spec);
+            }
+            if let Some(g) = &i.group {
+                self.groups.keep(&i.blob);
+                g.all_layers().for_each(|l| self.keep(l));
             }
         }
     }
@@ -2233,7 +2252,7 @@ impl Renderer {
     /// at `origin` ([`Renderer::prepare_alias_globals`] made it ready).
     /// Make the globals for drawing through transform `xf` (physical px) on a target
     /// at `origin` (an alias's corner, or the frame's) of `size`.
-    fn prepare_xf_globals(
+    pub(crate) fn prepare_xf_globals(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -2266,6 +2285,20 @@ impl Renderer {
         match origin {
             Some(o) => &self.alias_globals[&(o, size)].1,
             None => &self.bind_group,
+        }
+    }
+
+    /// [`Renderer::globals_at`], or, drawn through `xf`, those
+    /// [`Renderer::prepare_xf_globals`] made ready.
+    pub(crate) fn globals_through(
+        &self,
+        origin: Option<(u32, u32)>,
+        size: (u32, u32),
+        xf: Option<&Affine>,
+    ) -> &wgpu::BindGroup {
+        match xf {
+            Some(xf) => &self.xf_globals[&(origin, size, xf_key(xf))].1,
+            None => self.globals_at(origin, size),
         }
     }
 
@@ -2331,7 +2364,7 @@ impl Renderer {
     }
 
     /// The globals for a target of `size`, physical pixels.
-    fn set_globals(&self, queue: &wgpu::Queue, (w, h): (u32, u32)) {
+    pub(crate) fn set_globals(&self, queue: &wgpu::Queue, (w, h): (u32, u32)) {
         queue.write_buffer(
             &self.globals,
             0,
@@ -2557,6 +2590,10 @@ impl Renderer {
             Target::Whole(_) => None,
         };
         let damage = alias_damage.as_deref().or(damage);
+        // Groups with effects draw into textures first, each submitted, before any
+        // of what they draw from is written for this draw.
+        let fresh = std::mem::take(&mut self.fresh);
+        self.prepare_groups(device, queue, &list.layers, scale, damage);
         // Scissor rectangles (physical pixels) for a partial frame.
         let scissors: Option<Vec<[u32; 4]>> = match target {
             Target::Aliases(a) => Some(a.iter().map(|x| x.rect).collect()),
@@ -2764,7 +2801,7 @@ impl Renderer {
 
         // Images likewise: one instance each, drawn after each layer's quads.
         let mut image_instances = Vec::new();
-        let mut image_ranges: Vec<Vec<(u32, String)>> = Vec::with_capacity(list.layers.len());
+        let mut image_ranges: Vec<Vec<(u32, String, bool)>> = Vec::with_capacity(list.layers.len());
         for (i, layer) in list.layers.iter().enumerate() {
             let mut drawn = Vec::new();
             for (j, item) in layer.images.iter().enumerate() {
@@ -2776,11 +2813,27 @@ impl Renderer {
                     if let Some(spec) = &item.shader {
                         self.shaders.keep(spec);
                     }
+                    if let Some(g) = &item.group {
+                        self.groups.keep(&item.blob);
+                        g.all_layers().for_each(|l| self.keep(l));
+                    }
+                    continue;
+                }
+                if let Some(g) = &item.group {
+                    if let Some(s) = self.groups.shown(&item.blob) {
+                        drawn.push((image_instances.len() as u32, item.blob.clone(), true));
+                        image_instances.push(ImageInstance {
+                            rect: s.rect,
+                            params: [0.0, 0.0, 0.0, g.opacity],
+                            clip: phys(item.clip, scale),
+                            uv: s.uv,
+                        });
+                    }
                     continue;
                 }
                 if self.upload(device, queue, item, scale) {
                     let flip = if self.images[&item.blob].flip { 1.0 } else { 0.0 };
-                    drawn.push((image_instances.len() as u32, item.blob.clone()));
+                    drawn.push((image_instances.len() as u32, item.blob.clone(), false));
                     image_instances.push(ImageInstance {
                         rect: phys(item.rect, scale),
                         params: [item.radius * scale, flip, f32::from(item.turn), 0.0],
@@ -3081,7 +3134,7 @@ impl Renderer {
                     resolve_target: None,
                     ops: wgpu::Operations {
                         // An alias is drawn whole, but over what another pass drew.
-                        load: if over || (partial && !aliased) {
+                        load: if (over && !fresh) || (partial && !aliased) {
                             wgpu::LoadOp::Load
                         } else {
                             wgpu::LoadOp::Clear(wgpu::Color {
@@ -3121,10 +3174,7 @@ impl Renderer {
                     if !touches[i].get(n).copied().unwrap_or(true) {
                         continue;
                     }
-                    let globals = match &xfs[i] {
-                        Some(xf) => &self.xf_globals[&(origin, size, xf_key(xf))].1,
-                        None => globals,
-                    };
+                    let globals = self.globals_through(origin, size, xfs[i].as_ref());
                     for (run, pipe) in runs {
                         // glyphon binds its own pipeline, bind group and vertex buffer
                         // when it draws a layer's text, so rebind ours for every layer.
@@ -3148,11 +3198,20 @@ impl Renderer {
                         pass.draw(0..4, run.clone());
                     }
                     if !image_ranges[i].is_empty() {
-                        pass.set_pipeline(&self.image_pipeline);
                         pass.set_bind_group(0, globals, &[]);
                         pass.set_vertex_buffer(0, self.image_instances.slice(..));
-                        for (at, blob) in &image_ranges[i] {
-                            pass.set_bind_group(1, &self.images[blob].bind_group, &[]);
+                        let mut bound = None;
+                        for (at, blob, group) in &image_ranges[i] {
+                            if bound != Some(*group) {
+                                let grouped = self.groups.pipeline().filter(|_| *group);
+                                pass.set_pipeline(grouped.unwrap_or(&self.image_pipeline));
+                                bound = Some(*group);
+                            }
+                            let texture = match group {
+                                true => self.groups.bind_group(blob).expect("shown"),
+                                false => &self.images[blob].bind_group,
+                            };
+                            pass.set_bind_group(1, texture, &[]);
                             pass.draw(0..4, *at..*at + 1);
                         }
                     }
