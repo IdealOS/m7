@@ -389,6 +389,25 @@ impl Calendars for Google {
             other => other.map_err(calendar_error),
         }
     }
+
+    fn events_by_uid(&self, cal: &str, uid: &str) -> Result<Vec<Value>> {
+        let url = format!(
+            "{}/calendars/{}/events?iCalUID={}&showHiddenInvitations=true&maxResults=250",
+            self.calendar_api,
+            enc(cal),
+            enc(uid)
+        );
+        let found = gcal::page_from(&self.request("GET", &url, None).map_err(calendar_error)?)?.events;
+        // Google leaves an unknown sender's invitation out of that list too, but
+        // gives it by its id, which for its own events is the UID's first part.
+        let Some(id) = uid.strip_suffix("@google.com").filter(|_| found.is_empty()) else { return Ok(found) };
+        let url = format!("{}/calendars/{}/events/{}", self.calendar_api, enc(cal), enc(id));
+        match self.request("GET", &url, None) {
+            Ok(event) => Ok(vec![event]),
+            Err((404 | 410, _)) => Ok(found),
+            Err(e) => Err(calendar_error(e)),
+        }
+    }
 }
 
 impl Gmail for Google {
@@ -682,6 +701,12 @@ mod tests {
             (204, ""),
             (410, r#"{"error": {"code": 410, "message": "Resource has been deleted"}}"#),
             (404, r#"{"error": {"code": 404, "message": "Not Found"}}"#),
+            (200, r#"{"items": [{"id": "h1"}]}"#),
+            (200, r#"{"items": []}"#),
+            (200, r#"{"id": "h2"}"#),
+            (200, r#"{"items": []}"#),
+            (404, r#"{"error": {"code": 404, "message": "Not Found"}}"#),
+            (200, r#"{"items": []}"#),
         ]);
         let g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"))
             .with_calendar_api(&format!("{base}/cal"));
@@ -691,10 +716,19 @@ mod tests {
         g.delete_event("p", "e1").unwrap();
         assert_eq!(g.delete_event("p", "e1"), Err(Error::NotFound), "410: deleted already");
         assert_eq!(g.patch_event("p", "e9", &body), Err(Error::NotFound));
+        assert_eq!(g.events_by_uid("p", "h1@google.com").unwrap(), [json!({"id": "h1"})]);
+        assert_eq!(g.events_by_uid("p", "h2@google.com").unwrap(), [json!({"id": "h2"})], "hidden");
+        assert!(g.events_by_uid("p", "h3@google.com").unwrap().is_empty());
+        assert!(g.events_by_uid("p", "h4@example.com").unwrap().is_empty(), "not an id at Google");
         let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen[8].line, "GET /cal/calendars/p/events/h2 HTTP/1.1");
         assert_eq!(seen[1].line, "POST /cal/calendars/fam%231/events HTTP/1.1");
         assert_eq!(seen[2].line, "PATCH /cal/calendars/p/events/e1 HTTP/1.1");
         assert_eq!(seen[3].line, "DELETE /cal/calendars/p/events/e1 HTTP/1.1");
+        assert_eq!(
+            seen[6].line,
+            "GET /cal/calendars/p/events?iCalUID=h1%40google.com&showHiddenInvitations=true&maxResults=250 HTTP/1.1"
+        );
         assert_eq!(serde_json::from_str::<Value>(&seen[1].body).unwrap(), body);
     }
 

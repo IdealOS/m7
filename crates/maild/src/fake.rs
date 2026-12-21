@@ -106,6 +106,8 @@ struct FakeCalendar {
     queries: Vec<EventsQuery>,
     /// Invitations answered: calendar, event, attendee and answer, in order.
     responses: Vec<[String; 4]>,
+    /// Events Google hides: invitations from senders the account doesn't know.
+    hidden: Vec<String>,
     /// The sample calendars wait to be made until first asked for, so their
     /// days are around the clock as it is set by then.
     sample: bool,
@@ -504,7 +506,10 @@ impl Fake {
             parts.push(body("text/html", h));
         }
         if let Some(c) = &m.calendar {
-            parts.push(body("text/calendar", c));
+            // Named, as Google Calendar's own are, so Gmail leaves its bytes out.
+            parts.push(json!({"mimeType": "text/calendar", "filename": "invite.ics",
+                "headers": [{"name": "Content-Type", "value": "text/calendar; charset=\"UTF-8\"; method=REQUEST"}],
+                "body": {"attachmentId": format!("{}-ics", m.id), "size": c.len()}}));
         }
         let mut content = if parts.len() == 1 {
             parts.remove(0)
@@ -876,6 +881,7 @@ impl Calendars for Fake {
             .iter()
             .filter(|(cal, e, changed, cancelled)| {
                 cal == id
+                    && !c.hidden.iter().any(|h| e["id"] == h.as_str())
                     && match since {
                         Some(n) => *changed > n,
                         None => {
@@ -986,13 +992,34 @@ impl Calendars for Fake {
             event["attendees"] = list.into();
             self.put_event(cal, event);
         }
-        self.calendar.lock().unwrap().responses.push([cal.into(), id.into(), email.into(), response.into()]);
+        {
+            let mut c = self.calendar.lock().unwrap();
+            c.responses.push([cal.into(), id.into(), email.into(), response.into()]);
+            c.hidden.retain(|h| h != id);
+        }
         let first = times[0]["id"].as_str().unwrap_or(id).to_owned();
         self.event(cal, &first).ok_or(Error::NotFound)
+    }
+
+    fn events_by_uid(&self, cal: &str, uid: &str) -> Result<Vec<Value>> {
+        self.state.lock().unwrap().check()?;
+        self.seed_calendars();
+        let c = self.calendar.lock().unwrap();
+        Ok(c.events
+            .iter()
+            .filter(|e| e.0 == cal && !e.3 && e.1["iCalUID"] == uid)
+            .map(|e| e.1.clone())
+            .collect())
     }
 }
 
 impl Fake {
+    /// Hide event `id`, as Google does an invitation from a sender the account
+    /// doesn't know, until it's answered.
+    pub fn hide_event(&self, id: &str) {
+        self.calendar.lock().unwrap().hidden.push(id.into());
+    }
+
     /// The invitations answered so far: calendar, event, attendee and answer.
     pub fn responses(&self) -> Vec<[String; 4]> {
         self.calendar.lock().unwrap().responses.clone()
@@ -1034,11 +1061,12 @@ impl Gmail for Fake {
         let s = self.state.lock().unwrap();
         s.check()?;
         let from: usize = page.and_then(|p| p.parse().ok()).unwrap_or(0);
-        // The searches maild makes: a message by its Message-ID, the inbox, and
-        // by date (`before:` and `after:` in seconds since the epoch, as Gmail
+        // The searches maild makes: a message by its Message-ID, the inbox,
+        // those with an invite, and by date (`before:` and `after:` in seconds since the epoch, as Gmail
         // takes them).
         let mut msgid = None;
         let mut inbox = false;
+        let mut ics = false;
         let (mut before, mut after) = (i64::MAX, i64::MIN);
         for term in query.unwrap_or("").split_whitespace() {
             let secs = |v: &str| v.parse::<i64>().map(|s| s * 1000).ok();
@@ -1046,6 +1074,8 @@ impl Gmail for Fake {
                 msgid = Some(v);
             } else if term == "in:inbox" {
                 inbox = true;
+            } else if term == "filename:ics" {
+                ics = true;
             } else if let Some(t) = term.strip_prefix("before:").and_then(secs) {
                 before = t;
             } else if let Some(t) = term.strip_prefix("after:").and_then(secs) {
@@ -1061,6 +1091,7 @@ impl Gmail for Fake {
                 None => {
                     !m.labels.iter().any(|l| l == "TRASH" || l == "SPAM")
                         && (!inbox || m.labels.iter().any(|l| l == "INBOX"))
+                        && (!ics || m.calendar.is_some())
                         && m.date < before
                         && m.date >= after
                 }
@@ -1080,6 +1111,9 @@ impl Gmail for Fake {
         let index = |prefix: &str| part.strip_prefix(&format!("{}-{prefix}", m.id))?.parse::<usize>().ok();
         if let Some(i) = index("cid") {
             return m.inline.get(i).map(|x| x.2.clone()).ok_or(Error::NotFound);
+        }
+        if part == format!("{}-ics", m.id) {
+            return m.calendar.as_ref().map(|c| c.clone().into_bytes()).ok_or(Error::NotFound);
         }
         // A PDF's bytes are a small PDF of one page that names it, so it can
         // be opened; any other attachment's are only its size, in zeros.

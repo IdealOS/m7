@@ -62,6 +62,9 @@ pub const STORED_EVERY_MS: i64 = 15 * 60 * 1000;
 /// their threads and noting its progress.
 const SHOW_EVERY: usize = 20;
 
+/// The most emails [`Engine::read_old_invites`] looks at.
+const OLD_INVITES: u32 = 500;
+
 /// The most bytes of one inline picture kept, and of all of a message's.
 const INLINE_BYTES: usize = 4 << 20;
 const INLINE_TOTAL: usize = 16 << 20;
@@ -659,6 +662,11 @@ impl<D: Docs> Engine<D> {
             log::warn!("maild: message {id} couldn't be read");
             return Ok(None);
         };
+        if !data.contains_key("invite")
+            && let Some(invite) = self.fetched_invite(id, &msg).await?
+        {
+            data.insert("invite".into(), invite);
+        }
         // Its HTML as a tree, made by the sandboxed worker, off this thread.
         let mut features = None;
         if let Some(html) = message::html_body(&msg) {
@@ -684,6 +692,44 @@ impl<D: Docs> Engine<D> {
             log::warn!("maild: the CSS tally: {e}");
         }
         Ok(Some((thread, date)))
+    }
+
+    /// The invite in message `id`'s calendar part, when Gmail left its bytes out
+    /// of `msg`. One Gmail won't give is left out; no answer from Gmail is an
+    /// error, so the message is fetched again later.
+    async fn fetched_invite(&self, id: &str, msg: &Value) -> Result<Option<Value>> {
+        let Some((part, kind)) = message::calendar_part(msg) else { return Ok(None) };
+        let mid = id.to_owned();
+        match self.call(move |g| g.attachment(&mid, &part)).await {
+            Ok(bytes) => Ok(message::invite_from(&bytes, &kind)),
+            Err(e @ Error::Gmail(gmail::Error::Unreachable(_))) => Err(e),
+            Err(e) => {
+                log::warn!("maild: the invite in message {id}: {e}");
+                Ok(None)
+            }
+        }
+    }
+
+    /// Once for an account: fetch again the emails with an invite stored before
+    /// maild fetched those (as `invite.ics`, with no `invite`), as far back as
+    /// events are kept, so Mail can show and answer them.
+    pub async fn read_old_invites(&self) -> Result<()> {
+        let Some(account) = self.account().await? else { return Ok(()) };
+        if account.data.get("invitesRead") == Some(&Value::Bool(true)) {
+            return Ok(());
+        }
+        // Gmail finds them: here it would mean reading every email kept.
+        let since = (self.clock)() / 1000 - crate::calendar::PAST_DAYS * 86_400;
+        let found = self.list_ids(Some(&format!("filename:ics after:{since}")), OLD_INVITES).await?;
+        for id in found {
+            let stored = self.all_of(EMAIL, json!({"gmailId": id}), &["invite"]).await?;
+            if stored.first().is_some_and(|d| !d.data.contains_key("invite")) {
+                self.store(&id).await?;
+            }
+        }
+        let patch = json!({"invitesRead": true}).as_object().cloned().expect("an object");
+        self.docs.update(&account.id, patch).await?;
+        Ok(())
     }
 
     /// The pictures message `id`'s HTML shows by `cid:` (those in `wanted`), and
@@ -1311,6 +1357,29 @@ mod tests {
         let before = versions(&e).await;
         e.sync(&quiet).await.unwrap();
         assert_eq!(versions(&e).await, before);
+    }
+
+    #[tokio::test]
+    async fn an_invites_calendar_is_fetched_and_older_mails_once() {
+        let fake = Arc::new(Fake::sample());
+        fake.deliver_sample_invite();
+        let e = engine(&fake);
+        e.sync(&|_| {}).await.unwrap();
+        let invited = async || {
+            e.one(EMAIL, json!({"subject": "Invitation: Design review: Calendar"})).await.unwrap().unwrap()
+        };
+        let mail = invited().await;
+        assert_eq!(mail.data["invite"]["uid"], "review@google.com");
+        assert_eq!(mail.data["invite"]["method"], "REQUEST");
+
+        // One stored before invites were fetched gets its own, once.
+        let forget = json!({"invite": null}).as_object().cloned().unwrap();
+        e.docs.update(&mail.id, forget.clone()).await.unwrap();
+        e.read_old_invites().await.unwrap();
+        assert_eq!(invited().await.data["invite"]["uid"], "review@google.com");
+        e.docs.update(&mail.id, forget).await.unwrap();
+        e.read_old_invites().await.unwrap();
+        assert!(invited().await.data.get("invite").is_none(), "not looked for again");
     }
 
     #[tokio::test]

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
-import { answerable, eventFor, inviteEventOf, inviteOf, inviteSpan, inviteStatusText, inviteWhenText, replyPatch, type Invite } from "../src/invite.ts";
+import { answerable, answerableUnsynced, eventFor, inviteEventOf, inviteOf, inviteSpan, inviteStatusText, inviteWhenText, replyEvent, replyPatch, type Invite } from "../src/invite.ts";
 
 const LA = "America/Los_Angeles";
 const sp = (s: string) => s.replace(/\s/g, " ");
@@ -54,20 +54,43 @@ test("the synced event is found, and its answer read from the account's attendee
 
 test("answers: which invites, what the card says, and the change to the event", () => {
   const i = invite({ start: "2026-12-11T17:30:00Z" });
-  const e = inviteEventOf(doc("e1", { startMs: 0 }));
+  const e = inviteEventOf(doc("e1", { startMs: 0, eventId: "g1" }));
+  const status = (x: Invite, ev: typeof e | null) => inviteStatusText(x, ev, LA, Date.parse("2026-12-10"));
   assert.ok(answerable(i));
   assert.ok(!answerable({ ...i, method: "CANCEL" }));
   assert.ok(!answerable({ ...i, status: "CANCELLED" }));
-  assert.equal(inviteStatusText(i, null), "Not in your calendar yet. You can answer once it syncs.");
-  assert.equal(inviteStatusText(i, e), "You haven't answered.");
-  assert.equal(inviteStatusText(i, { ...e, response: "tentative", pending: true }), "You might go. Sending your answer…");
-  assert.equal(inviteStatusText(i, { ...e, syncError: "no" }), "Your answer wasn't sent: no");
-  assert.equal(inviteStatusText({ ...i, method: "CANCEL" }, e), "This event was cancelled.");
-  assert.equal(inviteStatusText({ ...i, method: "REPLY", attendee: { name: "Rui", address: "r@x", response: "DECLINED" } }, null), "Rui isn't going.");
+  assert.equal(status(i, null), "You haven't answered.");
+  assert.equal(status(i, e), "You haven't answered.");
+  assert.equal(status(i, { ...e, response: "tentative", pending: true }), "You might go. Sending your answer…");
+  assert.equal(status(i, { ...e, syncError: "no" }), "Your answer wasn't sent: no");
+  assert.equal(status({ ...i, method: "CANCEL" }, e), "This event was cancelled.");
+  assert.equal(status({ ...i, method: "REPLY", attendee: { name: "Rui", address: "r@x", response: "DECLINED" } }, null), "Rui isn't going.");
 
   assert.deepEqual(replyPatch(i, e, "accepted"), { reply: "accepted", replySeries: null, pending: true, syncError: null });
   // A repeating event's invitation answers every time of it.
   const series = { ...e, recurring: true };
   assert.equal(replyPatch({ ...i, repeats: true }, series, "declined").replySeries, true);
   assert.equal(replyPatch({ ...i, repeats: true, recurrenceId: "2026-12-11T17:30:00Z" }, series, "declined").replySeries, null);
+});
+
+test("an invite with no synced event is answered by making one, unless it's over", () => {
+  const i = invite({ start: "2026-12-11T17:30:00Z", end: "2026-12-11T18:00:00Z" });
+  const before = Date.parse("2026-12-10");
+  const after = Date.parse("2026-12-12");
+  assert.ok(answerableUnsynced(i, LA, before));
+  assert.ok(!answerableUnsynced(i, LA, after));
+  assert.ok(answerableUnsynced({ ...i, repeats: true }, LA, after), "it may have times to come");
+  assert.ok(!answerableUnsynced({ ...i, method: "CANCEL" }, LA, before));
+  assert.equal(inviteStatusText(i, null, LA, after), "This event isn't in your calendar.");
+
+  assert.deepEqual(replyEvent(i, LA, "accepted"), {
+    calendar: "primary", uid: "u1", title: "Design review", start: "2026-12-11T17:30:00Z", end: "2026-12-11T18:00:00Z",
+    startMs: Date.parse("2026-12-11T17:30:00Z"), endMs: Date.parse("2026-12-11T18:00:00Z"), reply: "accepted", pending: true,
+  });
+  const day = replyEvent(invite({ allDay: true, start: "2026-12-24", end: "2026-12-25", repeats: true }), LA, "declined")!;
+  assert.deepEqual([day.start, day.end, day.allDay, day.startMs, day.replySeries], ["2026-12-24", "2026-12-25", true, Date.parse("2026-12-24"), true]);
+  assert.equal(replyEvent(invite({ start: "soon" }), LA, "accepted"), null);
+  // Trying again, on the one made, still answers for every time.
+  const made = inviteEventOf(doc("m", { startMs: 0, syncError: "no" }));
+  assert.equal(replyPatch({ ...i, repeats: true }, made, "accepted").replySeries, true);
 });
