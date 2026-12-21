@@ -533,6 +533,7 @@ fn main() {
 
     // As the desktop draws it.
     gpu.set_still_curves(true);
+
     // A canvas of thousands of children, panned and zoomed through the desktop.
     // The first two rows are the scene as first measured (its labels draw
     // nothing: see `CanvasMix::Mixed`); the rest split it: the same grid all

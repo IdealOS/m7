@@ -10,9 +10,9 @@
 //!   one. A plain colour isn't part of it, so changing that doesn't redraw it.
 //! - The first time is always by curves: zooming gives everything a new size every
 //!   frame, which would fill the atlas with cells used once.
-//! - Nor is anything kept while its layer moves by parts of a pixel, as a canvas
-//!   panned by a trackpad does: every letter is new each frame, and one that matches
-//!   another's place by chance isn't worth drawing twice.
+//! - Nor is anything kept or copied while its layer moves by parts of a pixel, as a
+//!   canvas panned by a trackpad does, or zooms: every letter is new each frame, and
+//!   the few that match another's place by chance aren't worth switching for.
 //! - Its pixels are the ones the shader would have drawn: the cell is recorded
 //!   through the layer's own globals, with the viewport moved by whole pixels.
 
@@ -361,10 +361,14 @@ impl Stills {
             return How::Curves;
         }
         let xf = xf.copied().unwrap_or(Affine::IDENTITY);
+        let linear = [xf.a, xf.b, xf.c, xf.d].map(f32::to_bits);
+        // Not even a cell that matches by chance: switching between the two ways
+        // for a few letters costs more than it saves.
+        if !self.settled((linear, [within(xf.e).1, within(xf.f).1])) {
+            return How::Curves;
+        }
         let (x, y) = xf.apply(i.origin[0], i.origin[1]);
         let ((bx, px), (by, py)) = (within(x), within(y));
-        let linear = [xf.a, xf.b, xf.c, xf.d].map(f32::to_bits);
-        let settled = self.settled((linear, [within(xf.e).1, within(xf.f).1]));
         let paint = if paint == 0 { 0 } else { hash(&(paint, i.color.map(f32::to_bits))) };
         let key = Key {
             outline,
@@ -395,7 +399,7 @@ impl Stills {
             c
         } else {
             let again = self.seen.insert(key, self.frame).is_some_and(|at| at != self.frame);
-            if !again || !settled || self.recorded >= RECORDS {
+            if !again || self.recorded >= RECORDS {
                 return How::Curves;
             }
             // Every pixel it touches, and one round them.
@@ -671,14 +675,14 @@ mod gpu_tests {
             assert!(apart(&first, &truth) <= 3, "{xf:?}: the first frame is drawn by curves");
             assert_eq!(all.stills, 0);
             assert!(stats.curves > 0, "{stats:?}");
-            for frame in 2..5 {
+            for frame in 2..6 {
                 let (img, stats) = draw(&mut kept, &list);
                 let by = apart(&img, &truth);
                 assert!(by <= 3, "{xf:?}: frame {frame} is {by} levels off");
-                assert!(stats.stills > 0, "{xf:?}: frame {frame}: {stats:?}");
+                assert!(frame == 2 || stats.stills > 0, "{xf:?}: frame {frame}: {stats:?}");
                 // Turned, the one its clip cuts can't be copied.
                 let left = if xf.b == 0.0 { 0 } else { 1 };
-                assert!(frame == 2 || stats.curves == left, "{xf:?}: frame {frame}: {stats:?}");
+                assert!(frame < 5 || stats.curves == left, "{xf:?}: frame {frame}: {stats:?}");
             }
         }
     }
@@ -688,7 +692,7 @@ mod gpu_tests {
         let (Some(mut kept), Some(mut fresh)) = (device(), device()) else { return };
         fresh.set_still_curves(false);
         let xf = Affine::scale(1.25, 1.25);
-        for _ in 0..3 {
+        for _ in 0..4 {
             draw(&mut kept, &scene((0.0, 0.0), xf));
         }
         // Four units are five pixels through the transform.
