@@ -17,6 +17,7 @@ test("invites are read defensively", () => {
   assert.equal(i.method, "REPLY");
   assert.deepEqual(i.attendee, { address: "rui@example.com", response: "ACCEPTED" });
   assert.equal(i.organizer, null, "an organizer needs an address");
+  assert.equal(invite({ start: "2026-12-11", location: "Faith Center\n1 Main St" }).location, "Faith Center, 1 Main St");
 });
 
 test("an invite's time is in its zone, shown in the device's", () => {

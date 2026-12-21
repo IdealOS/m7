@@ -75,7 +75,8 @@ export function inviteOf(v: unknown): Invite | null {
     method: str(x.method).toUpperCase() || "PUBLISH",
     uid,
     title: str(x.title),
-    location: str(x.location),
+    // One line: Google puts a place's name and address on two.
+    location: str(x.location).trim().replace(/\s*\n\s*/g, ", "),
     allDay: x.allDay === true,
     start,
     end: str(x.end),
