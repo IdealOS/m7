@@ -1420,12 +1420,16 @@ export interface PathProps extends Common {
    * unit is a px from the node's top left. */
   view_box?: Prop<readonly [number, number, number, number]>;
   /** Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text
-   * colour), or `none`. A path with a `stroke` and no `fill` is only stroked. */
+   * colour), or `none`. A path with a `stroke` and no `fill` is only stroked.
+   * Or a CSS gradient, `linear-gradient(45deg, red, var(--accent))`, or
+   * `radial-`, `conic-` or `repeating-` ones, laid out across the shape's own
+   * box, its px path units; one that isn't valid is refused, as `d` is. */
   fill?: Prop<string>;
   /** Which parts of a shape that crosses itself, or has holes, are inside:
    * `nonzero` (the default) or `evenodd`. */
   fill_rule?: Prop<"nonzero" | "evenodd">;
-  /** An outline along it, in this colour. */
+  /** An outline along it, in this colour, or a gradient as `fill` takes, across
+   * the same box. */
   stroke?: Prop<string>;
   /** The outline's width, in path units (px without a view box); 1 unless set. 0 is a hairline: one device pixel wide at any zoom. */
   stroke_width?: Prop<number>;

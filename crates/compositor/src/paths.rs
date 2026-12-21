@@ -627,6 +627,7 @@ mod gpu_tests {
             origin,
             scale,
             color: Rgba([255, 255, 255, 255]),
+            gradient: None,
             paint: Paint::Fill { even_odd: c.even_odd },
             rect: Rect {
                 x: origin.0 + b.x * scale,
@@ -774,6 +775,93 @@ mod gpu_tests {
         check("turned", turned(ROUND, true));
         check("star turned", turned(STAR, false));
         check("hole turned", turned(HOLE_SAME, true));
+    }
+
+    /// Draw case `c` filled (or stroked, `width` wide) with CSS gradient
+    /// `css`, and compare each pixel wholly inside with the gradient worked out
+    /// here: how far along it the pixel is, in path units across the shape's
+    /// bounds, blended between its stops as CSS does.
+    fn check_gradient(name: &str, css: &str, c: Case, width: Option<f32>) {
+        use crate::scene::{Geometry as Laid, mix_premultiplied};
+        let style = crate::style::Scope::system(Arc::new(crate::style::Sheet::default()), false).root(None);
+        let g = style.resolve_gradient(css).unwrap_or_else(|| panic!("{name}: {css}"));
+        let mut p = PathItem { color: Rgba::TRANSPARENT, gradient: Some(Arc::new(g.clone())), ..item(&c) };
+        if let Some(width) = width {
+            p.paint = Paint::Stroke(Arc::new(Stroke { width, ..Stroke::default() }));
+            p.rect = p.rect.expand(width * p.scale);
+        }
+        let b = p.geometry.bounds;
+        let list = DrawList {
+            layers: vec![Layer {
+                key: (1, 0),
+                paths: vec![p.clone()],
+                transform: c.transform,
+                ..Layer::default()
+            }],
+            ..DrawList::default()
+        };
+        let Ok(shot) = crate::headless::render(&list, W, H, 1.0) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        // The same in white: which pixels are wholly inside.
+        let mut white = list.clone();
+        white.layers[0].paths[0] = PathItem { color: Rgba([255; 4]), gradient: None, ..p.clone() };
+        let mask = crate::headless::render(&white, W, H, 1.0).unwrap();
+        let laid = g.geometry(b.w, b.h);
+        let stops = g.stops(laid.len());
+        let back = c.transform.map(|t| t.inverse().unwrap());
+        let mut seen = 0;
+        for (i, (px, m)) in shot.pixels.chunks(4).zip(mask.pixels.chunks(4)).enumerate() {
+            if m[0] < 255 {
+                continue;
+            }
+            seen += 1;
+            let at = ((i as u32 % W) as f32 + 0.5, (i as u32 / W) as f32 + 0.5);
+            let (x, y) = back.map_or(at, |t| t.apply(at.0, at.1));
+            let (x, y) = ((x - p.origin.0) / p.scale - b.x, (y - p.origin.1) / p.scale - b.y);
+            let t = match laid {
+                Laid::Line { dir, len } => ((x - b.w / 2.0) * dir[0] + (y - b.h / 2.0) * dir[1]) / len + 0.5,
+                Laid::Ellipse { center, radii } => {
+                    ((x - center[0]) / radii[0]).hypot((y - center[1]) / radii[1])
+                }
+                Laid::Conic { .. } => unreachable!("not tested here"),
+            };
+            let k = stops.iter().rposition(|s| s.at <= t).unwrap_or(0).min(stops.len() - 2);
+            let (s, e) = (stops[k], stops[k + 1]);
+            let k = ((t - s.at) / (e.at - s.at).max(1e-6)).clamp(0.0, 1.0);
+            // Over black: the frame blends in linear light.
+            let want = mix_premultiplied(s.color, e.color, k);
+            let srgb = |v: f32| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+            for ch in 0..3 {
+                let want = srgb(want[ch] * want[3]) * 255.0;
+                let got = f32::from(px[ch]);
+                assert!((got - want).abs() < 4.0, "{name}: pixel {at:?} channel {ch}: {got}, not {want}");
+            }
+        }
+        assert!(seen > 500, "{name}: only {seen} pixels inside");
+    }
+
+    #[test]
+    fn gradients_fill_and_stroke_a_shape_across_its_bounds_at_any_zoom_and_turn() {
+        let turned =
+            Affine::translate(-80.0, -80.0).then(&Affine::rotate(30.0)).then(&Affine::translate(80.0, 80.0));
+        let zoomed = Some([50.0, 20.0, 40.0, 40.0]);
+        for (name, css) in [
+            ("down", "linear-gradient(red, blue)"),
+            ("three stops, slanted", "linear-gradient(30deg, red, lime 40%, blue)"),
+            // Lengths are path units, so they zoom with the shape.
+            ("lengths", "linear-gradient(90deg, red 20px, blue 80px)"),
+            ("faded", "linear-gradient(to right, white, transparent)"),
+            ("ellipse", "radial-gradient(red, blue)"),
+            ("circle off centre", "radial-gradient(circle 70px at 30% 40%, white, red 50%, navy)"),
+        ] {
+            check_gradient(name, css, upright(STAR, false), None);
+            let c = Case { view_box: zoomed, ..upright(ROUND, false) };
+            check_gradient(&format!("{name}, zoomed"), css, c, None);
+            let c = Case { transform: Some(turned), ..upright(HOLE_SAME, true) };
+            check_gradient(&format!("{name}, turned"), css, c, None);
+            check_gradient(&format!("{name}, stroked"), css, upright(ROUND, false), Some(12.0));
+        }
     }
 }
 
@@ -976,6 +1064,7 @@ mod stroke_tests {
             origin: (0.0, 0.0),
             scale: 1.0,
             color: Rgba([255, 255, 255, 255]),
+            gradient: None,
             paint: Paint::Stroke(Arc::new(style)),
             rect: Rect {
                 x: b.x - reach - 2.0,

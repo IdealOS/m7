@@ -960,6 +960,24 @@ impl Apps {
                             break;
                         }
                     }
+                    // And a gradient it's filled or stroked with.
+                    let paints = match &op {
+                        SceneOp::Create { kind: NodeKind::Path, props, .. } => Some(props),
+                        SceneOp::Set { id, props }
+                            if scene.node(*id).map(|n| n.kind) == Some(NodeKind::Path) =>
+                        {
+                            Some(props)
+                        }
+                        _ => None,
+                    };
+                    let bad = ["fill", "stroke"].into_iter().find_map(|k| {
+                        let e = crate::css_gradient::prop(paints?.get(k)?.as_str()?).err()?;
+                        Some(format!("path: {k}: {e}"))
+                    });
+                    if let Some(e) = bad {
+                        result = Err(e);
+                        break;
+                    }
                     // A node's own sheet is kept with the scene's, not in its props.
                     if let SceneOp::Create { id, props, .. } | SceneOp::Set { id, props } = &mut op
                         && let Some(v) = props.remove("style")

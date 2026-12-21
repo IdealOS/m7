@@ -1236,6 +1236,11 @@ pub struct PathItem {
     pub origin: (f32, f32),
     pub scale: f32,
     pub color: Rgba,
+    /// A gradient under its colour, which is then transparent: laid out across
+    /// its geometry's bounds in path units, its lengths path units too, so it
+    /// scales with the shape. A stroke's is across the same box, not the
+    /// stroke's own.
+    pub gradient: Option<Arc<Gradient>>,
     /// Filled, or stroked.
     pub paint: Paint,
     /// Where it draws: its curves' box, placed (and a stroke's reach round it).
@@ -1250,6 +1255,7 @@ impl PartialEq for PathItem {
             && self.origin == o.origin
             && self.scale == o.scale
             && self.color == o.color
+            && self.gradient == o.gradient
             && self.paint == o.paint
             && self.rect == o.rect
             && self.clip == o.clip

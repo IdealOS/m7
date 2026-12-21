@@ -283,6 +283,7 @@ export default () =>
 | `highlight` | `Prop<readonly (readonly [number, number])[]>` | Stretches of the text to point out, as `marks` gives them, tinted in the theme's `--accent`: what something outside the text just changed, say. (A selection shows only while the area has the focus.) `[]` clears. |
 | `lineNumbers` | `Prop<boolean>` | Number the lines, in a gutter left of the text: each line once, however many rows it wraps onto, the caret's brighter, and a faint band across the caret's row while it has the focus. For code. |
 | `tabs` | `Prop<string \| boolean>` | Type indents, for code: what Tab types, a level of indent (`"\t"`, or spaces such as `"    "`; `true` is a tab). Tab and Shift-Tab indent and outdent the selected lines, Enter keeps the line's indent (a level more after `{`, `(`, `[`, or a colon in Python), and Backspace in an indent of spaces goes back a level. The focus then moves on with the keymap's other keys for `next-control` (Sys-Tab). Unset, Tab moves the focus. |
+| `pasteHtml` | `Prop<boolean>` | A paste with styled text (its `html`, copied from a page, say) goes to `onPaste` here, rather than its plain text into the area: for an app that keeps styles in its text, as the Editor does in Markdown. Text alone still pastes as usual. |
 | `value` | `Prop<string>` | The text. Setting it replaces what the user typed. |
 | `placeholder` | `Prop<string>` | Shown, faded, while it's empty. |
 | `bind` | `{ doc: string; path: string }` | Edit a text field of a document directly: typing goes straight to the database (it's collaborative text there), with no round trip to the app. The field follows the document, so changes made elsewhere show too. |
@@ -376,9 +377,9 @@ export default () =>
 | `d` | `Prop<string>` | SVG path data (`M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `A`, `Z`, and their relative forms), at most 256 KB. Data that isn't valid, or makes more than 50,000 curves, is refused: the commit fails, saying why. |
 | `blob` | `Prop<string>` | For big artwork instead of `d`: a blob of SVG path data (at most 4 MB), by its SHA-256. If it isn't valid, `onError` hears why. |
 | `view_box` | `Prop<readonly [number, number, number, number]>` | The part of path space to show, `[x, y, w, h]`, scaled to fit the node keeping its shape, and centred, as SVG's `viewBox` does. Without it, a path unit is a px from the node's top left. |
-| `fill` | `Prop<string>` | Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text colour), or `none`. A path with a `stroke` and no `fill` is only stroked. |
+| `fill` | `Prop<string>` | Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text colour), or `none`. A path with a `stroke` and no `fill` is only stroked. Or a CSS gradient, `linear-gradient(45deg, red, var(--accent))`, or `radial-`, `conic-` or `repeating-` ones, laid out across the shape's own box, its px path units; one that isn't valid is refused, as `d` is. |
 | `fill_rule` | `Prop<"nonzero" \| "evenodd">` | Which parts of a shape that crosses itself, or has holes, are inside: `nonzero` (the default) or `evenodd`. |
-| `stroke` | `Prop<string>` | An outline along it, in this colour. |
+| `stroke` | `Prop<string>` | An outline along it, in this colour, or a gradient as `fill` takes, across the same box. |
 | `stroke_width` | `Prop<number>` | The outline's width, in path units (px without a view box); 1 unless set. 0 is a hairline: one device pixel wide at any zoom. |
 | `stroke_cap` | `Prop<"butt" \| "round" \| "square">` | How open ends finish: `butt` (the default), `round` or `square`. |
 | `stroke_join` | `Prop<"miter" \| "round" \| "bevel">` | How corners are drawn: `miter` (the default), `round` or `bevel`. |
