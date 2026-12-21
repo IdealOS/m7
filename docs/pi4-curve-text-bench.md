@@ -296,3 +296,40 @@ two runs, which agreed within 0.2 ms:
   #1128 wants for every still path.
 - A clip, mask or blend whose contents change every frame isn't for animating at
   this size: one such group takes 5 to 10 ms of a 16.7 ms frame.
+
+## Still curves kept as pixels, 2026-12-21 (#1128)
+
+A path or glyph drawn the same way twice is now drawn once into a cell of an atlas,
+by the same shader, and copied from there (`compositor::stills`). The "kept" rows
+are that; "curves" draws them again every frame, as before. slug-bench at
+31026dd9, run with `tools/pi-slug-bench 192.168.86.51`; run 2 of 2, 1920x1080, 60
+frames a row, kernel 6.18.65-v8, 51 °C. Run 1 agreed within 3%. Means in ms:
+
+| Still | curves | atlas | kept | kept, worst | worst while keeping |
+|---|---:|---:|---:|---:|---:|
+| title 300 px | 13.5 | 4.0 | 3.6 | 3.8 | 34 |
+| title in a canvas, turned 30° | 14.0 | | 3.9 | 4.0 | 17 |
+| fill 48 px | 101.2 | 8.5 | 7.7 | 8.0 | 105 |
+| fill 96 px | 71.6 | 7.3 | 5.7 | 6.3 | 73 |
+| fill 300 px | 45.5 | 6.6 | 4.9 | 5.5 | 54 |
+| shapes 26 px, filled (3,108) | 170.4 | | 12.9 | 15.9 | 182 |
+| shapes 26 px, stroked (3,108) | 360.3 | | 16.7 | 18.3 | 363 |
+| shapes 96 px, filled | 101.9 | | 6.8 | 7.3 | 129 |
+| shapes 96 px, stroked | 188.0 | | 7.4 | 8.0 | 218 |
+| shapes 300 px, filled | 86.9 | | 6.1 | 6.9 | 117 |
+| shapes 300 px, stroked | 147.2 | | 6.6 | 7.3 | 193 |
+
+- **Still curves now cost about what the glyph atlas does.** 3,000 small filled
+  shapes fit in a 60 fps frame. 3,000 stroked ones just miss: 16.7 ms on average and
+  18.3 at worst.
+- **The frame that keeps them is dearer than one by curves**, by up to 46 ms here:
+  they're drawn into the atlas, which is made or grown then, besides the frame.
+  Large canvases do it 256 at a time, over a few frames.
+- **The shapes repeat.** Each has a place of its own within a pixel, from a pattern
+  500 long, so the 3,108 shapes are about 1,500 different cells.
+- **Zooming is no faster**: every size is new, so everything is drawn by curves (171
+  to 175 ms for the filled 26 px shapes). Nor is panning by parts of a pixel (labels:
+  58.3 ms, as before). A first version still used the few cells that matched by
+  chance there, and switching between the two ways made panning labels 6 ms slower.
+- The atlas takes 4 MB, or 16 MB once that's too small, and goes after 600 frames
+  without use.
