@@ -332,7 +332,7 @@ impl CanvasPlane {
         }
         self.size = size;
         self.aliases = if fds.len() == BUFFERS {
-            Aliases::new(fds, pitch)
+            Aliases::new(fds, pitch, size.1, alias::CANVAS_CLAIM)
                 .map_err(|e| log::info!("kms: canvas pictures drawn with scissors ({e})"))
                 .ok()
         } else {

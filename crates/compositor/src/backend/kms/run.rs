@@ -133,7 +133,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 let pitch = buffers.first().map_or(0, |b| b.2);
                 let (views, fds): (Vec<_>, Vec<_>) = buffers.into_iter().map(|(v, fd, _)| (v, fd)).unzip();
                 if opts.damage_alias {
-                    match Aliases::new(fds, pitch) {
+                    match Aliases::new(fds, pitch, h, alias::SCREEN_CLAIM) {
                         Ok(a) => aliases = Some(a),
                         Err(e) => log::info!("kms: {e}; partial frames drawn with scissors"),
                     }
