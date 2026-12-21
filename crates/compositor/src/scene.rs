@@ -374,11 +374,6 @@ const VISUAL: &[&str] = &[
     "skew_y",
     "origin_x",
     "origin_y",
-    "opacity",
-    "blend",
-    "clip_path",
-    "clip_rule",
-    "mask",
     "pressed",
     "color",
     "border_color",
@@ -433,6 +428,11 @@ const VISUAL: &[&str] = &[
     "app_menu",
     "actions",
     crate::style::FORCE_STATE,
+    "opacity",
+    "blend",
+    "clip_path",
+    "clip_rule",
+    "mask",
 ];
 
 /// Whether setting `key` on a `kind` node only changes how it looks. Besides the
@@ -2918,11 +2918,19 @@ impl Scene {
                     }
                     self.rehost(id);
                 }
-                match self.nodes.get_mut(&id) {
-                    Some(node) => node.props.extend(props),
-                    None => log::warn!("set: unknown node {id}"),
+                let group = match self.nodes.get_mut(&id) {
+                    Some(node) => {
+                        node.props.extend(props);
+                        node.kind == NodeKind::Group
+                    }
+                    None => {
+                        log::warn!("set: unknown node {id}");
+                        false
+                    }
+                };
+                if group {
+                    self.note_blend(id);
                 }
-                self.note_blend(id);
             }
             SceneOp::Insert { parent, child, index } => {
                 self.insert(parent, child, index);
@@ -3292,10 +3300,12 @@ impl Scene {
                     drawing.layer.quads.extend(self.cast_shadow(node, rect, styles));
                 }
                 // Out of the groups with effects it isn't in, and into the mask it is.
-                drawing.leave(|group| self.within(id, group));
-                let parent = self.parent(id).filter(|p| self.nodes[p].children.first() == Some(&id));
-                if parent.is_some_and(|p| drawing.masked_by(p)) {
-                    drawing.enter(id, None, rect, clip, xf);
+                if !drawing.frames.is_empty() {
+                    drawing.leave(|group| self.within(id, group));
+                    let parent = self.parent(id).filter(|p| self.nodes[p].children.first() == Some(&id));
+                    if parent.is_some_and(|p| drawing.masked_by(p)) {
+                        drawing.enter(id, None, rect, clip, xf);
+                    }
                 }
                 let (xf0, within) = (xf, drawing.through(xf));
                 let xf = &within;
@@ -3397,7 +3407,7 @@ impl Scene {
         });
         if blends {
             self.blending.insert(id);
-        } else {
+        } else if !self.blending.is_empty() {
             self.blending.remove(&id);
         }
     }
