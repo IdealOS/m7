@@ -49,6 +49,7 @@ pub mod key_repeat;
 pub mod layout;
 pub mod media;
 pub mod node_drag;
+pub mod objects;
 pub mod occlusion;
 pub mod overlay;
 pub mod paragraphs;

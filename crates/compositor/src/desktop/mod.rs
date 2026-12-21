@@ -75,6 +75,7 @@ mod keymaps;
 mod keys;
 mod lists;
 mod menus;
+mod objects;
 mod pointer;
 mod prompts;
 mod readtext;
@@ -601,6 +602,9 @@ enum Drag {
     /// An app's node held, then dragged with the nodes that go with it (see
     /// `node_drag`).
     Nodes(NodeDrag),
+    /// A press on a canvas being edited, then dragging its objects, a handle or a
+    /// path's point (see `objects`).
+    Canvas(Box<objects::CanvasDrag>),
     /// Dragging the divider at table `list`'s column `col`'s right edge, from
     /// `from` (the pointer's x then), with the columns as they were then.
     Column {
@@ -631,6 +635,9 @@ struct Settling {
     window: u64,
     nodes: Vec<NodeId>,
     until: Instant,
+    /// Wait until the app's props agree with what's shown (an edit's), not just for
+    /// its next commit.
+    agree: bool,
 }
 
 /// How long dropped nodes wait for their app's answer before sliding back: an
@@ -691,6 +698,8 @@ enum Over {
     Text,
     /// A number to drag.
     Number,
+    /// A canvas being edited, with the cursor for what's there.
+    Editing(Shape),
 }
 
 /// An open popup menu.
@@ -851,6 +860,8 @@ pub struct Desktop {
     selects_told: HashMap<NodeId, (usize, usize)>,
     drag: Option<Drag>,
     settling: Option<Settling>,
+    /// The canvas object last clicked, and when: a second click opens its points.
+    object_click: Option<(NodeId, Instant)>,
     /// The control the pointer is over, which shows its `:hover` style.
     hovered: Option<NodeId>,
     /// The app window whose title bar the pointer is over, and the one being
@@ -1124,6 +1135,7 @@ impl Desktop {
             selects_told: HashMap::new(),
             drag: None,
             settling: None,
+            object_click: None,
             hovered: None,
             hovered_title: None,
             hovered_table: None,

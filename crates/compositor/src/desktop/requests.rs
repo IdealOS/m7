@@ -241,6 +241,11 @@ impl Desktop {
         {
             self.cancel_node_drag();
         }
+        if let Some(Drag::Canvas(d)) = &self.drag
+            && self.scene.node(d.canvas).is_none()
+        {
+            self.cancel_canvas_drag();
+        }
         let scene = &self.scene;
         if let Some(s) = &mut self.settling {
             s.nodes.retain(|n| scene.node(*n).is_some());
@@ -424,7 +429,11 @@ impl Desktop {
                     Ok((created, style_errors)) => {
                         self.keep_slider(held);
                         // The app's answer to a drop: the nodes go where it put them.
-                        if window.is_some() && self.settling.as_ref().map(|s| s.window) == window {
+                        if self
+                            .settling
+                            .as_ref()
+                            .is_some_and(|s| Some(s.window) == window && (!s.agree || self.agreed(&s.nodes)))
+                        {
                             self.settle();
                         }
                         self.forget_gone();

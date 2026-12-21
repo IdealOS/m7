@@ -256,6 +256,11 @@ impl Desktop {
             }
             return Effect::default();
         }
+        // A canvas being edited takes presses on what's on it.
+        if let Some(canvas) = self.editing_at(root, x, y).filter(|_| !self.touch) {
+            self.press_canvas(canvas, x, y);
+            return Effect::default();
+        }
         if let Some(node) = self.apps.track_at(&self.scene, window, x, y, allow) {
             self.set_focus(Some(node));
             let at = self.track(node, "start", None);
@@ -477,6 +482,10 @@ impl Desktop {
             self.drop_nodes(d, x, y);
             return Effect::default();
         }
+        if let Some(Drag::Canvas(d)) = self.drag.take_if(|d| matches!(d, Drag::Canvas(_))) {
+            self.drop_canvas(*d);
+            return Effect::default();
+        }
         if let Some(Drag::Reorder(r)) = self.drag {
             self.drag = None;
             if r.active {
@@ -656,6 +665,7 @@ impl Desktop {
             Over::Divider(_, true) => Shape::ResizeNs,
             Over::Divider(_, false) | Over::Column(_) | Over::Number => Shape::ResizeEw,
             Over::Text => Shape::Text,
+            Over::Editing(shape) => shape,
             _ => Shape::Arrow,
         };
         // A control or a divider: `_hover`.
@@ -749,6 +759,7 @@ impl Desktop {
             Drag::Menu { .. } => "menu",
             Drag::Reorder(_) => "reorder",
             Drag::Nodes(_) => "drag",
+            Drag::Canvas(_) => "edit",
             Drag::Column { .. } => "column",
             Drag::Header { .. } => "header",
         })
@@ -822,6 +833,9 @@ impl Desktop {
             return Over::Nothing;
         };
         let root = self.dialog_in(window).unwrap_or(window);
+        if let Some(canvas) = self.editing_at(root, x, y).filter(|_| !self.touch) {
+            return Over::Editing(self.canvas_cursor(canvas, x, y));
+        }
         if let Some(n) = self.scene.hit(window, x, y, |id| control(self, id)) {
             return Over::Control(n);
         }
@@ -1220,6 +1234,10 @@ impl Desktop {
                 }
                 Drag::Nodes(d)
             }
+            Drag::Canvas(d) => match self.drag_canvas(*d, x, y) {
+                Some(d) => Drag::Canvas(Box::new(d)),
+                None => return,
+            },
         });
     }
 
@@ -1276,7 +1294,7 @@ impl Desktop {
         let reply = self.apps.event(d.node, "drag_drop", Some(json!({"target": target})));
         self.send(reply);
         let nodes = d.moving.iter().map(|m| m.node).collect();
-        self.settling = Some(Settling { window, nodes, until: Instant::now() + SETTLE });
+        self.settling = Some(Settling { window, nodes, until: Instant::now() + SETTLE, agree: false });
         self.hover();
     }
 
@@ -1327,7 +1345,7 @@ impl Desktop {
     pub(super) fn put_down(&mut self, nodes: Vec<NodeId>) {
         for n in nodes {
             self.scene.reset_overrides(n, &["transition".to_owned()]);
-            self.scene.reset_overrides(n, &["x".to_owned(), "y".to_owned()]);
+            self.scene.reset_overrides(n, &crate::objects::PROPS.map(str::to_owned));
         }
     }
 

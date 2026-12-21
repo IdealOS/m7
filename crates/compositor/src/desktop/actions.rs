@@ -366,6 +366,7 @@ impl Desktop {
             Some(Drag::Reorder(_)) => self.cancel_reorder(),
             // So do dragged nodes: they slide back.
             Some(Drag::Nodes(d)) if d.active() => self.cancel_node_drag(),
+            Some(Drag::Canvas(d)) if d.active => self.cancel_canvas_drag(),
             // What's tracked is let go, and its app puts back what it changed.
             &Some(Drag::Track { node, .. }) => {
                 self.track(node, "cancel", None);

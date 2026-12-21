@@ -1643,7 +1643,7 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   much as it's opaque, or light. `blend` (`multiply`, `screen`, `overlay`,
   `darken`, `lighten`) mixes it with what's under it in the nearest group with an
   effect, canvas or window, as CSS's `mix-blend-mode`. Groups with effects nest.
-  Clicks aren't cut by a clip path or a mask. A bad value refuses the commit.
+  Clicks are cut by a clip path, not by a mask. A bad value refuses the commit.
   Each such group is drawn into a texture the size of what shows of it, kept
   until something in it changes, so a fade or a move draws nothing again. What a
   `blend` mixes within is drawn into one too, and drawn again when anything in it
@@ -1658,6 +1658,35 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   shows that page scaled to fit and centred, and doesn't pan or zoom: a slide.
   Children wholly out of view aren't drawn, and moving the view changes only
   the transform the rest are drawn through.
+- **Editing a canvas**: with `edit: true`, or `{grid, guides: {x, y}, snap,
+  live}`, the user can select and change the nodes on it named by an `object`
+  prop. The compositor does it all, handles included, with no round trip:
+  - A click selects the object whose shape is under the pointer (a path by its
+    fill or within 4 px of its line; what's in a group, as the outermost named
+    group), and on nothing, none. Shift adds or takes one away. The canvas's
+    `selected` lists their names, and an `objects` event, `{selected}`, says when
+    the user changes it.
+  - Dragging moves what's selected; its box's handles scale it, and the one above
+    turns it. Shift keeps to one direction, a shape or 15° steps. A `group` (which
+    needs a `w` and `h`) changes `scale_x`, `scale_y` and `rotate`; any other node
+    changes `w` and `h` and doesn't turn. Several scale together from the corners.
+  - A second click on an object with a path in it, or Enter, shows the path's
+    points (`points` names the object; a `points` event, `{object}`, says so), to
+    drag with their control points. A path in a `blob` can't be edited.
+  - Edges, centres and points snap, within 6 px, to other objects in view, the
+    `guides` and the `grid`, unless Mod is held.
+  - Tab goes from object to object (or point to point) and then on; arrows move
+    by 1 or the grid, Shift ten times that; Alt with arrows resizes; `[` and `]`
+    turn by 1°, `{` and `}` by 15°; Escape cancels a drag, then closes the points,
+    then selects nothing.
+  - When a drag ends, or for each key, the app hears one `edit` event, `{phase:
+    "end", by, changes}`: `by` is `move`, `scale`, `rotate` or `points`, and each
+    change is an object's name and the props that changed. It sets them on its
+    nodes; if it hasn't in 0.6 s, they go back. So each `end` is one step to undo.
+    With `live: true` it also hears `phase: "move"` at most every 50 ms during a
+    drag, and `cancel` if it's put back.
+  A canvas with something selected doesn't get a display plane of its own.
+- A `path` that hears clicks is clicked only where its shape is, not its box.
 - Size and whole-window opacity don't move yet: they need windows drawn as
   textures.
 

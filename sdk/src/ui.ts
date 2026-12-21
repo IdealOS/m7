@@ -127,12 +127,18 @@ const HANDLERS: Record<string, string> = {
   onFound: "found",
   onCommand: "command",
   onView: "view",
+  onObjects: "objects",
+  onEdit: "edit",
+  onPoints: "points",
   onError: "error",
   onState: "state",
   onCopy: "copy",
   onCut: "cut",
   onPaste: "paste",
 };
+
+/** Handler props that hear one field of their event's value. */
+const FIELD: Record<string, string> = { onObjects: "selected", onPoints: "object" };
 
 /** SDK prop names the compositor spells differently. */
 const RENAMED: Record<string, string> = {
@@ -224,7 +230,7 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
     if (k in HANDLERS) {
       if (typeof v === "function") {
         const h = v as Handler;
-        const wrapped: Handler = k === "onDragDrop" ? (value) => droppedOn(value, h) : k === "onClick" ? (value) => h(clickEvent(value)) : h;
+        const wrapped: Handler = k in FIELD ? (value) => h((value as Record<string, unknown> | null)?.[FIELD[k]]) : k === "onDragDrop" ? (value) => droppedOn(value, h) : k === "onClick" ? (value) => h(clickEvent(value)) : h;
         handlers.push([HANDLERS[k], wrapped]);
       }
       continue;
@@ -375,6 +381,13 @@ export interface Common {
    * puts them back. Null, or left out, for a node that can't be dragged now.
    */
   drag?: Prop<DragKey | null>;
+  /**
+   * On a canvas with `edit`: this node, with what's in it, is an object the user
+   * can select and change, known to `selected` and `onEdit` by this name, its
+   * own on the canvas. A `group` with a `w` and `h` moves, scales and turns; any
+   * other node moves and is resized.
+   */
+  object?: Prop<string | null>;
   /** What dropping dragged nodes on this node (or inside it) drops them on. */
   dropTarget?: Prop<string>;
   /**
@@ -1984,7 +1997,66 @@ export interface CanvasView {
   zoom: number;
 }
 
+/** How a canvas with `edit` is edited. */
+export interface CanvasEdit {
+  /** Edges snap to lines this far apart, in document units, and arrow keys go by it. */
+  readonly grid?: number;
+  /** Lines to snap to, shown over the canvas: down at each `x`, across at each `y`. */
+  readonly guides?: { readonly x?: readonly number[]; readonly y?: readonly number[] };
+  /** Whether objects snap to each other's edges and centres (they do unless this is false). */
+  readonly snap?: boolean;
+  /** Hear a drag as it goes too, at most every 50 ms, as `onEdit` with `phase: "move"`. */
+  readonly live?: boolean;
+}
+
+/** An object's props an edit changed, with their new values: only those that did. */
+export interface ObjectChange {
+  /** Its `object` name. */
+  readonly object: string;
+  readonly x?: number;
+  readonly y?: number;
+  readonly w?: number;
+  readonly h?: number;
+  readonly scale_x?: number;
+  readonly scale_y?: number;
+  readonly rotate?: number;
+  /** Path data: its path's points were moved (the object's own, or the first path in it). */
+  readonly d?: string;
+}
+
+/** The user changed objects on a canvas. */
+export interface CanvasEditEvent {
+  /** `end`: it's done. With `live`, `move` while a drag goes on, and `cancel` if it's put back. */
+  readonly phase: "end" | "move" | "cancel";
+  readonly by: "move" | "scale" | "rotate" | "points";
+  readonly changes: readonly ObjectChange[];
+}
+
 export interface CanvasProps extends Common {
+  /**
+   * Let the user edit what's on it: the children with an `object` name. A click
+   * selects one by its true shape (Shift adds to them), and a drag moves what's
+   * selected or, by its handles, scales or turns it; a double click on a path, or
+   * Enter, shows its points to drag. The keyboard does the same: Tab goes from one
+   * to the next, arrows move (Shift further), Alt and arrows resize, `[` and `]`
+   * turn, and Escape cancels a drag or lets go. The compositor does it all, so it
+   * keeps up with the pointer, and `onEdit` hears each finished change once.
+   */
+  edit?: Prop<boolean | CanvasEdit>;
+  /** The names of the objects selected. The user changes them without asking, and `onObjects` hears. */
+  selected?: Prop<readonly string[]>;
+  /** The name of the object whose path's points are shown to edit, if any; `onPoints` hears the user change it. */
+  points?: Prop<string | null>;
+  /** The user selected other objects: these. */
+  onObjects?: (selected: string[]) => void;
+  /**
+   * The user changed objects. Set these props on them, in the order heard: until
+   * the app does, what's shown is only the compositor's, and goes back. Each
+   * `end` is one step to undo.
+   */
+  onEdit?: (e: CanvasEditEvent) => void;
+  /** The user opened object `name`'s path to edit its points, or closed it (null). */
+  onPoints?: (name: string | null) => void;
   /**
    * Where it looks. Setting it moves the view there; the pointer moves it on
    * from there without asking, and `onView` hears where to.

@@ -61,6 +61,37 @@ pub struct Geometry {
     pub path: BezPath,
 }
 
+impl Geometry {
+    /// Whether filling it, by even-odd or nonzero, covers path point (`x`, `y`).
+    pub fn covers(&self, x: f32, y: f32, even_odd: bool) -> bool {
+        if !self.bounds.expand(1e-3).contains(x, y) {
+            return false;
+        }
+        // Every subpath closes, as filling closes them.
+        let mut closed = BezPath::new();
+        for el in self.path.elements() {
+            if matches!(el, PathEl::MoveTo(_)) && !closed.elements().is_empty() {
+                closed.close_path();
+            }
+            closed.push(*el);
+        }
+        if !closed.elements().is_empty() {
+            closed.close_path();
+        }
+        let winding = closed.winding(kurbo::Point::new(x.into(), y.into()));
+        if even_odd { winding % 2 != 0 } else { winding != 0 }
+    }
+
+    /// Whether path point (`x`, `y`) is within `reach` of the path itself.
+    pub fn within(&self, x: f32, y: f32, reach: f32) -> bool {
+        use kurbo::ParamCurveNearest;
+        let at = kurbo::Point::new(x.into(), y.into());
+        let reach2 = f64::from(reach).powi(2);
+        self.bounds.expand(reach).contains(x, y)
+            && self.path.segments().any(|s| s.nearest(at, 1e-3).distance_sq <= reach2)
+    }
+}
+
 /// Parse SVG path data, held to [`MAX_CURVES`] (and `max_bytes` of data).
 pub fn parse(d: &str, max_bytes: usize) -> Result<Geometry, String> {
     if d.len() > max_bytes {
@@ -499,6 +530,22 @@ mod tests {
         let top = o.curves.iter().flat_map(|c| [c[1], c[5]]).fold(f32::MIN, f32::max);
         let top = g.at.1 - top * g.unit;
         assert!((top + 5.0).abs() < 0.05, "{top}");
+    }
+
+    #[test]
+    fn a_point_is_in_a_fill_by_its_rule_and_on_a_stroke_by_its_distance() {
+        // A square with a square in it wound the same way, neither closed.
+        let g = parse("M0 0 H100 V100 H0 M30 30 H70 V70 H30", MAX_D).unwrap();
+        assert!(g.covers(10.0, 50.0, false) && g.covers(10.0, 50.0, true));
+        assert!(g.covers(50.0, 50.0, false) && !g.covers(50.0, 50.0, true), "a hole by even-odd only");
+        assert!(!g.covers(110.0, 50.0, false));
+        // A circle's corner is in its box, not in it.
+        let c = parse("M0 50 A50 50 0 1 1 100 50 A50 50 0 1 1 0 50 Z", MAX_D).unwrap();
+        assert!(c.covers(50.0, 1.0, false) && !c.covers(5.0, 5.0, false));
+        assert!(c.within(50.0, 2.0, 3.0) && !c.within(50.0, 50.0, 3.0));
+        assert!(c.within(-2.0, 50.0, 3.0), "from outside too");
+        // An open line isn't closed for its stroke.
+        assert!(!g.within(0.0, 50.0, 5.0));
     }
 
     #[test]
