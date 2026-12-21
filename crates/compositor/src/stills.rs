@@ -78,9 +78,9 @@ const RECORDS: usize = 256;
 /// scaled too far: this much of it by curves takes a Pi 4 about 14 ms.
 const REDRAWN: u64 = 12;
 /// The same once the view has stopped, when every frame draws that much, and how
-/// many outlines: 128 small stroked ones take a Pi 4 about 12 ms.
+/// many outlines: 96 small stroked ones take a Pi 4 about 15 ms.
 const SHARPENED: u64 = 24;
-const SHARPENED_RECORDS: usize = 128;
+const SHARPENED_RECORDS: usize = 96;
 /// How far a cell is scaled, up or down, before it's drawn again.
 const FAR: f32 = 2.0;
 /// How finely a place within a pixel is told apart.
