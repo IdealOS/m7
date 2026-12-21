@@ -3595,7 +3595,7 @@ fn curve_glyphs(
     }
 }
 
-fn text_bounds(t: &TextItem) -> Rect {
+pub(crate) fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     // A stroke reaches out past the glyphs.
     let reach = t.reach();

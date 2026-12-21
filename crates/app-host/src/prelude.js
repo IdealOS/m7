@@ -121,6 +121,14 @@
         else host.request(id, to, method, JSON.stringify(params ?? null), Number(timeout));
       });
     },
+    /** Store base64 data as a blob in db; resolves with its hash. */
+    storeBlob(base64) {
+      return new Promise((resolve, reject) => {
+        const id = nextId++;
+        callbacks.set(id, (kind, data) => (kind === "ok" ? resolve(data) : reject(busError(data))));
+        host.storeBlob(id, String(base64));
+      });
+    },
     /** A streamed request: `onPart(data)` for each part, `onEnd(error?, result?)` once. Returns a cancel function. */
     stream(to, method, params, onPart, onEnd) {
       const id = nextId++;

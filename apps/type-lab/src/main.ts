@@ -30,12 +30,14 @@
 // - Outlines and shadows: an old movie poster's stacked outlines and hard
 //   shadow, soft shadows, a neon glow and a shape with outlines, on a canvas.
 // - Group effects: groups faded as one, cut to a path, masked and blended.
+// - SVG and PDF: a slide with an imported SVG file on it, exported as each.
 // - Editing: objects to select, drag, scale, turn and reshape, by pointer or
 //   keyboard, snapping to each other, guides and a grid, with undo.
 
 import style from "./style.css";
-import { button, canvas, db, each, group, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
+import { button, byteText, canvas, db, each, group, importSvg, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, svg, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
 import { edited, item, redo, start, undo, type Item } from "./drawing.ts";
+import { POSTCARD } from "./postcard.ts";
 import { commands, gear, heart, ring, rose, star } from "./shapes.ts";
 import { curveFrom, DRAWN_BY, drawnBy, FAMILIES, ladder, proseLines, px, readout, sweepSize, THRESHOLD, type Frames } from "./type.ts";
 
@@ -57,7 +59,7 @@ const askScreen = () =>
 void askScreen();
 setInterval(askScreen, 1000);
 
-type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects" | "groups" | "editing";
+type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects" | "groups" | "editing" | "files";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
@@ -72,6 +74,7 @@ const PANELS: { id: Panel; name: string }[] = [
   { id: "effects", name: "Outlines and shadows" },
   { id: "groups", name: "Group effects" },
   { id: "editing", name: "Editing" },
+  { id: "files", name: "SVG and PDF" },
 ];
 
 const LATER: { name: string; needs: string }[] = [];
@@ -105,7 +108,10 @@ const actions = () => [
   { id: "redo", enabled: drawing().future.length > 0, run: () => setDrawing(redo(drawing())) },
 ];
 
-await openWindow({ title: "Type Lab", width: 1180, height: 780, style, actions }, () => {
+/** The SVG and PDF panel's picture, read as an app reads a file it's given. */
+const postcard = await importSvg(POSTCARD);
+
+const main = await openWindow({ title: "Type Lab", width: 1180, height: 780, style, actions }, () => {
   const [panel, setPanel] = signal<Panel>("sweep");
 
   // The overlay and the way text is drawn are settings, so the compositor
@@ -188,6 +194,7 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style, actions }
       group({ hidden: () => panel() !== "effects" }, effects()),
       group({ hidden: () => panel() !== "groups" }, groups()),
       group({ hidden: () => panel() !== "editing" }, editing()),
+      group({ hidden: () => panel() !== "files" }, files()),
     ),
   );
 });
@@ -668,6 +675,50 @@ function groups(): UiNode {
         }),
       ),
     ),
+  );
+}
+
+/** A slide with an imported SVG file on it, to export as SVG and as PDF. */
+function files(): UiNode {
+  const [told, setTold] = signal("The picture on the slide is an SVG file, read by the app into paths and labels.");
+  const count = (list: readonly { what: string; count: number }[]) => list.map((u) => (u.count > 1 ? `${u.what} (${u.count})` : u.what)).join(", ");
+  const slide = canvas(
+    { x: 0, y: 0, w: STAGE.w, h: (STAGE.w * 9) / 16, page: [960, 540] },
+    rect({ x: 0, y: 0, w: 960, h: 540, color: "#f8fafc" }),
+    path({ x: 0, y: 0, d: "M0 0H300V540H0Z", fill: "linear-gradient(160deg, #4338ca, #be185d)" }),
+    path({ x: 36, y: 400, d: "M0 60C40 -20 90 110 140 30S210 20 228 60", stroke: "linear-gradient(90deg, #fde68a, #f9a8d4)", stroke_width: 9, stroke_cap: "round" }),
+    label({ x: 36, y: 60, w: 240, h: 130, text: "One scene, three ways", size: 38, weight: "bold", color: "#ffffff", class: "inter" }),
+    label({ x: 36, y: 230, w: 230, h: 120, text: "On screen, in an SVG file and in a PDF, where this text can still be selected and searched.", size: 17, color: "#e0e7ff", class: "inter" }),
+    svg(postcard, { x: 350, y: 60, w: 560 }),
+    group(
+      { x: 640, y: 380, w: 280, h: 130, opacity: 0.8 },
+      path({ x: 0, y: 0, d: "M65 0A65 65 0 1 1 64.9 0Z", fill: "#0ea5e9" }),
+      path({ x: 75, y: 0, d: "M65 0A65 65 0 1 1 64.9 0Z", fill: "#f43f5e" }),
+      path({ x: 150, y: 0, d: "M65 0A65 65 0 1 1 64.9 0Z", fill: "#facc15" }),
+    ),
+  );
+  const save = async (format: "svg" | "pdf") => {
+    try {
+      const made = await main.exportCanvas(slide, { format, title: "One scene, three ways" });
+      const missing = made.left_out.length > 0 ? ` Not in it: ${count(made.left_out)}.` : " Everything on the slide is in it.";
+      const size = byteText(made.bytes);
+      if (format === "svg") return setTold(`An SVG of ${size}.${missing}`);
+      await db.put("Document", { type: "application/pdf", title: "One scene, three ways", pages: 1, blob: { $blob: made.blob } });
+      setTold(`A PDF of ${size}, to open in the Reader.${missing}`);
+    } catch (e) {
+      setTold(`Couldn't export it: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center" },
+      button({ icon: "file-text", label: "Save as PDF", onClick: () => void save("pdf") }),
+      button({ icon: "image", label: "Try as SVG", onClick: () => void save("svg") }),
+      label({ text: told, class: "muted", w: 620, truncate: true }),
+    ),
+    label({ text: `The file also asks for what the scene can't show: ${count(postcard.unsupported)}.`, class: "note" }),
+    group({ w: STAGE.w, h: (STAGE.w * 9) / 16, clip: true, class: "stage" }, slide),
   );
 }
 

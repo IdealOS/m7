@@ -3287,6 +3287,27 @@ impl Scene {
         styles: &HashMap<NodeId, Style>,
         out: &mut Vec<Layer>,
     ) -> Option<Rect> {
+        self.layers_under(child, origin, styles, out, None)
+    }
+
+    /// All that's on canvas `canvas`, drawn at its own size: not only what its view
+    /// shows, and nothing over it (see [`crate::export`]).
+    pub(crate) fn canvas_layers(&self, canvas: NodeId, sizes: &crate::export::Sizes) -> Vec<Layer> {
+        let mut out = Vec::new();
+        self.layers_under(canvas, (0.0, 0.0), &self.styles(), &mut out, Some(sizes));
+        out
+    }
+
+    /// [`Scene::child_layers`], or with `apart`, what's on a canvas, `child`, alone,
+    /// the pictures of those sizes drawn as loaded.
+    fn layers_under(
+        &self,
+        child: NodeId,
+        origin: (f32, f32),
+        styles: &HashMap<NodeId, Style>,
+        out: &mut Vec<Layer>,
+        apart: Option<&crate::export::Sizes>,
+    ) -> Option<Rect> {
         let root = &styles[&ROOT];
         // The screen, moved so the child's place lands on (0, 0).
         let screen = Rect { x: SCREEN.x - origin.0, y: SCREEN.y - origin.1, ..SCREEN };
@@ -3300,113 +3321,116 @@ impl Scene {
         let mut canvases: HashMap<NodeId, (CanvasPart, Affine)> = HashMap::default();
         // The canvas being edited that's being drawn, and what's to go over it.
         let mut editing: Option<(NodeId, Vec<Layer>)> = None;
-        self.walk(
-            child,
-            screen,
-            None,
-            Rect::INFINITE,
-            Affine::IDENTITY,
-            false,
-            &mut |id, node, rect, clip, xf| {
-                if let Some((_, over)) = editing.take_if(|(canvas, _)| !self.within(id, *canvas)) {
-                    drawing.over(over);
+        let mut visit = |id: NodeId, node: &Node, rect: Rect, clip: Rect, xf: &Affine| {
+            let ready = apart.and_then(|sizes| crate::export::loaded(node, sizes));
+            let node = ready.as_ref().unwrap_or(node);
+            if let Some((_, over)) = editing.take_if(|(canvas, _)| !self.within(id, *canvas)) {
+                drawing.over(over);
+            }
+            if id == child {
+                frame = Some(rect);
+                // A window's or menu's shadow goes under everything in it: its
+                // layer's first quad. Its rect takes the layer's extent out past the
+                // frame, so damage, buffers and window animations cover it with no
+                // more said.
+                drawing.layer.quads.extend(self.cast_shadow(node, rect, styles));
+            }
+            // Out of the groups with effects it isn't in, and into the mask it is.
+            if !drawing.frames.is_empty() {
+                drawing.leave(|group| self.within(id, group));
+                let parent = self.parent(id).filter(|p| self.nodes[p].children.first() == Some(&id));
+                if parent.is_some_and(|p| drawing.masked_by(p)) {
+                    drawing.enter(id, None, rect, clip, xf);
                 }
-                if id == child {
-                    frame = Some(rect);
-                    // A window's or menu's shadow goes under everything in it: its
-                    // layer's first quad. Its rect takes the layer's extent out past the
-                    // frame, so damage, buffers and window animations cover it with no
-                    // more said.
-                    drawing.layer.quads.extend(self.cast_shadow(node, rect, styles));
-                }
-                // Out of the groups with effects it isn't in, and into the mask it is.
-                if !drawing.frames.is_empty() {
-                    drawing.leave(|group| self.within(id, group));
-                    let parent = self.parent(id).filter(|p| self.nodes[p].children.first() == Some(&id));
-                    if parent.is_some_and(|p| drawing.masked_by(p)) {
-                        drawing.enter(id, None, rect, clip, xf);
-                    }
-                }
-                let (xf0, within) = (xf, drawing.through(xf));
-                let xf = &within;
-                // A layer's text draws over all its quads, so a dialog, which must
-                // cover its window's text too, starts a layer of its own.
-                // Likewise what a transformed group holds, which draws through its
-                // transform, and what comes after it, which doesn't.
-                let transform = (!xf.is_identity()).then_some(*xf);
-                // A canvas's children start a part of their own, marked with it, so
-                // long as they draw through its view alone (not a turned group).
-                let canvas = self
-                    .canvas_of(id)
-                    .and_then(|c| canvases.get(&c))
-                    .filter(|(_, through)| *through == *xf0)
-                    .map(|(part, _)| *part)
-                    .filter(|_| drawing.frames.is_empty());
-                let layer = &mut drawing.layer;
-                if node.kind == NodeKind::Dialog
-                    || transform != layer.transform
-                    || canvas.map(|c| c.node) != layer.canvas.map(|c| c.node)
-                {
-                    drawing.part(transform, canvas);
-                }
-                // A group with effects draws into a texture of its own, and so does
-                // what a group that blends with what's under it is in.
-                let spec =
-                    if node.kind == NodeKind::Group { crate::groups::Spec::of(&node.props) } else { None };
-                if let Some(spec) =
-                    spec.or_else(|| isolated.contains(&id).then_some(crate::groups::Spec::ISOLATED))
-                {
-                    drawing.enter(id, Some(spec), rect, clip, xf0);
-                }
-                let layer = &mut drawing.layer;
-                let style = styles.get(&id).unwrap_or(root);
-                let mut moving = self.anim.borrow().moving(id).then(|| self.moving_style(id, style));
-                if Some(id) == surface {
-                    let mut own = moving.take().unwrap_or_else(|| style.clone());
-                    own.shadow = own.shadow.map(|l| l.inset_only()).filter(|l| !l.is_empty());
-                    moving = Some(own);
-                }
-                let style = moving.as_ref().unwrap_or(style);
-                let before = (layer.quads.len(), layer.texts.len(), layer.images.len(), layer.paths.len());
-                if node.kind == NodeKind::Html {
-                    let laid = self.html_laid.get(&id).map(|l| l.for_theme(&node.props, style));
-                    crate::html::draw(id, &node.props, laid, rect, clip, style, layer)
-                } else {
-                    let parts = self.parts(id, node);
-                    crate::draw::draw(id, node, rect, clip, style, parts.as_ref(), layer)
-                }
-                // A layer draws its rects and images, then its paths, then its text.
-                // So a path over text drawn before it, or rects or images over a
-                // path, start a layer part of their own, holding what this node drew.
-                let (q, t, i, p) = before;
-                let over_text = layer.paths.len() > p && t > 0;
-                let over_path = (layer.quads.len() > q || layer.images.len() > i) && p > 0;
-                // Likewise rects over a group drawn as an image.
-                let over_group = layer.quads.len() > q && layer.images[..i].iter().any(|i| i.group.is_some());
-                if over_text || over_path || over_group {
-                    let next = Layer {
-                        key: (layer.key.0, layer.key.1 + 1),
-                        transform: layer.transform,
-                        canvas: layer.canvas,
-                        quads: layer.quads.split_off(q),
-                        texts: layer.texts.split_off(t),
-                        images: layer.images.split_off(i),
-                        paths: layer.paths.split_off(p),
-                        ..Layer::default()
-                    };
-                    drawing.done.push(std::mem::replace(layer, next));
-                }
-                if node.kind == NodeKind::Canvas
-                    && let Some(part) = self.canvas_part(id, node, rect, clip, xf0)
-                {
-                    canvases.insert(id, part);
-                }
-                if node.kind == NodeKind::Canvas && node.props.contains_key("edit") {
-                    let over = self.draw_editing(id, style, origin, xf0.bounds(rect.intersect(&clip)));
-                    editing = Some((id, over));
-                }
-            },
-        );
+            }
+            let (xf0, within) = (xf, drawing.through(xf));
+            let xf = &within;
+            // A layer's text draws over all its quads, so a dialog, which must
+            // cover its window's text too, starts a layer of its own.
+            // Likewise what a transformed group holds, which draws through its
+            // transform, and what comes after it, which doesn't.
+            let transform = (!xf.is_identity()).then_some(*xf);
+            // A canvas's children start a part of their own, marked with it, so
+            // long as they draw through its view alone (not a turned group).
+            let canvas = self
+                .canvas_of(id)
+                .and_then(|c| canvases.get(&c))
+                .filter(|(_, through)| *through == *xf0)
+                .map(|(part, _)| *part)
+                .filter(|_| drawing.frames.is_empty());
+            let layer = &mut drawing.layer;
+            if node.kind == NodeKind::Dialog
+                || transform != layer.transform
+                || canvas.map(|c| c.node) != layer.canvas.map(|c| c.node)
+            {
+                drawing.part(transform, canvas);
+            }
+            // A group with effects draws into a texture of its own, and so does
+            // what a group that blends with what's under it is in.
+            let spec = if node.kind == NodeKind::Group { crate::groups::Spec::of(&node.props) } else { None };
+            if let Some(spec) =
+                spec.or_else(|| isolated.contains(&id).then_some(crate::groups::Spec::ISOLATED))
+            {
+                drawing.enter(id, Some(spec), rect, clip, xf0);
+            }
+            let layer = &mut drawing.layer;
+            let style = styles.get(&id).unwrap_or(root);
+            let mut moving = self.anim.borrow().moving(id).then(|| self.moving_style(id, style));
+            if Some(id) == surface {
+                let mut own = moving.take().unwrap_or_else(|| style.clone());
+                own.shadow = own.shadow.map(|l| l.inset_only()).filter(|l| !l.is_empty());
+                moving = Some(own);
+            }
+            let style = moving.as_ref().unwrap_or(style);
+            let before = (layer.quads.len(), layer.texts.len(), layer.images.len(), layer.paths.len());
+            if node.kind == NodeKind::Html {
+                let laid = self.html_laid.get(&id).map(|l| l.for_theme(&node.props, style));
+                crate::html::draw(id, &node.props, laid, rect, clip, style, layer)
+            } else {
+                let parts = self.parts(id, node);
+                crate::draw::draw(id, node, rect, clip, style, parts.as_ref(), layer)
+            }
+            // A layer draws its rects and images, then its paths, then its text.
+            // So a path over text drawn before it, or rects or images over a
+            // path, start a layer part of their own, holding what this node drew.
+            let (q, t, i, p) = before;
+            let over_text = layer.paths.len() > p && t > 0;
+            let over_path = (layer.quads.len() > q || layer.images.len() > i) && p > 0;
+            // Likewise rects over a group drawn as an image.
+            let over_group = layer.quads.len() > q && layer.images[..i].iter().any(|i| i.group.is_some());
+            if over_text || over_path || over_group {
+                let next = Layer {
+                    key: (layer.key.0, layer.key.1 + 1),
+                    transform: layer.transform,
+                    canvas: layer.canvas,
+                    quads: layer.quads.split_off(q),
+                    texts: layer.texts.split_off(t),
+                    images: layer.images.split_off(i),
+                    paths: layer.paths.split_off(p),
+                    ..Layer::default()
+                };
+                drawing.done.push(std::mem::replace(layer, next));
+            }
+            if node.kind == NodeKind::Canvas
+                && apart.is_none()
+                && let Some(part) = self.canvas_part(id, node, rect, clip, xf0)
+            {
+                canvases.insert(id, part);
+            }
+            if node.kind == NodeKind::Canvas && apart.is_none() && node.props.contains_key("edit") {
+                let over = self.draw_editing(id, style, origin, xf0.bounds(rect.intersect(&clip)));
+                editing = Some((id, over));
+            }
+        };
+        let all = Rect::INFINITE;
+        if apart.is_some() {
+            for &c in self.nodes.get(&child).map_or(&[][..], |n| &n.children) {
+                let none = Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
+                self.walk(c, none, None, all, Affine::IDENTITY, false, &mut visit);
+            }
+        } else {
+            self.walk(child, screen, None, all, Affine::IDENTITY, false, &mut visit);
+        }
         if let Some((_, over)) = editing {
             drawing.over(over);
         }

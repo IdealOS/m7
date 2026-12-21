@@ -370,3 +370,25 @@ void printing.print({ title: "Lunch", heading: [{ label: "From:", text: "Ann" }]
 The system splits it into pages of the paper the user picks, without cutting through a
 line, a picture or a table row. A `heading` prints the title and its lines above; leave
 it out to print only the page. Other nodes, a canvas or a list, can't be printed yet.
+
+### SVG and PDF files
+
+`window.exportCanvas(canvas, { format })` writes a canvas as a `"pdf"` or `"svg"` file
+that looks as it does on screen, and `importSvg` reads an SVG file as nodes to put on
+one:
+
+```ts
+const drawing = await importSvg(fileText);
+const main = await openWindow({ title: "Slide" }, () => (slide = canvas({ page: [960, 540], w: 640, h: 360 }, svg(drawing, { x: 40, y: 40, w: 400 }))));
+const { blob, left_out } = await main.exportCanvas(slide, { format: "pdf", title: "Slide" });
+await db.put("Document", { type: "application/pdf", title: "Slide", blob: { $blob: blob } });
+```
+
+A list of canvases makes a PDF with a page each. Text in a PDF is text, to select and
+search; in an SVG it's its letters' outlines, so it looks right without the fonts.
+`left_out` says what isn't in the file: a video, a web page, a shader's effect.
+
+`importSvg` gives plain data (`drawing.nodes`: paths, labels, images and groups), so a
+document can keep it, and `drawing.unsupported` says what the file asks for that nodes
+can't do: filters, patterns, markers, text along a path. Its embedded pictures are
+stored in db; refer to their blobs from a document before you show them.

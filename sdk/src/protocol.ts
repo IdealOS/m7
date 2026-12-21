@@ -1322,6 +1322,38 @@ export type EraseResult = {
   blob_bytes: number;
 };
 
+/**
+ * Params of `export_canvas`: write canvases of the asking app's window `window` as a
+ * file, drawn as they are on screen, whether or not they show now.
+ */
+export type ExportCanvasParams = {
+  window: number;
+  /**
+   * The canvas nodes, by the app's ids: one for an SVG, a page each in a PDF. A
+   * canvas with a `page` is exported as that, any other as all that's on it.
+   */
+  canvases: number[];
+  format: ExportFormat;
+  /** What the file says it's called. */
+  title?: string;
+};
+
+/** Result of `export_canvas`. */
+export type ExportCanvasResult = {
+  /** The file, in db, for a document to refer to (`{"$blob": hash}`). */
+  blob: string;
+  bytes: number;
+  /** What the file doesn't have, or has only roughly: "a video or web page". */
+  left_out: LeftOut[];
+};
+
+/** What a canvas is exported as. */
+export type ExportFormat =
+  /** One canvas. Text is its letters' outlines. */
+  | "svg"
+  /** A page for each canvas, a CSS pixel 1/96 inch. Text is text. */
+  | "pdf";
+
 /** One post as a timeline shows it. */
 export type FeedPost = {
   /** Its `at://` URI. */
@@ -2009,6 +2041,9 @@ export type LanguageParams = {
    */
   locale?: string | null;
 };
+
+/** Something an exported file doesn't have as it is on screen, and how many. */
+export type LeftOut = { what: string; count: number };
 
 /**
  * How audiod evens out loudness between tracks, from their ReplayGain tags. A

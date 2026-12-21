@@ -23,7 +23,7 @@ use rquickjs::function::Opt;
 use rquickjs::{CatchResultExt, Context, Function, Module, Object, Runtime, promise::PromiseState};
 
 use crate::modules::{App, AppLoader};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -359,6 +359,35 @@ fn describe<'js>(ctx: &rquickjs::Ctx<'js>, v: rquickjs::Value<'js>) -> String {
         .unwrap_or_else(|| "a value that isn't an Error".into())
 }
 
+/// Most bytes an app stores as a blob at once.
+const MAX_STORED: usize = 32 * 1024 * 1024;
+
+/// The bytes `text` is the base64 of; `None` if it isn't, or they're too many.
+fn unbase64(text: &str) -> Option<Vec<u8>> {
+    if text.len() / 4 * 3 > MAX_STORED {
+        return None;
+    }
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut n, mut bits) = (0u32, 0);
+    for c in text.trim_end_matches('=').bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        n = n << 6 | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((n >> bits) as u8);
+        }
+    }
+    Some(out)
+}
+
 /// Define `__host`, the functions the prelude builds on.
 fn install_host<'js>(ctx: &rquickjs::Ctx<'js>, host: &Rc<RefCell<Host>>) -> rquickjs::Result<()> {
     let obj = Object::new(ctx.clone())?;
@@ -428,6 +457,32 @@ fn install_host<'js>(ctx: &rquickjs::Ctx<'js>, host: &Rc<RefCell<Host>>) -> rqui
                 h.borrow_mut().tasks.insert(id, task);
             },
         )?,
+    )?;
+
+    let h = host.clone();
+    obj.set(
+        "storeBlob",
+        Function::new(ctx.clone(), move |id: u64, base64: String| {
+            let (bus, events) = {
+                let h = h.borrow();
+                (h.bus.clone(), h.events.clone())
+            };
+            let task = tokio::task::spawn_local(async move {
+                let stored = match unbase64(&base64) {
+                    Some(bytes) => bus_client::service::put_blob(&bus, bytes).await,
+                    None => Err("not base64, or too big to store".into()),
+                };
+                let event = match stored {
+                    Ok(hash) => Dispatch { id, kind: "ok", data: json!(hash).to_string() },
+                    Err(message) => {
+                        let data = json!({"code": "bad_request", "message": message}).to_string();
+                        Dispatch { id, kind: "err", data }
+                    }
+                };
+                let _ = events.send(event);
+            });
+            h.borrow_mut().tasks.insert(id, task);
+        })?,
     )?;
 
     let h = host.clone();

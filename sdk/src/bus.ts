@@ -22,6 +22,8 @@ export interface Host {
     onEnd: (error?: RequestError, result?: unknown) => void,
   ): () => void;
   exit(code?: number): void;
+  /** Store base64 data as a blob in db; its hash. */
+  storeBlob?(base64: string): Promise<string>;
   /** Which app this is, as app-host says. */
   app?: string;
 }
@@ -53,6 +55,17 @@ export function stream<T = unknown, R = unknown>(
   onEnd?: (error?: RequestError, result?: R) => void,
 ): () => void {
   return host().stream(to, method, params, onPart as (p: unknown) => void, (onEnd ?? (() => {})) as (e?: RequestError, r?: unknown) => void);
+}
+
+/**
+ * Store `base64`'s bytes (at most 32 MB) as a blob in db; its hash. Refer to it from
+ * a document (`{"$blob": hash}`): until one does, nobody may read it, this app
+ * included, and it's let go in time.
+ */
+export function storeBlob(base64: string): Promise<string> {
+  const h = host();
+  if (!h.storeBlob) throw new Error("this app-host can't store blobs");
+  return h.storeBlob(base64);
 }
 
 /** End the app's process. */

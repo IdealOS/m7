@@ -1686,6 +1686,16 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
     With `live: true` it also hears `phase: "move"` at most every 50 ms during a
     drag, and `cancel` if it's put back.
   A canvas with something selected doesn't get a display plane of its own.
+- **Exporting a canvas**: `export_canvas` with `{window, canvases, format, title?}`
+  writes canvases as they're drawn: `format` is `svg` (one canvas, letters as
+  outlines) or `pdf` (a page for each, a px 1/96 inch, with real text to select and
+  search, in subsets of its fonts). A canvas with a `page` is exported as that, any
+  other as all that's on it. The answer, `{blob, bytes, left_out}`, comes when the
+  file is stored in db; `left_out` lists what isn't in it, or only roughly, as
+  `{what, count}`: videos and web pages, shader effects, film grain, pictures that
+  can't be read. Files blend translucent colours as browsers do, on sRGB values,
+  and the compositor blends linear light, so faded and shadowed parts are a little
+  darker in a file.
 - A `path` that hears clicks is clicked only where its shape is, not its box.
 - Size and whole-window opacity don't move yet: they need windows drawn as
   textures.

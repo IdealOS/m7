@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { ActionDone, AnswerCloseParams, CheckStyleResult, ClipFile, ClipImage, Clipboard, CommitResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
+import type { ActionDone, AnswerCloseParams, CheckStyleResult, ExportCanvasParams, ExportCanvasResult, ExportFormat, ClipFile, ClipImage, Clipboard, CommitResult, NodeKind, RaiseWindowResult, SceneOp, StyleError, WindowActionsResult, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 import type { Signal } from "./signals.ts";
 
@@ -2243,6 +2243,14 @@ export interface AppWindow {
    * A function `style` option does this for you as it changes.
    */
   setStyle(css: string | null): Promise<StyleError[]>;
+  /**
+   * Write `canvas`, one of this window's, as an SVG or PDF file drawn as it is on
+   * screen: its `page` if it has one, else all that's on it, whatever its view
+   * shows and even if it's hidden. Several make a PDF with a page each. The file
+   * is a blob in db for a document to refer to (`{"$blob": blob}`, which keeps
+   * it); `left_out` says what it couldn't hold.
+   */
+  exportCanvas(canvas: UiNode | readonly UiNode[], options: { format: ExportFormat; title?: string }): Promise<ExportCanvasResult>;
 }
 
 function logStyleErrors(errors: readonly StyleError[]) {
@@ -2352,7 +2360,14 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
           });
           const raise = () =>
             request<RaiseWindowResult>("compositor", "raise_window", { window: event.window }).then((r) => r.raised);
-          resolve({ id: event.window, size, close, closed, setStyle, raise });
+          const exportCanvas = (canvas: UiNode | readonly UiNode[], { format, title }: { format: ExportFormat; title?: string }) => {
+            // As it is now, with what was just changed.
+            opened.flush();
+            const canvases = (Array.isArray(canvas) ? canvas : [canvas]).map((c: UiNode) => c.id);
+            const params: ExportCanvasParams = { window: event.window, canvases, format, ...(title === undefined ? {} : { title }) };
+            return request<ExportCanvasResult>("compositor", "export_canvas", params, { timeoutMs: 120_000 });
+          };
+          resolve({ id: event.window, size, close, closed, setStyle, raise, exportCanvas });
         } else if (event.kind === "event") {
           try {
             w?.handlers.get(event.node)?.get(event.event)?.(event.value);

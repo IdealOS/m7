@@ -107,6 +107,16 @@ pub fn connect_with(
                                 });
                                 Ok(())
                             }
+                            Out::Export { id, job } => {
+                                let bus = sender.clone();
+                                tokio::spawn(async move {
+                                    let result = export(&bus, job).await;
+                                    if let Err(e) = bus.respond(id, result).await {
+                                        log::warn!("bus: couldn't answer an export: {e}");
+                                    }
+                                });
+                                Ok(())
+                            }
                             Out::Attach { node, params } => {
                                 let (bus, replies, woken) = (sender.clone(), replies.clone(), woken.clone());
                                 let task = tokio::spawn(async move {
@@ -846,6 +856,24 @@ async fn follow_backups(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn
 
 /// Blob `hash`'s bytes, read from the descriptor `get_blob` answers with. For
 /// an app's image, `db` checks the app may read it.
+async fn export(
+    bus: &Client,
+    job: Box<crate::desktop::ExportJob>,
+) -> Result<serde_json::Value, protocol::bus::BusError> {
+    let failed =
+        |message: String| protocol::bus::BusError { code: protocol::bus::code::BAD_REQUEST.into(), message };
+    let made = tokio::task::spawn_blocking(move || job.run()).await.map_err(|e| failed(e.to_string()))?;
+    let made = made.map_err(failed)?;
+    let bytes = made.bytes.len() as u64;
+    let blob = bus_client::service::put_blob(bus, made.bytes).await.map_err(failed)?;
+    let left_out = made
+        .left_out
+        .into_iter()
+        .map(|(what, count)| protocol::scene::LeftOut { what: what.to_owned(), count })
+        .collect();
+    Ok(serde_json::json!(protocol::scene::ExportCanvasResult { blob, bytes, left_out }))
+}
+
 async fn fetch_blob(bus: &Client, hash: &str, app: Option<&str>) -> Result<Vec<u8>, String> {
     let mut params = serde_json::json!({"hash": hash});
     if let Some(app) = app {
