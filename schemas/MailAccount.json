@@ -66,6 +66,10 @@
       },
       "description": "A full sync under way: the history id it began at and when, so one cut short resumes."
     },
+    "invitesRead": {
+      "type": "boolean",
+      "description": "maild has read the invites in mail stored before it fetched them (Email.invite)."
+    },
     "stored": {
       "type": "object",
       "properties": {

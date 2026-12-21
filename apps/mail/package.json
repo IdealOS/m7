@@ -13,7 +13,7 @@
       { "type": "Email", "access": ["read", "write", "create"] },
       { "type": "Label", "access": ["read"] },
       { "type": "MailAccount", "access": ["read"] },
-      { "type": "Event", "access": ["read", "write"] },
+      { "type": "Event", "access": ["read", "write", "create"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["mail.sidebar", "mail.textSize"] } } },
       { "capability": "service:mail" },
       { "capability": "service:model" },

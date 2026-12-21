@@ -47,6 +47,8 @@ export interface InviteEvent {
   syncError: string;
   /** A time of a repeating event. */
   recurring: boolean;
+  /** Mail made it to answer the invite, and Google doesn't have it (yet). */
+  unsynced: boolean;
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -73,7 +75,8 @@ export function inviteOf(v: unknown): Invite | null {
     method: str(x.method).toUpperCase() || "PUBLISH",
     uid,
     title: str(x.title),
-    location: str(x.location),
+    // One line: Google puts a place's name and address on two.
+    location: str(x.location).trim().replace(/\s*\n\s*/g, ", "),
     allDay: x.allDay === true,
     start,
     end: str(x.end),
@@ -100,6 +103,7 @@ export function inviteEventOf(d: Doc): InviteEvent {
     pending: x.pending === true,
     syncError: str(x.syncError),
     recurring: str(x.recurringEventId) !== "",
+    unsynced: str(x.eventId) === "",
   };
 }
 
@@ -185,9 +189,16 @@ export function eventFor(i: Invite, events: readonly InviteEvent[], tz: string, 
  * someone's reply or one the sender just published. */
 export const answerable = (i: Invite): boolean => i.method === "REQUEST" && i.status !== "CANCELLED";
 
+/** Whether an invite with no synced Event can be answered (see replyEvent): it's
+ * still to come. A repeating one may have times to come after its first. */
+export function answerableUnsynced(i: Invite, tz: string, now: number): boolean {
+  const span = inviteSpan(i, tz);
+  return answerable(i) && span !== null && (span.endMs > now || i.repeats);
+}
+
 /** What the card says of it besides its time: a cancellation, a reply, or
  * whether the account has answered. */
-export function inviteStatusText(i: Invite, event: InviteEvent | null): string {
+export function inviteStatusText(i: Invite, event: InviteEvent | null, tz: string, now: number): string {
   if (i.method === "CANCEL" || i.status === "CANCELLED") return "This event was cancelled.";
   if (i.method === "REPLY") {
     const who = i.attendee?.name || i.attendee?.address || "Someone";
@@ -195,7 +206,7 @@ export function inviteStatusText(i: Invite, event: InviteEvent | null): string {
     return `${who} ${how[i.attendee?.response ?? ""] ?? "replied"}.`;
   }
   if (!answerable(i)) return "";
-  if (!event) return "Not in your calendar yet. You can answer once it syncs.";
+  if (!event) return answerableUnsynced(i, tz, now) ? "You haven't answered." : "This event isn't in your calendar.";
   if (event.syncError) return `Your answer wasn't sent: ${event.syncError}`;
   const answer: Record<string, string> = { accepted: "You're going", tentative: "You might go", declined: "You're not going" };
   const said = answer[event.response];
@@ -206,6 +217,33 @@ export function inviteStatusText(i: Invite, event: InviteEvent | null): string {
 /** The change to the invite's Event that answers it: maild sends it. A
  * repeating event's invitation is answered for every time of it. */
 export function replyPatch(i: Invite, event: InviteEvent, response: Response): Record<string, unknown> {
-  const series = i.repeats && !i.recurrenceId && event.recurring;
+  const series = i.repeats && !i.recurrenceId && (event.recurring || event.unsynced);
   return { reply: response, replySeries: series ? true : null, pending: true, syncError: null };
+}
+
+/** The Event to make to answer an invite that has none: Google hides an
+ * invitation from a sender the account doesn't know until it's answered. maild
+ * finds it by its UID and the document becomes Google's copy. Null if the
+ * invite's times can't be read. */
+export function replyEvent(i: Invite, tz: string, response: Response): Record<string, unknown> | null {
+  const span = inviteSpan(i, tz);
+  if (!span) return null;
+  const at = (ms: number) => {
+    const t = Temporal.Instant.fromEpochMilliseconds(ms);
+    return i.allDay ? t.toZonedDateTimeISO(tz).toPlainDate().toString() : t.toString();
+  };
+  return {
+    calendar: "primary",
+    uid: i.uid,
+    title: i.title,
+    ...(i.allDay ? { allDay: true } : {}),
+    start: at(span.startMs),
+    end: at(span.endMs),
+    ...(i.allDay
+      ? { startMs: Date.parse(at(span.startMs)), endMs: Date.parse(at(span.endMs)) } // as Event has dates: midnight UTC
+      : { startMs: span.startMs, endMs: span.endMs }),
+    reply: response,
+    ...(i.repeats && !i.recurrenceId ? { replySeries: true } : {}),
+    pending: true,
+  };
 }

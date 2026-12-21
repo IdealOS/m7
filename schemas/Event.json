@@ -6,7 +6,7 @@
   "type": "object",
   "required": ["calendar", "title", "start", "end", "startMs", "endMs"],
   "properties": {
-    "calendar": { "type": "string", "description": "The calendarId of its Calendar." },
+    "calendar": { "type": "string", "description": "The calendarId of its Calendar; primary in one an app makes only to answer an invitation (see reply), until maild has." },
     "eventId": { "type": "string", "minLength": 1, "description": "Google's id for this time of it; an app leaves it out of an event it makes." },
     "title": { "type": "string" },
     "allDay": { "type": "boolean", "description": "It takes whole days: start and end are dates." },
@@ -29,7 +29,7 @@
     "pending": { "type": "boolean", "description": "An app changed it (title, start, end, allDay, timeZone, location, notes) or made it: maild writes it to Google, and a sync leaves it alone meanwhile." },
     "deleted": { "type": "boolean", "description": "With pending: delete it at Google, then here." },
     "syncError": { "type": "string", "description": "Why Google refused the app's last change." },
-    "reply": { "type": "string", "enum": ["accepted", "tentative", "declined"], "description": "With pending: answer the invitation to it as the account's attendee (Mail's Accept, Maybe, Decline). maild sends only that, and Google emails the organizer." },
+    "reply": { "type": "string", "enum": ["accepted", "tentative", "declined"], "description": "With pending: answer the invitation to it as the account's attendee (Mail's Accept, Maybe, Decline). maild sends only that, and Google emails the organizer. For an invitation with no Event (Google hides those from senders the account doesn't know), an app makes one with calendar primary, its uid and no eventId: maild finds the invitation by the uid, and the document becomes Google's copy." },
     "replySeries": { "type": "boolean", "description": "With reply: answer for every time of the repeating event, not this one alone." }
   },
   "$defs": {

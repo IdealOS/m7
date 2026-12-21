@@ -57,6 +57,11 @@ pub trait Calendars: Send + Sync {
     /// `email`: `response` is `accepted`, `tentative` or `declined`. Google
     /// tells the organizer. Google's `Event` ([`Error::NotFound`] if it's gone).
     fn respond(&self, cal: &str, id: &str, email: &str, response: &str) -> Result<Value>;
+    /// The events of calendar `cal` with iCalendar UID `uid`: a repeating one
+    /// itself, not its times (though those changed on their own are there too).
+    /// Unlike [`Self::events`], also invitations Google hides, from senders the
+    /// account doesn't know.
+    fn events_by_uid(&self, cal: &str, uid: &str) -> Result<Vec<Value>>;
 }
 
 /// What to PATCH to answer an invitation as `email`: only that attendee, with

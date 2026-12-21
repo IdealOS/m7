@@ -440,6 +440,9 @@ impl Shared {
             if let Err(e) = engine.prune().await {
                 log::info!("maild: removing old mail waits: {e}");
             }
+            if let Err(e) = engine.read_old_invites().await {
+                log::info!("maild: reading older invites waits: {e}");
+            }
             let _ = engine.note_stored().await;
         }
         let problem = result.as_ref().err().map(|e| e.to_string());

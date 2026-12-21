@@ -6,10 +6,12 @@
 import { buttonGroup, db, each, hstack, icon, label, memo, onCleanup, signal, vstack, type UiNode } from "@idealos/sdk";
 import {
   answerable,
+  answerableUnsynced,
   eventFor,
   inviteEventOf,
   inviteStatusText,
   inviteWhenText,
+  replyEvent,
   replyPatch,
   type Invite,
   type Response,
@@ -41,7 +43,7 @@ function card(invite: () => Invite): UiNode {
   const eventDocs = db.live({
     type: "Event",
     where: { uid },
-    fields: ["startMs", "attendees", "reply", "pending", "syncError", "recurringEventId"],
+    fields: ["startMs", "attendees", "reply", "pending", "syncError", "recurringEventId", "eventId"],
     limit: 500,
   });
   onCleanup(() => eventDocs.close());
@@ -49,16 +51,19 @@ function card(invite: () => Invite): UiNode {
   const [failure, setFailure] = signal("");
   const answer = (response: Response) => {
     const e = event();
-    if (!e) return;
     setFailure("");
-    db.update(e.id, replyPatch(invite(), e, response)).catch((err: Error) => setFailure(`Couldn't answer: ${err.message}`));
+    const made = e ? null : replyEvent(invite(), tz, response);
+    if (!e && !made) return;
+    const sent = e ? db.update(e.id, replyPatch(invite(), e, response)) : db.put("Event", made!);
+    sent.catch((err: Error) => setFailure(`Couldn't answer: ${err.message}`));
   };
   const when = () => inviteWhenText(invite(), tz);
   const organizer = () => {
     const o = invite().organizer;
     return o ? `From ${o.name ? `${o.name} <${o.address}>` : o.address}` : "";
   };
-  const status = () => failure() || inviteStatusText(invite(), event());
+  const status = () => failure() || inviteStatusText(invite(), event(), tz, Date.now());
+  const canAnswer = () => (event() ? answerable(invite()) : answerableUnsynced(invite(), tz, Date.now()));
   const cancelled = () => invite().method === "CANCEL" || invite().status === "CANCELLED";
   return vstack(
     { gap: 6, padding: [10, 12], class: "invite" },
@@ -78,7 +83,7 @@ function card(invite: () => Invite): UiNode {
     hstack(
       { gap: 10, align: "center", wrap: true },
       buttonGroup(
-        { hidden: () => !answerable(invite()) || event() === null },
+        { hidden: () => !canAnswer() },
         ...ANSWERS.map((a) => ({
           label: a.label,
           icon: a.icon,

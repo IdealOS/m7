@@ -101,6 +101,8 @@ struct Body {
     inline: Vec<Inline>,
     /// The first `text/calendar` part: a meeting invite (see ics.rs).
     calendar: Option<String>,
+    /// Or its `attachmentId` and Content-Type, when Gmail left its bytes out.
+    calendar_part: Option<(String, String)>,
 }
 
 /// A picture the HTML body shows by `cid:`: a part with a Content-ID.
@@ -151,13 +153,17 @@ fn walk(part: &Value, body: &mut Body, depth: u32) {
     let mime = part.get("mimeType").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
     let filename = part.get("filename").and_then(Value::as_str).unwrap_or("");
     let data = part.get("body").and_then(|b| b.get("data")).and_then(Value::as_str);
-    // An invite's calendar comes in the message (Gmail sends small parts'
-    // bytes along), as well as maybe an attachment.
-    if mime == "text/calendar"
-        && body.calendar.is_none()
-        && let Some(bytes) = data.and_then(unbase64)
-    {
-        body.calendar = Some(decode(&bytes, header(part, "Content-Type").unwrap_or("")));
+    // An invite's calendar. Gmail sends a part's bytes along only if it has no
+    // filename, and Google Calendar names its own (invite.ics), so those are
+    // fetched apart (see calendar_part).
+    if mime == "text/calendar" && body.calendar.is_none() && body.calendar_part.is_none() {
+        let kind = header(part, "Content-Type").unwrap_or("");
+        let id = part.get("body").and_then(|b| b.get("attachmentId")).and_then(Value::as_str);
+        if let Some(bytes) = data.and_then(unbase64) {
+            body.calendar = Some(decode(&bytes, kind));
+        } else if let Some(id) = id {
+            body.calendar_part = Some((id.to_owned(), kind.to_owned()));
+        }
     }
     if let Some(i) = inline_of(part, &mime) {
         if body.inline.len() < MAX_INLINE && (i.data.is_some() || i.part.is_some()) {
@@ -390,6 +396,20 @@ pub fn attachments(msg: &Value) -> Vec<Value> {
         walk(p, &mut body, 0);
     }
     body.attachments
+}
+
+/// The `attachmentId` and Content-Type of a Gmail message's invite, if it has
+/// one whose bytes Gmail left out: [`email_from`] can't read that one, so its
+/// bytes are fetched and read with [`invite_from`].
+pub fn calendar_part(msg: &Value) -> Option<(String, String)> {
+    let mut body = Body::default();
+    walk(msg.get("payload")?, &mut body, 0);
+    body.calendar_part
+}
+
+/// An `Email`'s `invite` from a calendar part's bytes and Content-Type.
+pub fn invite_from(bytes: &[u8], content_type: &str) -> Option<Value> {
+    crate::ics::invite_from(&decode(bytes, content_type)).map(Into::into)
 }
 
 /// An `Email` document's data for a Gmail message (`format=full`), or None if
@@ -797,6 +817,19 @@ mod tests {
         assert_eq!(e["invite"]["start"], "2026-12-11T17:30:00Z");
         assert_eq!(e["text"], "Lunch on Friday? It's my treat.", "the body is still the plain text");
         assert!(Value::from(email_from(&gmail_message()).unwrap()).get("invite").is_none());
+        assert_eq!(calendar_part(&msg), None, "nothing to fetch");
+
+        // As Google Calendar's own invitations come: named, so without its bytes.
+        let mut msg = gmail_message();
+        let kind = "text/calendar; charset=\"UTF-8\"; method=REQUEST";
+        msg["payload"]["parts"][0]["parts"].as_array_mut().unwrap().push(json!({
+            "mimeType": "text/calendar", "filename": "invite.ics",
+            "headers": [{"name": "Content-Type", "value": kind}],
+            "body": {"attachmentId": "A1", "size": ics.len()}
+        }));
+        assert!(Value::from(email_from(&msg).unwrap()).get("invite").is_none());
+        assert_eq!(calendar_part(&msg), Some(("A1".into(), kind.into())));
+        assert_eq!(invite_from(ics.as_bytes(), kind).unwrap()["uid"], "abc@google.com");
     }
 
     fn gmail_message() -> Value {
