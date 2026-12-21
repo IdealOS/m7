@@ -333,3 +333,30 @@ frames a row, kernel 6.18.65-v8, 51 °C. Run 1 agreed within 3%. Means in ms:
   chance there, and switching between the two ways made panning labels 6 ms slower.
 - The atlas takes 4 MB, or 16 MB once that's too small, and goes after 600 frames
   without use.
+
+## Zooming from kept curves, 2026-12-21 (#1128)
+
+A canvas being zoomed is now drawn from the cells kept before, scaled with
+bilinear filtering, so its shapes and text are a little soft while it moves; when it
+settles (150 ms after the last pinch) it's drawn sharp. A cell scaled past twice or
+half its size is drawn again on the way, up to a twelfth of a frame's area at a
+time. The "pinched" rows zoom from half to twice the size and back in 60 frames,
+starting from a canvas at rest. Two runs of `tools/pi-slug-bench 192.168.86.51
+--runs 1`, the first below; the second agreed as noted. Times in ms:
+
+| Zooming | curves, mean | worst | scaled, mean | worst | settling frame |
+|---|---:|---:|---:|---:|---:|
+| 300 px title | 17.6 | 35.1 | 4.5 | 18.1 | 6.9 |
+| shapes 26 px, filled (3,108) | 120.4 | 165.8 | 13.4 | 19.6 | 71.5 |
+| shapes 26 px, stroked (3,108) | 234.5 | 330.0 | 15.5 | 23.4 | 146.0 |
+| shapes 96 px, filled | 76.4 | 102.0 | 7.2 | 14.0 | 41.8 |
+| shapes 96 px, stroked | 136.4 | 186.6 | 7.8 | 15.9 | 78.6 |
+
+- **No frame of a zoom is over 33 ms.** The one after it is, on a canvas full of
+  shapes: settling draws every curve again at the new size, all in one frame (42 to
+  146 ms here). It could be spread over several, sharpening a part at a time.
+- **Zooming 3,000 labels draws in 20 ms, from 50.** Rects gain nothing, being
+  drawn no differently.
+- A canvas zoomed before anything of it was kept draws its first frame by curves,
+  keeping them as it goes, and is quick from the second.
+- Panning by parts of a pixel still draws by curves every frame.

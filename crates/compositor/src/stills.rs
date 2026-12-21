@@ -20,13 +20,54 @@
 //! - Its pixels are the ones the shader would have drawn: the cell is recorded
 //!   through the layer's own globals, with the viewport moved by whole pixels.
 
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::collections::HashMap as Map;
+use std::hash::{BuildHasherDefault, DefaultHasher, Hash, Hasher};
 
 use bytemuck::{Pod, Zeroable};
 
 use crate::curves::{CurveInstance, CurveKey};
 use crate::transform::Affine;
+
+/// Every curve in a frame is looked up, thousands of them, and nobody picks their
+/// keys to clash, so by a quick hash: each word mixed in by a multiply.
+#[derive(Default)]
+struct Quick(u64);
+
+impl Hasher for Quick {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for c in bytes.chunks(8) {
+            let mut word = [0; 8];
+            word[..c.len()].copy_from_slice(c);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+
+    fn write_u8(&mut self, v: u8) {
+        self.write_u64(v.into());
+    }
+
+    fn write_u16(&mut self, v: u16) {
+        self.write_u64(v.into());
+    }
+
+    fn write_u32(&mut self, v: u32) {
+        self.write_u64(v.into());
+    }
+
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+
+    fn write_usize(&mut self, v: usize) {
+        self.write_u64(v as u64);
+    }
+}
+
+type HashMap<K, V> = Map<K, V, BuildHasherDefault<Quick>>;
 
 /// The atlas's side, in texels: it starts small and grows once if it fills.
 const SIDES: [u32; 2] = [1024, 2048];
@@ -301,12 +342,12 @@ impl Stills {
             atlas: None,
             step: 0,
             rows: Rows::new(SIDES[0]),
-            cells: HashMap::new(),
-            latest: HashMap::new(),
+            cells: HashMap::default(),
+            latest: HashMap::default(),
             zooming: false,
             redrawn: 0,
-            seen: HashMap::new(),
-            through: HashMap::new(),
+            seen: HashMap::default(),
+            through: HashMap::default(),
             settled: None,
             frame: 0,
             last: 0,
@@ -469,7 +510,10 @@ impl Stills {
         let any_zoom = Key { linear: [0; 4], phase: [0; 2], ..key };
         // Zooming: from the cell there is, unless it's too far from this size and
         // there's time to draw it again.
-        let old = self.latest.get(&any_zoom).filter(|_| zooming && !self.cells.contains_key(&key)).copied();
+        let old = match zooming && !self.cells.contains_key(&key) {
+            true => self.latest.get(&any_zoom).copied(),
+            false => None,
+        };
         let mut stale = None;
         if let Some((was, zoom)) = old
             && let Some(c) = self.cells.get_mut(&was)
