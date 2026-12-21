@@ -97,6 +97,9 @@ function personOf(v: unknown): Person | null {
   return out;
 }
 
+/** A place on one line, for a row: Google puts its name and address on two. */
+export const oneLine = (place: string): string => place.trim().replace(/\s*\n\s*/g, ", ");
+
 export function eventOf(d: Doc): CalEvent {
   const x = d.data;
   return {
