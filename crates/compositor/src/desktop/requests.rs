@@ -119,6 +119,14 @@ impl Desktop {
                 log::info!("desktop: keys repeat after {} ms, {rate} times a second", delay.as_millis());
                 self.key_repeat = (delay, rate);
             }
+            Call::PointerMotion { motion } => {
+                log::info!(
+                    "desktop: the pointer's speed is {}, its acceleration {}",
+                    motion.speed.map_or("each device's own".to_owned(), |s| s.to_string()),
+                    motion.acceleration.map_or("each device's own".to_owned(), |a| format!("{a:?}")),
+                );
+                self.pointer_motion = motion;
+            }
             Call::CloseGrace { grace } => {
                 log::info!("desktop: apps have {} ms to close a window", grace.as_millis());
                 self.close_grace = grace;

@@ -1,10 +1,16 @@
-// The Mouse section's scroll speed and the Keyboard section's key repeat.
+// The Mouse section's scroll and pointer speeds and the Keyboard section's key repeat.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
   delayLabel,
+  pointerAccelerates,
+  pointerAcceleration,
+  pointerSpeed,
+  pointerSpeedLabel,
+  POINTER_SPEED_MAX,
+  POINTER_SPEED_MIN,
   rateLabel,
   repeatDelay,
   repeatRate,
@@ -31,6 +37,32 @@ test("the speed's label", () => {
   assert.equal(speedLabel(1), "1×");
   assert.equal(speedLabel(0.25), "0.25×");
   assert.equal(speedLabel(2.5), "2.5×");
+});
+
+test("the pointer's speed, within what the slider sets", () => {
+  assert.equal(pointerSpeed(undefined), 0, "unset: the usual speed");
+  assert.equal(pointerSpeed("fast"), 0);
+  assert.equal(pointerSpeed(Number.NaN), 0);
+  assert.equal(pointerSpeed(0.5), 0.5);
+  assert.equal(pointerSpeed(-5), POINTER_SPEED_MIN);
+  assert.equal(pointerSpeed(5), POINTER_SPEED_MAX);
+  assert.ok(POINTER_SPEED_MIN > -1, "never so slow the slider can't be dragged back");
+});
+
+test("the pointer speed's label", () => {
+  assert.equal(pointerSpeedLabel(0), "Usual");
+  assert.equal(pointerSpeedLabel(-0.04), "Usual");
+  assert.equal(pointerSpeedLabel(0.30000000000000004), "+0.3");
+  assert.equal(pointerSpeedLabel(-0.9), "−0.9");
+  assert.equal(pointerSpeedLabel(1), "+1.0");
+});
+
+test("the pointer accelerates unless it's flat", () => {
+  assert.equal(pointerAccelerates(undefined), true);
+  assert.equal(pointerAccelerates("adaptive"), true);
+  assert.equal(pointerAccelerates("flat"), false);
+  assert.equal(pointerAccelerates(pointerAcceleration(true)), true);
+  assert.equal(pointerAccelerates(pointerAcceleration(false)), false);
 });
 
 test("key repeat's delay and rate, read as the compositor reads them", () => {
