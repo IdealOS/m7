@@ -77,8 +77,10 @@ const RECORDS: usize = 256;
 /// While zooming, how much of a frame's area is drawn again in one frame, for cells
 /// scaled too far: this much of it by curves takes a Pi 4 about 14 ms.
 const REDRAWN: u64 = 12;
-/// The same once the view has stopped, when every frame draws that much.
+/// The same once the view has stopped, when every frame draws that much, and how
+/// many outlines: 128 small stroked ones take a Pi 4 about 12 ms.
 const SHARPENED: u64 = 24;
+const SHARPENED_RECORDS: usize = 128;
 /// How far a cell is scaled, up or down, before it's drawn again.
 const FAR: f32 = 2.0;
 /// How finely a place within a pixel is told apart.
@@ -260,6 +262,9 @@ pub(crate) struct Stills {
     latest: HashMap<Key, (Key, f32)>,
     /// A canvas is zooming in this frame, and texels drawn again for it.
     zooming: bool,
+    /// ...that has stopped, and whether it had in the frame before.
+    stopped: bool,
+    had_stopped: bool,
     redrawn: u64,
     /// How many of this frame's were drawn scaled that needn't stay so.
     soft: usize,
@@ -375,6 +380,8 @@ impl Stills {
             latest: HashMap::default(),
             old: None,
             zooming: false,
+            stopped: false,
+            had_stopped: false,
             redrawn: 0,
             soft: 0,
             seen: HashMap::default(),
@@ -437,6 +444,14 @@ impl Stills {
         self.redrawn = 0;
         self.soft = 0;
         let zooming = std::mem::take(&mut self.zooming);
+        let stopped = std::mem::take(&mut self.stopped);
+        let stops = stopped && !std::mem::replace(&mut self.had_stopped, stopped);
+        // All of it is about to be drawn again: in a new one, if this would fill up on
+        // the way.
+        let side = u64::from(self.rows.side);
+        if stops && zooming && self.rows.taken * 4 > side * side && !self.old_in_use() {
+            self.full = true;
+        }
         if !self.full {
             return;
         }
@@ -545,6 +560,7 @@ impl Stills {
         let stopped = zooming > 1;
         let zooming = zooming > 0 && upright;
         self.zooming |= zooming;
+        self.stopped |= zooming && stopped;
         let settled = self.settled((linear, [within(xf.e).1, within(xf.f).1]));
         if !zooming && !settled {
             return How::Curves;
@@ -637,9 +653,10 @@ impl Stills {
         let cell = if let Some(c) = self.cells.get_mut(&key) {
             c
         } else {
+            let records = if stopped { SHARPENED_RECORDS } else { RECORDS };
             // Zooming, one never kept is drawn by curves whether it's kept or not.
             let again = zooming || self.seen.insert(key, self.frame).is_some_and(|at| at != self.frame);
-            if !again || (self.recorded >= RECORDS && (!zooming || stale.is_some())) {
+            if !again || (self.recorded >= records && (!zooming || stale.is_some())) {
                 self.soft += usize::from(stale.is_some());
                 return stale.unwrap_or(How::Curves);
             }
