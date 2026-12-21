@@ -50,6 +50,7 @@ pub const FIELDS: &[&str] = &[
     "position",
     "width",
     "height",
+    "nextUp",
 ];
 
 /// What a sync did.
@@ -219,6 +220,38 @@ pub fn patch(old: &Map<String, Value>, new: &Map<String, Value>) -> Map<String, 
     p
 }
 
+/// The places of the episodes in Next up, by jid: 0 is the one to show first.
+type NextUp = HashMap<String, usize>;
+
+/// Ask the server what's next up. `None` if it couldn't say: a server that
+/// fails at this one still has a library to sync, and what was next up stays.
+async fn next_up(api: &Arc<dyn Api>, s: &Session) -> Result<Option<NextUp>, Stop> {
+    let (a, session) = (api.clone(), s.clone());
+    match blocking(move || a.next_up(&session)).await {
+        Ok(items) => Ok(Some(items.into_iter().enumerate().map(|(n, i)| (i.id, n)).collect())),
+        Err(api::Error::Denied) => Err(Stop::Server(api::Error::Denied)),
+        Err(e) => {
+            log::info!("jellyfind: the server couldn't say what's next up: {e}");
+            Ok(None)
+        }
+    }
+}
+
+/// Bring only `nextUp` up to date, as after an episode was watched: quicker
+/// than a sync, which reads every library.
+pub async fn refresh_next_up<D: Docs>(docs: &D, api: Arc<dyn Api>, s: &Session) -> Result<(), Stop> {
+    let Some(next) = next_up(&api, s).await? else { return Ok(()) };
+    for d in all_items(docs).await.map_err(Stop::Db)? {
+        let place = d.data.get("jid").and_then(Value::as_str).and_then(|jid| next.get(jid)).map(|n| json!(n));
+        if d.data.get("nextUp") != place.as_ref() {
+            let mut p = Map::new();
+            p.insert("nextUp".into(), place.unwrap_or(Value::Null));
+            docs.update(&d.id, p).await.map_err(Stop::Db)?;
+        }
+    }
+    Ok(())
+}
+
 /// A document's id, data and poster tag wanted, by jid, as the sync goes.
 struct Known {
     docs: HashMap<String, Doc>,
@@ -256,6 +289,7 @@ pub async fn sync<D: Docs>(
     let views = blocking(move || a.views(&session)).await.map_err(Stop::Server)?;
     let libraries: Vec<(&Item, Map<String, Value>)> =
         views.iter().filter_map(|v| library_data(v).map(|d| (v, d))).collect();
+    let next = next_up(&api, s).await?;
     let total = libraries.len() as u64;
     progress(0, total);
     for (n, (view, data)) in libraries.iter().enumerate() {
@@ -272,7 +306,14 @@ pub async fn sync<D: Docs>(
             }
             let got = page.items.len() as u32;
             for item in &page.items {
-                if let Some(d) = item_data(item, &view.id) {
+                if let Some(mut d) = item_data(item, &view.id) {
+                    let place = match &next {
+                        Some(next) => next.get(&item.id).map(|n| json!(n)),
+                        None => known.docs.get(&item.id).and_then(|d| d.data.get("nextUp").cloned()),
+                    };
+                    if let Some(place) = place {
+                        d.insert("nextUp".into(), place);
+                    }
                     keep(docs, &mut known, item, d, &mut summary).await?;
                 }
             }

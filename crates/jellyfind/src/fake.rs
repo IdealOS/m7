@@ -21,6 +21,8 @@ const TOKEN: &str = "fake-token";
 pub struct Fake {
     /// The libraries and their items.
     pub library: Mutex<Vec<(Item, Vec<Item>)>>,
+    /// The ids of the episodes next up, in order.
+    pub next: Mutex<Vec<String>>,
     /// Posters fetched.
     pub posters: AtomicUsize,
     /// Sign-outs.
@@ -111,6 +113,7 @@ impl Fake {
         ];
         Fake {
             library: Mutex::new(vec![(movies, films), (shows, tv), (music, Vec::new())]),
+            next: Mutex::new(vec!["e11".into()]),
             posters: AtomicUsize::new(0),
             logouts: AtomicUsize::new(0),
             reports: Mutex::new(Vec::new()),
@@ -169,6 +172,14 @@ impl Api for Fake {
         let total = items.len() as u32;
         let page = items.into_iter().skip(start as usize).take(limit as usize).collect();
         Ok(Page { items: page, total_record_count: total })
+    }
+
+    fn next_up(&self, s: &Session) -> Result<Vec<Item>> {
+        self.check(s)?;
+        let next = self.next.lock().expect("next").clone();
+        let lib = self.library.lock().expect("library");
+        let find = |id: &String| lib.iter().flat_map(|(_, items)| items).find(|i| &i.id == id).cloned();
+        Ok(next.iter().filter_map(find).collect())
     }
 
     fn poster(&self, s: &Session, id: &str, _tag: &str, _height: u32) -> Result<Vec<u8>> {

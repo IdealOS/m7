@@ -149,6 +149,9 @@ pub const ITEM_TYPES: &str = "Movie,Series,Season,Episode,Video";
 /// The fields asked for beyond the usual ones.
 pub const FIELDS: &str = "Overview,SortName,DateCreated,Width,Height";
 
+/// The most episodes asked for in Next up.
+pub const NEXT_UP: u32 = 50;
+
 /// The calls jellyfind makes. Blocking: run them off the bus's thread.
 pub trait Api: Send + Sync {
     /// The server's own name (`/System/Info/Public`), which also says it's Jellyfin.
@@ -159,6 +162,9 @@ pub trait Api: Send + Sync {
     fn views(&self, s: &Session) -> Result<Vec<Item>>;
     /// Items in `library`, from `start`, at most `limit`.
     fn items(&self, s: &Session, library: &str, start: u32, limit: u32) -> Result<Page>;
+    /// The episodes to watch next, one for each show under way, the show watched
+    /// last first. Ones already started are left out: they're to carry on with.
+    fn next_up(&self, s: &Session) -> Result<Vec<Item>>;
     /// An item's poster, `tag` being the one the item named, as a JPEG at most
     /// `height` pixels tall.
     fn poster(&self, s: &Session, id: &str, tag: &str, height: u32) -> Result<Vec<u8>>;
@@ -404,6 +410,16 @@ impl Api for Http {
         );
         let u = enc(&s.user_id);
         self.get_json(s, &format!("/Items?userId={u}&{q}"), &format!("/Users/{u}/Items?{q}"))
+    }
+
+    fn next_up(&self, s: &Session) -> Result<Vec<Item>> {
+        // The same path on every version; one that doesn't know EnableResumable ignores it.
+        let p = format!(
+            "/Shows/NextUp?userId={}&Limit={NEXT_UP}&EnableResumable=false&EnableImages=false",
+            enc(&s.user_id)
+        );
+        let page: Page = self.get_json(s, &p, &p)?;
+        Ok(page.items)
     }
 
     fn poster(&self, s: &Session, id: &str, tag: &str, height: u32) -> Result<Vec<u8>> {

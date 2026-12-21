@@ -428,8 +428,27 @@ impl Shared {
             if !patch.is_empty() {
                 self.docs.update(&doc.id, patch).await.map_err(|e| error(code::UNREACHABLE, e))?;
             }
+            // The show has moved on: what's next up now?
+            if doc.data.get("kind").and_then(Value::as_str) == Some("episode") {
+                self.next_up_changed(&kept).await;
+            }
         }
         Ok(())
+    }
+
+    /// Read what's next up again. A sync under way may have read it already, so
+    /// another follows it instead.
+    async fn next_up_changed(&self, kept: &Kept) {
+        let Ok(_busy) = self.busy.try_lock() else {
+            self.wake.notify_one();
+            return;
+        };
+        if self.kept.borrow().as_ref() != Some(kept) {
+            return;
+        }
+        if let Err(e) = sync::refresh_next_up(&self.docs, self.api.clone(), &kept.session()).await {
+            log::info!("jellyfind: couldn't read what's next up: {e}");
+        }
     }
 
     async fn handle(&self, from: Option<&Sender>, method: &str, params: Value) -> Result<Value, BusError> {

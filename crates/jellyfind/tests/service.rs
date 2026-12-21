@@ -127,6 +127,8 @@ async fn a_library_is_synced_and_forgotten() {
                 (&json!("show"), &json!("s1"), &json!(2))
             );
             assert_eq!(by_jid(&items, "lib-shows").data["collection"], "tvshows");
+            assert_eq!(by_jid(&items, "e11").data["nextUp"], 0);
+            assert!(ep.data.get("nextUp").is_none());
             // Every item has its poster, a blob the database holds.
             assert_eq!(fake.posters.load(Ordering::Relaxed), 13);
             for d in &items {
@@ -273,6 +275,15 @@ async fn an_item_is_played_and_the_server_told() {
             call(&c, "stopped", json!({"item": "e11", "position": 10.0, "paused": true})).await.unwrap();
             let last = fake.reports.lock().unwrap().last().unwrap().1.clone();
             assert_eq!(last["PlayMethod"], "Transcode");
+
+            // An episode watched to its end: the next one is next up at once, without a sync.
+            *fake.next.lock().unwrap() = vec!["e12".into()];
+            call(&c, "play", json!({"item": "e11"})).await.unwrap();
+            call(&c, "stopped", json!({"item": "e11", "position": 2519.0, "paused": false})).await.unwrap();
+            let items = docs(&c, ITEM_TYPE).await;
+            assert_eq!(by_jid(&items, "e11").data["played"], true);
+            assert!(by_jid(&items, "e11").data.get("nextUp").is_none());
+            assert_eq!(by_jid(&items, "e12").data["nextUp"], 0);
         })
         .await;
 }
