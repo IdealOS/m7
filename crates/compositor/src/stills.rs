@@ -77,6 +77,8 @@ const RECORDS: usize = 256;
 /// While zooming, how much of a frame's area is drawn again in one frame, for cells
 /// scaled too far: this much of it by curves takes a Pi 4 about 14 ms.
 const REDRAWN: u64 = 12;
+/// The same once the view has stopped, when every frame draws that much.
+const SHARPENED: u64 = 24;
 /// How far a cell is scaled, up or down, before it's drawn again.
 const FAR: f32 = 2.0;
 /// How finely a place within a pixel is told apart.
@@ -617,7 +619,8 @@ impl Stills {
                 own: [if paint == 0 { 0.0 } else { 1.0 }, 0.0, 0.0, 0.0],
             };
             let scaled = How::Scaled(scaled, from);
-            let time = self.redrawn < u64::from(size.0) * u64::from(size.1) / REDRAWN;
+            let share = if stopped { SHARPENED } else { REDRAWN };
+            let time = self.redrawn < u64::from(size.0) * u64::from(size.1) / share;
             if self.full {
                 // Sharp in the next atlas, unless this one is the next already.
                 self.soft += usize::from(!stopped || !self.old_in_use());
