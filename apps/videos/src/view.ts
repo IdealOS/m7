@@ -82,12 +82,17 @@ export function playerView(player: Player, title: () => string, size: () => { wi
           group(
             { w: () => shown().w, h: () => shown().h },
             surface({ service: "video", id: id(), x: 0, y: 0, w: () => shown().w, h: () => shown().h, input: false }),
-            hstack(
-              { x: 0, y: 0, w: () => shown().w, h: () => shown().h, align: "center", justify: "center", hidden: () => !player.buffering() },
-              vstack(
-                { class: "buffering", padding: 12, gap: 8, align: "center" },
-                label({ text: "Buffering…", color: "#ffffff", weight: "bold" }),
-                progress({ value: null, w: 120 }),
+            // Faded as one, which draws it over the video: a window's plain
+            // boxes go under its pictures.
+            group(
+              { x: 0, y: 0, w: () => shown().w, h: () => shown().h, opacity: 0.85, hidden: () => !player.buffering() },
+              hstack(
+                { x: 0, y: 0, w: () => shown().w, h: () => shown().h, align: "center", justify: "center" },
+                vstack(
+                  { class: "buffering", padding: 12, gap: 8, align: "center" },
+                  label({ text: "Buffering…", color: "#ffffff", weight: "bold" }),
+                  progress({ value: null, w: 120 }),
+                ),
               ),
             ),
           ),

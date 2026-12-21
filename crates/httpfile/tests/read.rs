@@ -93,7 +93,12 @@ fn data(len: usize) -> Arc<Vec<u8>> {
     Arc::new((0..len).map(|i| (i * 7 + i / 251) as u8).collect())
 }
 
-const FAST: Config = Config { connect: Duration::from_secs(5), stall: Duration::from_secs(5), retries: 3 };
+const FAST: Config = Config {
+    connect: Duration::from_secs(5),
+    reconnect: Duration::from_secs(5),
+    stall: Duration::from_secs(5),
+    retries: 3,
+};
 
 #[test]
 fn it_reads_straight_through() {

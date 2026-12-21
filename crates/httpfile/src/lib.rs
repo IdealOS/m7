@@ -87,6 +87,10 @@ impl Waiting {
 pub struct Config {
     /// Connecting, and the server answering a request.
     pub connect: Duration,
+    /// Connecting again, while reading: shorter, so that once a network that was
+    /// lost is back a new try finds it soon, rather than the last one's next packet,
+    /// each sent twice as long after the one before.
+    pub reconnect: Duration,
     /// How long a read waits for bytes before it fails.
     pub stall: Duration,
     /// Tries at a request before giving up: each failure waits a little longer.
@@ -95,7 +99,12 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config { connect: Duration::from_secs(10), stall: Duration::from_secs(30), retries: 5 }
+        Config {
+            connect: Duration::from_secs(10),
+            reconnect: Duration::from_secs(3),
+            stall: Duration::from_secs(30),
+            retries: 10,
+        }
     }
 }
 
@@ -136,10 +145,11 @@ fn shown(url: &str) -> &str {
 }
 
 /// An agent that finds `.local` names (a Jellyfin server at `tv.local`) over mDNS.
-fn agent(config: &Config) -> ureq::Agent {
+/// It waits `connect` for a connection.
+fn agent(config: &Config, connect: Duration) -> ureq::Agent {
     mdns::agent(
         ureq::Agent::config_builder()
-            .timeout_connect(Some(config.connect))
+            .timeout_connect(Some(connect))
             .timeout_recv_response(Some(config.connect))
             .http_status_as_error(false)
             .user_agent("idealos-httpfile")
@@ -183,8 +193,8 @@ impl HttpFile {
     }
 
     pub fn open_with(url: &str, config: Config) -> Result<HttpFile, String> {
-        let agent = agent(&config);
-        let first = get_from(&agent, url, 0)?;
+        let first = get_from(&agent(&config, config.connect), url, 0)?;
+        let agent = agent(&config, config.reconnect);
         let len = length_of(&first).ok_or_else(|| format!("{} doesn't say how long it is", shown(url)))?;
         let shared: Shared = Arc::default();
         let (s, u, c) = (shared.clone(), url.to_owned(), config.clone());
@@ -356,14 +366,16 @@ fn fetch(
         // Read, without the lock.
         let got = match &mut body {
             Some((at, reader)) if *at == from => reader.read(&mut chunk).map_err(|e| e.to_string()),
-            _ => match get_from(&agent, &url, from) {
-                Ok(resp) => {
+            _ => match (Instant::now(), get_from(&agent, &url, from)) {
+                (asked, Ok(resp)) => {
                     let mut reader = resp.into_body().into_reader();
                     let r = reader.read(&mut chunk).map_err(|e| e.to_string());
+                    let ms = asked.elapsed().as_millis();
+                    log::debug!("httpfile: a request from byte {from} gave its first bytes in {ms} ms");
                     body = Some((from, reader));
                     r
                 }
-                Err(e) => Err(e),
+                (_, Err(e)) => Err(e),
             },
         };
         let mut s = lock.lock().expect("httpfile state");
@@ -404,6 +416,6 @@ fn fetch(
             continue;
         }
         drop(s);
-        std::thread::sleep(Duration::from_millis(200 * u64::from(failures)));
+        std::thread::sleep(Duration::from_millis(200 * u64::from(failures.min(5))));
     }
 }

@@ -466,6 +466,7 @@ dependencies = [
  "db",
  "dbd",
  "httpfile",
+ "keyframes",
  "libc",
  "log",
  "protocol",
@@ -3969,6 +3970,13 @@ checksum = "d8f198d1db720e4940b5a493201d199d9f24f568f8f746bd13706243a2f71598"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
+]
+
+[[package]]
+name = "keyframes"
+version = "0.1.0"
+dependencies = [
+ "symphonia 0.6.1",
 ]
 
 [[package]]
@@ -8956,6 +8964,7 @@ dependencies = [
  "dbd",
  "httpfile",
  "jpeg-encoder",
+ "keyframes",
  "libc",
  "log",
  "protocol",

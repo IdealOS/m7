@@ -39,7 +39,11 @@ pub struct Track {
 impl Track {
     /// Read `file`'s format and get ready to decode it.
     pub fn open(source: impl symphonia::core::io::MediaSource + 'static) -> Result<Track, String> {
-        let mss = MediaSourceStream::new(Box::new(source), Default::default());
+        let mut source: Box<dyn symphonia::core::io::MediaSource> = Box::new(source);
+        if source.is_seekable() {
+            source = keyframes::readable(source).map_err(|e| e.to_string())?;
+        }
+        let mss = MediaSourceStream::new(source, Default::default());
         let reader = symphonia::default::get_probe()
             .probe(&Hint::new(), mss, FormatOptions::default(), MetadataOptions::default())
             .map_err(|e| format!("not audio symphonia can read: {e}"))?;

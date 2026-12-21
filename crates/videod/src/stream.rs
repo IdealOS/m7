@@ -2,8 +2,11 @@
 //! raw H.264 kind ([`Stream`]), the blob's bytes mapped read-only and cut into
 //! access units. Containers are [`crate::container`]'s.
 
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::ops::{Deref, Range};
 use std::os::fd::{AsRawFd, OwnedFd};
+use std::sync::{Arc, Mutex};
 
 /// A blob's bytes, mapped read-only for as long as it's played.
 pub struct Blob {
@@ -93,12 +96,41 @@ impl Drop for Blob {
     }
 }
 
+/// When the pictures given to the decoder are shown, in nanoseconds: a film's
+/// needn't be a fixed time apart (one from a DVD is often 24 a second in parts
+/// and 30 in others). They go in as they're decoded, B-frames out of order, and
+/// the decoder gives a picture out only once it has all those shown before it: so
+/// the earliest here is the time of the next picture out.
+#[derive(Default)]
+pub struct Times(Mutex<BinaryHeap<Reverse<u64>>>);
+
+impl Times {
+    pub fn push(&self, secs: f64) {
+        self.0.lock().unwrap().push(Reverse((secs.max(0.0) * 1e9).round() as u64));
+    }
+
+    /// The time of the next picture out of the decoder, in seconds.
+    pub fn pop(&self) -> Option<f64> {
+        self.0.lock().unwrap().pop().map(|Reverse(ns)| ns as f64 / 1e9)
+    }
+
+    /// A seek: the pictures in the decoder never come out.
+    pub fn clear(&self) {
+        self.0.lock().unwrap().clear();
+    }
+}
+
 /// A video's access units (one picture each), in the order they're decoded.
 pub trait Demux: Send {
     /// How many frames it has.
     fn frames(&self) -> u32;
     /// Frames a second.
     fn frame_rate(&self) -> f64;
+    /// When each picture given with [`Demux::next_unit`] is shown, if the file
+    /// says so reliably; if not, they're [`Demux::frame_rate`] apart.
+    fn times(&self) -> Option<Arc<Times>> {
+        None
+    }
     /// The next access unit as Annex B, with the parameter sets in front of the
     /// first and of the first after a seek; `None` at the end.
     fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String>;

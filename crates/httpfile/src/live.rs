@@ -31,7 +31,10 @@ impl HttpStream {
 
     /// GET `url`, and read its body on a thread of its own.
     pub fn open_with(url: &str, config: Config) -> Result<HttpStream, String> {
-        let resp = agent(&config).get(url).call().map_err(|e| format!("reading {}: {e}", shown(url)))?;
+        let resp = agent(&config, config.connect)
+            .get(url)
+            .call()
+            .map_err(|e| format!("reading {}: {e}", shown(url)))?;
         let status = resp.status().as_u16();
         if status != 200 {
             return Err(format!("{} answered {status}", shown(url)));
