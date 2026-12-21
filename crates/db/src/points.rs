@@ -10,7 +10,8 @@
 //! Points are kept in a file of their own ([`FILE`]), so damage to the database
 //! leaves them. Blobs aren't copied, being immutable files already: a point lists
 //! those its documents refer to, and history compaction keeps them while it does
-//! ([`Points::held_blobs`]).
+//! ([`Points::held_blobs`]). A document erased for good leaves the points too
+//! ([`crate::erase()`]).
 //!
 //! [`Store::go_back`] puts documents back as they were in a point, as one ordinary
 //! change set: undoable, synced like any edit, and with mail left alone.
@@ -18,15 +19,16 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 
+use crate::erase::{SeenBlobs, needed};
 use crate::export::{DocParts, Read};
 use crate::import::{assemble, hold_unsent, insert_doc};
 use crate::retention::DAY_MS;
 use crate::{
     Before, Error, Result, Store, change_set, delete_row, invalid, load, log_change, log_state, loro_json,
-    now_ms, restore_row, sha256, sync, write_tx,
+    now_ms, refs, restore_row, sha256, sync, write_tx,
 };
 
 /// The file restore points are kept in.
@@ -171,10 +173,9 @@ impl Points {
         // Never before the newest, whatever the clock says: the time is its name.
         let taken = newest.map_or(now, |n| now.max(n.taken + 1));
         let info = PointInfo { taken, change_set, docs: body.docs.len() as u64 };
-        let json = serde_json::to_vec(&body).map_err(|e| Error::Invalid(e.to_string()))?;
         tx.execute(
             "INSERT INTO points (taken, change_set, docs, body) VALUES (?1, ?2, ?3, ?4)",
-            params![taken, change_set, info.docs as i64, lz4_flex::compress_prepend_size(&json)],
+            params![taken, change_set, info.docs as i64, pack_body(&body)?],
         )?;
         tx.commit()?;
         Ok(Some(info))
@@ -197,37 +198,12 @@ impl Points {
         let wanted = |id: &String| only.is_none_or(|ids| ids.contains(id));
         let mut out = Vec::new();
         for e in body.docs.into_iter().filter(|e| wanted(&e.id)) {
-            let mut pieces = e.pieces.iter().map(|hash| self.piece(hash));
-            let snapshot = pieces
-                .next()
-                .unwrap_or_else(|| invalid(format!("restore point {taken} has nothing for {}", e.id)))?;
-            out.push(DocParts {
-                changes: pieces.collect::<Result<_>>()?,
-                snapshot,
-                id: e.id,
-                doc_type: e.doc_type,
-                created: e.created,
-                updated: e.updated,
-                creator: e.creator,
-            });
+            out.push(read_doc(&self.conn, e)?);
         }
         if let Some(id) = only.and_then(|ids| ids.iter().find(|id| !out.iter().any(|d| d.id == **id))) {
             return Err(Error::NotFound(format!("document {id} in restore point {taken}")));
         }
         Ok(out)
-    }
-
-    fn piece(&self, hash: &str) -> Result<Vec<u8>> {
-        let data: Option<Vec<u8>> = self
-            .conn
-            .prepare_cached("SELECT data FROM pieces WHERE hash = ?1")?
-            .query_row([hash], |r| r.get(0))
-            .optional()?;
-        let piece = data.and_then(|d| lz4_flex::decompress_size_prepended(&d).ok());
-        match piece {
-            Some(p) if sha256::hex(&p) == hash => Ok(p),
-            _ => invalid(format!("restore point data {hash} is missing or damaged")),
-        }
     }
 
     /// Every blob a point needs.
@@ -270,10 +246,153 @@ impl Points {
         Ok(old.len())
     }
 
+    /// Take the documents `ids`, erased in the transaction on `db`, out of every
+    /// point, with the pieces only they needed. `used` holds the blobs they used, as
+    /// far as `db` knows; those they used in a point are added. Nothing is written
+    /// until [`Forgotten::commit`].
+    pub(crate) fn forget(
+        &mut self,
+        db: &Connection,
+        ids: &HashSet<&str>,
+        used: &mut HashSet<String>,
+    ) -> Result<Forgotten<'_>> {
+        let list = self.list()?;
+        let tx = self.conn.transaction()?;
+        let mut seen = SeenBlobs::new();
+        let mut pieces = HashSet::new();
+        for p in &list {
+            for e in read_body(&tx, p.taken)?.docs.into_iter().filter(|e| ids.contains(e.id.as_str())) {
+                // One too damaged to read says nothing of its blobs, and goes all the same.
+                used.extend(entry_blobs(&tx, &e, &mut seen).iter().flatten().cloned());
+                pieces.extend(e.pieces);
+            }
+        }
+        let mut loose = HashSet::new();
+        for hash in used.iter() {
+            if !needed(db, hash)? {
+                loose.insert(hash.clone());
+            }
+        }
+        let mut held = HashSet::new();
+        for p in &list {
+            let mut body = read_body(&tx, p.taken)?;
+            let before = (body.docs.len(), body.blobs.len());
+            body.docs.retain(|e| !ids.contains(e.id.as_str()));
+            // A point lists its blobs, not whose they are. Which of the loose ones its
+            // other documents use, only those documents say.
+            let listed: HashSet<&String> = body.blobs.iter().filter(|h| loose.contains(*h)).collect();
+            let mut wanted = HashSet::new();
+            if !listed.is_empty() {
+                for e in &body.docs {
+                    // As it was in the point, it uses none of them: `db` would need them.
+                    if same_now(db, e)? {
+                        continue;
+                    }
+                    match entry_blobs(&tx, e, &mut seen) {
+                        Some(blobs) => wanted.extend(blobs.iter().filter(|h| listed.contains(h)).cloned()),
+                        // Unreadable: it may use any.
+                        None => wanted.extend(listed.iter().map(|h| h.to_string())),
+                    }
+                }
+            }
+            body.blobs.retain(|h| !loose.contains(h) || wanted.contains(h));
+            held.extend(wanted);
+            for hash in body.docs.iter().flat_map(|e| &e.pieces) {
+                pieces.remove(hash);
+            }
+            if (body.docs.len(), body.blobs.len()) != before {
+                tx.execute(
+                    "UPDATE points SET docs = ?2, body = ?3 WHERE taken = ?1",
+                    params![p.taken, body.docs.len() as i64, pack_body(&body)?],
+                )?;
+            }
+        }
+        let mut bytes = 0;
+        for hash in pieces {
+            let size: Option<i64> = tx
+                .prepare_cached("DELETE FROM pieces WHERE hash = ?1 RETURNING length(data)")?
+                .query_row([hash], |r| r.get(0))
+                .optional()?;
+            bytes += size.unwrap_or(0) as u64;
+        }
+        Ok(Forgotten { tx, held, bytes })
+    }
+
     /// Bytes the points take on disk.
     pub fn bytes(&self) -> Result<u64> {
         crate::file_bytes(&self.conn)
     }
+
+    #[cfg(test)]
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.conn
+    }
+}
+
+/// Documents taken out of every point ([`Points::forget`]), once committed.
+pub(crate) struct Forgotten<'a> {
+    tx: Transaction<'a>,
+    /// The blobs they used that other documents in a point still need.
+    pub held: HashSet<String>,
+    /// Bytes of the pieces only they needed.
+    pub bytes: u64,
+}
+
+impl Forgotten<'_> {
+    pub fn commit(self) -> Result<()> {
+        Ok(self.tx.commit()?)
+    }
+}
+
+/// Whether the document in entry `e` is live in `db` and hasn't changed since.
+fn same_now(db: &Connection, e: &Entry) -> Result<bool> {
+    Ok(db
+        .prepare_cached("SELECT 1 FROM documents WHERE id = ?1 AND updated = ?2 AND deleted IS NULL")?
+        .exists(params![e.id, e.updated])?)
+}
+
+/// The blobs the document in entry `e` refers to, or none if it can't be read.
+fn entry_blobs<'a>(conn: &Connection, e: &Entry, seen: &'a mut SeenBlobs) -> &'a Option<HashSet<String>> {
+    seen.entry(e.pieces.clone()).or_insert_with(|| {
+        let doc = read_doc(conn, e.clone()).and_then(|parts| assemble(&parts)).ok()?;
+        let found = refs::find(&serde_json::Value::Object(loro_json::read(&doc))).ok()?;
+        let hash = |r| if let refs::Ref::Blob { hash, .. } = r { Some(hash) } else { None };
+        Some(found.into_iter().filter_map(hash).collect())
+    })
+}
+
+/// The document in entry `e`, each piece checked against its hash.
+fn read_doc(conn: &Connection, e: Entry) -> Result<DocParts> {
+    let mut pieces = e.pieces.iter().map(|hash| read_piece(conn, hash));
+    let snapshot =
+        pieces.next().unwrap_or_else(|| invalid(format!("the restore point has nothing for {}", e.id)))?;
+    Ok(DocParts {
+        changes: pieces.collect::<Result<_>>()?,
+        snapshot,
+        id: e.id,
+        doc_type: e.doc_type,
+        created: e.created,
+        updated: e.updated,
+        creator: e.creator,
+    })
+}
+
+fn read_piece(conn: &Connection, hash: &str) -> Result<Vec<u8>> {
+    let data: Option<Vec<u8>> = conn
+        .prepare_cached("SELECT data FROM pieces WHERE hash = ?1")?
+        .query_row([hash], |r| r.get(0))
+        .optional()?;
+    let piece = data.and_then(|d| lz4_flex::decompress_size_prepended(&d).ok());
+    match piece {
+        Some(p) if sha256::hex(&p) == hash => Ok(p),
+        _ => invalid(format!("restore point data {hash} is missing or damaged")),
+    }
+}
+
+/// `body` as it's stored.
+fn pack_body(body: &Body) -> Result<Vec<u8>> {
+    let json = serde_json::to_vec(body).map_err(|e| Error::Invalid(e.to_string()))?;
+    Ok(lz4_flex::compress_prepend_size(&json))
 }
 
 fn read_body(conn: &Connection, taken: i64) -> Result<Body> {

@@ -84,7 +84,8 @@ struct Args {
 /// Command-V (a clipboard item, but a picture's or a file's `"file": "a.jpg"`,
 /// beside the setup file, stands for `"blob"`, its hash: a document in `docs` must hold
 /// the same file, so db has it), `{"hover": "..."}` leaves the pointer over the text that
-/// says it, last of all;
+/// says it, last of all; `{"menu": "..."}` right-clicks the text that says it, opening
+/// its context menu, whose items the next steps can click;
 /// `{"open": "..."}`, last of all too, clicks it and leaves what that opens (a
 /// select's menu) open.
 ///
@@ -149,6 +150,8 @@ enum Step {
     Type(String),
     /// Press a key that types nothing (an arrow key, Enter).
     Press(Key),
+    /// Right-click the text that says it.
+    Menu(String),
     /// Put this on the clipboard, and paste it.
     Paste(protocol::Clipboard),
     /// Leave the pointer over the text that says it, to show a hover look.
@@ -213,10 +216,13 @@ impl Setup {
                 _ if v.get("hover").and_then(Value::as_str).is_some() => {
                     Ok(Step::Hover(v["hover"].as_str().unwrap_or_default().to_owned()))
                 }
+                _ if v.get("menu").and_then(Value::as_str).is_some() => {
+                    Ok(Step::Menu(v["menu"].as_str().unwrap_or_default().to_owned()))
+                }
                 _ if v.get("open").and_then(Value::as_str).is_some() => {
                     Ok(Step::Open(v["open"].as_str().unwrap_or_default().to_owned()))
                 }
-                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"paste\": {...}}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
+                _ => Err(at(&"a step is text to click, {\"type\": \"...\"}, {\"key\": \"...\"}, {\"menu\": \"...\"}, {\"paste\": {...}}, {\"hover\": \"...\"} or {\"open\": \"...\"}")),
             })
             .collect::<Result<_, _>>()?;
         let mail = match file.get("mail") {
@@ -404,6 +410,17 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             Step::Click(label) => {
                 let r = find_text(&mut desktop, &bridge, label)?;
                 click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
+            }
+            Step::Menu(label) => {
+                let r = find_text(&mut desktop, &bridge, label)?;
+                let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+                for input in [
+                    Input::MotionTo { x, y },
+                    Input::Secondary { pressed: true },
+                    Input::Secondary { pressed: false },
+                ] {
+                    bridge.send(desktop.input(input).1);
+                }
             }
             // Last of all, once the window has its final size.
             Step::Hover(label) => hover = Some(label),

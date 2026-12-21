@@ -17,6 +17,12 @@ const CLEARED: Record<keyof Required<Rule>, null> = {
   limit: null,
 };
 
+/** Songs to delete for good, if the listener says so. */
+export interface Erasing {
+  name: string;
+  trackIds: readonly string[];
+}
+
 export interface Collection {
   /** The listener's playlists (not the built-in ones), by name. */
   playlists(): Playlist[];
@@ -41,6 +47,12 @@ export interface Collection {
   /** Delete songs from the library; `name` is what the notice calls them. */
   deleteTracks(name: string, trackIds: readonly string[]): void;
   restore(): void;
+  /** Ask whether to delete songs for good, which `eraseDialog` does; `name` is
+   * what it calls them. */
+  askErase(name: string, trackIds: readonly string[]): void;
+  /** What's being asked about, or null. */
+  erasing(): Erasing | null;
+  stopErasing(): void;
 }
 
 export function collection(): Collection {
@@ -48,6 +60,7 @@ export function collection(): Collection {
   onCleanup(() => docs.close());
   const [problem, setProblem] = signal("");
   const [deleted, setDeleted] = signal<{ name: string; changeSets: number[] } | null>(null);
+  const [erasing, setErasing] = signal<Erasing | null>(null);
   const fail = (e: Error) => setProblem(e.message);
   const save = (id: string, patch: Record<string, unknown>) => {
     setProblem("");
@@ -101,5 +114,10 @@ export function collection(): Collection {
       setDeleted(null);
       void Promise.all(d.changeSets.map((n) => db.undo(n))).catch(fail);
     },
+    askErase: (name, trackIds) => {
+      if (trackIds.length > 0) setErasing({ name, trackIds });
+    },
+    erasing,
+    stopErasing: () => setErasing(null),
   };
 }

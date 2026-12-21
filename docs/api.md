@@ -60,6 +60,7 @@ lives in blobs, named by their SHA-256.
 | `update` | `{id, patch}` (a JSON merge patch) | the document |
 | `splice` | `{id, path, at, delete, insert}` | `{change_set}`: an edit to a text field, as collaborative text |
 | `delete` | `{id}` | `{change_set}`: its history stays, and `undo` of that brings it back |
+| `erase` | `{ids, dry_run?}` | `{docs, bytes, blobs, blob_bytes}`: documents gone for good, with their files (below); with `dry_run`, what that would free |
 | `query` | a query (below) | `{docs}` |
 | `search` | `{text, type?, limit?}` | `{docs}`: every word matches |
 | `watch` | a query, streamed | the result, then each change: `{kind: "initial", docs}`, then `{kind: "diff", added, changed, removed, order?}` |
@@ -113,6 +114,17 @@ to try again, which looks for it in Gmail first.
 **Deleted documents** keep their state and history, so a delete can be undone.
 Deleted mail (Email, Thread, Label and MailAccount) is the exception: Gmail has it,
 so dbd erases it for good a week after it was deleted.
+
+**Erasing** (`erase`) is for getting the space back, which deleting doesn't: a deleted
+document's history keeps its blobs. It removes documents by id, live or already
+deleted, with every version (pinned ones too), takes them out of this device's restore
+points, and deletes at once the blob files nothing else needs: no other document, kept
+version, cache entry or document in a restore point. It can't be undone. Up to 1,000
+ids at a time, and either all go or none. An app may erase what it may delete; of
+deleted documents, those it made, or any of a type it may write without a filter.
+Types this device syncs are refused, since a delete travels in the document itself:
+erased here, it would stay on the other devices. Backups already on a drive or the
+backup server keep what they hold.
 
 **System types** have JSON Schemas (`schemas/`): Album, App, Contact, Email, Image,
 Message, Playlist, Setting, Sound, StyleSheet, TextDocument and Track. Writes of those types are

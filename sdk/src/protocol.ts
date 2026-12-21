@@ -1299,6 +1299,29 @@ export type Entry = {
   modified?: number | null;
 };
 
+/**
+ * Params of `erase`: documents to remove for good, live or already deleted, at
+ * most `MAX_ERASE`. All of them go, or none if one can't.
+ */
+export type EraseParams = {
+  ids: string[];
+  /** Change nothing, and answer with what erasing them now would free. */
+  dry_run?: boolean;
+};
+
+/** Result of `erase`: what went, or would. */
+export type EraseResult = {
+  docs: number;
+  /**
+   * Bytes freed inside the database and restore points, for other documents to
+   * use: the files keep their size.
+   */
+  bytes: number;
+  /** Blob files deleted, and their bytes, free on the disk. */
+  blobs: number;
+  blob_bytes: number;
+};
+
 /** One post as a timeline shows it. */
 export type FeedPost = {
   /** Its `at://` URI. */

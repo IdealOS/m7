@@ -17,7 +17,8 @@
 //! The kept versions cover every state a document was in during the last
 //! `keep_all`, so undoing a recent change never finds a blob missing; a restore
 //! point's blobs are held for it (see `points`). A deleted document
-//! keeps its last version (for undo), so it keeps its blobs too.
+//! keeps its last version (for undo), so it keeps its blobs too, until it's erased
+//! (see `erase`).
 //!
 //! The Pi has no clock that survives power-off: until the network sets the time,
 //! timestamps can be in 1970. Versions and blobs dated before [`CLOCK_FLOOR`] are
