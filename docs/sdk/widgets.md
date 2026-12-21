@@ -736,6 +736,11 @@ export default () =>
 | `skew_y` | `Prop<number>` | Slant its horizontals, in degrees. |
 | `origin_x` | `Prop<number>` | The point it turns and scales about, as a fraction of its size: the middle (0.5) unless set. |
 | `origin_y` | `Prop<number>` | The point it turns and scales about, down from its top, as a fraction of its height (0.5 unless set). |
+| `opacity` | `Prop<number>` | Fade the group, 0 to 1, as one thing: what overlaps in it doesn't show through itself. A group with this or any effect below is drawn into a texture first, kept until something in it changes. |
+| `clip_path` | `Prop<string \| null>` | Show the group only inside this shape: SVG path data, from the group's top left. |
+| `clip_rule` | `Prop<"nonzero" \| "evenodd">` | What's inside a `clip_path` that crosses itself: `nonzero` unless set. |
+| `mask` | `Prop<"none" \| "alpha" \| "luminance">` | Make the group's first child its mask, which isn't drawn: the rest show as much as it's opaque (`alpha`), or as it's light (`luminance`). |
+| `blend` | `Prop<"normal" \| "multiply" \| "screen" \| "overlay" \| "darken" \| "lighten">` | Mix the group's colours with what's under it, as CSS's `mix-blend-mode`: with what's drawn before it in the nearest group with an effect, canvas or window. That's drawn into a texture too, so a canvas is cheaper to blend in than a whole window. |
 
 ### canvas
 

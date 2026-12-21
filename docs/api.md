@@ -1634,6 +1634,21 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   from its glyphs' outlines, so it's sharp at any angle. Widgets work through
   it too: a slider in a turned group follows the pointer along its turned track,
   and a click in a text field on a zoomed canvas lands on the letter under it.
+- **Group effects**: a `group` can be drawn as one thing and then faded, cut or
+  mixed. `opacity` (0 to 1) fades it without what overlaps in it showing through
+  itself, and can move with a `transition`. `clip_path` (SVG path data from the
+  group's top left, at most 256 KB, with `clip_rule` `nonzero` or `evenodd`)
+  shows it only inside a shape. `mask: "alpha"` or `"luminance"` takes the
+  group's first child as its mask: that child isn't drawn, and the rest show as
+  much as it's opaque, or light. `blend` (`multiply`, `screen`, `overlay`,
+  `darken`, `lighten`) mixes it with what's under it in the nearest group with an
+  effect, canvas or window, as CSS's `mix-blend-mode`. Groups with effects nest.
+  Clicks aren't cut by a clip path or a mask. A bad value refuses the commit.
+  Each such group is drawn into a texture the size of what shows of it, kept
+  until something in it changes, so a fade or a move draws nothing again. What a
+  `blend` mixes within is drawn into one too, and drawn again when anything in it
+  changes: put blends in a canvas rather than straight in a window. A canvas with
+  such groups in it doesn't get a display plane of its own.
 - **Canvases**: a `canvas` is a pannable, zoomable area with document
   coordinates of its own (`ui.canvas`). Its children aren't laid out; each
   sits at its own `x`, `y` in the document. Scrolling pans it, and pinching or

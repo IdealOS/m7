@@ -29,6 +29,7 @@
 // - Outlined text: a title with a stroke round each glyph, filled or not.
 // - Outlines and shadows: an old movie poster's stacked outlines and hard
 //   shadow, soft shadows, a neon glow and a shape with outlines, on a canvas.
+// - Group effects: groups faded as one, cut to a path, masked and blended.
 
 import style from "./style.css";
 import { button, canvas, db, each, group, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
@@ -53,7 +54,7 @@ const askScreen = () =>
 void askScreen();
 setInterval(askScreen, 1000);
 
-type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects";
+type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects" | "groups";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
@@ -66,6 +67,7 @@ const PANELS: { id: Panel; name: string }[] = [
   { id: "strokes", name: "Strokes" },
   { id: "outlined", name: "Outlined text" },
   { id: "effects", name: "Outlines and shadows" },
+  { id: "groups", name: "Group effects" },
 ];
 
 const LATER: { name: string; needs: string }[] = [];
@@ -75,6 +77,9 @@ const STAGE = { w: 900, h: 560 };
 
 /** The page the Zoom panel shows, in document units: a 16:9 slide. */
 const PAGE = { w: 1600, h: 900 };
+
+/** A group's blend modes, in the order the Group effects panel shows them. */
+const BLENDS = ["normal", "multiply", "screen", "overlay", "darken", "lighten"] as const;
 
 /** The poster title's bands, innermost first, as many as asked for. */
 const POSTER_BANDS = ["#dc2626", "#fff7ed", "#1e3a8a", "#fff7ed", "#dc2626"];
@@ -160,6 +165,7 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       group({ hidden: () => panel() !== "strokes" }, strokes()),
       group({ hidden: () => panel() !== "outlined" }, outlined()),
       group({ hidden: () => panel() !== "effects" }, effects()),
+      group({ hidden: () => panel() !== "groups" }, groups()),
     ),
   );
 });
@@ -570,6 +576,74 @@ function paths(): UiNode {
         caption(40, () => (evenOdd() ? "Even-odd: the middle is open" : "Nonzero: the middle winds twice")),
         caption(420, "A hole wound the same way"),
         label({ x: 860, y: 720, w: 700, h: 80, text: "One path crossing itself, even-odd. Pinch or Ctrl+scroll to zoom.", size: 28, color: "#475569", class: "inter" }),
+      ),
+    ),
+  );
+}
+
+/** Groups drawn as one thing: faded, clipped to a path, masked and blended. */
+function groups(): UiNode {
+  const home: CanvasView = { x: -20, y: -20, zoom: STAGE.w / (PAGE.w + 40) };
+  const [view, setView] = signal<CanvasView>(home);
+  const [opacity, setOpacity] = signal(0.5);
+  const [angle, setAngle] = signal(0);
+  const [effects, setEffects] = signal(true);
+  const caption = (x: number, y: number, text: string) =>
+    label({ x, y, w: 460, h: 40, text, size: 26, color: "#475569", class: "inter" });
+  // Three overlapping circles, faded as one.
+  const circles = () =>
+    [["#ef4444", 0, 0], ["#22c55e", 110, 0], ["#3b82f6", 55, 95]].map(([fill, x, y]) =>
+      path({ x: x as number, y: y as number, w: 200, h: 200, d: "M200 100 A100 100 0 1 1 0 100 A100 100 0 1 1 200 100 Z", view_box: [0, 0, 200, 200], fill: fill as string }),
+    );
+  const stripes = "repeating-linear-gradient(45deg, #f97316 0 24px, #1e3a8a 24px 48px)";
+  const box = "M0 0 H460 V300 H0 Z";
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      button({ label: "Fit", icon: "maximize", onClick: () => setView(home) }),
+      toggle({ label: "Effects", checked: effects, onChange: setEffects }),
+      label({ text: "Opacity", class: "muted" }),
+      slider({ w: 160, min: 0, max: 1, step: 0.01, value: opacity, onChange: setOpacity }),
+      label({ text: () => `${Math.round(opacity() * 100)}%`, w: 50 }),
+      label({ text: "Angle", class: "muted" }),
+      slider({ w: 160, min: -180, max: 180, step: 1, value: angle, onChange: setAngle }),
+    ),
+    label({
+      text: "Each group is drawn into a texture, then faded, cut or mixed as one thing. The texture is kept until something in it changes.",
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      canvas(
+        { x: 0, y: 0, w: STAGE.w, h: STAGE.h, view, zoom_min: 0.1, zoom_max: 200, onView: setView },
+        rect({ x: 0, y: 0, w: PAGE.w, h: PAGE.h, radius: 8, color: "#f8fafc" }),
+        rect({ x: 40, y: 130, w: 460, h: 60, color: "#94a3b8" }),
+        group({ x: 110, y: 30, w: 310, h: 300, rotate: angle, opacity: () => (effects() ? opacity() : 1) }, ...circles()),
+        caption(40, 350, "Faded as one thing"),
+        group(
+          { x: 580, y: 30, w: 300, h: 300, rotate: angle, clip_path: () => (effects() ? star(150, 160, 150) : null) },
+          path({ x: 0, y: 0, w: 460, h: 300, d: box, view_box: [0, 0, 460, 300], fill: stripes }),
+          label({ x: 60, y: 130, w: 240, h: 70, text: "Clipped", size: 48, weight: "bold", color: "#ffffff", class: "inter" }),
+        ),
+        caption(580, 350, "Clipped to a path"),
+        group(
+          { x: 1080, y: 30, w: 460, h: 300, mask: () => (effects() ? "luminance" : "none") },
+          path({ x: 0, y: 0, w: 460, h: 300, d: box, view_box: [0, 0, 460, 300], fill: "radial-gradient(circle closest-side, #ffffff 40%, #000000)" }),
+          path({ x: 0, y: 0, w: 460, h: 300, d: box, view_box: [0, 0, 460, 300], fill: stripes }),
+        ),
+        caption(1080, 350, "Masked by how light a gradient is"),
+        ...BLENDS.flatMap((mode, i) => {
+          const x = 40 + i * 256;
+          return [
+            path({ x, y: 440, w: 230, h: 300, d: "M0 0 H230 V300 H0 Z", view_box: [0, 0, 230, 300], fill: "linear-gradient(#fde047, #be123c)" }),
+            group(
+              { x: x + 15, y: 490, w: 200, h: 200, blend: () => (effects() ? mode : "normal") },
+              path({ x: 0, y: 0, w: 200, h: 200, d: "M200 100 A100 100 0 1 1 0 100 A100 100 0 1 1 200 100 Z", view_box: [0, 0, 200, 200], fill: "linear-gradient(90deg, #0ea5e9, #a7f3d0)" }),
+            ),
+            label({ x, y: 760, w: 230, h: 40, text: mode, size: 26, color: "#475569", class: "inter" }),
+          ];
+        }),
       ),
     ),
   );

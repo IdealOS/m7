@@ -26,6 +26,9 @@
 //!   how many times the quad and backdrop shaders shaded each pixel, and the
 //!   drawing time split into the renderer's CPU encoding and the GPU wait.
 //!
+//! `slug-bench --groups` times groups with effects instead (see
+//! `compositor::groups`): faded, clipped, masked and blended.
+//!
 //! `slug-bench --size 1280x720 --frames 30` changes the screen and how many
 //! frames each row times.
 
@@ -49,12 +52,14 @@ struct Args {
     frames: usize,
     /// Profile the curve shader instead (`--probe`).
     probe: bool,
+    /// Time groups with effects instead (`--groups`).
+    groups: bool,
     /// Save each canvas variant's first frame as a PNG here (`--shots DIR`).
     shots: Option<std::path::PathBuf>,
 }
 
 fn args() -> Args {
-    let mut a = Args { w: 1920, h: 1080, frames: 60, probe: false, shots: None };
+    let mut a = Args { w: 1920, h: 1080, frames: 60, probe: false, groups: false, shots: None };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < argv.len() {
@@ -69,6 +74,7 @@ fn args() -> Args {
                 i += 1;
             }
             "--probe" => a.probe = true,
+            "--groups" => a.groups = true,
             "--shots" => {
                 a.shots = Some(argv[i + 1].clone().into());
                 i += 1;
@@ -361,7 +367,11 @@ fn fill(a: &Args, size: f32) -> DrawList {
 }
 
 /// Draw `frames` frames, the `n`th from `scene(n)`, and give the mean and worst.
-fn time(gpu: &mut Offscreen, frames: usize, scene: impl Fn(usize) -> DrawList) -> (Duration, Duration) {
+fn time(
+    gpu: &mut Offscreen,
+    frames: usize,
+    mut scene: impl FnMut(usize) -> DrawList,
+) -> (Duration, Duration) {
     // A frame first to load fonts, shape and cache, as a running desktop has.
     gpu.draw(&scene(0), 1.0, WHITE, None).expect("draws");
     let (mut sum, mut worst) = (Duration::ZERO, Duration::ZERO);
@@ -400,6 +410,10 @@ fn main() {
     println!("curve text from {} px\n", compositor::curves::THRESHOLD);
     if a.probe {
         probe(&mut gpu, &a);
+        return;
+    }
+    if a.groups {
+        groups(&mut gpu, &a);
         return;
     }
     println!("{:<28} {:<7} {:>9} {:>9}", "scene", "way", "mean ms", "worst ms");
@@ -582,6 +596,100 @@ fn probe(gpu: &mut Offscreen, a: &Args) {
         }
     }
     gpu.set_curve_probe(0, 1.0);
+    println!("\n60 fps is 16.67 ms a frame.");
+}
+
+/// What a group with effects costs: a white page with none and with four groups of
+/// 480 by 270 px on it, each of two overlapping rects and a path, and a frame's time
+/// over the same groups without effects, shared by the four.
+///
+/// - **still**: nothing changes, so their textures are kept and only put on the frame.
+/// - **fading**: the opacity changes every frame: still only put on the frame.
+/// - **changing**: a colour in each changes every frame, so its texture is drawn again.
+fn groups(gpu: &mut Offscreen, a: &Args) {
+    use compositor::scene::{ROOT, Scene};
+    use protocol::{NodeId, NodeKind, SceneOp};
+    const N: u64 = 4;
+    let (gw, gh) = (480.0, 270.0);
+    let build = |effect: &Value| {
+        let mut s = Scene::new();
+        let mut add = |parent: NodeId, id: NodeId, kind: NodeKind, props: Value| {
+            let props = props.as_object().expect("props").clone();
+            s.apply(SceneOp::Create { id, kind, props });
+            s.apply(SceneOp::Insert { parent, child: id, index: usize::MAX });
+        };
+        // On a canvas, which is what a blend mixes within.
+        add(ROOT, 1, NodeKind::Canvas, json!({"x": 0, "y": 0, "w": a.w, "h": a.h}));
+        add(1, 2, NodeKind::Rect, json!({"x": 0, "y": 0, "w": a.w, "h": a.h, "color": "#ffffff"}));
+        for n in 0..N {
+            let id = 10 * (n + 1);
+            let (x, y) = (40.0 + (n % 2) as f32 * 520.0, 40.0 + (n / 2) as f32 * 310.0);
+            let mut p = json!({"x": x, "y": y, "w": gw, "h": gh});
+            p.as_object_mut().expect("props").extend(effect.as_object().expect("effect").clone());
+            add(1, id, NodeKind::Group, p);
+            if effect.get("mask").is_some() {
+                let mask = json!({"x": 0, "y": 0, "w": gw, "h": gh, "color": "#ffffff",
+                    "gradient": ["#ffffff", "#000000"]});
+                add(id, id + 1, NodeKind::Rect, mask);
+            }
+            add(id, id + 2, NodeKind::Rect, json!({"x": 0, "y": 0, "w": 300, "h": 180, "color": "#dc2626"}));
+            add(
+                id,
+                id + 3,
+                NodeKind::Rect,
+                json!({"x": 180, "y": 90, "w": 300, "h": 180, "color": "#2563eb"}),
+            );
+            let leaf = json!({"x": 140, "y": 40, "w": 200, "h": 200, "d": SHAPES[2].0,
+                "view_box": [0, 0, 100, 100], "fill": "#16a34a"});
+            add(id, id + 4, NodeKind::Path, leaf);
+        }
+        s
+    };
+    let leaf = "M0 135 Q0 0 240 0 Q480 0 480 135 Q480 270 240 270 Q0 270 0 135 Z";
+    let effects = [
+        ("no effect", json!({})),
+        ("opacity", json!({"opacity": 0.6})),
+        ("clip path", json!({"clip_path": leaf})),
+        ("mask, luminance", json!({"mask": "luminance"})),
+        ("blend, multiply", json!({"blend": "multiply"})),
+    ];
+    println!(
+        "{:<18} {:<9} {:>9} {:>9} {:>12} {:>9} {:>7}",
+        "4 groups 480x270", "", "mean ms", "worst ms", "each adds ms", "textures", "drawn"
+    );
+    let mut plain = [Duration::ZERO; 3];
+    for (name, effect) in &effects {
+        for (k, how) in ["still", "fading", "changing"].into_iter().enumerate() {
+            if how == "fading" && *name != "opacity" {
+                continue;
+            }
+            let mut s = build(effect);
+            let mut step = |n: usize| {
+                for g in 0..N {
+                    let (id, p) = match how {
+                        "fading" => (10 * (g + 1), json!({"opacity": 0.3 + 0.01 * (n % 60) as f32})),
+                        "changing" => (10 * (g + 1) + 2, json!({"color": format!("#dc26{:02x}", n % 60)})),
+                        _ => continue,
+                    };
+                    s.apply(SceneOp::Set { id, props: p.as_object().expect("props").clone() });
+                }
+                s.draw_list()
+            };
+            gpu.draw(&step(0), 1.0, WHITE, None).expect("draws");
+            let (mean, worst) = time(gpu, a.frames, |n| step(n + 1));
+            if *name == "no effect" {
+                (plain[k], plain[1]) = (mean, if k == 0 { mean } else { plain[1] });
+            }
+            let adds = (mean.as_secs_f64() - plain[k].as_secs_f64()) * 1000.0 / N as f64;
+            let (bytes, drawn) = gpu.groups();
+            println!(
+                "{name:<18} {how:<9} {:>9} {:>9} {adds:>12.2} {:>6} KB {drawn:>7}",
+                ms(mean),
+                ms(worst),
+                bytes / 1024
+            );
+        }
+    }
     println!("\n60 fps is 16.67 ms a frame.");
 }
 

@@ -994,6 +994,10 @@ export class Win {
         if (sc !== 1 || p.scale_x !== undefined || p.scale_y !== undefined) t.push(`scale(${sc * Number(p.scale_x ?? 1)}, ${sc * Number(p.scale_y ?? 1)})`);
         if (typeof p.skew_x === "number" || typeof p.skew_y === "number") t.push(`skew(${p.skew_x ?? 0}deg, ${p.skew_y ?? 0}deg)`);
         el.style.transform = t.join(" ");
+        el.style.opacity = typeof p.opacity === "number" ? String(p.opacity) : "";
+        el.style.mixBlendMode = typeof p.blend === "string" ? p.blend : "";
+        // Masks (`mask`) aren't shown here.
+        el.style.clipPath = typeof p.clip_path === "string" ? `path(${p.clip_rule === "evenodd" ? "evenodd, " : ""}${JSON.stringify(p.clip_path)})` : "";
         el.style.transformOrigin = `${Number(p.origin_x ?? 0.5) * 100}% ${Number(p.origin_y ?? 0.5) * 100}%`;
         break;
       }

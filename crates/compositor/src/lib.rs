@@ -38,6 +38,7 @@ pub mod desktop;
 pub mod draw;
 pub mod follow;
 pub mod fonts;
+pub mod groups;
 pub mod headless;
 pub mod html;
 pub mod image;

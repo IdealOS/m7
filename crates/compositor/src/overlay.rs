@@ -262,6 +262,7 @@ mod tests {
             uv: Rect::UNIT,
             turn: 0,
             shader: None,
+            group: None,
         }
     }
 

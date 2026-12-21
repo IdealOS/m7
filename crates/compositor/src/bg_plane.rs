@@ -193,6 +193,7 @@ mod tests {
             uv: Rect::UNIT,
             turn: 0,
             shader: None,
+            group: None,
         };
         Layer { key: (node, 0), images: vec![image], ..Layer::default() }
     }

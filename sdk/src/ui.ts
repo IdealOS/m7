@@ -1920,8 +1920,8 @@ export function table(props: TableProps, render: (index: number) => UiNode): UiN
  * new items get new rows, and rows for items that left are destroyed along with
  * their effects.
  */
-/** The props of a group's transform, which a `transition` can move. */
-export type TransformProp = "rotate" | "scale" | "scale_x" | "scale_y" | "skew_x" | "skew_y" | "origin_x" | "origin_y";
+/** The props of a group's transform, which a `transition` can move, as it can its `opacity`. */
+export type TransformProp = "rotate" | "scale" | "scale_x" | "scale_y" | "skew_x" | "skew_y" | "origin_x" | "origin_y" | "opacity";
 
 export interface GroupProps extends Common {
   /** Clip the children to the group's box. */
@@ -1947,6 +1947,28 @@ export interface GroupProps extends Common {
   origin_x?: Prop<number>;
   /** The point it turns and scales about, down from its top, as a fraction of its height (0.5 unless set). */
   origin_y?: Prop<number>;
+  /**
+   * Fade the group, 0 to 1, as one thing: what overlaps in it doesn't show
+   * through itself. A group with this or any effect below is drawn into a
+   * texture first, kept until something in it changes.
+   */
+  opacity?: Prop<number>;
+  /** Show the group only inside this shape: SVG path data, from the group's top left. */
+  clip_path?: Prop<string | null>;
+  /** What's inside a `clip_path` that crosses itself: `nonzero` unless set. */
+  clip_rule?: Prop<"nonzero" | "evenodd">;
+  /**
+   * Make the group's first child its mask, which isn't drawn: the rest show as
+   * much as it's opaque (`alpha`), or as it's light (`luminance`).
+   */
+  mask?: Prop<"none" | "alpha" | "luminance">;
+  /**
+   * Mix the group's colours with what's under it, as CSS's `mix-blend-mode`:
+   * with what's drawn before it in the nearest group with an effect, canvas or
+   * window. That's drawn into a texture too, so a canvas is cheaper to blend in
+   * than a whole window.
+   */
+  blend?: Prop<"normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten">;
 }
 
 /** Children placed by their own `x` and `y` (from the group's top left), drawn

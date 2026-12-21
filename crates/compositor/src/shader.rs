@@ -1318,6 +1318,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             uv: crate::scene::Rect::UNIT,
             turn: 0,
             shader: Some(Arc::new(spec(code, padding, Some(pixels)))),
+            group: None,
         });
         let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
         match crate::headless::render(&list, 40, 40, 1.0) {
@@ -1386,6 +1387,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             uv: crate::scene::Rect::UNIT,
             turn: 0,
             shader: Some(Arc::new(spec)),
+            group: None,
         });
         layer
     }
@@ -1522,6 +1524,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             uv: crate::scene::Rect::UNIT,
             turn: 0,
             shader: Some(Arc::new(spec)),
+            group: None,
         });
         let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
         let img = crate::headless::render(&list, w, h, 1.0).unwrap();
@@ -1666,6 +1669,7 @@ fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
             uv: crate::scene::Rect::UNIT,
             turn: 0,
             shader: Some(Arc::new(spec)),
+            group: None,
         });
         let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
         match crate::headless::render(&list, w, h, 1.0) {

@@ -1351,6 +1351,7 @@ pub fn draw(
                     uv: Rect::UNIT,
                     turn: 0,
                     shader: None,
+                    group: None,
                 }),
                 _ => o.quad(rect, fill, Rgba::TRANSPARENT, 0.0, 0.0),
             }
@@ -1372,6 +1373,7 @@ pub fn draw(
                         uv,
                         turn: turn(p),
                         shader: None,
+                        group: None,
                     });
                 }
                 // Not loaded (yet): a placeholder box.
@@ -1411,6 +1413,7 @@ pub fn draw(
                     uv: Rect::UNIT,
                     turn: 0,
                     shader: Some(std::sync::Arc::new(spec)),
+                    group: None,
                 });
             }
         }
